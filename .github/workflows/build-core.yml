@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-core-${{ github.ref }}
+  group: build-huaibao-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev nasm
+          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev nasm gdb binutils
           cargo build --locked --release -p moli-embed
           sh bindings/node/build-posix.sh release
           cp target/release/libhuaibao.so bindings/node/release/build/
@@ -128,35 +128,29 @@ jobs:
           MOLI_EXPECTED_PLATFORM: ${{ matrix.platform }}
           MOLI_EXPECTED_ARCH: ${{ matrix.arch }}
           MOLI_EXPECTED_CORE: ${{ matrix.core }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          @'
-          const assert = require('node:assert/strict');
-          const { existsSync } = require('node:fs');
-          const { resolve } = require('node:path');
+        run: node .github/scripts/smoke-node-sdk.cjs
 
-          async function main() {
-            assert.equal(process.platform, process.env.MOLI_EXPECTED_PLATFORM);
-            assert.equal(process.arch, process.env.MOLI_EXPECTED_ARCH);
-            const sdkPath = resolve('bindings/node/release');
-            const core = process.env.MOLI_EXPECTED_CORE;
-            for (const file of ['index.js', 'index.d.ts', 'file-checksum.js', 'package.json', 'build/huaibao.node', 'build/' + core]) {
-              assert(existsSync(resolve(sdkPath, file)), 'Missing ' + file);
-            }
-            assert.equal(require(resolve(sdkPath, 'package.json')).name, '@huaibao/node');
-            delete process.env.MOLI_EMBED_LIBRARY;
-            const { createBrowser } = require(sdkPath);
-            const browser = await createBrowser();
-            try {
-              assert.equal(typeof browser.runtimeStats, 'undefined');
-              const page = await browser.newPage();
-              try { assert.equal(await page.evaluate('21 * 2'), 42); }
-              finally { await page.close(); }
-            } finally { await browser.close(); }
-          }
+      - name: Diagnose Linux native crash
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        env:
+          MOLI_EXPECTED_PLATFORM: ${{ matrix.platform }}
+          MOLI_EXPECTED_ARCH: ${{ matrix.arch }}
+          MOLI_EXPECTED_CORE: ${{ matrix.core }}
+        run: bash .github/scripts/diagnose-linux-sdk.sh
 
-          main().catch(error => { console.error(error); process.exitCode = 1; });
-          '@ | node
+      - name: Upload Linux failure evidence
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: huaibao-debug-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            .codex_artifacts/**/elf.txt
+            .codex_artifacts/**/stack.txt
+            .codex_artifacts/**/deepbind.txt
+            bindings/node/release/**
+          retention-days: 1
+          if-no-files-found: warn
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

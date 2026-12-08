@@ -18,7 +18,7 @@ node .github/scripts/check-core-inputs.mjs --tracked
 node .github/scripts/check-core-inputs.mjs --self-test
 ```
 
-第一条检查18个关键输入存在且未被ignore，成功输出required=18及untracked列表；第二条还要求这些输入在Git索引，未跟踪则非零退出并列全。第三条验证缺新增JS模块/缺绑定目录的故障分支。该清单覆盖SDK与关键入口，不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
+第一条检查20个关键输入存在且未被ignore，成功输出required=20及untracked列表；第二条还要求这些输入在Git索引，未跟踪则非零退出并列全。第三条验证缺新增JS模块/缺绑定目录的故障分支。该清单覆盖SDK与关键入口，不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
 
 先用`git status --short`审阅，再把绑定源码、工作流、构建入口和所需Rust二开一起加入提交；例如：
 
