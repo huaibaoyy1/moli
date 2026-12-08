@@ -18,7 +18,7 @@ node .github/scripts/check-core-inputs.mjs --tracked
 node .github/scripts/check-core-inputs.mjs --self-test
 ```
 
-第一条检查20个关键输入存在且未被ignore，成功输出required=20及untracked列表；第二条还要求这些输入在Git索引，未跟踪则非零退出并列全。第三条验证缺新增JS模块/缺绑定目录的故障分支。该清单覆盖SDK与关键入口，不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
+第一条检查27个关键输入存在且未被ignore，成功输出required=27及untracked列表；第二条还要求这些输入在Git索引，未跟踪则非零退出并列全。第三条验证缺新增JS模块/缺绑定目录的故障分支。该清单覆盖SDK与关键入口及V8桥接构建分册，不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
 
 先用`git status --short`审阅，再把绑定源码、工作流、构建入口和所需Rust二开一起加入提交；例如：
 
@@ -35,3 +35,5 @@ GitHub在Node安装后、Rust/原生编译前运行--tracked检查，缺输入�
 冒烟是本仓库新增的SDK检查，不是官方WPT或网站测试：只加载实际release包，创建Browser/Page，确认`page.evaluate('21 * 2')`返回42，再关闭Page/Browser并检查进程正常退出；不请求业务站点、不运行用户脚本。阶段名输出用于区分加载、初始化、执行和关闭失败。源码自检、声明打包自检和远端实际包运行是不同证据。旧流程已结束且没有上传的产物无法事后取回；修改工作流也不会改变已经运行中的旧版本步骤。
 
 本指南是Huaibao目录中显式放行的构建文档；其余本地手册/测试资产保持原忽略范围，避免把本地站点数据一起上传。需要公开更多资料时逐项审阅后放行。
+
+Linux自定义libc++的V8桥接要求Clang >=21；CI固定使用Clang22，并核对LLVM APT签名主密钥指纹。手工构建先安装对应工具链，在仓库根目录执行`CC=clang-22 CXX=clang++-22 LIBCLANG_PATH=/usr/lib/llvm-22/lib cargo build --locked --release -p moli-embed`。构建器首次下载与vendored V8 152.2.0一致的libc++头文件及配置，固定上游提交和SHA256，缓存在Cargo的OUT_DIR；需要HTTPS网络及tar，失败终止构建，不回退到g++。这只影响构建，不增加页面运行时下载/IO；ABI不匹配会在编译期拒绝。Node addon继续使用宿主标准库，不能全局注入这些头文件覆盖Node；Windows分支不改。自定义V8归档必须保持相同C++ ABI，源码/ASAN/其他平台组合须单独验证，不能把普通release烟测当作覆盖。

@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
-const {existsSync} = require('node:fs');
+const {existsSync,writeSync} = require('node:fs');
 const {resolve} = require('node:path');
 
-/** 输出最小验证阶段；name为固定阶段名，无返回/错误，不输出业务参数或响应正文；原生崩溃时用于确定最后成功调用。 */
-function mark(name){process.stdout.write('[sdk-smoke] '+name+'\n');}
+/** 同步输出最小验证阶段；name为固定阶段名，无返回值，输出失败抛错；不含业务正文，避免原生崩溃前日志仍在异步缓冲区。 */
+function mark(name){writeSync(1,'[sdk-smoke] '+name+'\n');}
 
 /** 验证打包SDK真实加载/创建/执行/关闭；无参数，返回Promise；文件、架构、接口或执行错误抛出，原生信号由CI保留，不加载业务站点。 */
 async function main(){

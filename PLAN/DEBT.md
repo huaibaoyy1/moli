@@ -1,5 +1,14 @@
 # 技术负债台账
 
+## V8原子更新旧名称警告
+
+- 【位置】：vendor/v8-152.2.0/src/isolate.rs:2392，fetch_update调用。
+- 【负债类型】：编译器已弃用的API名称，当前仍可编译，非本轮Linux ABI修复引入。
+- 【确认状态】：待确认（编译器明确建议try_update，尚未专项评估此vendor迁移）。
+- 【发现时间】：20261209。
+- 【清理代价】：简单替换并运行对应isolate生命周期回归，须随vendored上游维护核对。
+- 【下次跟进】：下次更新vendored V8/Rust工具链或维护isolate生命周期时处理，不混入本次C++ ABI修复。
+
 ## CSS命名属性赋值吞掉值转换异常
 
 - 【位置】：`moli-renderer-v8/src/native_bridge/element/styles/named.rs`，`set_live_style_named_property_value`的`property_string_value(...).unwrap_or_default()`。
