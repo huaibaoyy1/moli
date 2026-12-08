@@ -122,6 +122,21 @@ jobs:
           sh bindings/node/build-posix.sh release
           cp target/release/libhuaibao.so bindings/node/release/build/
 
+      # 先保留编译产物，再做运行检查；烟测崩溃不应迫使重新编译才能取包。
+      - name: Upload compiled SDK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: huaibao-node-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            bindings/node/release/index.js
+            bindings/node/release/index.d.ts
+            bindings/node/release/file-checksum.js
+            bindings/node/release/package.json
+            bindings/node/release/build/huaibao.node
+            bindings/node/release/build/${{ matrix.core }}
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Smoke test packaged SDK
         shell: pwsh
         env:
@@ -148,19 +163,5 @@ jobs:
             .codex_artifacts/**/elf.txt
             .codex_artifacts/**/stack.txt
             .codex_artifacts/**/deepbind.txt
-            bindings/node/release/**
           retention-days: 1
           if-no-files-found: warn
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: huaibao-node-${{ matrix.platform }}-${{ matrix.arch }}
-          path: |
-            bindings/node/release/index.js
-            bindings/node/release/index.d.ts
-            bindings/node/release/file-checksum.js
-            bindings/node/release/package.json
-            bindings/node/release/build/huaibao.node
-            bindings/node/release/build/${{ matrix.core }}
-          if-no-files-found: error
-          retention-days: 7
