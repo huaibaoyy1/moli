@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { packageDocs } from '../../scripts/package-huaibao-docs.mjs';
 import { Script } from 'node:vm';
 
 const ownDir = dirname(fileURLToPath(import.meta.url));
@@ -122,7 +123,7 @@ async function selfTest(sources) {
   console.log('Node package wrapper self-test: quick/release surfaces, independent release paths and normal API PASS; fake addon only, no Core DLL loaded.');
 }
 
-/** 参数为CLI profile或--self-test；返回Promise，文件/标记/语法错误拒绝；release只生成运行包入口/类型/metadata，不构建或加载Core。 */
+/** 参数为CLI profile或--self-test；返回Promise，文件/标记/语法/手册错误拒绝；release生成入口/类型/metadata及同源手册，不构建或加载Core。 */
 async function main() {
   const args = process.argv.slice(2);
   assert(args.length <= 1, 'usage: build-package.mjs [quick|release|--self-test]');
@@ -140,6 +141,7 @@ async function main() {
     const metadata = JSON.parse(await readFile(resolve(ownDir, 'package.json'), 'utf8'));
     delete metadata.scripts;
     await writeFile(resolve(target, 'package.json'), `${JSON.stringify(metadata, null, 2)}\n`);
+    await packageDocs(target);
     /** 发布目录只保留运行文件，精确清理本构建器生成的中间产物，避免按后缀删除用户文件。 */
     await Promise.all(['addon.obj', 'huaibao.lib', 'huaibao.exp'].map(file => rm(resolve(target, 'build', file), { force: true })));
   }

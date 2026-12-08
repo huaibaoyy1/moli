@@ -1,0 +1,252 @@
+{
+  "cases": {
+    "inlineText": {
+      "description": "固定文本回填",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/app.js",
+              "body": "globalThis.fromLocal = true;",
+              "contentType": "application/javascript; charset=utf-8"
+            }
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "页面实际请求该URL时返回200及此脚本正文，不访问上游"
+    },
+    "inlineBytes": {
+      "description": "二进制正文回填",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/data.bin",
+              "body": [
+                0,
+                255,
+                16,
+                32
+              ],
+              "contentType": "application/octet-stream"
+            }
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "返回四个原始字节；不是Base64字符串，也不是JSON对象"
+    },
+    "localFile": {
+      "description": "相对文件回填",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/page.html",
+              "file": "Huaibao/examples/page-options/fixtures/page.html",
+              "contentType": "text/html; charset=utf-8"
+            }
+          ]
+        }
+      },
+      "requires": [
+        "在项目根运行；该仓库fixture文件存在"
+      ],
+      "expected": "创建时读取文件，匹配请求使用已绑定正文"
+    },
+    "localDirectory": {
+      "description": "按最后文件名读取只读目录",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "localDir": "Huaibao/examples/page-options/fixtures"
+        }
+      },
+      "requires": [
+        "目录必须已存在；只索引直接文件，不递归"
+      ],
+      "expected": "https://moli.fixture/path/page.html?v=1映射到目录中的page.html；缺文件按后续策略处理"
+    },
+    "allowList": {
+      "description": "限制联网子资源范围",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "allowUrls": [
+            "https://cdn.example.test/vendor/*",
+            "https://app.example.test/api/*"
+          ]
+        }
+      },
+      "requires": [
+        "将示例域名替换成实际站点；这份配置不提供本地正文"
+      ],
+      "expected": "未命中名单的联网子资源被拒绝；主导航不因未列入此名单而自动拒绝"
+    },
+    "blockList": {
+      "description": "显式URL阻断",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "blockUrls": [
+            "*://*/analytics/*",
+            "*://*/ads/*"
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "命中URL被拒绝，即使另有匹配local规则也不放行"
+    },
+    "typeBlock": {
+      "description": "按类型阻断",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "blockTypes": [
+            "Image",
+            "Font",
+            "Media",
+            "Fetch",
+            "XHR"
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "阻断对应网络请求；真实本地覆盖/目录/缓存命中仍按优先级规则处理"
+    },
+    "reuseCache": {
+      "description": "选择性保存和复用网络响应",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "cacheDir": "./.moli-resource-cache/resources-demo",
+          "reuseUrls": [
+            "https://cdn.example.test/vendor/*.js*"
+          ]
+        }
+      },
+      "requires": [
+        "将示例域名替换为实际站点；创建Page会创建缓存目录/索引，复用不是首次放行规则"
+      ],
+      "expected": "首次合格且策略允许的GET子资源联网；成功完整200响应保存，TTL内按完整URL复用"
+    },
+    "blockedLocal": {
+      "description": "显式阻断与本地覆盖冲突",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "blockUrls": [
+            "https://moli.fixture/app.js"
+          ],
+          "local": [
+            {
+              "url": "https://moli.fixture/app.js",
+              "body": "globalThis.mustNotRun = true;",
+              "contentType": "application/javascript"
+            }
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "显式blockUrls获胜，脚本正文不会执行"
+    },
+    "combined": {
+      "description": "常用组合：本地文件/文本/目录、网络名单和URL复用",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "allowUrls": [
+            "https://cdn.example.test/vendor/*",
+            "https://app.example.test/api/*"
+          ],
+          "blockUrls": [
+            "*://*/analytics/*",
+            "*://*/ads/*"
+          ],
+          "blockTypes": [
+            "Image",
+            "Font",
+            "Media"
+          ],
+          "local": [
+            {
+              "url": "https://app.example.test/index.html",
+              "file": "Huaibao/examples/page-options/fixtures/page.html",
+              "contentType": "text/html; charset=utf-8"
+            },
+            {
+              "url": "https://cdn.example.test/vendor/bootstrap.js*",
+              "body": "globalThis.localBootstrap = true;",
+              "contentType": "application/javascript"
+            }
+          ],
+          "localDir": "Huaibao/examples/page-options/fixtures",
+          "cacheDir": "./.moli-resource-cache/resources-demo",
+          "reuseUrls": [
+            "https://cdn.example.test/vendor/*.js*"
+          ]
+        }
+      },
+      "requires": [
+        "项目根运行；cacheDir会产生文件；其他网络地址须替换后再用"
+      ],
+      "expected": "导航index.html使用本地fixture；bootstrap.js命中固定文本不进入自动复用；目录命中优先于自动缓存；其余合格vendor GET在名单内可联网/复用"
+    },
+    "fileMimeDefault": {
+      "description": "file省略contentType",
+      "options": {
+        "baseDir": ".",
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/default-mime.html",
+              "file": "Huaibao/examples/page-options/fixtures/page.html"
+            }
+          ]
+        }
+      },
+      "requires": [
+        "项目根运行；仓内fixture存在"
+      ],
+      "expected": "按.html扩展名推断text/html"
+    },
+    "bodyMimeDefault": {
+      "description": "body省略contentType",
+      "options": {
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/raw",
+              "body": "plain-body"
+            }
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "默认application/octet-stream；文本仍为UTF-8字节"
+    },
+    "lastMatchWins": {
+      "description": "多条local匹配的先后顺序",
+      "options": {
+        "resources": {
+          "local": [
+            {
+              "url": "https://moli.fixture/*",
+              "body": "first"
+            },
+            {
+              "url": "https://moli.fixture/value",
+              "body": "last"
+            }
+          ]
+        }
+      },
+      "requires": [],
+      "expected": "请求https://moli.fixture/value返回last；倒序注册会改变命中的正文"
+    }
+  }
+}

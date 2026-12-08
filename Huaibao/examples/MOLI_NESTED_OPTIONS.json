@@ -1,0 +1,115 @@
+{
+  "cases": {
+    "uaDataMinimal": {
+      "options": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+        "userAgentData": {
+          "brands": [
+            {
+              "brand": "Chromium",
+              "version": "154"
+            }
+          ],
+          "mobile": false,
+          "platform": "Windows"
+        }
+      },
+      "expected": "三项低熵必填，其他字段按当前身份规则合并"
+    },
+    "uaDataFull": {
+      "options": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+        "userAgentData": {
+          "brands": [
+            {
+              "brand": "Chromium",
+              "version": "154"
+            }
+          ],
+          "mobile": false,
+          "platform": "Windows",
+          "platformVersion": "15.0.0",
+          "architecture": "x86",
+          "model": "",
+          "uaFullVersion": "154.0.0.0",
+          "fullVersionList": [
+            {
+              "brand": "Chromium",
+              "version": "154.0.0.0"
+            }
+          ],
+          "bitness": "64",
+          "wow64": false,
+          "formFactors": [
+            "Desktop"
+          ]
+        }
+      },
+      "expected": "brands[]与fullVersionList[]均为brand/version字符串元素，配置高低熵字段"
+    },
+    "fingerprintFile": {
+      "options": {
+        "baseDir": ".",
+        "fingerprint": {
+          "mode": "full",
+          "name": "manual-fixture",
+          "cap": "shape",
+          "file": "Huaibao/examples/page-options/fixtures/profile.json"
+        }
+      },
+      "expected": "完整模式从现有文件读取，不能再给profile"
+    },
+    "fingerprintProfile": {
+      "options": {
+        "fingerprint": {
+          "mode": "emulation-only",
+          "name": "basic-inline",
+          "cap": "shape",
+          "profile": {
+            "navigator": {
+              "language": "zh-CN",
+              "languages": [
+                "zh-CN",
+                "zh"
+              ],
+              "platform": "Win32",
+              "hardwareConcurrency": 8,
+              "maxTouchPoints": 0
+            },
+            "screen": {
+              "innerWidth": 800,
+              "innerHeight": 600,
+              "width": 1600,
+              "height": 900,
+              "devicePixelRatio": 1
+            }
+          }
+        }
+      },
+      "expected": "基础环境模式，profile是内联对象，不能再给file；不安装图形/音频覆盖"
+    },
+    "memory": {
+      "options": {
+        "memory": {
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "expected": "只配置可见上限，不扩大V8实际堆"
+    },
+    "emulationBuiltin": {
+      "options": {
+        "emulation": "chrome_154"
+      },
+      "expected": "内置传输套件，不决定UA"
+    },
+    "emulationFile": {
+      "options": {
+        "baseDir": ".",
+        "emulation": {
+          "file": "Huaibao/examples/page-options/transport-profile.example.json"
+        }
+      },
+      "expected": "文件引用对象只含file；内容schema见外部套件分册"
+    }
+  }
+}

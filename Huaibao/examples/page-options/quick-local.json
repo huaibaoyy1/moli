@@ -1,0 +1,7 @@
+{
+  "endpoint": "http://127.0.0.1:9223",
+  "url": "http://127.0.0.1:8768/page.html",
+  "proxy": null,
+  "keepOpen": false,
+  "resources": {}
+}

@@ -1,0 +1,9 @@
+{
+  "baseDir": ".",
+  "fingerprint": {
+    "name": "local-voice-fixture",
+    "cap": "shape",
+    "mode": "full",
+    "file": "Huaibao/examples/page-fingerprint/profile.json"
+  }
+}

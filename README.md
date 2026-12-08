@@ -51,7 +51,7 @@ automate browser tasks.
 
 Release uses the Core dynamic library through a language binding or the C ABI; CLI, CDP and WebDriver are dev-only.
 
-[使用手册索引](Huaibao/README.md) · [Moli配置使用手册](Huaibao/MOLI_CONFIGURATION.md) · [Moli更新记录](doc/references/MOLI_IMPROVEMENTS.md) · [Huaibao使用手册](Huaibao/HUAIBAO_CONTROLS.md) · [Huaibao更新记录](doc/references/HUAIBAO_UPDATES.md)
+[给AI的使用入口](Huaibao/AI_QUICKSTART.md) · [使用手册索引](Huaibao/README.md) · [Moli配置使用手册](Huaibao/MOLI_CONFIGURATION.md) · [Moli更新记录](doc/references/MOLI_IMPROVEMENTS.md) · [Huaibao使用手册](Huaibao/HUAIBAO_CONTROLS.md) · [Huaibao更新记录](doc/references/HUAIBAO_UPDATES.md)
 
 Moli supports Linux, macOS, and Windows.
 

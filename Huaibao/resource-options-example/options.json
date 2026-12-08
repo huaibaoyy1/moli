@@ -1,0 +1,14 @@
+{
+  "resources": {
+    "allowUrls": [],
+    "blockUrls": ["*://*/ads/*", "*://*/analytics/*"],
+    "blockTypes": ["Image", "Font", "Media"],
+    "localDir": "./local",
+    "local": [
+      {"url": "https://example.com/assets/fixed.js*", "file": "./fixed.js", "contentType": "text/javascript"},
+      {"url": "https://example.com/assets/inline.js*", "body": "globalThis.inlineLoaded = true;", "contentType": "text/javascript"},
+      {"url": "https://example.com/api/mock*", "body": "{\"ok\":true,\"source\":\"local\"}", "contentType": "application/json"},
+      {"url": "https://example.com/data/bytes.bin*", "body": [0, 1, 2, 255], "contentType": "application/octet-stream"}
+    ]
+  }
+}

@@ -146,6 +146,11 @@ jobs:
             bindings/node/release/package.json
             bindings/node/release/build/huaibao.node
             bindings/node/release/build/${{ matrix.core }}
+            bindings/node/release/README.md
+            bindings/node/release/Huaibao/
+            bindings/node/release/doc/references/
+            bindings/node/release/moli-embed/include/moli.h
+            bindings/node/release/huaibao-docs.json
           if-no-files-found: error
           retention-days: 7
 

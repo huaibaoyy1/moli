@@ -1,0 +1,60 @@
+{
+  "endpoint": "http://127.0.0.1:9223",
+  "url": "https://example.com/",
+  "url2": "https://example.com/?sample=2",
+  "proxy": null,
+  "emulation": "chrome_154",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+  "userAgentData": {
+    "brands": [
+      {
+        "brand": "Chromium",
+        "version": "154"
+      }
+    ],
+    "mobile": false,
+    "platform": "Windows",
+    "uaFullVersion": "154.0.0.0"
+  },
+  "memory": {
+    "jsHeapSizeLimit": 4294967296
+  },
+  "fingerprint": {
+    "mode": "full",
+    "name": "manual-demo",
+    "cap": "shape",
+    "profile": {
+      "navigator": {
+        "language": "zh-CN",
+        "languages": [
+          "zh-CN",
+          "zh"
+        ],
+        "platform": "Win32",
+        "hardwareConcurrency": 8,
+        "deviceMemory": 8,
+        "doNotTrack": "1",
+        "maxTouchPoints": 0
+      }
+    }
+  },
+  "timeoutMs": 30000,
+  "waitMs": 0,
+  "keepOpen": true,
+  "traceNetwork": true,
+  "resources": {
+    "allowUrls": [
+      "https://example.com/assets/*"
+    ],
+    "blockUrls": [
+      "https://example.com/ads/*"
+    ],
+    "blockTypes": [
+      "Image",
+      "Font",
+      "Stylesheet",
+      "Media"
+    ],
+    "local": []
+  }
+}

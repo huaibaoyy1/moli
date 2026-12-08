@@ -1,0 +1,54 @@
+{
+  "baseDir": ".",
+  "proxy": null,
+  "canvasBackend": "profile",
+  "audioRendering": false,
+  "rendering": {"layout": true, "styles": true, "fonts": true},
+  "emulation": "chrome_154",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+  "acceptLanguage": "zh-CN,zh;q=0.9",
+  "userAgentData": {
+    "brands": [
+      {
+        "brand": "Chromium",
+        "version": "154"
+      }
+    ],
+    "mobile": false,
+    "platform": "Windows",
+    "uaFullVersion": "154.0.0.0"
+  },
+  "memory": {
+    "jsHeapSizeLimit": 4395630592
+  },
+  "workerGlobalCount": 403,
+  "workerBackends": { "fileChecksum": "js" },
+  "fingerprint": {
+    "mode": "full",
+    "name": "manual-demo",
+    "cap": "shape",
+    "profile": {
+      "navigator": {
+        "language": "zh-CN",
+        "languages": [
+          "zh-CN",
+          "zh"
+        ],
+        "platform": "Win32",
+        "hardwareConcurrency": 8,
+        "deviceMemory": 8,
+        "doNotTrack": "1",
+        "maxTouchPoints": 0
+      }
+    }
+  },
+  "resources": {
+    "local": [
+      {
+        "url": "https://moli.fixture/config",
+        "contentType": "text/html; charset=utf-8",
+        "body": "<!doctype html><meta charset=\"utf-8\"><title>Moli configuration</title><body>Configuration example</body>"
+      }
+    ]
+  }
+}

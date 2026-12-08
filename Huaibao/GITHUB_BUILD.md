@@ -18,7 +18,7 @@ node .github/scripts/check-core-inputs.mjs --tracked
 node .github/scripts/check-core-inputs.mjs --self-test
 ```
 
-第一条检查32个关键输入存在且未被ignore，成功输出required=32及untracked列表；第二条还要求这些输入在Git索引，未跟踪则非零退出并列全。第三条验证缺新增JS模块/缺绑定目录的故障分支。该清单覆盖SDK与关键入口及V8桥接构建分册，不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
+第一条检查构建入口、V8桥接输入及`PUBLIC_FILES.json`中的全部手册/示例存在且未被ignore，成功输出实际required数量及untracked列表；第二条还要求全部输入在Git索引，未跟踪则非零退出并列全。第三条验证缺手册/新增JS模块/绑定目录的故障分支。该清单不替代Cargo对全部workspace成员/传递源码/资源的完整检查；新增构建输入须同步清单。
 
 先用`git status --short`审阅，再把绑定源码、工作流、构建入口和所需Rust二开一起加入提交；例如：
 
@@ -34,6 +34,8 @@ GitHub在Node安装后、Rust/原生编译前运行--tracked检查，缺输入�
 
 冒烟是本仓库新增的SDK检查，不是官方WPT或网站测试：只加载实际release包，创建Browser/Page，确认`page.evaluate('21 * 2')`返回42，再关闭Page/Browser并检查进程正常退出；不请求业务站点、不运行用户脚本。阶段名输出用于区分加载、初始化、执行和关闭失败。源码自检、声明打包自检和远端实际包运行是不同证据。旧流程已结束且没有上传的产物无法事后取回；修改工作流也不会改变已经运行中的旧版本步骤。
 
-本指南是Huaibao目录中显式放行的构建文档；其余本地手册/测试资产保持原忽略范围，避免把本地站点数据一起上传。需要公开更多资料时逐项审阅后放行。
+公开手册及可复用示例由`Huaibao/PUBLIC_FILES.json`统一列出，`.gitignore`按具体文件放行；旧.node/lib.rs、业务资料、私有profile和临时采集继续排除。SDK附带同一份源手册、AI入口、类型声明和本地HTML上手脚本，解压后可直接交给其他AI。
+
+只更新手册时，可在Actions手动运行`Package existing SDKs with Huaibao manuals`（`.github/workflows/package-sdk-docs.yml`），填入已全部成功的原生构建run-id。该流程下载三个既有SDK，确认原生源码及运行包装器/声明未变、Core/addon装配前后SHA256一致，再上传带文档的三个SDK；不会调用Cargo或C++编译器。原产物过期或原生源码已变化会失败，不能把旧库伪装成新库。证据随`huaibao-documentation-package-evidence`交付，文档与二进制源码SHA分别记录。
 
 Linux自定义libc++的V8桥接要求Clang >=21；CI固定使用Clang22，并核对LLVM APT签名主密钥指纹。手工构建先安装对应工具链，在仓库根目录执行`CC=clang-22 CXX=clang++-22 LIBCLANG_PATH=/usr/lib/llvm-22/lib cargo build --locked --release -p moli-embed`。与vendored V8 152.2.0一致的libc++头文件及配置源码包和许可证随仓库提交（约1.8MB），构建时不从Google下载；首次构建提取到Cargo OUT_DIR，固定上游提交及路径/正文SHA256（忽略动态tar时间、owner与压缩差异，校验后才写头文件，拒绝越界、链接和重复文件），缓存在Cargo的OUT_DIR；源码包提取需要Python 3；Rust/V8原有依赖及工具链安装仍可能联网，失败终止构建，不回退到g++。这只影响构建，不增加页面运行时下载/IO；ABI不匹配会在编译期拒绝。Node addon继续使用宿主标准库，不能全局注入这些头文件覆盖Node；Windows分支不改。自定义V8归档必须保持相同C++ ABI，源码/ASAN/其他平台组合须单独验证，不能把普通release烟测当作覆盖。

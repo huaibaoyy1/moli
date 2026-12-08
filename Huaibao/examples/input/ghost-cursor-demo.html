@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghost 轨迹预览</title>
+<style>
+  :root { font: 15px/1.6 system-ui,sans-serif; color: #182a38; background: #eef3f7; }
+  body { max-width: 1100px; margin: 32px auto; padding: 0 20px; }
+  h1 { margin-bottom: 4px; font-size: 26px; } p { margin-top: 0; color: #526879; }
+  form, .panel { padding: 22px; margin: 18px 0; background: white; border: 1px solid #d6e1e8; border-radius: 12px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; } input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #acbdc9; border-radius: 5px; font: inherit; }
+  button { padding: 9px 20px; border: 0; border-radius: 5px; background: #076b93; color: white; font: inherit; cursor: pointer; margin: 18px 8px 0 0; }
+  button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 3px solid #e09a14; outline-offset: 3px; }
+  svg { width: 100%; height: 390px; background: #f6fafc; border: 1px solid #d6e1e8; border-radius: 6px; }
+  pre { max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; } #status { min-height: 24px; } [data-error="true"] { color: #ac2525; }
+</style>
+<h1>Ghost 轨迹预览</h1>
+<p>只生成和播放轨迹数据，不移动系统鼠标、不派发页面事件。请通过 HTTP 服务打开本页，浏览器需支持 ES module。</p>
+<form id="controls">
+  <div class="fields">
+    <label>起点 X<input name="fromX" type="number" step="any" value="-20" required></label>
+    <label>起点 Y<input name="fromY" type="number" step="any" value="40" required></label>
+    <label>终点 X<input name="toX" type="number" step="any" value="620" required></label>
+    <label>终点 Y<input name="toY" type="number" step="any" value="260" required></label>
+    <label>seed<input name="seed" type="number" min="0" max="4294967295" step="1" value="42" placeholder="留空用平台随机"></label>
+    <label>spreadOverride<input name="spreadOverride" type="number" min="0" step="any" placeholder="留空用默认幅度"></label>
+    <label>moveSpeed<input name="moveSpeed" type="number" min="0" step="any" placeholder="留空用随机速度"></label>
+    <label>durationMs<input name="durationMs" type="number" min="0" max="86400000000" step="any" value="1200" placeholder="留空用自然时间"></label>
+  </div>
+  <button type="submit">生成轨迹</button><button type="button" id="play" disabled>重播</button>
+</form>
+<div class="panel">
+  <div id="status" role="status" aria-live="polite">正在加载模块…</div>
+  <svg id="preview" viewBox="-50 0 750 350" role="img" aria-label="轨迹预览，橙点为起点，蓝点为终点，深色点为播放位置">
+    <polyline id="path" fill="none" stroke="#08779b" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>
+    <circle id="start" r="5" fill="#e1900c"></circle><circle id="end" r="5" fill="#189baf"></circle>
+    <circle id="cursor" r="5" fill="#182a38"></circle>
+  </svg>
+  <details><summary>查看完整轨迹 JSON</summary><pre id="json"></pre></details>
+</div>
+<script type="module">
+  import { generatePath } from '../../../scripts/ghost-cursor.mjs';
+
+  const form = document.querySelector('#controls'), status = document.querySelector('#status');
+  const svg = document.querySelector('#preview'), line = document.querySelector('#path'), cursor = document.querySelector('#cursor');
+  const playButton = document.querySelector('#play');
+  let points = [], frame;
+
+  /** 更新SVG标记而不派发输入；@param {Element} node 圆点；@param {object} point 坐标；@returns {void} 无返回值；无预期错误，仅处理已验证轨迹。 */
+  function locate(node, point) { node.setAttribute('cx', point.x); node.setAttribute('cy', point.y); }
+
+  /** 按相对毫秒播放一次；无参数/返回值/预期错误；只移动SVG点，索引单向推进使整次播放O(N)。 */
+  function play() {
+    cancelAnimationFrame(frame);
+    if (!points.length) return;
+    const started = performance.now(), duration = points.at(-1).timeOffsetMs;
+    let index = 0;
+    /** 读取预生成时间表；@param {number} now 帧时间；@returns {void} 无返回值；无预期错误，重复时间取该时刻最后一点。 */
+    function tick(now) {
+      const elapsed = Math.min(duration, now - started);
+      while (index + 1 < points.length && points[index + 1].timeOffsetMs <= elapsed) index++;
+      const a = points[index], b = points[index + 1];
+      const t = b && b.timeOffsetMs > a.timeOffsetMs ? (elapsed - a.timeOffsetMs) / (b.timeOffsetMs - a.timeOffsetMs) : 0;
+      locate(cursor, b ? { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } : a);
+      if (elapsed < duration) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+
+  /** 读取表单生成并预览；@param {Event} [event] 提交事件；@returns {void} 无返回值；错误展示在状态区，失败不播放旧轨迹。 */
+  function generate(event) {
+    event?.preventDefault();
+    cancelAnimationFrame(frame);
+    try {
+      const values = new FormData(form), options = {};
+      for (const key of ['seed', 'spreadOverride', 'moveSpeed', 'durationMs']) if (values.get(key) !== '') options[key] = Number(values.get(key));
+      points = generatePath({ x: Number(values.get('fromX')), y: Number(values.get('fromY')) }, { x: Number(values.get('toX')), y: Number(values.get('toY')) }, options);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const point of points) { minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y); }
+      const margin = Math.max(20, Math.max(maxX - minX, maxY - minY) * 0.06);
+      svg.setAttribute('viewBox', `${minX - margin} ${minY - margin} ${maxX - minX + 2 * margin} ${maxY - minY + 2 * margin}`);
+      line.setAttribute('points', points.map(point => `${point.x},${point.y}`).join(' '));
+      locate(document.querySelector('#start'), points[0]); locate(document.querySelector('#end'), points.at(-1));
+      status.textContent = `${points.length} 个点 · 总时长 ${points.at(-1).timeOffsetMs.toFixed(2)} ms · 负坐标原样保留`;
+      status.dataset.error = 'false';
+      document.querySelector('#json').textContent = JSON.stringify(points, null, 2);
+      playButton.disabled = false;
+      play();
+    } catch (error) {
+      points = []; playButton.disabled = true;
+      status.textContent = `${error.name}: ${error.message}`; status.dataset.error = 'true';
+      line.removeAttribute('points'); document.querySelector('#json').textContent = '';
+    }
+  }
+
+  form.addEventListener('submit', generate);
+  playButton.addEventListener('click', play);
+  generate();
+</script>
+</html>

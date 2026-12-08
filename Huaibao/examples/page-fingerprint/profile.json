@@ -1,0 +1,42 @@
+{
+  "navigator": {
+    "language": "zh-CN",
+    "languages": [
+      "zh-CN"
+    ],
+    "hardwareConcurrency": 6,
+    "deviceMemory": 4
+  },
+  "screen": {
+    "innerWidth": 800,
+    "innerHeight": 600,
+    "width": 1600,
+    "height": 900,
+    "devicePixelRatio": 1
+  },
+  "canvas": {
+    "webglparams": {
+      "3386": [
+        800,
+        600
+      ]
+    },
+    "webgl2params": {
+      "3386": {
+        "0": 800,
+        "1": 600
+      }
+    }
+  },
+  "speechSynthesis": {
+    "voices": [
+      {
+        "voiceURI": "urn:moli:fixture:voice",
+        "name": "Moli Fixture Voice",
+        "lang": "zh-CN",
+        "localService": true,
+        "default": true
+      }
+    ]
+  }
+}

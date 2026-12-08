@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "base": "chrome_154",
+  "tls": {
+    "alpnProtocols": ["h2", "http/1.1"],
+    "greaseSigalgsEnabled": true,
+    "enableEchGrease": true
+  },
+  "http2": {
+    "headerTableSize": 65536,
+    "maxHeaderListSize": 262144,
+    "settingsOrder": [1, 2, 3, 4, 5, 6, 8, 9],
+    "pseudoHeaderOrder": ["method", "authority", "scheme", "path"]
+  }
+}

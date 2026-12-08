@@ -1,0 +1,1 @@
+globalThis.dirValue = 'directory';
