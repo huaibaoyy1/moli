@@ -1,4 +1,48 @@
 use super::*;
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::CommandEvent, enumerable, receiver)]
+struct CommandEventPrototypeDeclaration {
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "source"))]
+    source: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "command"))]
+    command: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::InterestEvent, enumerable, receiver)]
+struct InterestEventPrototypeDeclaration {
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "source"))]
+    source: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ToggleEvent, enumerable, receiver)]
+struct ToggleEventPrototypeDeclaration {
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "oldState"))]
+    old_state: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "newState"))]
+    new_state: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "source"))]
+    source: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::HashChangeEvent, enumerable, receiver)]
+struct HashChangeEventPrototypeDeclaration {
+    #[webapi(accessor_property = "oldURL", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "oldURL"))]
+    old_url: (),
+    #[webapi(accessor_property = "newURL", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "newURL"))]
+    new_url: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::PageTransitionEvent, enumerable, receiver)]
+struct PageTransitionEventPrototypeDeclaration {
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "persisted"))]
+    persisted: (),
+}
+
 use crate::context_bootstrap::file_api::is_branded_data_transfer_object;
 use crate::context_bootstrap::navigation_activation::install_navigation_transition;
 use crate::context_bootstrap::navigation_events::navigation_scroll_event_is_active;
@@ -17,7 +61,7 @@ use crate::util::context_host_ptr_from_global_bridge;
 use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::webidl;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
 const NAVIGATE_EVENT_SYNTHETIC_SLOT: &str = "__lmNavigateEventSynthetic";
@@ -42,6 +86,23 @@ const NAVIGATE_EVENT_PRECOMMIT_TRANSITION_RESOLVER_SLOT: &str =
 const PRECOMMIT_CONTROLLER_EVENT_SLOT: &str = "__lmPrecommitControllerEvent";
 const PRECOMMIT_CONTROLLER_BACKING_SLOT: &str = "__moliPrecommitControllerBacking";
 const PRECOMMIT_CONTROLLER_ACTIVE_SLOT: &str = "__lmPrecommitControllerActive";
+
+pub(in crate::context_bootstrap) fn install_event_data_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+    interface: &str,
+) -> bool {
+    let prototype = template.prototype_template(scope);
+    match interface {
+        "CommandEvent" => CommandEventPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "InterestEvent" => InterestEventPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "ToggleEvent" => ToggleEventPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "HashChangeEvent" => HashChangeEventPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "PageTransitionEvent" => PageTransitionEventPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        _ => return false,
+    }
+    true
+}
 
 #[derive(Clone, Copy, Default, webidl::WebIdlEnum)]
 #[webidl(name = "NavigationFocusReset", rename_all = "kebab-case")]
@@ -76,57 +137,77 @@ struct NavigationInterceptOptionsMembers {
 }
 
 #[derive(WebApiObject)]
-#[webapi(prototype = "Object", interface = web_api_interfaces::NavigationPrecommitController)]
+#[webapi(interface = web_api_interfaces::NavigationPrecommitController)]
 struct PrecommitControllerDeclaration<'scope> {
+    #[webapi(prototype)]
+    prototype: v8::Local<'scope, v8::Object>,
     #[webapi(slot = PRECOMMIT_CONTROLLER_EVENT_SLOT)]
     event: v8::Local<'scope, v8::Object>,
     #[webapi(slot = PRECOMMIT_CONTROLLER_ACTIVE_SLOT)]
     active: bool,
-    #[webapi(
-        method,
-        length = 1,
-        enumerable,
-        callback = precommit_controller_add_handler_callback,
-        data = object
-    )]
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::NavigationPrecommitController, enumerable, receiver)]
+struct NavigationPrecommitControllerPrototypeDeclaration {
+    #[webapi(method, length = 1, callback = precommit_controller_add_handler_callback)]
     add_handler: (),
-    #[webapi(
-        method,
-        length = 1,
-        enumerable,
-        callback = precommit_controller_redirect_callback,
-        data = object
-    )]
+    #[webapi(method, length = 1, callback = precommit_controller_redirect_callback)]
     redirect: (),
 }
 
-#[derive(Default, WebApiObject)]
-#[webapi(interface = web_api_interfaces::NavigateEvent)]
-struct NavigateEventMethodsDeclaration {
-    #[webapi(
-        method,
-        length = 0,
-        enumerable,
-        callback = navigate_event_intercept_callback,
-        data = object
-    )]
-    intercept: (),
-    #[webapi(
-        method,
-        length = 0,
-        enumerable,
-        callback = navigate_event_defer_page_swap_callback,
-        data = object
-    )]
+pub(in crate::context_bootstrap) fn install_navigation_precommit_controller_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    NavigationPrecommitControllerPrototypeDeclaration::initialize_prototype_template(
+        scope,
+        template.prototype_template(scope),
+    );
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::NavigateEvent, enumerable, receiver)]
+struct NavigateEventPrototypeDeclaration {
+    #[webapi(accessor_property = "navigationType", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "navigationType"))]
+    navigation_type: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "destination"))]
+    destination: (),
+    #[webapi(accessor_property = "canIntercept", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "canIntercept"))]
+    can_intercept: (),
+    #[webapi(accessor_property = "userInitiated", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "userInitiated"))]
+    user_initiated: (),
+    #[webapi(accessor_property = "hashChange", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "hashChange"))]
+    hash_change: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "signal"))]
+    signal: (),
+    #[webapi(accessor_property = "formData", getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "formData"))]
+    form_data: (),
+    #[webapi(accessor_property = "downloadRequest", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "downloadRequest"))]
+    download_request: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "info"))]
+    info: (),
+    #[webapi(accessor_property = "sourceElement", getter = crate::context_bootstrap::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "sourceElement"))]
+    source_element: (),
+    #[webapi(method, name = "intercept", length = 0, callback = navigate_event_intercept_callback)]
+    intercept_method: (),
+    #[webapi(method, name = "scroll", length = 0, callback = navigate_event_scroll_callback)]
+    scroll_method: (),
+    #[webapi(method = "deferPageSwap", length = 0, callback = navigate_event_defer_page_swap_callback)]
     defer_page_swap: (),
-    #[webapi(
-        method,
-        length = 0,
-        enumerable,
-        callback = navigate_event_scroll_callback,
-        data = object
-    )]
-    scroll: (),
+    #[webapi(accessor_property = "hasUAVisualTransition", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "hasUAVisualTransition"))]
+    has_ua_visual_transition: (),
+}
+
+/// 安装导航事件唯一公开声明；scope/template 为 Realm 和模板，无返回值或新增异常，实例不得另建同名方法。
+pub(in crate::context_bootstrap) fn install_navigate_event_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    NavigateEventPrototypeDeclaration::initialize_prototype_template(
+        scope,
+        template.prototype_template(scope),
+    );
 }
 
 #[derive(WebApiObject)]
@@ -778,10 +859,7 @@ fn navigate_event_intercept_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok(event) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        navigate_event_throw_synthetic_security_error(scope);
-        return;
-    };
+    let event = args.this();
     let view = event;
     let event = crate::context_bootstrap::events::event_backing(scope, view);
     let options = match webidl::parse_dictionary::<NavigationInterceptOptionsMembers>(
@@ -937,11 +1015,14 @@ fn install_navigate_event_precommit_transition<'s>(
     );
 }
 
+/// 创建带正确原型的控制器；scope/event 为当前 Realm 和关联事件，返回品牌化实例，原型初始化失败视为内部错误；方法状态由 receiver 读取。
 fn create_precommit_controller<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Object> {
-    PrecommitControllerDeclaration::new(event, true)
+    let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, "NavigationPrecommitController")
+        .expect("NavigationPrecommitController intrinsic prototype should initialize");
+    PrecommitControllerDeclaration::new(prototype, event, true)
         .bind(scope)
         .expect("precommit controller declaration should bind")
 }
@@ -1023,7 +1104,7 @@ fn precommit_controller_add_handler_callback<'s>(
             return;
         }
     };
-    let Some(event) = precommit_controller_event(scope, args.data()) else {
+    let Some(event) = precommit_controller_event(scope, args.this().into()) else {
         return;
     };
     // This is the final addHandler step. A failed residence write leaves a
@@ -1037,7 +1118,7 @@ fn precommit_controller_redirect_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(event) = precommit_controller_event(scope, args.data()) else {
+    let Some(event) = precommit_controller_event(scope, args.this().into()) else {
         return;
     };
     let navigation_type = crate::context_bootstrap::event_backing(scope, event)
@@ -1100,7 +1181,7 @@ fn precommit_controller_redirect_callback<'s>(
     {
         return;
     }
-    define_non_enumerable_string_property(scope, destination, "url", redirected.as_str());
+    crate::context_bootstrap::navigation_events::set_navigation_destination_url(scope, destination, redirected.as_str());
     set_navigate_event_private_bool(scope, event, NAVIGATE_EVENT_REDIRECTED_SLOT, true);
 }
 
@@ -1150,10 +1231,7 @@ fn navigate_event_defer_page_swap_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok(event) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        navigate_event_throw_synthetic_security_error(scope);
-        return;
-    };
+    let event = args.this();
     if !navigate_event_can_use_navigation_api(scope, event) {
         navigate_event_throw_synthetic_security_error(scope);
         return;
@@ -1168,10 +1246,7 @@ fn navigate_event_scroll_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok(event) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        navigate_event_throw_synthetic_security_error(scope);
-        return;
-    };
+    let event = args.this();
     if !navigate_event_can_use_navigation_api(scope, event) {
         navigate_event_throw_synthetic_security_error(scope);
         return;
@@ -1393,11 +1468,3 @@ fn submitter_is_html_element(
         .is_some_and(|node| node.is_element())
 }
 
-pub(in crate::context_bootstrap::events) fn initialize_navigate_event_methods<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
-) {
-    NavigateEventMethodsDeclaration::default()
-        .initialize(scope, event)
-        .expect("NavigateEvent methods declaration should initialize");
-}

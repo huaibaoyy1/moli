@@ -322,6 +322,7 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
   // reading callback.call would instead invoke a page-observable property.
   const rangeSlot = Symbol('MoliHighlightRanges');
   const typeSlot = Symbol('MoliHighlightType');
+  const prioritySlot = Symbol('MoliHighlightPriority');
   const registryEntries = [];
 
   function activeCount(records) {
@@ -358,11 +359,14 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
       initializeIdentity(this);
       this[rangeSlot] = [];
       this[typeSlot] = 'highlight';
-      this.priority = 0;
+      this[prioritySlot] = 0;
       this.add(...ranges);
     }
-    get size() {
-      return activeCount(this[rangeSlot]);
+    get priority() {
+      return this[prioritySlot];
+    }
+    set priority(value) {
+      this[prioritySlot] = Number(value) || 0;
     }
     get type() {
       return this[typeSlot];
@@ -372,6 +376,9 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
       if (next === 'highlight' || next === 'spelling-error' || next === 'grammar-error') {
         this[typeSlot] = next;
       }
+    }
+    get size() {
+      return activeCount(this[rangeSlot]);
     }
     add(...ranges) {
       for (const range of ranges) {
@@ -392,17 +399,8 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
       record.deleted = true;
       return true;
     }
-    has(range) {
-      return !!highlightRecord(this, range);
-    }
     entries() {
       return liveIterator(0, this[rangeSlot], record => [record.range, record.range]);
-    }
-    keys() {
-      return this.values();
-    }
-    values() {
-      return liveIterator(0, this[rangeSlot], record => record.range);
     }
     forEach(callback, thisArg = undefined) {
       if (!callbackIsCallable(callback)) {
@@ -412,10 +410,31 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
         callCallback(callback, thisArg, [range, range, this]);
       }
     }
+    has(range) {
+      return !!highlightRecord(this, range);
+    }
+    keys() {
+      return this.values();
+    }
+    values() {
+      return liveIterator(0, this[rangeSlot], record => record.range);
+    }
     [Symbol.iterator]() {
       return this.values();
     }
   }
+
+  for (const name of ['priority', 'type', 'size', 'add', 'clear', 'delete', 'entries', 'forEach', 'has', 'keys', 'values']) {
+    const descriptor = Object.getOwnPropertyDescriptor(Highlight.prototype, name);
+    if (!descriptor) continue;
+    descriptor.enumerable = true;
+    Object.defineProperty(Highlight.prototype, name, descriptor);
+  }
+
+  Object.defineProperty(Highlight.prototype, Symbol.toStringTag, {
+    configurable: true,
+    value: 'Highlight'
+  });
 
   function HighlightRegistry() {
     throw new TypeError('Illegal constructor');
@@ -429,8 +448,76 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
         return activeCount(registryEntries);
       }
     },
+    clear: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value() {
+        for (const record of registryEntries) {
+          record.deleted = true;
+        }
+      }
+    },
+    delete: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value(name) {
+        const record = registryRecord(name);
+        if (!record) return false;
+        record.deleted = true;
+        return true;
+      }
+    },
+    entries: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value() {
+        return liveIterator(1, registryEntries, record => [record.name, record.highlight]);
+      }
+    },
+    forEach: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value(callback, thisArg = undefined) {
+        if (!callbackIsCallable(callback)) {
+          throw new TypeError('HighlightRegistry.forEach callback must be callable');
+        }
+        for (const [name, highlight] of this.entries()) {
+          callCallback(callback, thisArg, [highlight, name, this]);
+        }
+      }
+    },
+    get: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value(name) {
+        const record = registryRecord(name);
+        return record ? record.highlight : undefined;
+      }
+    },
+    has: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value(name) {
+        return !!registryRecord(name);
+      }
+    },
+    keys: {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value() {
+        return liveIterator(1, registryEntries, record => record.name);
+      }
+    },
     set: {
       configurable: true,
+      enumerable: true,
       writable: true,
       value(name, highlight) {
         const key = String(name);
@@ -448,73 +535,18 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
         return this;
       }
     },
-    get: {
-      configurable: true,
-      writable: true,
-      value(name) {
-        const record = registryRecord(name);
-        return record ? record.highlight : undefined;
-      }
-    },
-    has: {
-      configurable: true,
-      writable: true,
-      value(name) {
-        return !!registryRecord(name);
-      }
-    },
-    delete: {
-      configurable: true,
-      writable: true,
-      value(name) {
-        const record = registryRecord(name);
-        if (!record) return false;
-        record.deleted = true;
-        return true;
-      }
-    },
-    clear: {
-      configurable: true,
-      writable: true,
-      value() {
-        for (const record of registryEntries) {
-          record.deleted = true;
-        }
-      }
-    },
-    entries: {
-      configurable: true,
-      writable: true,
-      value() {
-        return liveIterator(1, registryEntries, record => [record.name, record.highlight]);
-      }
-    },
-    keys: {
-      configurable: true,
-      writable: true,
-      value() {
-        return liveIterator(1, registryEntries, record => record.name);
-      }
-    },
     values: {
       configurable: true,
+      enumerable: true,
       writable: true,
       value() {
         return liveIterator(1, registryEntries, record => record.highlight);
       }
-    },
-    forEach: {
-      configurable: true,
-      writable: true,
-      value(callback, thisArg = undefined) {
-        if (!callbackIsCallable(callback)) {
-          throw new TypeError('HighlightRegistry.forEach callback must be callable');
-        }
-        for (const [name, highlight] of this.entries()) {
-          callCallback(callback, thisArg, [highlight, name, this]);
-        }
-      }
     }
+  });
+  Object.defineProperty(HighlightRegistry.prototype, Symbol.toStringTag, {
+    configurable: true,
+    value: 'HighlightRegistry'
   });
   HighlightRegistry.prototype[Symbol.iterator] = HighlightRegistry.prototype.entries;
 
@@ -625,6 +657,7 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
 
   Object.defineProperty(HighlightRegistry.prototype, 'highlightsFromPoint', {
     configurable: true,
+    enumerable: true,
     writable: true,
     value(x, y, options = {}) {
       if (arguments.length < 2) {

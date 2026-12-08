@@ -357,7 +357,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,t
 <div class="grid-2"><section class="panel"><h2>采样质量</h2><dl class="facts" id="sampling-facts"></dl></section><section class="panel"><h2>运行环境</h2><dl class="facts" id="environment-facts"></dl></section></div>
 <section class="panel"><h2>方法与限制</h2><ul>
  <li id="run-shape"></li>
- <li>二进制由 <code>cargo build --release --locked -p moli</code> 构建；参数沿用 sequential-navigation soak 的超时、Network diagnostics 与导航边界资源采样。</li>
+ <li>二进制与构建来源以本次 metadata 为准；参数沿用 sequential-navigation soak 的超时、Network diagnostics 与导航边界资源采样。</li>
  <li>RSS/PSS 是每次导航完成后的进程树检查点；CPU/RSS/PSS 时间序列由 procfs 每 100 ms 采样。CPU 的 100% 表示一个逻辑核。</li>
  <li>公开网站与公网链路不可控，因此延迟包含远端与网络波动。本报告没有 base/Chromium 对照，不用于声称相对性能提升。</li>
  <li>服务进程在采样完成后由 harness 主动 SIGTERM，原始 <code>process.returncode=143</code> 是正常收尾；benchmark 自身退出码为 0。</li>
@@ -371,7 +371,7 @@ const R=JSON.parse(document.getElementById('report-data').textContent),S=R.summa
 const colors={blue:'#60a5fa',green:'#34d399',amber:'#fbbf24',red:'#fb7185',purple:'#c084fc',cyan:'#22d3ee',muted:'#94a3b8'};
 const fmt=(v,n=1)=>v==null?'—':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n});
 const set=(id,value)=>document.getElementById(id).textContent=value;
-set('report-title',`Moli ${S.navigation.attempted} 次顺序导航性能报告`);document.title=`Moli ${S.navigation.attempted} 次顺序导航性能报告`;set('run-description',`Commit ${S.metadata.commit.slice(0,12)} · ${S.urls_per_round} 个 URL × ${S.rounds} 个循环 · release 构建 · Network diagnostics ${S.network_diagnostics?'开启':'关闭'}`);set('run-time',`${S.started_at} — ${S.finished_at}`);set('run-shape',`本次运行 ${S.navigation.attempted} 次导航：${S.urls_per_round} 个 URL × ${S.rounds} 个循环；URL 顺序见原始 result.json。`); const badge=document.getElementById('status'); badge.classList.add(S.status); badge.textContent=`${S.status.toUpperCase()} · ${S.navigation.observable_passes} / ${S.navigation.attempted}`;
+set('report-title',`Moli ${S.navigation.attempted} 次顺序导航性能报告`);document.title=`Moli ${S.navigation.attempted} 次顺序导航性能报告`;set('run-description',`Commit ${S.metadata.commit.slice(0,12)} · ${S.urls_per_round} 个 URL × ${S.rounds} 个循环 · Network diagnostics ${S.network_diagnostics?'开启':'关闭'}`);set('run-time',`${S.started_at} — ${S.finished_at}`);set('run-shape',`本次运行 ${S.navigation.attempted} 次导航：${S.urls_per_round} 个 URL × ${S.rounds} 个循环；URL 顺序见原始 result.json。`); const badge=document.getElementById('status'); badge.classList.add(S.status); badge.textContent=`${S.status.toUpperCase()} · ${S.navigation.observable_passes} / ${S.navigation.attempted}`;
 set('card-nav',`${S.navigation.observable_passes} / ${S.navigation.attempted}`); set('card-nav-sub',`失败 ${S.navigation.failures} · 恢复 ${S.navigation.recovery_attempts} · superseded ${S.navigation.superseded_passes}`);
 set('card-duration',`${fmt(S.duration_seconds/60,2)} min`);set('card-throughput',`${fmt(S.throughput_navigations_per_second,3)} nav/s`);set('card-load',`${fmt(S.latency.load_ms.p50/1000,2)} / ${fmt(S.latency.load_ms.p95/1000,2)}s`);set('card-load-sub',`P99 ${fmt(S.latency.load_ms.p99/1000,2)}s`);
 set('card-rss',`${fmt(S.memory.rss_mib.final)} / ${fmt(S.memory.rss_mib.peak)}`);set('card-slope',`${S.memory.rss_mib.warm_slope_per_100_navigations>=0?'+':''}${fmt(S.memory.rss_mib.warm_slope_per_100_navigations,2)}`);set('card-cpu',`${fmt(S.cpu.average)}% / ${fmt(S.cpu.max,0)}%`);set('card-cpu-sub',`P95 ${fmt(S.cpu.p95)}% · 100%=1 核`);

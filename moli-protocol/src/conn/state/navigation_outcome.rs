@@ -174,6 +174,7 @@ impl RendererMainDocumentCommitSeed {
                 .as_ref()
                 .map(|initiator| initiator.document_referrer(final_url)),
             timestamp: self.timestamp,
+            navigation_response_timing: None,
             session_history_position: None,
             browsing_context_group: self
                 .browsing_context_group
@@ -345,6 +346,7 @@ pub struct NavigationDispatchState {
     pub(crate) redirect_chain: Vec<moli_fetch::RedirectInfo>,
     pub(crate) redirect_headers: Option<moli_fetch::RequestHeaders>,
     pub navigate_id: Option<u64>,
+    /// 精确目标持有导航存活权；调试连接只保留原命令回包地址，不控制提交生命周期。
     pub(crate) owner: CommandOwnerScope,
     pub(crate) result_projection: NavigationResultProjection,
     pub frame_id: String,

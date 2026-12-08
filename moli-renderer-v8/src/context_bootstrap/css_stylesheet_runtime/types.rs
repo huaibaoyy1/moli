@@ -219,9 +219,6 @@ pub enum CssRulePdbDeclarationKind {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSRule)]
 pub struct CssRuleConstantsDeclaration {
-    #[webapi(constant = "UNKNOWN_RULE", value = CSS_RULE_UNKNOWN_RULE_TYPE)]
-    pub unknown_rule: (),
-
     #[webapi(constant = "STYLE_RULE", value = CSS_RULE_STYLE_RULE_TYPE)]
     pub style_rule: (),
 
@@ -240,17 +237,17 @@ pub struct CssRuleConstantsDeclaration {
     #[webapi(constant = "PAGE_RULE", value = CSS_RULE_PAGE_RULE_TYPE)]
     pub page_rule: (),
 
-    #[webapi(constant = "KEYFRAMES_RULE", value = CSS_RULE_KEYFRAMES_RULE_TYPE)]
-    pub keyframes_rule: (),
-
-    #[webapi(constant = "KEYFRAME_RULE", value = CSS_RULE_KEYFRAME_RULE_TYPE)]
-    pub keyframe_rule: (),
-
     #[webapi(constant = "MARGIN_RULE", value = CSS_RULE_MARGIN_RULE_TYPE)]
     pub margin_rule: (),
 
     #[webapi(constant = "NAMESPACE_RULE", value = CSS_RULE_NAMESPACE_RULE_TYPE)]
     pub namespace_rule: (),
+
+    #[webapi(constant = "KEYFRAMES_RULE", value = CSS_RULE_KEYFRAMES_RULE_TYPE)]
+    pub keyframes_rule: (),
+
+    #[webapi(constant = "KEYFRAME_RULE", value = CSS_RULE_KEYFRAME_RULE_TYPE)]
+    pub keyframe_rule: (),
 
     #[webapi(
         constant = "COUNTER_STYLE_RULE",
@@ -258,23 +255,14 @@ pub struct CssRuleConstantsDeclaration {
     )]
     pub counter_style_rule: (),
 
-    #[webapi(constant = "SUPPORTS_RULE", value = CSS_RULE_SUPPORTS_RULE_TYPE)]
-    pub supports_rule: (),
-
     #[webapi(
         constant = "FONT_FEATURE_VALUES_RULE",
         value = CSS_RULE_FONT_FEATURE_VALUES_RULE_TYPE
     )]
     pub font_feature_values_rule: (),
 
-    #[webapi(constant = "VIEWPORT_RULE", value = 15u32)]
-    pub viewport_rule: (),
-
-    #[webapi(constant = "REGION_STYLE_RULE", value = 16u32)]
-    pub region_style_rule: (),
-
-    #[webapi(constant = "CONTAINER_RULE", value = CSS_RULE_CONTAINER_RULE_TYPE)]
-    pub container_rule: (),
+    #[webapi(constant = "SUPPORTS_RULE", value = CSS_RULE_SUPPORTS_RULE_TYPE)]
+    pub supports_rule: (),
 }
 
 #[derive(WebApiObject)]
@@ -417,18 +405,12 @@ pub struct MediaListDeclaration<'scope> {
 pub struct StyleSheetBasePrototypeDeclaration {
     #[webapi(accessor_property, getter = css_style_sheet_type_getter_callback)]
     r#type: (),
-    #[webapi(
-        accessor_property,
-        getter = css_style_sheet_disabled_getter_callback,
-        setter = css_style_sheet_disabled_setter_callback
-    )]
-    pub disabled: (),
+    #[webapi(accessor_property, getter = css_style_sheet_href_getter_callback)]
+    pub href: (),
     #[webapi(accessor_property, getter = css_style_sheet_owner_node_getter_callback)]
     pub owner_node: (),
     #[webapi(accessor_property, getter = css_style_sheet_parent_style_sheet_getter_callback)]
     pub parent_style_sheet: (),
-    #[webapi(accessor_property, getter = css_style_sheet_href_getter_callback)]
-    pub href: (),
     #[webapi(accessor_property, getter = css_style_sheet_title_getter_callback)]
     pub title: (),
     #[webapi(
@@ -437,29 +419,35 @@ pub struct StyleSheetBasePrototypeDeclaration {
         setter = css_style_sheet_media_setter_callback
     )]
     pub media: (),
+    #[webapi(
+        accessor_property,
+        getter = css_style_sheet_disabled_getter_callback,
+        setter = css_style_sheet_disabled_setter_callback
+    )]
+    pub disabled: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSStyleSheet, enumerable)]
 pub struct CssStyleSheetPrototypeDeclaration {
+    #[webapi(accessor_property, getter = css_style_sheet_owner_rule_getter_callback)]
+    pub owner_rule: (),
     #[webapi(accessor_property, getter = css_style_sheet_css_rules_getter_callback)]
     pub css_rules: (),
     #[webapi(accessor_property, getter = css_style_sheet_css_rules_getter_callback)]
     pub rules: (),
-    #[webapi(accessor_property, getter = css_style_sheet_owner_rule_getter_callback)]
-    pub owner_rule: (),
-    #[webapi(method, length = 1, callback = css_style_sheet_insert_rule_callback)]
-    pub insert_rule: (),
+    #[webapi(method, length = 0, callback = css_style_sheet_add_rule_callback)]
+    pub add_rule: (),
     #[webapi(method, length = 1, callback = css_style_sheet_delete_rule_callback)]
     pub delete_rule: (),
-    #[webapi(method, length = 1, callback = css_style_sheet_replace_callback)]
+    #[webapi(method, length = 1, callback = css_style_sheet_insert_rule_callback)]
+    pub insert_rule: (),
+    #[webapi(method, length = 0, callback = css_style_sheet_remove_rule_callback)]
+    pub remove_rule: (),
+    #[webapi(method, length = 1, callback = css_style_sheet_replace_callback, returns_promise)]
     pub replace: (),
     #[webapi(method, length = 1, callback = css_style_sheet_replace_sync_callback)]
     pub replace_sync: (),
-    #[webapi(method, length = 0, callback = css_style_sheet_remove_rule_callback)]
-    pub remove_rule: (),
-    #[webapi(method, length = 0, callback = css_style_sheet_add_rule_callback)]
-    pub add_rule: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -493,20 +481,20 @@ pub struct CssRuleListPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaList, enumerable)]
 pub struct MediaListPrototypeDeclaration {
+    #[webapi(accessor_property, getter = media_list_length_getter_callback)]
+    pub length: (),
     #[webapi(
         accessor_property,
         getter = media_list_media_text_getter_callback,
         setter = media_list_media_text_setter_callback
     )]
     pub media_text: (),
-    #[webapi(accessor_property, getter = media_list_length_getter_callback)]
-    pub length: (),
-    #[webapi(method, length = 1, callback = media_list_item_callback)]
-    pub item: (),
-    #[webapi(method, length = 1, callback = media_list_delete_medium_callback)]
-    pub delete_medium: (),
     #[webapi(method, length = 1, callback = media_list_append_medium_callback)]
     pub append_medium: (),
+    #[webapi(method, length = 1, callback = media_list_delete_medium_callback)]
+    pub delete_medium: (),
+    #[webapi(method, length = 1, callback = media_list_item_callback)]
+    pub item: (),
     #[webapi(method = "toString", length = 0, callback = media_list_to_string_callback)]
     pub to_string: (),
     #[webapi(
@@ -545,10 +533,10 @@ pub struct CssRulePrototypeDeclaration {
 pub struct CssGroupingRulePrototypeDeclaration {
     #[webapi(accessor_property, getter = css_grouping_rule_css_rules_getter_callback)]
     pub css_rules: (),
-    #[webapi(method, length = 1, callback = css_grouping_rule_insert_rule_callback)]
-    pub insert_rule: (),
     #[webapi(method, length = 1, callback = css_grouping_rule_delete_rule_callback)]
     pub delete_rule: (),
+    #[webapi(method, length = 1, callback = css_grouping_rule_insert_rule_callback)]
+    pub insert_rule: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -559,10 +547,11 @@ pub struct CssConditionRulePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::CSSMediaRule, enumerable)]
+#[webapi(interface = web_api_interfaces::CSSMediaRule)]
 pub struct CssMediaRulePrototypeDeclaration {
     #[webapi(
         accessor_property,
+        enumerable,
         getter = css_media_rule_media_getter_callback,
         setter = css_media_rule_media_setter_callback
     )]
@@ -572,7 +561,7 @@ pub struct CssMediaRulePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::CSSSupportsRule, enumerable)]
+#[webapi(interface = web_api_interfaces::CSSSupportsRule)]
 pub struct CssSupportsRulePrototypeDeclaration {
     #[webapi(accessor_property, getter = css_supports_rule_matches_getter_callback)]
     pub matches: (),
@@ -585,6 +574,8 @@ pub struct CssContainerRulePrototypeDeclaration {
     pub container_name: (),
     #[webapi(accessor_property, getter = css_container_rule_container_query_getter_callback)]
     pub container_query: (),
+    #[webapi(accessor_property, getter = css_condition_rule_condition_text_getter_callback)]
+    pub conditions: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -668,15 +659,15 @@ pub struct CssFontFeatureValuesRulePrototypeDeclaration {
     pub ornaments: (),
     #[webapi(accessor_property, getter = css_font_feature_values_rule_stylistic_getter_callback)]
     pub stylistic: (),
-    #[webapi(accessor_property, getter = css_font_feature_values_rule_styleset_getter_callback)]
-    pub styleset: (),
+    #[webapi(accessor_property, getter = css_font_feature_values_rule_swash_getter_callback)]
+    pub swash: (),
     #[webapi(
         accessor_property,
         getter = css_font_feature_values_rule_character_variant_getter_callback
     )]
     pub character_variant: (),
-    #[webapi(accessor_property, getter = css_font_feature_values_rule_swash_getter_callback)]
-    pub swash: (),
+    #[webapi(accessor_property, getter = css_font_feature_values_rule_styleset_getter_callback)]
+    pub styleset: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -700,16 +691,16 @@ pub struct CssPropertyRulePrototypeDeclaration {
 pub struct CssPageRulePrototypeDeclaration {
     #[webapi(
         accessor_property,
-        getter = css_page_rule_style_getter_callback,
-        setter = css_page_rule_style_setter_callback
-    )]
-    pub style: (),
-    #[webapi(
-        accessor_property,
         getter = css_page_rule_selector_text_getter_callback,
         setter = css_page_rule_selector_text_setter_callback
     )]
     pub selector_text: (),
+    #[webapi(
+        accessor_property,
+        getter = css_page_rule_style_getter_callback,
+        setter = css_page_rule_style_setter_callback
+    )]
+    pub style: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -723,14 +714,14 @@ pub struct CssKeyframesRulePrototypeDeclaration {
     pub name: (),
     #[webapi(accessor_property, getter = css_keyframes_rule_css_rules_getter_callback)]
     pub css_rules: (),
-    #[webapi(accessor_property, getter = css_keyframes_rule_length_getter_callback)]
-    pub length: (),
     #[webapi(method, length = 1, callback = css_keyframes_rule_append_rule_callback)]
     pub append_rule: (),
     #[webapi(method, length = 1, callback = css_keyframes_rule_delete_rule_callback)]
     pub delete_rule: (),
     #[webapi(method, length = 1, callback = css_keyframes_rule_find_rule_callback)]
     pub find_rule: (),
+    #[webapi(accessor_property, getter = css_keyframes_rule_length_getter_callback)]
+    pub length: (),
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
         symbol = "iterator"
@@ -772,6 +763,26 @@ pub struct CssNamespaceRulePrototypeDeclaration {
 pub struct CssCounterStyleRulePrototypeDeclaration {
     #[webapi(accessor_property, getter = css_counter_style_rule_name_getter_callback)]
     pub name: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub system: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub symbols: (),
+    #[webapi(accessor_property = "additiveSymbols", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub additive_symbols: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub negative: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub prefix: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub suffix: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub range: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub pad: (),
+    #[webapi(accessor_property = "speakAs", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub speak_as: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
+    pub fallback: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -789,8 +800,14 @@ pub struct CssStyleRulePrototypeDeclaration {
         setter = css_style_rule_style_setter_callback
     )]
     pub style: (),
+    #[webapi(accessor_property, getter = css_style_rule_style_map_getter_callback)]
+    pub style_map: (),
     #[webapi(accessor_property, getter = css_style_rule_css_rules_getter_callback)]
     pub css_rules: (),
+    #[webapi(method, length = 1, callback = css_grouping_rule_delete_rule_callback)]
+    pub delete_rule: (),
+    #[webapi(method, length = 1, callback = css_grouping_rule_insert_rule_callback)]
+    pub insert_rule: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

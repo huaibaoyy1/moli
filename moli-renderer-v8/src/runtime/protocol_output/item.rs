@@ -6,16 +6,18 @@ use crate::runtime::{
     DetachedParserScriptFetchContinuation, RendererDedicatedWorkerTargetEvent,
     RendererDocumentLifecycleEvent, RendererDocumentLifecycleIdentity,
     RendererDocumentSourcedSameDocumentNavigation,
-    RendererDocumentSourcedTopLevelLocationNavigation, RendererDomMutationEventBatch,
-    RendererMainDocumentCommit, RendererPendingDownloadActivation,
-    RendererPendingFileChooserActivation, RendererPendingJavaScriptDialog,
-    RendererPendingPopupActivation, RendererPendingTopLevelHistoryTraversal,
-    RendererRuntimeCommandCausalIdentity, RendererRuntimeInspectorMessageBatch,
+    RendererDocumentSourcedTopLevelLocationNavigation, RendererMainDocumentCommit,
+    RendererPendingDownloadActivation, RendererPendingFileChooserActivation,
+    RendererPendingJavaScriptDialog, RendererPendingPopupActivation,
+    RendererPendingTopLevelHistoryTraversal, RendererRuntimeCommandCausalIdentity,
     RendererServiceWorkerTargetEvent, RendererSharedWorkerTargetEvent,
 };
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::{RendererDomMutationEventBatch, RendererRuntimeInspectorMessageBatch};
+#[cfg(feature = "devtools-protocol")]
+use moli_page_types::PendingRuntimeBindingCall;
 use moli_page_types::{
-    PendingRuntimeBindingCall, PendingSubresourceContinueEvent, PendingSubresourceFetchInfo,
-    ScriptNetworkOutputItem,
+    PendingSubresourceContinueEvent, PendingSubresourceFetchInfo, PendingSubresourceResponseInfo, ScriptNetworkOutputItem,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -78,6 +80,11 @@ pub enum RendererOwnerAction {
         info: Box<PendingSubresourceFetchInfo>,
         continuation: DetachedParserScriptFetchContinuation,
     },
+    DetachedParserScriptFetchResponsePause {
+        source_document: RendererDocumentLifecycleIdentity,
+        info: Box<PendingSubresourceResponseInfo>,
+        continuation: DetachedParserScriptFetchContinuation,
+    },
     SharedWorkerTargetLifecycle(RendererSharedWorkerTargetEvent),
     ServiceWorkerTargetLifecycle(RendererServiceWorkerTargetEvent),
     DedicatedWorkerTargetLifecycle(RendererDedicatedWorkerTargetEvent),
@@ -90,6 +97,7 @@ pub enum RendererOwnerAction {
 /// protocol-boundary responsibility.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RendererProtocolObservation {
+    #[cfg(feature = "devtools-protocol")]
     WebMcp(moli_page_types::RendererWebMcpObservation),
     MainDocumentCommit(RendererMainDocumentCommit),
     DocumentTitleChanged(RendererDocumentTitleChanged),
@@ -98,10 +106,14 @@ pub enum RendererProtocolObservation {
         source_document: RendererDocumentLifecycleIdentity,
         item: ScriptNetworkOutputItem,
     },
+    #[cfg(feature = "devtools-protocol")]
     RuntimeBinding(PendingRuntimeBindingCall),
+    #[cfg(feature = "devtools-protocol")]
     DomMutations(RendererDomMutationEventBatch),
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspector(RendererRuntimeInspectorMessageBatch),
     RuntimeConsole(crate::runtime::RuntimeConsoleMessageSnapshot),
+    #[cfg(feature = "devtools-protocol")]
     InspectorIssue {
         source_document: RendererDocumentLifecycleIdentity,
         issue: moli_page_types::InspectorIssueSnapshot,
@@ -136,9 +148,13 @@ pub(crate) struct PendingRendererOutputRecord {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RendererOutputResolutionError {
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspector,
+    #[cfg(feature = "devtools-protocol")]
     SharedWorkerRuntimeInspector,
+    #[cfg(feature = "devtools-protocol")]
     ServiceWorkerRuntimeInspector,
+    #[cfg(feature = "devtools-protocol")]
     DedicatedWorkerRuntimeInspector,
 }
 
@@ -178,6 +194,7 @@ impl PendingRendererOutputRecord {
         &self.item
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn resolution_error(&self) -> Option<RendererOutputResolutionError> {
         match &self.item {
             RendererOutputItem::Observation(RendererProtocolObservation::RuntimeInspector(
@@ -219,6 +236,7 @@ impl PendingRendererOutputRecord {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn with_runtime_inspector_batch_mut(
         &mut self,
         visit: impl FnOnce(&mut RendererRuntimeInspectorMessageBatch),
@@ -235,6 +253,7 @@ impl PendingRendererOutputRecord {
     /// by a publication. Runtime Inspector records may be enriched between
     /// append and this boundary; unresolved identity can no longer cross it.
     pub(crate) fn resolve(self) -> Result<RendererOutputRecord, RendererOutputResolutionError> {
+        #[cfg(feature = "devtools-protocol")]
         if let Some(error) = self.resolution_error() {
             return Err(error);
         }

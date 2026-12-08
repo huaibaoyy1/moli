@@ -3,12 +3,15 @@ use crate::{
     native_bridge::{JsContextHostBridgeRef, RuntimeObservableContextToken},
     script_vm::inspector::DocumentInspectorContextRegistrationId,
 };
+#[cfg(feature = "devtools-protocol")]
 use moli_page_types::DevToolsSessionKey;
+#[cfg(feature = "devtools-protocol")]
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub(super) struct PageIsolatedWorldContext {
     pub(super) name: String,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) devtools_session: Option<DevToolsSessionKey>,
     pub(super) grant_universal_access: bool,
     pub(super) frame_id: Option<String>,
@@ -26,6 +29,7 @@ pub(super) struct PageIsolatedWorldRegistry {
     contexts: BTreeMap<i64, PageIsolatedWorldContext>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 struct InspectorIsolatedContextCreated<'a> {
     inspector_context_id: i64,
     realm_id: Option<String>,
@@ -92,16 +96,18 @@ impl PageIsolatedWorldRegistry {
 
     pub(super) fn execution_context_id_for_scope(
         &self,
-        devtools_session: Option<&DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<&DevToolsSessionKey>,
         frame_id: Option<&str>,
         name: &str,
     ) -> Option<i64> {
         self.contexts
             .iter()
             .find_map(|(execution_context_id, world)| {
-                (world.devtools_session.as_ref() == devtools_session
-                    && world.frame_id.as_deref() == frame_id
-                    && world.name == name)
+                #[cfg(feature = "devtools-protocol")]
+                if world.devtools_session.as_ref() != devtools_session {
+                    return None;
+                }
+                (world.frame_id.as_deref() == frame_id && world.name == name)
                     .then_some(*execution_context_id)
             })
     }
@@ -112,6 +118,7 @@ impl PageIsolatedWorldRegistry {
             .any(|world| world.frame_id.as_deref() == frame_id && world.name == name)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn execution_context_ids_for_devtools_session(
         &self,
         devtools_session: &DevToolsSessionKey,
@@ -125,6 +132,7 @@ impl PageIsolatedWorldRegistry {
             .collect()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn execution_context_ids_for_name(&self, name: &str) -> Vec<i64> {
         self.contexts
             .iter()
@@ -134,6 +142,7 @@ impl PageIsolatedWorldRegistry {
             .collect()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn pending_inspector_attachment_ids(&self) -> Vec<i64> {
         self.contexts
             .iter()
@@ -146,6 +155,7 @@ impl PageIsolatedWorldRegistry {
             .collect()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn inspector_execution_context_id(&self, execution_context_id: i64) -> Option<i64> {
         self.contexts
             .get(&execution_context_id)
@@ -165,6 +175,7 @@ impl PageIsolatedWorldRegistry {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn record_inspector_context_state(
         &mut self,
         messages: &[Value],
@@ -199,6 +210,7 @@ impl PageIsolatedWorldRegistry {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn clear_inspector_context_state(&mut self) {
         for world in self.contexts.values_mut() {
             world.inspector_execution_context_id = None;
@@ -206,6 +218,7 @@ impl PageIsolatedWorldRegistry {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn clear_destroyed_inspector_context_state(
         &mut self,
         destroyed_id: Option<i64>,
@@ -223,6 +236,7 @@ impl PageIsolatedWorldRegistry {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn matching_execution_context_id(
         &self,
         created: &InspectorIsolatedContextCreated<'_>,
@@ -243,6 +257,7 @@ impl PageIsolatedWorldRegistry {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn matches_inspector_context(
         &self,
         world: &PageIsolatedWorldContext,
@@ -253,6 +268,7 @@ impl PageIsolatedWorldRegistry {
             && frame_scope_matches(world.frame_id.as_deref(), created.frame_id, root_frame_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn set_inspector_execution_context_id(
         &mut self,
         execution_context_id: i64,
@@ -285,6 +301,7 @@ impl PageIsolatedWorldRegistry {
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl InspectorIsolatedContextCreated<'_> {
     fn from_message(message: &Value) -> Option<InspectorIsolatedContextCreated<'_>> {
         let context = &message["params"]["context"];
@@ -300,6 +317,7 @@ impl InspectorIsolatedContextCreated<'_> {
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn frame_scope_matches(
     world_frame_id: Option<&str>,
     inspector_frame_id: Option<&str>,

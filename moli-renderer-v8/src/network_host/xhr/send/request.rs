@@ -34,6 +34,8 @@ pub(super) enum XhrSendPrepareError {
     Url(ResolveContextUrlError),
 }
 
+/// 为XHR断点解析xhr请求地址；scope/host须属于当前Realm，失败退回原地址，不改变正常请求路径。
+#[cfg(feature = "devtools-protocol")]
 pub(super) fn xhr_dom_debugger_request_url<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     host: &JsContextHost,

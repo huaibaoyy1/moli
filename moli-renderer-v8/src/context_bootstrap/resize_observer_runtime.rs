@@ -5,7 +5,47 @@ use crate::util::{get_private_value, serialize_v8_iter_array, set_private_value}
 use crate::web_api_interfaces;
 use crate::webidl;
 use crate::window_webidl_callback::WindowWebIdlCallbackFunctionOutcome;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
+
+const RESIZE_OBSERVER_ENTRY_TARGET_SLOT: &str = "__moliResizeObserverEntryTarget";
+const RESIZE_OBSERVER_ENTRY_CONTENT_RECT_SLOT: &str = "__moliResizeObserverEntryContentRect";
+const RESIZE_OBSERVER_ENTRY_CONTENT_BOX_SIZE_SLOT: &str = "__moliResizeObserverEntryContentBoxSize";
+const RESIZE_OBSERVER_ENTRY_BORDER_BOX_SIZE_SLOT: &str = "__moliResizeObserverEntryBorderBoxSize";
+const RESIZE_OBSERVER_ENTRY_DEVICE_PIXEL_CONTENT_BOX_SIZE_SLOT: &str = "__moliResizeObserverEntryDevicePixelContentBoxSize";
+const RESIZE_OBSERVER_ENTRY_ATTRIBUTE_SLOTS: &[&str] = &[
+    RESIZE_OBSERVER_ENTRY_TARGET_SLOT, RESIZE_OBSERVER_ENTRY_CONTENT_RECT_SLOT,
+    RESIZE_OBSERVER_ENTRY_CONTENT_BOX_SIZE_SLOT, RESIZE_OBSERVER_ENTRY_BORDER_BOX_SIZE_SLOT,
+    RESIZE_OBSERVER_ENTRY_DEVICE_PIXEL_CONTENT_BOX_SIZE_SLOT,
+];
+const RESIZE_OBSERVER_SIZE_INLINE_SLOT: &str = "__moliResizeObserverSizeInlineSize";
+const RESIZE_OBSERVER_SIZE_BLOCK_SLOT: &str = "__moliResizeObserverSizeBlockSize";
+const RESIZE_OBSERVER_SIZE_ATTRIBUTE_SLOTS: &[&str] = &[
+    RESIZE_OBSERVER_SIZE_INLINE_SLOT, RESIZE_OBSERVER_SIZE_BLOCK_SLOT,
+];
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ResizeObserverSize, enumerable)]
+pub(super) struct ResizeObserverSizePrototypeDeclaration {
+    #[webapi(accessor_property, getter = resize_observer_size_attribute_getter, data = crate::util::callback_data_index_value(scope, 0))]
+    inline_size: (),
+    #[webapi(accessor_property, getter = resize_observer_size_attribute_getter, data = crate::util::callback_data_index_value(scope, 1))]
+    block_size: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ResizeObserverEntry, enumerable)]
+pub(super) struct ResizeObserverEntryPrototypeDeclaration {
+    #[webapi(accessor_property, getter = resize_observer_entry_attribute_getter, data = crate::util::callback_data_index_value(scope, 0))]
+    target: (),
+    #[webapi(accessor_property, getter = resize_observer_entry_attribute_getter, data = crate::util::callback_data_index_value(scope, 1))]
+    content_rect: (),
+    #[webapi(accessor_property = "contentBoxSize", getter = resize_observer_entry_attribute_getter, data = crate::util::callback_data_index_value(scope, 2))]
+    content_box_size: (),
+    #[webapi(accessor_property = "borderBoxSize", getter = resize_observer_entry_attribute_getter, data = crate::util::callback_data_index_value(scope, 3))]
+    border_box_size: (),
+    #[webapi(accessor_property = "devicePixelContentBoxSize", getter = resize_observer_entry_attribute_getter, data = crate::util::callback_data_index_value(scope, 4))]
+    device_pixel_content_box_size: (),
+}
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::ResizeObserver)]
@@ -27,17 +67,17 @@ struct ResizeObserverObjectDeclaration<'s> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ResizeObserverEntry, prototype = "Object")]
+#[webapi(interface = web_api_interfaces::ResizeObserverEntry)]
 struct ResizeObserverEntryDeclaration<'scope> {
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_ENTRY_TARGET_SLOT)]
     target: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_ENTRY_CONTENT_RECT_SLOT)]
     content_rect: v8::Local<'scope, v8::Object>,
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_ENTRY_CONTENT_BOX_SIZE_SLOT)]
     content_box_size: Vec<ResizeObserverSizeDeclaration>,
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_ENTRY_BORDER_BOX_SIZE_SLOT)]
     border_box_size: Vec<ResizeObserverSizeDeclaration>,
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_ENTRY_DEVICE_PIXEL_CONTENT_BOX_SIZE_SLOT)]
     device_pixel_content_box_size: Vec<ResizeObserverSizeDeclaration>,
 }
 
@@ -51,12 +91,48 @@ struct ResizeObserverObservedRecordDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ResizeObserverSize, prototype = "Object")]
+#[webapi(interface = web_api_interfaces::ResizeObserverSize)]
 struct ResizeObserverSizeDeclaration {
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_SIZE_INLINE_SLOT)]
     inline_size: f64,
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = RESIZE_OBSERVER_SIZE_BLOCK_SLOT)]
     block_size: f64,
+}
+
+/// 从ResizeObserverEntry的私有槽读取原型字段。
+///
+/// # 参数
+/// - `scope`：当前Realm的V8作用域。
+/// - `args`：包含Entry receiver及槽索引的访问器参数。
+/// - `rv`：V8返回值槽。
+/// # 返回
+/// 返回target、contentRect或相应box size数组。
+/// # 错误
+/// receiver不是ResizeObserverEntry时抛出`TypeError`。
+/// # 调用注意事项
+/// 数组中的ResizeObserverSize实例使用各自的私有槽和原型getter。
+fn resize_observer_entry_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::ResizeObserverEntry::is_instance(scope, args.this()) { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(slot) = crate::util::callback_data_item(scope, &args, RESIZE_OBSERVER_ENTRY_ATTRIBUTE_SLOTS, "ResizeObserverEntry attribute") else { rv.set_undefined(); return; };
+    rv.set(get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 从ResizeObserverSize的私有槽读取尺寸。
+///
+/// # 参数
+/// - `scope`：当前Realm的V8作用域。
+/// - `args`：包含Size receiver及槽索引的访问器参数。
+/// - `rv`：V8返回值槽。
+/// # 返回
+/// 返回对应的inlineSize或blockSize。
+/// # 错误
+/// receiver不是ResizeObserverSize时抛出`TypeError`。
+/// # 调用注意事项
+/// 仅从V8私有槽读取，不把尺寸复制为实例自有属性。
+fn resize_observer_size_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::ResizeObserverSize::is_instance(scope, args.this()) { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(slot) = crate::util::callback_data_item(scope, &args, RESIZE_OBSERVER_SIZE_ATTRIBUTE_SLOTS, "ResizeObserverSize attribute") else { rv.set_undefined(); return; };
+    rv.set(get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
 #[derive(webidl::WebIdlArgs)]

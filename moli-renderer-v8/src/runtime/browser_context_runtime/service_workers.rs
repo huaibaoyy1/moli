@@ -117,15 +117,16 @@ impl RendererBrowserContextRuntime {
                 response: None,
             });
         }
-        let Some(controller) = self.service_worker_controller_for_client(client_id) else {
+        let Some(_controller) = self.service_worker_controller_for_client(client_id) else {
             drop(reserved_client);
             return Ok(RendererServiceWorkerMainResourceFetch {
                 reserved_client: None,
                 response: None,
             });
         };
+        #[cfg(feature = "devtools-protocol")]
         if let Some(force_update_rx) =
-            self.force_update_service_worker_registration_for_page_load(controller.scope_url())
+            self.force_update_service_worker_registration_for_page_load(_controller.scope_url())
         {
             let _ = force_update_rx.await;
         }
@@ -315,6 +316,7 @@ impl RendererBrowserContextRuntime {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn force_update_service_worker_registration_for_page_load(
         &self,
         scope_url: &Url,

@@ -27,6 +27,7 @@ use super::{
     set_indexed_db_object_store_metadata, set_indexed_db_request_surface_value,
     set_indexed_db_slot_value, v8_string, v8str,
 };
+use super::slots::*;
 use std::collections::BTreeSet;
 use v8::{ValueDeserializerHelper, ValueSerializerHelper};
 
@@ -42,6 +43,7 @@ mod registry;
 pub(super) use self::clone::*;
 pub(super) use self::cursors::*;
 pub(in crate::context_bootstrap) use self::env::indexed_db_usage_bytes_for_storage_key;
+pub(in crate::context_bootstrap) use self::env::new_idb_dom_string_list;
 pub(crate) use self::env::set_indexed_db_manager_for_context;
 pub(super) use self::env::*;
 #[cfg(test)]

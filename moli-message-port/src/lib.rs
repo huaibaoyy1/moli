@@ -18,5 +18,5 @@ mod registry;
 mod wake;
 
 pub use id::MessagePortId;
-pub use registry::MessagePortRegistry;
-pub use wake::MessagePortWake;
+pub use registry::{DiscardedMessagePort, MessagePortPoll, MessagePortRegistry};
+pub use wake::{MessagePortTask, MessagePortWake};

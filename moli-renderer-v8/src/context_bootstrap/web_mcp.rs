@@ -8,6 +8,7 @@ mod api;
 mod bindings;
 mod conversion;
 mod declarative;
+#[cfg(feature = "devtools-protocol")]
 mod devtools;
 mod events;
 mod execution;
@@ -23,10 +24,16 @@ pub(crate) use declarative::invocation::{
     form_submission_failed,
 };
 pub(crate) use declarative::{note_mutation, prepare_registration_task, queue_registration_task};
+#[cfg(feature = "devtools-protocol")]
 pub(crate) use devtools::{configure_session, dispatch_command, emit as emit_protocol_event};
 pub(crate) use lifecycle::queue_retirement_task;
 pub(crate) use navigation::{
     bind_child_navigation, bind_root_navigation, cancel_child_navigation, commit_child_navigation,
-    complete_navigation, fail_navigation, receive_navigation,
+    complete_navigation,
 };
 pub(crate) use state::ModelContextStore;
+
+pub(crate) use bindings::model_context_getter;
+
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use navigation::{fail_navigation, receive_navigation};

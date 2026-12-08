@@ -12,6 +12,7 @@ pub(in crate::native_bridge) fn node_contains_callback<'s>(
         rv.set_bool(false);
         return;
     };
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { rv.set_bool(args.this().strict_equals(other.into())); return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "contains");
@@ -35,6 +36,7 @@ pub(in crate::native_bridge) fn node_has_child_nodes_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { rv.set_bool(false); return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "hasChildNodes");
@@ -285,11 +287,15 @@ fn non_empty_value(value: &str) -> Option<String> {
     }
 }
 
-pub(in crate::native_bridge) fn node_lookup_namespace_uri_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
+pub(in crate::native_bridge) fn node_lookup_namespace_uri_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) {
+        crate::native_bridge::document::attr_lookup_namespace_uri_callback(scope, args, rv);
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "lookupNamespaceURI");
@@ -432,6 +438,7 @@ pub(in crate::native_bridge) fn node_get_root_node_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { rv.set(args.this().into()); return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "getRootNode");

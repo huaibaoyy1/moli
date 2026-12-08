@@ -341,6 +341,30 @@ pub(super) async fn cancel_navigation_auth_as_background_events_async(
     );
 }
 
+/// 完成已在 pending wait 准备的主文档，并保留同一命令的解析器释放边界。
+/// 参数为连接、Fetch输出、暂停导航、准备结果和真实命令上下文；无返回值，错误写入输出；只允许一个完成者调用。
+pub(super) async fn complete_prepared_navigation_into_fetch_output(
+    conn: &mut CdpConnection,
+    out: &mut FetchCommandOutput,
+    pending: PendingFetchNavigation,
+    navigation: anyhow::Result<NavigationLoadOutcome>,
+    command_context: &mut crate::conn::CommandDispatchContext,
+) {
+    let token = pending.document_navigation_token;
+    let state = pending.navigation;
+    let command_id = state.navigate_id;
+    let session_id = state.owner.session_id().map(str::to_owned);
+    let mut output = CommandOutputBuffer::default();
+    let Some(token) = token else {
+        page::push_superseded_navigation_result(&mut output, &state);
+        out.extend_plan_as_background_events(output.into_plan(), command_id, session_id.as_deref());
+        return;
+    };
+    let navigation = network::materialize_navigation_load_result(conn, &state, navigation);
+    Box::pin(page::complete_materialized_navigation_into_buffer_async(conn, &mut output, token, state, navigation, command_context)).await;
+    out.extend_plan_as_background_events(output.into_plan(), command_id, session_id.as_deref());
+}
+
 pub(super) async fn complete_tokened_materialized_navigation_as_background_events_async(
     conn: &mut CdpConnection,
     out: &mut FetchCommandOutput,
@@ -440,6 +464,8 @@ fn navigation_response_stage_auth_can_stream(auth: Option<&SubresourceAuthCreden
     }
 }
 
+/// 根据响应头处理认证及最终 URL 暂停；参数为连接、输出、原导航和响应，返回空，错误写原导航结果。
+/// 未命中暂停的文档必须使用唯一后台完成链，避免 actor 等待经典脚本又无法交付它的 Fetch 事件。
 async fn handle_streaming_response_head_for_navigation_into_buffer_async(
     conn: &mut CdpConnection,
     out: &mut CommandOutputBuffer,
@@ -498,6 +524,26 @@ async fn handle_streaming_response_head_for_navigation_into_buffer_async(
     }
 
     if !prepare_navigation_response_stage(conn, &mut pending, &response_head.final_url) {
+        if let Some(token) = pending.document_navigation_token.as_ref()
+            && let Some(sender) = conn.background_navigation_completion_sender_for_owner(&pending.navigation.owner)
+        {
+            let document_navigation_token = token.clone();
+            let (response, network_observation_journal) = response.into_parts_with_observation_journal();
+            super::commands::continue_streaming_document_response_in_background(
+                conn,
+                sender,
+                crate::conn::PendingStreamingDocumentResponseNavigation {
+                    document_navigation_token,
+                    navigation: pending.navigation,
+                    response,
+                    network_observation_journal,
+                    body_progress_source: network::MainDocumentBodyProgressSource::default(),
+                },
+                None,
+                Vec::new(),
+            );
+            return;
+        }
         let navigation = conn
             .build_navigation_from_streaming_raw_response_for_navigation_async(
                 pending.document_navigation_token.as_ref(),

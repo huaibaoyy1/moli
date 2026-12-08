@@ -18,6 +18,7 @@ mod document_nodes;
 mod dom_exception;
 mod dom_implementation;
 mod elements;
+mod input_device;
 mod text_codecs;
 
 pub(super) use core::{
@@ -42,11 +43,10 @@ pub(crate) use dom_exception::{
 };
 pub(crate) use dom_implementation::ensure_dom_implementation_singleton;
 pub(super) use dom_implementation::install_dom_implementation_template_bindings;
+pub(crate) use elements::html_element_constructor_callback;
+pub(in crate::context_bootstrap) use input_device::{input_device_capabilities_constructor, input_device_fires_touch_getter};
 pub(super) use elements::{
     audio_constructor_callback, image_constructor_callback, option_constructor_callback,
-};
-pub(crate) use elements::{
-    html_element_constructor_callback, html_element_constructor_with_early_sanity_trap,
 };
 pub(super) use text_codecs::{
     install_text_codec_template_bindings, text_decoder_constructor_callback,

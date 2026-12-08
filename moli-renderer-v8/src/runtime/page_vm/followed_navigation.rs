@@ -70,6 +70,8 @@ pub(super) async fn load_followed_location_navigation(
     request_body: Option<Vec<u8>>,
     request_headers: Vec<(String, String)>,
     browser_navigation_kind: BrowserNavigationRequestKind,
+    approval: Option<u64>,
+    no_referrer: bool,
 ) -> Result<LoadedFollowedLocationNavigation> {
     debug!(%url, "starting pre-commit location navigation fetch");
     if let Some(response) = about_blank_navigation_response(&url)
@@ -108,7 +110,7 @@ pub(super) async fn load_followed_location_navigation(
             raw_body,
         });
     }
-    let request = build_followed_location_navigation_request(
+    let mut request = build_followed_location_navigation_request(
         &initiator_url,
         &url,
         &request_method,
@@ -117,9 +119,13 @@ pub(super) async fn load_followed_location_navigation(
         browser_navigation_kind,
     )
     .map_err(|error| anyhow!("failed to build location navigation request: {error}"))?;
-    let mut response = loader
-        .fetch_raw_stream_with_cancel(request, FetchCancelHandle::new())
-        .await?;
+    if no_referrer { request = request.without_inferred_referrer(); }
+    let mut response = if let Some(id) = approval {
+        let lease = loader.page_network_policy().request_broker().navigation_approval().claim(id)?;
+        loader.fetch_main_document_for_approval(request, lease).await?
+    } else {
+        loader.fetch_raw_stream_with_cancel(request, FetchCancelHandle::new()).await?
+    };
     if matches!(response.status, 204 | 205) {
         while response.next_chunk().await.is_some() {}
         response.finish().await?;
@@ -457,6 +463,7 @@ fn external_raw_document_body_from_materialized_response(
     Ok((head.final_url, head.status, head.headers, body_stream))
 }
 
+/// 参数为来源/目标 URL、方法、正文、请求头和导航种类；返回保留 Page 策略的浏览器请求；构造失败返回错误，所有 follow 导航必须携带策略标记以统一代理和屏蔽。
 fn build_followed_location_navigation_request(
     initiator_url: &Url,
     url: &Url,
@@ -467,6 +474,7 @@ fn build_followed_location_navigation_request(
 ) -> Result<Request> {
     Request::new_bytes(request_method, url.as_str(), request_body, request_headers).map(|request| {
         request
+            .with_page_network_policy()
             .with_top_level_navigation_cookie_context()
             .with_browser_navigation_kind(browser_navigation_kind)
             .with_initiator_url(initiator_url)
@@ -770,6 +778,8 @@ impl PageVm {
         let request_body = pending.request_body.clone();
         let request_headers = pending.request_headers.clone();
         let browser_navigation_kind = pending.browser_navigation_kind;
+        let approval = pending.approval;
+        let no_referrer = pending.no_referrer;
         let reserved_service_worker_client_id = pending
             .reserved_service_worker_client
             .map(|reserved| reserved.release());
@@ -838,12 +848,16 @@ impl PageVm {
             request_body,
             request_headers,
             browser_navigation_kind,
+            approval,
+            no_referrer,
         )
         .await
         {
             Ok(loaded) => loaded,
             Err(error) => {
+                #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {
+                    #[cfg(feature = "devtools-protocol")]
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.reject_failed_followed_location_navigation(
@@ -857,7 +871,9 @@ impl PageVm {
         };
         let loaded = match loaded {
             LoadedFollowedLocationNavigation::NoDocument => {
+                #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {
+                    #[cfg(feature = "devtools-protocol")]
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.abort_followed_navigation_without_document(
@@ -870,7 +886,9 @@ impl PageVm {
                 )));
             }
             LoadedFollowedLocationNavigation::Download(download) => {
+                #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {
+                    #[cfg(feature = "devtools-protocol")]
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.abort_followed_navigation_without_document(
@@ -1061,7 +1079,9 @@ impl PageVm {
         let window_proxy_commit = match commit_result {
             Ok(commit) => commit,
             Err(error) => {
+                #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {
+                    #[cfg(feature = "devtools-protocol")]
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.reject_failed_followed_location_navigation(
@@ -1410,8 +1430,10 @@ impl PageVm {
         PageVmEnvConfig {
             main_document_commit: None,
             web_storage: self.vm().web_storage_handles(),
-            document_start_scripts: self.document_start_scripts.clone(),
+            document_start_scripts: self.document_start_scripts.iter().map(|script| script.as_ref().clone()).collect(),
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings: self.runtime_bindings.clone(),
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots: self
                 .runtime_inspector_session_restore_snapshots(),
             runtime_isolated_worlds: self.runtime_isolated_worlds.clone(),
@@ -1498,177 +1520,6 @@ impl PageVm {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        LoadedFollowedLocationNavigation, about_blank_navigation_response,
-        build_followed_location_navigation_request, load_followed_location_navigation,
-    };
-    use crate::network::ResourceRequestClient;
-    use moli_fetch::{BrowserNavigationRequestKind, outgoing_request_headers};
-    use url::Url;
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
+mod tests;
 
-    #[test]
-    fn followed_location_navigation_request_uses_document_url_as_initiator() {
-        let initiator_url =
-            Url::parse("https://example.com/path/index.html?from=challenge").unwrap();
-        let target_url = Url::parse("https://example.com/path/index.html?from=challenge").unwrap();
-
-        let request = build_followed_location_navigation_request(
-            &initiator_url,
-            &target_url,
-            "GET",
-            None,
-            Vec::new(),
-            BrowserNavigationRequestKind::Navigate,
-        )
-        .unwrap();
-        let headers = outgoing_request_headers(&Default::default(), &request, None);
-
-        assert_eq!(
-            request.cookie_context.initiator_url.as_ref(),
-            Some(&initiator_url)
-        );
-        assert_eq!(
-            moli_fetch::Request::get(target_url.as_str())
-                .unwrap()
-                .cookie_context
-                .initiator_url,
-            None
-        );
-        assert_eq!(
-            headers
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("referer"))
-                .map(|(_, value)| value.as_str()),
-            Some(initiator_url.as_str())
-        );
-        assert_eq!(
-            headers
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("sec-fetch-site"))
-                .map(|(_, value)| value.as_str()),
-            Some("same-origin")
-        );
-    }
-
-    #[test]
-    fn followed_location_reload_preserves_request_kind_and_browser_headers() {
-        let initiator_url = Url::parse("https://example.com/current").unwrap();
-        let target_url = initiator_url.clone();
-
-        let request = build_followed_location_navigation_request(
-            &initiator_url,
-            &target_url,
-            "GET",
-            None,
-            Vec::new(),
-            BrowserNavigationRequestKind::Reload,
-        )
-        .unwrap();
-        let headers = outgoing_request_headers(&Default::default(), &request, None);
-
-        assert_eq!(
-            request.browser_navigation_kind(),
-            BrowserNavigationRequestKind::Reload
-        );
-        assert_eq!(
-            headers
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
-                .map(|(_, value)| value.as_str()),
-            Some("max-age=0")
-        );
-    }
-
-    #[test]
-    fn followed_location_navigation_preserves_post_request() {
-        let initiator_url = Url::parse("https://example.com/form").unwrap();
-        let target_url = Url::parse("https://example.com/submit").unwrap();
-        let body = b"answer=42".to_vec();
-
-        let request = build_followed_location_navigation_request(
-            &initiator_url,
-            &target_url,
-            "POST",
-            Some(body.clone()),
-            vec![(
-                "Content-Type".to_owned(),
-                "application/x-www-form-urlencoded".to_owned(),
-            )],
-            BrowserNavigationRequestKind::Navigate,
-        )
-        .unwrap();
-
-        assert_eq!(request.method, "POST");
-        assert_eq!(request.body, Some(body));
-        assert_eq!(
-            request.request_headers.to_byte_strings(),
-            vec![(
-                "Content-Type".to_owned(),
-                "application/x-www-form-urlencoded".to_owned(),
-            )]
-        );
-    }
-
-    #[tokio::test]
-    async fn local_navigation_fetch_preserves_the_request_method() {
-        let loader = ResourceRequestClient::new(&Default::default()).unwrap();
-        let initiator = Url::parse("https://navigation.test/form").unwrap();
-        for method in ["HEAD", "POST"] {
-            let result = load_followed_location_navigation(
-                &loader,
-                initiator.clone(),
-                Url::parse("blob:https://navigation.test/unregistered").unwrap(),
-                method.to_owned(),
-                None,
-                Vec::new(),
-                BrowserNavigationRequestKind::Navigate,
-            )
-            .await;
-            match result {
-                Err(error) => assert_eq!(
-                    error.to_string(),
-                    format!("blob URL fetch requires GET, got `{method}`")
-                ),
-                Ok(_) => panic!("blob navigation must not substitute GET for {method}"),
-            }
-        }
-        let data = load_followed_location_navigation(
-            &loader,
-            initiator,
-            Url::parse("data:text/html,<p>payload</p>").unwrap(),
-            "POST".to_owned(),
-            Some(b"upload".to_vec()),
-            Vec::new(),
-            BrowserNavigationRequestKind::Navigate,
-        )
-        .await
-        .unwrap();
-        assert!(matches!(
-            data,
-            LoadedFollowedLocationNavigation::ExternalDocument {
-                response_status: 200,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn about_blank_followed_location_navigation_uses_synthetic_response() {
-        let url = Url::parse("about:blank#fragment").unwrap();
-        let response = about_blank_navigation_response(&url).unwrap();
-
-        assert_eq!(response.head().final_url.as_str(), "about:blank#fragment");
-        assert_eq!(response.head().status, 200);
-        assert_eq!(
-            response
-                .head()
-                .headers
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
-                .map(|(_, value)| value.as_slice()),
-            Some(b"text/html; charset=utf-8".as_slice())
-        );
-    }
-}

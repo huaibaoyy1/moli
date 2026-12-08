@@ -159,6 +159,7 @@ impl RendererSharedWorkerHost {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn terminate_without_join(&self) {
         let (task, handle) = {
             let mut state = self.state.lock();

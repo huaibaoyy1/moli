@@ -1,13 +1,15 @@
 //! Document registrations and invocation state retained by the renderer.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
+#[cfg(feature = "devtools-protocol")]
 use moli_page_types::DevToolsSessionKey;
+#[cfg(feature = "devtools-protocol")]
+use std::collections::BTreeSet;
 
 use crate::{
     document_runtime::DomHandle, frame_owner_model::FrameDocumentNavigationLoadBinding,
-    native_bridge::WindowDocumentOwner, script_vm::RendererInspectorObjectWrapper,
-    window_webidl_callback::WindowWebIdlCallbackFunction,
+    native_bridge::WindowDocumentOwner, window_webidl_callback::WindowWebIdlCallbackFunction,
 };
 
 use super::conversion::ToolAnnotations;
@@ -19,8 +21,10 @@ pub(crate) struct ModelContextStore {
     pub(super) pending: HashMap<u64, PendingInvocation>,
     pub(super) deliveries: HashMap<u64, PendingDelivery>,
     pub(super) retired_deliveries: Vec<PendingDelivery>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) enabled_sessions: BTreeSet<DevToolsSessionKey>,
-    pub(super) object_wrapper: Option<RendererInspectorObjectWrapper>,
+    #[cfg(feature = "devtools-protocol")]
+    pub(super) object_wrapper: Option<crate::script_vm::RendererInspectorObjectWrapper>,
     pub(super) retired_resolvers: Vec<v8::Global<v8::PromiseResolver>>,
     pub(super) retired_aborts: Vec<AbortRegistration>,
     pub(super) retired_invocations: Vec<PendingInvocation>,
@@ -44,6 +48,7 @@ pub(super) struct DocumentTools {
     pub(super) target: v8::Global<v8::Object>,
     pub(super) window: v8::Global<v8::Object>,
     pub(super) origin: url::Origin,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) frame_id: Option<String>,
     pub(super) frame_tree: Option<u64>,
     pub(super) tools: BTreeMap<String, RegisteredTool>,
@@ -51,6 +56,7 @@ pub(super) struct DocumentTools {
 
 pub(super) struct RegisteredTool {
     pub(super) metadata: ToolMetadata,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) stack_trace: Option<serde_json::Value>,
     pub(super) exposed_to: Vec<url::Origin>,
     pub(super) executor: ToolExecutor,
@@ -69,6 +75,7 @@ pub(super) enum ToolExecutor {
     Form {
         handle: DomHandle,
         autosubmit: bool,
+        #[cfg(feature = "devtools-protocol")]
         backend_node_id: Option<u32>,
     },
 }
@@ -123,9 +130,14 @@ impl ModelContextStore {
             .find_map(|(id, pending)| (pending.form.as_ref()?.handle == form).then_some(*id))
     }
 
-    pub(crate) fn set_object_wrapper(&mut self, wrapper: RendererInspectorObjectWrapper) {
+    #[cfg(feature = "devtools-protocol")]
+    pub(crate) fn set_object_wrapper(
+        &mut self,
+        wrapper: crate::script_vm::RendererInspectorObjectWrapper,
+    ) {
         self.object_wrapper = Some(wrapper);
     }
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn disable_session(&mut self, session: &DevToolsSessionKey) {
         self.enabled_sessions.remove(session);
     }

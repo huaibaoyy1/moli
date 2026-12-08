@@ -37,7 +37,8 @@ def free_port() -> int:
 
 
 def resolve_moli_bin() -> str:
-    return os.environ.get("MOLI_BIN", str(REPO_ROOT / "target/release/moli"))
+    """无参数；返回显式覆盖或quick-dev CLI路径，无I/O和错误；只供开发诊断启动。"""
+    return os.environ.get("MOLI_BIN", str(REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")))
 
 
 def local_json(url: str) -> Any:

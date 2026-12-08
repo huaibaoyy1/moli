@@ -22,12 +22,6 @@ impl RuntimeBindingOwnerTransitionOutcome {
 }
 
 impl JsContextHost {
-    pub(crate) fn document_task_owner_is_current(
-        &self,
-        owner: crate::frame_owner_model::FrameDocumentTaskOwner,
-    ) -> bool {
-        self.frame_owner_store.document_task_owner_is_current(owner)
-    }
     pub(crate) fn set_stored_runtime_bindings(&mut self, bindings: &[RuntimeBindingRegistration]) {
         self.stored_runtime_bindings = bindings.to_vec();
     }

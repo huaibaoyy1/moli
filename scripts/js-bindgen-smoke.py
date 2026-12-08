@@ -26,14 +26,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--moli",
         type=Path,
-        default=REPO_ROOT / "target" / "release" / "moli",
+        default=REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli"),
         help="moli binary to pass as JBG_TEST_MOLI_DRIVER_PATH",
     )
     parser.add_argument(
         "--build-moli",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="build release moli before running tests when the binary is missing",
+        help="build the development Moli CLI before running tests when the binary is missing",
     )
     parser.add_argument(
         "--toolchain",
@@ -69,6 +69,7 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
 
 
 def ensure_moli(binary: Path, build: bool) -> Path:
+    """binary/build指定路径及缺失时是否构建；返回开发CLI，缺失或构建失败抛错；不构建release EXE。"""
     binary = binary if binary.is_absolute() else REPO_ROOT / binary
     if binary.exists():
         return binary.resolve()
@@ -76,7 +77,7 @@ def ensure_moli(binary: Path, build: bool) -> Path:
     if not build:
         raise SystemExit(f"moli binary not found: {binary}")
 
-    run(["cargo", "build", "--release", "-p", "moli"], cwd=REPO_ROOT)
+    run(["cargo", "build", "--profile", "quick-dev", "-p", "moli", "--features", "protocol-server,raster-pdf"], cwd=REPO_ROOT)
     if not binary.exists():
         raise SystemExit(f"moli build finished but binary is missing: {binary}")
     return binary.resolve()

@@ -25,14 +25,45 @@ struct XmlHttpRequestConstantsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::XMLHttpRequest, enumerable)]
 struct XmlHttpRequestPrototypeAccessorsDeclaration {
+    #[webapi(
+        accessor_property,
+        getter = xhr_value_getter,
+        setter = xhr_value_setter,
+        data = callback_data_index_value(scope, 10)
+    )]
+    onreadystatechange: (),
+
     #[webapi(accessor_property, getter = xhr_number_getter, data = callback_data_index_value(scope, 0))]
     ready_state: (),
+
+    #[webapi(
+        accessor_property,
+        getter = xhr_number_getter,
+        setter = xhr_timeout_setter,
+        data = callback_data_index_value(scope, 8)
+    )]
+    timeout: (),
+
+    #[webapi(
+        accessor_property,
+        getter = xhr_bool_getter,
+        setter = xhr_with_credentials_setter,
+        data = callback_data_index_value(scope, 9)
+    )]
+    with_credentials: (),
+
+    #[webapi(accessor_property, getter = xhr_upload_getter, data = callback_data_index_value(scope, 11))]
+    upload: (),
+
+    #[webapi(accessor_property = "responseURL", getter = xhr_string_getter, data = callback_data_index_value(scope, 5))]
+    response_url: (),
+
     #[webapi(accessor_property, getter = xhr_number_getter, data = callback_data_index_value(scope, 1))]
     status: (),
+
     #[webapi(accessor_property, getter = xhr_string_getter, data = callback_data_index_value(scope, 2))]
     status_text: (),
-    #[webapi(accessor_property, getter = xhr_response_text_getter, data = callback_data_index_value(scope, 3))]
-    response_text: (),
+
     #[webapi(
         accessor_property,
         getter = xhr_string_getter,
@@ -41,33 +72,12 @@ struct XmlHttpRequestPrototypeAccessorsDeclaration {
         data = callback_data_index_value(scope, 4)
     )]
     response_type: (),
-    #[webapi(accessor_property = "responseURL", getter = xhr_string_getter, data = callback_data_index_value(scope, 5))]
-    response_url: (),
+
     #[webapi(accessor_property, getter = xhr_value_getter, data = callback_data_index_value(scope, 6))]
     response: (),
-    #[webapi(
-        accessor_property,
-        getter = xhr_number_getter,
-        setter = xhr_timeout_setter,
-        data = callback_data_index_value(scope, 8)
-    )]
-    timeout: (),
-    #[webapi(
-        accessor_property,
-        getter = xhr_bool_getter,
-        setter = xhr_with_credentials_setter,
-        data = callback_data_index_value(scope, 9)
-    )]
-    with_credentials: (),
-    #[webapi(
-        accessor_property,
-        getter = xhr_value_getter,
-        setter = xhr_value_setter,
-        data = callback_data_index_value(scope, 10)
-    )]
-    onreadystatechange: (),
-    #[webapi(accessor_property, getter = xhr_upload_getter, data = callback_data_index_value(scope, 11))]
-    upload: (),
+
+    #[webapi(accessor_property, getter = xhr_response_text_getter, data = callback_data_index_value(scope, 3))]
+    response_text: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -80,20 +90,21 @@ struct XmlHttpRequestResponseXmlAccessorDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::XMLHttpRequestEventTarget, enumerable)]
 struct XmlHttpRequestEventTargetPrototypeAccessorsDeclaration {
-    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 12))]
-    onload: (),
-    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 13))]
-    onerror: (),
+    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 17))]
+    onloadstart: (),
     #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 14))]
     onprogress: (),
     #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 15))]
     onabort: (),
+    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 13))]
+    onerror: (),
+    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 12))]
+    onload: (),
     #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 16))]
     ontimeout: (),
-    #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 17))]
-    onloadstart: (),
     #[webapi(accessor_property, getter = xhr_value_getter, setter = xhr_value_setter, data = callback_data_index_value(scope, 18))]
     onloadend: (),
+
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -125,11 +136,11 @@ pub(crate) fn install_xml_http_request_template_surface<'s>(
     let prototype = template.prototype_template(scope);
     match interface_name {
         "XMLHttpRequest" => {
-            XmlHttpRequestConstantsDeclaration::initialize_template(scope, template);
-            XmlHttpRequestConstantsDeclaration::initialize_prototype_template(scope, prototype);
             XmlHttpRequestPrototypeAccessorsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
+            XmlHttpRequestConstantsDeclaration::initialize_template(scope, template);
+            XmlHttpRequestConstantsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "XMLHttpRequestEventTarget" => {
             XmlHttpRequestEventTargetPrototypeAccessorsDeclaration::initialize_prototype_template(
@@ -140,6 +151,15 @@ pub(crate) fn install_xml_http_request_template_surface<'s>(
     }
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::XMLHttpRequest, enumerable, receiver)]
+struct XmlHttpRequestExperimentalMethodsDeclaration {
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XMLHttpRequest"))]
+    set_attribution_reporting: (),
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XMLHttpRequest"))]
+    set_private_token: (),
+}
+
 pub(crate) fn install_window_xml_http_request_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -148,6 +168,7 @@ pub(crate) fn install_window_xml_http_request_template_bindings<'s>(
         scope,
         template.prototype_template(scope),
     );
+    XmlHttpRequestExperimentalMethodsDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
 }
 
 fn xhr_number_getter(

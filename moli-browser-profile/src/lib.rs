@@ -1,4 +1,16 @@
 mod identity;
+mod emulation;
+mod transport_emulation;
+mod page_options;
+mod page_rendering;
+pub use page_rendering::PageRenderingOptions;
+mod country_environment;
+mod canvas_backend;
+pub use canvas_backend::CanvasBackend;
+mod fingerprint;
+mod fingerprint_cache;
+mod page_fingerprint;
+pub use page_fingerprint::{FingerprintMode, FingerprintViewport, PageFingerprintOptions};
 mod profile;
 mod profile_file;
 mod profile_lock;
@@ -12,6 +24,11 @@ pub use identity::{
     BrowserBrandVersion, BrowserIdentityProfile, BrowserUserAgentMetadataOverride,
     parse_accept_language,
 };
+pub use emulation::ChromeEmulation;
+pub use transport_emulation::{EmulationConfig, EmulationFile, EmulationSource, Http2Overrides, TlsOverrides, TransportEmulation};
+pub use fingerprint::{HuaibaoFingerprintCap, HuaibaoFingerprintProfile};
+pub use page_options::{CountryPolicy, PageEnvironmentOptions, PageMemoryOptions, PageUserAgentData, WorkerBackend, WorkerBackends};
+pub use country_environment::{CountryEnvironment, PageEnvironmentSnapshot};
 pub use moli_cookie_cache::{load_cookie_cache, save_cookie_cache};
 pub use profile::{BrowserProfile, BrowserProfilePartition};
 pub use profile_file::write_profile_file;

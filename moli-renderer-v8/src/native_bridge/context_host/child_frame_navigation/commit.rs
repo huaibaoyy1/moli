@@ -668,6 +668,7 @@ impl JsContextHost {
         let credentialless_storage_nonce =
             self.child_document_credentialless_storage_nonce(document_credentialless);
 
+        let ancestor_origins = self.child_browsing_contexts.get(&handle).and_then(|entry| entry.pending_ancestor_origins.clone());
         self.clear_pending_child_document_loads_for_handle(handle);
         self.dispatch_child_browsing_context_unload_lifecycle_if_needed(scope, handle);
         if !self.child_document_window_commit_preflight_is_current(handle, &window_commit_preflight)
@@ -706,6 +707,7 @@ impl JsContextHost {
                 document_credentialless,
                 credentialless_storage_nonce,
             );
+            entry.pending_ancestor_origins = ancestor_origins;
         }
         let window_commit = self.plan_child_document_window_commit(
             handle,

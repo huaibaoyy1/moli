@@ -1,3 +1,5 @@
+#![cfg(feature = "devtools-protocol")]
+
 use moli_shared_worker::SharedWorkerInstanceId;
 
 use super::{host_removal::SharedWorkerRemovedHost, service::SharedWorkerRuntimeService};

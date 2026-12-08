@@ -46,6 +46,7 @@ pub(in crate::context_bootstrap) use events::{
 };
 pub(super) use font_face::{
     font_face_constructor_callback, font_face_load_callback, install_font_face_template_accessors,
+    install_font_face_variation_settings_template_accessor,
 };
 pub(super) use font_face_set::{
     font_face_set_add_callback, font_face_set_check_callback, font_face_set_clear_callback,

@@ -202,18 +202,18 @@ fn stream_interface_spec(name: &str) -> Option<&'static StreamInterfaceSpec> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ReadableStream, enumerable)]
 struct ReadableStreamPrototypeDeclaration {
+    #[webapi(accessor_property, getter = readable_stream_locked_getter)]
+    locked: (),
+    #[webapi(method, length = 0, callback = readable_stream_cancel_callback, returns_promise)]
+    cancel: (),
     #[webapi(method, length = 0, callback = readable_stream_get_reader_callback)]
     get_reader: (),
-    #[webapi(method, length = 0, callback = readable_stream_cancel_callback)]
-    cancel: (),
     #[webapi(method, length = 1, callback = readable_stream_pipe_through_callback)]
     pipe_through: (),
-    #[webapi(method, length = 1, callback = readable_stream_pipe_to_callback)]
+    #[webapi(method, length = 1, callback = readable_stream_pipe_to_callback, returns_promise)]
     pipe_to: (),
     #[webapi(method, length = 0, callback = readable_stream_tee_callback)]
     tee: (),
-    #[webapi(accessor_property, getter = readable_stream_locked_getter)]
-    locked: (),
     #[webapi(method, length = 0, callback = readable_stream_async_iterator_callback)]
     values: (),
     #[webapi(alias = "values", symbol = "asyncIterator")]
@@ -223,40 +223,40 @@ struct ReadableStreamPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WritableStream, enumerable)]
 struct WritableStreamPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = writable_stream_get_writer_callback)]
-    get_writer: (),
-    #[webapi(method, length = 0, callback = writable_stream_abort_callback)]
-    abort: (),
-    #[webapi(method, length = 0, callback = writable_stream_close_callback)]
-    close: (),
     #[webapi(accessor_property, getter = writable_stream_locked_getter)]
     locked: (),
+    #[webapi(method, length = 0, callback = writable_stream_abort_callback, returns_promise)]
+    abort: (),
+    #[webapi(method, length = 0, callback = writable_stream_close_callback, returns_promise)]
+    close: (),
+    #[webapi(method, length = 0, callback = writable_stream_get_writer_callback)]
+    get_writer: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ReadableStreamDefaultReader, enumerable)]
 struct ReadableStreamDefaultReaderPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = readable_stream_reader_read_callback)]
+    #[webapi(method, length = 0, callback = readable_stream_reader_read_callback, returns_promise)]
     read: (),
     #[webapi(method, length = 0, callback = readable_stream_reader_release_lock_callback)]
     release_lock: (),
-    #[webapi(method, length = 0, callback = readable_stream_reader_cancel_callback)]
-    cancel: (),
-    #[webapi(accessor_property, getter = readable_stream_reader_closed_getter)]
+    #[webapi(accessor_property, getter = readable_stream_reader_closed_getter, returns_promise)]
     closed: (),
+    #[webapi(method, length = 0, callback = readable_stream_reader_cancel_callback, returns_promise)]
+    cancel: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ReadableStreamBYOBReader, enumerable)]
 struct ReadableStreamByobReaderPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = readable_stream_byob_reader_read_callback)]
+    #[webapi(method, length = 1, callback = readable_stream_byob_reader_read_callback, returns_promise)]
     read: (),
     #[webapi(method, length = 0, callback = readable_stream_reader_release_lock_callback)]
     release_lock: (),
-    #[webapi(method, length = 0, callback = readable_stream_reader_cancel_callback)]
-    cancel: (),
-    #[webapi(accessor_property, getter = readable_stream_reader_closed_getter)]
+    #[webapi(accessor_property, getter = readable_stream_reader_closed_getter, returns_promise)]
     closed: (),
+    #[webapi(method, length = 0, callback = readable_stream_reader_cancel_callback, returns_promise)]
+    cancel: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -277,20 +277,20 @@ struct ReadableStreamByobRequestPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WritableStreamDefaultWriter, enumerable)]
 struct WritableStreamDefaultWriterPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = writable_stream_writer_write_callback)]
-    write: (),
-    #[webapi(method, length = 0, callback = writable_stream_writer_close_callback)]
-    close: (),
-    #[webapi(method, length = 0, callback = writable_stream_writer_abort_callback)]
-    abort: (),
-    #[webapi(method, length = 0, callback = writable_stream_writer_release_lock_callback)]
-    release_lock: (),
-    #[webapi(accessor_property, getter = writable_stream_writer_closed_getter)]
+    #[webapi(accessor_property, getter = writable_stream_writer_closed_getter, returns_promise)]
     closed: (),
     #[webapi(accessor_property, getter = writable_stream_writer_desired_size_getter)]
     desired_size: (),
-    #[webapi(accessor_property, getter = writable_stream_writer_ready_getter)]
+    #[webapi(accessor_property, getter = writable_stream_writer_ready_getter, returns_promise)]
     ready: (),
+    #[webapi(method, length = 0, callback = writable_stream_writer_abort_callback, returns_promise)]
+    abort: (),
+    #[webapi(method, length = 0, callback = writable_stream_writer_close_callback, returns_promise)]
+    close: (),
+    #[webapi(method, length = 0, callback = writable_stream_writer_release_lock_callback)]
+    release_lock: (),
+    #[webapi(method, length = 0, callback = writable_stream_writer_write_callback, returns_promise)]
+    write: (),
 }
 
 pub(super) use super::stream_objects::{

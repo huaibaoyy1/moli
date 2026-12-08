@@ -49,7 +49,7 @@ struct XPathResultBaseDeclaration<'scope> {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::XPathResult, enumerable)]
+#[webapi(interface = web_api_interfaces::XPathResult)]
 struct XPathResultPrototypeDeclaration {
     #[webapi(accessor_property, getter = xpath_result_result_type_getter_callback)]
     result_type: (),
@@ -72,7 +72,7 @@ struct XPathResultPrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::XPathResult)]
+#[webapi(interface = web_api_interfaces::XPathResult, enumerable)]
 struct XPathResultConstantsDeclaration {
     #[webapi(constant = "ANY_TYPE", value = XPATH_ANY_TYPE)]
     any_type: (),

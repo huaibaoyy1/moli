@@ -2,7 +2,8 @@ use super::{
     document::{document_active_view_transition_getter, document_start_view_transition_callback},
     lifecycle::{
         view_transition_finished_getter, view_transition_ready_getter,
-        view_transition_skip_callback, view_transition_types_getter,
+        view_transition_skip_callback, view_transition_transition_root_getter,
+        view_transition_types_getter,
         view_transition_update_callback_done_getter, view_transition_wait_until_callback,
     },
     type_set::{
@@ -36,26 +37,30 @@ struct DocumentViewTransitionTemplateDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ViewTransition, enumerable)]
 struct ViewTransitionTemplateDeclaration {
-    #[webapi(method = "skipTransition", length = 0, callback = view_transition_skip_callback)]
-    skip_transition: (),
-
-    #[webapi(method = "waitUntil", length = 1, callback = view_transition_wait_until_callback)]
-    wait_until: (),
-
-    #[webapi(accessor_property, getter = view_transition_ready_getter)]
-    ready: (),
-
-    #[webapi(accessor_property, getter = view_transition_finished_getter)]
+    #[webapi(accessor_property, getter = view_transition_finished_getter, returns_promise)]
     finished: (),
+
+    #[webapi(accessor_property, getter = view_transition_ready_getter, returns_promise)]
+    ready: (),
 
     #[webapi(
         accessor_property = "updateCallbackDone",
+        returns_promise,
         getter = view_transition_update_callback_done_getter
     )]
     update_callback_done: (),
 
     #[webapi(accessor_property, getter = view_transition_types_getter)]
     types: (),
+
+    #[webapi(accessor_property, getter = view_transition_transition_root_getter, receiver = web_api_interfaces::ViewTransition::is_instance)]
+    transition_root: (),
+
+    #[webapi(method = "skipTransition", length = 0, callback = view_transition_skip_callback)]
+    skip_transition: (),
+
+    #[webapi(method = "waitUntil", length = 1, callback = view_transition_wait_until_callback)]
+    wait_until: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -73,9 +78,6 @@ struct ViewTransitionTypeSetTemplateDeclaration {
     #[webapi(method, length = 1, callback = view_transition_type_set_delete_callback)]
     delete: (),
 
-    #[webapi(method, length = 1, callback = view_transition_type_set_has_callback)]
-    has: (),
-
     #[webapi(method, length = 0, callback = view_transition_type_set_entries_callback)]
     entries: (),
 
@@ -85,6 +87,9 @@ struct ViewTransitionTypeSetTemplateDeclaration {
         callback = view_transition_type_set_for_each_callback
     )]
     for_each: (),
+
+    #[webapi(method, length = 1, callback = view_transition_type_set_has_callback)]
+    has: (),
 
     #[webapi(method, length = 0, callback = view_transition_type_set_keys_callback)]
     keys: (),

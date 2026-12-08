@@ -152,28 +152,14 @@ pub(super) struct HtmlTitleElementTextPrototypeDeclaration {
     text: (),
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLOptionElement, enumerable)]
-pub(super) struct HtmlOptionElementTextPrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = option_text_getter_function,
-        setter = option_text_setter_function
-    )]
-    text: (),
-}
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLLabelElement, enumerable)]
-pub(super) struct HtmlLabelElementPrototypeDeclaration {
-    #[webapi(
-        accessor_property = "htmlFor",
-        getter = label_html_for_getter_function,
-        setter = label_html_for_setter_function
-    )]
+#[webapi(interface = web_api_interfaces::HTMLLabelElement, enumerable, receiver)]
+pub(super) struct HtmlLabelElementCompositePrototypeDeclaration {
+    #[webapi(accessor_property, getter = label_form_getter_function)]
+    form: (),
+    #[webapi(accessor_property = "htmlFor", getter = label_html_for_getter_function, setter = label_html_for_setter_function)]
     html_for: (),
     #[webapi(accessor_property, getter = label_control_getter_function)]
     control: (),
-    #[webapi(accessor_property, getter = label_form_getter_function)]
-    form: (),
 }

@@ -1,6 +1,5 @@
 //! ModelContext bindings, document ownership, and target policy checks.
 
-use super::devtools::document_frame_id;
 use super::state::DocumentTools;
 use super::{api, events};
 use crate::document_runtime::DomHandle;
@@ -27,14 +26,20 @@ struct ModelContextObject<'s> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ModelContext, enumerable)]
 struct ModelContextPrototype {
-    #[webapi(method = "registerTool", length = 1, callback = api::register_tool_callback)]
-    register_tool: (),
-    #[webapi(method = "getTools", length = 0, callback = api::get_tools_callback)]
-    get_tools: (),
-    #[webapi(method = "executeTool", length = 1, callback = api::execute_tool_callback)]
-    execute_tool: (),
     #[webapi(accessor_property = "ontoolchange", getter = events::handler_getter, setter = events::handler_setter, data = v8::Integer::new(scope, 0))]
     on_tool_change: (),
+    #[webapi(method = "executeTool", length = 1, callback = api::execute_tool_callback)]
+    execute_tool: (),
+    #[webapi(method = "getTools", length = 0, callback = api::get_tools_callback)]
+    get_tools: (),
+    #[webapi(method = "registerTool", length = 1, callback = api::register_tool_callback)]
+    register_tool: (),
+}
+
+/// 保留基线之外的原有能力并直接声明为不可枚举，避免运行时扫描或删除功能。
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ModelContext)]
+struct ModelContextExtraPrototype {
     #[webapi(accessor_property = "ontoolactivated", getter = events::handler_getter, setter = events::handler_setter, data = v8::Integer::new(scope, 1))]
     on_tool_activated: (),
     #[webapi(accessor_property = "ontoolcancel", getter = events::handler_getter, setter = events::handler_setter, data = v8::Integer::new(scope, 2))]
@@ -56,6 +61,7 @@ pub(in crate::context_bootstrap) fn install_template_bindings<'s>(
     let prototype = template.prototype_template(scope);
     if name == "ModelContext" {
         ModelContextPrototype::initialize_prototype_template(scope, prototype);
+        ModelContextExtraPrototype::initialize_prototype_template(scope, prototype);
     } else if name == "Document" {
         DocumentModelContextPrototype::initialize_prototype_template(scope, prototype);
     }
@@ -77,7 +83,7 @@ pub(in crate::context_bootstrap) fn filter_exposure(
     Ok(())
 }
 
-fn model_context_getter<'s>(
+pub(crate) fn model_context_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -149,6 +155,7 @@ fn bind_document_target<'s>(
         target: v8::Global::new(scope, target),
         window: v8::Global::new(scope, window),
         origin: host.document_security_origin(document),
+        #[cfg(feature = "devtools-protocol")]
         frame_id: document_frame_id(host, document),
         frame_tree: document_frame_tree(host, document),
         tools: BTreeMap::new(),
@@ -272,4 +279,12 @@ pub(super) fn js_string<'s>(
     value: &str,
 ) -> v8::Local<'s, v8::String> {
     v8::String::new(scope, value).expect("WebMCP string")
+}
+
+/// 查找普通文档所属frame标识；参数为有效宿主与文档，返回frame ID或无子frame，无错误，不依赖调试会话。
+#[cfg(feature = "devtools-protocol")]
+pub(super) fn document_frame_id(host: &JsContextHost, document: DomHandle) -> Option<String> {
+    let child = host.child_browsing_context_host_for_document_handle(document)?;
+    host.frame_owner_frame_id_for_child_handle(child)
+        .map(|frame| frame.0)
 }

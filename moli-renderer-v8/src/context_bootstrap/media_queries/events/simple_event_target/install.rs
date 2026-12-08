@@ -11,16 +11,6 @@ use moli_webapi_declare::WebApiObject;
     receiver
 )]
 struct SimpleEventTargetMethodsDeclaration<'scope> {
-    #[webapi(method, length = 2, callback = simple_event_target_add_event_listener_callback)]
-    add_event_listener: (),
-    #[webapi(
-        method,
-        length = 2,
-        callback = simple_event_target_remove_event_listener_callback
-    )]
-    remove_event_listener: (),
-    #[webapi(method, length = 1, callback = simple_event_target_dispatch_event_callback)]
-    dispatch_event: (),
     #[webapi(data_property = "onchange")]
     onchange: Option<v8::Local<'scope, v8::Value>>,
 }
@@ -53,6 +43,7 @@ fn install_simple_event_target_methods_without_slot<'s>(
     target: v8::Local<'s, v8::Object>,
     with_onchange: bool,
 ) {
+    // 三个标准方法由EventTarget原型提供；这里只初始化品牌与可选handler，不遮蔽继承方法。
     SimpleEventTargetMethodsDeclaration::new(with_onchange.then(|| v8::null(scope).into()))
         .initialize(scope, target)
         .expect("simple event target declaration should initialize");

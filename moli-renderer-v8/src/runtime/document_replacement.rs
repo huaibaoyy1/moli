@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "devtools-protocol")]
 use crate::devtools::pause::RendererInspectorPauseBridge;
 
 /// Whether a failed commit still permits commands against the old Document.
@@ -66,6 +67,7 @@ impl RendererPageReplacementError {
 
 #[derive(Clone, Debug)]
 pub(crate) struct RendererDocumentReplacement {
+    #[cfg(feature = "devtools-protocol")]
     pause: RendererInspectorPauseBridge,
     cancellation: moli_fetch::FetchCancelHandle,
     reload_preserves_navigation_referrer: Option<bool>,
@@ -74,10 +76,11 @@ pub(crate) struct RendererDocumentReplacement {
 
 impl RendererDocumentReplacement {
     pub(super) fn new(
-        pause: RendererInspectorPauseBridge,
+        #[cfg(feature = "devtools-protocol")] pause: RendererInspectorPauseBridge,
         cancellation: moli_fetch::FetchCancelHandle,
     ) -> Self {
         Self {
+            #[cfg(feature = "devtools-protocol")]
             pause,
             cancellation,
             reload_preserves_navigation_referrer: None,
@@ -87,10 +90,16 @@ impl RendererDocumentReplacement {
 
     pub(super) fn begin(self) -> anyhow::Result<Arc<RendererDocumentReplacementScope>> {
         anyhow::ensure!(
-            !self.cancellation.is_cancelled() && self.pause.begin_document_replacement(),
+            !self.cancellation.is_cancelled(),
             moli_fetch::FetchCancelled,
         );
+        #[cfg(feature = "devtools-protocol")]
+        anyhow::ensure!(
+            self.pause.begin_document_replacement(),
+            moli_fetch::FetchCancelled
+        );
         Ok(Arc::new(RendererDocumentReplacementScope {
+            #[cfg(feature = "devtools-protocol")]
             pause: self.pause,
             reload_preserves_navigation_referrer: self.reload_preserves_navigation_referrer,
             initial_document_environment: self.initial_document_environment,
@@ -102,11 +111,13 @@ impl RendererDocumentReplacement {
 /// clones of the inert replacement input. Overlapping prepares for one old
 /// document remain independent; completing either one must not release the other.
 pub(crate) struct RendererDocumentReplacementScope {
+    #[cfg(feature = "devtools-protocol")]
     pause: RendererInspectorPauseBridge,
     pub(super) reload_preserves_navigation_referrer: Option<bool>,
     pub(super) initial_document_environment: Option<super::RendererCapturedDocumentEnvironment>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl Drop for RendererDocumentReplacementScope {
     fn drop(&mut self) {
         self.pause.finish_document_replacement();
@@ -266,5 +277,5 @@ impl RendererDocumentPreparationTarget {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "devtools-protocol"))]
 mod tests;

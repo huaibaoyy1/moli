@@ -118,7 +118,7 @@ fn speech_synthesis_surface_matches_chromium_non_playback_contract() {
     assert_eq!(value["constructorShape"][2], true);
     assert_eq!(
         value["initialState"],
-        serde_json::json!([false, false, false, null, true, 0, true])
+        serde_json::json!([false, false, false, null, true, 3, true])
     );
     assert_eq!(
         value["brandChecks"],

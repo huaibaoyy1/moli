@@ -1,3 +1,5 @@
+pub(crate) mod isolate_control;
+pub(crate) use isolate_control::{RendererIsolateOwnerWake, RendererIsolateShutdownRegistry};
 #[cfg(debug_assertions)]
 use std::thread::ThreadId;
 use std::{
@@ -27,7 +29,6 @@ use super::{
     document_runtime::DocumentProcessingAction,
     document_script_scheduler::DocumentScriptScheduler,
     local_executor::{JsLocalExecutor, is_on_named_owner_execution_lane_for},
-    native_bridge::PendingRuntimeBindingCall,
     page_task_queue::PageTaskQueue,
     planning::PreparedScript,
     script_vm::ScriptVm,
@@ -52,6 +53,7 @@ mod javascript_dialog;
 mod lifecycle_decision;
 mod main_document_ready_gate;
 mod navigation;
+#[cfg(feature = "devtools-protocol")]
 mod nested_main;
 mod owner;
 mod owner_deadline_index;
@@ -73,6 +75,7 @@ mod page;
 mod page_commands;
 mod page_context_cancel;
 mod page_creation_progress;
+#[cfg(feature = "devtools-protocol")]
 mod page_css;
 pub(crate) mod page_dom;
 mod page_dom_snapshot;
@@ -309,7 +312,11 @@ pub use self::owner::{
 pub use self::owner_local::RendererPageReplacementCommit;
 pub use self::owner_local::RendererPageTestingHandle;
 pub use self::owner_local::{
-    RendererPageCommandPending, RendererPageHandle, RendererRuntimeInspectorSessionDetachGuard,
+    RendererPageCommandPending, RendererPageHandle,
+};
+#[cfg(feature = "devtools-protocol")]
+pub use self::owner_local::{
+    RendererRuntimeInspectorSessionDetachGuard,
 };
 pub(crate) use self::owner_local_store::RendererPageToken;
 pub use self::page::{
@@ -331,10 +338,9 @@ pub(crate) use self::page_state::RendererPageSlotHandle;
 pub use self::page_state::{RendererPageState, RendererPageStateRevision};
 use self::page_surface::RendererPageTable;
 pub use self::page_surface::{
-    CompletedWorkerRuntimeInspectorCommandDispatch, DevToolsSessionKey,
-    PendingWorkerRuntimeInspectorSessionResponse, RendererAccessibilityPayloadsForObjectId,
-    RendererActivityDiagnostics, RendererAgentAttachmentId, RendererAutofillAddressField,
-    RendererAutofillCreditCard, RendererAutofillTriggerOutcome, RendererAutofillTriggerRequest,
+    DevToolsSessionKey, RendererAccessibilityPayloadsForObjectId, RendererActivityDiagnostics,
+    RendererAgentAttachmentId, RendererAutofillAddressField, RendererAutofillCreditCard,
+    RendererAutofillTriggerOutcome, RendererAutofillTriggerRequest,
     RendererAuxiliaryDocumentResponse, RendererCaptureScreencastFrameReply,
     RendererCaptureScreenshotReply, RendererCapturedScreencastFrame, RendererCapturedScreenshot,
     RendererCommandTurnCompletion, RendererCommandTurnOutput, RendererCountEntry,
@@ -352,19 +358,17 @@ pub use self::page_surface::{
     RendererDocumentSourcedTopLevelLocationNavigation, RendererDomAttributeMutation,
     RendererDomAttributeMutationOutcome, RendererDomBidiNodeBindingResolution,
     RendererDomBidiNodeSharedIdResolution, RendererDomDebuggerDomBreakpointResolution,
-    RendererDomDebuggerEventListener, RendererDomDebuggerEventListenerBreakpoint,
-    RendererDomDebuggerEventListenersResolution, RendererDomDebuggerXhrBreakpoint, RendererDomEdit,
+    RendererDomDebuggerEventListener, RendererDomDebuggerEventListenersResolution, RendererDomEdit,
     RendererDomEditOutcome, RendererDomFocusOutcome, RendererDomFrontendNodeBindingResolution,
-    RendererDomMutationEvent, RendererDomMutationEventBatch, RendererDomNodeCreationStackFrame,
+    RendererDomNodeCreationStackFrame,
     RendererDomNodeCreationStackTrace, RendererDomNodeReference,
-    RendererDomNodeStackTraceResolution, RendererDomSearchRegistration,
-    RendererDomSearchResultNode, RendererDomSearchResultsResolution,
-    RendererDomSnapshotCaptureOptions, RendererDomSnapshotCapturePayload, RendererDragData,
-    RendererDragDataItem, RendererDraggedDirectory, RendererDraggedFile, RendererGeometryQuad,
-    RendererInputDispatchOutcome, RendererInspectorProtocolConfiguration,
-    RendererInspectorProtocolConfigurationCommand, RendererInspectorSessionRestoreSnapshot,
-    RendererJavaScriptDialogId, RendererJavaScriptDialogSource, RendererLayoutMetrics,
-    RendererMainDocumentCommit, RendererMoliDomMemoryDiagnostics, RendererMoliMemoryDiagnostics,
+    RendererDomNodeStackTraceResolution, RendererDomSearchRegistration, RendererDomSearchResultNode,
+    RendererDomSearchResultsResolution, RendererDomSnapshotCaptureOptions,
+    RendererDomSnapshotCapturePayload, RendererDragData, RendererDragDataItem,
+    RendererDraggedDirectory, RendererDraggedFile, RendererGeometryQuad,
+    RendererInputDispatchOutcome, RendererJavaScriptDialogId, RendererJavaScriptDialogSource, RendererLayoutMetrics,
+    RendererMainDocumentCommit, RendererNavigationResponseTiming,
+    RendererMoliDomMemoryDiagnostics, RendererMoliMemoryDiagnostics,
     RendererMoliMemoryScopeDiagnostics, RendererMoliRuntimeMemoryDiagnostics,
     RendererNavigationInitiator, RendererPageCommand, RendererPageCommandPostResponseContinuation,
     RendererPageCookieFacadeSnapshotReply, RendererPageCreationDiagnostics,
@@ -376,33 +380,46 @@ pub use self::page_surface::{
     RendererPendingTopLevelHistoryTraversal, RendererPendingWindowOpenEvent,
     RendererPerformanceMetricSnapshot, RendererPointerEventProperties,
     RendererPopupActivationSource, RendererPopupDisposition, RendererResourceTextSearchOutcome,
-    RendererRuntimeCommandOutput, RendererRuntimeEvaluationResult, RendererRuntimeHeapSpaceUsage,
-    RendererRuntimeHeapUsage, RendererRuntimeInspectorAsyncCompletion,
-    RendererRuntimeInspectorMessage, RendererRuntimeInspectorMessageBatch,
-    RendererRuntimeInspectorProtocolMessage, RendererRuntimeInspectorProtocolMessageValueMut,
-    RendererRuntimeInspectorResponseChannel, RendererRuntimeInspectorResponseSender,
-    RendererRuntimeObservableSourceItem, RendererRuntimeObservableSourceSummary,
-    RendererRuntimeRealmInfo, RendererRuntimeRemoteObject, RendererRuntimeRemoteObjectResolution,
-    RendererScriptExecutionMemoryDiagnostics, RendererScriptSourceMemoryDiagnostics,
-    RendererScrollIntoViewResult, RendererServiceWorkerConsoleMessage,
-    RendererServiceWorkerExceptionMessage, RendererServiceWorkerFetchDiagnostic,
-    RendererServiceWorkerFetchDiagnosticResult, RendererServiceWorkerTargetEvent,
-    RendererServiceWorkerTargetInfo, RendererServiceWorkerVersionStatus,
-    RendererSetDocumentContentResult, RendererSharedWorkerConsoleMessage,
-    RendererSharedWorkerTargetEvent, RendererSharedWorkerTargetInfo, RendererStyleSheetHeader,
-    RendererStyleSheetInventoryUpdate, RendererStyleSheetPayload, RendererSyntheticResponseBody,
-    RendererTextSearchMatch, RendererTouchPoint, RendererWindowDocumentSource,
-    RuntimeConsoleMessageSnapshot,
+    RendererRuntimeEvaluationResult, RendererRuntimeHeapSpaceUsage,
+    RendererRuntimeHeapUsage, RendererRuntimeObservableSourceItem, RendererRuntimeObservableSourceSummary,
+    RendererRuntimeRealmInfo, RendererScriptExecutionMemoryDiagnostics,
+    RendererScriptSourceMemoryDiagnostics, RendererScrollIntoViewResult,
+    RendererServiceWorkerConsoleMessage, RendererServiceWorkerExceptionMessage,
+    RendererServiceWorkerFetchDiagnostic, RendererServiceWorkerFetchDiagnosticResult,
+    RendererServiceWorkerTargetEvent, RendererServiceWorkerTargetInfo,
+    RendererServiceWorkerVersionStatus, RendererSetDocumentContentResult,
+    RendererSharedWorkerConsoleMessage, RendererSharedWorkerTargetEvent,
+    RendererSharedWorkerTargetInfo, RendererStyleSheetHeader, RendererStyleSheetInventoryUpdate,
+    RendererStyleSheetPayload, RendererSyntheticResponseBody, RendererTextSearchMatch,
+    RendererTouchPoint, RendererWindowDocumentSource, RuntimeConsoleMessageSnapshot,
+};
+#[cfg(feature = "devtools-protocol")]
+pub use self::page_surface::{
+    RendererInspectorProtocolConfiguration, RendererInspectorProtocolConfigurationCommand,
+    RendererInspectorSessionRestoreSnapshot, RendererDomDebuggerEventListenerBreakpoint,
+    RendererDomDebuggerXhrBreakpoint,
+    RendererDomMutationEvent, RendererDomMutationEventBatch,
+    RendererRuntimeCommandOutput, RendererRuntimeInspectorMessage, RendererRuntimeInspectorMessageBatch,
+    RendererRuntimeInspectorMessageResponseOrder, RendererRuntimeInspectorProtocolMessage,
+    RendererRuntimeInspectorProtocolMessageValueMut,
+    RendererRuntimeRemoteObject, RendererRuntimeRemoteObjectResolution,
+};
+#[cfg(feature = "devtools-protocol")]
+pub use self::page_surface::{
+    CompletedWorkerRuntimeInspectorCommandDispatch, PendingWorkerRuntimeInspectorSessionResponse,
+    RendererRuntimeInspectorAsyncCompletion, RendererRuntimeInspectorResponseChannel,
+    RendererRuntimeInspectorResponseSender,
 };
 pub(crate) use self::page_surface::{
-    RendererCommandTurnOutputRecorder, RendererDevToolsSessionOutputHost,
-    RendererInspectorPageCommand, RendererRuntimeCommandOutputRecorder,
-    RendererRuntimeCommandOutputSettlement, RendererRuntimeInspectorResponsePublication,
-    RendererRuntimeInspectorSessionResponseSettlement, RendererRuntimeObservableSourceQueue,
+    RendererCommandTurnOutputRecorder, RendererRuntimeObservableSourceQueue,
 };
-pub use self::page_surface::{
-    RendererPopupActivationParts, RendererRuntimeInspectorMessageResponseOrder,
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use self::page_surface::{
+    RendererDevToolsSessionOutputHost, RendererInspectorPageCommand,
+    RendererRuntimeCommandOutputRecorder, RendererRuntimeCommandOutputSettlement,
+    RendererRuntimeInspectorResponsePublication, RendererRuntimeInspectorSessionResponseSettlement,
 };
+pub use self::page_surface::RendererPopupActivationParts;
 pub(crate) use self::page_vm::PageVm;
 use self::page_vm::PageVmDropTracker;
 pub(crate) use self::page_vm::PageVmEnvConfig;
@@ -434,7 +451,7 @@ use self::phase_one::PendingPhaseOneResidence;
 pub(in crate::runtime) use self::phase_one::{
     PhaseOneResidenceAdmission, PhaseOneRestoreRequirement,
 };
-pub(crate) use self::protocol_output::{PendingRendererOutputRecord, RendererTurnOutputJournal};
+pub(crate) use self::protocol_output::{PendingRendererOutputRecord, RendererTurnOutputJournal, WeakRendererTurnOutputJournal};
 pub use self::protocol_output::{
     RendererCdpCall, RendererDocumentTitleChanged, RendererNativeCommandReadyResponse,
     RendererNativeCommandResponseGuard, RendererNativeCommandTerminal, RendererNativeOperation,
@@ -449,18 +466,22 @@ pub use self::protocol_output::{
     RendererProtocolObservation, renderer_output_transport_channel,
 };
 pub use self::service_worker_run::RendererServiceWorkerRunIdentity;
+#[cfg(feature = "devtools-protocol")]
 pub use crate::devtools::command::{
     RendererDevToolsIoCommandEnvelope, RendererDevToolsMainCommandEnvelope,
     RendererInspectorCommandEnvelope, RendererInspectorCommandRoute,
     RendererInspectorIngressTicket,
 };
+#[cfg(feature = "devtools-protocol")]
 pub(crate) use crate::devtools::command::{
     RendererDevToolsIoCommandKind, RendererDevToolsIoCommandPayload,
     RendererDevToolsMainNestedDispatch, RendererInspectorPauseCommandEffect,
 };
+#[cfg(feature = "devtools-protocol")]
 pub use crate::devtools::ingress::io::{
     RendererRuntimeInspectorIoCommandClaim, RendererRuntimeInspectorIoCommandRoute,
 };
+#[cfg(feature = "devtools-protocol")]
 pub use crate::devtools::ingress::main::{
     RendererRuntimeInspectorMainCommandCompletion, RendererRuntimeInspectorMainCommandRoute,
 };
@@ -498,6 +519,7 @@ pub(crate) use crate::service_worker_runtime::{
     ServiceWorkerSyncRegistrationResult, ServiceWorkerVersionId, ServiceWorkerWorkerMessage,
     service_worker_exposed_client_id,
 };
+#[cfg(feature = "devtools-protocol")]
 pub(crate) use nested_main::dispatch_nested_main_page_command;
 
 static NEXT_RENDERER_OWNER_LOCAL_HOST_ID: AtomicU64 = AtomicU64::new(1);
@@ -851,7 +873,10 @@ pub(super) enum PageVmRuntimeExpressionAwaitAdvance {
     },
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-heavy-tests"))]
 mod tests;
 
 pub(crate) use page_surface::AuxiliaryDocumentResponseReceiver;
+
+#[cfg(feature = "devtools-protocol")]
+use super::native_bridge::PendingRuntimeBindingCall;

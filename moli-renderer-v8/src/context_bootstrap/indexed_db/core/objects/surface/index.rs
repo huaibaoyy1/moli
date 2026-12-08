@@ -7,14 +7,18 @@ use moli_webapi_declare::WebApiObject;
     interface = web_api_interfaces::IDBIndex,
     require_prototype,
     scope_lifetime = 'scope,
-    data_properties,
     enumerable
 )]
 struct IdbIndexObjectDeclaration<'scope, 'value> {
+    #[webapi(slot = INDEXED_DB_INDEX_NAME_SLOT)]
     name: &'value str,
+    #[webapi(slot = INDEXED_DB_INDEX_KEY_PATH_SLOT)]
     key_path: v8::Local<'scope, v8::Value>,
+    #[webapi(slot = INDEXED_DB_INDEX_UNIQUE_SLOT)]
     unique: bool,
+    #[webapi(slot = INDEXED_DB_INDEX_MULTI_ENTRY_SLOT)]
     multi_entry: bool,
+    #[webapi(slot = INDEXED_DB_INDEX_OBJECT_STORE_SLOT)]
     object_store: v8::Local<'scope, v8::Object>,
 }
 

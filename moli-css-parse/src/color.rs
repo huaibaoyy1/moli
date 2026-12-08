@@ -98,7 +98,7 @@ fn system_color_absolute(system: SystemColor) -> AbsoluteColor {
     let (red, green, blue) = match system {
         SystemColor::Accentcolor | SystemColor::Selecteditem => (0, 102, 204),
         SystemColor::Accentcolortext | SystemColor::Selecteditemtext => (255, 255, 255),
-        SystemColor::Activetext => (238, 0, 0),
+        SystemColor::Activetext => (0, 102, 204),
         SystemColor::Linktext => (0, 0, 238),
         SystemColor::Visitedtext => (85, 26, 139),
         SystemColor::Buttonborder

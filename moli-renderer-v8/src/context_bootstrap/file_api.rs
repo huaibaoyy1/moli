@@ -8,6 +8,7 @@ mod file_entry_file;
 mod file_list;
 mod file_reader;
 mod file_reader_sync;
+mod file_reading;
 mod install;
 
 pub(super) use data_transfer::data_transfer_constructor_callback;
@@ -37,17 +38,11 @@ pub(crate) use file_entry_file::{
     FileEntryFileCallbackTask, FileEntryFileCallbackTaskEffect,
     file_system_file_entry_file_callback,
 };
-pub(super) use file_list::file_list_item_callback;
 pub(crate) use file_list::{
     build_file_list_object, file_list_files_from_object, is_file_list_object,
     sync_file_list_contents,
 };
-pub(crate) use file_reader::flush_one_pending_file_reader;
-pub(super) use file_reader::{
-    file_reader_abort_callback, file_reader_add_event_listener_callback,
-    file_reader_constructor_callback, file_reader_read_as_array_buffer_callback,
-    file_reader_read_as_binary_string_callback, file_reader_read_as_data_url_callback,
-    file_reader_read_as_text_callback, file_reader_remove_event_listener_callback,
-};
+pub(crate) use file_reading::{flush_one_pending_file_reader, queue_file_reading_task};
+pub(super) use file_reader::file_reader_constructor_callback;
 pub(super) use file_reader_sync::file_reader_sync_constructor_callback;
 pub(super) use install::{initialize_file_api_runtime_queues, install_file_api_template_bindings};

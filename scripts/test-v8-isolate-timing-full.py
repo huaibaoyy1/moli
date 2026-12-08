@@ -14,7 +14,7 @@ from moli_benchmark.config import REPO_ROOT, clear_proxy_env, reserve_port
 
 
 def main() -> None:
-    moli_bin = REPO_ROOT / "target" / "release" / "moli"
+    moli_bin = REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")
     if not moli_bin.exists():
         print(f"Error: moli binary not found at {moli_bin}")
         return

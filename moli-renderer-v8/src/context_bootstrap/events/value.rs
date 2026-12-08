@@ -57,6 +57,10 @@ struct AnimationEventPrototypeDeclaration {
     elapsed_time: (),
     #[webapi(accessor_property = "pseudoElement", getter = payload_getter, data = v8str(scope, PSEUDO_ELEMENT_SLOT))]
     pseudo_element: (),
+    #[webapi(accessor_property = "animation", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "AnimationEvent"))]
+    animation: (),
+    #[webapi(accessor_property = "pseudoTarget", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "AnimationEvent"))]
+    pseudo_target: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -68,6 +72,10 @@ struct TransitionEventPrototypeDeclaration {
     elapsed_time: (),
     #[webapi(accessor_property = "pseudoElement", getter = payload_getter, data = v8str(scope, PSEUDO_ELEMENT_SLOT))]
     pseudo_element: (),
+    #[webapi(accessor_property = "animation", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "TransitionEvent"))]
+    animation: (),
+    #[webapi(accessor_property = "pseudoTarget", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "TransitionEvent"))]
+    pseudo_target: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

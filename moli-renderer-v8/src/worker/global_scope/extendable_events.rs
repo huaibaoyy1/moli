@@ -2,6 +2,14 @@
 
 use super::*;
 
+const EXTENDABLE_EVENT_COMPOSED_SLOT: &str = "__lmExtendableEventComposed";
+const EXTENDABLE_EVENT_CONSTRUCTOR_SLOT: &str = "__lmIntrinsicExtendableEventConstructor";
+const EXTENDABLE_MESSAGE_EVENT_DATA_SLOT: &str = "__lmExtendableMessageEventData";
+const EXTENDABLE_MESSAGE_EVENT_ORIGIN_SLOT: &str = "__lmExtendableMessageEventOrigin";
+const EXTENDABLE_MESSAGE_EVENT_LAST_ID_SLOT: &str = "__lmExtendableMessageEventLastEventId";
+const EXTENDABLE_MESSAGE_EVENT_SOURCE_SLOT: &str = "__lmExtendableMessageEventSource";
+const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPorts";
+
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
     interface = web_api_interfaces::ExtendableEvent,
@@ -11,6 +19,8 @@ use super::*;
 struct ExtendableEventTemplateDeclaration {
     #[webapi(method = "waitUntil", callback = extendable_event_wait_until_callback, length = 1)]
     wait_until: (),
+    #[webapi(accessor_property = "composed", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableEvent::is_instance, data = v8str(scope, EXTENDABLE_EVENT_COMPOSED_SLOT))]
+    composed: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -19,7 +29,18 @@ struct ExtendableEventTemplateDeclaration {
     constructor_callback = extendable_message_event_constructor_callback,
     constructor_length = 1
 )]
-struct ExtendableMessageEventTemplateDeclaration {}
+struct ExtendableMessageEventTemplateDeclaration {
+    #[webapi(accessor_property = "data", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableMessageEvent::is_instance, data = v8str(scope, EXTENDABLE_MESSAGE_EVENT_DATA_SLOT))]
+    data: (),
+    #[webapi(accessor_property = "origin", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableMessageEvent::is_instance, data = v8str(scope, EXTENDABLE_MESSAGE_EVENT_ORIGIN_SLOT))]
+    origin: (),
+    #[webapi(accessor_property = "lastEventId", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableMessageEvent::is_instance, data = v8str(scope, EXTENDABLE_MESSAGE_EVENT_LAST_ID_SLOT))]
+    last_event_id: (),
+    #[webapi(accessor_property = "source", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableMessageEvent::is_instance, data = v8str(scope, EXTENDABLE_MESSAGE_EVENT_SOURCE_SLOT))]
+    source: (),
+    #[webapi(accessor_property = "ports", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableMessageEvent::is_instance, data = v8str(scope, EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT))]
+    ports: (),
+}
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
@@ -33,35 +54,6 @@ struct ExtendableEventConstructorGlobalDeclaration<'scope> {
 struct ExtendableMessageEventConstructorGlobalDeclaration<'scope> {
     #[webapi(data_property = "ExtendableMessageEvent")]
     extendable_message_event: v8::Local<'scope, v8::Function>,
-}
-
-#[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ExtendableEvent, prototype = "Object")]
-struct ExtendableEventStateDeclaration {
-    #[webapi(data_property, enumerable)]
-    composed: bool,
-}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::ExtendableMessageEvent,
-    prototype = "Object"
-)]
-struct ExtendableMessageEventStateDeclaration<'scope> {
-    #[webapi(data_property, enumerable)]
-    data: v8::Local<'scope, v8::Value>,
-
-    #[webapi(data_property, enumerable)]
-    origin: String,
-
-    #[webapi(data_property = "lastEventId", enumerable)]
-    last_event_id: String,
-
-    #[webapi(data_property, enumerable)]
-    source: v8::Local<'scope, v8::Value>,
-
-    #[webapi(data_property, enumerable)]
-    ports: v8::Local<'scope, v8::Array>,
 }
 
 pub(in crate::worker) struct PendingServiceWorkerLifecycleEvent {
@@ -170,6 +162,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     ExtendableEventConstructorGlobalDeclaration::new(extendable_ctor)
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize ExtendableEvent global: {error}"))?;
+    crate::util::set_private_value(scope, global, EXTENDABLE_EVENT_CONSTRUCTOR_SLOT, extendable_ctor.into());
 
     let message_template = ExtendableMessageEventTemplateDeclaration::build(scope);
     let message_ctor = message_template
@@ -182,6 +175,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     ExtendableMessageEventConstructorGlobalDeclaration::new(message_ctor)
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize ExtendableMessageEvent global: {error}"))?;
+    crate::util::set_private_value(scope, global, EXTENDABLE_MESSAGE_EVENT_CONSTRUCTOR_SLOT, message_ctor.into());
 
     ensure_worker_interface_constructor(scope, "ServiceWorker")?;
     web_api_interfaces::WindowClient::DESCRIPTOR.register(scope)?;
@@ -199,6 +193,45 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     }
 
     Ok(())
+}
+
+const EXTENDABLE_MESSAGE_EVENT_CONSTRUCTOR_SLOT: &str = "__lmIntrinsicExtendableMessageEventConstructor";
+
+/// 参数为ServiceWorker Realm和事件类型；返回当前Realm原始ExtendableEvent构造器创建的真实实例，缺失构造器或V8构造失败返回None，仅供内部生命周期派发。
+pub(crate) fn new_service_worker_extendable_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let global = scope.get_current_context().global(scope);
+    let constructor = crate::util::get_private_value(scope, global, EXTENDABLE_EVENT_CONSTRUCTOR_SLOT)?;
+    let constructor = v8::Local::<v8::Function>::try_from(constructor).ok()?;
+    let event = constructor.new_instance(scope, &[v8_string(scope, event_type)?.into()])?;
+    crate::context_bootstrap::mark_event_trusted(scope, event);
+    Some(event)
+}
+
+/// 参数为ServiceWorker Realm；返回隐藏原始ExtendableEvent构造器的原型，Realm未安装构造器或prototype异常时返回None，不读取可替换的global属性。
+pub(crate) fn service_worker_extendable_event_prototype<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let global = scope.get_current_context().global(scope);
+    let constructor = crate::util::get_private_value(scope, global, EXTENDABLE_EVENT_CONSTRUCTOR_SLOT)?;
+    let constructor = v8::Local::<v8::Function>::try_from(constructor).ok()?;
+    constructor.get(scope, v8str(scope, "prototype").into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+}
+
+/// 参数为ServiceWorker Realm、事件类型与已完成WebIDL转换的init对象；返回该Realm原始构造器创建的真实实例，缺失槽或V8构造失败返回None，仅供内部派发使用。
+pub(crate) fn new_service_worker_extendable_message_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &str, init: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let global = scope.get_current_context().global(scope);
+    let constructor = crate::util::get_private_value(scope, global, EXTENDABLE_MESSAGE_EVENT_CONSTRUCTOR_SLOT)?;
+    let constructor = v8::Local::<v8::Function>::try_from(constructor).ok()?;
+    let event = constructor.new_instance(scope, &[v8_string(scope, event_type)?.into(), init.into()])?;
+    crate::context_bootstrap::mark_event_trusted(scope, event);
+    Some(event)
+}
+
+fn extendable_event_value_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let key = args.data().to_rust_string_lossy(scope);
+    let Some(value) = crate::context_bootstrap::event_private_value(scope, args.this(), &key) else {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    };
+    rv.set(value);
 }
 
 fn extendable_event_constructor_callback<'s>(
@@ -221,15 +254,17 @@ fn extendable_event_constructor_callback<'s>(
     else {
         return;
     };
-    initialize_extendable_event_object(
+    if initialize_extendable_event_object(
         scope,
         args.this(),
+        "ExtendableEvent",
         &event_type,
         bubbles,
         cancelable,
         composed,
-    );
-    rv.set(args.this().into());
+    ).is_some() {
+        rv.set(args.this().into());
+    }
 }
 
 fn extendable_message_event_constructor_callback<'s>(
@@ -273,9 +308,24 @@ fn extendable_message_event_constructor_callback<'s>(
     };
 
     let event = args.this();
-    initialize_extendable_event_object(scope, event, &event_type, bubbles, cancelable, composed);
-    let _ = ExtendableMessageEventStateDeclaration::new(data, origin, last_event_id, source, ports)
-        .initialize(scope, event);
+    let Some(state) = initialize_extendable_event_object(
+        scope,
+        event,
+        "ExtendableMessageEvent",
+        &event_type,
+        bubbles,
+        cancelable,
+        composed,
+    ) else {
+        return;
+    };
+    crate::util::set_private_value(scope, state, EXTENDABLE_MESSAGE_EVENT_DATA_SLOT, data);
+    let origin = v8_string(scope, &origin).unwrap_or_else(|| v8::String::empty(scope));
+    let last_event_id = v8_string(scope, &last_event_id).unwrap_or_else(|| v8::String::empty(scope));
+    crate::util::set_private_value(scope, state, EXTENDABLE_MESSAGE_EVENT_ORIGIN_SLOT, origin.into());
+    crate::util::set_private_value(scope, state, EXTENDABLE_MESSAGE_EVENT_LAST_ID_SLOT, last_event_id.into());
+    crate::util::set_private_value(scope, state, EXTENDABLE_MESSAGE_EVENT_SOURCE_SLOT, source);
+    crate::util::set_private_value(scope, state, EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT, ports.into());
     rv.set(event.into());
 }
 
@@ -365,20 +415,21 @@ fn extendable_event_bool_member<'s>(
 
 fn initialize_extendable_event_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
+    wrapper: v8::Local<'s, v8::Object>,
+    interface: &'static str,
     event_type: &str,
     bubbles: bool,
     cancelable: bool,
     composed: bool,
-) {
+) -> Option<v8::Local<'s, v8::Object>> {
     // EventTarget dispatch and inherited Event methods require the base
     // event's internal state, in addition to its visible properties.
-    crate::context_bootstrap::initialize_event_object(
-        scope, event, event_type, bubbles, cancelable,
-    );
-    ExtendableEventStateDeclaration::new(composed)
-        .initialize(scope, event)
-        .expect("extendable event state should initialize");
+    let state = crate::context_bootstrap::new_event_state(scope);
+    crate::context_bootstrap::initialize_event_object(scope, state, event_type, bubbles, cancelable);
+    web_api_interfaces::initialize(scope, state, interface).ok()?;
+    crate::util::set_private_value(scope, state, EXTENDABLE_EVENT_COMPOSED_SLOT, v8::Boolean::new(scope, composed).into());
+    crate::context_bootstrap::initialize_event_wrapper(scope, wrapper, state)?;
+    Some(state)
 }
 
 fn extendable_message_event_data<'s>(

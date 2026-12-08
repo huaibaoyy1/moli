@@ -21,9 +21,11 @@ pub(super) fn create_element_wrapper_for_document<'s>(
         registry_association,
         post_construction_prefix,
     );
+    #[cfg(feature = "devtools-protocol")]
     if let Some(element) = element
         && let Ok((_, handle)) = node_runtime_and_handle_from_object(scope, element)
     {
+        #[cfg(feature = "devtools-protocol")]
         unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, handle);
     }
     element

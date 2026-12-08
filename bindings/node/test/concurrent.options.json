@@ -1,0 +1,11 @@
+{
+  "quickOptions": "../../../Huaibao/examples/page-options/quick-page-options.example.json",
+  "concurrency": 4,
+  "holdMs": 5000,
+  "sampleMs": 1000,
+  "local": [
+    {"url":"https://www.starbucks.com/gift","file":"./index.html","contentType":"text/html; charset=utf-8"},
+    {"url":"https://www.starbucks.com/vendor/static/vendor2.js","file":"./vendor2.js","contentType":"application/javascript; charset=utf-8"},
+    {"url":"https://www.starbucks.com/vendor/static/vendor2.js?seed=AEB-GjmhAQAAO3xz4PJf1amDKN-HBTtNilga5v6OqKU3dMZQAFcq0GZYsSoU&X-DQ7Hy5L1--z=q","file":"./seed=AEB-GjmhAQAAO3xz4PJf1amDKN-HBTtNilga5v6OqKU3dMZQAFcq0GZYsSoU&X-DQ7Hy5L1--z=q","contentType":"application/javascript; charset=utf-8"}
+  ]
+}

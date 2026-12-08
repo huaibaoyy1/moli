@@ -540,7 +540,7 @@ Build moli from the repository root first:
 cargo build -p moli
 ```
 
-If both debug and release binaries exist, the runner uses the newest one by file modification time. Set `MOLI_BIN` when you need an exact binary.
+If both quick-dev and debug CLI binaries exist, the runner uses the newest one by file modification time. Set `MOLI_BIN` when you need an exact binary.
 
 Then run the smoke project:
 
@@ -703,7 +703,7 @@ none may launch a fallback browser.
 You can also select a specific binary:
 
 ```bash
-MOLI_BIN=../target/release/moli uv run moli-cdp-smoke
+MOLI_BIN=../target/quick-dev/moli uv run moli-cdp-smoke
 ```
 
 Useful environment variables:

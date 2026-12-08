@@ -42,6 +42,7 @@ use super::{
     unregister_readwrite_transaction, v8str, validate_storage_bucket_scope,
     with_indexed_db_manager,
 };
+use super::slots::*;
 use crate::util::enqueue_host_microtask;
 use moli_indexeddb::OpenDisposition;
 

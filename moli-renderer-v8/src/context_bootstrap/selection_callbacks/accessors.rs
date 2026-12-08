@@ -10,6 +10,10 @@ enum SelectionAttribute {
     RangeCount,
     Type,
     Direction,
+    BaseNode,
+    BaseOffset,
+    ExtentNode,
+    ExtentOffset,
 }
 
 const SELECTION_ATTRIBUTES: &[SelectionAttribute] = &[
@@ -21,6 +25,10 @@ const SELECTION_ATTRIBUTES: &[SelectionAttribute] = &[
     SelectionAttribute::RangeCount,
     SelectionAttribute::Type,
     SelectionAttribute::Direction,
+    SelectionAttribute::BaseNode,
+    SelectionAttribute::BaseOffset,
+    SelectionAttribute::ExtentNode,
+    SelectionAttribute::ExtentOffset,
 ];
 
 pub(in crate::context_bootstrap) fn selection_attribute_getter_callback<'s>(
@@ -86,5 +94,19 @@ fn selection_attribute_value<'s>(
             .and_then(|direction| v8_string(scope, &direction))
             .map(|direction| direction.into())
             .unwrap_or_else(|| v8::undefined(scope).into()),
+        SelectionAttribute::BaseNode => selection_anchor_node(scope, selection)
+            .map(|node| node.into())
+            .unwrap_or_else(|| v8::null(scope).into()),
+        SelectionAttribute::BaseOffset => {
+            let offset = selection_anchor_offset(scope, selection) as f64;
+            v8::Number::new(scope, offset).into()
+        }
+        SelectionAttribute::ExtentNode => selection_focus_node(scope, selection)
+            .map(|node| node.into())
+            .unwrap_or_else(|| v8::null(scope).into()),
+        SelectionAttribute::ExtentOffset => {
+            let offset = selection_focus_offset(scope, selection) as f64;
+            v8::Number::new(scope, offset).into()
+        }
     }
 }

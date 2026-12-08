@@ -143,14 +143,8 @@ struct MessagePortObjectDeclaration<'scope> {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::MessagePort, enumerable, receiver)]
+#[webapi(interface = web_api_interfaces::MessagePort, receiver)]
 struct MessagePortPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = message_port_post_message_callback)]
-    post_message: (),
-    #[webapi(method, length = 0, callback = message_port_start_callback)]
-    start: (),
-    #[webapi(method, length = 0, callback = message_port_close_callback)]
-    close: (),
     #[webapi(
         accessor_property,
         getter = message_port_onmessage_getter_callback,
@@ -165,12 +159,16 @@ struct MessagePortPrototypeDeclaration {
         enumerable
     )]
     onmessageerror: (),
+    #[webapi(enumerable, method, length = 0, callback = message_port_close_callback)]
+    close: (),
+    #[webapi(enumerable, method, length = 1, callback = message_port_post_message_callback)]
+    post_message: (),
+    #[webapi(enumerable, method, length = 0, callback = message_port_start_callback)]
+    start: (),
     #[webapi(
         accessor_property,
         getter = message_port_onclose_getter_callback,
-        setter = message_port_onclose_setter_callback,
-        enumerable
-    )]
+        setter = message_port_onclose_setter_callback)]
     onclose: (),
 }
 
@@ -287,7 +285,7 @@ pub(crate) fn message_port_id_from_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     port: v8::Local<'s, v8::Object>,
 ) -> Option<MessagePortId> {
-    let value = get_private_value(scope, port, MESSAGE_PORT_ID_SLOT)?;
+    let value = message_port_slot_value(scope, port, MESSAGE_PORT_ID_SLOT)?;
     if let Ok(big) = v8::Local::<v8::BigInt>::try_from(value) {
         let (n, lossless) = big.u64_value();
         return lossless.then_some(n);
@@ -329,7 +327,7 @@ pub(crate) fn detach_transferred_message_port<'s>(
         return;
     };
     forget_message_port_wrapper(scope, port_id);
-    set_private_value(
+    set_message_port_slot_value(
         scope,
         port,
         MESSAGE_PORT_ID_SLOT,
@@ -349,7 +347,22 @@ pub(in crate::context_bootstrap) fn close_message_port_object<'s>(
             forget_message_port_wrapper(scope, port_id);
         }
     }
-    set_private_value(
+    mark_message_port_object_closed(scope, port);
+}
+
+/// `port_id` 已从 registry 移除。释放当前 Realm 的 `port` 绑定，避免重新加锁或执行 JS。
+pub(in crate::context_bootstrap::message_ports) fn retire_removed_message_port_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    port_id: MessagePortId,
+    port: v8::Local<'s, v8::Object>,
+) {
+    forget_message_port_wrapper(scope, port_id);
+    mark_message_port_object_closed(scope, port);
+}
+
+/// `scope` 内清除 `port` 的 JS 端 ID，标记关闭。外层负责保留待交付绑定，无异常。
+fn mark_message_port_object_closed<'s>(scope: &mut v8::PinScope<'s, '_>, port: v8::Local<'s, v8::Object>) {
+    set_message_port_slot_value(
         scope,
         port,
         MESSAGE_PORT_ID_SLOT,
@@ -540,7 +553,7 @@ fn set_message_port_event_handler<'s>(
     if handler_slot == MESSAGE_PORT_ONMESSAGE_HANDLER_SLOT {
         set_message_port_started(scope, port, true);
         if let Some(port_id) = message_port_id_from_object(scope, port) {
-            schedule_message_port_delivery(scope, port_id);
+            schedule_started_message_port_delivery(scope, port_id);
         }
     }
 }
@@ -604,6 +617,7 @@ fn message_port_slot_value<'s>(
     port: v8::Local<'s, v8::Object>,
     slot: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
+    let port = moli_webapi_declare::web_api_object_target(scope, port)?;
     get_private_value(scope, port, slot)
 }
 
@@ -613,6 +627,9 @@ fn set_message_port_slot_value<'s>(
     slot: &str,
     value: v8::Local<'s, v8::Value>,
 ) {
+    let Some(port) = moli_webapi_declare::web_api_object_target(scope, port) else {
+        return;
+    };
     set_private_value(scope, port, slot, value);
 }
 

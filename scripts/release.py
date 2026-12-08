@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build, strip, verify, and package a native Moli release artifact."""
+"""构建并打包供语言绑定加载的Core动态库；参数见CLI，失败返回非零，不启动页面。"""
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import re
 import shlex
@@ -19,7 +20,9 @@ from typing import Sequence
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MANIFEST_PATH = REPO_ROOT / "moli" / "Cargo.toml"
+MANIFEST_PATH = REPO_ROOT / "moli-embed" / "Cargo.toml"
+ABI_VERSION = 2
+ABI_EXPORTS = ("moli_abi_version", "moli_engine_new", "moli_engine_submit", "moli_buffer_free")
 SEMVER_PATTERN = re.compile(
     r"^(0|[1-9][0-9]*)\."
     r"(0|[1-9][0-9]*)\."
@@ -31,16 +34,18 @@ TARGET_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 class ReleaseError(RuntimeError):
-    """A release precondition or command failed."""
+    """发布前置条件或命令失败；异常携带原因，调用方必须返回非零。"""
 
 
 def display_command(command: Sequence[str]) -> str:
+    """将命令参数渲染为日志字符串；返回文本，无副作用，不用于shell执行。"""
     return shlex.join(str(part) for part in command)
 
 
 def run_checked(
     command: Sequence[str], *, capture_output: bool = False
 ) -> subprocess.CompletedProcess[str]:
+    """在仓库执行参数数组；返回成功结果，缺命令或非零退出抛ReleaseError，不经过shell。"""
     rendered = display_command(command)
     print(f"+ {rendered}", flush=True)
     try:
@@ -65,6 +70,7 @@ def run_checked(
 
 
 def normalize_version(raw_version: str) -> str:
+    """校验输入版本并去掉v前缀；返回SemVer，无效输入抛ReleaseError，禁止路径字符。"""
     version = raw_version.removeprefix("v")
     if not SEMVER_PATTERN.fullmatch(version):
         raise ReleaseError(f"invalid semantic version: {raw_version}")
@@ -72,6 +78,7 @@ def normalize_version(raw_version: str) -> str:
 
 
 def manifest_version() -> str:
+    """读取Core manifest版本；无参数，返回字符串，缺字段抛ReleaseError，IO错误向上传递。"""
     with MANIFEST_PATH.open("rb") as manifest_file:
         manifest = tomllib.load(manifest_file)
     try:
@@ -84,6 +91,7 @@ def manifest_version() -> str:
 
 
 def rust_host_target() -> str:
+    """读取本机Rust三元组；无参数，返回受限字符串，命令或解析失败抛ReleaseError，不交叉打包。"""
     output = run_checked(["rustc", "-vV"], capture_output=True).stdout
     for line in output.splitlines():
         if line.startswith("host: "):
@@ -95,6 +103,7 @@ def rust_host_target() -> str:
 
 
 def resolve_repo_path(raw_path: str) -> Path:
+    """将输入路径相对仓库解析；返回绝对Path，文件系统错误向上传递，不创建文件。"""
     path = Path(raw_path).expanduser()
     if not path.is_absolute():
         path = REPO_ROOT / path
@@ -102,17 +111,30 @@ def resolve_repo_path(raw_path: str) -> Path:
 
 
 def default_binary_path(target: str) -> Path:
+    """按本机target返回动态库路径；参数为Rust三元组，不检查存在性，不支持未知平台。"""
     target_dir = resolve_repo_path(os.environ.get("CARGO_TARGET_DIR", "target"))
-    suffix = ".exe" if "-windows-" in target else ""
-    return target_dir / "release" / f"moli{suffix}"
+    return target_dir / "release" / library_name(target)
+
+
+def library_name(target: str) -> str:
+    """由Rust目标返回Core库名；未知平台抛ReleaseError，只接受受支持本机平台。"""
+    if "-windows-" in target:
+        return "huaibao.dll"
+    if target.endswith("-apple-darwin"):
+        return "libhuaibao.dylib"
+    if "-linux-" in target:
+        return "libhuaibao.so"
+    raise ReleaseError(f"unsupported release target: {target}")
 
 
 def build_release() -> None:
-    command = ["cargo", "build", "--locked", "--release", "--package", "moli"]
+    """无参数，仅构建Core发布库；成功无返回，Cargo失败抛ReleaseError，不构建CLI。"""
+    command = ["cargo", "build", "--locked", "--release", "--package", "moli-embed"]
     run_checked(command)
 
 
 def find_strip_tool(target: str) -> str:
+    """按target查找STRIP或平台工具；返回可执行路径，全部缺失抛ReleaseError，不跳过strip。"""
     configured = os.environ.get("STRIP")
     candidates = [configured] if configured else []
     if "-windows-" in target:
@@ -139,12 +161,12 @@ def find_strip_tool(target: str) -> str:
 
 
 def strip_and_sign(binary: Path, target: str) -> tuple[int, int]:
+    """裁剪staging库并修复macOS签名；返回前后字节数，命令失败抛ReleaseError，不修改原始库。"""
     before = binary.stat().st_size
     run_checked([find_strip_tool(target), str(binary)])
 
     if target.endswith("-apple-darwin"):
-        # Stripping changes a signed Mach-O file, so replace the invalidated
-        # signature with an ad-hoc signature before verification and packaging.
+        # strip会使Mach-O旧签名失效，必须重新签名并校验后才能发布。
         run_checked(["codesign", "--force", "--sign", "-", str(binary)])
         run_checked(["codesign", "--verify", "--strict", str(binary)])
 
@@ -152,24 +174,31 @@ def strip_and_sign(binary: Path, target: str) -> tuple[int, int]:
     return before, after
 
 
-def binary_reported_version(binary: Path) -> str:
-    output = run_checked([str(binary), "--version"], capture_output=True).stdout.strip()
-    program, separator, version = output.partition(" ")
-    if program != "moli" or separator != " " or not version or " " in version:
-        raise ReleaseError(
-            "unexpected output from packaged binary `--version`: "
-            f"{output or '<empty>'}"
-        )
+def verify_library(binary: Path) -> int:
+    """加载本机库并校验四个导出及ABI；返回ABI号，加载/符号/版本失败抛ReleaseError，不创建引擎。"""
+    try:
+        library = ctypes.CDLL(str(binary))
+        for name in ABI_EXPORTS:
+            getattr(library, name)
+        library.moli_abi_version.argtypes = []
+        library.moli_abi_version.restype = ctypes.c_uint32
+        version = library.moli_abi_version()
+    except (OSError, AttributeError) as error:
+        raise ReleaseError(f"cannot load Core ABI exports from {binary}: {error}") from error
+    if version != ABI_VERSION:
+        raise ReleaseError(f"Core ABI mismatch: expected {ABI_VERSION}, got {version}")
     return version
 
 
 def copy_release_materials(package_dir: Path) -> None:
+    """复制许可、ABI头与说明到打包目录；成功无返回，缺材料抛ReleaseError，复制失败向上传递。"""
     files = [
         REPO_ROOT / "README.md",
         REPO_ROOT / "docs" / "RELEASING.md",
         REPO_ROOT / "LICENSE-APACHE",
         REPO_ROOT / "LICENSE-MIT",
         REPO_ROOT / "license-metadata.json",
+        REPO_ROOT / "moli-embed" / "include" / "moli.h",
     ]
 
     for source in files:
@@ -186,6 +215,7 @@ def copy_release_materials(package_dir: Path) -> None:
 def write_archive(
     package_dir: Path, archive_path: Path, package_name: str, target: str
 ) -> None:
+    """按target写ZIP或tar.gz；参数为staging/归档/包名/target，无返回，IO错误向上传递。"""
     if "-windows-" in target:
         with zipfile.ZipFile(
             archive_path,
@@ -208,7 +238,8 @@ def write_archive(
         archive.add(package_dir, arcname=package_name, recursive=True)
 
 
-def verify_archive(archive_path: Path, expected_binary: str, target: str) -> None:
+def verify_archive(archive_path: Path, expected_files: Sequence[str], target: str) -> None:
+    """检查归档完整性及必需文件；参数为归档、成员名、target，失败抛ReleaseError，不解包执行。"""
     if "-windows-" in target:
         with zipfile.ZipFile(archive_path, mode="r") as archive:
             bad_member = archive.testzip()
@@ -221,50 +252,46 @@ def verify_archive(archive_path: Path, expected_binary: str, target: str) -> Non
         with tarfile.open(archive_path, mode="r:gz") as archive:
             members = set(archive.getnames())
 
-    if expected_binary not in members:
+    missing = set(expected_files) - members
+    if missing:
         raise ReleaseError(
-            f"archive verification failed: {expected_binary} is not in {archive_path.name}"
+            f"archive verification failed: missing {sorted(missing)} in {archive_path.name}"
         )
 
 
 def package_release(
     *, version: str, target: str, binary: Path, output_dir: Path
 ) -> tuple[Path, int, int]:
-    package_name = f"moli-v{version}-{target}"
+    """打包本机Core库；参数为已验证版本/target/库/输出目录，返回归档和大小；失败不发布半成品。"""
+    package_name = f"huaibao-v{version}-{target}"
     extension = ".zip" if "-windows-" in target else ".tar.gz"
-    archive_path = output_dir / f"moli-{target}{extension}"
+    archive_path = output_dir / f"huaibao-{target}{extension}"
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if archive_path.exists():
         raise ReleaseError(f"release output already exists: {archive_path}")
 
-    with tempfile.TemporaryDirectory(prefix=".moli-release-", dir=output_dir) as raw:
+    with tempfile.TemporaryDirectory(prefix=".huaibao-release-", dir=output_dir) as raw:
         staging_dir = Path(raw)
         package_dir = staging_dir / package_name
         package_dir.mkdir()
 
-        packaged_binary_name = "moli.exe" if "-windows-" in target else "moli"
+        packaged_binary_name = library_name(target)
         packaged_binary = package_dir / packaged_binary_name
         shutil.copy2(binary, packaged_binary)
-        if "-windows-" not in target:
-            packaged_binary.chmod(packaged_binary.stat().st_mode | 0o111)
-
         original_size, stripped_size = strip_and_sign(packaged_binary, target)
-        reported_version = binary_reported_version(packaged_binary)
-        if reported_version != version:
-            raise ReleaseError(
-                "packaged binary version does not match the requested version: "
-                f"expected {version}, got {reported_version or '<empty>'}"
-            )
+        # 在子进程加载，避免Windows锁住staging DLL，且不初始化V8或创建引擎。
+        run_checked([sys.executable, str(Path(__file__).resolve()), "--verify-library", str(packaged_binary)])
 
         copy_release_materials(package_dir)
         (package_dir / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+        (package_dir / "ABI_VERSION").write_text(f"{ABI_VERSION}\n", encoding="utf-8")
 
         staged_archive = staging_dir / archive_path.name
         write_archive(package_dir, staged_archive, package_name, target)
         verify_archive(
             staged_archive,
-            f"{package_name}/{packaged_binary_name}",
+            [f"{package_name}/{name}" for name in (packaged_binary_name, "moli.h", "VERSION", "ABI_VERSION", "LICENSE-APACHE", "LICENSE-MIT", "license-metadata.json")],
             target,
         )
 
@@ -274,21 +301,24 @@ def package_release(
 
 
 def parse_args() -> argparse.Namespace:
+    """解析打包或ABI探针参数；返回Namespace，参数错误退出2，二者不能混用。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True, help="release version, with optional v")
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--version", help="Core package version, with optional v")
+    operation.add_argument("--verify-library", metavar="PATH", help="verify a native Core library's exports and ABI without creating an engine")
     parser.add_argument(
         "--output-dir",
         default="dist",
         help="artifact output directory relative to the repository (default: dist)",
     )
     parser.add_argument(
-        "--binary",
-        help="prebuilt binary path (default: target/release/moli[.exe])",
+        "--library",
+        help="prebuilt Core dynamic library path (default: target/release/platform library)",
     )
     parser.add_argument(
         "--skip-build",
         action="store_true",
-        help="package an existing binary without running cargo build",
+        help="package an existing Core library without running cargo build",
     )
     parser.add_argument(
         "--expected-target",
@@ -298,14 +328,19 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """CLI入口；无参数，成功返回0、发布校验失败返回1；仅ABI探针加载库，不启动引擎。"""
     args = parse_args()
     try:
+        if args.verify_library:
+            abi = verify_library(resolve_repo_path(args.verify_library))
+            print(f"Verified Core ABI: {abi}")
+            return 0
         version = normalize_version(args.version)
         declared_version = manifest_version()
         if version != declared_version:
             raise ReleaseError(
                 f"requested version {version} does not match "
-                f"moli/Cargo.toml ({declared_version})"
+                f"moli-embed/Cargo.toml ({declared_version})"
             )
 
         target = rust_host_target()
@@ -318,12 +353,12 @@ def main() -> int:
             build_release()
 
         binary = (
-            resolve_repo_path(args.binary)
-            if args.binary
+            resolve_repo_path(args.library)
+            if args.library
             else default_binary_path(target)
         )
         if not binary.is_file():
-            raise ReleaseError(f"release binary not found: {binary}")
+            raise ReleaseError(f"release Core library not found: {binary}")
 
         output_dir = resolve_repo_path(args.output_dir)
         archive, before, after = package_release(
@@ -334,7 +369,7 @@ def main() -> int:
         )
 
         print(f"Packaged target: {target}")
-        print(f"Staged binary: {before:,} -> {after:,} bytes after strip")
+        print(f"Staged Core library: {before:,} -> {after:,} bytes after strip")
         print(f"Created: {archive}")
         return 0
     except ReleaseError as error:

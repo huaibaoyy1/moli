@@ -309,6 +309,7 @@ pub(crate) fn window_open_callback<'s>(
             true,
         ) {
             Ok(opened) => {
+                if opened.pending_page.is_some() && let Some(window) = opened.window.as_ref() { window.set_is_popup(parsed_features.is_popup()); }
                 let disposition = if opened.pending_page.is_some()
                     || host.protocol_user_gesture_activation()
                     || host.current_input_event().is_some()
@@ -367,6 +368,7 @@ pub(crate) fn window_open_callback<'s>(
             true,
         )
     {
+        if opened_popup.created_new_browsing_context { host.set_lightweight_popup_is_popup(opened_popup.popup_id, parsed_features.is_popup()); }
         let disposition = if opened_popup.created_new_browsing_context
             || host.protocol_user_gesture_activation()
             || host.current_input_event().is_some()

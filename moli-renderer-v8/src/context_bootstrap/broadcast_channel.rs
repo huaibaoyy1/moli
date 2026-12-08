@@ -73,7 +73,7 @@ struct BroadcastChannelObjectDeclaration<'scope> {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::BroadcastChannel, enumerable)]
+#[webapi(interface = web_api_interfaces::BroadcastChannel)]
 struct BroadcastChannelPrototypeDeclaration {
     #[webapi(
         accessor_property,
@@ -81,17 +81,6 @@ struct BroadcastChannelPrototypeDeclaration {
         enumerable
     )]
     name: (),
-
-    #[webapi(
-        method = "postMessage",
-        length = 1,
-        callback = broadcast_channel_post_message_callback
-    )]
-    post_message: (),
-
-    #[webapi(method, length = 0, callback = broadcast_channel_close_callback)]
-    close: (),
-
     #[webapi(
         accessor_property,
         getter = broadcast_channel_event_handler_getter_callback,
@@ -100,7 +89,6 @@ struct BroadcastChannelPrototypeDeclaration {
         enumerable
     )]
     onmessage: (),
-
     #[webapi(
         accessor_property,
         getter = broadcast_channel_event_handler_getter_callback,
@@ -109,6 +97,14 @@ struct BroadcastChannelPrototypeDeclaration {
         enumerable
     )]
     onmessageerror: (),
+    #[webapi(enumerable, method, length = 0, callback = broadcast_channel_close_callback)]
+    close: (),
+    #[webapi(enumerable, 
+        method = "postMessage",
+        length = 1,
+        callback = broadcast_channel_post_message_callback
+    )]
+    post_message: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

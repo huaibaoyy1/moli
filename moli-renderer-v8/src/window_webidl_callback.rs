@@ -59,10 +59,12 @@ impl<'s> V8TracedWindowWebIdlCallbackFunction<'s> {
         scope: &mut v8::PinScope<'s, '_>,
         host: &JsContextHost,
     ) -> PreparedWindowWebIdlCallbackFunction {
+        let child_handle = self.callback.child_window_handle(scope);
         let callback = self.callback.prepare(scope);
         let relevant_context = callback.relevant_context(scope);
-        let Some(relevant_identity) =
-            host.window_execution_context_identity_for_v8_context(scope, relevant_context)
+        let Some(relevant_identity) = child_handle
+            .and_then(|handle| host.current_runtime_window_execution_context_identity_for_dispatch_scope(scope, crate::native_bridge::OwnerDispatchScope::Child(handle)))
+            .or_else(|| host.window_execution_context_identity_for_v8_context(scope, relevant_context))
         else {
             return PreparedWindowWebIdlCallbackFunction::Retired;
         };

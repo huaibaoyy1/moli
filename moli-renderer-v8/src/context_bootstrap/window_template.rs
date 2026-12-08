@@ -16,7 +16,7 @@ use crate::web_api_interfaces;
 use crate::{
     network_host,
     queue_microtask::window_queue_microtask_callback,
-    util::{global_constructor_prototype, v8str},
+    util::{global_constructor_object, global_constructor_prototype, v8str},
     window_host,
 };
 use anyhow::{Result, anyhow};
@@ -107,9 +107,6 @@ struct WindowPostNetworkTemplateMethodsDeclaration {
 
     #[webapi(method, length = 0, callback = window_confirm_callback)]
     confirm: (),
-
-    #[webapi(method, length = 0, callback = window_prompt_callback)]
-    prompt: (),
 
     #[webapi(method, length = 1, callback = window_report_error_callback)]
     report_error: (),
@@ -367,8 +364,42 @@ pub(crate) fn install_window_own_template_bindings<'s>(
     );
     WindowStorageAccessorsDeclaration::initialize_prototype_template(scope, window_template);
     WindowMediaTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
+    install_constructable_prompt_template(scope, window_template);
 }
 
+/// 将 Window.prompt 替换为浏览器可观察的可构造 Function 形状。
+///
+/// @param scope 当前 V8 作用域。
+/// @param window_template Window 全局对象模板。
+/// @return 无返回值；保留现有 prompt callback 的对话行为。
+/// @throws 无；FunctionTemplate 分配失败时保持 V8 默认空模板行为。
+/// @remarks 浏览器的 prompt 函数带有 own prototype，不能使用通用 WebIDL
+/// method 的 ConstructorBehavior::Throw 形状。
+fn install_constructable_prompt_template<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    window_template: v8::Local<'s, v8::ObjectTemplate>,
+) {
+    let prompt = v8::FunctionTemplate::builder(window_prompt_callback)
+        .length(0)
+        .build(scope);
+    window_template.set_with_attr(
+        v8str(scope, "prompt").into(),
+        prompt.into(),
+        v8::PropertyAttribute::NONE,
+    );
+}
+
+/// 将 Window 的 named properties interceptor 放在 Window 与 EventTarget 之间。
+///
+/// # 参数
+/// - `scope`：当前 Window Realm 的 V8 作用域。
+/// # 返回
+/// 成功链接 Window、匿名 named-properties 对象与 EventTarget 原型时返回 `Ok(())`。
+/// # 错误
+/// 缺少所需原型或 V8 拒绝链接时返回错误，阻止发布错误的 Window 原型链。
+/// # 调用注意事项
+/// 必须在 Window 与 EventTarget 已 materialize 后调用；接口成员顺序由各自的源码模板声明，
+/// 此处只建立 Window named-properties 原型链。
 pub(super) fn install_window_named_properties_object(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Result<()> {
@@ -419,5 +450,26 @@ pub(super) fn install_window_named_properties_object(
             "failed to link Window.prototype to named properties object"
         ));
     }
+    if let Some(constructor) = global_constructor_object(scope, "Window")
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    {
+        link_window_constructor(scope, constructor);
+    }
     Ok(())
 }
+
+/// 参数scope与constructor表示当前Realm接口；连接Window到EventTarget构造器，无返回值；无法取得父构造器时保留原继承，不能移除必要Window原型链。
+pub(super) fn link_window_constructor<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    constructor: v8::Local<'s, v8::Function>,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(event_target_constructor) = v8::String::new(scope, "EventTarget")
+        .and_then(|key| global.get(scope, key.into()))
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let _ = constructor.set_prototype(scope, event_target_constructor.into());
+}
+

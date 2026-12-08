@@ -1,7 +1,7 @@
 use super::*;
 
 impl ScriptVm {
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "test-support", feature = "devtools-protocol"))]
     pub(crate) fn snapshot_globals(&mut self) -> Result<Option<BTreeMap<String, JsValueSnapshot>>> {
         let baseline_json = serde_json::to_string(&self.baseline_globals)
             .context("failed to encode baseline globals for script snapshot")?;
@@ -109,12 +109,6 @@ impl ScriptVm {
         ))
     }
 
-    #[cfg(not(any(test, feature = "test-support")))]
-    pub(crate) fn snapshot_globals(&mut self) -> Result<Option<BTreeMap<String, JsValueSnapshot>>> {
-        let _ = &self.baseline_globals;
-        Ok(None)
-    }
-
     pub(crate) fn take_runtime_observable_report_output(
         &mut self,
     ) -> Result<ScriptObservableOutput> {
@@ -127,6 +121,7 @@ impl ScriptVm {
             ))
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn snapshot_console_messages_with_context(
         &mut self,
     ) -> Result<Vec<RuntimeConsoleMessageSnapshot>> {
@@ -224,14 +219,22 @@ impl ScriptVm {
     pub(crate) fn settle_renderer_output_publication(
         &mut self,
     ) -> Option<crate::runtime::RendererOutputPublication> {
+        #[cfg(feature = "devtools-protocol")]
         self.page_inspector
             .devtools_target()
             .pause_ref()
             .finish_owner_turn();
-        let isolate = self.renderer_document_isolate.clone();
-        isolate.with_renderer_document_isolate_and_inspector_mut(|_, _| {
+        #[cfg(feature = "devtools-protocol")]
+        {
+            let isolate = self.renderer_document_isolate.clone();
+            isolate.with_renderer_document_isolate_and_inspector_mut(|_, _| {
+                self.settle_renderer_output_prefix()
+            })
+        }
+        #[cfg(not(feature = "devtools-protocol"))]
+        {
             self.settle_renderer_output_prefix()
-        })
+        }
     }
 
     /// Resolve a nested handler's prefix while its enclosing V8 turn remains
@@ -246,9 +249,13 @@ impl ScriptVm {
             .expect("runtime observable source synchronization should be infallible");
         let environment = self.renderer_page_script_environment.as_ref()?;
         let output_journal = environment.output_journal();
-        let mut pending = output_journal.take_pending_for_resolution()?;
+        let pending = output_journal.take_pending_for_resolution()?;
+        #[cfg(feature = "devtools-protocol")]
+        let mut pending = pending;
 
+        #[cfg(feature = "devtools-protocol")]
         let current_agent_token = self.page_inspector.agent_token();
+        #[cfg(feature = "devtools-protocol")]
         for record in pending.records_mut() {
             record.with_runtime_inspector_batch_mut(|batch| {
                 let raw_messages = batch
@@ -271,6 +278,7 @@ impl ScriptVm {
         Some(pending.finish())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn append_live_command_output_prefix(&self) {
         self._context_host.borrow().append_live_turn_output_prefix();
     }
@@ -346,6 +354,7 @@ impl ScriptVm {
         ScriptVmRendererDocumentIsolateOps { vm: self }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn renderer_document_isolate_heap_usage(
         &mut self,
     ) -> Result<RendererRuntimeHeapUsage> {
@@ -387,6 +396,7 @@ impl ScriptVm {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn moli_memory_counters(&self) -> RendererMoliMemoryDiagnostics {
         let document = self.document_runtime.snapshot_document();
         let dom = moli_dom_memory_counters(&document);
@@ -451,6 +461,7 @@ impl ScriptVm {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn collect_renderer_document_isolate_garbage(&mut self) -> Result<()> {
         self.renderer_document_isolate
             .with_entered_renderer_document_isolate(|isolate| {
@@ -482,6 +493,7 @@ impl ScriptVm {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn snapshot_console_messages_in_context(
         &mut self,
         context_ptr: *const v8::Global<v8::Context>,
@@ -496,6 +508,7 @@ impl ScriptVm {
         .context("failed to snapshot console output")
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn snapshot_console_message_details_in_context(
         &mut self,
         context_ptr: *const v8::Global<v8::Context>,
@@ -543,12 +556,14 @@ impl ScriptVm {
 }
 
 impl ScriptVmRendererDocumentIsolateOps<'_> {
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn renderer_document_isolate_heap_usage(
         &mut self,
     ) -> Result<RendererRuntimeHeapUsage> {
         self.vm.renderer_document_isolate_heap_usage()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn collect_renderer_document_isolate_garbage(&mut self) -> Result<()> {
         self.vm.collect_renderer_document_isolate_garbage()
     }
@@ -566,6 +581,7 @@ impl ScriptVm {
     pub(crate) fn subresource_activity_epoch(&self) -> u64 {
         self._context_host.borrow().subresource_activity_epoch()
     }
+
 
     #[cfg(test)]
     pub(crate) fn take_pending_subresource_fetch_infos(
@@ -682,6 +698,7 @@ impl ScriptVm {
         self.document_runtime.take_runtime_binding_calls()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn take_runtime_inspector_messages(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -700,6 +717,7 @@ impl ScriptVm {
         self.page_inspector.agent_token()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn inspector_v8_session_state(
         &self,
         inspector_session_id: Option<&str>,
@@ -710,6 +728,7 @@ impl ScriptVm {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn inspector_v8_session_states(
         &self,
     ) -> Vec<(
@@ -722,6 +741,7 @@ impl ScriptVm {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn reattach_v8_inspector_sessions(
         &self,
         restores: &[crate::runtime::RendererInspectorSessionRestoreSnapshot],
@@ -732,6 +752,7 @@ impl ScriptVm {
             });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn ensure_runtime_inspector_session(&mut self, inspector_session_id: Option<&str>) {
         let renderer_document_isolate = self.renderer_document_isolate.clone();
         let page_inspector = &self.page_inspector;
@@ -740,6 +761,7 @@ impl ScriptVm {
         });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn page_diagnostics_snapshot(&mut self) -> Result<RendererPageDiagnosticsSnapshot> {
         self.sync_runtime_observable_source_events()?;
         let runtime_observable_source = self
@@ -793,6 +815,7 @@ impl ScriptVm {
         Ok(snapshot)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dedicated_worker_running_worker_isolate_count_for_diagnostics(&self) -> usize {
         self._context_host
             .borrow()

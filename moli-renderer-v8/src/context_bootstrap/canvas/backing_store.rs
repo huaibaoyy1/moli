@@ -7,19 +7,11 @@ use crate::{
     native_bridge::{JsContextHost, node_runtime_and_handle_from_object_or_detached},
 };
 use moli_canvas::{byte_len as canvas_byte_len, encode_data_url};
-use moli_webapi_declare::WebApiObject;
 
 const CANVAS_BACKING_STORE_SLOT: &str = "__moliCanvasBackingStore";
 const CANVAS_OWNER_SLOT: &str = "__moliCanvasOwner";
 const CANVAS_HAS_CONTEXT_SLOT: &str = "__moliCanvasHasContext";
 const CANVAS_2D_CONTEXT_SLOT: &str = "__moliCanvas2DContext";
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct CanvasContextOwnerDeclaration<'scope> {
-    #[webapi(data_property)]
-    canvas: v8::Local<'scope, v8::Object>,
-}
 
 pub(crate) fn attach_canvas_like_context_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -29,7 +21,6 @@ pub(crate) fn attach_canvas_like_context_object<'s>(
     if canvas_owner_from_context(scope, context).is_none() {
         super::webgl::initialize_attached_webgl_viewport(scope, canvas, context);
     }
-    let _ = CanvasContextOwnerDeclaration::new(canvas).initialize(scope, context);
     set_private_value(scope, context, CANVAS_OWNER_SLOT, canvas.into());
     if get_private_value(scope, context, super::CANVAS_CONTEXT_FILL_STYLE_SLOT).is_some() {
         set_private_value(scope, canvas, CANVAS_2D_CONTEXT_SLOT, context.into());
@@ -40,7 +31,7 @@ pub(crate) fn attach_canvas_like_context_object<'s>(
         CANVAS_HAS_CONTEXT_SLOT,
         v8::Boolean::new(scope, true).into(),
     );
-    let _ = ensure_canvas_like_backing_store(scope, canvas);
+    if !crate::canvas_backend::profile_only(scope, canvas) { let _ = ensure_canvas_like_backing_store(scope, canvas); }
 }
 
 pub(super) fn canvas_like_has_context<'s>(
@@ -58,6 +49,7 @@ pub(crate) fn reset_canvas_like_backing_store<'s>(
     if let Some(context) = canvas_2d_context(scope, canvas) {
         super::context2d::reset_canvas_context_state(scope, context);
     }
+    if crate::canvas_backend::profile_only(scope, canvas) { remove_html_canvas_pixels(scope, canvas); return; }
     let Some((width, height)) = canvas_like_dimensions(scope, canvas) else {
         remove_html_canvas_pixels(scope, canvas);
         return;
@@ -100,7 +92,7 @@ pub(crate) fn reset_html_canvas_backing_store_for_dimension_assignment<'s>(
         let _ = unsafe { &mut *runtime_ptr }.remove_canvas_pixels(handle);
         return;
     };
-    if get_private_value(scope, canvas, CANVAS_BACKING_STORE_SLOT).is_none() {
+    if !crate::canvas_backend::profile_only(scope, canvas) && get_private_value(scope, canvas, CANVAS_BACKING_STORE_SLOT).is_none() {
         let _ = unsafe { &mut *runtime_ptr }.remove_canvas_pixels(handle);
         return;
     }
@@ -110,9 +102,39 @@ pub(crate) fn reset_html_canvas_backing_store_for_dimension_assignment<'s>(
 pub(crate) fn canvas_like_to_data_url<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     canvas: v8::Local<'s, v8::Object>,
+    mime_type: Option<&str>,
 ) -> Option<String> {
+    let (width, height) = canvas_like_dimensions(scope, canvas)?;
+    if width == 0 || height == 0 {
+        return Some("data:,".to_owned());
+    }
+    if let Some(url) = configured_data_url(scope, canvas, mime_type) { return Some(url); }
+    if crate::canvas_backend::profile_only(scope, canvas) { return Some("data:,".to_owned()); }
     let (bytes, width, height) = canvas_like_pixels_copy(scope, canvas)?;
     encode_data_url(&bytes, width, height)
+}
+
+/// 读取Canvas创建Realm的当前cap输出；按显式MIME、宽度、PNG默认键选取，缺失返回None，不做绘制或编码。
+pub(super) fn configured_data_url<'s>(scope: &mut v8::PinScope<'s, '_>, canvas: v8::Local<'s, v8::Object>, mime_type: Option<&str>) -> Option<String> {
+    let (width, _) = canvas_like_dimensions(scope, canvas)?;
+    if let Some(profile) = crate::fingerprint_profile::for_object(scope, canvas)
+        && let Some(table) = profile.cap_value("canvas", "dataurl")
+    {
+        let key = width.to_string();
+        if let Some(url) = mime_type
+            .and_then(|mime| table.get(mime))
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| table.get(&key).and_then(serde_json::Value::as_str))
+            .or_else(|| {
+                (mime_type.is_none() || mime_type == Some("image/png"))
+                    .then(|| table.get("image/png")?.as_str())
+                    .flatten()
+            })
+        {
+            return Some(url.to_owned());
+        }
+    }
+    None
 }
 
 pub(super) fn canvas_owner_from_context<'s>(
@@ -168,6 +190,7 @@ fn ensure_canvas_like_backing_store<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     canvas: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Uint8ClampedArray>> {
+    if crate::canvas_backend::profile_only(scope, canvas) { return None; }
     let (width, height) = canvas_like_dimensions(scope, canvas)?;
     let expected_len = canvas_byte_len(width, height)?;
     if let Some(existing) = get_private_value(scope, canvas, CANVAS_BACKING_STORE_SLOT)

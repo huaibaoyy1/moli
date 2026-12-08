@@ -6,6 +6,7 @@ pub(in crate::native_bridge) fn node_normalize_callback(
     args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "normalize");
@@ -20,6 +21,10 @@ pub(in crate::native_bridge) fn node_clone_node_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) {
+        crate::native_bridge::document::attr_clone_node_callback(scope, args, rv);
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "cloneNode");

@@ -1,13 +1,6 @@
 use super::*;
-use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiObject;
 
-#[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::Event, prototype = "Object")]
-struct WebSocketSimpleEventFallbackDeclaration {
-    #[webapi(data_property, enumerable)]
-    r#type: String,
-}
 
 #[derive(WebApiObject)]
 #[webapi(plain, data_properties, enumerable)]
@@ -30,18 +23,7 @@ pub(super) fn simple_event_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
 ) -> v8::Local<'s, v8::Object> {
-    let global = scope.get_current_context().global(scope);
-    if let Some(ctor) = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        && let Some(event_type) = v8_string(scope, event_type)
-        && let Some(event) = ctor.new_instance(scope, &[event_type.into()])
-    {
-        return event;
-    }
-    WebSocketSimpleEventFallbackDeclaration::new(event_type.to_owned())
-        .bind(scope)
-        .expect("WebSocket simple event fallback declaration should bind")
+    crate::context_bootstrap::construct_original_event(scope, event_type).expect("native WebSocket Event should initialize")
 }
 
 pub(super) fn new_message_event<'s>(

@@ -1,5 +1,4 @@
 use crate::web_api_interfaces;
-use v8::RegExpCreationFlags;
 
 use crate::custom_elements::is_form_associated_custom_element_handle;
 use crate::webidl;
@@ -20,6 +19,9 @@ use super::super::{
 };
 use super::*;
 
+mod pattern;
+pub(crate) use pattern::v8_pattern_is_usable;
+
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "HTMLFormControl.setCustomValidity")]
 struct SetCustomValidityArgs {
@@ -29,20 +31,14 @@ struct SetCustomValidityArgs {
 
 type ControlValidity = FormControlValidity;
 
+const CONTROL_VALIDITY_SLOT: &str = "__moliControlValidity";
+const VALIDITY_TARGET_SLOT: &str = "__moliValidityTarget";
+
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ValidityState, data_properties, enumerable)]
-struct ValidityStateDeclaration {
-    value_missing: bool,
-    type_mismatch: bool,
-    pattern_mismatch: bool,
-    too_long: bool,
-    too_short: bool,
-    range_underflow: bool,
-    range_overflow: bool,
-    step_mismatch: bool,
-    bad_input: bool,
-    custom_error: bool,
-    valid: bool,
+#[webapi(interface = web_api_interfaces::ValidityState)]
+struct ValidityStateDeclaration<'s> {
+    #[webapi(slot = VALIDITY_TARGET_SLOT)]
+    target: v8::Local<'s, v8::Object>,
 }
 
 pub(in crate::native_bridge) fn form_validate_for_submission(
@@ -58,10 +54,7 @@ pub(in crate::native_bridge) fn form_check_validity_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, form_handle)) =
-        node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_bool(true);
+    let Some((runtime_ptr, form_handle)) = form_receiver_or_throw(scope, &args) else {
         return;
     };
     rv.set_bool(form_check_validity(scope, runtime_ptr, form_handle));
@@ -72,10 +65,7 @@ pub(in crate::native_bridge) fn form_report_validity_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, form_handle)) =
-        node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_bool(true);
+    let Some((runtime_ptr, form_handle)) = form_receiver_or_throw(scope, &args) else {
         return;
     };
     rv.set_bool(form_check_validity(scope, runtime_ptr, form_handle));
@@ -120,27 +110,23 @@ fn invalid_form_control_handles(
         .collect()
 }
 
-pub(in crate::native_bridge) fn control_check_validity_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+pub(in crate::native_bridge) fn control_check_validity_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_bool(true);
+    let Some((runtime_ptr, handle)) = form_control_receiver_or_throw(scope, &args) else {
         return;
     };
     rv.set_bool(control_check_validity(scope, runtime_ptr, handle));
 }
 
-pub(in crate::native_bridge) fn control_report_validity_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+pub(in crate::native_bridge) fn control_report_validity_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_bool(true);
+    let Some((runtime_ptr, handle)) = form_control_receiver_or_throw(scope, &args) else {
         return;
     };
     rv.set_bool(control_check_validity(scope, runtime_ptr, handle));
@@ -167,9 +153,7 @@ pub(in crate::native_bridge) fn control_set_custom_validity_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_undefined();
+    let Some((runtime_ptr, handle)) = form_control_receiver_or_throw(scope, &args) else {
         return;
     };
     let message = normalize_custom_validation_message(&parsed.message);
@@ -193,29 +177,27 @@ pub(in crate::native_bridge) fn control_will_validate_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
+    let Some((runtime_ptr, handle)) = form_control_object_receiver_or_throw(scope, args.this())
     else {
-        rv.set_bool(false);
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
     rv.set_bool(control_will_validate(runtime, handle));
 }
 
+/// 参数为控制器 receiver 与返回槽；返回同一 ValidityState，不兼容 receiver 抛 TypeError；仅保留目标引用，标志由 getter 按当前 DOM 计算。
 pub(in crate::native_bridge) fn control_validity_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
+    if form_control_object_receiver_or_throw(scope, args.this()).is_none() { return; }
+    if let Some(object) = crate::util::get_private_object(scope, args.this(), CONTROL_VALIDITY_SLOT) {
+        rv.set(object.into());
         return;
-    };
-    let validity = control_validity(scope, runtime_ptr, handle);
-    let object = build_validity_state_object(scope, validity);
+    }
+    let object = ValidityStateDeclaration { target: args.this() }.bind(scope).expect("ValidityState declaration should bind");
+    crate::util::set_private_value(scope, args.this(), CONTROL_VALIDITY_SLOT, object.into());
     rv.set(object.into());
 }
 
@@ -275,10 +257,8 @@ pub(in crate::native_bridge) fn control_validation_message_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
+    let Some((runtime_ptr, handle)) = form_control_object_receiver_or_throw(scope, args.this())
     else {
-        rv.set_empty_string();
         return;
     };
     let message = control_validation_message(scope, runtime_ptr, handle);
@@ -289,25 +269,72 @@ pub(in crate::native_bridge) fn control_validation_message_getter_function<'s>(
     }
 }
 
-fn build_validity_state_object<'s>(
+/// Validate an HTMLFormElement receiver for a form method callback.
+///
+/// Parameters: `scope` is the current V8 scope and `args` contains the callback receiver.
+/// Returns: the runtime pointer and form handle when the receiver is a real form.
+/// Errors: throws `TypeError("Illegal invocation")` for prototype or incompatible receivers.
+/// Note: this preserves normal live and detached form behavior while rejecting bare prototypes.
+fn form_receiver_or_throw(
+    scope: &mut v8::PinScope<'_, '_>,
+    args: &v8::FunctionCallbackArguments<'_>,
+) -> Option<(*mut JsContextHost, DomHandle)> {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, args)
+    else {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        return None;
+    };
+    if unsafe { &*runtime_ptr }
+        .dom_host()
+        .is_html_element_named(handle, "form")
+    {
+        Some((runtime_ptr, handle))
+    } else {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        None
+    }
+}
+
+/// Validate a form-associated element receiver from a method callback.
+///
+/// Parameters: `scope` is the current V8 scope and `args` contains the callback receiver.
+/// Returns: the runtime pointer and control handle when the receiver is valid.
+/// Errors: throws `TypeError("Illegal invocation")` for prototype or incompatible receivers.
+/// Note: customized form-associated elements remain valid through the shared predicate.
+fn form_control_receiver_or_throw<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    validity: ControlValidity,
-) -> v8::Local<'s, v8::Object> {
-    ValidityStateDeclaration::new(
-        validity.value_missing,
-        validity.type_mismatch,
-        validity.pattern_mismatch,
-        validity.too_long,
-        validity.too_short,
-        validity.range_underflow,
-        validity.range_overflow,
-        validity.step_mismatch,
-        validity.bad_input,
-        validity.custom_error,
-        validity.valid(),
-    )
-    .bind(scope)
-    .expect("ValidityState declaration should bind")
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Option<(*mut JsContextHost, DomHandle)> {
+    form_control_object_receiver_or_throw(scope, args.this())
+}
+
+/// Validate a form-associated element receiver from an accessor callback.
+///
+/// Parameters: `scope` is the current V8 scope and `object` is the accessor receiver.
+/// Returns: the runtime pointer and control handle when the receiver is valid.
+/// Errors: throws `TypeError("Illegal invocation")` for prototype or incompatible receivers.
+/// Note: this keeps accessor and method receiver behavior identical.
+fn form_control_object_receiver_or_throw<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+) -> Option<(*mut JsContextHost, DomHandle)> {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, object)
+    else {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        return None;
+    };
+    if is_form_control_handle(unsafe { &*runtime_ptr }, handle, false) {
+        Some((runtime_ptr, handle))
+    } else {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        None
+    }
+}
+
+/// 参数为当前作用域与保存的控制器；返回实时校验标志；非法目标抛 TypeError，使用既有 receiver 校验避免私有引用绕过边界。
+pub(in crate::native_bridge) fn control_validity_for_object<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) -> Option<ControlValidity> {
+    let (runtime_ptr, handle) = form_control_object_receiver_or_throw(scope, target)?;
+    Some(control_validity(scope, runtime_ptr, handle))
 }
 
 fn control_validation_message(
@@ -368,7 +395,7 @@ fn control_validity(
     ControlValidity {
         value_missing: control_suffers_required_value_missing(runtime, handle, element),
         type_mismatch: control_suffers_type_mismatch(runtime, handle, element),
-        pattern_mismatch: control_suffers_pattern_mismatch(scope, runtime, handle, element),
+        pattern_mismatch: control_suffers_pattern_mismatch(scope, element),
         too_long: control_suffers_too_long(runtime, handle, element),
         too_short: control_suffers_too_short(runtime, handle, element),
         range_underflow: control_suffers_range_underflow(runtime, handle, element),
@@ -538,12 +565,8 @@ fn control_suffers_type_mismatch(
     )
 }
 
-fn control_suffers_pattern_mismatch(
-    scope: &mut v8::PinScope<'_, '_>,
-    _runtime: &JsContextHost,
-    _handle: DomHandle,
-    element: &Element,
-) -> bool {
+/// 检查 `element` 当前值是否违反 HTML pattern。空值、无效模式及匹配异常均不报告 mismatch。
+fn control_suffers_pattern_mismatch(scope: &mut v8::PinScope<'_, '_>, element: &Element) -> bool {
     if !element.is_html_input()
         || !element_type_supports_intrinsic_validation(element)
         || !element.input_type().supports_pattern()
@@ -557,58 +580,13 @@ fn control_suffers_pattern_mismatch(
     if value.is_empty() {
         return false;
     }
+    let Some(regex) = pattern::compile_or_reuse_html_pattern(scope, pattern) else {
+        return false;
+    };
     if element.input_type() == InputType::Email && element.has_attribute("multiple") {
-        return v8_pattern_is_usable(scope, pattern).is_some_and(|()| {
-            value
-                .split(',')
-                .map(str::trim)
-                .any(|part| !v8_pattern_matches_entire_value(scope, pattern, part).unwrap_or(true))
-        });
+        return value.split(',').map(str::trim).any(|part| pattern::mismatches(scope, regex, part));
     }
-    v8_pattern_is_usable(scope, pattern).is_some_and(|()| {
-        v8_pattern_matches_entire_value(scope, pattern, &value).is_some_and(|matched| !matched)
-    })
-}
-
-pub(crate) fn v8_pattern_is_usable(scope: &mut v8::PinScope<'_, '_>, pattern: &str) -> Option<()> {
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let mut scope = try_catch.init();
-    let pattern = v8_string(&scope, pattern)?;
-    if v8::RegExp::new(&scope, pattern, RegExpCreationFlags::UNICODE_SETS).is_none() {
-        scope.reset();
-        return None;
-    }
-    Some(())
-}
-
-fn v8_pattern_matches_entire_value(
-    scope: &mut v8::PinScope<'_, '_>,
-    pattern: &str,
-    value: &str,
-) -> Option<bool> {
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let mut scope = try_catch.init();
-
-    // HTML pattern validation is implicitly anchored; run it through V8 so
-    // backreferences, lookaheads, and other ECMAScript regexp syntax match the
-    // JavaScript engine instead of a Rust-side approximation.
-    let anchored_pattern = format!("^(?:{pattern})$");
-    let pattern = v8_string(&scope, &anchored_pattern)?;
-    let subject = v8_string(&scope, value)?;
-    let Some(regex) = v8::RegExp::new(&scope, pattern, RegExpCreationFlags::UNICODE_SETS) else {
-        // Invalid HTML pattern values are ignored by constraint validation, so
-        // swallow V8's SyntaxError instead of leaking it through input.validity.
-        scope.reset();
-        return None;
-    };
-
-    let Some(result) = regex.exec(&scope, subject) else {
-        // Exec should only be empty for exceptional cases; constraint
-        // validation treats those like an unusable pattern and continues.
-        scope.reset();
-        return None;
-    };
-    Some(!result.is_null())
+    pattern::mismatches(scope, regex, &value)
 }
 
 fn control_suffers_too_long(runtime: &JsContextHost, handle: DomHandle, element: &Element) -> bool {

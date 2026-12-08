@@ -4,7 +4,7 @@ use super::super::performance_observer_runtime::{
 use super::*;
 use crate::util::{
     callback_data_index_value, callback_data_item, get_private_value, set_private_value,
-    throw_type_error,
+    throw_type_error, v8str,
 };
 use crate::web_api_interfaces;
 use crate::webidl;
@@ -210,7 +210,7 @@ impl PerformanceResourceTimingJsonSnapshotDeclaration {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PerformanceEntry, receiver)]
-struct PerformanceEntryPrototypeAccessorsDeclaration {
+struct PerformanceEntryPrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = performance_entry_base_attribute_getter_callback,
@@ -239,16 +239,14 @@ struct PerformanceEntryPrototypeAccessorsDeclaration {
         enumerable
     )]
     duration: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::PerformanceEntry, enumerable, receiver)]
-struct PerformanceEntryPrototypeMethodsDeclaration {
+    #[webapi(accessor_property = "navigationId", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceEntry"), enumerable)]
+    navigation_id: (),
     #[webapi(
         method,
         name = "toJSON",
         length = 0,
-        callback = performance_entry_to_json_callback
+        callback = performance_entry_to_json_callback,
+        enumerable
     )]
     to_json: (),
 }
@@ -266,11 +264,8 @@ struct PerformanceEntryDetailPrototypeAccessorsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(
-    interface = web_api_interfaces::PerformanceResourceTiming,
-    receiver
-)]
-struct PerformanceResourceTimingPrototypeAccessorsDeclaration {
+#[webapi(interface = web_api_interfaces::PerformanceResourceTiming, receiver)]
+struct PerformanceResourceTimingPrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = performance_resource_timing_attribute_getter_callback,
@@ -285,6 +280,8 @@ struct PerformanceResourceTimingPrototypeAccessorsDeclaration {
         enumerable
     )]
     next_hop_protocol: (),
+    #[webapi(accessor_property = "deliveryType", getter = performance_resource_delivery_type_getter_callback, enumerable)]
+    delivery_type: (),
     #[webapi(
         accessor_property,
         getter = performance_resource_timing_attribute_getter_callback,
@@ -390,6 +387,8 @@ struct PerformanceResourceTimingPrototypeAccessorsDeclaration {
         enumerable
     )]
     decoded_body_size: (),
+    #[webapi(accessor_property = "serverTiming", getter = performance_resource_server_timing_getter_callback, enumerable)]
+    server_timing: (),
     #[webapi(
         accessor_property,
         getter = performance_resource_timing_attribute_getter_callback,
@@ -411,22 +410,28 @@ struct PerformanceResourceTimingPrototypeAccessorsDeclaration {
         enumerable
     )]
     content_type: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(
-    interface = web_api_interfaces::PerformanceResourceTiming,
-    enumerable,
-    receiver
-)]
-struct PerformanceResourceTimingPrototypeMethodsDeclaration {
+    #[webapi(accessor_property = "contentEncoding", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    content_encoding: (),
+    #[webapi(accessor_property = "finalResponseHeadersStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    final_response_headers_start: (),
+    #[webapi(accessor_property = "firstInterimResponseStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    first_interim_response_start: (),
     #[webapi(
         method,
         name = "toJSON",
         length = 0,
-        callback = performance_resource_timing_to_json_callback
+        callback = performance_resource_timing_to_json_callback,
+        enumerable
     )]
     to_json: (),
+    #[webapi(accessor_property = "workerRouterEvaluationStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    worker_router_evaluation_start: (),
+    #[webapi(accessor_property = "workerCacheLookupStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    worker_cache_lookup_start: (),
+    #[webapi(accessor_property = "workerMatchedSourceType", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    worker_matched_source_type: (),
+    #[webapi(accessor_property = "workerFinalSourceType", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    worker_final_source_type: (),
 }
 
 pub(in crate::context_bootstrap) fn install_performance_entry_template_bindings<'s>(
@@ -437,10 +442,7 @@ pub(in crate::context_bootstrap) fn install_performance_entry_template_bindings<
     let prototype = template.prototype_template(scope);
     match interface_name {
         "PerformanceEntry" => {
-            PerformanceEntryPrototypeMethodsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
-            PerformanceEntryPrototypeAccessorsDeclaration::initialize_prototype_template(
+            PerformanceEntryPrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }
@@ -450,10 +452,7 @@ pub(in crate::context_bootstrap) fn install_performance_entry_template_bindings<
             );
         }
         "PerformanceResourceTiming" => {
-            PerformanceResourceTimingPrototypeMethodsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
-            PerformanceResourceTimingPrototypeAccessorsDeclaration::initialize_prototype_template(
+            PerformanceResourceTimingPrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }
@@ -570,6 +569,40 @@ fn performance_resource_timing_attribute_getter_callback<'s>(
         return;
     };
     performance_entry_attribute_getter(scope, args.this(), slot, &mut rv);
+}
+
+pub(in crate::context_bootstrap) fn performance_resource_delivery_type_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::PerformanceResourceTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8str(scope, "").into());
+}
+
+pub(in crate::context_bootstrap) fn performance_resource_server_timing_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::PerformanceResourceTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(profile) = crate::fingerprint_profile::profile(scope) else { rv.set(v8::Array::new(scope, 0).into()); return; };
+    let Some(config) = profile.section("performance").and_then(|section| section.get("serverTiming")).cloned() else { rv.set(v8::Array::new(scope, 0).into()); return; };
+    let Some(fields) = config.as_object() else { rv.set(v8::Array::new(scope, 0).into()); return; };
+    let timing = v8::Object::new(scope);
+    let name = fields.get("name").and_then(|value| value.as_str()).unwrap_or("timings");
+    let description = fields.get("description").and_then(|value| value.as_str()).unwrap_or("");
+    let duration = fields.get("duration").and_then(|value| value.as_f64()).unwrap_or(0.0);
+    let name_value = v8::String::new(scope, name).unwrap_or_else(|| v8::String::empty(scope));
+    let description_value = v8::String::new(scope, description).unwrap_or_else(|| v8::String::empty(scope));
+    let _ = timing.create_data_property(scope, v8str(scope, "name").into(), name_value.into());
+    let _ = timing.create_data_property(scope, v8str(scope, "description").into(), description_value.into());
+    let _ = timing.create_data_property(scope, v8str(scope, "duration").into(), v8::Number::new(scope, duration).into());
+    let result = v8::Array::new(scope, 1);
+    let _ = result.set_index(scope, 0, timing.into());
+    rv.set(result.into());
+}
+
+pub(in crate::context_bootstrap) fn performance_server_timing_name_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::PerformanceServerTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8str(scope, "").into());
+}
+
+pub(in crate::context_bootstrap) fn performance_server_timing_duration_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::PerformanceServerTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8::Number::new(scope, 0.0).into());
 }
 
 fn performance_entry_attribute_getter<'s>(

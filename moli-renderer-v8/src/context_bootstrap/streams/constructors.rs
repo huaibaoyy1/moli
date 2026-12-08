@@ -5,6 +5,10 @@ use crate::{
     webidl,
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
+use super::writable::{
+    TEXT_DECODER_STREAM_ENCODING_SLOT, TEXT_DECODER_STREAM_FATAL_SLOT,
+    TEXT_DECODER_STREAM_IGNORE_BOM_SLOT, TEXT_ENCODER_STREAM_ENCODING_SLOT,
+};
 
 const COUNT_QUEUING_STRATEGY_SIZE_FUNCTION_SLOT: &str = "__moliCountQueuingStrategySizeFunction";
 const BYTE_LENGTH_QUEUING_STRATEGY_SIZE_FUNCTION_SLOT: &str =
@@ -16,18 +20,18 @@ const BYTE_LENGTH_QUEUING_STRATEGY_HIGH_WATER_MARK_SLOT: &str =
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::TextEncoderStream)]
 struct TextEncoderStreamObjectDeclaration {
-    #[webapi(data_property)]
+    #[webapi(slot = TEXT_ENCODER_STREAM_ENCODING_SLOT)]
     encoding: &'static str,
 }
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::TextDecoderStream)]
 struct TextDecoderStreamObjectDeclaration {
-    #[webapi(data_property)]
+    #[webapi(slot = TEXT_DECODER_STREAM_ENCODING_SLOT)]
     encoding: String,
-    #[webapi(data_property)]
+    #[webapi(slot = TEXT_DECODER_STREAM_FATAL_SLOT)]
     fatal: bool,
-    #[webapi(data_property = "ignoreBOM")]
+    #[webapi(slot = TEXT_DECODER_STREAM_IGNORE_BOM_SLOT)]
     ignore_bom: bool,
 }
 

@@ -377,26 +377,24 @@ fn set_window_event_handler_slot(
     value: v8::Local<'_, v8::Value>,
 ) {
     let global = scope.get_current_context().global(scope);
-    let key = v8str(scope, slot_name);
-
     if value.is_null_or_undefined() {
-        let _ = global.set(scope, key.into(), v8::null(scope).into());
+        set_private_value(scope, global, slot_name, v8::null(scope).into());
         return;
     }
 
     if value.is_function() {
-        let _ = global.set(scope, key.into(), value);
+        set_private_value(scope, global, slot_name, value);
         return;
     }
 
-    let _ = global.set(scope, key.into(), v8::null(scope).into());
+    set_private_value(scope, global, slot_name, v8::null(scope).into());
 }
 
 fn window_event_handler_slot_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     slot_name: &'static str,
 ) -> v8::Local<'s, v8::Value> {
-    match global_hidden_value(scope, slot_name) {
+    match get_private_value(scope, scope.get_current_context().global(scope), slot_name) {
         Some(value) if !value.is_undefined() => value,
         _ => v8::null(scope).into(),
     }

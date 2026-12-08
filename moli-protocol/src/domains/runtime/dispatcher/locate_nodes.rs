@@ -442,7 +442,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };
@@ -467,7 +466,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };
@@ -498,7 +496,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };
@@ -526,7 +523,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };
@@ -556,7 +552,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };
@@ -607,7 +602,6 @@ pub(super) fn locate_nodes_function_declaration(
                 const locatedNodeRecords = (nodes) => {
                     const returned = maxNodeCount === 0 ? nodes : nodes.slice(0, maxNodeCount);
                     return returned.map((node) => ({
-                        backendNodeId: __moliHostResolveBackendNodeIdForObject(node),
                         node,
                     }));
                 };

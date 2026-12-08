@@ -284,6 +284,11 @@ impl<'a> StyleObservation<'a> {
     }
 
     pub(crate) fn read(&mut self, handle: DomHandle) -> ComputedStyleRead<'a> {
+        if !self.runtime.rendering().styles {
+            let context=self.fixed_context.unwrap_or_default();
+            let observation_inputs=Rc::new(StyleObservationInputs::new(self.runtime,None,context,false,None));
+            return ComputedStyleRead{runtime:self.runtime,handle,context,observation_inputs,stylo_style:None};
+        }
         let read_document = self
             .fixed_context
             .unwrap_or_default()

@@ -1,9 +1,11 @@
 ---
 name: moli-webfetch
-description: Fetch, inspect, crawl, and capture live, JavaScript-rendered websites with Moli. Use when Codex needs current web content, web research, fact lookup, link following, a bounded crawl, client-rendered or response-gated content, network diagnostics, or a standalone HTML, Markdown, JSON, semantic-tree, viewport or full-document screenshot, PDF, or WPT artifact—even when Moli is not named.
+description: Development-only CLI tool. Fetch, inspect, crawl, and capture live, JavaScript-rendered websites with Moli. Use when Codex needs current web content, web research, fact lookup, link following, a bounded crawl, client-rendered or response-gated content, network diagnostics, or a standalone HTML, Markdown, JSON, semantic-tree, viewport or full-document screenshot, PDF, or WPT artifact—even when Moli is not named.
 ---
 
 # Fetch Websites with Moli
+
+This skill uses the dev CLI only. Production release provides a Core dynamic library for language bindings or the C ABI, without a CLI or external protocol server. Do not apply this CLI workflow to a release DLL.
 
 Use Moli's one-shot `fetch` command to read or capture websites. Moli executes
 JavaScript and maintains the live DOM by default. Keep ordinary text retrieval
@@ -11,25 +13,18 @@ structure-first; enable layout only when the result needs pixels or pagination.
 
 ## Workflow
 
-1. Resolve `moli` from `PATH`. If it is unavailable, install the latest prebuilt
-   release for the current platform:
-
-   Linux or macOS:
+1. Use a dev CLI built from this repository. From the repository root, build
+   it with the project Rust toolchain:
 
    ```bash
-   curl --proto '=https' --tlsv1.2 -fsSL \
-     https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
+   cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
    ```
 
-   On Windows, use PowerShell:
+   Windows also supports `.\build-windows.bat quick`. Add `target/quick-dev`
+   to `PATH`, or use `target/quick-dev/moli` (`moli.exe` on Windows) directly.
+   Resolve that dev binary and run `moli --version` before continuing.
+   For release integration use [the Core binding manual](../../Huaibao/RELEASE_RESOURCE_USAGE.md).
 
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
-   ```
-
-   Resolve the installed binary again and run `moli --version`. The default
-   location is `~/.local/bin/moli` on Linux/macOS and
-   `%LOCALAPPDATA%\Moli\bin\moli.exe` on Windows when it is not yet on `PATH`.
 2. Fetch the seed URL as Markdown with the default completion strategy:
 
    ```bash

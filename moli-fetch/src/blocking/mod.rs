@@ -1,23 +1,15 @@
 mod cache;
 mod collectors;
 
-use std::{
-    ffi::{c_char, c_long},
-    net::IpAddr,
-    str,
-    time::Duration,
-};
+use std::{net::IpAddr, str};
 
-use anyhow::{Context, Result, anyhow, bail};
-use curl::easy::{Auth, Easy2, Handler, HttpVersion, List};
+use anyhow::{Context, Result, anyhow};
 use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     StoredCookieSetReport, same_site_urls,
 };
-use moli_curl::{HostResolveOverrides, ProxyScheme};
+use moli_curl::HostResolveOverrides;
 use moli_url::is_potentially_trustworthy_url;
-use moli_url_policy::ensure_http_network_transport_url;
-use tracing::debug;
 use url::{Host, Url};
 
 pub(crate) use self::cache::{
@@ -33,27 +25,17 @@ pub use self::cache::{
     clear_http_cache_root_for_origin, http_cache_stats, trim_http_cache,
 };
 pub(crate) use self::collectors::{
-    RawStreamingResponseCollector, RequestTransferMetrics, ResponseCollector, StreamingCachePlan,
-    log_request_completion, transfer_metrics_from_easy,
+    RawStreamingResponseCollector, StreamingCachePlan, log_request_completion,
 };
 
 use crate::{
     BrowserRequestMetadata, FetchConfig, NegotiatedHttpVersion, NetworkRequestExtraInfo,
     RedirectInfo, Request, RequestAuthScheme, RequestAuthTarget, ResponseHead,
-    proxy::HttpProxyRoute,
 };
 
 const MAX_REDIRECTS: usize = 10;
-// curl-sys in the pinned curl-rust fork does not yet export the string options
-// added in libcurl 7.85.0. CURLoption values are stable public ABI values; keep
-// these definitions adjacent to the only raw setopt call that needs them.
-const CURL_OPTION_PROTOCOLS_STR: curl_sys::CURLoption = curl_sys::CURLOPTTYPE_OBJECTPOINT + 318;
-const CURL_OPTION_REDIR_PROTOCOLS_STR: curl_sys::CURLoption =
-    curl_sys::CURLOPTTYPE_OBJECTPOINT + 319;
-const CURL_HTTP_PROTOCOL_ALLOWLIST: &[u8; 11] = b"http,https\0";
-// Leave enough of the default page deadline to settle a failed DCL-critical
-// child request and continue parsing. Main navigations retain caller policy.
-const DEFAULT_BROWSER_SUBRESOURCE_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+// 普通请求按浏览器头值顺序协商，四种编码均由当前 HTTP 传输解码。
+const DEFAULT_ACCEPT_ENCODING: &str = "gzip, deflate, br, zstd";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum RequestHttpVersion {
@@ -169,7 +151,7 @@ pub(crate) fn outgoing_request_headers_for_url(
         .to_byte_strings()
 }
 
-fn outgoing_request_header_bytes_for_url(
+pub(crate) fn outgoing_request_header_bytes_for_url(
     config: &FetchConfig,
     request: &Request,
     request_url: &Url,
@@ -195,10 +177,12 @@ fn outgoing_request_header_bytes_for_url(
         outgoing.push((name.clone(), value.clone()));
     }
 
-    // Fetch selects identity whenever Range is present, even with an invalid
-    // value. Explicit embedder encoding preferences still take precedence.
+    // wreq 在任何 Range 请求上强制 identity；发送、观察和 Vary 统一使用这个值。
     if header_present(&outgoing, "range") {
-        append_encoded_header_if_missing(&mut outgoing, "Accept-Encoding", "identity".to_owned());
+        outgoing.retain(|(name, _)| !name.eq_ignore_ascii_case("accept-encoding"));
+        outgoing.push(("Accept-Encoding".to_owned(), b"identity".to_vec()));
+    } else if !header_present(&outgoing, "accept-encoding") {
+        outgoing.push(("Accept-Encoding".to_owned(), DEFAULT_ACCEPT_ENCODING.as_bytes().to_vec()));
     }
 
     if request.has_browser_identity_override() {
@@ -227,9 +211,9 @@ fn outgoing_request_header_bytes_for_url(
         && let Some((username, password)) =
             request.preemptive_server_basic_auth_for_url(request_url)
     {
-        // Basic auth is just a deterministic request header. Sending it
-        // preemptively lets streaming transports avoid libcurl's intermediate
-        // 401 retry body while Digest/NTLM/Negotiate stay on the buffered path.
+        // Basic auth is a deterministic request header. Sending it
+        // preemptively lets streaming transports avoid an intermediate 401
+        // retry body while Digest/NTLM/Negotiate stay on the buffered path.
         outgoing.push((
             "Authorization".to_owned(),
             format!("Basic {}", encode_basic_auth(username, password)).into_bytes(),
@@ -252,6 +236,24 @@ fn outgoing_request_header_bytes_for_url(
     }
 
     outgoing
+}
+
+pub(crate) fn outgoing_request_header_bytes_for_url_with_auth(
+    config: &FetchConfig,
+    request: &Request,
+    request_url: &Url,
+    cookie_header: Option<&str>,
+) -> Result<crate::RequestHeaders> {
+    let mut outgoing =
+        outgoing_request_header_bytes_for_url(config, request, request_url, cookie_header);
+    if let Some(web_bot_auth) = config.web_bot_auth() {
+        let mut signed_headers = outgoing.to_byte_strings();
+        web_bot_auth
+            .append_request_headers(&mut signed_headers, &request.method, request_url)
+            .with_context(|| anyhow!("failed to sign web bot auth request for {request_url}"))?;
+        outgoing = crate::RequestHeaders::from_byte_strings(&signed_headers)?;
+    }
+    Ok(outgoing)
 }
 
 pub(crate) fn network_request_extra_info_from_headers(
@@ -303,6 +305,12 @@ fn append_browser_navigation_headers(
         return;
     }
 
+    if matches!(request.cache_mode(), crate::RequestCacheMode::Bypass | crate::RequestCacheMode::NoStore) {
+        append_encoded_header_if_missing(outgoing, "Pragma", "no-cache".to_owned());
+        append_encoded_header_if_missing(outgoing, "Cache-Control", "no-cache".to_owned());
+    }
+    append_encoded_header_if_missing(outgoing, "DNT", "1".to_owned());
+
     append_encoded_header_if_missing(
         outgoing,
         "Accept",
@@ -342,6 +350,8 @@ fn append_browser_navigation_headers(
         append_encoded_header_if_missing(outgoing, "Cache-Control", "max-age=0".to_owned());
     }
 
+    append_encoded_header_if_missing(outgoing, "Priority", "u=0, i".to_owned());
+
     append_browser_client_hints(outgoing, request.browser_identity(config));
 }
 
@@ -356,6 +366,11 @@ fn append_browser_subresource_headers(
     };
     if !matches!(request_url.scheme(), "http" | "https") {
         return;
+    }
+
+    if matches!(request.cache_mode(), crate::RequestCacheMode::Bypass | crate::RequestCacheMode::NoStore) {
+        append_encoded_header_if_missing(outgoing, "Pragma", "no-cache".to_owned());
+        append_encoded_header_if_missing(outgoing, "Cache-Control", "no-cache".to_owned());
     }
 
     match metadata {
@@ -398,6 +413,7 @@ fn append_browser_subresource_headers(
                 "Sec-Fetch-Site",
                 request_sec_fetch_site(request, request_url),
             );
+            append_encoded_header_if_missing(outgoing, "DNT", "1".to_owned());
             append_encoded_header_if_missing(
                 outgoing,
                 "Sec-Fetch-Mode",
@@ -421,6 +437,7 @@ fn append_browser_subresource_headers(
                 | BrowserRequestMetadata::Xhr => "empty",
             };
             append_encoded_header_if_missing(outgoing, "Sec-Fetch-Dest", destination.to_owned());
+            append_encoded_header_if_missing(outgoing, "Priority", "u=1, i".to_owned());
             append_browser_client_hints(outgoing, request.browser_identity(config));
         }
     }
@@ -546,279 +563,7 @@ pub(crate) fn store_response_cookies(
     ))
 }
 
-pub(crate) fn configure_easy(
-    easy: &mut Easy2<crate::runtime::FetchTransferHandler>,
-    config: &FetchConfig,
-    proxy_route: &HttpProxyRoute,
-    request: &Request,
-    request_url: &Url,
-    cookie_header: Option<&str>,
-    http_version: RequestHttpVersion,
-    validation_headers: Option<Vec<(String, Vec<u8>)>>,
-) -> Result<Vec<(String, String)>> {
-    ensure_http_network_transport_url(request_url)?;
-    if crate::should_request_be_blocked_due_to_bad_port(request_url) {
-        bail!("blocked bad port for `{request_url}`");
-    }
-    if matches!(proxy_route, HttpProxyRoute::Direct) {
-        enforce_request_target_address_policy(config, request_url)?;
-    }
-    configure_curl_http_protocol_allowlist(easy)?;
-
-    // Keep proxy CONNECT handshake headers out of the response callbacks so
-    // the collector only processes real HTTP responses.
-    let setopt_result = unsafe {
-        curl_sys::curl_easy_setopt(
-            easy.raw(),
-            curl_sys::CURLOPT_SUPPRESS_CONNECT_HEADERS,
-            1 as c_long,
-        )
-    };
-    if setopt_result != curl_sys::CURLE_OK {
-        return Err(curl::Error::new(setopt_result))
-            .context("failed to suppress proxy CONNECT headers");
-    }
-
-    let request_timeout = request.effective_request_timeout(config);
-    easy.timeout(request_timeout)
-        .context("failed to set curl request timeout")?;
-    easy.progress(true)
-        .context("failed to enable curl progress callback")?;
-    if let Some(connect_timeout) = effective_connect_timeout(config, request) {
-        easy.connect_timeout(connect_timeout)
-            .context("failed to set curl connect timeout")?;
-    }
-
-    let curl_http_version = match http_version {
-        RequestHttpVersion::PreferHttp2 => HttpVersion::V2TLS,
-        RequestHttpVersion::Http1Only => HttpVersion::V11,
-    };
-    if let Err(error) = easy.http_version(curl_http_version) {
-        debug!(url = %request_url, ?http_version, "failed to configure HTTP version for request: {error}");
-    }
-    // Do not enable CURLOPT_PIPEWAIT here. Moli often discovers a burst
-    // of same-origin script/modulepreload requests during parsing, and DCL can
-    // depend on one of those scripts. Waiting for a pending HTTPS connection to
-    // become multiplexable can put critical script fetches behind a slow TLS/H2
-    // setup or slow stream. Let libcurl start eligible transfers immediately;
-    // the runtime-level max-active / max-host caps still bound concurrency.
-    if let Err(error) = easy.tcp_keepalive(true) {
-        debug!(url = %request_url, "failed to enable TCP keepalive: {error}");
-    }
-    if let Some(max_connects) = config
-        .http_max_total_connections()
-        .or_else(|| config.effective_http_max_host_connections().map(u16::from))
-        .filter(|value| *value > 0)
-        && let Err(error) = easy.max_connects(u32::from(max_connects))
-    {
-        debug!(url = %request_url, "failed to configure curl max_connects: {error}");
-    }
-
-    easy.follow_location(false)
-        .context("failed to disable curl redirect following")?;
-    easy.accept_encoding("")
-        .context("failed to enable curl response decompression")?;
-
-    // TLS client identities are Fetch credentials. Check each redirect target;
-    // curl also uses the client certificate configuration to match reusable
-    // connections, keeping authenticated and anonymous requests separate.
-    config
-        .tls_config()
-        .configure(easy, request.allows_credentials_for_url(request_url))?;
-    easy.useragent(request.browser_identity(config).user_agent())
-        .context("failed to set curl user-agent")?;
-    easy.url(request_url.as_str())
-        .with_context(|| anyhow!("failed to set curl request url to {}", request_url))?;
-
-    match request.method.as_str() {
-        "GET" => easy.get(true).context("failed to configure GET request")?,
-        "HEAD" => easy
-            .nobody(true)
-            .context("failed to configure HEAD request")?,
-        "POST" => {
-            easy.post(true)
-                .context("failed to configure POST request")?;
-            let body_bytes = request.body.as_deref().unwrap_or(&[]);
-            easy.post_fields_copy(body_bytes)
-                .context("failed to set POST body")?;
-        }
-        method => {
-            easy.custom_request(method)
-                .with_context(|| anyhow!("failed to configure {method} request"))?;
-            // Fetch requires Content-Length: 0 for a bodyless PUT, just as for POST.
-            if request.body.is_some() || method == "PUT" {
-                easy.post_fields_copy(request.body.as_deref().unwrap_or(&[]))
-                    .context("failed to set custom request body")?;
-            }
-        }
-    }
-
-    match proxy_route {
-        HttpProxyRoute::Direct => easy
-            .proxy("")
-            .context("failed to disable the HTTP proxy for a direct request")?,
-        HttpProxyRoute::Proxy(proxy) => {
-            easy.proxy(proxy.curl_url())
-                .with_context(|| anyhow!("failed to configure HTTP proxy `{}`", proxy.url()))?;
-            if proxy.scheme() == ProxyScheme::Https {
-                config.tls_config().configure_https_proxy(easy)?;
-            }
-            configure_proxy_headers(easy, config, request, proxy.scheme().uses_http_headers())?;
-        }
-    }
-    // Proxy bypass has already been resolved into `proxy_route`. Keep curl
-    // from re-evaluating environment `no_proxy` after that security decision.
-    easy.noproxy("")
-        .context("failed to disable curl HTTP no_proxy evaluation")?;
-    if !config.http_host_resolve().is_empty() {
-        let mut resolve = List::new();
-        for entry in normalized_http_host_resolve_entries(config.http_host_resolve())? {
-            resolve
-                .append(&entry)
-                .with_context(|| anyhow!("failed to build curl host resolve entry `{entry}`"))?;
-        }
-        easy.resolve(resolve)
-            .context("failed to configure curl host resolve overrides")?;
-    }
-
-    let mut headers = List::new();
-    let mut outgoing_headers =
-        outgoing_request_header_bytes_for_url(config, request, request_url, cookie_header);
-    // A 407 can come from a transparent proxy even when no explicit proxy
-    // route is configured. In that case the connected endpoint receives the
-    // challenge response as a normal request header. Explicit proxies use the
-    // separate CURLOPT_PROXYHEADER path configured above.
-    if matches!(proxy_route, HttpProxyRoute::Direct)
-        && let Some(authorization) = proxy_header_authorization(request)
-        && !header_present(&outgoing_headers, "proxy-authorization")
-    {
-        outgoing_headers.push(("Proxy-Authorization".to_owned(), authorization.into_bytes()));
-    }
-    if let Some(web_bot_auth) = config.web_bot_auth() {
-        let mut signed_headers = outgoing_headers.to_byte_strings();
-        web_bot_auth
-            .append_request_headers(&mut signed_headers, &request.method, request_url)
-            .with_context(|| anyhow!("failed to sign web bot auth request for {request_url}"))?;
-        outgoing_headers = crate::RequestHeaders::from_byte_strings(&signed_headers)?;
-    }
-
-    let mut has_content_type_header = false;
-    for (name, value) in outgoing_headers.iter() {
-        has_content_type_header |= name.eq_ignore_ascii_case("content-type");
-        append_curl_request_header(&mut headers, name, value)
-            .context("failed to build request header")?;
-    }
-    if let Some(validation_headers) = validation_headers {
-        // Preserve cached response validator bytes in the conditional request.
-        let validation_headers = crate::RequestHeaders::from_bytes(validation_headers);
-        for (name, value) in validation_headers.iter() {
-            has_content_type_header |= name.eq_ignore_ascii_case("content-type");
-            append_curl_request_header(&mut headers, name, value)
-                .context("failed to build cache validation request header")?;
-        }
-    }
-    if !has_content_type_header {
-        // BodyInit and caller headers determine whether Content-Type is present.
-        // Suppress libcurl's upload default when neither supplies one.
-        suppress_curl_generated_header(&mut headers, "Content-Type")
-            .context("failed to suppress curl default content-type")?;
-    }
-
-    if let Some(auth) = request.auth()
-        && request.auth_requires_buffered_transport()
-    {
-        let mut methods = Auth::new();
-        match auth.scheme {
-            RequestAuthScheme::Basic => {
-                methods.basic(true);
-            }
-            RequestAuthScheme::Digest => {
-                methods.digest(true);
-            }
-            RequestAuthScheme::Negotiate => {
-                methods.gssnegotiate(true);
-            }
-            RequestAuthScheme::Ntlm => {
-                methods.ntlm(true);
-            }
-        }
-        match auth.target {
-            RequestAuthTarget::Server => {
-                easy.username(&auth.username)
-                    .context("failed to set server auth username")?;
-                easy.password(&auth.password)
-                    .context("failed to set server auth password")?;
-                easy.http_auth(&methods)
-                    .context("failed to configure server auth scheme")?;
-            }
-            RequestAuthTarget::Proxy => {
-                easy.proxy_username(&auth.username)
-                    .context("failed to set proxy auth username")?;
-                easy.proxy_password(&auth.password)
-                    .context("failed to set proxy auth password")?;
-                easy.proxy_auth(&methods)
-                    .context("failed to configure proxy auth scheme")?;
-            }
-            RequestAuthTarget::ProxyHeader => {}
-        }
-    }
-
-    easy.http_headers(headers)
-        .context("failed to attach curl request headers")?;
-    Ok(outgoing_headers.to_byte_strings())
-}
-
-fn append_curl_request_header(headers: &mut List, name: &str, value: &[u8]) -> Result<()> {
-    let mut line = name.as_bytes().to_vec();
-    if value.is_empty() {
-        // CURLOPT_HTTPHEADER interprets `Name:` as header removal.
-        // `Name;` is libcurl's syntax for sending an explicit empty value.
-        line.push(b';');
-    } else {
-        line.extend_from_slice(b": ");
-        line.extend_from_slice(value);
-    }
-    headers.append_bytes(&line)?;
-    Ok(())
-}
-
-fn suppress_curl_generated_header(headers: &mut List, name: &str) -> Result<()> {
-    headers.append(&format!("{name}:"))?;
-    Ok(())
-}
-
-fn configure_proxy_headers<H: Handler>(
-    easy: &mut Easy2<H>,
-    config: &FetchConfig,
-    request: &Request,
-    proxy_uses_http_headers: bool,
-) -> Result<()> {
-    let explicit_proxy_header_auth = proxy_header_authorization(request);
-    if !proxy_uses_http_headers {
-        if config.proxy_bearer_token().is_some() || explicit_proxy_header_auth.is_some() {
-            bail!("Proxy-Authorization headers require an HTTP(S) proxy");
-        }
-        return Ok(());
-    }
-
-    easy.separate_proxy_headers(true)
-        .context("failed to separate proxy headers from origin request headers")?;
-    let authorization = config
-        .proxy_bearer_token()
-        .map(|token| format!("Bearer {token}"))
-        .or(explicit_proxy_header_auth);
-    if let Some(authorization) = authorization {
-        let mut headers = List::new();
-        headers
-            .append(&format!("Proxy-Authorization: {authorization}"))
-            .context("failed to build proxy authorization header")?;
-        easy.proxy_headers(headers)
-            .context("failed to configure HTTP proxy headers")?;
-    }
-    Ok(())
-}
-
-fn proxy_header_authorization(request: &Request) -> Option<String> {
+pub(crate) fn proxy_header_authorization(request: &Request) -> Option<String> {
     request
         .auth()
         .filter(|auth| auth.target == RequestAuthTarget::ProxyHeader)
@@ -830,7 +575,10 @@ fn proxy_header_authorization(request: &Request) -> Option<String> {
         })
 }
 
-fn enforce_request_target_address_policy(config: &FetchConfig, request_url: &Url) -> Result<()> {
+pub(crate) fn enforce_request_target_address_policy(
+    config: &FetchConfig,
+    request_url: &Url,
+) -> Result<()> {
     if !config.block_private_networks() && config.block_cidrs().is_empty() {
         return Ok(());
     }
@@ -869,30 +617,6 @@ pub(crate) fn resolve_host_resolve_override_ips(
         .map(<[IpAddr]>::to_vec))
 }
 
-pub(crate) fn normalized_http_host_resolve_entries(entries: &[String]) -> Result<Vec<String>> {
-    Ok(HostResolveOverrides::parse(entries)?.normalized_entries())
-}
-
-fn configure_curl_http_protocol_allowlist<H: Handler>(easy: &mut Easy2<H>) -> Result<()> {
-    for (option, description) in [
-        (CURL_OPTION_PROTOCOLS_STR, "request protocols"),
-        (CURL_OPTION_REDIR_PROTOCOLS_STR, "redirect protocols"),
-    ] {
-        let setopt_result = unsafe {
-            curl_sys::curl_easy_setopt(
-                easy.raw(),
-                option,
-                CURL_HTTP_PROTOCOL_ALLOWLIST.as_ptr().cast::<c_char>(),
-            )
-        };
-        if setopt_result != curl_sys::CURLE_OK {
-            return Err(curl::Error::new(setopt_result))
-                .with_context(|| format!("failed to restrict curl {description} to HTTP(S)"));
-        }
-    }
-    Ok(())
-}
-
 fn encode_basic_auth(username: &str, password: &str) -> String {
     const BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let input = format!("{username}:{password}");
@@ -919,16 +643,6 @@ fn encode_basic_auth(username: &str, password: &str) -> String {
     out
 }
 
-fn effective_connect_timeout(config: &FetchConfig, request: &Request) -> Option<Duration> {
-    config
-        .http_connect_timeout_ms()
-        .map(Duration::from_millis)
-        .or_else(|| {
-            (!request.is_top_level_navigation_request())
-                .then_some(DEFAULT_BROWSER_SUBRESOURCE_CONNECT_TIMEOUT)
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -943,24 +657,6 @@ mod tests {
             .iter()
             .find(|(header_name, _)| header_name.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.clone())
-    }
-
-    struct ProtocolAllowlistHandler;
-
-    impl Handler for ProtocolAllowlistHandler {}
-
-    #[test]
-    fn curl_string_protocol_allowlist_rejects_file_transfer() {
-        let mut easy = Easy2::new(ProtocolAllowlistHandler);
-        configure_curl_http_protocol_allowlist(&mut easy)
-            .expect("libcurl should accept the string protocol allowlist options");
-        easy.url("file:///moli-policy-must-not-open")
-            .expect("file URL should parse as a curl URL");
-
-        let error = easy
-            .perform()
-            .expect_err("the curl backstop must reject a file transfer");
-        assert_eq!(error.code(), curl_sys::CURLE_UNSUPPORTED_PROTOCOL);
     }
 
     fn redirect(from_url: &Url, to_url: &Url) -> RedirectInfo {
@@ -979,38 +675,6 @@ mod tests {
             from_cache: false,
             negotiated_http_version: None,
         }
-    }
-
-    #[test]
-    fn default_connect_timeout_only_bounds_subresources() {
-        let config = FetchConfig::default();
-        let navigation = Request::get("https://example.test/").unwrap();
-        let subresource =
-            Request::new("GET", "https://example.test/script.js", None, Vec::new()).unwrap();
-
-        assert_eq!(effective_connect_timeout(&config, &navigation), None);
-        assert_eq!(
-            effective_connect_timeout(&config, &subresource),
-            Some(Duration::from_secs(10))
-        );
-    }
-
-    #[test]
-    fn explicit_connect_timeout_overrides_navigation_and_subresource_defaults() {
-        let mut config = FetchConfig::default();
-        config.set_connect_timeout_ms(Some(1_234));
-        let navigation = Request::get("https://example.test/").unwrap();
-        let subresource =
-            Request::new("GET", "https://example.test/script.js", None, Vec::new()).unwrap();
-
-        assert_eq!(
-            effective_connect_timeout(&config, &navigation),
-            Some(Duration::from_millis(1_234))
-        );
-        assert_eq!(
-            effective_connect_timeout(&config, &subresource),
-            Some(Duration::from_millis(1_234))
-        );
     }
 
     #[test]
@@ -1445,40 +1109,6 @@ mod tests {
         );
         assert!(header_value(&headers, "accept").is_some());
         assert!(header_value(&headers, "sec-ch-ua").is_some());
-    }
-
-    #[test]
-    fn http_host_resolve_entries_are_normalized_before_curl_configuration() {
-        let entries = normalized_http_host_resolve_entries(&[
-            " localhost:80: 1.1.1.1 , [2001:db8::1] ".to_owned(),
-            " [2001:db8::2]:443: 192.0.2.1 ".to_owned(),
-        ])
-        .unwrap();
-
-        assert_eq!(
-            entries,
-            vec![
-                "localhost:80:1.1.1.1,[2001:db8::1]".to_owned(),
-                "[2001:db8::2]:443:192.0.2.1".to_owned()
-            ]
-        );
-    }
-
-    #[test]
-    fn http_host_resolve_rejects_curl_prefix_syntax() {
-        for entry in [
-            "+example.test:443:93.184.216.34",
-            "-example.test:443",
-            "-example.test:443:93.184.216.34",
-        ] {
-            let error = normalized_http_host_resolve_entries(&[entry.to_owned()]).unwrap_err();
-            assert!(
-                error
-                    .to_string()
-                    .contains("does not support `+` or `-` prefixes"),
-                "{error:#}"
-            );
-        }
     }
 
     #[test]

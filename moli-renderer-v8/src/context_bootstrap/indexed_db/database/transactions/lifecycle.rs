@@ -6,7 +6,7 @@ pub(in crate::context_bootstrap::indexed_db) fn finish_transaction_abort<'s>(
     transaction: v8::Local<'s, v8::Object>,
     error: v8::Local<'s, v8::Value>,
 ) {
-    let _ = transaction.set(scope, v8str(scope, "error").into(), error);
+    set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_ERROR_SLOT, error);
     set_indexed_db_slot_value(
         scope,
         transaction,

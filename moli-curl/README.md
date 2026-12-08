@@ -1,22 +1,20 @@
-# Native HTTP and WebSocket runtime
+# Native WebSocket runtime
 
 ## Module boundaries
 
 | Module | Responsibility |
 | --- | --- |
-| `runtime.rs`, `runtime/owner.rs` | Runtime ownership and the single native thread: submit handling, shutdown, `perform`, completion dispatch and `poll` |
-| `http.rs`, `http/registry.rs`, `http/scheduling.rs` | HTTP request capability, priority/origin admission, DNS/deadlines and transfer completion |
+| `runtime.rs`, `runtime/owner.rs` | Runtime ownership and the single native WebSocket thread: shutdown, `perform`, completion dispatch and `poll` |
 | `websocket/connector.rs`, `websocket/connection.rs` | WebSocket submission capability and the caller/owner I/O endpoints, including independent send completion |
 | `websocket/registry.rs`, `websocket/session.rs` | Resident native connections, handshake and frame I/O |
 | `websocket/readiness.rs` | I/O admission, extra socket interests and applying the shared poll's readiness results |
 | `websocket/standalone.rs` | Convenience owner using the same runtime for standalone callers |
 | `dns_adapter.rs`, `tls.rs` | Shared DNS and TLS configuration |
 
-The owner dispatches to concrete HTTP and WebSocket registries. HTTP completion
-removes a transfer; WebSocket handshake completion keeps its handle resident.
-Both registries preserve the easy handle's error details when interpreting
-`CURLMSG_DONE`. Only `runtime/owner.rs` calls `perform`, `messages` and `poll`.
-Read that file first when investigating scheduling or thread shutdown.
+The owner dispatches WebSocket work and keeps completed handshakes resident until
+the connection ends. Only `runtime/owner.rs` calls `perform`, `messages` and
+`poll`. Read that file first when investigating WebSocket scheduling or thread
+shutdown.
 
 Public exports remain at `moli_curl::*` for HTTP/runtime and
 `moli_curl::websocket::*` for WebSocket. Neither protocol's request capability
@@ -129,11 +127,11 @@ CPU/throughput measurements are observations, not CI pass thresholds. Determinis
 CI regressions cover idle receive attempts, buffer allocation counts, retained
 Chunk contents, WSS recovery, peer EOF and send progress under backpressure.
 
-## Shared HTTP and WebSocket runtime
+## WebSocket runtime
 
-`CurlMultiRuntime::websocket_connector()` admits WebSockets to the same native
-owner, Multi and poll loop as HTTP. HTTP completions remove an easy handle;
-WebSocket handshake completion leaves it attached until the connection ends.
+`CurlMultiRuntime::websocket_connector()` admits WebSockets to the native owner,
+Multi and poll loop. WebSocket handshake completion leaves the easy handle
+attached until the connection ends.
 `CurlWebSocketRuntime` is a standalone wrapper around this same driver.
 
 The connector is a request capability: retaining it does not retain the runtime
@@ -141,42 +139,21 @@ owner, and an explicitly supplied closed connector fails without a standalone
 fallback. Fetch, Page and Worker use the connector from their network runtime.
 The Fetch semantic thread and WebSocket Tokio session thread remain separate.
 
-HTTP/1, HTTP/2 and WebSocket sockets share the Multi's default connection pool
-and its host/total connection limits. A live WebSocket consumes one connection;
-additional HTTP/2 streams can reuse an existing socket. Work requiring a new
-connection waits when the pool is full, and that wait counts towards its HTTP
-request or WebSocket handshake deadline. No protocol has reserved connections.
-Long-lived WebSockets can therefore keep new HTTP connections waiting until
-their deadline. Established WebSockets must never be evicted as idle HTTP
-connections; the pinned curl fork protects them in both eviction paths.
+WebSocket sockets use the Multi's default connection pool and host/total
+connection limits. Work requiring a new connection waits when the pool is full,
+and established WebSockets are not evicted as idle connections.
 
 The native WebSocket admission bound (255 pending/open sessions), event queue
 and frame/message memory limits remain separate work and memory bounds. They
 do not grant additional sockets beyond the shared pool limits. WebSocket
 transport still uses HTTP/1.1 Upgrade; it does not implement RFC 8441.
 
-In shared mode, poll/turn counters include HTTP work and HTTP wakeups. A fast
-poll with no WebSocket byte progress can therefore reflect useful HTTP work.
+The probe exercises only the WebSocket owner. HTTP is handled by `moli-fetch`
+through wreq and does not use this curl runtime.
 
-Compare a shared owner with two separate owners in the same release binary:
-
-```sh
-target/release/examples/websocket_owner_probe --http separate --scenario active --idle 32 --seconds 5
-target/release/examples/websocket_owner_probe --http shared --scenario active --idle 32 --seconds 5
-```
-
-`--http` defaults to `off`. Both enabled modes use an HTTP/1.1 keepalive peer,
-16 warmup requests and a sequential offered load of up to 100 requests/s.
-They report HTTP request count and p50/p95 latency, WebSocket throughput,
-native owner count and the sum of native owner CPU time. The HTTP producer,
-local peer and Tokio executor CPU are excluded. This measures native scheduling
-coexistence, not HTTP/2 throughput or end-to-end browser page performance.
-The Fetch regression tests separately verify real TLS HTTP/2 multiplexing while
-WS/WSS reads are paused and after the WebSocket close handshake.
-
-HTTP uses `runtime.http_sender().submit(job)` and WebSocket uses
-`runtime.websocket_connector().connect(request)`. Only the runtime owns shutdown
-and join; neither request handle does, and the runtime itself is not cloneable.
+The WebSocket connector uses `runtime.websocket_connector().connect(request)`.
+Only the runtime owns shutdown and join; the connector does not own the native
+thread and the runtime itself is not cloneable.
 
 The browser WebSocket API takes the connector as an explicit spawn argument.
 `ConnectOptions` contains only request configuration. Callers without a network

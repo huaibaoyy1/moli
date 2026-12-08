@@ -1,5 +1,7 @@
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use crate::protocol_types::BidiPreloadChannelHandoff;
 pub use crate::protocol_types::{
-    BidiPreloadChannelHandoff, ChildFrameAttachmentSnapshot, ChildFrameDetachmentSnapshot,
+    ChildFrameAttachmentSnapshot, ChildFrameDetachmentSnapshot,
     ChildFrameDocumentNetworkActivitySnapshot, ChildFrameDocumentNetworkSnapshot,
     ChildFrameDocumentOpenedSnapshot, ChildFrameNavigationSnapshot, ChildFrameTreeEventSnapshot,
     ChildFrameTreeSnapshot, ContentSecurityPolicyIssueSnapshot, ContentSecurityPolicyViolationType,

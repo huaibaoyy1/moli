@@ -49,9 +49,11 @@ impl RendererSharedWorkerHost {
                 );
             }
             WorkerToParentMessage::SharedWorkerClosed => {
+                #[cfg(feature = "devtools-protocol")]
                 self.begin_runtime_response_retirement();
                 self.notify_worker_closed();
             }
+            #[cfg(feature = "devtools-protocol")]
             WorkerToParentMessage::RuntimeInspectorResponse(publication) => {
                 self.publish_runtime_inspector_response(publication);
             }
@@ -134,6 +136,7 @@ impl RendererSharedWorkerHost {
             WorkerToParentMessage::ServiceWorkerImportedScriptLoaded { .. } => {
                 trace!(url = %script_url, ?message, "dropping service worker imported script resource on shared worker host");
             }
+            #[cfg(feature = "devtools-protocol")]
             WorkerToParentMessage::RuntimeInspectorMessages(messages) => {
                 self.record_runtime_inspector_messages_if_running(messages, script_url);
             }
@@ -153,7 +156,8 @@ impl RendererSharedWorkerHost {
             | WorkerToParentMessage::WebSocketSubresource(_)
             | WorkerToParentMessage::WebSocketLifecycle(_)
             | WorkerToParentMessage::WebSocketFrame(_)
-            | WorkerToParentMessage::Post(_) => {
+            | WorkerToParentMessage::Post(_)
+            | WorkerToParentMessage::NativeResult { .. } => {
                 trace!(url = %script_url, ?message, "dropping unsupported shared worker parent message");
             }
         }

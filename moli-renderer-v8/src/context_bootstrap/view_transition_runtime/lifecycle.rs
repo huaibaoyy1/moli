@@ -223,6 +223,18 @@ pub(super) fn view_transition_types_getter<'s>(
     );
 }
 
+/// 返回 ViewTransition.transitionRoot 的占位值；非法 receiver 抛出 TypeError，当前未实现根节点绑定时返回 undefined。
+pub(super) fn view_transition_transition_root_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !require_view_transition_receiver(scope, args.this(), "transitionRoot") {
+        return;
+    }
+    rv.set_undefined();
+}
+
 fn return_view_transition_slot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,

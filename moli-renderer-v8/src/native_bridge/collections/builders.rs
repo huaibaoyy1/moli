@@ -94,12 +94,6 @@ struct HtmlCollectionPrototypeMembersDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::NodeList)]
 struct NodeListPrototypeMembersDeclaration {
-    #[webapi(accessor_property, enumerable, getter = node_list_length_getter)]
-    length: (),
-
-    #[webapi(method, length = 1, callback = node_list_item_callback)]
-    item: (),
-
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries,
         enumerable
@@ -124,6 +118,12 @@ struct NodeListPrototypeMembersDeclaration {
     )]
     for_each: (),
 
+    #[webapi(accessor_property, enumerable, getter = node_list_length_getter)]
+    length: (),
+
+    #[webapi(method, length = 1, enumerable, callback = node_list_item_callback)]
+    item: (),
+
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
         symbol = "iterator"
@@ -134,21 +134,65 @@ struct NodeListPrototypeMembersDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLFormControlsCollection)]
 struct FormControlsCollectionPrototypeDeclaration {
-    #[webapi(
-        intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
-        symbol = "iterator"
-    )]
-    iterator: (),
+    #[webapi(method, length = 1, enumerable, callback = collection_named_item_callback)]
+    named_item: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLAllCollection)]
+#[webapi(interface = web_api_interfaces::HTMLAllCollection, enumerable, receiver)]
 struct HtmlAllCollectionPrototypeDeclaration {
-    #[webapi(
-        intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
-        symbol = "iterator"
-    )]
-    iterator: (),
+    #[webapi(accessor_property, getter = html_all_length_getter)]
+    length: (),
+    #[webapi(method, length = 1, callback = html_all_item_callback)]
+    item: (),
+    #[webapi(method, length = 1, callback = html_all_named_item_callback)]
+    named_item: (),
+}
+
+#[derive(crate::webidl::WebIdlArgs)]
+#[webidl(prefix = "HTMLAllCollection.namedItem")]
+struct HtmlAllNamedItemArgs {
+    #[webidl(required)]
+    name: String,
+}
+
+/// 读取两种 DDA 工厂共享的私有查找状态；scope/receiver 为作用域和实例，返回状态或 None，无新增错误，仅由已验证品牌的原型回调使用。
+fn html_all_data<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    get_private_value(scope, receiver, HTML_ALL_DATA_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+}
+
+/// 从原生集合状态读取长度；参数为作用域/回调/返回槽，返回长度，状态缺失抛 TypeError；DDA shell 不再保存公开 length 副本。
+fn html_all_length_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let items = html_all_data(scope, args.this()).and_then(|data| data.get(scope, crate::util::v8str(scope, "items").into())).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok());
+    match items { Some(items) => rv.set_uint32(items.length()), None => throw_type_error(scope, "Illegal invocation") }
+}
+
+/// 按名称或下标读取 DDA 项；参数为作用域/标准参数/返回槽，返回匹配项或 null，字符串转换错误原样传播；数字与命名项不靠原型成员副本实现。
+fn html_all_item_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(data) = html_all_data(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return; };
+    if args.length() == 0 || args.get(0).is_undefined() { rv.set_null(); return; }
+    let Some(name) = callback_arg_string(scope, &args, 0) else { return; };
+    let value = if let Some(index) = array_index_property_name(&name) {
+        data.get(scope, crate::util::v8str(scope, "items").into()).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok()).and_then(|items| items.get_index(scope, index))
+    } else {
+        html_all_named_value(scope, data, &name)
+    };
+    rv.set(value.filter(|value| !value.is_null_or_undefined()).unwrap_or_else(|| v8::null(scope).into()));
+}
+
+/// 按命名属性查找并保留同名多元素集合语义；参数为作用域/必需名称/返回槽，返回元素或集合或 null，参数转换抛 WebIDL 错误；品牌由声明校验。
+fn html_all_named_item_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(data) = html_all_data(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return; };
+    let Some(parsed) = crate::webidl::parse_args::<HtmlAllNamedItemArgs>(scope, &args) else { return; };
+    rv.set(html_all_named_value(scope, data, &parsed.name).unwrap_or_else(|| v8::null(scope).into()));
+}
+
+/// 共享实时与detached工厂的命名数据，避免重建字典；scope/data/name 为作用域、私有数据和名称，返回元素/新集合或 None，无新增错误，不从公开 receiver 属性反查。
+fn html_all_named_value<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Value>> {
+    let named = data.get(scope, crate::util::v8str(scope, "named").into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
+    let key = v8_string(scope, name)?;
+    let value = named.get(scope, key.into()).filter(|value| !value.is_null_or_undefined())?;
+    if is_document_all_named_collection_value(scope, value) { build_fresh_document_all_named_collection_value(scope, value) } else { Some(value) }
 }
 
 /// Build a static NodeList wrapper from a slice of DOM handles.
@@ -573,6 +617,7 @@ fn options_collection_length_getter<'s>(
     });
 }
 
+/// 用 `accepts` 校验 `args` 的原生集合品牌，在 `scope` 中向 `rv` 写入长度，非法调用抛 TypeError。
 fn collection_length_getter_for<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -592,36 +637,34 @@ fn collection_length_getter_for<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     };
-    rv.set(v8::Number::new(scope, length as f64).into());
+    rv.set(length);
 }
 
+/// 从 `scope` 中已验证品牌的 `object` 读取原生长度，状态缺失时返回 `None`，不读取公开属性。
 fn native_collection_length<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
-) -> Option<usize> {
+) -> Option<v8::Local<'s, v8::Value>> {
     if let Some(length) = static_collection_length_from_internal_field(scope, object) {
-        return Some(length);
+        return Some(length.into());
     }
-    if let Ok((runtime_ptr, descriptor)) = live_collection_descriptor_from_object(scope, object) {
-        return Some(descriptor.resolve(unsafe { &*runtime_ptr }).len());
-    }
-    get_private_value(scope, object, STATIC_COLLECTION_LENGTH_SLOT)
-        .and_then(|value| value.number_value(scope))
-        .filter(|value| value.is_finite() && *value >= 0.0)
-        .map(|value| value as usize)
+    let length = if let Ok((runtime_ptr, descriptor)) =
+        live_collection_descriptor_from_object(scope, object)
+    {
+        descriptor.resolve(unsafe { &*runtime_ptr }).len()
+    } else {
+        get_private_value(scope, object, STATIC_COLLECTION_LENGTH_SLOT)
+            .and_then(|value| value.number_value(scope))
+            .filter(|value| value.is_finite() && *value >= 0.0)? as usize
+    };
+    Some(v8::Number::new(scope, length as f64).into())
 }
 
+/// 在 `scope` 中读取 `object` 工厂写入的不变长度，避免 getter 重建数值。字段缺失或类型不符时返回 `None`。
 fn static_collection_length_from_internal_field<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
+    scope: &v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
-) -> Option<usize> {
-    if object.internal_field_count() <= STATIC_COLLECTION_LENGTH_INTERNAL_FIELD {
-        return None;
-    }
-    object
-        .get_internal_field(scope, STATIC_COLLECTION_LENGTH_INTERNAL_FIELD)
-        .and_then(|value| v8::Local::<v8::Value>::try_from(value).ok())
-        .and_then(|value| value.number_value(scope))
-        .filter(|value| value.is_finite() && *value >= 0.0)
-        .map(|value| value as usize)
+) -> Option<v8::Local<'s, v8::Number>> {
+    let value = object.get_internal_field(scope, STATIC_COLLECTION_LENGTH_INTERNAL_FIELD)?;
+    v8::Local::<v8::Number>::try_from(value).ok()
 }

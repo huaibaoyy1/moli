@@ -21,7 +21,10 @@ pub struct RendererAttachedPage {
     pub(super) devtools_agent_token: RendererDevToolsAgentToken,
     pub(super) page_context_cancel_tx: RendererPageContextCancelSender,
     pub(super) javascript_dialog_broker: RendererJavaScriptDialogBroker,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) devtools_target: crate::devtools::target::RendererDevToolsTargetHandle,
+    #[cfg(not(feature = "devtools-protocol"))]
+    pub(super) execution_interrupt: crate::script_vm::PageExecutionInterrupt,
     pub(super) script_execution_control:
         crate::script_execution_control::RendererScriptExecutionControl,
     pub(super) page_state: Arc<RendererPageState>,
@@ -72,7 +75,10 @@ impl RendererAttachedPage {
                 devtools_agent_token: self.devtools_agent_token,
                 page_context_cancel_tx: self.page_context_cancel_tx,
                 javascript_dialog_broker: self.javascript_dialog_broker,
+                #[cfg(feature = "devtools-protocol")]
                 devtools_target: self.devtools_target,
+                #[cfg(not(feature = "devtools-protocol"))]
+                execution_interrupt: self.execution_interrupt,
                 script_execution_control: self.script_execution_control,
                 committed_document_post_response_continuation: self
                     .committed_document_post_response_continuation,
@@ -94,7 +100,10 @@ pub struct RendererPageReplacementCommit {
     pub(super) vm_creation_id: u64,
     pub(super) devtools_agent_token: RendererDevToolsAgentToken,
     pub(super) javascript_dialog_broker: RendererJavaScriptDialogBroker,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) devtools_target: crate::devtools::target::RendererDevToolsTargetHandle,
+    #[cfg(not(feature = "devtools-protocol"))]
+    pub(super) execution_interrupt: crate::script_vm::PageExecutionInterrupt,
     pub(super) page_state: Arc<RendererPageState>,
     pub(super) creation_diagnostics: RendererPageCreationDiagnostics,
     pub(super) creation_artifacts: RendererPageCreationArtifacts,
@@ -133,7 +142,10 @@ pub struct RendererPageHandle {
     devtools_agent_token: RendererDevToolsAgentToken,
     page_context_cancel_tx: RendererPageContextCancelSender,
     javascript_dialog_broker: RendererJavaScriptDialogBroker,
+    #[cfg(feature = "devtools-protocol")]
     devtools_target: crate::devtools::target::RendererDevToolsTargetHandle,
+    #[cfg(not(feature = "devtools-protocol"))]
+    pub(super) execution_interrupt: crate::script_vm::PageExecutionInterrupt,
     script_execution_control: crate::script_execution_control::RendererScriptExecutionControl,
     committed_document_post_response_continuation:
         Option<RendererPageCommandPostResponseContinuation>,
@@ -147,6 +159,7 @@ pub struct RendererPageCommandPending {
 
 enum RendererPageCommandPendingDispatch {
     Owner(oneshot::Receiver<anyhow::Result<RendererOwnerReply>>),
+    #[cfg(feature = "devtools-protocol")]
     InspectorMain(Box<RendererRuntimeInspectorMainCommandRoute>),
 }
 
@@ -158,6 +171,7 @@ pub struct RendererPageTestingHandle {
 }
 
 #[must_use = "the owner detach command must retain this guard until it drops the V8 session"]
+#[cfg(feature = "devtools-protocol")]
 pub struct RendererRuntimeInspectorSessionDetachGuard {
     inspector_pause_bridge: Option<crate::devtools::pause::RendererInspectorPauseBridge>,
     pending_detach: Option<(
@@ -167,6 +181,7 @@ pub struct RendererRuntimeInspectorSessionDetachGuard {
     )>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl RendererRuntimeInspectorSessionDetachGuard {
     fn new(
         inspector_pause_bridge: crate::devtools::pause::RendererInspectorPauseBridge,
@@ -189,6 +204,7 @@ impl RendererRuntimeInspectorSessionDetachGuard {
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl Drop for RendererRuntimeInspectorSessionDetachGuard {
     fn drop(&mut self) {
         if let Some((target, _agent_token, _session)) = self.pending_detach.take() {
@@ -229,6 +245,7 @@ impl RendererPageHandle {
     /// Applies the terminal `Page.crash` IO control without entering either
     /// ordinary DevTools command lane.
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn crash_devtools_target_from_io(&self) {
         self.devtools_target.crash_from_io();
     }
@@ -261,7 +278,14 @@ impl RendererPageHandle {
         // by Page ID here would instead detach the new Document of the same Page.
         self.devtools_agent_token = replacement.devtools_agent_token;
         self.javascript_dialog_broker = replacement.javascript_dialog_broker;
-        self.devtools_target = replacement.devtools_target;
+        #[cfg(feature = "devtools-protocol")]
+        {
+            self.devtools_target = replacement.devtools_target;
+        }
+        #[cfg(not(feature = "devtools-protocol"))]
+        {
+            self.execution_interrupt = replacement.execution_interrupt;
+        }
         self.committed_document_post_response_continuation =
             replacement.committed_document_post_response_continuation;
         Ok((
@@ -275,6 +299,7 @@ impl RendererPageHandle {
         self.javascript_dialog_broker.take_pending()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_runtime_inspector_io_command(
         &self,
         envelope: RendererInspectorCommandEnvelope,
@@ -286,6 +311,7 @@ impl RendererPageHandle {
     }
 
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_performance_get_metrics_io_command(
         &self,
         attachment: Option<RendererAgentAttachmentId>,
@@ -304,6 +330,7 @@ impl RendererPageHandle {
     }
 
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_performance_get_metrics_io_command_with_response(
         &self,
         attachment: RendererAgentAttachmentId,
@@ -330,6 +357,7 @@ impl RendererPageHandle {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_runtime_inspector_main_command(
         &self,
         envelope: RendererInspectorCommandEnvelope,
@@ -341,6 +369,7 @@ impl RendererPageHandle {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn runtime_inspector_pause_active(&self) -> bool {
         self.devtools_target.pause_ref().is_pause_active()
     }
@@ -367,6 +396,7 @@ impl RendererPageHandle {
             render_runtime: self.render_runtime.clone(),
             token: self.token(),
             replacement: super::RendererDocumentReplacement::new(
+                #[cfg(feature = "devtools-protocol")]
                 self.devtools_target.pause(),
                 cancellation,
             ),
@@ -376,6 +406,7 @@ impl RendererPageHandle {
     /// Enqueues the DevTools IO-agent script policy without borrowing the
     /// owner-resident `PageVm` that may currently be executing JavaScript.
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_set_script_execution_disabled_io_command(
         &self,
         attachment: Option<RendererAgentAttachmentId>,
@@ -397,6 +428,7 @@ impl RendererPageHandle {
     }
 
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_set_script_execution_disabled_io_command_with_response(
         &self,
         attachment: RendererAgentAttachmentId,
@@ -434,6 +466,7 @@ impl RendererPageHandle {
     /// owner-only cleanup whose reply is deliberately detached. The retained
     /// guard also releases a nested debugger loop and holds any replacement
     /// attachment's commands until cleanup reaches the owner.
+    #[cfg(feature = "devtools-protocol")]
     pub fn detach_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -467,7 +500,9 @@ impl RendererPageHandle {
         self.enqueue_async_command_with_capture_policy(
             command,
             RendererPageStateCapturePolicy::FullReport,
+            #[cfg(feature = "devtools-protocol")]
             false,
+            #[cfg(feature = "devtools-protocol")]
             None,
         )
     }
@@ -486,12 +521,15 @@ impl RendererPageHandle {
         self.enqueue_async_command_with_capture_policy(
             command,
             RendererPageStateCapturePolicy::ProtocolTurn,
+            #[cfg(feature = "devtools-protocol")]
             false,
+            #[cfg(feature = "devtools-protocol")]
             None,
         )
     }
 
     #[doc(hidden)]
+    #[cfg(feature = "devtools-protocol")]
     pub fn enqueue_protocol_command_in_inspector_session(
         &self,
         command: RendererPageCommand,
@@ -509,12 +547,13 @@ impl RendererPageHandle {
         &self,
         command: RendererPageCommand,
         capture_policy: RendererPageStateCapturePolicy,
-        route_protocol_main_receiver: bool,
-        inspector_session_id: Option<String>,
+        #[cfg(feature = "devtools-protocol")] route_protocol_main_receiver: bool,
+        #[cfg(feature = "devtools-protocol")] inspector_session_id: Option<String>,
     ) -> anyhow::Result<RendererPageCommandPending> {
         let javascript_dialog_watch = command
             .interruptible_by_javascript_dialog()
             .then(|| self.javascript_dialog_broker.watch());
+        #[cfg(feature = "devtools-protocol")]
         if moli_trace::cdp_nav_timing_enabled()
             && let Some(command_label) = command.cdp_nav_timing_label()
         {
@@ -525,6 +564,7 @@ impl RendererPageHandle {
                 stage = "page_handle_command_dispatch",
             );
         }
+        #[cfg(feature = "devtools-protocol")]
         if route_protocol_main_receiver {
             let route = self
                 .devtools_target
@@ -542,6 +582,7 @@ impl RendererPageHandle {
             });
         }
         let command = match command {
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::Inspector(envelope) => {
                 let route = self.devtools_target.main_ref().enqueue_owner_command(
                     self.token(),
@@ -634,6 +675,9 @@ impl RendererPageHandle {
         let Some(token) = self.token else {
             return Ok(());
         };
+        #[cfg(not(feature = "devtools-protocol"))]
+        let requested_execution_interrupt = self.execution_interrupt.close();
+        #[cfg(feature = "devtools-protocol")]
         let requested_execution_interrupt = self
             .devtools_target
             .close("Inspector target closed with its Page handle");
@@ -693,6 +737,7 @@ impl RendererPageCommandPending {
                         )),
                     }
                 }
+                #[cfg(feature = "devtools-protocol")]
                 RendererPageCommandPendingDispatch::InspectorMain(route) => {
                     match route.wait_for_completion().await? {
                         RendererRuntimeInspectorMainCommandCompletion::Owner(output) => Ok(*output),
@@ -741,6 +786,9 @@ impl Drop for RendererPageHandle {
         let Some(token) = self.token.take() else {
             return;
         };
+        #[cfg(not(feature = "devtools-protocol"))]
+        self.execution_interrupt.close();
+        #[cfg(feature = "devtools-protocol")]
         self.devtools_target
             .detach_page(token.page_id, "Inspector Page handle was dropped");
         self.javascript_dialog_broker.dismiss_pending();

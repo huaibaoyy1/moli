@@ -20,7 +20,7 @@ use node_template::build_node_wrapper_template;
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct NativeBridgeGlobalDeclaration<'scope> {
-    #[webapi(data_property = "__moliNativeBridge")]
+    #[webapi(slot = "__moliNativeBridge")]
     bridge: v8::Local<'scope, v8::Object>,
 }
 
@@ -69,7 +69,7 @@ fn prototype_name_for_handle(host_ptr: *mut JsContextHost, handle: &BridgeHandle
         BridgeHandle::Window => "Window",
         BridgeHandle::ClassList(_, _) => "DOMTokenList",
         BridgeHandle::Dataset(_) => "DOMStringMap",
-        BridgeHandle::Style(_) | BridgeHandle::ComputedStyle(_, _) => "CSSStyleProperties",
+        BridgeHandle::Style(_) | BridgeHandle::ComputedStyle(_, _) => "CSSStyleDeclaration",
         BridgeHandle::Node(node_handle) => {
             let runtime = unsafe { &*host_ptr };
             if runtime.dom_host().is_shadow_root(*node_handle) {

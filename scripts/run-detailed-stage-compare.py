@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import os
 from pathlib import Path
 from typing import Any
 
@@ -158,10 +159,10 @@ def run_single_test(target: str, binary: Path, url: str, runs: int = 3) -> list[
 
 
 def main() -> None:
-    moli_bin = REPO_ROOT / "target" / "release" / "moli"
+    moli_bin = REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")
     if not moli_bin.exists():
         print(f"Error: moli binary not found at {moli_bin}")
-        print("Please run: cargo build --release")
+        print("Please run: cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf")
         return
 
     urls = [

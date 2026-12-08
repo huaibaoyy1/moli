@@ -2,6 +2,7 @@ use super::super::super::events;
 use super::*;
 use crate::web_api_interfaces;
 use crate::webidl;
+use crate::util::{throw_type_error, v8str};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 const OLD_VERSION_SLOT: &str = "__moli_idb_event_old_version";
@@ -23,6 +24,10 @@ struct IdbVersionChangeEventPrototypeDeclaration {
     old_version: (),
     #[webapi(accessor_property, getter = new_version_getter)]
     new_version: (),
+    #[webapi(accessor_property, getter = data_loss_getter)]
+    data_loss: (),
+    #[webapi(accessor_property = "dataLossMessage", getter = data_loss_message_getter)]
+    data_loss_message: (),
 }
 
 pub(in crate::context_bootstrap::indexed_db) fn install_version_change_event_template_bindings<
@@ -55,6 +60,30 @@ fn new_version_getter<'s>(
     if let Some(value) = events::event_private_value(scope, args.this(), NEW_VERSION_SLOT) {
         rv.set(value);
     }
+}
+
+fn data_loss_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !crate::web_api_interfaces::IDBVersionChangeEvent::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set(v8str(scope, "none").into());
+}
+
+fn data_loss_message_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !crate::web_api_interfaces::IDBVersionChangeEvent::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set(v8str(scope, "").into());
 }
 
 #[derive(webidl::WebIdlArgs)]

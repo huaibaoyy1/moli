@@ -7,8 +7,7 @@ use moli_webapi_declare::WebApiObject;
 use super::super::super::super::JsContextHost;
 use super::super::super::define_collection_value_property;
 use super::callbacks::{
-    document_all_call_callback, document_all_item_callback, document_all_named_collection_getter,
-    document_all_named_item_callback,
+    document_all_call_callback, document_all_named_collection_getter,
 };
 use super::items::{document_all_items_array, document_all_named_lookup};
 
@@ -22,25 +21,8 @@ struct DocumentAllCollectionDataDeclaration<'scope> {
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::HTMLAllCollection)]
 struct DocumentAllCollectionSurfaceDeclaration<'scope> {
-    /// Declaration-only input shared by `item` and `namedItem`.
-    ///
-    /// Live `document.all` is allocated through an `ObjectTemplate` so V8 can
-    /// preserve the legacy `[[IsHTMLDDA]]` behavior and call-as-function
-    /// handler. This declaration only installs fixed string members; the
-    /// backing lookup data stays in callback data and must not become a
-    /// web-visible `"data"` own property.
+    #[webapi(slot = collections::HTML_ALL_DATA_SLOT)]
     data: v8::Local<'scope, v8::Object>,
-    #[webapi(data_property, readonly)]
-    length: f64,
-    #[webapi(method, callback = document_all_item_callback, data = self.data)]
-    item: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = document_all_named_item_callback,
-        data = self.data
-    )]
-    named_item: (),
 }
 
 pub(super) fn build_document_all_collection<'s>(
@@ -99,6 +81,7 @@ pub(super) fn build_document_all_collection<'s>(
         {
             continue;
         }
+        if collection.has(scope, key) == Some(true) { continue; }
         if collections::is_document_all_named_collection_value(scope, value) {
             let _ = collection.set_native_data_property_with_configuration(
                 scope,
@@ -118,7 +101,7 @@ pub(super) fn build_document_all_collection<'s>(
         );
     }
 
-    DocumentAllCollectionSurfaceDeclaration::new(data, items.length() as f64)
+    DocumentAllCollectionSurfaceDeclaration::new(data)
         .initialize(scope, collection)
         .ok()?;
 

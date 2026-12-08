@@ -16,8 +16,8 @@ function assert_throws_name(expectedName, callback, description) {
 
 test(function () {
   const style = document.createElement("div").style;
-  assert_equals(Object.prototype.toString.call(style), "[object CSSStyleProperties]");
-  assert_true(style instanceof CSSStyleProperties);
+  assert_equals(Object.prototype.toString.call(style), "[object CSSStyleDeclaration]");
+  assert_equals(Object.getPrototypeOf(style), CSSStyleDeclaration.prototype);
   assert_true(style instanceof CSSStyleDeclaration);
 
   style.setProperty("color", "red");
@@ -122,4 +122,26 @@ test(function () {
     CSS.supports("color", { toString() { throw new Error("value conversion failed"); } });
   }, "value stringification errors should propagate");
 }, "CSS.supports() uses WebIDL overload string conversion");
+
+/** 同值声明不应制造属性变更和几何失效；无参数，返回Promise，断言失败由testharness报告；仅覆盖已验证的普通值和custom值。 */
+promise_test(async function () {
+  for (const seed of ["top:20px;left:30px", "--arrow-position:10px;top:20px;left:30px"]) {
+    const element = document.createElement("div");
+    element.style.cssText = seed;
+    document.documentElement.appendChild(element);
+    const before = element.style.cssText, records = [];
+    const observer = new MutationObserver(items => records.push(...items));
+    observer.observe(element, { attributes: true, attributeFilter: ["style"] });
+    try {
+      for (let index = 0; index < 2; index++) {
+        if (seed.startsWith("--")) element.style.setProperty("--arrow-position", "10px");
+        element.style.top = "20px";
+        element.style.left = "30px";
+        assert_equals(element.style.cssText, before, "same values must preserve declaration order");
+      }
+      await Promise.resolve();
+      assert_equals(records.length, 0, "same values must not create style attribute mutations");
+    } finally { observer.disconnect(); element.remove(); }
+  }
+}, "CSSOM identical typed property writes preserve order and do not enqueue attribute mutations");
 </script>

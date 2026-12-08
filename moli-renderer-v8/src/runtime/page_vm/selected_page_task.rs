@@ -18,7 +18,9 @@ impl PageVm {
         task: RendererPageSchedulerTask,
         loader: &crate::network::ResourceRequestClient,
     ) -> Result<()> {
-        match task {
+        // Page 回调可能向 Worker 交付新任务，旧同步确认不能用于回调结束后的时间推进。
+        self.clock_synchronization.take();
+        let result=async { match task {
             RendererPageSchedulerTask::ActionWindow { deadline } => {
                 self.apply_selected_page_action_window_turn(deadline)
             }
@@ -370,7 +372,11 @@ impl PageVm {
                 }
                 Ok(())
             }
-        }
+        } }.await;
+        // 网络Worker的ScriptLoaded可能没有JS检查点，也必须在该任务结束时提交已解析的原生参数。
+        if self.document_settings.native_file_checksum { self.vm_mut().with_huaibao_clock_scope(crate::context_bootstrap::huaibao::flush_file_checksum_tasks)?; }
+        self.progress_huaibao_clock(loader).await?;
+        result
     }
 
     #[cfg(test)]

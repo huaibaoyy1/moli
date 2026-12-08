@@ -14,7 +14,6 @@ use crate::NetworkAddressPolicy;
 use moli_dns_resolver::DnsTarget;
 
 mod readiness;
-mod shared;
 mod storage;
 
 const DEADLINE: Duration = Duration::from_secs(10);

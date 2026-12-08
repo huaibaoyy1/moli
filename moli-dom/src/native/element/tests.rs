@@ -225,6 +225,17 @@ fn svg_element_interface_name_specializes_standard_elements() {
     assert_eq!(svg_element_interface_name("desc"), "SVGDescElement");
     assert_eq!(svg_element_interface_name("ellipse"), "SVGEllipseElement");
     assert_eq!(
+        svg_element_interface_name("feDropShadow"),
+        "SVGFEDropShadowElement"
+    );
+    assert_eq!(
+        svg_element_interface_name("feGaussianBlur"),
+        "SVGFEGaussianBlurElement"
+    );
+    assert_eq!(svg_element_interface_name("feComposite"), "SVGFECompositeElement");
+    assert_eq!(svg_element_interface_name("feConvolveMatrix"), "SVGFEConvolveMatrixElement");
+    assert_eq!(svg_element_interface_name("feOffset"), "SVGFEOffsetElement");
+    assert_eq!(
         svg_element_interface_name("foreignObject"),
         "SVGForeignObjectElement"
     );

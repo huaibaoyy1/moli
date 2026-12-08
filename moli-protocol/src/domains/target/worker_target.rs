@@ -98,15 +98,6 @@ enum WorkerTargetLifecycleOutput {
         target_id: String,
         events: Vec<crate::conn::BackgroundProtocolEvent>,
     },
-    DedicatedWorkerConsoleMessages {
-        browser_context_id: String,
-        renderer_instance_id: u64,
-        target_id: String,
-        session_id: String,
-        console_messages: Vec<RuntimeConsoleMessageSnapshot>,
-        runtime_messages: Vec<RuntimeConsoleMessageSnapshot>,
-        console_end: usize,
-    },
     DedicatedWorkerCreated {
         browser_context_id: String,
         renderer_instance_id: u64,

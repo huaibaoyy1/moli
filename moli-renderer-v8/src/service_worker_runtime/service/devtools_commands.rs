@@ -1,3 +1,5 @@
+#![cfg(feature = "devtools-protocol")]
+
 use super::*;
 
 impl ServiceWorkerRuntimeService {

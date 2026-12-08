@@ -4,6 +4,20 @@ use super::helpers::{
 };
 use super::*;
 
+/// 读取 receiver Realm 的 profile 屏幕字段；参数为作用域、Window 和字段名，返回有限非负数或 None；已校验 native Window 后调用，不影响 iframe 布局尺寸。
+fn window_profile_number(
+    scope: &mut v8::PinScope<'_, '_>,
+    receiver: v8::Local<'_, v8::Object>,
+    key: &str,
+) -> Option<f64> {
+    let profile = crate::fingerprint_profile::for_object(scope, receiver)?;
+    profile
+        .section("screen")?
+        .get(key)?
+        .as_f64()
+        .filter(|value| value.is_finite() && *value >= 0.0)
+}
+
 fn window_inner_surface_dimension<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
@@ -28,6 +42,13 @@ fn window_inner_surface_dimension<'s>(
                 }
             })
             .unwrap_or(fallback);
+    }
+    if let Some(value) = window_profile_number(
+        scope,
+        receiver,
+        if width { "innerWidth" } else { "innerHeight" },
+    ) {
+        return value;
     }
     host.viewport_surface()
         .map(|viewport| {
@@ -199,11 +220,13 @@ pub(in crate::context_bootstrap) fn window_outer_width_getter<'s>(
     let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
-    let value = window_host_ptr(scope, receiver)
-        .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
-        .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.inner_width, |v| {
-            f64::from(v.outer_width)
-        });
+    let value = window_profile_number(scope, receiver, "outerWidth").unwrap_or_else(|| {
+        window_host_ptr(scope, receiver)
+            .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
+            .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.inner_width, |v| {
+                f64::from(v.outer_width)
+            })
+    });
     rv.set(v8::Number::new(scope, value).into());
 }
 
@@ -215,11 +238,13 @@ pub(in crate::context_bootstrap) fn window_outer_height_getter<'s>(
     let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
-    let value = window_host_ptr(scope, receiver)
-        .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
-        .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.inner_height, |v| {
-            f64::from(v.outer_height)
-        });
+    let value = window_profile_number(scope, receiver, "outerHeight").unwrap_or_else(|| {
+        window_host_ptr(scope, receiver)
+            .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
+            .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.inner_height, |v| {
+                f64::from(v.outer_height)
+            })
+    });
     rv.set(v8::Number::new(scope, value).into());
 }
 
@@ -231,11 +256,13 @@ pub(in crate::context_bootstrap) fn window_device_pixel_ratio_getter<'s>(
     let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
-    let value = window_host_ptr(scope, receiver)
-        .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
-        .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.device_pixel_ratio, |v| {
-            v.device_pixel_ratio
-        });
+    let value = window_profile_number(scope, receiver, "devicePixelRatio").unwrap_or_else(|| {
+        window_host_ptr(scope, receiver)
+            .and_then(|host_ptr| unsafe { &*host_ptr }.viewport_surface())
+            .map_or(DEFAULT_WINDOW_SURFACE_PROFILE.device_pixel_ratio, |v| {
+                v.device_pixel_ratio
+            })
+    });
     rv.set(v8::Number::new(scope, value).into());
 }
 

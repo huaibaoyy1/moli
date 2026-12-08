@@ -5,7 +5,7 @@ use crate::{
     dom::native::DomHost,
     native_bridge::document::detached_native_object_for_handle,
     util::{
-        context_host_ptr_from_global_bridge, node_wrapper_from_handle, object_property_as_object,
+        context_host_ptr_from_global_bridge, get_private_object, node_wrapper_from_handle,
     },
 };
 
@@ -15,7 +15,7 @@ pub(super) fn sync_document_style_sheets<'s>(
     dom_host: &DomHost,
     handle: DomHandle,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let list = object_property_as_object(scope, holder, STYLE_SHEETS_SLOT)?;
+    let list = get_private_object(scope, holder, STYLE_SHEETS_SLOT)?;
     let mut sheets = Vec::new();
     let document_is_connected = dom_host.is_connected(handle);
 

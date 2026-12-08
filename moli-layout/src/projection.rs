@@ -50,7 +50,7 @@ where
     let mut projection = OutputProjection::new(world, viewport);
     projection.build_local_box_geometry(&overflow);
     projection.build_scroll_extents(&overflow);
-    projection.build_coordinate_spaces()?;
+    projection.build_coordinate_spaces(paint_capture.is_some())?;
     projection.build_fragments();
     projection.assign_clip_and_paint_order();
 
@@ -604,7 +604,8 @@ where
         self.viewport_scroll = self.scroll_extents[self.world.root.index()].applied_offset;
     }
 
-    fn build_coordinate_spaces(&mut self) -> Result<(), LayoutError> {
+    /// 解析精确几何坐标，`paint` 为真时额外计算绘制坐标。非法盒引用或循环返回布局错误。
+    fn build_coordinate_spaces(&mut self, paint: bool) -> Result<(), LayoutError> {
         let mut spaces = vec![None; self.world.boxes.len() + 1];
         spaces[0] = Some(ProjectedCoordinateSpace {
             layout: LayoutCoordinateSpace {
@@ -627,6 +628,7 @@ where
                 self.viewport_scroll,
                 &self.scroll_extents,
                 &self.resolved_transforms,
+                paint,
                 &mut self.viewport_anchored,
                 &mut spaces,
                 &mut state,
@@ -644,7 +646,22 @@ where
         Ok(())
     }
 
+    /// 从已完成的盒布局构建冻结片段。已知片段数量，预留容量以避免增长期间搬移输出。
     fn build_fragments(&mut self) {
+        let fragment_count = self
+            .world
+            .boxes
+            .iter()
+            .map(|layout_box| {
+                usize::from(!layout_box.inline_flattened)
+                    + layout_box.inline_layout.as_ref().map_or(0, |context| {
+                        let fragments = &context.fragments;
+                        fragments.lines.len() + fragments.boxes.len() + fragments.text.len()
+                    })
+            })
+            .sum();
+        self.fragments.reserve_exact(fragment_count);
+
         for index in 0..self.world.boxes.len() {
             let layout_box = &self.world.boxes[index];
             let output_box = LayoutOutputBoxId::from_index(index);
@@ -671,6 +688,8 @@ where
             let Some(context) = layout_box.inline_layout.as_ref() else {
                 continue;
             };
+            self.owner_paint_fragments[index]
+                .reserve_exact(context.fragments.boxes.len() + context.fragments.text.len());
             let layout = layout_box.final_layout;
             let box_id = LayoutBoxId::from_index(index);
             let vertical_leading_gutter =
@@ -761,6 +780,7 @@ where
         id
     }
 
+    /// 先确定裁剪和顺序，再写入冻结片段元数据，避免为更新元数据复制两份顺序表。
     fn assign_clip_and_paint_order(&mut self) {
         let viewport_space = LayoutCoordinateSpaceId::from_index(0);
         let viewport_clip = self.push_clip(
@@ -770,8 +790,8 @@ where
             self.scroll_extents[self.world.root.index()].scrollport,
         );
         self.assign_box_clip_metadata(self.world.root, Some(viewport_clip), viewport_clip);
-        self.paint_events = build_paint_order(self.world);
-        for event in self.paint_events.clone() {
+        let paint_events = build_paint_order(self.world);
+        for &event in &paint_events {
             match event {
                 PaintOrderEvent::BoxBackground(id) => {
                     let index = id.index();
@@ -781,7 +801,8 @@ where
                 }
                 PaintOrderEvent::BoxContents(id) => {
                     let index = id.index();
-                    for fragment in self.owner_paint_fragments[index].clone() {
+                    for offset in 0..self.owner_paint_fragments[index].len() {
+                        let fragment = self.owner_paint_fragments[index][offset];
                         self.assign_fragment_paint_metadata(fragment, self.content_clips[index]);
                     }
                 }
@@ -801,6 +822,7 @@ where
                 | PaintOrderEvent::PopStackingContext(_) => {}
             }
         }
+        self.paint_events = paint_events;
     }
 
     fn assign_box_clip_metadata(
@@ -963,7 +985,10 @@ where
                         },
                         horizontal: layout_box.style.uses_horizontal_writing_mode(),
                     });
-                    let resolved_grid_tracks = layout_box.resolved_grid_tracks.clone();
+                    let resolved_grid_tracks = world
+                        .resolved_grid_tracks
+                        .get(&LayoutBoxId::from_index(geometry.id.index()))
+                        .cloned();
                     FrozenLayoutBox {
                         geometry,
                         scroll_extent,
@@ -1087,6 +1112,8 @@ fn resolve_paint_space(
     state
 }
 
+/// 解析 `world` 内第 `index` 个盒的几何坐标，写入 `spaces`、固定定位标记和递归状态。
+/// `paint` 只控制额外绘制坐标。滚动范围和变换来自已完成的本次数值布局，引用无效或循环时返回错误。
 #[allow(clippy::too_many_arguments)]
 fn resolve_coordinate_space<N>(
     index: usize,
@@ -1094,6 +1121,7 @@ fn resolve_coordinate_space<N>(
     viewport_scroll: LayoutPoint,
     scroll_extents: &[LayoutScrollExtent],
     resolved_transforms: &[ResolvedLayoutTransform],
+    paint: bool,
     viewport_anchored: &mut [bool],
     spaces: &mut [Option<ProjectedCoordinateSpace>],
     state: &mut [u8],
@@ -1127,6 +1155,7 @@ where
             viewport_scroll,
             scroll_extents,
             resolved_transforms,
+            paint,
             viewport_anchored,
             spaces,
             state,
@@ -1136,21 +1165,25 @@ where
     let parent_space = parent_box.map_or(LayoutCoordinateSpaceId::from_index(0), |parent| {
         LayoutCoordinateSpaceId::from_index(parent.index() + 1)
     });
-    let (parent_transform, parent_transform_ignoring_css_transforms) = match parent_box {
-        Some(parent) => spaces
-            .get(parent.index() + 1)
-            .and_then(Option::as_ref)
-            .map(|space| {
-                (
-                    space.layout.local_to_document,
-                    space.layout.local_to_document_ignoring_css_transforms,
-                )
-            })
-            .ok_or(LayoutError::InvalidBoxReference {
-                index: parent.index(),
-            })?,
-        None => (LayoutTransform2D::IDENTITY, LayoutTransform2D::IDENTITY),
-    };
+    let parent = parent_box
+        .map(|parent| {
+            spaces
+                .get(parent.index() + 1)
+                .and_then(Option::as_ref)
+                .ok_or(LayoutError::InvalidBoxReference {
+                    index: parent.index(),
+                })
+        })
+        .transpose()?;
+    let (parent_transform, parent_transform_ignoring_css_transforms) = parent.map_or(
+        (LayoutTransform2D::IDENTITY, LayoutTransform2D::IDENTITY),
+        |space| {
+            (
+                space.layout.local_to_document,
+                space.layout.local_to_document_ignoring_css_transforms,
+            )
+        },
+    );
     let is_viewport_anchored = parent_box.map_or_else(
         || layout_box.style.is_fixed_positioned(),
         |parent| viewport_anchored[parent.index()],
@@ -1185,26 +1218,19 @@ where
         parent_transform_ignoring_css_transforms
             .concatenate(local_to_parent_ignoring_css_transforms)
     };
-    let parent_paint_state = match parent_box {
-        Some(parent) => Some(
-            spaces
-                .get(parent.index() + 1)
-                .and_then(Option::as_ref)
-                .map(|space| space.paint)
-                .ok_or(LayoutError::InvalidBoxReference {
-                    index: parent.index(),
-                })?,
-        ),
-        None => None,
+    // 几何查询只读取精确坐标。绘制快照在同一次布局内生成，不会读取纯几何布局的占位值。
+    let paint = if paint {
+        resolve_paint_space(
+            parent.map(|space| space.paint),
+            viewport_scroll,
+            is_viewport_anchored,
+            parent_scroll,
+            LayoutPoint::new(location.x, location.y),
+            resolved_transforms[index],
+        )
+    } else {
+        PaintSpace::ROOT
     };
-    let paint = resolve_paint_space(
-        parent_paint_state,
-        viewport_scroll,
-        is_viewport_anchored,
-        parent_scroll,
-        LayoutPoint::new(location.x, location.y),
-        resolved_transforms[index],
-    );
     let exact_local_to_viewport =
         LayoutTransform2D::translation(-viewport_scroll.x, -viewport_scroll.y)
             .concatenate(local_to_document);

@@ -34,7 +34,7 @@ mod loader;
 mod main_document_admission;
 mod policy;
 mod runtime;
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
 mod tests;
 
 pub(crate) use loader::*;

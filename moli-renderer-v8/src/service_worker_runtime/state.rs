@@ -1,9 +1,14 @@
+#[cfg(any(test, feature = "devtools-protocol"))]
+use super::diagnostics::ServiceWorkerMainScriptUpdateCheckDiagnostics;
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::RendererRuntimeInspectorMessage;
+#[cfg(feature = "devtools-protocol")]
+use std::collections::HashSet;
+#[cfg(feature = "devtools-protocol")]
+use std::sync::atomic::AtomicBool;
 use std::{
-    collections::{HashMap, HashSet},
-    sync::{
-        Weak,
-        atomic::{AtomicBool, AtomicU64},
-    },
+    collections::HashMap,
+    sync::{Weak, atomic::AtomicU64},
 };
 
 use parking_lot::Mutex;
@@ -13,11 +18,10 @@ use crate::{
     network::ResourceRequestClient,
     page_task_queue::{RendererPageServiceWorkerTaskSender, RendererResourceCompletionSender},
     runtime::{
-        RendererRuntimeInspectorMessage, RendererServiceWorkerConsoleMessage,
-        RendererServiceWorkerExceptionMessage, RendererServiceWorkerFetchDiagnostic,
-        RendererServiceWorkerRunIdentity, RendererServiceWorkerTargetEvent,
-        RendererServiceWorkerTargetInfo, RendererServiceWorkerVersionStatus,
-        RendererWorkerContextRuntime,
+        RendererServiceWorkerConsoleMessage, RendererServiceWorkerExceptionMessage,
+        RendererServiceWorkerFetchDiagnostic, RendererServiceWorkerRunIdentity,
+        RendererServiceWorkerTargetEvent, RendererServiceWorkerTargetInfo,
+        RendererServiceWorkerVersionStatus, RendererWorkerContextRuntime,
     },
     types::{
         AsyncSubresourceNetworkContext, ServiceWorkerClientMessageCompletion,
@@ -33,7 +37,6 @@ use super::{
     clients::{
         ServiceWorkerClientFrameType, ServiceWorkerClientType, ServiceWorkerClientVisibilityState,
     },
-    diagnostics::ServiceWorkerMainScriptUpdateCheckDiagnostics,
     errors::ServiceWorkerRegistrationError,
     events::{
         ServiceWorkerDirectFetchResult, ServiceWorkerFetchRequestMetadata,
@@ -76,6 +79,7 @@ pub(super) struct WeakServiceWorkerRuntimeService {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg(feature = "devtools-protocol")]
 pub(super) struct ServiceWorkerDevToolsRelatedPauseOnStartPolicy {
     pub(super) registration_id: ServiceWorkerRegistrationId,
     pub(super) base_version_id: ServiceWorkerVersionId,
@@ -83,6 +87,7 @@ pub(super) struct ServiceWorkerDevToolsRelatedPauseOnStartPolicy {
     pub(super) scope_url: Url,
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl ServiceWorkerDevToolsRelatedPauseOnStartPolicy {
     pub(super) fn matches(
         &self,
@@ -125,10 +130,13 @@ pub(super) struct ServiceWorkerRuntimeInner {
     pub(super) next_version_id: AtomicU64,
     pub(super) client_id_allocator: super::ids::ServiceWorkerClientIdAllocator,
     pub(super) next_event_id: AtomicU64,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) next_force_update_page_load_waiter_id: AtomicU64,
     pub(super) next_notification_id: AtomicU64,
     pub(super) idle_delay_ms: AtomicU64,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) force_update_on_page_load: AtomicBool,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) pause_new_workers_on_start_for_devtools: AtomicBool,
     pub(super) state: Mutex<ServiceWorkerRuntimeState>,
     pub(super) service_lane: ServiceWorkerServiceLane,
@@ -156,10 +164,13 @@ impl ServiceWorkerRuntimeInner {
             next_version_id: AtomicU64::new(1),
             client_id_allocator,
             next_event_id: AtomicU64::new(1),
+            #[cfg(feature = "devtools-protocol")]
             next_force_update_page_load_waiter_id: AtomicU64::new(1),
             next_notification_id: AtomicU64::new(1),
             idle_delay_ms: AtomicU64::new(default_idle_delay_ms),
+            #[cfg(feature = "devtools-protocol")]
             force_update_on_page_load: AtomicBool::new(false),
+            #[cfg(feature = "devtools-protocol")]
             pause_new_workers_on_start_for_devtools: AtomicBool::new(false),
             state: Mutex::new(ServiceWorkerRuntimeState::new(
                 browser_context_runtime_id,
@@ -193,13 +204,19 @@ pub(super) struct ServiceWorkerRuntimeState {
     pub(super) job_coordinator: ServiceWorkerJobCoordinator,
     pub(super) pending_main_script_update_checks:
         HashMap<ServiceWorkerRegistrationId, ServiceWorkerPendingMainScriptUpdateCheck>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) pending_force_update_page_load_waiters:
         HashMap<u64, tokio::sync::oneshot::Sender<()>>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) force_update_page_load_waiter_versions: HashMap<ServiceWorkerVersionId, Vec<u64>>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) pending_devtools_launches:
         HashMap<ServiceWorkerVersionId, ServiceWorkerQueuedLaunch>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) pending_devtools_evaluation_releases: HashSet<ServiceWorkerVersionId>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) devtools_attached_versions: HashSet<ServiceWorkerVersionId>,
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) main_script_update_check_diagnostics:
         HashMap<ServiceWorkerRegistrationId, ServiceWorkerMainScriptUpdateCheckDiagnostics>,
     pub(super) service_worker_target_infos:
@@ -207,6 +224,7 @@ pub(super) struct ServiceWorkerRuntimeState {
     service_worker_target_run_projections:
         HashMap<ServiceWorkerVersionId, RendererServiceWorkerTargetRunResidence>,
     target_output_streams: ServiceWorkerTargetOutputStreams,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) devtools_related_pause_on_start_policies:
         Vec<ServiceWorkerDevToolsRelatedPauseOnStartPolicy>,
     pub(super) stored_registration_cache_revision: Option<u64>,
@@ -294,11 +312,17 @@ impl ServiceWorkerRuntimeState {
             push_subscriptions: HashMap::new(),
             job_coordinator: ServiceWorkerJobCoordinator::default(),
             pending_main_script_update_checks: HashMap::new(),
+            #[cfg(feature = "devtools-protocol")]
             pending_force_update_page_load_waiters: HashMap::new(),
+            #[cfg(feature = "devtools-protocol")]
             force_update_page_load_waiter_versions: HashMap::new(),
+            #[cfg(feature = "devtools-protocol")]
             pending_devtools_launches: HashMap::new(),
+            #[cfg(feature = "devtools-protocol")]
             pending_devtools_evaluation_releases: HashSet::new(),
+            #[cfg(feature = "devtools-protocol")]
             devtools_attached_versions: HashSet::new(),
+            #[cfg(any(test, feature = "devtools-protocol"))]
             main_script_update_check_diagnostics: HashMap::new(),
             service_worker_target_infos: HashMap::new(),
             service_worker_target_run_projections: HashMap::new(),
@@ -306,6 +330,7 @@ impl ServiceWorkerRuntimeState {
                 browser_context_runtime_id,
                 output_transport,
             ),
+            #[cfg(feature = "devtools-protocol")]
             devtools_related_pause_on_start_policies: Vec::new(),
             stored_registration_cache_revision: None,
             stored_registration_cache: HashMap::new(),
@@ -356,6 +381,7 @@ impl ServiceWorkerRuntimeState {
         self.live_target_run(version_id).as_ref() == Some(run)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn target_output_journal(
         &self,
         version_id: ServiceWorkerVersionId,
@@ -456,6 +482,7 @@ impl ServiceWorkerRuntimeState {
     }
 
     pub(super) fn record_target_destroyed(&mut self, version_id: ServiceWorkerVersionId) -> bool {
+        #[cfg(feature = "devtools-protocol")]
         self.devtools_attached_versions.remove(&version_id);
         if self
             .service_worker_target_infos
@@ -589,6 +616,7 @@ impl ServiceWorkerRuntimeState {
         true
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn record_target_runtime_inspector_messages(
         &mut self,
         version_id: ServiceWorkerVersionId,
@@ -621,6 +649,7 @@ impl ServiceWorkerRuntimeState {
         true
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn insert_force_update_page_load_waiter(
         &mut self,
         waiter_id: u64,
@@ -630,6 +659,7 @@ impl ServiceWorkerRuntimeState {
             .insert(waiter_id, sender);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn bind_force_update_page_load_waiters(
         &mut self,
         version_id: ServiceWorkerVersionId,
@@ -644,6 +674,7 @@ impl ServiceWorkerRuntimeState {
             .extend(waiter_ids);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn take_force_update_page_load_waiters(
         &mut self,
         waiter_ids: Vec<u64>,
@@ -657,6 +688,7 @@ impl ServiceWorkerRuntimeState {
             .collect()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn take_force_update_page_load_waiters_for_version(
         &mut self,
         version_id: ServiceWorkerVersionId,
@@ -668,6 +700,7 @@ impl ServiceWorkerRuntimeState {
         self.take_force_update_page_load_waiters(waiter_ids)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn take_all_force_update_page_load_waiters(
         &mut self,
     ) -> Vec<tokio::sync::oneshot::Sender<()>> {
@@ -696,6 +729,7 @@ pub(super) enum LifecycleProgress {
             ServiceWorkerRegistrationError,
         ),
     ),
+    #[cfg(feature = "devtools-protocol")]
     ForceUpdatePageLoadCompleted(Vec<tokio::sync::oneshot::Sender<()>>),
     UnregisterCompleted(ServiceWorkerQueuedUnregisterJob),
     FetchFailed(Box<(ServiceWorkerFetchJob, String)>),

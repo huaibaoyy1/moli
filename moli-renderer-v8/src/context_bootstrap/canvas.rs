@@ -120,7 +120,7 @@ const WEBGL_SUPPORTED_EXTENSIONS: &[&str] = &[
 ];
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLCanvasElement, receiver)]
+#[webapi(interface = web_api_interfaces::HTMLCanvasElement, enumerable, receiver)]
 struct HtmlCanvasElementPrototypeAccessorsDeclaration {
     #[webapi(
         accessor_property,
@@ -137,6 +137,42 @@ struct HtmlCanvasElementPrototypeAccessorsDeclaration {
         setter = element::html_canvas_height_setter_callback
     )]
     height: (),
+
+    #[webapi(method, length = 0, callback = html_canvas_stub_callback)]
+    capture_stream: (),
+
+    #[webapi(method = "getContext", length = 1, callback = element::canvas_get_context_callback)]
+    get_context: (),
+
+    #[webapi(method, length = 1, callback = blob_output::to_blob_callback)]
+    to_blob: (),
+
+    #[webapi(method = "toDataURL", length = 0, callback = element::canvas_to_data_url_callback)]
+    to_data_url: (),
+
+    #[webapi(
+        method = "transferControlToOffscreen",
+        length = 0,
+        callback = element::canvas_transfer_control_to_offscreen_callback
+    )]
+    transfer_control_to_offscreen: (),
+}
+
+/// 为暂未实现的 Canvas API 保留 receiver 校验，合法调用返回 `undefined`。
+///
+/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
+/// 返回值为 `undefined`；非 HTMLCanvasElement receiver 会抛出 `TypeError`。
+/// 调用注意事项：该占位不执行媒体流捕获或 Blob 编码。
+fn html_canvas_stub_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::HTMLCanvasElement::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_undefined();
 }
 
 #[derive(
@@ -186,6 +222,7 @@ mod canvas_context_kind_tests {
 }
 
 mod backing_store;
+mod blob_output;
 mod constructors;
 mod context2d;
 mod helpers;
@@ -193,9 +230,20 @@ mod image_bitmap;
 mod objects;
 mod offscreen;
 mod path;
+mod profile;
 mod state;
 mod transform;
 mod webgl;
+
+/// Reads one value from the current Realm's immutable Huaibao Canvas/WebGL section.
+/// Missing profiles, sections, or keys return `None`, preserving native defaults.
+pub(super) fn huaibao_profile_value<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    section: &str,
+    key: &str,
+) -> Option<v8::Local<'s, v8::Value>> {
+    profile::field(scope, section, key)
+}
 
 pub(crate) use backing_store::{
     attach_canvas_like_context_object, canvas_like_to_data_url,
@@ -209,9 +257,11 @@ pub(crate) use constructors::{
 };
 pub(crate) use context2d::{
     canvas_context_arc_callback, canvas_context_arc_to_callback,
+    canvas_context_canvas_getter_callback,
     canvas_context_begin_path_callback, canvas_context_bezier_curve_to_callback,
     canvas_context_clear_rect_callback, canvas_context_close_path_callback,
-    canvas_context_create_image_data_callback, canvas_context_create_linear_gradient_callback,
+    canvas_context_create_conic_gradient_callback, canvas_context_create_image_data_callback,
+    canvas_context_create_linear_gradient_callback,
     canvas_context_draw_image_callback, canvas_context_ellipse_callback,
     canvas_context_fill_callback, canvas_context_fill_rect_callback,
     canvas_context_fill_style_getter_callback, canvas_context_fill_style_setter_callback,
@@ -232,7 +282,8 @@ pub(crate) use context2d::{
     canvas_context_line_width_getter_callback, canvas_context_line_width_setter_callback,
     canvas_context_measure_text_callback, canvas_context_miter_limit_getter_callback,
     canvas_context_miter_limit_setter_callback, canvas_context_move_to_callback,
-    canvas_context_noop_callback, canvas_context_put_image_data_callback,
+    canvas_context_noop_callback, canvas_context_empty_getter, canvas_context_empty_setter,
+    canvas_context_put_image_data_callback,
     canvas_context_quadratic_curve_to_callback, canvas_context_rect_callback,
     canvas_context_reset_transform_callback, canvas_context_rotate_callback,
     canvas_context_scale_callback, canvas_context_set_line_dash_callback,
@@ -247,11 +298,9 @@ pub(crate) use objects::{
     build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
     build_webgl_context_object, build_webgl2_context_object,
 };
-pub(crate) use offscreen::{
-    offscreen_canvas_convert_to_blob_callback, offscreen_canvas_get_context_callback,
-};
 pub(crate) use webgl::{
-    WEBGL_CONSTANTS, WEBGL2_CONSTANTS, webgl_boolean_callback,
+    webgl_canvas_getter_callback,
+    webgl_boolean_callback,
     webgl_check_framebuffer_status_callback, webgl_create_buffer_callback,
     webgl_create_framebuffer_callback, webgl_create_program_callback,
     webgl_create_renderbuffer_callback, webgl_create_shader_callback,
@@ -264,6 +313,7 @@ pub(crate) use webgl::{
     webgl2_color_space_setter_callback, webgl2_get_extension_callback,
     webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
     webgl2_get_supported_extensions_callback,
+    webgl2_get_shader_precision_format_callback,
 };
 
 pub(super) fn install_canvas_template_bindings<'s>(

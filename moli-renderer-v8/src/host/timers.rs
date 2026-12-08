@@ -225,13 +225,17 @@ const TIMER_CALLBACK_WATCHDOG_TIMEOUT: Duration = Duration::from_secs(8);
 #[derive(Default)]
 pub(crate) struct HostTimeoutScheduler {
     scheduler: TimerScheduler<ScheduledTimerTask>,
+    clock: std::cell::OnceCell<moli_time::PageClock>,
     running_timer: Option<RunningTimerContext>,
 }
 
 #[derive(Clone, Copy)]
 struct RunningTimerContext {
     id: TimerId,
+    interval: bool,
+    delay_ms: u64,
     internal: bool,
+    user: bool,
     window_owner: Option<WindowExecutionContextOwner>,
     target_realm_token: Option<RuntimeObservableContextToken>,
     callback_realm_token: Option<RuntimeObservableContextToken>,
@@ -271,6 +275,26 @@ impl fmt::Debug for HostTimeoutScheduler {
 }
 
 impl HostTimeoutScheduler {
+    /// 绑定本Page逻辑时间；无参数，返回单调期限，未绑定时取当前isolate，宿主超时不可使用。
+    fn now(&self) -> Instant { if let Some(clock)=moli_v8_platform::current_clock() { self.clock.get_or_init(||clock).now_instant() } else { self.clock.get().map_or_else(Instant::now,|clock|clock.now_instant()) } }
+
+    /// 共享就绪查询与实际出队的时钟采样。只有 idle 筛选需要 epoch，真实消息仍以独立的宿主时刻选择。
+    fn sample_timer_selection(&self, selection: RendererPageTimerSelection) -> (Instant, f64, bool) {
+        let read_epoch = selection == RendererPageTimerSelection::ExcludeUnexpiredIdleCallbacks;
+        if !read_epoch && let Some(clock) = self.clock.get() {
+            let (now, _, blocked) = clock.timer_selection_state(false);
+            return (now, 0.0, blocked);
+        }
+        let current = moli_v8_platform::current_clock();
+        let clock = current.as_ref().map(|clock| self.clock.get_or_init(|| clock.clone())).or_else(|| self.clock.get());
+        let (now, epoch, blocked) = clock.map_or_else(
+            || (Instant::now(), None, false),
+            |clock| clock.timer_selection_state(read_epoch && current.is_some()),
+        );
+        let now_ms = if read_epoch { epoch.unwrap_or_else(moli_time::unix_epoch_millis) } else { 0.0 };
+        (now, now_ms, blocked)
+    }
+
     /// Browser tasks share the Window task scheduler and its retirement checks,
     /// but are not JS timer handles that clearTimeout can cancel.
     pub(crate) fn queue_internal_task<'s>(
@@ -278,9 +302,14 @@ impl HostTimeoutScheduler {
         scope: &mut v8::PinScope<'s, '_>,
         callback: v8::Local<'s, v8::Function>,
     ) {
+        self.queue_internal_task_after(scope, callback, 0);
+    }
+
+    /// 排入原生内部真实时间任务；参数为作用域、原生回调及毫秒延迟，返回是否登记成功；owner失效返回false，不公开用户timer句柄，不受虚拟时间冻结影响。
+    pub(crate) fn queue_internal_task_after<'s>(&mut self, scope: &mut v8::PinScope<'s, '_>, callback: v8::Local<'s, v8::Function>, delay_ms: u64) -> bool {
         let receiver = scope.get_current_context().global(scope);
         let Some(callback) = scheduled_timer_function(scope, callback, receiver) else {
-            return;
+            return false;
         };
         let Some(owner) = scheduled_timer_owner_for_target(
             scope,
@@ -288,18 +317,20 @@ impl HostTimeoutScheduler {
             Some(receiver),
             scope.get_current_context(),
         ) else {
-            return;
+            return false;
         };
-        self.scheduler.schedule_after(
+        let now=Instant::now();
+        self.scheduler.schedule_real_after(
             ScheduledTimerTask {
                 callback: ScheduledTimerCallback::InternalFunction(callback),
                 owner,
                 is_interval: false,
                 extra_args: Vec::new(),
             },
-            0,
-            Instant::now(),
+            delay_ms,
+            now,
         );
+        true
     }
 
     pub(crate) fn queue_once<'s>(
@@ -334,8 +365,9 @@ impl HostTimeoutScheduler {
         ) else {
             return 0;
         };
+        let now=Instant::now();
         self.scheduler
-            .schedule_after(
+            .schedule_real_after(
                 ScheduledTimerTask {
                     callback: ScheduledTimerCallback::Function(callback),
                     owner,
@@ -343,7 +375,7 @@ impl HostTimeoutScheduler {
                     extra_args,
                 },
                 delay_ms,
-                Instant::now(),
+                now,
             )
             .get()
     }
@@ -493,7 +525,7 @@ impl HostTimeoutScheduler {
             is_interval,
             extra_args,
         };
-        let now = Instant::now();
+        let now = self.now();
         let id = self
             .scheduler
             .schedule_after(task, u64::from(delay_ms), now);
@@ -531,6 +563,7 @@ impl HostTimeoutScheduler {
         } else {
             timer_context_realm_token(scope, context)
         };
+        let now=self.now();
         self.scheduler
             .schedule_after(
                 ScheduledTimerTask {
@@ -547,7 +580,7 @@ impl HostTimeoutScheduler {
                     extra_args,
                 },
                 u64::from(delay_ms),
-                Instant::now(),
+                now,
             )
             .get()
     }
@@ -583,6 +616,7 @@ impl HostTimeoutScheduler {
         } else {
             timer_context_realm_token(scope, context)
         };
+        let now=self.now();
         self.scheduler
             .schedule_after(
                 ScheduledTimerTask {
@@ -599,7 +633,7 @@ impl HostTimeoutScheduler {
                     extra_args,
                 },
                 u64::from(delay_ms),
-                Instant::now(),
+                now,
             )
             .get()
     }
@@ -620,8 +654,9 @@ impl HostTimeoutScheduler {
         ) else {
             return 0;
         };
+        let now=Instant::now();
         self.scheduler
-            .schedule_after(
+            .schedule_real_after(
                 ScheduledTimerTask {
                     callback: ScheduledTimerCallback::ResourceTimingBufferFull {
                         context: v8::Global::new(scope, context),
@@ -633,7 +668,7 @@ impl HostTimeoutScheduler {
                     extra_args: Vec::new(),
                 },
                 0,
-                Instant::now(),
+                now,
             )
             .get()
     }
@@ -753,31 +788,32 @@ impl HostTimeoutScheduler {
         scope: &mut v8::PinScope<'_, '_>,
         selection: RendererPageTimerSelection,
     ) -> HostTimeoutRunResult {
-        let now_ms = crate::window_host::current_time_ms();
+        let (now, now_ms, blocked) = self.sample_timer_selection(selection);
         let Some(timer) = self
             .scheduler
-            .take_next_ready_matching(Instant::now(), |task| {
-                task.matches_selection(selection, now_ms)
+            .take_next_ready_dual(now, Instant::now(), |task| {
+                (!blocked || !task.is_logical_time()) && task.matches_selection(selection, now_ms)
             })
         else {
             return HostTimeoutRunResult::Idle;
         };
+        if timer.payload.is_logical_time() && self.clock.get().is_some_and(|clock|clock.is_advancing() && !clock.claim_task()) { self.scheduler.return_ready(timer,now); return HostTimeoutRunResult::Consumed; }
         self.run_timer(scope, timer)
     }
 
     #[cfg(test)]
     pub(crate) fn has_ready_timer(&self) -> bool {
-        self.scheduler.has_ready_timer(Instant::now())
+        self.scheduler.has_ready_timer(self.now())
     }
 
     pub(crate) fn next_ready_timer_deadline(
         &self,
         selection: RendererPageTimerSelection,
     ) -> Option<Instant> {
-        let now_ms = crate::window_host::current_time_ms();
+        let (now, now_ms, blocked) = self.sample_timer_selection(selection);
         self.scheduler
-            .next_ready_deadline_matching(Instant::now(), |task| {
-                task.matches_selection(selection, now_ms)
+            .next_ready_deadline_dual(now, Instant::now(), |task| {
+                (!blocked || !task.is_logical_time()) && task.matches_selection(selection, now_ms)
             })
     }
 
@@ -832,6 +868,9 @@ impl HostTimeoutScheduler {
         let execution_dispatch_scope = timer.payload.callback.dispatch_scope(target_binding);
         self.running_timer = Some(RunningTimerContext {
             id: timer_id,
+            interval: timer_is_interval,
+            delay_ms: timer_delay_ms,
+            user: timer.payload.is_user_timer(),
             internal: matches!(
                 timer.payload.callback,
                 ScheduledTimerCallback::InternalFunction(_)
@@ -868,11 +907,12 @@ impl HostTimeoutScheduler {
         };
         self.running_timer = None;
         if timer_is_interval && target_remains_current && callback_remains_current {
+            let now=self.now();
             self.scheduler.reschedule_running_after(
                 timer_id,
                 timer.payload,
                 timer_delay_ms.max(1),
-                Instant::now(),
+                now,
             );
         } else {
             self.scheduler.finish_running(timer_id);
@@ -898,13 +938,9 @@ impl HostTimeoutScheduler {
         }
     }
 
-    pub(crate) fn ms_to_next(&self) -> Option<u64> {
-        self.scheduler.ms_to_next(Instant::now())
-    }
+    pub(crate) fn ms_to_next(&self) -> Option<u64> { self.next_deadline().map(|at| { let now=Instant::now(); if at<=now { 0 } else { (at.duration_since(now).as_millis() as u64).max(1) } }) }
+    pub(crate) fn next_deadline(&self) -> Option<Instant> { let logical=self.scheduler.domain_deadline(false).and_then(|at|self.clock.get().and_then(|clock|clock.real_deadline(at))); [logical,self.scheduler.domain_deadline(true)].into_iter().flatten().min() }
 
-    pub(crate) fn next_deadline(&self) -> Option<Instant> {
-        self.scheduler.next_deadline()
-    }
 }
 
 fn timer_context_realm_token(
@@ -931,8 +967,9 @@ fn scheduled_timer_function<'s>(
         unsafe { &*host_ptr }
             .window_execution_context_identity_for_v8_context(scope, relevant_context)
     });
-    let relevant_dispatch_scope = relevant_identity
-        .map(WindowExecutionContextIdentity::dispatch_scope)
+    let relevant_dispatch_scope = active_child_window_handle(scope)
+        .map(OwnerDispatchScope::Child)
+        .or_else(|| relevant_identity.map(WindowExecutionContextIdentity::dispatch_scope))
         .or_else(|| {
             let global = relevant_context.global(scope);
             timer_target_dispatch_scope_from_object(scope, global)
@@ -1132,7 +1169,7 @@ fn run_window_timer_callback(
             let watchdog = V8ExecutionWatchdog::arm(
                 V8ExecutionWatchdogKind::TimerCallback,
                 scope.thread_safe_handle(),
-                TIMER_CALLBACK_WATCHDOG_TIMEOUT,
+                moli_v8_platform::current_clock().map_or(TIMER_CALLBACK_WATCHDOG_TIMEOUT,|clock|clock.callback_timeout(TIMER_CALLBACK_WATCHDOG_TIMEOUT)),
             );
             let watchdog_timeout = watchdog.timeout();
             let result = CallbackInvoker::invoke(
@@ -1175,7 +1212,7 @@ fn run_window_timer_callback(
             let watchdog = V8ExecutionWatchdog::arm(
                 V8ExecutionWatchdogKind::TimerCallback,
                 scope.thread_safe_handle(),
-                TIMER_CALLBACK_WATCHDOG_TIMEOUT,
+                moli_v8_platform::current_clock().map_or(TIMER_CALLBACK_WATCHDOG_TIMEOUT,|clock|clock.callback_timeout(TIMER_CALLBACK_WATCHDOG_TIMEOUT)),
             );
             let watchdog_timeout = watchdog.timeout();
             let result = callback.invoke(scope, host_ptr, extra_args);
@@ -1209,7 +1246,7 @@ fn run_window_timer_callback(
             let watchdog = V8ExecutionWatchdog::arm(
                 V8ExecutionWatchdogKind::TimerCallback,
                 scope.thread_safe_handle(),
-                TIMER_CALLBACK_WATCHDOG_TIMEOUT,
+                moli_v8_platform::current_clock().map_or(TIMER_CALLBACK_WATCHDOG_TIMEOUT,|clock|clock.callback_timeout(TIMER_CALLBACK_WATCHDOG_TIMEOUT)),
             );
             let watchdog_timeout = watchdog.timeout();
             let result = run_window_timer_source(scope, source);
@@ -1388,3 +1425,9 @@ fn timer_callback_error_event_from_report<'s>(
                 })
         })
 }
+
+mod control;
+mod advance;
+pub(crate) use advance::{ClockAdvanceOptions, ClockAdvanceStep, ClockAdvanceProgress, queue_clock_advance, queue_native_input, queue_clock_tick, poll_clock_advance, fail_clock_advance};
+
+pub(crate) use control::{NativeTimerController, TimerControlAction, TimerControlSnapshot};

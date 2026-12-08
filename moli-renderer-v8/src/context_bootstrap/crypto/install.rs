@@ -8,6 +8,7 @@ use super::subtle::{
     crypto_subtle_import_key_callback, crypto_subtle_sign_callback,
     crypto_subtle_supports_callback, crypto_subtle_unwrap_key_callback,
     crypto_subtle_verify_callback, crypto_subtle_wrap_key_callback,
+    crypto_subtle_promise_stub_callback,
 };
 use super::*;
 use crate::util::{
@@ -67,32 +68,40 @@ struct CryptoSecurePrototypeOperationsDeclaration {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SubtleCrypto)]
 struct SubtleCryptoPrototypeOperationsDeclaration {
-    #[webapi(method, enumerable, length = 2, callback = crypto_subtle_digest_callback)]
-    digest: (),
-    #[webapi(method = "generateKey", enumerable, length = 3, callback = crypto_subtle_generate_key_callback)]
-    _generate_key: (),
-    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_encrypt_callback)]
-    encrypt: (),
-    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_decrypt_callback)]
+    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_decrypt_callback, returns_promise)]
     decrypt: (),
-    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_sign_callback)]
-    sign: (),
-    #[webapi(method, enumerable, length = 4, callback = crypto_subtle_verify_callback)]
-    verify: (),
-    #[webapi(method = "deriveBits", enumerable, length = 2, callback = crypto_subtle_derive_bits_callback)]
+    #[webapi(method = "deriveBits", enumerable, length = 2, callback = crypto_subtle_derive_bits_callback, returns_promise)]
     _derive_bits: (),
-    #[webapi(method = "deriveKey", enumerable, length = 5, callback = crypto_subtle_derive_key_callback)]
+    #[webapi(method = "deriveKey", enumerable, length = 5, callback = crypto_subtle_derive_key_callback, returns_promise)]
     _derive_key: (),
-    #[webapi(method = "getPublicKey", enumerable, length = 2, callback = crypto_subtle_get_public_key_callback)]
-    _get_public_key: (),
-    #[webapi(method = "importKey", enumerable, length = 5, callback = crypto_subtle_import_key_callback)]
-    _import_key: (),
-    #[webapi(method = "exportKey", enumerable, length = 2, callback = crypto_subtle_export_key_callback)]
+    #[webapi(method, enumerable, length = 2, callback = crypto_subtle_digest_callback, returns_promise)]
+    digest: (),
+    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_encrypt_callback, returns_promise)]
+    encrypt: (),
+    #[webapi(method = "exportKey", enumerable, length = 2, callback = crypto_subtle_export_key_callback, returns_promise)]
     _export_key: (),
-    #[webapi(method = "wrapKey", enumerable, length = 4, callback = crypto_subtle_wrap_key_callback)]
-    _wrap_key: (),
-    #[webapi(method = "unwrapKey", enumerable, length = 7, callback = crypto_subtle_unwrap_key_callback)]
+    #[webapi(method = "generateKey", enumerable, length = 3, callback = crypto_subtle_generate_key_callback, returns_promise)]
+    _generate_key: (),
+    #[webapi(method = "importKey", enumerable, length = 5, callback = crypto_subtle_import_key_callback, returns_promise)]
+    _import_key: (),
+    #[webapi(method, enumerable, length = 3, callback = crypto_subtle_sign_callback, returns_promise)]
+    sign: (),
+    #[webapi(method = "unwrapKey", enumerable, length = 7, callback = crypto_subtle_unwrap_key_callback, returns_promise)]
     _unwrap_key: (),
+    #[webapi(method, enumerable, length = 4, callback = crypto_subtle_verify_callback, returns_promise)]
+    verify: (),
+    #[webapi(method = "wrapKey", enumerable, length = 4, callback = crypto_subtle_wrap_key_callback, returns_promise)]
+    _wrap_key: (),
+    #[webapi(method = "decapsulateBits", enumerable, length = 3, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    _decapsulate_bits: (),
+    #[webapi(method = "decapsulateKey", enumerable, length = 6, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    _decapsulate_key: (),
+    #[webapi(method = "encapsulateBits", enumerable, length = 2, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    _encapsulate_bits: (),
+    #[webapi(method = "encapsulateKey", enumerable, length = 5, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    _encapsulate_key: (),
+    #[webapi(method = "getPublicKey", enumerable, length = 2, callback = crypto_subtle_get_public_key_callback, returns_promise)]
+    _get_public_key: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]

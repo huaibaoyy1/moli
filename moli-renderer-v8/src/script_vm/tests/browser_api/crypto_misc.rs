@@ -165,6 +165,7 @@ fn crypto_operations_keep_declared_method_descriptors() {
 #[test]
 fn crypto_get_random_values_matches_chromium_type_boundaries() {
     let mut vm = new_storage_test_vm("https://example.com/");
+    vm.enable_shared_buffers_for_test().expect("SAB consumer fixture should initialize");
 
     let result = vm
         .eval(

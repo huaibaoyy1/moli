@@ -51,52 +51,6 @@ pub(super) async fn emit_target_lifecycle_events(
                     side_effects.extend_background_events(events);
                 }
             }
-            WorkerTargetLifecycleOutput::DedicatedWorkerConsoleMessages {
-                browser_context_id,
-                renderer_instance_id,
-                target_id,
-                session_id,
-                console_messages,
-                runtime_messages,
-                console_end,
-            } => {
-                if !dedicated_worker_target_is_current(
-                    conn,
-                    &browser_context_id,
-                    renderer_instance_id,
-                    &target_id,
-                ) || !conn
-                    .browser_context_by_id(&browser_context_id)
-                    .and_then(|context| context.dedicated_worker_targets.get(&renderer_instance_id))
-                    .is_some_and(|target| target.is_session(&session_id))
-                {
-                    continue;
-                }
-                side_effects.extend_background_events(console_message_added_events(
-                    &session_id,
-                    &console_messages,
-                ));
-                side_effects.extend_background_events(runtime_console_api_called_events(
-                    &session_id,
-                    &runtime_messages,
-                ));
-                if let Some(target) = conn
-                    .browser_context_by_id_mut(&browser_context_id)
-                    .and_then(|context| {
-                        context
-                            .dedicated_worker_targets
-                            .get_mut(&renderer_instance_id)
-                    })
-                    .filter(|target| target.target_id == target_id)
-                {
-                    if !console_messages.is_empty() {
-                        target.mark_console_domain_emitted(&session_id, console_end);
-                    }
-                    if !runtime_messages.is_empty() {
-                        target.mark_runtime_console_emitted(&session_id, console_end);
-                    }
-                }
-            }
             WorkerTargetLifecycleOutput::DedicatedWorkerCreated {
                 browser_context_id,
                 renderer_instance_id,

@@ -11,11 +11,20 @@ use crate::native_bridge::{
     node::remove_child_to_current_reaction_queue,
     throw_dom_exception,
 };
-use crate::util::{context_host_ptr_from_global_bridge, set_private_value, v8str};
+use crate::util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value, v8str};
 use moli_webapi_declare::WebApiObject;
 use url::Url;
 
 pub(crate) const CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT: &str = "__lmChildDocumentContextHandle";
+const STREAM_METHODS_OWNER: &str = "__moliChildStreamMethodsOwner";
+
+/// 读取document的owner标记；scope/document/slot须属当前owner，缺失或类型不符返回None，不执行JS或抛错。
+fn document_u64_slot<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>, slot: &str) -> Option<u64> {
+    let value = get_private_value(scope, document, slot)?;
+    let value = v8::Local::<v8::BigInt>::try_from(value).ok()?;
+    let (version, exact) = value.u64_value();
+    exact.then_some(version)
+}
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
@@ -253,18 +262,13 @@ fn child_document_native_handle_for_runtime<'s>(
         .then_some(handle)
 }
 
+/// 初始化当前owner的文档流方法；scope/document/handle须属当前Realm，返回空，安装失败不记成功。
+/// 连接状态仍每次核对；同一文档只安装一次，避免重复分配函数和覆盖页面改写。
 fn install_child_document_stream_methods<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
     handle: DomHandle,
 ) {
-    let handle_value = v8::BigInt::new_from_u64(scope, handle.index() as u64).into();
-    set_private_value(
-        scope,
-        document,
-        CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT,
-        handle_value,
-    );
     if let Some(runtime_ptr) = context_host_ptr_from_global_bridge(scope)
         && let Some(document_handle) =
             child_document_native_handle_for_runtime(scope, runtime_ptr, document)
@@ -276,7 +280,12 @@ fn install_child_document_stream_methods<'s>(
                 .mark_subtree_connected_preserving_owner_document(document_handle);
         }
     }
-    let _ = ChildDocumentStreamMethodsDeclaration::new(handle_value).initialize(scope, document);
+    if document_u64_slot(scope, document, STREAM_METHODS_OWNER) == Some(handle.index() as u64) { return; }
+    let handle_value = v8::BigInt::new_from_u64(scope, handle.index() as u64).into();
+    set_private_value(scope, document, CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT, handle_value);
+    if ChildDocumentStreamMethodsDeclaration::new(handle_value).initialize(scope, document).is_ok() {
+        set_private_value(scope, document, STREAM_METHODS_OWNER, handle_value);
+    }
 }
 
 fn child_document_handle_from_callback_data(

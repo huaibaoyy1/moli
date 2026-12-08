@@ -1,3 +1,5 @@
+#[cfg(any(test, feature = "devtools-protocol"))]
+use moli_shared_worker::SharedWorkerRegistryDiagnostics;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -7,7 +9,7 @@ use moli_shared_worker::{
     SharedWorkerClientId, SharedWorkerClientOwnerId, SharedWorkerClientRemoval,
     SharedWorkerConnectAction, SharedWorkerDescriptor, SharedWorkerInstanceId,
     SharedWorkerInstanceRemoval, SharedWorkerKey, SharedWorkerLoadFailure, SharedWorkerLoadReady,
-    SharedWorkerObservedAction, SharedWorkerRegistry, SharedWorkerRegistryDiagnostics,
+    SharedWorkerObservedAction, SharedWorkerRegistry,
 };
 
 use super::{
@@ -117,6 +119,7 @@ impl SharedWorkerMatchingStore {
         self.registry.running_instance(instance_id)
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn diagnostics(&self) -> SharedWorkerRegistryDiagnostics {
         self.registry.diagnostics()
     }

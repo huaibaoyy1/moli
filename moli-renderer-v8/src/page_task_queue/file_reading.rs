@@ -8,7 +8,7 @@ use super::{
     },
 };
 
-/// Host-local identity for one admitted directory-reader callback task.
+/// Host-local identity for one admitted file-reading task.
 ///
 /// For an active enumeration this id is also written into the exact reader
 /// residence. Completion may clear `reading` and advance the offset only when
@@ -28,8 +28,7 @@ impl RendererPageFileReadingTaskId {
 
 /// Concrete outcome carried by the HTML file-reading task source.
 ///
-/// These variants describe the already-admitted Entries API operation. They
-/// are not callback-presence flags and do not decide scheduler policy.
+/// 只记录已获准的任务类别，调度与结清仍由精确 Document owner 负责。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RendererPageFileReadingTaskKind {
     /// Complete one active enumeration request, possibly with the first empty
@@ -43,6 +42,10 @@ pub(crate) enum RendererPageFileReadingTaskKind {
     DirectoryOverlappingReadError,
     /// The reader had already recorded a terminal enumeration error.
     DirectoryTerminalError,
+    /// 已获准的 Blob Promise 读取。
+    BlobRead,
+    /// 已获准的 FileReader phase。
+    FileReaderPhase,
 }
 
 pub(crate) type RendererPageFileReadingOwner = RendererPageWindowDocumentTaskOwner;

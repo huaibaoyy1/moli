@@ -122,6 +122,7 @@ impl JsContextHost {
 
         for realm_token in realm_tokens {
             self.cancel_timers_for_context_token(realm_token);
+            #[cfg(feature = "devtools-protocol")]
             self.retire_runtime_binding_context_token(realm_token);
             self.retire_image_decode_requests_for_context_token(realm_token);
             self.retire_webcrypto_context_token(realm_token);

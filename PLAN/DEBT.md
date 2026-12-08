@@ -1,0 +1,271 @@
+# 技术负债台账
+
+## CSS命名属性赋值吞掉值转换异常
+
+- 【位置】：`moli-renderer-v8/src/native_bridge/element/styles/named.rs`，`set_live_style_named_property_value`的`property_string_value(...).unwrap_or_default()`。
+- 【负债类型】：旧错误路径把转换失败当空字符串，导致吞掉异常并删除原值。
+- 【确认状态】：行为已复现，修复合同待确认；旧DLL写入width=抛错toString对象得到无异常且width空，Codex IAB得到conversion异常且原15px保留。
+- 【发现时间】：20261208。
+- 【清理代价】：修正转换None分支直接返回并传播原异常，需公开错误行为确认和命名setter回归。
+- 【下次跟进】：用户授权该错误行为修正或独立维护CSS参数转换时；本轮只优化内部成本，不混入修复。
+
+
+## fast脚本预热return后的按压流程不可达
+
+- 【位置】：`walmart/moli-dll-fast.js`，main约187行、main1约347行的return之后。
+- 【负债类型】：不可达代码；后面的按压、推进和结果读取不会执行。
+- 【确认状态】：待确认是否保留作为手动调试段；不可达事实已由源码确认，不代表用户已确认删除。
+- 【发现时间】：20261208。
+- 【清理代价】：简单删除或按用户确认拆成独立可运行入口，不改变本轮CPU调查脚本。
+- 【下次跟进】：用户明确确认该调试段废弃，或专门整理fast脚本时处理；本轮仅定位，不删除业务代码。
+
+## 开启trace后的深摘要会读取用户数组属性
+
+- 【位置】：`moli-webapi-declare/src/trace.rs`，summary/capture/finish。
+- 【负债类型】：诊断副作用与既有日志合同包袱；深摘要读取Array索引，可能触发用户getter，字符串摘要也可能包含正文。
+- 【确认状态】：待确认清理合同；S330已修复默认关闭时的多读，但开启trace的既有摘要格式尚未擅自改变。
+- 【发现时间】：20261207。
+- 【清理代价】：改为不调用用户属性的类型/描述符摘要，并核对依赖旧日志字段的采集流程。
+- 【下次跟进】：用户确认调整已开启trace的摘要合同，或专门维护trace行为时处理。
+
+## 综合宿主回归依赖仓库外的私有指纹文件
+
+- 【位置】：`scripts/node-embed-regression.mjs:130`，profileFile固定指向`D:/Chrome_forAI/script/Finerprints/43c829.json`。
+- 【负债类型】：不可移植的历史测试依赖；仓库自身无法提供完整fixture闭包。
+- 【确认状态】：待确认；S329运行至此报ENOENT，未改测试或伪造配置，不计全套通过。
+- 【发现时间】：20261207。
+- 【清理代价】：替换为仓库交付的受支持profile并核对相关期望，或显式声明外部fixture路径参数。
+- 【下次跟进】：下次维护该综合回归或独立清理测试依赖时处理；本轮原生搜索回归使用自有完整fixture。
+
+## trace采集脚本尚缺原始输入
+
+- 【位置】`Huaibao/examples/webidl-log-1796245496357/operations.js` 的 `collectCanvas`、`collectGlyphPixels`、`collectCustomEvents`、`collectObservers`、`collectStorage`、`collectRTC`、`collectCrypto`、`collectWorker`、`collectIframe`、`collectTimers`、`collectPrototypes`，以及 `collectAudio` / `collectXHR` 的部分阶段。
+- 【负债类型】错误采集样例已撤下，原输入和状态尚未恢复；旧脚本也已撤下已知自拟场景，未重新核原trace。
+- 【确认状态】用户已确认原自拟场景错误；第二份明确未保存的Object/类型化数组/回调正文待补，不能标成完整还原。
+- 【发现时间】20261203。
+- 【清理代价】补齐相应原参数/原脚本或可验证的完整采集证据，然后替换缺失标记并逐调用回归；不得以自拟数据代替。
+- 【下次跟进】拿到对应原始输入时逐函数恢复；当前用户要求只处理第二份，不继续追第一份文件。
+
+## 手写原生 WebIDL 入口漏 trace
+
+- 【位置】`moli-renderer-v8/src/context_bootstrap/assets/constructor_templates.rs` 的 Streams、DOMMatrix，`events/subclasses/constructor.rs` 的事件子类构造入口，`events/base.rs` 的 `shared_event_is_trusted_getter_function`。
+- 【负债类型】手写公开绑定未接入项目 WebIDL 日志。
+- 【确认状态】S296 已补齐并验证 S295 复现的 `ReadableStream`、`DOMMatrix`、`MessageEvent` 和 `Event.isTrusted`。同文件内 `WritableStream` 和 `TransformStream` 等其他手写入口尚需继续核对。
+- 【发现时间】20261203。
+- 【清理代价】为原生手写回调共享纯诊断入口，复测构造、属性描述符、异常和不同 Realm。
+- 【下次跟进】独立 WebIDL trace 覆盖批次先清点实际公开绑定，复用 S295 的 Window/Worker 例。 [核对记录](S-offscreen-canvas-trace.md)
+
+## 正式 DLL 额外导出未被发布验证拦截
+
+- 【位置】：`moli-embed/build.rs` `main`、`moli-embed/exports.def`、`scripts/release.py` `verify_library`。
+- 【负债类型】：链接导出规则回归及发布验收缺口。当前 release PE 另有 513 个底层导出，包含 V8 Inspector 和 CRDTP。现有发布脚本只校验四项必需 ABI 存在及 ABI 版本。
+- 【确认状态】：已复现，待确认清理范围。Rust 1.99.1 使用两份 `/DEF`，独立测试仍导出额外模拟符号，实际 ABI 303 项回归通过。
+- 【发现时间】：20261202。
+- 【清理代价】：修复 MSVC 最终导出约束并用实际 release PE 验收。深度剥离 V8 静态代码需单独测算和回归。
+- 【下次跟进】：独立构建与发布清理任务，保留四项正式 ABI，对编译后动态库核验导出和运行行为。 [现物审计](S-release-cut-audit.md)
+
+## 宿主 Page 时区快照未进入原生时间接口
+
+- 【位置】：`moli-core/src/runtime/embed_support.rs` `EmbeddedPage::new`，`moli-renderer-v8/src/script_vm/document_settings.rs` 文档设置安装。
+- 【负债类型】：保留但未消费的环境快照。输入已解析到文档设置，安装时忽略 `country_environment`。
+- 【确认状态】：S281 已修复并实测。宿主 Page 的 `Date` 和 `Intl.DateTimeFormat` 使用 Realm 时区，iframe 和 Dedicated Worker 继承。
+- 【发现时间】：20261202。
+- 【清理代价】：接入各自文档与 Worker 的原生时区，需要覆盖并发 Page 及系统默认回退，不能直接将过程级 ICU 接到每个 Page。
+- 【下次跟进】：后续改动 Realm 启动或时间包装时回归 S281 的跨 Page、iframe 和 Worker 用例。
+
+## DevTools 内联样式编辑重复节点判空
+
+- 【位置】：`moli-renderer-v8/src/runtime/page_css.rs` `set_inline_style_sheet_text_for_live_handle`。
+- 【负债类型】：不可达的重复判空。第一处 `!node` 已返回，下一条件再次判断相同局部变量。
+- 【确认状态】：已清理（S270-B 原生迁移移除重复判断，样式文本回归通过）。
+- 【发现时间】：20261201。
+- 【清理代价】：迁移到原生样式编辑时移除重复判断，保留节点类型及标签校验。
+- 【下次跟进】：已收尾，后续由 S270 的样式编辑回归覆盖。
+
+## 主纠错台账超限
+
+- 【位置】：PLAN/ERRORS.md，当前1033个非空行。
+- 【负债类型】：历史记录集中在固定入口，超过700-900行建议上限；已有专题分册但主文件仍偏大。
+- 【确认状态】：待确认；本次不重写主文件，历史报告可能引用其行号，避免布局任务顺手迁移造成定位失效。
+- 【发现时间】：20261130。
+- 【清理代价】：按类别/日期迁移完整条目，保留固定入口/原模式锚点并核对历史引用；不得删记录。
+- 【下次跟进】：独立台账维护任务确认引用范围后分册；本次新增布局/时钟模式写专题文件，由已有文档分册链接。
+
+## 持续按压时frame坐标矩阵复用
+
+- 【位置】：moli-renderer-v8/src/script_vm/input_dispatch/mouse.rs::capture_mouse_frame_surface（约167行）。
+- 【负债类型】：已有坐标快照捷径；代码shortcut明确复用按下时root_to_frame。
+- 【确认状态】：待确认；源注释列出父滚动/CSS动态移动待覆盖，S242只验证静态frame变换及普通按压移动，未实际复现动态frame偏差。
+- 【发现时间】：20261129。
+- 【清理代价】：需要复用当前frame矩阵查询并覆盖捕获、父滚动、CSS变位及生命周期，不能直接删除原按压frame路由。
+- 【下次跟进】：下次修改capture_mouse_frame_surface，或要求持续按压期间iframe自身滚动/移动的精确路由时。
+
+## Canvas 指纹读取旧辅助函数没有调用方
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/canvas.rs::huaibao_profile_value` 与 `canvas/profile.rs::field`。
+- 【负债类型】：无调用方的私有读取包装。
+- 【确认状态】：待确认。S227 静态搜索只找到函数声明和两层包装间的调用，已有实际消费点使用独立读取逻辑。
+- 【发现时间】：20261129。
+- 【清理代价】：确认完整构建图后可删除两个内部函数，保留该模块仍被文字键使用的 `encode_component`。
+- 【下次跟进】：下一次修改 Canvas 指纹读取实现时，核全构建图后处理。
+
+## CSSCounterStyleRule 占位字段共用私有槽
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/css_stylesheet_runtime/types.rs::CssCounterStyleRulePrototypeDeclaration` 和 `moli-renderer-v8/src/context_bootstrap/bulk_surface.rs::bulk_value_slot`。
+- 【负债类型】：多个占位属性以接口名为键读写同一私有槽，`symbols` 写入后 `suffix` 能读到相同值。
+- 【确认状态】：待确认清理范围。S223 同源回归已复现，占位数据既有行为保留用于验证撤销。
+- 【发现时间】：20261128。
+- 【清理代价】：按 CSSOM descriptor 分离读取和写入，并走对应样式规则的解析、序列化和失效路径。
+- 【下次跟进】：迁移官方 `CSSCounterStyleRule` 的实装时处理，覆盖 live/detached、无效值和原型合同。
+
+## DOM 反射 setter 使用限定名写入
+
+- 【位置】：`moli-renderer-v8/src/native_bridge/element/reflection.rs::set_reflected_attribute`，以及 `moli-dom/src/native/element/mod.rs::Element::set_attribute`。
+- 【负债类型】：属性反射写入混用限定名和空命名空间语义。
+- 【确认状态】：已修复并通过 S222 开发版验收。旧版在 Canvas 存在外来命名空间的 `width=12` 时执行 `canvas.width=17`，误改外来属性并读回 `300`。新版写入空命名空间，读回 `17`，外来属性保持 `12`。
+- 【发现时间】：20261128。
+- 【清理代价】：沿原变更事务分开空命名空间与限定名匹配，覆盖字符串、布尔和 nullable 删除三个共享入口。验证同名插入顺序、MutationObserver 及自定义元素反应。 [S222 证据](../doc/evidence/S222_DEV_EXE_20261128.json)
+- 【下次跟进】：下次上游改动共享反射入口时，重跑同源 `reflected-attribute-write.js` 探针。
+
+## SVG滤镜接口仍使用占位实现
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/svg_runtime/filter_elements.rs`、`simple_elements.rs`、`advanced_elements.rs`；除S183的`setStdDeviation`/`stdDeviationX/Y`和S198的标量`SVGAnimatedNumber`属性外，列表、枚举、颜色、子节点集合及通用SVG属性仍有`bulk_*_callback`占位。
+- 【负债类型】：占位方法/属性未完成实现。
+- 【确认状态】：待确认（本轮核到官方`setStdDeviation`实现迁移时发现；当前只补了属性写回，未完成animated-number tearoff同步）。
+- 【发现时间】：20261027。
+- 【清理代价】：按具体官方提交补native receiver、属性解析/回写、内部对象状态和跨Realm回归，不能只删除占位callback。
+- 【下次跟进】：下一次SVG滤镜批次优先处理列表/枚举/颜色属性，并继续补齐native接口映射和跨Realm回归。
+
+## Blob.textStream仍是占位实现
+- 【位置】：`moli-renderer-v8/src/blob.rs:146`，`blob_text_stream_callback`只做receiver校验并返回`undefined`。
+- 【负债类型】：无调用方的占位公开方法。
+- 【确认状态】：待确认（本轮Blob构造迁移时发现，未纳入已验证候选）。
+- 【发现时间】：20261028。
+- 【清理代价】：需要补ReadableStream/文本解码生命周期及跨Realm回归，不能只返回现有Blob字节。
+- 【下次跟进】：下一次迁移Blob stream/textStream官方实现时处理；在确认公开需求前不扩大本轮范围。
+
+## Request/Response.textStream仍是占位实现
+- 【位置】：`moli-renderer-v8/src/network_host/response/body_methods.rs:42`、`:63`及其`response_text_stream_callback`调用链；`PLAN/S33-FETCH.md`已记录同类差集。
+- 【负债类型】：公开方法占位实现/未闭合Body流语义。
+- 【确认状态】：待确认（本轮追踪Blob.textStream时发现；当前没有把它当作Blob实现的隐式依赖）。
+- 【发现时间】：20261028。
+- 【清理代价】：需要基于Response body的ReadableStream和增量文本解码实现，并覆盖clone、锁定、取消、错误、跨Realm和Worker；不能复用Blob一次性字节转换。
+- 【下次跟进】：下一次统一处理textStream公开扩展时，与Blob.textStream一并决定保留、移除或转为huaibao扩展。
+
+## 测试域门控后仍编译大量未使用测试辅助
+- 【位置】：`moli-renderer-v8`多个`#[cfg(test)]`辅助导出及`moli-renderer-v8/src/context_bootstrap.rs`、`runtime/phase_one/mod.rs`、`service_worker_runtime`导入；默认域关闭时由`cargo check --tests`报告约517条unused/dead_code警告。
+- 【负债类型】：测试支持与测试入口耦合，未使用辅助仍进入生产crate测试编译。
+- 【确认状态】：待确认（S199第二阶段迁移时发现）。
+- 【发现时间】：20261028。
+- 【清理代价】：需要把辅助接口和重型测试一起迁到独立测试target或test-support crate，并核对私有可见性；不能直接删除，否则会破坏显式域测试。
+- 【下次跟进】：下一次独立测试包迁移时，按网络/生命周期/事件域逐组搬迁并在每组完成后删除对应未使用辅助；若需要改公开生产接口，停止该批次重新评估。
+- 【位置】：moli-renderer-v8/src/native_bridge/context_host/layout.rs 的 `layout_input_key()`，以及 image_resources/state.rs、image_resources/css.rs、canvas_resources.rs 的共享 visual resource generation；【负债类型】：废弃/过宽的资源代际兼容（geometry cache 把 paint-only 资源变化当成完整布局输入）；【确认状态】：待确认（S247拆分已按用户要求撤回）；【发现时间】：20261031；【清理代价】：需另行确认原生几何/绘制消费者后修正，S247资源代际拆分已回退，不能再视为已清理；【下次跟进】：后续新增资源消费点核对其几何/绘制归属；已有HTML请求仍保守失效，不把漏掉intrinsic变化当优化。
+- 【位置】：moli-renderer-v8 运行时 Date 静态方法表面；Starbucks consent 脚本调用 `Date.parse` 时日志报 `TypeError: Date.parse is not a function`；【负债类型】：废弃字段/标准API缺口；【确认状态】：待确认；【发现时间】：20261031；【清理代价】：需要核对当前 WebIDL/Date 安装边界并补标准 API 回归；【下次跟进】：独立标准 API 兼容任务确认是否已实现及是否允许补齐。
+- 【位置】：`moli-renderer-v8/src/network_host/async_fetch.rs:744-754`、`moli-fetch/src/streaming_response.rs:248-287`及`moli-renderer-v8/src/network_host/xhr/delivery/response.rs:439-493`；【负债类型】：XHR流终端/response body完成状态未闭合；【确认状态】：待确认（S209 e-food Cloudflare challenge中Network.loadingFinished可见，但StreamingFinished和XHR readyState=4未出现）；【发现时间】：20261031；【清理代价】：需要核对代理/H2 body channel关闭、completion oneshot和XHR终端交付，并补大响应/流式XHR回归；【下次跟进】：下一次网络流兼容任务优先处理，不通过页面JS特判或屏蔽Cloudflare资源绕过。
+
+## 【位置】：`D:\Chrome_forAI\script\js\perimeterx\px_temp.js:564-595`
+- 【负债类型】：大段注释掉的首条 GET 请求实现
+- 【确认状态】：待确认
+- 【发现时间】：20261108
+- 【清理代价】：简单删除，但需确认历史取证脚本不再依赖该注释块作为恢复模板
+- 【下次跟进】：下一次修改 PX_INIT 请求头或请求顺序时，确认无调用方后清理
+
+## 【位置】：`moli-renderer-v8/src/context_bootstrap/stream_adapter/writable.rs::set_transform_stream_start_result` 及 CompressionStream 写入链
+- 【负债类型】：异步流写入 Promise 不 settle / 生命周期缺口
+- 【确认状态】：待确认（模型怀疑但未确认）
+- 【发现时间】：20261108
+- 【清理代价】：需要核对 TransformStream start settlement、owner microtask 发布、transform queue pump 和 CompressionStream flush/close，补 CDP 运行回归；不能只返回 resolved Promise。
+- 【下次跟进】：下一次修改 Streams/CompressionStream 时优先复现 `writer.write(new Uint8Array(...))`，直到 write/close/read 全链路完成后再清理该条目。
+
+## 【位置】：`moli-renderer-v8/src/context_bootstrap/constructors/text_codecs.rs::TextEncoderPrototypeDeclaration`、`TextDecoderPrototypeDeclaration`
+- 【负债类型】：标准WebIDL原型属性可枚举性/安装顺序待核对
+- 【确认状态】：待确认（本轮Moli CDP显示`Object.keys(TextEncoder.prototype)`包含`encoding`、`encode`、`encodeInto`；工作区已有未提交改动显式调整这些字段的`enumerable`和声明顺序，尚未取得真实浏览器同轮descriptor证据）
+- 【发现时间】：20261108
+- 【清理代价】：需要先锁定真实浏览器的`Object.keys`、`Object.getOwnPropertyNames`和三个descriptor，再决定是否回退原型元数据；属于公开API表面变更，不能直接覆盖工作区改动。
+- 【下次跟进】：下一次Kasada/标准WebIDL原型差异任务优先用浏览器CDP确认descriptor后处理，并补原型顺序、枚举性和反爬输入回归。
+
+## 【位置】：`moli-canvas/src/text.rs::measure_text_width`、`moli-renderer-v8/src/context_bootstrap/canvas/context2d/text_gradient.rs::canvas_context_measure_text_callback`
+- 【负债类型】：Canvas TextMetrics 固定8x8字体 fallback 与真实浏览器字体测量不一致
+- 【确认状态】：待确认（本轮同一份Kasada脚本回放已实测浏览器为小数/字体相关宽度，Moli fallback固定返回9/18/234/1458/2187；已有`canvas.canvasText` profile路径但当前旧shape文件未命中Kasada字体key）
+- 【发现时间】：20261108
+- 【清理代价】：优先生成并传入与浏览器同轮的`canvas.canvasText` shape记录；若要求无profile通用一致性，需要接入真实字体测量后端，不能继续扩大font8x8近似。
+- 【下次跟进】：下一次Kasada/Canvas profile任务先采集字体字符串、文本、width及TextMetrics完整字段，生成可命中的profile并验证`reload:true`；若不使用profile，再单独评估系统字体后端。
+
+## 【位置】：`moli-renderer-v8` child Realm/VM environment resolver，Kasada `ips.js` 动态`eval`的`Function.bind.apply`调用链
+- 【负债类型】：跨Realm环境值映射错误候选（resolver把应为构造函数的值交成`Window`）
+- 【确认状态】：待确认
+- 【发现时间】：20261108
+- 【清理代价】：需要锁定Kasada iframe同轮VM resolver槽位、真实浏览器对应值和Moli child Realm owner，再修共享环境映射并补iframe/Worker回归；不能用JS特判把`Window`强转函数。
+- 【下次跟进】：下一轮从有效主站业务会话复现`/tl`前的Bind错误，先用CDP breakpoint或等价值探针锁定`e(n)`对应槽位，再决定修改声明、Realm初始化或native callback。
+
+## 【位置】：`moli-renderer-v8` Promise/microtask Window callback residence 与 child Realm identity 捕获链
+- 【负债类型】：跨异步边界的 child owner 未闭合
+- 【确认状态】：待确认
+- 【发现时间】：20261108
+- 【清理代价】：需要在 Promise/microtask callback 创建、入队、checkpoint执行三处保留并验证 WindowExecutionContextIdentity/OwnerDispatchScope，补主站 Kasada iframe回归；不能仅在同步Window getter或直接`/fp`入口修补。
+- 【下次跟进】：下一轮Kasada主站调试先增加callback创建/执行的Realm token、owner、dispatch scope和`window.length`原始值日志，锁定未闭合的异步调度边界后再改源码。
+## 【位置】：`moli-renderer-v8/src/runtime/page_vm/tests/mod.rs`
+
+- 【负债类型】：未注册测试根。当前 `runtime/page_vm/mod.rs` 只包含生产片段，源码未找到测试根的编译入口。
+- 【确认状态】：待确认。
+- 【发现时间】：20261128。
+- 【清理代价】：核 crate feature 和包测试枚举，再迁移有效用例或恢复门控注册。
+- 【下次跟进】：下次整理 renderer 测试入口时集中处理，避免在该文件树中新增无法运行的回归。
+
+## 【位置】：`moli-curl/src/dns_adapter.rs::completion_receiver`
+
+- 【负债类型】：无调用方的 crate 私有方法。开发版构建发出 dead_code，源码仅命中声明。
+- 【确认状态】：待确认。
+- 【发现时间】：20261128。
+- 【清理代价】：核 curl DNS 的 feature/owner 路径后删除或恢复真实调用方。
+- 【下次跟进】：下次维护 curl DNS adapter 时处理。
+
+## 【位置】：`moli-renderer-v8/src/context_bootstrap/css_fontface_runtime/font_face.rs::font_face_constructor_callback`
+
+- 【负债类型】：既有 URL 字体加载占位。字符串来源直接建立已解决的 Promise 并设置 `loaded`，没有调用字体解码；开发版探针的坏 WOFF URL 仍得到 resolved。
+- 【确认状态】：待确认。
+- 【发现时间】：20261128。
+- 【清理代价】：需要接入 owner 对应的网络、字体解码和读取任务，按现有 FontFace API 合同重新验证状态、网络失败和字体字节错误。
+- 【下次跟进】：FontFace 原生加载专项时处理。S218 只迁实际 CSS 布局字体解码保护，并已验证坏 WOFF 被该路径拒绝。
+
+## 【位置】：`moli-renderer-v8/src/context_bootstrap/streams/transferable/` 与跨 Realm `Window.postMessage` 的可转移流初始化
+
+- 【负债类型】：跨 Realm 流错误对象原型归属疑点。直接跨不透明源 Window 转移 WritableStream 时，旧开发版原 sink 收到 `DataCloneError`，其 `instanceof DOMException` 为 false。源 Window 先经自身 MessagePort 转移时该值为 true。
+- 【确认状态】：待确认。已独立复现两条路径，仍需对照规范及真正 owner。
+- 【发现时间】：20261128。
+- 【清理代价】：追查 Window transfer preparation 所用 V8 Context 和 native bridge，补可读/可写双向与 Realm 回归。
+- 【下次跟进】：处理跨源 Window 可转移流归属或 MessagePort 生命周期时复核。证据及重现差异见 `PLAN/S-upstream-stream-feedback.md`。
+
+## 纠错台账存量超长
+
+- 【位置】：PLAN/ERRORS.md；【负债类型】：历史日志类文档超长；【确认状态】：待确认（当前存量超过900非空行，新增性能条目已另分册）；【发现时间】：20261208。
+- 【清理代价】：按类别拆分并保留现有入口/锚点，需核对各阶段引用；【下次跟进】：独立台账整理任务，避免在当前性能诊断中扩大文档迁移范围。
+
+
+## clean脚本并发结果未等待
+
+- 【位置】：walmart/moli-dll-clean.js::main，两次Promise.allSettled；【负债类型】：任务结果未消费，失败被静默吸收，固定等待后无法证明全部finally已结束；【确认状态】：待确认（当前为用户主动剥离负载的实验脚本，暂不改）；【发现时间】：20261208。
+- 【清理代价】：等待合并后的任务Promise并汇总错误，不改变Page内部逻辑；【下次跟进】：用户恢复完整入口或将该脚本作为稳定并发基准时处理。
+
+
+## 旧ABI回归将关闭后的取消当作成功JSON
+
+- 【位置】：scripts/embed-async-abi-regression.py::exercise，close preserves earlier result；【负债类型】：已过时的关闭断言与固定32/8同步拒绝统计；【确认状态】：待确认更新范围（旧/新DLL均JSONDecodeError，当前关闭可取消未完成操作）；【发现时间】：20261208。
+- 【清理代价】：改为显式完成/未决取消屏障及按实际投递层统计队列拒绝，不改变产品合同；【下次跟进】：维护ABI全套回归或运行长时deadline测试前专项处理。本轮新回归已覆盖直接ABI/FIFO/过载/取消一次结算。
+
+## OfflineAudioContext重复渲染未拒绝
+
+- 【位置】：moli-renderer-v8/src/context_bootstrap/web_audio_runtime/buffers.rs，offline_audio_context_start_rendering_callback。
+- 【负债类型】：既有状态校验缺失，closed后重复startRendering仍创建新结果。
+- 【确认状态】：待确认；S347回归发现，非本轮引入，不混入默认停计算需求。
+- 【发现时间】：20261208。
+- 【清理代价】：需要修正可见错误合同及新增状态转换回归。
+- 【下次跟进】：独立WebAudio状态合规维护或用户明确授权时。
+
+## 纠错主台账超长
+
+- 【位置】：PLAN/ERRORS.md，现有1071个非空非注释行。
+- 【负债类型】：历史台账未按类别/日期轮转，超过700–900行要求。
+- 【确认状态】：待确认；本轮新增模式已写ERRORS-rendering.md并从域入口链接，旧记录未迁移。
+- 【发现时间】：20261209。
+- 【清理代价】：分类归档并保留原入口/既有引用；需核对依赖锚点和读取流程。
+- 【下次跟进】：独立台账整理或下次维护ERRORS入口时，核对引用后迁移旧记录。

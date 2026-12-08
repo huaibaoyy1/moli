@@ -2,32 +2,27 @@ use std::{
     any::Any,
     backtrace::Backtrace,
     cell::RefCell,
-    collections::BTreeSet,
-    ffi::c_long,
+    collections::{BTreeSet, HashMap},
     fmt,
     io::Read,
     marker::PhantomData,
-    num::{NonZeroU32, NonZeroUsize},
     rc::Rc,
     sync::{
         Arc, Once,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
 use crossbeam_channel::{Receiver, Sender};
-use curl::easy::{Easy2, Handler, InfoType, WriteError};
+use curl::easy::{Easy2, Handler, WriteError};
 use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     advance_cookie_request_context,
 };
-use moli_curl::{
-    CurlHttpSender, CurlMultiCompletion, CurlMultiJob, CurlMultiRuntime, CurlMultiRuntimeConfig,
-    CurlOriginKey,
-};
+use moli_curl::{CurlMultiRuntime, CurlMultiRuntimeConfig};
 use moli_url_policy::ensure_http_network_transport_url;
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
@@ -40,42 +35,31 @@ use crate::{
     StreamingRawResponse,
     blocking::{
         CachedStreamingResponseLookup, RawStreamingResponseCollector, RequestHttpVersion,
-        RequestTransferMetrics, ResponseCollector, StreamingCachePlan, StreamingHtmlResponseStart,
+        StreamingCachePlan, StreamingHtmlResponseStart,
         StreamingResponseCollector, cached_streaming_response_body_exceeds_response_limit,
-        cached_streaming_response_is_stale, configure_easy, cookie_access_report_for_request,
+        cached_streaming_response_is_stale, cookie_access_report_for_request,
         cookie_header_from_report, finish_streaming_cached_response,
         load_cached_streaming_response_lookup, log_request_completion,
         merge_cached_not_modified_streaming_response_lookup,
         network_request_extra_info_from_headers, next_followed_redirect_url_from_parts,
         remove_cached_response, response_headers_forbid_cache_storage, store_response_cookies,
-        transfer_metrics_from_easy, validation_headers_for_cached_streaming_response_lookup,
+        validation_headers_for_cached_streaming_response_lookup,
     },
     client_hints::{
         ClientHintResponseAction, ClientHintResponsePolicy, SharedClientHintPreferences,
         SharedNavigationClientHintRestarts, prepare_client_hint_request,
     },
-    dns::curl_dns_resolution,
-    network_fetch_result::NetworkObservationRecorder,
-    proxy::resolve_http_proxy_route,
-    proxy_connect::{ProxyConnectResponse, ProxyConnectResponseRecorder},
+    wreq_runtime::{WreqCompletion, WreqHttpJob, WreqOriginKey, WreqResponseMode, WreqRuntime},
 };
 
-const DEFAULT_RUNTIME_TRANSFERS: usize = 256;
-const RUNTIME_POLL_INTERVAL: Duration = Duration::from_millis(50);
-// curl-sys does not currently expose CURLINFO_HTTP_VERSION. This value is
-// CURLINFO_LONG + 46 in curl's public curl.h ABI.
-const CURLINFO_HTTP_VERSION: curl_sys::CURLINFO = curl_sys::CURLINFO_LONG + 46;
-static NEXT_FETCH_RUNTIME_ID: AtomicU64 = AtomicU64::new(0);
-static INSTALL_FETCH_RUNTIME_PANIC_HOOK: Once = Once::new();
+mod wreq_integration;
+use wreq_integration::{empty_http_navigation_https_upgrade_url, should_retry_wreq_http2_failure_over_http1};
+use wreq_integration::record_wreq_request_headers;
 
-fn curl_runtime_deadline(request: &Request, config: &FetchConfig) -> Option<Instant> {
-    let timeout = request.effective_request_timeout(config);
-    if timeout.is_zero() {
-        None
-    } else {
-        Instant::now().checked_add(timeout)
-    }
-}
+const RUNTIME_POLL_INTERVAL: Duration = Duration::from_millis(50);
+static NEXT_FETCH_RUNTIME_ID: AtomicU64 = AtomicU64::new(0);
+static NEXT_WREQ_JOB_ID: AtomicU64 = AtomicU64::new(0);
+static INSTALL_FETCH_RUNTIME_PANIC_HOOK: Once = Once::new();
 
 thread_local! {
     /// Panic diagnostics are opt-in per semantic owner thread. The process-wide
@@ -119,7 +103,7 @@ fn install_fetch_runtime_panic_hook() {
                     location: panic_info.location().map(|location| {
                         format!(
                             "{}:{}:{}",
-                            location.file(),
+                            location.file().replace('\\', "/"),
                             location.line(),
                             location.column()
                         )
@@ -282,7 +266,6 @@ type RuntimeTextResponseTx = oneshot::Sender<Result<Response>>;
 pub(crate) type RuntimeTextResponseCallback = Box<dyn FnOnce(Result<Response>) + Send + 'static>;
 type RuntimeRawResponseTx = oneshot::Sender<Result<RawResponse>>;
 type RuntimeStreamingCompletionTx = oneshot::Sender<Result<()>>;
-type RuntimeCurlCompletion = CurlMultiCompletion<FetchTransferHandler, ActiveTransferContext>;
 
 enum RuntimeResponseTx {
     Text(RuntimeTextResponseTx),
@@ -389,20 +372,24 @@ impl FetchRuntimeOwner {
         let shutdown_requested = Arc::new(AtomicBool::new(false));
         #[cfg(test)]
         let owner_started = Arc::new(AtomicBool::new(false));
-        let (curl_runtime, curl_completion_rx) = CurlMultiRuntime::new(curl_runtime_config(config))
-            .expect("failed to start fetch curl multi runtime");
+        let curl_runtime = CurlMultiRuntime::new(websocket_runtime_config())
+            .expect("failed to start fetch WebSocket curl runtime");
         let websocket_connector = curl_runtime
             .websocket_connector()
             .with_network_address_policy(config.network_address_policy());
-        let curl_http = curl_runtime.http_sender();
+        let (wreq_completion_tx, wreq_completion_rx) = crossbeam_channel::unbounded();
+        let wreq_runtime = WreqRuntime::new(config, move |completion| {
+            let _ = wreq_completion_tx.send(completion);
+        })
+        .expect("failed to start wreq HTTP runtime");
         let owner = RuntimeOwner {
             config: config.clone(),
             cookie_store,
             client_hint_preferences,
             request_rx,
             curl_runtime,
-            curl_http,
-            curl_completion_rx,
+            wreq_runtime,
+            wreq_completion_rx,
             shutdown_requested: Arc::clone(&shutdown_requested),
             #[cfg(test)]
             owner_started: Arc::clone(&owner_started),
@@ -709,41 +696,41 @@ struct RuntimeOwner {
     cookie_store: SharedBrowserCookieStore,
     client_hint_preferences: SharedClientHintPreferences,
     request_rx: Receiver<RuntimeCommand>,
-    curl_runtime: CurlMultiRuntime<FetchTransferHandler, ActiveTransferContext>,
-    curl_http: CurlHttpSender<FetchTransferHandler, ActiveTransferContext>,
-    curl_completion_rx: Receiver<RuntimeCurlCompletion>,
+    curl_runtime: CurlMultiRuntime,
+    wreq_runtime: WreqRuntime,
+    wreq_completion_rx: Receiver<WreqCompletion>,
     shutdown_requested: Arc<AtomicBool>,
     #[cfg(test)]
     owner_started: Arc<AtomicBool>,
 }
 
 impl RuntimeOwner {
-    fn run(self) {
+    fn run(mut self) {
         #[cfg(test)]
         self.owner_started.store(true, Ordering::SeqCst);
         let mut state = OwnerState::default();
 
         loop {
             self.drain_commands(&mut state);
-            self.drain_curl_completions(&mut state);
+            self.drain_wreq_completions(&mut state);
 
             if state.closed && state.active_transfers == 0 {
                 return;
             }
 
             if state.closed {
-                self.wait_for_curl_completion(&mut state);
+                self.wait_for_completion(&mut state);
                 continue;
             }
 
             crossbeam_channel::select! {
                 recv(self.request_rx) -> command => self.handle_command_result(&mut state, command),
-                recv(self.curl_completion_rx) -> completion => self.handle_completion_result(&mut state, completion),
+                recv(self.wreq_completion_rx) -> completion => self.handle_wreq_completion_result(&mut state, completion),
             }
         }
     }
 
-    fn drain_commands(&self, state: &mut OwnerState) {
+    fn drain_commands(&mut self, state: &mut OwnerState) {
         loop {
             match self.request_rx.try_recv() {
                 Ok(command) => self.handle_command(state, command),
@@ -756,28 +743,39 @@ impl RuntimeOwner {
         }
     }
 
-    fn drain_curl_completions(&self, state: &mut OwnerState) {
-        loop {
-            match self.curl_completion_rx.try_recv() {
-                Ok(completion) => self.finish_active_transfer(state, completion),
-                Err(crossbeam_channel::TryRecvError::Empty) => break,
-                Err(crossbeam_channel::TryRecvError::Disconnected) => {
-                    state.active_transfers = 0;
-                    break;
-                }
-            }
+    fn drain_wreq_completions(&self, state: &mut OwnerState) {
+        while let Ok(completion) = self.wreq_completion_rx.try_recv() {
+            self.finish_wreq_completion(state, completion);
         }
     }
 
-    fn wait_for_curl_completion(&self, state: &mut OwnerState) {
-        match self.curl_completion_rx.recv() {
-            Ok(completion) => self.finish_active_transfer(state, completion),
-            Err(_) => state.active_transfers = 0,
+    fn wait_for_completion(&self, state: &mut OwnerState) {
+        match self.wreq_completion_rx.recv() {
+            Ok(completion) => self.finish_wreq_completion(state, completion),
+            Err(_) => self.fail_pending_wreq(state),
+        }
+    }
+
+    fn fail_pending_wreq(&self, state: &mut OwnerState) {
+        for (_, context) in state.wreq_pending.drain() {
+            let error = anyhow!("wreq HTTP runtime completion channel closed");
+            match context {
+                ActiveWreqTransferContext::Buffered(context) => {
+                    send_response(context.job.response_tx, Err(error));
+                }
+                ActiveWreqTransferContext::Streaming { context, easy } => {
+                    fail_streaming_job_with_easy(context.job, Some(easy), error);
+                }
+                ActiveWreqTransferContext::StreamingRaw { context, easy } => {
+                    fail_raw_streaming_job_with_easy(context.job, Some(easy), error);
+                }
+            }
+            state.active_transfers = state.active_transfers.saturating_sub(1);
         }
     }
 
     fn handle_command_result(
-        &self,
+        &mut self,
         state: &mut OwnerState,
         command: std::result::Result<RuntimeCommand, crossbeam_channel::RecvError>,
     ) {
@@ -787,18 +785,19 @@ impl RuntimeOwner {
         }
     }
 
-    fn handle_completion_result(
+    fn handle_wreq_completion_result(
         &self,
         state: &mut OwnerState,
-        completion: std::result::Result<RuntimeCurlCompletion, crossbeam_channel::RecvError>,
+        completion: std::result::Result<WreqCompletion, crossbeam_channel::RecvError>,
     ) {
         match completion {
-            Ok(completion) => self.finish_active_transfer(state, completion),
-            Err(_) => state.active_transfers = 0,
+            Ok(completion) => self.finish_wreq_completion(state, completion),
+            Err(_) => self.fail_pending_wreq(state),
         }
     }
 
-    fn handle_command(&self, state: &mut OwnerState, command: RuntimeCommand) {
+    #[inline(never)]
+    fn handle_command(&mut self, state: &mut OwnerState, command: RuntimeCommand) {
         match command {
             RuntimeCommand::Request(job) if state.closed => {
                 send_response(
@@ -828,13 +827,27 @@ impl RuntimeOwner {
         }
     }
 
-    fn close(&self, state: &mut OwnerState) {
+    fn close(&mut self, state: &mut OwnerState) {
         if state.closed {
             return;
         }
         state.closed = true;
         self.shutdown_requested.store(true, Ordering::SeqCst);
+        for context in state.wreq_pending.values() {
+            match context {
+                ActiveWreqTransferContext::Buffered(context) => {
+                    context.job.cancel_handle.cancel();
+                }
+                ActiveWreqTransferContext::Streaming { context, .. } => {
+                    context.job.cancel_handle.cancel();
+                }
+                ActiveWreqTransferContext::StreamingRaw { context, .. } => {
+                    context.job.cancel_handle.cancel();
+                }
+            }
+        }
         self.curl_runtime.shutdown();
+        self.wreq_runtime.shutdown_and_join();
     }
 
     fn start_job_or_reply(&self, state: &mut OwnerState, job: RuntimeJob) {
@@ -849,18 +862,15 @@ impl RuntimeOwner {
             return;
         }
 
-        match self.start_job_attempt(job) {
+        match self.start_job_attempt(state, job) {
             Ok(JobOutcome::Submitted) => state.active_transfers += 1,
-            Ok(JobOutcome::Complete(response_tx, response)) => {
-                send_response(response_tx, Ok(*response))
-            }
-            Ok(JobOutcome::Retry(job)) => self.start_job_or_reply(state, *job),
             Err((response_tx, error)) => send_response(response_tx, Err(error)),
         }
     }
 
     fn start_job_attempt(
         &self,
+        state: &mut OwnerState,
         mut job: RuntimeJob,
     ) -> std::result::Result<JobOutcome, (RuntimeResponseTx, anyhow::Error)> {
         if job.cancel_handle.is_cancelled() {
@@ -893,47 +903,29 @@ impl RuntimeOwner {
             &job.request,
             &job.current_url,
         );
-        let mut easy = Easy2::new(FetchTransferHandler::new_buffered(ResponseCollector::new(
-            Some(job.cancel_handle.clone()),
-        )));
-        easy.get_mut()
-            .buffered_mut()
-            .expect("buffered request should use buffered collector")
-            .begin_request(self.config.http_max_response_size());
-        let proxy_route = match resolve_http_proxy_route(&self.config, &job.current_url) {
-            Ok(route) => route,
-            Err(error) => return Err((job.response_tx, error)),
-        };
-        if let Err(error) = configure_network_observation(
-            &mut easy,
+        let outgoing_headers =
+            match crate::blocking::outgoing_request_header_bytes_for_url_with_auth(
+                &self.config,
+                &prepared_request.request,
+                &job.current_url,
+                cookie_header.as_deref(),
+            ) {
+                Ok(headers) => wreq_request_headers_for_observation(
+                    &self.config,
+                    &prepared_request.request,
+                    headers,
+                ),
+                Err(error) => return Err((job.response_tx, error)),
+            };
+        record_wreq_request_headers(
             &job.request,
             request_cookie_report.as_ref(),
-            proxy_route.is_proxy() && job.current_url.scheme() == "https",
-        ) {
-            return Err((job.response_tx, error));
-        }
-        let outgoing_headers = match configure_easy(
-            &mut easy,
-            &self.config,
-            &proxy_route,
-            &prepared_request.request,
-            &job.current_url,
-            cookie_header.as_deref(),
-            job.http_version,
-            // Buffered transfers are now the auth/compatibility fallback and
-            // do not participate in disk-cache validation. Cache IO stays on
-            // the streaming reader/writer paths.
-            None,
-        )
-        .with_context(|| anyhow!("failed to configure curl request for {}", job.current_url))
-        {
-            Ok(headers) => headers,
-            Err(error) => return Err((job.response_tx, error)),
-        };
+            &outgoing_headers,
+        );
         let request_extra_info = job.request.is_top_level_navigation_request().then(|| {
             network_request_extra_info_from_headers(
                 &self.config,
-                &outgoing_headers,
+                &outgoing_headers.to_byte_strings(),
                 request_cookie_report.as_ref(),
             )
         });
@@ -943,40 +935,32 @@ impl RuntimeOwner {
             request_extra_info.as_ref(),
         );
 
-        let label = job.current_url.to_string();
-        let dns_resolution = match curl_dns_resolution(&self.config, &job.current_url, &proxy_route)
-        {
-            Ok(resolution) => resolution,
-            Err(error) => return Err((job.response_tx, error)),
-        };
         let context = ActiveBufferedTransferContext {
             job,
             request_cookie_report,
             request_extra_info,
             response_policy: prepared_request.response_policy,
         };
-        let curl_job = CurlMultiJob {
-            easy,
+        let id = NEXT_WREQ_JOB_ID.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let wreq_job = WreqHttpJob {
+            id,
+            request: prepared_request.request,
+            current_url: context.job.current_url.clone(),
             origin: context.job.origin_key.clone(),
-            deadline: curl_runtime_deadline(&context.job.request, &self.config),
-            dns_resolution,
             priority: request_fetch_priority_rank(&context.job.request),
-            label,
-            context: ActiveTransferContext::Buffered(Box::new(context)),
+            cookie_header,
+            max_response_size: self.config.http_max_response_size(),
+            cancel_handle: context.job.cancel_handle.clone(),
+            http_version: context.job.http_version,
+            response_mode: WreqResponseMode::Buffered,
         };
-        match self.curl_http.submit(curl_job) {
-            Ok(_) => Ok(JobOutcome::Submitted),
-            Err(error) => Err((
-                error
-                    .job
-                    .context
-                    .into_buffered()
-                    .expect("buffered submit should return buffered context")
-                    .job
-                    .response_tx,
-                anyhow!("failed to submit curl runtime job: {}", error.error),
-            )),
+        if let Err(error) = self.wreq_runtime.submit(wreq_job) {
+            return Err((context.job.response_tx, error));
         }
+        state
+            .wreq_pending
+            .insert(id, ActiveWreqTransferContext::Buffered(context));
+        Ok(JobOutcome::Submitted)
     }
 
     fn start_streaming_job_or_reply(&self, state: &mut OwnerState, job: StreamingRuntimeJob) {
@@ -1084,37 +1068,28 @@ impl RuntimeOwner {
             cookie_header.clone(),
         ));
 
-        let proxy_route = match resolve_http_proxy_route(&self.config, &job.current_url) {
-            Ok(route) => route,
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
-        };
-        if let Err(error) = configure_network_observation(
-            &mut easy,
-            &job.request,
-            request_cookie_report.as_ref(),
-            proxy_route.is_proxy() && job.current_url.scheme() == "https",
-        ) {
-            return Err((Box::new(job), Some(easy), error));
-        }
-        let outgoing_headers = match configure_easy(
-            &mut easy,
+        let outgoing_headers = match crate::blocking::outgoing_request_header_bytes_for_url_with_auth(
             &self.config,
-            &proxy_route,
             &prepared_request.request,
             &job.current_url,
             cookie_header.as_deref(),
-            job.http_version,
-            None,
-        )
-        .with_context(|| anyhow!("failed to configure curl request for {}", job.current_url))
-        {
-            Ok(headers) => headers,
+        ) {
+            Ok(headers) => wreq_request_headers_for_observation(
+                &self.config,
+                &prepared_request.request,
+                headers,
+            ),
             Err(error) => return Err((Box::new(job), Some(easy), error)),
         };
+        record_wreq_request_headers(
+            &job.request,
+            request_cookie_report.as_ref(),
+            &outgoing_headers,
+        );
         let request_extra_info = job.request.is_top_level_navigation_request().then(|| {
             network_request_extra_info_from_headers(
                 &self.config,
-                &outgoing_headers,
+                &outgoing_headers.to_byte_strings(),
                 request_cookie_report.as_ref(),
             )
         });
@@ -1139,12 +1114,6 @@ impl RuntimeOwner {
         );
         collector.set_client_hint_response_policy(prepared_request.response_policy);
 
-        let label = job.current_url.to_string();
-        let dns_resolution = match curl_dns_resolution(&self.config, &job.current_url, &proxy_route)
-        {
-            Ok(resolution) => resolution,
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
-        };
         let context = ActiveStreamingTransferContext {
             job,
             request_cookie_report,
@@ -1152,30 +1121,27 @@ impl RuntimeOwner {
             request_cookie_header: cookie_header,
             effective_request: prepared_request.request,
         };
-        let curl_job = CurlMultiJob {
-            easy,
+        let id = NEXT_WREQ_JOB_ID.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let wreq_job = WreqHttpJob {
+            id,
+            request: context.effective_request.clone(),
+            current_url: context.job.current_url.clone(),
             origin: context.job.origin_key.clone(),
-            deadline: curl_runtime_deadline(&context.job.request, &self.config),
-            dns_resolution,
             priority: request_fetch_priority_rank(&context.job.request),
-            label,
-            context: ActiveTransferContext::Streaming(Box::new(context)),
+            cookie_header: context.request_cookie_header.clone(),
+            max_response_size: self.config.http_max_response_size(),
+            cancel_handle: context.job.cancel_handle.clone(),
+            http_version: context.job.http_version,
+            response_mode: WreqResponseMode::Streaming,
         };
-        match self.curl_http.submit(curl_job) {
-            Ok(_) => Ok(StreamingJobOutcome::Submitted),
-            Err(error) => {
-                let context = error
-                    .job
-                    .context
-                    .into_streaming()
-                    .expect("streaming submit should return streaming context");
-                Err((
-                    Box::new(context.job),
-                    Some(error.job.easy),
-                    anyhow!("failed to submit curl runtime job: {}", error.error),
-                ))
-            }
+        if let Err(error) = self.wreq_runtime.submit(wreq_job) {
+            return Err((Box::new(context.job), Some(easy), error));
         }
+        state.wreq_pending.insert(
+            id,
+            ActiveWreqTransferContext::Streaming { context, easy },
+        );
+        Ok(StreamingJobOutcome::Submitted)
     }
 
     fn start_raw_streaming_job_or_reply(
@@ -1290,39 +1256,37 @@ impl RuntimeOwner {
             job.current_url.clone(),
             cookie_header.clone(),
         ));
-        let proxy_route = match resolve_http_proxy_route(&self.config, &job.current_url) {
-            Ok(route) => route,
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
-        };
-        if let Err(error) = configure_network_observation(
-            &mut easy,
+        let mut transport_request = prepared_request.request.clone();
+        if let Some(cached_lookup) = stale_cached_lookup.as_ref() {
+            transport_request.request_headers.extend(
+                crate::RequestHeaders::from_bytes(
+                    validation_headers_for_cached_streaming_response_lookup(cached_lookup),
+                ),
+            );
+        }
+        let outgoing_headers =
+            match crate::blocking::outgoing_request_header_bytes_for_url_with_auth(
+                &self.config,
+                &transport_request,
+                &job.current_url,
+                cookie_header.as_deref(),
+            ) {
+                Ok(headers) => wreq_request_headers_for_observation(
+                    &self.config,
+                    &transport_request,
+                    headers,
+                ),
+                Err(error) => return Err((Box::new(job), Some(easy), error)),
+            };
+        record_wreq_request_headers(
             &job.request,
             request_cookie_report.as_ref(),
-            proxy_route.is_proxy() && job.current_url.scheme() == "https",
-        ) {
-            return Err((Box::new(job), Some(easy), error));
-        }
-        let outgoing_headers = match configure_easy(
-            &mut easy,
-            &self.config,
-            &proxy_route,
-            &prepared_request.request,
-            &job.current_url,
-            cookie_header.as_deref(),
-            job.http_version,
-            stale_cached_lookup
-                .as_ref()
-                .map(validation_headers_for_cached_streaming_response_lookup),
-        )
-        .with_context(|| anyhow!("failed to configure curl request for {}", job.current_url))
-        {
-            Ok(headers) => headers,
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
-        };
+            &outgoing_headers,
+        );
         let request_extra_info = job.request.is_top_level_navigation_request().then(|| {
             network_request_extra_info_from_headers(
                 &self.config,
-                &outgoing_headers,
+                &outgoing_headers.to_byte_strings(),
                 request_cookie_report.as_ref(),
             )
         });
@@ -1348,12 +1312,6 @@ impl RuntimeOwner {
         );
         collector.set_client_hint_response_policy(prepared_request.response_policy);
 
-        let label = job.current_url.to_string();
-        let dns_resolution = match curl_dns_resolution(&self.config, &job.current_url, &proxy_route)
-        {
-            Ok(resolution) => resolution,
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
-        };
         let context = ActiveRawStreamingTransferContext {
             job,
             request_cookie_report,
@@ -1362,262 +1320,27 @@ impl RuntimeOwner {
             stale_cached_lookup,
             effective_request: prepared_request.request,
         };
-        let curl_job = CurlMultiJob {
-            easy,
+        let id = NEXT_WREQ_JOB_ID.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let wreq_job = WreqHttpJob {
+            id,
+            request: transport_request,
+            current_url: context.job.current_url.clone(),
             origin: context.job.origin_key.clone(),
-            deadline: curl_runtime_deadline(&context.job.request, &self.config),
-            dns_resolution,
             priority: request_fetch_priority_rank(&context.job.request),
-            label,
-            context: ActiveTransferContext::StreamingRaw(Box::new(context)),
+            cookie_header: context.request_cookie_header.clone(),
+            max_response_size: self.config.http_max_response_size(),
+            cancel_handle: context.job.cancel_handle.clone(),
+            http_version: context.job.http_version,
+            response_mode: WreqResponseMode::Streaming,
         };
-        match self.curl_http.submit(curl_job) {
-            Ok(_) => Ok(StreamingJobOutcome::Submitted),
-            Err(error) => {
-                let context = error
-                    .job
-                    .context
-                    .into_streaming_raw()
-                    .expect("raw streaming submit should return raw streaming context");
-                Err((
-                    Box::new(context.job),
-                    Some(error.job.easy),
-                    anyhow!("failed to submit curl runtime job: {}", error.error),
-                ))
-            }
+        if let Err(error) = self.wreq_runtime.submit(wreq_job) {
+            return Err((Box::new(context.job), Some(easy), error));
         }
-    }
-
-    fn finish_active_transfer(&self, state: &mut OwnerState, completion: RuntimeCurlCompletion) {
-        state.active_transfers = state.active_transfers.saturating_sub(1);
-        match completion.context {
-            ActiveTransferContext::Buffered(context) => {
-                match self.finish_buffered_transfer_inner(
-                    completion.easy,
-                    completion.result,
-                    *context,
-                ) {
-                    Ok(JobOutcome::Submitted) => state.active_transfers += 1,
-                    Ok(JobOutcome::Complete(response_tx, response)) => {
-                        send_response(response_tx, Ok(*response))
-                    }
-                    Ok(JobOutcome::Retry(job)) => self.start_job_or_reply(state, *job),
-                    Err((response_tx, error)) => send_response(response_tx, Err(error)),
-                }
-            }
-            ActiveTransferContext::Streaming(context) => {
-                self.finish_streaming_transfer(state, completion.easy, completion.result, *context);
-            }
-            ActiveTransferContext::StreamingRaw(context) => self.finish_raw_streaming_transfer(
-                state,
-                completion.easy,
-                completion.result,
-                *context,
-            ),
-        }
-    }
-
-    fn finish_buffered_transfer_inner(
-        &self,
-        mut easy: Option<Easy2<FetchTransferHandler>>,
-        result: Result<()>,
-        context: ActiveBufferedTransferContext,
-    ) -> std::result::Result<JobOutcome, (RuntimeResponseTx, anyhow::Error)> {
-        let ActiveBufferedTransferContext {
-            mut job,
-            request_cookie_report,
-            request_extra_info,
-            response_policy,
-        } = context;
-        if self.shutdown_requested.load(Ordering::SeqCst) {
-            return Err((
-                job.response_tx,
-                anyhow::Error::new(crate::FetchCancelled)
-                    .context("fetch runtime request cancelled during shutdown"),
-            ));
-        }
-        if let Err(error) = result {
-            if job.cancel_handle.is_cancelled() {
-                return Err((
-                    job.response_tx,
-                    anyhow::Error::new(crate::FetchCancelled)
-                        .context("fetch runtime request cancelled"),
-                ));
-            }
-            if let Some(response) = easy.as_mut().and_then(take_failed_proxy_connect_response) {
-                let response = proxy_connect_raw_response(
-                    &job.current_url,
-                    &job.request.redirect_chain,
-                    request_cookie_report,
-                    response,
-                );
-                return Ok(JobOutcome::Complete(
-                    job.response_tx,
-                    Box::new(CompletedBufferedResponse::Raw(response)),
-                ));
-            }
-            let used_http2 = easy.as_ref().is_some_and(transfer_used_http2);
-            if should_retry_http2_failure_over_http1(
-                &job.request,
-                job.http_version,
-                used_http2,
-                &error,
-            ) {
-                tracing::debug!(
-                    url = %job.current_url,
-                    error = %error,
-                    "retrying safe request over HTTP/1.1 after HTTP/2 protocol error"
-                );
-                job.http_version = RequestHttpVersion::Http1Only;
-                return Ok(JobOutcome::Retry(Box::new(job)));
-            }
-            if let Some(upgraded_url) = empty_http_navigation_https_upgrade_url(
-                &job.request,
-                &job.current_url,
-                job.empty_http_https_upgrade_attempted,
-                &error,
-            ) {
-                tracing::debug!(
-                    from_url = %job.current_url,
-                    to_url = %upgraded_url,
-                    error = %error,
-                    "retrying empty HTTP navigation response over HTTPS"
-                );
-                job.current_cookie_context = advance_cookie_request_context(
-                    job.current_cookie_context,
-                    &job.request.url,
-                    &upgraded_url,
-                );
-                job.request.redirect_chain.push(https_upgrade_redirect_info(
-                    job.current_url.clone(),
-                    upgraded_url.clone(),
-                    request_cookie_report,
-                ));
-                job.current_url = upgraded_url;
-                job.origin_key = origin_key_for_url(&job.current_url);
-                job.empty_http_https_upgrade_attempted = true;
-                job.http_version = RequestHttpVersion::PreferHttp2;
-                return Ok(JobOutcome::Retry(Box::new(job)));
-            }
-            return Err((job.response_tx, error));
-        }
-        let Some(mut easy) = easy else {
-            return Err((
-                job.response_tx,
-                anyhow!(
-                    "curl runtime completed {} without returning an easy handle",
-                    job.current_url
-                ),
-            ));
-        };
-
-        let (mut response, transfer_metrics) =
-            match collect_buffered_response(&mut easy, &job.current_url) {
-                Ok(response) => response,
-                Err(error) => return Err((job.response_tx, error)),
-            };
-        log_request_completion(
-            &job.request.method,
-            &job.current_url,
-            &response.final_url,
-            response.status,
-            &transfer_metrics,
+        state.wreq_pending.insert(
+            id,
+            ActiveWreqTransferContext::StreamingRaw { context, easy },
         );
-        let cookie_set_reports = if job.request.allows_credentials_for_url(&response.final_url) {
-            match store_response_cookies(
-                &self.cookie_store,
-                &response.final_url,
-                &response.headers,
-                &job.current_cookie_context,
-            ) {
-                Ok(cookie_set_reports) => cookie_set_reports,
-                Err(error) => return Err((job.response_tx, error)),
-            }
-        } else {
-            Vec::new()
-        };
-        if response_policy.observe_response(&response.final_url, &response.headers)
-            == ClientHintResponseAction::RestartNavigation
-        {
-            tracing::debug!(
-                url = %job.current_url,
-                "restarting navigation before response commit for missing Critical-CH headers"
-            );
-            job.request
-                .redirect_chain
-                .push(critical_client_hint_restart_redirect_info(
-                    response.final_url.clone(),
-                    network_response_extra_info(
-                        request_extra_info.expect(
-                            "Critical-CH restart should only apply to top-level navigation",
-                        ),
-                        response.status,
-                        response.headers.clone(),
-                        cookie_set_reports,
-                    ),
-                ));
-            return Ok(JobOutcome::Retry(Box::new(job)));
-        }
-
-        response.request_cookie_report = request_cookie_report;
-        response.cookie_set_reports = cookie_set_reports;
-        response = response.with_network_request_extra_info(request_extra_info.clone());
-
-        let next_url = match next_followed_redirect_url_from_parts(
-            &job.request,
-            &response.final_url,
-            response.status,
-            &response.headers,
-            job.redirect_count,
-        ) {
-            Ok(next_url) => next_url,
-            Err(error) => return Err((job.response_tx, error)),
-        };
-        if let Some(next_url) = next_url
-            && job.request.follow_redirects
-        {
-            let redirect_has_extra_info = request_extra_info.is_some() && !response.from_cache;
-            job.request.redirect_chain.push(RedirectInfo {
-                source: crate::RedirectSource::Network,
-                from_url: response.final_url.clone(),
-                to_url: next_url.clone(),
-                status: response.status,
-                headers: response.headers.clone(),
-                network_extra_info_available: redirect_has_extra_info,
-                request_extra_info: None,
-                response_extra_info: request_extra_info.map(|request_extra_info| {
-                    network_response_extra_info(
-                        request_extra_info,
-                        response.status,
-                        response.headers.clone(),
-                        response.cookie_set_reports.clone(),
-                    )
-                }),
-                redirect_has_extra_info,
-                request_cookie_report: None,
-                cookie_set_reports: response.cookie_set_reports.clone(),
-                from_cache: response.from_cache,
-                negotiated_http_version: response.negotiated_http_version,
-            });
-            job.current_cookie_context = advance_cookie_request_context(
-                job.current_cookie_context,
-                &job.request.url,
-                &next_url,
-            );
-            job.request.apply_redirect_status(response.status);
-            job.current_url = next_url;
-            job.origin_key = origin_key_for_url(&job.current_url);
-            job.redirect_count += 1;
-            job.http_version = RequestHttpVersion::PreferHttp2;
-            return Ok(JobOutcome::Retry(Box::new(job)));
-        }
-
-        response.redirected = !job.request.redirect_chain.is_empty();
-        response.redirect_chain = job.request.redirect_chain;
-        Ok(JobOutcome::Complete(
-            job.response_tx,
-            Box::new(CompletedBufferedResponse::Raw(response)),
-        ))
+        Ok(StreamingJobOutcome::Submitted)
     }
 
     fn finish_streaming_transfer(
@@ -1639,7 +1362,7 @@ impl RuntimeOwner {
             fail_streaming_job(
                 job,
                 anyhow!(
-                    "curl runtime completed streaming request without returning an easy handle"
+                    "wreq runtime completed streaming request without returning its collector"
                 ),
             );
             return;
@@ -1648,7 +1371,7 @@ impl RuntimeOwner {
         if easy.get_ref().streaming().is_none() {
             fail_streaming_job(
                 job,
-                anyhow!("curl runtime returned non-streaming easy for streaming request"),
+                    anyhow!("wreq runtime returned an invalid streaming collector"),
             );
             return;
         }
@@ -1734,23 +1457,9 @@ impl RuntimeOwner {
                 .is_some_and(StreamingResponseCollector::started);
             if !response_started
                 && !job.cancel_handle.is_cancelled()
-                && let Some(response) = take_failed_proxy_connect_response(&mut easy)
-            {
-                complete_streaming_proxy_connect_response(
-                    job,
-                    easy,
-                    request_cookie_report,
-                    response,
-                );
-                return;
-            }
-            let used_http2 = transfer_used_http2(&easy);
-            if !response_started
-                && !job.cancel_handle.is_cancelled()
-                && should_retry_http2_failure_over_http1(
+                && should_retry_wreq_http2_failure_over_http1(
                     &job.request,
                     job.http_version,
-                    used_http2,
                     &error,
                 )
             {
@@ -1814,7 +1523,6 @@ impl RuntimeOwner {
         }
 
         let final_url = job.current_url.clone();
-        let negotiated_http_version = negotiated_http_version_from_easy(&easy);
         let (status, headers, cookie_set_reports, collector_http_version) = {
             let streaming = easy
                 .get_mut()
@@ -1827,14 +1535,12 @@ impl RuntimeOwner {
                 streaming.negotiated_http_version(),
             )
         };
-        let negotiated_http_version = negotiated_http_version.or(collector_http_version);
-        let transfer_metrics = transfer_metrics_from_easy(&easy, &headers);
+        let negotiated_http_version = collector_http_version;
         log_request_completion(
             &job.request.method,
             &job.current_url,
             &final_url,
             status,
-            &transfer_metrics,
         );
 
         let next_url = match next_followed_redirect_url_from_parts(
@@ -1958,7 +1664,7 @@ impl RuntimeOwner {
             fail_raw_streaming_job(
                 job,
                 anyhow!(
-                    "curl runtime completed raw streaming request without returning an easy handle"
+                    "wreq runtime completed raw streaming request without returning its collector"
                 ),
             );
             return;
@@ -1967,7 +1673,7 @@ impl RuntimeOwner {
         if easy.get_ref().raw_streaming().is_none() {
             fail_raw_streaming_job(
                 job,
-                anyhow!("curl runtime returned non-raw-streaming easy for raw streaming request"),
+                    anyhow!("wreq runtime returned an invalid raw streaming collector"),
             );
             return;
         }
@@ -2053,23 +1759,9 @@ impl RuntimeOwner {
                 .is_some_and(RawStreamingResponseCollector::started);
             if !response_started
                 && !job.cancel_handle.is_cancelled()
-                && let Some(response) = take_failed_proxy_connect_response(&mut easy)
-            {
-                complete_raw_streaming_proxy_connect_response(
-                    job,
-                    easy,
-                    request_cookie_report,
-                    response,
-                );
-                return;
-            }
-            let used_http2 = transfer_used_http2(&easy);
-            if !response_started
-                && !job.cancel_handle.is_cancelled()
-                && should_retry_http2_failure_over_http1(
+                && should_retry_wreq_http2_failure_over_http1(
                     &job.request,
                     job.http_version,
-                    used_http2,
                     &error,
                 )
             {
@@ -2133,7 +1825,6 @@ impl RuntimeOwner {
         }
 
         let final_url = job.current_url.clone();
-        let negotiated_http_version = negotiated_http_version_from_easy(&easy);
         let (status, headers, cookie_set_reports, collector_http_version) = {
             let streaming = easy
                 .get_mut()
@@ -2146,14 +1837,12 @@ impl RuntimeOwner {
                 streaming.negotiated_http_version(),
             )
         };
-        let negotiated_http_version = negotiated_http_version.or(collector_http_version);
-        let transfer_metrics = transfer_metrics_from_easy(&easy, &headers);
+        let negotiated_http_version = collector_http_version;
         log_request_completion(
             &job.request.method,
             &job.current_url,
             &final_url,
             status,
-            &transfer_metrics,
         );
 
         if status == 304
@@ -2501,6 +2190,7 @@ impl RuntimeOwner {
 struct OwnerState {
     closed: bool,
     active_transfers: usize,
+    wreq_pending: HashMap<u64, ActiveWreqTransferContext>,
 }
 
 #[derive(Debug)]
@@ -2509,7 +2199,7 @@ struct RuntimeJob {
     current_url: Url,
     current_cookie_context: NetworkCookieRequestContext,
     redirect_count: usize,
-    origin_key: Option<CurlOriginKey>,
+    origin_key: Option<WreqOriginKey>,
     response_tx: RuntimeResponseTx,
     cancel_handle: FetchCancelHandle,
     http_version: RequestHttpVersion,
@@ -2544,7 +2234,7 @@ struct StreamingRuntimeJob {
     current_url: Url,
     current_cookie_context: NetworkCookieRequestContext,
     redirect_count: usize,
-    origin_key: Option<CurlOriginKey>,
+    origin_key: Option<WreqOriginKey>,
     started_tx: Option<oneshot::Sender<Result<StreamingHtmlResponseStart>>>,
     body_tx: Option<mpsc::UnboundedSender<String>>,
     completion_tx: RuntimeStreamingCompletionTx,
@@ -2587,7 +2277,7 @@ struct StreamingRawRuntimeJob {
     current_url: Url,
     current_cookie_context: NetworkCookieRequestContext,
     redirect_count: usize,
-    origin_key: Option<CurlOriginKey>,
+    origin_key: Option<WreqOriginKey>,
     started_tx: Option<oneshot::Sender<Result<StreamingHtmlResponseStart>>>,
     body_tx: Option<mpsc::UnboundedSender<Vec<u8>>>,
     completion_tx: RuntimeStreamingCompletionTx,
@@ -2625,36 +2315,6 @@ impl StreamingRawRuntimeJob {
     }
 }
 
-enum ActiveTransferContext {
-    Buffered(Box<ActiveBufferedTransferContext>),
-    Streaming(Box<ActiveStreamingTransferContext>),
-    StreamingRaw(Box<ActiveRawStreamingTransferContext>),
-}
-
-impl ActiveTransferContext {
-    fn into_buffered(self) -> Option<ActiveBufferedTransferContext> {
-        match self {
-            Self::Buffered(context) => Some(*context),
-            Self::Streaming(_) | Self::StreamingRaw(_) => None,
-        }
-    }
-
-    fn into_streaming(self) -> Option<ActiveStreamingTransferContext> {
-        match self {
-            Self::Streaming(context) => Some(*context),
-            Self::Buffered(_) => None,
-            Self::StreamingRaw(_) => None,
-        }
-    }
-
-    fn into_streaming_raw(self) -> Option<ActiveRawStreamingTransferContext> {
-        match self {
-            Self::StreamingRaw(context) => Some(*context),
-            Self::Buffered(_) | Self::Streaming(_) => None,
-        }
-    }
-}
-
 struct ActiveBufferedTransferContext {
     job: RuntimeJob,
     request_cookie_report: Option<StoredCookieQueryReport>,
@@ -2681,21 +2341,14 @@ struct ActiveRawStreamingTransferContext {
 
 pub(crate) struct FetchTransferHandler {
     response: FetchResponseCollector,
-    network_observation_recorder: Option<NetworkObservationRecorder>,
-    proxy_connect_response_recorder: ProxyConnectResponseRecorder,
 }
 
 enum FetchResponseCollector {
-    Buffered(ResponseCollector),
     Streaming(StreamingResponseCollector),
     StreamingRaw(RawStreamingResponseCollector),
 }
 
 impl FetchTransferHandler {
-    fn new_buffered(collector: ResponseCollector) -> Self {
-        Self::new(FetchResponseCollector::Buffered(collector))
-    }
-
     fn new_streaming(collector: StreamingResponseCollector) -> Self {
         Self::new(FetchResponseCollector::Streaming(collector))
     }
@@ -2705,96 +2358,49 @@ impl FetchTransferHandler {
     }
 
     fn new(response: FetchResponseCollector) -> Self {
-        Self {
-            response,
-            network_observation_recorder: None,
-            proxy_connect_response_recorder: ProxyConnectResponseRecorder::default(),
-        }
-    }
-
-    fn buffered(&self) -> Option<&ResponseCollector> {
-        match &self.response {
-            FetchResponseCollector::Buffered(collector) => Some(collector),
-            FetchResponseCollector::Streaming(_) | FetchResponseCollector::StreamingRaw(_) => None,
-        }
-    }
-
-    fn buffered_mut(&mut self) -> Option<&mut ResponseCollector> {
-        match &mut self.response {
-            FetchResponseCollector::Buffered(collector) => Some(collector),
-            FetchResponseCollector::Streaming(_) | FetchResponseCollector::StreamingRaw(_) => None,
-        }
+        Self { response }
     }
 
     fn streaming_mut(&mut self) -> Option<&mut StreamingResponseCollector> {
         match &mut self.response {
             FetchResponseCollector::Streaming(collector) => Some(collector),
-            FetchResponseCollector::Buffered(_) | FetchResponseCollector::StreamingRaw(_) => None,
+            FetchResponseCollector::StreamingRaw(_) => None,
         }
     }
 
     fn streaming(&self) -> Option<&StreamingResponseCollector> {
         match &self.response {
             FetchResponseCollector::Streaming(collector) => Some(collector),
-            FetchResponseCollector::Buffered(_) | FetchResponseCollector::StreamingRaw(_) => None,
+            FetchResponseCollector::StreamingRaw(_) => None,
         }
     }
 
     fn raw_streaming_mut(&mut self) -> Option<&mut RawStreamingResponseCollector> {
         match &mut self.response {
             FetchResponseCollector::StreamingRaw(collector) => Some(collector),
-            FetchResponseCollector::Buffered(_) | FetchResponseCollector::Streaming(_) => None,
+            FetchResponseCollector::Streaming(_) => None,
         }
     }
 
     fn raw_streaming(&self) -> Option<&RawStreamingResponseCollector> {
         match &self.response {
             FetchResponseCollector::StreamingRaw(collector) => Some(collector),
-            FetchResponseCollector::Buffered(_) | FetchResponseCollector::Streaming(_) => None,
+            FetchResponseCollector::Streaming(_) => None,
         }
     }
 
-    fn begin_transfer(
-        &mut self,
-        network_observation_recorder: Option<NetworkObservationRecorder>,
-        capture_proxy_connect_response: bool,
-    ) {
-        self.network_observation_recorder = network_observation_recorder;
-        self.proxy_connect_response_recorder
-            .begin_transfer(capture_proxy_connect_response);
-    }
-
-    fn take_failed_proxy_connect_response(
-        &mut self,
-        connect_status: u32,
-    ) -> Option<ProxyConnectResponse> {
-        let response = self
-            .proxy_connect_response_recorder
-            .take_failed_response(connect_status);
-        if response.is_some()
-            && let Some(recorder) = self.network_observation_recorder.as_ref()
-        {
-            recorder.record_failed_proxy_connect_terminal();
-        }
-        response
-    }
 }
 
 impl Handler for FetchTransferHandler {
     fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
         match &mut self.response {
-            FetchResponseCollector::Buffered(collector) => collector.write(data),
             FetchResponseCollector::Streaming(collector) => collector.write(data),
             FetchResponseCollector::StreamingRaw(collector) => collector.write(data),
         }
     }
 
     fn header(&mut self, data: &[u8]) -> bool {
-        if let Some(recorder) = self.network_observation_recorder.as_ref() {
-            recorder.record_response_header_line(data);
-        }
         match &mut self.response {
-            FetchResponseCollector::Buffered(collector) => collector.header(data),
             FetchResponseCollector::Streaming(collector) => collector.header(data),
             FetchResponseCollector::StreamingRaw(collector) => collector.header(data),
         }
@@ -2802,9 +2408,6 @@ impl Handler for FetchTransferHandler {
 
     fn progress(&mut self, dltotal: f64, dlnow: f64, ultotal: f64, ulnow: f64) -> bool {
         match &mut self.response {
-            FetchResponseCollector::Buffered(collector) => {
-                collector.progress(dltotal, dlnow, ultotal, ulnow)
-            }
             FetchResponseCollector::Streaming(collector) => {
                 collector.progress(dltotal, dlnow, ultotal, ulnow)
             }
@@ -2814,47 +2417,10 @@ impl Handler for FetchTransferHandler {
         }
     }
 
-    fn debug(&mut self, kind: InfoType, data: &[u8]) {
-        match kind {
-            InfoType::HeaderOut => {
-                let is_proxy_connect = self
-                    .proxy_connect_response_recorder
-                    .record_outgoing_header_block(data);
-                if !is_proxy_connect
-                    && let Some(recorder) = self.network_observation_recorder.as_ref()
-                {
-                    recorder.record_request_header_block(data);
-                }
-            }
-            InfoType::HeaderIn => self
-                .proxy_connect_response_recorder
-                .record_incoming_header_line(data),
-            _ => {}
-        }
-    }
-}
-
-fn configure_network_observation(
-    easy: &mut Easy2<FetchTransferHandler>,
-    request: &Request,
-    request_cookie_report: Option<&StoredCookieQueryReport>,
-    capture_proxy_connect_response: bool,
-) -> Result<()> {
-    let recorder = request.network_observation_recorder().cloned();
-    let verbose = recorder.is_some() || capture_proxy_connect_response;
-    if let Some(recorder) = recorder.as_ref() {
-        recorder.set_current_request_cookie_report(request_cookie_report.cloned());
-    }
-    easy.get_mut()
-        .begin_transfer(recorder, capture_proxy_connect_response);
-    easy.verbose(verbose)
-        .context("failed to configure curl network observation")
 }
 
 enum JobOutcome {
     Submitted,
-    Complete(RuntimeResponseTx, Box<CompletedBufferedResponse>),
-    Retry(Box<RuntimeJob>),
 }
 
 enum StreamingJobOutcome {
@@ -3239,116 +2805,6 @@ fn script_fetch_scheduler_priority_rank(
     }
 }
 
-fn should_retry_http2_failure_over_http1(
-    request: &Request,
-    http_version: RequestHttpVersion,
-    used_http2: bool,
-    error: &anyhow::Error,
-) -> bool {
-    if http_version != RequestHttpVersion::PreferHttp2
-        || !(request.method.eq_ignore_ascii_case("GET")
-            || request.method.eq_ignore_ascii_case("HEAD"))
-    {
-        return false;
-    }
-
-    // RFC 9110 section 9.2.2 permits replaying an idempotent request after a
-    // communication failure before a response is exposed. The caller enforces
-    // that response boundary, while Http1Only makes this a single compatibility
-    // retry. A negotiated-H2 CURLE_SEND_ERROR is admitted because libcurl can
-    // surface a failure while emitting the RST_STREAM for a malformed response
-    // under that generic code. Use CURLINFO_HTTP_VERSION rather than unstable
-    // CURLOPT_ERRORBUFFER text to prove that the failed transfer used H2.
-    //
-    // CURLE_HTTP2_STREAM remains terminal: a stream-scoped failure alone does
-    // not show that changing the connection protocol would avoid the failure.
-    error.chain().any(|cause| {
-        cause
-            .downcast_ref::<curl::Error>()
-            .is_some_and(|error| error.is_http2_error() || (used_http2 && error.is_send_error()))
-    })
-}
-
-fn transfer_used_http2<H: Handler>(easy: &Easy2<H>) -> bool {
-    negotiated_http_version_from_easy(easy) == Some(NegotiatedHttpVersion::Http2)
-}
-
-fn negotiated_http_version_from_easy<H: Handler>(easy: &Easy2<H>) -> Option<NegotiatedHttpVersion> {
-    let mut version: c_long = 0;
-    let result =
-        unsafe { curl_sys::curl_easy_getinfo(easy.raw(), CURLINFO_HTTP_VERSION, &mut version) };
-    if result != curl_sys::CURLE_OK {
-        return None;
-    }
-    match version {
-        value if value == c_long::from(curl_sys::CURL_HTTP_VERSION_1_0) => {
-            Some(NegotiatedHttpVersion::Http10)
-        }
-        value if value == c_long::from(curl_sys::CURL_HTTP_VERSION_1_1) => {
-            Some(NegotiatedHttpVersion::Http11)
-        }
-        value if value == c_long::from(curl_sys::CURL_HTTP_VERSION_2_0) => {
-            Some(NegotiatedHttpVersion::Http2)
-        }
-        value if value == c_long::from(curl_sys::CURL_HTTP_VERSION_3) => {
-            Some(NegotiatedHttpVersion::Http3)
-        }
-        _ => None,
-    }
-}
-
-fn empty_http_navigation_https_upgrade_url(
-    request: &Request,
-    current_url: &Url,
-    already_attempted: bool,
-    error: &anyhow::Error,
-) -> Option<Url> {
-    if already_attempted
-        || !request.is_top_level_navigation_request()
-        || !(request.method.eq_ignore_ascii_case("GET")
-            || request.method.eq_ignore_ascii_case("HEAD"))
-        || current_url.scheme() != "http"
-        || !error.chain().any(|cause| {
-            cause
-                .downcast_ref::<curl::Error>()
-                .is_some_and(curl::Error::is_got_nothing)
-        })
-    {
-        return None;
-    }
-
-    let Host::Domain(domain) = current_url.host()? else {
-        return None;
-    };
-    let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-    if !domain.contains('.') || is_special_use_domain_for_https_upgrade(&domain) {
-        return None;
-    }
-
-    let had_explicit_http_port = current_url.port() == Some(80);
-    let mut upgraded_url = current_url.clone();
-    upgraded_url.set_scheme("https").ok()?;
-    if had_explicit_http_port {
-        upgraded_url.set_port(None).ok()?;
-    }
-    Some(upgraded_url)
-}
-
-fn is_special_use_domain_for_https_upgrade(domain: &str) -> bool {
-    // ICANN resolution 2024.07.29.06 permanently reserves .internal for
-    // private-use applications, where an implicit HTTPS retry is undesirable.
-    [
-        "localhost",
-        "test",
-        "invalid",
-        "example",
-        "local",
-        "internal",
-    ]
-    .into_iter()
-    .any(|suffix| domain == suffix || domain.ends_with(&format!(".{suffix}")))
-}
-
 fn https_upgrade_redirect_info(
     from_url: Url,
     to_url: Url,
@@ -3425,194 +2881,40 @@ fn critical_client_hint_restart_redirect_info(
     }
 }
 
-fn origin_key(request: &Request) -> Option<CurlOriginKey> {
+fn origin_key(request: &Request) -> Option<WreqOriginKey> {
     origin_key_for_url(&request.url)
 }
 
-fn origin_key_for_url(url: &Url) -> Option<CurlOriginKey> {
-    Some(CurlOriginKey {
+fn origin_key_for_url(url: &Url) -> Option<WreqOriginKey> {
+    Some(WreqOriginKey {
         scheme: url.scheme().to_owned(),
         host: url.host_str()?.to_owned(),
         port: url.port_or_known_default(),
     })
 }
 
-fn curl_runtime_config(config: &FetchConfig) -> CurlMultiRuntimeConfig {
-    let max_active = NonZeroUsize::new(max_runtime_transfers(config))
-        .expect("fetch runtime transfer count is non-zero");
-    // Connection-pool limits are transport limits. They intentionally flow only
-    // into curl's multi options, while `max_host_active` below remains an
-    // optional scheduler cap for active transfers to one origin.
-    let max_host_connections = config
-        .effective_http_max_host_connections()
-        .and_then(|value| NonZeroUsize::new(usize::from(value)));
-    let max_host_active = config
-        .http_max_host_open()
-        .and_then(|value| NonZeroUsize::new(value.get() as usize));
-    let max_total_connections = config
-        .http_max_total_connections()
-        .and_then(|value| NonZeroUsize::new(usize::from(value)));
-    let max_concurrent_streams = config
-        .http2_max_concurrent_streams()
-        .and_then(|value| NonZeroUsize::new(usize::from(value)));
+fn websocket_runtime_config() -> CurlMultiRuntimeConfig {
     CurlMultiRuntimeConfig {
-        max_active,
-        max_host_active,
-        max_host_connections,
-        max_total_connections,
-        max_concurrent_streams,
         poll_interval: RUNTIME_POLL_INTERVAL,
-        multiplex: true,
         thread_name: "lm-net-multi".to_owned(),
+        ..CurlMultiRuntimeConfig::default()
     }
-}
-
-fn max_runtime_transfers(config: &FetchConfig) -> usize {
-    config
-        .http_max_concurrent()
-        .map(NonZeroU32::get)
-        .map(|count| count as usize)
-        .unwrap_or_else(default_runtime_transfer_count)
-}
-
-fn default_runtime_transfer_count() -> usize {
-    DEFAULT_RUNTIME_TRANSFERS
 }
 
 fn send_response(response_tx: RuntimeResponseTx, response: Result<CompletedBufferedResponse>) {
     response_tx.send(response);
 }
 
-fn take_failed_proxy_connect_response(
-    easy: &mut Easy2<FetchTransferHandler>,
-) -> Option<ProxyConnectResponse> {
-    let connect_status = easy.http_connectcode().ok()?;
-    easy.get_mut()
-        .take_failed_proxy_connect_response(connect_status)
-}
-
-fn proxy_connect_response_start(
-    current_url: &Url,
-    redirect_chain: &[RedirectInfo],
-    request_cookie_report: Option<StoredCookieQueryReport>,
-    response: ProxyConnectResponse,
-) -> StreamingHtmlResponseStart {
-    StreamingHtmlResponseStart {
-        final_url: current_url.clone(),
-        status: response.status,
-        headers: response.headers,
-        request_cookie_report,
-        cookie_set_reports: Vec::new(),
-        redirected: !redirect_chain.is_empty(),
-        redirect_chain: redirect_chain.to_vec(),
-        from_cache: false,
-        negotiated_http_version: None,
-        network_request_extra_info: None,
-    }
-}
-
-fn proxy_connect_raw_response(
-    current_url: &Url,
-    redirect_chain: &[RedirectInfo],
-    request_cookie_report: Option<StoredCookieQueryReport>,
-    response: ProxyConnectResponse,
-) -> RawResponse {
-    RawResponse::from_head_and_body(
-        proxy_connect_response_start(current_url, redirect_chain, request_cookie_report, response)
-            .into_head(),
-        Vec::new(),
-    )
-}
-
-fn complete_streaming_proxy_connect_response(
-    job: StreamingRuntimeJob,
-    mut easy: Easy2<FetchTransferHandler>,
-    request_cookie_report: Option<StoredCookieQueryReport>,
-    response: ProxyConnectResponse,
-) {
-    let start = proxy_connect_response_start(
-        &job.current_url,
-        &job.request.redirect_chain,
-        request_cookie_report,
-        response,
-    );
-    let (started_tx, body_tx) = easy
-        .get_mut()
-        .streaming_mut()
-        .expect("proxy CONNECT streaming response should use streaming collector")
-        .take_response_channels();
-    drop(body_tx);
-    job.cancel_handle.mark_response_terminal();
-    if let Some(started_tx) = started_tx {
-        let _ = started_tx.send(Ok(start));
-    }
-    let _ = job.completion_tx.send(Ok(()));
-}
-
-fn complete_raw_streaming_proxy_connect_response(
-    job: StreamingRawRuntimeJob,
-    mut easy: Easy2<FetchTransferHandler>,
-    request_cookie_report: Option<StoredCookieQueryReport>,
-    response: ProxyConnectResponse,
-) {
-    let start = proxy_connect_response_start(
-        &job.current_url,
-        &job.request.redirect_chain,
-        request_cookie_report,
-        response,
-    );
-    let (started_tx, body_tx) = easy
-        .get_mut()
-        .raw_streaming_mut()
-        .expect("proxy CONNECT raw response should use raw streaming collector")
-        .take_response_channels();
-    drop(body_tx);
-    job.cancel_handle.mark_response_terminal();
-    if let Some(started_tx) = started_tx {
-        let _ = started_tx.send(Ok(start));
-    }
-    let _ = job.completion_tx.send(Ok(()));
-}
-
-fn collect_buffered_response(
-    easy: &mut Easy2<FetchTransferHandler>,
-    request_url: &Url,
-) -> Result<(RawResponse, RequestTransferMetrics)> {
-    let status = easy
-        .response_code()
-        .context("failed to read curl response code")? as u16;
-    let final_url_text = easy
-        .effective_url()?
-        .unwrap_or(request_url.as_str())
-        .to_owned();
-    let final_url = Url::parse(&final_url_text)
-        .with_context(|| anyhow!("failed to parse final response url `{final_url_text}`"))?;
-    let negotiated_http_version = negotiated_http_version_from_easy(easy);
-    let collector = easy
-        .get_ref()
-        .buffered()
-        .ok_or_else(|| anyhow!("curl runtime returned non-buffered easy for buffered request"))?;
-    let headers = collector.headers().to_vec();
-    let body = collector.body().to_vec();
-    let transfer_metrics = transfer_metrics_from_easy(easy, &headers);
-
-    Ok((
-        RawResponse::from_head_and_body(
-            ResponseHead {
-                final_url,
-                status,
-                headers,
-                request_cookie_report: None,
-                cookie_set_reports: Vec::new(),
-                redirected: false,
-                redirect_chain: Vec::new(),
-                from_cache: false,
-                negotiated_http_version,
-            },
-            body,
-        ),
-        transfer_metrics,
-    ))
+enum ActiveWreqTransferContext {
+    Buffered(ActiveBufferedTransferContext),
+    Streaming {
+        context: ActiveStreamingTransferContext,
+        easy: Easy2<FetchTransferHandler>,
+    },
+    StreamingRaw {
+        context: ActiveRawStreamingTransferContext,
+        easy: Easy2<FetchTransferHandler>,
+    },
 }
 
 fn fail_streaming_job(job: StreamingRuntimeJob, error: anyhow::Error) {
@@ -3724,6 +3026,14 @@ fn request_panics_for_testing(request: &Request) -> bool {
     })
 }
 
+fn wreq_request_headers_for_observation(
+    config: &FetchConfig,
+    request: &Request,
+    headers: crate::RequestHeaders,
+) -> crate::RequestHeaders {
+    crate::wreq_transport::finalize_wreq_request_headers(config, request, headers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3741,67 +3051,6 @@ mod tests {
             Some(metadata) => request.with_script_fetch_metadata(metadata),
             None => request,
         }
-    }
-
-    #[test]
-    fn http2_fallback_policy_only_replays_safe_initial_attempts() {
-        let http2_error = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_HTTP2))
-            .context("curl request failed");
-        let send_error = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_SEND_ERROR));
-        let get = Request::new("GET", "https://example.test/", None, Vec::new()).unwrap();
-        let head = Request::new("head", "https://example.test/", None, Vec::new()).unwrap();
-        let post = Request::new("POST", "https://example.test/", None, Vec::new()).unwrap();
-
-        assert!(should_retry_http2_failure_over_http1(
-            &get,
-            RequestHttpVersion::PreferHttp2,
-            false,
-            &http2_error
-        ));
-        assert!(should_retry_http2_failure_over_http1(
-            &head,
-            RequestHttpVersion::PreferHttp2,
-            false,
-            &http2_error
-        ));
-        assert!(!should_retry_http2_failure_over_http1(
-            &post,
-            RequestHttpVersion::PreferHttp2,
-            false,
-            &http2_error
-        ));
-        assert!(!should_retry_http2_failure_over_http1(
-            &get,
-            RequestHttpVersion::Http1Only,
-            false,
-            &http2_error
-        ));
-        assert!(should_retry_http2_failure_over_http1(
-            &get,
-            RequestHttpVersion::PreferHttp2,
-            true,
-            &send_error
-        ));
-        assert!(!should_retry_http2_failure_over_http1(
-            &post,
-            RequestHttpVersion::PreferHttp2,
-            true,
-            &send_error
-        ));
-        assert!(!should_retry_http2_failure_over_http1(
-            &get,
-            RequestHttpVersion::PreferHttp2,
-            false,
-            &send_error
-        ));
-
-        let stream_error = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_HTTP2_STREAM));
-        assert!(!should_retry_http2_failure_over_http1(
-            &get,
-            RequestHttpVersion::PreferHttp2,
-            true,
-            &stream_error
-        ));
     }
 
     #[test]
@@ -4125,69 +3374,6 @@ mod tests {
             request_fetch_load_priority(&subframe_image),
             crate::ResourceLoadPriority::VeryLow,
             "delayable child-frame resources map to Moli's lowest priority"
-        );
-    }
-
-    #[test]
-    fn default_transfer_count_is_network_oriented_not_cpu_bound() {
-        assert_eq!(default_runtime_transfer_count(), 256);
-    }
-
-    #[test]
-    fn http_max_concurrent_only_sets_runtime_active_transfers() {
-        let mut config = FetchConfig::default();
-        config.set_connection_limits(NonZeroU32::new(8), None, None);
-
-        let runtime_config = curl_runtime_config(&config);
-
-        assert_eq!(runtime_config.max_active.get(), 8);
-        assert_eq!(runtime_config.max_host_active, None);
-        assert_eq!(
-            runtime_config.max_host_connections.map(NonZeroUsize::get),
-            Some(usize::from(FetchConfig::DEFAULT_HTTP_MAX_HOST_CONNECTIONS))
-        );
-        assert_eq!(runtime_config.max_total_connections, None);
-        assert_eq!(runtime_config.max_concurrent_streams, None);
-    }
-
-    #[test]
-    fn http_max_host_open_only_sets_host_active_cap() {
-        let mut config = FetchConfig::default();
-        config.set_connection_limits(None, NonZeroU32::new(3), None);
-
-        let runtime_config = curl_runtime_config(&config);
-
-        assert_eq!(
-            runtime_config.max_host_active.map(NonZeroUsize::get),
-            Some(3)
-        );
-        assert_eq!(
-            runtime_config.max_host_connections.map(NonZeroUsize::get),
-            Some(usize::from(FetchConfig::DEFAULT_HTTP_MAX_HOST_CONNECTIONS))
-        );
-    }
-
-    #[test]
-    fn explicit_transport_limits_configure_curl_connections_and_h2_streams() {
-        let mut config = FetchConfig::default();
-        config.set_connection_limits(NonZeroU32::new(8), None, None);
-        config.set_transport_connection_limits(Some(3), Some(64), Some(100));
-
-        let runtime_config = curl_runtime_config(&config);
-
-        assert_eq!(runtime_config.max_active.get(), 8);
-        assert_eq!(runtime_config.max_host_active, None);
-        assert_eq!(
-            runtime_config.max_host_connections.map(NonZeroUsize::get),
-            Some(3)
-        );
-        assert_eq!(
-            runtime_config.max_total_connections.map(NonZeroUsize::get),
-            Some(64)
-        );
-        assert_eq!(
-            runtime_config.max_concurrent_streams.map(NonZeroUsize::get),
-            Some(100)
         );
     }
 

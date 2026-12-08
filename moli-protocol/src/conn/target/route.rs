@@ -101,7 +101,8 @@ impl CdpSessionRoute {
     pub(crate) fn supports_cdp_method(&self, method: &str) -> bool {
         let domain = method.split('.').next().unwrap_or_default();
         match self {
-            Self::Browser => matches!(
+            // 此命令仅更新显式Context的创建配置，必须先于Target/Realm建立；不放开其他Emulation方法。
+            Self::Browser => method == "Emulation.setHuaibaoPageOptions" || matches!(
                 domain,
                 "Browser"
                     | "Fetch"

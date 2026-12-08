@@ -1,3 +1,5 @@
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::RendererRuntimeInspectorMessage;
 use std::sync::Arc;
 
 use moli_storage_key::MoliStorageKey;
@@ -6,12 +8,11 @@ use tokio::sync::mpsc;
 
 use crate::{
     runtime::{
-        RendererRuntimeInspectorMessage, RendererServiceWorkerRunIdentity, ServiceWorkerFetchEvent,
-        ServiceWorkerLifecycleEvent, ServiceWorkerMessageEvent,
-        ServiceWorkerNavigationPreloadFailure, ServiceWorkerNavigationPreloadResponseStarted,
-        ServiceWorkerNavigationPreloadStreamChunk, ServiceWorkerNavigationPreloadStreamFinished,
-        ServiceWorkerNotificationEvent, ServiceWorkerPeriodicSyncEvent, ServiceWorkerPushEvent,
-        ServiceWorkerSyncEvent,
+        RendererServiceWorkerRunIdentity, ServiceWorkerFetchEvent, ServiceWorkerLifecycleEvent,
+        ServiceWorkerMessageEvent, ServiceWorkerNavigationPreloadFailure,
+        ServiceWorkerNavigationPreloadResponseStarted, ServiceWorkerNavigationPreloadStreamChunk,
+        ServiceWorkerNavigationPreloadStreamFinished, ServiceWorkerNotificationEvent,
+        ServiceWorkerPeriodicSyncEvent, ServiceWorkerPushEvent, ServiceWorkerSyncEvent,
     },
     types::{NetworkBodySourceId, SubresourcePolicyContext},
     worker::{
@@ -46,6 +47,25 @@ enum RendererServiceWorkerHostState {
 }
 
 impl RendererServiceWorkerHost {
+    /// 执行当前Worker源码；参数为源码与Promise选项，返回值或异常载荷，停止后返回错误，不跨await保留宿主状态锁。
+    pub(super) async fn evaluate(
+        &self,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        let handle = {
+            let state = self.state.lock();
+            let RendererServiceWorkerHostState::Running {
+                handle: Some(handle),
+            } = &*state
+            else {
+                return Err("ServiceWorkerRuntimeUnavailable".to_owned());
+            };
+            handle.devtools_handle()
+        };
+        handle.evaluate(expression, await_promise).await
+    }
+
     pub(super) fn new_loading(
         run_owner: &ServiceWorkerRunOwner,
     ) -> SharedRendererServiceWorkerHost {
@@ -134,6 +154,7 @@ impl RendererServiceWorkerHost {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) async fn dispatch_worker_runtime_protocol_message(
         &self,
         inspector_session_id: Option<String>,
@@ -164,6 +185,7 @@ impl RendererServiceWorkerHost {
             .map_err(|_| "ServiceWorkerRuntimeUnavailable".to_owned())?
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) async fn dispatch_worker_runtime_protocol_message_with_deferred_response(
         &self,
         inspector_session_id: Option<String>,
@@ -178,6 +200,7 @@ impl RendererServiceWorkerHost {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) async fn dispatch_worker_runtime_protocol_message_without_deferred_response(
         &self,
         inspector_session_id: Option<String>,
@@ -187,6 +210,7 @@ impl RendererServiceWorkerHost {
             .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn detach_worker_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -201,6 +225,7 @@ impl RendererServiceWorkerHost {
         handle.detach_runtime_inspector_session(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn run_if_waiting_for_debugger_for_devtools(&self) -> bool {
         let state = self.state.lock();
         let RendererServiceWorkerHostState::Running {
@@ -673,6 +698,7 @@ impl RendererServiceWorkerHost {
             handle: Some(handle),
         };
         drop(state);
+        #[cfg(feature = "devtools-protocol")]
         if service.take_devtools_evaluation_release_for_version(params.run_owner.version_id()) {
             self.run_if_waiting_for_debugger_for_devtools();
         }
@@ -847,6 +873,7 @@ fn spawn_parent_message_pump(
                             message,
                         );
                     }
+                    #[cfg(feature = "devtools-protocol")]
                     WorkerToParentMessage::RuntimeInspectorMessages(messages) => {
                         service.enqueue_target_runtime_inspector_messages(
                             version_id,
@@ -854,10 +881,12 @@ fn spawn_parent_message_pump(
                             messages,
                         );
                     }
+                    #[cfg(feature = "devtools-protocol")]
                     WorkerToParentMessage::RuntimeInspectorResponse(publication) => {
                         let _ = publication.commit(None);
                     }
                     WorkerToParentMessage::Post(_)
+                    | WorkerToParentMessage::NativeResult { .. }
                     | WorkerToParentMessage::SharedWorkerClosed
                     | WorkerToParentMessage::SubresourceNetwork(_)
                     | WorkerToParentMessage::PendingSubresourceFetch(_)
@@ -928,38 +957,37 @@ fn spawn_service_worker(
         .unwrap_or_else(|| MoliStorageKey::first_party_from_url(&params.scope_url, None));
     let policy_context =
         service_worker_script_policy_context(&script.resource.final_url, &script.resource.headers);
-    crate::worker::spawn_worker_with_options(
-        WorkerSpawnOptions::new_with_request_client(
-            script.source,
-            script.resource.final_url.to_string(),
-            params.request_client.clone(),
-        )
-        .with_script_kind(params.script_kind)
-        .with_module_static_import_initiator_url(params.document_url.clone())
-        .with_referrer_policy(script.response_referrer_policy)
-        .with_content_security_policies(script.response_content_security_policies)
-        .with_content_security_report_only_policies(
-            script.response_content_security_report_only_policies,
-        )
-        .with_content_security_reporting_endpoints(
-            script.response_content_security_reporting_endpoints,
-        )
-        .with_network_policy(params.network_policy)
-        .with_policy_context(policy_context)
-        .with_worker_context_runtime(params.worker_context_runtime)
-        .with_service_worker_runtime(service)
-        .with_global_kind(crate::worker::WorkerGlobalKind::Service {
-            registration_id: params.registration_id,
-            version_id: params.run_owner.version_id(),
-            scope_url: params.scope_url.clone(),
-        })
-        .with_api_storage_key(Some(storage_key))
-        .with_broadcast_channel_top_level_site(params.broadcast_channel_top_level_site)
-        .with_indexed_db_manager(params.indexed_db_manager)
-        .with_storage_bucket_store(params.storage_bucket_store)
-        .with_bootstrap_completion_sender(bootstrap_completion_tx)
-        .with_pause_evaluation_until_debugger(params.pause_evaluation_until_debugger),
+    let options = WorkerSpawnOptions::new_with_request_client(
+        script.source,
+        script.resource.final_url.to_string(),
+        params.request_client.clone(),
     )
+    .with_script_kind(params.script_kind)
+    .with_module_static_import_initiator_url(params.document_url.clone())
+    .with_referrer_policy(script.response_referrer_policy)
+    .with_content_security_policies(script.response_content_security_policies)
+    .with_content_security_report_only_policies(
+        script.response_content_security_report_only_policies,
+    )
+    .with_content_security_reporting_endpoints(script.response_content_security_reporting_endpoints)
+    .with_network_policy(params.network_policy)
+    .with_policy_context(policy_context)
+    .with_worker_context_runtime(params.worker_context_runtime)
+    .with_service_worker_runtime(service)
+    .with_global_kind(crate::worker::WorkerGlobalKind::Service {
+        registration_id: params.registration_id,
+        version_id: params.run_owner.version_id(),
+        scope_url: params.scope_url.clone(),
+    })
+    .with_api_storage_key(Some(storage_key))
+    .with_broadcast_channel_top_level_site(params.broadcast_channel_top_level_site)
+    .with_indexed_db_manager(params.indexed_db_manager)
+    .with_storage_bucket_store(params.storage_bucket_store)
+    .with_bootstrap_completion_sender(bootstrap_completion_tx);
+    #[cfg(feature = "devtools-protocol")]
+    let options =
+        options.with_pause_evaluation_until_debugger(params.pause_evaluation_until_debugger);
+    crate::worker::spawn_worker_with_options(options)
 }
 
 fn service_worker_script_policy_context(

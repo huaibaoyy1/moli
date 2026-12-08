@@ -4,10 +4,13 @@ use crate::host::ModuleFailurePolicy;
 use crate::module_runtime::{ModuleGraphHandle, ModuleLoadError, ModuleLoadStage};
 use crate::types::ScriptErrorConstructorKind;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct PendingMousePress {
     pub(super) handle: DomHandle,
     pub(super) button: i32,
+    pub(super) default_allowed: bool,
+    pub(super) document: DomHandle,
+    pub(super) root_to_frame: moli_layout::LayoutTransform2D,
 }
 
 #[derive(Clone, Copy)]
@@ -49,6 +52,7 @@ pub(super) fn single_changed_mouse_button(mask: i32) -> Option<i32> {
 pub(super) fn clear_input_dispatch_state(vm: &mut ScriptVm) {
     vm.pressed_mouse_buttons = 0;
     vm.pending_mouse_press = None;
+    vm.element_pointer_press = None;
     vm.hovered_mouse_handle = None;
     vm.hovered_mouse_root_to_frame = moli_layout::LayoutTransform2D::IDENTITY;
     vm._context_host

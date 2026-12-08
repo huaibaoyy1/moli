@@ -10,10 +10,10 @@ use std::ffi::c_void;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::{
-    Arc, OnceLock,
+    Arc,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use crate::{
     RendererSyntheticResponseBody,
@@ -129,6 +129,7 @@ mod nested_workers;
 mod network_state;
 mod origin;
 mod performance;
+pub(crate) use performance::build_worker_performance_template;
 mod service_worker_api;
 mod service_worker_results;
 mod state;
@@ -181,6 +182,9 @@ pub(crate) use content_security_policy::{
 use event_handlers::install_worker_global_event_handler_accessors;
 pub(super) use event_handlers::{WORKER_GLOBAL_LISTENERS_SLOT, service_worker_fetch_handler_type};
 use extendable_events::install_service_worker_extendable_event_constructors;
+pub(crate) use extendable_events::new_service_worker_extendable_message_event;
+pub(crate) use extendable_events::new_service_worker_extendable_event;
+pub(crate) use extendable_events::service_worker_extendable_event_prototype;
 pub(super) use extendable_events::{
     PendingServiceWorkerFetchEvent, PendingServiceWorkerLifecycleEvent,
     PendingServiceWorkerMessageEvent, PendingServiceWorkerNavigationPreload,
@@ -192,11 +196,12 @@ pub(super) use import_scripts::{
 };
 use messaging::{DedicatedWorkerGlobalPostMessageDeclaration, worker_structured_clone_callback};
 pub(super) use messaging::{
-    WorkerMessagePortWrapperEntry, close_worker_owned_broadcast_channels,
+    WorkerMessagePortDeliveryTasks, WorkerMessagePortWrapperEntry, close_worker_owned_broadcast_channels,
     close_worker_owned_message_ports,
 };
 pub(crate) use messaging::{
     forget_worker_broadcast_channel_wrapper, forget_worker_message_port_wrapper,
+    park_worker_message_port_task, start_worker_message_port_tasks,
     register_shared_worker_connection_port, register_worker_broadcast_channel_wrapper,
     register_worker_message_port_wrapper, worker_broadcast_channel_registry,
     worker_broadcast_channel_storage_key, worker_broadcast_channel_wake_sender,
@@ -219,7 +224,7 @@ use network_state::{
 };
 pub(crate) use origin::worker_global_origin;
 use origin::{WorkerGlobalOriginDeclaration, WorkerGlobalOriginPrototypeDeclaration};
-use performance::{install_worker_performance, monotonic_unix_epoch_millis};
+use performance::install_worker_performance;
 pub(super) use service_worker_results::{
     PendingServiceWorkerClientFocus, PendingServiceWorkerClientNavigate,
     PendingServiceWorkerClientQuery, PendingServiceWorkerClientQueryType,

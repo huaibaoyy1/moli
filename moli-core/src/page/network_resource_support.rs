@@ -7,6 +7,7 @@ use super::{
 };
 
 impl Page {
+    /// 参数frame_id/url为DevTools目标、两bool为缓存/凭据策略；返回前端加载准备命令，入队失败报错，不是普通Fetch入口。
     pub fn start_prepare_network_resource_load(
         &self,
         frame_id: String,
@@ -22,6 +23,7 @@ impl Page {
         })
     }
 
+    /// 参数completion为对应前端命令完成值；返回加载准备或错误；只能与start_prepare配对，保持原回复类型校验。
     pub fn finish_prepare_network_resource_load(
         &mut self,
         completion: CompletedPageCommand,

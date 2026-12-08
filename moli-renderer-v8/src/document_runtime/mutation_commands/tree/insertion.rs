@@ -115,6 +115,9 @@ impl DocumentRuntime {
             .map(|started| started.elapsed().as_micros())
             .unwrap_or_default();
         let effects_started = cpu_profile_enabled.then(std::time::Instant::now);
+        #[cfg(not(feature = "devtools-protocol"))]
+        let effects = self.append_child_effects_in_structural_scope(parent, child);
+        #[cfg(feature = "devtools-protocol")]
         let (effects, prepublished_removals) = match self.tree_insertion_effects_with_dom_debugger(
             host_ptr,
             parent,
@@ -151,6 +154,7 @@ impl DocumentRuntime {
             host_ptr,
             effects,
             RuntimeMutationOptions::js_dom_api(),
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals,
         );
         let mutation_us = mutation_started
@@ -366,6 +370,10 @@ impl DocumentRuntime {
                 was_connected,
             );
         }
+        #[cfg(not(feature = "devtools-protocol"))]
+        let effects =
+            self.insert_before_effects_in_structural_scope(parent, child, reference_child);
+        #[cfg(feature = "devtools-protocol")]
         let (effects, prepublished_removals) = match self.tree_insertion_effects_with_dom_debugger(
             host_ptr,
             parent,
@@ -394,6 +402,7 @@ impl DocumentRuntime {
             host_ptr,
             effects,
             mutation_options,
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals,
         );
         if changed {

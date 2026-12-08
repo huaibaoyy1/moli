@@ -34,20 +34,27 @@ const PDF_MIME_TYPES: &[(&str, &str, &str)] = &[
 ];
 
 const COLLECTION_LENGTH_SLOT: &str = "__moliNavigatorCollectionLength";
+const MIME_TYPE_TYPE_SLOT: &str = "__moliMimeTypeType";
+const MIME_TYPE_SUFFIXES_SLOT: &str = "__moliMimeTypeSuffixes";
+const MIME_TYPE_DESCRIPTION_SLOT: &str = "__moliMimeTypeDescription";
+const MIME_TYPE_ENABLED_PLUGIN_SLOT: &str = "__moliMimeTypeEnabledPlugin";
+const PLUGIN_NAME_SLOT: &str = "__moliPluginName";
+const PLUGIN_FILENAME_SLOT: &str = "__moliPluginFilename";
+const PLUGIN_DESCRIPTION_SLOT: &str = "__moliPluginDescription";
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::MimeType)]
 struct MimeTypeObjectDeclaration<'scope> {
-    #[webapi(data_property)]
+    #[webapi(slot = MIME_TYPE_TYPE_SLOT)]
     r#type: v8::Local<'scope, v8::String>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = MIME_TYPE_SUFFIXES_SLOT)]
     suffixes: v8::Local<'scope, v8::String>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = MIME_TYPE_DESCRIPTION_SLOT)]
     description: v8::Local<'scope, v8::String>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = MIME_TYPE_ENABLED_PLUGIN_SLOT)]
     enabled_plugin: v8::Local<'scope, v8::Value>,
 }
 
@@ -71,13 +78,13 @@ struct PluginObjectDeclaration<'scope> {
     #[webapi(slot = COLLECTION_LENGTH_SLOT)]
     length: u32,
 
-    #[webapi(data_property)]
+    #[webapi(slot = PLUGIN_NAME_SLOT)]
     name: v8::Local<'scope, v8::String>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = PLUGIN_FILENAME_SLOT)]
     filename: v8::Local<'scope, v8::String>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = PLUGIN_DESCRIPTION_SLOT)]
     description: v8::Local<'scope, v8::String>,
 }
 
@@ -125,6 +132,12 @@ struct PluginArrayPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Plugin, enumerable)]
 struct PluginPrototypeDeclaration {
+    #[webapi(accessor_property, getter = plugin_name_getter, receiver = web_api_interfaces::Plugin::is_instance)]
+    name: (),
+    #[webapi(accessor_property, getter = plugin_filename_getter, receiver = web_api_interfaces::Plugin::is_instance)]
+    filename: (),
+    #[webapi(accessor_property, getter = plugin_description_getter, receiver = web_api_interfaces::Plugin::is_instance)]
+    description: (),
     #[webapi(accessor_property, getter = plugin_length_getter)]
     length: (),
 
@@ -141,6 +154,19 @@ struct PluginPrototypeDeclaration {
     iterator: (),
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::MimeType, enumerable)]
+struct MimeTypePrototypeDeclaration {
+    #[webapi(accessor_property, getter = mime_type_type_getter, receiver = web_api_interfaces::MimeType::is_instance)]
+    r#type: (),
+    #[webapi(accessor_property, getter = mime_type_suffixes_getter, receiver = web_api_interfaces::MimeType::is_instance)]
+    suffixes: (),
+    #[webapi(accessor_property, getter = mime_type_description_getter, receiver = web_api_interfaces::MimeType::is_instance)]
+    description: (),
+    #[webapi(accessor_property, getter = mime_type_enabled_plugin_getter, receiver = web_api_interfaces::MimeType::is_instance)]
+    enabled_plugin: (),
+}
+
 pub(super) fn install_navigator_collection_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -155,8 +181,72 @@ pub(super) fn install_navigator_collection_template_bindings<'s>(
             PluginArrayPrototypeDeclaration::initialize_prototype_template(scope, prototype)
         }
         "Plugin" => PluginPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "MimeType" => MimeTypePrototypeDeclaration::initialize_prototype_template(scope, prototype),
         _ => {}
     }
+}
+
+/// 返回 MimeType.type 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn mime_type_type_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), MIME_TYPE_TYPE_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 MimeType.suffixes 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn mime_type_suffixes_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), MIME_TYPE_SUFFIXES_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 MimeType.description 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn mime_type_description_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), MIME_TYPE_DESCRIPTION_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 MimeType.enabledPlugin 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn mime_type_enabled_plugin_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), MIME_TYPE_ENABLED_PLUGIN_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 Plugin.name 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn plugin_name_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), PLUGIN_NAME_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 Plugin.filename 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn plugin_filename_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), PLUGIN_FILENAME_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 返回 Plugin.description 私有槽值；非法 receiver 由模板绑定抛出 TypeError，缺槽时返回 undefined。
+fn plugin_description_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), PLUGIN_DESCRIPTION_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
 fn plugin_array_length_getter<'s>(

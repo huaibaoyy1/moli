@@ -5,6 +5,7 @@ use super::declaration_parser::{
 };
 use super::inline_state::style_entries_equal;
 use super::*;
+pub(super) use super::preparsed_update::apply_preparsed_pdb_property;
 
 pub(super) fn style_entry_is_pdb_safe(entry: &StyleEntry) -> bool {
     let name = canonical_style_property_name(&entry.name);
@@ -672,17 +673,39 @@ pub(crate) fn parse_style_property_entries_with_pdb(
     value: &str,
     priority: bool,
 ) -> Option<ParsedStylePropertyEntries> {
+    parse_style_property_entries_with_pdb_block(name, value, priority).map(|parsed| parsed.entries)
+}
+
+/// 普通内联属性保留 Stylo 类型声明。其他属性继续使用现有投影规则。
+pub(super) struct ParsedPdbStyleProperty {
+    pub(super) entries: ParsedStylePropertyEntries,
+    pub(super) native_block: Option<moli_css_parse::CssDeclarationBlock>,
+}
+
+/// 为属性 `name`、值 `value` 和优先级 `priority` 构造写入计划。
+/// 解析失败返回 `None`，需要专用投影时只返回条目。
+pub(super) fn parse_style_property_entries_with_pdb_block(
+    name: &str,
+    value: &str,
+    priority: bool,
+) -> Option<ParsedPdbStyleProperty> {
     crate::style_engine::ensure_stylo_browser_compat_prefs();
     let name = canonical_style_property_name(name);
     if let Some(parsed) = parse_preferred_pdb_supplemental_entries(&name, value, priority) {
-        return Some(parsed);
+        return Some(ParsedPdbStyleProperty {
+            entries: parsed,
+            native_block: None,
+        });
     }
-    if let Some(parsed) = stylo_pdb_entries_for_property(&name, value, priority)
-        && !parsed.entries.is_empty()
+    if let Some(parsed) = stylo_pdb_entries_with_block_for_property(&name, value, priority)
+        && !parsed.entries.entries.is_empty()
     {
         return Some(parsed);
     }
-    parse_pdb_supplemental_entries(&name, value, priority)
+    parse_pdb_supplemental_entries(&name, value, priority).map(|entries| ParsedPdbStyleProperty {
+        entries,
+        native_block: None,
+    })
 }
 
 pub(super) fn stylo_pdb_entries_for_property(
@@ -690,6 +713,15 @@ pub(super) fn stylo_pdb_entries_for_property(
     value: &str,
     priority: bool,
 ) -> Option<ParsedStylePropertyEntries> {
+    stylo_pdb_entries_with_block_for_property(name, value, priority).map(|parsed| parsed.entries)
+}
+
+/// 解析 `name` 的值 `value` 并按 `priority` 投影。语法或投影非法时返回 `None`。
+fn stylo_pdb_entries_with_block_for_property(
+    name: &str,
+    value: &str,
+    priority: bool,
+) -> Option<ParsedPdbStyleProperty> {
     if moli_css_parse::escape_top_level_semicolons(value) != value
         || moli_css_parse::split_important_priority(value).1
     {
@@ -703,19 +735,20 @@ pub(super) fn stylo_pdb_entries_for_property(
     let mut accepted_names = projection.stored_names.clone();
     append_unique_name(&mut accepted_names, name);
     let affected_names = projection.affected_names.clone();
-    let block_entries =
-        if projection.has_unresolved_value || css_value_uses_unresolved_cssom_storage(value) {
-            if !block.property_is_declared(name) {
-                return None;
-            }
-            vec![moli_css_parse::CssDeclarationEntry {
-                name: name.to_owned(),
-                value: block.property_value(name)?,
-                priority,
-            }]
-        } else {
-            projection.entries
-        };
+    let has_unresolved =
+        projection.has_unresolved_value || css_value_uses_unresolved_cssom_storage(value);
+    let block_entries = if has_unresolved {
+        if !block.property_is_declared(name) {
+            return None;
+        }
+        vec![moli_css_parse::CssDeclarationEntry {
+            name: name.to_owned(),
+            value: block.property_value(name)?,
+            priority,
+        }]
+    } else {
+        projection.entries
+    };
     let mut entries = Vec::new();
     for entry in block_entries {
         let entry_name = canonical_style_property_name(&entry.name);
@@ -738,9 +771,12 @@ pub(super) fn stylo_pdb_entries_for_property(
             priority: entry.priority,
         });
     }
-    Some(ParsedStylePropertyEntries {
-        entries,
-        affected_names,
+    Some(ParsedPdbStyleProperty {
+        entries: ParsedStylePropertyEntries {
+            entries,
+            affected_names,
+        },
+        native_block: (name != "all" && !has_unresolved).then_some(block),
     })
 }
 
@@ -992,4 +1028,79 @@ pub(super) fn cssom_empty_specified_placeholder_property(name: &str) -> bool {
             | "overscroll-behavior-x"
             | "overscroll-behavior-y"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preparsed_pdb_property_preserves_replacement_order_priority_and_shorthand_resets() {
+        crate::style_engine::ensure_stylo_browser_compat_prefs();
+        for seed in [
+            "",
+            "color: blue; margin-left: 9px !important; margin-right: 8px; width: 7px !important; --token: old !important; padding: 1px;",
+            "all: initial; border: 1px solid red; font: 16px serif; background: blue;",
+        ] {
+            for (name, value) in [
+                ("left", "3px"),
+                ("width", "calc(2px + 3px)"),
+                ("font-size", "72px"),
+                ("font-weight", "700"),
+                ("color", "rgb(1, 2, 3)"),
+                ("margin", "1px 2px"),
+                ("padding", "3px 4px"),
+                ("border-color", "green"),
+                ("border", "1px solid green"),
+                ("font", "italic 14px serif"),
+                ("background", "red"),
+                ("transform", "translateX(3px)"),
+                ("--token", "new"),
+            ] {
+                for priority in [false, true] {
+                    let parsed = parse_style_property_entries_with_pdb_block(name, value, priority)
+                        .expect("ordinary property should parse");
+                    let native = parsed
+                        .native_block
+                        .expect("ordinary property should retain typed declarations");
+                    let mut expected = moli_css_parse::parse_declaration_block(seed);
+                    assert_ne!(
+                        expected
+                            .set_property_with_projection(name, value, priority)
+                            .set_result,
+                        moli_css_parse::CssSetResult::ParseError
+                    );
+                    let mut actual = moli_css_parse::parse_declaration_block(seed);
+                    apply_preparsed_pdb_property(&mut actual, native);
+                    assert_eq!(
+                        actual.css_text(),
+                        expected.css_text(),
+                        "{seed}; {name}: {value}, important={priority}"
+                    );
+                    assert_eq!(
+                        actual.property_priority(name),
+                        expected.property_priority(name)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn preparsed_pdb_property_keeps_unresolved_and_compatibility_adapters() {
+        for (name, value) in [
+            ("all", "initial"),
+            ("margin", "var(--gap)"),
+            ("width", "env(safe-area-inset-left)"),
+            ("--token", "var(--other)"),
+            ("overflow", "overlay"),
+        ] {
+            let parsed = parse_style_property_entries_with_pdb_block(name, value, false)
+                .expect("adapter value should remain accepted");
+            assert!(
+                parsed.native_block.is_none(),
+                "{name}: {value} needs the adapter write path"
+            );
+        }
+    }
 }

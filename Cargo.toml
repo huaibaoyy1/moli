@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "moli-embed",
     "moli",
     "moli-action-window",
     "moli-bounded-buffer",
@@ -8,6 +9,7 @@ members = [
     "moli-broadcast-channel",
     "moli-browser-profile",
     "moli-canvas",
+    "moli-canvas-tiny",
     "moli-charset-parser",
     "moli-cookie-cache",
     "moli-cookie-import",
@@ -19,6 +21,7 @@ members = [
     "moli-curl",
     "moli-dns-resolver",
     "moli-disk-pool",
+    "moli-file-checksum",
     "moli-protocol",
     "moli-encoding",
     "moli-encoding-detector",
@@ -43,6 +46,7 @@ members = [
     "moli-parkable-image",
     "moli-process-signal",
     "moli-renderer-v8",
+    "moli-renderer-v8-test-support",
     "moli-robots",
     "moli-protocol-server",
     "moli-script",
@@ -98,6 +102,11 @@ exclude = ["vendor/xml5ever-0.39.0"]
 license = "MIT OR Apache-2.0"
 
 [patch.crates-io]
+# 固定util声明的Chrome154兼容组合；依赖仓内的patch不会自动作用到本workspace，TLS三包必须同提交。
+wreq = { git = "https://github.com/0x676e67/wreq", rev = "cd76bcdf1307153de289d34e072528bdf0510a3b" }
+btls = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
+btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
+tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
 parley = { git = "https://github.com/lexmount/parley", rev = "d0f5452487b872562102fde2c133d445272bcccc" }
 fontique = { git = "https://github.com/lexmount/parley", rev = "d0f5452487b872562102fde2c133d445272bcccc" }
 xml5ever = { path = "vendor/xml5ever-0.39.0" }
@@ -126,6 +135,14 @@ type_complexity = "allow"
 
 [profile.dev]
 panic = "abort"
+
+# 日常 Windows 开发构建：保留增量编译并降低调试信息体积，避免超大 rlib 触发 link.exe 限制。
+[profile.quick-dev]
+inherits = "dev"
+debug = 0
+incremental = true
+codegen-units = 32
+opt-level = 1
 
 [profile.release]
 panic = "abort"

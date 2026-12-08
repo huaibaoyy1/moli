@@ -154,17 +154,12 @@ pub(super) fn devtools_evaluate_script_params(
     command: &DevToolsEvaluateScriptCommand,
     execution_context_id: Option<i64>,
 ) -> Value {
-    let expression = if command.materialize_bidi_script_result {
-        bidi_window_remote_result_expression_source(&command.expression, command.await_promise)
-    } else {
-        command.expression.clone()
-    };
     let mut params = json!({
-        "expression": expression,
+        "expression": command.expression,
         "awaitPromise": command.await_promise,
         "returnByValue": devtools_result_ownership_returns_by_value(
             command.result_ownership,
-            command.preserve_remote_metadata,
+            command.preserve_remote_metadata || command.materialize_bidi_script_result,
         ),
     });
     if command.user_gesture
@@ -215,7 +210,7 @@ pub(super) async fn devtools_call_function_params_async(
         "awaitPromise": command.await_promise,
         "returnByValue": devtools_result_ownership_returns_by_value(
             command.result_ownership,
-            command.preserve_remote_metadata,
+            command.preserve_remote_metadata || command.materialize_bidi_script_result,
         ),
     });
     if command.user_gesture
@@ -264,7 +259,7 @@ pub(super) fn devtools_call_function_declaration(
     deserialize_bidi_local_values: bool,
     primary_argument_count: usize,
 ) -> String {
-    let declaration = if command.this_parameter.is_none() && !deserialize_bidi_local_values {
+    if command.this_parameter.is_none() && !deserialize_bidi_local_values {
         command.function_declaration.clone()
     } else if deserialize_bidi_local_values {
         let this_expression = if command.this_parameter.is_some() {
@@ -308,11 +303,6 @@ pub(super) fn devtools_call_function_declaration(
          }}",
             command.function_declaration
         )
-    };
-    if command.materialize_bidi_script_result {
-        bidi_window_remote_result_function_declaration_source(&declaration, command.await_promise)
-    } else {
-        declaration
     }
 }
 
@@ -349,70 +339,6 @@ pub(super) fn bidi_local_value_deserializer_source() -> &'static str {
      : undefined;\n\
      default: return value.value;\n\
      }\n\
-     };"
-}
-
-pub(super) fn bidi_window_remote_result_expression_source(
-    expression: &str,
-    await_promise: bool,
-) -> String {
-    let serializer = bidi_window_remote_result_serializer_source();
-    let encoded_expression = serde_json::to_string(expression)
-        .expect("serializing a string expression to JSON should not fail");
-    if await_promise {
-        format!(
-            "Promise.resolve((0, eval)({encoded_expression})).then((__moliBidiResult) => {{\n\
-             {serializer}\n\
-             return __moliSerializeBidiWindowRemoteResult(__moliBidiResult);\n\
-             }})"
-        )
-    } else {
-        format!(
-            "((__moliBidiResult) => {{\n\
-             {serializer}\n\
-             return __moliSerializeBidiWindowRemoteResult(__moliBidiResult);\n\
-             }})(\n\
-             (0, eval)({encoded_expression})\n\
-             )"
-        )
-    }
-}
-
-pub(super) fn bidi_window_remote_result_function_declaration_source(
-    function_declaration: &str,
-    await_promise: bool,
-) -> String {
-    let serializer = bidi_window_remote_result_serializer_source();
-    if await_promise {
-        format!(
-            "(...args) => {{\n\
-             {serializer}\n\
-             const __moliBidiFunction = ({function_declaration});\n\
-             const __moliBidiResult = Reflect.apply(__moliBidiFunction, this, args);\n\
-             return Promise.resolve(__moliBidiResult).then(__moliSerializeBidiWindowRemoteResult);\n\
-             }}"
-        )
-    } else {
-        format!(
-            "(...args) => {{\n\
-             {serializer}\n\
-             const __moliBidiFunction = ({function_declaration});\n\
-             const __moliBidiResult = Reflect.apply(__moliBidiFunction, this, args);\n\
-             return __moliSerializeBidiWindowRemoteResult(__moliBidiResult);\n\
-             }}"
-        )
-    }
-}
-
-pub(super) fn bidi_window_remote_result_serializer_source() -> &'static str {
-    "const __moliSerializeBidiWindowRemoteResult = (value) => {\n\
-     if (typeof __moliHostBidiWindowRemoteValue === 'function') {\n\
-     const windowRemoteValue = __moliHostBidiWindowRemoteValue(value);\n\
-     if (windowRemoteValue && windowRemoteValue.__moliBidiRemoteValue === true) {\n\
-     return windowRemoteValue;\n\
-     }\n\
-     }\n\
-     return value;\n\
      };"
 }
 

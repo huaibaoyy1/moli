@@ -1,11 +1,9 @@
-//! Shared debug and investigation trace switches.
-//!
-//! These flags are intentionally process-global and cached after first read:
-//! they are diagnostics controls, not dynamic runtime configuration.
+//! 开发诊断开关及统计；发布只暴露可折叠的常量边界，不编译环境读取、TLS统计或采样状态。
 
 mod dom_binding;
 mod flags;
 mod promise_hook;
+mod webidl_trace;
 
 pub use dom_binding::{
     DomBindingOperationStats, record_dom_binding_operation, take_dom_binding_operation_stats,
@@ -15,6 +13,7 @@ pub use promise_hook::{
     PromiseHookStats, record_promise_hook_init, record_promise_hook_resolve,
     record_promise_reaction_after, record_promise_reaction_before, take_promise_hook_stats,
 };
+pub use webidl_trace::{begin as webidl_trace_begin, call as webidl_trace_call, end as webidl_trace_end};
 
 #[cfg(test)]
 mod tests;

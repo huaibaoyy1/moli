@@ -92,6 +92,7 @@ fn json_charge(value: &serde_json::Value) -> usize {
 
 fn observation_transport_charge_bytes(observation: &RendererProtocolObservation) -> usize {
     match observation {
+        #[cfg(feature = "devtools-protocol")]
         RendererProtocolObservation::WebMcp(observation) => {
             use moli_page_types::{RendererWebMcpEvent as Event, RendererWebMcpResult as Result};
             let frame_charge = |frame: &Option<String>| frame.as_deref().map_or(0, string_charge);
@@ -145,13 +146,16 @@ fn observation_transport_charge_bytes(observation: &RendererProtocolObservation)
         RendererProtocolObservation::DocumentTitleChanged(change) => string_charge(&change.title),
         RendererProtocolObservation::DocumentLifecycle(_) => 0,
         RendererProtocolObservation::Network { item, .. } => item.renderer_transport_charge_bytes(),
+        #[cfg(feature = "devtools-protocol")]
         RendererProtocolObservation::RuntimeBinding(call) => {
             string_charge(&call.name).saturating_add(string_charge(&call.payload))
         }
+        #[cfg(feature = "devtools-protocol")]
         RendererProtocolObservation::DomMutations(batch) => batch.events.iter().fold(
             batch.events.capacity().saturating_mul(128),
             |total, event| total.saturating_add(dom_mutation_transport_charge_bytes(event)),
         ),
+        #[cfg(feature = "devtools-protocol")]
         RendererProtocolObservation::RuntimeInspector(batch) => batch.messages.iter().fold(
             batch.messages.capacity().saturating_mul(128),
             |total, message| {
@@ -166,6 +170,7 @@ fn observation_transport_charge_bytes(observation: &RendererProtocolObservation)
                 .saturating_add(console.stack.as_deref().map(string_charge).unwrap_or(0))
                 .saturating_add(args)
         }
+        #[cfg(feature = "devtools-protocol")]
         RendererProtocolObservation::InspectorIssue { issue, .. } => {
             issue.renderer_transport_charge_bytes()
         }
@@ -298,6 +303,12 @@ fn owner_action_transport_charge_bytes(action: &RendererOwnerAction) -> usize {
         RendererOwnerAction::DetachedParserScriptFetchPause { info, .. } => {
             info.renderer_transport_charge_bytes()
         }
+        RendererOwnerAction::DetachedParserScriptFetchResponsePause { info, .. } => {
+            // 续传仍持有真实响应，快照正文另有一份；两份都计费，避免暂停绕过传输内存上限。
+            moli_page_types::PendingSubresourceContinueEvent::ResponsePaused(info.as_ref().clone())
+                .renderer_transport_charge_bytes()
+                .saturating_add(info.response_body.len())
+        }
         RendererOwnerAction::SharedWorkerTargetLifecycle(event) => {
             shared_worker_event_transport_charge_bytes(event)
         }
@@ -345,12 +356,14 @@ fn child_frame_document_network_charge(
     )
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn runtime_inspector_message_transport_charge_bytes(
     message: &crate::runtime::RendererRuntimeInspectorMessage,
 ) -> usize {
     message.renderer_transport_charge_bytes_with(json_charge, string_charge)
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn dom_mutation_transport_charge_bytes(event: &crate::runtime::RendererDomMutationEvent) -> usize {
     match event {
         crate::runtime::RendererDomMutationEvent::AttributeModified { name, value, .. } => {
@@ -389,6 +402,7 @@ fn shared_worker_event_transport_charge_bytes(
                 |total, value| total.saturating_add(json_charge(value)),
             )
         }
+        #[cfg(feature = "devtools-protocol")]
         crate::runtime::RendererSharedWorkerTargetEvent::RuntimeInspectorMessages {
             inspector_session_id,
             messages,
@@ -482,6 +496,7 @@ fn service_worker_event_transport_charge_bytes(
                 }
             }
         }
+        #[cfg(feature = "devtools-protocol")]
         crate::runtime::RendererServiceWorkerTargetEvent::RuntimeInspectorMessages {
             inspector_session_id,
             messages,
@@ -539,6 +554,7 @@ fn dedicated_worker_event_transport_charge_bytes(
                 |total, value| total.saturating_add(json_charge(value)),
             )
         }
+        #[cfg(feature = "devtools-protocol")]
         crate::runtime::RendererDedicatedWorkerTargetEvent::RuntimeInspectorMessages {
             inspector_session_id,
             messages,

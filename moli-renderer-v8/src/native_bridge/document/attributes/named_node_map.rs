@@ -22,52 +22,44 @@ pub(in crate::native_bridge::document) use methods::{
 struct NamedNodeMapPrototypeDeclaration {
     #[webapi(accessor_property, getter = named_node_map_length_getter_callback)]
     length: (),
-
-    #[webapi(method, length = 1, callback = named_node_map_item_method_callback)]
-    item: (),
-
     #[webapi(
         method,
         length = 1,
         callback = named_node_map_get_named_item_method_callback
     )]
     get_named_item: (),
-
-    #[webapi(
-        method,
-        length = 1,
-        callback = named_node_map_set_named_item_method_callback
-    )]
-    set_named_item: (),
-
-    #[webapi(
-        method,
-        length = 1,
-        callback = named_node_map_remove_named_item_method_callback
-    )]
-    remove_named_item: (),
-
     #[webapi(
         method = "getNamedItemNS",
         length = 2,
         callback = named_node_map_get_named_item_ns_method_callback
     )]
     get_named_item_ns: (),
-
+    #[webapi(method, length = 1, callback = named_node_map_item_method_callback)]
+    item: (),
     #[webapi(
-        method = "setNamedItemNS",
+        method,
         length = 1,
-        callback = named_node_map_set_named_item_ns_method_callback
+        callback = named_node_map_remove_named_item_method_callback
     )]
-    set_named_item_ns: (),
-
+    remove_named_item: (),
     #[webapi(
         method = "removeNamedItemNS",
         length = 2,
         callback = named_node_map_remove_named_item_ns_method_callback
     )]
     remove_named_item_ns: (),
-
+    #[webapi(
+        method,
+        length = 1,
+        callback = named_node_map_set_named_item_method_callback
+    )]
+    set_named_item: (),
+    #[webapi(
+        method = "setNamedItemNS",
+        length = 1,
+        callback = named_node_map_set_named_item_ns_method_callback
+    )]
+    set_named_item_ns: (),
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
         symbol = "iterator"

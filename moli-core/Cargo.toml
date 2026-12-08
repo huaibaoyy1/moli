@@ -4,8 +4,14 @@ name = "moli-core"
 version = "0.1.0"
 edition = "2024"
 
+[[example]]
+name = "native_resource_options"
+path = "../Huaibao/examples/page-options/native_resource_options.rs"
+
 [features]
+canvas-tiny-skia = ["moli-renderer-v8/canvas-tiny-skia"]
 default = []
+devtools-protocol = ["moli-renderer-v8/devtools-protocol"]
 # Compile renderer-only testing and diagnostic projections. This is not part of
 # normal browser behavior and must stay disabled in production builds.
 test-support = ["moli-renderer-v8/test-support"]
@@ -17,6 +23,7 @@ wpt-extensions = ["moli-renderer-v8/wpt-extensions"]
 anyhow = "1.0.100"
 moli-browser-profile = { path = "../moli-browser-profile" }
 moli-dom = { path = "../moli-dom" }
+moli-file-api = { path = "../moli-file-api" }
 moli-parser = { path = "../moli-parser" }
 moli-page-types = { path = "../moli-page-types" }
 moli-renderer-v8 = { path = "../moli-renderer-v8" }
@@ -27,6 +34,7 @@ moli-url = { path = "../moli-url" }
 moli-web-mime = { path = "../moli-web-mime" }
 moli-cookie-jar = { path = "../moli-cookie-jar" }
 moli-fetch = { path = "../moli-fetch" }
+moli-time = { path = "../moli-time" }
 parking_lot = "0.12"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
@@ -35,12 +43,13 @@ tracing = "0.1.41"
 url = "2.5.7"
 
 [dev-dependencies]
+moli-core = { path = ".", features = ["devtools-protocol"] }
 moli-fetch = { path = "../moli-fetch", features = ["test-support"] }
 moli-parser = { path = "../moli-parser", features = ["test-support"] }
 # Integration tests compile moli-core as a normal dependency, so `cfg(test)` in
 # moli-renderer-v8 would not apply. Enable the renderer feature through this
 # dev-dependency instead; production dependencies keep it disabled by default.
-moli-renderer-v8 = { path = "../moli-renderer-v8", features = ["test-support", "wpt-extensions"] }
+moli-renderer-v8 = { path = "../moli-renderer-v8", features = ["test-support", "wpt-extensions", "devtools-protocol"] }
 moli-test-support = { path = "../moli-test-support" }
 moli-wpt-compat = { path = "../moli-wpt-compat" }
 strip-ansi-escapes = "0.2.1"

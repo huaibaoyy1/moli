@@ -101,6 +101,19 @@ impl DocumentRuntime {
             inserted_was_connected,
         );
         let removal_plan = self.tree_removal_plan(host_ptr, parent, old_child);
+        #[cfg(not(feature = "devtools-protocol"))]
+        let (inserted, removed) = {
+            let inserted =
+                self.insert_before_effects_in_structural_scope(parent, new_child, Some(old_child));
+            if !inserted.did_change() {
+                return false;
+            }
+            (
+                inserted,
+                self.remove_child_effects_in_structural_scope(parent, old_child),
+            )
+        };
+        #[cfg(feature = "devtools-protocol")]
         let (inserted, removed, prepublished_removals) = if unsafe { &*host_ptr }
             .has_dom_debugger_dom_breakpoints()
         {
@@ -217,6 +230,7 @@ impl DocumentRuntime {
             host_ptr,
             effects,
             RuntimeMutationOptions::js_dom_api(),
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals,
         );
         if !changed {

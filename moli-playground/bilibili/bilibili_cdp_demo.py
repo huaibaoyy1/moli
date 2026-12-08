@@ -47,15 +47,16 @@ def reserve_port() -> int:
 
 
 def moli_binary(override: str | None) -> Path:
+    """override指定开发CLI；返回现有路径，缺少产物抛DemoError；默认只检查开发构建。"""
     if override:
         return Path(override).expanduser().resolve()
     candidates = [
-        REPO_ROOT / "target" / "debug" / "moli",
-        REPO_ROOT / "target" / "release" / "moli",
+        REPO_ROOT / "target" / profile / ("moli.exe" if os.name == "nt" else "moli")
+        for profile in ("quick-dev", "debug")
     ]
     existing = [candidate for candidate in candidates if candidate.exists()]
     if not existing:
-        raise DemoError("missing moli binary; run `cargo build -p moli` or pass --moli-bin")
+        raise DemoError("missing dev Moli CLI; run `cargo build --profile quick-dev -p moli --features protocol-server` or pass --moli-bin")
     return max(existing, key=lambda path: path.stat().st_mtime)
 
 

@@ -107,10 +107,152 @@ pub(crate) const GENERIC_EVENT_HANDLER_PROPERTIES: &[&str] = &[
     "onratechange",
 ];
 
+const SVG_ELEMENT_EVENT_HANDLER_PROPERTIES: &[&str] = &[
+    "onabort", "onbeforeinput", "onbeforematch", "onbeforetoggle", "onblur",
+    "oncancel", "oncanplay", "oncanplaythrough", "onchange", "onclick", "onclose",
+    "oncommand", "oncontentvisibilityautostatechange", "oncontextlost", "oncontextmenu",
+    "oncontextrestored", "oncuechange", "ondblclick", "ondrag", "ondragend", "ondragenter",
+    "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange", "onemptied",
+    "onended", "onerror", "onfocus", "onformdata", "oninput", "oninvalid", "onkeydown",
+    "onkeypress", "onkeyup", "onload", "onloadeddata", "onloadedmetadata", "onloadstart",
+    "onmousedown", "onmouseenter", "onmouseleave", "onmousemove", "onmouseout",
+    "onmouseover", "onmouseup", "onmousewheel", "onpause", "onplay", "onplaying",
+    "onprogress", "onratechange", "onreset", "onresize", "onscroll", "onscrollend",
+    "onsecuritypolicyviolation",
+    "onseeked", "onseeking", "onselect", "onslotchange", "onstalled", "onsubmit",
+    "onsuspend", "ontimeupdate", "ontoggle", "onvolumechange", "onwaiting",
+    "onwebkitanimationend", "onwebkitanimationiteration", "onwebkitanimationstart",
+    "onwebkittransitionend", "onwheel", "onauxclick", "ongotpointercapture",
+    "onlostpointercapture", "onpointerdown", "onpointermove", "onpointerup",
+    "onpointercancel", "onpointerover", "onpointerout", "onpointerenter",
+    "onpointerleave", "onselectstart", "onselectionchange", "onanimationcancel",
+    "onanimationend", "onanimationiteration", "onanimationstart", "ontransitionrun",
+    "ontransitionstart", "ontransitionend", "ontransitioncancel", "onbeforexrselect",
+    "oncopy", "oncut", "onpaste",
+];
+
+const SVG_ELEMENT_LATE_EVENT_HANDLER_PROPERTIES: &[&str] =
+    &["onscrollsnapchange", "onscrollsnapchanging"];
+const SVG_ELEMENT_FINAL_EVENT_HANDLER_PROPERTIES: &[&str] = &["onpointerrawupdate"];
+
 const DOCUMENT_EVENT_HANDLER_PROPERTIES: &[&str] = &[
+    "onreadystatechange",
     "onpointerlockchange",
     "onpointerlockerror",
-    "onreadystatechange",
+    "onbeforecopy",
+    "onbeforecut",
+    "onbeforepaste",
+    "onfreeze",
+    "onprerenderingchange",
+    "onresume",
+    "onsearch",
+    "onvisibilitychange",
+    "onfullscreenchange",
+    "onfullscreenerror",
+    "onwebkitfullscreenchange",
+    "onwebkitfullscreenerror",
+    "onabort",
+    "onbeforeinput",
+    "onbeforematch",
+    "onbeforetoggle",
+    "onblur",
+    "oncancel",
+    "oncanplay",
+    "oncanplaythrough",
+    "onchange",
+    "onclick",
+    "onclose",
+    "oncommand",
+    "oncontentvisibilityautostatechange",
+    "oncontextlost",
+    "oncontextmenu",
+    "oncontextrestored",
+    "oncuechange",
+    "ondblclick",
+    "ondrag",
+    "ondragend",
+    "ondragenter",
+    "ondragleave",
+    "ondragover",
+    "ondragstart",
+    "ondrop",
+    "ondurationchange",
+    "onemptied",
+    "onended",
+    "onerror",
+    "onfocus",
+    "onformdata",
+    "oninput",
+    "oninvalid",
+    "onkeydown",
+    "onkeypress",
+    "onkeyup",
+    "onload",
+    "onloadeddata",
+    "onloadedmetadata",
+    "onloadstart",
+    "onmousedown",
+    "onmouseenter",
+    "onmouseleave",
+    "onmousemove",
+    "onmouseout",
+    "onmouseover",
+    "onmouseup",
+    "onmousewheel",
+    "onpause",
+    "onplay",
+    "onplaying",
+    "onprogress",
+    "onratechange",
+    "onreset",
+    "onresize",
+    "onscroll",
+    "onscrollend",
+    "onsecuritypolicyviolation",
+    "onseeked",
+    "onseeking",
+    "onselect",
+    "onslotchange",
+    "onstalled",
+    "onsubmit",
+    "onsuspend",
+    "ontimeupdate",
+    "ontoggle",
+    "onvolumechange",
+    "onwaiting",
+    "onwebkitanimationend",
+    "onwebkitanimationiteration",
+    "onwebkitanimationstart",
+    "onwebkittransitionend",
+    "onwheel",
+    "onauxclick",
+    "ongotpointercapture",
+    "onlostpointercapture",
+    "onpointerdown",
+    "onpointermove",
+    "onpointerup",
+    "onpointercancel",
+    "onpointerover",
+    "onpointerout",
+    "onpointerenter",
+    "onpointerleave",
+    "onselectstart",
+    "onselectionchange",
+    "onanimationcancel",
+    "onanimationend",
+    "onanimationiteration",
+    "onanimationstart",
+    "ontransitionrun",
+    "ontransitionstart",
+    "ontransitionend",
+    "ontransitioncancel",
+    "onbeforexrselect",
+    "oncopy",
+    "oncut",
+    "onpaste",
+    "onpointerrawupdate",
+    "onscrollsnapchange",
+    "onscrollsnapchanging",
 ];
 
 #[derive(Clone, Copy)]
@@ -124,12 +266,78 @@ pub(crate) fn install_global_event_handler_template_bindings<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
     owner: GlobalEventHandlerOwner,
 ) {
-    let owner_properties: &[&str] = match owner {
-        GlobalEventHandlerOwner::Document => DOCUMENT_EVENT_HANDLER_PROPERTIES,
-        GlobalEventHandlerOwner::Element => &[],
-    };
+    if matches!(owner, GlobalEventHandlerOwner::Element) {
+        install_event_handler_properties(
+            scope,
+            template,
+            owner,
+            GENERIC_EVENT_HANDLER_PROPERTIES,
+            &[],
+        );
+    }
+}
+
+pub(crate) fn install_document_event_handler_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    install_event_handler_properties(
+        scope,
+        template,
+        GlobalEventHandlerOwner::Document,
+        DOCUMENT_EVENT_HANDLER_PROPERTIES,
+        &[],
+    );
+}
+
+pub(crate) fn install_svg_element_event_handler_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    install_event_handler_properties(
+        scope,
+        template,
+        GlobalEventHandlerOwner::Element,
+        SVG_ELEMENT_EVENT_HANDLER_PROPERTIES,
+        &[],
+    );
+}
+
+pub(crate) fn install_svg_element_late_event_handler_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    install_event_handler_properties(
+        scope,
+        template,
+        GlobalEventHandlerOwner::Element,
+        SVG_ELEMENT_LATE_EVENT_HANDLER_PROPERTIES,
+        &[],
+    );
+}
+
+pub(crate) fn install_svg_element_final_event_handler_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    install_event_handler_properties(
+        scope,
+        template,
+        GlobalEventHandlerOwner::Element,
+        SVG_ELEMENT_FINAL_EVENT_HANDLER_PROPERTIES,
+        &[],
+    );
+}
+
+fn install_event_handler_properties<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+    owner: GlobalEventHandlerOwner,
+    properties: &'static [&'static str],
+    owner_properties: &'static [&'static str],
+) {
     let prototype = template.prototype_template(scope);
-    for name in GENERIC_EVENT_HANDLER_PROPERTIES
+    for name in properties
         .iter()
         .chain(owner_properties)
     {
@@ -210,7 +418,7 @@ fn set_event_handler_property_for_target<'s>(
         .set_registered_event_handler_property(scope, target, event_type, handler);
 }
 
-fn document_event_handler_getter_function<'s>(
+pub(crate) fn document_event_handler_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -237,7 +445,7 @@ fn document_event_handler_getter_function<'s>(
     ));
 }
 
-fn document_event_handler_setter_function<'s>(
+pub(crate) fn document_event_handler_setter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -537,3 +745,6 @@ pub(super) fn invalidate_node_event_attribute_handler(
     };
     runtime.clear_event_handler_property(EventTargetHandle::Node(handle), event_type);
 }
+
+/// 参数scope/receiver交由真实事件handler校验；返回true，让LegacyLenientThis由原回调处理，无额外错误；仅三个遗留事件属性使用。
+pub(crate) fn legacy_event_handler_receiver(_scope: &mut v8::PinScope<'_, '_>, _receiver: v8::Local<'_, v8::Object>) -> bool { true }

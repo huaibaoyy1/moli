@@ -930,7 +930,9 @@ impl MoliStyleEngine {
         documents
     }
 
-    fn remove_owner_style_sheet_source(&mut self, owner: DomHandle) {
+    /// Retire the stored source before invalidating its previous tree scope.
+    fn remove_owner_style_sheet_source(&mut self, host: &DomHost, change: &DomStylesheetOwnerChange) {
+        let owner = change.owner();
         let Some(document) = self
             .owner_stylesheet_source_documents
             .borrow_mut()
@@ -944,7 +946,11 @@ impl MoliStyleEngine {
             .borrow_mut()
             .remove_owner(owner)
         {
-            self.mark_document_stylesheet_set_dirty(document);
+            let scopes = change.tree_scopes();
+            let plan = StyleSourceScopeCleanupPlan::removed_owner_stylesheet(
+                host, document, owner, scopes.old().or(scopes.current_scope()),
+            );
+            self.apply_source_scope_cleanup_plan(plan);
         }
     }
 

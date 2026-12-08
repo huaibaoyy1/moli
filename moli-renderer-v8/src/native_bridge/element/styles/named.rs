@@ -132,19 +132,19 @@ pub(super) fn style_named_query<'s>(
     };
     let raw_key = key.to_rust_string_lossy(scope);
     let runtime = unsafe { &*runtime_ptr };
-    if style_object_forces_empty_computed(scope, args.holder(), mode) {
-        return v8::Intercepted::kNo;
-    }
+    let forces_empty = style_object_forces_empty_computed(scope, args.holder(), mode);
     let context = style_object_computation_context(scope, args.holder());
-    if css_style_index_property(&raw_key).is_some_and(|index| {
+    if !forces_empty && css_style_index_property(&raw_key).is_some_and(|index| {
         style_property_index_exists_with_context(runtime, handle, mode, context, index)
     }) {
         rv.set_int32(v8::PropertyAttribute::NONE.as_u32() as i32);
         return v8::Intercepted::kYes;
     }
-    // CSS property IDL attributes live on CSSStyleDeclaration.prototype; the
-    // named getter/setter below provides their dynamic values without making
-    // them instance own properties.
+    if crate::detached_css_style::css_style_declaration_exposes_property_name(&raw_key) {
+        let attr = if raw_key.starts_with("epub") { v8::PropertyAttribute::DONT_ENUM } else { v8::PropertyAttribute::NONE };
+        rv.set_int32(attr.as_u32() as i32);
+        return v8::Intercepted::kYes;
+    }
     v8::Intercepted::kNo
 }
 
@@ -406,5 +406,5 @@ pub(super) fn style_named_enumerator<'s>(
     _args: v8::PropertyCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Array>,
 ) {
-    rv.set(v8::Array::new(scope, 0));
+    rv.set(crate::detached_css_style::style_named_property_names(scope));
 }

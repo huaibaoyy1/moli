@@ -84,7 +84,7 @@ enum UncaughtScriptReportTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ContextStringEvaluationKind {
     PageScript,
-    InspectorInternal,
+    HostInternal,
 }
 
 impl ContextStringEvaluationKind {
@@ -95,8 +95,7 @@ impl ContextStringEvaluationKind {
     ) -> Option<v8::Local<'s, v8::Script>> {
         match self {
             Self::PageScript => v8::Script::compile(scope, source, None),
-            Self::InspectorInternal => v8::inspector::compile_inspector_script(scope, source)
-                .map(|script| script.bind_to_current_context(scope)),
+            Self::HostInternal => crate::execution::compile_internal(scope, source),
         }
     }
 }
@@ -473,6 +472,7 @@ impl ScriptVm {
             drain_microtasks,
             report_target,
             SourceTextScriptCompletionMode::Ignore,
+            None,
         )
         .map(|result| result.map(|_completion| ()))
     }
@@ -488,6 +488,7 @@ impl ScriptVm {
         drain_microtasks: bool,
         sync_child_records: bool,
         completion_mode: SourceTextScriptCompletionMode,
+        dispatch_scope: Option<crate::native_bridge::OwnerDispatchScope>,
     ) -> Result<SourceTextScriptCompletion> {
         let provenance = script_url.cloned().map(|source_url| {
             let module_base_url = script_base_url
@@ -505,6 +506,7 @@ impl ScriptVm {
                 drain_microtasks,
                 UncaughtScriptReportTarget::CurrentWindow,
                 completion_mode,
+                dispatch_scope,
             )
             .map(|result| result.map_err(RawScriptExecutionError::into_anyhow));
         if sync_child_records {
@@ -531,6 +533,7 @@ impl ScriptVm {
         line_offset: i32,
         script_nonce: Option<&str>,
         completion_mode: SourceTextScriptCompletionMode,
+        dispatch_scope: Option<crate::native_bridge::OwnerDispatchScope>,
     ) -> Result<SourceTextScriptCompletion> {
         let provenance = script_url.cloned().map(|source_url| {
             let module_base_url = script_base_url
@@ -547,6 +550,7 @@ impl ScriptVm {
             false,
             UncaughtScriptReportTarget::CurrentWindow,
             completion_mode,
+            dispatch_scope,
         )
         .map(|result| result.map_err(RawScriptExecutionError::into_anyhow))
         .into_inner_for_enclosing_script_turn()
@@ -562,6 +566,7 @@ impl ScriptVm {
         drain_microtasks: bool,
         report_target: UncaughtScriptReportTarget,
         completion_mode: SourceTextScriptCompletionMode,
+        dispatch_scope: Option<crate::native_bridge::OwnerDispatchScope>,
     ) -> PendingScriptTurn<RawScriptExecutionResult<SourceTextScriptCompletion>> {
         let source = source.to_owned();
         let script_nonce = script_nonce.map(str::to_owned);
@@ -574,7 +579,9 @@ impl ScriptVm {
                     let scope = &mut scope.init();
                     let context = unsafe { v8::Local::new(scope, &*context_ptr) };
                     let scope = &mut v8::ContextScope::new(scope, context);
-                    execute_source_text_on_current_stack_with_completion(
+                    let previous_dispatch_scope =
+                        dispatch_scope.map(|dispatch_scope| dispatch_scope.enter(scope));
+                    let result = execute_source_text_on_current_stack_with_completion(
                         scope,
                         &source,
                         provenance.as_ref(),
@@ -583,7 +590,13 @@ impl ScriptVm {
                         drain_microtasks,
                         report_target,
                         completion_mode,
-                    )
+                    );
+                    if let (Some(dispatch_scope), Some(previous_dispatch_scope)) =
+                        (dispatch_scope, previous_dispatch_scope)
+                    {
+                        dispatch_scope.restore(scope, previous_dispatch_scope);
+                    }
+                    result
                 }),
         )
     }
@@ -601,7 +614,7 @@ impl ScriptVm {
         let watchdog = V8ExecutionWatchdog::arm(
             V8ExecutionWatchdogKind::ScriptTurn,
             scope.thread_safe_handle(),
-            SCRIPT_TURN_WATCHDOG_TIMEOUT,
+            moli_v8_platform::current_clock().map_or(SCRIPT_TURN_WATCHDOG_TIMEOUT,|clock|clock.callback_timeout(SCRIPT_TURN_WATCHDOG_TIMEOUT)),
         );
         let watchdog_timeout = watchdog.timeout();
         perform_microtask_checkpoint_and_report_pending_promise_rejections(scope);
@@ -615,6 +628,7 @@ impl ScriptVm {
         if let Some(script_url) = script_url {
             debug!(url = %script_url, "finished microtask checkpoint");
         }
+        crate::context_bootstrap::huaibao::flush_file_checksum_tasks(scope);
         Ok(())
     }
 
@@ -780,7 +794,7 @@ impl ScriptVm {
         self.eval_string_in_context_ptr_without_turn_drain_with_kind(
             context_ptr,
             source,
-            ContextStringEvaluationKind::InspectorInternal,
+            ContextStringEvaluationKind::HostInternal,
             EvalStringMicrotaskCheckpoint::Perform,
         )
         .into_inner_for_internal_snapshot()

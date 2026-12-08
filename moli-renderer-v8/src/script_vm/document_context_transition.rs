@@ -132,6 +132,7 @@ impl ScriptVm {
         // Destroy the old registrations before publishing this same retained
         // V8 Context. A later context_destroyed would erase the new binding.
         drop(bootstrap);
+        #[cfg(feature = "devtools-protocol")]
         self._context_host
             .borrow_mut()
             .rebind_initial_window_debugger(self.page_inspector.dom_debugger_pause_scheduler());
@@ -145,6 +146,7 @@ impl ScriptVm {
         let context = &self.page_default_context;
         let page_inspector = &mut self.page_inspector;
         isolate.with_renderer_document_isolate_and_inspector_mut(|isolate, backend| {
+            #[cfg(feature = "devtools-protocol")]
             page_inspector
                 .reattach_v8_sessions(backend, &env.runtime_inspector_session_restore_snapshots);
             if let Some(commit) = env.main_document_commit.clone() {

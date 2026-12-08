@@ -45,6 +45,7 @@ mod main_document_progress;
 mod output;
 mod output_queue;
 mod response_body;
+mod resource_options;
 pub(crate) mod settings;
 #[cfg(test)]
 mod tests;
@@ -150,6 +151,7 @@ enum PendingNetworkCommandWork {
         pending: moli_core::page::PendingPageCommand,
     },
     Resource(Box<moli_core::page::RendererPreparedNetworkResourceLoad>),
+    ResourceOptions(Box<resource_options::PendingResourceOptions>),
 }
 
 enum CompletedNetworkCommandWork {
@@ -158,6 +160,7 @@ enum CompletedNetworkCommandWork {
         completed: Result<Box<moli_core::page::CompletedPageCommand>, String>,
     },
     Resource(moli_core::page::RendererNetworkResourceLoadOutcome),
+    ResourceOptions(Result<Vec<String>, String>),
 }
 
 impl PendingNetworkCommandWork {
@@ -180,6 +183,7 @@ enum PendingNetworkCommandKind {
     SetCacheDisabled,
     SetExtraHttpHeaders,
     SetBlockedUrls,
+    SetPageResourceOptions,
     SetBypassServiceWorker,
     EmulateNetworkConditions,
     SetUserAgentOverride,
@@ -204,6 +208,7 @@ impl PendingNetworkCommandDispatch {
             PendingNetworkCommandWork::Resource(pending) => {
                 CompletedNetworkCommandWork::Resource((*pending).execute().await)
             }
+            PendingNetworkCommandWork::ResourceOptions(pending) => CompletedNetworkCommandWork::ResourceOptions(pending.wait().await),
         };
         CompletedNetworkCommandDispatch {
             command_id: self.command_id,
@@ -256,6 +261,7 @@ pub(crate) fn start_network_domain_command_dispatch(
         NetworkAction::SetExtraHttpHeaders => {
             NetworkDomainCommandTaskStep::Network(start_set_extra_http_headers_command(conn, cmd))
         }
+        NetworkAction::SetPageResourceOptions => NetworkDomainCommandTaskStep::Network(resource_options::start(conn, cmd)),
         NetworkAction::SetBlockedUrls => {
             NetworkDomainCommandTaskStep::Network(start_set_blocked_urls_command(conn, cmd))
         }
@@ -651,6 +657,7 @@ pub(crate) fn complete_pending_network_command(
     completed: CompletedNetworkCommandDispatch,
 ) -> NetworkCommandTaskStep {
     match completed.kind {
+        PendingNetworkCommandKind::SetPageResourceOptions => resource_options::complete(conn, completed),
         PendingNetworkCommandKind::Enable => {
             NetworkCommandTaskStep::Complete(complete_network_policy_refresh(conn, completed, true))
         }
@@ -734,7 +741,7 @@ fn complete_network_policy_refresh(
             }
             return CommandOutputPlan::error(-32000, error);
         }
-        CompletedNetworkCommandWork::Resource(_) => {
+        CompletedNetworkCommandWork::Resource(_) | CompletedNetworkCommandWork::ResourceOptions(_) => {
             return CommandOutputPlan::error(-32000, "InvalidNetworkCommandCompletion");
         }
     };
@@ -773,7 +780,7 @@ fn complete_unit_page_network_command(
             }
             return CommandOutputPlan::error(-32000, error);
         }
-        CompletedNetworkCommandWork::Resource(_) => {
+        CompletedNetworkCommandWork::Resource(_) | CompletedNetworkCommandWork::ResourceOptions(_) => {
             return CommandOutputPlan::error(-32000, "InvalidNetworkCommandCompletion");
         }
     };
@@ -845,7 +852,7 @@ fn complete_rebuild_loader_network_command(
             }
             return CommandOutputPlan::error(-32000, error);
         }
-        CompletedNetworkCommandWork::Resource(_) => {
+        CompletedNetworkCommandWork::Resource(_) | CompletedNetworkCommandWork::ResourceOptions(_) => {
             return CommandOutputPlan::error(-32000, "InvalidNetworkCommandCompletion");
         }
     };

@@ -50,11 +50,11 @@ pub(crate) fn load_cached_streaming_response_lookup(
     cached.metadata.final_url = request_url.to_string();
     let force_validate = cache_lookup_force_validate(config, request, request_url, &cached);
     let _ = store.touch_loaded_entry(&key, &cached.metadata);
-    Ok(Some(cached_streaming_record_from_entry(
-        key,
-        cached,
-        force_validate,
-    )))
+    let record = cached_streaming_record_from_entry(key, cached, force_validate);
+    if let Some(timing) = request.timing_capture() && !super::cached_streaming_response_is_stale(&record) {
+        timing.record_local(request, request_url, "cache", record.status);
+    }
+    Ok(Some(record))
 }
 
 pub(crate) fn cached_streaming_response_body_exceeds_response_limit(

@@ -1,5 +1,3 @@
-use moli_v8_util::v8str;
-
 type MemberCallback = for<'s, 'i> fn(
     &mut v8::PinScope<'s, 'i>,
     v8::FunctionCallbackArguments<'s>,
@@ -16,42 +14,103 @@ pub fn invoke_web_api_constructor<'s>(
     rv: v8::ReturnValue<'s>,
     interface: crate::WebApiInterfaceDescriptor,
     callback: MemberCallback,
+    _callback_name: &'static str,
 ) {
     let receiver = args.this();
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
+    #[cfg(debug_assertions)]
+    let trace = crate::trace::capture_shallow(scope, &args, interface.name(), "constructor", _callback_name);
     callback(scope, args, rv);
-    if scope.has_caught() {
-        scope.rethrow();
-        return;
-    }
-    if !scope.can_continue() {
-        return;
-    }
-    let result = rv.get(scope);
-    let object = match v8::Local::<v8::Object>::try_from(result) {
-        Ok(object) => object,
-        Err(_) if construct => receiver,
-        Err(_) => return,
-    };
-    if let Err(error) = interface.initialize(scope, object) {
+    if !scope.has_caught() && scope.can_continue()
+        && let Some(object) = v8::Local::<v8::Object>::try_from(rv.get(scope)).ok().or(construct.then_some(receiver))
+        && let Err(error) = interface.initialize(scope, object)
+    {
         let message =
             v8::String::new(scope, &error.to_string()).expect("constructor identity error");
         let exception = v8::Exception::type_error(scope, message);
         scope.throw_exception(exception);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(trace) = trace {
+        let status = if !scope.can_continue() { "terminated" } else if scope.has_caught() { "threw" } else { "returned" };
+        let value = (status == "returned").then(|| {
+            let result = rv.get(scope);
+            if construct && !result.is_object() { receiver.into() } else { result }
+        });
+        crate::trace::finish_shallow(scope, trace, status, value);
+    }
+    if scope.has_caught() {
         scope.rethrow();
     }
 }
 
+/// 为已有原生适配器记录调用。接口、成员和回调名由绑定者提供，返回值、品牌校验与异常仍由原回调决定。
+#[doc(hidden)]
+pub fn invoke_traced_web_api_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    rv: v8::ReturnValue<'s>,
+    _interface: &str,
+    _operation: &str,
+    _callback_name: &str,
+    callback: impl for<'i> FnOnce(&mut v8::PinScope<'s, 'i>, v8::FunctionCallbackArguments<'s>, v8::ReturnValue<'s>),
+) {
+    #[cfg(debug_assertions)]
+    if let Some(trace) = crate::trace::capture_shallow(scope, &args, _interface, _operation, _callback_name) {
+        let construct_receiver = args.is_construct_call().then(|| args.this());
+        v8::tc_scope!(let scope, scope);
+        callback(scope, args, rv);
+        let status = if !scope.can_continue() { "terminated" } else if scope.has_caught() { "threw" } else { "returned" };
+        let value = (status == "returned").then(|| {
+            let value = rv.get(scope);
+            if let Some(receiver) = construct_receiver && !value.is_object() { receiver.into() } else { value }
+        });
+        crate::trace::finish_shallow(scope, trace, status, value);
+        if scope.has_caught() { scope.rethrow(); }
+        return;
+    }
+    callback(scope, args, rv);
+}
+
+/// 抛出同步 WebIDL 成员的非法 receiver 异常。
+///
+/// 参数：`scope` 为回调当前 V8 作用域。返回值：无。
+/// 异常：抛出当前 realm 的 `TypeError("Illegal invocation")`。
+/// 注意事项：不能用于替换 Promise 成员的上下文拒绝文本。
 pub fn throw_illegal_invocation(scope: &mut v8::PinScope<'_, '_>) {
-    let message = v8str(scope, "Illegal invocation");
+    throw_illegal_invocation_with_context(scope, "Illegal invocation");
+}
+
+/// 在当前 callback realm 构造具有成员上下文的非法 receiver 异常。
+///
+/// 参数：`scope` 为当前 V8 作用域；`message` 是声明生成的浏览器错误文本。
+/// 返回值：无。异常：抛出 TypeError，由 Promise 适配器转换为拒绝。
+/// 注意事项：仅在 receiver 失败后调用，不读取 JS 接口名或原型，也不分配正常调用的 Promise。
+fn throw_illegal_invocation_with_context(scope: &mut v8::PinScope<'_, '_>, message: &str) {
+    let message = v8::String::new(scope, message).expect("illegal invocation message");
     let exception = v8::Exception::type_error(scope, message);
     scope.throw_exception(exception);
 }
 
-/// Like Blink's ExceptionToRejectPromiseScope, this covers both receiver checks
-/// and exceptions thrown by the implementation (including argument conversion).
-/// It does not wrap successful results, preserving cached Promise identity.
+/// 使用原生接口元数据构造 Promise receiver 拒绝上下文，统一操作、getter 及异步迭代器命名。
+///
+/// 参数：`scope` 为回调作用域；`interface` 为静态接口名；`member` 为成员名；`getter` 区分读属性与操作。
+/// 返回值：无。异常：抛出当前 realm 的 TypeError，外层 Promise 适配器会转换为拒绝。
+/// 注意事项：只有非法 receiver 才构造文本；复用此函数可避免每个生成回调重复格式化逻辑。
+pub fn throw_promise_illegal_invocation(scope: &mut v8::PinScope<'_, '_>, interface: &str, member: &str, getter: bool) {
+    let iterator = interface.strip_suffix(" AsyncIterator").map(|owner| format!("AsyncIterator_{owner}"));
+    let interface = iterator.as_deref().unwrap_or(interface);
+    let message = if getter { format!("Failed to read the '{member}' property from '{interface}': Illegal invocation") } else { format!("Failed to execute '{member}' on '{interface}': Illegal invocation") };
+    throw_illegal_invocation_with_context(scope, &message);
+}
+
+/// 捕获 Promise 成员的 receiver 或参数转换异常，并在回调 realm 创建拒绝的 Promise。
+///
+/// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调。
+/// 返回值：无，通过 `rv` 返回原结果或拒绝的 Promise。
+/// 异常：普通异常转为拒绝；V8 执行终止保持原样，不转换。
+/// 注意事项：成功时不额外包装结果，从而保留缓存的 Promise 身份并避免重复分配。
 pub fn invoke_promise_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

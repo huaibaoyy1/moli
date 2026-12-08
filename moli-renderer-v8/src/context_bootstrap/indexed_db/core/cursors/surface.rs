@@ -6,16 +6,24 @@ use moli_webapi_declare::WebApiObject;
 #[webapi(
     prototype = "Object",
     interface = web_api_interfaces::IDBCursor,
-    data_properties,
     enumerable
 )]
 struct IdbCursorObjectDeclaration<'scope> {
+    #[webapi(slot = INDEXED_DB_CURSOR_SOURCE_SLOT)]
     source: v8::Local<'scope, v8::Object>,
 
-    #[webapi(data_property = "request", enumerable)]
+    #[webapi(slot = INDEXED_DB_CURSOR_REQUEST_SLOT)]
     request_property: v8::Local<'scope, v8::Object>,
 
+    #[webapi(slot = INDEXED_DB_CURSOR_DIRECTION_SLOT)]
     direction: &'static str,
+
+    #[webapi(slot = INDEXED_DB_CURSOR_KEY_SLOT, init = "undefined")]
+    key: (),
+    #[webapi(slot = INDEXED_DB_CURSOR_PRIMARY_KEY_SLOT, init = "undefined")]
+    primary_key: (),
+    #[webapi(slot = INDEXED_DB_CURSOR_VALUE_SLOT, init = "undefined")]
+    value: (),
 }
 
 fn set_cursor_position(
@@ -42,23 +50,23 @@ pub(in crate::context_bootstrap::indexed_db) fn refresh_cursor_surface<'s>(
             let key = entry.get(scope, v8str(scope, "key").into())?;
             let primary_key = entry.get(scope, v8str(scope, "primaryKey").into())?;
             let value = entry.get(scope, v8str(scope, "value").into())?;
-            let _ = cursor.set(scope, v8str(scope, "key").into(), key);
-            let _ = cursor.set(scope, v8str(scope, "primaryKey").into(), primary_key);
+            set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_KEY_SLOT, key);
+            set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_PRIMARY_KEY_SLOT, primary_key);
             if !object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT)
                 .unwrap_or(false)
             {
-                let _ = cursor.set(scope, v8str(scope, "value").into(), value);
+                set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_VALUE_SLOT, value);
             }
         }
         None => {
             set_cursor_position(scope, cursor, -1);
             let undefined = v8::undefined(scope);
-            let _ = cursor.set(scope, v8str(scope, "key").into(), undefined.into());
-            let _ = cursor.set(scope, v8str(scope, "primaryKey").into(), undefined.into());
+            set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_KEY_SLOT, undefined.into());
+            set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_PRIMARY_KEY_SLOT, undefined.into());
             if !object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT)
                 .unwrap_or(false)
             {
-                let _ = cursor.set(scope, v8str(scope, "value").into(), undefined.into());
+                set_indexed_db_slot_value(scope, cursor, INDEXED_DB_CURSOR_VALUE_SLOT, undefined.into());
             }
         }
     }

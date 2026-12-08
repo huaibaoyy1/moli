@@ -27,7 +27,7 @@ fn abort_signal_shares_event_target_listeners_across_realms() {
     assert_eq!(rows.len(), 3);
     for row in rows {
         assert_eq!(row["failures"], serde_json::json!([]), "{row}");
-        assert_eq!(row["scenarios"].as_array().unwrap().len(), 6);
+        assert_eq!(row["scenarios"].as_array().unwrap().len(), 7);
     }
 }
 

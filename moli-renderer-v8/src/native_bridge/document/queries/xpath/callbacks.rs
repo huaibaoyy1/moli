@@ -18,14 +18,14 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 struct XPathEvaluatorPrototypeDeclaration {
     #[webapi(method, length = 1, callback = xpath_evaluator_create_expression_callback)]
     create_expression: (),
-    #[webapi(method, length = 2, callback = xpath_evaluator_evaluate_callback)]
-    evaluate: (),
     #[webapi(
         method = "createNSResolver",
         length = 1,
         callback = xpath_evaluator_create_ns_resolver_callback
     )]
     create_ns_resolver: (),
+    #[webapi(method, length = 2, callback = xpath_evaluator_evaluate_callback)]
+    evaluate: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

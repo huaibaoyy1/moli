@@ -119,7 +119,7 @@ Use exact binaries or existing CDP endpoints:
 ```bash
 uv run moli-frontend-smoke \
   --chromium-bin /usr/bin/chromium \
-  --moli-bin ../target/release/moli
+  --moli-bin ../target/quick-dev/moli
 
 uv run moli-frontend-smoke \
   --chromium-endpoint http://127.0.0.1:9223 \

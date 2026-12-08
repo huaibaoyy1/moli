@@ -44,6 +44,15 @@ promise_test(async function () {
   const blob = await canvas.convertToBlob();
 
   assert_true(blob instanceof Blob);
-  assert_equals(blob.size, 0);
+  assert_true(blob.size > 0);
+  assert_equals(blob.type, "image/png");
 }, "OffscreenCanvas.convertToBlob() resolves with a Blob");
+</script>
+
+<script>
+promise_test(async function () {
+  let name='none';
+  try { await new OffscreenCanvas(0,2).convertToBlob(); } catch(error) { name=error.name; }
+  assert_equals(name,'IndexSizeError');
+}, 'OffscreenCanvas.convertToBlob rejects a zero-sized canvas');
 </script>

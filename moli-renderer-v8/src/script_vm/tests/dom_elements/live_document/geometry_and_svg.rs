@@ -353,6 +353,7 @@ fn svg_path_errors_keep_valid_prefix_and_positive_zero_length() {
     );
 }
 
+/// 无参数，无返回值；脚本异常或断言失败时 panic；核对成员真正所属原型，避免保留内部桥接与错误扩展的暴露断言。
 #[test]
 fn element_methods_and_dataset_live_on_owner_prototypes() {
     let mut vm = new_storage_test_vm("https://example.com/");
@@ -408,7 +409,8 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
               for (const [name, length] of elementMethods) {
                 method(Element.prototype, name, length, true);
               }
-              method(Element.prototype, "getElementsByName", 1, false);
+              assert(!("getElementsByName" in Element.prototype), "getElementsByName is not an Element method");
+              assert(!("__moliInsertAdjacentNode" in Element.prototype), "internal bridge is not an Element method");
 
               const extendedMethods = new Map([
                 ["getAttributeNode", 1],
@@ -418,8 +420,7 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
                 ["removeAttributeNode", 1],
                 ["insertAdjacentElement", 2],
                 ["insertAdjacentText", 2],
-                ["insertAdjacentHTML", 2],
-                ["__moliInsertAdjacentNode", 0]
+                ["insertAdjacentHTML", 2]
               ]);
               for (const [name, length] of extendedMethods) {
                 method(Element.prototype, name, length, true);
@@ -437,7 +438,8 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
                 method(HTMLElement.prototype, name, 0, true);
                 assert(!own(Element.prototype, name), `${name} should not live on Element.prototype`);
               }
-              method(HTMLElement.prototype, "scrollIntoViewIfNeeded", 0, false);
+              method(Element.prototype, "scrollIntoViewIfNeeded", 0, true);
+              assert(!own(HTMLElement.prototype, "scrollIntoViewIfNeeded"), "scrollIntoViewIfNeeded is inherited from Element");
 
               for (const prototype of [HTMLElement.prototype, SVGElement.prototype, MathMLElement.prototype]) {
                 accessor(prototype, "dataset");
@@ -451,7 +453,7 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
               for (const name of elementMethods.keys()) {
                 assert(!own(child, name), `${name} should not be own on child`);
               }
-              for (const name of Array.from(extendedMethods.keys()).concat(actionMethods, ["getElementsByName", "scrollIntoViewIfNeeded", "dataset"])) {
+              for (const name of Array.from(extendedMethods.keys()).concat(actionMethods, ["scrollIntoViewIfNeeded", "dataset"])) {
                 assert(!own(child, name), `${name} should not be own on child`);
               }
 
@@ -468,7 +470,7 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
               assert(!child.hasAttribute("hidden") && !child.hasAttributeNS("urn:test", "flag"), "removeAttribute behavior");
               assert(host.getElementsByTagName("p").length === 1, "getElementsByTagName behavior");
               assert(host.getElementsByClassName("item").length === 1, "getElementsByClassName behavior");
-              assert(host.getElementsByName("field").length === 1, "getElementsByName behavior");
+              assert(host.getElementsByName === undefined, "elements do not expose getElementsByName");
               assert(child.closest("section") === host, "closest behavior");
 
               const attr = document.createAttribute("data-node");

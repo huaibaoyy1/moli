@@ -1,6 +1,6 @@
 use super::{
     identity::class_list_runtime_handle_and_kind_from_object,
-    tokens::{class_list_tokens, token_list_attribute_name},
+    tokens::{class_list_tokens, token_list_attribute, token_list_attribute_name},
     *,
 };
 
@@ -19,6 +19,7 @@ pub(super) fn class_list_length_getter_callback(
     rv.set(v8::Integer::new(scope, length).into());
 }
 
+/// 用 `scope` 从 `args` 的 receiver 读取原始内容属性并写入 `rv`，缺失返回空串。沿用原生 receiver 校验。
 pub(super) fn class_list_value_getter_callback(
     scope: &mut v8::PinScope<'_, '_>,
     args: v8::FunctionCallbackArguments<'_>,
@@ -30,12 +31,7 @@ pub(super) fn class_list_value_getter_callback(
         rv.set_null();
         return;
     };
-    let value = element_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        token_list_attribute_name(kind),
-    )
-    .unwrap_or_default();
+    let value = token_list_attribute(unsafe { &*runtime_ptr }, handle, kind).unwrap_or_default();
     let Some(value) = v8_string(scope, &value) else {
         rv.set_null();
         return;

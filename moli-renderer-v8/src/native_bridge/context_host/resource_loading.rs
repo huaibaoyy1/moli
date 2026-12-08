@@ -3006,6 +3006,7 @@ impl JsContextHost {
             + self.in_flight_worker_subresource_fetches.len()
     }
 
+
     pub(crate) fn note_subresource_activity(&mut self) {
         self.subresource_activity_epoch = self.subresource_activity_epoch.wrapping_add(1);
         self.subresource_last_activity_at = std::time::Instant::now();

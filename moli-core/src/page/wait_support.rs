@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 use super::RendererPageDiagnosticsSnapshot;
 use super::protocol_support::SubresourceResponseWaitCriteria;
 use super::{CompletedPageCommand, Page, PendingPageCommand, RendererCommandTurnOutput};
@@ -61,6 +62,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub async fn page_diagnostics_snapshot_async(
         &mut self,
     ) -> Result<RendererPageDiagnosticsSnapshot> {
@@ -75,10 +77,12 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_page_diagnostics_snapshot(&self) -> Result<PendingPageCommand> {
         self.start_page_command(RendererPageCommand::PageDiagnosticsSnapshot)
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn finish_page_diagnostics_snapshot(
         &mut self,
         completion: CompletedPageCommand,

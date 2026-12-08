@@ -202,6 +202,8 @@ impl ScriptVm {
         );
         Some(start_action)
     }
+    /// 启动已获原 Document 接纳的 defer 工作；参数保留任务归属，返回启动结果，错误沿原 Result/源完成交付。
+    /// 经典脚本复用 parser 原生拦截，模块保持原图加载；不改变排序、load-delay 和网络归因。
     pub(in crate::script_vm) fn start_main_parser_deferred_script(
         &mut self,
         start: crate::document_runtime::PendingMainParserDeferredScriptStart,
@@ -227,8 +229,14 @@ impl ScriptVm {
                             document_url,
                             request_url,
                         );
-                    let source_load =
-                        source_load_request.start(document_loader, document_loader.task_runner());
+                    let source_load = source_load_request.start(document_loader, document_loader.task_runner(), |script, document_character_set| {
+                        if !self.should_intercept_parser_script_source_fetch(script) { return None; }
+                        let browser_context_runtime = self._context_host.borrow().browser_context_runtime();
+                        Some(self.start_parser_script_source_fetch_interception(
+                            script.clone(), document_loader.request_client().clone(), document_loader.task_runner(),
+                            browser_context_runtime, document_character_set.map(str::to_owned),
+                        ))
+                    });
                     let completion_tx = self._context_host.borrow().resource_completion_sender();
                     let (pending_script_id, source_load) = source_load.into_parts();
                     let completed_source_load = source_load.clone();

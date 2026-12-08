@@ -67,21 +67,18 @@ struct EventSourceTemplateDeclaration {
 struct EventSourceAccessorsDeclaration {
     #[webapi(accessor_property, getter = event_source_url_getter, enumerable)]
     url: (),
-
     #[webapi(
         accessor_property = "withCredentials",
         getter = event_source_with_credentials_getter,
         enumerable
     )]
     with_credentials: (),
-
     #[webapi(
         accessor_property = "readyState",
         getter = event_source_ready_state_getter,
         enumerable
     )]
     ready_state: (),
-
     #[webapi(
         accessor_property,
         getter = event_source_event_handler_getter,
@@ -90,7 +87,6 @@ struct EventSourceAccessorsDeclaration {
         enumerable
     )]
     onopen: (),
-
     #[webapi(
         accessor_property,
         getter = event_source_event_handler_getter,
@@ -99,7 +95,6 @@ struct EventSourceAccessorsDeclaration {
         enumerable
     )]
     onmessage: (),
-
     #[webapi(
         accessor_property,
         getter = event_source_event_handler_getter,
@@ -108,6 +103,14 @@ struct EventSourceAccessorsDeclaration {
         enumerable
     )]
     onerror: (),
+    #[webapi(enumerable, constant = "CONNECTING", value = EVENT_SOURCE_CONNECTING)]
+    connecting: (),
+    #[webapi(enumerable, constant = "OPEN", value = EVENT_SOURCE_OPEN)]
+    open: (),
+    #[webapi(enumerable, constant = "CLOSED", value = EVENT_SOURCE_CLOSED)]
+    closed: (),
+    #[webapi(enumerable, method, length = 0, callback = event_source_close_callback)]
+    close: (),
 }
 
 #[derive(Clone, Copy)]
@@ -143,7 +146,6 @@ pub(crate) fn install_event_source_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     EventSourceTemplateDeclaration::initialize_template(scope, template);
-    EventSourceTemplateDeclaration::initialize_prototype_template(scope, prototype);
     EventSourceAccessorsDeclaration::initialize_prototype_template(scope, prototype);
 }
 

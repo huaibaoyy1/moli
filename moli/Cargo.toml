@@ -9,8 +9,11 @@ name = "moli"
 path = "src/main.rs"
 
 [features]
-default = ["jemalloc"]
+canvas-tiny-skia = ["moli-core/canvas-tiny-skia"]
+default = ["jemalloc", "canvas-tiny-skia"]
 jemalloc = ["dep:tikv-jemalloc-sys", "dep:tikv-jemallocator"]
+protocol-server = ["dep:moli-protocol-server", "moli-core/devtools-protocol"]
+raster-pdf = []
 
 [dependencies]
 anyhow = "1.0.100"
@@ -21,12 +24,14 @@ clap = { version = "4.5.39", features = ["derive", "env"] }
 moli-browser-profile = { path = "../moli-browser-profile" }
 moli-cookie-cache = { path = "../moli-cookie-cache" }
 moli-cookie-import = { path = "../moli-cookie-import" }
-moli-protocol = { path = "../moli-protocol" }
 moli-cookie-jar = { path = "../moli-cookie-jar" }
 moli-fetch = { path = "../moli-fetch" }
+moli-file-checksum = { path = "../moli-file-checksum" }
+moli-paint = { path = "../moli-paint" }
 moli-core = { path = "../moli-core" }
 moli-process-signal = { path = "../moli-process-signal" }
-moli-protocol-server = { path = "../moli-protocol-server" }
+moli-trace = { path = "../moli-trace" }
+moli-protocol-server = { path = "../moli-protocol-server", optional = true }
 moli-robots = { path = "../moli-robots" }
 parking_lot = "0.12"
 regex = "1.12.3"
@@ -43,9 +48,22 @@ tikv-jemalloc-sys = { version = "0.7.1", optional = true, default-features = fal
 tikv-jemallocator = { version = "0.7.0", optional = true, default-features = false, features = ["override_allocator_on_supported_platforms"] }
 
 [dev-dependencies]
+moli-core = { path = "../moli-core", features = ["devtools-protocol"] }
 libc = "0.2"
 moli-test-support = { path = "../moli-test-support" }
 strip-ansi-escapes = "0.2.1"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "huaibao-native-input"
+path = "../Huaibao/examples/input/embed.rs"
+
+[[example]]
+name = "huaibao-clock-shift"
+path = "../Huaibao/examples/clock-shift/embed.rs"
+
+[[example]]
+name = "huaibao-host-controls"
+path = "../Huaibao/examples/host-controls/embed.rs"

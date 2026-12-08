@@ -5,6 +5,7 @@ use super::location_navigation::{
 use super::navigation_callbacks::{document_location_getter, document_location_setter};
 use super::*;
 
+mod ancestor_origins;
 mod helpers;
 mod install;
 mod methods;

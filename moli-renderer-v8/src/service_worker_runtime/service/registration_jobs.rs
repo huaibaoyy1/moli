@@ -28,6 +28,7 @@ fn same_registration_options_fast_path_snapshot(
 }
 
 impl ServiceWorkerRuntimeService {
+    #[cfg(feature = "devtools-protocol")]
     fn record_force_update_page_load_devtools_message_locked(
         &self,
         state: &mut ServiceWorkerRuntimeState,
@@ -118,6 +119,7 @@ impl ServiceWorkerRuntimeService {
             force_bypass_cache: false,
             skip_script_comparison: false,
             skip_waiting_after_install: false,
+            #[cfg(feature = "devtools-protocol")]
             force_update_page_load_waiter_ids: Vec::new(),
             request_client,
             network_policy,
@@ -222,6 +224,7 @@ impl ServiceWorkerRuntimeService {
                 let Some(installing_version_id) = installing_version_id else {
                     return;
                 };
+                #[cfg(feature = "devtools-protocol")]
                 state.bind_force_update_page_load_waiters(
                     installing_version_id,
                     queued_job.force_update_page_load_waiter_ids.clone(),
@@ -290,6 +293,7 @@ impl ServiceWorkerRuntimeService {
                     ServiceWorkerMainScriptUpdateCheckStart::Start(update_check) => {
                         (None, Some(*update_check), None)
                     }
+                    #[cfg(feature = "devtools-protocol")]
                     ServiceWorkerMainScriptUpdateCheckStart::WaitForDebugger => (None, None, None),
                 }
             } else {
@@ -499,6 +503,7 @@ impl ServiceWorkerRuntimeService {
             .collect();
         let (new_version_id, _, _, _) =
             self.create_installing_version_locked(state, registration_id, &queued_job, false)?;
+        #[cfg(feature = "devtools-protocol")]
         state.bind_force_update_page_load_waiters(
             new_version_id,
             queued_job.force_update_page_load_waiter_ids.clone(),
@@ -523,28 +528,34 @@ impl ServiceWorkerRuntimeService {
             ),
             skip_script_comparison: queued_job.skip_script_comparison,
         };
+        #[cfg(feature = "devtools-protocol")]
         let pause_until_debugger =
             Self::version_should_pause_on_start_for_devtools_locked(state, new_version_id);
-        let mut pending_update_check = ServiceWorkerPendingMainScriptUpdateCheck::new(
+        let pending_update_check = ServiceWorkerPendingMainScriptUpdateCheck::new(
             queued_job,
             newest_version_id,
             newest_body_sha256,
             new_version_id,
         );
-        if pause_until_debugger {
-            pending_update_check.defer_until_debugger(update_check_params.clone());
-        }
+        #[cfg(feature = "devtools-protocol")]
+        let pending_update_check = {
+            let mut pending = pending_update_check;
+            if pause_until_debugger {
+                pending.defer_until_debugger(update_check_params.clone());
+            }
+            pending
+        };
         state
             .pending_main_script_update_checks
             .insert(registration_id, pending_update_check);
+        #[cfg(feature = "devtools-protocol")]
         if pause_until_debugger {
-            Some(ServiceWorkerMainScriptUpdateCheckStart::WaitForDebugger)
-        } else {
-            Some(ServiceWorkerMainScriptUpdateCheckStart::Start(Box::new((
-                registration_id,
-                update_check_params,
-            ))))
+            return Some(ServiceWorkerMainScriptUpdateCheckStart::WaitForDebugger);
         }
+        Some(ServiceWorkerMainScriptUpdateCheckStart::Start(Box::new((
+            registration_id,
+            update_check_params,
+        ))))
     }
 
     pub(super) fn start_main_script_update_check(
@@ -601,10 +612,12 @@ impl ServiceWorkerRuntimeService {
             &queued_job,
             allow_identical_script_update,
         )?;
+        #[cfg(feature = "devtools-protocol")]
         state.bind_force_update_page_load_waiters(
             version_id,
             queued_job.force_update_page_load_waiter_ids.clone(),
         );
+        #[cfg(feature = "devtools-protocol")]
         self.record_force_update_page_load_devtools_message_locked(
             state,
             version_id,
@@ -642,6 +655,7 @@ impl ServiceWorkerRuntimeService {
                 broadcast_channel_top_level_site: launch_config.broadcast_channel_top_level_site,
                 indexed_db_manager: launch_config.indexed_db_manager,
                 storage_bucket_store: launch_config.storage_bucket_store,
+                #[cfg(feature = "devtools-protocol")]
                 pause_evaluation_until_debugger: false,
             },
             host,
@@ -685,6 +699,7 @@ impl ServiceWorkerRuntimeService {
         registration
             .pending_register_jobs
             .insert(new_version_id, pending_register_job);
+        #[cfg(feature = "devtools-protocol")]
         self.record_force_update_page_load_devtools_message_locked(
             state,
             new_version_id,
@@ -712,6 +727,7 @@ impl ServiceWorkerRuntimeService {
                 broadcast_channel_top_level_site: launch_config.broadcast_channel_top_level_site,
                 indexed_db_manager: launch_config.indexed_db_manager,
                 storage_bucket_store: launch_config.storage_bucket_store,
+                #[cfg(feature = "devtools-protocol")]
                 pause_evaluation_until_debugger: false,
             },
             host,
@@ -748,6 +764,7 @@ impl ServiceWorkerRuntimeService {
         registration.pending_unregistration = false;
         let launch_config = ServiceWorkerVersionLaunchConfig::from_queued_register_job(queued_job);
         let host = RendererServiceWorkerHost::new_loading(&owner);
+        #[cfg(feature = "devtools-protocol")]
         let should_pause_on_start_for_devtools = self
             .should_pause_new_worker_on_start_for_devtools_locked(
                 state,
@@ -766,6 +783,7 @@ impl ServiceWorkerRuntimeService {
                 main_script_resource: None,
                 imported_script_resources: Default::default(),
                 allow_identical_script_update,
+                #[cfg(feature = "devtools-protocol")]
                 should_pause_on_start_for_devtools,
                 script_kind: queued_job.script_kind,
                 fetch_handler_existence: ServiceWorkerFetchHandlerExistence::Unknown,
@@ -804,9 +822,11 @@ impl ServiceWorkerRuntimeService {
             registration.installing_version_id = None;
             registration.pending_register_jobs.remove(&version_id);
         }
-        let mut progress = vec![LifecycleProgress::ForceUpdatePageLoadCompleted(
+        let mut progress = Vec::new();
+        #[cfg(feature = "devtools-protocol")]
+        progress.push(LifecycleProgress::ForceUpdatePageLoadCompleted(
             state.take_force_update_page_load_waiters_for_version(version_id),
-        )];
+        ));
         progress.extend(remove_version_and_shutdown_host_locked(state, version_id));
         progress
     }
@@ -842,11 +862,14 @@ impl ServiceWorkerRuntimeService {
                         registration_id,
                         queued_job.clone(),
                     ) {
-                        if let ServiceWorkerMainScriptUpdateCheckStart::Start(update_check) =
-                            update_check
-                        {
-                            progress
-                                .push(LifecycleProgress::StartMainScriptUpdateCheck(update_check));
+                        match update_check {
+                            ServiceWorkerMainScriptUpdateCheckStart::Start(update_check) => {
+                                progress.push(LifecycleProgress::StartMainScriptUpdateCheck(
+                                    update_check,
+                                ))
+                            }
+                            #[cfg(feature = "devtools-protocol")]
+                            ServiceWorkerMainScriptUpdateCheckStart::WaitForDebugger => {}
                         }
                     } else if let Some(launch) =
                         self.start_queued_registration_now(state, registration_id, queued_job)
@@ -940,7 +963,9 @@ pub(super) fn remove_version_and_shutdown_host_locked(
     state: &mut ServiceWorkerRuntimeState,
     version_id: ServiceWorkerVersionId,
 ) -> Vec<LifecycleProgress> {
+    #[cfg(feature = "devtools-protocol")]
     state.pending_devtools_launches.remove(&version_id);
+    #[cfg(feature = "devtools-protocol")]
     state
         .pending_devtools_evaluation_releases
         .remove(&version_id);

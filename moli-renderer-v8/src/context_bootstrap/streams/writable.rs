@@ -5,6 +5,11 @@ use crate::webidl;
 use moli_streams::writable::{AcquireWriterPlan, UnlockedCloseEntryPlan, UnlockedEntryPlan};
 use moli_webapi_declare::WebApiFunctionTemplate;
 
+pub(super) const TEXT_ENCODER_STREAM_ENCODING_SLOT: &str = "__moliTextEncoderStreamEncoding";
+pub(super) const TEXT_DECODER_STREAM_ENCODING_SLOT: &str = "__moliTextDecoderStreamEncoding";
+pub(super) const TEXT_DECODER_STREAM_FATAL_SLOT: &str = "__moliTextDecoderStreamFatal";
+pub(super) const TEXT_DECODER_STREAM_IGNORE_BOM_SLOT: &str = "__moliTextDecoderStreamIgnoreBOM";
+
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "WritableStream.abort")]
 struct WritableStreamAbortArgs<'s> {
@@ -183,6 +188,8 @@ struct TransformStreamPrototypeAttributesDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::TextEncoderStream, enumerable)]
 struct TextEncoderStreamPrototypeAttributesDeclaration {
+    #[webapi(accessor_property, getter = text_encoder_stream_encoding_getter)]
+    encoding: (),
     #[webapi(accessor_property, getter = transform_stream_readable_getter_callback)]
     readable: (),
 
@@ -191,13 +198,69 @@ struct TextEncoderStreamPrototypeAttributesDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TextDecoderStream, enumerable)]
+#[webapi(interface = web_api_interfaces::TextDecoderStream)]
 struct TextDecoderStreamPrototypeAttributesDeclaration {
-    #[webapi(accessor_property, getter = transform_stream_readable_getter_callback)]
+    #[webapi(enumerable, accessor_property, getter = text_decoder_stream_encoding_getter_callback)]
+    encoding: (),
+    #[webapi(enumerable, accessor_property, getter = text_decoder_stream_fatal_getter_callback)]
+    fatal: (),
+    #[webapi(enumerable, accessor_property = "ignoreBOM", getter = text_decoder_stream_ignore_bom_getter_callback)]
+    ignore_bom: (),
+    #[webapi(enumerable, accessor_property, getter = transform_stream_readable_getter_callback)]
     readable: (),
-
-    #[webapi(accessor_property, getter = transform_stream_writable_getter_callback)]
+    #[webapi(enumerable, accessor_property, getter = transform_stream_writable_getter_callback)]
     writable: (),
+}
+
+fn stream_slot_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    slot: &str,
+) -> Option<v8::Local<'s, v8::Value>> {
+    get_private_value(scope, args.this(), slot).or_else(|| {
+        throw_type_error(scope, "Illegal invocation");
+        None
+    })
+}
+
+fn text_encoder_stream_encoding_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if let Some(value) = stream_slot_getter(scope, args, TEXT_ENCODER_STREAM_ENCODING_SLOT) {
+        rv.set(value);
+    }
+}
+
+fn text_decoder_stream_encoding_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if let Some(value) = stream_slot_getter(scope, args, TEXT_DECODER_STREAM_ENCODING_SLOT) {
+        rv.set(value);
+    }
+}
+
+fn text_decoder_stream_fatal_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if let Some(value) = stream_slot_getter(scope, args, TEXT_DECODER_STREAM_FATAL_SLOT) {
+        rv.set(value);
+    }
+}
+
+fn text_decoder_stream_ignore_bom_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if let Some(value) = stream_slot_getter(scope, args, TEXT_DECODER_STREAM_IGNORE_BOM_SLOT) {
+        rv.set(value);
+    }
 }
 
 pub(super) fn install_transform_stream_template_bindings<'s>(

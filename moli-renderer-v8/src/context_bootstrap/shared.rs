@@ -1,6 +1,8 @@
 mod buffers;
 mod clone;
 mod console;
+mod console_object;
+mod console_task;
 mod definition;
 mod dom;
 mod object;
@@ -16,8 +18,10 @@ pub(in crate::context_bootstrap) use crate::host::WINDOW_EVENT_SLOT;
 pub(in crate::context_bootstrap) use buffers::*;
 pub(crate) use clone::*;
 pub(in crate::context_bootstrap) use console::*;
+pub(crate) use console_object::{build_console_object, console_method_name};
+pub(crate) use console::{console_arg_remote_object_json, current_console_stack};
+#[cfg(feature = "devtools-protocol")]
 pub(crate) use console::{
-    console_arg_remote_object_json, current_console_stack,
     install_console_message_buffers_for_context,
     snapshot_console_message_details_for_current_context,
     snapshot_console_messages_for_current_context,

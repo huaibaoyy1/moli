@@ -197,7 +197,8 @@ impl<'a> ComputedStyleRead<'a> {
         StyleObservation::new_for_element(runtime, handle, Some(context)).read(handle)
     }
 
-    pub(in crate::native_bridge::element) fn property(&self, property: &str) -> String {
+    /// 读取已准备的属性值；property为CSS名，返回当前策略的字符串，未知属性为空；关闭计算时仅内联/静态值，无隐式布局。
+    pub(crate) fn property(&self, property: &str) -> String {
         let Some(property) = canonical_computed_cssom_query_property_name(property) else {
             return String::new();
         };
@@ -289,6 +290,7 @@ impl<'a> ComputedStyleRead<'a> {
     }
 
     fn property_in_prepared_scope(&self, property: &str) -> String {
+        if !self.runtime.rendering().styles { return uncomputed::property(self.runtime,self.handle,property); }
         let stylesheet_query_snapshot =
             computed_property_requires_stylesheet_sources(property, self.stylo_style.as_ref())
                 .then(|| self.observation_inputs.stylesheet_query_snapshot());
@@ -308,9 +310,8 @@ impl<'a> ComputedStyleRead<'a> {
         pseudo_element: &str,
         property: &str,
     ) -> String {
-        let Some(property) = canonical_computed_cssom_query_property_name(property) else {
-            return String::new();
-        };
+        let Some(property) = canonical_computed_cssom_query_property_name(property) else { return String::new(); };
+        if !self.runtime.rendering().styles { return String::new(); }
         let read_document = self
             .context
             .resolved_read_document(self.runtime, self.handle);
@@ -353,6 +354,7 @@ impl<'a> ComputedStyleRead<'a> {
     }
 }
 
+mod uncomputed;
 mod specified_values;
 use self::specified_values::*;
 mod computed_properties;

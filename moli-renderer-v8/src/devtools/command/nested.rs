@@ -8,6 +8,8 @@ impl RendererPageCommand {
     pub(crate) fn nested_dispatch(&self) -> RendererDevToolsMainNestedDispatch {
         use RendererDevToolsMainNestedDispatch::{InspectorSession, OwnerOnly, PageAgent};
         match self {
+            Self::SetHostPaused { .. } => OwnerOnly,
+            Self::HostNavigate { .. } | Self::HostWebIdl { .. } => OwnerOnly,
             Self::WebMcp { .. } => OwnerOnly,
             Self::Native(command) => {
                 if command.operation.can_dispatch_on_nested_main() {

@@ -401,7 +401,9 @@ impl ServiceWorkerRuntimeService {
         run: RendererServiceWorkerRunIdentity,
         loaded_script_resource: &ServiceWorkerScriptResource,
     ) -> bool {
-        let (register_completion, queue_progress, force_update_page_load_waiters) = {
+        #[cfg(feature = "devtools-protocol")]
+        let force_update_page_load_waiters;
+        let (register_completion, queue_progress) = {
             let mut state = self.inner.state.lock();
             let Some(version) = state.versions.get(&version_id) else {
                 return false;
@@ -461,8 +463,11 @@ impl ServiceWorkerRuntimeService {
             else {
                 return false;
             };
-            let force_update_page_load_waiters =
-                state.take_force_update_page_load_waiters_for_version(version_id);
+            #[cfg(feature = "devtools-protocol")]
+            {
+                force_update_page_load_waiters =
+                    state.take_force_update_page_load_waiters_for_version(version_id);
+            }
             let register_completion = state
                 .registrations
                 .get_mut(&registration_id)
@@ -475,16 +480,13 @@ impl ServiceWorkerRuntimeService {
             state.versions.remove(&version_id);
             let queue_progress =
                 self.advance_registration_job_queue_locked(&mut state, registration_id);
-            (
-                register_completion,
-                queue_progress,
-                force_update_page_load_waiters,
-            )
+            (register_completion, queue_progress)
         };
 
         if let Some((jobs, snapshot)) = register_completion {
             ServiceWorkerRegisterJob::send_all(jobs, Ok(snapshot));
         }
+        #[cfg(feature = "devtools-protocol")]
         for waiter in force_update_page_load_waiters {
             let _ = waiter.send(());
         }
@@ -507,8 +509,11 @@ impl ServiceWorkerRuntimeService {
             else {
                 return;
             };
+            #[cfg(any(test, feature = "devtools-protocol"))]
             let diagnostic_script_url = pending_check.queued_job.script_url.to_string();
+            #[cfg(any(test, feature = "devtools-protocol"))]
             let diagnostic_newest_version_id = pending_check.newest_version_id;
+            #[cfg(any(test, feature = "devtools-protocol"))]
             let record_update_check =
                 |state: &mut ServiceWorkerRuntimeState,
                  result: &'static str,
@@ -565,8 +570,10 @@ impl ServiceWorkerRuntimeService {
                 .is_some_and(|resource| resource.body_sha256 == pending_check.newest_body_sha256);
             if !registration_is_current || !newest_resource_is_current {
                 let failure = stale_error();
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 let message = failure.message.clone();
                 let register_error = registration_error_for_update_check_failure(failure.clone());
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 record_update_check(
                     &mut state,
                     "stale",
@@ -580,9 +587,11 @@ impl ServiceWorkerRuntimeService {
             } else {
                 match result {
                     Err(failure) => {
+                        #[cfg(any(test, feature = "devtools-protocol"))]
                         let message = failure.message.clone();
                         let register_error =
                             registration_error_for_update_check_failure(failure.clone());
+                        #[cfg(any(test, feature = "devtools-protocol"))]
                         record_update_check(
                             &mut state,
                             "failed",
@@ -612,7 +621,9 @@ impl ServiceWorkerRuntimeService {
                                     pending_check.newest_version_id,
                                 ) {
                                     Err(register_error) => {
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         let message = register_error.message.clone();
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         record_update_check(
                                             &mut state,
                                             "store-failed",
@@ -632,6 +643,7 @@ impl ServiceWorkerRuntimeService {
                                         )
                                     }
                                     Ok(_) => {
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         record_update_check(
                                             &mut state,
                                             "identical",
@@ -665,6 +677,7 @@ impl ServiceWorkerRuntimeService {
                             | ServiceWorkerScriptUpdateCheckChange::ImportedScriptDifferent {
                                 ..
                             } => {
+                                #[cfg(any(test, feature = "devtools-protocol"))]
                                 let imported_script_url = match &change {
                                     ServiceWorkerScriptUpdateCheckChange::ImportedScriptDifferent {
                                         script_url,
@@ -673,6 +686,7 @@ impl ServiceWorkerRuntimeService {
                                     | ServiceWorkerScriptUpdateCheckChange::MainScriptDifferent
                                     | ServiceWorkerScriptUpdateCheckChange::Identical => None,
                                 };
+                                #[cfg(any(test, feature = "devtools-protocol"))]
                                 let result = match change {
                                     ServiceWorkerScriptUpdateCheckChange::MainScriptDifferent => {
                                         "main-script-different"
@@ -697,7 +711,9 @@ impl ServiceWorkerRuntimeService {
                                     pending_check.newest_version_id,
                                 ) {
                                     Err(register_error) => {
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         let message = register_error.message.clone();
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         record_update_check(
                                             &mut state,
                                             "store-failed",
@@ -717,6 +733,7 @@ impl ServiceWorkerRuntimeService {
                                         )
                                     }
                                     Ok(_) => {
+                                        #[cfg(any(test, feature = "devtools-protocol"))]
                                         record_update_check(
                                             &mut state,
                                             result,
@@ -737,11 +754,13 @@ impl ServiceWorkerRuntimeService {
                                             (None, launch, Vec::new())
                                         } else {
                                             let failure = stale_error();
+                                            #[cfg(any(test, feature = "devtools-protocol"))]
                                             let message = failure.message.clone();
                                             let register_error =
                                                 registration_error_for_update_check_failure(
                                                     failure.clone(),
                                                 );
+                                            #[cfg(any(test, feature = "devtools-protocol"))]
                                             record_update_check(
                                                 &mut state,
                                                 "stale",
@@ -817,7 +836,9 @@ impl ServiceWorkerRuntimeService {
     ) {
         let message = failure.to_diagnostic_message();
         let register_error = registration_error_for_start_failure(&failure, message.clone());
-        let (completion, queue_progress, failed_pending_events, force_update_page_load_waiters) = {
+        #[cfg(feature = "devtools-protocol")]
+        let force_update_page_load_waiters;
+        let (completion, queue_progress, failed_pending_events) = {
             let mut state = self.inner.state.lock();
             let Some(version) = state.versions.get_mut(&version_id) else {
                 return;
@@ -868,11 +889,14 @@ impl ServiceWorkerRuntimeService {
                         }
                         completion
                     });
-            let force_update_page_load_waiters = if failed_installing_version {
-                state.take_force_update_page_load_waiters_for_version(version_id)
-            } else {
-                Vec::new()
-            };
+            #[cfg(feature = "devtools-protocol")]
+            {
+                force_update_page_load_waiters = if failed_installing_version {
+                    state.take_force_update_page_load_waiters_for_version(version_id)
+                } else {
+                    Vec::new()
+                };
+            }
             if failed_installing_version {
                 state.record_target_destroyed(version_id);
                 state.versions.remove(&version_id);
@@ -884,16 +908,12 @@ impl ServiceWorkerRuntimeService {
             if failed_installing_version {
                 prune_empty_registration_after_start_failure_locked(&mut state, registration_id);
             }
-            (
-                completion,
-                queue_progress,
-                failed_pending_events,
-                force_update_page_load_waiters,
-            )
+            (completion, queue_progress, failed_pending_events)
         };
         if let Some(callbacks) = completion {
             ServiceWorkerRegisterJob::send_all(callbacks, Err(register_error));
         }
+        #[cfg(feature = "devtools-protocol")]
         for waiter in force_update_page_load_waiters {
             let _ = waiter.send(());
         }

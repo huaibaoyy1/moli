@@ -256,6 +256,7 @@ impl ScriptVm {
             return Ok(WorkerHostBridgeBodyEffect::StateAppliedWithoutPageContext);
         }
 
+        #[cfg(feature = "devtools-protocol")]
         if let WorkerRuntimeEvent::Message { worker_id, message } = &event
             && let WorkerToParentMessage::RuntimeInspectorMessages(batches) = message.as_ref()
         {
@@ -286,6 +287,7 @@ impl ScriptVm {
                 instance_id,
                 message,
             } => self.apply_shared_worker_host_bridge_record_body(instance_id, *message),
+            #[cfg(feature = "devtools-protocol")]
             WorkerRuntimeEvent::Message {
                 message,
                 worker_id: _,
@@ -460,7 +462,6 @@ impl ScriptVm {
             WorkerToParentMessage::Post(_)
             | WorkerToParentMessage::Error { .. }
             | WorkerToParentMessage::Console(_)
-            | WorkerToParentMessage::RuntimeInspectorMessages(_)
             | WorkerToParentMessage::ServiceWorkerLifecycleCompleted(_)
             | WorkerToParentMessage::ServiceWorkerFetchCompleted(_)
             | WorkerToParentMessage::ServiceWorkerFetchStreamStarted(_)
@@ -491,6 +492,9 @@ impl ScriptVm {
             | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
             | WorkerToParentMessage::ServiceWorkerImportedScriptLoaded { .. }
             | WorkerToParentMessage::SharedWorkerClosed
+            | WorkerToParentMessage::NativeResult { .. } => {}
+            #[cfg(feature = "devtools-protocol")]
+            WorkerToParentMessage::RuntimeInspectorMessages(_)
             | WorkerToParentMessage::RuntimeInspectorResponse(_) => {}
         }
         Ok(())

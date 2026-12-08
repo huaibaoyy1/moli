@@ -19,10 +19,10 @@ struct MediaCapabilitiesObjectDeclaration {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaCapabilities, enumerable)]
 struct MediaCapabilitiesPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = media_capabilities_decoding_info_callback)]
+    #[webapi(method, length = 1, callback = media_capabilities_decoding_info_callback, returns_promise)]
     decoding_info: (),
 
-    #[webapi(method, length = 1, callback = media_capabilities_encoding_info_callback)]
+    #[webapi(method, length = 1, callback = media_capabilities_encoding_info_callback, returns_promise)]
     encoding_info: (),
 }
 

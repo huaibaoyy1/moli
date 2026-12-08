@@ -13,6 +13,26 @@ use moli_webidl_callback::{
     with_webidl_callback_contexts,
 };
 
+fn trace_value_kind(value: v8::Local<'_, v8::Value>) -> &'static str {
+    if value.is_undefined() { "undefined" } else if value.is_null() { "null" } else if value.is_boolean() { "boolean" } else if value.is_number() { "number" } else if value.is_string() { "string" } else if value.is_symbol() { "symbol" } else if value.is_function() { "function" } else if value.is_object() { "object" } else { "other" }
+}
+
+fn trace_arg_kinds(arguments: &[v8::Local<'_, v8::Value>]) -> String {
+    arguments.iter().map(|value| trace_value_kind(*value)).collect::<Vec<_>>().join(",")
+}
+
+fn trace_stack(scope: &v8::PinScope<'_, '_>) -> String {
+    let mode = moli_trace::webidl_trace_stack_mode();
+    if mode == "off" { return String::new(); }
+    let limit = if mode == "full" { 32 } else { 1 };
+    let Some(stack) = v8::StackTrace::current_stack_trace(scope, limit) else { return String::new(); };
+    (0..stack.get_frame_count()).filter_map(|index| stack.get_frame(scope, index)).filter_map(|frame| {
+        let name = frame.get_function_name(scope).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default();
+        let url = frame.get_script_name_or_source_url(scope).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default();
+        if url.is_empty() { None } else { Some(format!("{}@{}:{}:{}", name, url, frame.get_line_number(), frame.get_column())) }
+    }).collect::<Vec<_>>().join("|")
+}
+
 /// Invokes one synchronous Web IDL callback function while preserving a thrown
 /// V8 exception for the calling Web API algorithm.
 ///
@@ -26,7 +46,8 @@ pub(crate) fn invoke_synchronous_webidl_callback_function<'s>(
     receiver: v8::Local<'s, v8::Value>,
     arguments: &[v8::Local<'s, v8::Value>],
 ) -> Option<v8::Global<v8::Value>> {
-    invoke_webidl_callback_function(
+    let trace = if moli_trace::webidl_trace_enabled() { moli_trace::webidl_trace_begin("callback_function", "<callback>", "<prepared>", trace_value_kind(receiver), &trace_arg_kinds(arguments), &trace_stack(scope)) } else { None };
+    let result = invoke_webidl_callback_function(
         scope,
         callback,
         receiver,
@@ -37,8 +58,9 @@ pub(crate) fn invoke_synchronous_webidl_callback_function<'s>(
                 .map(|value| v8::Global::new(scope, value))
                 .ok_or(())
         },
-    )
-    .ok()
+    ).ok();
+    moli_trace::webidl_trace_end(trace, if result.is_some() { "returned" } else { "threw_or_terminated" });
+    result
 }
 
 /// The synchronous completion of a callback-interface invocation.
@@ -76,6 +98,7 @@ pub(crate) fn invoke_synchronous_webidl_callback_interface<'s, R>(
 
     let relevant_context = callback.relevant_context(scope);
     let incumbent_context = callback.incumbent_context(scope);
+    let trace = if moli_trace::webidl_trace_enabled() { moli_trace::webidl_trace_begin("callback_interface", operation_name, "<prepared>", trace_value_kind(callback_this), &trace_arg_kinds(arguments), &trace_stack(scope)) } else { None };
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     let result =
@@ -107,7 +130,7 @@ pub(crate) fn invoke_synchronous_webidl_callback_interface<'s, R>(
             )
         });
 
-    match result {
+    let outcome = match result {
         Ok(value) => SynchronousWebIdlCallbackOutcome::Returned(value),
         Err(Failure::Captured(exception)) => SynchronousWebIdlCallbackOutcome::Threw(exception),
         Err(Failure::Pending) if scope.exception().is_some() => {
@@ -122,7 +145,10 @@ pub(crate) fn invoke_synchronous_webidl_callback_interface<'s, R>(
             )))
         }
         Err(Failure::Pending) => SynchronousWebIdlCallbackOutcome::Terminated,
-    }
+    };
+    let status = match &outcome { SynchronousWebIdlCallbackOutcome::Returned(_) => "returned", SynchronousWebIdlCallbackOutcome::Threw(_) => "threw", SynchronousWebIdlCallbackOutcome::Terminated => "terminated" };
+    moli_trace::webidl_trace_end(trace, status);
+    outcome
 }
 
 pub(crate) struct CallbackInvocation<'s, 'a> {
@@ -204,8 +230,10 @@ impl CallbackInvoker {
         if let Some(host_ptr) = invocation.host_ptr {
             unsafe { &*host_ptr }.debug_assert_not_in_structural_mutation("callback invocation");
         }
+        let trace = if moli_trace::webidl_trace_enabled() { moli_trace::webidl_trace_begin("callback_interface", invocation.operation_name, callback_name, trace_value_kind(invocation.callback_this), &trace_arg_kinds(invocation.arguments), &trace_stack(scope)) } else { None };
         if invocation.legacy_event_handler && !invocation.is_callable {
             let value: v8::Local<v8::Value> = v8::undefined(scope).into();
+            moli_trace::webidl_trace_end(trace, "non_callable_legacy_handler");
             return CallbackInvocationOutcome::Returned(v8::Global::new(scope, value));
         }
         if let Some(host_ptr) = invocation.host_ptr {
@@ -228,6 +256,7 @@ impl CallbackInvoker {
                     .is_some(),
             };
             if is_retired {
+                moli_trace::webidl_trace_end(trace, "retired_realm");
                 return CallbackInvocationOutcome::Retired;
             }
         }
@@ -291,10 +320,12 @@ impl CallbackInvoker {
             },
         );
 
-        match result {
+        let outcome = match result {
             Ok(value) => CallbackInvocationOutcome::Returned(value),
             Err(report) => CallbackInvocationOutcome::Threw(report),
-        }
+        };
+        moli_trace::webidl_trace_end(trace, match &outcome { CallbackInvocationOutcome::Returned(_) => "returned", CallbackInvocationOutcome::Threw(_) => "threw", CallbackInvocationOutcome::Retired => "retired_realm" });
+        outcome
     }
 }
 

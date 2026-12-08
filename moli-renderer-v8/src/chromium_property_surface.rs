@@ -88,6 +88,7 @@ pub(crate) const FORMER_GECKO_GATED_SUPPORTED_PROPERTIES: &[&str] = &[
 ];
 
 pub(crate) const GECKO_ONLY_UNSUPPORTED_PROPERTIES: &[&str] = &[
+    "-moz-appearance",
     "-moz-box-flex",
     "-moz-box-ordinal-group",
     "font-synthesis-position",

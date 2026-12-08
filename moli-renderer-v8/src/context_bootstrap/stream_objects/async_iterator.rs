@@ -26,6 +26,7 @@ struct ReadableStreamAsyncIteratorPrototypeDeclaration {
     #[webapi(
         method,
         name = "next",
+        returns_promise,
         callback = readable_stream_async_iterator_next_callback,
         length = 0
     )]
@@ -33,6 +34,7 @@ struct ReadableStreamAsyncIteratorPrototypeDeclaration {
     #[webapi(
         method,
         name = "return",
+        returns_promise,
         callback = readable_stream_async_iterator_return_callback,
         length = 1
     )]

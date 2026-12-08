@@ -81,7 +81,6 @@ pub(in crate::context_bootstrap) const MESSAGE_PORT_STARTED_SLOT: &str = "__moli
 pub(in crate::context_bootstrap) const MESSAGE_PORT_CLOSED_SLOT: &str = "__moliMessagePortClosed";
 pub(in crate::context_bootstrap) const FILE_READER_LISTENERS_SLOT: &str =
     "__moliFileReaderListeners";
-pub(in crate::context_bootstrap) const FILE_READER_QUEUE_SLOT: &str = "__moliFileReaderQueue";
 pub(in crate::context_bootstrap) const FILE_READER_SCHEDULED_SLOT: &str =
     "__moliFileReaderScheduled";
 pub(in crate::context_bootstrap) const FILE_READER_PENDING_RESULT_SLOT: &str =

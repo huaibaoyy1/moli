@@ -83,7 +83,8 @@ impl ScriptVm {
                 if !recorded {
                     return Ok(DedicatedWorkerClientEventBodyEffect::CurrentTargetDisappeared);
                 }
-                let handled = self._context_host.borrow_mut().finish_loading_worker(
+                let handled = self.with_default_context_scope(move |scope, host_ptr| Ok(unsafe { &mut *host_ptr }.finish_loading_worker(
+                    scope,
                     worker_id,
                     script_url,
                     script_source,
@@ -95,7 +96,7 @@ impl ScriptVm {
                     content_security_policies,
                     content_security_report_only_policies,
                     content_security_reporting_endpoints,
-                );
+                )))?;
                 Ok(if handled {
                     DedicatedWorkerClientEventBodyEffect::StateTransitionApplied
                 } else {
@@ -174,9 +175,14 @@ impl ScriptVm {
                             true
                         }
                         RendererDedicatedWorkerClientEvent::Message(message) => {
+                            let mut notification = None;
                             let parent_message = match message {
                                 RendererDedicatedWorkerMessageEvent::Message(payload) => {
                                     crate::worker::WorkerToParentMessage::Post(payload)
+                                }
+                                RendererDedicatedWorkerMessageEvent::NativeResult { candidate, filename, notification: notice } => {
+                                    notification = notice;
+                                    crate::worker::WorkerToParentMessage::materialize_native_result(scope, candidate.as_deref(), filename)
                                 }
                                 RendererDedicatedWorkerMessageEvent::Error {
                                     message,
@@ -210,6 +216,7 @@ impl ScriptVm {
                                         target.wrapper,
                                         &parent_message,
                                     );
+                                    if let Some(notification) = notification.take() { notification.deliver(); }
                                     has_message_listener
                                 }
                                 crate::worker::WorkerToParentMessage::Error {

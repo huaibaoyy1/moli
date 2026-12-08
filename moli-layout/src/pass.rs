@@ -212,9 +212,39 @@ where
     R: LayoutStyleResolver<S::NodeId>,
     F: EmbeddedFrameRenderer<S::NodeId>,
 {
+    build_layout_pass_with_template(source, styles, services, request, frames, None, false)
+}
+
+/// 运行完整求解，可使用经宿主验证的构造模板。仅在几何请求中保存体积受限的构造树。
+/// 参数为常规布局输入、模板槽及命中状态，错误沿完整布局路径传播，数值与冻结结果均按本轮重算。
+pub fn build_layout_pass_with_template<S, R, F>(
+    source: &S, styles: &mut R, services: &mut DocumentLayoutServices, request: LayoutPassRequest, frames: &mut F,
+    template: Option<&mut Option<crate::LayoutWorld<S::NodeId>>>, use_template: bool,
+) -> Result<LayoutPassResult<S::NodeId>, LayoutError>
+where
+    S: LayoutSource,
+    R: LayoutStyleResolver<S::NodeId>,
+    F: EmbeddedFrameRenderer<S::NodeId>,
+{
     let started = Instant::now();
     let phase_started = Instant::now();
-    let mut world = build_layout_world(source, styles)?;
+    let mut world = match template {
+        Some(slot) if !request.requests_paint() => {
+            if use_template && let Some(tree) = slot.as_ref() {
+                let mut world = tree.clone_box_template();
+                // 选区可独立于盒结构变化，始终按本轮源重新采样文本盒。
+                for node in world.boxes.iter_mut().filter(|node| node.kind.is_text()) {
+                    node.text_selection = node.source.and_then(|source_id| source.text_selection(source_id));
+                }
+                world
+            } else {
+                let world = build_layout_world(source, styles)?;
+                *slot = (world.len() <= 256).then(|| world.clone_box_template());
+                world
+            }
+        }
+        _ => build_layout_world(source, styles)?,
+    };
     world.environment = request.environment;
     let box_tree_elapsed = phase_started.elapsed();
     debug_assert!(

@@ -30,18 +30,18 @@ struct FontFaceSetPrototypeAccessorsDeclaration {
     #[webapi(
         accessor_property,
         getter = font_face_set_attribute_getter_callback,
-        data = callback_data_index_value(scope, 0),
-        enumerable
-    )]
-    status: (),
-    #[webapi(
-        accessor_property,
-        getter = font_face_set_attribute_getter_callback,
         data = callback_data_index_value(scope, 1),
         returns_promise,
         enumerable
     )]
     ready: (),
+    #[webapi(
+        accessor_property,
+        getter = font_face_set_attribute_getter_callback,
+        data = callback_data_index_value(scope, 0),
+        enumerable
+    )]
+    status: (),
     #[webapi(
         accessor_property,
         getter = font_face_set_attribute_getter_callback,

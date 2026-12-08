@@ -948,10 +948,13 @@ mod tests {
                 let mut env = default_test_page_vm_env_config();
                 env.document_start_scripts.push(crate::DocumentStartScript {
                     registry_key: None,
+                    #[cfg(feature = "devtools-protocol")]
                     devtools_session: None,
                     source: "document.title = document.characterSet".to_owned(),
                     world_name: None,
+                    #[cfg(feature = "devtools-protocol")]
                     has_bidi_channel_argument: false,
+                    #[cfg(feature = "devtools-protocol")]
                     bidi_channel_handoffs: Vec::new(),
                 });
                 let (mut state, mut decoder) = response_document_parser(

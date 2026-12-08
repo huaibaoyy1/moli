@@ -2,7 +2,7 @@
 //!
 //! This binary wires the `moli` support crate and the public
 //! `moli` facade into CLI commands such as page fetches and the embedded
-//! protocol server.
+//! protocol server when the `protocol-server` feature is enabled.
 
 use anyhow::Result;
 use std::process::ExitCode;
@@ -22,6 +22,7 @@ mod allocator;
 
 fn run() -> Result<()> {
     moli_process_signal::install_immediate_exit_handlers()?;
+    let _file_checksums = moli_file_checksum::Runtime::start()?;
     let runtime_thread_budget = moli::runtime_thread_budget::tokio_runtime_thread_budget();
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(runtime_thread_budget)

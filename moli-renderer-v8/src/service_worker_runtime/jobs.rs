@@ -35,6 +35,7 @@ pub(crate) struct ServiceWorkerLaunchParams {
     pub(super) broadcast_channel_top_level_site: Option<String>,
     pub(super) indexed_db_manager: Option<crate::context_bootstrap::WeakIndexedDbManager>,
     pub(super) storage_bucket_store: Option<crate::context_bootstrap::SharedStorageBucketStore>,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) pause_evaluation_until_debugger: bool,
 }
 
@@ -362,6 +363,7 @@ pub(super) struct ServiceWorkerQueuedRegisterJob {
     pub(super) force_bypass_cache: bool,
     pub(super) skip_script_comparison: bool,
     pub(super) skip_waiting_after_install: bool,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) force_update_page_load_waiter_ids: Vec<u64>,
     pub(super) request_client: ResourceRequestClient,
     pub(super) network_policy: WorkerNetworkPolicy,
@@ -393,6 +395,7 @@ impl ServiceWorkerQueuedRegisterJob {
 
     pub(super) fn append_callbacks_from(&mut self, other: Self) {
         self.callbacks.extend(other.callbacks);
+        #[cfg(feature = "devtools-protocol")]
         self.force_update_page_load_waiter_ids
             .extend(other.force_update_page_load_waiter_ids);
     }
@@ -403,6 +406,7 @@ pub(super) struct ServiceWorkerPendingMainScriptUpdateCheck {
     pub(super) newest_version_id: ServiceWorkerVersionId,
     pub(super) newest_body_sha256: String,
     pub(super) new_version_id: ServiceWorkerVersionId,
+    #[cfg(feature = "devtools-protocol")]
     deferred_load_params: Option<ServiceWorkerScriptUpdateCheckParams>,
 }
 
@@ -418,6 +422,7 @@ impl ServiceWorkerPendingMainScriptUpdateCheck {
             newest_version_id,
             newest_body_sha256,
             new_version_id,
+            #[cfg(feature = "devtools-protocol")]
             deferred_load_params: None,
         }
     }
@@ -430,6 +435,7 @@ impl ServiceWorkerPendingMainScriptUpdateCheck {
         self.queued_job.append_callbacks_from(job);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn defer_until_debugger(
         &mut self,
         load_params: ServiceWorkerScriptUpdateCheckParams,
@@ -437,6 +443,7 @@ impl ServiceWorkerPendingMainScriptUpdateCheck {
         self.deferred_load_params = Some(load_params);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn take_deferred_load_params(
         &mut self,
     ) -> Option<ServiceWorkerScriptUpdateCheckParams> {
@@ -455,6 +462,7 @@ pub(super) enum ServiceWorkerMainScriptUpdateCheckStart {
             ServiceWorkerScriptUpdateCheckParams,
         )>,
     ),
+    #[cfg(feature = "devtools-protocol")]
     WaitForDebugger,
 }
 
@@ -472,10 +480,6 @@ impl std::fmt::Debug for ServiceWorkerQueuedRegisterJob {
             .field(
                 "skip_waiting_after_install",
                 &self.skip_waiting_after_install,
-            )
-            .field(
-                "force_update_page_load_waiter_count",
-                &self.force_update_page_load_waiter_ids.len(),
             )
             .field("callback_count", &self.callbacks.len())
             .finish_non_exhaustive()
@@ -764,6 +768,7 @@ impl ServiceWorkerVersionLaunchConfig {
             broadcast_channel_top_level_site: self.broadcast_channel_top_level_site.clone(),
             indexed_db_manager: self.indexed_db_manager.clone(),
             storage_bucket_store: self.storage_bucket_store.clone(),
+            #[cfg(feature = "devtools-protocol")]
             pause_evaluation_until_debugger: false,
         }
     }

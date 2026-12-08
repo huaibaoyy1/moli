@@ -51,8 +51,15 @@ struct VisualViewportPrototypeDeclaration {
     height: (),
     #[webapi(accessor_property, getter = visual_viewport_attribute_getter_callback, data = callback_data_index_value(scope, 6), enumerable)]
     scale: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "VisualViewport"), enumerable)]
+    onresize: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "VisualViewport"), enumerable)]
+    onscroll: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "VisualViewport"), enumerable)]
+    onscrollend: (),
 }
 
+/// 参数为作用域、模板和接口名；按源码固定序列安装，无返回值或 Rust 错误；不改变 viewport 实例状态和真实 getter 索引。
 pub(in crate::context_bootstrap) fn install_visual_viewport_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,

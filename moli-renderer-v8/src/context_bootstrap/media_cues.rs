@@ -133,50 +133,50 @@ struct TextTrackCueTemplateDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::VTTCue, enumerable)]
+#[webapi(interface = web_api_interfaces::VTTCue)]
 struct VttCueTemplateDeclaration {
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_cue_vertical_getter,
         setter = text_track_cue_vertical_setter
     )]
     vertical: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property = "snapToLines",
         getter = text_track_cue_snap_to_lines_getter,
         setter = text_track_cue_snap_to_lines_setter
     )]
     snap_to_lines: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_cue_line_getter,
         setter = text_track_cue_line_setter
     )]
     line: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_cue_position_getter,
         setter = text_track_cue_position_setter
     )]
     position: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_cue_size_getter,
         setter = text_track_cue_size_setter
     )]
     size: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_cue_align_getter,
         setter = text_track_cue_align_setter
     )]
     align: (),
-
+    #[webapi(enumerable, 
+        accessor_property,
+        getter = text_track_cue_text_getter,
+        setter = text_track_cue_text_setter
+    )]
+    text: (),
     #[webapi(
         method = "getCueAsHTML",
         length = 0,
@@ -184,13 +184,6 @@ struct VttCueTemplateDeclaration {
         callback = text_track_cue_get_cue_as_html_callback
     )]
     get_cue_as_html: (),
-
-    #[webapi(
-        accessor_property,
-        getter = text_track_cue_text_getter,
-        setter = text_track_cue_text_setter
-    )]
-    text: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -260,6 +253,7 @@ pub(crate) fn new_media_error_value<'s>(
     if object.set_prototype(scope, prototype) != Some(true) {
         return None;
     }
+    web_api_interfaces::MediaError::DESCRIPTOR.initialize(scope, object).ok()?;
     set_private_value(
         scope,
         object,
@@ -1163,8 +1157,8 @@ pub(super) fn install_media_cue_template_bindings<'s>(
     match interface_name {
         "MediaError" => {
             MediaErrorConstantsDeclaration::initialize_template(scope, template);
-            MediaErrorConstantsDeclaration::initialize_prototype_template(scope, prototype);
             MediaErrorPrototypeDeclaration::initialize_prototype_template(scope, prototype);
+            MediaErrorConstantsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "TextTrackCue" => {
             TextTrackCueTemplateDeclaration::initialize_prototype_template(scope, prototype)

@@ -1,6 +1,7 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicU64, Ordering},
 };
 use std::{
     cell::RefCell,
@@ -8,24 +9,22 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use crate::planning::{
-    PreparedScript, SharedScriptSourceLoadCompleter,
-    external_script_source_load_outcome_from_result,
-    load_prepared_script_source_outcome_with_document_character_set,
-};
+use crate::planning::{PreparedScript, SharedScriptSourceLoadCompleter};
+#[cfg(any(test, feature = "devtools-protocol"))]
 use crate::shared_worker_runtime::RendererSharedWorkerRuntimeDiagnostics;
-use moli_fetch::{ResponseBody, ResponseHead};
 use parking_lot::Mutex;
+#[cfg(any(test, feature = "devtools-protocol"))]
 use serde_json::{Value, json};
-use url::Url;
 
 mod auxiliary_window;
 mod dedicated_workers;
+mod parser_script;
 mod service_worker_runtime;
 mod service_workers;
 mod shared_workers;
 mod window_name;
 pub use auxiliary_window::{RendererAuxiliaryNavigationKind, RendererAuxiliaryWindow};
+pub use parser_script::DetachedParserScriptFetchContinuation;
 pub use window_name::{RendererBrowsingContextGroup, RendererBrowsingContextName};
 
 static NEXT_RENDERER_STORAGE_PARTITION_ID: AtomicU64 = AtomicU64::new(0);
@@ -216,6 +215,7 @@ struct RendererBrowserContextRuntimeInner {
     next_detached_parser_script_fetch_id: AtomicU64,
     next_dedicated_worker_instance_id: AtomicU64,
     dedicated_worker_devtools_targets: Mutex<HashMap<u64, DedicatedWorkerDevToolsTarget>>,
+    #[cfg(feature = "devtools-protocol")]
     dedicated_worker_pause_on_start_for_devtools: AtomicBool,
     javascript_dialog_handler_enabled: AtomicBool,
     browser_owns_auxiliary_document_responses: AtomicBool,
@@ -225,128 +225,8 @@ struct RendererBrowserContextRuntimeInner {
 #[derive(Clone, Debug)]
 struct DedicatedWorkerDevToolsTarget {
     handle: crate::worker::WorkerDevToolsHandle,
+    #[cfg(feature = "devtools-protocol")]
     output_journal: Option<super::RendererTurnOutputJournal>,
-}
-
-#[derive(Debug)]
-struct DetachedParserScriptFetchContinuationInner {
-    script: PreparedScript,
-    request_origin: moli_url::WebOrigin,
-    request_client: crate::network::ResourceRequestClient,
-    task_runner: crate::network::RendererResourceTaskRunner,
-    document_character_set: Option<String>,
-    completer: SharedScriptSourceLoadCompleter,
-}
-
-#[derive(Clone, Debug)]
-pub struct DetachedParserScriptFetchContinuation {
-    inner: Arc<Mutex<Option<DetachedParserScriptFetchContinuationInner>>>,
-}
-
-impl PartialEq for DetachedParserScriptFetchContinuation {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.inner, &other.inner)
-    }
-}
-
-impl DetachedParserScriptFetchContinuation {
-    fn new(
-        script: PreparedScript,
-        request_origin: moli_url::WebOrigin,
-        request_client: crate::network::ResourceRequestClient,
-        task_runner: crate::network::RendererResourceTaskRunner,
-        document_character_set: Option<String>,
-        completer: SharedScriptSourceLoadCompleter,
-    ) -> Self {
-        Self {
-            inner: Arc::new(Mutex::new(Some(
-                DetachedParserScriptFetchContinuationInner {
-                    script,
-                    request_origin,
-                    request_client,
-                    task_runner,
-                    document_character_set,
-                    completer,
-                },
-            ))),
-        }
-    }
-
-    fn take(&self) -> Option<DetachedParserScriptFetchContinuationInner> {
-        self.inner.lock().take()
-    }
-
-    pub fn fail(&self, error_text: String) -> bool {
-        let Some(inner) = self.take() else {
-            return false;
-        };
-        inner
-            .completer
-            .finish(external_script_source_load_outcome_from_result(
-                &inner.script,
-                &inner.request_origin,
-                Err(error_text),
-                inner.document_character_set.as_deref(),
-            ));
-        true
-    }
-
-    pub fn fulfill(
-        &self,
-        response_code: u16,
-        response_headers: Vec<(String, Vec<u8>)>,
-        response_body: Vec<u8>,
-    ) -> bool {
-        let Some(inner) = self.take() else {
-            return false;
-        };
-        let text = String::from_utf8_lossy(&response_body).into_owned();
-        let response = crate::protocol_types::NavigationResponse::from_head_and_materialized_body(
-            ResponseHead {
-                final_url: inner.script.url.clone(),
-                status: response_code,
-                headers: response_headers,
-                request_cookie_report: None,
-                cookie_set_reports: Vec::new(),
-                redirected: false,
-                redirect_chain: Vec::new(),
-                from_cache: false,
-                negotiated_http_version: None,
-            },
-            ResponseBody::materialized_text(text, response_body),
-        );
-        inner
-            .completer
-            .finish(external_script_source_load_outcome_from_result(
-                &inner.script,
-                &inner.request_origin,
-                Ok(response),
-                inner.document_character_set.as_deref(),
-            ));
-        true
-    }
-
-    pub fn continue_request(&self, url: Option<Url>) -> bool {
-        let Some(mut inner) = self.take() else {
-            return false;
-        };
-        if let Some(url) = url {
-            inner.script.url = url;
-        }
-        let task_runner = inner.task_runner.clone();
-        task_runner.spawn(async move {
-            let outcome = load_prepared_script_source_outcome_with_document_character_set(
-                &inner.script,
-                &inner.request_origin,
-                &inner.request_client,
-                inner.document_character_set.as_deref(),
-                Some(moli_fetch::RequestResourceType::ParserBlockingScript),
-            )
-            .await;
-            inner.completer.finish(outcome);
-        });
-        true
-    }
 }
 
 impl Drop for RendererBrowserContextRuntimeInner {
@@ -359,7 +239,7 @@ fn terminate_browser_context_resource_producers(inner: &RendererBrowserContextRu
     let dedicated_worker_targets =
         std::mem::take(&mut *inner.dedicated_worker_devtools_targets.lock());
     for target in dedicated_worker_targets.into_values() {
-        let _ = target.handle.terminate_for_devtools();
+        let _ = target.handle.terminate();
     }
     if let Some(shared_worker_runtime) = inner.shared_worker_runtime.get() {
         shared_worker_runtime.terminate_all_for_context_shutdown();
@@ -596,6 +476,7 @@ impl RendererBrowserContextRuntime {
                 next_detached_parser_script_fetch_id: AtomicU64::default(),
                 next_dedicated_worker_instance_id: AtomicU64::default(),
                 dedicated_worker_devtools_targets: Mutex::new(HashMap::new()),
+                #[cfg(feature = "devtools-protocol")]
                 dedicated_worker_pause_on_start_for_devtools: AtomicBool::new(false),
                 javascript_dialog_handler_enabled: AtomicBool::new(false),
                 browser_owns_auxiliary_document_responses: AtomicBool::new(false),
@@ -725,6 +606,7 @@ impl RendererBrowserContextRuntime {
         self.inner.storage_partition_identity.clone()
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn moli_memory_diagnostics(&self) -> Value {
         let shared_worker_runtime_initialized = self.inner.shared_worker_runtime.is_initialized();
         let mut shared_worker_diagnostics = self.inner.shared_worker_runtime.get().map_or_else(
@@ -782,11 +664,13 @@ impl RendererBrowserContextRuntime {
         })
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn shared_worker_running_worker_isolate_count_for_diagnostics(&self) -> usize {
         self.shared_worker_runtime_diagnostics_for_diagnostics()
             .running_worker_isolate_count
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn shared_worker_runtime_diagnostics_for_diagnostics(
         &self,
     ) -> RendererSharedWorkerRuntimeDiagnostics {
@@ -857,6 +741,7 @@ impl RendererBrowserContextRuntime {
         format!("LID-CHILD-{next_id:010}")
     }
 
+    /// 捕获脚本请求、完成者及其原 Document/journal；返回请求快照与单次能力，无 IO，调用方必须发布到同一流。
     pub(crate) fn prepare_detached_parser_script_fetch(
         &self,
         mut info: crate::protocol_types::PendingSubresourceFetchInfo,
@@ -866,6 +751,8 @@ impl RendererBrowserContextRuntime {
         task_runner: crate::network::RendererResourceTaskRunner,
         document_character_set: Option<String>,
         completer: SharedScriptSourceLoadCompleter,
+        source_document: super::RendererDocumentLifecycleIdentity,
+        output_journal: super::RendererTurnOutputJournal,
     ) -> (
         crate::protocol_types::PendingSubresourceFetchInfo,
         DetachedParserScriptFetchContinuation,
@@ -876,7 +763,7 @@ impl RendererBrowserContextRuntime {
             .fetch_add(1, Ordering::Relaxed)
             .saturating_add(1);
         (
-            info,
+            info.clone(),
             DetachedParserScriptFetchContinuation::new(
                 script,
                 request_origin,
@@ -884,6 +771,9 @@ impl RendererBrowserContextRuntime {
                 task_runner,
                 document_character_set,
                 completer,
+                info,
+                source_document,
+                output_journal,
             ),
         )
     }
@@ -1085,14 +975,15 @@ impl RendererWorkerContextRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
 mod owner_wake_tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
 mod tests {
     use std::time::Duration;
 
     use moli_fetch::{FetchCancelHandle, Request};
+    use serde_json::json;
 
     use super::{ClipboardSnapshot, RendererBrowserContextRuntime};
     use crate::{

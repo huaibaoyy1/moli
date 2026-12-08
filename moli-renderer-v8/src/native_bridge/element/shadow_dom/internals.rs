@@ -48,19 +48,18 @@ struct ElementInternalsDeclaration<'scope> {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
-    interface = web_api_interfaces::ElementInternals,
-    enumerable,
+    interface = web_api_interfaces::ElementInternals, receiver, enumerable,
     prototype_to_string_tag = "ElementInternals"
 )]
 struct ElementInternalsCorePrototypeDeclaration {
-    #[webapi(accessor_property, getter = element_internals_shadow_root_getter_callback)]
-    shadow_root: (),
     #[webapi(accessor_property, getter = element_internals_states_getter_callback)]
     states: (),
+    #[webapi(accessor_property, getter = element_internals_shadow_root_getter_callback)]
+    shadow_root: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ElementInternals, enumerable)]
+#[webapi(interface = web_api_interfaces::ElementInternals, receiver, enumerable)]
 struct ElementInternalsAccessibilityPrototypeDeclaration {
     #[webapi(
         accessor_property,
@@ -84,6 +83,13 @@ struct ElementInternalsAccessibilityPrototypeDeclaration {
     )]
     aria_auto_complete: (),
     #[webapi(
+        accessor_property = "ariaBusy",
+        getter = element_internals_value_getter_callback,
+        setter = element_internals_value_setter_callback,
+        data = v8str(scope, "ariaBusy")
+    )]
+    aria_busy: (),
+    #[webapi(
         accessor_property = "ariaBrailleLabel",
         getter = element_internals_value_getter_callback,
         setter = element_internals_value_setter_callback,
@@ -97,13 +103,6 @@ struct ElementInternalsAccessibilityPrototypeDeclaration {
         data = v8str(scope, "ariaBrailleRoleDescription")
     )]
     aria_braille_role_description: (),
-    #[webapi(
-        accessor_property = "ariaBusy",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_value_setter_callback,
-        data = v8str(scope, "ariaBusy")
-    )]
-    aria_busy: (),
     #[webapi(
         accessor_property = "ariaChecked",
         getter = element_internals_value_getter_callback,
@@ -139,6 +138,8 @@ struct ElementInternalsAccessibilityPrototypeDeclaration {
         data = v8str(scope, "ariaCurrent")
     )]
     aria_current: (),
+    #[webapi(accessor_property = "ariaDescription", getter = element_internals_value_getter_callback, setter = element_internals_value_setter_callback, data = v8str(scope, "ariaDescription"))]
+    aria_description: (),
     #[webapi(
         accessor_property = "ariaDisabled",
         getter = element_internals_value_getter_callback,
@@ -349,75 +350,11 @@ struct ElementInternalsAccessibilityPrototypeDeclaration {
         data = v8str(scope, "ariaValueText")
     )]
     aria_value_text: (),
-    #[webapi(
-        accessor_property = "ariaActiveDescendantElement",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaActiveDescendantElement")
-    )]
-    aria_active_descendant_element: (),
-    #[webapi(
-        accessor_property = "ariaControlsElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaControlsElements")
-    )]
-    aria_controls_elements: (),
-    #[webapi(
-        accessor_property = "ariaDescribedByElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaDescribedByElements")
-    )]
-    aria_described_by_elements: (),
-    #[webapi(
-        accessor_property = "ariaDetailsElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaDetailsElements")
-    )]
-    aria_details_elements: (),
-    #[webapi(
-        accessor_property = "ariaErrorMessageElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaErrorMessageElements")
-    )]
-    aria_error_message_elements: (),
-    #[webapi(
-        accessor_property = "ariaFlowToElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaFlowToElements")
-    )]
-    aria_flow_to_elements: (),
-    #[webapi(
-        accessor_property = "ariaLabelledByElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaLabelledByElements")
-    )]
-    aria_labelled_by_elements: (),
-    #[webapi(
-        accessor_property = "ariaOwnsElements",
-        getter = element_internals_value_getter_callback,
-        setter = element_internals_element_reference_value_setter_callback,
-        data = v8str(scope, "ariaOwnsElements")
-    )]
-    aria_owns_elements: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ElementInternals, enumerable)]
+#[webapi(interface = web_api_interfaces::ElementInternals, receiver, enumerable)]
 struct ElementInternalsFormPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = element_internals_set_form_value_callback)]
-    set_form_value: (),
-    #[webapi(method, length = 1, callback = element_internals_set_validity_callback)]
-    set_validity: (),
-    #[webapi(method, length = 0, callback = element_internals_check_validity_callback)]
-    check_validity: (),
-    #[webapi(method, length = 0, callback = element_internals_check_validity_callback)]
-    report_validity: (),
     #[webapi(accessor_property, getter = element_internals_form_getter_callback)]
     form: (),
     #[webapi(accessor_property, getter = element_internals_will_validate_getter_callback)]
@@ -430,40 +367,122 @@ struct ElementInternalsFormPrototypeDeclaration {
     labels: (),
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ElementInternals, receiver, enumerable)]
+struct ElementInternalsLateAccessibilityPrototypeDeclaration {
+    #[webapi(method, length = 0, callback = element_internals_check_validity_callback)]
+    check_validity: (),
+    #[webapi(method, length = 0, callback = element_internals_check_validity_callback)]
+    report_validity: (),
+    #[webapi(method, length = 1, callback = element_internals_set_form_value_callback)]
+    set_form_value: (),
+    #[webapi(method, length = 1, callback = element_internals_set_validity_callback)]
+    set_validity: (),
+    #[webapi(accessor_property = "ariaColIndexText", getter = element_internals_value_getter_callback, setter = element_internals_value_setter_callback, data = v8str(scope, "ariaColIndexText"))]
+    aria_col_index_text: (),
+    #[webapi(accessor_property = "ariaRowIndexText", getter = element_internals_value_getter_callback, setter = element_internals_value_setter_callback, data = v8str(scope, "ariaRowIndexText"))]
+    aria_row_index_text: (),
+    #[webapi(accessor_property = "ariaActionsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActionsElements"))]
+    aria_actions_elements: (),
+    #[webapi(accessor_property = "ariaActiveDescendantElement", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActiveDescendantElement"))]
+    aria_active_descendant_element: (),
+    #[webapi(accessor_property = "ariaControlsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaControlsElements"))]
+    aria_controls_elements: (),
+    #[webapi(accessor_property = "ariaDescribedByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDescribedByElements"))]
+    aria_described_by_elements: (),
+    #[webapi(accessor_property = "ariaDetailsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDetailsElements"))]
+    aria_details_elements: (),
+    #[webapi(accessor_property = "ariaErrorMessageElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaErrorMessageElements"))]
+    aria_error_message_elements: (),
+    #[webapi(accessor_property = "ariaFlowToElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaFlowToElements"))]
+    aria_flow_to_elements: (),
+    #[webapi(accessor_property = "ariaLabelledByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaLabelledByElements"))]
+    aria_labelled_by_elements: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::ValidityState, receiver, enumerable)]
+struct ValidityStatePrototypeDeclaration {
+    #[webapi(accessor_property = "valueMissing", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:valueMissing"))]
+    value_missing: (),
+    #[webapi(accessor_property = "typeMismatch", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:typeMismatch"))]
+    type_mismatch: (),
+    #[webapi(accessor_property = "patternMismatch", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:patternMismatch"))]
+    pattern_mismatch: (),
+    #[webapi(accessor_property = "tooLong", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:tooLong"))]
+    too_long: (),
+    #[webapi(accessor_property = "tooShort", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:tooShort"))]
+    too_short: (),
+    #[webapi(accessor_property = "rangeUnderflow", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:rangeUnderflow"))]
+    range_underflow: (),
+    #[webapi(accessor_property = "rangeOverflow", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:rangeOverflow"))]
+    range_overflow: (),
+    #[webapi(accessor_property = "stepMismatch", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:stepMismatch"))]
+    step_mismatch: (),
+    #[webapi(accessor_property = "badInput", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:badInput"))]
+    bad_input: (),
+    #[webapi(accessor_property = "customError", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:customError"))]
+    custom_error: (),
+    #[webapi(accessor_property = "valid", getter = validity_state_getter_callback, data = v8str(scope, "__moliValidity:valid"))]
+    valid: (),
+}
+
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ValidityState, data_properties, enumerable)]
+#[webapi(interface = web_api_interfaces::ValidityState)]
 struct ValidityStateDeclaration {
+    #[webapi(slot = "__moliValidity:valueMissing")]
     value_missing: bool,
+    #[webapi(slot = "__moliValidity:typeMismatch")]
     type_mismatch: bool,
+    #[webapi(slot = "__moliValidity:patternMismatch")]
     pattern_mismatch: bool,
+    #[webapi(slot = "__moliValidity:tooLong")]
     too_long: bool,
+    #[webapi(slot = "__moliValidity:tooShort")]
     too_short: bool,
+    #[webapi(slot = "__moliValidity:rangeUnderflow")]
     range_underflow: bool,
+    #[webapi(slot = "__moliValidity:rangeOverflow")]
     range_overflow: bool,
+    #[webapi(slot = "__moliValidity:stepMismatch")]
     step_mismatch: bool,
+    #[webapi(slot = "__moliValidity:badInput")]
     bad_input: bool,
+    #[webapi(slot = "__moliValidity:customError")]
     custom_error: bool,
+    #[webapi(slot = "__moliValidity:valid")]
     valid: bool,
 }
 
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ValidityState, data_properties, enumerable)]
+#[webapi(interface = web_api_interfaces::ValidityState)]
 struct ValidityStateFlagsUpdateDeclaration {
+    #[webapi(slot = "__moliValidity:valueMissing")]
     value_missing: bool,
+    #[webapi(slot = "__moliValidity:typeMismatch")]
     type_mismatch: bool,
+    #[webapi(slot = "__moliValidity:patternMismatch")]
     pattern_mismatch: bool,
+    #[webapi(slot = "__moliValidity:tooLong")]
     too_long: bool,
+    #[webapi(slot = "__moliValidity:tooShort")]
     too_short: bool,
+    #[webapi(slot = "__moliValidity:rangeUnderflow")]
     range_underflow: bool,
+    #[webapi(slot = "__moliValidity:rangeOverflow")]
     range_overflow: bool,
+    #[webapi(slot = "__moliValidity:stepMismatch")]
     step_mismatch: bool,
+    #[webapi(slot = "__moliValidity:badInput")]
     bad_input: bool,
+    #[webapi(slot = "__moliValidity:customError")]
     custom_error: bool,
 }
 
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ValidityState, data_properties, enumerable)]
+#[webapi(interface = web_api_interfaces::ValidityState)]
 struct ValidityStateValidUpdateDeclaration {
+    #[webapi(slot = "__moliValidity:valid")]
     valid: bool,
 }
 
@@ -481,20 +500,20 @@ struct CustomStateSetPrototypeDeclaration {
     size: (),
     #[webapi(method, length = 1, callback = custom_state_set_add_callback)]
     add: (),
-    #[webapi(method, length = 1, callback = custom_state_set_delete_callback)]
-    delete: (),
     #[webapi(method, length = 0, callback = custom_state_set_clear_callback)]
     clear: (),
-    #[webapi(method, length = 1, callback = custom_state_set_has_callback)]
-    has: (),
+    #[webapi(method, length = 1, callback = custom_state_set_delete_callback)]
+    delete: (),
     #[webapi(method, length = 0, callback = custom_state_set_entries_callback)]
     entries: (),
+    #[webapi(method, length = 1, callback = custom_state_set_for_each_callback)]
+    for_each: (),
+    #[webapi(method, length = 1, callback = custom_state_set_has_callback)]
+    has: (),
     #[webapi(method, length = 0, callback = custom_state_set_values_callback)]
     keys: (),
     #[webapi(method, length = 0, callback = custom_state_set_values_callback)]
     values: (),
-    #[webapi(method, length = 1, callback = custom_state_set_for_each_callback)]
-    for_each: (),
     #[webapi(alias = "values", symbol = "iterator")]
     iterator: (),
 }
@@ -506,11 +525,17 @@ pub(crate) fn install_element_internals_template_bindings<'s>(
 ) {
     if interface_name == "ElementInternals" {
         let prototype = template.prototype_template(scope);
+        ElementInternalsFormPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         ElementInternalsCorePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         ElementInternalsAccessibilityPrototypeDeclaration::initialize_prototype_template(
             scope, prototype,
         );
-        ElementInternalsFormPrototypeDeclaration::initialize_prototype_template(scope, prototype);
+        ElementInternalsLateAccessibilityPrototypeDeclaration::initialize_prototype_template(
+            scope, prototype,
+        );
+    }
+    if interface_name == "ValidityState" {
+        ValidityStatePrototypeDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
     }
     if interface_name == "CustomStateSet" {
         CustomStateSetPrototypeDeclaration::initialize_prototype_template(
@@ -1308,6 +1333,31 @@ fn validity_state_from_internals<'s>(
         bad_input: validity_bool_property(scope, validity, "badInput"),
         custom_error: validity_bool_property(scope, validity, "customError"),
     }
+}
+
+/// 参数为品牌校验后的 ValidityState 与私有键；返回当前布尔标志；控制器引用非法时抛 TypeError，internals 直接读既有私有槽避免递归计算。
+fn validity_state_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(slot) = args.data().to_string(scope).map(|key| key.to_rust_string_lossy(scope)) else { return; };
+    if let Some(target) = get_private_object(scope, args.this(), "__moliValidityTarget") {
+        let Some(validity) = super::super::forms::control_validity_for_object(scope, target) else { return; };
+        let value = match slot.as_str() {
+            "__moliValidity:valueMissing" => validity.value_missing,
+            "__moliValidity:typeMismatch" => validity.type_mismatch,
+            "__moliValidity:patternMismatch" => validity.pattern_mismatch,
+            "__moliValidity:tooLong" => validity.too_long,
+            "__moliValidity:tooShort" => validity.too_short,
+            "__moliValidity:rangeUnderflow" => validity.range_underflow,
+            "__moliValidity:rangeOverflow" => validity.range_overflow,
+            "__moliValidity:stepMismatch" => validity.step_mismatch,
+            "__moliValidity:badInput" => validity.bad_input,
+            "__moliValidity:customError" => validity.custom_error,
+            "__moliValidity:valid" => validity.valid(),
+            _ => false,
+        };
+        rv.set_bool(value);
+        return;
+    }
+    rv.set_bool(get_private_value(scope, args.this(), &slot).is_some_and(|value| value.boolean_value(scope)));
 }
 
 fn validity_bool_property<'s>(

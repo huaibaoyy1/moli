@@ -17,6 +17,12 @@ pub fn resource_mime_essence_for_path(path: &str) -> Option<&'static str> {
         Some("text/css")
     } else if path.ends_with(".gif") {
         Some("image/gif")
+    } else if path.ends_with(".js") || path.ends_with(".mjs") {
+        Some("text/javascript")
+    } else if path.ends_with(".json") {
+        Some("application/json")
+    } else if path.ends_with(".wasm") {
+        Some("application/wasm")
     } else if path.ends_with(".jpg") || path.ends_with(".jpeg") {
         Some("image/jpeg")
     } else if path.ends_with(".png") {

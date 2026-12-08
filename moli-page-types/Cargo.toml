@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
+devtools-protocol = []
 test-support = ["moli-disk-pool/test-support"]
 
 [dependencies]

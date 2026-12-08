@@ -9,16 +9,12 @@ use std::time::Duration;
 /// same Multi driver as HTTP, with no HTTP submissions.
 #[derive(Debug)]
 pub struct CurlWebSocketRuntime {
-    runtime: CurlMultiRuntime<StandaloneHandler, ()>,
+    runtime: CurlMultiRuntime,
 }
-
-#[derive(Debug)]
-struct StandaloneHandler;
-impl curl::easy::Handler for StandaloneHandler {}
 
 impl CurlWebSocketRuntime {
     pub fn new() -> Result<Self> {
-        let (runtime, _) = CurlMultiRuntime::new(CurlMultiRuntimeConfig {
+        let runtime = CurlMultiRuntime::new(CurlMultiRuntimeConfig {
             thread_name: "moli-curl-websocket".to_owned(),
             poll_interval: Duration::from_secs(1),
             ..CurlMultiRuntimeConfig::default()

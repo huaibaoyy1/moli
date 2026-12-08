@@ -8,139 +8,51 @@ use crate::native_bridge::element::{
 use crate::native_bridge::node_runtime_and_handle_from_object;
 use crate::webidl;
 
-pub(super) fn attr_instance_node_type_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    _args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Integer::new(scope, 2).into());
-}
-
-pub(super) fn attr_instance_node_name_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    attr_instance_name_getter(scope, _key, args, rv);
-}
-
-pub(super) fn attr_instance_name_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = attr_state_object(scope, args.holder())
-        .and_then(|state| object_string_property(scope, state, "name"))
-        .unwrap_or_default();
-    set_string_return_value(scope, &mut rv, &value);
-}
-
-pub(super) fn attr_instance_local_name_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = attr_state_object(scope, args.holder())
-        .and_then(|state| object_string_property(scope, state, "localName"))
-        .unwrap_or_default();
-    set_string_return_value(scope, &mut rv, &value);
-}
-
-pub(super) fn attr_instance_prefix_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = attr_state_object(scope, args.holder())
-        .and_then(|state| state.get(scope, v8str(scope, "prefix").into()));
-    match value {
-        Some(value) if !value.is_null_or_undefined() => rv.set(value),
-        _ => rv.set_null(),
+/// 从原生 Attr 状态读取标准属性；scope/attr/property 为作用域、实例及属性名，返回值或非 Attr 的 None，无新增异常；动态值必须经过现有原生属性同步路径。
+pub(crate) fn attr_property_value<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8::Local<'s, v8::Object>, property: &str) -> Option<v8::Local<'s, v8::Value>> {
+    let state = attr_state_object(scope, attr)?;
+    match property {
+        "nodeType" => Some(v8::Integer::new(scope, 2).into()),
+        "specified" => Some(v8::Boolean::new(scope, true).into()),
+        "isConnected" => Some(v8::Boolean::new(scope, false).into()),
+        "value" | "nodeValue" | "textContent" => {
+            let value = attr_current_value(scope, attr);
+            Some(v8_string(scope, &value)?.into())
+        }
+        "nodeName" => state.get(scope, v8str(scope, "name").into()),
+        "ownerElement" => Some(attr_owner_element_object(scope, attr).map(Into::into).unwrap_or_else(|| v8::null(scope).into())),
+        "ownerDocument" => Some(attr_owner_document_object(scope, attr).map(Into::into).unwrap_or_else(|| v8::null(scope).into())),
+        "baseURI" => {
+            let document = attr_owner_document_object(scope, attr)?;
+            document.get(scope, v8str(scope, "baseURI").into())
+        }
+        "parentNode" | "parentElement" | "firstChild" | "lastChild" | "previousSibling" | "nextSibling" => Some(v8::null(scope).into()),
+        "childNodes" => {
+            const CHILDREN: &str = "__moliAttrChildNodes";
+            if let Some(value) = crate::util::get_private_value(scope, attr, CHILDREN) { return Some(value); }
+            let children = crate::native_bridge::document::detached_objects::build_detached_node_list(scope, &[])?;
+            crate::util::set_private_value(scope, attr, CHILDREN, children.into());
+            Some(children.into())
+        }
+        _ => state.get(scope, v8_string(scope, property)?.into()),
     }
 }
 
-pub(super) fn attr_instance_namespace_uri_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = attr_state_object(scope, args.holder())
-        .and_then(|state| state.get(scope, v8str(scope, "namespaceURI").into()));
-    match value {
-        Some(value) if !value.is_null_or_undefined() => rv.set(value),
-        _ => rv.set_null(),
-    }
+/// 供 Attr 原型读取其原生状态；参数为作用域/带字段名的回调/返回槽，返回字段值，非法 receiver 抛 TypeError；不会从公开实例字段推断品牌。
+pub(crate) fn attr_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let property = args.data().to_rust_string_lossy(scope);
+    if let Some(value) = attr_property_value(scope, args.this(), &property) { rv.set(value); }
+    else { crate::util::throw_type_error(scope, "Illegal invocation"); }
 }
 
-pub(super) fn attr_instance_owner_element_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    match attr_owner_element_object(scope, args.holder()) {
-        Some(owner) => rv.set(owner.into()),
-        None => rv.set_null(),
-    }
+/// 供 Attr 原型修改 value；参数为作用域/回调/返回槽，无返回值，转换失败保留 WebIDL 异常；Node 可空字符串转换由 Node 调用方负责。
+pub(crate) fn attr_attribute_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if attr_state_object(scope, args.this()).is_none() { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
+    set_attr_value(scope, args.this(), args.get(0));
 }
 
-pub(super) fn attr_instance_owner_document_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    match attr_owner_document_object(scope, args.holder()) {
-        Some(document) => rv.set(document.into()),
-        None => rv.set_null(),
-    }
-}
-
-pub(super) fn attr_instance_specified_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    _args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Boolean::new(scope, true).into());
-}
-
-pub(super) fn attr_instance_base_uri_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    _args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let global = scope.get_current_context().global(scope);
-    let value = object_property_as_object(scope, global, "document")
-        .and_then(|document| object_string_property(scope, document, "baseURI"))
-        .unwrap_or_default();
-    set_string_return_value(scope, &mut rv, &value);
-}
-
-pub(super) fn attr_instance_value_getter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    args: v8::PropertyCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = attr_current_value(scope, args.holder());
-    set_string_return_value(scope, &mut rv, &value);
-}
-
-pub(super) fn attr_instance_value_setter<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    _key: v8::Local<'a, v8::Name>,
-    value: v8::Local<'a, v8::Value>,
-    args: v8::PropertyCallbackArguments<'a>,
-    _rv: v8::ReturnValue<'_, ()>,
-) {
+/// 保留原生属性写入及自定义元素反应；scope/attr/value 为作用域、实例和待转换值，无返回值，转换错误抛 WebIDL 异常；只接受已有 Attr 状态。
+pub(crate) fn set_attr_value<'a>(scope: &mut v8::PinScope<'a, '_>, attr: v8::Local<'a, v8::Object>, value: v8::Local<'a, v8::Value>) {
     let string_value = match webidl::convert::<webidl::DomString>(
         scope,
         value,
@@ -152,7 +64,7 @@ pub(super) fn attr_instance_value_setter<'a>(
             return;
         }
     };
-    let Some(state) = attr_state_object(scope, args.holder()) else {
+    let Some(state) = attr_state_object(scope, attr) else {
         return;
     };
     let _ = state.set(

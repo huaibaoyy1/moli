@@ -178,6 +178,7 @@ impl ServiceWorkerRuntimeService {
                 main_script_resource: Some(stored.main_script_resource),
                 imported_script_resources: stored.imported_script_resources,
                 allow_identical_script_update: true,
+                #[cfg(feature = "devtools-protocol")]
                 should_pause_on_start_for_devtools: false,
                 script_kind: stored.script_kind,
                 fetch_handler_existence: stored.fetch_handler_existence,

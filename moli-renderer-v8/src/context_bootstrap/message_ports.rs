@@ -10,9 +10,9 @@ mod state;
 pub(super) use constructors::{
     message_channel_constructor_callback, message_port_constructor_callback,
 };
-pub(in crate::context_bootstrap) use delivery::schedule_message_port_delivery;
+pub(in crate::context_bootstrap) use delivery::{schedule_message_port_delivery, schedule_started_message_port_delivery};
 pub(crate) use delivery::{
-    MessagePortDeliveryRunResult, dispatch_message_port_events_for_port_collecting_errors,
+    MessagePortDeliveryRunResult, dispatch_message_port_event_for_task,
     dispatch_one_authorized_message_port_event,
 };
 pub(super) use methods::{

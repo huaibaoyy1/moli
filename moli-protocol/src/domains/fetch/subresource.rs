@@ -87,6 +87,7 @@ pub(crate) async fn detached_parser_script_fetch_pause_prepared_outputs_for_rend
     continuation: DetachedParserScriptFetchContinuation,
 ) -> network::NetworkPreparedOutputs {
     if conn.target_root_document_lifecycle_identity_for_owner(owner) != Some(source_document) {
+        continuation.fail("Parser request belongs to a retired document".to_owned());
         return network::NetworkPreparedOutputs::default();
     }
     network::NetworkPreparedOutputs::from_subresource_fetch_pauses(
@@ -102,6 +103,15 @@ pub(crate) async fn detached_parser_script_fetch_pause_prepared_outputs_for_rend
         )
         .await,
     )
+}
+
+
+/// 将真实解析器Response交现有typed输出；参数为同一Document与continuation，返回已有投影批次；失效由prepare显式fail，不等待parser生命周期。
+pub(crate) async fn detached_parser_script_fetch_response_pause_prepared_outputs_for_renderer_record_async(
+    conn: &mut CdpConnection, owner: &CommandOwnerScope, source_document: moli_core::RendererDocumentLifecycleIdentity,
+    info: moli_core::page::PendingSubresourceResponseInfo, continuation: DetachedParserScriptFetchContinuation,
+) -> network::NetworkPreparedOutputs {
+    network::NetworkPreparedOutputs::from_prepared_subresource_continue_actions(crate::domains::activity::PreparedSubresourceContinueAction::prepare_detached_parser_response_action(conn, owner, source_document, info, continuation).into_iter().collect())
 }
 
 async fn prepare_subresource_fetch_pause_sources_async(
@@ -151,7 +161,18 @@ async fn prepare_subresource_fetch_pause_sources_async(
         );
         if request_stage_pause_sessions.is_empty() {
             if let Some(continuation) = detached_parser_script_fetch_continuation {
-                continuation.continue_request(None);
+                let intercept_response = fetch_snapshot.has_response_stage_candidate(resource_type);
+                if intercept_response {
+                    let owner_kind = fetch_snapshot.response_stage_candidate_owner_kind(resource_type).unwrap_or(PendingSubresourceFetchOwnerKind::NetworkOrBidi);
+                    let action_session_id = fetch_snapshot.event_session_id(session_id).map(str::to_owned);
+                    let owner_session_id = if owner_kind == PendingSubresourceFetchOwnerKind::Fetch { action_session_id.clone() } else { session_id.map(str::to_owned) };
+                    let pending = PendingSubresourceFetchRequest {
+                        residence: crate::conn::PendingSubresourceFetchResidence::DetachedParserScript(continuation.clone()), owner_session_id, action_session_id, owner_kind,
+                        internal_id: info.internal_id, network_request_id, network_request_handle: info.network_request_handle, frame_id, document_url, resource_type: info.resource_type, websocket_socket_id: info.websocket_socket_id, request_stage_chain: None,
+                    };
+                    if !conn.register_in_flight_deferred_response_stage_subresource_fetch_request_for_owner(owner, Some(request_id), pending) { continuation.fail("Parser response owner is closed".to_owned()); continue; }
+                }
+                continuation.continue_request(None, intercept_response);
                 continue;
             }
             let Some(page_owner) = page_owner.clone() else {

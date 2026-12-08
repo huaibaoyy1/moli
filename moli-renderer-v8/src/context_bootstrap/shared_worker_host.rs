@@ -8,8 +8,7 @@ use super::{
         document_referrer_policy_for_native_document,
     },
     shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT},
-    simple_event_target_add_event_listener_callback, simple_event_target_dispatch_event_callback,
-    simple_event_target_remove_event_listener_callback, simple_object_event_listeners_snapshot,
+    simple_object_event_listeners_snapshot,
     simple_object_event_set_ordered_handler,
     worker_host::{
         document_query_encoding_override, is_cross_origin_http_worker_script,
@@ -43,7 +42,7 @@ use moli_shared_worker::{
     SharedWorkerKey, SharedWorkerSameSiteCookies, SharedWorkerScriptType,
 };
 use moli_storage_key::MoliStorageKey;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
 const SHARED_WORKER_LISTENERS_SLOT: &str = "__moliSharedWorkerListeners";
@@ -62,64 +61,11 @@ struct SharedWorkerObjectDeclaration<'scope> {
     #[webapi(slot = SHARED_WORKER_ONERROR_SLOT, init = "null")]
     onerror_slot: (),
 
-    #[webapi(method, enumerable, callback = simple_event_target_add_event_listener_callback)]
-    add_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = simple_event_target_remove_event_listener_callback
-    )]
-    remove_event_listener: (),
-
-    #[webapi(method, enumerable, callback = simple_event_target_dispatch_event_callback)]
-    dispatch_event: (),
-
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = shared_worker_onerror_getter,
-        setter = shared_worker_onerror_setter
-    )]
-    onerror: (),
-
-    #[webapi(data_property, readonly)]
+    #[webapi(slot = "__moliSharedWorkerPort")]
     port: v8::Local<'scope, v8::Object>,
 }
 
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct SharedWorkerHostErrorEventInitDeclaration<'scope> {
-    #[webapi(data_property, enumerable)]
-    message: v8::Local<'scope, v8::String>,
-    #[webapi(data_property, enumerable)]
-    filename: v8::Local<'scope, v8::String>,
-    #[webapi(data_property, enumerable)]
-    lineno: u32,
-    #[webapi(data_property, enumerable)]
-    colno: u32,
-    #[webapi(data_property, enumerable)]
-    cancelable: bool,
-    #[webapi(data_property, enumerable)]
-    error: v8::Local<'scope, v8::Value>,
-}
 
-#[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ErrorEvent, prototype = "Object", scope_lifetime = 'scope)]
-struct SharedWorkerHostErrorEventFallbackDeclaration<'scope, 'text> {
-    #[webapi(data_property, enumerable)]
-    r#type: &'static str,
-    #[webapi(data_property, enumerable)]
-    message: &'text str,
-    #[webapi(data_property, enumerable)]
-    filename: &'text str,
-    #[webapi(data_property, enumerable)]
-    lineno: u32,
-    #[webapi(data_property, enumerable)]
-    colno: u32,
-    #[webapi(data_property, enumerable)]
-    error: v8::Local<'scope, v8::Value>,
-}
 
 struct SharedWorkerOptions {
     name: String,
@@ -816,32 +762,26 @@ fn new_error_event<'s>(
     colno: u32,
     error: v8::Local<'s, v8::Value>,
 ) -> v8::Local<'s, v8::Object> {
-    let global = scope.get_current_context().global(scope);
-    if let Some(error_ctor) = global
-        .get(scope, v8str(scope, "ErrorEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    {
-        let init = SharedWorkerHostErrorEventInitDeclaration::new(
-            v8::String::new(scope, message).unwrap(),
-            v8::String::new(scope, filename).unwrap(),
-            lineno,
-            colno,
-            true,
-            error,
-        )
-        .bind(scope)
-        .expect("SharedWorker host ErrorEvent init declaration should bind");
-        if let Some(event) = error_ctor.new_instance(
-            scope,
-            &[v8::String::new(scope, "error").unwrap().into(), init.into()],
-        ) {
-            return event;
-        }
-    }
+    crate::context_bootstrap::construct_original_error_event(scope, message, filename, lineno, colno, error).expect("native worker ErrorEvent should initialize")
+}
 
-    SharedWorkerHostErrorEventFallbackDeclaration::new(
-        "error", message, filename, lineno, colno, error,
-    )
-    .bind(scope)
-    .expect("SharedWorker host ErrorEvent fallback declaration should bind")
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::SharedWorker, enumerable)]
+struct SharedWorkerPrototypeDeclaration {
+    #[webapi(accessor_property, getter = shared_worker_port_getter, receiver = web_api_interfaces::SharedWorker::is_instance)]
+    port: (),
+    #[webapi(accessor_property, getter = shared_worker_onerror_getter, setter = shared_worker_onerror_setter, receiver = web_api_interfaces::SharedWorker::is_instance)]
+    onerror: (),
+}
+
+/// 参数为作用域、合法 SharedWorker receiver 和返回句柄；返回原 port，缺槽抛 TypeError，禁止创建替代 port。
+fn shared_worker_port_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(port) = get_private_value(scope, args.this(), "__moliSharedWorkerPort") else { throw_type_error(scope, "Illegal invocation"); return; };
+    rv.set(port);
+}
+
+/// 参数为模板作用域与 SharedWorker 构造器；直接安装完整原型，无返回值或 Rust 错误，port 与事件槽仍在实例。
+pub(in crate::context_bootstrap) fn install_shared_worker_template_bindings<'s>(scope: &mut v8::PinScope<'s, '_, ()>, template: v8::Local<'s, v8::FunctionTemplate>) {
+    let prototype = template.prototype_template(scope);
+    SharedWorkerPrototypeDeclaration::initialize_prototype_template(scope, prototype);
 }

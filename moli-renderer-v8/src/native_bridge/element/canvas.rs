@@ -9,7 +9,7 @@ use crate::{
 };
 
 use super::super::node::node_runtime_and_handle_from_object_or_detached;
-use super::{element_attribute, set_reflected_attribute};
+use super::set_reflected_attribute;
 
 const CANVAS_CONTEXT_KIND_SLOT: &str = "__moliCanvasContextKind";
 const CANVAS_CONTEXT_2D_SLOT: &str = "__moliCanvasContext2D";
@@ -112,6 +112,7 @@ fn set_canvas_dimension_attribute<'s>(
     true
 }
 
+/// 从 `scope` 中 `object` 的原生节点读取 `name` 尺寸，节点无效或值不可用时返回 `default`。
 fn canvas_dimension_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
@@ -122,7 +123,12 @@ fn canvas_dimension_value<'s>(
     else {
         return default;
     };
-    element_attribute(unsafe { &*runtime_ptr }, handle, name)
+    canvas_content_dimension(unsafe { &*runtime_ptr }, handle, name, default)
+}
+
+/// 仅用 `runtime` 中 `handle` 的无命名空间 `name` 尺寸。在 getter 与 Offscreen 工厂应用同一解析和 `default`，不执行脚本。
+fn canvas_content_dimension(runtime: &super::super::JsContextHost, handle: crate::document_runtime::DomHandle, name: &str, default: u32) -> u32 {
+    runtime.dom_host().get_attribute_ns(handle, None, name)
         .and_then(|value| parse_unsigned_long_prefix(&value))
         .filter(|value| *value <= i32::MAX as u32)
         .unwrap_or(default)
@@ -179,6 +185,8 @@ pub(crate) fn canvas_get_context_callback<'s>(
         }
     }
 
+    let Some(realm) = canvas.get_creation_context(scope) else { return; };
+    let scope = &mut v8::ContextScope::new(scope, realm);
     let Some(value) = (match kind {
         CanvasContextKind::TwoD => build_canvas_rendering_context_2d_object(scope).map(Into::into),
         CanvasContextKind::WebGl => build_webgl_context_object(scope).map(Into::into),
@@ -214,6 +222,7 @@ pub(crate) fn canvas_get_context_callback<'s>(
     rv.set(value);
 }
 
+/// 用 `scope` 按 `args` 对应 Canvas 的内容尺寸创建 OffscreenCanvas 并写入 `rv`，节点或创建失败时返回 null。
 pub(crate) fn canvas_transfer_control_to_offscreen_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -225,14 +234,9 @@ pub(crate) fn canvas_transfer_control_to_offscreen_callback<'s>(
         rv.set_null();
         return;
     };
-    let width = element_attribute(unsafe { &*runtime_ptr }, handle, "width")
-        .and_then(|value| parse_unsigned_long_prefix(&value))
-        .filter(|value| *value <= i32::MAX as u32)
-        .unwrap_or(300);
-    let height = element_attribute(unsafe { &*runtime_ptr }, handle, "height")
-        .and_then(|value| parse_unsigned_long_prefix(&value))
-        .filter(|value| *value <= i32::MAX as u32)
-        .unwrap_or(150);
+    let runtime = unsafe { &*runtime_ptr };
+    let width = canvas_content_dimension(runtime, handle, "width", 300);
+    let height = canvas_content_dimension(runtime, handle, "height", 150);
     let value = build_offscreen_canvas_object(scope, width, height)
         .map(Into::into)
         .unwrap_or_else(|| v8::null(scope).into());
@@ -250,7 +254,11 @@ pub(crate) fn canvas_to_data_url_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(data_url) = canvas_like_to_data_url(scope, args.this()) else {
+    let mime_type = (args.length() > 0 && !args.get(0).is_null_or_undefined())
+        .then(|| args.get(0).to_string(scope))
+        .flatten()
+        .map(|value| value.to_rust_string_lossy(scope).to_ascii_lowercase());
+    let Some(data_url) = canvas_like_to_data_url(scope, args.this(), mime_type.as_deref()) else {
         rv.set(v8::undefined(scope).into());
         return;
     };

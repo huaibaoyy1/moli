@@ -1,0 +1,127 @@
+use anyhow::Result;
+use moli_webapi_declare::WebApiObject;
+use serde::Deserialize;
+use crate::{host::{ClockAdvanceOptions, ClockAdvanceStep, queue_clock_advance}, util::{throw_type_error, v8str}};
+
+mod ghost;
+mod pointer;
+use pointer::{click, pointer_down, pointer_up};
+
+#[derive(Default, WebApiObject)]
+#[webapi(plain)]
+struct Input {
+    #[webapi(method = "mouseMove", length = 1, callback = mouse_move)]
+    mouse_move: (),
+    #[webapi(method = "generatePath", length = 2, callback = generate_path)]
+    generate_path: (),
+    #[webapi(method = "mouseMoveTo", length = 2, callback = mouse_move_to)]
+    mouse_move_to: (),
+    #[webapi(method = "click", length = 1, callback = click)]
+    click: (),
+    #[webapi(method = "pointerDown", length = 1, callback = pointer_down)]
+    pointer_down: (),
+    #[webapi(method = "pointerUp", length = 0, callback = pointer_up)]
+    pointer_up: (),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MousePoint {
+    x: f64,
+    y: f64,
+    #[serde(rename = "timeOffsetMs")]
+    offset: f64,
+    #[serde(default, rename = "screenX")]
+    screen_x: Option<f64>,
+    #[serde(default, rename = "screenY")]
+    screen_y: Option<f64>,
+}
+
+/// 创建Page输入扩展；scope为所属Realm，返回原生容器，分配/绑定错误传播；输入步骤留在owner线程，不传递V8对象或脚本闭包。
+pub(super) fn build<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { Ok(Input::default().bind(scope)?) }
+
+/// 按显式虚拟时间偏移移动鼠标；参数为Page根视口的有序{x,y,timeOffsetMs}数组，返回推进Promise；非法/过量点抛TypeError，回调失败/预算超限拒绝Promise并保留已发生的事件。
+fn mouse_move<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(array) = v8::Local::<v8::Array>::try_from(args.get(0)) else { throw_type_error(scope, "mouseMove requires an array of points"); return; };
+    if array.length() == 0 || array.length() > 10000 { throw_type_error(scope, "mouseMove requires between 1 and 10000 points"); return; }
+    let points: Vec<MousePoint> = match serde_v8::from_v8(scope, array.into()) { Ok(points) => points, Err(_) => { throw_type_error(scope, "mouseMove points require x, y and timeOffsetMs"); return; } };
+    schedule_mouse_move(scope, points, &mut rv);
+}
+
+/// 共用原生鼠标步进；points只持数值，rv返回推进Promise；非法输入抛TypeError，调度失败拒绝Promise，保留owner与任务预算。
+fn schedule_mouse_move<'s>(scope: &mut v8::PinScope<'s, '_>, points: Vec<MousePoint>, rv: &mut v8::ReturnValue<'s, v8::Value>) {
+    let mut previous = 0.0;
+    let mut steps = Vec::with_capacity(points.len());
+    // 每点只保留数值；使用现有ScriptVm输入算法共享命中、hover、pointer和capture状态。
+    for point in points {
+        if !point.x.is_finite() || !point.y.is_finite() || !point.offset.is_finite() || point.offset < previous { throw_type_error(scope, "mouseMove points must have finite coordinates and ordered nonnegative offsets"); return; }
+        previous = point.offset;
+        let screen = match (point.screen_x, point.screen_y) { (None, None) => None, (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Some((x, y)), _ => { throw_type_error(scope, "screenX and screenY must both be finite numbers when provided"); return; } };
+        let (x, y) = (point.x, point.y);
+        steps.push(ClockAdvanceStep { offset_ms: point.offset, callback: Box::new(move |vm| {
+            let _input = vm.with_huaibao_clock_scope(|scope| crate::native_bridge::element::begin_native_mouse_input(scope, x, y, screen, &crate::runtime::RendererPointerEventProperties::default())).map_err(|error| error.to_string())?;
+            let buttons=vm.huaibao_mouse_buttons();
+            vm.dispatch_mouse_event_at_point_with_pointer_and_modifiers_without_checkpoint(x, y, "mousemove", 0, Some(buttons), 0, 0.0, 0.0, crate::runtime::RendererPointerEventProperties::default(), 0).map(|_| ()).map_err(|error| error.to_string())
+        }) });
+    }
+    match queue_clock_advance(scope, previous, ClockAdvanceOptions::default(), steps) { Ok(promise) => rv.set(promise.into()), Err(error) => { let Some(resolver) = v8::PromiseResolver::new(scope) else { return; }; let Some(message) = v8::String::new(scope, &error) else { return; }; let error = v8::Exception::type_error(scope, message); resolver.reject(scope, error); rv.set(resolver.get_promise(scope).into()); } }
+}
+
+/// 读取普通对象的原始数值；names为完整允许自有键，required要求每项存在；返回数值或抛TypeError，getter异常原样传播；跨Realm比较对象出生Realm原型，不读可替换的Object构造器。
+fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, names: [&'static str; N], required: bool) -> Option<[Option<f64>; N]> {
+    let object = match v8::Local::<v8::Object>::try_from(value) { Ok(object) if !value.is_array() && !value.is_function() => object, _ => { throw_type_error(scope, "path arguments must be plain objects"); return None; } };
+    let prototype = object.get_prototype(scope)?;
+    if !prototype.is_null() {
+        let context = object.get_creation_context(scope)?;
+        let same = { let scope = &mut v8::ContextScope::new(scope, context); let ordinary = v8::Object::new(scope); prototype.strict_equals(ordinary.get_prototype(scope)?) };
+        if !same { throw_type_error(scope, "path arguments must have Object.prototype or null prototype"); return None; }
+    }
+    let keys = object.get_own_property_names(scope, v8::GetPropertyNamesArgs { property_filter: v8::PropertyFilter::ALL_PROPERTIES, key_conversion: v8::KeyConversionMode::ConvertToString, ..Default::default() })?;
+    for index in 0..keys.length() {
+        let key = keys.get_index(scope, index)?;
+        if !key.is_string() || !names.contains(&key.to_rust_string_lossy(scope).as_str()) { throw_type_error(scope, "unknown path argument field"); return None; }
+    }
+    let mut numbers = [None; N];
+    for (index, name) in names.iter().enumerate() {
+        let key = v8str(scope, name);
+        if !object.has_own_property(scope, key.into())? { if required { throw_type_error(scope, "path points require own x and y numbers"); return None; } continue; }
+        let value = object.get(scope, key.into())?;
+        if value.is_undefined() && !required { continue; }
+        if !value.is_number() { throw_type_error(scope, "path fields must be primitive finite numbers"); return None; }
+        let number = value.number_value(scope)?;
+        if !number.is_finite() { throw_type_error(scope, "path fields must be finite numbers"); return None; }
+        numbers[index] = Some(number);
+    }
+    Some(numbers)
+}
+
+/// 校验并生成原生点；args为两个端点及可选参数，返回Rust轨迹或抛TypeError；默认seed只取一次安全随机，零距离不读取随机源。
+fn path_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<Vec<ghost::Point>> {
+    let [x, y] = number_fields(scope, args.get(0), ["x", "y"], true)?; let from = ghost::Position { x: x?, y: y? };
+    let [x, y] = number_fields(scope, args.get(1), ["x", "y"], true)?; let to = ghost::Position { x: x?, y: y? };
+    let [seed, spread, speed, duration] = if args.get(2).is_undefined() { [None; 4] } else { number_fields(scope, args.get(2), ["seed", "spreadOverride", "moveSpeed", "durationMs"], false)? };
+    if seed.is_some_and(|value| value < 0.0 || value > u32::MAX as f64 || value.fract() != 0.0) || spread.is_some_and(|value| value < 0.0)
+        || speed.is_some_and(|value| value <= 0.0) || duration.is_some_and(|value| !(0.0..=ghost::MAX_DURATION).contains(&value)) { throw_type_error(scope, "invalid path seed, spreadOverride, moveSpeed or durationMs"); return None; }
+    let seed = match seed { Some(seed) => seed as u32, None if from == to => 0, None => { let mut bytes = [0; 4]; if let Err(error) = moli_crypto::fill_secure_random(&mut bytes) { throw_type_error(scope, &error.to_string()); return None; } u32::from_le_bytes(bytes) } };
+    match ghost::generate(from, to, ghost::Options { seed, spread, speed, duration }) { Ok(points) => Some(points), Err(error) => { throw_type_error(scope, error); None } }
+}
+
+/// 同步返回轨迹普通值数组；参数为两个端点/可选设置，返回{x,y,timeOffsetMs}[]；非法数值或预算抛TypeError，不派发事件/推进时钟。
+fn generate_path<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(points) = path_arguments(scope, &args) else { return; };
+    let mut values = Vec::with_capacity(points.len());
+    for point in points {
+        let object = v8::Object::new(scope);
+        for (name, value) in [("x", point.position.x), ("y", point.position.y), ("timeOffsetMs", point.offset)] { let key = v8str(scope, name); let value = v8::Number::new(scope, value); if object.create_data_property(scope, key.into(), value.into()) != Some(true) { return; } }
+        values.push(object.into());
+    }
+    let array = v8::Array::new_with_elements(scope, &values);
+    rv.set(array.into());
+}
+
+/// 内部生成并移动鼠标；参数同generatePath，返回既有推进Promise；校验/预算错误沿原步进合同，不调用公开生成器或重新解析JS点数组。
+fn mouse_move_to<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(points) = path_arguments(scope, &args) else { return; };
+    let points = points.into_iter().map(|point| MousePoint { x: point.position.x, y: point.position.y, offset: point.offset, screen_x: None, screen_y: None }).collect();
+    schedule_mouse_move(scope, points, &mut rv);
+}

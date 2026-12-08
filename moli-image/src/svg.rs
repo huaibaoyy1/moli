@@ -178,11 +178,18 @@ pub fn decode_svg_image_with_metadata(
     bytes: &[u8],
     metadata: SvgImageMetadata,
 ) -> Result<SvgImage, SvgDecodeError> {
+    decode_svg_image_with_metadata_and_fonts(bytes,metadata,true)
+}
+
+/// 按调用者字体策略解码SVG；bytes为已准入内容，fonts=false不触及系统字体库；返回有界树，XML/预算错误透传，保留非文字图形。
+pub fn decode_svg_image_with_fonts(bytes:&[u8],fonts:bool)->Result<SvgImage,SvgDecodeError>{let metadata=probe_svg_image(bytes)?;decode_svg_image_with_metadata_and_fonts(bytes,metadata,fonts)}
+/// 从已核尺寸解码SVG；fonts为创建Page捕获的策略，关闭时使用空库且不扫描/解析系统字体；返回树或原有解码错误。
+pub fn decode_svg_image_with_metadata_and_fonts(bytes:&[u8],metadata:SvgImageMetadata,fonts:bool)->Result<SvgImage,SvgDecodeError>{
     check_encoded_budget(bytes)?;
     let default_size = usvg::Size::from_wh(metadata.concrete_width, metadata.concrete_height)
         .ok_or(SvgDecodeError::InvalidConcreteSize)?;
     let options = usvg::Options {
-        fontdb: SVG_FONT_DATABASE.clone(),
+        fontdb: if fonts { SVG_FONT_DATABASE.clone() } else { Arc::new(usvg::fontdb::Database::new()) },
         default_size,
         // The default usvg resolver accepts data URLs and local filesystem
         // paths. Image resources must stay behind Moli's fetch and

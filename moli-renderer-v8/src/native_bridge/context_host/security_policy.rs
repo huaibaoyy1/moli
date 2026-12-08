@@ -1233,6 +1233,7 @@ impl JsContextHost {
             OwnerDispatchScope::Child(handle) => {
                 // Child documents share this renderer PageVM and its Audits
                 // issue storage even though their DOM event targets differ.
+                #[cfg(feature = "devtools-protocol")]
                 unsafe { &mut *self.runtime }
                     .record_content_security_policy_inspector_issue(target, violation);
                 self.dispatch_child_content_security_policy_violation_event_best_effort(

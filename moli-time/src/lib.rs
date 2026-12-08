@@ -6,6 +6,12 @@ use std::{
 };
 
 mod timers;
+mod clock;
+mod resolution;
+pub mod page_timezone;
+pub use page_timezone::{epoch_millis_for_local_wall_clock, format_date_local_date_string, format_date_local_string, format_date_local_time_string, local_date_fields, local_time_zone_offset_seconds, local_wall_clock_as_utc_millis, time_zone_offset_seconds};
+pub use resolution::{PerformanceTimeOrigin, coarsened_monotonic_millis, dom_time_from_monotonic_micros, monotonic_clock_micros, monotonic_micros_at};
+pub use clock::{ClockAdvance, ClockParticipant, ClockSynchronization, PageClock};
 pub use timers::{ReadyTimer, TimerId, TimerScheduler};
 
 pub fn unix_epoch_millis() -> f64 {
@@ -37,28 +43,6 @@ pub fn monotonic_timestamp_micros() -> u64 {
         .as_micros()
         .try_into()
         .unwrap_or(u64::MAX)
-}
-
-// High Resolution Time requires the default, non-isolated clock to expose
-// no finer than 100 microseconds. Cross-origin-isolated realms may opt into
-// a finer clock later.
-const DOM_TIME_TICKS_PER_MILLISECOND: f64 = 10.0;
-
-pub fn coarsened_dom_time_millis(millis: f64) -> f64 {
-    (millis * DOM_TIME_TICKS_PER_MILLISECOND).floor() / DOM_TIME_TICKS_PER_MILLISECOND
-}
-
-/// Remaining time between two timestamps on the same relative DOM timeline.
-/// Subtract in ticks so floating-point cancellation cannot expose sub-tick
-/// residuals or change the precision of the remaining duration.
-pub fn coarsened_dom_time_remaining_millis(deadline_millis: f64, now_millis: f64) -> f64 {
-    let deadline_ticks = (deadline_millis * DOM_TIME_TICKS_PER_MILLISECOND).floor();
-    let now_ticks = (now_millis * DOM_TIME_TICKS_PER_MILLISECOND).floor();
-    (deadline_ticks - now_ticks).max(0.0) / DOM_TIME_TICKS_PER_MILLISECOND
-}
-
-pub fn dom_time_since_origin_millis(time_origin: f64) -> f64 {
-    coarsened_dom_time_millis((unix_epoch_millis() - time_origin).max(0.0))
 }
 
 /// Formats HTML's fixed, locale-independent Document.lastModified surface.
@@ -114,36 +98,6 @@ mod tests {
         );
         assert_eq!(format_document_last_modified_value(f64::NAN, 0), None);
         assert_eq!(format_document_last_modified_value(f64::INFINITY, 0), None);
-    }
-
-    #[test]
-    fn dom_time_coarsening_uses_default_hundred_microsecond_resolution() {
-        assert_eq!(coarsened_dom_time_millis(1.234_567), 1.2);
-        assert_eq!(coarsened_dom_time_millis(1.299_999), 1.2);
-        assert_eq!(coarsened_dom_time_millis(1.3), 1.3);
-        assert_eq!(
-            dom_time_since_origin_millis(unix_epoch_millis() + 1000.0),
-            0.0
-        );
-    }
-
-    #[test]
-    fn remaining_dom_time_uses_the_same_clock_buckets_as_performance_now() {
-        let first =
-            coarsened_dom_time_millis(24.381) + coarsened_dom_time_remaining_millis(74.331, 24.381);
-        let next =
-            coarsened_dom_time_millis(24.393) + coarsened_dom_time_remaining_millis(74.352, 24.393);
-        assert_eq!(first, 74.3);
-        assert_eq!(next, first);
-        assert_eq!(coarsened_dom_time_remaining_millis(74.331, 24.414), 49.9);
-    }
-
-    #[test]
-    fn remaining_dom_time_preserves_resolution_and_clamps_expired_deadlines() {
-        assert_eq!(coarsened_dom_time_remaining_millis(1.3, 1.2), 0.1);
-        assert_eq!(coarsened_dom_time_remaining_millis(1.31, 1.29), 0.1);
-        assert_eq!(coarsened_dom_time_remaining_millis(1.39, 1.399), 0.0);
-        assert_eq!(coarsened_dom_time_remaining_millis(1.3, 1.4), 0.0);
     }
 
     #[test]

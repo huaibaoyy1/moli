@@ -322,30 +322,26 @@ fn navigator_permissions_background_sync_defaults_granted_and_tracks_overrides()
 }
 
 #[test]
-fn geometry_exposes_svg_point_as_a_legacy_window_alias() {
+fn geometry_exposes_svg_point_as_an_independent_interface() {
     let mut vm = new_storage_test_vm("https://geometry-svg-point-alias.test/");
     let result = vm.eval(r#"
 (() => {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
-  assert(SVGPoint === DOMPoint, "legacy alias constructor identity");
+  assert(typeof SVGPoint === "function" && SVGPoint !== DOMPoint, "independent interface constructor");
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "SVGPoint");
-  assert(descriptor.value === DOMPoint && descriptor.writable && !descriptor.enumerable && descriptor.configurable, "global alias descriptor");
-  const point = new SVGPoint(1, 2);
-  assert(Object.getPrototypeOf(point) === DOMPoint.prototype, "prototype identity");
-  assert(point.x === 1 && point.y === 2 && point.z === 0 && point.w === 1, "constructor values");
-  point.x = 3;
-  const serialized = DOMPoint.prototype.toJSON.call(point);
-  assert(serialized.x === 3 && serialized.y === 2 && serialized.z === 0 && serialized.w === 1, "alias produces a branded DOMPoint with native slots");
-  const copied = SVGPoint.fromPoint(point);
-  assert(Object.getPrototypeOf(copied) === DOMPoint.prototype && copied.x === 3 && copied.y === 2, "alias static factory");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M 1 2 L 3 4");
-  const created = path.getPointAtLength(0);
-  assert(created instanceof SVGPoint && created instanceof DOMPoint, "SVG factory uses the same interface");
-  assert(Object.getPrototypeOf(created) === SVGPoint.prototype, "SVG factory prototype");
+  assert(descriptor.value === SVGPoint && descriptor.writable && !descriptor.enumerable && descriptor.configurable, "global constructor descriptor");
+  assert(Object.getPrototypeOf(SVGPoint.prototype) === Object.prototype, "independent prototype chain");
+  assert(Object.getOwnPropertyNames(SVGPoint.prototype).join(",") === "x,y,matrixTransform,constructor", "prototype member order");
+  for (const name of ["x", "y"]) {
+    const member = Object.getOwnPropertyDescriptor(SVGPoint.prototype, name);
+    assert(member.enumerable && member.configurable && typeof member.get === "function" && typeof member.set === "function", `${name} descriptor`);
+  }
+  const matrixTransform = Object.getOwnPropertyDescriptor(SVGPoint.prototype, "matrixTransform");
+  assert(matrixTransform.enumerable && matrixTransform.configurable && matrixTransform.writable && matrixTransform.value.length === 1, "matrixTransform descriptor");
+  assert(Object.getPrototypeOf(DOMPoint.prototype) !== SVGPoint.prototype, "DOMPoint remains a distinct interface");
   return "ok";
 })()
-"#).expect("SVGPoint should alias the native DOMPoint interface");
+"#).expect("SVGPoint interface surface should be present");
     assert_eq!(result, "ok");
 }
 

@@ -5,7 +5,8 @@ mod entries;
 mod install;
 mod lazy_subobjects;
 mod marks_measures;
-mod memory;
+pub(in crate::context_bootstrap) mod memory;
+pub(crate) use memory::{install_memory_heap_size_limit, memory_heap_size_limit_for_object};
 mod resource_buffer;
 mod window_state;
 
@@ -82,6 +83,10 @@ pub(super) const PERFORMANCE_NAVIGATION_TYPE_SEED_SLOT: &str =
     "__moliPerformanceNavigationTypeSeed";
 pub(super) const PERFORMANCE_NAVIGATION_NAME_SEED_SLOT: &str =
     "__moliPerformanceNavigationNameSeed";
+pub(super) const PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT: &str =
+    "__moliPerformanceNavigationResponseStartSeed";
+pub(super) const PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT: &str =
+    "__moliPerformanceNavigationResponseEndSeed";
 pub(super) const PERFORMANCE_LIFECYCLE_TIMESTAMPS_SLOT: &str =
     "__moliPerformanceLifecycleTimestamps";
 pub(super) const PERFORMANCE_PENDING_EVENT_COUNTS_SLOT: &str =
@@ -122,6 +127,7 @@ pub(super) use marks_measures::{
 };
 pub(crate) use resource_buffer::run_resource_timing_buffer_full_task;
 pub(crate) use window_state::bind_window_performance_seed;
+pub(crate) use window_state::bind_window_navigation_response_timing;
 pub(super) use window_state::{
     build_window_performance_for_receiver, ensure_current_window_performance,
     finish_window_performance_materialization, install_default_window_performance_seed,
@@ -390,8 +396,8 @@ fn append_resource_performance_entry<'s>(
     performance: v8::Local<'s, v8::Object>,
     entry: ResourcePerformanceEntry,
 ) {
-    let start_time = entry.start_unix_millis.unwrap_or_else(unix_epoch_millis)
-        - performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0);
+    let start_time = entry.start_unix_millis.map(|start| start - performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0))
+        .unwrap_or_else(|| dom_time_since_origin_millis(scope, performance));
     let resource =
         entries::create_performance_entry(scope, "resource", &entry.name, start_time, 0.0, None);
     initialize_resource_timing_slots(

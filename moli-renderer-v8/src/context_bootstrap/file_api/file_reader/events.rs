@@ -1,17 +1,9 @@
 use super::*;
-use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::ProgressEvent, prototype = "Object",
-    scope_lifetime = 'scope,
-    data_properties,
-    enumerable
-)]
-struct FileReaderEventFallbackDeclaration<'scope, 'event> {
-    r#type: &'event str,
-    target: v8::Local<'scope, v8::Object>,
+#[webapi(plain, data_properties)]
+struct FileReaderProgressInitDeclaration {
     bubbles: bool,
     cancelable: bool,
     loaded: f64,
@@ -37,6 +29,7 @@ pub(in crate::context_bootstrap) fn file_reader_remove_event_listener_callback<'
     rv.set_undefined();
 }
 
+/// 在 reader 的 Realm 创建原生可信 ProgressEvent；参数为作用域、reader、类型和字节进度，无返回值，内部工厂失败保持原有内部错误；派发继续走原 owner/listener 路径。
 pub(in crate::context_bootstrap::file_api::file_reader) fn dispatch_file_reader_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     reader: v8::Local<'s, v8::Object>,
@@ -44,17 +37,16 @@ pub(in crate::context_bootstrap::file_api::file_reader) fn dispatch_file_reader_
     loaded: f64,
     total: f64,
 ) {
-    let event = FileReaderEventFallbackDeclaration {
-        r#type: event_type,
-        target: reader,
-        bubbles: false,
-        cancelable: false,
-        loaded,
-        total,
-        length_computable: true,
-    }
-    .bind(scope)
-    .expect("FileReader event fallback declaration should bind");
+    let Some(context) = reader.get_creation_context(scope) else { return; };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let constructor = crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "ProgressEvent")
+        .expect("FileReader ProgressEvent intrinsic constructor should initialize");
+    let init = FileReaderProgressInitDeclaration::new(false, false, loaded, total, true)
+        .bind(scope).expect("FileReader progress init should bind");
+    let event_type_value = v8_string(scope, event_type).expect("FileReader event type should allocate");
+    let event = constructor.new_instance(scope, &[event_type_value.into(), init.into()])
+        .expect("FileReader ProgressEvent should initialize native backing");
+    crate::context_bootstrap::mark_event_trusted(scope, event);
     let _ = dispatch_simple_event_target_event(
         scope,
         reader,

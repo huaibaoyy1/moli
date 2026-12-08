@@ -234,7 +234,7 @@ pub(super) fn install_websocket_event_handler_accessors<'s>(
     WebSocketEventHandlerAccessorsDeclaration::initialize_prototype_template(scope, prototype);
 }
 
-fn websocket_event_handler_getter_function<'s>(
+pub(super) fn websocket_event_handler_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -259,7 +259,7 @@ fn websocket_event_handler_getter_function<'s>(
     }
 }
 
-fn websocket_event_handler_setter_function<'s>(
+pub(super) fn websocket_event_handler_setter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,

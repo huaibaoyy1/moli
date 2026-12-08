@@ -16,12 +16,13 @@ use moli_webidl_callback::{
     WebIdlCallbackInterface,
 };
 
-use crate::util::{get_private_value, set_private_value};
+use crate::{document_runtime::DomHandle, native_bridge::active_child_window_handle, util::{get_private_value, set_private_value}};
 
 const CALLBACK_VALUE_SLOT: &str = "__lmV8TracedWebIdlCallbackValue";
 const CALLBACK_RELEVANT_GLOBAL_SLOT: &str = "__lmV8TracedWebIdlCallbackRelevantGlobal";
 const CALLBACK_INCUMBENT_GLOBAL_SLOT: &str = "__lmV8TracedWebIdlCallbackIncumbentGlobal";
 const CALLBACK_CALLABLE_SLOT: &str = "__lmV8TracedWebIdlCallbackCallableAtConversion";
+const CALLBACK_CHILD_HANDLE_SLOT: &str = "__lmV8TracedWebIdlCallbackChildHandle";
 
 /// Callback-interface residence owned by a JavaScript wrapper. Context extras
 /// retain the original realms even after their WindowProxies are detached.
@@ -118,6 +119,14 @@ impl<'s> V8TracedWebIdlCallbackFunction<'s> {
             CALLBACK_INCUMBENT_GLOBAL_SLOT,
             incumbent_global.into(),
         );
+        if let Some(handle) = active_child_window_handle(scope) {
+            set_private_value(
+                scope,
+                carrier,
+                CALLBACK_CHILD_HANDLE_SLOT,
+                v8::BigInt::new_from_u64(scope, handle.index() as u64).into(),
+            );
+        }
         Self { carrier }
     }
 
@@ -156,5 +165,15 @@ impl<'s> V8TracedWebIdlCallbackFunction<'s> {
             incumbent_context,
         )
         .expect("a traced Web IDL callback function must remain callable")
+    }
+
+    pub(crate) fn child_window_handle(
+        &self,
+        scope: &mut v8::PinScope<'s, '_>,
+    ) -> Option<DomHandle> {
+        let value = get_private_value(scope, self.carrier, CALLBACK_CHILD_HANDLE_SLOT)?;
+        let bigint = v8::Local::<v8::BigInt>::try_from(value).ok()?;
+        let (index, lossless) = bigint.u64_value();
+        lossless.then(|| DomHandle::new(index as usize))
     }
 }

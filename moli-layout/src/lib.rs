@@ -38,6 +38,8 @@ mod stylo_to_parley;
 mod table;
 mod taffy_tree;
 mod text;
+mod uncomputed;
+pub use uncomputed::uncomputed_layout_style;
 mod world;
 
 pub use builder::build_layout_world;
@@ -66,7 +68,7 @@ pub use normalize_source::{
 };
 pub use pass::{
     EmbeddedFrameRenderer, EmbeddedFrameSnapshot, LayoutPassRequest, ScreenshotLayoutRequest,
-    build_layout_pass, build_layout_pass_with_embedded_frames, build_screenshot_snapshot,
+    build_layout_pass, build_layout_pass_with_embedded_frames, build_layout_pass_with_template, build_screenshot_snapshot,
 };
 pub use scrollbar::{
     LayoutControlSurfaceHit, LayoutScrollbarAxis, LayoutScrollbarColors, LayoutScrollbarCornerHit,

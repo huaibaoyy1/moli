@@ -53,7 +53,7 @@ pub(super) fn worker_set_timeout_callback<'s>(
             extra_args,
         };
         if let Some(timers) = worker_isolate_timer_queues(scope) {
-            timers.push_pending(timer_info);
+            timers.push_user_pending(timer_info);
         }
     }
 
@@ -100,7 +100,7 @@ pub(super) fn worker_set_interval_callback<'s>(
             extra_args,
         };
         if let Some(timers) = worker_isolate_timer_queues(scope) {
-            timers.push_pending(timer_info);
+            timers.push_user_pending(timer_info);
         }
     }
 
@@ -245,7 +245,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
         s.next_timer_id += 1;
         s.next_timer_id
     };
-    let target_timestamp = monotonic_unix_epoch_millis() + 16.0;
+    let target_timestamp = crate::context_bootstrap::current_dom_time_millis(scope) + 16.0;
     let timer_info = TimerInfo {
         id: timer_id,
         callback: WorkerTimerCallback::webidl_animation_frame(
@@ -258,7 +258,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
         extra_args: Vec::new(),
     };
     if let Some(timers) = worker_isolate_timer_queues(scope) {
-        timers.push_pending(timer_info);
+        timers.push_animation_pending(timer_info);
     }
     rv.set_uint32(timer_id);
 }
@@ -298,14 +298,21 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
 pub(in crate::worker) struct WorkerIsolateTimerQueues {
     pending: Rc<RefCell<Vec<TimerInfo>>>,
     cancelled: Rc<RefCell<Vec<u32>>>,
+    metadata: Rc<RefCell<HashMap<u32, WorkerTimerMetadata>>>,
 }
 
 impl WorkerIsolateTimerQueues {
-    pub(in crate::worker) fn push_pending(&self, timer: TimerInfo) {
+    pub(in crate::worker) fn push_pending(&self, timer: TimerInfo) { self.push(timer,false,false); }
+    fn push_user_pending(&self,timer:TimerInfo) { self.push(timer,true,true); }
+    fn push_animation_pending(&self,timer:TimerInfo) { self.push(timer,false,true); }
+    fn push(&self,timer:TimerInfo,user:bool,logical:bool) {
+        let now=if logical { moli_v8_platform::current_clock().map_or_else(Instant::now,|clock|clock.now_instant()) } else { Instant::now() };
+        self.metadata.borrow_mut().insert(timer.id,WorkerTimerMetadata { deadline: now+std::time::Duration::from_millis(timer.delay_ms), paused: None, interval: timer.is_interval, user,logical });
         self.pending.borrow_mut().push(timer);
     }
 
     pub(in crate::worker) fn clear_pending_and_active(&self, timer_id: u32) {
+        self.metadata.borrow_mut().remove(&timer_id);
         self.pending
             .borrow_mut()
             .retain(|timer| timer.id != timer_id);
@@ -313,6 +320,7 @@ impl WorkerIsolateTimerQueues {
     }
 
     pub(in crate::worker) fn cancel_active(&self, timer_id: u32) {
+        self.metadata.borrow_mut().remove(&timer_id);
         self.cancelled.borrow_mut().push(timer_id);
     }
 
@@ -337,4 +345,18 @@ pub(in crate::worker) struct TimerInfo {
     pub(in crate::worker) delay_ms: u64,
     pub(in crate::worker) is_interval: bool,
     pub(in crate::worker) extra_args: Vec<v8::Global<v8::Value>>,
+}
+
+#[derive(Clone)]
+pub(in crate::worker) struct WorkerTimerMetadata { pub(in crate::worker) deadline: Instant, pub(in crate::worker) paused: Option<std::time::Duration>, interval: bool, pub(in crate::worker) user: bool,pub(in crate::worker) logical: bool }
+impl WorkerIsolateTimerQueues {
+    /// 读取活跃期限；id为timer标识，返回快照，已取消返回None，不借用跨回调引用。
+    pub(in crate::worker) fn metadata(&self,id:u32) -> Option<WorkerTimerMetadata> { self.metadata.borrow().get(&id).cloned() }
+    /// 回调完成后更新下一轮；id/interval/delay/now表示已执行任务，无返回值，取消的记录不会复活。
+    pub(in crate::worker) fn finish(&self,id:u32,interval:bool,delay:std::time::Duration,now:Instant) { let mut timers=self.metadata.borrow_mut(); if !interval { timers.remove(&id); } else if let Some(timer)=timers.get_mut(&id) { timer.deadline=now+delay; if timer.paused.is_some() { timer.paused=Some(delay); } } }
+    /// 安装当前Worker控制器；scope为所属V8作用域，返回空，关闭时槽与队列一并释放，不触及其他Worker。
+    pub(in crate::worker) fn install_controller(&self,scope:&mut v8::PinScope<'_,'_>) {
+        let list=self.clone(); let control=self.clone();
+        scope.set_slot(crate::host::NativeTimerController { list:Rc::new(move|| { let now=moli_v8_platform::current_clock().map_or_else(Instant::now,|clock|clock.now_instant()); let mut result:Vec<_>=list.metadata.borrow().iter().filter(|(_,timer)|timer.user).map(|(id,timer)|crate::host::TimerControlSnapshot { id:*id,interval:timer.interval,paused:timer.paused.is_some(),remaining_ms:timer.paused.unwrap_or_else(||timer.deadline.saturating_duration_since(now)).as_secs_f64()*1000.0 }).collect(); result.sort_by_key(|timer|timer.id); result }), control:Rc::new(move|id,action| { let now=moli_v8_platform::current_clock().map_or_else(Instant::now,|clock|clock.now_instant()); let ids:Vec<_>=control.metadata.borrow().iter().filter(|(key,timer)|timer.user && id.is_none_or(|id|id==**key)).map(|(key,_)|*key).collect(); let mut changed=0; for id in ids { match action { crate::host::TimerControlAction::Clear=>{ control.clear_pending_and_active(id); changed+=1; },crate::host::TimerControlAction::Pause=>{ let mut timers=control.metadata.borrow_mut(); if let Some(timer)=timers.get_mut(&id) { if timer.paused.is_none() { timer.paused=Some(timer.deadline.saturating_duration_since(now)); changed+=1; } } },crate::host::TimerControlAction::Resume=>{ let mut timers=control.metadata.borrow_mut(); if let Some(timer)=timers.get_mut(&id) { if let Some(remaining)=timer.paused.take() { timer.deadline=now+remaining; changed+=1; } } } } } changed }) });
+    }
 }

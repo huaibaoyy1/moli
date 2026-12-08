@@ -146,6 +146,7 @@ pub(crate) fn string_code_generation_check_callback<'s>(
     source: v8::Local<'s, v8::Value>,
     is_code_like: bool,
 ) -> v8::ModifyCodeGenerationFromStringsResult<'s> {
+    if crate::execution::allows_host_code_generation() { return code_generation_result(true, None); }
     let worker_trusted_types_requirements =
         crate::worker::worker_trusted_types_for_script_requirements(scope);
     let (trusted_types_requirements, allow_trusted_types_eval, host_ptr) =

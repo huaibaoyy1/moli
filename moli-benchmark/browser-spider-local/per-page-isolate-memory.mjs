@@ -16,9 +16,10 @@ if (!Number.isFinite(CLOCK_TICKS_PER_SECOND) || CLOCK_TICKS_PER_SECOND <= 0) {
   throw new Error(`invalid CLK_TCK: ${CLOCK_TICKS_PER_SECOND}`);
 }
 
+/** 解析内存探针选项；@param {string[]} argv 命令行参数；@returns {object} 开发 CLI 路径及负载配置；@throws {Error} 缺失或非法选项；实际采样仍要求 Linux proc/getconf。 */
 function parseArgs(argv) {
   const args = {
-    binary: path.join(REPO_ROOT, 'target', 'release', 'moli'),
+    binary: path.join(REPO_ROOT, 'target', 'quick-dev', process.platform === 'win32' ? 'moli.exe' : 'moli'),
     outputDir: null,
     navigations: 120,
     temporaryPageEvery: 12,

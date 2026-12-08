@@ -171,10 +171,11 @@
 //!
 //! # Receiver checks and Promise-returning members
 //!
-//! `#[webapi(interface = interfaces::Event, receiver)]` checks instance methods
-//! and accessors against the declared interface before argument conversion.
-//! A field can use `receiver = interfaces::Other::is_instance` to select another
-//! interface. Merely naming a template does not enable receiver checks.
+//! `#[webapi(interface = interfaces::Event)]` 会在参数转换前，使用声明的原生
+//! interface 校验实例方法和 accessor 的 receiver。
+//! 字段仍可使用 `receiver = interfaces::Other::is_instance` 选择其他 interface。
+//! 显式 `receiver` 简写可用于表达意图或自定义谓词；声明了 interface 的模板默认使用
+//! 该 interface 进行校验。
 //! Invalid receivers throw `TypeError("Illegal invocation")`. Native subtypes
 //! and cross-realm objects are accepted even after their JavaScript prototypes
 //! change. Forged prototypes, public properties, and author Proxies cannot pass.
@@ -195,6 +196,10 @@
 //! unchanged, so cached Promise identity is preserved. An accessor setter still
 //! throws synchronously. Callback data and native function descriptors are
 //! unchanged: these adapters are Rust callbacks, not JavaScript wrappers.
+//! 带 interface 的 Promise 成员在 receiver 失败时保留 Chrome 的成员上下文：
+//! 操作为 `Failed to execute ...: Illegal invocation`，getter 为
+//! `Failed to read the ... property from ...: Illegal invocation`。
+//! 普通同步成员和 setter 仍使用 `Illegal invocation`，不要将二者混为同一错误出口。
 //!
 //! # Function-template declaration model
 //!
@@ -240,7 +245,10 @@
 extern crate self as moli_webapi_declare;
 
 mod brand;
+#[doc(hidden)]
+pub mod debug;
 mod callback;
+mod trace;
 mod declaration;
 mod error;
 mod interface;
@@ -253,6 +261,14 @@ pub mod __private;
 pub use interface::WebApiInterfaceDescriptor;
 pub use moli_webapi_declare_derive::{WebApiFunctionTemplate, WebApiObject};
 pub use v8;
+
+/// 检查共用占位回调的数据所指向的接口，供原生路径和调试路径复用。
+#[doc(hidden)]
+pub fn bulk_receiver_ok<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> bool {
+    let key = args.data().to_rust_string_lossy(scope);
+    let interface = key.split("::").next().unwrap_or(&key);
+    implements_interface(scope, args.this(), interface)
+}
 
 /// Adapts a manual native constructor to the same identity initialization used
 /// by interface derives. The interface must be a generated native identity type,
@@ -271,9 +287,25 @@ macro_rules! web_api_constructor {
                 rv,
                 <$interface>::DESCRIPTOR,
                 $callback,
+                stringify!($callback),
             );
         }
         __moli_native_constructor_adapter
+    }};
+}
+
+/// 在不改变原生身份初始化的前提下为手写入口增加开发 trace。
+#[macro_export]
+macro_rules! trace_web_api_callback {
+    ($interface:literal, $operation:literal, $callback:path) => {{
+        fn trace_callback<'s>(
+            scope: &mut $crate::v8::PinScope<'s, '_>,
+            args: $crate::v8::FunctionCallbackArguments<'s>,
+            rv: $crate::v8::ReturnValue<'s>,
+        ) {
+            $crate::__private::invoke_traced_web_api_callback(scope, args, rv, $interface, $operation, stringify!($callback), $callback);
+        }
+        trace_callback
     }};
 }
 

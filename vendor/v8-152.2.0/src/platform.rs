@@ -28,6 +28,9 @@ unsafe extern "C" {
     unprotected: bool,
     context: *mut std::ffi::c_void,
   ) -> *mut Platform;
+  fn v8__Platform__NewClockPlatform(threads: int, idle: bool, unprotected: bool, context: *mut std::ffi::c_void, clock: extern "C" fn(*mut std::ffi::c_void) -> f64) -> *mut Platform;
+  fn v8__Platform__UnwrapClockPlatform(platform: *mut Platform) -> *mut Platform;
+  fn v8__Platform__CurrentIsolate() -> *mut std::ffi::c_void;
   fn v8__Platform__DELETE(this: *mut Platform);
 
   fn v8__Platform__PumpMessageLoop(
@@ -375,6 +378,17 @@ pub fn new_custom_platform(
 }
 
 impl Platform {
+  /// Creates the native custom platform with an isolate-specific Date clock.
+  /// The callback returns NaN outside registered isolates; task ownership follows new_custom.
+  pub fn new_custom_with_clock(thread_pool_size: u32, idle: bool, unprotected: bool, platform_impl: impl PlatformImpl + 'static, clock: extern "C" fn(*mut std::ffi::c_void) -> f64) -> UniqueRef<Self> {
+    let boxed: Box<dyn PlatformImpl> = Box::new(platform_impl);
+    let context = Box::into_raw(Box::new(boxed)) as *mut std::ffi::c_void;
+    unsafe { UniqueRef::from_raw(v8__Platform__NewClockPlatform(thread_pool_size as i32, idle, unprotected, context, clock)) }
+  }
+
+  /// Returns the currently entered isolate address, or null outside V8.
+  pub fn current_isolate_address() -> usize { unsafe { v8__Platform__CurrentIsolate() as usize } }
+
   /// Returns a new instance of the default v8::Platform implementation.
   ///
   /// |thread_pool_size| is the number of worker threads to allocate for
@@ -486,7 +500,7 @@ impl Platform {
   ) -> bool {
     unsafe {
       v8__Platform__PumpMessageLoop(
-        &**platform as *const Self as *mut _,
+        v8__Platform__UnwrapClockPlatform(&**platform as *const Self as *mut _),
         isolate.as_real_ptr(),
         wait_for_work,
       )
@@ -505,7 +519,7 @@ impl Platform {
   ) {
     unsafe {
       v8__Platform__RunIdleTasks(
-        &**platform as *const Self as *mut _,
+        v8__Platform__UnwrapClockPlatform(&**platform as *const Self as *mut _),
         isolate.as_real_ptr(),
         idle_time_in_seconds,
       );
@@ -524,7 +538,7 @@ impl Platform {
   ) {
     unsafe {
       v8__Platform__NotifyIsolateShutdown(
-        &**platform as *const Self as *mut _,
+        v8__Platform__UnwrapClockPlatform(&**platform as *const Self as *mut _),
         isolate.as_real_ptr(),
       );
     }

@@ -7,6 +7,7 @@
 //! layout state is copied into this crate.
 
 mod raster;
+pub mod raster_pdf;
 
 pub use moli_image::RgbaImage as RasterImage;
 pub use raster::{

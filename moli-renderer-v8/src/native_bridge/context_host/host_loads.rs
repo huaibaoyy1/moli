@@ -684,9 +684,11 @@ impl JsContextHost {
         if !self.child_browsing_context_is_live(handle) {
             return task_outcome;
         }
+        #[cfg(feature = "devtools-protocol")]
         if let Some(window) = self.existing_child_browsing_context_window_wrapper(scope, handle)
             && let Some(document) = self.child_browsing_context_document_wrapper(scope, handle)
         {
+            #[cfg(feature = "devtools-protocol")]
             self.install_default_world_state_for_child_window(scope, handle, window, document);
         }
         let delivery = self.run_child_browsing_context_load_delivery(scope, host_ptr, task);

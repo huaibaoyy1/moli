@@ -1,5 +1,8 @@
 //! Worker-side message types and parent-facing handle.
 
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::{RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender};
+
 use crate::RendererSyntheticResponseBody;
 use crate::protocol_types::{
     PendingSubresourceContinueEvent, PendingSubresourceFetchInfo, SubresourceAuthCredentials,
@@ -7,7 +10,6 @@ use crate::protocol_types::{
     WebSocketFrameDirection, WebSocketFrameOpcode,
 };
 use crate::runtime::{
-    RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender,
     ServiceWorkerClientFocus, ServiceWorkerClientFocusResult, ServiceWorkerClientMessage,
     ServiceWorkerClientNavigate, ServiceWorkerClientNavigateResult, ServiceWorkerClientQuery,
     ServiceWorkerClientQueryResult, ServiceWorkerClientsOpenWindow,
@@ -33,7 +35,9 @@ use crate::runtime::{
 };
 use crate::structured_clone::V8StructuredClonePayload;
 use crate::types::{BroadcastChannelId, DedicatedWorkerId, MessagePortId, NetworkBodySourceId};
-use crate::worker::inspector_task_runner::{WorkerInspectorTaskMode, WorkerInspectorTaskRunner};
+#[cfg(feature = "devtools-protocol")]
+use crate::worker::inspector_task_runner::WorkerInspectorTaskMode;
+use crate::worker::inspector_task_runner::WorkerInspectorTaskRunner;
 use moli_crypto::sha256_hex;
 use moli_fetch::{RequestCredentialsMode, ResponseHead};
 use moli_shared_worker::SharedWorkerInstanceId;
@@ -65,10 +69,22 @@ pub(crate) fn worker_secure_context_for_script_url(
 /// Message from the parent context to the worker.
 #[derive(Debug)]
 pub(crate) enum WorkerMessage {
+    /// 宿主通过纯Rust响应通道控制Worker timer；不能让页面代码取得控制器或原生句柄。
+    ControlTimers { action: crate::worker::WorkerTimerAction, id: Option<u32>, response_tx: oneshot::Sender<Result<Value, String>> },
+    /// 由所属线程执行内部表达式；响应只携带值或错误，不创建调试会话。
+    Evaluate {
+        expression: String,
+        await_promise: bool,
+        response_tx: oneshot::Sender<Result<Value, String>>,
+    },
+    /// 调用方取消后唤醒owner释放精确对应的已关闭完成通道与V8引用。
+    CancelEvaluations,
+    #[cfg(test)]
+    ExecutionQueueLength(oneshot::Sender<usize>),
     /// A `postMessage` payload encoded via V8 structured clone.
     Post(V8StructuredClonePayload),
     /// A transferred `MessagePort` has queued work ready for delivery.
-    MessagePortWake(MessagePortId),
+    MessagePortWake(MessagePortId, crate::message_port_runtime::MessagePortTask),
     /// A SharedWorker client connected with a freshly entangled worker-side port.
     SharedWorkerConnect(MessagePortId),
     /// A `BroadcastChannel` has queued work ready for delivery.
@@ -149,6 +165,7 @@ pub(crate) enum WorkerMessage {
         message: Box<WorkerToParentMessage>,
     },
     /// Owner-thread dispatch or fallback for one queued Inspector task.
+    #[cfg(feature = "devtools-protocol")]
     RunInspectorTask(WorkerInspectorTaskMode),
     /// One coalesced fallback wake for the isolate's environment mailbox.
     RunEnvironmentNotification,
@@ -280,6 +297,8 @@ pub(crate) struct WorkerResourceOwnerSlotDiagnostics {
 pub(crate) enum WorkerToParentMessage {
     /// A `postMessage` payload encoded via V8 structured clone.
     Post(V8StructuredClonePayload),
+    /// 后台原生任务的可选候选，进入所属Realm后编码为字符串或布尔false。
+    NativeResult { candidate: Option<String>, filename: String, notification: Option<moli_page_types::FileChecksumFoundNotice> },
     /// The worker encountered an unhandled error.
     Error {
         message: String,
@@ -302,6 +321,7 @@ pub(crate) enum WorkerToParentMessage {
     /// observations. The host can therefore bind the response to the exact
     /// target-stream cursor that precedes it instead of racing a separate
     /// response channel against target retirement.
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspectorResponse(crate::runtime::RendererRuntimeInspectorResponsePublication),
     /// A Service Worker lifecycle event finished dispatch and all `waitUntil()` promises.
     ServiceWorkerLifecycleCompleted(ServiceWorkerLifecycleCompletion),
@@ -372,6 +392,7 @@ pub(crate) enum WorkerToParentMessage {
         resource: WorkerScriptResource,
     },
     /// Deferred CDP Runtime inspector messages produced by later worker tasks.
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspectorMessages(Vec<WorkerRuntimeInspectorMessageBatch>),
     /// Worker-owned subresource activity that should be surfaced through the page/CDP host.
     SubresourceNetwork(SubresourceNetworkRecord),
@@ -519,6 +540,7 @@ impl WorkerBootstrapFailure {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg(feature = "devtools-protocol")]
 pub(crate) struct WorkerRuntimeInspectorMessageBatch {
     pub(crate) inspector_session_id: Option<String>,
     pub(crate) messages: Vec<RendererRuntimeInspectorMessage>,
@@ -691,6 +713,22 @@ pub(crate) struct WorkerDevToolsHandle {
     inspector_tasks: WorkerInspectorTaskRunner,
 }
 
+struct WorkerEvaluationWait {
+    receiver: oneshot::Receiver<Result<Value, String>>,
+    worker_tx: mpsc::UnboundedSender<WorkerMessage>,
+    armed: bool,
+}
+
+impl Drop for WorkerEvaluationWait {
+    fn drop(&mut self) {
+        if self.armed {
+            // 先关闭再发消息，避免owner提前轮询仍看见开放通道而永久保留Promise。
+            self.receiver.close();
+            let _ = self.worker_tx.send(WorkerMessage::CancelEvaluations);
+        }
+    }
+}
+
 impl WorkerDevToolsHandle {
     pub(crate) fn new(
         wake_tx: mpsc::UnboundedSender<WorkerMessage>,
@@ -702,10 +740,44 @@ impl WorkerDevToolsHandle {
         }
     }
 
+    /// 投递内部表达式；参数为源码和Promise等待选项，返回所属线程结果，关闭时返回错误，不持有任何锁跨await。
+    pub(crate) async fn evaluate(
+        &self,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<Value, String> {
+        let (response_tx, response_rx) = oneshot::channel();
+        self.worker_tx
+            .send(WorkerMessage::Evaluate {
+                expression: expression.to_owned(),
+                await_promise,
+                response_tx,
+            })
+            .map_err(|_| "WorkerRuntimeUnavailable".to_owned())?;
+        let mut wait = WorkerEvaluationWait {
+            receiver: response_rx,
+            worker_tx: self.worker_tx.clone(),
+            armed: true,
+        };
+        let result = (&mut wait.receiver).await;
+        wait.armed = false;
+        result.map_err(|_| "WorkerRuntimeUnavailable".to_owned())?
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn execution_queue_length(&self) -> usize {
+        let (tx, rx) = oneshot::channel();
+        self.worker_tx
+            .send(WorkerMessage::ExecutionQueueLength(tx))
+            .expect("worker should be live");
+        rx.await.expect("worker execution count")
+    }
+
     pub(crate) fn inspector_tasks(&self) -> &WorkerInspectorTaskRunner {
         &self.inspector_tasks
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dispatch_runtime_protocol_message(
         &self,
         inspector_session_id: Option<String>,
@@ -721,6 +793,7 @@ impl WorkerDevToolsHandle {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn attach_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -728,6 +801,7 @@ impl WorkerDevToolsHandle {
         self.inspector_tasks.append_attach(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn detach_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -735,6 +809,7 @@ impl WorkerDevToolsHandle {
         self.inspector_tasks.append_detach(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn run_if_waiting_for_debugger(&self) -> bool {
         self.inspector_tasks.append_run_if_waiting_for_debugger()
     }
@@ -743,13 +818,17 @@ impl WorkerDevToolsHandle {
         self.inspector_tasks.dispose(message);
     }
 
-    pub(crate) fn terminate_for_devtools(&self) -> bool {
+    /// 关闭所属Worker；无参数，返回终止消息是否投递成功，已退出返回false，调用者按owner生命周期清理其资源。
+    pub(crate) fn terminate(&self) -> bool {
         self.dispose("Worker closed before Inspector task dispatch");
         self.worker_tx.send(WorkerMessage::Terminate).is_ok()
     }
 }
 
 pub(crate) struct WorkerHandle {
+    /// 保持轻量原生 Worker 的消息源存活；释放句柄后 relay 依次退休，避免创建 V8 isolate 或专用线程。
+    native_parent: Option<mpsc::UnboundedSender<WorkerToParentMessage>>,
+    native_completion: Option<tokio::task::AbortHandle>,
     /// Send messages *to* the worker.
     pub(crate) tx: mpsc::UnboundedSender<WorkerMessage>,
     /// Receive messages *from* the worker.
@@ -762,6 +841,26 @@ pub(crate) struct WorkerHandle {
 }
 
 impl WorkerHandle {
+    /// 创建只承担原生消息路由的句柄；无参数，返回句柄/回传发送端/终止标志，无线程创建，owner 释放时取消任务。
+    pub(crate) fn new_native() -> (Self, mpsc::UnboundedSender<WorkerToParentMessage>, Arc<AtomicBool>) {
+        let (tx, _incoming) = mpsc::unbounded_channel();
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let isolate_handle = Arc::new(Mutex::new(None));
+        let termination_requested = Arc::new(AtomicBool::new(false));
+        let devtools = WorkerDevToolsHandle::new(tx.clone(), Arc::clone(&isolate_handle));
+        let handle = Self { native_parent: Some(sender.clone()), native_completion: None, tx, rx: Some(receiver), join_handle: None, isolate_handle, termination_requested: Arc::clone(&termination_requested), devtools };
+        (handle, sender, termination_requested)
+    }
+
+    /// 判断句柄是否只承载原生后台任务的结果；返回布尔值，供消息转发选择是否参与虚拟时钟同步。
+    pub(crate) fn is_native(&self) -> bool { self.native_parent.is_some() }
+
+    /// 记录原生结果等待任务的取消句柄；只在发布 Worker 前调用，无返回值，取消不等待线程退出。
+    pub(crate) fn set_native_completion(&mut self, completion: tokio::task::AbortHandle) {
+        debug_assert!(self.is_native() && self.native_completion.is_none());
+        self.native_completion = Some(completion);
+    }
+
     #[cfg(test)]
     pub(crate) fn new(
         tx: mpsc::UnboundedSender<WorkerMessage>,
@@ -806,6 +905,8 @@ impl WorkerHandle {
         devtools: WorkerDevToolsHandle,
     ) -> Self {
         Self {
+            native_parent: None,
+            native_completion: None,
             tx,
             rx: Some(rx),
             join_handle: Some(join_handle),
@@ -828,13 +929,23 @@ impl WorkerHandle {
         self.devtools
             .dispose("Worker terminated before Inspector task dispatch");
         self.termination_requested.store(true, Ordering::Release);
+        if let Some(completion) = &self.native_completion { completion.abort(); }
         self.terminate_execution_if_ready();
         let _ = self.tx.send(WorkerMessage::Terminate);
     }
 
     /// Send a message to the worker (`postMessage`).
     pub(crate) fn post_message(&self, payload: V8StructuredClonePayload) {
+        if self.is_native() { return; }
         let _ = self.tx.send(WorkerMessage::Post(payload));
+    }
+
+    /// 请求所属Worker控制timer；参数为已校验操作/ID，返回纯Rust接收端或关闭错误；不阻塞调用线程，Worker终止会关闭响应通道。
+    pub(crate) fn control_timers(&self, action: crate::worker::WorkerTimerAction, id: Option<u32>) -> Result<oneshot::Receiver<Result<Value, String>>, String> {
+        if self.termination_requested.load(Ordering::Acquire) { return Err("Worker is terminated".into()); }
+        let (response_tx, response_rx) = oneshot::channel();
+        self.tx.send(WorkerMessage::ControlTimers { action, id, response_tx }).map_err(|_| "Worker control channel is closed".to_owned())?;
+        Ok(response_rx)
     }
 
     /// Ask the worker to terminate.
@@ -851,6 +962,7 @@ impl WorkerHandle {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dispatch_runtime_protocol_message(
         &self,
         inspector_session_id: Option<String>,
@@ -867,6 +979,7 @@ impl WorkerHandle {
     }
 
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn attach_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -875,6 +988,7 @@ impl WorkerHandle {
             .attach_runtime_inspector_session(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn detach_runtime_inspector_session(
         &self,
         inspector_session_id: Option<String>,
@@ -883,6 +997,7 @@ impl WorkerHandle {
             .detach_runtime_inspector_session(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn run_if_waiting_for_debugger_for_devtools(&self) -> bool {
         self.devtools.run_if_waiting_for_debugger()
     }
@@ -1402,5 +1517,27 @@ impl Drop for WorkerHandle {
         // worker thread finishing its event loop.
         self.request_termination();
         let _ = self.join_handle.take();
+    }
+}
+
+impl WorkerToParentMessage {
+    /// 将后台完成错误沿原生 Worker 错误通道交付；参数为错误描述和脚本地址，构造消息时无外部调用。
+    pub(crate) fn native_completion_error(message: String, filename: String) -> Self {
+        Self::Error { message, filename, lineno: 0, colno: 0, event_kind: WorkerParentErrorEventKind::ErrorEvent, phase: WorkerErrorPhase::Bootstrap, source: WorkerErrorSource::InitialScriptEvaluation }
+    }
+
+    /// 在所属Realm编码搜索结果；candidate为命中字符串或未命中None，返回标准字符串/false消息，分配或编码失败仍沿error通道交付。
+    pub(crate) fn materialize_native_result(scope: &mut v8::PinScope<'_, '_>, candidate: Option<&str>, filename: String) -> Self {
+        let value: Result<v8::Local<'_, v8::Value>, &str> = match candidate {
+            Some(text) => v8::String::new(scope, text).map(|value| value.into()).ok_or("cannot allocate native search result"),
+            None => Ok(v8::Boolean::new(scope, false).into()),
+        };
+        let payload = value.and_then(|value| {
+            crate::structured_clone::serialize_for_wire_for_runtime(scope, value).ok_or("cannot serialize native search result")
+        });
+        match payload {
+            Ok(payload) => Self::Post(payload),
+            Err(error) => Self::native_completion_error(error.to_owned(), filename),
+        }
     }
 }

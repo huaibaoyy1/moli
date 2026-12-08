@@ -6,6 +6,10 @@ function abortSignalEventTargetProbe(realm = globalThis, methods = realm.EventTa
     scenarios.push(name);
     try { run(); } catch (error) { failures.push(name + ': ' + error.name + ': ' + error.message); }
   };
+  scenario('EventTarget prototype source order', () => {
+    check(Object.keys(realm.EventTarget.prototype).join() === 'addEventListener,dispatchEvent,removeEventListener,when', 'prototype member order');
+    check(realm.EventTarget.prototype.when.length === 1, 'when method length');
+  });
   scenario('inherited methods', () => {
     const signal = new realm.AbortController().signal;
     check(Object.getPrototypeOf(realm.AbortSignal.prototype) === realm.EventTarget.prototype, 'parent prototype');

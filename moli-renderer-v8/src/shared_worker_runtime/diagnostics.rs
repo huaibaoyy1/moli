@@ -1,3 +1,5 @@
+#![cfg(any(test, feature = "devtools-protocol"))]
+
 use serde_json::{Value, json};
 
 use super::service::SharedWorkerRuntimeService;

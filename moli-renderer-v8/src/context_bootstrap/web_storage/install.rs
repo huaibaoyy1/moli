@@ -16,31 +16,31 @@ use super::interceptors::{
     storage_prototype_indexed_query, storage_prototype_indexed_setter,
 };
 use super::*;
-use crate::util::{get_private_value, set_private_value};
+use crate::util::{get_private_value, global_constructor_prototype, set_private_value};
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::Storage::is_instance)]
 struct StoragePrototypeMethodsDeclaration {
-    #[webapi(method, length = 1, callback = storage_get_item_callback)]
-    get_item: (),
-    #[webapi(method, length = 2, callback = storage_set_item_callback)]
-    set_item: (),
-    #[webapi(method, length = 1, callback = storage_remove_item_callback)]
-    remove_item: (),
-    #[webapi(method, length = 0, callback = storage_clear_callback)]
-    clear: (),
-    #[webapi(method, length = 1, callback = storage_key_callback)]
-    key: (),
     #[webapi(accessor_property, getter = storage_length_getter_callback, enumerable)]
     length: (),
+    #[webapi(method, length = 0, callback = storage_clear_callback)]
+    clear: (),
+    #[webapi(method, length = 1, callback = storage_get_item_callback)]
+    get_item: (),
+    #[webapi(method, length = 1, callback = storage_key_callback)]
+    key: (),
+    #[webapi(method, length = 1, callback = storage_remove_item_callback)]
+    remove_item: (),
+    #[webapi(method, length = 2, callback = storage_set_item_callback)]
+    set_item: (),
 }
 
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "Storage")]
 struct StoragePrototypeMetadataDeclaration {
-    #[webapi(to_string_tag, init = string("Storage"))]
+    #[webapi(to_string_tag, readonly, init = string("Storage"))]
     to_string_tag: (),
 }
 
@@ -191,6 +191,11 @@ fn install_storage_constructor_runtime_state<'s>(
         .get(scope, v8str(scope, "prototype").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .ok_or_else(|| anyhow!("failed to extract Storage.prototype"))?;
+    if let Some(object_prototype) = global_constructor_prototype(scope, "Object") {
+        if prototype.set_prototype(scope, object_prototype.into()) != Some(true) {
+            return Err(anyhow!("failed to link Storage.prototype to Object.prototype"));
+        }
+    }
     StoragePrototypeMethodsDeclaration::default()
         .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize Storage prototype methods: {error}"))?;

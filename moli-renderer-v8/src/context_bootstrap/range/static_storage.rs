@@ -17,6 +17,7 @@ struct StaticRangeBoundaryStorageDeclaration<'scope> {
     end_offset: f64,
 }
 
+/// 初始化 StaticRange 的不可变边界及具体原生身份；参数为工厂对象、起止容器和偏移，无返回值；接口注册失败视为内部错误。仅从已转换和校验的构造器输入调用，不能只保留 AbstractRange 基类身份。
 pub(in crate::context_bootstrap) fn initialize_static_range_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,
@@ -33,6 +34,7 @@ pub(in crate::context_bootstrap) fn initialize_static_range_object<'s>(
     )
     .initialize(scope, range)
     .expect("StaticRange boundary declaration should initialize object");
+    web_api_interfaces::StaticRange::DESCRIPTOR.initialize(scope, range).expect("StaticRange interface should initialize");
 }
 
 pub(in crate::context_bootstrap) fn set_static_range_boundary<'s>(

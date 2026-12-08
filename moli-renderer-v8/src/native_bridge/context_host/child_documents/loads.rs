@@ -178,9 +178,12 @@ impl JsContextHost {
             self.pending_frame_owner_resource_timing(handle, &target_url, initiator);
         let initiator_url = self.document_url_for_child_context(handle);
         let browser_context = self.host_document().cookie_browser_context();
+        let ancestor_origins = self.child_browsing_contexts.get(&handle)
+            .and_then(|entry| entry.pending_ancestor_origins.clone()).unwrap_or_else(|| self.capture_child_ancestor_origin_source(handle));
         self.pending_child_document_navigations.insert(
             load_id,
             PendingChildDocumentNavigation {
+                ancestor_origins,
                 admitted_history_entry: self
                     .child_browsing_contexts
                     .get(&handle)
@@ -459,6 +462,7 @@ impl JsContextHost {
                     // it, so there is no target on which to dispatch a DOM event. Keep the
                     // violation observable to DevTools on the embedding frame owner instead.
                     // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+                    #[cfg(feature = "devtools-protocol")]
                     unsafe { &mut *self.runtime }
                         .record_content_security_policy_inspector_issue(Some(handle), violation);
                     let fields =
@@ -582,6 +586,7 @@ impl JsContextHost {
                     document_credentialless,
                     credentialless_storage_nonce,
                 );
+                entry.pending_ancestor_origins = Some(pending.ancestor_origins.clone());
                 let resource_was_cached = loaded
                     .document_network
                     .as_ref()

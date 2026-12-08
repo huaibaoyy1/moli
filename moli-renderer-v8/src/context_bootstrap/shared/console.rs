@@ -1,16 +1,20 @@
 use super::*;
+#[cfg(feature = "devtools-protocol")]
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Debug, Default)]
+#[cfg(feature = "devtools-protocol")]
 pub(crate) struct ConsoleMessageBuffers {
     messages: Vec<String>,
     details: Vec<serde_json::Value>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn install_console_message_buffers_for_context(context: v8::Local<'_, v8::Context>) {
     let _previous = context.set_slot(Rc::new(RefCell::new(ConsoleMessageBuffers::default())));
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn current_console_message_buffers(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<Rc<RefCell<ConsoleMessageBuffers>>> {
@@ -19,6 +23,7 @@ fn current_console_message_buffers(
         .get_slot::<RefCell<ConsoleMessageBuffers>>()
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn snapshot_console_messages_for_current_context(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Vec<String> {
@@ -27,6 +32,7 @@ pub(crate) fn snapshot_console_messages_for_current_context(
         .unwrap_or_default()
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn snapshot_console_message_details_for_current_context(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Vec<serde_json::Value> {
@@ -51,6 +57,7 @@ pub(in crate::context_bootstrap) fn append_console_message<'s>(
     let message = format!("{level}: {text}");
     let stack = current_console_stack(scope);
 
+    #[cfg(feature = "devtools-protocol")]
     if let Some(buffers) = current_console_message_buffers(scope) {
         let mut buffers = buffers.borrow_mut();
         buffers.messages.push(message.clone());
@@ -248,9 +255,7 @@ fn record_runtime_observable_console_source_event(
     let Some(token) = crate::native_bridge::current_runtime_observable_context_token(scope) else {
         return;
     };
-    let execution_context_id = i64::from(v8::inspector::V8Inspector::execution_context_id(
-        scope.get_current_context(),
-    ));
+    let execution_context_id = crate::execution::current_execution_context_id(scope);
     if execution_context_id == 0 {
         return;
     }

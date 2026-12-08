@@ -29,3 +29,5 @@ pub(super) use template::{
     build_abstract_range_template, build_range_constructor_template,
     build_static_range_constructor_template,
 };
+
+pub(crate) use construction::document_create_range_callback;

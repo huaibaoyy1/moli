@@ -14,6 +14,9 @@ pub(crate) use moli_v8_platform::V8PlatformIsolateRegistration;
 mod page_routes;
 pub(crate) use page_routes::{RendererIsolateForegroundTaskRouter, RendererIsolatePageMembership};
 
+/// 为开发构建的 4 MiB V8 栈预算预留 Rust 调用帧与异常处理空间。
+pub(crate) const V8_OWNER_NATIVE_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 /// Isolate-scoped dispatch target installed in the V8 platform registration.
 ///
 /// V8 posts foreground tasks when background work completes, including async
@@ -75,12 +78,10 @@ impl V8ForegroundTaskWake {
 
 pub(crate) fn initialization_flags() -> &'static str {
     if cfg!(debug_assertions) {
-        // Debug Rust frames are much larger than release frames. Keep V8's
-        // debug JS stack budget above its small default, but still well below
-        // the render runtime's 8 MiB native stack.
-        "--stack-size=4096 --harmony-import-attributes --js-source-phase-imports"
+        // 渲染与 Worker owner 均预留 8 MiB 原生栈，避免 V8 超出栈预算前触及系统保护页。
+        "--stack-size=4096 --harmony-import-attributes --js-source-phase-imports --enable-sharedarraybuffer-per-context"
     } else {
-        "--harmony-import-attributes --js-source-phase-imports"
+        "--harmony-import-attributes --js-source-phase-imports --enable-sharedarraybuffer-per-context"
     }
 }
 

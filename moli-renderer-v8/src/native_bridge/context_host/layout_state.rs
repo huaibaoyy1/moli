@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use moli_layout::{DocumentLayoutServices, FrozenLayoutTree, LayoutViewport};
 
-use super::layout_snapshot::LatestLayoutTreeCache;
+use super::layout_snapshot::{LatestLayoutTreeCache, LayoutInputKey};
 use crate::{
     css_resource_urls::{CompletedStylesheetWebFont, StylesheetLoadBlockingResource},
     document_runtime::DomHandle,
@@ -42,7 +42,8 @@ pub(super) struct DocumentLayoutState {
     web_fonts: DocumentWebFontState,
     web_font_resource_generation: Option<StylesheetResourceGeneration>,
     visual_state_generation: u64,
-    latest_layout: LatestLayoutTreeCache,
+    pub(super) latest_layout: LatestLayoutTreeCache,
+    box_tree: Option<(LayoutInputKey, crate::layout_renderer::BoxTreeReuse)>,
     /// Last used content viewport published by each live iframe owner's
     /// parent layout. Blink keeps the equivalent size on LocalFrameView; it is
     /// separate from the single latest-tree slot because a later fresh layout
@@ -88,17 +89,20 @@ impl DocumentLayoutState {
         self.visual_state_generation = self.visual_state_generation.saturating_add(1);
     }
 
-    pub(crate) fn with_services_for_document<T>(
+    /// 同时借用文档布局服务与上一棵树；计算返回后归还子文档服务，旧几何保留到成功发布。
+    pub(super) fn with_services_for_document<T>(
         &mut self,
         document: DomHandle,
         main_document: DomHandle,
         consume: impl FnOnce(
             &mut DocumentLayoutServices,
             &mut HashMap<DomHandle, DocumentLayoutServices>,
+            &LatestLayoutTreeCache,
+            &mut Option<(LayoutInputKey, crate::layout_renderer::BoxTreeReuse)>,
         ) -> T,
     ) -> T {
         if document == main_document {
-            return consume(&mut self.services, &mut self.embedded_document_services);
+            return consume(&mut self.services, &mut self.embedded_document_services, &self.latest_layout, &mut self.box_tree);
         }
 
         // Remove the exact child service while its recursive pass runs so the
@@ -108,7 +112,7 @@ impl DocumentLayoutState {
             .embedded_document_services
             .remove(&document)
             .unwrap_or_default();
-        let output = consume(&mut services, &mut self.embedded_document_services);
+        let output = consume(&mut services, &mut self.embedded_document_services, &self.latest_layout, &mut self.box_tree);
         self.embedded_document_services.insert(document, services);
         output
     }
@@ -135,16 +139,23 @@ impl DocumentLayoutState {
         self.latest_layout.get_for_root(root)
     }
 
+    /// 替换唯一快照及对应输入；参数为Document/树/代际，无返回值或错误，不保留已过期的树。
     pub(super) fn publish_latest_layout(
         &mut self,
         document: DomHandle,
         tree: FrozenLayoutTree<DomHandle>,
+        input: LayoutInputKey,
+        from_geometry: bool,
     ) {
-        self.latest_layout.publish(document, tree);
+        self.latest_layout.publish(document, tree, input, from_geometry);
     }
+
+    /// 检查现有唯一树的输入；参数为Document及代际，返回布尔，无错误，不创建第二份快照缓存。
+    pub(super) fn layout_inputs_match(&self, document: DomHandle, input: &LayoutInputKey) -> bool { self.latest_layout.inputs_match(document, input) }
 
     pub(super) fn clear_latest_layout(&mut self) {
         self.latest_layout.clear();
+        self.box_tree = None;
         self.mark_visual_state_dirty();
     }
 

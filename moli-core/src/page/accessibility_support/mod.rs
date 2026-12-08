@@ -176,6 +176,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_accessibility_tree_payloads_for_object_id(
         &self,
         inspector_session_id: Option<String>,
@@ -189,6 +190,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_accessibility_node_and_ancestor_payloads_for_object_id(
         &self,
         inspector_session_id: Option<String>,
@@ -202,6 +204,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_accessibility_partial_tree_payloads_for_object_id(
         &self,
         inspector_session_id: Option<String>,
@@ -217,6 +220,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn finish_accessibility_payloads_for_object_id(
         &mut self,
         completion: CompletedPageCommand,

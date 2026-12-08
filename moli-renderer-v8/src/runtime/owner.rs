@@ -20,7 +20,6 @@ use super::owner_local_store::{
     advance_network_idle_wait_turn_on_entry_via_local_task,
     advance_page_owner_one_turn_via_local_task,
     advance_pending_phase_one_navigation_on_entry_via_local_task,
-    advance_runtime_command_lifecycle_on_entry_via_local_task,
     advance_runtime_expression_await_turn_on_entry_via_local_task,
     advance_script_truthy_wait_turn_on_entry_via_local_task,
     advance_selector_wait_turn_on_entry_via_local_task,
@@ -61,7 +60,6 @@ use super::owner_maintenance::{
 use super::page_turn_scheduler::{PageOwnerNextTurn, PageTurnTrigger};
 use super::page_vm::{
     DocumentLifecycleTurnAction, DocumentLifecycleTurnOutcome, DocumentLifecycleTurnReadiness,
-    PageVmRuntimeCommandLifecycleAdvance, PageVmRuntimeCommandOutputScopeId,
 };
 use super::phase_one::{
     ConcurrentParseTimeRuntime, ExternalRawDocumentBodyStream, ParseTimePageVmCreationOutcome,
@@ -70,10 +68,9 @@ use super::phase_one::{
 };
 use super::*;
 use crate::RendererTopLevelNavigationDispatch;
-use crate::devtools::ingress::{
-    io::RendererInspectorIoOwnerWake,
-    main::{RendererInspectorMainFirstDispatchGuard, RendererInspectorMainOwnerWake},
-};
+#[cfg(feature = "devtools-protocol")]
+use crate::devtools::ingress::main::{RendererInspectorMainFirstDispatchGuard, RendererInspectorMainOwnerWake};
+use super::isolate_control::dispatch_isolate_owner_wake;
 use crate::document_runtime::DocumentPolicyContainer;
 use crate::page_task_queue::{
     PostParsePageOwnedWork, RendererOwnerWake, RendererOwnerWakeSender, RendererOwnerWakeSource,
@@ -82,8 +79,9 @@ use crate::page_task_queue::{
 use crate::render_runtime::{RenderRuntimeEnvelope, RenderRuntimeHandle, RenderRuntimeOwner};
 use crate::script_vm::{
     PendingRuntimeEvaluateCall, RendererDocumentIsolateBootstrap, RuntimeEvaluateResultMode,
-    dispatch_inspector_io_owner_wake, dispatch_inspector_main_owner_wake,
 };
+#[cfg(feature = "devtools-protocol")]
+use crate::script_vm::dispatch_inspector_main_owner_wake;
 use crate::service_worker_runtime::{
     ServiceWorkerRuntimeOwnerWake, service_worker_owner_wake_channel,
 };
@@ -105,12 +103,18 @@ mod page_turn_completion;
 mod scheduler;
 
 use self::lifecycle_decision::PendingLifecycleNavigation;
+#[cfg(feature = "devtools-protocol")]
+use super::owner_local_store::advance_runtime_command_lifecycle_on_entry_via_local_task;
+#[cfg(feature = "devtools-protocol")]
+use super::page_vm::{PageVmRuntimeCommandLifecycleAdvance, PageVmRuntimeCommandOutputScopeId};
 
 #[derive(Debug, Clone)]
 pub struct RendererPreparedDocumentCommitConfiguration {
     pub web_mcp_invocation: Option<moli_page_types::RendererWebMcpNavigation>,
     pub document_start_scripts: Vec<DocumentStartScript>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_inspector_session_restore_snapshots: Vec<RendererInspectorSessionRestoreSnapshot>,
     pub runtime_isolated_worlds: Vec<crate::protocol_types::RuntimeIsolatedWorldDefinition>,
     pub permission_overrides: Vec<crate::protocol_types::PermissionOverrideRegistration>,
@@ -150,7 +154,9 @@ pub struct RendererCreateHtmlPageRequest {
     pub final_url: Url,
     pub html: String,
     pub document_start_scripts: Vec<DocumentStartScript>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_inspector_session_restore_snapshots: Vec<RendererInspectorSessionRestoreSnapshot>,
     pub runtime_isolated_worlds: Vec<crate::protocol_types::RuntimeIsolatedWorldDefinition>,
     pub permission_overrides: Vec<crate::protocol_types::PermissionOverrideRegistration>,
@@ -195,7 +201,9 @@ pub struct RendererCreateStreamingRawPageRequest {
     pub web_storage: crate::RendererWebStorageHandles,
     pub raw_body: ExternalRawDocumentBodyStream,
     pub document_start_scripts: Vec<DocumentStartScript>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_inspector_session_restore_snapshots: Vec<RendererInspectorSessionRestoreSnapshot>,
     pub runtime_isolated_worlds: Vec<crate::protocol_types::RuntimeIsolatedWorldDefinition>,
     pub permission_overrides: Vec<crate::protocol_types::PermissionOverrideRegistration>,
@@ -259,6 +267,7 @@ pub enum RendererOwnerCommand {
     /// disconnected a DevTools session and suspended both of its ingress lanes.
     /// Replacement frontend work remains queued behind this lifecycle task so
     /// it cannot reuse the V8 session before destruction completes.
+    #[cfg(feature = "devtools-protocol")]
     FinalizeRuntimeInspectorSessionDetach {
         token: RendererPageToken,
         inspector_session_id: Option<String>,
@@ -308,11 +317,14 @@ pub enum RendererOwnerReply {
     PreparedRendererDocumentCommitConfigurationUpdated,
     PreparedRendererDocumentCanceled,
     AsyncPageCommandRan(Box<RendererCommandTurnOutput>),
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspectorSessionResponseSettled {
         output: Box<RendererCommandTurnOutput>,
         response_succeeded: bool,
     },
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspectorSessionErrorSettled(RendererOutputFence),
+    #[cfg(feature = "devtools-protocol")]
     RuntimeInspectorSessionDetachFinalized(bool),
     PageRemoved,
     TestingCurrentPageState(Arc<RendererPageState>),
@@ -326,6 +338,7 @@ pub enum RendererOwnerReply {
 
 enum RenderRuntimeDispatchOutcome {
     Reply(Box<Result<RendererOwnerReply>>),
+    #[cfg(feature = "devtools-protocol")]
     InspectorMainCommandClaimed {
         reply_tx: oneshot::Sender<Result<RendererOwnerReply>>,
         turn: Box<RenderRuntimeTurn>,
@@ -707,11 +720,13 @@ enum RenderRuntimeTurn {
     /// One task posted by the Main DevTools receiver. The command remains
     /// unclaimed until this turn actually runs, so a nested debugger loop can
     /// pump the same receiver while an earlier Page turn is paused in V8.
+    #[cfg(feature = "devtools-protocol")]
     RunInspectorMainReceiver {
         wake: RendererInspectorMainOwnerWake,
     },
     /// An owner-claimed Main command carrying its ingress permit until the
     /// concrete Page agent first-dispatch boundary.
+    #[cfg(feature = "devtools-protocol")]
     RunDevToolsMainCommand {
         token: RendererPageToken,
         command: RendererPageCommand,
@@ -723,6 +738,7 @@ enum RenderRuntimeTurn {
         command: RendererPageCommand,
         capture_policy: super::RendererPageStateCapturePolicy,
     },
+    #[cfg(feature = "devtools-protocol")]
     ContinueLivePageRuntimeCommandLifecycle {
         token: RendererPageToken,
         scope_id: PageVmRuntimeCommandOutputScopeId,
@@ -826,9 +842,11 @@ impl RenderRuntimeTurn {
     /// then trying to commit from the stale previous view.
     fn committed_page_view_command_token(&self) -> Option<RendererPageToken> {
         match self {
-            Self::RunDevToolsMainCommand { token, .. }
-            | Self::RunLivePageCommand { token, .. }
-            | Self::ContinueLivePageRuntimeCommandLifecycle { token, .. }
+            #[cfg(feature = "devtools-protocol")]
+            Self::RunDevToolsMainCommand { token, .. } => Some(*token),
+            #[cfg(feature = "devtools-protocol")]
+            Self::ContinueLivePageRuntimeCommandLifecycle { token, .. } => Some(*token),
+            Self::RunLivePageCommand { token, .. }
             | Self::WaitLivePageNetworkIdle { token, .. }
             | Self::WaitLivePageDomStable { token, .. }
             | Self::WaitLivePageSelector { token, .. }
@@ -959,6 +977,7 @@ fn live_page_command_should_follow_pending_navigation(command: &RendererPageComm
         command,
         RendererPageCommand::EvaluateExpressionAndFollowPendingNavigation { .. }
             | RendererPageCommand::EvaluateExpressionInExecutionContextAndFollowPendingNavigation { .. }
+            | RendererPageCommand::HostNavigate { .. }
     )
 }
 
@@ -967,6 +986,7 @@ fn live_page_command_requires_materialized_child_realms(command: &RendererPageCo
         RendererPageCommand::Native(command) => {
             live_page_command_requires_materialized_child_realms(&command.operation.command)
         }
+        #[cfg(feature = "devtools-protocol")]
         RendererPageCommand::Inspector(envelope) => envelope.requires_materialized_child_realms(),
         _ => false,
     }
@@ -985,10 +1005,12 @@ const fn page_creation_navigation_reply_policy(
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn renderer_page_command_timing_label(command: &RendererPageCommand) -> Option<&'static str> {
     command.cdp_nav_timing_label()
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn runtime_command_output_scope_owned_by_dispatch(
     scope_before_dispatch: Option<PageVmRuntimeCommandOutputScopeId>,
     scope_after_dispatch: Option<PageVmRuntimeCommandOutputScopeId>,
@@ -996,6 +1018,7 @@ fn runtime_command_output_scope_owned_by_dispatch(
     scope_after_dispatch.filter(|scope_id| Some(*scope_id) != scope_before_dispatch)
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn owner_command_timing_label(command: &RendererOwnerCommand) -> Option<&'static str> {
     match command {
         RendererOwnerCommand::RunAsyncPageCommand { command, .. }
@@ -1044,10 +1067,10 @@ pub(super) struct RendererOwnerState {
     pub(super) page_wake_tx: mpsc::UnboundedSender<RendererOwnerWake>,
     pub(super) render_runtime_admission: std::sync::OnceLock<RenderRuntimeHandle>,
     pub(super) runtime_handle: std::sync::OnceLock<super::page::RendererProducerShutdownHandle>,
-    pub(super) inspector_io_wake_tx: mpsc::UnboundedSender<RendererInspectorIoOwnerWake>,
+    pub(super) inspector_io_wake_tx: mpsc::UnboundedSender<RendererIsolateOwnerWake>,
     pub(super) browser_context_runtime: RendererBrowserContextRuntime,
     pub(super) devtools_target_shutdown_registry:
-        crate::devtools::target::RendererDevToolsTargetShutdownRegistry,
+        RendererIsolateShutdownRegistry,
     pub(super) owner_local_host_id: RendererOwnerLocalHostId,
     layout_configuration: Mutex<Option<moli_page_types::LayoutConfiguration>>,
     context_shutdown_notify: tokio::sync::Notify,
@@ -1374,6 +1397,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "devtools-protocol")]
     fn runtime_command_lifecycle_scope_is_owned_only_by_its_creating_dispatch() {
         let existing = PageVmRuntimeCommandOutputScopeId(11);
         let created = PageVmRuntimeCommandOutputScopeId(12);

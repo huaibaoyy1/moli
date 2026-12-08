@@ -17,12 +17,14 @@ mod security_policy;
 pub(in crate::context_bootstrap::events) use basic::initialize_text_event;
 pub(in crate::context_bootstrap) use constructor::build_event_subclass_template;
 pub(in crate::context_bootstrap) use data::{
+    install_event_data_template_bindings,
     navigation_precommit_controller_for_event, run_navigate_event_precommit_handlers,
 };
 pub(in crate::context_bootstrap) use pointer::{
     pointer_event_get_coalesced_events_callback, pointer_event_get_predicted_events_callback,
 };
 
-pub(in crate::context_bootstrap::events) use data::initialize_navigate_event_methods;
+pub(in crate::context_bootstrap) use data::install_navigate_event_template_bindings;
+pub(in crate::context_bootstrap) use data::install_navigation_precommit_controller_template_bindings;
 
 pub(crate) use error::construct_original_error_event;

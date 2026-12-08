@@ -6,7 +6,7 @@
 //! Chromium compatibility properties, not web-platform interfaces.
 
 use super::{
-    dom_time_since_origin_millis, performance_runtime::current_window_navigation_timing_snapshot,
+    current_dom_time_millis, performance_runtime::current_window_navigation_timing_snapshot,
 };
 use crate::{
     host::HostTimerOwner,
@@ -68,6 +68,7 @@ struct ChromeAppDeclaration<'scope> {
     running_state: v8::Local<'scope, v8::Object>,
 }
 
+/// 为global所属原生Realm安装Chrome表面；scope须已绑定owner，返回安装结果，V8创建失败报错；JS URL出生的子Realm只安装计时接口。
 pub(in crate::context_bootstrap) fn install_chrome_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
@@ -81,28 +82,33 @@ pub(in crate::context_bootstrap) fn install_chrome_runtime_state<'s>(
         .length(0)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to create chrome.csi"))?;
-    let install_state =
-        ChromeInstallStateDeclaration::new("disabled", "installed", INSTALL_STATE_NOT_INSTALLED)
-            .bind(scope)
-            .map_err(|error| anyhow!("failed to create chrome.app.InstallState: {error}"))?;
-    let running_state =
-        ChromeRunningStateDeclaration::new(RUNNING_STATE_CANNOT_RUN, "ready_to_run", "running")
-            .bind(scope)
-            .map_err(|error| anyhow!("failed to create chrome.app.RunningState: {error}"))?;
-    let app = ChromeAppDeclaration::new(install_state, running_state)
-        .bind(scope)
-        .map_err(|error| anyhow!("failed to create chrome.app: {error}"))?;
-
     define_chrome_member(scope, chrome, "loadTimes", load_times.into())?;
     define_chrome_member(scope, chrome, "csi", csi.into())?;
-    define_chrome_member(scope, chrome, "app", app.into())?;
+    let app_available = super::window_accessors::window_child_context_handle(scope, global)
+        .map(|handle| context_host_ptr_from_global_bridge(scope).is_some_and(|host| unsafe { &*host }.child_chrome_app_available(handle)))
+        .unwrap_or(true);
+    if app_available {
+        let install_state =
+            ChromeInstallStateDeclaration::new("disabled", "installed", INSTALL_STATE_NOT_INSTALLED)
+                .bind(scope)
+                .map_err(|error| anyhow!("failed to create chrome.app.InstallState: {error}"))?;
+        let running_state =
+            ChromeRunningStateDeclaration::new(RUNNING_STATE_CANNOT_RUN, "ready_to_run", "running")
+                .bind(scope)
+                .map_err(|error| anyhow!("failed to create chrome.app.RunningState: {error}"))?;
+        let app = ChromeAppDeclaration::new(install_state, running_state)
+            .bind(scope)
+            .map_err(|error| anyhow!("failed to create chrome.app: {error}"))?;
+
+        define_chrome_member(scope, chrome, "app", app.into())?;
+    }
 
     global
         .define_own_property(
             scope,
             v8str(scope, "chrome").into(),
             chrome.into(),
-            v8::PropertyAttribute::DONT_DELETE,
+            v8::PropertyAttribute::NONE,
         )
         .unwrap_or(false)
         .then_some(())
@@ -234,6 +240,7 @@ fn chrome_csi<'s>(
         timing.dom_content_loaded_end_millis,
     );
     let transition = chrome_csi_transition(&timing.navigation_type);
+    let page_time = current_dom_time_millis(scope).max(0.0);
     let properties = [
         (
             "startE",
@@ -244,7 +251,7 @@ fn chrome_csi<'s>(
             "pageT",
             v8::Number::new(
                 scope,
-                dom_time_since_origin_millis(timing.time_origin_millis).max(0.0),
+                page_time,
             )
             .into(),
         ),

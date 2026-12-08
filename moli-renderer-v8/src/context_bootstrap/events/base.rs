@@ -1,6 +1,6 @@
 use super::init::read_event_init;
 use super::*;
-use crate::context_bootstrap::{current_performance_time_origin, dom_time_since_origin_millis};
+use crate::context_bootstrap::current_dom_time_millis;
 use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiObject;
@@ -290,7 +290,15 @@ pub(crate) fn set_event_trusted(
 }
 
 fn event_timestamp_millis(scope: &mut v8::PinScope<'_, '_>) -> f64 {
-    dom_time_since_origin_millis(current_performance_time_origin(scope))
+    current_dom_time_millis(scope)
+}
+
+/// 按当前目标Realm重置内部输入事件时戳；scope/event必须是所属owner的原生事件，无返回值，无错误；仅工厂路由使用，不改变标准构造或dispatchEvent。
+pub(crate) fn stamp_native_event_now(scope: &mut v8::PinScope<'_, '_>, event: v8::Local<'_, v8::Object>) {
+    let timestamp = event_timestamp_millis(scope);
+    let event = event_backing(scope, event);
+    let timestamp = v8::Number::new(scope, timestamp);
+    set_private_value(scope, event, EVENT_TIMESTAMP_PRIVATE_SLOT, timestamp.into());
 }
 
 pub(super) fn event_time_stamp<'s>(
@@ -392,7 +400,7 @@ fn shared_event_is_trusted_getter_function<'s>(
         return Ok(getter);
     }
 
-    let getter = v8::Function::builder(event_is_trusted_getter_function)
+    let getter = v8::Function::builder(moli_webapi_declare::trace_web_api_callback!("Event", "isTrusted", event_is_trusted_getter_function))
         .length(0)
         .build(scope)
         .ok_or_else(|| {

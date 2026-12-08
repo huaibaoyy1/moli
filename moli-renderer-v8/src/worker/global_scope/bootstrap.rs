@@ -25,10 +25,19 @@ struct WorkerGlobalNameDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "DedicatedWorkerGlobalScope", enumerable)]
+#[webapi(plain, enumerable)]
 struct DedicatedWorkerGlobalMethodsDeclaration {
     #[webapi(method, callback = worker_close_callback, length = 0)]
     close: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DedicatedWorkerGlobalScope, enumerable)]
+struct DedicatedWorkerStorageConstantsDeclaration {
+    #[webapi(constant = "TEMPORARY", value = 0u32)]
+    temporary: (),
+    #[webapi(constant = "PERSISTENT", value = 1u32)]
+    persistent: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -39,7 +48,7 @@ struct SharedWorkerGlobalMethodsDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 struct WorkerGlobalCommonOperationsDeclaration {
     #[webapi(
         method = "structuredClone",
@@ -133,6 +142,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
             state.secure_context && state.policy_context.cross_origin_isolated,
         )
     };
+    scope.get_current_context().install_shared_array_buffer(cross_origin_isolated);
     WorkerGlobalBootstrapPropertiesDeclaration::new(
         external,
         global,
@@ -142,7 +152,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     )
     .initialize(scope, global)
     .map_err(|error| anyhow!("failed to initialize worker global bootstrap properties: {error}"))?;
-    install_worker_performance(scope, global)?;
     install_worker_global_scope_constructors(scope, global, &global_kind, worker_templates)?;
     let (_, realm_kind) = worker_global_scope_interface(&global_kind);
     crate::context_bootstrap::install_worker_lazy_exposed_interfaces(
@@ -151,6 +160,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         realm_kind,
         secure_context,
     )?;
+    install_worker_performance(scope, global)?;
     crate::context_bootstrap::install_trusted_types_runtime_state(scope, global)?;
     let require_trusted_types_for_script =
         crate::content_security_policy::content_security_policy_requires_trusted_types_for_script(
@@ -231,6 +241,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     match &global_kind {
         crate::worker::thread::WorkerGlobalKind::Dedicated { name } => {
             set_worker_global_name_prop(scope, global, name)?;
+            DedicatedWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
             DedicatedWorkerGlobalPostMessageDeclaration::default()
                 .initialize(scope, global)
                 .map_err(|error| anyhow!("failed to initialize worker postMessage: {error}"))?;
@@ -255,7 +266,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     }
 
     WorkerGlobalCommonOperationsDeclaration::default()
-        .initialize(scope, global)
+        .initialize(scope, worker_prototype)
         .map_err(|error| anyhow!("failed to initialize worker global operations: {error}"))?;
 
     install_worker_global_event_handler_accessors(scope, global, &global_kind)?;
@@ -375,6 +386,7 @@ pub(in crate::worker) fn prepare_worker_global_scope_templates<'s>(
     })
 }
 
+/// 创建Worker全局原生模板；参数为V8作用域/接口名，返回函数模板，无可恢复错误；常量在实例化前安装，保证constructor成员顺序及属性描述符来自同一声明。
 fn worker_global_scope_template<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     name: &'static str,
@@ -382,10 +394,16 @@ fn worker_global_scope_template<'s>(
     let template =
         v8::FunctionTemplate::builder(worker_global_scope_constructor_callback).build(scope);
     template.set_class_name(v8str(scope, name));
+    if name == "DedicatedWorkerGlobalScope" {
+        DedicatedWorkerStorageConstantsDeclaration::initialize_template(scope, template);
+        let prototype = template.prototype_template(scope);
+        DedicatedWorkerStorageConstantsDeclaration::initialize_prototype_template(scope, prototype);
+    }
     template.prototype_template(scope).set_immutable_proto();
     template
 }
 
+/// 安装Worker原生构造器及对应原型；参数为作用域/全局/类型及预建模板，返回安装结果；模板或父链错误返回Err，常量和操作按实际所属层安装，不能靠事后过滤反射。
 fn install_worker_global_scope_constructors<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
@@ -429,7 +447,6 @@ fn install_worker_global_scope_constructors<'s>(
     set_worker_to_string_tag(scope, specific_proto, interface);
     match global_kind {
         crate::worker::thread::WorkerGlobalKind::Dedicated { .. } => {
-            DedicatedWorkerGlobalMethodsDeclaration::default().initialize(scope, specific_proto)?;
             DedicatedWorkerGlobalScopeConstructorGlobalDeclaration::new(specific_ctor)
                 .initialize(scope, global)?;
         }
@@ -455,20 +472,20 @@ fn install_worker_global_scope_constructors<'s>(
     Ok(())
 }
 
+/// 参数为作用域与接口名；确保构造器并安装本 Worker 的真实回调，返回 Result，V8 创建或绑定失败报错，已有 Realm 构造器保持身份。
 pub(super) fn ensure_worker_interface_constructor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     name: &'static str,
 ) -> Result<()> {
     let global = scope.get_current_context().global(scope);
-    if global
-        .get(scope, v8str(scope, name).into())
-        .is_some_and(|value| !value.is_undefined())
-    {
+    if let Some(value) = global.get(scope, v8str(scope, name).into()).filter(|value| !value.is_undefined()) {
+        if let Ok(constructor) = v8::Local::<v8::Object>::try_from(value) { install_worker_service_worker_prototype(scope, constructor, name)?; }
         return Ok(());
     }
     let constructor = worker_scope_constructor(scope, name)?;
     let prototype = constructor_prototype(scope, constructor, name)?;
     set_worker_to_string_tag(scope, prototype, name);
+    install_worker_service_worker_prototype(scope, constructor.into(), name)?;
     set_prop(scope, global, name, constructor.into())
 }
 

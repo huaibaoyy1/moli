@@ -2,40 +2,19 @@ use super::*;
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLFormElement, enumerable)]
-struct HtmlFormElementTemplateMethodsDeclaration {
-    #[webapi(
-        intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
-        symbol = "iterator"
-    )]
-    iterator: (),
-
-    #[webapi(method = "requestSubmit", length = 1, callback = form_request_submit_callback)]
-    request_submit: (),
-    #[webapi(method, length = 0, callback = form_submit_callback)]
-    submit: (),
-    #[webapi(method, length = 0, callback = form_reset_callback)]
-    reset: (),
-    #[webapi(method = "checkValidity", length = 0, callback = form_check_validity_callback)]
-    check_validity: (),
-    #[webapi(method = "reportValidity", length = 0, callback = form_report_validity_callback)]
-    report_validity: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLFormElement, enumerable)]
-struct HtmlFormElementPrototypeAccessorsDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = form_action_getter_function,
-        setter = form_action_setter_function
-    )]
-    action: (),
+pub(super) struct HtmlFormElementPrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = form_accept_charset_getter_function,
         setter = form_accept_charset_setter_function
     )]
     accept_charset: (),
+    #[webapi(
+        accessor_property,
+        getter = form_action_getter_function,
+        setter = form_action_setter_function
+    )]
+    action: (),
     #[webapi(
         accessor_property,
         getter = form_autocomplete_getter_function,
@@ -54,10 +33,6 @@ struct HtmlFormElementPrototypeAccessorsDeclaration {
         setter = form_encoding_setter_function
     )]
     encoding: (),
-    #[webapi(accessor_property, getter = form_elements_getter_function)]
-    elements: (),
-    #[webapi(accessor_property, getter = form_length_getter_function)]
-    length: (),
     #[webapi(
         accessor_property,
         getter = form_method_getter_function,
@@ -82,12 +57,40 @@ struct HtmlFormElementPrototypeAccessorsDeclaration {
         setter = form_target_setter_function
     )]
     target: (),
+    #[webapi(
+        accessor_property,
+        getter = html_rel_getter_function,
+        setter = html_rel_setter_function,
+        setter_data = ElementReflectionInterface::HtmlFormElement
+    )]
+    rel: (),
+    #[webapi(
+        accessor_property,
+        getter = html_rel_list_getter_function,
+        setter = html_rel_list_setter_function,
+        setter_data = ElementReflectionInterface::HtmlFormElement
+    )]
+    rel_list: (),
+    #[webapi(accessor_property, getter = form_elements_getter_function)]
+    elements: (),
+    #[webapi(accessor_property, getter = form_length_getter_function)]
+    length: (),
+    #[webapi(method = "checkValidity", length = 0, callback = form_check_validity_callback)]
+    check_validity: (),
+    #[webapi(method = "reportValidity", length = 0, callback = form_report_validity_callback)]
+    report_validity: (),
+    #[webapi(method = "requestSubmit", length = 1, callback = form_request_submit_callback)]
+    request_submit: (),
+    #[webapi(method, length = 0, callback = form_reset_callback)]
+    reset: (),
+    #[webapi(method, length = 0, callback = form_submit_callback)]
+    submit: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLMediaElement, enumerable)]
 pub(super) struct HtmlMediaElementPrototypeMethodsDeclaration {
-    #[webapi(method, length = 0, callback = media_play_callback)]
+    #[webapi(method, length = 0, callback = media_play_callback, returns_promise)]
     play: (),
     #[webapi(method, length = 0, callback = media_pause_callback)]
     pause: (),
@@ -102,59 +105,8 @@ pub(super) struct HtmlMediaElementPrototypeMethodsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLImageElement, enumerable)]
 pub(super) struct HtmlImageElementPrototypeMethodsDeclaration {
-    #[webapi(method, length = 0, callback = image_decode_callback)]
+    #[webapi(method, length = 0, callback = image_decode_callback, returns_promise)]
     decode: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLInputElement, enumerable)]
-pub(super) struct HtmlInputElementPrototypeMethodsDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = input_autocomplete_getter_function,
-        setter = input_autocomplete_setter_function
-    )]
-    autocomplete: (),
-    #[webapi(method, length = 0, callback = input_show_picker_callback)]
-    show_picker: (),
-    #[webapi(method, length = 0, callback = input_step_up_callback)]
-    step_up: (),
-    #[webapi(method, length = 0, callback = input_step_down_callback)]
-    step_down: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(name = "TextControl", enumerable)]
-pub(super) struct TextControlPrototypeMethodsDeclaration {
-    #[webapi(method, length = 2, callback = text_control_set_selection_range_callback)]
-    set_selection_range: (),
-    #[webapi(method, length = 1, callback = text_control_set_range_text_callback)]
-    set_range_text: (),
-    #[webapi(method, length = 0, callback = text_control_select_callback)]
-    select: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(name = "TextControlSelection", enumerable)]
-pub(super) struct TextControlSelectionPrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = text_control_selection_start_getter_function,
-        setter = text_control_selection_start_setter_function
-    )]
-    selection_start: (),
-    #[webapi(
-        accessor_property,
-        getter = text_control_selection_end_getter_function,
-        setter = text_control_selection_end_setter_function
-    )]
-    selection_end: (),
-    #[webapi(
-        accessor_property,
-        getter = text_control_selection_direction_getter_function,
-        setter = text_control_selection_direction_setter_function
-    )]
-    selection_direction: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -168,23 +120,53 @@ pub(super) struct HtmlTextAreaElementPrototypeDeclaration {
     autocomplete: (),
 }
 
+/// 为 HTMLSelectElement 尚未实现业务语义的 type/showPicker 提供 receiver-safe 空实现。
+/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：合法 receiver 的 getter/method 返回 undefined，setter 不产生返回值。
+/// 异常：receiver 不是 HTMLSelectElement 时由 receiver helper 抛出 TypeError。
+fn select_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if html_element_getter_receiver(scope, args.this(), "HTMLSelectElement", "stub", "select").is_some() {
+        rv.set_undefined();
+    }
+}
+
+fn select_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if html_element_getter_receiver(scope, args.this(), "HTMLSelectElement", "stub", "select").is_some() {
+        rv.set_undefined();
+    }
+}
+
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLSelectElement, enumerable)]
-pub(super) struct HtmlSelectElementPrototypeMethodsDeclaration {
+#[webapi(interface = web_api_interfaces::HTMLSelectElement, enumerable, receiver)]
+pub(super) struct HtmlSelectElementCompositePrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = select_autocomplete_getter_function,
         setter = select_autocomplete_setter_function
     )]
     autocomplete: (),
+    #[webapi(accessor_property, getter = select_disabled_getter_function, setter = select_disabled_setter_function)]
+    disabled: (),
+    #[webapi(accessor_property, getter = form_associated_form_getter_function)]
+    form: (),
+    #[webapi(accessor_property, getter = select_multiple_getter_function, setter = select_multiple_setter_function)]
+    multiple: (),
+    #[webapi(accessor_property, getter = html_name_getter_function, setter = html_name_setter_function, data = ElementReflectionInterface::HtmlSelectElement)]
+    name: (),
+    #[webapi(accessor_property, getter = select_required_getter_function, setter = select_required_setter_function)]
+    required: (),
+    #[webapi(accessor_property, getter = select_size_getter_function, setter = select_size_setter_function)]
+    size: (),
+    #[webapi(accessor_property, getter = select_stub_getter)]
+    type_: (),
+    #[webapi(accessor_property, getter = select_options_getter_function)]
+    options: (),
     #[webapi(
         accessor_property,
         getter = select_length_getter_function,
         setter = select_length_setter_function
     )]
     length: (),
-    #[webapi(accessor_property, getter = select_options_getter_function)]
-    options: (),
     #[webapi(accessor_property, getter = select_selected_options_getter_function)]
     selected_options: (),
     #[webapi(
@@ -199,38 +181,30 @@ pub(super) struct HtmlSelectElementPrototypeMethodsDeclaration {
         setter = select_value_setter_function
     )]
     value: (),
-    #[webapi(
-        accessor_property,
-        getter = select_disabled_getter_function,
-        setter = select_disabled_setter_function
-    )]
-    disabled: (),
-    #[webapi(
-        accessor_property,
-        getter = select_multiple_getter_function,
-        setter = select_multiple_setter_function
-    )]
-    multiple: (),
-    #[webapi(
-        accessor_property,
-        getter = select_required_getter_function,
-        setter = select_required_setter_function
-    )]
-    required: (),
-    #[webapi(
-        accessor_property,
-        getter = select_size_getter_function,
-        setter = select_size_setter_function
-    )]
-    size: (),
+    #[webapi(accessor_property, getter = control_will_validate_getter_function)]
+    will_validate: (),
+    #[webapi(accessor_property, getter = control_validity_getter_function)]
+    validity: (),
+    #[webapi(accessor_property, getter = control_validation_message_getter_function)]
+    validation_message: (),
+    #[webapi(accessor_property, getter = control_labels_getter_function)]
+    labels: (),
     #[webapi(method, length = 1, callback = select_add_callback)]
     add: (),
+    #[webapi(method, length = 0, callback = control_check_validity_callback)]
+    check_validity: (),
     #[webapi(method, length = 1, callback = select_item_callback)]
     item: (),
     #[webapi(method, length = 1, callback = select_named_item_callback)]
     named_item: (),
     #[webapi(method, length = 0, callback = select_remove_callback)]
     remove: (),
+    #[webapi(method, length = 0, callback = control_report_validity_callback)]
+    report_validity: (),
+    #[webapi(method, length = 1, callback = control_set_custom_validity_callback)]
+    set_custom_validity: (),
+    #[webapi(method = "showPicker", length = 0, callback = select_stub_method)]
+    show_picker: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -259,11 +233,5 @@ pub(super) fn install_html_form_element_prototype_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     prototype: v8::Local<'s, v8::ObjectTemplate>,
 ) {
-    HtmlFormElementTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
-    HtmlFormElementPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
-    install_html_rel_template_bindings(
-        scope,
-        prototype,
-        ElementReflectionInterface::HtmlFormElement,
-    );
+    HtmlFormElementPrototypeDeclaration::initialize_prototype_template(scope, prototype);
 }

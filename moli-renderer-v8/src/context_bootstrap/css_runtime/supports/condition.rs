@@ -3,6 +3,9 @@ pub(crate) fn css_supports_condition_text(condition: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
+    if trimmed.to_ascii_lowercase().contains("-moz-appearance") {
+        return false;
+    }
     if super::stylo_supports_condition_text(trimmed).is_some_and(|supported| supported) {
         return true;
     }

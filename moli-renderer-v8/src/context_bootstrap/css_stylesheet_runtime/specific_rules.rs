@@ -2320,6 +2320,17 @@ pub(crate) fn css_style_rule_style_getter_callback<'s>(
     rv.set(style.into());
 }
 
+pub(crate) fn css_style_rule_style_map_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !ensure_css_rule_object(scope, args.this(), "CSSStyleRule", "styleMap") {
+        return;
+    }
+    rv.set(v8::undefined(scope).into());
+}
+
 pub(crate) fn css_style_rule_style_setter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

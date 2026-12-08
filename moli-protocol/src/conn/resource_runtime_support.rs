@@ -10,6 +10,16 @@ use super::{
 };
 
 impl CdpConnection {
+    /// 冻结目标 Page 的 Core 资源配置句柄，供 pending 等待执行文件准备。
+    /// 参数 owner 为真实 Page 会话；返回共享该 Page 策略的引擎；非 Page/失效路由报错，不回退到其他 Page。
+    pub(crate) fn resource_options_engine_for_owner(&mut self, owner: &super::CommandOwnerScope) -> Result<moli_core::runtime::NavigationEngine, String> {
+        if !matches!(owner.resolve_route(self), Some(super::CdpSessionRoute::PageTarget { .. })) {
+            return Err("PageSessionRequired".to_owned());
+        }
+        let inputs = self.navigation_load_inputs_for_owner(owner);
+        self.navigation_engine_for_load_inputs_mut(&inputs).cloned().ok_or_else(|| "PageEngineUnavailable".to_owned())
+    }
+
     pub(crate) fn invalidate_resource_runtime(&mut self) {
         self.active_navigation_engine_mut()
             .reset_resource_runtime_without_loaded_page();

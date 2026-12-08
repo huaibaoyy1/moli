@@ -1,3 +1,4 @@
+#[cfg(feature = "devtools-protocol")]
 use super::workers::WorkerExecutionState;
 use super::*;
 
@@ -100,6 +101,7 @@ impl JsContextHost {
         self.output_journal.clone()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn publish_worker_runtime_inspector_response(
         &self,
         publication: crate::runtime::RendererRuntimeInspectorResponsePublication,
@@ -268,6 +270,7 @@ impl JsContextHost {
             .computed_cache_generation_for_document(document)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dedicated_worker_loading_count_for_diagnostics(&self) -> usize {
         self.workers
             .values()
@@ -275,6 +278,7 @@ impl JsContextHost {
             .count()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dedicated_worker_running_worker_isolate_count_for_diagnostics(&self) -> usize {
         self.workers
             .values()

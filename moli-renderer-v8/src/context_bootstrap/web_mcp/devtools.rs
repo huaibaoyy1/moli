@@ -1,7 +1,6 @@
 use super::bindings::document_owner;
 use super::execution;
 use super::state::{DocumentTools, RegisteredTool, ToolExecutor};
-use crate::document_runtime::DomHandle;
 use crate::native_bridge::JsContextHost;
 use moli_page_types::{
     DevToolsSessionKey, RendererWebMcpAnnotations, RendererWebMcpEvent, RendererWebMcpObservation,
@@ -124,12 +123,6 @@ pub(crate) fn dispatch_command<'s>(
             Ok(None)
         }
     }
-}
-
-pub(super) fn document_frame_id(host: &JsContextHost, document: DomHandle) -> Option<String> {
-    let child = host.child_browsing_context_host_for_document_handle(document)?;
-    host.frame_owner_frame_id_for_child_handle(child)
-        .map(|frame| frame.0)
 }
 
 pub(super) fn protocol_tool(

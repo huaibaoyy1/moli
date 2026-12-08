@@ -100,6 +100,8 @@ struct TextTrackListTemplateDeclaration {
 
     #[webapi(accessor_property, getter = text_track_list_length_getter)]
     length: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "TextTrackList"))]
+    onchange: (),
 
     #[webapi(
         accessor_property,
@@ -153,43 +155,34 @@ struct TextTrackObjectDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TextTrack, enumerable)]
+#[webapi(interface = web_api_interfaces::TextTrack)]
 struct TextTrackTemplateDeclaration {
-    #[webapi(accessor_property, getter = text_track_kind_getter)]
+    #[webapi(enumerable, accessor_property, getter = text_track_kind_getter)]
     kind: (),
-
-    #[webapi(accessor_property, getter = text_track_id_getter)]
-    id: (),
-
-    #[webapi(accessor_property, getter = text_track_label_getter)]
+    #[webapi(enumerable, accessor_property, getter = text_track_label_getter)]
     label: (),
-
-    #[webapi(accessor_property, getter = text_track_language_getter)]
+    #[webapi(enumerable, accessor_property, getter = text_track_language_getter)]
     language: (),
-
-    #[webapi(
+    #[webapi(enumerable, accessor_property, getter = text_track_id_getter)]
+    id: (),
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_mode_getter,
         setter = text_track_mode_setter
     )]
     mode: (),
-
-    #[webapi(accessor_property, getter = text_track_cues_getter)]
+    #[webapi(enumerable, accessor_property, getter = text_track_cues_getter)]
     cues: (),
-
-    #[webapi(accessor_property = "activeCues", getter = text_track_active_cues_getter)]
+    #[webapi(enumerable, accessor_property = "activeCues", getter = text_track_active_cues_getter)]
     active_cues: (),
-
-    #[webapi(
+    #[webapi(enumerable, 
         accessor_property,
         getter = text_track_oncuechange_getter,
         setter = text_track_oncuechange_setter
     )]
     oncuechange: (),
-
     #[webapi(method, length = 1, enumerable, callback = text_track_add_cue_callback)]
     add_cue: (),
-
     #[webapi(method, length = 1, enumerable, callback = text_track_remove_cue_callback)]
     remove_cue: (),
 }

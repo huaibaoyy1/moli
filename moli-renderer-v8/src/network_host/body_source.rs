@@ -1,10 +1,11 @@
 use super::*;
 use crate::context_bootstrap::{
-    close_stream, enqueue_byte_chunk, error_stream, readable_stream_has_pipe_owner,
+    close_stream, enqueue_byte_chunk, error_stream, readable_stream_error,
+    readable_stream_has_pipe_owner,
 };
 use crate::protocol_types::SubresourceResponseBody;
 use crate::types::NetworkBodySourceId;
-use crate::util::{RealmObjectHandle, RealmValueHandle, get_private_value, set_private_value};
+use crate::util::{PendingPromiseResolver, RealmObjectHandle, get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::worker::get_worker_state;
 use std::collections::{HashMap, HashSet};
@@ -244,7 +245,7 @@ enum PendingBodyMaterializationKind {
 }
 
 pub(crate) struct PendingBodyMaterialization {
-    resolver: RealmObjectHandle,
+    resolver: PendingPromiseResolver,
     kind: PendingBodyMaterializationKind,
 }
 
@@ -261,8 +262,18 @@ pub(crate) struct PendingNetworkBodySourceState {
     pull_requested: bool,
     closed: bool,
     error: Option<String>,
-    error_reason: Option<RealmValueHandle>,
     materializations: Vec<PendingBodyMaterialization>,
+}
+
+impl PendingNetworkBodySourceState {
+    fn error_reason<'s>(
+        &self,
+        scope: &mut v8::PinScope<'s, '_>,
+    ) -> Option<v8::Local<'s, v8::Value>> {
+        self.error.as_ref()?;
+        let stream = self.stream.to_local(scope)?;
+        readable_stream_error(scope, stream)
+    }
 }
 
 pub(crate) fn retain_pending_network_body_state_in_retired_realm(
@@ -286,22 +297,6 @@ pub(crate) fn retain_pending_network_body_state_in_retired_realm(
                     == Some(context)
             {
                 materialization.resolver.retain_in_realm(scope);
-            }
-        }
-        let stream_context = state
-            .stream
-            .to_local(scope)
-            .and_then(|stream| stream.get_creation_context(scope));
-        if (include_shared_default_world || stream_context == Some(context))
-            && let Some(reason) = &mut state.error_reason
-        {
-            // A shared native host can own body state from several realms.
-            // Anchor the reason in the stream's realm, even during main teardown.
-            if let Some(stream_context) = stream_context {
-                let scope = &mut v8::ContextScope::new(scope, stream_context);
-                reason.retain_in_realm(scope);
-            } else {
-                reason.retain_in_realm(scope);
             }
         }
     }
@@ -604,7 +599,6 @@ fn pending_network_body_source_and_stream<'s>(
                 pull_requested: false,
                 closed: false,
                 error: None,
-                error_reason: None,
                 materializations: Vec::new(),
             },
         );
@@ -622,7 +616,6 @@ fn pending_network_body_source_and_stream<'s>(
                     pull_requested: false,
                     closed: false,
                     error: None,
-                    error_reason: None,
                     materializations: Vec::new(),
                 },
             );
@@ -911,13 +904,18 @@ fn pending_body_active_branch_count(
 }
 
 fn cancel_pending_network_body_source_in_maps(
+    scope: &mut v8::PinScope<'_, '_>,
     sources: &mut HashMap<NetworkBodySourceId, PendingNetworkBodySourceState>,
     clones: &mut HashMap<NetworkBodySourceId, Vec<NetworkBodySourceId>>,
     id: NetworkBodySourceId,
 ) -> Option<NetworkBodySourceId> {
     let root_id = pending_body_clone_root(clones, id);
     let has_descendants = !pending_body_clone_descendants(clones, id).is_empty();
-    sources.remove(&id);
+    if let Some(state) = sources.remove(&id) {
+        for materialization in state.materializations {
+            let _ = materialization.resolver.into_local(scope);
+        }
+    }
     if !has_descendants {
         clones.remove(&id);
         remove_pending_body_clone_link(clones, id);
@@ -949,7 +947,6 @@ fn error_pending_network_body_stream_with_clone_ids<'s>(
         }
         state.closed = true;
         state.error = Some(error_text.to_owned());
-        state.error_reason = Some(RealmValueHandle::new(scope, reason));
         if let Some(stream) = state.stream.to_local(scope) {
             error_stream(scope, stream, reason);
         }
@@ -968,7 +965,6 @@ fn error_pending_network_body_stream_with_clone_ids<'s>(
             }
             clone.closed = true;
             clone.error = Some(error_text.to_owned());
-            clone.error_reason = Some(RealmValueHandle::new(scope, reason));
             if let Some(stream) = clone.stream.to_local(scope) {
                 error_stream(scope, stream, reason);
             }
@@ -1241,10 +1237,9 @@ fn clone_pending_network_body_source_in_maps(
         let snapshot = original.bytes.clone();
         outcome.close_now = original.closed;
         outcome.error_now = original.error.clone();
-        outcome.error_reason_now = original.error_reason.as_ref().map(|reason| {
-            let reason = reason.to_local(scope);
-            v8::Global::new(scope, reason)
-        });
+        outcome.error_reason_now = original
+            .error_reason(scope)
+            .map(|reason| v8::Global::new(scope, reason));
         if let Some(clone) = sources.get_mut(&clone_id) {
             append_pending_body_state_bytes(scope, clone, &snapshot);
         }
@@ -1459,8 +1454,7 @@ fn consume_readable_body_stream<'s>(
     chunk_callback: Option<v8::Local<'s, v8::Function>>,
 ) -> (NetworkBodyConsumption<'s>, Option<v8::Global<v8::Object>>) {
     let global = scope.get_current_context().global(scope);
-    let Some(consumer) = global
-        .get(scope, v8str(scope, BODY_STREAM_CONSUMER_SLOT).into())
+    let Some(consumer) = get_private_value(scope, global, BODY_STREAM_CONSUMER_SLOT)
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
     else {
         return (NetworkBodyConsumption::Failed, None);
@@ -1552,12 +1546,8 @@ fn inspect_pending_body_source_for_materialization<'s>(
         if let Some(error_text) = state.error.clone() {
             *rejected = Some(
                 state
-                    .error_reason
-                    .as_ref()
-                    .map(|reason| {
-                        let reason = reason.to_local(scope);
-                        PendingBodyRejection::Reason(v8::Global::new(scope, reason))
-                    })
+                    .error_reason(scope)
+                    .map(|reason| PendingBodyRejection::Reason(v8::Global::new(scope, reason)))
                     .unwrap_or(PendingBodyRejection::Message(error_text)),
             );
             sources.remove(&id);
@@ -1566,7 +1556,7 @@ fn inspect_pending_body_source_for_materialization<'s>(
             sources.remove(&id);
         } else {
             state.materializations.push(PendingBodyMaterialization {
-                resolver: RealmObjectHandle::new(scope, resolver.into()),
+                resolver: PendingPromiseResolver::new(scope, resolver),
                 kind,
             });
         }
@@ -1810,11 +1800,9 @@ fn resolve_pending_body_materializations(
     let mut bytes: Vec<u8> = take_pending_network_body_source_bytes(scope, id).unwrap_or_default();
     let materialization_count = materializations.len();
     for (index, materialization) in materializations.into_iter().enumerate() {
-        let Some(resolver) = materialization.resolver.to_local(scope) else {
+        let Some(resolver) = materialization.resolver.into_local(scope) else {
             continue;
         };
-        // The private handle is populated only from a PromiseResolver.
-        let resolver = unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) };
         // Most body sources have exactly one pending materialization. Move the
         // completed buffer into that consumer and clone only when fan-out is
         // actually needed.
@@ -1852,11 +1840,9 @@ fn reject_pending_body_materializations_with_reason<'s>(
     reason: v8::Local<'s, v8::Value>,
 ) {
     for materialization in materializations {
-        let Some(resolver) = materialization.resolver.to_local(scope) else {
+        let Some(resolver) = materialization.resolver.into_local(scope) else {
             continue;
         };
-        // The private handle is populated only from a PromiseResolver.
-        let resolver = unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) };
         let _ = resolver.reject(scope, reason);
     }
 }
@@ -2059,6 +2045,7 @@ fn pending_body_source_cancel_callback<'s>(
     if let Some(id) = registry_body_source_id(scope, args.this()) {
         if let Some(host) = context_host_mut(scope) {
             if let Some(root_id) = cancel_pending_network_body_source_in_maps(
+                scope,
                 &mut host.pending_network_body_sources,
                 &mut host.pending_network_body_clones,
                 id,
@@ -2069,6 +2056,7 @@ fn pending_body_source_cancel_callback<'s>(
             let mut worker_state = worker_state.borrow_mut();
             let worker_state = &mut *worker_state;
             let _ = cancel_pending_network_body_source_in_maps(
+                scope,
                 &mut worker_state.pending_network_body_sources,
                 &mut worker_state.pending_network_body_clones,
                 id,

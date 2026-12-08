@@ -97,8 +97,8 @@ pub(in crate::context_bootstrap) fn install_css_stylesheet_template_bindings<'s>
         }
         "CSSRule" => {
             CssRuleConstantsDeclaration::initialize_template(scope, template);
-            CssRuleConstantsDeclaration::initialize_prototype_template(scope, prototype);
             CssRulePrototypeDeclaration::initialize_prototype_template(scope, prototype);
+            CssRuleConstantsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "CSSGroupingRule" => {
             CssGroupingRulePrototypeDeclaration::initialize_prototype_template(scope, prototype);
@@ -179,7 +179,7 @@ pub(in crate::context_bootstrap) fn install_css_stylesheet_template_bindings<'s>
                 scope, prototype,
             );
         }
-        "HTMLStyleElement" | "HTMLLinkElement" | "SVGStyleElement" | "ProcessingInstruction" => {
+        "HTMLLinkElement" | "ProcessingInstruction" => {
             LinkStylePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         _ => {}

@@ -116,15 +116,22 @@ impl PageVm {
         self.vm_mut().materialize_related_page_inspector_context(
             env.root_frame_id.clone(),
             env.main_document_commit.clone(),
+            #[cfg(feature = "devtools-protocol")]
             &env.runtime_inspector_session_restore_snapshots,
         )?;
         self.apply_environment_config(env, AuxiliaryEnvironmentApply::Adoption)?;
         self.navigator_identity = env.navigator_identity.clone();
         self.runtime_isolated_worlds = env.runtime_isolated_worlds.clone();
         self.permission_overrides = env.permission_overrides.clone();
-        self.document_start_scripts = env.document_start_scripts.clone();
-        self.runtime_bindings = env.runtime_bindings.clone();
-        self.runtime_inspector_protocol_configurations = env.inspector_protocol_configurations();
+        #[cfg(feature = "devtools-protocol")]
+        {
+            self.runtime_bindings = env.runtime_bindings.clone();
+        }
+        #[cfg(feature = "devtools-protocol")]
+        {
+            self.runtime_inspector_protocol_configurations =
+                env.inspector_protocol_configurations();
+        }
         self.extra_http_headers = env.extra_http_headers.clone();
         self.document_settings = env.document_settings.clone();
         self.network_offline = env.network_offline;
@@ -140,10 +147,13 @@ impl PageVm {
             .set_layout_policy(env.layout_configuration.policy);
         self.vm_mut()
             .set_wpt_extensions_enabled(env.wpt_extensions_enabled)?;
+        #[cfg(feature = "devtools-protocol")]
         self.restore_runtime_inspector_sessions_on_named_owner_lane(
+            #[cfg(feature = "devtools-protocol")]
             &env.runtime_inspector_session_restore_snapshots,
         )?;
         self.install_stored_runtime_isolated_worlds_on_named_owner_lane()?;
+        #[cfg(feature = "devtools-protocol")]
         self.install_stored_runtime_bindings_on_named_owner_lane()?;
         self.run_document_start_scripts_on_named_owner_lane(&env.document_start_scripts, |_| {})?;
         Ok(())

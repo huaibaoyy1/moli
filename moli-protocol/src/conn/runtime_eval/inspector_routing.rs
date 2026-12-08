@@ -787,6 +787,22 @@ impl CdpConnection {
         BidiChannelListenerRoute::Event(event)
     }
 
+    /// 在所属 Page 的 Inspector 会话查找 Window 的上下文。路由或命令失效时返回错误。
+    pub(crate) async fn resolve_bidi_window_context(
+        &mut self,
+        owner: &CommandOwnerScope,
+        object_id: &str,
+        target_context: &str,
+    ) -> Result<Option<String>, String> {
+        let session_id = self.target_renderer_runtime_inspector_session_id_for_owner(owner);
+        let pending = self.runtime_session_owner_page_mut_for_owner(owner)?
+            .start_resolve_bidi_window(session_id, object_id.to_owned(), target_context.to_owned())
+            .map_err(|error| error.to_string())?;
+        let completion = pending.wait().await.map_err(|error| error.to_string())?;
+        self.runtime_session_owner_page_mut_for_owner(owner)?
+            .finish_resolve_bidi_window(completion).map_err(|error| error.to_string())
+    }
+
     pub(crate) async fn document_node_snapshot_for_runtime_remote_object_id_for_owner_async(
         &mut self,
         owner: &CommandOwnerScope,

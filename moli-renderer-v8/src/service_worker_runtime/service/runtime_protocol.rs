@@ -1,9 +1,24 @@
+#[cfg(feature = "devtools-protocol")]
 use crate::runtime::{RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender};
 
 use super::super::ids::ServiceWorkerVersionId;
 use super::ServiceWorkerRuntimeService;
 
 impl ServiceWorkerRuntimeService {
+    /// 路由内部执行；参数为版本、源码及Promise选项，返回值或异常载荷，版本不可用返回错误，不创建Inspector。
+    pub(crate) async fn evaluate(
+        &self,
+        version_id: ServiceWorkerVersionId,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        let host = self
+            .running_host_for_version(version_id)
+            .ok_or_else(|| "ServiceWorkerRuntimeUnavailable".to_owned())?;
+        host.evaluate(expression, await_promise).await
+    }
+
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message(
         &self,
         version_id: ServiceWorkerVersionId,
@@ -20,6 +35,7 @@ impl ServiceWorkerRuntimeService {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message_with_deferred_response(
         &self,
         version_id: ServiceWorkerVersionId,
@@ -38,6 +54,7 @@ impl ServiceWorkerRuntimeService {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message_with_devtools_session_response(
         &self,
         version_id: ServiceWorkerVersionId,
@@ -73,6 +90,7 @@ impl ServiceWorkerRuntimeService {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn detach_runtime_inspector_session(
         &self,
         version_id: ServiceWorkerVersionId,

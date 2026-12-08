@@ -1,13 +1,14 @@
 use super::{IsolateBootstrapCache, ScriptVmContextBootstrap};
+#[cfg(feature = "devtools-protocol")]
+use crate::context_bootstrap::install_console_message_buffers_for_context;
 use crate::{
+    context_bootstrap::finish_context_bootstrap,
     context_bootstrap::{
         SharedStorageBucketStore, WeakIndexedDbManager, set_indexed_db_manager_for_context,
         set_storage_bucket_store_for_context,
     },
-    context_bootstrap::{finish_context_bootstrap, install_console_message_buffers_for_context},
     document_runtime::{DeferredPageTaskLane, DocumentRuntime, DomHandle},
     host::ScriptHandleSource,
-    host_bindings::install_host_bindings,
     native_bridge::{JsContextHost, install_runtime_observable_context_token_for_context},
     planning::PreparedScript,
     resource_owner::{ResourceOwnerId, install_resource_owner_for_context},
@@ -271,6 +272,7 @@ impl ScriptVmContextBootstrap {
         install_promise_reject_dispatch_for_context(local_context, promise_reject_dispatch);
         set_indexed_db_manager_for_context(local_context, indexed_db_manager);
         set_storage_bucket_store_for_context(local_context, storage_bucket_store);
+        #[cfg(feature = "devtools-protocol")]
         install_console_message_buffers_for_context(local_context);
         let scope = &mut v8::ContextScope::new(scope, local_context);
         let bootstrap_global = local_context.global(scope);
@@ -291,9 +293,6 @@ impl ScriptVmContextBootstrap {
                 child_handle: None, ..
             } => {}
         }
-        // Use RefCell::as_ptr to get a raw pointer without holding a borrow guard so that
-        // V8 callbacks invoked during bootstrap can borrow_mut() without contention.
-        install_host_bindings(scope, unsafe { &mut *host_ptr })?;
         let global = scope.get_current_context().global(scope);
         let bridge_ref = JsContextHost::install_into_bridge(&context_host, scope, global)?;
         let runtime_observable_context_token =
@@ -342,6 +341,28 @@ impl ScriptVmContextBootstrap {
             let owner = owner_context.global(scope);
             crate::context_bootstrap::bind_isolated_window_history_owner(scope, global, owner);
         }
+        if !matches!(mode, WindowContextBootstrapMode::MainDefault) {
+            let zone = moli_v8_platform::current_clock().and_then(|clock| clock.timezone());
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone)?;
+            // 子Realm在懒建标准对象前继承同页配置：profile只共享快照，堆上限只复制字节值。
+            let (profile, memory_heap_size_limit, worker_global_count) = unsafe { &*host_ptr }.page_default_context(scope).map(|context| {
+                let owner = context.global(scope);
+                (crate::fingerprint_profile::for_object(scope, owner), crate::context_bootstrap::memory_heap_size_limit_for_object(scope, owner), crate::worker::global_count::for_object(scope, owner))
+            }).unwrap_or_default();
+            crate::fingerprint_profile::install(scope, profile);
+            crate::worker::global_count::install(scope, worker_global_count);
+            let backend = unsafe { &*host_ptr }.page_default_context(scope).map(|context| { let owner = context.global(scope); crate::canvas_backend::for_object(scope, owner) });
+            crate::canvas_backend::install(scope, backend)?;
+            let audio = unsafe { &*host_ptr }.page_default_context(scope).map(|context| { let owner = context.global(scope); crate::audio_rendering::for_object(scope, owner) }).unwrap_or(true);
+            crate::audio_rendering::install(scope, audio);
+            crate::page_rendering::install(scope,unsafe { &*host_ptr }.rendering());
+            crate::context_bootstrap::install_memory_heap_size_limit(scope, memory_heap_size_limit);
+        }
+        let isolated = match mode {
+            WindowContextBootstrapMode::ChildDefault { child_handle, .. } | WindowContextBootstrapMode::Isolated { child_handle: Some(child_handle), .. } => unsafe { &*host_ptr }.child_browsing_context_policy_container_snapshot(child_handle).is_some_and(|policy| policy.cross_origin_isolated),
+            _ => unsafe { &*host_ptr }.cross_origin_isolated(),
+        };
+        local_context.install_shared_array_buffer(isolated);
         finish_context_bootstrap(scope, unsafe { &mut *host_ptr }, &secure_context_url)?;
         match mode {
             WindowContextBootstrapMode::Isolated {

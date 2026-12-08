@@ -192,6 +192,11 @@ impl JsContextHost {
                 );
             document_handle
         };
+        // 子文档提交后即可被脚本访问，此时其解析器还没有开始消费输入。
+        let _ = self.set_dom_document_ready_state_for_handle(
+            document_handle,
+            crate::dom::native::DocumentReadyState::Loading,
+        );
         let document_url = self.document_url_for_handle(document_handle);
         let document_base_url = self.document_base_url_for_handle(document_handle);
         let parser_base_url = document_base_url.clone();
@@ -311,6 +316,15 @@ impl JsContextHost {
                 expected_current_owner,
             )?;
         debug_assert_eq!(owner_transition.retired_owner(), expected_current_owner);
+        // 初始空Window复用沿用绑定资格；新LocalWindow重新安装，不能把Document替换等同于Window替换。
+        if matches!(owner_transition.local_window_owner_transition(), FrameLocalWindowOwnerTransition::Replaced { .. })
+            && let Some(entry) = self.child_browsing_contexts.get_mut(&handle)
+        {
+            entry.allow_chrome_app_for_new_window();
+        }
+        let ancestor_origins = self.child_browsing_contexts.get_mut(&handle).and_then(|entry| entry.pending_ancestor_origins.take())
+            .unwrap_or_else(|| self.capture_child_ancestor_origin_source(handle));
+        self.commit_child_ancestor_origins(handle, ancestor_origins);
         crate::context_bootstrap::web_mcp::commit_child_navigation(
             self,
             handle,

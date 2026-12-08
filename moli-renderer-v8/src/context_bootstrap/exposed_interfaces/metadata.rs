@@ -19,6 +19,7 @@ pub(in crate::context_bootstrap) const STORAGE_INTERFACE_NAMES: &[&str] = &[
 ];
 
 pub(in crate::context_bootstrap) const WORKER_SHARED_INTERFACE_NAMES: &[&str] = &[
+    "Performance",
     "DOMRectReadOnly",
     "DOMRect",
     "EventTarget",
@@ -163,7 +164,7 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
 /// `Window` owns the concrete global template and its prototype is needed
 /// while the realm's named-properties chain is assembled.
 const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
-const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &["DOMError"];
+const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct InterfaceId(u32);

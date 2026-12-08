@@ -610,7 +610,7 @@ pub(super) fn start_devtools_print_to_pdf_command(
             PRINT_TO_PDF_LAYOUT_DISABLED_MESSAGE,
         ));
     }
-    let options = match pdf::RasterPdfOptions::from_command(&command) {
+    let options = match pdf::from_command(&command) {
         Ok(options) => options,
         Err(error) => {
             return PageCommandTaskStep::Complete(CommandOutputPlan::error(

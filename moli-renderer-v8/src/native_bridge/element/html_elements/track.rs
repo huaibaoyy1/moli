@@ -4,8 +4,8 @@ use std::str::FromStr;
 use super::super::super::node::node_runtime_and_handle_from_object_or_detached;
 use super::super::{
     attribute_property_getter_from_object_or_detached,
-    boolean_attribute_property_getter_from_object_or_detached, element_attribute,
-    property_dom_string_value, queue_text_track_load_if_source, resolve_url_like_attribute,
+    boolean_attribute_property_getter_from_object_or_detached, property_dom_string_value,
+    queue_text_track_load_if_source, resolve_url_like_attribute,
     set_dom_string_attribute_property_on_object, set_reflected_attribute,
     set_reflected_boolean_attribute, track_ready_state_for_handle,
 };
@@ -26,6 +26,7 @@ fn canonical_track_kind(value: &str) -> &'static str {
         .unwrap_or("metadata")
 }
 
+/// 用 `scope` 读取 `args` 中 track 的无命名空间 kind 并写入 `rv`。缺失为 subtitles，无效节点沿用原失败出口。
 pub(in crate::native_bridge::element) fn track_kind_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -37,7 +38,7 @@ pub(in crate::native_bridge::element) fn track_kind_getter_function<'s>(
         rv.set_undefined();
         return;
     };
-    let kind = element_attribute(unsafe { &*runtime_ptr }, handle, "kind")
+    let kind = (unsafe { &*runtime_ptr }).dom_host().get_attribute_ns(handle, None, "kind")
         .map(|value| canonical_track_kind(&value).to_owned())
         .unwrap_or_else(|| "subtitles".to_owned());
     if let Some(kind) = v8_string(scope, &kind) {

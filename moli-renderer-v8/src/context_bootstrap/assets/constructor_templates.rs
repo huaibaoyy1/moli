@@ -58,8 +58,8 @@ use super::super::{
     url_form::build_url_constructor_template,
     url_search_params_runtime::build_url_search_params_constructor_template,
     web_audio_runtime::{
-        build_audio_context_constructor_template, build_audio_worklet_node_constructor_template,
-        offline_audio_context_constructor_callback,
+        audio_buffer_constructor_callback, build_audio_context_constructor_template,
+        build_audio_worklet_node_constructor_template, offline_audio_context_constructor_callback,
     },
     webrtc::{
         rtc_data_channel_event_constructor_callback, rtc_ice_candidate_constructor_callback,
@@ -74,6 +74,7 @@ use super::super::{
     worker_host::worker_constructor_callback,
 };
 use super::prototype_bindings::install_constructor_template_bindings;
+use super::stub_surface;
 use crate::web_api_interfaces;
 use crate::{
     blob, dom_parser, native_bridge::abort, network_host, observer_runtime, util::v8_string,
@@ -94,6 +95,9 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
                 .length(0)
                 .build(scope)
         }
+        ConstructorKind::Shell { length } if spec.interface.name() == "InputDeviceCapabilities" => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::InputDeviceCapabilities, input_device_capabilities_constructor)).length(i32::from(length)).build(scope)
+        }
         ConstructorKind::Shell { length } => {
             v8::FunctionTemplate::builder(shell_constructor_callback)
                 .length(i32::from(length))
@@ -106,6 +110,20 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             ))
             .length(1)
             .build(scope)
+        }
+        ConstructorKind::UrlPattern => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
+                web_api_interfaces::URLPattern,
+                stub_surface::url_pattern_constructor_callback
+            ))
+            .length(0)
+            .build(scope)
+        }
+        ConstructorKind::MediaStreamEvent => {
+            stub_surface::build_media_stream_event_template(scope)
+        }
+        ConstructorKind::PictureInPictureEvent => {
+            stub_surface::build_picture_in_picture_event_template(scope)
         }
         ConstructorKind::AnimationEvent => {
             build_value_event_template(scope, ValueEventKind::Animation)
@@ -340,7 +358,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             .build(scope)
         }
         ConstructorKind::ReadableStream => {
-            v8::FunctionTemplate::builder(readable_stream_constructor_callback)
+            v8::FunctionTemplate::builder(moli_webapi_declare::trace_web_api_callback!("ReadableStream", "constructor", readable_stream_constructor_callback))
                 .length(0)
                 .build(scope)
         }
@@ -531,7 +549,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             .build(scope)
         }
         ConstructorKind::DomMatrix => {
-            v8::FunctionTemplate::builder(dom_matrix_constructor_callback)
+            v8::FunctionTemplate::builder(moli_webapi_declare::trace_web_api_callback!("DOMMatrix", "constructor", dom_matrix_constructor_callback))
                 .length(0)
                 .build(scope)
         }
@@ -831,7 +849,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
                 web_api_interfaces::HTMLImageElement,
                 image_constructor_callback
             ))
-            .length(2)
+            .length(0)
             .build(scope)
         }
         ConstructorKind::Audio => {
@@ -839,7 +857,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
                 web_api_interfaces::HTMLAudioElement,
                 audio_constructor_callback
             ))
-            .length(1)
+            .length(0)
             .build(scope)
         }
         ConstructorKind::StyleSheet
@@ -894,14 +912,21 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             .length(3)
             .build(scope)
         }
+        ConstructorKind::AudioBuffer => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
+                web_api_interfaces::AudioBuffer,
+                audio_buffer_constructor_callback
+            ))
+            .length(1)
+            .build(scope)
+        }
         ConstructorKind::BaseAudioContext
         | ConstructorKind::AudioDestinationNode
         | ConstructorKind::OscillatorNode
         | ConstructorKind::DynamicsCompressorNode
         | ConstructorKind::AnalyserNode
         | ConstructorKind::BiquadFilterNode
-        | ConstructorKind::AudioParam
-        | ConstructorKind::AudioBuffer => {
+        | ConstructorKind::AudioParam => {
             v8::FunctionTemplate::builder(illegal_constructor_callback)
                 .length(0)
                 .build(scope)

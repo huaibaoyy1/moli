@@ -25,14 +25,23 @@ struct MediaDevicesObjectDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaDevices, enumerable)]
 struct MediaDevicesPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = enumerate_devices_callback)]
-    enumerate_devices: (),
-
-    #[webapi(method, length = 1, callback = navigator_media_devices_get_user_media_callback)]
-    get_user_media: (),
-
     #[webapi(accessor_property, getter = ondevicechange_getter, setter = ondevicechange_setter)]
     ondevicechange: (),
+
+    #[webapi(method, length = 0, callback = enumerate_devices_callback, returns_promise)]
+    enumerate_devices: (),
+
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    get_supported_constraints: (),
+
+    #[webapi(method, length = 1, callback = navigator_media_devices_get_user_media_callback, returns_promise)]
+    get_user_media: (),
+
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    get_display_media: (),
+
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    set_capture_handle_config: (),
 }
 
 pub(super) fn build_media_devices_object<'s>(

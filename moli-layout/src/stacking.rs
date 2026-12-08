@@ -28,29 +28,18 @@ enum UnitKind {
 struct PaintUnit {
     id: LayoutBoxId,
     kind: UnitKind,
-    sequence: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ChildContext {
     id: LayoutBoxId,
     z_index: i32,
-    sequence: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AtomicPaintEntry {
     Unit(PaintUnit),
-    Context(ChildContext),
-}
-
-impl AtomicPaintEntry {
-    fn sequence(self) -> usize {
-        match self {
-            Self::Unit(unit) => unit.sequence,
-            Self::Context(context) => context.sequence,
-        }
-    }
+    Context(LayoutBoxId),
 }
 
 /// Paint level inherited while traversing a CSS atomic pseudo-context.
@@ -69,13 +58,14 @@ enum PaintGroup {
 #[derive(Default)]
 struct ContextCollection {
     negative_contexts: Vec<ChildContext>,
-    block_backgrounds: Vec<PaintUnit>,
-    table_collapsed_borders: Vec<PaintUnit>,
+    // 固定画法的阶段只存盒 ID，收集顺序已与原遍历顺序一致。
+    block_backgrounds: Vec<LayoutBoxId>,
+    table_collapsed_borders: Vec<LayoutBoxId>,
     floats: Vec<PaintUnit>,
     inline_contents: Vec<PaintUnit>,
     positioned: Vec<AtomicPaintEntry>,
     positive_contexts: Vec<ChildContext>,
-    outlines: Vec<PaintUnit>,
+    outlines: Vec<LayoutBoxId>,
 }
 
 /// Builds one deterministic CSS stacking order for the current one-shot world.
@@ -90,84 +80,77 @@ where
     N: Copy + Debug + Eq + Hash,
 {
     let mut events = Vec::with_capacity(world.boxes.len() * 4);
-    let mut sequence = 0usize;
-    emit_context(world, world.root, &mut sequence, &mut events);
+    emit_context(world, world.root, &mut events);
     events
 }
 
-fn emit_context<N>(
-    world: &LayoutWorld<N>,
-    root: LayoutBoxId,
-    sequence: &mut usize,
-    events: &mut Vec<PaintOrderEvent>,
-) where
+/// 将 `world` 中以 `root` 为根的堆叠上下文输出到 `events`，调用方须提供有效的盒树。
+fn emit_context<N>(world: &LayoutWorld<N>, root: LayoutBoxId, events: &mut Vec<PaintOrderEvent>)
+where
     N: Copy + Debug + Eq + Hash,
 {
     events.push(PaintOrderEvent::PushStackingContext(root));
-    events.push(PaintOrderEvent::BoxOutsetShadow(root));
-    events.push(PaintOrderEvent::BoxBackground(root));
+    emit_background(root, events);
 
     let mut collection = ContextCollection::default();
     collection.inline_contents.push(PaintUnit {
         id: root,
         kind: UnitKind::Contents,
-        sequence: next_sequence(sequence),
     });
-    if world.boxes[root.index()].collapsed_table_borders.is_some() {
-        collection.table_collapsed_borders.push(PaintUnit {
-            id: root,
-            kind: UnitKind::TableCollapsedBorders,
-            sequence: next_sequence(sequence),
-        });
+    if world.collapsed_table_borders.contains_key(&root) {
+        collection.table_collapsed_borders.push(root);
     }
 
     for child in ordered_children(world, root) {
-        collect_subtree(world, child, None, sequence, &mut collection);
+        collect_subtree(world, child, None, &mut collection);
     }
 
+    // 非零堆叠层级仍按 z-index 稳定排序。同层及其余阶段直接使用收集顺序。
     collection
         .negative_contexts
-        .sort_by_key(|context| (context.z_index, context.sequence));
+        .sort_by_key(|context| context.z_index);
     collection
         .positive_contexts
-        .sort_by_key(|context| (context.z_index, context.sequence));
-    collection
-        .block_backgrounds
-        .sort_by_key(|unit| unit.sequence);
-    collection
-        .table_collapsed_borders
-        .sort_by_key(|unit| unit.sequence);
-    collection.floats.sort_by_key(|unit| unit.sequence);
-    collection.inline_contents.sort_by_key(|unit| unit.sequence);
-    collection.positioned.sort_by_key(|entry| entry.sequence());
-    collection.outlines.sort_by_key(|unit| unit.sequence);
+        .sort_by_key(|context| context.z_index);
 
     for context in collection.negative_contexts {
-        emit_context(world, context.id, sequence, events);
+        emit_context(world, context.id, events);
     }
-    emit_units(collection.block_backgrounds, events);
-    emit_units(collection.table_collapsed_borders, events);
+    for id in collection.block_backgrounds {
+        emit_background(id, events);
+    }
+    events.extend(
+        collection
+            .table_collapsed_borders
+            .into_iter()
+            .map(PaintOrderEvent::TableCollapsedBorders),
+    );
     emit_units(collection.floats, events);
     emit_units(collection.inline_contents, events);
     for entry in collection.positioned {
         match entry {
             AtomicPaintEntry::Unit(unit) => emit_unit(unit, events),
-            AtomicPaintEntry::Context(context) => emit_context(world, context.id, sequence, events),
+            AtomicPaintEntry::Context(id) => emit_context(world, id, events),
         }
     }
     for context in collection.positive_contexts {
-        emit_context(world, context.id, sequence, events);
+        emit_context(world, context.id, events);
     }
-    emit_units(collection.outlines, events);
+    events.extend(
+        collection
+            .outlines
+            .into_iter()
+            .map(PaintOrderEvent::BoxOutline),
+    );
     events.push(PaintOrderEvent::BoxOutline(root));
     events.push(PaintOrderEvent::PopStackingContext(root));
 }
 
+/// 在当前堆叠上下文内收集 `id` 的子树，给定 `inherited_atomic_group` 时保留原子绘制分组。
 fn collect_subtree<N>(
     world: &LayoutWorld<N>,
     id: LayoutBoxId,
     inherited_atomic_group: Option<PaintGroup>,
-    sequence: &mut usize,
     collection: &mut ContextCollection,
 ) where
     N: Copy + Debug + Eq + Hash,
@@ -178,13 +161,10 @@ fn collect_subtree<N>(
         let context = ChildContext {
             id,
             z_index: layout_box.style.explicit_z_index().unwrap_or(0),
-            sequence: next_sequence(sequence),
         };
         match context.z_index.cmp(&0) {
             std::cmp::Ordering::Less => collection.negative_contexts.push(context),
-            std::cmp::Ordering::Equal => collection
-                .positioned
-                .push(AtomicPaintEntry::Context(context)),
+            std::cmp::Ordering::Equal => collection.positioned.push(AtomicPaintEntry::Context(id)),
             std::cmp::Ordering::Greater => collection.positive_contexts.push(context),
         }
         return;
@@ -217,7 +197,6 @@ fn collect_subtree<N>(
         PaintUnit {
             id,
             kind: UnitKind::Background,
-            sequence: next_sequence(sequence),
         },
     );
     push_unit(
@@ -226,7 +205,6 @@ fn collect_subtree<N>(
         PaintUnit {
             id,
             kind: UnitKind::Contents,
-            sequence: next_sequence(sequence),
         },
     );
     // Atomic pseudo-context descendants inherit their ancestor's paint level.
@@ -238,16 +216,15 @@ fn collect_subtree<N>(
         PaintGroup::AtomicInline | PaintGroup::Float | PaintGroup::Positioned => Some(group),
     };
     for child in ordered_children(world, id) {
-        collect_subtree(world, child, descendant_group, sequence, collection);
+        collect_subtree(world, child, descendant_group, collection);
     }
-    if layout_box.collapsed_table_borders.is_some() {
+    if world.collapsed_table_borders.contains_key(&id) {
         push_unit(
             collection,
             group,
             PaintUnit {
                 id,
                 kind: UnitKind::TableCollapsedBorders,
-                sequence: next_sequence(sequence),
             },
         );
     }
@@ -257,18 +234,18 @@ fn collect_subtree<N>(
         PaintUnit {
             id,
             kind: UnitKind::Outline,
-            sequence: next_sequence(sequence),
         },
     );
 }
 
+/// 把 `unit` 写入 `group` 对应的阶段，阶段内维持盒树收集顺序。
 fn push_unit(collection: &mut ContextCollection, group: PaintGroup, unit: PaintUnit) {
     match group {
         PaintGroup::NormalFlow => match unit.kind {
-            UnitKind::Background => collection.block_backgrounds.push(unit),
-            UnitKind::TableCollapsedBorders => collection.table_collapsed_borders.push(unit),
+            UnitKind::Background => collection.block_backgrounds.push(unit.id),
+            UnitKind::TableCollapsedBorders => collection.table_collapsed_borders.push(unit.id),
             UnitKind::Contents => collection.inline_contents.push(unit),
-            UnitKind::Outline => collection.outlines.push(unit),
+            UnitKind::Outline => collection.outlines.push(unit.id),
         },
         PaintGroup::AtomicInline => collection.inline_contents.push(unit),
         PaintGroup::Float => collection.floats.push(unit),
@@ -292,17 +269,22 @@ fn emit_units(units: Vec<PaintUnit>, events: &mut Vec<PaintOrderEvent>) {
     }
 }
 
+/// 将 `unit` 按固有画法展开到 `events`，背景两步必须相邻。
 fn emit_unit(unit: PaintUnit, events: &mut Vec<PaintOrderEvent>) {
-    let event = match unit.kind {
-        UnitKind::Background => {
-            events.push(PaintOrderEvent::BoxOutsetShadow(unit.id));
-            PaintOrderEvent::BoxBackground(unit.id)
+    match unit.kind {
+        UnitKind::Background => emit_background(unit.id, events),
+        UnitKind::TableCollapsedBorders => {
+            events.push(PaintOrderEvent::TableCollapsedBorders(unit.id))
         }
-        UnitKind::TableCollapsedBorders => PaintOrderEvent::TableCollapsedBorders(unit.id),
-        UnitKind::Contents => PaintOrderEvent::BoxContents(unit.id),
-        UnitKind::Outline => PaintOrderEvent::BoxOutline(unit.id),
-    };
-    events.push(event);
+        UnitKind::Contents => events.push(PaintOrderEvent::BoxContents(unit.id)),
+        UnitKind::Outline => events.push(PaintOrderEvent::BoxOutline(unit.id)),
+    }
+}
+
+/// 把盒 `id` 的外阴影和背景按先后顺序追加到 `events`。
+fn emit_background(id: LayoutBoxId, events: &mut Vec<PaintOrderEvent>) {
+    events.push(PaintOrderEvent::BoxOutsetShadow(id));
+    events.push(PaintOrderEvent::BoxBackground(id));
 }
 
 fn ordered_children<N>(world: &LayoutWorld<N>, id: LayoutBoxId) -> Vec<LayoutBoxId>
@@ -333,10 +315,4 @@ where
         (order, *document_order)
     });
     children.into_iter().map(|(_, child)| child).collect()
-}
-
-fn next_sequence(sequence: &mut usize) -> usize {
-    let current = *sequence;
-    *sequence = sequence.saturating_add(1);
-    current
 }

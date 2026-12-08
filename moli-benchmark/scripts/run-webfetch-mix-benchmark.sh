@@ -15,7 +15,7 @@ CHROME_PARALLELISM="${CHROME_PARALLELISM:-2}"
 LIMIT="${LIMIT:-}"
 TARGETS="${TARGETS:-moli moli-cdp moli-full moli-full-cdp}"
 OUTPUT_DIR="${OUTPUT_DIR:-}"
-MOLI_BIN="${MOLI_BIN:-${REPO_ROOT}/target/release/moli}"
+MOLI_BIN="${MOLI_BIN:-${REPO_ROOT}/target/quick-dev/moli}"
 LIGHTPANDA_BIN="${LIGHTPANDA_BIN:-}"
 OBSCURA_BIN="${OBSCURA_BIN:-}"
 CHROME_BIN="${CHROME_BIN:-}"
@@ -54,7 +54,7 @@ elif [[ "${OUTPUT_DIR}" != /* ]]; then
 fi
 
 if [[ "${BUILD}" == "1" ]]; then
-  (cd "${REPO_ROOT}" && cargo build --release -p moli)
+  (cd "${REPO_ROOT}" && cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf)
 fi
 
 if [[ ! -x "${MOLI_BIN}" ]]; then

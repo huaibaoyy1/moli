@@ -23,6 +23,8 @@ use thiserror::Error;
 
 use crate::stylo_to_parley::TextBrush;
 
+mod shaped_inline;
+
 pub(crate) struct ParleyDocumentServices {
     pub(crate) font_context: FontContext,
     pub(crate) layout_context: LayoutContext<TextBrush>,
@@ -33,6 +35,7 @@ pub(crate) struct ParleyDocumentServices {
         TextStyle<'static, 'static, TextBrush>,
         Option<InlineFontMetrics>,
     )>,
+    shaped_inline: shaped_inline::ShapedInlineCache,
     #[cfg(test)]
     font_family_resolution_miss_count: usize,
 }
@@ -677,7 +680,7 @@ pub enum WebFontRegistrationError {
 #[derive(Clone, Debug, PartialEq)]
 struct RegisteredWebFont {
     face: WebFontFace,
-    sfnt_bytes: Arc<[u8]>,
+    sfnt_bytes: Arc<Vec<u8>>,
 }
 
 /// Lazily initialized text resources reused by successive layout demands for
@@ -691,6 +694,7 @@ pub struct DocumentLayoutServices {
     // embedding this sidecar in ScriptVm does not inflate every VM frame.
     parley: Option<Box<ParleyDocumentServices>>,
     system_font_policy: SystemFontPolicy,
+    fonts_enabled: bool,
     web_fonts: BTreeMap<String, RegisteredWebFont>,
     pub(crate) text_layout_passes: u64,
 }
@@ -707,6 +711,7 @@ impl DocumentLayoutServices {
         Self {
             parley: None,
             system_font_policy: SystemFontPolicy::Enabled,
+            fonts_enabled: true,
             web_fonts: BTreeMap::new(),
             text_layout_passes: 0,
         }
@@ -717,11 +722,16 @@ impl DocumentLayoutServices {
         Self {
             parley: None,
             system_font_policy,
+            fonts_enabled: true,
             web_fonts: BTreeMap::new(),
             text_layout_passes: 0,
         }
     }
 
+    /// 设置当前文档字体计算策略；enabled为开关，无返回/错误，关闭释放字体服务且不创建替代字形。
+    pub fn set_fonts_enabled(&mut self,enabled:bool){self.fonts_enabled=enabled;if !enabled { self.parley=None;self.web_fonts.clear(); }}
+    /// 返回字体计算是否开启；无参数，无副作用/错误，调用者在文字准备前检查。
+    pub const fn fonts_enabled(&self)->bool { self.fonts_enabled }
     pub const fn system_font_policy(&self) -> SystemFontPolicy {
         self.system_font_policy
     }
@@ -740,6 +750,7 @@ impl DocumentLayoutServices {
         self.web_fonts.len()
     }
 
+
     /// Adds or replaces one owner-validated font face.
     ///
     /// This API performs no document/generation check: the resource owner must
@@ -753,12 +764,11 @@ impl DocumentLayoutServices {
             return Err(WebFontRegistrationError::EmptySlot);
         }
         registration.face.validate()?;
-        let sfnt_bytes = decode_web_font_bytes(&registration.bytes)?;
-        validate_registered_font(&registration.face, Arc::clone(&sfnt_bytes))?;
         let font = RegisteredWebFont {
             face: registration.face,
-            sfnt_bytes,
+            sfnt_bytes: decode_web_font_bytes(Cow::Owned(registration.bytes))?,
         };
+        validate_registered_font(&font)?;
         let outcome = match self.web_fonts.get(&registration.slot) {
             Some(current) if current == &font => WebFontRegistrationOutcome::Unchanged,
             Some(_) => WebFontRegistrationOutcome::Replaced,
@@ -819,7 +829,7 @@ fn build_parley_services(
     };
     let mut web_font_families = BTreeMap::<String, SegmentedWebFontFamily>::new();
     for (source_order, font) in web_fonts.values().enumerate() {
-        let data: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Arc::clone(&font.sfnt_bytes));
+        let data: Arc<dyn AsRef<[u8]> + Send + Sync> = font.sfnt_bytes.clone();
         let blob = Blob::new(data);
         let selector_fonts = font_context.collection.register_fonts(
             blob.clone(),
@@ -894,13 +904,14 @@ fn build_parley_services(
         web_font_families,
         font_family_resolution_plans: Vec::new(),
         inline_font_metrics_cache: Vec::new(),
+        shaped_inline: shaped_inline::ShapedInlineCache::default(),
         #[cfg(test)]
         font_family_resolution_miss_count: 0,
     }
 }
 
 fn register_font(font_context: &mut FontContext, font: &RegisteredWebFont) -> bool {
-    let data: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Arc::clone(&font.sfnt_bytes));
+    let data: Arc<dyn AsRef<[u8]> + Send + Sync> = font.sfnt_bytes.clone();
     !font_context
         .collection
         .register_fonts(
@@ -917,14 +928,13 @@ fn normalized_web_font_family_name(name: &str) -> String {
     name.chars().flat_map(char::to_lowercase).collect()
 }
 
-fn validate_registered_font(
-    face: &WebFontFace,
-    sfnt_bytes: Arc<[u8]>,
-) -> Result<(), WebFontRegistrationError> {
+/// 验证 `font` 的全部 SFNT 表引用并尝试注册。无效表或不可注册数据返回 `UnsupportedPayload`。
+fn validate_registered_font(font: &RegisteredWebFont) -> Result<(), WebFontRegistrationError> {
     // Fontique reads metadata lazily and can register a font whose unused
     // tables extend past the supplied bytes. Validate every directory entry
     // before accepting either a single SFNT font or a font collection.
-    let file = read_fonts::FileRef::new(&sfnt_bytes)
+    let sfnt_bytes = font.sfnt_bytes.as_slice();
+    let file = read_fonts::FileRef::new(sfnt_bytes)
         .map_err(|_| WebFontRegistrationError::UnsupportedPayload)?;
     for font in file.fonts() {
         let font = font.map_err(|_| WebFontRegistrationError::UnsupportedPayload)?;
@@ -945,26 +955,45 @@ fn validate_registered_font(
         }),
         source_cache: Default::default(),
     };
-    let font = RegisteredWebFont {
-        face: face.clone(),
-        sfnt_bytes,
-    };
-    register_font(&mut font_context, &font)
+    register_font(&mut font_context, font)
         .then_some(())
         .ok_or(WebFontRegistrationError::UnsupportedPayload)
 }
 
-fn decode_web_font_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, WebFontRegistrationError> {
+/// 在解压前校验 WOFF1 字节 `bytes` 声明的表长度和 SFNT 总长，目录截断、长度不一致或溢出时返回 `None`。
+fn validate_woff1_table_lengths(bytes: &[u8]) -> Option<()> {
+    const HEADER_LEN: usize = 44;
+    const ENTRY_LEN: usize = 20;
+    let header = bytes.get(..HEADER_LEN)?;
+    let table_count = u16::from_be_bytes(header[12..14].try_into().ok()?);
+    let declared_sfnt_size = u32::from_be_bytes(header[16..20].try_into().ok()?);
+    let directory = bytes.get(HEADER_LEN..HEADER_LEN + usize::from(table_count) * ENTRY_LEN)?;
+    // SFNT 的每张表需要对齐到四字节，按原始长度单次扫描即可核对总长。
+    let mut sfnt_size = 12 + u32::from(table_count) * 16;
+    for entry in directory.chunks_exact(ENTRY_LEN) {
+        let stored = u32::from_be_bytes(entry[8..12].try_into().ok()?);
+        let original = u32::from_be_bytes(entry[12..16].try_into().ok()?);
+        if stored > original {
+            return None;
+        }
+        sfnt_size = sfnt_size.checked_add(original.checked_next_multiple_of(4)?)?;
+    }
+    (sfnt_size == declared_sfnt_size).then_some(())
+}
+
+/// 解码 `bytes` 并共享其缓冲区，已拥有的非压缩字节不会复制。损坏的压缩字体返回 `DecodeFailed`。
+fn decode_web_font_bytes(bytes: Cow<'_, [u8]>) -> Result<Arc<Vec<u8>>, WebFontRegistrationError> {
     let decoded = match bytes.get(..4) {
-        Some(b"wOFF") => wuff::decompress_woff1(bytes)
-            .map_err(|_| WebFontRegistrationError::DecodeFailed { format: "WOFF" })?,
+        Some(b"wOFF") => validate_woff1_table_lengths(&bytes)
+            .and_then(|()| wuff::decompress_woff1(&bytes).ok())
+            .ok_or(WebFontRegistrationError::DecodeFailed { format: "WOFF" })?,
         Some(b"wOF2") => {
-            wuff::decompress_woff2_with_custom_brotli(bytes, &mut decompress_woff2_brotli)
+            wuff::decompress_woff2_with_custom_brotli(&bytes, &mut decompress_woff2_brotli)
                 .map_err(|_| WebFontRegistrationError::DecodeFailed { format: "WOFF2" })?
         }
-        _ => bytes.to_vec(),
+        _ => bytes.into_owned(),
     };
-    Ok(Arc::from(decoded))
+    Ok(Arc::new(decoded))
 }
 
 fn decompress_woff2_brotli(
@@ -991,7 +1020,43 @@ mod tests {
     const TEST_WOFF2: &[u8] = include_bytes!("../tests/fixtures/moli-ahem.woff2");
 
     fn validate_test_font_bytes(bytes: &[u8]) -> Result<(), WebFontRegistrationError> {
-        validate_registered_font(&WebFontFace::new("FontFace"), decode_web_font_bytes(bytes)?)
+        validate_registered_font(&RegisteredWebFont {
+            face: WebFontFace::new("FontFace"),
+            sfnt_bytes: decode_web_font_bytes(Cow::Borrowed(bytes))?,
+        })
+    }
+
+    #[test]
+    fn font_registration_reuses_owned_uncompressed_payload() {
+        let mut services = DocumentLayoutServices::with_system_font_policy(SystemFontPolicy::Disabled);
+        let bytes = TEST_TTF.to_vec();
+        let ptr = bytes.as_ptr();
+        let registration = WebFontRegistration::new("font", WebFontFace::new("FontFace"), bytes);
+        assert_eq!(services.register_web_font(registration), Ok(WebFontRegistrationOutcome::Added));
+        assert_eq!(services.web_fonts["font"].sfnt_bytes.as_ptr(), ptr);
+    }
+
+    #[test]
+    fn woff1_rejects_incorrect_total_sfnt_size() {
+        assert_eq!(validate_test_font_bytes(TEST_WOFF), Ok(()));
+        let mut bytes = TEST_WOFF.to_vec();
+        let size = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
+        bytes[16..20].copy_from_slice(&(size + 4).to_be_bytes());
+        assert_eq!(validate_test_font_bytes(&bytes), Err(WebFontRegistrationError::DecodeFailed { format: "WOFF" }));
+    }
+
+    #[test]
+    fn woff1_rejects_stored_tables_longer_than_the_original() {
+        let mut bytes = TEST_WOFF.to_vec();
+        let count = usize::from(u16::from_be_bytes(bytes[12..14].try_into().unwrap()));
+        let table = bytes[44..44 + count * 20]
+            .chunks_exact_mut(20)
+            .find(|table| table[8..12] == table[12..16] && !table[15].is_multiple_of(4))
+            .expect("fixture must contain an uncompressed table with padding");
+        // 把已有填充算入存储长度，只改变被校验的目录声明。
+        let size = u32::from_be_bytes(table[12..16].try_into().unwrap());
+        table[8..12].copy_from_slice(&(size + 1).to_be_bytes());
+        assert_eq!(validate_test_font_bytes(&bytes), Err(WebFontRegistrationError::DecodeFailed { format: "WOFF" }));
     }
 
     #[test]
@@ -1076,7 +1141,7 @@ mod tests {
             &mut parley.font_context,
             &RegisteredWebFont {
                 face: WebFontFace::new("Moli Ahem"),
-                sfnt_bytes: Arc::from(TEST_TTF),
+                sfnt_bytes: Arc::new(TEST_TTF.to_vec()),
             },
         ));
         let families = FontFamily::List(Cow::Owned(vec![
@@ -1349,7 +1414,7 @@ mod tests {
 
     #[test]
     fn woff2_accepts_padding_inside_declared_compressed_block() {
-        let expected = decode_web_font_bytes(TEST_WOFF2).unwrap();
+        let expected = decode_web_font_bytes(Cow::Borrowed(TEST_WOFF2)).unwrap();
         let compressed_size = u32::from_be_bytes(TEST_WOFF2[20..24].try_into().unwrap());
         assert_eq!(compressed_size, 573);
         // The fixture has three padding bytes after its Brotli stream. Some
@@ -1357,7 +1422,7 @@ mod tests {
         for padding in 1..=3 {
             let mut padded_font = TEST_WOFF2.to_vec();
             padded_font[20..24].copy_from_slice(&(compressed_size + padding).to_be_bytes());
-            assert_eq!(decode_web_font_bytes(&padded_font).unwrap(), expected);
+            assert_eq!(decode_web_font_bytes(Cow::Owned(padded_font)).unwrap(), expected);
         }
     }
 

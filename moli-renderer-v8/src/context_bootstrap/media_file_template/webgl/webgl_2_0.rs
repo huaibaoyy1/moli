@@ -1,0 +1,895 @@
+// 固定安装顺序来自既有已验收表；这里只声明成员，不在 Realm 中重排。
+use super::*;
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::WebGL2RenderingContext, enumerable)]
+pub(super) struct WebGl2Part0 {
+    #[webapi(accessor_property = "canvas", getter = crate::context_bootstrap::canvas::webgl_canvas_getter_callback)]
+    member_0: (),
+    #[webapi(accessor_property = "drawingBufferWidth", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
+    member_1: (),
+    #[webapi(accessor_property = "drawingBufferHeight", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
+    member_2: (),
+    #[webapi(accessor_property = "drawingBufferColorSpace", enumerable, getter = webgl2_color_space_getter_callback, setter = webgl2_color_space_setter_callback, data = callback_data_index_value(scope, 0))]
+    member_3: (),
+    #[webapi(accessor_property = "unpackColorSpace", enumerable, getter = webgl2_color_space_getter_callback, setter = webgl2_color_space_setter_callback, data = callback_data_index_value(scope, 1))]
+    member_4: (),
+    #[webapi(constant = "DEPTH_BUFFER_BIT", value = 0x0100u32, dont_delete)]
+    member_5: (),
+    #[webapi(constant = "STENCIL_BUFFER_BIT", value = 0u32, dont_delete)]
+    member_6: (),
+    #[webapi(constant = "COLOR_BUFFER_BIT", value = 0x4000u32, dont_delete)]
+    member_7: (),
+    #[webapi(constant = "POINTS", value = 0u32, dont_delete)]
+    member_8: (),
+    #[webapi(constant = "LINES", value = 0u32, dont_delete)]
+    member_9: (),
+    #[webapi(constant = "LINE_LOOP", value = 0u32, dont_delete)]
+    member_10: (),
+    #[webapi(constant = "LINE_STRIP", value = 0u32, dont_delete)]
+    member_11: (),
+    #[webapi(constant = "TRIANGLES", value = 0u32, dont_delete)]
+    member_12: (),
+    #[webapi(constant = "TRIANGLE_STRIP", value = 0x0005u32, dont_delete)]
+    member_13: (),
+    #[webapi(constant = "TRIANGLE_FAN", value = 0u32, dont_delete)]
+    member_14: (),
+    #[webapi(constant = "ZERO", value = 0u32, dont_delete)]
+    member_15: (),
+    #[webapi(constant = "ONE", value = 0u32, dont_delete)]
+    member_16: (),
+    #[webapi(constant = "SRC_COLOR", value = 0u32, dont_delete)]
+    member_17: (),
+    #[webapi(constant = "ONE_MINUS_SRC_COLOR", value = 0u32, dont_delete)]
+    member_18: (),
+    #[webapi(constant = "SRC_ALPHA", value = 0u32, dont_delete)]
+    member_19: (),
+    #[webapi(constant = "ONE_MINUS_SRC_ALPHA", value = 0u32, dont_delete)]
+    member_20: (),
+    #[webapi(constant = "DST_ALPHA", value = 0u32, dont_delete)]
+    member_21: (),
+    #[webapi(constant = "ONE_MINUS_DST_ALPHA", value = 0u32, dont_delete)]
+    member_22: (),
+    #[webapi(constant = "DST_COLOR", value = 0u32, dont_delete)]
+    member_23: (),
+    #[webapi(constant = "ONE_MINUS_DST_COLOR", value = 0u32, dont_delete)]
+    member_24: (),
+    #[webapi(constant = "SRC_ALPHA_SATURATE", value = 0u32, dont_delete)]
+    member_25: (),
+    #[webapi(constant = "FUNC_ADD", value = 0u32, dont_delete)]
+    member_26: (),
+    #[webapi(constant = "BLEND_EQUATION", value = 0u32, dont_delete)]
+    member_27: (),
+    #[webapi(constant = "BLEND_EQUATION_RGB", value = 0u32, dont_delete)]
+    member_28: (),
+    #[webapi(constant = "BLEND_EQUATION_ALPHA", value = 0u32, dont_delete)]
+    member_29: (),
+    #[webapi(constant = "FUNC_SUBTRACT", value = 0u32, dont_delete)]
+    member_30: (),
+    #[webapi(constant = "FUNC_REVERSE_SUBTRACT", value = 0u32, dont_delete)]
+    member_31: (),
+    #[webapi(constant = "BLEND_DST_RGB", value = 0u32, dont_delete)]
+    member_32: (),
+    #[webapi(constant = "BLEND_SRC_RGB", value = 0u32, dont_delete)]
+    member_33: (),
+    #[webapi(constant = "BLEND_DST_ALPHA", value = 0u32, dont_delete)]
+    member_34: (),
+    #[webapi(constant = "BLEND_SRC_ALPHA", value = 0u32, dont_delete)]
+    member_35: (),
+    #[webapi(constant = "CONSTANT_COLOR", value = 0u32, dont_delete)]
+    member_36: (),
+    #[webapi(constant = "ONE_MINUS_CONSTANT_COLOR", value = 0u32, dont_delete)]
+    member_37: (),
+    #[webapi(constant = "CONSTANT_ALPHA", value = 0u32, dont_delete)]
+    member_38: (),
+    #[webapi(constant = "ONE_MINUS_CONSTANT_ALPHA", value = 0u32, dont_delete)]
+    member_39: (),
+    #[webapi(constant = "BLEND_COLOR", value = 0u32, dont_delete)]
+    member_40: (),
+    #[webapi(constant = "ARRAY_BUFFER", value = 0x8892u32, dont_delete)]
+    member_41: (),
+    #[webapi(constant = "ELEMENT_ARRAY_BUFFER", value = 0u32, dont_delete)]
+    member_42: (),
+    #[webapi(constant = "ARRAY_BUFFER_BINDING", value = 0u32, dont_delete)]
+    member_43: (),
+    #[webapi(constant = "ELEMENT_ARRAY_BUFFER_BINDING", value = 0u32, dont_delete)]
+    member_44: (),
+    #[webapi(constant = "STREAM_DRAW", value = 0u32, dont_delete)]
+    member_45: (),
+    #[webapi(constant = "STATIC_DRAW", value = 0x88E4u32, dont_delete)]
+    member_46: (),
+    #[webapi(constant = "DYNAMIC_DRAW", value = 0u32, dont_delete)]
+    member_47: (),
+    #[webapi(constant = "BUFFER_SIZE", value = 0u32, dont_delete)]
+    member_48: (),
+    #[webapi(constant = "BUFFER_USAGE", value = 0u32, dont_delete)]
+    member_49: (),
+    #[webapi(constant = "CURRENT_VERTEX_ATTRIB", value = 0u32, dont_delete)]
+    member_50: (),
+    #[webapi(constant = "FRONT", value = 0u32, dont_delete)]
+    member_51: (),
+    #[webapi(constant = "BACK", value = 0u32, dont_delete)]
+    member_52: (),
+    #[webapi(constant = "FRONT_AND_BACK", value = 0u32, dont_delete)]
+    member_53: (),
+    #[webapi(constant = "TEXTURE_2D", value = 0u32, dont_delete)]
+    member_54: (),
+    #[webapi(constant = "CULL_FACE", value = 0u32, dont_delete)]
+    member_55: (),
+    #[webapi(constant = "BLEND", value = 0u32, dont_delete)]
+    member_56: (),
+    #[webapi(constant = "DITHER", value = 0u32, dont_delete)]
+    member_57: (),
+    #[webapi(constant = "STENCIL_TEST", value = 0u32, dont_delete)]
+    member_58: (),
+    #[webapi(constant = "DEPTH_TEST", value = 0x0B71u32, dont_delete)]
+    member_59: (),
+    #[webapi(constant = "SCISSOR_TEST", value = 0u32, dont_delete)]
+    member_60: (),
+    #[webapi(constant = "POLYGON_OFFSET_FILL", value = 0u32, dont_delete)]
+    member_61: (),
+    #[webapi(constant = "SAMPLE_ALPHA_TO_COVERAGE", value = 0u32, dont_delete)]
+    member_62: (),
+    #[webapi(constant = "SAMPLE_COVERAGE", value = 0u32, dont_delete)]
+    member_63: (),
+    #[webapi(constant = "NO_ERROR", value = 0u32, dont_delete)]
+    member_64: (),
+    #[webapi(constant = "INVALID_ENUM", value = 0u32, dont_delete)]
+    member_65: (),
+    #[webapi(constant = "INVALID_VALUE", value = 0x0501u32, dont_delete)]
+    member_66: (),
+    #[webapi(constant = "INVALID_OPERATION", value = 0u32, dont_delete)]
+    member_67: (),
+    #[webapi(constant = "OUT_OF_MEMORY", value = 0u32, dont_delete)]
+    member_68: (),
+    #[webapi(constant = "CW", value = 0u32, dont_delete)]
+    member_69: (),
+    #[webapi(constant = "CCW", value = 0u32, dont_delete)]
+    member_70: (),
+    #[webapi(constant = "LINE_WIDTH", value = 0u32, dont_delete)]
+    member_71: (),
+    #[webapi(constant = "ALIASED_POINT_SIZE_RANGE", value = 0x846Du32, dont_delete)]
+    member_72: (),
+    #[webapi(constant = "ALIASED_LINE_WIDTH_RANGE", value = 0x846Eu32, dont_delete)]
+    member_73: (),
+    #[webapi(constant = "CULL_FACE_MODE", value = 0u32, dont_delete)]
+    member_74: (),
+    #[webapi(constant = "FRONT_FACE", value = 0u32, dont_delete)]
+    member_75: (),
+    #[webapi(constant = "DEPTH_RANGE", value = 0u32, dont_delete)]
+    member_76: (),
+    #[webapi(constant = "DEPTH_WRITEMASK", value = 0u32, dont_delete)]
+    member_77: (),
+    #[webapi(constant = "DEPTH_CLEAR_VALUE", value = 0u32, dont_delete)]
+    member_78: (),
+    #[webapi(constant = "DEPTH_FUNC", value = 0u32, dont_delete)]
+    member_79: (),
+    #[webapi(constant = "STENCIL_CLEAR_VALUE", value = 0u32, dont_delete)]
+    member_80: (),
+    #[webapi(constant = "STENCIL_FUNC", value = 0u32, dont_delete)]
+    member_81: (),
+    #[webapi(constant = "STENCIL_FAIL", value = 0u32, dont_delete)]
+    member_82: (),
+    #[webapi(constant = "STENCIL_PASS_DEPTH_FAIL", value = 0u32, dont_delete)]
+    member_83: (),
+    #[webapi(constant = "STENCIL_PASS_DEPTH_PASS", value = 0u32, dont_delete)]
+    member_84: (),
+    #[webapi(constant = "STENCIL_REF", value = 0u32, dont_delete)]
+    member_85: (),
+    #[webapi(constant = "STENCIL_VALUE_MASK", value = 0u32, dont_delete)]
+    member_86: (),
+    #[webapi(constant = "STENCIL_WRITEMASK", value = 0u32, dont_delete)]
+    member_87: (),
+    #[webapi(constant = "STENCIL_BACK_FUNC", value = 0u32, dont_delete)]
+    member_88: (),
+    #[webapi(constant = "STENCIL_BACK_FAIL", value = 0u32, dont_delete)]
+    member_89: (),
+    #[webapi(constant = "STENCIL_BACK_PASS_DEPTH_FAIL", value = 0u32, dont_delete)]
+    member_90: (),
+    #[webapi(constant = "STENCIL_BACK_PASS_DEPTH_PASS", value = 0u32, dont_delete)]
+    member_91: (),
+    #[webapi(constant = "STENCIL_BACK_REF", value = 0u32, dont_delete)]
+    member_92: (),
+    #[webapi(constant = "STENCIL_BACK_VALUE_MASK", value = 0u32, dont_delete)]
+    member_93: (),
+    #[webapi(constant = "STENCIL_BACK_WRITEMASK", value = 0u32, dont_delete)]
+    member_94: (),
+    #[webapi(constant = "VIEWPORT", value = 0x0BA2u32, dont_delete)]
+    member_95: (),
+    #[webapi(constant = "SCISSOR_BOX", value = 0u32, dont_delete)]
+    member_96: (),
+    #[webapi(constant = "COLOR_CLEAR_VALUE", value = 0u32, dont_delete)]
+    member_97: (),
+    #[webapi(constant = "COLOR_WRITEMASK", value = 0u32, dont_delete)]
+    member_98: (),
+    #[webapi(constant = "UNPACK_ALIGNMENT", value = 0u32, dont_delete)]
+    member_99: (),
+    #[webapi(constant = "PACK_ALIGNMENT", value = 0u32, dont_delete)]
+    member_100: (),
+    #[webapi(constant = "MAX_TEXTURE_SIZE", value = 0x0D33u32, dont_delete)]
+    member_101: (),
+    #[webapi(constant = "MAX_VIEWPORT_DIMS", value = 0x0D3Au32, dont_delete)]
+    member_102: (),
+    #[webapi(constant = "SUBPIXEL_BITS", value = 0u32, dont_delete)]
+    member_103: (),
+    #[webapi(constant = "RED_BITS", value = 0x0D52u32, dont_delete)]
+    member_104: (),
+    #[webapi(constant = "GREEN_BITS", value = 0x0D53u32, dont_delete)]
+    member_105: (),
+    #[webapi(constant = "BLUE_BITS", value = 0x0D54u32, dont_delete)]
+    member_106: (),
+    #[webapi(constant = "ALPHA_BITS", value = 0x0D55u32, dont_delete)]
+    member_107: (),
+    #[webapi(constant = "DEPTH_BITS", value = 0x0D56u32, dont_delete)]
+    member_108: (),
+    #[webapi(constant = "STENCIL_BITS", value = 0x0D57u32, dont_delete)]
+    member_109: (),
+    #[webapi(constant = "POLYGON_OFFSET_UNITS", value = 0u32, dont_delete)]
+    member_110: (),
+    #[webapi(constant = "POLYGON_OFFSET_FACTOR", value = 0u32, dont_delete)]
+    member_111: (),
+    #[webapi(constant = "TEXTURE_BINDING_2D", value = 0u32, dont_delete)]
+    member_112: (),
+    #[webapi(constant = "SAMPLE_BUFFERS", value = 0u32, dont_delete)]
+    member_113: (),
+    #[webapi(constant = "SAMPLES", value = 0x80A9u32, dont_delete)]
+    member_114: (),
+    #[webapi(constant = "SAMPLE_COVERAGE_VALUE", value = 0u32, dont_delete)]
+    member_115: (),
+    #[webapi(constant = "SAMPLE_COVERAGE_INVERT", value = 0u32, dont_delete)]
+    member_116: (),
+    #[webapi(
+        constant = "COMPRESSED_TEXTURE_FORMATS",
+        value = 0x86A3u32,
+        dont_delete
+    )]
+    member_117: (),
+    #[webapi(constant = "DONT_CARE", value = 0u32, dont_delete)]
+    member_118: (),
+    #[webapi(constant = "FASTEST", value = 0u32, dont_delete)]
+    member_119: (),
+    #[webapi(constant = "NICEST", value = 0u32, dont_delete)]
+    member_120: (),
+    #[webapi(constant = "GENERATE_MIPMAP_HINT", value = 0u32, dont_delete)]
+    member_121: (),
+    #[webapi(constant = "BYTE", value = 0u32, dont_delete)]
+    member_122: (),
+    #[webapi(constant = "UNSIGNED_BYTE", value = 0u32, dont_delete)]
+    member_123: (),
+    #[webapi(constant = "SHORT", value = 0u32, dont_delete)]
+    member_124: (),
+    #[webapi(constant = "UNSIGNED_SHORT", value = 0u32, dont_delete)]
+    member_125: (),
+    #[webapi(constant = "INT", value = 0u32, dont_delete)]
+    member_126: (),
+    #[webapi(constant = "UNSIGNED_INT", value = 0u32, dont_delete)]
+    member_127: (),
+    #[webapi(constant = "FLOAT", value = 0x1406u32, dont_delete)]
+    member_128: (),
+    #[webapi(constant = "DEPTH_COMPONENT", value = 0u32, dont_delete)]
+    member_129: (),
+    #[webapi(constant = "ALPHA", value = 0u32, dont_delete)]
+    member_130: (),
+    #[webapi(constant = "RGB", value = 0u32, dont_delete)]
+    member_131: (),
+    #[webapi(constant = "RGBA", value = 0u32, dont_delete)]
+    member_132: (),
+    #[webapi(constant = "LUMINANCE", value = 0u32, dont_delete)]
+    member_133: (),
+    #[webapi(constant = "LUMINANCE_ALPHA", value = 0u32, dont_delete)]
+    member_134: (),
+    #[webapi(constant = "UNSIGNED_SHORT_4_4_4_4", value = 0u32, dont_delete)]
+    member_135: (),
+    #[webapi(constant = "UNSIGNED_SHORT_5_5_5_1", value = 0u32, dont_delete)]
+    member_136: (),
+    #[webapi(constant = "UNSIGNED_SHORT_5_6_5", value = 0u32, dont_delete)]
+    member_137: (),
+    #[webapi(constant = "FRAGMENT_SHADER", value = 0x8B30u32, dont_delete)]
+    member_138: (),
+    #[webapi(constant = "VERTEX_SHADER", value = 0x8B31u32, dont_delete)]
+    member_139: (),
+    #[webapi(constant = "MAX_VERTEX_ATTRIBS", value = 0x8869u32, dont_delete)]
+    member_140: (),
+    #[webapi(
+        constant = "MAX_VERTEX_UNIFORM_VECTORS",
+        value = 0x8DFBu32,
+        dont_delete
+    )]
+    member_141: (),
+    #[webapi(constant = "MAX_VARYING_VECTORS", value = 0x8DFCu32, dont_delete)]
+    member_142: (),
+    #[webapi(
+        constant = "MAX_COMBINED_TEXTURE_IMAGE_UNITS",
+        value = 0x8B4Du32,
+        dont_delete
+    )]
+    member_143: (),
+    #[webapi(
+        constant = "MAX_VERTEX_TEXTURE_IMAGE_UNITS",
+        value = 0x8B4Cu32,
+        dont_delete
+    )]
+    member_144: (),
+    #[webapi(constant = "MAX_TEXTURE_IMAGE_UNITS", value = 0x8872u32, dont_delete)]
+    member_145: (),
+    #[webapi(
+        constant = "MAX_FRAGMENT_UNIFORM_VECTORS",
+        value = 0x8DFDu32,
+        dont_delete
+    )]
+    member_146: (),
+    #[webapi(constant = "SHADER_TYPE", value = 0u32, dont_delete)]
+    member_147: (),
+    #[webapi(constant = "DELETE_STATUS", value = 0u32, dont_delete)]
+    member_148: (),
+    #[webapi(constant = "LINK_STATUS", value = 0x8B82u32, dont_delete)]
+    member_149: (),
+    #[webapi(constant = "VALIDATE_STATUS", value = 0u32, dont_delete)]
+    member_150: (),
+    #[webapi(constant = "ATTACHED_SHADERS", value = 0u32, dont_delete)]
+    member_151: (),
+    #[webapi(constant = "ACTIVE_UNIFORMS", value = 0u32, dont_delete)]
+    member_152: (),
+    #[webapi(constant = "ACTIVE_ATTRIBUTES", value = 0u32, dont_delete)]
+    member_153: (),
+    #[webapi(constant = "SHADING_LANGUAGE_VERSION", value = 0x8B8Cu32, dont_delete)]
+    member_154: (),
+    #[webapi(constant = "CURRENT_PROGRAM", value = 0u32, dont_delete)]
+    member_155: (),
+    #[webapi(constant = "NEVER", value = 0u32, dont_delete)]
+    member_156: (),
+    #[webapi(constant = "LESS", value = 0u32, dont_delete)]
+    member_157: (),
+    #[webapi(constant = "EQUAL", value = 0u32, dont_delete)]
+    member_158: (),
+    #[webapi(constant = "LEQUAL", value = 0x0203u32, dont_delete)]
+    member_159: (),
+    #[webapi(constant = "GREATER", value = 0u32, dont_delete)]
+    member_160: (),
+    #[webapi(constant = "NOTEQUAL", value = 0u32, dont_delete)]
+    member_161: (),
+    #[webapi(constant = "GEQUAL", value = 0u32, dont_delete)]
+    member_162: (),
+    #[webapi(constant = "ALWAYS", value = 0u32, dont_delete)]
+    member_163: (),
+    #[webapi(constant = "KEEP", value = 0u32, dont_delete)]
+    member_164: (),
+    #[webapi(constant = "REPLACE", value = 0u32, dont_delete)]
+    member_165: (),
+    #[webapi(constant = "INCR", value = 0u32, dont_delete)]
+    member_166: (),
+    #[webapi(constant = "DECR", value = 0u32, dont_delete)]
+    member_167: (),
+    #[webapi(constant = "INVERT", value = 0u32, dont_delete)]
+    member_168: (),
+    #[webapi(constant = "INCR_WRAP", value = 0u32, dont_delete)]
+    member_169: (),
+    #[webapi(constant = "DECR_WRAP", value = 0u32, dont_delete)]
+    member_170: (),
+    #[webapi(constant = "VENDOR", value = 0x1F00u32, dont_delete)]
+    member_171: (),
+    #[webapi(constant = "RENDERER", value = 0x1F01u32, dont_delete)]
+    member_172: (),
+    #[webapi(constant = "VERSION", value = 0x1F02u32, dont_delete)]
+    member_173: (),
+    #[webapi(constant = "NEAREST", value = 0u32, dont_delete)]
+    member_174: (),
+    #[webapi(constant = "LINEAR", value = 0u32, dont_delete)]
+    member_175: (),
+    #[webapi(constant = "NEAREST_MIPMAP_NEAREST", value = 0u32, dont_delete)]
+    member_176: (),
+    #[webapi(constant = "LINEAR_MIPMAP_NEAREST", value = 0u32, dont_delete)]
+    member_177: (),
+    #[webapi(constant = "NEAREST_MIPMAP_LINEAR", value = 0u32, dont_delete)]
+    member_178: (),
+    #[webapi(constant = "LINEAR_MIPMAP_LINEAR", value = 0u32, dont_delete)]
+    member_179: (),
+    #[webapi(constant = "TEXTURE_MAG_FILTER", value = 0u32, dont_delete)]
+    member_180: (),
+    #[webapi(constant = "TEXTURE_MIN_FILTER", value = 0u32, dont_delete)]
+    member_181: (),
+    #[webapi(constant = "TEXTURE_WRAP_S", value = 0u32, dont_delete)]
+    member_182: (),
+    #[webapi(constant = "TEXTURE_WRAP_T", value = 0u32, dont_delete)]
+    member_183: (),
+    #[webapi(constant = "TEXTURE", value = 0u32, dont_delete)]
+    member_184: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP", value = 0u32, dont_delete)]
+    member_185: (),
+    #[webapi(constant = "TEXTURE_BINDING_CUBE_MAP", value = 0u32, dont_delete)]
+    member_186: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_POSITIVE_X", value = 0u32, dont_delete)]
+    member_187: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_NEGATIVE_X", value = 0u32, dont_delete)]
+    member_188: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_POSITIVE_Y", value = 0u32, dont_delete)]
+    member_189: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_NEGATIVE_Y", value = 0u32, dont_delete)]
+    member_190: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_POSITIVE_Z", value = 0u32, dont_delete)]
+    member_191: (),
+    #[webapi(constant = "TEXTURE_CUBE_MAP_NEGATIVE_Z", value = 0u32, dont_delete)]
+    member_192: (),
+    #[webapi(constant = "MAX_CUBE_MAP_TEXTURE_SIZE", value = 0x851Cu32, dont_delete)]
+    member_193: (),
+    #[webapi(constant = "TEXTURE0", value = 0u32, dont_delete)]
+    member_194: (),
+    #[webapi(constant = "TEXTURE1", value = 0u32, dont_delete)]
+    member_195: (),
+    #[webapi(constant = "TEXTURE2", value = 0u32, dont_delete)]
+    member_196: (),
+    #[webapi(constant = "TEXTURE3", value = 0u32, dont_delete)]
+    member_197: (),
+    #[webapi(constant = "TEXTURE4", value = 0u32, dont_delete)]
+    member_198: (),
+    #[webapi(constant = "TEXTURE5", value = 0u32, dont_delete)]
+    member_199: (),
+    #[webapi(constant = "TEXTURE6", value = 0u32, dont_delete)]
+    member_200: (),
+    #[webapi(constant = "TEXTURE7", value = 0u32, dont_delete)]
+    member_201: (),
+    #[webapi(constant = "TEXTURE8", value = 0u32, dont_delete)]
+    member_202: (),
+    #[webapi(constant = "TEXTURE9", value = 0u32, dont_delete)]
+    member_203: (),
+    #[webapi(constant = "TEXTURE10", value = 0u32, dont_delete)]
+    member_204: (),
+    #[webapi(constant = "TEXTURE11", value = 0u32, dont_delete)]
+    member_205: (),
+    #[webapi(constant = "TEXTURE12", value = 0u32, dont_delete)]
+    member_206: (),
+    #[webapi(constant = "TEXTURE13", value = 0u32, dont_delete)]
+    member_207: (),
+    #[webapi(constant = "TEXTURE14", value = 0u32, dont_delete)]
+    member_208: (),
+    #[webapi(constant = "TEXTURE15", value = 0u32, dont_delete)]
+    member_209: (),
+    #[webapi(constant = "TEXTURE16", value = 0u32, dont_delete)]
+    member_210: (),
+    #[webapi(constant = "TEXTURE17", value = 0u32, dont_delete)]
+    member_211: (),
+    #[webapi(constant = "TEXTURE18", value = 0u32, dont_delete)]
+    member_212: (),
+    #[webapi(constant = "TEXTURE19", value = 0u32, dont_delete)]
+    member_213: (),
+    #[webapi(constant = "TEXTURE20", value = 0u32, dont_delete)]
+    member_214: (),
+    #[webapi(constant = "TEXTURE21", value = 0u32, dont_delete)]
+    member_215: (),
+    #[webapi(constant = "TEXTURE22", value = 0u32, dont_delete)]
+    member_216: (),
+    #[webapi(constant = "TEXTURE23", value = 0u32, dont_delete)]
+    member_217: (),
+    #[webapi(constant = "TEXTURE24", value = 0u32, dont_delete)]
+    member_218: (),
+    #[webapi(constant = "TEXTURE25", value = 0u32, dont_delete)]
+    member_219: (),
+    #[webapi(constant = "TEXTURE26", value = 0u32, dont_delete)]
+    member_220: (),
+    #[webapi(constant = "TEXTURE27", value = 0u32, dont_delete)]
+    member_221: (),
+    #[webapi(constant = "TEXTURE28", value = 0u32, dont_delete)]
+    member_222: (),
+    #[webapi(constant = "TEXTURE29", value = 0u32, dont_delete)]
+    member_223: (),
+    #[webapi(constant = "TEXTURE30", value = 0u32, dont_delete)]
+    member_224: (),
+    #[webapi(constant = "TEXTURE31", value = 0u32, dont_delete)]
+    member_225: (),
+    #[webapi(constant = "ACTIVE_TEXTURE", value = 0u32, dont_delete)]
+    member_226: (),
+    #[webapi(constant = "REPEAT", value = 0u32, dont_delete)]
+    member_227: (),
+    #[webapi(constant = "CLAMP_TO_EDGE", value = 0u32, dont_delete)]
+    member_228: (),
+    #[webapi(constant = "MIRRORED_REPEAT", value = 0u32, dont_delete)]
+    member_229: (),
+    #[webapi(constant = "FLOAT_VEC2", value = 0u32, dont_delete)]
+    member_230: (),
+    #[webapi(constant = "FLOAT_VEC3", value = 0u32, dont_delete)]
+    member_231: (),
+    #[webapi(constant = "FLOAT_VEC4", value = 0u32, dont_delete)]
+    member_232: (),
+    #[webapi(constant = "INT_VEC2", value = 0u32, dont_delete)]
+    member_233: (),
+    #[webapi(constant = "INT_VEC3", value = 0u32, dont_delete)]
+    member_234: (),
+    #[webapi(constant = "INT_VEC4", value = 0u32, dont_delete)]
+    member_235: (),
+    #[webapi(constant = "BOOL", value = 0u32, dont_delete)]
+    member_236: (),
+    #[webapi(constant = "BOOL_VEC2", value = 0u32, dont_delete)]
+    member_237: (),
+    #[webapi(constant = "BOOL_VEC3", value = 0u32, dont_delete)]
+    member_238: (),
+    #[webapi(constant = "BOOL_VEC4", value = 0u32, dont_delete)]
+    member_239: (),
+    #[webapi(constant = "FLOAT_MAT2", value = 0u32, dont_delete)]
+    member_240: (),
+    #[webapi(constant = "FLOAT_MAT3", value = 0u32, dont_delete)]
+    member_241: (),
+    #[webapi(constant = "FLOAT_MAT4", value = 0u32, dont_delete)]
+    member_242: (),
+    #[webapi(constant = "SAMPLER_2D", value = 0u32, dont_delete)]
+    member_243: (),
+    #[webapi(constant = "SAMPLER_CUBE", value = 0u32, dont_delete)]
+    member_244: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_ENABLED", value = 0u32, dont_delete)]
+    member_245: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_SIZE", value = 0u32, dont_delete)]
+    member_246: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_STRIDE", value = 0u32, dont_delete)]
+    member_247: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_TYPE", value = 0u32, dont_delete)]
+    member_248: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_NORMALIZED", value = 0u32, dont_delete)]
+    member_249: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_POINTER", value = 0u32, dont_delete)]
+    member_250: (),
+    #[webapi(
+        constant = "VERTEX_ATTRIB_ARRAY_BUFFER_BINDING",
+        value = 0u32,
+        dont_delete
+    )]
+    member_251: (),
+    #[webapi(
+        constant = "IMPLEMENTATION_COLOR_READ_TYPE",
+        value = 0x8B9Au32,
+        dont_delete
+    )]
+    member_252: (),
+    #[webapi(
+        constant = "IMPLEMENTATION_COLOR_READ_FORMAT",
+        value = 0x8B9Bu32,
+        dont_delete
+    )]
+    member_253: (),
+    #[webapi(constant = "COMPILE_STATUS", value = 0x8B81u32, dont_delete)]
+    member_254: (),
+    #[webapi(constant = "LOW_FLOAT", value = 0x8DF0u32, dont_delete)]
+    member_255: (),
+    #[webapi(constant = "MEDIUM_FLOAT", value = 0x8DF1u32, dont_delete)]
+    member_256: (),
+    #[webapi(constant = "HIGH_FLOAT", value = 0x8DF2u32, dont_delete)]
+    member_257: (),
+    #[webapi(constant = "LOW_INT", value = 0x8DF3u32, dont_delete)]
+    member_258: (),
+    #[webapi(constant = "MEDIUM_INT", value = 0x8DF4u32, dont_delete)]
+    member_259: (),
+    #[webapi(constant = "HIGH_INT", value = 0x8DF5u32, dont_delete)]
+    member_260: (),
+    #[webapi(constant = "FRAMEBUFFER", value = 0x8D40u32, dont_delete)]
+    member_261: (),
+    #[webapi(constant = "RENDERBUFFER", value = 0x8D41u32, dont_delete)]
+    member_262: (),
+    #[webapi(constant = "RGBA4", value = 0x8056u32, dont_delete)]
+    member_263: (),
+    #[webapi(constant = "RGB5_A1", value = 0x8057u32, dont_delete)]
+    member_264: (),
+    #[webapi(constant = "RGB565", value = 0x8D62u32, dont_delete)]
+    member_265: (),
+    #[webapi(constant = "DEPTH_COMPONENT16", value = 0x81A5u32, dont_delete)]
+    member_266: (),
+    #[webapi(constant = "STENCIL_INDEX8", value = 0x8D48u32, dont_delete)]
+    member_267: (),
+    #[webapi(constant = "DEPTH_STENCIL", value = 0u32, dont_delete)]
+    member_268: (),
+    #[webapi(constant = "RENDERBUFFER_WIDTH", value = 0u32, dont_delete)]
+    member_269: (),
+    #[webapi(constant = "RENDERBUFFER_HEIGHT", value = 0u32, dont_delete)]
+    member_270: (),
+    #[webapi(constant = "RENDERBUFFER_INTERNAL_FORMAT", value = 0u32, dont_delete)]
+    member_271: (),
+    #[webapi(constant = "RENDERBUFFER_RED_SIZE", value = 0u32, dont_delete)]
+    member_272: (),
+    #[webapi(constant = "RENDERBUFFER_GREEN_SIZE", value = 0u32, dont_delete)]
+    member_273: (),
+    #[webapi(constant = "RENDERBUFFER_BLUE_SIZE", value = 0u32, dont_delete)]
+    member_274: (),
+    #[webapi(constant = "RENDERBUFFER_ALPHA_SIZE", value = 0u32, dont_delete)]
+    member_275: (),
+    #[webapi(constant = "RENDERBUFFER_DEPTH_SIZE", value = 0u32, dont_delete)]
+    member_276: (),
+    #[webapi(constant = "RENDERBUFFER_STENCIL_SIZE", value = 0u32, dont_delete)]
+    member_277: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE",
+        value = 0u32,
+        dont_delete
+    )]
+    member_278: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_ATTACHMENT_OBJECT_NAME",
+        value = 0u32,
+        dont_delete
+    )]
+    member_279: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL",
+        value = 0u32,
+        dont_delete
+    )]
+    member_280: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE",
+        value = 0u32,
+        dont_delete
+    )]
+    member_281: (),
+    #[webapi(constant = "COLOR_ATTACHMENT0", value = 0x8CE0u32, dont_delete)]
+    member_282: (),
+    #[webapi(constant = "DEPTH_ATTACHMENT", value = 0u32, dont_delete)]
+    member_283: (),
+    #[webapi(constant = "STENCIL_ATTACHMENT", value = 0u32, dont_delete)]
+    member_284: (),
+    #[webapi(constant = "DEPTH_STENCIL_ATTACHMENT", value = 0u32, dont_delete)]
+    member_285: (),
+    #[webapi(constant = "NONE", value = 0u32, dont_delete)]
+    member_286: (),
+    #[webapi(constant = "FRAMEBUFFER_COMPLETE", value = 0x8CD5u32, dont_delete)]
+    member_287: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_INCOMPLETE_ATTACHMENT",
+        value = 0u32,
+        dont_delete
+    )]
+    member_288: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT",
+        value = 0u32,
+        dont_delete
+    )]
+    member_289: (),
+    #[webapi(
+        constant = "FRAMEBUFFER_INCOMPLETE_DIMENSIONS",
+        value = 0u32,
+        dont_delete
+    )]
+    member_290: (),
+    #[webapi(constant = "FRAMEBUFFER_UNSUPPORTED", value = 0u32, dont_delete)]
+    member_291: (),
+    #[webapi(constant = "FRAMEBUFFER_BINDING", value = 0u32, dont_delete)]
+    member_292: (),
+    #[webapi(constant = "RENDERBUFFER_BINDING", value = 0u32, dont_delete)]
+    member_293: (),
+    #[webapi(constant = "MAX_RENDERBUFFER_SIZE", value = 0x84E8u32, dont_delete)]
+    member_294: (),
+    #[webapi(constant = "INVALID_FRAMEBUFFER_OPERATION", value = 0u32, dont_delete)]
+    member_295: (),
+    #[webapi(constant = "UNPACK_FLIP_Y_WEBGL", value = 0u32, dont_delete)]
+    member_296: (),
+    #[webapi(constant = "UNPACK_PREMULTIPLY_ALPHA_WEBGL", value = 0u32, dont_delete)]
+    member_297: (),
+    #[webapi(constant = "CONTEXT_LOST_WEBGL", value = 0u32, dont_delete)]
+    member_298: (),
+    #[webapi(
+        constant = "UNPACK_COLORSPACE_CONVERSION_WEBGL",
+        value = 0u32,
+        dont_delete
+    )]
+    member_299: (),
+    #[webapi(constant = "BROWSER_DEFAULT_WEBGL", value = 0u32, dont_delete)]
+    member_300: (),
+    #[webapi(constant = "READ_BUFFER", value = 0u32, dont_delete)]
+    member_301: (),
+    #[webapi(constant = "UNPACK_ROW_LENGTH", value = 0u32, dont_delete)]
+    member_302: (),
+    #[webapi(constant = "UNPACK_SKIP_ROWS", value = 0u32, dont_delete)]
+    member_303: (),
+    #[webapi(constant = "UNPACK_SKIP_PIXELS", value = 0u32, dont_delete)]
+    member_304: (),
+    #[webapi(constant = "PACK_ROW_LENGTH", value = 0u32, dont_delete)]
+    member_305: (),
+    #[webapi(constant = "PACK_SKIP_ROWS", value = 0u32, dont_delete)]
+    member_306: (),
+    #[webapi(constant = "PACK_SKIP_PIXELS", value = 0u32, dont_delete)]
+    member_307: (),
+    #[webapi(constant = "COLOR", value = 0u32, dont_delete)]
+    member_308: (),
+    #[webapi(constant = "DEPTH", value = 0u32, dont_delete)]
+    member_309: (),
+    #[webapi(constant = "STENCIL", value = 0u32, dont_delete)]
+    member_310: (),
+    #[webapi(constant = "RED", value = 0u32, dont_delete)]
+    member_311: (),
+    #[webapi(constant = "RGB8", value = 0x8051u32, dont_delete)]
+    member_312: (),
+    #[webapi(constant = "RGBA8", value = 0x8058u32, dont_delete)]
+    member_313: (),
+    #[webapi(constant = "RGB10_A2", value = 0x8059u32, dont_delete)]
+    member_314: (),
+    #[webapi(constant = "TEXTURE_BINDING_3D", value = 0u32, dont_delete)]
+    member_315: (),
+    #[webapi(constant = "UNPACK_SKIP_IMAGES", value = 0u32, dont_delete)]
+    member_316: (),
+    #[webapi(constant = "UNPACK_IMAGE_HEIGHT", value = 0u32, dont_delete)]
+    member_317: (),
+    #[webapi(constant = "TEXTURE_3D", value = 0u32, dont_delete)]
+    member_318: (),
+    #[webapi(constant = "TEXTURE_WRAP_R", value = 0u32, dont_delete)]
+    member_319: (),
+    #[webapi(constant = "MAX_3D_TEXTURE_SIZE", value = 0x8073u32, dont_delete)]
+    member_320: (),
+    #[webapi(constant = "UNSIGNED_INT_2_10_10_10_REV", value = 0u32, dont_delete)]
+    member_321: (),
+    #[webapi(constant = "MAX_ELEMENTS_VERTICES", value = 0x80E8u32, dont_delete)]
+    member_322: (),
+    #[webapi(constant = "MAX_ELEMENTS_INDICES", value = 0x80E9u32, dont_delete)]
+    member_323: (),
+    #[webapi(constant = "TEXTURE_MIN_LOD", value = 0u32, dont_delete)]
+    member_324: (),
+    #[webapi(constant = "TEXTURE_MAX_LOD", value = 0u32, dont_delete)]
+    member_325: (),
+    #[webapi(constant = "TEXTURE_BASE_LEVEL", value = 0u32, dont_delete)]
+    member_326: (),
+    #[webapi(constant = "TEXTURE_MAX_LEVEL", value = 0u32, dont_delete)]
+    member_327: (),
+    #[webapi(constant = "MIN", value = 0u32, dont_delete)]
+    member_328: (),
+    #[webapi(constant = "MAX", value = 0u32, dont_delete)]
+    member_329: (),
+    #[webapi(constant = "DEPTH_COMPONENT24", value = 0x81A6u32, dont_delete)]
+    member_330: (),
+    #[webapi(constant = "MAX_TEXTURE_LOD_BIAS", value = 0x84FDu32, dont_delete)]
+    member_331: (),
+    #[webapi(constant = "TEXTURE_COMPARE_MODE", value = 0u32, dont_delete)]
+    member_332: (),
+    #[webapi(constant = "TEXTURE_COMPARE_FUNC", value = 0u32, dont_delete)]
+    member_333: (),
+    #[webapi(constant = "CURRENT_QUERY", value = 0u32, dont_delete)]
+    member_334: (),
+    #[webapi(constant = "QUERY_RESULT", value = 0u32, dont_delete)]
+    member_335: (),
+    #[webapi(constant = "QUERY_RESULT_AVAILABLE", value = 0u32, dont_delete)]
+    member_336: (),
+    #[webapi(constant = "STREAM_READ", value = 0u32, dont_delete)]
+    member_337: (),
+    #[webapi(constant = "STREAM_COPY", value = 0u32, dont_delete)]
+    member_338: (),
+    #[webapi(constant = "STATIC_READ", value = 0u32, dont_delete)]
+    member_339: (),
+    #[webapi(constant = "STATIC_COPY", value = 0u32, dont_delete)]
+    member_340: (),
+    #[webapi(constant = "DYNAMIC_READ", value = 0u32, dont_delete)]
+    member_341: (),
+    #[webapi(constant = "DYNAMIC_COPY", value = 0u32, dont_delete)]
+    member_342: (),
+    #[webapi(constant = "MAX_DRAW_BUFFERS", value = 0x8824u32, dont_delete)]
+    member_343: (),
+    #[webapi(constant = "DRAW_BUFFER0", value = 0u32, dont_delete)]
+    member_344: (),
+    #[webapi(constant = "DRAW_BUFFER1", value = 0u32, dont_delete)]
+    member_345: (),
+    #[webapi(constant = "DRAW_BUFFER2", value = 0u32, dont_delete)]
+    member_346: (),
+    #[webapi(constant = "DRAW_BUFFER3", value = 0u32, dont_delete)]
+    member_347: (),
+    #[webapi(constant = "DRAW_BUFFER4", value = 0u32, dont_delete)]
+    member_348: (),
+    #[webapi(constant = "DRAW_BUFFER5", value = 0u32, dont_delete)]
+    member_349: (),
+    #[webapi(constant = "DRAW_BUFFER6", value = 0u32, dont_delete)]
+    member_350: (),
+    #[webapi(constant = "DRAW_BUFFER7", value = 0u32, dont_delete)]
+    member_351: (),
+    #[webapi(constant = "DRAW_BUFFER8", value = 0u32, dont_delete)]
+    member_352: (),
+    #[webapi(constant = "DRAW_BUFFER9", value = 0u32, dont_delete)]
+    member_353: (),
+    #[webapi(constant = "DRAW_BUFFER10", value = 0u32, dont_delete)]
+    member_354: (),
+    #[webapi(constant = "DRAW_BUFFER11", value = 0u32, dont_delete)]
+    member_355: (),
+    #[webapi(constant = "DRAW_BUFFER12", value = 0u32, dont_delete)]
+    member_356: (),
+    #[webapi(constant = "DRAW_BUFFER13", value = 0u32, dont_delete)]
+    member_357: (),
+    #[webapi(constant = "DRAW_BUFFER14", value = 0u32, dont_delete)]
+    member_358: (),
+    #[webapi(constant = "DRAW_BUFFER15", value = 0u32, dont_delete)]
+    member_359: (),
+    #[webapi(
+        constant = "MAX_FRAGMENT_UNIFORM_COMPONENTS",
+        value = 0x8B49u32,
+        dont_delete
+    )]
+    member_360: (),
+    #[webapi(
+        constant = "MAX_VERTEX_UNIFORM_COMPONENTS",
+        value = 0x8B4Au32,
+        dont_delete
+    )]
+    member_361: (),
+    #[webapi(constant = "SAMPLER_3D", value = 0u32, dont_delete)]
+    member_362: (),
+    #[webapi(constant = "SAMPLER_2D_SHADOW", value = 0u32, dont_delete)]
+    member_363: (),
+    #[webapi(
+        constant = "FRAGMENT_SHADER_DERIVATIVE_HINT",
+        value = 0u32,
+        dont_delete
+    )]
+    member_364: (),
+    #[webapi(constant = "PIXEL_PACK_BUFFER", value = 0u32, dont_delete)]
+    member_365: (),
+    #[webapi(constant = "PIXEL_UNPACK_BUFFER", value = 0u32, dont_delete)]
+    member_366: (),
+    #[webapi(constant = "PIXEL_PACK_BUFFER_BINDING", value = 0u32, dont_delete)]
+    member_367: (),
+    #[webapi(constant = "PIXEL_UNPACK_BUFFER_BINDING", value = 0u32, dont_delete)]
+    member_368: (),
+    #[webapi(constant = "FLOAT_MAT2x3", value = 0u32, dont_delete)]
+    member_369: (),
+    #[webapi(constant = "FLOAT_MAT2x4", value = 0u32, dont_delete)]
+    member_370: (),
+    #[webapi(constant = "FLOAT_MAT3x2", value = 0u32, dont_delete)]
+    member_371: (),
+    #[webapi(constant = "FLOAT_MAT3x4", value = 0u32, dont_delete)]
+    member_372: (),
+    #[webapi(constant = "FLOAT_MAT4x2", value = 0u32, dont_delete)]
+    member_373: (),
+    #[webapi(constant = "FLOAT_MAT4x3", value = 0u32, dont_delete)]
+    member_374: (),
+    #[webapi(constant = "SRGB", value = 0u32, dont_delete)]
+    member_375: (),
+    #[webapi(constant = "SRGB8", value = 0u32, dont_delete)]
+    member_376: (),
+    #[webapi(constant = "SRGB8_ALPHA8", value = 0x8C43u32, dont_delete)]
+    member_377: (),
+    #[webapi(constant = "COMPARE_REF_TO_TEXTURE", value = 0u32, dont_delete)]
+    member_378: (),
+    #[webapi(constant = "RGBA32F", value = 0x8814u32, dont_delete)]
+    member_379: (),
+    #[webapi(constant = "RGB32F", value = 0u32, dont_delete)]
+    member_380: (),
+    #[webapi(constant = "RGBA16F", value = 0x881Au32, dont_delete)]
+    member_381: (),
+    #[webapi(constant = "RGB16F", value = 0u32, dont_delete)]
+    member_382: (),
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_INTEGER", value = 0u32, dont_delete)]
+    member_383: (),
+    #[webapi(constant = "MAX_ARRAY_TEXTURE_LAYERS", value = 0x88FFu32, dont_delete)]
+    member_384: (),
+    #[webapi(constant = "MIN_PROGRAM_TEXEL_OFFSET", value = 0x8904u32, dont_delete)]
+    member_385: (),
+    #[webapi(constant = "MAX_PROGRAM_TEXEL_OFFSET", value = 0x8905u32, dont_delete)]
+    member_386: (),
+    #[webapi(constant = "MAX_VARYING_COMPONENTS", value = 0x8B4Bu32, dont_delete)]
+    member_387: (),
+    #[webapi(constant = "TEXTURE_2D_ARRAY", value = 0u32, dont_delete)]
+    member_388: (),
+    #[webapi(constant = "TEXTURE_BINDING_2D_ARRAY", value = 0u32, dont_delete)]
+    member_389: (),
+    #[webapi(constant = "R11F_G11F_B10F", value = 0x8C3Au32, dont_delete)]
+    member_390: (),
+    #[webapi(constant = "UNSIGNED_INT_10F_11F_11F_REV", value = 0u32, dont_delete)]
+    member_391: (),
+    #[webapi(constant = "RGB9_E5", value = 0u32, dont_delete)]
+    member_392: (),
+    #[webapi(constant = "UNSIGNED_INT_5_9_9_9_REV", value = 0u32, dont_delete)]
+    member_393: (),
+    #[webapi(constant = "TRANSFORM_FEEDBACK_BUFFER_MODE", value = 0u32, dont_delete)]
+    member_394: (),
+    #[webapi(
+        constant = "MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS",
+        value = 0x8C80u32,
+        dont_delete
+    )]
+    member_395: (),
+    #[webapi(constant = "TRANSFORM_FEEDBACK_VARYINGS", value = 0u32, dont_delete)]
+    member_396: (),
+    #[webapi(
+        constant = "TRANSFORM_FEEDBACK_BUFFER_START",
+        value = 0u32,
+        dont_delete
+    )]
+    member_397: (),
+    #[webapi(constant = "TRANSFORM_FEEDBACK_BUFFER_SIZE", value = 0u32, dont_delete)]
+    member_398: (),
+    #[webapi(
+        constant = "TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN",
+        value = 0u32,
+        dont_delete
+    )]
+    member_399: (),
+}

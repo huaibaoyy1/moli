@@ -9,7 +9,8 @@ use super::super::{
     document_runtime::DomHandle,
     util::{
         call_global_bridge_method, context_host_ptr_from_global_bridge, get_private_value,
-        global_bridge_object, set_private_value, throw_type_error, v8_string, v8str,
+        global_bridge_object, global_constructor_prototype, set_private_value, throw_type_error,
+        v8_string, v8str,
     },
 };
 use super::node::{
@@ -40,7 +41,10 @@ mod queries;
 mod state;
 mod structure;
 
+include!("document/prototype.rs");
+
 pub(crate) use attributes::install_named_node_map_template_bindings;
+#[cfg(feature = "devtools-protocol")]
 pub(crate) use queries::evaluate_live_xpath_search_node_handles;
 
 pub(crate) const DETACHED_STATE_SLOT: &str = "__moliDetachedState";
@@ -300,211 +304,10 @@ pub(crate) const SVG_NS: &str = "http://www.w3.org/2000/svg";
 pub(crate) const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentMetadataPrototypeDeclaration {
-    #[webapi(accessor_property = "URL", getter = document_url_getter_function)]
-    url: (),
-    #[webapi(accessor_property = "documentURI", getter = document_uri_getter_function)]
-    document_uri: (),
-    #[webapi(accessor_property = "readyState", getter = document_ready_state_getter_function)]
-    ready_state: (),
-    #[webapi(accessor_property = "contentType", getter = document_content_type_getter_function)]
-    content_type: (),
-    #[webapi(accessor_property = "characterSet", getter = document_character_set_getter_function)]
-    character_set: (),
-    #[webapi(accessor_property, getter = document_character_set_getter_function)]
-    charset: (),
-    #[webapi(accessor_property = "inputEncoding", getter = document_character_set_getter_function)]
-    input_encoding: (),
-    #[webapi(accessor_property = "compatMode", getter = document_compat_mode_getter_function)]
-    compat_mode: (),
-    #[webapi(
-        accessor_property = "lastModified",
-        getter = document_last_modified_getter_function
-    )]
-    last_modified: (),
-    #[webapi(accessor_property, getter = document_referrer_getter_function)]
-    referrer: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentStructurePrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = document_title_getter_function,
-        setter = document_title_setter_function
-    )]
-    title: (),
-    #[webapi(
-        accessor_property = "documentElement",
-        getter = document_document_element_getter_function
-    )]
-    document_element: (),
-    #[webapi(accessor_property, getter = document_doctype_getter_function)]
-    doctype: (),
-    #[webapi(accessor_property, getter = document_head_getter_function)]
-    head: (),
-    #[webapi(
-        accessor_property,
-        getter = document_body_getter_function,
-        setter = document_body_setter_function
-    )]
-    body: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentViewPrototypeDeclaration {
-    #[webapi(
-        accessor_property = "defaultView",
-        getter = document_default_view_getter_function
-    )]
-    default_view: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentFocusPrototypeDeclaration {
-    #[webapi(
-        accessor_property = "activeElement",
-        getter = node_document_active_element_getter_function
-    )]
-    active_element: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentStatePrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = detached_document_implementation_getter
-    )]
-    implementation: (),
-    #[webapi(accessor_property, getter = document_fonts_getter_function)]
-    fonts: (),
-    #[webapi(
-        accessor_property = "currentScript",
-        getter = document_current_script_getter_function
-    )]
-    current_script: (),
-    #[webapi(accessor_property, getter = document_hidden_getter_function)]
-    hidden: (),
-    #[webapi(
-        accessor_property = "visibilityState",
-        getter = document_visibility_state_getter_function
-    )]
-    visibility_state: (),
-    #[webapi(accessor_property, getter = document_prerendering_getter_function)]
-    prerendering: (),
-    #[webapi(
-        accessor_property = "wasDiscarded",
-        getter = document_was_discarded_getter_function
-    )]
-    was_discarded: (),
-    #[webapi(
-        accessor_property,
-        getter = document_domain_getter_function,
-        setter = document_domain_setter_function
-    )]
-    domain: (),
-    #[webapi(
-        accessor_property = "scrollingElement",
-        getter = document_scrolling_element_getter_function
-    )]
-    scrolling_element: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentCollectionAccessorsPrototypeDeclaration {
-    #[webapi(accessor_property, getter = document_forms_getter_function)]
-    forms: (),
-    #[webapi(accessor_property, getter = document_images_getter_function)]
-    images: (),
-    #[webapi(accessor_property, getter = document_scripts_getter_function)]
-    scripts: (),
-    #[webapi(accessor_property, getter = document_links_getter_function)]
-    links: (),
-    #[webapi(accessor_property, getter = document_anchors_getter_function)]
-    anchors: (),
-    #[webapi(accessor_property, getter = document_embeds_getter_function)]
-    embeds: (),
-    #[webapi(accessor_property, getter = document_plugins_getter_function)]
-    plugins: (),
-    #[webapi(accessor_property, getter = document_applets_getter_function)]
-    applets: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, receiver)]
-struct DocumentCollectionQueryPrototypeDeclaration {
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_tag_name_callback
-    )]
-    get_elements_by_tag_name: (),
-    #[webapi(
-        method = "getElementsByTagNameNS",
-        length = 2,
-        callback = super::element::node_get_elements_by_tag_name_ns_callback
-    )]
-    get_elements_by_tag_name_ns: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_class_name_callback
-    )]
-    get_elements_by_class_name: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_name_callback
-    )]
-    get_elements_by_name: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentObsoleteMethodsPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = document_obsolete_noop_callback)]
-    clear: (),
-    #[webapi(method, length = 0, callback = document_obsolete_noop_callback)]
-    capture_events: (),
-    #[webapi(method, length = 0, callback = document_obsolete_noop_callback)]
-    release_events: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DocumentFragment)]
-struct DocumentFragmentCollectionQueryPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = node_get_element_by_id_callback)]
-    get_element_by_id: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_tag_name_callback
-    )]
-    get_elements_by_tag_name: (),
-    #[webapi(
-        method = "getElementsByTagNameNS",
-        length = 2,
-        callback = super::element::node_get_elements_by_tag_name_ns_callback
-    )]
-    get_elements_by_tag_name_ns: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_class_name_callback
-    )]
-    get_elements_by_class_name: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = super::element::node_get_elements_by_name_callback
-    )]
-    get_elements_by_name: (),
+#[webapi(interface = web_api_interfaces::Document, enumerable)]
+struct DocumentLegacyStaticMethodsDeclaration {
+    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    parse_html: (),
 }
 
 fn document_receiver_runtime_and_handle<'s>(
@@ -1312,6 +1115,38 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
     );
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DocumentFragment)]
+struct DocumentFragmentCollectionQueryPrototypeDeclaration {
+    #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
+    get_element_by_id: (),
+    #[webapi(
+        method,
+        length = 1,
+        callback = crate::native_bridge::element::node_get_elements_by_tag_name_callback
+    )]
+    get_elements_by_tag_name: (),
+    #[webapi(
+        method = "getElementsByTagNameNS",
+        length = 2,
+        callback = crate::native_bridge::element::node_get_elements_by_tag_name_ns_callback
+    )]
+    get_elements_by_tag_name_ns: (),
+    #[webapi(
+        method,
+        length = 1,
+        callback = crate::native_bridge::element::node_get_elements_by_class_name_callback
+    )]
+    get_elements_by_class_name: (),
+    #[webapi(
+        method,
+        length = 1,
+        callback = crate::native_bridge::element::node_get_elements_by_name_callback
+    )]
+    get_elements_by_name: (),
+}
+
+/// 参数为接口名、作用域与模板；返回无值，不抛异常；完整 Document 原型与 Fragment/ShadowRoot 集合各自绑定，避免跨接口误删。
 pub(crate) fn install_document_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -1319,182 +1154,14 @@ pub(crate) fn install_document_template_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     if interface_name == "Document" {
-        DocumentMetadataPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-        DocumentStructurePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-        DocumentFocusPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-        DocumentViewPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-        DocumentStatePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-        DocumentCollectionAccessorsPrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
-        DocumentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
-        DocumentObsoleteMethodsPrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
+        DocumentLegacyStaticMethodsDeclaration::initialize_template(scope, template);
+        DocumentCompositePrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
     if matches!(interface_name, "DocumentFragment" | "ShadowRoot") {
         DocumentFragmentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
             scope, prototype,
         );
     }
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, receiver)]
-struct DocumentGetElementByIdTemplateDeclaration {
-    #[webapi(method = "getElementById", length = 1, callback = node_get_element_by_id_callback)]
-    get_element_by_id: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
-struct DocumentPrototypeMethodsDeclaration {
-    #[webapi(method = "createElement", length = 1, callback = node_create_element_callback)]
-    create_element: (),
-    #[webapi(method = "createAttribute", length = 1, callback = node_create_attribute_callback)]
-    create_attribute: (),
-    #[webapi(
-        method = "createAttributeNS",
-        length = 2,
-        callback = node_create_attribute_ns_callback
-    )]
-    create_attribute_ns: (),
-    #[webapi(
-        method = "createElementNS",
-        length = 2,
-        callback = node_create_element_ns_callback
-    )]
-    create_element_ns: (),
-    #[webapi(method = "createTextNode", length = 1, callback = node_create_text_node_callback)]
-    create_text_node: (),
-    #[webapi(method = "createComment", length = 1, callback = node_create_comment_callback)]
-    create_comment: (),
-    #[webapi(
-        method = "createDocumentFragment",
-        length = 0,
-        callback = node_create_document_fragment_callback
-    )]
-    create_document_fragment: (),
-    #[webapi(
-        method = "createProcessingInstruction",
-        length = 2,
-        callback = node_create_processing_instruction_callback
-    )]
-    create_processing_instruction: (),
-    #[webapi(
-        method = "createCDATASection",
-        length = 1,
-        callback = node_create_cdata_section_callback
-    )]
-    create_cdata_section: (),
-    #[webapi(method = "importNode", length = 2, callback = node_import_node_callback)]
-    import_node: (),
-    #[webapi(method = "adoptNode", length = 1, callback = node_adopt_node_callback)]
-    adopt_node: (),
-    #[webapi(method, length = 0, callback = node_document_write_callback)]
-    write: (),
-    #[webapi(method, length = 0, callback = node_document_writeln_callback)]
-    writeln: (),
-    #[webapi(method, length = 0, callback = node_document_open_callback)]
-    open: (),
-    #[webapi(method, length = 0, callback = node_document_close_callback)]
-    close: (),
-    #[webapi(method = "execCommand", length = 1, callback = node_document_exec_command_callback)]
-    exec_command: (),
-    #[webapi(
-        method = "queryCommandEnabled",
-        length = 1,
-        callback = node_document_query_command_enabled_callback
-    )]
-    query_command_enabled: (),
-    #[webapi(
-        method = "queryCommandIndeterm",
-        length = 1,
-        callback = node_document_query_command_indeterm_callback
-    )]
-    query_command_indeterm: (),
-    #[webapi(
-        method = "queryCommandState",
-        length = 1,
-        callback = node_document_query_command_state_callback
-    )]
-    query_command_state: (),
-    #[webapi(
-        method = "queryCommandSupported",
-        length = 1,
-        callback = node_document_query_command_supported_callback
-    )]
-    query_command_supported: (),
-    #[webapi(
-        method = "queryCommandValue",
-        length = 1,
-        callback = node_document_query_command_value_callback
-    )]
-    query_command_value: (),
-    #[webapi(
-        method = "elementFromPoint",
-        length = 2,
-        callback = node_document_element_from_point_callback
-    )]
-    element_from_point: (),
-    #[webapi(
-        method = "elementsFromPoint",
-        length = 2,
-        callback = node_document_elements_from_point_callback
-    )]
-    elements_from_point: (),
-    #[webapi(
-        method = "caretPositionFromPoint",
-        length = 2,
-        callback = node_document_caret_position_from_point_callback
-    )]
-    caret_position_from_point: (),
-    #[webapi(
-        method = "createNodeIterator",
-        length = 1,
-        callback = node_create_node_iterator_callback
-    )]
-    create_node_iterator: (),
-    #[webapi(
-        method = "createTreeWalker",
-        length = 1,
-        callback = node_create_tree_walker_callback
-    )]
-    create_tree_walker: (),
-    #[webapi(
-        method = "createNSResolver",
-        length = 1,
-        callback = node_document_create_ns_resolver_callback
-    )]
-    create_ns_resolver: (),
-    #[webapi(method, length = 1, callback = node_document_create_expression_callback)]
-    create_expression: (),
-    #[webapi(method, length = 2, callback = node_document_evaluate_callback)]
-    evaluate: (),
-    #[webapi(
-        method = "hasStorageAccess",
-        length = 0,
-        returns_promise,
-        callback = node_document_has_storage_access_callback
-    )]
-    has_storage_access: (),
-    #[webapi(
-        method = "requestStorageAccess",
-        length = 0,
-        returns_promise,
-        callback = node_document_request_storage_access_callback
-    )]
-    request_storage_access: (),
-}
-
-pub(crate) fn install_document_prototype_methods<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-) {
-    DocumentGetElementByIdTemplateDeclaration::initialize_prototype_template(scope, prototype);
-    DocumentPrototypeMethodsDeclaration::initialize_prototype_template(scope, prototype);
 }
 
 pub(in crate::native_bridge) fn node_document_has_storage_access_callback<'s>(
@@ -1637,3 +1304,5 @@ pub(super) fn is_html_document(runtime: &JsContextHost, handle: DomHandle) -> bo
         .and_then(Node::as_document)
         .is_some_and(|document| document.is_html_document())
 }
+
+pub(crate) use attributes::{attr_attribute_getter, attr_attribute_setter, attr_property_value, set_attr_value, attr_clone_node_callback, attr_lookup_namespace_uri_callback};

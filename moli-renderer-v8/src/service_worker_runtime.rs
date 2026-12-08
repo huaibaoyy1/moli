@@ -1,4 +1,5 @@
 mod clients;
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub(crate) mod diagnostics;
 mod errors;
 mod events;

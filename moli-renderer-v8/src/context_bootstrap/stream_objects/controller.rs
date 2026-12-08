@@ -61,44 +61,44 @@ struct WritableStreamControllerObjectDeclaration<'scope> {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ReadableStreamDefaultController, enumerable)]
+#[webapi(interface = web_api_interfaces::ReadableStreamDefaultController)]
 struct ReadableStreamDefaultControllerPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = readable_stream_controller_enqueue_callback)]
-    enqueue: (),
-    #[webapi(method, length = 0, callback = readable_stream_controller_close_callback)]
-    close: (),
-    #[webapi(method, length = 0, callback = readable_stream_controller_error_callback)]
-    error: (),
-    #[webapi(accessor_property, getter = readable_stream_controller_desired_size_getter)]
+    #[webapi(enumerable, accessor_property, getter = readable_stream_controller_desired_size_getter)]
     desired_size: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_close_callback)]
+    close: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_enqueue_callback)]
+    enqueue: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_error_callback)]
+    error: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ReadableByteStreamController, enumerable)]
+#[webapi(interface = web_api_interfaces::ReadableByteStreamController)]
 struct ReadableByteStreamControllerPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = readable_stream_controller_enqueue_callback)]
-    enqueue: (),
-    #[webapi(method, length = 0, callback = readable_stream_controller_close_callback)]
-    close: (),
-    #[webapi(method, length = 0, callback = readable_stream_controller_error_callback)]
-    error: (),
-    #[webapi(accessor_property, getter = readable_stream_controller_desired_size_getter)]
-    desired_size: (),
-    #[webapi(accessor_property, getter = readable_byte_stream_controller_byob_request_getter)]
+    #[webapi(enumerable, accessor_property, getter = readable_byte_stream_controller_byob_request_getter)]
     byob_request: (),
+    #[webapi(enumerable, accessor_property, getter = readable_stream_controller_desired_size_getter)]
+    desired_size: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_close_callback)]
+    close: (),
+    #[webapi(enumerable, method, length = 1, callback = readable_stream_controller_enqueue_callback)]
+    enqueue: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_error_callback)]
+    error: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TransformStreamDefaultController, enumerable)]
+#[webapi(interface = web_api_interfaces::TransformStreamDefaultController)]
 struct TransformStreamDefaultControllerPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = readable_stream_controller_enqueue_callback)]
-    enqueue: (),
-    #[webapi(method, length = 0, callback = transform_stream_controller_error_callback)]
-    error: (),
-    #[webapi(method, length = 0, callback = transform_stream_controller_terminate_callback)]
-    terminate: (),
-    #[webapi(accessor_property, getter = readable_stream_controller_desired_size_getter)]
+    #[webapi(enumerable, accessor_property, getter = readable_stream_controller_desired_size_getter)]
     desired_size: (),
+    #[webapi(enumerable, method, length = 0, callback = readable_stream_controller_enqueue_callback)]
+    enqueue: (),
+    #[webapi(enumerable, method, length = 0, callback = transform_stream_controller_error_callback)]
+    error: (),
+    #[webapi(enumerable, method, length = 0, callback = transform_stream_controller_terminate_callback)]
+    terminate: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

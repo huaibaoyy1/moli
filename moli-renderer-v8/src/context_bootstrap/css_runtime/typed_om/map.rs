@@ -29,6 +29,8 @@ struct ElementComputedStyleMapPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::StylePropertyMapReadOnly, enumerable)]
 struct StylePropertyMapReadOnlyPrototypeDeclaration {
+    #[webapi(accessor_property, getter = style_property_map_size_getter_callback)]
+    size: (),
     #[webapi(method, callback = style_property_map_get_callback, length = 1)]
     get: (),
     #[webapi(method = "getAll", callback = style_property_map_get_all_callback, length = 1)]
@@ -37,16 +39,14 @@ struct StylePropertyMapReadOnlyPrototypeDeclaration {
     has: (),
     #[webapi(method, callback = style_property_map_entries_callback, length = 0)]
     entries: (),
+    #[webapi(method = "forEach", callback = style_property_map_for_each_callback, length = 1)]
+    for_each: (),
     #[webapi(method, callback = style_property_map_keys_callback, length = 0)]
     keys: (),
     #[webapi(method, callback = style_property_map_values_callback, length = 0)]
     values: (),
-    #[webapi(method = "forEach", callback = style_property_map_for_each_callback, length = 1)]
-    for_each: (),
     #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
-    #[webapi(accessor_property, getter = style_property_map_size_getter_callback)]
-    size: (),
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -77,7 +77,7 @@ pub(super) fn install_computed_style_map_template_bindings<'s>(
     }
 }
 
-fn element_computed_style_map_callback<'s>(
+pub(crate) fn element_computed_style_map_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

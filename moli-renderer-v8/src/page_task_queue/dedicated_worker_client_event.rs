@@ -61,6 +61,7 @@ impl RendererPageDedicatedWorkerClientEventOwner {
 #[derive(Debug)]
 pub(crate) enum RendererDedicatedWorkerMessageEvent {
     Message(crate::structured_clone::V8StructuredClonePayload),
+    NativeResult { candidate: Option<String>, filename: String, notification: Option<moli_page_types::FileChecksumFoundNotice> },
     Error {
         message: String,
         filename: String,
@@ -121,7 +122,7 @@ impl RendererDedicatedWorkerClientEvent {
             Self::ScriptLoadFailed { .. } => {
                 RendererDedicatedWorkerClientEventKind::ScriptLoadFailed
             }
-            Self::Message(RendererDedicatedWorkerMessageEvent::Message(_)) => {
+            Self::Message(RendererDedicatedWorkerMessageEvent::Message(_) | RendererDedicatedWorkerMessageEvent::NativeResult { .. }) => {
                 RendererDedicatedWorkerClientEventKind::Message
             }
             Self::Message(RendererDedicatedWorkerMessageEvent::Error { .. }) => {

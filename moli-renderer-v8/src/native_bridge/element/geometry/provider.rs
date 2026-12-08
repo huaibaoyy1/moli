@@ -33,7 +33,7 @@ pub(crate) fn observable_geometry_query(
     document: DomHandle,
     query: &LayoutQuery<DomHandle>,
 ) -> Result<LayoutQueryAnswer<DomHandle>, LayoutError> {
-    runtime.ensure_initial_layout()?;
+    runtime.ensure_current_geometry()?;
     published_geometry_query(runtime, document, query)
 }
 
@@ -43,6 +43,7 @@ fn published_geometry_query(
     document: DomHandle,
     query: &LayoutQuery<DomHandle>,
 ) -> Result<LayoutQueryAnswer<DomHandle>, LayoutError> {
+    if !runtime.rendering().layout { return Ok(super::disabled::query(query)); }
     if runtime.layout_policy().uses_real_layout() {
         runtime.answer_layout_query_for_document(document, query)
     } else {
@@ -55,7 +56,7 @@ pub(crate) fn observable_geometry_batch(
     document: DomHandle,
     batch: &LayoutQueryBatch<DomHandle>,
 ) -> Result<LayoutAnswers<DomHandle>, LayoutError> {
-    runtime.ensure_initial_layout()?;
+    runtime.ensure_current_geometry()?;
     published_geometry_batch(runtime, document, batch)
 }
 
@@ -65,6 +66,7 @@ pub(crate) fn published_geometry_batch(
     document: DomHandle,
     batch: &LayoutQueryBatch<DomHandle>,
 ) -> Result<LayoutAnswers<DomHandle>, LayoutError> {
+    if !runtime.rendering().layout { return Ok(super::disabled::batch(batch)); }
     if runtime.layout_policy().uses_real_layout() {
         runtime.answer_layout_for_document(document, batch)
     } else {

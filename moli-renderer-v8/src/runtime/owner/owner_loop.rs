@@ -1,6 +1,7 @@
 use super::*;
 
 impl RendererOwnerHandle {
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn enqueue_inspector_main_receiver_wake(
         wake: RendererInspectorMainOwnerWake,
         pending_turns: &mut RenderRuntimePendingTurnQueue,
@@ -17,7 +18,7 @@ impl RendererOwnerHandle {
         &self,
         mut rx: mpsc::UnboundedReceiver<RenderRuntimeEnvelope>,
         mut page_wake_rx: mpsc::UnboundedReceiver<RendererOwnerWake>,
-        mut inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererInspectorIoOwnerWake>,
+        mut inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererIsolateOwnerWake>,
         mut shared_worker_wake_rx: mpsc::UnboundedReceiver<SharedWorkerRuntimeOwnerWake>,
         mut service_worker_wake_rx: mpsc::UnboundedReceiver<ServiceWorkerRuntimeOwnerWake>,
     ) {
@@ -52,11 +53,13 @@ impl RendererOwnerHandle {
                         }
                     }
                     while let Ok(envelope) = rx.try_recv() {
-                        if let RenderRuntimeEnvelope::Command { command, reply_tx } = envelope {
-                            self.release_rejected_command_output_reservation(&command);
-                            let _ = reply_tx.send(Err(anyhow!(
-                                "renderer browser context was dropped before command dispatch"
-                            )));
+                        match envelope {
+                            RenderRuntimeEnvelope::Command { command, reply_tx } => {
+                                self.release_rejected_command_output_reservation(&command);
+                                let _ = reply_tx.send(Err(anyhow!("renderer browser context was dropped before command dispatch")));
+                            }
+                            #[cfg(feature = "devtools-protocol")]
+                            RenderRuntimeEnvelope::InspectorMainReceiverWake(_) => {},
                         }
                     }
                     break;
@@ -91,7 +94,7 @@ impl RendererOwnerHandle {
                 // chance at each boundary, then continue with the ordinary
                 // pending turn so sustained IO cannot starve MainThread work.
                 match inspector_io_wake_rx.try_recv() {
-                    Ok(wake) => dispatch_inspector_io_owner_wake(wake),
+                    Ok(wake) => dispatch_isolate_owner_wake(wake),
                     Err(mpsc::error::TryRecvError::Empty) => {}
                     Err(mpsc::error::TryRecvError::Disconnected) => {}
                 }
@@ -213,6 +216,7 @@ impl RendererOwnerHandle {
                                 );
                             }
                         }
+                        #[cfg(feature = "devtools-protocol")]
                         RenderRuntimeDispatchOutcome::InspectorMainCommandClaimed {
                             reply_tx,
                             turn,
@@ -403,13 +407,8 @@ impl RendererOwnerHandle {
                                 &mut pending_turns,
                             );
                         }
-                        // A bounded Page turn may have published the exact
-                        // lifecycle milestone page creation is waiting for.
-                        // Re-admit only that one-shot observer at this owner
-                        // boundary, before a producer wake can advance the
-                        // Page through a follow-up turn. Other waits retain
-                        // their existing wake/deadline contracts.
-                        self.enqueue_parked_page_creation_observers_after_page_turn(
+                        // 真实Page任务的checkpoint可结算最后一个Promise而不再产生新ready边沿；重排观察者，RuntimeAwait自身不属于page_owner_token以避免自旋。
+                        self.enqueue_parked_page_observers_after_page_turn(
                             token,
                             &mut parked_turns,
                             &mut pending_turns,
@@ -490,7 +489,7 @@ impl RendererOwnerHandle {
                         let Some(wake) = inspector_io_wake_opt else {
                             break;
                         };
-                        dispatch_inspector_io_owner_wake(wake);
+                        dispatch_isolate_owner_wake(wake);
                     }
                     shared_worker_wake_opt = shared_worker_wake_rx.recv() => {
                         let Some(wake) = shared_worker_wake_opt else {
@@ -526,6 +525,7 @@ impl RendererOwnerHandle {
     ) {
         let (command, reply_tx) = match envelope {
             RenderRuntimeEnvelope::Command { command, reply_tx } => (*command, reply_tx),
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeEnvelope::InspectorMainReceiverWake(wake) => {
                 Self::enqueue_inspector_main_receiver_wake(wake, pending_turns);
                 return;
@@ -575,6 +575,7 @@ impl RendererOwnerHandle {
                 );
                 let _ = reply_tx.send(result);
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeDispatchOutcome::InspectorMainCommandClaimed {
                 reply_tx: main_reply_tx,
                 turn,
@@ -741,6 +742,7 @@ impl RendererOwnerHandle {
             } => {
                 self.cancel_pending_turn_on_owner_local_store(*turn);
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeDispatchOutcome::InspectorMainCommandClaimed {
                 reply_tx,
                 turn,
@@ -1074,6 +1076,7 @@ impl RendererOwnerHandle {
             RenderRuntimeTurn::RunOwnerMaintenance { task } => {
                 self.run_one_owner_maintenance_turn(task).await
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeTurn::RunInspectorMainReceiver { wake } => {
                 let Some(dispatch) = dispatch_inspector_main_owner_wake(wake) else {
                     return RenderRuntimeDispatchOutcome::BackgroundComplete(Ok(()));
@@ -1082,6 +1085,7 @@ impl RendererOwnerHandle {
                     dispatch.into_parts();
                 let command_admission_output_predecessor =
                     renderer_output_fence_for_tail_on_bound_owner_local_store(token);
+                #[cfg(feature = "devtools-protocol")]
                 RenderRuntimeDispatchOutcome::InspectorMainCommandClaimed {
                     reply_tx,
                     command_admission_output_predecessor,
@@ -1093,6 +1097,7 @@ impl RendererOwnerHandle {
                     }),
                 }
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeTurn::RunDevToolsMainCommand {
                 token,
                 command,
@@ -1114,6 +1119,7 @@ impl RendererOwnerHandle {
                 self.run_live_page_command_turn(token, command, capture_policy)
                     .await
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeTurn::ContinueLivePageRuntimeCommandLifecycle {
                 token,
                 scope_id,

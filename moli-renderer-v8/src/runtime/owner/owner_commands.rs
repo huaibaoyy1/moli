@@ -341,6 +341,7 @@ impl RendererOwnerHandle {
         &self,
         command: RendererOwnerCommand,
     ) -> Result<RendererOwnerReply> {
+        #[cfg(feature = "devtools-protocol")]
         if moli_trace::cdp_nav_timing_enabled()
             && let Some(command_label) = owner_command_timing_label(&command)
         {
@@ -369,6 +370,7 @@ impl RendererOwnerHandle {
             self.release_rejected_command_output_reservation(&command);
             return Err(error);
         }
+        #[cfg(feature = "devtools-protocol")]
         if moli_trace::cdp_nav_timing_enabled()
             && let Some(command_label) = owner_command_timing_label(&command)
         {
@@ -658,6 +660,7 @@ impl RendererOwnerHandle {
                     ),
                     _ => unreachable!("combined renderer page command pattern must match"),
                 };
+                #[cfg(feature = "devtools-protocol")]
                 if moli_trace::cdp_nav_timing_enabled()
                     && let Some(command_label) = renderer_page_command_timing_label(&command)
                 {
@@ -676,6 +679,7 @@ impl RendererOwnerHandle {
                     },
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererOwnerCommand::FinalizeRuntimeInspectorSessionDetach {
                 token,
                 inspector_session_id,

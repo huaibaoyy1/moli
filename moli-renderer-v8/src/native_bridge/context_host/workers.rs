@@ -1,4 +1,5 @@
 mod registration;
+mod control;
 
 use crate::structured_clone::V8StructuredClonePayload;
 use crate::worker::WorkerHandle;
@@ -18,6 +19,7 @@ pub(super) struct WorkerModuleStaticImportPolicySnapshot {
 
 pub(super) enum WorkerExecutionState {
     Loading {
+        native_page: Option<std::rc::Rc<crate::context_bootstrap::huaibao::NativePage>>,
         pending_messages: Vec<V8StructuredClonePayload>,
         load_task: Option<tokio::task::JoinHandle<()>>,
         terminated: bool,
@@ -29,6 +31,10 @@ pub(super) enum WorkerExecutionState {
         /// after navigation, but can never rebind to the then-current main
         /// Document.
         outside_settings_load: crate::network::loads::ResourceLoadLease,
+        fingerprint_profile: Option<std::sync::Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
+        global_count: Option<u32>,
+        canvas_backend: moli_browser_profile::CanvasBackend,
+        rendering: moli_browser_profile::PageRenderingOptions,
         name: String,
         module_credentials_mode: moli_fetch::RequestCredentialsMode,
         module_static_import_policy: Option<Box<WorkerModuleStaticImportPolicySnapshot>>,

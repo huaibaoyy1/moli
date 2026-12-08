@@ -1,9 +1,9 @@
 use super::*;
 use crate::content_security_policy::TrustedTypesForScriptRequirements;
-use crate::util::{get_private_value, set_private_value};
+use crate::util::{constructor_prototype_object, get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::webidl;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod policy_callbacks;
 mod realm_state;
@@ -24,15 +24,36 @@ const TRUSTED_TYPE_HTML_CONSTRUCTOR_SLOT: &str = "__moliTrustedHTMLConstructor";
 const TRUSTED_TYPE_SCRIPT_CONSTRUCTOR_SLOT: &str = "__moliTrustedScriptConstructor";
 const TRUSTED_TYPE_SCRIPT_URL_CONSTRUCTOR_SLOT: &str = "__moliTrustedScriptURLConstructor";
 const TRUSTED_TYPES_DEFAULT_POLICY_SLOT: &str = "__moliTrustedTypesDefaultPolicy";
+const TRUSTED_TYPE_POLICY_PROTOTYPE_SLOT: &str = "__moliTrustedTypePolicyPrototype";
 const TRUSTED_TYPES_CREATE_HTML_SLOT: &str = "__moliTrustedTypesCreateHTML";
 const TRUSTED_TYPES_CREATE_SCRIPT_SLOT: &str = "__moliTrustedTypesCreateScript";
 const TRUSTED_TYPES_CREATE_SCRIPT_URL_SLOT: &str = "__moliTrustedTypesCreateScriptURL";
+const TRUSTED_TYPES_POLICY_NAME_SLOT: &str = "__moliTrustedTypesPolicyName";
 
-#[derive(Default, WebApiObject)]
-#[webapi(prototype = "Object", interface = web_api_interfaces::TrustedTypePolicyFactory)]
-struct TrustedTypesFactoryDeclaration {
-    #[webapi(method, callback = trusted_types_create_policy_callback, length = 2)]
+#[derive(WebApiObject)]
+#[webapi(interface = web_api_interfaces::TrustedTypePolicyFactory)]
+struct TrustedTypesFactoryDeclaration<'scope> {
+    #[webapi(prototype)]
+    prototype: v8::Local<'scope, v8::Object>,
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::TrustedTypePolicyFactory, enumerable, receiver)]
+struct TrustedTypesFactoryPrototypeDeclaration {
+    #[webapi(accessor_property = "emptyHTML", getter = trusted_types_empty_html_getter)]
+    empty_html: (),
+    #[webapi(accessor_property, getter = trusted_types_empty_script_getter)]
+    empty_script: (),
+    #[webapi(accessor_property, getter = trusted_types_default_policy_getter)]
+    default_policy: (),
+    #[webapi(method, callback = trusted_types_create_policy_callback, length = 1)]
     create_policy: (),
+    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 2)]
+    get_attribute_type: (),
+    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 2)]
+    get_property_type: (),
+    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 0)]
+    get_type_mapping: (),
     #[webapi(method = "isHTML", callback = trusted_types_is_html_callback, length = 1)]
     is_html: (),
     #[webapi(method, callback = trusted_types_is_script_callback, length = 1)]
@@ -51,21 +72,34 @@ struct TrustedTypeObjectDeclaration<'scope> {
 #[derive(Default, WebApiObject)]
 #[webapi(plain)]
 struct TrustedTypePrototypeDeclaration {
-    #[webapi(method = "toString", callback = trusted_type_to_string_callback, length = 0)]
-    to_string: (),
-    #[webapi(method = "toJSON", callback = trusted_type_to_string_callback, length = 0)]
+    #[webapi(method = "toJSON", callback = trusted_type_to_string_callback, length = 0, enumerable)]
     to_json: (),
+    #[webapi(method = "toString", callback = trusted_type_to_string_callback, length = 0, enumerable)]
+    to_string: (),
     #[webapi(method, callback = trusted_type_to_string_callback, length = 0)]
     value_of: (),
 }
 
 #[derive(WebApiObject)]
-#[webapi(prototype = "Object", interface = web_api_interfaces::TrustedTypePolicy)]
+#[webapi(interface = web_api_interfaces::TrustedTypePolicy)]
 struct TrustedTypePolicyDeclaration<'scope> {
-    #[webapi(data_property)]
-    name: v8::Local<'scope, v8::String>,
+    #[webapi(prototype)]
+    prototype: v8::Local<'scope, v8::Object>,
+    #[webapi(slot = TRUSTED_TYPES_POLICY_NAME_SLOT)]
+    name_value: v8::Local<'scope, v8::String>,
     #[webapi(slot = TRUSTED_TYPES_CREATE_HTML_SLOT)]
     create_html_callback: Option<v8::Local<'scope, v8::Object>>,
+    #[webapi(slot = TRUSTED_TYPES_CREATE_SCRIPT_SLOT)]
+    create_script_callback: Option<v8::Local<'scope, v8::Object>>,
+    #[webapi(slot = TRUSTED_TYPES_CREATE_SCRIPT_URL_SLOT)]
+    create_script_url_callback: Option<v8::Local<'scope, v8::Object>>,
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::TrustedTypePolicy, enumerable, receiver)]
+struct TrustedTypePolicyPrototypeDeclaration {
+    #[webapi(accessor_property, getter = trusted_type_policy_name_getter)]
+    name: (),
     #[webapi(
         method = "createHTML",
         callback = trusted_type_policy_create_callback,
@@ -73,8 +107,6 @@ struct TrustedTypePolicyDeclaration<'scope> {
         length = 1
     )]
     create_html: (),
-    #[webapi(slot = TRUSTED_TYPES_CREATE_SCRIPT_SLOT)]
-    create_script_callback: Option<v8::Local<'scope, v8::Object>>,
     #[webapi(
         method,
         callback = trusted_type_policy_create_callback,
@@ -82,8 +114,6 @@ struct TrustedTypePolicyDeclaration<'scope> {
         length = 1
     )]
     create_script: (),
-    #[webapi(slot = TRUSTED_TYPES_CREATE_SCRIPT_URL_SLOT)]
-    create_script_url_callback: Option<v8::Local<'scope, v8::Object>>,
     #[webapi(
         method = "createScriptURL",
         callback = trusted_type_policy_create_callback,
@@ -160,6 +190,16 @@ const TRUSTED_TYPE_KINDS: [TrustedTypeKind; 3] = [
     TrustedTypeKind::Script,
     TrustedTypeKind::ScriptUrl,
 ];
+
+/// 在原模板安装真实TrustedTypes成员；参数为当前作用域、模板与接口名，无返回值或新增异常，必须在对象绑定前调用以保留原私有槽和receiver。
+pub(crate) fn install_trusted_types_template_bindings<'s>(scope: &mut v8::PinScope<'s, '_, ()>, template: v8::Local<'s, v8::FunctionTemplate>, name: &str) {
+    let prototype = template.prototype_template(scope);
+    match name {
+        "TrustedTypePolicyFactory" => TrustedTypesFactoryPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "TrustedTypePolicy" => TrustedTypePolicyPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        _ => {}
+    }
+}
 
 pub(crate) fn install_trusted_types_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -717,8 +757,15 @@ fn trusted_types_create_policy_callback<'s>(
         return;
     }
 
+    let global = scope.get_current_context().global(scope);
+    let Some(prototype) = get_private_value(scope, global, TRUSTED_TYPE_POLICY_PROTOTYPE_SLOT)
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else {
+        throw_type_error(scope, "TrustedTypePolicy prototype is unavailable.");
+        return;
+    };
     let policy_name = v8_string(scope, &name).unwrap_or_else(|| v8::String::empty(scope));
     let policy = TrustedTypePolicyDeclaration::new(
+        prototype,
         policy_name,
         callbacks.create_html,
         callbacks.create_script,
@@ -747,6 +794,73 @@ fn trusted_types_policy_name_allowed(scope: &mut v8::PinScope<'_, '_>, name: &st
         return true;
     };
     unsafe { &*host_ptr }.allows_trusted_type_policy_name(scope, name)
+}
+
+/// 返回 TrustedTypePolicyFactory.emptyHTML 的占位值。
+/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：当前实现返回 `undefined`。
+/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
+fn trusted_types_empty_html_getter<'s>(
+    _scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set_undefined();
+}
+
+/// 返回 TrustedTypePolicyFactory.emptyScript 的占位值。
+/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：当前实现返回 `undefined`。
+/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
+fn trusted_types_empty_script_getter<'s>(
+    _scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set_undefined();
+}
+
+/// 返回 TrustedTypePolicyFactory.defaultPolicy 的当前缓存值。
+/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：已创建 default policy 时返回该对象，否则返回 `null`。
+/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
+fn trusted_types_default_policy_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let global = scope.get_current_context().global(scope);
+    match get_private_value(scope, global, TRUSTED_TYPES_DEFAULT_POLICY_SLOT) {
+        Some(policy) => rv.set(policy),
+        None => rv.set_null(),
+    }
+}
+
+/// 提供 TrustedTypePolicyFactory 尚未实现的类型映射查询占位方法。
+/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：当前实现返回 `undefined`。
+/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
+fn trusted_types_factory_stub_callback<'s>(
+    _scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set_undefined();
+}
+
+/// 读取 TrustedTypePolicy.name 的私有槽值。
+/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
+/// 返回：合法 policy 返回名称，缺失时返回 `undefined`。
+/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
+fn trusted_type_policy_name_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    match get_private_value(scope, args.this(), TRUSTED_TYPES_POLICY_NAME_SLOT) {
+        Some(value) => rv.set(value),
+        None => rv.set_undefined(),
+    }
 }
 
 fn trusted_type_policy_create_callback<'s>(

@@ -68,6 +68,7 @@ pub(in crate::native_bridge) fn node_create_element_callback<'s>(
             rv.set_null();
             return;
         };
+        #[cfg(feature = "devtools-protocol")]
         unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, created_handle);
         set_wrapped_handle_or_null_for_receiver(
             scope,
@@ -161,6 +162,7 @@ pub(in crate::native_bridge) fn node_create_element_ns_callback<'s>(
                 rv.set_null();
                 return;
             };
+            #[cfg(feature = "devtools-protocol")]
             unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, created_handle);
             set_wrapped_handle_or_null_for_receiver(
                 scope,
@@ -195,6 +197,7 @@ pub(in crate::native_bridge) fn node_create_element_ns_callback<'s>(
         rv.set_null();
         return;
     };
+    #[cfg(feature = "devtools-protocol")]
     unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, created_handle);
     set_wrapped_handle_or_null_for_receiver(
         scope,

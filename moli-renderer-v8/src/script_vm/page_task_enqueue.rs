@@ -844,6 +844,14 @@ impl ScriptVm {
         self.document_runtime.next_timeout_deadline()
     }
 
+    pub(crate) fn logical_next_timeout_deadline(&self) -> Option<Instant> {
+        self.document_runtime.logical_next_timeout_deadline()
+    }
+
+    pub(crate) fn page_clock(&self) -> moli_time::PageClock {
+        self.renderer_document_isolate.page_clock()
+    }
+
     pub(crate) fn record_runtime_warning(&mut self, message: std::fmt::Arguments<'_>) {
         let text = message.to_string();
         let execution_context_id = self.runtime_observable_default_execution_context_id();

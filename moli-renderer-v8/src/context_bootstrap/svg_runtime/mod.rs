@@ -17,6 +17,15 @@ mod bindings;
 mod builders;
 mod callbacks;
 mod rect;
+mod ordered_lists;
+mod filter_elements;
+mod element_misc;
+mod simple_elements;
+mod advanced_elements;
+mod remaining_elements;
+mod point;
+mod element_surface;
+pub(crate) use callbacks::svg_box_animated_length_getter;
 
 const SVG_GRAPHICS_TRANSFORM_SLOT: &str = "__moliSvgGraphicsTransform";
 const SVG_PATTERN_TRANSFORM_SLOT: &str = "__moliSvgPatternTransform";
@@ -228,6 +237,12 @@ const SVG_LENGTH_TYPE_IN: u32 = 8;
 const SVG_LENGTH_TYPE_PT: u32 = 9;
 const SVG_LENGTH_TYPE_PC: u32 = 10;
 
+const SVG_ANGLE_TYPE_UNKNOWN: u32 = 0;
+const SVG_ANGLE_TYPE_UNSPECIFIED: u32 = 1;
+const SVG_ANGLE_TYPE_DEG: u32 = 2;
+const SVG_ANGLE_TYPE_RAD: u32 = 3;
+const SVG_ANGLE_TYPE_GRAD: u32 = 4;
+
 const SVG_TRANSFORM_TYPE_UNKNOWN: u32 = 0;
 const SVG_TRANSFORM_TYPE_MATRIX: u32 = 1;
 const SVG_TRANSFORM_TYPE_TRANSLATE: u32 = 2;
@@ -256,9 +271,19 @@ pub(in crate::context_bootstrap) fn install_svg_template_bindings<'s>(
 ) {
     bindings::install_svg_element_accessor_bindings(scope, template, name);
     match name {
+        "SVGElement" => element_surface::install_suffix(scope, template),
+        "SVGAngle" => bindings::install_svg_angle_bindings(scope, template),
         "SVGLength" => bindings::install_svg_length_bindings(scope, template),
         "SVGNumber" => bindings::install_svg_number_bindings(scope, template),
         "SVGRect" => rect::install_bindings(scope, template),
+        "SVGAnimatedAngle" => bindings::install_svg_animated_angle_bindings(scope, template),
+        "SVGAnimatedBoolean" => bindings::install_svg_animated_boolean_bindings(scope, template),
+        "SVGAnimatedInteger" => bindings::install_svg_animated_integer_bindings(scope, template),
+        "SVGAnimatedPreserveAspectRatio" => {
+            bindings::install_svg_animated_preserve_aspect_ratio_bindings(scope, template)
+        }
+        "SVGAnimatedRect" => bindings::install_svg_animated_rect_bindings(scope, template),
+        "SVGAnimatedString" => bindings::install_svg_animated_string_bindings(scope, template),
         "SVGAnimatedLength" => bindings::install_svg_animated_length_bindings(scope, template),
         "SVGLengthList" => bindings::install_svg_length_list_bindings(scope, template),
         "SVGAnimatedLengthList" => {
@@ -277,10 +302,54 @@ pub(in crate::context_bootstrap) fn install_svg_template_bindings<'s>(
         "SVGAnimatedTransformList" => {
             bindings::install_svg_animated_transform_list_bindings(scope, template)
         }
+        "SVGPointList" | "SVGStringList" => {
+            ordered_lists::install(scope, template, name)
+        }
+        "SVGPoint" => point::install(scope, template),
+        "SVGFEBlendElement"
+        | "SVGFEColorMatrixElement"
+        | "SVGFECompositeElement"
+        | "SVGFEConvolveMatrixElement"
+        | "SVGFEGaussianBlurElement"
+        | "SVGFEOffsetElement"
+        | "SVGFEPointLightElement"
+        | "SVGFEFloodElement"
+        | "SVGFEImageElement"
+        | "SVGFEComponentTransferElement" => {
+            filter_elements::install(scope, template, name)
+        }
+        "SVGMarkerElement" | "SVGMaskElement" | "SVGStopElement" | "SVGViewElement" => {
+            element_misc::install(scope, template, name)
+        }
+        "SVGAElement"
+        | "SVGAnimationElement"
+        | "SVGClipPathElement"
+        | "SVGComponentTransferFunctionElement"
+        | "SVGFEDiffuseLightingElement"
+        | "SVGFEDisplacementMapElement"
+        | "SVGFEDistantLightElement"
+        | "SVGFEDropShadowElement" => simple_elements::install(scope, template, name),
+        "SVGFEMergeElement"
+        | "SVGFEMergeNodeElement"
+        | "SVGFEMorphologyElement"
+        | "SVGFESpecularLightingElement"
+        | "SVGFESpotLightElement"
+        | "SVGFETileElement"
+        | "SVGFETurbulenceElement"
+        | "SVGFilterElement" => advanced_elements::install(scope, template, name),
+        "SVGLinearGradientElement"
+        | "SVGMPathElement"
+        | "SVGPolygonElement"
+        | "SVGPolylineElement"
+        | "SVGPreserveAspectRatio"
+        | "SVGRadialGradientElement"
+        | "SVGSymbolElement"
+        | "SVGTextPathElement" => remaining_elements::install(scope, template, name),
         "SVGTransformList" => bindings::install_svg_transform_list_bindings(scope, template),
         "SVGTransform" => bindings::install_svg_transform_bindings(scope, template),
         "SVGMatrix" => bindings::install_svg_matrix_bindings(scope, template),
         "SVGGraphicsElement" => bindings::install_svg_graphics_element_bindings(scope, template),
+        "SVGUseElement" => bindings::install_svg_use_element_bindings(scope, template),
         "SVGGeometryElement" => bindings::install_svg_geometry_element_bindings(scope, template),
         "SVGTextContentElement" => {
             bindings::install_svg_text_content_element_bindings(scope, template)
@@ -288,4 +357,11 @@ pub(in crate::context_bootstrap) fn install_svg_template_bindings<'s>(
         "SVGSVGElement" => bindings::install_svg_svg_element_bindings(scope, template),
         _ => {}
     }
+}
+
+pub(in crate::context_bootstrap) fn install_svg_element_prefix_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    element_surface::install_prefix(scope, template);
 }

@@ -107,6 +107,14 @@ pub(crate) fn html_constructor_new_target_passes_early_sanity(
     )
 }
 
+pub(crate) fn is_direct_builtin_html_constructor(
+    scope: &mut v8::PinScope<'_, '_>,
+    active_constructor_name: &str,
+    constructor: v8::Local<'_, v8::Function>,
+) -> bool {
+    is_active_builtin_constructor(scope, active_constructor_name, constructor)
+}
+
 fn owner_document_for_registered_constructor(
     host_ptr: *mut JsContextHost,
     registry_key: CustomElementRegistryKey,

@@ -1,9 +1,11 @@
 ---
 name: moli-websearch
-description: Search the web by keyword or reverse-search images with Moli to find subjects, sources, exact matches, or similar images—even when Moli is not named. For fetching a known URL, use moli-webfetch.
+description: Development-only CLI tool. Search the web by keyword or reverse-search images with Moli to find subjects, sources, exact matches, or similar images—even when Moli is not named. For fetching a known URL, use moli-webfetch.
 ---
 
 # Search the Web with Moli
+
+This skill uses the dev CLI only. Production release provides a Core dynamic library for language bindings or the C ABI, without a CLI or external protocol server. Do not apply this CLI workflow to a release DLL.
 
 Search by keyword or image and verify source pages with Moli throughout.
 
@@ -73,23 +75,18 @@ Use `--wait-until domcontentloaded` for Toutiao, Sogou Weixin, and Naver.
 
 ## Workflow
 
-1. Check `moli --version`. If unavailable, install the latest prebuilt release.
-
-   Linux/macOS:
+1. Use a dev CLI built from this repository. From the repository root, build
+   it with the project Rust toolchain:
 
    ```bash
-   curl --proto '=https' --tlsv1.2 -fsSL \
-     https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
+   cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
    ```
 
-   Windows:
+   Windows also supports `.\build-windows.bat quick`. Add `target/quick-dev`
+   to `PATH`, or use `target/quick-dev/moli` (`moli.exe` on Windows) directly.
+   Resolve that dev binary and run `moli --version` before continuing.
+   For release integration use [the Core binding manual](../../Huaibao/RELEASE_RESOURCE_USAGE.md).
 
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
-   ```
-
-   Resolve the installed binary again; fallback locations are
-   `~/.local/bin/moli` and `%LOCALAPPDATA%\Moli\bin\moli.exe`.
 2. Start with the [fast path](#fast-path); read
    [keyword recipes](references/websearch.md) or
    [image recipes](references/imagesearch.md) as needed.

@@ -375,6 +375,9 @@ impl PreparedProtocolOutputs {
                     .await
                     .append_to_output_sink(&mut prepared);
             }
+            RendererOwnerAction::DetachedParserScriptFetchResponsePause { source_document, info, continuation } => {
+                crate::domains::fetch::detached_parser_script_fetch_response_pause_prepared_outputs_for_renderer_record_async(conn, owner, source_document, *info, continuation).await.append_to_output_sink(&mut prepared);
+            }
             RendererOwnerAction::SharedWorkerTargetLifecycle(event) => {
                 if let Some((browser_context_id, _)) = conn.target_owner_identity_for_owner(owner) {
                     crate::domains::target::

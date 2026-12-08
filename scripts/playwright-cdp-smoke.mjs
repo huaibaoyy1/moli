@@ -63,8 +63,8 @@ function moliBinary() {
     return resolve(process.env.MOLI_BIN);
   }
   const candidates = [
-    join(repoRoot, 'target', 'debug', 'moli'),
-    join(repoRoot, 'target', 'release', 'moli'),
+    join(repoRoot, 'target', 'quick-dev', process.platform === 'win32' ? 'moli.exe' : 'moli'),
+    join(repoRoot, 'target', 'debug', process.platform === 'win32' ? 'moli.exe' : 'moli'),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) {
@@ -72,7 +72,7 @@ function moliBinary() {
     }
   }
   throw new Error(
-    'missing moli binary. Build one first with `cargo build -p moli`, or set MOLI_BIN.',
+    'missing dev Moli CLI. Build with `cargo build --profile quick-dev -p moli --features protocol-server`, or set MOLI_BIN.',
   );
 }
 

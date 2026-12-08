@@ -83,16 +83,7 @@ impl LayoutSource for NativeLayoutSourceView<'_> {
                 self.runtime
                     .child_browsing_context_host_for_document_handle(document)
             })
-            .filter(|frame| {
-                self.host().is_html_element_named(*frame, "iframe")
-                    || self.host().is_html_element_named(*frame, "frame")
-            })
-            .and_then(|frame| self.host().get_attribute(frame, "scrolling"))
-            .is_some_and(|value| {
-                ["no", "off", "noscroll"]
-                    .iter()
-                    .any(|keyword| value.eq_ignore_ascii_case(keyword))
-            })
+            .is_some_and(|frame| self.runtime.frame_disables_viewport_user_scrolling(frame))
     }
 
     fn flat_parent(&self, node: Self::NodeId) -> Option<Self::NodeId> {
@@ -127,6 +118,7 @@ impl LayoutSource for NativeLayoutSourceView<'_> {
     }
 
     fn text(&self, node: Self::NodeId) -> Option<&str> {
+        if !self.runtime.rendering().fonts { return Some(""); }
         self.host().node(node).and_then(Node::data_value)
     }
 
@@ -207,7 +199,7 @@ impl LayoutSource for NativeLayoutSourceView<'_> {
                 })
             }
             Some(LayoutReplacedKind::Svg) => {
-                super::inline_svg::replaced_resource(self.host(), node, style)
+                super::inline_svg::replaced_resource(self.host(), node, style,self.runtime.rendering().fonts)
             }
             Some(LayoutReplacedKind::Canvas) => {
                 let pixels = self.runtime.canvas_pixels_for_layout(node)?;

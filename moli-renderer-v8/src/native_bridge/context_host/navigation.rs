@@ -62,6 +62,8 @@ pub(crate) struct PendingLocationNavigation {
     pub(crate) request_method: String,
     pub(crate) request_body: Option<Vec<u8>>,
     pub(crate) request_headers: Vec<(String, String)>,
+    pub(crate) approval: Option<u64>,
+    pub(crate) no_referrer: bool,
     pub(crate) browser_navigation_kind: BrowserNavigationRequestKind,
     pub(crate) navigation_initiator: Option<crate::runtime::RendererNavigationInitiator>,
     pub(crate) initial_document_environment:
@@ -185,6 +187,8 @@ impl JsContextHost {
                 request_method,
                 request_body,
                 request_headers,
+                approval: None,
+                no_referrer: false,
                 browser_navigation_kind,
                 navigation_initiator: None,
                 initial_document_environment: None,
@@ -218,6 +222,8 @@ impl JsContextHost {
                 request_method: "GET".to_owned(),
                 request_body: None,
                 request_headers: Vec::new(),
+                approval: None,
+                no_referrer: false,
                 browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
                 navigation_initiator: None,
                 initial_document_environment: None,
@@ -228,6 +234,15 @@ impl JsContextHost {
             },
         )));
         self.handoff_ordinary_page_turn_navigation(handoff);
+    }
+
+    /// 登记宿主导航的权限信息，仅在这一条待提交记录上生效。
+    pub(crate) fn record_host_navigation(&mut self, url: Url, seed: Option<NavigationHistoryEntrySeed>, approval: Option<u64>, no_referrer: bool) {
+        self.record_pending_location_navigation(url, seed);
+        if let Some(PendingTopLevelNavigation::Location(pending)) = self.pending_top_level_navigation.as_mut() {
+            pending.approval = approval;
+            pending.no_referrer = no_referrer;
+        }
     }
 
     pub(crate) fn set_pending_location_navigation_source(
@@ -365,6 +380,7 @@ impl JsContextHost {
             return;
         };
         let pending = *pending;
+        #[cfg(feature = "devtools-protocol")]
         if let Some(id) = pending.web_mcp_invocation {
             crate::context_bootstrap::web_mcp::fail_navigation(self, id);
         }

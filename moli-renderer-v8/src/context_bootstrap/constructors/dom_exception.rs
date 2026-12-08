@@ -76,12 +76,12 @@ struct DomErrorObjectDeclaration<'scope> {
     intrinsic_prototype_parent = v8::Intrinsic::ErrorPrototype
 )]
 struct DomExceptionPrototypeAccessorsDeclaration {
-    #[webapi(accessor_property, getter = dom_exception_message_getter_callback, enumerable)]
-    message: (),
-    #[webapi(accessor_property, getter = dom_exception_name_getter_callback, enumerable)]
-    name: (),
     #[webapi(accessor_property, getter = dom_exception_code_getter_callback, enumerable)]
     code: (),
+    #[webapi(accessor_property, getter = dom_exception_name_getter_callback, enumerable)]
+    name: (),
+    #[webapi(accessor_property, getter = dom_exception_message_getter_callback, enumerable)]
+    message: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -154,6 +154,9 @@ pub(crate) fn install_dom_exception_template_bindings<'s>(
     match interface_name {
         "DOMException" => {
             DomExceptionPrototypeAccessorsDeclaration::initialize_template(scope, template);
+            DomExceptionPrototypeAccessorsDeclaration::initialize_prototype_template(
+                scope, prototype,
+            );
             for constant in DOM_EXCEPTION_CONSTANTS {
                 let value = u32::from(constant.value);
                 let value = WebApiTemplateValue::to_v8_template_value(&value, scope)
@@ -162,17 +165,15 @@ pub(crate) fn install_dom_exception_template_bindings<'s>(
                 template.set_with_attr(
                     key.into(),
                     value.into(),
-                    v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
+                    moli_webapi_declare::webidl_constant_property_attributes(),
                 );
                 prototype.set_with_attr(
                     key.into(),
                     value.into(),
-                    v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
+                    moli_webapi_declare::webidl_constant_property_attributes(),
                 );
             }
-            DomExceptionPrototypeAccessorsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
+
         }
         "DOMError" => {
             DomErrorPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);

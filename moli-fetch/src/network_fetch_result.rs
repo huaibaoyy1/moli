@@ -1,6 +1,4 @@
-use crate::headers::{
-    decode_http_header_bytes, parse_http_header_line, parse_http_response_header_line,
-};
+use crate::headers::{decode_http_header_bytes, parse_http_response_header_line};
 
 use std::{fmt, sync::Arc};
 
@@ -27,15 +25,6 @@ impl NetworkRequestObservation {
             headers,
             cookie_report: None,
             truncated: false,
-        }
-    }
-
-    fn from_header_block(data: &[u8], cookie_report: Option<StoredCookieQueryReport>) -> Self {
-        let (data, truncated) = bounded_header_data(data);
-        Self {
-            headers: parse_request_header_block(data),
-            cookie_report,
-            truncated,
         }
     }
 
@@ -216,7 +205,7 @@ impl NetworkObservationRecorder {
         self.state.lock().current_request_cookie_report = cookie_report;
     }
 
-    pub(crate) fn record_request_header_block(&self, data: &[u8]) {
+    pub(crate) fn record_request_headers(&self, headers: Vec<(String, Vec<u8>)>) {
         let mut state = self.state.lock();
         state.pending_response = None;
         if state.journal.exchanges.len() == MAX_OBSERVED_EXCHANGES {
@@ -228,7 +217,16 @@ impl NetworkObservationRecorder {
             .journal
             .exchanges
             .push(NetworkExchangeObservation::request_only(
-                NetworkRequestObservation::from_header_block(data, cookie_report),
+                NetworkRequestObservation {
+                    headers: headers
+                        .into_iter()
+                        .map(|(name, value)| {
+                            (name, decode_http_header_bytes(&value).into_owned())
+                        })
+                        .collect(),
+                    cookie_report,
+                    truncated: false,
+                },
             ));
     }
 
@@ -282,13 +280,6 @@ impl NetworkObservationRecorder {
         }
     }
 
-    pub(crate) fn record_failed_proxy_connect_terminal(&self) {
-        self.state
-            .lock()
-            .journal
-            .terminal_response_is_failed_proxy_connect = true;
-    }
-
     pub(crate) fn snapshot(&self) -> NetworkObservationJournal {
         self.state.lock().journal.clone()
     }
@@ -316,43 +307,6 @@ impl PendingResponseObservation {
             truncated: self.truncated,
         }
     }
-}
-
-fn bounded_header_data(data: &[u8]) -> (&[u8], bool) {
-    if data.len() > MAX_OBSERVED_HEADER_BLOCK_BYTES {
-        (&data[..MAX_OBSERVED_HEADER_BLOCK_BYTES], true)
-    } else {
-        (data, false)
-    }
-}
-
-fn parse_request_header_block(data: &[u8]) -> Vec<(String, String)> {
-    decode_http_header_bytes(data)
-        .lines()
-        .enumerate()
-        .filter_map(|(index, line)| {
-            let line = line.trim_end_matches('\r');
-            if (index == 0 && is_http_request_line(line)) || line.starts_with(':') {
-                return None;
-            }
-            parse_http_header_line(line)
-        })
-        .collect()
-}
-
-fn is_http_request_line(line: &str) -> bool {
-    let mut fields = line.split_whitespace();
-    let (Some(method), Some(target), Some(version), None) =
-        (fields.next(), fields.next(), fields.next(), fields.next())
-    else {
-        return false;
-    };
-    !method.is_empty()
-        && method
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
-        && !target.is_empty()
-        && version.starts_with("HTTP/")
 }
 
 fn parse_status_line(line: &str) -> Option<u16> {
@@ -703,53 +657,32 @@ mod tests {
     }
 
     #[test]
-    fn recorder_preserves_redirect_exchange_order_and_raw_response_status() {
+    fn recorder_accepts_transport_headers_without_fabricating_request_version() {
         let recorder = NetworkObservationRecorder::default();
-        recorder.record_request_header_block(
-            b"GET /start HTTP/1.1\r\nHost: example.test\r\nAccept-Encoding: gzip\r\n\r\n",
-        );
-        recorder.record_response_header_line(b"HTTP/1.1 302 Found\r\n");
-        recorder.record_response_header_line(b"Location: /final\r\n");
-        recorder.record_response_header_line(b"\r\n");
-        recorder.record_request_header_block(
-            b"GET /final HTTP/1.1\r\nHost: example.test\r\nIf-None-Match: \"v1\"\r\n\r\n",
-        );
-        recorder.record_response_header_line(b"HTTP/1.1 304 Not Modified\r\n");
-        recorder.record_response_header_line(b"ETag: \"v1\"\r\n");
+        recorder.record_request_headers(vec![
+            ("Host".to_owned(), b"example.test".to_vec()),
+            ("Accept-Encoding".to_owned(), b"gzip".to_vec()),
+        ]);
+        recorder.record_response_header_line(b"HTTP/2 200 OK\r\n");
         recorder.record_response_header_line(b"\r\n");
 
         let journal = recorder.snapshot();
-        assert_eq!(journal.exchanges().len(), 2);
         assert_eq!(
-            journal.exchanges()[0].request().headers(),
+            journal
+                .final_request_observation()
+                .expect("request observation")
+                .headers(),
             [
                 ("Host".to_owned(), "example.test".to_owned()),
                 ("Accept-Encoding".to_owned(), "gzip".to_owned()),
             ]
         );
         assert_eq!(
-            journal.exchanges()[0]
-                .response()
-                .expect("redirect response")
-                .status(),
-            302
-        );
-        assert_eq!(
-            journal
-                .final_request_observation()
-                .expect("final request")
-                .headers(),
-            [
-                ("Host".to_owned(), "example.test".to_owned()),
-                ("If-None-Match".to_owned(), "\"v1\"".to_owned()),
-            ]
-        );
-        assert_eq!(
             journal
                 .final_response_observation()
-                .expect("final response")
+                .expect("response observation")
                 .status(),
-            304
+            200
         );
     }
 
@@ -774,73 +707,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn recorder_bounds_exchange_count() {
-        let recorder = NetworkObservationRecorder::default();
-        for index in 0..=MAX_OBSERVED_EXCHANGES {
-            recorder.record_request_header_block(
-                format!("GET /{index} HTTP/1.1\r\nHost: example.test\r\n\r\n").as_bytes(),
-            );
-        }
-        recorder.record_response_header_line(b"HTTP/1.1 200 OK\r\n");
-        recorder.record_response_header_line(b"Content-Length: 0\r\n");
-        recorder.record_response_header_line(b"\r\n");
-
-        let journal = recorder.snapshot();
-        assert_eq!(journal.exchanges().len(), MAX_OBSERVED_EXCHANGES);
-        assert!(journal.truncated());
-        assert!(journal.exchanges().last().unwrap().response().is_none());
-    }
-
-    #[test]
-    fn recorder_bounds_each_header_block() {
-        let recorder = NetworkObservationRecorder::default();
-        let mut request = b"GET / HTTP/1.1\r\nX-Large: ".to_vec();
-        request.resize(MAX_OBSERVED_HEADER_BLOCK_BYTES + 1, b'a');
-        recorder.record_request_header_block(&request);
-
-        let journal = recorder.snapshot();
-        let request = journal
-            .final_request_observation()
-            .expect("request observation");
-        assert!(request.truncated());
-        assert!(journal.truncated());
-    }
-
-    #[test]
-    fn recorder_skips_absolute_form_proxy_request_line() {
-        let recorder = NetworkObservationRecorder::default();
-        recorder.record_request_header_block(
-            b"GET http://example.test/proxy HTTP/1.1\r\nHost: example.test\r\nProxy-Connection: Keep-Alive\r\n\r\n",
-        );
-
-        let headers = recorder
-            .snapshot()
-            .final_request_observation()
-            .expect("request observation")
-            .headers()
-            .to_vec();
-        assert_eq!(
-            headers,
-            [
-                ("Host".to_owned(), "example.test".to_owned()),
-                ("Proxy-Connection".to_owned(), "Keep-Alive".to_owned()),
-            ]
-        );
-    }
-
-    #[test]
-    fn journal_append_takes_terminal_provenance_from_latest_result() {
-        let recorder = NetworkObservationRecorder::default();
-        recorder.record_failed_proxy_connect_terminal();
-        let failed_connect = recorder.snapshot();
-
-        let mut followed_by_target_response = failed_connect.clone();
-        followed_by_target_response.append(NetworkObservationJournal::default());
-        assert!(!followed_by_target_response.terminal_response_is_failed_proxy_connect());
-
-        let mut followed_by_connect_failure = NetworkObservationJournal::default();
-        followed_by_connect_failure.append(failed_connect);
-        assert!(followed_by_connect_failure.terminal_response_is_failed_proxy_connect());
-    }
 }

@@ -8,11 +8,13 @@ use super::{
         promise_trace_hook,
     },
 };
+#[cfg(feature = "devtools-protocol")]
+use crate::devtools::target::RendererDevToolsTargetShutdownRegistration;
+use crate::runtime::RendererIsolateShutdownRegistry as RendererDevToolsTargetShutdownRegistry;
+#[cfg(not(feature = "devtools-protocol"))]
+use crate::runtime::isolate_control::RendererIsolateShutdownRegistration as RendererDevToolsTargetShutdownRegistration;
 use crate::{
     context_bootstrap::ContextBootstrapAssets,
-    devtools::target::{
-        RendererDevToolsTargetShutdownRegistration, RendererDevToolsTargetShutdownRegistry,
-    },
     document_runtime::DocumentRuntime,
     exception_reporting::v8_message_listener,
     module_runtime::{
@@ -39,9 +41,13 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+#[cfg(debug_assertions)]
 static DOCUMENT_ISOLATE_CREATED_COUNT: AtomicU64 = AtomicU64::new(0);
+#[cfg(debug_assertions)]
 static DOCUMENT_ISOLATE_DESTROYED_COUNT: AtomicU64 = AtomicU64::new(0);
+#[cfg(debug_assertions)]
 static DOCUMENT_ISOLATE_LIVE_COUNT: AtomicU64 = AtomicU64::new(0);
+#[cfg(debug_assertions)]
 static DOCUMENT_ISOLATE_RESERVED_COUNT: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
@@ -122,6 +128,7 @@ impl RendererDeferredContextHostReleaseQueue {
     }
 }
 
+#[cfg(debug_assertions)]
 pub(crate) fn renderer_document_isolate_accounting_diagnostics()
 -> crate::runtime::RendererDocumentIsolateAccountingDiagnostics {
     crate::runtime::RendererDocumentIsolateAccountingDiagnostics {
@@ -137,6 +144,7 @@ pub(crate) struct RendererDocumentIsolateReservationAccounting;
 
 impl RendererDocumentIsolateReservationAccounting {
     pub(crate) fn new() -> Self {
+        #[cfg(debug_assertions)]
         DOCUMENT_ISOLATE_RESERVED_COUNT.fetch_add(1, Ordering::Relaxed);
         Self
     }
@@ -144,7 +152,9 @@ impl RendererDocumentIsolateReservationAccounting {
 
 impl Drop for RendererDocumentIsolateReservationAccounting {
     fn drop(&mut self) {
+        #[cfg(debug_assertions)]
         let previous = DOCUMENT_ISOLATE_RESERVED_COUNT.fetch_sub(1, Ordering::Relaxed);
+        #[cfg(debug_assertions)]
         debug_assert!(previous > 0, "document isolate reservation count underflow");
     }
 }
@@ -153,7 +163,9 @@ struct RendererDocumentIsolateAccountingGuard;
 
 impl RendererDocumentIsolateAccountingGuard {
     fn new() -> Self {
+        #[cfg(debug_assertions)]
         DOCUMENT_ISOLATE_CREATED_COUNT.fetch_add(1, Ordering::Relaxed);
+        #[cfg(debug_assertions)]
         DOCUMENT_ISOLATE_LIVE_COUNT.fetch_add(1, Ordering::Relaxed);
         Self
     }
@@ -161,8 +173,11 @@ impl RendererDocumentIsolateAccountingGuard {
 
 impl Drop for RendererDocumentIsolateAccountingGuard {
     fn drop(&mut self) {
+        #[cfg(debug_assertions)]
         DOCUMENT_ISOLATE_DESTROYED_COUNT.fetch_add(1, Ordering::Relaxed);
+        #[cfg(debug_assertions)]
         let previous = DOCUMENT_ISOLATE_LIVE_COUNT.fetch_sub(1, Ordering::Relaxed);
+        #[cfg(debug_assertions)]
         debug_assert!(previous > 0, "document isolate live count underflow");
     }
 }
@@ -181,6 +196,8 @@ pub(super) struct ScriptVmPageRealmBootstrap {
     pub(super) storage_bucket_store: crate::context_bootstrap::SharedStorageBucketStore,
     pub(super) renderer_page_script_environment: Option<RendererPageScriptEnvironment>,
     pub(super) reuse_main_window_proxy: bool,
+    pub(super) navigation_response_timing:
+        Option<crate::runtime::RendererNavigationResponseTiming>,
     // Partial bootstrap can drop before publication. Release bridge owners
     // before their native backing, and keep V8 alive until all of it
     // has been released.
@@ -524,6 +541,9 @@ impl RendererPageScriptEnvironment {
     pub(crate) fn isolate_identity_key(&self) -> usize {
         self.inner.renderer_document_isolate.identity_key()
     }
+    /// 向异步启动的专用Worker保留Page时钟；无参数，返回共享句柄，不暴露isolate地址或V8状态。
+    pub(crate) fn page_clock(&self) -> moli_time::PageClock { self.inner.renderer_document_isolate.page_clock() }
+
 
     pub(crate) fn capture_initial_document_environment(
         &self,
@@ -543,14 +563,16 @@ impl RendererPageScriptEnvironment {
             .renderer_document_isolate
             .build_bridge_bindings()?;
         let isolate_backend = self.inner.inspector_isolate_backend.clone();
+        let page_inspector = DocumentInspectorBinding::new(isolate_backend);
+        #[cfg(feature = "devtools-protocol")]
+        let page_inspector = page_inspector.with_output_journal(self.output_journal());
         Ok(RendererDocumentIsolateBootstrap {
             initial_document_environment: None,
             renderer_document_isolate: self.inner.renderer_document_isolate.clone(),
             bridge_bindings,
             renderer_document_isolate_teardown:
                 RendererDocumentIsolateTeardown::owner_reserved_page(),
-            page_inspector: DocumentInspectorBinding::new(isolate_backend)
-                .with_output_journal(self.output_journal()),
+            page_inspector,
             renderer_page_script_environment: Some(self.clone()),
             reuse_main_window_proxy: true,
         })
@@ -586,6 +608,7 @@ pub(crate) struct ScriptVmDefaultWorldBootstrap {
     pub(super) page_default_context: v8::Global<v8::Context>,
     pub(super) bridge_ref: JsContextHostBridgeRef,
     pub(super) runtime_observable_context_token: RuntimeObservableContextToken,
+    #[cfg(any(test, feature = "test-support", feature = "devtools-protocol"))]
     pub(super) baseline_globals: super::ScriptGlobalsBaseline,
     pub(super) root_frame_id: Option<String>,
     pub(super) prebootstrapped_child_default_contexts: SharedPrebootstrappedChildDefaultContexts,
@@ -656,6 +679,7 @@ impl RendererDocumentIsolateTeardown {
 
 #[derive(Clone)]
 pub(crate) struct RendererDocumentIsolateHandle {
+    clock: moli_time::PageClock,
     inner: Rc<RefCell<RendererDocumentIsolateHolder>>,
     deferred_context_host_releases: RendererDeferredContextHostReleaseQueue,
     related_pages:
@@ -695,7 +719,7 @@ impl RendererDocumentIsolateHandle {
         v8_foreground_task_sender: RendererPageV8ForegroundTaskSender,
         devtools_target_shutdown_registry: &RendererDevToolsTargetShutdownRegistry,
         inspector_io_wake_tx: tokio::sync::mpsc::UnboundedSender<
-            crate::devtools::ingress::io::RendererInspectorIoOwnerWake,
+            crate::runtime::RendererIsolateOwnerWake,
         >,
     ) -> Result<RendererDocumentIsolateBootstrap> {
         let bootstrap = Self::new_with_foreground_wake(
@@ -705,11 +729,17 @@ impl RendererDocumentIsolateHandle {
         )?;
         // Process-environment notifications belong to the isolate and retain
         // an owner wake after any one Page endpoint is closed.
+        #[cfg(feature = "devtools-protocol")]
         bootstrap
             .renderer_document_isolate
             .inspector_isolate_backend_handle()
             .devtools_target()
             .io_ref()
+            .configure_owner_wake(inspector_io_wake_tx);
+        #[cfg(not(feature = "devtools-protocol"))]
+        bootstrap
+            .renderer_document_isolate
+            .inspector_isolate_backend_handle()
             .configure_owner_wake(inspector_io_wake_tx);
         Ok(bootstrap)
     }
@@ -719,7 +749,7 @@ impl RendererDocumentIsolateHandle {
         renderer_document_isolate_teardown: RendererDocumentIsolateTeardown,
         devtools_target_shutdown_registry: Option<&RendererDevToolsTargetShutdownRegistry>,
     ) -> Result<RendererDocumentIsolateBootstrap> {
-        let (renderer_document_isolate, bridge_bindings) =
+        let (mut renderer_document_isolate, bridge_bindings) =
             RendererDocumentIsolateHolder::new_holder(
                 foreground_wake,
                 devtools_target_shutdown_registry,
@@ -727,7 +757,9 @@ impl RendererDocumentIsolateHandle {
         let deferred_context_host_releases = renderer_document_isolate
             .deferred_context_host_releases
             .clone();
+        let clock=moli_v8_platform::clock_for_isolate(&mut renderer_document_isolate.isolate);
         let renderer_document_isolate = Self {
+            clock,
             deferred_context_host_releases,
             inner: Rc::new(RefCell::new(renderer_document_isolate)),
             related_pages: Rc::new(RefCell::new(Default::default())),
@@ -752,6 +784,9 @@ impl RendererDocumentIsolateHandle {
     pub(crate) fn identity_key(&self) -> usize {
         Rc::as_ptr(&self.inner) as usize
     }
+    /// 取得原生Page时钟；无参数，返回共享句柄，无错误；identity_key是Rc身份而非V8地址，不能用于平台clock registry。
+    pub(crate) fn page_clock(&self) -> moli_time::PageClock { self.clock.clone() }
+
 
     pub(crate) fn inspector_isolate_backend_handle(&self) -> RendererInspectorIsolateBackendHandle {
         self.inner
@@ -872,6 +907,7 @@ impl RendererDocumentIsolateHandle {
         holder.unregister_platform();
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn renderer_document_isolate_inspector_default_context_registry_count(
         &self,
     ) -> usize {
@@ -901,6 +937,7 @@ pub(super) struct RendererDocumentIsolateHolder {
 }
 
 impl RendererDocumentIsolateHolder {
+    /// 为文档创建独占isolate；wake和shutdown registry归所属owner，返回持有者及绑定；原生安装失败向上传递，须在owner线程调用。
     fn new_holder(
         foreground_wake: V8ForegroundTaskWake,
         devtools_target_shutdown_registry: Option<&RendererDevToolsTargetShutdownRegistry>,
@@ -913,7 +950,9 @@ impl RendererDocumentIsolateHolder {
         // Window agents must not block their event loop with Atomics.wait().
         // Blink configures its main-thread isolates the same way; dedicated
         // workers keep V8's default and may use the blocking operation.
-        let mut isolate = v8::Isolate::new(v8::CreateParams::default().allow_atomics_wait(false));
+        // 多Page共进程时缩小临时对象的年轻代保留空间；存活对象仍可晋升，老年代与显式页面可见堆上限不变。
+        let mut isolate = v8::Isolate::new(v8::CreateParams::default().allow_atomics_wait(false).set_max_young_generation_size_in_bytes(8 * 1024 * 1024));
+        moli_v8_platform::install_isolate_clock(&mut isolate, moli_time::PageClock::default());
         if timing_enabled {
             tracing::info!(
                 target: "moli_cdp_nav_timing",
@@ -960,16 +999,22 @@ impl RendererDocumentIsolateHolder {
         isolate.set_failed_access_check_callback_function(failed_access_check_callback);
 
         let inspector_start = timing_enabled.then(std::time::Instant::now);
-        let inspector_backend = RendererInspectorIsolateBackend::new(&mut isolate)
-            .with_shutdown_registry(devtools_target_shutdown_registry.cloned());
+        let inspector_backend = RendererInspectorIsolateBackend::new(&mut isolate);
+        #[cfg(feature = "devtools-protocol")]
+        let inspector_backend =
+            inspector_backend.with_shutdown_registry(devtools_target_shutdown_registry.cloned());
         let inspector_elapsed = inspector_start.map(|start| start.elapsed());
+        #[cfg(feature = "devtools-protocol")]
+        let environment_notifier = inspector_backend
+            .devtools_target()
+            .io_ref()
+            .environment_notifier();
+        #[cfg(not(feature = "devtools-protocol"))]
+        let environment_notifier = inspector_backend.handle().environment_notifier();
         let platform_registration = V8PlatformIsolateRegistration::register(
             &mut isolate,
             foreground_wake.into_platform_wake(),
-            inspector_backend
-                .devtools_target()
-                .io_ref()
-                .environment_notifier(),
+            environment_notifier,
         );
         let isolate_ptr = unsafe { isolate.as_raw_isolate_ptr() };
         let isolate_bootstrap;
@@ -1009,8 +1054,12 @@ impl RendererDocumentIsolateHolder {
             }
         }
 
+        #[cfg(feature = "devtools-protocol")]
+        let shutdown_target = inspector_backend.devtools_target();
+        #[cfg(not(feature = "devtools-protocol"))]
+        let shutdown_target = isolate.thread_safe_handle();
         let devtools_target_shutdown_registration = devtools_target_shutdown_registry
-            .map(|registry| registry.register(inspector_backend.devtools_target()))
+            .map(|registry| registry.register(shutdown_target))
             .transpose()
             .map_err(|error| anyhow!(error))?;
         if timing_enabled {
@@ -1235,4 +1284,13 @@ mod tests {
         assert!(!startup_data.is_empty());
         assert_eq!(dropped_slots.get(), 1);
     }
+}
+
+impl super::ScriptVm {
+    /// 查询本Page是否存在原生推进事务；无参数，返回布尔，无错误，不进入V8或执行页面任务。
+    /// 检查Worker消息是否仍在relay通道；无参数，返回布尔，无错误，必须归还owner而不能在同线程等待relay。
+    pub(crate) fn has_huaibao_clock_messages(&self) -> bool { self.renderer_document_isolate.page_clock().has_outgoing_messages() }
+
+    /// 在所属Page主Realm访问推进私有状态；op只能读取/更新原生状态，返回其结果；上下文错误传播，输入回调必须在此作用域退出后执行。
+    pub(crate) fn with_huaibao_clock_scope<R>(&mut self,op:impl FnOnce(&mut v8::PinScope<'_,'_>)->R) -> anyhow::Result<R> { self.with_default_context_scope(|scope,_|Ok(op(scope))) }
 }

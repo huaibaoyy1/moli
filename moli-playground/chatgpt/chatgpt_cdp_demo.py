@@ -760,6 +760,7 @@ def repo_root() -> Path:
 
 
 def resolve_moli_binary(raw: str | None) -> Path:
+    """raw或MOLI_BIN指定开发CLI；返回有效路径，缺文件抛DemoError；默认不使用release产物。"""
     if raw:
         path = Path(raw).expanduser().resolve()
         if not path.exists():
@@ -770,8 +771,8 @@ def resolve_moli_binary(raw: str | None) -> Path:
         return resolve_moli_binary(env_path)
     root = repo_root()
     candidates = [
-        root / "target" / "release" / "moli",
-        root / "target" / "debug" / "moli",
+        root / "target" / profile / ("moli.exe" if os.name == "nt" else "moli")
+        for profile in ("quick-dev", "debug")
     ]
     existing = [path for path in candidates if path.exists()]
     if existing:
@@ -779,7 +780,7 @@ def resolve_moli_binary(raw: str | None) -> Path:
     path = shutil.which("moli")
     if path:
         return Path(path).resolve()
-    raise DemoError("missing moli binary; run `cargo build -p moli` or set MOLI_BIN")
+    raise DemoError("missing dev Moli CLI; run `cargo build --profile quick-dev -p moli --features protocol-server` or set MOLI_BIN")
 
 
 def reserve_local_port() -> int:

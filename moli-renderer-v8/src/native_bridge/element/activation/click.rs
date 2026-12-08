@@ -8,6 +8,7 @@ use super::default_action::{
     activate_handle_via_synthetic_click, perform_file_chooser_default_action,
 };
 
+/// 按真实receiver Document创建脚本激活事件；参数沿既有Node校验，返回undefined，Realm错误抛Error；借用其他Realm的click方法也不改变事件所属Realm或可信性。
 pub(in crate::native_bridge) fn node_click_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -17,6 +18,18 @@ pub(in crate::native_bridge) fn node_click_callback<'s>(
         document::detached_click_method_callback(scope, args, rv);
         return;
     };
+    let context = match super::super::native_input_context(scope, unsafe { &mut *runtime_ptr }, handle) {
+        Ok(context) => context.or_else(|| args.this().get_creation_context(scope)),
+        Err(error) => {
+            if let Some(message) = crate::util::v8_string(scope, &format!("Unable to resolve click target Realm: {error}")) {
+                let error = v8::Exception::error(scope, message);
+                scope.throw_exception(error);
+            }
+            return;
+        }
+    };
+    let Some(context) = context else { rv.set_undefined(); return; };
+    let scope = &mut v8::ContextScope::new(scope, context);
     let outcome = activate_handle_via_synthetic_click(scope, runtime_ptr, handle, 0.0, 0.0, 0, 0);
     if let Some(download) = outcome.pending_download {
         unsafe { &mut *runtime_ptr }.record_pending_download_activation(download);

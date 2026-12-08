@@ -9,13 +9,12 @@ use self::paths::{
 };
 #[cfg(test)]
 pub(crate) use self::request::prepare_xhr_send_body;
+#[cfg(feature = "devtools-protocol")]
+use self::request::xhr_dom_debugger_request_url;
 pub(crate) use self::request::{
     PreparedXhrSendBody, convert_xhr_send_body_from_args, xhr_author_request_headers,
 };
-use self::request::{
-    PreparedXhrSendRequest, XhrSendPrepareError, prepare_xhr_send_request,
-    xhr_dom_debugger_request_url,
-};
+use self::request::{PreparedXhrSendRequest, XhrSendPrepareError, prepare_xhr_send_request};
 use super::delivery::{
     apply_xhr_abort, apply_xhr_response, cancel_xhr_timeout, mark_xhr_timeout_start,
     queue_xhr_failure_delivery, schedule_xhr_timeout, throw_synchronous_xhr_failure,
@@ -51,7 +50,9 @@ pub(super) fn xhr_send_callback<'s>(
         return;
     };
     let host = unsafe { &mut *host_ptr };
+    #[cfg(feature = "devtools-protocol")]
     let breakpoint_url = xhr_dom_debugger_request_url(scope, host, xhr);
+    #[cfg(feature = "devtools-protocol")]
     host.break_on_dom_debugger_xhr_or_fetch_network_request(&breakpoint_url);
 
     if !xhr_ensure_send_allowed(scope, xhr) {

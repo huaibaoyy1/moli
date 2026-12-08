@@ -30,33 +30,30 @@ Moli は、AI エージェント向けのヘッドレスブラウザで、本番
 
 Moli は、AI エージェントが行う Web ページの取得や情報抽出、Web 検索、ブラウザ操作の自動化を支援します。
 
-コマンドライン（CLI）、CDP、WebDriver Classic、WebDriver BiDi から利用できます。
+release は言語バインディングまたは C ABI 経由で Core 共有ライブラリを利用します。CLI、CDP、WebDriver の外部入口は dev 専用です。
 
 Moli は Linux、macOS、Windows に対応しています。
 
 ## すぐに試す
 
-次の指示を AI エージェントに渡してください。
+Core をローカルでビルドします：`cargo build --locked --release -p moli-embed`。Windows は `huaibao.dll`、Linux は `libhuaibao.so`、macOS は `libhuaibao.dylib` です。ABI ヘッダーは `moli-embed/include/moli.h` にあり、エンジン作成前に ABI バージョンを確認します。
 
-```text
-https://github.com/lexmount/moli/tree/main/skills にあるスキルをインストールしてください。
-各スキルの手順に従って、ビルド済みの最新 Moli 実行ファイルをダウンロードし、インストールしてください。
-最後に、moli-webfetch で https://example.com を取得し、結果を表示してください。
-```
+ワークフローは六つのターゲット向けに Core と ABI ヘッダーを梱包しますが、既に公開済みという意味ではありません。CLI や六環境分の事前ビルド済み Node バインディングは含みません。[公開手順](RELEASING.md)と[バインディング手引き](../Huaibao/RELEASE_RESOURCE_USAGE.md)を参照してください。
 
-### 直接インストール
-
-Linux または macOS の場合：
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
-```
-
-Windows の場合は、PowerShell で次のコマンドを実行します：
+Windows Node パッケージには、ヘッダーを含む Node ソースのルートを指定します：
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
+.\build-node-windows.bat release "<Node source root>"
+```
+
+リポジトリのルートから `node Huaibao/examples/page-options/node-release.mjs` を実行します。[Node release の Page の例](../Huaibao/examples/page-options/node-release.mjs)を参照してください。
+
+### 開発用 CLI
+
+以下の CLI 例は dev 専用です。先にビルドしてください。Windows は `.\build-windows.bat quick` も利用できます。`target/quick-dev` を PATH に追加するか実行ファイルのパスを指定します。
+
+```bash
+cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
 ```
 
 ## 動作例
@@ -89,7 +86,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/rele
   <sub>Moli で描画した rust-lang.org では、現在の DOM、CSS、位置・寸法を Chrome DevTools で確認できます。</sub>
 </p>
 
-## CLI の使い方
+## CLI の使い方 (dev)
 
 ### ページの内容を取り出す
 
@@ -219,6 +216,8 @@ Moli は、Chromium を外から操作するだけの仕組みではなく、独
 文書とスタイルの唯一の正しい情報源は、ブラウザ本来の DOM と Stylo の組み合わせです。更新のたびに一時的な作業木を構築し、必要なら新しい描画スナップショットを生成してその場で消費し、最終的なボックスと文字断片のジオメトリをコンパクトな `FrozenLayoutTree` に凍結します。その後、作業木、スタイル参照、レイアウトキャッシュ、診断情報、描画状態を破棄します。ソース対応表と hit-test 候補は問い合わせ時に凍結木から導出します。増分維持されるレイアウト木、描画差分の追跡情報、保持型の描画命令一覧、GPU による画面合成機構、常設のウィンドウは使用しません。
 
 ## 検証結果
+
+以下の過去の測定は元のビルド設定とバージョンを維持しています。現在の Core DLL や新しい dev 専用 CLI の性能ではありません。
 
 以下の実測値は、Moli が現在対応できる範囲を示しています。検証対象には、実在する Web サイト、自動操作クライアント、Chromium/WPT の動作、大規模な nextest 回帰テストを含みます。
 

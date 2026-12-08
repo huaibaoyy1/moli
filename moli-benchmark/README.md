@@ -12,13 +12,15 @@ The runner records the environment and browser versions, keeps raw measurements,
 and produces a self-contained HTML report. It supports quick local checks,
 cross-engine investigations, and formal release-readiness runs.
 
+CLI diagnostics in this runner use development builds. Production release contains the Core dynamic library; measure it through the relevant language binding. Historical benchmark results keep their original build metadata.
+
 ## Quick start
 
 You need Python 3.11 or newer, [`uv`](https://docs.astral.sh/uv/), and a release
 build of Moli. From the repository root:
 
 ```bash
-cargo build --release -p moli
+cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf
 cd moli-benchmark
 uv run moli-benchmark run
 ```
@@ -78,7 +80,7 @@ python3 -m moli_benchmark.webmainbench download \
   --output target/webmainbench-data/WebMainBench_545.jsonl
 unshare --user --map-root-user --net -- \
   python3 -m moli_benchmark.webmainbench run \
-  --moli-bin target/release/moli \
+  --moli-bin target/quick-dev/moli \
   --dataset target/webmainbench-data/WebMainBench_545.jsonl \
   --output target/webmainbench-results \
   --revision "$(git rev-parse HEAD)"
@@ -224,7 +226,7 @@ report. Its default workload matches the sequential-navigation soak shape:
 From the repository root:
 
 ```bash
-cargo build --release --locked -p moli
+cargo build --profile quick-dev --locked -p moli --features protocol-server,raster-pdf
 uv sync --project moli-benchmark --locked
 uv run --project moli-benchmark --no-sync moli-stress run
 ```
@@ -333,7 +335,7 @@ extraction checks require the expected site identity in the title plus a
 non-trivial body; the brand name does not need to be repeated in the first
 body-text sample.
 
-Moli is discovered from `MOLI_BIN`, `../target/release/moli`, or `PATH`, in
+Moli is discovered from `MOLI_BIN`, `../target/quick-dev/moli`, or `PATH`, in
 that order. Comparison browsers are optional and can be selected through
 `LIGHTPANDA_BIN`, `CHROME_BIN`, and `OBSCURA_BIN` or discovered from `PATH`.
 For example:

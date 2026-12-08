@@ -16,6 +16,8 @@ pub(crate) use current_input::{
 pub(crate) mod document;
 pub(crate) mod element;
 mod helpers;
+pub(crate) mod huaibao_dom;
+pub(crate) mod huaibao_input;
 mod history_queue;
 pub(crate) mod history_traversal;
 pub(super) mod identity;
@@ -79,9 +81,11 @@ pub(crate) use node::branded_node_handle;
 pub(crate) use node::{
     current_or_live_delegate_node_arg_handle, node_or_foreign_arg_handle_allow_detached,
     node_relevant_context, node_runtime_and_handle_from_object,
-    node_runtime_and_handle_from_object_or_detached, object_is_node_wrapper_or_detached,
-    validate_pre_insert_handles,
+    node_runtime_and_handle_from_object_or_detached, validate_pre_insert_handles,
 };
 pub(crate) use node::{install_character_data_template_bindings, install_node_template_bindings};
 
 pub(crate) use traversal::install_traversal_template_bindings;
+
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use node::object_is_node_wrapper_or_detached;

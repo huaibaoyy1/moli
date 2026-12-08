@@ -89,13 +89,13 @@ impl ScriptVm {
             {
                 self.destroy_child_default_context(execution_context_id);
             }
-            let retired_timer_count = if execution_context_retired {
+            let _retired_timer_count = if execution_context_retired {
                 self.document_runtime
                     .cancel_window_execution_context_timers(execution_context_owner)
             } else {
                 0
             };
-            let retired_webcrypto_count = if execution_context_retired {
+            let _retired_webcrypto_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_webcrypto_execution_context_owner(execution_context_owner)
@@ -107,14 +107,14 @@ impl ScriptVm {
                     .borrow_mut()
                     .retire_opfs_execution_context_owner(execution_context_owner);
             }
-            let retired_worker_count = if execution_context_retired {
+            let _retired_worker_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_workers_for_execution_context_owner(execution_context_owner)
             } else {
                 0
             };
-            let retired_shared_worker_count = if execution_context_retired {
+            let _retired_shared_worker_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .disconnect_shared_worker_clients_for_execution_context_owner(
@@ -123,14 +123,14 @@ impl ScriptVm {
             } else {
                 0
             };
-            let retired_xhr_count = if execution_context_retired {
+            let _retired_xhr_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_window_xhrs_for_execution_context_owner(execution_context_owner)
             } else {
                 0
             };
-            let retired_fetch_count = if execution_context_retired {
+            let _retired_fetch_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_window_fetches_for_execution_context_owner(execution_context_owner)
@@ -144,19 +144,19 @@ impl ScriptVm {
                         execution_context_owner,
                     );
             }
-            let retired_window_message_count = if execution_context_retired {
+            let _retired_window_message_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_window_messages_for_execution_context_owner(execution_context_owner)
             } else {
                 0
             };
-            let retired_window_execution_context = execution_context_retired
+            let _retired_window_execution_context = execution_context_retired
                 && self
                     ._context_host
                     .borrow_mut()
                     .retire_window_execution_context(execution_context_owner);
-            let retired_image_decode_relevant_context_count = if execution_context_retired {
+            let _retired_image_decode_relevant_context_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_image_decode_requests_for_execution_context_owner(
@@ -165,7 +165,7 @@ impl ScriptVm {
             } else {
                 0
             };
-            let retired_message_port_count = if execution_context_retired {
+            let _retired_message_port_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_message_ports_for_execution_context_owner(execution_context_owner)
@@ -173,19 +173,20 @@ impl ScriptVm {
                 0
             };
             let context_host = self._context_host.clone();
-            let image_decode_retirement = self
+            let _image_decode_retirement = self
                 .with_default_context_scope(move |scope, _host_ptr| {
                     Ok(context_host
                         .borrow_mut()
                         .retire_image_decode_requests_for_document_owner(scope, retired_owner))
                 })
                 .unwrap_or_default();
-            let dynamic_import_retirement = if execution_context_retired {
+            let _dynamic_import_retirement = if execution_context_retired {
                 self.document_runtime
                     .retire_native_dynamic_module_import_execution_context(execution_context_owner)
             } else {
                 crate::module_runtime::DynamicModuleExecutionContextRetirement::default()
             };
+            #[cfg(feature = "devtools-protocol")]
             let runtime_binding_retirement = if let Some(current_owner) = transition
                 .current_owner()
                 .filter(|_| !execution_context_retired)
@@ -198,23 +199,23 @@ impl ScriptVm {
                     .borrow_mut()
                     .retire_runtime_bindings_for_document_owner(retired_owner)
             };
-            let retired_broadcast_channel_count = if execution_context_retired {
+            let _retired_broadcast_channel_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .close_broadcast_channels_for_execution_context_owner(execution_context_owner)
             } else {
                 0
             };
-            let retired_websocket_count = if execution_context_retired {
+            let _retired_websocket_count = if execution_context_retired {
                 self._context_host
                     .borrow_mut()
                     .retire_websockets_for_execution_context_owner(execution_context_owner)
             } else {
                 0
             };
-            let (retired_isolated_world_count, rebound_isolated_world_count) =
+            let (_retired_isolated_world_count, _rebound_isolated_world_count) =
                 self.finish_document_context_transition(prepared_context_transition);
-            let retired_modulator_count = if execution_context_retired {
+            let _retired_modulator_count = if execution_context_retired {
                 self.child_document_modulator_store
                     .remove_execution_context(retired_owner.local_window_id)
             } else {
@@ -223,35 +224,36 @@ impl ScriptVm {
             self._context_host
                 .borrow_mut()
                 .retire_service_worker_document_owner(retired_owner);
+            #[cfg(feature = "devtools-protocol")]
             tracing::debug!(
                 ?retired_owner,
-                pending_import_count = dynamic_import_retirement.pending_import_count(),
-                pending_tree_count = dynamic_import_retirement.pending_tree_count(),
-                inflight_fetch_count = dynamic_import_retirement.inflight_fetch_count(),
-                joined_fetch_count = dynamic_import_retirement.joined_fetch_count(),
-                pending_reaction_count = dynamic_import_retirement.pending_reaction_count(),
-                retired_timer_count,
-                retired_webcrypto_count,
-                retired_worker_count,
-                retired_shared_worker_count,
-                retired_xhr_count,
-                aborted_fetch_count = retired_fetch_count.0,
-                detached_keepalive_fetch_count = retired_fetch_count.1,
-                retired_window_message_count,
-                retired_window_execution_context,
+                pending_import_count = _dynamic_import_retirement.pending_import_count(),
+                pending_tree_count = _dynamic_import_retirement.pending_tree_count(),
+                inflight_fetch_count = _dynamic_import_retirement.inflight_fetch_count(),
+                joined_fetch_count = _dynamic_import_retirement.joined_fetch_count(),
+                pending_reaction_count = _dynamic_import_retirement.pending_reaction_count(),
+                retired_timer_count = _retired_timer_count,
+                retired_webcrypto_count = _retired_webcrypto_count,
+                retired_worker_count = _retired_worker_count,
+                retired_shared_worker_count = _retired_shared_worker_count,
+                retired_xhr_count = _retired_xhr_count,
+                aborted_fetch_count = _retired_fetch_count.0,
+                detached_keepalive_fetch_count = _retired_fetch_count.1,
+                retired_window_message_count = _retired_window_message_count,
+                retired_window_execution_context = _retired_window_execution_context,
                 retired_runtime_binding_context_count =
                     runtime_binding_retirement.retired_execution_context_count(),
-                retired_broadcast_channel_count,
-                retired_websocket_count,
-                retired_isolated_world_count,
-                rebound_isolated_world_count,
-                rejected_image_decode_count = image_decode_retirement.rejected_count(),
+                retired_broadcast_channel_count = _retired_broadcast_channel_count,
+                retired_websocket_count = _retired_websocket_count,
+                retired_isolated_world_count = _retired_isolated_world_count,
+                rebound_isolated_world_count = _rebound_isolated_world_count,
+                rejected_image_decode_count = _image_decode_retirement.rejected_count(),
                 dropped_image_decode_context_count =
-                    image_decode_retirement.dropped_context_count(),
-                retired_image_decode_relevant_context_count,
-                retired_message_port_count,
-                retired_dynamic_import_state = dynamic_import_retirement.retired_anything(),
-                retired_modulator_count,
+                    _image_decode_retirement.dropped_context_count(),
+                retired_image_decode_relevant_context_count = _retired_image_decode_relevant_context_count,
+                retired_message_port_count = _retired_message_port_count,
+                retired_dynamic_import_state = _dynamic_import_retirement.retired_anything(),
+                retired_modulator_count = _retired_modulator_count,
                 "retired child runtime state with document owner transaction"
             );
         }

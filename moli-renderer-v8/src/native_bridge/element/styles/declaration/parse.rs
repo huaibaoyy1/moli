@@ -38,6 +38,7 @@ mod declaration_parser;
 mod entry_conversion;
 mod inline_state;
 mod pdb_compat;
+mod preparsed_update;
 mod property_access;
 pub(crate) use cssom_mutation::{
     parse_inline_css_text_with_base, parse_style_property_entries_for_cssom_write,

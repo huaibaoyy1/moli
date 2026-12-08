@@ -5,15 +5,28 @@ use crate::native_bridge::element::{html_element_getter_receiver, html_element_s
 use moli_webapi_declare::DataPropertyDescriptorDeclaration;
 use std::ops::ControlFlow;
 
+fn form_getter_receiver<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    receiver: v8::Local<'s, v8::Object>,
+    member: &'static str,
+) -> Option<(*mut JsContextHost, DomHandle)> {
+    html_element_getter_receiver(scope, receiver, "HTMLFormElement", member, "form")
+}
+
+fn form_setter_receiver<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    receiver: v8::Local<'s, v8::Object>,
+    member: &'static str,
+) -> Option<(*mut JsContextHost, DomHandle)> {
+    html_element_setter_receiver(scope, receiver, "HTMLFormElement", member, "form")
+}
+
 pub(in crate::native_bridge) fn form_action_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "action") else {
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -73,10 +86,8 @@ pub(in crate::native_bridge) fn form_autocomplete_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "autocomplete")
     else {
-        rv.set_empty_string();
         return;
     };
     let value = element_attribute(unsafe { &*runtime_ptr }, handle, "autocomplete")
@@ -111,10 +122,7 @@ pub(in crate::native_bridge) fn form_enctype_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_empty_string();
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "enctype") else {
         return;
     };
     let value = element_attribute(unsafe { &*runtime_ptr }, handle, "enctype")
@@ -172,10 +180,7 @@ pub(in crate::native_bridge) fn form_method_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_empty_string();
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "method") else {
         return;
     };
     let method = element_attribute(unsafe { &*runtime_ptr }, handle, "method")
@@ -212,9 +217,16 @@ pub(in crate::native_bridge) fn form_method_setter_function<'s>(
 pub(in crate::native_bridge) fn form_no_validate_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    boolean_attribute_property_getter_from_object_or_detached(scope, args.this(), "novalidate", rv);
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "noValidate") else {
+        return;
+    };
+    rv.set_bool(element_has_attribute(
+        unsafe { &*runtime_ptr },
+        handle,
+        "novalidate",
+    ));
 }
 
 pub(in crate::native_bridge) fn form_no_validate_setter_function<'s>(
@@ -222,26 +234,16 @@ pub(in crate::native_bridge) fn form_no_validate_setter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_undefined();
+    let Some((runtime_ptr, handle)) = form_setter_receiver(scope, args.this(), "noValidate") else {
         return;
     };
-    if unsafe { &*runtime_ptr }
-        .dom_host()
-        .node(handle)
-        .and_then(Node::as_element)
-        .is_some()
-    {
-        set_reflected_boolean_attribute(
-            scope,
-            runtime_ptr,
-            handle,
-            "novalidate",
-            args.get(0).boolean_value(scope),
-        );
-    }
+    set_reflected_boolean_attribute(
+        scope,
+        runtime_ptr,
+        handle,
+        "novalidate",
+        args.get(0).boolean_value(scope),
+    );
     rv.set_undefined();
 }
 
@@ -250,10 +252,7 @@ pub(in crate::native_bridge) fn form_elements_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "elements") else {
         return;
     };
     let descriptor = LiveCollectionDescriptor {
@@ -429,7 +428,7 @@ fn push_shadow_including_children(
     stack.extend(children.into_iter().rev());
 }
 
-fn is_form_control_handle(
+pub(crate) fn is_form_control_handle(
     runtime: &JsContextHost,
     handle: DomHandle,
     include_image_inputs: bool,
@@ -504,10 +503,7 @@ pub(in crate::native_bridge) fn form_length_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_uint32(0);
+    let Some((runtime_ptr, handle)) = form_getter_receiver(scope, args.this(), "length") else {
         return;
     };
     let len = form_control_elements(unsafe { &*runtime_ptr }, handle).len() as u32;

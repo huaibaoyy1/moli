@@ -6,23 +6,25 @@ use moli_webapi_declare::WebApiObject;
 #[webapi(
     interface = web_api_interfaces::IDBTransaction,
     require_prototype,
-    data_properties,
     enumerable
 )]
 struct IdbTransactionObjectDeclaration<'scope> {
     #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
     event_listeners: (),
 
+    #[webapi(slot = INDEXED_DB_TRANSACTION_DATABASE_SLOT)]
     db: v8::Local<'scope, v8::Object>,
+    #[webapi(slot = INDEXED_DB_TRANSACTION_MODE_SLOT)]
     mode: &'static str,
-    #[webapi(init = "null")]
+    #[webapi(slot = INDEXED_DB_TRANSACTION_ERROR_SLOT, init = "null")]
     error: (),
+    #[webapi(slot = INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT)]
     object_store_names: v8::Local<'scope, v8::Object>,
-    #[webapi(init = "null")]
+    #[webapi(slot = INDEXED_DB_TRANSACTION_ON_ABORT_SLOT, init = "null")]
     onabort: (),
-    #[webapi(init = "null")]
+    #[webapi(slot = INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT, init = "null")]
     oncomplete: (),
-    #[webapi(init = "null")]
+    #[webapi(slot = INDEXED_DB_TRANSACTION_ON_ERROR_SLOT, init = "null")]
     onerror: (),
 }
 

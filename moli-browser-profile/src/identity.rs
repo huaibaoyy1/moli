@@ -42,6 +42,8 @@ impl From<(String, String)> for BrowserBrandVersion {
 /// stale default Chrome metadata.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct BrowserIdentityProfile {
+    #[serde(default)]
+    emulation: crate::TransportEmulation,
     user_agent: String,
     accept_language: String,
     navigator_platform: String,
@@ -61,6 +63,7 @@ pub struct BrowserIdentityProfile {
 }
 
 impl BrowserIdentityProfile {
+    /// 参数为UA与语言，返回派生身份且套件默认154，无错误；UA版本不决定传输套件，显式选择由with_emulation安装。
     pub fn new(user_agent: impl Into<String>, accept_language: impl Into<String>) -> Self {
         let user_agent = user_agent.into();
         let accept_language = accept_language.into();
@@ -94,6 +97,7 @@ impl BrowserIdentityProfile {
             };
 
         Self {
+            emulation: Default::default(),
             major_version: chromium_major_version(&user_agent)
                 .unwrap_or_default()
                 .to_owned(),
@@ -222,6 +226,7 @@ impl BrowserIdentityProfile {
             .or_else(|| full_version.split('.').next().map(str::to_owned))
             .unwrap_or_default();
         Self {
+            emulation: base.emulation.clone(),
             user_agent,
             accept_language,
             navigator_platform,
@@ -241,11 +246,24 @@ impl BrowserIdentityProfile {
         }
     }
 
+    /// 设置独立传输套件；参数为已校验快照或内置枚举，返回同一身份，无错误；不修改UA或Client Hints。
+    pub fn with_emulation(mut self, emulation: impl Into<crate::TransportEmulation>) -> Self { self.emulation = emulation.into(); self }
+
+    /// 读取固定传输套件；无参数，借用不可变快照，无错误；不读文件或复制大配置。
+    pub fn emulation(&self) -> &crate::TransportEmulation { &self.emulation }
+
     pub fn with_accept_language(&self, accept_language: impl Into<String>) -> Self {
         let accept_language = accept_language.into();
         let mut identity = self.clone();
         identity.languages = parse_accept_language(&accept_language);
         identity.accept_language = accept_language;
+        identity
+    }
+
+    /// 仅覆盖网络Accept-Language；参数为HTTP头字符串，返回身份快照，无错误；不改变navigator.languages。
+    pub fn with_network_accept_language(&self, accept_language: impl Into<String>) -> Self {
+        let mut identity = self.clone();
+        identity.accept_language = accept_language.into();
         identity
     }
 
@@ -390,14 +408,14 @@ mod tests {
     fn default_identity_keeps_network_and_js_brand_order_together() {
         let identity = BrowserIdentityProfile::default();
 
-        assert_eq!(identity.major_version(), "145");
-        assert_eq!(identity.full_version(), "145.0.0.0");
+        assert_eq!(identity.major_version(), "154");
+        assert_eq!(identity.full_version(), "154.0.0.0");
         assert_eq!(identity.platform(), "Windows");
         assert_eq!(identity.navigator_platform(), "Win32");
         assert_eq!(identity.languages(), ["en-US", "en"]);
         assert_eq!(
             identity.sec_ch_ua_value().as_deref(),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"145\", \"Chromium\";v=\"145\"")
+            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
         );
         assert_eq!(
             identity

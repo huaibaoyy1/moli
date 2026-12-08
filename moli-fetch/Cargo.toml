@@ -15,7 +15,9 @@ cidr = "0.3.2"
 crossbeam-channel = "0.5.15"
 curl = { version = "0.4.49", default-features = false, features = ["brotli", "http2", "poll_7_68_0", "ssl", "static-curl"] }
 curl-sys = { version = "0.4.87", default-features = false }
+futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
 http = "1"
+http2 = "0.5.17"
 moli-browser-profile = { path = "../moli-browser-profile" }
 moli-cookie-jar = { path = "../moli-cookie-jar" }
 moli-curl = { path = "../moli-curl" }
@@ -27,11 +29,15 @@ moli-url-policy = { path = "../moli-url-policy" }
 moli-web-bot-auth = { path = "../moli-web-bot-auth" }
 moli-web-mime = { path = "../moli-web-mime" }
 parking_lot = "0.12"
+regex = "1.12.3"
 strum = { version = "0.28.0", features = ["derive"] }
-tokio = { version = "1.51.0", features = ["rt", "sync"] }
+tokio = { version = "1.51.0", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1.41"
 url = "2.5.7"
 wildcard = "0.3.0"
+wreq = { version = "=0.16.1", default-features = false, features = ["brotli", "chromium-roots", "deflate", "gzip", "prefix-symbols", "socks", "stream", "tokio-rt", "zstd"] }
+wreq-proto = "=0.2.5"
+wreq-util = { git = "https://github.com/0x676e67/wreq-util", rev = "5715529002738f46eea86a7271f918f9374d3582", default-features = false, features = ["emulation-chromium-pki", "tokio-rt"] }
 
 [dev-dependencies]
 h2 = "0.4"

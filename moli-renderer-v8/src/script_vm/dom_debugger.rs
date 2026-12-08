@@ -1,7 +1,7 @@
-use std::{cell::Cell, pin::pin};
+use std::pin::pin;
 
 use anyhow::{Context, Result, anyhow};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{ScriptVm, inspector::PageInspectorSessionTarget};
 use crate::{
@@ -39,7 +39,6 @@ impl ScriptVm {
         let context_host = self._context_host.clone();
         let page_inspector = &self.page_inspector;
         let renderer_document_isolate = self.renderer_document_isolate.clone();
-        let next_call_id = Cell::new(self.next_internal_frontend_inspector_call_id);
         let result = renderer_document_isolate
             .with_entered_renderer_document_isolate_and_inspector_mut(|isolate, inspector| {
                 let scope = pin!(v8::HandleScope::new(isolate));
@@ -50,7 +49,7 @@ impl ScriptVm {
                 page_inspector.with_session_and_outbound(
                     inspector,
                     PageInspectorSessionTarget::Frontend(inspector_session_id),
-                    |session, outbound, _| {
+                    |session, _outbound, _| {
                         let (value, source_context, object_group) = match session.unwrap_object(
                             scope,
                             v8::inspector::StringView::from(object_id.as_bytes()),
@@ -98,11 +97,7 @@ impl ScriptVm {
                             } else {
                                 Some(wrap_inspector_value(
                                     scope,
-                                    host_ptr,
                                     session,
-                                    &outbound,
-                                    &next_call_id,
-                                    object_id,
                                     &object_group,
                                     function.into(),
                                 )?)
@@ -113,11 +108,7 @@ impl ScriptVm {
                                 let original = v8::Local::new(scope, &snapshot.original);
                                 Some(wrap_inspector_value(
                                     scope,
-                                    host_ptr,
                                     session,
-                                    &outbound,
-                                    &next_call_id,
-                                    object_id,
                                     &object_group,
                                     original,
                                 )?)
@@ -147,7 +138,6 @@ impl ScriptVm {
                     },
                 )
             });
-        self.next_internal_frontend_inspector_call_id = next_call_id.get();
         result
     }
 }
@@ -340,90 +330,26 @@ fn effective_listener_function<'s>(
 #[allow(clippy::too_many_arguments)]
 fn wrap_inspector_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    host_ptr: *mut JsContextHost,
     session: &v8::inspector::V8InspectorSession,
-    outbound: &super::inspector::InspectorOutbound,
-    next_call_id: &Cell<i32>,
-    source_object_id: &str,
     object_group: &str,
     value: v8::Local<'s, v8::Value>,
 ) -> Result<Value> {
-    let call_id = next_internal_frontend_inspector_call_id(next_call_id, outbound)?;
-    let token = unsafe { &mut *host_ptr }
-        .register_internal_inspector_value_reference(scope, value)
-        .ok_or_else(|| anyhow!("failed to allocate internal Inspector value reference"))?;
-    let request = serde_json::to_string(&json!({
-        "id": call_id,
-        "method": "Runtime.callFunctionOn",
-        "params": {
-            "objectId": source_object_id,
-            "functionDeclaration": format!(
-                "function() {{ return __moliHostResolveInternalInspectorValueReference({token}); }}"
-            ),
-            "objectGroup": object_group,
-            "silent": true,
-            "returnByValue": false,
-            "generatePreview": false,
-        }
-    }))
-    .context("failed to encode internal Runtime.callFunctionOn request");
-    let request = match request {
-        Ok(request) => request,
-        Err(error) => {
-            unsafe { &mut *host_ptr }.discard_internal_inspector_value_reference(token);
-            return Err(error);
-        }
-    };
-
-    let snapshot_len = outbound.len();
-    {
-        let _internal_response_capture = outbound.capture_internal_dispatch_response(call_id);
-        let _dispatch_response_capture = outbound.capture_dispatch_responses();
-        crate::inspector_microtasks::with_scoped_inspector_microtasks(scope, || {
-            session.dispatch_protocol_message(v8::inspector::StringView::from(request.as_bytes()));
-        });
-    }
-    unsafe { &mut *host_ptr }.discard_internal_inspector_value_reference(token);
-    let response = outbound
-        .take_response_for_call_id_after(snapshot_len, i64::from(call_id))
-        .ok_or_else(|| {
-            anyhow!("internal Runtime.callFunctionOn `{call_id}` returned no response")
-        })?;
-    if let Some(error) = response.get("error") {
-        return Err(anyhow!(
-            "internal Runtime.callFunctionOn `{call_id}` failed: {error}"
-        ));
-    }
-    if let Some(exception) = response.pointer("/result/exceptionDetails") {
-        return Err(anyhow!(
-            "internal Runtime.callFunctionOn `{call_id}` threw: {exception}"
-        ));
-    }
-    response
-        .pointer("/result/result")
-        .cloned()
-        .ok_or_else(|| anyhow!("internal Runtime.callFunctionOn `{call_id}` returned no object"))
-}
-
-fn next_internal_frontend_inspector_call_id(
-    next_call_id: &Cell<i32>,
-    outbound: &super::inspector::InspectorOutbound,
-) -> Result<i32> {
-    for _ in 0..1024 {
-        let call_id = next_call_id.get();
-        next_call_id.set(
-            call_id
-                .checked_sub(1)
-                .filter(|next| *next < 0)
-                .unwrap_or(-1),
-        );
-        if outbound.internal_dispatch_call_id_is_available(call_id) {
-            return Ok(call_id);
-        }
-    }
-    Err(anyhow!(
-        "internal frontend Inspector call id space is temporarily exhausted"
-    ))
+    let context = v8::Local::<v8::Object>::try_from(value)
+        .ok()
+        .and_then(|object| object.get_creation_context(scope))
+        .unwrap_or_else(|| scope.get_current_context());
+    let remote = session
+        .wrap_object(
+            scope,
+            context,
+            value,
+            v8::inspector::StringView::from(object_group.as_bytes()),
+            false,
+        )
+        .ok_or_else(|| anyhow!("failed to wrap Inspector value"))?;
+    let json = v8::crdtp::cbor_to_json(&remote.to_bytes())
+        .ok_or_else(|| anyhow!("failed to serialize Inspector value"))?;
+    serde_json::from_slice(&json).context("failed to decode Inspector value")
 }
 
 fn inspector_error_message(error: v8::UniquePtr<v8::inspector::StringBuffer>) -> String {

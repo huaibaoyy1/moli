@@ -1,10 +1,13 @@
 //! Carry invocation identity and origin across native navigation. V8 callbacks remain
 //! in the source Document; the destination reports JSON-LD after parsing.
+#[cfg(feature = "devtools-protocol")]
 use super::devtools;
 use super::state::FormInvocationState;
 use crate::document_runtime::DomHandle;
 use crate::native_bridge::{JsContextHost, WindowDocumentOwner};
-use moli_page_types::{RendererWebMcpEvent, RendererWebMcpNavigation, RendererWebMcpResult};
+use moli_page_types::RendererWebMcpNavigation;
+#[cfg(feature = "devtools-protocol")]
+use moli_page_types::{RendererWebMcpEvent, RendererWebMcpResult};
 
 use crate::frame_owner_model::FrameDocumentNavigationLoadBinding;
 
@@ -73,13 +76,14 @@ pub(crate) fn bind_child_navigation(host: &mut JsContextHost, form: DomHandle, c
 }
 
 pub(crate) fn cancel_child_navigation(host: &mut JsContextHost, child: DomHandle) {
-    if let Some((_, id)) = host
+    if let Some((_, _id)) = host
         .native_bridge_mut()
         .web_mcp
         .child_navigations
         .remove(&child)
     {
-        fail_navigation(host, id);
+        #[cfg(feature = "devtools-protocol")]
+        fail_navigation(host, _id);
     }
 }
 
@@ -103,11 +107,13 @@ pub(crate) fn commit_child_navigation(
                 .unwrap_or_else(url::Origin::new_opaque);
             receive_navigation_from_origin(host, owner, id, origin);
         } else {
+            #[cfg(feature = "devtools-protocol")]
             fail_navigation(host, id);
         }
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn receive_navigation(
     host: &mut JsContextHost,
     owner: WindowDocumentOwner,
@@ -126,6 +132,7 @@ fn receive_navigation_from_origin(
     // Chromium reports a cross-origin commit immediately. Waiting for DCL
     // would leave the invocation hanging on a blocked destination resource.
     if origin != id.origin {
+        #[cfg(feature = "devtools-protocol")]
         devtools::emit(host, cross_origin_failure_event(id));
         return;
     }
@@ -135,6 +142,7 @@ fn receive_navigation_from_origin(
         .insert(owner, id);
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn cross_origin_failure_event(id: RendererWebMcpNavigation) -> RendererWebMcpEvent {
     RendererWebMcpEvent::ToolResponded {
         invocation_id: id.invocation_id,
@@ -145,6 +153,7 @@ fn cross_origin_failure_event(id: RendererWebMcpNavigation) -> RendererWebMcpEve
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn failure_event(id: RendererWebMcpNavigation) -> RendererWebMcpEvent {
     RendererWebMcpEvent::ToolResponded {
         invocation_id: id.invocation_id,
@@ -152,6 +161,7 @@ pub(crate) fn failure_event(id: RendererWebMcpNavigation) -> RendererWebMcpEvent
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn fail_navigation(host: &JsContextHost, id: RendererWebMcpNavigation) {
     devtools::emit(host, failure_event(id));
 }
@@ -177,9 +187,11 @@ pub(crate) fn complete_navigation(
         .map(|entry| entry.origin.clone())
         .unwrap_or_else(|| host.document_security_origin(document));
     if origin != id.origin {
+        #[cfg(feature = "devtools-protocol")]
         devtools::emit(host, cross_origin_failure_event(id));
         return;
     }
+    #[cfg(feature = "devtools-protocol")]
     devtools::emit_in_tree(host, None, || RendererWebMcpEvent::ToolResponded {
         invocation_id: id.invocation_id,
         result: RendererWebMcpResult::Completed(moli_webmcp::navigation_result(

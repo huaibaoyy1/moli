@@ -1,6 +1,8 @@
 pub use crate::callback::{
-    invoke_promise_callback, invoke_web_api_constructor, throw_illegal_invocation,
+    invoke_promise_callback, invoke_traced_web_api_callback, invoke_web_api_constructor, throw_illegal_invocation,
+    throw_promise_illegal_invocation,
 };
+pub use crate::trace::{capture as webidl_trace_capture, finish as webidl_trace_finish};
 pub use moli_v8_util::{global_constructor_prototype, v8_string, v8str};
 
 /// Complete description of one function installed by
@@ -17,6 +19,7 @@ pub struct FunctionTemplateMember<'s> {
     pub length: i32,
     pub data: Option<v8::Local<'s, v8::Value>>,
     pub class_name: Option<v8::Local<'s, v8::String>>,
+    pub debug: Option<crate::debug::DebugMember>,
 }
 
 #[inline(always)]
@@ -34,6 +37,7 @@ fn build_function_template_member<'s>(
     if let Some(class_name) = member.class_name {
         function.set_class_name(class_name);
     }
+    if let Some(debug) = member.debug { crate::debug::remember_template(scope, debug, function); }
     function
 }
 

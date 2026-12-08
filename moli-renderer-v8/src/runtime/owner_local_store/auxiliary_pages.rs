@@ -89,8 +89,10 @@ impl RendererOwnerLocalStore {
             .bind_auxiliary_allocator(RendererAuxiliaryPageAllocator::new(owner.clone(), page_id));
         environment.bind_window_identity(name, Some(window));
         environment.set_opener(opener);
+        #[cfg(feature = "devtools-protocol")]
+        let page_inspector = page_inspector.with_output_journal(journal.clone());
         let bootstrap = bootstrap
-            .with_page_inspector(page_inspector.with_output_journal(journal.clone()))
+            .with_page_inspector(page_inspector)
             .with_renderer_page_script_environment(environment.clone());
         let reservation_id = self.next_renderer_document_isolate_reservation_id;
         self.next_renderer_document_isolate_reservation_id = reservation_id

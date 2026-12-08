@@ -14,30 +14,24 @@ struct AbortSignalConstructorDeclaration {
     )]
     abort: (),
     #[webapi(
-        static_method = "timeout",
-        length = 1,
-        callback = abort::abort_signal_timeout_callback,
-        enumerable
-    )]
-    timeout: (),
-    #[webapi(
         static_method = "any",
         length = 1,
         callback = abort::abort_signal_any_callback,
         enumerable
     )]
     any: (),
+    #[webapi(
+        static_method = "timeout",
+        length = 1,
+        callback = abort::abort_signal_timeout_callback,
+        enumerable
+    )]
+    timeout: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AbortSignal, enumerable, receiver)]
+#[webapi(interface = web_api_interfaces::AbortSignal, receiver)]
 struct AbortSignalPrototypeDeclaration {
-    #[webapi(
-        method,
-        length = 0,
-        callback = abort::abort_signal_throw_if_aborted_callback
-    )]
-    throw_if_aborted: (),
     #[webapi(
         accessor_property,
         getter = abort::abort_signal_aborted_getter_callback,
@@ -57,19 +51,25 @@ struct AbortSignalPrototypeDeclaration {
         enumerable
     )]
     onabort: (),
+    #[webapi(enumerable, 
+        method,
+        length = 0,
+        callback = abort::abort_signal_throw_if_aborted_callback
+    )]
+    throw_if_aborted: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AbortController, enumerable)]
+#[webapi(interface = web_api_interfaces::AbortController)]
 struct AbortControllerPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = abort::abort_controller_abort_callback)]
-    abort: (),
     #[webapi(
         accessor_property,
         getter = abort::abort_controller_signal_getter_callback,
         enumerable
     )]
     signal: (),
+    #[webapi(enumerable, method, length = 0, callback = abort::abort_controller_abort_callback)]
+    abort: (),
 }
 
 pub(in crate::context_bootstrap) fn install_abort_template_bindings<'s>(

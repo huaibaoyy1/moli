@@ -12,19 +12,23 @@ use crate::{
 
 pub(super) struct ProjectedFilters {
     pub(super) effects: Vec<PaintFilter>,
+    pub(super) has_identity_effect: bool,
     pub(super) skipped_url: bool,
     pub(super) has_backdrop_filter: bool,
 }
 
+/// 把 `style` 的滤镜转换为可绘制效果，保留隔离层标记和不支持的效果诊断。
 pub(super) fn project_filters(style: &ResolvedLayoutStyle) -> ProjectedFilters {
     let Some(computed) = style.stylo_computed_values() else {
         return ProjectedFilters {
             effects: Vec::new(),
+            has_identity_effect: false,
             skipped_url: false,
             has_backdrop_filter: false,
         };
     };
     let current_color = computed.clone_color();
+    let mut has_identity_effect = false;
     let mut skipped_url = false;
     let effects = computed
         .get_effects()
@@ -32,7 +36,7 @@ pub(super) fn project_filters(style: &ResolvedLayoutStyle) -> ProjectedFilters {
         .0
         .iter()
         .filter_map(|filter| {
-            Some(match filter {
+            let effect = match filter {
                 StyloFilter::Blur(radius) => PaintFilter::Blur(radius.px().max(0.0)),
                 StyloFilter::Brightness(amount) => PaintFilter::Brightness(amount.0),
                 StyloFilter::Contrast(amount) => PaintFilter::Contrast(amount.0),
@@ -51,13 +55,32 @@ pub(super) fn project_filters(style: &ResolvedLayoutStyle) -> ProjectedFilters {
                     skipped_url = true;
                     return None;
                 }
-            })
+            };
+            let identity = is_identity_color_filter(effect);
+            has_identity_effect |= identity;
+            (!identity).then_some(effect)
         })
         .collect();
     ProjectedFilters {
         effects,
+        has_identity_effect,
         skipped_url,
         has_backdrop_filter: !computed.get_effects().backdrop_filter.0.is_empty(),
+    }
+}
+
+/// `filter` 是精确恒等色变换时返回真，便于保留 CSS 合成语义并跳过像素数学运算。
+fn is_identity_color_filter(filter: PaintFilter) -> bool {
+    match filter {
+        PaintFilter::Brightness(amount)
+        | PaintFilter::Contrast(amount)
+        | PaintFilter::Opacity(amount)
+        | PaintFilter::Saturate(amount) => amount == 1.0,
+        PaintFilter::Grayscale(amount)
+        | PaintFilter::HueRotate(amount)
+        | PaintFilter::Invert(amount)
+        | PaintFilter::Sepia(amount) => amount == 0.0,
+        PaintFilter::Blur(_) | PaintFilter::DropShadow { .. } => false,
     }
 }
 

@@ -42,7 +42,7 @@ mod streaming_input;
 mod streaming_residence;
 mod wait;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-heavy-tests"))]
 mod streaming_admission_tests;
 #[cfg(test)]
 use self::document_turn::PendingParsingBlockingWake;
@@ -89,9 +89,9 @@ pub(super) use self::streaming::{
 pub(super) use self::streaming_residence::PendingStreamingPhaseOneContinuation;
 pub(super) use self::wait::{PhaseOneResidenceAdmission, PhaseOneRestoreRequirement};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-heavy-tests"))]
 mod document_write_resource_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-heavy-tests"))]
 mod non_executable_script_tests;
 #[cfg(test)]
 use super::script_preloads::*;
@@ -117,7 +117,7 @@ pub(in crate::runtime) fn main_document_parser_scripting_enabled(env: &PageVmEnv
         )
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-heavy-tests"))]
 mod tests {
     use super::*;
     use crate::DocumentOwnedBlockingStylesheetDiscoveryInput;

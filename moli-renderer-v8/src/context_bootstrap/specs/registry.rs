@@ -157,6 +157,10 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
         kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
+        interface: web_api_interfaces::SVGPoint::DESCRIPTOR,
+        kind: ConstructorKind::Illegal,
+    },
+    ConstructorSpec {
         interface: web_api_interfaces::CSSStyleDeclaration::DESCRIPTOR,
         kind: ConstructorKind::Illegal,
     },
@@ -179,10 +183,6 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
     ConstructorSpec {
         interface: web_api_interfaces::CSSUnitValue::DESCRIPTOR,
         kind: ConstructorKind::CssUnitValue,
-    },
-    ConstructorSpec {
-        interface: web_api_interfaces::CSSStyleProperties::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::CSSFontFaceDescriptors::DESCRIPTOR,

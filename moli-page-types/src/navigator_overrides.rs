@@ -32,17 +32,20 @@ pub struct NavigatorQueryOverrides {
 
 /// Native query overrides in Inspector agent activation order. Page and Worker
 /// sessions use the same precedence, but each target owns its own registry.
+#[cfg(any(test, feature = "devtools-protocol"))]
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct NavigatorEmulationSessions {
     sessions: Vec<(crate::DevToolsSessionKey, NavigatorEmulationSession)>,
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 #[derive(Debug, Default, PartialEq, Eq)]
 struct NavigatorEmulationSession {
     queries: NavigatorQueryOverrides,
     user_agent: Option<moli_browser_profile::UserAgentOverride>,
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 impl NavigatorEmulationSessions {
     /// The first probe-using Emulation command activates an agent. Subsequent
     /// commands preserve its position, even after clearing an individual value.

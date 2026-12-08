@@ -1,7 +1,7 @@
-use std::{str, time::Duration};
+use std::str;
 
 use anyhow::{Error, Result};
-use curl::easy::{Easy2, Handler, WriteError};
+use curl::easy::{Handler, WriteError};
 use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     StoredCookieSetReport,
@@ -35,124 +35,13 @@ fn response_body_ends_at_headers(status: u16) -> bool {
     matches!(status, 101 | 204 | 205)
 }
 
-#[derive(Debug, Clone, Default)]
-pub(crate) struct RequestTransferMetrics {
-    content_encoding: Option<String>,
-    content_length: Option<u64>,
-    transfer_size: Option<u64>,
-    namelookup_ms: Option<u64>,
-    connect_ms: Option<u64>,
-    appconnect_ms: Option<u64>,
-    pretransfer_ms: Option<u64>,
-    starttransfer_ms: Option<u64>,
-    total_ms: Option<u64>,
-}
-
-pub(crate) fn transfer_metrics_from_easy<H: Handler>(
-    easy: &Easy2<H>,
-    headers: &[(String, Vec<u8>)],
-) -> RequestTransferMetrics {
-    let content_encoding =
-        response_header_value(headers, "content-encoding").map(std::borrow::Cow::into_owned);
-    let content_length = response_header_value(headers, "content-length")
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|value| *value > 0);
-    let transfer_size = easy
-        .download_size()
-        .ok()
-        .map(|size| size.max(0.0) as u64)
-        .zip(easy.header_size().ok())
-        .map(|(download_size, header_size)| download_size.saturating_add(header_size));
-    let namelookup_ms = easy.namelookup_time().ok().map(duration_to_ms);
-    let connect_ms = easy.connect_time().ok().map(duration_to_ms);
-    let appconnect_ms = easy.appconnect_time().ok().map(duration_to_ms);
-    let pretransfer_ms = easy.pretransfer_time().ok().map(duration_to_ms);
-    let starttransfer_ms = easy.starttransfer_time().ok().map(duration_to_ms);
-    let total_ms = easy.total_time().ok().map(duration_to_ms);
-
-    RequestTransferMetrics {
-        content_encoding,
-        content_length,
-        transfer_size,
-        namelookup_ms,
-        connect_ms,
-        appconnect_ms,
-        pretransfer_ms,
-        starttransfer_ms,
-        total_ms,
-    }
-}
-
-fn duration_to_ms(duration: Duration) -> u64 {
-    duration.as_millis().try_into().unwrap_or(u64::MAX)
-}
-
-fn response_header_value<'a>(
-    headers: &'a [(String, Vec<u8>)],
-    name: &str,
-) -> Option<std::borrow::Cow<'a, str>> {
-    headers
-        .iter()
-        .find(|(header_name, _)| header_name.eq_ignore_ascii_case(name))
-        .map(|(_, value)| crate::decode_header_value(value))
-}
-
 pub(crate) fn log_request_completion(
     method: &str,
     request_url: &Url,
     final_url: &Url,
     status: u16,
-    transfer_metrics: &RequestTransferMetrics,
 ) {
-    debug!(
-        method = %method,
-        url = %request_url,
-        final_url = %final_url,
-        status,
-        content_encoding = transfer_metrics.content_encoding.as_deref().unwrap_or("identity"),
-        content_length = transfer_metrics.content_length,
-        transfer_size = transfer_metrics.transfer_size,
-        namelookup_ms = transfer_metrics.namelookup_ms,
-        connect_ms = transfer_metrics.connect_ms,
-        appconnect_ms = transfer_metrics.appconnect_ms,
-        pretransfer_ms = transfer_metrics.pretransfer_ms,
-        starttransfer_ms = transfer_metrics.starttransfer_ms,
-        total_ms = transfer_metrics.total_ms,
-        "fetch request complete"
-    );
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct ResponseCollector {
-    body: Vec<u8>,
-    headers: Vec<(String, Vec<u8>)>,
-    max_response_size: Option<usize>,
-    response_too_large: bool,
-    cancel_handle: Option<FetchCancelHandle>,
-}
-
-impl ResponseCollector {
-    pub(crate) fn new(cancel_handle: Option<FetchCancelHandle>) -> Self {
-        Self {
-            cancel_handle,
-            ..Self::default()
-        }
-    }
-
-    pub(crate) fn begin_request(&mut self, max_response_size: Option<usize>) {
-        self.body.clear();
-        self.headers.clear();
-        self.max_response_size = max_response_size;
-        self.response_too_large = false;
-    }
-
-    pub(crate) fn headers(&self) -> &[(String, Vec<u8>)] {
-        &self.headers
-    }
-
-    pub(crate) fn body(&self) -> &[u8] {
-        &self.body
-    }
+    debug!(method = %method, url = %request_url, final_url = %final_url, status, "fetch request complete");
 }
 
 #[derive(Debug)]
@@ -610,15 +499,6 @@ impl StreamingResponseCollector {
         self.body_tx.take();
     }
 
-    pub(crate) fn take_response_channels(
-        &mut self,
-    ) -> (
-        Option<oneshot::Sender<Result<StreamingHtmlResponseStart>>>,
-        Option<mpsc::UnboundedSender<String>>,
-    ) {
-        (self.start_tx.take(), self.body_tx.take())
-    }
-
     pub fn abort_started_body(&mut self) {
         self.body_tx.take();
     }
@@ -972,64 +852,6 @@ impl RawStreamingResponseCollector {
     }
 }
 
-impl Handler for ResponseCollector {
-    fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
-        if let Some(limit) = self.max_response_size
-            && self.body.len() + data.len() > limit
-        {
-            self.response_too_large = true;
-            return Ok(0);
-        }
-
-        self.body.extend_from_slice(data);
-        Ok(data.len())
-    }
-
-    fn progress(&mut self, _: f64, _: f64, _: f64, _: f64) -> bool {
-        !self
-            .cancel_handle
-            .as_ref()
-            .is_some_and(FetchCancelHandle::is_cancelled)
-    }
-
-    fn header(&mut self, data: &[u8]) -> bool {
-        let line = decode_http_header_bytes(data);
-        let line = line.trim_end_matches(['\r', '\n']);
-
-        if line.is_empty() {
-            return !self.response_too_large;
-        }
-
-        if line.starts_with("HTTP/") {
-            self.headers.clear();
-            self.body.clear();
-            return true;
-        }
-
-        let Some((mut name, value)) = parse_http_response_header_line(data) else {
-            return true;
-        };
-        name.make_ascii_lowercase();
-
-        if name == "content-length"
-            && self
-                .max_response_size
-                .zip(
-                    std::str::from_utf8(&value)
-                        .ok()
-                        .and_then(|value| value.parse::<usize>().ok()),
-                )
-                .is_some_and(|(limit, content_length)| content_length > limit)
-        {
-            self.response_too_large = true;
-            return false;
-        }
-
-        self.headers.push((name, value));
-        true
-    }
-}
-
 impl Handler for StreamingResponseCollector {
     fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
         if self.cancel_handle.is_cancelled() {
@@ -1235,18 +1057,6 @@ mod tests {
         }
         assert!(collector.header(b"\r\n"));
         (collector, body_rx)
-    }
-
-    #[test]
-    fn response_easy_with_cancel_observes_shutdown_token() {
-        let cancel_handle = FetchCancelHandle::new();
-        let mut easy = Easy2::new(ResponseCollector::new(Some(cancel_handle.clone())));
-
-        assert!(easy.get_mut().progress(0.0, 0.0, 0.0, 0.0));
-
-        cancel_handle.cancel();
-
-        assert!(!easy.get_mut().progress(0.0, 0.0, 0.0, 0.0));
     }
 
     #[test]

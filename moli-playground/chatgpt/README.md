@@ -74,7 +74,7 @@ credentials during repeated performance probes:
 uv run --with websockets --with playwright python chatgpt_playwright_demo.py \
   --use-existing-session \
   --profile-dir .profile \
-  --moli-bin ../../target/release/moli \
+  --moli-bin ../../target/quick-dev/moli \
   --timestamps \
   --prompt "只回复 OK"
 ```
@@ -105,7 +105,7 @@ TUI keys:
 
 Useful options:
 
-- `--moli-bin ../../target/release/moli`
+- `--moli-bin ../../target/quick-dev/moli`
 - `--profile-dir .profile` to override the persistent cookies/localStorage directory
 - `--auth-chromium-bin /path/to/chromium` to select the Chromium used for login bootstrap
 - `--auth-backend moli` to bypass the Chromium bridge for direct-login diagnostics

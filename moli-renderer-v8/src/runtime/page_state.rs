@@ -45,7 +45,9 @@ pub struct RendererPageState {
     pub idle_override: Option<crate::protocol_types::EmulatedIdleOverride>,
     pub service_worker_client_id: u64,
     pub document_isolate_identity: usize,
+    #[cfg(feature = "devtools-protocol")]
     pub dedicated_worker_running_worker_isolate_count: usize,
+    #[cfg(feature = "devtools-protocol")]
     pub performance_metric_snapshot: RendererPerformanceMetricSnapshot,
 }
 
@@ -85,8 +87,10 @@ impl RendererPageState {
             idle_override: state_capture.idle_override,
             service_worker_client_id: state_capture.service_worker_client_id,
             document_isolate_identity: state_capture.document_isolate_identity,
+            #[cfg(feature = "devtools-protocol")]
             dedicated_worker_running_worker_isolate_count: state_capture
                 .dedicated_worker_running_worker_isolate_count,
+            #[cfg(feature = "devtools-protocol")]
             performance_metric_snapshot: state_capture.performance_metric_snapshot,
         })
     }
@@ -408,7 +412,10 @@ impl RendererPageSlotHandle {
             page_id.as_u64()
         );
         self.begin_command(page_id, command_epoch)?;
-        let result = vm.dispatch_renderer_page_command(command);
+        let result = match command {
+            RendererPageCommand::HostWebIdl { source } => vm.run_host_webidl_turn(&source).await.map(|()| RendererPageReply::Unit),
+            command => vm.dispatch_renderer_page_command(command),
+        };
         self.finish_command(page_id, command_epoch)?;
         let reply = result?;
         self.update_command_epoch(page_id, command_epoch)?;

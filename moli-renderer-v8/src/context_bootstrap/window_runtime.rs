@@ -22,6 +22,8 @@ pub(crate) use navigator::{
     LegacyStorageQuotaCallbackTaskEffect,
 };
 pub(super) use navigator::{
+    install_navigator_subobject_template_bindings, navigator_subobject_value_getter_callback,
+    navigator_subobject_handler_getter_callback, navigator_subobject_handler_setter_callback,
     build_legacy_storage_info_object, build_legacy_storage_quota_object,
     build_navigator_ua_data_object, global_caches_getter_callback, install_cache_template_bindings,
     navigator_get_battery_callback, navigator_java_enabled_callback,
@@ -49,7 +51,7 @@ pub(crate) use service_worker::{
     settle_service_worker_unregister_completion,
 };
 pub(super) use service_worker::{
-    install_initial_service_worker_ready_promise,
+    install_service_worker_template_bindings, install_initial_service_worker_ready_promise,
     navigator_service_worker_controller_getter_callback,
     navigator_service_worker_controllerchange_handler_getter_callback,
     navigator_service_worker_controllerchange_handler_setter_callback,
@@ -59,7 +61,8 @@ pub(super) use service_worker::{
     navigator_service_worker_message_handler_setter_callback,
     navigator_service_worker_messageerror_handler_getter_callback,
     navigator_service_worker_messageerror_handler_setter_callback,
-    navigator_service_worker_register_callback, service_worker_object_set_owner_scope,
+    navigator_service_worker_register_callback, service_worker_container_ready_getter_callback,
+    service_worker_container_start_messages_callback, service_worker_object_set_owner_scope,
 };
 pub(super) use structured_clone::window_structured_clone_callback;
 

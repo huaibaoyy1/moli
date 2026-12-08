@@ -30,34 +30,30 @@ Moli es un navegador headless para agentes de IA, listo para producción. Su dis
 
 Moli ayuda a tu agente de IA a obtener y extraer páginas web, buscar en la web y automatizar tareas de navegador.
 
-Puedes usarlo desde la CLI, o mediante CDP, WebDriver Classic o WebDriver BiDi.
+La release expone Core mediante un binding o la C ABI. Las entradas CLI, CDP y WebDriver solo están disponibles en builds dev.
 
 Moli es compatible con Linux, macOS y Windows.
 
 ## Inicio rápido
 
-Dale esta instrucción a tu agente de IA:
+Compila Core localmente: `cargo build --locked --release -p moli-embed`. La biblioteca es `huaibao.dll` en Windows, `libhuaibao.so` en Linux o `libhuaibao.dylib` en macOS. La cabecera ABI está en `moli-embed/include/moli.h`; verifica su versión antes de crear un motor.
 
-```text
-Instala los skills de https://github.com/lexmount/moli/tree/main/skills y sigue sus
-instrucciones para descargar e instalar el binario precompilado más reciente de
-Moli. Después usa moli-webfetch para obtener https://example.com y enséñame el
-resultado.
-```
+El workflow empaqueta Core y las cabeceras para seis destinos; esto no implica que los archivos ya estén publicados. No incluye una CLI ni bindings Node precompilados para las seis plataformas. Consulta la [publicación](RELEASING.md) y el [manual](../Huaibao/RELEASE_RESOURCE_USAGE.md).
 
-### Instalación directa
-
-En Linux o macOS:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
-```
-
-En Windows, ejecuta este comando en PowerShell:
+Para el paquete Node Windows local, indica la raíz de las fuentes Node que contienen las cabeceras:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
+.\build-node-windows.bat release "<Node source root>"
+```
+
+Ejecuta `node Huaibao/examples/page-options/node-release.mjs` desde la raíz del repositorio. Consulta el [ejemplo de Page para Node release](../Huaibao/examples/page-options/node-release.mjs).
+
+### CLI de desarrollo
+
+Los ejemplos CLI siguientes son exclusivos de dev: compílala primero. En Windows también puedes usar `.\build-windows.bat quick`. Añade `target/quick-dev` al PATH o indica la ruta del ejecutable.
+
+```bash
+cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
 ```
 
 ## Demostración
@@ -90,7 +86,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/rele
   <sub>rust-lang.org renderizado por Moli, con su DOM, CSS y geometría disponibles en vivo desde Chrome DevTools.</sub>
 </p>
 
-## Uso de la CLI
+## Uso de la CLI (dev)
 
 ### Extraer una página
 
@@ -221,6 +217,8 @@ Moli es un motor de navegador independiente, no un wrapper de Chromium. Está co
 El documento y los estilos tienen una única fuente de verdad: la integración del DOM nativo con Stylo. Cada actualización real crea un árbol de trabajo temporal, genera y consume bajo demanda una nueva instantánea de pintado, congela la geometría final de cajas y fragmentos en un `FrozenLayoutTree` compacto, y después descarta el árbol de trabajo, las referencias de estilo, las cachés de layout, los diagnósticos y el estado de pintado. Los tokens de screencast contienen metadatos de generación, nunca datos de layout o pintado. Los índices de origen y los candidatos de hit-test se derivan del árbol congelado en el momento de la consulta. No hay ningún árbol de layout mantenido de forma incremental, ni damage graph, ni display list retenida, ni compositor de GPU, ni ventana persistente.
 
 ## Datos de las pruebas
+
+Las mediciones históricas siguientes conservan sus perfiles y versiones originales. No miden la DLL Core actual ni la nueva CLI exclusiva de dev.
 
 Las siguientes mediciones muestran las capacidades actuales de Moli. Cubren sitios web reales, clientes de automatización, verificaciones del comportamiento de Chromium/WPT y una batería grande de regresión con nextest.
 

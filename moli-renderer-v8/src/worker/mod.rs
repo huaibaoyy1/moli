@@ -12,8 +12,15 @@
 
 pub(crate) mod abort;
 mod data_url;
+mod file_reading_tasks;
 mod global_scope;
+pub(crate) mod global_count;
+pub(crate) use global_scope::build_worker_performance_template;
 mod handle;
+#[cfg(feature = "devtools-protocol")]
+mod inspector_task_runner;
+#[cfg(not(feature = "devtools-protocol"))]
+#[path = "thread/execution.rs"]
 mod inspector_task_runner;
 mod module_mime;
 mod module_runtime;
@@ -23,17 +30,18 @@ mod thread;
 mod timer_callback;
 
 pub(crate) use data_url::decode_data_url_script_source;
+pub(crate) use file_reading_tasks::{queue_worker_file_reading_task, take_worker_file_reading_task};
 pub(crate) use global_scope::{
     NestedWorkerContext, WORKER_STATE_SLOT, WorkerOpfsCompletion, WorkerWebCryptoCompletion,
     cancel_worker_opfs_task, check_worker_websocket_csp, close_worker_websocket,
     dispatch_worker_trusted_types_sink_violation_event,
     ensure_worker_opfs_directory_iterator_registry, ensure_worker_opfs_handle_registry,
     forget_nested_worker_context, forget_worker_broadcast_channel_wrapper,
-    forget_worker_message_port_wrapper, get_worker_state,
+    forget_worker_message_port_wrapper, get_worker_state, park_worker_message_port_task,
     register_worker_broadcast_channel_wrapper, register_worker_message_port_wrapper,
     register_worker_opfs_iterator_task, register_worker_opfs_move_task, register_worker_opfs_task,
     register_worker_webcrypto_task, register_worker_websocket, reserve_nested_worker_context,
-    send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity,
+    send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity, start_worker_message_port_tasks,
     try_worker_xhr_abort_callback, try_worker_xhr_reschedule_timeout_after_timeout_change,
     try_worker_xhr_send_callback, worker_allows_eval_code_generation_by_csp,
     worker_allows_trusted_type_policy_name, worker_allows_trusted_types_eval,
@@ -48,13 +56,17 @@ pub(crate) use global_scope::{
     worker_uses_shared_worker_agent_cluster,
 };
 pub(crate) use handle::WorkerMessage;
+mod timer_control;
+pub(crate) use timer_control::WorkerTimerAction;
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use handle::WorkerRuntimeInspectorMessageBatch;
 pub(crate) use handle::{
     WorkerBootstrapCompletion, WorkerBootstrapFailure, WorkerBootstrapSuccess,
     WorkerConsoleMessage, WorkerErrorPhase, WorkerErrorSource, WorkerFetchHandlerType,
     WorkerParentErrorEventKind, WorkerPendingFetchContinue, WorkerPendingSubresourceFetch,
-    WorkerPendingXhrContinue, WorkerRuntimeEvent, WorkerRuntimeInspectorMessageBatch,
-    WorkerScriptResource, WorkerScriptResourceKind, WorkerToParentMessage,
-    WorkerWebSocketFrameEvent, WorkerWebSocketLifecycleEvent, worker_secure_context_for_script_url,
+    WorkerPendingXhrContinue, WorkerRuntimeEvent, WorkerScriptResource, WorkerScriptResourceKind,
+    WorkerToParentMessage, WorkerWebSocketFrameEvent, WorkerWebSocketLifecycleEvent,
+    worker_secure_context_for_script_url,
 };
 pub(crate) use handle::{WorkerDevToolsHandle, WorkerHandle, WorkerNetworkPolicy};
 pub(crate) use module_mime::{

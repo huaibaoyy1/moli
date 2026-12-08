@@ -273,6 +273,7 @@ impl ScriptVm {
         contexts
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn runtime_binding_replay_context_ptrs(
         &self,
     ) -> Vec<*const v8::Global<v8::Context>> {

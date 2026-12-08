@@ -75,7 +75,6 @@ pub(crate) const WINDOW_EVENT_HANDLER_PROPERTIES: &[&str] = &[
     "ontouchcancel",
     "ontouchend",
     "ontouchmove",
-    "ontouchstart",
     "onunhandledrejection",
     "onunload",
     "onvolumechange",
@@ -93,13 +92,7 @@ pub(super) use accessors::{
     window_onrejectionhandled_getter_function, window_onrejectionhandled_setter_function,
     window_onunhandledrejection_getter_function, window_onunhandledrejection_setter_function,
 };
-pub(super) use console::{
-    console_assert_callback, console_debug_callback, console_error_callback,
-    console_group_callback, console_group_collapsed_callback, console_info_callback,
-    console_log_callback, console_noop_callback, console_profile_callback,
-    console_profile_end_callback, console_table_callback, console_trace_callback,
-    console_warn_callback,
-};
+pub(super) use console::build_window_console_object;
 pub(super) use error::window_report_error_callback;
 pub(crate) use error::{
     dispatch_window_error_event_with_details, dispatch_window_report_error_message,

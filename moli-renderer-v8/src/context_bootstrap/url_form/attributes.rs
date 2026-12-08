@@ -1,9 +1,7 @@
 use super::helpers::{require_url_receiver, url_href_slot};
 use super::*;
-use crate::util::{callback_data_index_value, callback_data_item, get_private_value};
-use crate::web_api_interfaces;
+use crate::util::{callback_data_item, get_private_value};
 use crate::webidl;
-use moli_webapi_declare::WebApiFunctionTemplate;
 
 #[derive(Clone, Copy)]
 enum UrlAttribute {
@@ -40,113 +38,8 @@ impl UrlAttribute {
     }
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::URL, enumerable)]
-struct UrlPrototypeAccessorsDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 0),
-        enumerable
-    )]
-    href: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 1),
-        enumerable
-    )]
-    protocol: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 2),
-        enumerable
-    )]
-    username: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 3),
-        enumerable
-    )]
-    password: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 4),
-        enumerable
-    )]
-    host: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 5),
-        enumerable
-    )]
-    hostname: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 6),
-        enumerable
-    )]
-    port: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 7),
-        enumerable
-    )]
-    pathname: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 8),
-        enumerable
-    )]
-    search: (),
-    #[webapi(
-        accessor_property,
-        getter = url_writable_attribute_getter_callback,
-        setter = url_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 9),
-        enumerable
-    )]
-    hash: (),
-    #[webapi(
-        accessor_property,
-        getter = url_readonly_attribute_getter_callback,
-        data = callback_data_index_value(scope, 0),
-        enumerable
-    )]
-    origin: (),
-    #[webapi(
-        accessor_property,
-        getter = url_readonly_attribute_getter_callback,
-        data = callback_data_index_value(scope, 1),
-        enumerable
-    )]
-    search_params: (),
-}
-
-pub(in crate::context_bootstrap::url_form) fn initialize_url_prototype_accessors<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-) {
-    UrlPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
-}
-
-fn url_readonly_attribute_getter_callback<'s>(
+/// 读取共享只读访问器；scope 为当前 Realm，args 携带原有属性索引及 receiver，rv 接收结果，非法 receiver 抛 TypeError。
+pub(super) fn url_readonly_attribute_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -166,7 +59,8 @@ fn url_readonly_attribute_getter_callback<'s>(
     url_attribute_getter(scope, this, attribute, &mut rv);
 }
 
-fn url_writable_attribute_getter_callback<'s>(
+/// 读取共享可写访问器；scope 为当前 Realm，args 携带原有属性索引及 receiver，rv 接收结果，非法 receiver 抛 TypeError。
+pub(super) fn url_writable_attribute_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -273,7 +167,8 @@ fn url_attribute_getter<'s>(
     }
 }
 
-fn url_writable_attribute_setter_callback<'s>(
+/// 更新共享可写访问器；scope 为当前 Realm，args 携带索引、receiver 和值，rv 返回 undefined，非法 receiver 或转换失败抛 TypeError。
+pub(super) fn url_writable_attribute_setter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

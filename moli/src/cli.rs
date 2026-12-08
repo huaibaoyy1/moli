@@ -68,6 +68,7 @@ pub enum Commands {
     /// Fetch a URL and write page content, a screenshot, or a JavaScript result to stdout.
     Fetch(Box<FetchArgs>),
     /// Start a browser automation server for CDP, WebDriver Classic, and WebDriver BiDi.
+    #[cfg(feature = "protocol-server")]
     Serve(Box<ServeArgs>),
     /// [Beta feature] Import browser session state into a Moli profile.
     Import(Box<ImportArgs>),
@@ -443,6 +444,14 @@ pub struct ServeArgs {
     #[arg(short, long, default_value_t = 10)]
     pub timeout: u32,
 
+    /// Enable dev-only native WebIDL trace files in the current directory.
+    #[arg(long, action = clap::ArgAction::Set, value_parser = parse_trace_flag, default_value_t = false)]
+    pub trace: bool,
+
+    /// WebIDL source stack depth: top (one source frame), full (up to 32 frames), or off.
+    #[arg(long = "trace_stack", value_enum, default_value = "top")]
+    pub trace_stack: TraceStack,
+
     /// Set the screencast interval in milliseconds (default: 1000). Requires --layout.
     #[arg(
         long = "screencast-interval-ms",
@@ -455,6 +464,14 @@ pub struct ServeArgs {
 
     #[command(flatten)]
     pub common: CommonArgs,
+}
+
+fn parse_trace_flag(value: &str) -> Result<bool, String> {
+    match value.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err("expected 1/0, true/false, yes/no, or on/off".to_owned()),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Args)]
@@ -689,6 +706,20 @@ pub enum LogLevel {
     Warn,
     Error,
     Fatal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lower")]
+pub enum TraceStack {
+    Top,
+    Full,
+    Off,
+}
+
+impl TraceStack {
+    pub fn as_str(self) -> &'static str {
+        match self { Self::Top => "top", Self::Full => "full", Self::Off => "off" }
+    }
 }
 
 impl LogLevel {

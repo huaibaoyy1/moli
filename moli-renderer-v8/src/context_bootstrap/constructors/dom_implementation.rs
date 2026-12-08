@@ -15,8 +15,13 @@ struct DomImplementationSingletonDeclaration<'scope> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DOMImplementation)]
 struct DomImplementationPrototypeMethodsDeclaration {
-    #[webapi(method, enumerable, length = 0, callback = dom_implementation_has_feature_callback)]
-    has_feature: (),
+    #[webapi(
+        method,
+        enumerable,
+        length = 2,
+        callback = dom_implementation_create_document_callback
+    )]
+    create_document: (),
     #[webapi(
         method,
         enumerable,
@@ -31,13 +36,8 @@ struct DomImplementationPrototypeMethodsDeclaration {
         callback = dom_implementation_create_html_document_callback
     )]
     create_html_document: (),
-    #[webapi(
-        method,
-        enumerable,
-        length = 2,
-        callback = dom_implementation_create_document_callback
-    )]
-    create_document: (),
+    #[webapi(method, enumerable, length = 0, callback = dom_implementation_has_feature_callback)]
+    has_feature: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

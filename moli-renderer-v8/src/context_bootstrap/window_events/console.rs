@@ -1,166 +1,30 @@
 use super::*;
 use crate::util::{get_private_value, v8str};
 
-pub(in crate::context_bootstrap) fn console_log_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "log");
-    rv.set_undefined();
+/// 构建Window console；参数为当前Realm，返回标准顺序的命名空间；绑定失败传播，方法不要求console实例receiver。
+pub(in crate::context_bootstrap) fn build_window_console_object<'s>(scope: &mut v8::PinScope<'s, '_>) -> anyhow::Result<v8::Local<'s, v8::Object>> {
+    crate::context_bootstrap::shared::build_console_object(scope, console_method_callback, true)
 }
 
-pub(in crate::context_bootstrap) fn console_info_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "info");
-    rv.set_undefined();
+/// 执行console原生转发；参数为当前作用域、命令索引及原始参数，返回原生结果；转换/原生异常保留，日志快照与Error堆栈隔离沿用原处理。
+fn console_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(name) = crate::context_bootstrap::shared::console_method_name(scope, &args) else { return; };
+    if name == "assert" && args.get(0).boolean_value(scope) { rv.set_undefined(); return; }
+    if matches!(name, "debug" | "error" | "info" | "log" | "warn" | "dir" | "dirxml" | "table" | "trace" | "group" | "groupCollapsed" | "assert") { append_console_message(scope, &args, name); }
+    if let Some(value) = call_original_console_method(scope, &args, name) { rv.set(value); }
 }
 
-pub(in crate::context_bootstrap) fn console_warn_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "warn");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_error_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "error");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_debug_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "debug");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_trace_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "trace");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_table_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "table");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_group_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "group");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_group_collapsed_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    append_and_forward_console_message(scope, &args, "groupCollapsed");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_assert_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if args.get(0).boolean_value(scope) {
-        rv.set_undefined();
-        return;
-    }
-    append_and_forward_console_message(scope, &args, "assert");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_noop_callback(
-    _scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_profile_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    call_original_console_method(scope, &args, "profile");
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn console_profile_end_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    call_original_console_method(scope, &args, "profileEnd");
-    rv.set_undefined();
-}
-
-fn append_and_forward_console_message<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    method_name: &'static str,
-) {
-    append_console_message(scope, args, method_name);
-    call_original_console_method(scope, args, method_name);
-}
-
-fn call_original_console_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    method_name: &'static str,
-) {
+/// 调用启动时保存的V8 console；参数为作用域、原始参数和固定方法名，返回原生值或None；异常保持pending，调用Error栈时禁止运行页面prepareStackTrace钩子。
+fn call_original_console_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, name: &'static str) -> Option<v8::Local<'s, v8::Value>> {
     let global = scope.get_current_context().global(scope);
-    let Some(original_console) = get_private_value(scope, global, WINDOW_ORIGINAL_CONSOLE_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        return;
-    };
-    let Some(method) = original_console
-        .get(scope, v8str(scope, method_name).into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-
-    let mut forwarded_args = Vec::with_capacity(args.length().max(0) as usize);
-    for index in 0..args.length() {
-        forwarded_args.push(args.get(index));
-    }
-    let suppress_page_stack_hook = forwarded_args.iter().any(|value| value.is_native_error())
-        && error_prepare_stack_trace_has_page_hook(scope);
-    if suppress_page_stack_hook {
-        scope.set_prepare_stack_trace_callback(inspector_console_stack_without_page_hook);
-    }
-    let _ = method.call(scope, original_console.into(), &forwarded_args);
-    if suppress_page_stack_hook {
-        scope.clear_prepare_stack_trace_callback();
-    }
+    let original = get_private_value(scope, global, WINDOW_ORIGINAL_CONSOLE_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
+    let method = original.get(scope, v8str(scope, name).into()).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let values: Vec<_> = (0..args.length()).map(|index| args.get(index)).collect();
+    let suppress = values.iter().any(|value| value.is_native_error()) && error_prepare_stack_trace_has_page_hook(scope);
+    if suppress { scope.set_prepare_stack_trace_callback(inspector_console_stack_without_page_hook); }
+    let result = method.call(scope, original.into(), &values);
+    if suppress { scope.clear_prepare_stack_trace_callback(); }
+    result
 }
 
 fn error_prepare_stack_trace_has_page_hook(scope: &mut v8::PinScope<'_, '_>) -> bool {

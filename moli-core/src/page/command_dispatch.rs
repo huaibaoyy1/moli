@@ -1,39 +1,42 @@
-use super::{
-    Page, RendererAgentAttachmentId, RendererCommandTurnOutput, RendererPageCommand,
-    RendererPageCommandPending, RendererPageReply, RendererRuntimeInspectorIoCommandClaim,
-    RendererRuntimeInspectorIoCommandRoute, RendererRuntimeInspectorMainCommandCompletion,
-    RendererRuntimeInspectorMainCommandRoute, RendererRuntimeInspectorMessage,
-};
+use super::{Page, RendererCommandTurnOutput, RendererPageCommand, RendererPageCommandPending, RendererPageReply};
+#[cfg(any(test, feature = "devtools-protocol"))]
+use super::{RendererAgentAttachmentId, RendererRuntimeInspectorIoCommandClaim, RendererRuntimeInspectorIoCommandRoute, RendererRuntimeInspectorMainCommandCompletion, RendererRuntimeInspectorMainCommandRoute, RendererRuntimeInspectorMessage};
 use crate::RendererOutputFence;
 use anyhow::{Result, bail};
 
 pub struct PendingPageCommand {
     pending: RendererPageCommandPending,
+    #[cfg(any(test, feature = "devtools-protocol"))]
     renderer_agent_attachment_id: Option<RendererAgentAttachmentId>,
 }
 
 impl PendingPageCommand {
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn renderer_agent_attachment_id(&self) -> Option<RendererAgentAttachmentId> {
         self.renderer_agent_attachment_id
     }
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub struct PendingRuntimeInspectorCommandDispatch {
     kind: PendingRuntimeInspectorCommandDispatchKind,
 }
 
 /// One non-V8 renderer agent command admitted through the Page IO
 /// `DevToolsSession` receiver.
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub struct PendingDevToolsIoCommandDispatch {
     route: RendererRuntimeInspectorIoCommandRoute,
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 enum PendingRuntimeInspectorCommandDispatchKind {
     MainIngress(Box<RendererRuntimeInspectorMainCommandRoute>),
     Io(PendingDevToolsIoCommandDispatch),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub enum CompletedDevToolsIoCommandDispatch {
     Dispatched,
     SessionResponse {
@@ -47,6 +50,7 @@ pub enum CompletedDevToolsIoCommandDispatch {
 /// `Inspector` claims complete either in V8's interrupt callback or its nested
 /// message loop while the Page actor is blocked. Callers must not synchronously
 /// re-enter that Page before exposing the Inspector response.
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub enum CompletedRuntimeInspectorCommandDispatch {
     Owner(Box<CompletedPageCommand>),
     OwnerSessionResponse {
@@ -63,6 +67,7 @@ pub enum CompletedRuntimeInspectorCommandDispatch {
 
 pub struct CompletedPageCommand {
     output: RendererCommandTurnOutput,
+    #[cfg(any(test, feature = "devtools-protocol"))]
     renderer_agent_attachment_id: Option<RendererAgentAttachmentId>,
 }
 
@@ -77,6 +82,7 @@ impl CompletedPageCommand {
         self.output.renderer_output_predecessor()
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn renderer_agent_attachment_id(&self) -> Option<RendererAgentAttachmentId> {
         self.renderer_agent_attachment_id
     }
@@ -92,6 +98,7 @@ impl CompletedPageCommand {
         self.output
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(crate) fn output(&self) -> &RendererCommandTurnOutput {
         &self.output
     }
@@ -103,6 +110,7 @@ impl CompletedPageCommand {
     /// a navigation after V8 has produced its response; replacing the
     /// attachment must not invalidate that already-frozen response or its
     /// concrete output cursor.
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn into_runtime_protocol_message_command_turn(self) -> Result<RendererCommandTurnOutput> {
         if !matches!(
             self.output.completion().reply(),
@@ -132,40 +140,34 @@ impl CompletedPageCommand {
 }
 
 impl Page {
-    pub(crate) fn start_page_command(
-        &self,
-        mut command: RendererPageCommand,
-    ) -> Result<PendingPageCommand> {
-        if let Some(attachment_id) = self.renderer_agent_attachment_id {
-            command.bind_inspector_attachment(attachment_id);
-        }
-        let pending = if self.renderer_agent_attachment_id.is_some() {
-            self.handle.enqueue_protocol_command_in_inspector_session(
-                command,
-                self.renderer_devtools_command_session_id.clone(),
-            )?
-        } else {
-            // CLI, embedding and other renderer-owner callers reuse the thin
-            // protocol-turn capture policy, but they are not a
-            // DevToolsSession receiver and must not acquire a Main ingress
-            // lane that is scoped to a renderer attachment.
-            self.handle.enqueue_protocol_command(command)?
+    /// 参数command为实际Page操作；返回唯一pending命令或入队错误；仅frontend构建绑定附件，普通宿主仍使用原有owner/output顺序。
+    pub(crate) fn start_page_command(&self, command: RendererPageCommand) -> Result<PendingPageCommand> {
+        #[cfg(any(test, feature = "devtools-protocol"))]
+        let pending = {
+            let mut command = command;
+            if let Some(attachment) = self.renderer_agent_attachment_id { command.bind_inspector_attachment(attachment); }
+            if self.renderer_agent_attachment_id.is_some() { self.handle.enqueue_protocol_command_in_inspector_session(command, self.renderer_devtools_command_session_id.clone())? } else { self.handle.enqueue_protocol_command(command)? }
         };
+        #[cfg(not(any(test, feature = "devtools-protocol")))]
+        let pending = self.handle.enqueue_protocol_command(command)?;
         Ok(PendingPageCommand {
             pending,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_agent_attachment_id: self.renderer_agent_attachment_id,
         })
     }
 
-    fn start_full_page_command(
-        &self,
-        mut command: RendererPageCommand,
-    ) -> Result<PendingPageCommand> {
-        if let Some(attachment_id) = self.renderer_agent_attachment_id {
-            command.bind_inspector_attachment(attachment_id);
-        }
+    /// 参数command为需完整状态捕获的操作；返回pending或入队错误；保留normal异步执行链，附件只在frontend构建存在。
+    fn start_full_page_command(&self, command: RendererPageCommand) -> Result<PendingPageCommand> {
+        #[cfg(any(test, feature = "devtools-protocol"))]
+        let command = {
+            let mut command = command;
+            if let Some(attachment) = self.renderer_agent_attachment_id { command.bind_inspector_attachment(attachment); }
+            command
+        };
         Ok(PendingPageCommand {
             pending: self.handle.enqueue_async_command(command)?,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_agent_attachment_id: self.renderer_agent_attachment_id,
         })
     }
@@ -178,12 +180,14 @@ impl Page {
         completion.output
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     fn pending_runtime_inspector_command_dispatch(
         kind: PendingRuntimeInspectorCommandDispatchKind,
     ) -> PendingRuntimeInspectorCommandDispatch {
         PendingRuntimeInspectorCommandDispatch { kind }
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(crate) fn pending_io_runtime_inspector_command_dispatch(
         route: RendererRuntimeInspectorIoCommandRoute,
     ) -> PendingRuntimeInspectorCommandDispatch {
@@ -194,12 +198,14 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(crate) fn pending_devtools_io_command_dispatch(
         route: RendererRuntimeInspectorIoCommandRoute,
     ) -> PendingDevToolsIoCommandDispatch {
         PendingDevToolsIoCommandDispatch { route }
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(crate) fn pending_main_ingress_runtime_inspector_command_dispatch(
         route: RendererRuntimeInspectorMainCommandRoute,
     ) -> PendingRuntimeInspectorCommandDispatch {
@@ -256,6 +262,7 @@ impl Page {
         )
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn decode_runtime_inspector_protocol_messages_page_reply(
         reply: RendererPageReply,
         operation: &str,
@@ -272,6 +279,7 @@ impl Page {
 
     pub(super) fn page_reply_kind(reply: &RendererPageReply) -> &'static str {
         match reply {
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::WebMcp(_) => "a WebMCP command result",
             RendererPageReply::RuntimeEvaluationResult(_) => "a runtime evaluation result reply",
             RendererPageReply::ElementClickPreparation(_) => "an element click preparation reply",
@@ -279,15 +287,21 @@ impl Page {
             RendererPageReply::Bool(_) => "a bool reply",
             RendererPageReply::OptionalBool(_) => "an optional bool reply",
             RendererPageReply::InputDispatchOutcome(_) => "an input dispatch outcome reply",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::RuntimeInspectorProtocolMessages(_) => {
                 "runtime inspector protocol messages"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::RuntimeConsoleMessageSnapshots(_) => "runtime console snapshots",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::RuntimeHeapUsage(_) => "runtime heap usage",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::PerformanceMetricSnapshot(_) => "performance metric snapshot",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DomDebuggerEventListeners(_) => {
                 "a DOMDebugger event listeners resolution"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DomDebuggerDomBreakpoint(_) => {
                 "a DOMDebugger DOM breakpoint resolution"
             }
@@ -339,22 +353,30 @@ impl Page {
             RendererPageReply::DocumentSearchResultsDiscarded => {
                 "a document search results discarded reply"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DocumentNodeStackTracesEnabled => {
                 "a document node stack traces enabled reply"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DocumentNodeStackTrace(_) => "a document node stack trace reply",
             RendererPageReply::DocumentFrontendNodeBinding(_) => {
                 "a document frontend node binding reply"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DocumentBidiNodeBinding(_) => "a document BiDi node binding reply",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DocumentBidiNodeSharedId(_) => {
                 "a document BiDi node shared id reply"
             }
+            #[cfg(any(test, feature = "devtools-protocol"))]
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::DocumentBidiNodeBindingRegistered => {
                 "a document BiDi node binding registered reply"
             }
             RendererPageReply::OptionalStyleSheetPayload(_) => "an optional stylesheet payload",
             RendererPageReply::StyleSheetInventory(_) => "stylesheet inventory update",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::RuntimeRemoteObjectResolution(_) => {
                 "a runtime remote object resolution reply"
             }
@@ -398,6 +420,7 @@ impl Page {
             RendererPageReply::SetDocumentContentResult(_) => "a set-document-content result reply",
             RendererPageReply::DocumentStartScriptResult(_) => "a document-start result reply",
             RendererPageReply::PendingSubresourceContinueOutcome(_) => "a continue outcome reply",
+            #[cfg(any(test, feature = "devtools-protocol"))]
             RendererPageReply::PageDiagnosticsSnapshot(_) => "a page diagnostics snapshot reply",
             RendererPageReply::CookieFacadeSnapshot(_) => "a cookie facade snapshot reply",
             RendererPageReply::LayoutMetrics(_) => "a layout metrics reply",
@@ -423,17 +446,22 @@ impl Page {
 
 impl PendingPageCommand {
     pub async fn wait(self) -> Result<CompletedPageCommand> {
-        let mut output = self.pending.wait().await?;
-        if let Some(attachment_id) = self.renderer_agent_attachment_id {
-            output.bind_renderer_agent_attachment(attachment_id);
-        }
+        let output = self.pending.wait().await?;
+        #[cfg(any(test, feature = "devtools-protocol"))]
+        let output = {
+            let mut output = output;
+            if let Some(attachment) = self.renderer_agent_attachment_id { output.bind_renderer_agent_attachment(attachment); }
+            output
+        };
         Ok(CompletedPageCommand {
             output,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_agent_attachment_id: self.renderer_agent_attachment_id,
         })
     }
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 impl PendingRuntimeInspectorCommandDispatch {
     pub async fn wait(self) -> Result<CompletedRuntimeInspectorCommandDispatch> {
         match self.kind {
@@ -515,6 +543,7 @@ impl PendingRuntimeInspectorCommandDispatch {
     }
 }
 
+#[cfg(any(test, feature = "devtools-protocol"))]
 impl PendingDevToolsIoCommandDispatch {
     pub async fn wait(self) -> Result<CompletedDevToolsIoCommandDispatch> {
         match self

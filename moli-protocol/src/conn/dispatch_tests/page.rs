@@ -339,6 +339,7 @@ async fn stale_initial_document_page_build_does_not_overwrite_committed_page() {
         secure_context_type: "InsecureScheme".to_owned(),
         document_referrer: None,
         timestamp: 0.0,
+        navigation_response_timing: None,
         session_history_position: None,
         browsing_context_group: None,
     };

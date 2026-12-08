@@ -149,7 +149,7 @@ impl JsContextHost {
         self.user_interaction_tasks.remove(task_id).is_some()
     }
 
-    /// Dispatch one task already authorized against its exact Document.
+    /// 在已授权的目标 Document 中执行给定任务，返回派发结果，传播执行错误。
     pub(crate) fn dispatch_authorized_user_interaction_task(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
@@ -170,20 +170,18 @@ impl JsContextHost {
                 RendererPageUserInteractionTaskKind::Event(event_kind),
                 PendingUserInteractionTaskPayload::EventTarget(event_target),
             ) => {
-                let (event_type, bubbles, composed) = match event_kind {
+                let (event_type, bubbles) = match event_kind {
                     RendererPageUserInteractionEventKind::DocumentSelectionChange => {
-                        ("selectionchange", false, false)
+                        ("selectionchange", false)
                     }
                     RendererPageUserInteractionEventKind::TextControlSelectionChange => {
-                        ("selectionchange", true, true)
+                        ("selectionchange", true)
                     }
-                    RendererPageUserInteractionEventKind::TextControlSelect => {
-                        ("select", true, false)
-                    }
-                    RendererPageUserInteractionEventKind::DialogClose => ("close", false, false),
+                    RendererPageUserInteractionEventKind::TextControlSelect => ("select", true),
+                    RendererPageUserInteractionEventKind::DialogClose => ("close", false),
                 };
                 if super::super::element::construct_simple_event(
-                    scope, event_type, bubbles, false, composed,
+                    scope, event_type, bubbles, false, false,
                 )
                 .is_some_and(|event| {
                     let _ = super::super::element::dispatch_public_event(

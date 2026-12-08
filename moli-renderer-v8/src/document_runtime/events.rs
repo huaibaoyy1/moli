@@ -96,6 +96,9 @@ impl DocumentRuntime {
         self.timeouts.queue_internal_task(scope, callback);
     }
 
+    /// 排入所属Window的延迟原生内部任务；参数为作用域/原生函数/真实毫秒延迟，返回是否登记成功；失效owner返回false，不暴露用户timer或改标准API。
+    pub(crate) fn queue_internal_task_after<'s>(&mut self, scope: &mut v8::PinScope<'s, '_>, callback: v8::Local<'s, v8::Function>, delay_ms: u64) -> bool { self.timeouts.queue_internal_task_after(scope, callback, delay_ms) }
+
     pub(crate) fn queue_timeout_with_receiver<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
@@ -291,6 +294,15 @@ impl DocumentRuntime {
         self.timeouts.cancel_timers_for_context_token(context_token)
     }
 
+    /// 返回当前Realm用户timer快照；参数为Realm标识，无错误，不暴露回调或内部指针。
+    pub(crate) fn controlled_timer_list(&self, realm: crate::native_bridge::RuntimeObservableContextToken) -> Vec<crate::host::TimerControlSnapshot> { self.timeouts.control_list(realm) }
+    /// 控制当前Realm用户timer；id为空表示全部，返回改变数，无错误，不触及内部生命周期。
+    pub(crate) fn control_user_timers(&mut self, realm: crate::native_bridge::RuntimeObservableContextToken, id: Option<u32>, action: crate::host::TimerControlAction) -> usize { self.timeouts.control_timers(realm,id,action) }
+    /// 原生推进使用逻辑期限；无参数，返回可选期限，无错误，不能用于真实sleep。
+    pub(crate) fn logical_next_timeout_deadline(&self) -> Option<std::time::Instant> { self.timeouts.logical_next_deadline() }
+    /// 仅跳过本Page所有Window的到期用户timer；through为跳读终点，返回丢弃轮数，计数失败不修改；Worker和input来源不参与。
+    pub(crate) fn skip_window_timers_until(&mut self,through:std::time::Instant)->Result<u64,&'static str>{self.timeouts.skip_user_until(through)}
+
     pub(crate) fn run_next_timeout_body(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
@@ -329,6 +341,7 @@ impl DocumentRuntime {
             .listener_callback_ids(target, event_type, capture)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn inspector_event_listener_snapshots(
         &self,
         target: EventTargetHandle,
@@ -521,14 +534,20 @@ impl DocumentRuntime {
         )
     }
 
+    /// 依据目标和 composed 标志构建从目标到最远祖先的路径。路径可能在 ShadowRoot 结束，无异常。
     pub(crate) fn build_propagation_path(
         &self,
         target: EventTargetHandle,
         composed: bool,
     ) -> Vec<EventTargetHandle> {
-        // Returns [target, direct_parent_or_shadow_root, ..., Window] (ascending).
         let mut path = vec![target];
         if let EventTargetHandle::Node(mut current) = target {
+            // 分配到 slot 不改变原目标的节点树，只有原 ShadowRoot 能挡住非 composed 事件。
+            let original_shadow_root = if composed {
+                None
+            } else {
+                self.dom_host.containing_shadow_root(current)
+            };
             loop {
                 if let Some(slot) = self.dom_host.assigned_slot_for_node(current) {
                     path.push(EventTargetHandle::Node(slot));
@@ -541,19 +560,8 @@ impl DocumentRuntime {
                     continue;
                 }
                 if self.dom_host.is_shadow_root(current) {
-                    if !composed {
-                        let Some(host) = self.dom_host.shadow_root_host(current) else {
-                            break;
-                        };
-                        let EventTargetHandle::Node(original_target) = target else {
-                            break;
-                        };
-                        if !self.light_tree_contains(host, original_target) {
-                            break;
-                        }
-                        path.push(EventTargetHandle::Node(host));
-                        current = host;
-                        continue;
+                    if original_shadow_root == Some(current) {
+                        break;
                     }
                     let Some(host) = self.dom_host.shadow_root_host(current) else {
                         break;
@@ -687,20 +695,6 @@ impl DocumentRuntime {
                 stack.push(child_handle);
                 child = self.dom_host.next_sibling(child_handle);
             }
-        }
-        false
-    }
-
-    fn light_tree_contains(&self, root: NativeNodeId, handle: NativeNodeId) -> bool {
-        let mut current = Some(handle);
-        while let Some(candidate) = current {
-            if candidate == root {
-                return true;
-            }
-            current = self
-                .dom_host
-                .node(candidate)
-                .and_then(moli_dom::native::Node::parent_node);
         }
         false
     }

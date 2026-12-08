@@ -25,6 +25,8 @@ use super::{
     runtime_ptr_from_object, set_wrapped_handle_array,
 };
 
+pub(in crate::native_bridge) const HTML_ALL_DATA_SLOT: &str = "__moliHtmlAllCollectionData";
+
 mod bridge_callbacks;
 mod builders;
 mod iteration;

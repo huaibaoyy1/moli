@@ -1,14 +1,18 @@
+#[cfg(feature = "devtools-protocol")]
+use super::bindings::document_frame_id;
 use super::bindings::{document_frame_tree, document_owner, dom_error, js_string};
-use super::devtools::document_frame_id;
+use super::declarative;
+#[cfg(feature = "devtools-protocol")]
+use super::devtools;
 use super::events::dispatch_event;
 use super::state::{
     AbortRegistration, CallerResult, FormInvocationState, PendingDelivery, PendingInvocation,
     ToolExecutor,
 };
 use super::tasks::{invocation_context, queue_task, remove_abort_registration, signal_reason};
-use super::{declarative, devtools};
 use crate::document_runtime::DomHandle;
 use crate::native_bridge::JsContextHost;
+#[cfg(feature = "devtools-protocol")]
 use moli_page_types::{
     RendererWebMcpEvent, RendererWebMcpObservation, RendererWebMcpResult, RendererWebMcpToolId,
 };
@@ -268,7 +272,7 @@ fn start_callback<'s>(
             pending.frame_tree,
         )
     };
-    let (Some((executor, target)), document, name, signal, tree) = invocation else {
+    let (Some((executor, target)), document, name, signal, _tree) = invocation else {
         finish_error(scope, host_ptr, id, "Tool is no longer registered");
         return;
     };
@@ -281,7 +285,8 @@ fn start_callback<'s>(
             .expect("active invocation")
             .input,
     );
-    devtools::emit_in_tree(unsafe { &*host_ptr }, tree, || {
+    #[cfg(feature = "devtools-protocol")]
+    devtools::emit_in_tree(unsafe { &*host_ptr }, _tree, || {
         RendererWebMcpEvent::ToolInvoked {
             tool: RendererWebMcpToolId {
                 frame_id: document_frame_id(unsafe { &*host_ptr }, document),
@@ -509,6 +514,7 @@ pub(super) fn cancel_invocation(
         return false;
     };
     cleanup_invocation(scope, host_ptr, &mut pending);
+    #[cfg(feature = "devtools-protocol")]
     devtools::emit_in_tree(unsafe { &*host_ptr }, pending.frame_tree, || {
         RendererWebMcpEvent::ToolResponded {
             invocation_id: id,
@@ -643,6 +649,7 @@ fn fulfilled_callback<'s>(
     } else {
         &output
     };
+    #[cfg(feature = "devtools-protocol")]
     devtools::emit_in_tree(unsafe { &*host_ptr }, pending.frame_tree, || {
         RendererWebMcpEvent::ToolResponded {
             invocation_id: id,
@@ -690,11 +697,13 @@ pub(super) fn finish_navigation(
     let Some(mut pending) = take_active_invocation(unsafe { &mut *host_ptr }, id) else {
         return;
     };
+    #[cfg(feature = "devtools-protocol")]
     if !pending
         .form
         .as_ref()
         .is_some_and(|form| matches!(form.state, FormInvocationState::Navigating))
     {
+        #[cfg(feature = "devtools-protocol")]
         devtools::emit_in_tree(unsafe { &*host_ptr }, pending.frame_tree, || {
             RendererWebMcpEvent::ToolResponded {
                 invocation_id: id,
@@ -719,11 +728,12 @@ fn finish_failure<'s>(
     host_ptr: *mut JsContextHost,
     id: u64,
     message: &str,
-    exception: Option<v8::Local<'s, v8::Value>>,
+    _exception: Option<v8::Local<'s, v8::Value>>,
 ) {
     let Some(mut pending) = take_active_invocation(unsafe { &mut *host_ptr }, id) else {
         return;
     };
+    #[cfg(feature = "devtools-protocol")]
     let (sessions, wrapper) = {
         let store = &unsafe { &*host_ptr }.native_bridge().web_mcp;
         (
@@ -736,8 +746,9 @@ fn finish_failure<'s>(
             store.object_wrapper.clone(),
         )
     };
+    #[cfg(feature = "devtools-protocol")]
     for session in sessions {
-        let exception = exception.and_then(|value| wrapper.as_ref()?.wrap(scope, &session, value));
+        let exception = _exception.and_then(|value| wrapper.as_ref()?.wrap(scope, &session, value));
         let message = if exception.is_some() {
             String::new()
         } else {

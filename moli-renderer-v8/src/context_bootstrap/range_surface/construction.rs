@@ -85,7 +85,7 @@ pub(super) fn static_range_constructor_callback<'s>(
     rv.set(args.this().into());
 }
 
-pub(super) fn document_create_range_callback<'s>(
+pub(crate) fn document_create_range_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

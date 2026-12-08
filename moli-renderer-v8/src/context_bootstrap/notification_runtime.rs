@@ -1,7 +1,8 @@
 use super::{
     SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, global_constructor_object,
     simple_event_target_add_event_listener_callback, simple_event_target_dispatch_event_callback,
-    simple_event_target_remove_event_listener_callback, structured_clone_value_for_storage,
+    simple_event_target_remove_event_listener_callback, simple_object_event_set_ordered_handler,
+    structured_clone_value_for_storage,
 };
 use crate::web_api_interfaces;
 use crate::{
@@ -12,7 +13,8 @@ use crate::{
     service_worker_runtime::ServiceWorkerNotificationAction,
     structured_clone::V8StructuredClonePayload,
     util::{
-        context_host_ptr_from_global_bridge, get_private_value, set_private_value,
+        callback_data_index_value, callback_data_item, context_host_ptr_from_global_bridge,
+        get_private_value, set_private_value,
         throw_type_error, v8_string, v8str,
     },
     webidl,
@@ -38,7 +40,24 @@ const NOTIFICATION_ACTIONS_SLOT: &str = "__lmNotificationActions";
 const NOTIFICATION_RECORD_ID_SLOT: &str = "__lmNotificationRecordId";
 const NOTIFICATION_RECORD_REGISTRATION_ID_SLOT: &str = "__lmNotificationRecordRegistrationId";
 const NOTIFICATION_LISTENERS_SLOT: &str = "__lmNotificationListeners";
+const NOTIFICATION_ONCLICK_SLOT: &str = "__lmNotificationOnclick";
+const NOTIFICATION_ONSHOW_SLOT: &str = "__lmNotificationOnshow";
+const NOTIFICATION_ONERROR_SLOT: &str = "__lmNotificationOnerror";
+const NOTIFICATION_ONCLOSE_SLOT: &str = "__lmNotificationOnclose";
 const NOTIFICATION_MAX_ACTIONS: usize = 2;
+
+#[derive(Clone, Copy)]
+struct NotificationEventHandler {
+    event_type: &'static str,
+    slot_name: &'static str,
+}
+
+const NOTIFICATION_EVENT_HANDLERS: &[NotificationEventHandler] = &[
+    NotificationEventHandler { event_type: "click", slot_name: NOTIFICATION_ONCLICK_SLOT },
+    NotificationEventHandler { event_type: "show", slot_name: NOTIFICATION_ONSHOW_SLOT },
+    NotificationEventHandler { event_type: "error", slot_name: NOTIFICATION_ONERROR_SLOT },
+    NotificationEventHandler { event_type: "close", slot_name: NOTIFICATION_ONCLOSE_SLOT },
+];
 
 pub(crate) struct NotificationOptionsPayload {
     pub(crate) data: V8StructuredClonePayload,
@@ -101,16 +120,16 @@ struct NotificationObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
     ordered_handlers: (),
 
-    #[webapi(data_property = "onclick", init = "null")]
+    #[webapi(slot = NOTIFICATION_ONCLICK_SLOT, init = "null")]
     onclick: (),
 
-    #[webapi(data_property = "onerror", init = "null")]
-    onerror: (),
-
-    #[webapi(data_property = "onshow", init = "null")]
+    #[webapi(slot = NOTIFICATION_ONSHOW_SLOT, init = "null")]
     onshow: (),
 
-    #[webapi(data_property = "onclose", init = "null")]
+    #[webapi(slot = NOTIFICATION_ONERROR_SLOT, init = "null")]
+    onerror: (),
+
+    #[webapi(slot = NOTIFICATION_ONCLOSE_SLOT, init = "null")]
     onclose: (),
 
     #[webapi(
@@ -134,8 +153,6 @@ struct NotificationObjectDeclaration<'scope> {
     )]
     dispatch_event: (),
 
-    #[webapi(method, enumerable, callback = notification_close_callback)]
-    close: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -143,16 +160,46 @@ struct NotificationObjectDeclaration<'scope> {
 struct NotificationPrototypeDeclaration {
     #[webapi(
         accessor_property,
+        getter = notification_event_handler_getter_callback,
+        setter = notification_event_handler_setter_callback,
+        data = callback_data_index_value(scope, 0),
+        enumerable
+    )]
+    onclick: (),
+
+    #[webapi(
+        accessor_property,
+        getter = notification_event_handler_getter_callback,
+        setter = notification_event_handler_setter_callback,
+        data = callback_data_index_value(scope, 1),
+        enumerable
+    )]
+    onshow: (),
+
+    #[webapi(
+        accessor_property,
+        getter = notification_event_handler_getter_callback,
+        setter = notification_event_handler_setter_callback,
+        data = callback_data_index_value(scope, 2),
+        enumerable
+    )]
+    onerror: (),
+
+    #[webapi(
+        accessor_property,
+        getter = notification_event_handler_getter_callback,
+        setter = notification_event_handler_setter_callback,
+        data = callback_data_index_value(scope, 3),
+        enumerable
+    )]
+    onclose: (),
+
+    #[webapi(
+        accessor_property,
         getter = notification_title_getter_callback,
         enumerable
     )]
     title: (),
-
-    #[webapi(accessor_property, getter = notification_data_getter_callback, enumerable)]
-    data: (),
-
-    #[webapi(accessor_property, getter = notification_tag_getter_callback, enumerable)]
-    tag: (),
 
     #[webapi(accessor_property, getter = notification_dir_getter_callback, enumerable)]
     dir: (),
@@ -163,11 +210,11 @@ struct NotificationPrototypeDeclaration {
     #[webapi(accessor_property, getter = notification_body_getter_callback, enumerable)]
     body: (),
 
+    #[webapi(accessor_property, getter = notification_tag_getter_callback, enumerable)]
+    tag: (),
+
     #[webapi(accessor_property, getter = notification_icon_getter_callback, enumerable)]
     icon: (),
-
-    #[webapi(accessor_property, getter = notification_image_getter_callback, enumerable)]
-    image: (),
 
     #[webapi(accessor_property, getter = notification_badge_getter_callback, enumerable)]
     badge: (),
@@ -191,32 +238,27 @@ struct NotificationPrototypeDeclaration {
     )]
     require_interaction: (),
 
+    #[webapi(accessor_property, getter = notification_data_getter_callback, enumerable)]
+    data: (),
+
     #[webapi(accessor_property, getter = notification_actions_getter_callback, enumerable)]
     actions: (),
+
+    #[webapi(method, enumerable, callback = notification_close_callback)]
+    close: (),
+
+    #[webapi(accessor_property, getter = notification_image_getter_callback, enumerable)]
+    image: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Notification, enumerable)]
 struct NotificationConstructorDeclaration {
-    #[webapi(static_method, length = 0, callback = notification_request_permission_callback)]
-    request_permission: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Notification)]
-struct NotificationConstructorConstantsDeclaration {
     #[webapi(constant = "maxActions", value = NOTIFICATION_MAX_ACTIONS)]
     max_actions: (),
-}
 
-#[derive(Default, WebApiObject)]
-#[webapi(plain)]
-struct NotificationConstructorPermissionDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = notification_permission_getter_callback
-    )]
-    permission: (),
+    #[webapi(static_method, length = 0, callback = notification_request_permission_callback)]
+    request_permission: (),
 }
 
 pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
@@ -271,18 +313,10 @@ pub(in crate::context_bootstrap) fn install_notification_template_bindings<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
 ) {
     let prototype = template.prototype_template(scope);
+    let getter = v8::FunctionTemplate::builder(notification_permission_getter_callback).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+    template.set_accessor_property(v8str(scope, "permission").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     NotificationConstructorDeclaration::initialize_template(scope, template);
-    NotificationConstructorConstantsDeclaration::initialize_template(scope, template);
     NotificationPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-}
-
-pub(in crate::context_bootstrap) fn finalize_notification_realm_bindings<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    constructor: v8::Local<'s, v8::Object>,
-) -> anyhow::Result<()> {
-    NotificationConstructorPermissionDeclaration::default()
-        .initialize(scope, constructor)
-        .map_err(|error| anyhow::anyhow!("failed to finalize Notification: {error}"))
 }
 
 fn notification_options<'s>(
@@ -935,7 +969,6 @@ fn initialize_notification_object<'s>(
         add_event_listener: (),
         remove_event_listener: (),
         dispatch_event: (),
-        close: (),
     }
     .initialize(scope, notification)
     .expect("Notification declaration should initialize");
@@ -1338,6 +1371,63 @@ fn notification_event_target_dispatch_event_callback<'s>(
         return;
     }
     simple_event_target_dispatch_event_callback(scope, args, rv);
+}
+
+fn notification_event_handler_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !notification_receiver_branded(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(handler) = callback_data_item(
+        scope,
+        &args,
+        NOTIFICATION_EVENT_HANDLERS,
+        "Notification event handlers",
+    ) else {
+        rv.set_null();
+        return;
+    };
+    let value = get_private_value(scope, args.this(), handler.slot_name)
+        .unwrap_or_else(|| v8::null(scope).into());
+    if value.is_null_or_undefined() {
+        rv.set_null();
+    } else {
+        rv.set(value);
+    }
+}
+
+fn notification_event_handler_setter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !notification_receiver_branded(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(handler) = callback_data_item(
+        scope,
+        &args,
+        NOTIFICATION_EVENT_HANDLERS,
+        "Notification event handlers",
+    ) else {
+        return;
+    };
+    let value = args.get(0);
+    let stored = if value.is_object() { value } else { v8::null(scope).into() };
+    set_private_value(scope, args.this(), handler.slot_name, stored);
+    simple_object_event_set_ordered_handler(
+        scope,
+        args.this(),
+        NOTIFICATION_LISTENERS_SLOT,
+        handler.event_type,
+        handler.slot_name,
+        stored.is_object(),
+    );
 }
 
 fn notification_private_u64<'s>(

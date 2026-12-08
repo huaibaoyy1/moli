@@ -3,6 +3,8 @@ use crate::util::{get_private_value, v8_string, v8_string_from_utf16_units, v8st
 use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
 
 mod base;
+pub(in crate::context_bootstrap) use base::event_type_argument;
+pub(crate) use base::stamp_native_event_now;
 mod device;
 mod init;
 mod kind;
@@ -10,6 +12,7 @@ mod message;
 pub(crate) use message::construct_original_message_event;
 mod methods;
 mod subclasses;
+pub(in crate::context_bootstrap) use subclasses::install_event_data_template_bindings;
 mod submit;
 mod value;
 mod wrappers;
@@ -38,6 +41,11 @@ pub(super) use submit::{
 const FORM_DATA_EVENT_FORM_DATA_SLOT: &str = "__moliFormDataEventFormData";
 const TRACK_EVENT_TRACK_SLOT: &str = "__moliTrackEventTrack";
 const EVENT_SUBCLASS_KIND_SLOT: &str = "__moliEventSubclassKind";
+const STORAGE_EVENT_KEY_SLOT: &str = "__moliStorageEventKey";
+const STORAGE_EVENT_OLD_VALUE_SLOT: &str = "__moliStorageEventOldValue";
+const STORAGE_EVENT_NEW_VALUE_SLOT: &str = "__moliStorageEventNewValue";
+const STORAGE_EVENT_URL_SLOT: &str = "__moliStorageEventUrl";
+const STORAGE_EVENT_STORAGE_AREA_SLOT: &str = "__moliStorageEventStorageArea";
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct PageTransitionEventInitDeclaration {
@@ -52,17 +60,37 @@ struct PageTransitionEventInitDeclaration {
 #[derive(WebApiObject)]
 #[webapi(plain, enumerable)]
 struct StorageEventStateDeclaration<'scope> {
-    #[webapi(data_property)]
+    #[webapi(slot = STORAGE_EVENT_KEY_SLOT)]
     key: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property = "oldValue")]
+    #[webapi(slot = STORAGE_EVENT_OLD_VALUE_SLOT)]
     old_value: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property = "newValue")]
+    #[webapi(slot = STORAGE_EVENT_NEW_VALUE_SLOT)]
     new_value: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property)]
+    #[webapi(slot = STORAGE_EVENT_URL_SLOT)]
     url: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property = "storageArea")]
+    #[webapi(slot = STORAGE_EVENT_STORAGE_AREA_SLOT)]
     storage_area: v8::Local<'scope, v8::Value>,
 }
+
+/// 从事件共享 backing 读取存储载荷；scope/args/rv/slot 为作用域、实例、返回槽和私有键，返回已转换字段，缺少原生状态时抛 TypeError；不能直接读取 wrapper 私有槽。
+fn storage_event_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+    slot: &str,
+) {
+    let Some(value) = event_private_value(scope, args.this(), slot) else {
+        crate::util::throw_type_error(scope, "Illegal invocation");
+        return;
+    };
+    rv.set(value);
+}
+
+pub(in crate::context_bootstrap) fn storage_event_key_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) { storage_event_getter(scope, args, rv, STORAGE_EVENT_KEY_SLOT); }
+pub(in crate::context_bootstrap) fn storage_event_old_value_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) { storage_event_getter(scope, args, rv, STORAGE_EVENT_OLD_VALUE_SLOT); }
+pub(in crate::context_bootstrap) fn storage_event_new_value_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) { storage_event_getter(scope, args, rv, STORAGE_EVENT_NEW_VALUE_SLOT); }
+pub(in crate::context_bootstrap) fn storage_event_url_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) { storage_event_getter(scope, args, rv, STORAGE_EVENT_URL_SLOT); }
+pub(in crate::context_bootstrap) fn storage_event_storage_area_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) { storage_event_getter(scope, args, rv, STORAGE_EVENT_STORAGE_AREA_SLOT); }
 
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "PointerEvent", enumerable)]
@@ -293,7 +321,14 @@ pub(crate) fn event_is_mouse_event<'s>(
     )
 }
 
-fn event_is_ui_event<'s>(
+/// 判断合法鼠标族的公开坐标是否使用整数；参数为原生事件，返回投影策略，无错误；只按内部Pointer品牌进入type分支，不能用公开构造器或原型借用改变类别。
+pub(crate) fn event_mouse_coordinates_are_integer<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> bool {
+    if event_subclass_kind(scope, event) != Some(EventSubclassKind::PointerEvent) { return true; }
+    let state = event_backing(scope, event);
+    state.get(scope, v8str(scope, "type").into()).is_some_and(|value| ["click", "contextmenu", "auxclick"].into_iter().any(|name| value.strict_equals(v8str(scope, name).into())))
+}
+
+pub(crate) fn event_is_ui_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
 ) -> bool {
@@ -382,6 +417,8 @@ pub(super) use subclasses::{
     build_event_subclass_template, pointer_event_get_predicted_events_callback,
 };
 pub(in crate::context_bootstrap) use subclasses::{
+    install_navigate_event_template_bindings,
+    install_navigation_precommit_controller_template_bindings,
     navigation_precommit_controller_for_event, run_navigate_event_precommit_handlers,
 };
 
@@ -498,6 +535,6 @@ pub(crate) use wrappers::{
 };
 
 pub(in crate::context_bootstrap) use message::message_event_init_callback;
-pub(in crate::context_bootstrap) use wrappers::event_value_attribute_getter;
+pub(in crate::context_bootstrap) use wrappers::{event_projected_attribute_getter, event_value_attribute_getter, mouse_event_coordinate_getter, mouse_event_movement_getter, mouse_event_legacy_target_getter};
 
 pub(crate) use subclasses::construct_original_error_event;

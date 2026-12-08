@@ -696,6 +696,7 @@ fn encoding_stream_wrappers_do_not_inherit_transform_transferability() {
 #[test]
 fn shared_array_buffers_fail_consistently_at_root_and_inside_message_graphs() {
     let mut vm = new_storage_test_vm("https://shared-buffer-clone.test/");
+    vm.enable_shared_buffers_for_test().expect("SAB consumer fixture should initialize");
     let result = vm.eval(r#"
       (() => {
         const shared = new SharedArrayBuffer(8);

@@ -10,6 +10,7 @@ mod client_owner_lifecycle;
 mod client_removal;
 mod commands;
 mod connection;
+#[cfg(any(test, feature = "devtools-protocol"))]
 mod diagnostics;
 mod events;
 mod host;
@@ -33,6 +34,7 @@ mod routing;
 mod service;
 mod service_lane;
 mod shutdown;
+#[cfg(feature = "devtools-protocol")]
 mod target_close;
 mod target_output_streams;
 #[cfg(test)]
@@ -47,6 +49,7 @@ pub(crate) use client_endpoint::{
     AppliedSharedWorkerClientErrorTarget, SharedWorkerClientEndpointOwner,
     SharedWorkerClientEndpointReceiver, SharedWorkerClientFrameIdentity,
 };
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub use diagnostics::RendererSharedWorkerRuntimeDiagnostics;
 pub(crate) use loading::{
     SharedWorkerExecutionPolicy, SharedWorkerLaunchContext, SharedWorkerLaunchParams,

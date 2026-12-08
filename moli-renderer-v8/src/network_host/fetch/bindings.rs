@@ -216,6 +216,7 @@ fn window_fetch_callback_in_relevant_realm<'s>(
             return;
         }
     };
+    #[cfg(feature = "devtools-protocol")]
     host.break_on_dom_debugger_xhr_or_fetch_network_request(prepared.resolved_url.as_str());
     if let Some(signal) = signal
         && host.abort_signal_aborted(scope, signal)

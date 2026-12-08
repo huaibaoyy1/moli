@@ -36,17 +36,6 @@ fn trim_http_ows(bytes: &[u8]) -> &[u8] {
     &bytes[..end]
 }
 
-pub(crate) fn parse_http_header_line(line: &str) -> Option<(String, String)> {
-    let line = line.trim_end_matches(['\r', '\n']);
-    let (name, value) = line.split_once(':')?;
-    let name = name.trim_matches([' ', '\t']);
-    if name.is_empty() {
-        return None;
-    }
-    // Only HTTP OWS is framing. NBSP and NEL are ordinary header bytes.
-    Some((name.to_owned(), value.trim_matches([' ', '\t']).to_owned()))
-}
-
 pub fn is_forbidden_request_header_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     matches!(

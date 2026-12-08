@@ -266,6 +266,7 @@ fn node_box_metric_from_object<'s>(
     else {
         return Ok(0);
     };
+    if !unsafe { &*runtime_ptr }.rendering().layout { return Ok(0); }
     let value = legacy_rect_metric(
         compute_mock_client_rect(unsafe { &*runtime_ptr }, handle),
         metric,

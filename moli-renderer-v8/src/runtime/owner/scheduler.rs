@@ -385,6 +385,7 @@ impl RendererOwnerHandle {
                     pending_phase_one_admission_after_restore_on_bound_owner_local_store(token);
                 self.signal_pending_phase_one_admission(token, admission);
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererOwnerWake::RuntimeInspectorResponsePublication { token, publication } => {
                 let renderer_output_predecessor =
                     renderer_output_fence_for_tail_on_bound_owner_local_store(token);
@@ -839,7 +840,8 @@ impl RendererOwnerHandle {
         }
     }
 
-    pub(super) fn enqueue_parked_page_creation_observers_after_page_turn(
+    /// 参数为刚结束真实Page任务的token及原等待队列；只重新观察同Page，返回空；复用现遍历保留原deadline/取消权，不执行第二份Page任务。
+    pub(super) fn enqueue_parked_page_observers_after_page_turn(
         &self,
         token: RendererPageToken,
         parked_turns: &mut VecDeque<RenderRuntimeParkedTurn>,
@@ -847,10 +849,9 @@ impl RendererOwnerHandle {
     ) {
         let mut index = 0;
         while index < parked_turns.len() {
-            let should_observe = parked_turns[index].wake_token == token
-                && parked_turns[index]
-                    .turn
-                    .is_page_creation_lifecycle_observer_for(token);
+            let parked = &parked_turns[index];
+            let runtime_observer = parked.condition.admits_page_activity() && matches!(&parked.turn, RenderRuntimeTurn::WaitLivePageRuntimeExpressionAwait { token: observer_token, .. } if *observer_token == token);
+            let should_observe = parked.wake_token == token && (parked.turn.is_page_creation_lifecycle_observer_for(token) || runtime_observer);
             if should_observe {
                 let Some(parked_turn) = parked_turns.remove(index) else {
                     break;
@@ -1103,6 +1104,20 @@ impl RendererOwnerHandle {
                     .await;
             }
             RendererPageScheduledTurn::SpentWake => {
+                // Worker 确认和真实截止唤醒没有普通任务负载，仍需在所属 owner 恢复推进。
+                if entry.page_vm().has_pending_clock_synchronization() {
+                    let executor = entry.page_vm().local_executor.clone();
+                    let (mut entry, result) = super::super::owner_local_store::run_entry_on_bound_owner_local_store_local_task(executor, entry, |entry| {
+                        Box::pin(async move {
+                            let loader = entry.page_vm().request_client.clone();
+                            entry.page_vm_mut().progress_huaibao_clock(&loader).await
+                        })
+                    }).await;
+                    let output = entry.page_vm_mut().settle_renderer_output_publication();
+                    self.restore_live_page_entry(token, entry);
+                    if let Some(output) = output { self.publish_renderer_output(output); }
+                    return RenderRuntimeDispatchOutcome::BackgroundComplete(result);
+                }
                 self.restore_live_page_entry(token, entry);
                 tracing::trace!(
                     source = source_label,

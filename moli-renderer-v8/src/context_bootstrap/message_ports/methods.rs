@@ -34,15 +34,15 @@ pub(in crate::context_bootstrap) fn message_port_post_message_callback<'s>(
     let Some(data) = data else {
         return;
     };
-    if let Some(peer_id) = peer_id
-        && !data.transferred_message_ports().contains(&peer_id)
-        && let Some(registry) = registry
-        && registry.enqueue_message_to_endpoint(peer_id, data)
-    {
-        // Publish directly to the peer's stable owner route. The Page scheduler
-        // cannot execute the task until the current PageVm turn is restored;
-        // Worker peers are separate agents and may progress concurrently.
-        schedule_message_port_delivery(scope, peer_id);
+    if let Some(registry) = registry {
+        if let Some(peer_id) = peer_id && !data.transferred_message_ports().contains(&peer_id) {
+            if registry.enqueue_message_to_endpoint(peer_id, data) {
+                // Page 在当前任务归还后交付，Worker 通过各自的 owner 调度。
+                schedule_message_port_delivery(scope, peer_id);
+            }
+        } else {
+            registry.discard_message(data);
+        }
     }
     rv.set_undefined();
 }
@@ -53,10 +53,8 @@ pub(in crate::context_bootstrap) fn message_port_start_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     set_message_port_started(scope, args.this(), true);
-    if let Some(port_id) = message_port_id_from_object(scope, args.this())
-        && let Some(registry) = current_message_port_registry(scope)
-    {
-        registry.wake_message_port_if_pending(port_id);
+    if let Some(port_id) = message_port_id_from_object(scope, args.this()) {
+        schedule_started_message_port_delivery(scope, port_id);
     }
     rv.set_undefined();
 }

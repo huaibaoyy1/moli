@@ -98,7 +98,7 @@ pub(super) fn complete_network_resource_preparation(
         } => {
             return NetworkCommandTaskStep::Complete(CommandOutputPlan::error(-32000, error));
         }
-        CompletedNetworkCommandWork::Resource(_) => {
+        CompletedNetworkCommandWork::Resource(_) | CompletedNetworkCommandWork::ResourceOptions(_) => {
             return invalid_completion_step();
         }
     };
@@ -147,7 +147,7 @@ pub(super) fn complete_network_resource_fetch(
     let owner_scope = completed.owner_scope.clone();
     let outcome = match completed.completed {
         CompletedNetworkCommandWork::Resource(outcome) => outcome,
-        CompletedNetworkCommandWork::Page { .. } => {
+        CompletedNetworkCommandWork::Page { .. } | CompletedNetworkCommandWork::ResourceOptions(_) => {
             return invalid_completion_plan();
         }
     };

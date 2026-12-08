@@ -1,6 +1,8 @@
+#[cfg(feature = "devtools-protocol")]
+use std::collections::VecDeque;
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     rc::Rc,
 };
 
@@ -13,24 +15,30 @@ use crate::document_runtime::DomHandle;
 use crate::frame_owner_model::DocumentId;
 use moli_page_types::DocumentNodeInspectorIdentity;
 
+#[cfg(feature = "devtools-protocol")]
 const MAX_RETAINED_NODE_CREATION_STACK_TRACES_PER_SESSION: usize = 1_024;
 
+#[cfg(feature = "devtools-protocol")]
 type NodeCreationStackTraceKey = (DocumentId, DomHandle);
+#[cfg(feature = "devtools-protocol")]
 type SharedNodeCreationStackTrace = Rc<crate::RendererDomNodeCreationStackTrace>;
 
 #[derive(Debug, Clone)]
+#[cfg(feature = "devtools-protocol")]
 struct NodeCreationStackTraceStore {
     traces: HashMap<NodeCreationStackTraceKey, SharedNodeCreationStackTrace>,
     insertion_order: VecDeque<NodeCreationStackTraceKey>,
     capacity: usize,
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl Default for NodeCreationStackTraceStore {
     fn default() -> Self {
         Self::with_capacity(MAX_RETAINED_NODE_CREATION_STACK_TRACES_PER_SESSION)
     }
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl NodeCreationStackTraceStore {
     fn with_capacity(capacity: usize) -> Self {
         assert!(
@@ -82,7 +90,10 @@ pub(crate) struct RendererDomAgentState {
 }
 
 struct RendererDomAgentStateInner {
+    #[cfg(feature = "devtools-protocol")]
     sessions: HashMap<Option<String>, RendererDomAgentSessionState>,
+    #[cfg(not(feature = "devtools-protocol"))]
+    projection: RendererDomAgentSessionState,
     backend_nodes: SharedRendererBackendNodeRegistry,
 }
 
@@ -96,7 +107,10 @@ impl RendererDomAgentState {
     pub(crate) fn new(backend_nodes: SharedRendererBackendNodeRegistry) -> Self {
         Self {
             inner: Rc::new(RefCell::new(RendererDomAgentStateInner {
+                #[cfg(feature = "devtools-protocol")]
                 sessions: HashMap::new(),
+                #[cfg(not(feature = "devtools-protocol"))]
+                projection: RendererDomAgentSessionState::default(),
                 backend_nodes,
             })),
         }
@@ -104,13 +118,18 @@ impl RendererDomAgentState {
 
     fn with_session_mut<T>(
         &self,
-        inspector_session_id: Option<&str>,
+        _session: Option<&str>,
         document_id: Option<DocumentId>,
         op: impl FnOnce(&mut RendererDomAgentSessionState) -> T,
     ) -> T {
-        let key = inspector_session_id.map(str::to_owned);
         let mut inner = self.inner.borrow_mut();
-        let state = inner.sessions.entry(key).or_default();
+        #[cfg(feature = "devtools-protocol")]
+        let state = inner
+            .sessions
+            .entry(_session.map(str::to_owned))
+            .or_default();
+        #[cfg(not(feature = "devtools-protocol"))]
+        let state = &mut inner.projection;
         state.reset_for_document(document_id);
         op(state)
     }
@@ -126,11 +145,18 @@ impl RendererDomAgentState {
     }
 
     pub(crate) fn discard_all_frontend_bindings(&self, document_id: Option<DocumentId>) {
+        #[cfg(not(feature = "devtools-protocol"))]
+        self.inner
+            .borrow_mut()
+            .projection
+            .discard_frontend_bindings_for_document(document_id);
+        #[cfg(feature = "devtools-protocol")]
         for state in self.inner.borrow_mut().sessions.values_mut() {
             state.discard_frontend_bindings_for_document(document_id);
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn remove_session(&self, inspector_session_id: Option<&str>) {
         self.inner
             .borrow_mut()
@@ -139,11 +165,18 @@ impl RendererDomAgentState {
     }
 
     pub(crate) fn reset_for_document_replacement(&self, document_id: DocumentId) {
+        #[cfg(not(feature = "devtools-protocol"))]
+        self.inner
+            .borrow_mut()
+            .projection
+            .reset_for_document(Some(document_id));
+        #[cfg(feature = "devtools-protocol")]
         for state in self.inner.borrow_mut().sessions.values_mut() {
             state.reset_for_document(Some(document_id));
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn has_frontend_bindings(&self) -> bool {
         self.inner
             .borrow()
@@ -152,6 +185,7 @@ impl RendererDomAgentState {
             .any(RendererDomAgentSessionState::has_frontend_bindings)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn session_keys(&self) -> Vec<Option<String>> {
         let mut keys = self
             .inner
@@ -342,6 +376,7 @@ impl RendererDomAgentState {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn register_bidi_node_binding(
         &self,
         inspector_session_id: Option<&str>,
@@ -354,6 +389,7 @@ impl RendererDomAgentState {
         });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn bidi_node_binding(
         &self,
         inspector_session_id: Option<&str>,
@@ -365,6 +401,7 @@ impl RendererDomAgentState {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn bidi_node_shared_id_for_backend_node_id(
         &self,
         inspector_session_id: Option<&str>,
@@ -376,6 +413,7 @@ impl RendererDomAgentState {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn register_search_results(
         &self,
         inspector_session_id: Option<&str>,
@@ -387,6 +425,7 @@ impl RendererDomAgentState {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn search_results_slice(
         &self,
         inspector_session_id: Option<&str>,
@@ -400,6 +439,7 @@ impl RendererDomAgentState {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn discard_search_results(
         &self,
         inspector_session_id: Option<&str>,
@@ -411,6 +451,7 @@ impl RendererDomAgentState {
         });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn set_node_stack_traces_enabled(
         &self,
         inspector_session_id: Option<&str>,
@@ -422,6 +463,7 @@ impl RendererDomAgentState {
         });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn has_node_stack_trace_capture_interest(&self) -> bool {
         self.inner
             .borrow()
@@ -430,6 +472,7 @@ impl RendererDomAgentState {
             .any(|state| state.capture_node_stack_traces)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn record_node_creation_stack_trace(
         &self,
         document_id: DocumentId,
@@ -446,6 +489,7 @@ impl RendererDomAgentState {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn node_creation_stack_trace(
         &self,
         inspector_session_id: Option<&str>,
@@ -466,13 +510,19 @@ pub(super) struct RendererDomAgentSessionState {
     document_id: Option<DocumentId>,
     include_whitespace: bool,
     frontend_node_bindings: RendererFrontendNodeBindings,
+    #[cfg(feature = "devtools-protocol")]
     bidi_node_bindings: HashMap<String, u32>,
+    #[cfg(feature = "devtools-protocol")]
     bidi_node_shared_ids_by_backend_node_id: HashMap<u32, String>,
+    #[cfg(feature = "devtools-protocol")]
     search_results: HashMap<String, Vec<crate::RendererDomSearchResultNode>>,
     children_requested: HashSet<u32>,
     cached_child_counts: HashMap<u32, usize>,
+    #[cfg(feature = "devtools-protocol")]
     capture_node_stack_traces: bool,
+    #[cfg(feature = "devtools-protocol")]
     node_creation_stack_traces: NodeCreationStackTraceStore,
+    #[cfg(feature = "devtools-protocol")]
     next_search_id: u32,
 }
 
@@ -483,13 +533,17 @@ impl RendererDomAgentSessionState {
         }
         self.document_id = document_id;
         self.discard_frontend_bindings();
+        #[cfg(feature = "devtools-protocol")]
         self.node_creation_stack_traces.clear();
     }
 
     fn discard_frontend_bindings(&mut self) {
         self.frontend_node_bindings.clear();
+        #[cfg(feature = "devtools-protocol")]
         self.bidi_node_bindings.clear();
+        #[cfg(feature = "devtools-protocol")]
         self.bidi_node_shared_ids_by_backend_node_id.clear();
+        #[cfg(feature = "devtools-protocol")]
         self.search_results.clear();
         self.children_requested.clear();
         self.cached_child_counts.clear();
@@ -505,6 +559,7 @@ impl RendererDomAgentSessionState {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn has_frontend_bindings(&self) -> bool {
         !self.frontend_node_bindings.is_empty()
     }
@@ -568,12 +623,14 @@ impl RendererDomAgentSessionState {
             .has_backend_node_id(backend_node_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn register_bidi_node_binding(&mut self, shared_id: String, backend_node_id: u32) {
         self.bidi_node_shared_ids_by_backend_node_id
             .insert(backend_node_id, shared_id.clone());
         self.bidi_node_bindings.insert(shared_id, backend_node_id);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn bidi_node_binding(
         &self,
         shared_id: &str,
@@ -585,6 +642,7 @@ impl RendererDomAgentSessionState {
             .unwrap_or(crate::RendererDomBidiNodeBindingResolution::NotFound)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn bidi_node_shared_id_for_backend_node_id(
         &self,
         backend_node_id: u32,
@@ -596,6 +654,7 @@ impl RendererDomAgentSessionState {
             .unwrap_or(crate::RendererDomBidiNodeSharedIdResolution::NotFound)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn register_search_results(
         &mut self,
         nodes: Vec<crate::RendererDomSearchResultNode>,
@@ -617,10 +676,12 @@ impl RendererDomAgentSessionState {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn discard_search_results(&mut self, search_id: &str) {
         self.search_results.remove(search_id);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn search_results_slice(
         &self,
         search_id: &str,
@@ -643,7 +704,7 @@ impl RendererDomAgentSessionState {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "devtools-protocol"))]
 mod tests {
     use super::*;
 
@@ -655,6 +716,7 @@ mod tests {
         DomHandle::new(value)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn node_creation_stack_trace(
         function_name: impl Into<String>,
     ) -> crate::RendererDomNodeCreationStackTrace {

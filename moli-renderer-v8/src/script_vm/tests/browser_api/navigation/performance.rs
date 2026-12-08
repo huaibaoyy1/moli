@@ -1063,7 +1063,7 @@ fn materialized_legacy_performance_timing_uses_integer_milliseconds() {
             scope,
             window,
             "navigate",
-            TIME_ORIGIN,
+            moli_time::PerformanceTimeOrigin::new(TIME_ORIGIN, moli_time::monotonic_clock_micros()),
         )
     })
     .expect("fractional Performance time origin should bind");
@@ -1131,7 +1131,7 @@ fn lazily_materialized_legacy_performance_timing_uses_integer_milliseconds() {
             scope,
             window,
             "navigate",
-            TIME_ORIGIN,
+            moli_time::PerformanceTimeOrigin::new(TIME_ORIGIN, moli_time::monotonic_clock_micros()),
         )
     })
     .expect("fractional Performance time origin should bind");

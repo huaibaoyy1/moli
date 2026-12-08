@@ -139,9 +139,11 @@ impl DocumentRuntime {
 
         let mut removal_plans = Vec::with_capacity(removed_children.len());
         let mut combined_effects = DomMutationEffects::default();
+        #[cfg(feature = "devtools-protocol")]
         let mut prepublished_removals = Vec::new();
         for &child in &removed_children {
             let removal_plan = self.tree_removal_plan(host_ptr, parent, child);
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals
                 .extend(self.break_on_dom_debugger_before_tree_removal(host_ptr, parent, child));
             let effects = self.remove_child_effects_in_structural_scope(parent, child);
@@ -160,6 +162,7 @@ impl DocumentRuntime {
             host_ptr,
             combined_effects,
             RuntimeMutationOptions::js_dom_api(),
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals,
         );
         if changed {
@@ -187,6 +190,7 @@ impl DocumentRuntime {
     ) -> bool {
         let started = dom_binding_timing_started();
         let removal_plan = self.tree_removal_plan(host_ptr, parent, child);
+        #[cfg(feature = "devtools-protocol")]
         let prepublished_removals =
             self.break_on_dom_debugger_before_tree_removal(host_ptr, parent, child);
         let effects = self.remove_child_effects_in_structural_scope(parent, child);
@@ -196,6 +200,7 @@ impl DocumentRuntime {
             host_ptr,
             effects,
             RuntimeMutationOptions::js_dom_api(),
+            #[cfg(feature = "devtools-protocol")]
             prepublished_removals,
         );
         if changed {

@@ -93,7 +93,7 @@ fn pending_response(
         .expect("test request should belong to an installed Page")
         .clone();
     PendingSubresourceFetchResponseRequest {
-        page_owner,
+        residence: crate::conn::PendingSubresourceFetchResidence::InstalledPage(page_owner),
         owner_session_id: pending.owner_session_id,
         action_session_id: pending.action_session_id,
         owner_kind: pending.owner_kind,

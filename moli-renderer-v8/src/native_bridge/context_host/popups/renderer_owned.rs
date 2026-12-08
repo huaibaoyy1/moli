@@ -211,7 +211,9 @@ impl JsContextHost {
                 session_storage.clone(),
             ),
             document_start_scripts: Vec::new(),
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings: Vec::new(),
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots: Vec::new(),
             runtime_isolated_worlds: Vec::new(),
             permission_overrides: Vec::new(),
@@ -224,6 +226,11 @@ impl JsContextHost {
                 script_execution_disabled: !policy.sandbox.allows_scripts,
                 navigator_overrides: self.navigator_overrides().clone(),
                 viewport_surface: self.viewport_surface(),
+                huaibao_fingerprint_profile: crate::fingerprint_profile::for_object(scope, creator),
+                memory_heap_size_limit: crate::context_bootstrap::memory_heap_size_limit_for_object(scope, creator),
+                worker_global_count: crate::worker::global_count::for_object(scope, creator),
+                canvas_backend: Some(crate::canvas_backend::for_object(scope, creator)),
+                rendering: crate::page_rendering::for_object(scope,creator),
                 ..Default::default()
             },
             network_offline: false,
@@ -283,3 +290,4 @@ impl JsContextHost {
         })
     }
 }
+

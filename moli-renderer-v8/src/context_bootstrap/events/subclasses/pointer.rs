@@ -33,9 +33,8 @@ struct MouseEventBaseInitDeclaration<'scope> {
     client_y: f64,
     x: f64,
     y: f64,
-    page_x: f64,
-    page_y: f64,
     button: f64,
+    which: f64,
     buttons: f64,
     movement_x: f64,
     movement_y: f64,
@@ -48,6 +47,8 @@ struct MouseEventModifierInitDeclaration {
     shift_key: bool,
     alt_key: bool,
     meta_key: bool,
+    modifier_alt_graph: bool,
+    modifier_caps_lock: bool,
 }
 
 #[derive(WebApiObject)]
@@ -356,6 +357,7 @@ pub(in crate::context_bootstrap) fn pointer_event_get_predicted_events_callback<
     );
 }
 
+/// 初始化MouseEvent族私有状态；参数包含所属接口与字典，返回relatedTarget，view转换失败返回None并保留异常；page/offset由原生动态访问器派生。
 fn define_mouse_event_base_fields<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
@@ -370,6 +372,9 @@ fn define_mouse_event_base_fields<'s>(
     let detail = init_number_property(scope, init, "detail", 0.0);
     let related_target =
         init_value_property(scope, init, "relatedTarget").unwrap_or_else(|| v8::null(scope).into());
+    let button = init_number_property(scope, init, "button", 0.0);
+    let moving = crate::context_bootstrap::event_attribute(scope, event, "type").and_then(|value| value.to_string(scope))
+        .is_some_and(|value| matches!(value.to_rust_string_lossy(scope).as_str(), "mousemove" | "mouseover" | "mouseout" | "mouseenter" | "mouseleave"));
 
     MouseEventBaseInitDeclaration::new(
         view,
@@ -380,9 +385,8 @@ fn define_mouse_event_base_fields<'s>(
         client_y,
         client_x,
         client_y,
-        client_x,
-        client_y,
-        init_number_property(scope, init, "button", 0.0),
+        if constructor_name != "PointerEvent" && (button == -1.0 || moving) { 0.0 } else { button },
+        button + 1.0,
         init_number_property(scope, init, "buttons", 0.0),
         init_number_property(scope, init, "movementX", 0.0),
         init_number_property(scope, init, "movementY", 0.0),
@@ -402,6 +406,8 @@ fn define_mouse_event_modifier_fields<'s>(
         init_bool_property(scope, init, "shiftKey", false),
         init_bool_property(scope, init, "altKey", false),
         init_bool_property(scope, init, "metaKey", false),
+        init_bool_property(scope, init, "modifierAltGraph", false),
+        init_bool_property(scope, init, "modifierCapsLock", false),
     )
     .initialize(scope, event)
     .expect("MouseEvent modifier init declaration should initialize");

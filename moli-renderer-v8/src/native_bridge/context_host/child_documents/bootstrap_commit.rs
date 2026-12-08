@@ -18,6 +18,10 @@ impl JsContextHost {
         if !self.child_browsing_contexts.contains_key(&handle) {
             return None;
         }
+        if self.child_browsing_contexts.get(&handle).is_some_and(|entry| entry.pending_ancestor_origins.is_none()) {
+            let source = self.capture_child_ancestor_origin_source(handle);
+            self.child_browsing_contexts.get_mut(&handle)?.pending_ancestor_origins = Some(source);
+        }
         if self
             .child_browsing_contexts
             .get(&handle)

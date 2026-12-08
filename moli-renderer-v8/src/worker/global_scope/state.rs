@@ -5,6 +5,8 @@ use super::*;
 pub(crate) const WORKER_STATE_SLOT: &str = "__workerState";
 
 pub(crate) struct WorkerGlobalState {
+    /// 所属 Worker 的文件读取 FIFO，在 isolate 销毁前随状态释放。
+    pub(in crate::worker) file_reading_tasks: std::collections::VecDeque<v8::Global<v8::Function>>,
     /// Weak handles and native cleanups owned by this worker isolate. Worker
     /// teardown clears this registry before `OwnedIsolate` is destroyed.
     pub(crate) v8_finalizers: crate::v8_finalizer::V8FinalizerRegistry,
@@ -98,6 +100,7 @@ pub(crate) struct WorkerGlobalState {
     /// Worker-owned MessagePort wrappers keyed by runtime port id.
     pub(in crate::worker) message_port_wrappers:
         HashMap<MessagePortId, WorkerMessagePortWrapperEntry>,
+    pub(in crate::worker) message_port_delivery_tasks: WorkerMessagePortDeliveryTasks,
     /// SharedWorker connect-event ports whose lifetime is owned by the shared worker runtime.
     pub(in crate::worker) shared_worker_connection_ports: HashSet<MessagePortId>,
     /// Worker-owned BroadcastChannel wrappers keyed by runtime channel id.

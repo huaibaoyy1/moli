@@ -5,16 +5,17 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+import os
 from pathlib import Path
 
 from moli_benchmark.config import REPO_ROOT
 
 
 def main() -> None:
-    moli_bin = REPO_ROOT / "target" / "release" / "moli"
+    moli_bin = REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")
     if not moli_bin.exists():
         print(f"Error: moli binary not found at {moli_bin}")
-        print("Please run: cargo build --release")
+        print("Please run: cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf")
         return
 
     print("=" * 80)

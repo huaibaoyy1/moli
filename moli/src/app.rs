@@ -7,8 +7,9 @@ use std::{
     fmt,
     io::{Read, Write},
     path::Path,
-    sync::Arc,
 };
+#[cfg(feature = "protocol-server")]
+use std::sync::Arc;
 
 use crate::{
     cli::{Cli, Commands, FetchArgs, normalize_args_for_compat},
@@ -19,10 +20,12 @@ use anyhow::Result;
 use anyhow::{Context, anyhow};
 use clap::Parser;
 use moli_core::runtime::{
-    Browser, FetchReadinessTimeout, FetchedDocument, NavigationRuntimeConfig,
-    storage_partition::StoragePartitionState,
+    Browser, FetchReadinessTimeout, FetchedDocument,
 };
+#[cfg(feature = "protocol-server")]
+use moli_core::runtime::{NavigationRuntimeConfig, storage_partition::StoragePartitionState};
 use moli_fetch::{NetworkFetchFailureContext, Request};
+#[cfg(feature = "protocol-server")]
 use moli_protocol_server::ProtocolServer;
 
 use self::readiness::ReadinessPlan;
@@ -30,7 +33,7 @@ use self::readiness::ReadinessPlan;
 pub async fn run_from_env() -> Result<()> {
     let cli = Cli::parse_from(normalize_args_for_compat(std::env::args_os()));
     let config = AppConfig::from_cli(&cli).context("failed to build app configuration")?;
-    crate::telemetry::init(&config.log_filter);
+    crate::telemetry::init(&config.log_filter, config.webidl_trace, &config.webidl_trace_stack);
     let mut stdout = std::io::stdout();
     run_cli_with_config(cli, config, &mut stdout).await
 }
@@ -156,6 +159,7 @@ pub async fn run_cli_with_config<W: Write>(
             }
             finalize_fetch_browser(browser);
         }
+        #[cfg(feature = "protocol-server")]
         Commands::Serve(_) => {
             if config.browser.fetch().obey_robots() {
                 // Protocol clients drive navigation themselves, so the CLI

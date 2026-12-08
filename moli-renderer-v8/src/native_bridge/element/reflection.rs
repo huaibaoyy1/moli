@@ -5,9 +5,9 @@ use crate::webidl;
 
 use super::super::node::{node_is_element, node_runtime_and_handle_from_object_or_detached};
 use super::{
-    element_attribute, element_has_attribute,
-    remove_live_element_attribute_appending_to_current_reaction_queue,
-    set_live_element_attribute_appending_to_current_reaction_queue,
+    JsContextHost,
+    remove_live_element_attribute_with_match,
+    set_live_element_attribute_with_match,
 };
 
 macro_rules! impl_reflection_callback_data {
@@ -264,6 +264,7 @@ pub(super) enum DomStringReflection {
     TableWidth,
     TrackLabel,
     UlType,
+    AnchorHrefTranslate,
     Count,
 }
 
@@ -800,6 +801,10 @@ const DOM_STRING_REFLECTION_DESCRIPTORS: &[(DomStringReflection, DomStringReflec
             DomStringReflection::UlType,
             DomStringReflectionDescriptor::new("HTMLUListElement", "type", "type"),
         ),
+        (
+            DomStringReflection::AnchorHrefTranslate,
+            DomStringReflectionDescriptor::new_html_element("HTMLAnchorElement", "a", "hreftranslate", "hrefTranslate"),
+        ),
     ];
 
 const _: () = {
@@ -1110,6 +1115,8 @@ impl CrossOriginReflection {
 
 impl_reflection_callback_data!(CrossOriginReflection);
 
+/// 为 `handle` 写入 `name` 对应的空命名空间内容属性，避免同名外来属性被覆盖。
+/// `runtime_ptr` 必须拥有该节点。属性通知沿用当前脚本的自定义元素反应队列。
 pub(super) fn set_reflected_attribute(
     scope: &mut v8::PinScope<'_, '_>,
     runtime_ptr: *mut super::super::JsContextHost,
@@ -1118,13 +1125,7 @@ pub(super) fn set_reflected_attribute(
     value: &str,
 ) {
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
-        let _ = set_live_element_attribute_appending_to_current_reaction_queue(
-            scope,
-            runtime_ptr,
-            handle,
-            name,
-            value,
-        );
+        let _ = set_live_element_attribute_with_match(scope, runtime_ptr, handle, name, value, true);
     });
 }
 
@@ -1160,12 +1161,7 @@ pub(super) fn remove_reflected_attribute(
     name: &str,
 ) {
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
-        let _ = remove_live_element_attribute_appending_to_current_reaction_queue(
-            scope,
-            runtime_ptr,
-            handle,
-            name,
-        );
+        let _ = remove_live_element_attribute_with_match(scope, runtime_ptr, handle, name, true);
     });
 }
 
@@ -1178,13 +1174,7 @@ pub(super) fn set_reflected_boolean_attribute(
 ) {
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
         let runtime = unsafe { &mut *runtime_ptr };
-        let _ = runtime.set_boolean_attribute_appending_to_current_reaction_queue(
-            scope,
-            runtime_ptr,
-            handle,
-            name,
-            enabled,
-        );
+        let _ = runtime.set_boolean_attribute_appending_with_match(scope, runtime_ptr, handle, name, enabled, true);
     });
 }
 
@@ -1270,7 +1260,7 @@ pub(super) fn attribute_property_getter_from_object_or_detached<'s>(
     let Some((runtime_ptr, handle)) = element_reflection_receiver_or_throw(scope, object) else {
         return;
     };
-    let value = element_attribute(unsafe { &*runtime_ptr }, handle, name).unwrap_or_default();
+    let value = (unsafe { &*runtime_ptr }).dom_host().get_attribute_ns(handle, None, name).unwrap_or_default();
     let Some(value) = v8_string(scope, &value) else {
         rv.set_null();
         return;
@@ -1287,7 +1277,7 @@ pub(super) fn nullable_attribute_property_getter_from_object_or_detached<'s>(
     let Some((runtime_ptr, handle)) = element_reflection_receiver_or_throw(scope, object) else {
         return;
     };
-    let Some(value) = element_attribute(unsafe { &*runtime_ptr }, handle, name) else {
+    let Some(value) = (unsafe { &*runtime_ptr }).dom_host().get_attribute_ns(handle, None, name) else {
         rv.set_null();
         return;
     };
@@ -1374,11 +1364,7 @@ pub(super) fn boolean_attribute_property_getter_from_object_or_detached<'s>(
         rv.set_undefined();
         return;
     }
-    rv.set_bool(element_has_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        name,
-    ));
+    rv.set_bool((unsafe { &*runtime_ptr }).dom_host().has_attribute_ns(handle, None, name));
 }
 
 pub(super) fn set_boolean_attribute_property_on_object_or_detached<'s>(
@@ -1401,4 +1387,96 @@ pub(super) fn parse_non_negative_dimension(value: Option<String>) -> u32 {
     value
         .and_then(|value| value.trim().parse::<u32>().ok())
         .unwrap_or(0)
+}
+
+/// 参数为运行时、引用来源和目标；返回目标是否在有效树作用域，无错误；保留shadow host边界校验。
+fn element_reference_is_in_valid_scope(
+    runtime: &JsContextHost,
+    owner: DomHandle,
+    candidate: DomHandle,
+) -> bool {
+    if !node_is_element(runtime, candidate) {
+        return false;
+    }
+    let Some(candidate_root) = runtime.dom_host().root_node_handle(candidate) else {
+        return false;
+    };
+    let Some(mut owner_root) = runtime.dom_host().root_node_handle(owner) else {
+        return false;
+    };
+    loop {
+        if candidate_root == owner_root {
+            return true;
+        }
+        if !runtime.dom_host().is_shadow_root(owner_root) {
+            return false;
+        }
+        let Some(host) = runtime.dom_host().shadow_root_host(owner_root) else {
+            return false;
+        };
+        let Some(next_root) = runtime.dom_host().root_node_handle(host) else {
+            return false;
+        };
+        owner_root = next_root;
+    }
+}
+
+/// 参数为运行时、来源节点和ID；返回同树首个匹配元素或None，无错误；包含断连树并保持文档顺序。
+fn element_by_id_including_disconnected(
+    runtime: &JsContextHost,
+    owner: DomHandle,
+    id: &str,
+) -> Option<DomHandle> {
+    if id.is_empty() {
+        return None;
+    }
+    let root = runtime.dom_host().root_node_handle(owner)?;
+    let mut stack = runtime
+        .dom_host()
+        .child_handles_reversed(root)
+        .collect::<Vec<_>>();
+    while let Some(candidate) = stack.pop() {
+        if node_is_element(runtime, candidate)
+            && runtime.dom_host().get_attribute(candidate, "id").as_deref() == Some(id)
+        {
+            return Some(candidate);
+        }
+        stack.extend(runtime.dom_host().child_handles_reversed(candidate));
+    }
+    None
+}
+
+/// 参数为运行时、来源节点和属性名；返回有效引用或None，无错误；显式引用优先，保持作用域及目标链校验。
+pub(in crate::native_bridge::element) fn reflected_element_attribute_handle(
+    runtime: &JsContextHost,
+    owner: DomHandle,
+    attribute: &str,
+) -> Option<DomHandle> {
+    let candidate = match runtime
+        .dom_host()
+        .explicit_element_references(owner, attribute)
+    {
+        Some(references) => references.into_iter().next()?,
+        None => {
+            let id = runtime.dom_host().get_attribute(owner, attribute)?;
+            element_by_id_including_disconnected(runtime, owner, &id)?
+        }
+    };
+    if !element_reference_is_in_valid_scope(runtime, owner, candidate) {
+        return None;
+    }
+    runtime
+        .dom_host()
+        .resolve_reference_target_chain(candidate)
+        .map(|_| candidate)
+}
+
+/// 参数为运行时、来源节点和属性名；返回解析后的最终目标或None，无错误；不得绕过来源作用域校验。
+pub(in crate::native_bridge::element) fn resolved_reflected_element_attribute_handle(
+    runtime: &JsContextHost,
+    owner: DomHandle,
+    attribute: &str,
+) -> Option<DomHandle> {
+    reflected_element_attribute_handle(runtime, owner, attribute)
+        .and_then(|candidate| runtime.dom_host().resolve_reference_target_chain(candidate))
 }

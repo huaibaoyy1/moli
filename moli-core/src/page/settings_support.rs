@@ -7,11 +7,14 @@ use super::protocol_support::{
     EmulatedIdleOverride, EmulatedMediaOverrides, PermissionOverrideRegistration,
     SubresourceResourceType, ViewportSurface,
 };
-use super::{CompletedPageCommand, Page, PendingDevToolsIoCommandDispatch, PendingPageCommand};
+use super::{CompletedPageCommand, Page, PendingPageCommand};
+#[cfg(any(test, feature = "devtools-protocol"))]
+use super::PendingDevToolsIoCommandDispatch;
 use crate::renderer::{
     RendererPageCommand, RendererPageCookieFacadeSnapshotReply, RendererPageReply,
-    RendererRuntimeInspectorResponseSender,
 };
+#[cfg(any(test, feature = "devtools-protocol"))]
+use crate::renderer::RendererRuntimeInspectorResponseSender;
 use moli_renderer_v8::network::BrowserResourceRuntime;
 
 impl Page {
@@ -262,6 +265,7 @@ impl Page {
 
     /// Admits the DevTools IO-agent setting through the target's shared IO
     /// task FIFO without entering the renderer owner's Main command queue.
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_set_script_execution_disabled_from_io(
         &self,
         disabled: bool,
@@ -278,6 +282,7 @@ impl Page {
 
     /// Publishes the terminal Emulation response through the concrete
     /// renderer DevTools session that owns this Page attachment.
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_set_script_execution_disabled_from_io_with_response(
         &self,
         inspector_session_id: Option<String>,

@@ -101,19 +101,12 @@ async fn range_requests_select_identity_in_every_transport() -> Result<()> {
                     .iter()
                     .all(|(name, _)| !name.eq_ignore_ascii_case("accept-encoding"))
             );
-            if range.is_some() {
-                let journal = recorder.snapshot();
-                assert!(
-                    journal
-                        .final_request_observation()
-                        .unwrap()
-                        .headers()
-                        .iter()
-                        .any(|(name, value)| name.eq_ignore_ascii_case("accept-encoding")
-                            && value == "identity"),
-                    "{mode}: {range:?}"
-                );
-            }
+            let journal = recorder.snapshot();
+            let values: Vec<_> = journal.final_request_observation().unwrap().headers().iter()
+                .filter_map(|(name, value)| name.eq_ignore_ascii_case("accept-encoding").then_some(value.as_str()))
+                .collect();
+            let expected = if range.is_some() { "identity" } else { "gzip, deflate, br, zstd" };
+            assert_eq!(values, [expected], "{mode}: {range:?}");
         }
     }
     let requests = server.await??;
@@ -123,8 +116,7 @@ async fn range_requests_select_identity_in_every_transport() -> Result<()> {
         if range.is_some() {
             assert_eq!(values, ["identity"], "{range:?}");
         } else {
-            assert_eq!(values.len(), 1);
-            assert!(values[0].contains("gzip"), "{values:?}");
+            assert_eq!(values, ["gzip, deflate, br, zstd"]);
         }
     }
     assert!(client.shutdown().is_clean());
@@ -132,23 +124,20 @@ async fn range_requests_select_identity_in_every_transport() -> Result<()> {
 }
 
 #[tokio::test]
-async fn range_requests_respect_native_header_configuration() -> Result<()> {
-    for (defaults, headers, expected) in [
-        (vec![("Range", "bytes=0-10")], vec![], "identity"),
+async fn range_requests_observe_identity_with_explicit_encodings() -> Result<()> {
+    for (defaults, headers) in [
+        (vec![("Range", "bytes=0-10")], vec![]),
         (
             vec![("aCcEpT-EnCoDiNg", "gzip")],
             vec![("Range", "bytes=0-10")],
-            "gzip",
         ),
         (
             vec![("Range", "bytes=0-10")],
             vec![("Accept-Encoding", "br")],
-            "br",
         ),
         (
             vec![("Range", "bytes=0-10")],
             vec![("Accept-Encoding", "")],
-            "",
         ),
     ] {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -160,6 +149,7 @@ async fn range_requests_respect_native_header_configuration() -> Result<()> {
         }
         let client = FetchClient::new(&config, new_shared_browser_cookie_store());
         for mode in ["buffered", "html", "raw"] {
+            let recorder = NetworkObservationRecorder::default();
             let request = Request::new(
                 "GET",
                 &url,
@@ -168,11 +158,16 @@ async fn range_requests_respect_native_header_configuration() -> Result<()> {
                     .iter()
                     .map(|(n, v)| (n.to_string(), v.to_string()))
                     .collect::<Vec<_>>(),
-            )?;
+            )?.with_network_observation_recorder(recorder.clone());
             fetch_in_mode(&client, request, mode).await?;
+            let journal = recorder.snapshot();
+            let values: Vec<_> = journal.final_request_observation().unwrap().headers().iter()
+                .filter_map(|(name, value)| name.eq_ignore_ascii_case("accept-encoding").then_some(value.as_str()))
+                .collect();
+            assert_eq!(values, ["identity"], "{mode}");
         }
         for request in server.await?? {
-            assert_eq!(accept_encoding_values(&request), [expected]);
+            assert_eq!(accept_encoding_values(&request), ["identity"]);
         }
         assert!(client.shutdown().is_clean());
     }

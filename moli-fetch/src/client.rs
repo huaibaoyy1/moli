@@ -35,6 +35,8 @@ pub struct FetchClient {
 }
 
 impl FetchClientHandle {
+    /// 取得传输配置供独立的暂存导航沿用；不复制运行中的请求与缓存。
+    pub fn fetch_config(&self) -> &FetchConfig { &self.config }
     /// Creates native WebSockets on this client's HTTP owner and Multi. The
     /// capability does not keep the FetchClient owner alive; shutdown closes
     /// its WebSockets and makes future connection attempts fail.
@@ -56,19 +58,16 @@ impl FetchClientHandle {
     /// Materialized raw compatibility API.
     ///
     /// Non-auth requests enter the streaming raw transport first and only
-    /// materialize at this API boundary. Auth challenge-response still uses the
-    /// buffered libcurl path so intermediate 401/407 bodies are hidden.
+    /// materialize at this API boundary. Auth challenge-response uses the
+    /// buffered wreq path so intermediate 401/407 bodies are hidden.
     pub async fn fetch_raw(&self, request: Request) -> Result<RawResponse> {
         if request.auth_requires_buffered_transport() {
-            // Digest auth retries are still completed inside libcurl on the
-            // buffered path. Keep auth requests there until the raw streaming
-            // collector can model intermediate auth challenges without
-            // surfacing them as final responses.
-            return self
-                .runtime
-                .submit_auth_raw(request)?
-                .await
-                .context("fetch runtime task dropped raw response channel")?;
+            // Keep challenge-response requests buffered until the raw
+            // streaming collector can model intermediate auth challenges
+            // without surfacing them as final responses.
+            return crate::page_http::request(request, FetchCancelHandle::new(), |request, _| async move {
+                self.runtime.submit_auth_raw(request)?.await.context("fetch runtime task dropped raw response channel")?
+            }).await;
         }
 
         let response = self
@@ -91,10 +90,9 @@ impl FetchClientHandle {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<StreamingRawResponse> {
-        self.runtime
-            .submit_raw_stream(request, cancel_handle)?
-            .into_response()
-            .await
+        crate::page_http::request(request, cancel_handle, |request, cancel| async move {
+            self.runtime.submit_raw_stream(request, cancel)?.into_response().await
+        }).await
     }
 
     pub async fn fetch_raw_stream_with_cancel_and_network_metadata(
@@ -117,21 +115,23 @@ impl FetchClientHandle {
         cancel_handle: FetchCancelHandle,
     ) -> Result<Response> {
         if request.auth_requires_buffered_transport() || !request.follow_redirects {
-            // Auth retries still need the buffered libcurl path so
-            // intermediate 401/407 challenge bodies are not exposed as final
-            // streaming responses. Manual redirect callers also need the
-            // intermediate 3xx response before any raw streaming body starts.
-            return self
-                .runtime
-                .submit_with_cancel(request, cancel_handle)?
-                .await
-                .context("fetch runtime task dropped response channel")?;
+            // Auth retries still need the buffered wreq path so intermediate
+            // 401/407 challenge bodies are not exposed as final streaming
+            // responses. Manual redirect callers also need the intermediate
+            // 3xx response before any raw streaming body starts.
+            return self.fetch_buffered(request, cancel_handle).await;
         }
 
         let response = self
             .fetch_raw_stream_with_cancel(request, cancel_handle)
             .await?;
         response.into_lossy_materialized_text_response().await
+    }
+
+    async fn fetch_buffered(&self, request: Request, cancel: FetchCancelHandle) -> Result<Response> {
+        crate::page_http::request(request, cancel, |request, cancel| async move {
+            self.runtime.submit_with_cancel(request, cancel)?.await.context("fetch runtime task dropped response channel")?
+        }).await
     }
 
     pub async fn fetch_with_cancel_and_network_metadata(
@@ -156,15 +156,20 @@ impl FetchClientHandle {
     where
         F: FnOnce(Result<Response>) + Send + 'static,
     {
+        if request.interception.as_ref().and_then(|broker| broker.http_policy()).is_some() {
+            let runtime = tokio::runtime::Handle::try_current().context("Page HTTP callback requires an active Tokio runtime")?;
+            let client = self.clone();
+            runtime.spawn(async move { callback(client.fetch_buffered(request, cancel_handle).await); });
+            return Ok(());
+        }
         self.runtime
             .submit_with_cancel_callback(request, cancel_handle, Box::new(callback))
     }
 
     pub async fn fetch_html_stream(&self, request: Request) -> Result<StreamingHtmlResponse> {
-        self.runtime
-            .submit_html_stream(request)?
-            .into_response()
-            .await
+        crate::page_http::request(request, FetchCancelHandle::new(), |request, _| async move {
+            self.runtime.submit_html_stream(request)?.into_response().await
+        }).await
     }
 
     pub fn user_agent(&self) -> &str {

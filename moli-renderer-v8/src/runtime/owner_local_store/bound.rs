@@ -464,6 +464,7 @@ pub(in crate::runtime) struct RendererPageCommandDispatch {
     pub(in crate::runtime) turn_records: Vec<PendingRendererOutputRecord>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(in crate::runtime) async fn advance_runtime_command_lifecycle_on_entry_via_local_task(
     local_executor: JsLocalExecutor,
     entry: LivePageEntry,
@@ -739,6 +740,9 @@ pub(super) fn page_ready_descriptor_snapshot(
     entry: &mut LivePageEntry,
     task_sources: &mut RendererPageOwnedTaskSources,
 ) -> PageReadyDescriptorSnapshot {
+    if entry.page_vm().vm().page_clock().is_host_paused() {
+        return PageReadyDescriptorSnapshot { eligible: Vec::new(), stable_source_was_ready: false, due_deadline_was_ready: false };
+    }
     let mut descriptors = task_sources.ready_descriptors();
     let stable_source_was_ready = !descriptors.is_empty();
     descriptors.retain(|descriptor| {
@@ -780,6 +784,7 @@ pub(super) fn select_page_scheduler_turn(
     lifecycle_gate: &mut Option<LifecycleGate>,
     trigger: PageTurnTrigger,
 ) -> RendererPageScheduledTurn {
+    if entry.page_vm().vm().page_clock().is_host_paused() { return RendererPageScheduledTurn::SpentWake; }
     let snapshot = page_ready_descriptor_snapshot(entry, task_sources);
     // A lifecycle action can change an already-queued source's eligibility.
     // Preserve queue readiness, not only the pre-action eligible set, so a
@@ -977,7 +982,10 @@ pub(in crate::runtime) async fn finalize_prepared_page_replacement_on_entry_via_
             let initial_runtime_realms = entry.page_vm_mut().vm_mut().runtime_realm_inventory();
             let devtools_agent_token = entry.page_vm().devtools_agent_token();
             let javascript_dialog_broker = entry.page_vm().javascript_dialog_broker();
+            #[cfg(feature = "devtools-protocol")]
             let devtools_target = entry.page_vm().devtools_target();
+            #[cfg(not(feature = "devtools-protocol"))]
+            let execution_interrupt = entry.page_vm().execution_interrupt();
             let creation_artifacts = entry.page_vm_mut().take_page_creation_artifacts();
             // Resolve the current owner turn before capturing the fence. The
             // previous published cursor cannot order this Document's context
@@ -994,7 +1002,10 @@ pub(in crate::runtime) async fn finalize_prepared_page_replacement_on_entry_via_
                     vm_creation_id: entry.page_vm().creation_id,
                     devtools_agent_token,
                     javascript_dialog_broker,
+                    #[cfg(feature = "devtools-protocol")]
                     devtools_target,
+                    #[cfg(not(feature = "devtools-protocol"))]
+                    execution_interrupt,
                     page_state,
                     creation_diagnostics: RendererPageCreationDiagnostics {
                         initial_runtime_realms,
@@ -1038,3 +1049,6 @@ pub(in crate::runtime) fn take_staged_auxiliary_page_on_bound_owner_local_store(
         session.store.take_staged_auxiliary_page(reservation)
     })
 }
+
+/// 读取本Page已发布任务来源；token为活owner标识，返回描述符，无副作用执行，不重入V8或取走任务。
+pub(in crate::runtime) fn page_ready_sources_for_clock_on_bound_owner_local_store(token:RendererPageToken) -> Vec<crate::page_task_queue::RendererPageReadyDescriptor> { with_bound_render_runtime_owner_local_store_session(|session| { session.store.page_hosts.get_mut(&token.local_host_id).and_then(|host|host.pages.get_mut(&token.page_id)).map(|slot|slot.task_sources.ready_descriptors()).unwrap_or_default() }) }

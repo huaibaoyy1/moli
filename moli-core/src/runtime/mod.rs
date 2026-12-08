@@ -1,6 +1,10 @@
 mod fetch_deadline;
+mod embed_support;
 mod lifecycle_fetch;
 mod navigation_engine;
+mod network_policy_api;
+mod page_options;
+mod resource_config;
 pub mod storage_partition;
 
 pub use crate::config::BrowserConfig;
@@ -17,7 +21,7 @@ use moli_cookie_jar::StoredCookie;
 use moli_fetch::{
     FetchCancelHandle, RawResponse, Request, StreamingRawResponse, ensure_http_status_success,
 };
-use moli_page_types::NavigationResponse;
+use moli_page_types::{NavigationResponse, SubresourceResourceType};
 use moli_renderer_v8::network::{
     BrowserResourceRuntime, BrowserResourceRuntimeOwner, PageNetworkPolicy,
 };
@@ -37,14 +41,18 @@ pub use crate::renderer::ExternalRawDocumentBodyStream;
 pub use crate::renderer::PageVmInitStage;
 pub use crate::renderer::RendererReplyBoundary;
 pub use fetch_deadline::{FetchDeadline, FetchReadinessTimeout, FetchTimeoutPhase};
+pub use page_options::{PageResourceOptions, PageResourceOverride};
+pub use embed_support::{EmbeddedPage, EmbeddedNetworkController, EmbeddedFileChecksumController};
+pub use moli_fetch::page_http::PageHttpPolicy;
 pub use moli_renderer_v8::{
     DetachedParserScriptFetchContinuation, RendererBrowserContextRuntime,
     RendererBrowserContextRuntimeOwner, RendererBrowserContextRuntimeOwnerAccess,
     RendererDocumentPreparationTarget, RendererLifecycleDecider, RendererLifecycleDecision,
     RendererLifecycleSnapshot, RendererPageReplacementTarget, RendererPageReservationToken,
     RendererReservedServiceWorkerClient, RendererServiceWorkerMainResourceFetch,
-    RendererSharedWorkerRuntimeDiagnostics,
 };
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use moli_renderer_v8::RendererSharedWorkerRuntimeDiagnostics;
 pub use navigation_engine::{
     BuiltDocumentPage, CommittedDocumentPageReplacement, CommittedDocumentResourceSource,
     NavigationEngine, NavigationPageStorageHandles, NavigationResourceStorageHandles,
@@ -318,12 +326,183 @@ impl Browser {
         moli_renderer_v8::clear_indexed_db_origin(self.partition.indexed_db_manager(), origin)
     }
 
+    /// 设置当前 Browser 创建的 Page 是否允许请求指定资源类型。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 资源类型，例如脚本或样式表。
+    /// * `enabled` - 为 `false` 时在发送到 wreq 前直接阻止请求。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_resource_fetch_enabled(
+        &self,
+        resource_type: SubresourceResourceType,
+        enabled: bool,
+    ) {
+        self.page_network_policy
+            .set_resource_fetch_enabled(resource_type, enabled);
+    }
+
+    /// 查询当前 Browser 创建的 Page 是否允许请求指定资源类型。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 要查询的资源类型。
+    ///
+    /// # 返回
+    ///
+    /// 资源类型未被屏蔽时返回 `true`。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn resource_fetch_enabled(&self, resource_type: SubresourceResourceType) -> bool {
+        self.page_network_policy
+            .resource_fetch_enabled(resource_type)
+    }
+
+    /// 将 URL 模式映射到固定的本地响应内容。
+    ///
+    /// # 参数
+    ///
+    /// * `pattern` - URL 匹配模式。
+    /// * `content_type` - 返回响应的 MIME 类型。
+    /// * `body` - 返回的响应字节。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_local_resource_override(
+        &self,
+        pattern: impl Into<Box<str>>,
+        content_type: impl Into<Box<str>>,
+        body: Vec<u8>,
+    ) {
+        self.page_network_policy
+            .set_local_resource_override(moli_renderer_v8::network::LocalResourceOverride::new(
+                pattern,
+                content_type,
+                body,
+            ));
+    }
+
+    /// 将 URL 模式映射到本地文件；文件只在注册时读取一次。
+    ///
+    /// # 参数
+    ///
+    /// * `pattern` - URL 匹配模式。
+    /// * `path` - 本地资源文件路径。
+    ///
+    /// # 返回
+    ///
+    /// 读取并注册成功时返回 `Ok(())`。
+    ///
+    /// # 错误
+    ///
+    /// 文件不存在、无权限或读取失败时返回错误。
+    pub fn set_local_resource_override_from_file(
+        &self,
+        pattern: impl Into<Box<str>>,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<()> {
+        let path = path.as_ref();
+        let body = std::fs::read(path)
+            .with_context(|| format!("failed to read local resource `{}`", path.display()))?;
+        let content_type =
+            moli_web_mime::resource_mime_essence_for_path(&path.to_string_lossy())
+                .unwrap_or("application/octet-stream");
+        self.set_local_resource_override(pattern, content_type, body);
+        Ok(())
+    }
+
+    /// 清除当前 Browser 创建的 Page 的全部本地资源覆盖规则。
+    ///
+    /// # 参数
+    ///
+    /// 无。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn clear_local_resource_overrides(&self) {
+        self.page_network_policy.clear_local_resource_overrides();
+    }
+
     pub fn import_cookies(&self, cookies: impl IntoIterator<Item = StoredCookie>) -> Result<usize> {
         self.partition.import_cookies(cookies)
     }
 
     pub async fn fetch(&self, raw_url: &str) -> Result<Page> {
         self.fetch_request(Request::get(raw_url)?).await
+    }
+
+    /// 使用独立代理和资源策略创建一个 Page。
+    ///
+    /// # 参数
+    ///
+    /// * `raw_url` - 首次导航 URL。
+    /// * `proxy` - 当前 Page 的 HTTP/HTTPS/SOCKS 代理；`None` 继承 Browser 配置。
+    /// * `resources` - 当前 Page 的白名单、屏蔽和本地复用规则。
+    ///
+    /// # 返回
+    ///
+    /// 返回完成基础导航的 Page。
+    ///
+    /// # 错误
+    ///
+    /// URL 解析、代理请求或页面创建失败时返回错误。
+    pub async fn fetch_with_options(
+        &self,
+        raw_url: &str,
+        proxy: Option<String>,
+        resources: PageResourceOptions,
+    ) -> Result<Page> {
+        self.fetch_request_with_options(Request::get(raw_url)?, proxy, resources)
+            .await
+    }
+
+    /// 使用独立资源策略发起一次请求；该策略不会修改其他 Page。
+    ///
+    /// # 参数
+    ///
+    /// * `request` - 要发起的浏览器请求。
+    /// * `proxy` - 当前 Page 的 HTTP/HTTPS/SOCKS 代理；`None` 继承 Browser 配置。
+    /// * `resources` - 当前 Page 的白名单、屏蔽和本地复用规则。
+    ///
+    /// # 返回
+    ///
+    /// 返回完成基础导航的 Page。
+    ///
+    /// # 错误
+    ///
+    /// 请求或页面创建失败时返回错误。
+    pub async fn fetch_request_with_options(
+        &self,
+        request: Request,
+        proxy: Option<String>,
+        resources: PageResourceOptions,
+    ) -> Result<Page> {
+        let mut page_browser = self.clone();
+        page_browser.page_network_policy = self.page_network_policy.isolated_copy();
+        page_browser
+            .page_network_policy
+            .set_http_proxy_override(proxy);
+        resources.apply_to_policy(&page_browser.page_network_policy).await?;
+        page_browser.fetch_request(request).await
     }
 
     pub async fn fetch_with_wait_until(
@@ -1139,14 +1318,19 @@ impl Browser {
             .cloned()
             .map(|source| DocumentStartScript {
                 registry_key: None,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 devtools_session: None,
                 source,
                 world_name: None,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 has_bidi_channel_argument: false,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 bidi_channel_handoffs: Vec::new(),
+                ..Default::default()
             })
             .collect::<Vec<_>>();
         let renderer_owner = self.js_runtime.renderer_owner_handle();
+        let loader = self.resource_request_client();
         let mut create_page_request = renderer_owner.build_create_html_page_request(
             requested_url.clone(),
             None,
@@ -1154,7 +1338,7 @@ impl Browser {
             0,
             200,
             Vec::new(),
-            &self.resource_request_client(),
+            &loader,
             moli_renderer_v8::RendererWebStorageHandles::new(
                 self.partition.web_storage_store(),
                 self.partition.session_storage_store(),
@@ -1162,11 +1346,13 @@ impl Browser {
             requested_url,
             response_body,
             document_start_scripts,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             vec![],
+            #[cfg(any(test, feature = "devtools-protocol"))]
             vec![],
             Default::default(),
             false,
-            Vec::new(),
+            loader.page_network_policy().blocked_url_patterns(),
             false,
             None,
             stage,
@@ -1270,11 +1456,15 @@ impl Browser {
             .cloned()
             .map(|source| DocumentStartScript {
                 registry_key: None,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 devtools_session: None,
                 source,
                 world_name: None,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 has_bidi_channel_argument: false,
+                #[cfg(any(test, feature = "devtools-protocol"))]
                 bidi_channel_handoffs: Vec::new(),
+                ..Default::default()
             })
             .collect::<Vec<_>>();
 
@@ -1309,6 +1499,7 @@ impl Browser {
                 reserved_service_worker_client,
                 lifecycle_decider,
                 moli_renderer_v8::RendererDocumentOptions {
+                    blocked_url_patterns: page_loader.page_network_policy().blocked_url_patterns(),
                     indexed_db_manager: Some(self.partition.weak_indexed_db_manager()),
                     storage_bucket_store: Some(self.partition.storage_bucket_store()),
                     document_start_scripts,
@@ -1325,11 +1516,12 @@ impl Browser {
                 "raw streaming page creation produced a pending download for `{raw_url}`"
             ));
         }
-        let page = Page::from_attached_handle_with_creation_artifacts(
+        let mut page = Page::from_attached_handle_with_creation_artifacts(
             handle,
             page_state,
             page_creation_artifacts,
         );
+        page.attach_browser_context_runtime(self.js_runtime.browser_context_runtime());
         info!(
             page_id = page.page_id(),
             url = %page.requested_url(),
@@ -1471,7 +1663,20 @@ impl Session {
     pub async fn open(&self, raw_url: &str) -> Result<Page> {
         self.browser.fetch(raw_url).await
     }
+
+    /// 使用独立代理和资源策略打开一个 Page。
+    pub async fn open_with_options(
+        &self,
+        raw_url: &str,
+        proxy: Option<String>,
+        resources: PageResourceOptions,
+    ) -> Result<Page> {
+        self.browser
+            .fetch_with_options(raw_url, proxy, resources)
+            .await
+    }
 }
 
 #[cfg(test)]
 mod tests;
+

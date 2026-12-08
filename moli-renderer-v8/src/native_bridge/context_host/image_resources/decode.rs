@@ -26,6 +26,7 @@ pub(super) struct ImageDecodeCoordinator {
 
 struct ImageDecodeCoordinatorInner {
     budget: SharedImageResourceBudget,
+    fonts: std::sync::atomic::AtomicBool,
     concurrency: Arc<tokio::sync::Semaphore>,
     completions: Mutex<HashMap<RendererPageImageLoadEventTaskId, ImageDecodeCompletion>>,
 }
@@ -35,6 +36,7 @@ impl Default for ImageDecodeCoordinator {
         Self {
             inner: Arc::new(ImageDecodeCoordinatorInner {
                 budget: SharedImageResourceBudget::default(),
+                fonts: std::sync::atomic::AtomicBool::new(true),
                 concurrency: Arc::new(tokio::sync::Semaphore::new(IMAGE_DECODE_CONCURRENCY)),
                 completions: Mutex::new(HashMap::new()),
             }),
@@ -81,6 +83,9 @@ impl ImageDecodeCompletion {
 }
 
 impl ImageDecodeCoordinator {
+    /// 初始化所属Page的字体策略；fonts为开关，无返回/异常，队列任务捕获副本，不持有V8/DOM引用。
+    pub(super) fn set_fonts(&self,fonts:bool){self.inner.fonts.store(fonts,std::sync::atomic::Ordering::Relaxed);}
+
     pub(super) fn submit(
         &self,
         runner: RendererResourceTaskRunner,
@@ -184,6 +189,7 @@ impl ImageDecodeCoordinator {
         let snapshot = encoded
             .snapshot()
             .map_err(|_| ImageDecodeQueueError::EncodedSource)?;
+        let fonts=self.inner.fonts.load(std::sync::atomic::Ordering::Relaxed);
         let coordinator = self.clone();
         runner.spawn(async move {
             let Ok(_concurrency) = coordinator.inner.concurrency.clone().acquire_owned().await
@@ -209,7 +215,7 @@ impl ImageDecodeCoordinator {
                         }
                         ImageDecodeMetadata::Svg(metadata) => {
                             let decoded =
-                                moli_image::decode_svg_image_with_metadata(&snapshot, metadata)
+                                moli_image::decode_svg_image_with_metadata_and_fonts(&snapshot,metadata,fonts)
                                     .map_err(|error| error.to_string())?;
                             DecodedImageContent::Svg(Arc::new(decoded))
                         }

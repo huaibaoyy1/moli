@@ -1,5 +1,4 @@
 use super::*;
-use crate::web_api_interfaces;
 use crate::{
     native_bridge::{JsContextHost, ResourceTimingBufferId},
     util::{
@@ -7,7 +6,6 @@ use crate::{
     },
     webidl,
 };
-use moli_webapi_declare::WebApiFunctionTemplate;
 
 const RESOURCE_TIMING_BUFFER_FULL_EVENT: &str = "resourcetimingbufferfull";
 
@@ -16,34 +14,6 @@ const RESOURCE_TIMING_BUFFER_FULL_EVENT: &str = "resourcetimingbufferfull";
 struct SetResourceTimingBufferSizeArgs {
     #[webidl(required)]
     max_size: u32,
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Performance, enumerable)]
-struct PerformanceResourceTimingBufferMembersDeclaration {
-    #[webapi(method, length = 0, callback = clear_resource_timings_callback)]
-    clear_resource_timings: (),
-
-    #[webapi(method, length = 1, callback = set_resource_timing_buffer_size_callback)]
-    set_resource_timing_buffer_size: (),
-
-    #[webapi(
-        accessor_property,
-        getter = on_resource_timing_buffer_full_getter,
-        setter = on_resource_timing_buffer_full_setter,
-        enumerable
-    )]
-    onresourcetimingbufferfull: (),
-}
-
-pub(super) fn install_resource_timing_buffer_template_bindings<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    template: v8::Local<'s, v8::FunctionTemplate>,
-) {
-    PerformanceResourceTimingBufferMembersDeclaration::initialize_prototype_template(
-        scope,
-        template.prototype_template(scope),
-    );
 }
 
 pub(super) fn initialize_resource_timing_buffer_state<'s>(
@@ -90,7 +60,8 @@ pub(super) fn add_resource_timing_entry<'s>(
         .push_secondary_resource_timing_entry(buffer_id, v8::Global::new(scope, entry));
 }
 
-fn clear_resource_timings_callback<'s>(
+/// 参数 scope/args/rv 为 WebIDL 调用；清空原生缓冲区并返回 undefined，非法 receiver 抛 TypeError；仅供模板安装，保留原有缓冲区归属。
+pub(super) fn clear_resource_timings_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -106,7 +77,8 @@ fn clear_resource_timings_callback<'s>(
     rv.set_undefined();
 }
 
-fn set_resource_timing_buffer_size_callback<'s>(
+/// 参数 scope/args/rv 为 WebIDL 调用；设置原生缓冲区容量，无返回值，非法 receiver 或参数抛 TypeError；不能另建缓冲区。
+pub(super) fn set_resource_timing_buffer_size_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -124,7 +96,8 @@ fn set_resource_timing_buffer_size_callback<'s>(
     rv.set_undefined();
 }
 
-fn on_resource_timing_buffer_full_getter<'s>(
+/// 参数 scope/args/rv 为 getter 调用；返回已有事件处理器，非法 receiver 抛 TypeError；读取原对象槽位，不复制 Realm 状态。
+pub(super) fn on_resource_timing_buffer_full_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -142,7 +115,8 @@ fn on_resource_timing_buffer_full_getter<'s>(
     rv.set(handler);
 }
 
-fn on_resource_timing_buffer_full_setter<'s>(
+/// 参数 scope/args/rv 为 setter 调用；保存事件处理器，无返回值，非法 receiver 抛 TypeError；沿用原有事件派发顺序。
+pub(super) fn on_resource_timing_buffer_full_setter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,

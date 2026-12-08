@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
+pub(crate) use moli_message_port::{MessagePortPoll, MessagePortTask};
 use moli_message_port::{MessagePortRegistry as CoreMessagePortRegistry, MessagePortWake};
 use tokio::sync::mpsc;
 
@@ -27,11 +28,11 @@ pub(crate) fn new_message_port_registry() -> SharedMessagePortRegistry {
     Arc::new(RendererMessagePortRegistry::default())
 }
 
-fn wake_owner(owner: MessagePortOwner, port_id: MessagePortId) -> bool {
+fn wake_owner(owner: &MessagePortOwner, port_id: MessagePortId, task: MessagePortTask) -> bool {
     match owner {
         MessagePortOwner::Page(producer) => producer.send(port_id).is_ok(),
         MessagePortOwner::Worker(sender) => {
-            sender.send(WorkerMessage::MessagePortWake(port_id)).is_ok()
+            sender.send(WorkerMessage::MessagePortWake(port_id, task)).is_ok()
         }
     }
 }
@@ -41,10 +42,10 @@ impl RendererMessagePortRegistry {
         let Some(wake) = wake else {
             return;
         };
-        if wake_owner(wake.owner, wake.port_id) {
+        if wake_owner(&wake.owner, wake.port_id, wake.task()) {
             return;
         }
-        self.inner.clear_message_port_owner(wake.port_id);
+        self.inner.clear_message_port_task_owner(wake.port_id, wake.task());
     }
 
     pub(crate) fn create_entangled_message_port_pair(
@@ -74,12 +75,40 @@ impl RendererMessagePortRegistry {
         self.wake_port_if_owned(self.inner.wake_message_port_if_pending(port_id));
     }
 
+    /// 启用端口时，Worker 按已积压的消息依次投递，Window 沿用自身仲裁器。
+    pub(crate) fn wake_started_message_port(&self, port_id: MessagePortId) {
+        let Some(wake) = self.inner.wake_message_port_if_pending(port_id) else { return; };
+        match &wake.owner {
+            MessagePortOwner::Page(_) => self.wake_port_if_owned(Some(wake)),
+            MessagePortOwner::Worker(_) => {
+                for task in wake.tasks() {
+                    if !wake_owner(&wake.owner, port_id, task) {
+                        self.inner.clear_message_port_task_owner(port_id, task);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// 当前回合结束后只续投同一所有者、同一上界内尚未交付的事件。
+    pub(crate) fn continue_worker_message_port_task(&self, port_id: MessagePortId, task: MessagePortTask) {
+        if let Some(owner) = self.inner.message_port_task_owner(port_id, task)
+            && !wake_owner(&owner, port_id, task)
+        {
+            self.inner.clear_message_port_task_owner(port_id, task);
+        }
+    }
+
     pub(crate) fn enqueue_message_to_message_port(
         &self,
         port_id: MessagePortId,
         payload: V8StructuredClonePayload,
     ) -> Option<MessagePortId> {
-        self.inner.enqueue_message_to_message_port(port_id, payload)
+        match self.inner.try_enqueue_message_to_message_port(port_id, payload) {
+            Ok(peer_id) => Some(peer_id),
+            Err(payload) => { self.discard_message(payload); None }
+        }
     }
 
     pub(crate) fn message_port_peer_id(&self, port_id: MessagePortId) -> Option<MessagePortId> {
@@ -91,9 +120,23 @@ impl RendererMessagePortRegistry {
         port_id: MessagePortId,
         payload: V8StructuredClonePayload,
     ) -> bool {
-        self.inner.enqueue_message_to_endpoint(port_id, payload)
+        match self.inner.try_enqueue_message_to_endpoint(port_id, payload) {
+            Ok(()) => true,
+            Err(payload) => { self.discard_message(payload); false }
+        }
     }
 
+    /// 按 `started` 原子读取 `port_id` 的下一项，端口缺失和无事件分别返回。
+    pub(crate) fn poll_message_port(&self, port_id: MessagePortId, started: bool) -> MessagePortPoll<V8StructuredClonePayload> {
+        self.inner.poll_message_port(port_id, started)
+    }
+
+    /// 只读取 Worker 当前任务的消息；None 表示该端口尚未启动。
+    pub(crate) fn poll_worker_message_port_task(&self, port_id: MessagePortId, started: bool, task: MessagePortTask) -> Option<MessagePortPoll<V8StructuredClonePayload>> {
+        self.inner.poll_message_port_task(port_id, started, task)
+    }
+
+    #[cfg(test)]
     pub(crate) fn take_pending_message_port_message(
         &self,
         port_id: MessagePortId,
@@ -109,7 +152,10 @@ impl RendererMessagePortRegistry {
         &self,
         port_id: MessagePortId,
     ) -> Vec<MessagePortId> {
-        self.inner.discard_message_port_channel(port_id)
+        let mut queue = VecDeque::new();
+        let port_ids = self.discard_channel(port_id, &mut queue);
+        self.discard_messages(queue);
+        port_ids
     }
 
     #[cfg(test)]
@@ -125,12 +171,48 @@ impl RendererMessagePortRegistry {
         self.inner.finish_message_port_message_delivery(port_id);
     }
 
+    #[cfg(test)]
     pub(crate) fn take_pending_message_port_close(&self, port_id: MessagePortId) -> bool {
         self.inner.take_pending_message_port_close(port_id)
     }
 
     pub(crate) fn close_message_port(&self, port_id: MessagePortId) {
-        self.wake_port_if_owned(self.inner.close_message_port(port_id));
+        let (wake, queue) = self.inner.close_message_port_with_pending(port_id);
+        self.wake_port_if_owned(wake);
+        self.discard_messages(queue);
+    }
+
+    /// 回收未交付 `payload` 中的端口与私有流通道。只通过所属线程发出唤醒，无 V8 调用。
+    pub(crate) fn discard_message(&self, payload: V8StructuredClonePayload) {
+        self.discard_messages(VecDeque::from([payload]));
+    }
+
+    /// 在 registry 锁外迭代回收 `queue`，附件引出的积压继续排队，避免递归释放。
+    fn discard_messages(&self, mut queue: VecDeque<V8StructuredClonePayload>) {
+        while let Some(payload) = queue.pop_front() {
+            for &port_id in payload.transferred_message_ports() {
+                let (wake, pending) = self.inner.close_message_port_with_pending(port_id);
+                self.wake_port_if_owned(wake);
+                queue.extend(pending);
+            }
+            for port_id in payload.transferred_stream_port_ids() {
+                self.discard_channel(port_id, &mut queue);
+            }
+        }
+    }
+
+    /// 移除 `port_id` 的私有通道并把遗留消息并入 `queue`。返回已移除的直接端点 ID，唤醒 owner 释放 wrapper。
+    fn discard_channel(&self, port_id: MessagePortId, queue: &mut VecDeque<V8StructuredClonePayload>) -> Vec<MessagePortId> {
+        let removed = self.inner.discard_message_port_channel_with_pending(port_id);
+        let mut ids = Vec::with_capacity(removed.len());
+        for endpoint in removed {
+            ids.push(endpoint.port_id);
+            queue.extend(endpoint.pending_messages);
+            if let Some(owner) = endpoint.owner {
+                let _ = wake_owner(&owner, endpoint.port_id, MessagePortTask::DISCARDED);
+            }
+        }
+        ids
     }
 }
 
@@ -147,10 +229,36 @@ mod tests {
         receiver: &mut mpsc::UnboundedReceiver<WorkerMessage>,
     ) -> MessagePortId {
         match receiver.try_recv() {
-            Ok(WorkerMessage::MessagePortWake(port_id)) => port_id,
+            Ok(WorkerMessage::MessagePortWake(port_id, _)) => port_id,
             Ok(other) => panic!("expected MessagePort wake, got {other:?}"),
             Err(error) => panic!("expected MessagePort wake, got {error:?}"),
         }
+    }
+
+    #[test]
+    fn close_receiver_releases_nested_transfers_but_retains_peer_notifications() {
+        let (owner, mut wakes) = worker_owner();
+        let registry = new_message_port_registry();
+        let (root, peer) = registry.create_entangled_message_port_pair(owner.clone());
+        let mut peers = vec![peer];
+        let mut receiver = root;
+        for _ in 0..256 {
+            let (nested, peer) = registry.create_entangled_message_port_pair(owner.clone());
+            registry.detach_message_port_owner_for_transfer(nested);
+            let mut payload = V8StructuredClonePayload::default();
+            payload.base.transferred_message_ports.push(nested);
+            assert!(registry.enqueue_message_to_endpoint(receiver, payload));
+            receiver = nested;
+            peers.push(peer);
+        }
+        registry.close_message_port(root);
+        assert_eq!(registry.endpoint_count(), peers.len());
+        for peer in peers {
+            assert_eq!(take_message_port_wake(&mut wakes), peer);
+            assert!(matches!(registry.poll_message_port(peer, true), MessagePortPoll::Close));
+            registry.close_message_port(peer);
+        }
+        assert_eq!(registry.endpoint_count(), 0);
     }
 
     #[test]

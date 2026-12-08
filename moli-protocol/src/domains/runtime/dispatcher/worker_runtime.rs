@@ -1068,6 +1068,8 @@ pub(super) fn append_shared_worker_runtime_console_messages(
     session_id: Option<&str>,
     plan: &mut CommandOutputPlan,
 ) {
+    // DedicatedWorker 的 Runtime 日志由原始 Inspector 发布，快照仅用于 Console 域。
+    if matches!(conn.session_route(session_id), Some(CdpSessionRoute::DedicatedWorkerTarget { .. })) { return; }
     let Some(target) = conn.shared_worker_target_for_session_mut(session_id) else {
         return;
     };
@@ -1166,6 +1168,7 @@ pub(super) fn shared_worker_runtime_enable_command_output_plan_for_session(
     conn: &mut CdpConnection,
     session_id: Option<&str>,
 ) -> CommandOutputPlan {
+    let dedicated = matches!(conn.session_route(session_id), Some(CdpSessionRoute::DedicatedWorkerTarget { .. }));
     let Some(target) = conn.shared_worker_target_for_session_mut(session_id) else {
         return CommandOutputPlan::error(-32001, "Unknown sessionId");
     };
@@ -1175,7 +1178,7 @@ pub(super) fn shared_worker_runtime_enable_command_output_plan_for_session(
     target.set_runtime_frontend_enabled(session_id, true);
     let execution_context_created = build_shared_worker_execution_context_created_event(target);
     let has_runtime_context = target.real_runtime_execution_context_id().is_some();
-    let runtime_messages = target.pending_runtime_console_messages(session_id).to_vec();
+    let runtime_messages = if dedicated { Vec::new() } else { target.pending_runtime_console_messages(session_id).to_vec() };
     let console_end = target.console_message_count();
     if has_runtime_context {
         target.mark_runtime_console_emitted(session_id, console_end);

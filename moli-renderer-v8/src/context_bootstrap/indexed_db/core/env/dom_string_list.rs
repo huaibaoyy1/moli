@@ -44,7 +44,8 @@ struct DomStringListContainsArgs {
     expected: String,
 }
 
-pub(in crate::context_bootstrap::indexed_db) fn new_idb_dom_string_list<'s>(
+/// 以现有DOMStringList声明创建当前Realm的原生实例；参数为作用域和字符串快照，返回带合法内部槽的列表，V8分配失败沿既有工厂不变量处理。
+pub(in crate::context_bootstrap) fn new_idb_dom_string_list<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     values: &[String],
 ) -> v8::Local<'s, v8::Object> {

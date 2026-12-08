@@ -109,6 +109,7 @@ impl ScriptVm {
                 );
             }
             let host = unsafe { &*host_ptr };
+            context.install_shared_array_buffer(host.cross_origin_isolated());
             let is_opaque = host.document_sandbox_policy().forces_opaque_origin;
             if was_opaque != is_opaque {
                 let origin = if is_opaque {
@@ -133,12 +134,19 @@ impl ScriptVm {
             .to_vec()
     }
 
+    #[cfg(test)]
     pub(crate) fn set_stored_document_start_scripts(&mut self, scripts: &[DocumentStartScript]) {
+        self.set_shared_document_start_scripts(scripts.iter().cloned().map(std::sync::Arc::new).collect());
+    }
+
+    /// 将预加载脚本快照交给文档 Host；仅转移共享引用，无返回值或额外源码复制。
+    pub(crate) fn set_shared_document_start_scripts(&mut self, scripts: Vec<std::sync::Arc<DocumentStartScript>>) {
         self._context_host
             .borrow_mut()
             .set_stored_document_start_scripts(scripts);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn set_stored_runtime_bindings(
         &mut self,
         bindings: &[crate::protocol_types::RuntimeBindingRegistration],
@@ -148,6 +156,7 @@ impl ScriptVm {
             .set_stored_runtime_bindings(bindings);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn set_inspector_session_runtime_bindings(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -157,6 +166,7 @@ impl ScriptVm {
             .set_runtime_bindings_for_session(inspector_session_id, bindings);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn inspector_session_runtime_bindings(
         &self,
         inspector_session_id: Option<&str>,
@@ -165,6 +175,7 @@ impl ScriptVm {
             .runtime_bindings_for_session(inspector_session_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn detach_runtime_inspector_session(
         &mut self,
         inspector_session_id: Option<&str>,

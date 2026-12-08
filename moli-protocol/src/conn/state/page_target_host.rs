@@ -22,6 +22,8 @@ use crate::conn::cookie_manager_surface::BrowserContextCookieManagerSurface;
 pub struct PageTargetHost {
     target_id: String,
     pub(crate) window_id: u32,
+    /// 创建时冻结的文件校验选择，后续导航沿用所属 Page 的值。
+    pub(crate) native_file_checksum: bool,
     navigation_engine: Option<NavigationEngine>,
     pub(crate) target_identity: TargetIdentityState,
     pub(crate) devtools_sessions: DevToolsSessionRegistry,
@@ -47,6 +49,7 @@ impl PageTargetHost {
         Self {
             target_id,
             window_id: 0,
+            native_file_checksum: false,
             navigation_engine: None,
             target_identity: TargetIdentityState::about_blank(),
             devtools_sessions: DevToolsSessionRegistry::default(),

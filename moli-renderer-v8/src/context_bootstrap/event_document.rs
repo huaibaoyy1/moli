@@ -82,7 +82,7 @@ fn new_uninitialized_document_event<'s>(
     Some(event)
 }
 
-pub(super) fn document_create_event_callback<'s>(
+pub(crate) fn document_create_event_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -116,7 +116,7 @@ pub(super) fn document_create_event_callback<'s>(
     }
 }
 
-pub(super) fn document_has_focus_callback(
+pub(crate) fn document_has_focus_callback(
     scope: &mut v8::PinScope<'_, '_>,
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

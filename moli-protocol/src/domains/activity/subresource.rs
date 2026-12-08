@@ -22,7 +22,8 @@ use crate::domains::network::{
 
 #[derive(Debug)]
 pub(crate) struct PreparedSubresourceContinueAction {
-    owner: TargetPageResidenceIdentity,
+    owner: Option<TargetPageResidenceIdentity>,
+    source_document: Option<moli_core::RendererDocumentLifecycleIdentity>,
     event: PendingSubresourceContinueEvent,
     request: Option<ClaimedSubresourceContinueRequest>,
 }
@@ -49,11 +50,7 @@ impl PreparedSubresourceContinueAction {
             internal_id,
             matches!(&event, PendingSubresourceContinueEvent::Completed { .. }),
         );
-        Self {
-            owner,
-            event,
-            request,
-        }
+        Self { owner: Some(owner), source_document: None, event, request }
     }
 
     #[cfg(test)]
@@ -88,6 +85,42 @@ pub(in crate::domains) fn prepare_subresource_continue_action_for_renderer_recor
     ))
 }
 
+impl PreparedSubresourceContinueAction {
+    /// 参数为冻结Document、真实响应与原生能力；返回现有typed动作，身份拒绝时fail原脚本，不制造installed Page。
+    /// 只消费同一continuation的correlation；若内部ID指向另一能力则保留新请求，不把旧响应覆盖回新文档。
+    pub(crate) fn prepare_detached_parser_response_action(
+        conn: &mut CdpConnection,
+        owner: &CommandOwnerScope,
+        source_document: moli_core::RendererDocumentLifecycleIdentity,
+        info: PendingSubresourceResponseInfo,
+        continuation: moli_core::runtime::DetachedParserScriptFetchContinuation,
+    ) -> Option<PreparedSubresourceContinueAction> {
+        if conn.target_root_document_lifecycle_identity_for_owner(owner) != Some(source_document) {
+            continuation.fail("Parser response belongs to a retired document".to_owned());
+            return None;
+        }
+        let Some(in_flight) = conn.take_in_flight_subresource_fetch_request_for_owner(owner, info.internal_id) else {
+            continuation.fail("Parser response correlation is closed".to_owned());
+            return None;
+        };
+        if in_flight.pending.detached_parser_script_fetch_continuation() != Some(&continuation) {
+            if in_flight.response_stage_url_match_policy.requires_final_url_match() {
+                conn.register_in_flight_deferred_response_stage_subresource_fetch_request_for_owner(owner, in_flight.request_id, in_flight.pending);
+            } else {
+                conn.register_in_flight_response_stage_subresource_fetch_request_for_owner(owner, in_flight.request_id, in_flight.pending, in_flight.response_stage_blocked_intercepts);
+            }
+            continuation.fail("Parser response continuation mismatch".to_owned());
+            return None;
+        }
+        Some(Self {
+            owner: None,
+            source_document: Some(source_document),
+            event: PendingSubresourceContinueEvent::ResponsePaused(info),
+            request: Some(ClaimedSubresourceContinueRequest::InFlight(in_flight)),
+        })
+    }
+}
+
 pub(in crate::domains) async fn flush_prepared_subresource_continue_actions_background_events_async(
     conn: &mut CdpConnection,
     out: &mut Vec<BackgroundProtocolEvent>,
@@ -95,7 +128,8 @@ pub(in crate::domains) async fn flush_prepared_subresource_continue_actions_back
     actions: Vec<PreparedSubresourceContinueAction>,
 ) {
     for action in actions {
-        if conn.target_page_residence_identity_is_current(&action.owner) {
+        let current = action.owner.as_ref().is_some_and(|owner| conn.target_page_residence_identity_is_current(owner)) || action.source_document.is_some_and(|document| conn.target_root_document_lifecycle_identity_for_owner(command_owner) == Some(document));
+        if current {
             flush_prepared_subresource_continue_action_background_events_async(
                 conn,
                 out,
@@ -103,7 +137,7 @@ pub(in crate::domains) async fn flush_prepared_subresource_continue_actions_back
                 action,
             )
             .await;
-        }
+        } else if let Some(ClaimedSubresourceContinueRequest::InFlight(in_flight)) = action.request { if let Some(continuation) = in_flight.pending.detached_parser_script_fetch_continuation() { continuation.fail("Parser response owner was replaced".to_owned()); } }
     }
 }
 
@@ -146,14 +180,8 @@ async fn flush_prepared_subresource_continue_action_background_events_async(
                 return;
             };
             let Some(request_id) = in_flight.request_id else {
-                let _ = conn
-                    .continue_pending_subresource_response_for_owner_async(
-                        command_owner,
-                        response_info.internal_id,
-                        None,
-                        None,
-                    )
-                    .await;
+                if let Some(continuation) = in_flight.pending.detached_parser_script_fetch_continuation() { continuation.continue_response(None, None); }
+                else { let _ = conn.continue_pending_subresource_response_for_owner_async(command_owner, response_info.internal_id, None, None).await; }
                 Box::pin(
                     flush_post_subresource_fetch_request_activity_for_owner_background_events_async(
                         conn,
@@ -177,14 +205,8 @@ async fn flush_prepared_subresource_continue_action_background_events_async(
                         )
                     })
             {
-                let _ = conn
-                    .continue_pending_subresource_response_for_owner_async(
-                        command_owner,
-                        response_info.internal_id,
-                        None,
-                        None,
-                    )
-                    .await;
+                if let Some(continuation) = in_flight.pending.detached_parser_script_fetch_continuation() { continuation.continue_response(None, None); }
+                else { let _ = conn.continue_pending_subresource_response_for_owner_async(command_owner, response_info.internal_id, None, None).await; }
                 Box::pin(
                     flush_post_subresource_fetch_request_activity_for_owner_background_events_async(
                         conn,
@@ -478,10 +500,7 @@ fn pending_response_request(
     response_info: &PendingSubresourceResponseInfo,
 ) -> PendingSubresourceFetchResponseRequest {
     PendingSubresourceFetchResponseRequest {
-        page_owner: pending
-            .installed_page_owner()
-            .expect("an in-flight response continuation must belong to an installed Page")
-            .clone(),
+        residence: pending.residence.clone(),
         owner_session_id: pending.owner_session_id.clone(),
         action_session_id: pending.action_session_id.clone(),
         owner_kind: pending.owner_kind,

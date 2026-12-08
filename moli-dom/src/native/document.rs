@@ -1,5 +1,6 @@
 use html5ever::tree_builder::QuirksMode as HtmlQuirksMode;
 use selectors::matching::QuirksMode;
+use std::cell::Cell;
 use url::Url;
 
 use super::{NativeDom, NativeNodeId};
@@ -46,6 +47,7 @@ impl std::fmt::Display for DocumentReadyState {
 
 #[derive(Debug, Clone)]
 pub struct Document {
+    pub(super) layout_version: Cell<u64>,
     url: Url,
     content_type: Box<str>,
     ready_state: DocumentReadyState,
@@ -75,6 +77,7 @@ impl Document {
             css_target: None,
             default_language: None,
             source_last_modified_ms: None,
+            layout_version: Cell::new(0),
         }
     }
 
@@ -90,6 +93,7 @@ impl Document {
             css_target: None,
             default_language: None,
             source_last_modified_ms: None,
+            layout_version: Cell::new(0),
         }
     }
 

@@ -832,7 +832,7 @@ async def run_with_fresh_server(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Reproduce MOLI-05..10 CDP regressions against moli.")
-    parser.add_argument("--moli-bin", help="path to moli binary; defaults to MOLI_BIN or target/release/moli")
+    parser.add_argument("--moli-bin", help="path to dev Moli CLI; defaults to MOLI_BIN or target/quick-dev/moli[.exe]")
     parser.add_argument("--example-url", default="https://example.com/", help="URL for MOLI-06")
     parser.add_argument("--heavy-url", default="https://phys.org/", help="heavy URL for MOLI-07")
     parser.add_argument("--serve-timeout", type=float, default=10.0)

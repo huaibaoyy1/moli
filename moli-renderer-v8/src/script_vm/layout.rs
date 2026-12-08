@@ -239,6 +239,7 @@ impl ScriptVm {
     }
 
     pub(super) fn reconcile_document_web_fonts_for_layout(&mut self) {
+        if !self._context_host.borrow().rendering().fonts { return; }
         let font_fetch_enabled = self
             .document_runtime
             .current_document_resource_loader()
@@ -481,6 +482,8 @@ impl ScriptVm {
             &mut services,
             &mut embedded_document_services,
             request,
+            &[],
+            None,
         )
     }
 

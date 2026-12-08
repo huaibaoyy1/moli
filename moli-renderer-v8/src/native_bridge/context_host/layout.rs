@@ -6,6 +6,7 @@ use moli_layout::{
 
 use super::JsContextHost;
 use super::layout_state::InferredFrameStyleViewportCacheKey;
+use super::layout_snapshot::{DocumentLayoutInput, LayoutInputKey};
 use crate::{
     css_resource_urls::{CompletedStylesheetWebFont, StylesheetLoadBlockingResource},
     document_runtime::DomHandle,
@@ -56,6 +57,12 @@ pub(crate) struct LayoutSnapshotCacheObservability {
 }
 
 impl JsContextHost {
+    /// 设置创建时的独立计算策略；value为已校验配置，无返回/错误，不允许页面运行中更改。
+    pub(crate) fn set_rendering(&mut self,value:moli_browser_profile::PageRenderingOptions){self.rendering=value;self.set_image_fonts(value.fonts);}
+    /// 读取独立计算策略；无参数，无副作用/异常，返回小型Copy值以避开布局状态借用重入。
+    /// 准备无级联模式的盒值；node为当前owner元素，返回拥有数据的样式，缓存仅依赖自身内联，无外部调用或异常。
+    pub(crate) fn prepare_uncomputed_layout_style(&self,node:DomHandle)->moli_layout::ResolvedLayoutStyle { self.uncomputed_styles.borrow_mut().prepare(self,node) }
+    pub(crate) const fn rendering(&self)->moli_browser_profile::PageRenderingOptions { self.rendering }
     pub(crate) fn set_layout_policy(&mut self, policy: moli_page_types::LayoutPolicy) {
         if !policy.uses_real_layout() {
             self.document_layout_state.get_mut().clear_latest_layout();
@@ -274,11 +281,96 @@ impl JsContextHost {
         Ok(())
     }
 
+    /// 读取嵌入节点施加的滚动限制；没有有效属性返回 false，无错误。布局和复用使用相同规则。
+    pub(crate) fn frame_disables_viewport_user_scrolling(&self, frame: DomHandle) -> bool {
+        let host = self.dom_host();
+        (host.is_html_element_named(frame, "iframe") || host.is_html_element_named(frame, "frame"))
+            && host.node(frame).and_then(crate::dom::native::Node::as_element).and_then(|element| element.attribute("scrolling"))
+                .is_some_and(|value| ["no", "off", "noscroll"].iter().any(|keyword| value.eq_ignore_ascii_case(keyword)))
+    }
+
+    /// 捕获几何输入代际；无参数，返回仅原生值的键，无错误；枚举frame登记表避免每次移动扫描整棵DOM。
+    fn layout_input_key(&self) -> LayoutInputKey {
+        let started = moli_trace::cpu_profile_enabled().then(std::time::Instant::now);
+        let host = self.dom_host();
+        let owners: std::collections::HashMap<_, _> = self.child_browsing_contexts.keys().copied()
+            .filter(|frame| self.child_browsing_context_host_is_active(*frame))
+            .filter_map(|frame| Some((self.child_browsing_context_document_handle(frame)?, (frame, host.owner_document_handle(frame)?))))
+            .collect();
+        let frame_registry_us = started.map(|time| time.elapsed().as_micros());
+        let handles = std::iter::once(self.document_handle()).chain(owners.keys().copied());
+        let documents = self.style_engine.computed_style_observation_generations(handles).into_iter()
+            .map(|(document, source, _, context)| {
+                let owner = owners.get(&document).copied();
+                let scripting = owner.map_or_else(|| self.document_scripting_enabled(document), |(frame, _)| self.child_browsing_context_scripting_enabled(frame));
+                let scrolling_disabled = owner.is_some_and(|(frame, _)| self.frame_disables_viewport_user_scrolling(frame));
+                DocumentLayoutInput { document, owner, mutations: host.document_layout_version(document), style: (source, context), scripting, scrolling_disabled }
+            }).collect();
+        let key = LayoutInputKey {
+            dom: host.dom_version(), fallback: host.layout_fallback_version(), documents, interaction: self.visual_state_generation(), resource: self.visual_resource_generation(),
+            viewport: self.layout_viewport_for_document(self.document_handle()), style_viewport: self.style_viewport(),
+            environment: StyloStyleEnvironment::from_emulated_media(self.emulated_media()),
+        };
+        if let (Some(started), Some(frame_registry_us)) = (started, frame_registry_us) {
+            tracing::info!(target: "moli_cpu_profile", stage = "layout_input_sync", total_us = started.elapsed().as_micros(), frame_registry_us, documents = key.documents.len());
+        }
+        key
+    }
+
+    /// 按实际输入变化刷新几何；无参数，返回成功或布局错误，重入拒绝；clean消费复用唯一树，绝不请求paint capture。
+    pub(crate) fn ensure_current_geometry(&self) -> Result<(), LayoutError> {
+        if !self.rendering.layout || !self.layout_policy.uses_real_layout() { return Ok(()); }
+        if self.layout_pass_active.get() { return Err(LayoutError::ReentrantLayoutPass); }
+        let document = self.document_handle();
+        let input = self.layout_input_key();
+        if self.document_layout_state.borrow().layout_inputs_match(document, &input) { return Ok(()); }
+        if self.refresh_leaf_geometry(document, &input)? { return Ok(()); }
+        let request = LayoutPassRequest::new(input.viewport, moli_layout::LayoutFlushReason::SynchronousGeometry);
+        let pass = self.build_layout_pass(document, request, Some(&input))?.ok_or(LayoutError::NoLayoutRoot)?;
+        self.publish_layout_pass_for_document(document, pass);
+        Ok(())
+    }
+
+    /// 同步更新唯一变更的普通 iframe 叶子文档。父文档必须保有该叶子的实际布局视口。
+    /// 缺少文档、视口或有效成员时返回 false 交由完整布局处理，计算和预算错误向上传递。
+    fn refresh_leaf_geometry(&self, main: DomHandle, input: &LayoutInputKey) -> Result<bool, LayoutError> {
+        let started = moli_trace::cpu_profile_enabled().then(std::time::Instant::now);
+        let candidate = self.document_layout_state.borrow().latest_layout.changed_child(main, input);
+        if let Some(started) = started {
+            tracing::info!(target: "moli_cpu_profile", stage = "layout_frame_candidates", total_us = started.elapsed().as_micros());
+        }
+        let Some((document, frame)) = candidate else { return Ok(false); };
+        let host = self.dom_host();
+        if !host.is_html_element_named(frame, "iframe") { return Ok(false); }
+        let Some(root) = host.dom().document_element_handle_for_document(document) else { return Ok(false); };
+        if !host.is_html_element_named(root, "html") { return Ok(false); }
+        let viewport = self.with_latest_layout_tree_for_document(main, |tree| tree.embedded_leaf_viewport(frame, root)).flatten();
+        let Some(viewport) = viewport else { return Ok(false); };
+        let request = LayoutPassRequest::new(viewport, moli_layout::LayoutFlushReason::SynchronousGeometry);
+        let Some(pass) = self.build_layout_pass_for_document(document, request)? else { return Ok(false); };
+        let current = self.layout_input_key();
+        if !input.matches_after_child_layout(&current, document) { return Ok(false); }
+        let metrics = pass.metrics;
+        if !self.document_layout_state.borrow_mut().latest_layout.publish_child(frame, pass.into_tree(), current)? { return Ok(false); }
+        self.last_layout_pass_metrics.set(Some(metrics));
+        self.layout_snapshot_cache_publishes.set(self.layout_snapshot_cache_publishes.get().saturating_add(1));
+        if moli_trace::cpu_profile_enabled() {
+            tracing::info!(target: "moli_cpu_profile", stage = "layout_leaf_refresh", document = document.index());
+        }
+        Ok(true)
+    }
+
     pub(crate) fn build_layout_pass_for_document(
         &self,
         document: DomHandle,
         request: LayoutPassRequest,
     ) -> Result<Option<LayoutPassResult<DomHandle>>, LayoutError> {
+        self.build_layout_pass(document, request, None)
+    }
+
+    /// 可选输入只由主文档同步几何入口传入；截图、打印和显式布局仍返回完整产品。失败时保留上一棵树。
+    fn build_layout_pass(&self, document: DomHandle, request: LayoutPassRequest, geometry_input: Option<&LayoutInputKey>) -> Result<Option<LayoutPassResult<DomHandle>>, LayoutError> {
+        if !self.rendering.layout { return Ok(None); }
         let Some(root) = self
             .dom_host()
             .dom()
@@ -289,21 +381,40 @@ impl JsContextHost {
         let _active = ActiveLayoutPass::enter(&self.layout_pass_active)?;
         let pass = {
             let mut state = self.document_layout_state.borrow_mut();
+            let frame_started = moli_trace::cpu_profile_enabled().then(std::time::Instant::now);
             state.retain_live_embedded_document_services(|candidate| {
                 self.child_browsing_context_host_for_document_handle(candidate)
                     .is_some()
             });
+            let frame_retain = frame_started.map(|time| time.elapsed());
             state.with_services_for_document(
                 document,
                 self.document_handle(),
-                |services, embedded_document_services| {
-                    crate::layout_renderer::build_native_layout_pass(
+                |services, embedded_document_services, latest, box_tree| {
+                    let started = frame_retain.map(|_| std::time::Instant::now());
+                    let reusable_frames = geometry_input.map_or_else(Vec::new, |input| latest.reusable_frames(document, input));
+                    if let (Some(started), Some(retain)) = (started, frame_retain) {
+                        tracing::info!(target: "moli_cpu_profile", stage = "layout_frame_candidates", total_us = (started.elapsed() + retain).as_micros());
+                    }
+                    let mut reuse = geometry_input.map(|input| {
+                        let (old, tree) = box_tree.take().unwrap_or_else(|| (input.clone(), Default::default()));
+                        let changed = self.dom_host().single_inline_style_mutation_since(old.dom)
+                            .filter(|node| self.dom_host().owner_document_handle(*node) == Some(document) && input.same_box_tree_environment(&old, document));
+                        (tree, changed)
+                    });
+                    let result = crate::layout_renderer::build_native_layout_pass(
                         self,
                         root,
                         services,
                         embedded_document_services,
                         request,
-                    )
+                        &reusable_frames,
+                        reuse.as_mut().map(|(tree, changed)| (tree, *changed)),
+                    );
+                    if let (Ok(_), Some(input), Some((tree, _))) = (&result, geometry_input, reuse) {
+                        *box_tree = Some((input.clone(), tree));
+                    }
+                    result
                 },
             )?
         };
@@ -351,6 +462,7 @@ impl JsContextHost {
         Ok(Some(pass))
     }
 
+    /// 发布唯一递归几何树和实际输入代际；参数为Document/完成pass，无返回值或可恢复错误，不执行JS；旧树替换释放，paint仍由请求显式决定。
     pub(crate) fn publish_layout_pass_for_document(
         &self,
         document: DomHandle,
@@ -358,6 +470,7 @@ impl JsContextHost {
     ) {
         let metrics = pass.metrics;
         let pass_viewport = pass.viewport;
+        let viewport_started = moli_trace::cpu_profile_enabled().then(std::time::Instant::now);
         let frame_viewports = self
             .child_browsing_context_handles_in_document_order()
             .into_iter()
@@ -380,12 +493,21 @@ impl JsContextHost {
                 Some((frame, viewport))
             })
             .collect::<Vec<_>>();
+        let collect_elapsed = viewport_started.map(|time| time.elapsed());
         let tree = pass.into_tree();
+        let input = self.layout_input_key();
         let frame_viewports_changed = {
             let mut state = self.document_layout_state.borrow_mut();
+            let started = collect_elapsed.map(|_| std::time::Instant::now());
             state.retain_live_frame_viewports(|frame| self.child_browsing_context_is_live(frame));
-            state.publish_latest_layout(document, tree);
-            state.update_frame_viewports(frame_viewports)
+            let retain_elapsed = started.map(|time| time.elapsed());
+            state.publish_latest_layout(document, tree, input, metrics.reason == moli_layout::LayoutFlushReason::SynchronousGeometry);
+            let started = collect_elapsed.map(|_| std::time::Instant::now());
+            let changed = state.update_frame_viewports(frame_viewports);
+            if let (Some(started), Some(collect), Some(retain)) = (started, collect_elapsed, retain_elapsed) {
+                tracing::info!(target: "moli_cpu_profile", stage = "layout_frame_viewports", total_us = (collect + retain + started.elapsed()).as_micros());
+            }
+            changed
         };
         if frame_viewports_changed {
             self.style_viewport_generation
@@ -582,6 +704,7 @@ impl JsContextHost {
         &self,
         resource: StylesheetLoadBlockingResource,
     ) -> Option<StylesheetLoadBlockingResource> {
+        if !self.rendering.fonts { return None; }
         self.document_layout_state.borrow_mut().admit(resource)
     }
 

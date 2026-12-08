@@ -64,6 +64,7 @@ fn dispatch_public_event_result<'s>(
     event: v8::Local<'s, v8::Object>,
 ) -> std::result::Result<PublicEventDispatchResult, String> {
     let runtime = unsafe { &mut *runtime_ptr };
+    super::input_state::initialize_native_mouse_fields(scope, runtime, target, event);
     runtime.dispatch_public_event_best_effort(
         scope,
         runtime_ptr,

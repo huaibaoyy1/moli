@@ -39,6 +39,8 @@ pub(super) struct ScheduledWindowWebIdlCallback {
 }
 
 impl ScheduledWindowWebIdlCallback {
+    /// 区分用户timer与共用期限传输的浏览器任务；无参数，返回布尔，无错误，批量timer控制不得清理后者。
+    pub(super) fn is_user_timer(&self) -> bool { matches!(self.kind, WindowWebIdlCallbackTaskKind::Timer) }
     pub(super) fn new(
         scope: &mut v8::PinScope<'_, '_>,
         host: &JsContextHost,

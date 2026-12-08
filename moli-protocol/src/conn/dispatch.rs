@@ -1188,8 +1188,8 @@ impl CdpConnection {
             CompletedCdpCommandDispatchKind::Fetch(completed) => {
                 let command_id = completed.command_id();
                 let session_id = completed.session_id().map(str::to_owned);
-                let plan = Box::pin(crate::domains::fetch::complete_pending_fetch_command(
-                    self, completed,
+                let plan = Box::pin(crate::domains::fetch::complete_pending_fetch_command_with_context(
+                    self, completed, command_context,
                 ))
                 .await;
                 append_command_output_plan(

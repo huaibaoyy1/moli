@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, sync::Arc};
+use std::{num::NonZeroU64, sync::{Arc, Weak}};
 
 use parking_lot::Mutex;
 
@@ -32,6 +32,19 @@ pub(crate) struct RendererTurnOutputJournal {
     state: Arc<Mutex<RendererTurnOutputJournalState>>,
 }
 
+/// 仅引用原输出流；暂停能力不能通过尚未发布的记录把自身与 journal 环形保活。
+#[derive(Clone, Debug)]
+pub(crate) struct WeakRendererTurnOutputJournal {
+    state: Weak<Mutex<RendererTurnOutputJournalState>>,
+}
+
+impl WeakRendererTurnOutputJournal {
+    /// 发布原流的已解析记录；参数为原生事实，返回是否接纳，流已释放或关闭返回 false，不创建替代流。
+    pub(crate) fn try_publish_record(&self, record: RendererOutputRecord) -> bool {
+        self.state.upgrade().is_some_and(|state| RendererTurnOutputJournal { state }.try_publish_record(record))
+    }
+}
+
 /// Move-owned records reserved at one exact stream sequence but not yet
 /// published. Realm enrichment runs on this value after the journal mutex is
 /// released, so an Inspector callback can never re-enter the same journal
@@ -61,6 +74,11 @@ impl PendingRendererOutputPublication {
 }
 
 impl RendererTurnOutputJournal {
+    /// 无参数；返回原流的弱引用，无错误，异步续传应使用它避免记录持有 journal 的引用环。
+    pub(crate) fn downgrade(&self) -> WeakRendererTurnOutputJournal {
+        WeakRendererTurnOutputJournal { state: Arc::downgrade(&self.state) }
+    }
+
     pub(crate) fn new(stream: RendererOutputStreamIdentity) -> Self {
         Self {
             state: Arc::new(Mutex::new(RendererTurnOutputJournalState {
@@ -342,6 +360,21 @@ impl RendererTurnOutputJournal {
             // Keep the already sequenced concrete batch frozen until the
             // browser context binds its protocol transport.
             state.deferred_publications.push(publication);
+        }
+    }
+
+    /// 发布已解析的异步事实；参数为本流的原生记录，返回是否接纳，流已关闭或通道失败返回 false。
+    /// 与原 publish_record 共用序号锁，不结算其他 Page 记录，也不伪造命令 terminal admission。
+    pub(crate) fn try_publish_record(&self, record: RendererOutputRecord) -> bool {
+        let mut state = self.state.lock();
+        if state.closed { return false; }
+        let cursor = Self::reserve_cursor_locked(&mut state);
+        let publication = RendererOutputPublication::new(cursor, vec![record]);
+        if let Some(transport) = state.transport.as_ref() {
+            publication.publish_to(transport).is_ok()
+        } else {
+            state.deferred_publications.push(publication);
+            true
         }
     }
 

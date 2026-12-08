@@ -4,7 +4,7 @@
 
 use super::{history_runtime::native, media_queries};
 use crate::context_bootstrap::navigation_entry::wrappers as entry_wrappers;
-use crate::util::{get_private_object, get_private_value, set_private_value, v8str};
+use crate::util::{get_private_object, get_private_value, set_private_value};
 
 const OWNER: &str = "__moliSharedEventTargetOwner";
 const WRAPPERS: &str = "__moliSharedEventTargetWrappers";
@@ -85,40 +85,25 @@ pub(super) fn target_in_realm<'s>(
         .unwrap_or(target)
 }
 
-pub(super) fn install_handlers<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-    entry: bool,
-) {
+/// 初始化共享事件目标的监听状态；scope/target 为 Realm 与品牌化实例，无返回值或新增错误；公开处理器访问器仅由接口原型声明安装。
+pub(super) fn install_handlers<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) {
     media_queries::install_simple_event_target_ordered_handlers(scope, target);
     bind_shared_target(scope, target, target);
-    for (index, (property, _)) in HANDLERS.iter().enumerate() {
-        if (*property == "ondispose") != entry {
-            continue;
-        }
-        let data = v8::Integer::new(scope, index as i32);
-        let getter = v8::Function::builder(handler_getter)
-            .data(data.into())
-            .build(scope)
-            .unwrap();
-        let setter = v8::Function::builder(handler_setter)
-            .data(data.into())
-            .build(scope)
-            .unwrap();
-        crate::definitions::define_get_set_property(
-            scope,
-            target,
-            v8str(scope, property).into(),
-            getter.into(),
-            setter.into(),
-            v8::PropertyAttribute::NONE,
-            "Navigation event handler",
-        )
-        .expect("Navigation handler accessor");
-    }
 }
 
-fn handler_getter<'s>(
+/// 读取共享事件目标上的 WebIDL 事件处理器属性。
+///
+/// # 参数
+/// - `scope`：当前 V8 作用域。
+/// - `args`：包含目标 receiver 和 handler 索引的回调参数。
+/// - `rv`：接收 handler 值的返回槽。
+/// # 返回
+/// 将对应 handler 值或 `null` 写入返回槽。
+/// # 错误
+/// 无 Rust 错误；无效索引时保留默认的 `undefined`。
+/// # 调用注意事项
+/// `data` 索引必须与 `HANDLERS` 顺序一致，且 receiver 必须已有共享事件目标状态。
+pub(super) fn handler_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -131,7 +116,19 @@ fn handler_getter<'s>(
     }
 }
 
-fn handler_setter<'s>(
+/// 更新共享事件目标上的 WebIDL 事件处理器属性。
+///
+/// # 参数
+/// - `scope`：当前 V8 作用域。
+/// - `args`：包含目标 receiver、handler 索引及待设置值的回调参数。
+/// - `_rv`：V8 返回值句柄；setter 不写入该句柄。
+/// # 返回
+/// 无返回值；有效 handler 更新私有槽及对应的有序事件监听器。
+/// # 错误
+/// 无 Rust 错误；无效索引或缺少 listener 槽时不修改监听列表。
+/// # 调用注意事项
+/// `data` 索引必须与 `HANDLERS` 顺序一致，receiver 初始化时必须先标记 listener 槽。
+pub(super) fn handler_setter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,

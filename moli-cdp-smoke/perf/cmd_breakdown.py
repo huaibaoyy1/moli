@@ -86,7 +86,8 @@ def terminate_process(proc: subprocess.Popen) -> None:
 
 
 def default_moli_bin() -> str:
-    return os.environ.get("MOLI_BIN", str(REPO_ROOT / "target/release/moli"))
+    """无参数；返回显式覆盖或quick-dev CLI路径，无I/O和错误；只供开发诊断启动。"""
+    return os.environ.get("MOLI_BIN", str(REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")))
 
 
 def spawn_moli(port: int, bin_path: str, log_path: Path) -> tuple[subprocess.Popen, Path]:

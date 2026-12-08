@@ -1,5 +1,30 @@
 use super::*;
 
+#[tokio::test]
+async fn blob_reading_uses_file_tasks_in_page_and_worker() {
+    let loader = ResourceRequestClient::new(&moli_fetch::FetchConfig::default()).expect("loader");
+    let mut vm =
+        new_storage_page_task_executor_test_vm_with_loader("https://blob-tasks.test/", &loader);
+    vm.eval(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/blob-read-scheduling.js"
+    )))
+    .expect("install file-reading scheduling fixture");
+    advance_page_task_executor_until_eval_equals(
+        &mut vm,
+        &loader,
+        "String(globalThis.blobReadSchedulingResult !== undefined)",
+        "true",
+        "file-reading tasks should settle for both owner types",
+    )
+    .await;
+    assert_eq!(
+        vm.eval("blobReadSchedulingResult.ok ? 'ok' : JSON.stringify(blobReadSchedulingResult)")
+            .expect("inspect file-reading scheduling result"),
+        "ok"
+    );
+}
+
 #[test]
 fn file_reader_read_as_text_symbol_encoding_throws_before_reading() {
     let mut vm = new_storage_test_vm("https://filereader-symbol-encoding.test/");

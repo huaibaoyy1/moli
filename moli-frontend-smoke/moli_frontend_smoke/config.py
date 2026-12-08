@@ -29,17 +29,18 @@ def clear_proxy_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def moli_binary(override: str | None = None) -> Path:
+    """override或MOLI_BIN可指定开发CLI；返回现有路径，缺少产物抛RuntimeError；不默认寻找release。"""
     configured = override or os.environ.get("MOLI_BIN")
     if configured:
         return Path(configured).expanduser().resolve()
     candidates = [
-        REPO_ROOT / "target" / "debug" / "moli",
-        REPO_ROOT / "target" / "release" / "moli",
+        REPO_ROOT / "target" / profile / ("moli.exe" if os.name == "nt" else "moli")
+        for profile in ("quick-dev", "debug")
     ]
     existing = [candidate for candidate in candidates if candidate.is_file()]
     if not existing:
         raise RuntimeError(
-            "missing moli binary; run `cargo build -p moli` or set MOLI_BIN"
+            "missing dev Moli CLI; run `cargo build --profile quick-dev -p moli --features protocol-server` or set MOLI_BIN"
         )
     return max(existing, key=lambda candidate: candidate.stat().st_mtime)
 

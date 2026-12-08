@@ -235,6 +235,7 @@ async fn fail_pending_fetch_state_for_owner_background_events_async(
         merge_renderer_output_predecessor(&mut renderer_output_predecessor, predecessor);
     }
     for (_, pending) in pending_subresource_fetches {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
         if !conn.pending_subresource_fetch_request_residence_is_current(&pending) {
             continue;
         }
@@ -284,7 +285,8 @@ async fn fail_pending_fetch_state_for_owner_background_events_async(
         }
     }
     for (_, pending) in pending_subresource_responses {
-        if !conn.target_page_residence_identity_is_current(&pending.page_owner) {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
+        if !conn.pending_subresource_fetch_response_residence_is_current(&pending) {
             continue;
         }
         match conn
@@ -354,6 +356,7 @@ fn fail_crashed_subresource_fetches_background_events(
         };
 
     for (_, pending) in pending_subresource_fetches {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
         if let Some(continuation) = pending.detached_parser_script_fetch_continuation() {
             let _ = continuation.fail(error_text.to_owned());
         }
@@ -371,6 +374,7 @@ fn fail_crashed_subresource_fetches_background_events(
         );
     }
     for (_, pending) in pending_subresource_responses {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
         emit_failure(
             &pending.network_request_id,
             &pending.frame_id,

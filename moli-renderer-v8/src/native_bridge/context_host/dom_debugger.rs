@@ -655,7 +655,10 @@ impl JsContextHost {
                 include_whitespace || !inspector_whitespace_text_node(self.dom_host(), handle)
             })
             .collect::<Vec<_>>();
-        let mut payloads = Vec::with_capacity(children.len());
+        #[cfg(feature = "devtools-protocol")]
+        let mut payloads: Vec<serde_json::Value> = Vec::with_capacity(children.len());
+        #[cfg(not(feature = "devtools-protocol"))]
+        let payloads: Vec<serde_json::Value> = Vec::new();
         for child in children.iter().copied() {
             let mut snapshot = live_inspector_document_node_snapshot(
                 self.dom_host(),
@@ -676,6 +679,7 @@ impl JsContextHost {
             snapshot.backend_node_id = Some(backend_node_id);
             snapshot.frontend_node_id = Some(frontend_node_id);
             snapshot.parent_frontend_node_id = Some(parent_node_id);
+            #[cfg(feature = "devtools-protocol")]
             payloads.push(moli_protocol_cdp::node_snapshot_to_cdp(
                 &snapshot, None, None,
             )?);

@@ -1,3 +1,5 @@
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::{RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender};
 use crate::{
     RendererSyntheticResponseBody,
     shared_worker_runtime::{
@@ -12,10 +14,7 @@ use moli_shared_worker::{
 use parking_lot::Mutex;
 
 use super::RendererBrowserContextRuntime;
-use crate::runtime::{
-    RendererOwnerLocalHostId, RendererRuntimeInspectorMessage,
-    RendererRuntimeInspectorResponseSender,
-};
+use crate::runtime::RendererOwnerLocalHostId;
 
 /// Defers the browser-context SharedWorker registry until the first actual
 /// `connect_shared_worker` call. ID allocation and owner routing do not require
@@ -147,6 +146,34 @@ impl LazySharedWorkerRuntime {
 }
 
 impl RendererBrowserContextRuntime {
+    pub async fn evaluate_shared_worker_by_id(
+        &self,
+        instance_id: u64,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        self.evaluate_shared_worker(
+            moli_shared_worker::SharedWorkerInstanceId::from_u64(instance_id),
+            expression,
+            await_promise,
+        )
+        .await
+    }
+
+    pub async fn evaluate_shared_worker(
+        &self,
+        instance_id: moli_shared_worker::SharedWorkerInstanceId,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        let runtime = self
+            .shared_worker_runtime_if_initialized()
+            .ok_or_else(|| "SharedWorkerRuntimeUnavailable".to_owned())?;
+        runtime
+            .evaluate(instance_id, expression, await_promise)
+            .await
+    }
+
     fn shared_worker_runtime_if_initialized(
         &self,
     ) -> Option<crate::shared_worker_runtime::SharedWorkerRuntimeService> {
@@ -193,6 +220,7 @@ impl RendererBrowserContextRuntime {
             .map_or(0, |runtime| runtime.drain_service_lane())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn close_shared_worker_for_target_close(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -448,6 +476,7 @@ impl RendererBrowserContextRuntime {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_shared_worker_runtime_protocol_message(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -462,6 +491,7 @@ impl RendererBrowserContextRuntime {
             .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_shared_worker_runtime_protocol_message_with_deferred_response(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -482,6 +512,7 @@ impl RendererBrowserContextRuntime {
             .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_shared_worker_runtime_protocol_message_with_devtools_session_response(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -502,6 +533,7 @@ impl RendererBrowserContextRuntime {
             .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn detach_shared_worker_runtime_inspector_session(
         &self,
         instance_id: SharedWorkerInstanceId,

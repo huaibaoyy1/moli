@@ -77,6 +77,15 @@ struct NativeSample {
 }
 
 #[derive(WebApiFunctionTemplate)]
+#[webapi(interface = interfaces::AsyncSample, constructor_callback = constructor)]
+struct AsyncSample {
+    #[webapi(method, callback = promise_callback, returns_promise)]
+    next: (),
+    #[webapi(method = "return", callback = promise_callback, returns_promise)]
+    return_method: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
 #[webapi(name = "PlainInterface", receiver = has_brand)]
 struct PlainInterface {
     #[webapi(method, callback = callback, data = 7)]
@@ -208,11 +217,15 @@ fn promise_members_reject_all_synchronous_errors_and_preserve_success_identity()
         const real = new NativeSample();
         assert(real.ready === real.ready && real.load() === real.ready, 'cached Promise identity');
         for (const receiver of [{}, proto, Object.create(proto), new Proxy(real, {}), null]) {
-            for (const invoke of [() => descriptor.get.call(receiver), () => proto.load.call(receiver)]) {
+            for (const [invoke, message] of [
+                [() => descriptor.get.call(receiver), "Failed to read the 'ready' property from 'NativeSample': Illegal invocation"],
+                [() => proto.load.call(receiver), "Failed to execute 'load' on 'NativeSample': Illegal invocation"]
+            ]) {
                 const promise = invoke();
                 assert(promise instanceof Promise, 'invalid receiver must not throw synchronously');
                 const reason = await promise.then(() => null, e => e);
                 assert(reason instanceof TypeError, 'Promise rejects with TypeError');
+                assert(reason.message === message, 'Promise receiver error matches browser context');
             }
         }
         const original = new Error('conversion');
@@ -221,7 +234,9 @@ fn promise_members_reject_all_synchronous_errors_and_preserve_success_identity()
             assert(promise instanceof Promise, 'callback exception becomes Promise');
             assert(await promise.then(() => null, e => e) === original, 'preserve exception identity');
         }
-        assert(throwsTypeError(() => descriptor.set.call({}, input)), 'Promise attribute setter still throws');
+        let setterError;
+        try { descriptor.set.call({}, input); } catch (error) { setterError = error; }
+        assert(setterError instanceof TypeError && setterError.message === 'Illegal invocation', 'Promise attribute setter still throws synchronously');
         assert(await real.ready === real, 'successful load result');
         return true;
     })()"#,
@@ -238,6 +253,40 @@ fn promise_members_reject_all_synchronous_errors_and_preserve_success_identity()
             .unwrap()
             .to_rust_string_lossy(scope)
     );
+    assert!(promise.result(scope).is_true());
+}
+
+/// 回归隐藏异步迭代器的默认原生品牌检查与 Chrome 错误上下文。
+///
+/// 参数：无。返回值：无。
+/// 错误：非法 receiver 同步抛错、文本不匹配或正常 Promise 被重新包装时断言失败。
+/// 注意事项：不启动 renderer，只使用当前小 crate 的原生 V8 回调。
+#[test]
+fn async_iterator_receivers_reject_with_browser_internal_interface_name() {
+    ensure_v8();
+    let mut isolate = v8::Isolate::new(Default::default());
+    let scope = pin!(v8::HandleScope::new(&mut isolate));
+    let scope = &mut scope.init();
+    let context = v8::Context::new(scope, Default::default());
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let constructor = AsyncSample::build(scope).get_function(scope).unwrap();
+    context.global(scope).set(scope, v8str(scope, "AsyncSample").into(), constructor.into()).unwrap();
+    run_script(scope, ASSERTIONS);
+    let result = run_script(scope, r#"(async () => {
+      const real = new AsyncSample();
+      assert(real.next() === real.next(), 'cached iterator Promise identity');
+      for (const method of ['next', 'return']) {
+        const promise = AsyncSample.prototype[method].call({});
+        assert(promise instanceof Promise, 'invalid async iterator does not throw synchronously');
+        const error = await promise.catch(error => error);
+        assert(error instanceof TypeError, 'iterator rejects TypeError');
+        assert(error.message === `Failed to execute '${method}' on 'AsyncIterator_ReadableStream': Illegal invocation`, 'Chrome iterator name');
+      }
+      return true;
+    })()"#);
+    let promise = v8::Local::<v8::Promise>::try_from(result).unwrap();
+    scope.perform_microtask_checkpoint();
+    assert_eq!(promise.state(), v8::PromiseState::Fulfilled, "{}", promise.result(scope).to_string(scope).unwrap().to_rust_string_lossy(scope));
     assert!(promise.result(scope).is_true());
 }
 
@@ -393,5 +442,6 @@ mod interfaces {
     moli_webapi_declare::declare_web_api_interfaces! {
         pub(super) NativeSample;
         pub(super) PlainInterface;
+        pub(super) AsyncSample = "ReadableStream AsyncIterator";
     }
 }

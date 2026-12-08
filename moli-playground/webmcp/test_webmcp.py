@@ -1,4 +1,4 @@
-"""Offline CLI integration checks against a release Moli and native WebMCP."""
+"""开发Moli与原生WebMCP的离线CLI集成检查。"""
 
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ class WebMcpCliTests(unittest.TestCase):
         echoes = [tool for tool in json.loads(listed.stdout) if tool["name"] == "echo"]
         self.assertEqual(len(echoes), 2)
         self.assertNotEqual(echoes[0]["frameId"], echoes[1]["frameId"])
-        self.assertIn("target/release/moli", listed.stderr)
+        self.assertIn("target/quick-dev/moli", listed.stderr.replace("\\", "/"))
         called = self.cli(
             "call",
             "echo",

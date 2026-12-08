@@ -27,7 +27,7 @@ Useful options:
 
 - `--keyword "猛禽峡谷"`
 - `--limit 5`
-- `--moli-bin ../../target/release/moli`
+- `--moli-bin ../../target/quick-dev/moli`
 - `--profile-dir .profile`
 - `--http-proxy http://127.0.0.1:7890`
 - `--cdp-endpoint http://127.0.0.1:9222` to reuse an existing `moli serve`

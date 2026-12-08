@@ -179,6 +179,11 @@ impl JsContextHost {
                 let attribute_bootstrap_changed = existing
                     .as_ref()
                     .is_some_and(|entry| entry.attribute_bootstrap_changed(&attribute_bootstrap));
+                let ancestor_origin_source = if is_new || attribute_bootstrap_changed {
+                    Some(self.capture_child_ancestor_origin_source(handle))
+                } else {
+                    existing.as_ref().and_then(|entry| entry.pending_ancestor_origins.clone())
+                };
                 let stale_pending_service_worker_client_id = existing.as_ref().and_then(|entry| {
                     entry.stale_pending_service_worker_client_id_for_refresh(
                         attribute_bootstrap_changed,
@@ -252,13 +257,14 @@ impl JsContextHost {
                         .map(|entry| entry.committed_navigation_entry_seed())
                         .unwrap_or_else(|| navigation_entry_seed.clone())
                 };
+                let page_clock=existing.as_ref().map(|entry|entry.page_clock.clone()).or_else(||self.page_script_environment().map(|environment|environment.page_clock())).or_else(moli_v8_platform::current_clock).unwrap_or_default();
                 let performance_time_origin = if is_new {
-                    ChildPerformanceTimeOrigin::now()
+                    ChildPerformanceTimeOrigin::now(&page_clock)
                 } else {
                     existing
                         .as_ref()
                         .map(|entry| entry.performance_time_origin())
-                        .unwrap_or_else(ChildPerformanceTimeOrigin::now)
+                        .unwrap_or_else(||ChildPerformanceTimeOrigin::now(&page_clock))
                 };
                 let cached_snapshot = existing.as_ref().and_then(|entry| entry.cached_snapshot());
                 let initial_empty_policy_container = is_new
@@ -279,9 +285,7 @@ impl JsContextHost {
                     .dom_host()
                     .get_attribute(handle, "credentialless")
                     .is_some();
-                let sandbox_policy_from_owner = super::document_sandbox_policy_from_attribute(
-                    self.dom_host().get_attribute(handle, "sandbox").as_deref(),
-                );
+                let sandbox_policy_from_owner = self.child_browsing_context_sandbox_policy_from_owner(handle);
                 let document_credentialless = if is_new {
                     self.child_browsing_context_document_credentialless_for_owner(
                         handle,
@@ -450,11 +454,15 @@ impl JsContextHost {
                         self.capture_child_initial_empty_document_init(
                             handle,
                             document_policy_container.clone(),
+                            ancestor_origin_source.clone().expect("new frame captures its ancestor source"),
                         )
                     });
                 self.child_browsing_contexts.insert(
                     handle,
                     ChildBrowsingContextEntry {
+                        ancestor_origins: existing.as_ref().map(|entry| entry.ancestor_origins.clone()).unwrap_or_else(super::super::ancestor_origins::AncestorOriginList::empty),
+                        pending_ancestor_origins: ancestor_origin_source,
+                        page_clock,
                         frame_id,
                         retiring: false,
                         current_document_loader_id: existing.as_ref().and_then(|entry| {
@@ -462,6 +470,7 @@ impl JsContextHost {
                         }),
                         name,
                         id: id.filter(|value| !value.is_empty()),
+                        chrome_app_available: existing.as_ref().map(|entry| entry.chrome_app_available).unwrap_or(!matches!(&attribute_bootstrap, ChildBrowsingContextBootstrap::Url(url) if url.scheme() == "javascript")),
                         attribute_bootstrap,
                         pending_attribute_bootstrap_commit,
                         pending_live_navigation: existing.as_ref().and_then(|entry| {

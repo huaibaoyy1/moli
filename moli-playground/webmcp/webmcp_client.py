@@ -1,4 +1,4 @@
-"""Shared release Moli server and native WebMCP CDP client."""
+"""开发Moli服务与原生WebMCP CDP客户端；release仅提供动态库。"""
 
 from __future__ import annotations
 
@@ -47,20 +47,18 @@ def discovery(endpoint: str) -> dict[str, Any]:
 
 @contextmanager
 def moli_server(args: argparse.Namespace):
+    """args指定开发CLI或复用端点；yield端点，缺文件/启动失败抛DemoError；不启动外部浏览器。"""
     if args.cdp_endpoint:
         yield args.cdp_endpoint
         return
     if args.moli_bin:
         binary = Path(args.moli_bin).expanduser().resolve()
     else:
-        binary = (REPO_ROOT / "target" / "release" / "moli").resolve()
-    require(
-        "debug" not in binary.parts,
-        "Debug builds are not allowed; use a release Moli binary.",
-    )
+        name = "moli.exe" if sys.platform == "win32" else "moli"
+        binary = (REPO_ROOT / "target" / "quick-dev" / name).resolve()
     require(
         binary.is_file(),
-        "Build Moli first: `cargo build --release -p moli`, or pass --moli-bin with a release binary.",
+        "Build the dev CLI first: `cargo build --profile quick-dev -p moli --features protocol-server`, or pass --moli-bin.",
     )
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

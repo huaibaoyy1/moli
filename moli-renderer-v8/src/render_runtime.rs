@@ -5,27 +5,24 @@ use std::thread::{self, JoinHandle};
 use tokio::runtime::LocalOptions;
 use tokio::sync::{mpsc, oneshot};
 
-use super::devtools::ingress::io::RendererInspectorIoOwnerWake;
+use super::runtime::RendererIsolateOwnerWake;
+#[cfg(feature = "devtools-protocol")]
 use super::devtools::ingress::main::RendererInspectorMainOwnerWake;
 use super::page_task_queue::RendererOwnerWake;
 use super::runtime::{
-    RendererOwnerCommand, RendererOwnerHandle, RendererOwnerReply, RendererPageCommand,
+    RendererOwnerCommand, RendererOwnerHandle, RendererOwnerReply,
 };
 use super::service_worker_runtime::ServiceWorkerRuntimeOwnerWake;
 use super::shared_worker_runtime::SharedWorkerRuntimeOwnerWake;
 
-// Rust's default stack for spawned Unix threads is 2 MiB, which is too tight
-// for our render runtime once a deep async continuation chain reaches V8.
-// Override that spawned-thread default so this thread stays aligned with the
-// larger pthread / Chromium renderer stack budget and preserves enough native
-// headroom for fresh V8 entry points.
-const RENDER_RUNTIME_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
+use crate::v8_platform::V8_OWNER_NATIVE_STACK_BYTES;
 
 pub(crate) enum RenderRuntimeEnvelope {
     Command {
         command: Box<RendererOwnerCommand>,
         reply_tx: oneshot::Sender<Result<RendererOwnerReply>>,
     },
+    #[cfg(feature = "devtools-protocol")]
     InspectorMainReceiverWake(RendererInspectorMainOwnerWake),
 }
 
@@ -99,14 +96,14 @@ impl RenderRuntimeOwner {
     pub(crate) fn spawn(
         owner: RendererOwnerHandle,
         page_wake_rx: mpsc::UnboundedReceiver<RendererOwnerWake>,
-        inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererInspectorIoOwnerWake>,
+        inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererIsolateOwnerWake>,
         shared_worker_wake_rx: mpsc::UnboundedReceiver<SharedWorkerRuntimeOwnerWake>,
         service_worker_wake_rx: mpsc::UnboundedReceiver<ServiceWorkerRuntimeOwnerWake>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel::<RenderRuntimeEnvelope>();
         let render_join = std::thread::Builder::new()
             .name("render_runtime".to_owned())
-            .stack_size(RENDER_RUNTIME_STACK_SIZE_BYTES)
+            .stack_size(V8_OWNER_NATIVE_STACK_BYTES)
             .spawn(move || {
                 let mut runtime_builder = tokio::runtime::Builder::new_current_thread();
                 runtime_builder
@@ -155,6 +152,7 @@ impl RenderRuntimeHandle {
         command: RendererOwnerCommand,
     ) -> std::result::Result<oneshot::Receiver<Result<RendererOwnerReply>>, RenderRuntimeEnqueueError>
     {
+        #[cfg(feature = "devtools-protocol")]
         if matches!(
             &command,
             RendererOwnerCommand::RunAsyncPageCommand {
@@ -172,6 +170,7 @@ impl RenderRuntimeHandle {
                 ),
             });
         }
+        #[cfg(feature = "devtools-protocol")]
         if moli_trace::cdp_nav_timing_enabled() {
             let page_command = match &command {
                 RendererOwnerCommand::RunAsyncPageCommand { command, .. }
@@ -206,8 +205,10 @@ impl RenderRuntimeHandle {
             command: Box::new(command),
             reply_tx,
         }) {
-            let RenderRuntimeEnvelope::Command { command, .. } = error.0 else {
-                unreachable!("command admission must recover the command envelope it sent")
+            let command = match error.0 {
+                RenderRuntimeEnvelope::Command { command, .. } => command,
+                #[cfg(feature = "devtools-protocol")]
+                RenderRuntimeEnvelope::InspectorMainReceiverWake(_) => unreachable!("command admission must recover the command envelope it sent"),
             };
             return Err(RenderRuntimeEnqueueError {
                 command,
@@ -217,6 +218,7 @@ impl RenderRuntimeHandle {
         Ok(reply_rx)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn enqueue_inspector_main_receiver_wake(
         &self,
         wake: RendererInspectorMainOwnerWake,
@@ -278,7 +280,7 @@ async fn render_runtime_main_loop(
     owner: RendererOwnerHandle,
     rx: mpsc::UnboundedReceiver<RenderRuntimeEnvelope>,
     page_wake_rx: mpsc::UnboundedReceiver<RendererOwnerWake>,
-    inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererInspectorIoOwnerWake>,
+    inspector_io_wake_rx: mpsc::UnboundedReceiver<RendererIsolateOwnerWake>,
     shared_worker_wake_rx: mpsc::UnboundedReceiver<SharedWorkerRuntimeOwnerWake>,
     service_worker_wake_rx: mpsc::UnboundedReceiver<ServiceWorkerRuntimeOwnerWake>,
 ) {
@@ -364,3 +366,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(feature = "devtools-protocol")]
+use super::runtime::RendererPageCommand;

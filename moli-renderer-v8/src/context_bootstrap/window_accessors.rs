@@ -7,6 +7,7 @@ use crate::{
     },
 };
 
+mod bar_props;
 mod child_context;
 mod cross_origin_cache;
 mod document;
@@ -19,6 +20,7 @@ use super::CHILD_BROWSING_CONTEXT_HANDLE_SLOT as WINDOW_CHILD_CONTEXT_HANDLE_SLO
 const WINDOW_FRAME_ELEMENT_SLOT: &str = "__moliWindowFrameElement";
 
 pub(crate) use child_context::window_length_getter;
+pub(in crate::context_bootstrap) use bar_props::{bar_prop_visible_getter, install_window_bar_props};
 pub(super) use child_context::{
     window_credentialless_getter, window_cross_origin_isolated_getter, window_frame_element_getter,
 };

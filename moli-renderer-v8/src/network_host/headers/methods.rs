@@ -29,30 +29,30 @@ pub(super) fn require_headers_receiver<'s>(
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Headers, enumerable)]
+#[webapi(interface = web_api_interfaces::Headers)]
 struct HeadersPrototypeMethodsDeclaration {
-    #[webapi(method, length = 1, callback = headers_get_callback)]
-    get: (),
-    #[webapi(method, length = 1, callback = headers_has_callback)]
-    has: (),
-    #[webapi(method, length = 0, callback = headers_get_set_cookie_callback)]
-    get_set_cookie: (),
-    #[webapi(method, length = 2, callback = headers_set_callback)]
-    set: (),
-    #[webapi(method, length = 1, callback = headers_delete_callback)]
-    delete: (),
-    #[webapi(method, length = 2, callback = headers_append_callback)]
+    #[webapi(enumerable, method, length = 2, callback = headers_append_callback)]
     append: (),
-    #[webapi(method, length = 0, callback = headers_keys_callback)]
-    keys: (),
-    #[webapi(method, length = 0, callback = headers_values_callback)]
-    values: (),
-    #[webapi(method, length = 0, callback = headers_entries_callback)]
+    #[webapi(enumerable, method, length = 1, callback = headers_delete_callback)]
+    delete: (),
+    #[webapi(enumerable, method, length = 1, callback = headers_get_callback)]
+    get: (),
+    #[webapi(enumerable, method, length = 0, callback = headers_get_set_cookie_callback)]
+    get_set_cookie: (),
+    #[webapi(enumerable, method, length = 1, callback = headers_has_callback)]
+    has: (),
+    #[webapi(enumerable, method, length = 2, callback = headers_set_callback)]
+    set: (),
+    #[webapi(enumerable, method, length = 0, callback = headers_entries_callback)]
     entries: (),
+    #[webapi(enumerable, method, length = 1, callback = headers_for_each_callback)]
+    for_each: (),
+    #[webapi(enumerable, method, length = 0, callback = headers_keys_callback)]
+    keys: (),
+    #[webapi(enumerable, method, length = 0, callback = headers_values_callback)]
+    values: (),
     #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
-    #[webapi(method, length = 1, callback = headers_for_each_callback)]
-    for_each: (),
 }
 
 pub(crate) fn install_headers_template_bindings<'s>(

@@ -1333,7 +1333,7 @@ fn throw_focus_layout_error(scope: &mut v8::PinScope<'_, '_>, error: moli_layout
     }
 }
 
-pub(in crate::native_bridge) fn node_focus_callback<'s>(
+pub(crate) fn node_focus_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -1351,7 +1351,7 @@ pub(in crate::native_bridge) fn node_focus_callback<'s>(
     rv.set_undefined();
 }
 
-pub(in crate::native_bridge) fn node_blur_callback<'s>(
+pub(crate) fn node_blur_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

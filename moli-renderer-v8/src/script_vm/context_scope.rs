@@ -8,6 +8,17 @@ use super::perform_microtask_checkpoint_and_report_pending_promise_rejections;
 use crate::{frame_owner_model::FrameRealmId, native_bridge::JsContextHost};
 
 impl ScriptVm {
+    /// 在主文档可信策略提交后安装原生SAB；无参数，成功返回空，进入Realm失败返回错误；须先于document-start脚本，不能从公开JS隔离字段取值。
+    pub(crate) fn install_shared_buffer_policy(&mut self) -> Result<()> {
+        self.with_default_context_scope(|scope, host_ptr| { scope.get_current_context().install_shared_array_buffer(unsafe { &*host_ptr }.cross_origin_isolated()); Ok(()) })
+    }
+
+    /// 为BufferSource消费者测试显式提供原生SAB；无参数，成功返回空，进入Realm失败返回错误；仅测试夹具使用，页面隔离暴露由独立正反用例验证。
+    #[cfg(test)]
+    pub(crate) fn enable_shared_buffers_for_test(&mut self) -> Result<()> {
+        self.with_default_context_scope(|scope, _| { scope.get_current_context().install_shared_array_buffer(true); Ok(()) })
+    }
+
     pub(super) fn settle_retired_history_traversals(&mut self) {
         loop {
             let admissions = self
@@ -100,6 +111,11 @@ impl ScriptVm {
     ) -> Result<T> {
         let context_ptr: *const v8::Global<v8::Context> = &self.page_default_context;
         self.with_context_scope_by_ptr(context_ptr, op)
+    }
+
+    /// 执行当前主 Window 的同步 WebIDL 宿主源码；异常返回给 owner，任务边界由外层结算。
+    pub(crate) fn run_host_webidl(&mut self, source: &str) -> Result<()> {
+        self.with_default_context_scope(|scope, _| crate::context_bootstrap::huaibao::run_host(scope, source))
     }
 
     #[cfg(test)]

@@ -746,7 +746,7 @@ pub(super) fn record_dedicated_worker_target_console_message(
     renderer_instance_id: u64,
     message: RendererSharedWorkerConsoleMessage,
 ) -> TargetPreparedOutputs {
-    let mut outputs = TargetPreparedOutputs::default();
+    let outputs = TargetPreparedOutputs::default();
     let Some(context) = conn.browser_context_by_id_mut(browser_context_id) else {
         return outputs;
     };
@@ -757,28 +757,6 @@ pub(super) fn record_dedicated_worker_target_console_message(
         return outputs;
     };
     target.record_console_message(message);
-    let target_id = target.target_id.clone();
-    let console_end = target.console_message_count();
-    for session_id in target.session_ids() {
-        let console_messages = target.pending_console_domain_messages(&session_id).to_vec();
-        let runtime_messages = target
-            .pending_runtime_console_messages(&session_id)
-            .to_vec();
-        if console_messages.is_empty() && runtime_messages.is_empty() {
-            continue;
-        }
-        outputs.push(
-            WorkerTargetLifecycleOutput::DedicatedWorkerConsoleMessages {
-                browser_context_id: browser_context_id.to_owned(),
-                renderer_instance_id,
-                target_id: target_id.clone(),
-                session_id,
-                console_messages,
-                runtime_messages,
-                console_end,
-            },
-        );
-    }
     outputs
 }
 

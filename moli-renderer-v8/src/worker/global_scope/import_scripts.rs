@@ -148,6 +148,7 @@ fn ensure_worker_import_script_mime_acceptable(
         .map_err(WorkerImportScriptError::network)
 }
 
+/// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
 pub(super) fn fetch_worker_import_source_blocking(
     loader: crate::network::context::WorkerResourceLoader,
     script_url: Url,
@@ -159,6 +160,8 @@ pub(super) fn fetch_worker_import_source_blocking(
     let mut request = moli_fetch::Request::new("GET", script_url.as_str(), None, vec![])
         .map_err(|error| error.to_string())?
         .with_page_network_policy()
+        .with_resource_type(moli_fetch::RequestResourceType::Script)
+        .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Script)
         .with_network_partition_key(network_partition_key);
     let request_initiator_url = initiator_url.clone();
     if let Some(ref initiator_url) = request_initiator_url {

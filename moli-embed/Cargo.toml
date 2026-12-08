@@ -1,0 +1,25 @@
+[package]
+name = "moli-embed"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["canvas-tiny-skia"]
+canvas-tiny-skia = ["moli-core/canvas-tiny-skia"]
+memory-diagnostics = []
+
+[lib]
+name = "huaibao"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1.0.100"
+moli-core = { path = "../moli-core" }
+moli-file-api = { path = "../moli-file-api" }
+moli-file-checksum = { path = "../moli-file-checksum" }
+moli-v8-platform = { path = "../moli-v8-platform" }
+moli-browser-profile = { path = "../moli-browser-profile" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+tokio = { version = "1.51.0", features = ["rt", "sync", "time"] }

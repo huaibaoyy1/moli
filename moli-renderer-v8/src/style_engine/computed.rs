@@ -1363,7 +1363,7 @@ fn populate_inline_style_attributes_for_resolution(
         if let Some(style_attribute) = world
             .inline_style_metadata
             .resolution_text(node)
-            .or_else(|| host.get_attribute(node, "style"))
+            .or_else(|| host.get_attribute_ns(node, None, "style"))
         {
             let base_url = world
                 .inline_style_metadata
@@ -1554,3 +1554,5 @@ impl Drop for StyloLayoutThreadStateGuard {
         }
     }
 }
+
+mod uncomputed;

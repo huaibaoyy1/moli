@@ -132,10 +132,14 @@ pub(in crate::context_bootstrap) fn file_reader_abort_callback<'s>(
     }
     let next_read_id = file_reader_read_id(scope, args.this()) + 1.0;
     set_file_reader_read_id(scope, args.this(), next_read_id);
+    set_file_reader_scheduled(scope, args.this(), false);
     set_file_reader_ready_state(scope, args.this(), 2.0);
     set_file_reader_result(scope, args.this(), v8::null(scope).into());
+    set_file_reader_pending_result(scope, args.this(), v8::null(scope).into());
     dispatch_file_reader_event(scope, args.this(), "abort", 0.0, 0.0);
-    dispatch_file_reader_event(scope, args.this(), "loadend", 0.0, 0.0);
+    if file_reader_ready_state(scope, args.this()) != 1.0 {
+        dispatch_file_reader_event(scope, args.this(), "loadend", 0.0, 0.0);
+    }
     rv.set_undefined();
 }
 
@@ -200,16 +204,7 @@ fn file_reader_begin_read<'s>(
     set_file_reader_error(scope, reader, v8::null(scope).into());
     let next_read_id = file_reader_read_id(scope, reader) + 1.0;
     set_file_reader_read_id(scope, reader, next_read_id);
-    set_file_reader_task_phase(scope, reader, 0.0);
     set_file_reader_pending_result(scope, reader, result);
     set_file_reader_pending_total(scope, reader, total);
-    if file_reader_scheduled(scope, reader) {
-        return;
-    }
-    set_file_reader_scheduled(scope, reader, true);
-    push_object_to_global_queue(scope, FILE_READER_QUEUE_SLOT, reader);
-    if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
-        let host = unsafe { &mut *host_ptr };
-        schedule_host_callback(scope, host, file_reader_flush_callback);
-    }
+    queue_file_reader_phase(scope, reader, next_read_id, 0.0);
 }

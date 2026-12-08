@@ -19,7 +19,7 @@ use moli_history::{HistoryEntry, ScrollRestoration};
 use moli_page_types::NavigationHistoryEntryId;
 use moli_session_history::NavigationHistoryDocumentId;
 use moli_session_history::NavigationHistoryEntryKey;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 pub(super) mod wrappers;
 
@@ -33,33 +33,41 @@ enum EntryStringField {
 }
 
 #[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::NavigationHistoryEntry,
-    own_to_string_tag = "NavigationHistoryEntry",
-    readonly_to_string_tag,
-    enumerable
-)]
-struct NavigationHistoryEntryObjectDeclaration {
-    #[webapi(accessor_property, getter = navigation_entry_url_getter)]
-    url: (),
+#[webapi(interface = web_api_interfaces::NavigationHistoryEntry)]
+struct NavigationHistoryEntryObjectDeclaration {}
 
-    #[webapi(accessor_property, getter = navigation_entry_index_getter)]
-    index: (),
-
-    #[webapi(accessor_property, getter = navigation_entry_id_getter)]
-    id: (),
-
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::NavigationHistoryEntry, enumerable, receiver)]
+struct NavigationHistoryEntryPrototypeDeclaration {
     #[webapi(accessor_property, getter = navigation_entry_key_getter)]
     key: (),
-
+    #[webapi(accessor_property, getter = navigation_entry_id_getter)]
+    id: (),
+    #[webapi(accessor_property, getter = navigation_entry_url_getter)]
+    url: (),
+    #[webapi(accessor_property, getter = navigation_entry_index_getter)]
+    index: (),
     #[webapi(accessor_property, getter = navigation_entry_same_document_getter)]
     same_document: (),
-
-    #[webapi(method, callback = navigation_entry_get_state_callback)]
-    get_state: (),
-
-    #[webapi(data_property = "ondispose", init = "null")]
+    #[webapi(
+        accessor_property = "ondispose",
+        getter = crate::context_bootstrap::shared_event_targets::handler_getter,
+        setter = crate::context_bootstrap::shared_event_targets::handler_setter,
+        data = crate::util::callback_data_index_value(scope, 4)
+    )]
     ondispose: (),
+    #[webapi(method, length = 0, callback = navigation_entry_get_state_callback)]
+    get_state: (),
+}
+
+pub(super) fn install_navigation_history_entry_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    NavigationHistoryEntryPrototypeDeclaration::initialize_prototype_template(
+        scope,
+        template.prototype_template(scope),
+    );
 }
 
 fn finite_window_number_slot<'s>(

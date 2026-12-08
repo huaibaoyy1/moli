@@ -239,6 +239,7 @@ pub struct RendererNativeOperation {
     // Breaks the Native call -> operation -> page command type cycle.
     pub(crate) command: Box<RendererPageCommand>,
     completion: NativeOperationCompletion,
+    #[cfg(feature = "devtools-protocol")]
     nested_main: bool,
 }
 
@@ -276,9 +277,11 @@ impl RendererNativeOperation {
         + Send
         + 'static,
     ) -> Self {
+        #[cfg(feature = "devtools-protocol")]
         let nested_main = command.nested_dispatch()
             == crate::devtools::command::RendererDevToolsMainNestedDispatch::PageAgent;
         Self {
+            #[cfg(feature = "devtools-protocol")]
             nested_main,
             command: Box::new(command),
             completion: NativeOperationCompletion::Terminal(Box::new(project)),
@@ -297,6 +300,7 @@ impl RendererNativeOperation {
         Self {
             command: Box::new(command),
             completion: NativeOperationCompletion::Lookup(Box::new(next)),
+            #[cfg(feature = "devtools-protocol")]
             nested_main: false,
         }
     }
@@ -309,20 +313,34 @@ impl RendererNativeOperation {
         + Send
         + 'static,
     ) -> Self {
+        #[cfg(feature = "devtools-protocol")]
         let nested_main = command.nested_dispatch()
             == crate::devtools::command::RendererDevToolsMainNestedDispatch::PageAgent;
-        let mut operation = Self::then(command, next);
-        operation.nested_main = nested_main;
+        let operation = Self::then(command, next);
+        #[cfg(feature = "devtools-protocol")]
+        let mut operation = operation;
+        #[cfg(feature = "devtools-protocol")]
+        {
+            operation.nested_main = nested_main;
+        }
         operation
     }
 
     /// Preserve an enclosing handler's isolate-entry requirement even when
     /// its first lookup happens to be a native node/realm query.
-    pub fn require_owner_turn(mut self) -> Self {
-        self.nested_main = false;
-        self
+    pub fn require_owner_turn(self) -> Self {
+        #[cfg(feature = "devtools-protocol")]
+        let mut target = self;
+        #[cfg(not(feature = "devtools-protocol"))]
+        let target = self;
+        #[cfg(feature = "devtools-protocol")]
+        {
+            target.nested_main = false;
+        }
+        target
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn can_dispatch_on_nested_main(&self) -> bool {
         self.nested_main
     }
@@ -345,10 +363,12 @@ impl RendererCdpCall {
             mut operation,
             response,
         } = self;
+        #[cfg(feature = "devtools-protocol")]
         let nested_main = operation.nested_main;
         let reply = loop {
             // A lookup may construct another Inspector operation. Bind
             // each one to the attachment captured for the original call.
+            #[cfg(feature = "devtools-protocol")]
             operation
                 .command
                 .bind_inspector_attachment(response.attachment_id);
@@ -359,6 +379,7 @@ impl RendererCdpCall {
                 }
                 NativeOperationCompletion::Lookup(next) => match next(reply) {
                     RendererNativeOperationStep::Continue(next) => {
+                        #[cfg(feature = "devtools-protocol")]
                         assert!(
                             !nested_main || next.nested_main,
                             "a nested native continuation cannot acquire an owner-only isolate"

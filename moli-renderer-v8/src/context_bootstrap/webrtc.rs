@@ -6,6 +6,7 @@ use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod events;
+mod gathering;
 mod ice_candidate;
 mod ice_candidate_parser;
 mod session_description;
@@ -136,6 +137,19 @@ struct RtcSessionDescriptionInitDeclaration<'scope> {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCPeerConnection, enumerable)]
 struct RtcPeerConnectionPrototypeDeclaration {
+    #[webapi(accessor_property = "localDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 0))]
+    local_description: (),
+    #[webapi(accessor_property = "currentLocalDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 1))]
+    current_local_description: (),
+    #[webapi(accessor_property = "pendingLocalDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 2))]
+    pending_local_description: (),
+    #[webapi(accessor_property = "remoteDescription", getter = rtc_unimplemented_getter)]
+    remote_description: (),
+    #[webapi(accessor_property = "currentRemoteDescription", getter = rtc_unimplemented_getter)]
+    current_remote_description: (),
+    #[webapi(accessor_property = "pendingRemoteDescription", getter = rtc_unimplemented_getter)]
+    pending_remote_description: (),
+
     #[webapi(accessor_property, getter = rtc_peer_connection_state_getter, data = callback_data_index_value(scope, 0))]
     signaling_state: (),
     #[webapi(accessor_property = "iceGatheringState", getter = rtc_peer_connection_state_getter, data = callback_data_index_value(scope, 1))]
@@ -144,24 +158,84 @@ struct RtcPeerConnectionPrototypeDeclaration {
     ice_connection_state: (),
     #[webapi(accessor_property = "connectionState", getter = rtc_peer_connection_state_getter, data = callback_data_index_value(scope, 3))]
     connection_state: (),
+    #[webapi(accessor_property = "canTrickleIceCandidates", getter = rtc_unimplemented_getter)]
+    can_trickle_ice_candidates: (),
+    #[webapi(accessor_property = "onnegotiationneeded", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onnegotiationneeded: (),
+    #[webapi(accessor_property = "onicecandidate", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 0))]
+    onicecandidate: (),
+    #[webapi(accessor_property = "onsignalingstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onsignalingstatechange: (),
+    #[webapi(accessor_property = "oniceconnectionstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    oniceconnectionstatechange: (),
+    #[webapi(accessor_property = "onconnectionstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onconnectionstatechange: (),
+    #[webapi(accessor_property = "onicegatheringstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 1))]
+    onicegatheringstatechange: (),
+    #[webapi(accessor_property = "onicecandidateerror", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onicecandidateerror: (),
+    #[webapi(accessor_property = "ontrack", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    ontrack: (),
+    #[webapi(accessor_property = "sctp", getter = rtc_unimplemented_getter)]
+    sctp: (),
+    #[webapi(accessor_property = "ondatachannel", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    ondatachannel: (),
+    #[webapi(accessor_property = "onaddstream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onaddstream: (),
+    #[webapi(accessor_property = "onremovestream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onremovestream: (),
 
-    #[webapi(accessor_property = "localDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 0))]
-    local_description: (),
-    #[webapi(accessor_property = "currentLocalDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 1))]
-    current_local_description: (),
-    #[webapi(accessor_property = "pendingLocalDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 2))]
-    pending_local_description: (),
-
-    #[webapi(method = "createDataChannel", length = 1, callback = rtc_peer_connection_create_data_channel_callback)]
-    create_data_channel: (),
-    #[webapi(method = "createOffer", length = 0, callback = rtc_peer_connection_create_offer_callback)]
-    create_offer: (),
-    #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback)]
-    set_local_description: (),
-    #[webapi(method = "getConfiguration", length = 0, callback = rtc_peer_connection_get_configuration_callback)]
-    get_configuration: (),
+    #[webapi(method = "addIceCandidate", length = 1, callback = rtc_unimplemented_method, returns_promise)]
+    add_ice_candidate: (),
+    #[webapi(method = "addStream", length = 1, callback = rtc_unimplemented_method)]
+    add_stream: (),
+    #[webapi(method = "addTrack", length = 1, callback = rtc_unimplemented_method)]
+    add_track: (),
+    #[webapi(method = "addTransceiver", length = 1, callback = rtc_unimplemented_method)]
+    add_transceiver: (),
     #[webapi(method, length = 0, callback = rtc_peer_connection_close_callback)]
     close: (),
+    #[webapi(method = "createAnswer", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    create_answer: (),
+    #[webapi(method = "createDTMFSender", length = 1, callback = rtc_unimplemented_method)]
+    create_dtmf_sender: (),
+    #[webapi(method = "createDataChannel", length = 1, callback = rtc_peer_connection_create_data_channel_callback)]
+    create_data_channel: (),
+    #[webapi(method = "createOffer", length = 0, callback = rtc_peer_connection_create_offer_callback, returns_promise)]
+    create_offer: (),
+    #[webapi(method = "getConfiguration", length = 0, callback = rtc_peer_connection_get_configuration_callback)]
+    get_configuration: (),
+    #[webapi(method = "getLocalStreams", length = 0, callback = rtc_unimplemented_method)]
+    get_local_streams: (),
+    #[webapi(method = "getReceivers", length = 0, callback = rtc_unimplemented_method)]
+    get_receivers: (),
+    #[webapi(method = "getRemoteStreams", length = 0, callback = rtc_unimplemented_method)]
+    get_remote_streams: (),
+    #[webapi(method = "getSenders", length = 0, callback = rtc_unimplemented_method)]
+    get_senders: (),
+    #[webapi(method = "getStats", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    get_stats: (),
+    #[webapi(method = "getTransceivers", length = 0, callback = rtc_unimplemented_method)]
+    get_transceivers: (),
+    #[webapi(method = "removeStream", length = 1, callback = rtc_unimplemented_method)]
+    remove_stream: (),
+    #[webapi(method = "removeTrack", length = 1, callback = rtc_unimplemented_method)]
+    remove_track: (),
+    #[webapi(method = "restartIce", length = 0, callback = rtc_unimplemented_method)]
+    restart_ice: (),
+    #[webapi(method = "setConfiguration", length = 1, callback = rtc_unimplemented_method)]
+    set_configuration: (),
+    #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback, returns_promise)]
+    set_local_description: (),
+    #[webapi(method = "setRemoteDescription", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    set_remote_description: (),
+}
+
+#[derive(Default, WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::RTCPeerConnection)]
+struct RtcPeerConnectionConstructorDeclaration {
+    #[webapi(static_method = "generateCertificate", enumerable, length = 1, callback = rtc_unimplemented_static_method)]
+    generate_certificate: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -192,12 +266,55 @@ struct RtcDataChannelPrototypeDeclaration {
     ready_state: (),
     #[webapi(accessor_property = "bufferedAmount", getter = rtc_data_channel_value_getter, data = callback_data_index_value(scope, 8))]
     buffered_amount: (),
+    #[webapi(accessor_property = "bufferedAmountLowThreshold", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    buffered_amount_low_threshold: (),
+    #[webapi(accessor_property = "onopen", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onopen: (),
+    #[webapi(accessor_property = "onbufferedamountlow", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onbufferedamountlow: (),
+    #[webapi(accessor_property = "onerror", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onerror: (),
+    #[webapi(accessor_property = "onclosing", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onclosing: (),
+    #[webapi(accessor_property = "onclose", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onclose: (),
+    #[webapi(accessor_property = "onmessage", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    onmessage: (),
     #[webapi(accessor_property = "binaryType", getter = rtc_data_channel_value_getter, data = callback_data_index_value(scope, 9))]
     binary_type: (),
+    #[webapi(accessor_property, getter = rtc_unimplemented_getter)]
+    reliable: (),
     #[webapi(method, length = 0, callback = rtc_data_channel_close_callback)]
     close: (),
     #[webapi(method, length = 1, callback = rtc_data_channel_send_callback)]
     send: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::RTCRtpReceiver, enumerable)]
+struct RtcRtpReceiverPrototypeDeclaration {
+    #[webapi(accessor_property = "track", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#track: (),
+    #[webapi(accessor_property = "transport", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#transport: (),
+    #[webapi(accessor_property = "rtcpTransport", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#rtcp_transport: (),
+    #[webapi(accessor_property = "playoutDelayHint", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#playout_delay_hint: (),
+    #[webapi(method = "createEncodedStreams", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#create_encoded_streams: (),
+    #[webapi(method = "getContributingSources", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#get_contributing_sources: (),
+    #[webapi(method = "getParameters", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#get_parameters: (),
+    #[webapi(method = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#get_stats: (),
+    #[webapi(method = "getSynchronizationSources", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#get_synchronization_sources: (),
+    #[webapi(accessor_property = "jitterBufferTarget", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#jitter_buffer_target: (),
+    #[webapi(accessor_property = "transform", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    r#transform: (),
 }
 
 pub(in crate::context_bootstrap) fn install_webrtc_template_bindings<'s>(
@@ -217,16 +334,64 @@ pub(in crate::context_bootstrap) fn install_webrtc_template_bindings<'s>(
             session_description::install_session_description_template_bindings(scope, template)
         }
         "RTCPeerConnection" => {
+            RtcPeerConnectionConstructorDeclaration::initialize_template(scope, template);
             RtcPeerConnectionPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "RTCRtpReceiver" => {
             RtcRtpReceiverConstructorDeclaration::initialize_template(scope, template);
+            RtcRtpReceiverPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "RTCDataChannel" => {
             RtcDataChannelPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         _ => {}
     }
+}
+
+fn rtc_unimplemented_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
+        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
+    if !valid {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set(v8::undefined(scope).into());
+}
+
+fn rtc_unimplemented_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
+        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
+    if !valid { throw_type_error(scope, "Illegal invocation"); }
+}
+
+fn rtc_unimplemented_method<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
+        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
+    if !valid {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set(v8::undefined(scope).into());
+}
+
+fn rtc_unimplemented_static_method<'s>(
+    _scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(v8::undefined(_scope).into());
 }
 
 pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>(
@@ -381,6 +546,7 @@ fn rtc_peer_connection_create_offer_callback<'s>(
     set_resolved_promise(scope, &mut rv, offer.into());
 }
 
+/// 保存本地描述并启动所属Realm的有限候选轮次；scope/args为WebIDL调用，rv为Promise；关闭时拒绝InvalidStateError，排队失败拒绝OperationError；不承诺网络传输。
 fn rtc_peer_connection_set_local_description_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -388,6 +554,11 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
 ) {
     if !rtc_peer_connection_receiver_branded(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if gathering::is_closed(scope, args.this()) {
+        let error = new_dom_exception_value(scope, "The RTCPeerConnection is closed.", "InvalidStateError");
+        set_rejected_promise(scope, &mut rv, error);
         return;
     }
     let Ok(description) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
@@ -419,10 +590,11 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
         RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT,
         "have-local-offer",
     );
-    // Moli has no UDP/STUN/DTLS transport. Keep the ICE gatherer in its
-    // initial state and publish no candidate events rather than fabricating
-    // host/server-reflexive addresses or synchronously completing an
-    // operation that Chromium starts on a later networking task.
+    if !gathering::start(scope, args.this(), description) {
+        let error = new_dom_exception_value(scope, "ICE gathering owner is unavailable.", "OperationError");
+        set_rejected_promise(scope, &mut rv, error);
+        return;
+    }
     set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
 }
 
@@ -480,6 +652,46 @@ fn rtc_rtp_receiver_get_capabilities_callback<'s>(
     let value =
         v8::json::parse(scope, v8str(scope, source)).unwrap_or_else(|| v8::null(scope).into());
     rv.set(value);
+}
+
+/// 参数为 V8 作用域、调用参数和返回槽；复用接收端能力实现，直接传递其返回值与错误，不额外修改返回槽。
+pub(in crate::context_bootstrap) fn rtc_rtp_sender_get_capabilities_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
+    rtc_rtp_receiver_get_capabilities_callback(scope, args, rv);
+}
+
+pub(in crate::context_bootstrap) fn rtc_dtls_transport_ice_transport_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCDtlsTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set_null();
+}
+
+pub(in crate::context_bootstrap) fn rtc_dtls_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCDtlsTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8str(scope, "new").into());
+}
+
+pub(in crate::context_bootstrap) fn rtc_ice_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCIceTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8str(scope, "new").into());
+}
+
+/// 参数为 V8 作用域、调用参数和返回槽；复用状态 getter 的结果及品牌校验，非法接收者抛出 TypeError。
+pub(in crate::context_bootstrap) fn rtc_ice_transport_gathering_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
+    rtc_ice_transport_state_getter(scope, args, rv);
+}
+
+pub(in crate::context_bootstrap) fn rtc_sctp_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8str(scope, "new").into());
+}
+
+pub(in crate::context_bootstrap) fn rtc_sctp_transport_transport_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set_null();
+}
+
+pub(in crate::context_bootstrap) fn rtc_sctp_transport_max_message_size_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(v8::Integer::new(scope, 262_144).into());
 }
 
 fn rtc_data_channel_value_getter<'s>(

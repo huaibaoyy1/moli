@@ -1748,3 +1748,41 @@ async fn loader_opt_in_network_policy_enforces_blocked_and_offline() -> Result<(
     server.await?;
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn local_resource_override_bypasses_wreq_transport() -> Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        timeout(Duration::from_millis(100), listener.accept()).await
+    });
+    let loader = ResourceRequestClient::new(&FetchConfig::default())?;
+    let url = format!("http://{addr}/assets/app.js");
+    loader.set_local_resource_override(
+        url.clone(),
+        "application/javascript",
+        b"window.localAsset = true;".to_vec(),
+    );
+    loader.set_resource_fetch_enabled(SubresourceResourceType::Script, false);
+
+    let response = loader
+        .fetch_text_stream(
+            browser_navigation_request(&url)?
+                .with_page_network_policy()
+                .with_resource_type(RequestResourceType::Script),
+        )
+        .await?;
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body_text(), "window.localAsset = true;");
+    assert_eq!(
+        response
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+            .map(|(_, value)| value.as_slice()),
+        Some(b"application/javascript".as_slice())
+    );
+    assert!(server.await?.is_err(), "wreq must not receive a mapped request");
+    Ok(())
+}

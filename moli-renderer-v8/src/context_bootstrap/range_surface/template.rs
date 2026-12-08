@@ -50,7 +50,8 @@ pub(in crate::context_bootstrap) fn build_abstract_range_template<'s>(
 pub(in crate::context_bootstrap) fn build_range_constructor_template<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
-    let template = RangeConstructorTemplateDeclaration::build(scope);
+    let template = v8::FunctionTemplate::builder(range_constructor_callback).length(0).build(scope);
+    RangeConstructorTemplateDeclaration::initialize_template(scope, template);
     let instance = template.instance_template(scope);
     let _ = instance.set_internal_field_count(RANGE_WRAPPER_INTERNAL_FIELD_COUNT);
     template

@@ -4,8 +4,13 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
 
-real_binary="${MOLI_REAL_BINARY:-$repo_root/target/release/moli}"
+real_binary="${MOLI_REAL_BINARY:-$repo_root/target/quick-dev/moli}"
 massif_output="${MASSIF_OUT:-/tmp/massif-moli.%p.out}"
+
+if [[ ! -x "$real_binary" ]]; then
+  echo "missing executable MOLI_REAL_BINARY=$real_binary" >&2
+  exit 2
+fi
 
 exec valgrind \
   --tool=massif \

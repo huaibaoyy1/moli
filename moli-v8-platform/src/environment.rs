@@ -393,4 +393,5 @@ mod tests {
         owner.set_locale(None).unwrap();
         assert_eq!(v8::icu::get_default_locale_name(), locale);
     }
+
 }

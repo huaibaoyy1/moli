@@ -1,5 +1,5 @@
 use super::accessors::{
-    install_websocket_event_handler_accessors, websocket_binary_type_getter_function,
+    websocket_binary_type_getter_function,
     websocket_binary_type_setter_function, websocket_buffered_amount_getter_function,
     websocket_extensions_getter_function, websocket_protocol_getter_function,
     websocket_ready_state_getter_function, websocket_stream_closed_getter_function,
@@ -59,10 +59,42 @@ struct WebSocketPrototypeAccessorsDeclaration {
         enumerable
     )]
     buffered_amount: (),
+    #[webapi(
+        accessor_property,
+        getter = super::accessors::websocket_event_handler_getter_function,
+        setter = super::accessors::websocket_event_handler_setter_function,
+        data = callback_data_index_value(scope, 0),
+        enumerable
+    )]
+    onopen: (),
+    #[webapi(
+        accessor_property,
+        getter = super::accessors::websocket_event_handler_getter_function,
+        setter = super::accessors::websocket_event_handler_setter_function,
+        data = callback_data_index_value(scope, 2),
+        enumerable
+    )]
+    onerror: (),
+    #[webapi(
+        accessor_property,
+        getter = super::accessors::websocket_event_handler_getter_function,
+        setter = super::accessors::websocket_event_handler_setter_function,
+        data = callback_data_index_value(scope, 3),
+        enumerable
+    )]
+    onclose: (),
     #[webapi(accessor_property, getter = websocket_extensions_getter_function, enumerable)]
     extensions: (),
     #[webapi(accessor_property, getter = websocket_protocol_getter_function, enumerable)]
     protocol: (),
+    #[webapi(
+        accessor_property,
+        getter = super::accessors::websocket_event_handler_getter_function,
+        setter = super::accessors::websocket_event_handler_setter_function,
+        data = callback_data_index_value(scope, 1),
+        enumerable
+    )]
+    onmessage: (),
     #[webapi(
         accessor_property = "binaryType",
         getter = websocket_binary_type_getter_function,
@@ -70,7 +102,18 @@ struct WebSocketPrototypeAccessorsDeclaration {
         enumerable
     )]
     binary_type: (),
-
+    #[webapi(enumerable, constant = "CONNECTING", value = CONNECTING)]
+    connecting: (),
+    #[webapi(enumerable, constant = "OPEN", value = OPEN)]
+    open: (),
+    #[webapi(enumerable, constant = "CLOSING", value = CLOSING)]
+    closing: (),
+    #[webapi(enumerable, constant = "CLOSED", value = CLOSED)]
+    closed: (),
+    #[webapi(enumerable, method, length = 0, callback = websocket_close_callback)]
+    close: (),
+    #[webapi(enumerable, method, length = 1, callback = websocket_send_callback)]
+    send: (),
     #[webapi(
         accessor_property,
         symbol = "toStringTag",
@@ -84,9 +127,9 @@ struct WebSocketPrototypeAccessorsDeclaration {
 struct WebSocketStreamPrototypeAccessorsDeclaration {
     #[webapi(accessor_property, getter = websocket_stream_url_getter_function, enumerable)]
     url: (),
-    #[webapi(accessor_property, getter = websocket_stream_opened_getter_function, enumerable)]
+    #[webapi(accessor_property, getter = websocket_stream_opened_getter_function, enumerable, returns_promise)]
     opened: (),
-    #[webapi(accessor_property, getter = websocket_stream_closed_getter_function, enumerable)]
+    #[webapi(accessor_property, getter = websocket_stream_closed_getter_function, enumerable, returns_promise)]
     closed: (),
 }
 
@@ -96,9 +139,7 @@ pub(in crate::context_bootstrap) fn install_websocket_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     WebSocketTemplateMethodsDeclaration::initialize_template(scope, template);
-    WebSocketTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
     WebSocketPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
-    install_websocket_event_handler_accessors(scope, prototype);
 }
 
 pub(in crate::context_bootstrap) fn install_websocket_stream_bindings(
@@ -106,8 +147,8 @@ pub(in crate::context_bootstrap) fn install_websocket_stream_bindings(
     template: v8::Local<'_, v8::FunctionTemplate>,
 ) {
     let prototype = template.prototype_template(scope);
-    WebSocketStreamTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
     WebSocketStreamPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
+    WebSocketStreamTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
 }
 
 fn websocket_to_string_tag_getter(

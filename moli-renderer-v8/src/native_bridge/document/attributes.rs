@@ -30,3 +30,5 @@ pub(in crate::native_bridge) use attribute_node::{
 pub(in crate::native_bridge) use named_node_map::build_named_node_map_wrapper_template;
 pub(crate) use named_node_map::install_named_node_map_template_bindings;
 pub(crate) use named_node_map::live_named_node_map_wrapper;
+
+pub(crate) use attr_object::{attr_attribute_getter, attr_attribute_setter, attr_property_value, set_attr_value, attr_clone_node_callback, attr_lookup_namespace_uri_callback};

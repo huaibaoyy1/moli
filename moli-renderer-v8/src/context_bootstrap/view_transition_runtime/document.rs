@@ -14,7 +14,7 @@ struct StartViewTransitionOptions {
     types: Vec<String>,
 }
 
-pub(super) fn document_start_view_transition_callback<'s>(
+pub(crate) fn document_start_view_transition_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -150,7 +150,7 @@ fn parse_start_view_transition_options<'s>(
     Some(StartViewTransitionOptions { callback, types })
 }
 
-pub(super) fn document_active_view_transition_getter<'s>(
+pub(crate) fn document_active_view_transition_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

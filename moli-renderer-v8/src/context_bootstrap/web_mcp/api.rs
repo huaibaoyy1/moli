@@ -1,8 +1,10 @@
 use super::bindings::{check_target, document_for_target, document_owner, dom_error};
+#[cfg(feature = "devtools-protocol")]
+use super::devtools;
 use super::events::queue_tool_change;
 use super::state::{AbortRegistration, CallbackTool, RegisteredTool, ToolExecutor, ToolMetadata};
 use super::tasks::{queue_task, remove_abort_registration, signal_reason, task_context, task_data};
-use super::{conversion, devtools, execution, registry};
+use super::{conversion, execution, registry};
 use crate::document_runtime::DomHandle;
 use crate::native_bridge::JsContextHost;
 use crate::util::context_host_ptr_from_global_bridge;
@@ -158,6 +160,7 @@ fn register_tool<'s>(
             input_schema,
             annotations: definition.annotations,
         },
+        #[cfg(feature = "devtools-protocol")]
         stack_trace: devtools::capture_registration_stack(scope),
         exposed_to,
         executor: ToolExecutor::Callback(CallbackTool {

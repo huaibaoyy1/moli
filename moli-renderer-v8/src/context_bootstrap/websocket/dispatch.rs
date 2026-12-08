@@ -80,7 +80,9 @@ pub(crate) fn dispatch_websocket_event<'s>(
         WebSocketEvent::Error { message, .. } => {
             set_websocket_ready_state(scope, socket, CLOSED);
             if !message.is_empty() {
-                define_non_enumerable_string_property(scope, socket, "__moliLastError", message);
+                if let Some(value) = v8::String::new(scope, message) {
+                    set_private_value(scope, socket, "__moliLastError", value.into());
+                }
             }
             dispatch_named_event(scope, socket, "error").into()
         }

@@ -31,6 +31,28 @@ pub(crate) fn browser_network_error_text(error: &anyhow::Error) -> &'static str 
         return NET_ERR_ABORTED_ERROR_TEXT;
     }
 
+    if let Some(error) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<wreq::Error>())
+    {
+        if error.is_proxy_connect() {
+            return "net::ERR_PROXY_CONNECTION_FAILED";
+        }
+        if error.is_timeout() {
+            return "net::ERR_TIMED_OUT";
+        }
+        if error.is_connection_reset() {
+            return "net::ERR_CONNECTION_RESET";
+        }
+        if error.is_tls() {
+            return "net::ERR_CERT_AUTHORITY_INVALID";
+        }
+        if error.is_connect() {
+            return "net::ERR_CONNECTION_REFUSED";
+        }
+        return "net::ERR_FAILED";
+    }
+
     let Some(error) = error.downcast_ref::<curl::Error>() else {
         return "net::ERR_FAILED";
     };

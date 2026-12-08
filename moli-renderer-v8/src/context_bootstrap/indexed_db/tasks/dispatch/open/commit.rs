@@ -59,7 +59,7 @@ fn finish_failed_upgrade_commit<'s>(
     error: IndexedDbError,
 ) -> bool {
     let error_value = request_error_object(scope, &error);
-    let _ = transaction.set(scope, v8str(scope, "error").into(), error_value);
+    set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_ERROR_SLOT, error_value);
     set_indexed_db_request_surface_value(
         scope,
         request,

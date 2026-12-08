@@ -196,6 +196,7 @@ async fn selected_navigation_referrer_precedes_parser_and_document_start_scripts
                         secure_context_type: "Secure".to_owned(),
                         document_referrer: Some(referrer.to_owned()),
                         timestamp: 0.0,
+                        navigation_response_timing: None,
                         session_history_position: None,
                         browsing_context_group: None,
                     }),

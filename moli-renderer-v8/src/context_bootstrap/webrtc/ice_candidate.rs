@@ -102,6 +102,25 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
         throw_type_error(scope, "RTCIceCandidate requires sdpMid or sdpMLineIndex.");
         return;
     }
+    fill_candidate_values(scope, &mut values);
+    let values = v8::Array::new_with_elements(scope, &values);
+    if IceCandidateObjectDeclaration::new(values)
+        .initialize(scope, args.this())
+        .is_err()
+    {
+        return;
+    }
+    apply_webidl_constructor_prototype_fallback(
+        scope,
+        args.this(),
+        args.new_target(),
+        "RTCIceCandidate",
+    );
+    rv.set(args.this().into());
+}
+
+/// 从同一候选串派生原生字段；scope/values为Realm及已转换的16字段数组，无返回值；语法无效保留派生字段null，不读取网络；标准构造与隐私工厂共用。
+fn fill_candidate_values<'s>(scope: &mut v8::PinScope<'s, '_>, values: &mut [v8::Local<'s, v8::Value>; 16]) {
     let candidate =
         v8::Local::<v8::String>::try_from(values[0]).expect("converted candidate string");
     let candidate = candidate.to_rust_string_lossy(scope);
@@ -123,20 +142,20 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
             values[12] = v8::Integer::new_from_unsigned(scope, port.into()).into();
         }
     }
+}
+
+/// 创建合成mDNS host候选；scope/文本/mid/index/ufrag为所属Realm及已合成的标量，返回原生实例；分配失败返回None，不调用页面构造器或访问网络。
+pub(super) fn new_native_candidate<'s>(scope: &mut v8::PinScope<'s, '_>, text: &str, mid: &str, index: u32, ufrag: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, "RTCIceCandidate").ok()?;
+    let mut values = [v8::null(scope).into(); 16];
+    values[0] = v8::String::new(scope, text)?.into(); values[1] = v8::String::new(scope, mid)?.into();
+    values[2] = v8::Integer::new_from_unsigned(scope, index).into(); values[13] = v8::String::new(scope, ufrag)?.into();
+    fill_candidate_values(scope, &mut values);
     let values = v8::Array::new_with_elements(scope, &values);
-    if IceCandidateObjectDeclaration::new(values)
-        .initialize(scope, args.this())
-        .is_err()
-    {
-        return;
-    }
-    apply_webidl_constructor_prototype_fallback(
-        scope,
-        args.this(),
-        args.new_target(),
-        "RTCIceCandidate",
-    );
-    rv.set(args.this().into());
+    let candidate = v8::Object::new(scope);
+    if candidate.set_prototype(scope, prototype.into()) != Some(true) { return None; }
+    IceCandidateObjectDeclaration::new(values).initialize(scope, candidate).ok()?;
+    Some(candidate)
 }
 
 fn parse_candidate_init<'s>(

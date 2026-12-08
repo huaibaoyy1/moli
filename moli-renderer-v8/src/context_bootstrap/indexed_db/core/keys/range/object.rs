@@ -6,13 +6,16 @@ use moli_webapi_declare::WebApiObject;
 #[webapi(
     interface = web_api_interfaces::IDBKeyRange,
     require_prototype,
-    data_properties,
     enumerable
 )]
 struct IdbKeyRangeObjectDeclaration<'scope> {
+    #[webapi(slot = INDEXED_DB_KEY_RANGE_LOWER_SLOT)]
     lower: v8::Local<'scope, v8::Value>,
+    #[webapi(slot = INDEXED_DB_KEY_RANGE_UPPER_SLOT)]
     upper: v8::Local<'scope, v8::Value>,
+    #[webapi(slot = INDEXED_DB_KEY_RANGE_LOWER_OPEN_SLOT)]
     lower_open: bool,
+    #[webapi(slot = INDEXED_DB_KEY_RANGE_UPPER_OPEN_SLOT)]
     upper_open: bool,
 }
 

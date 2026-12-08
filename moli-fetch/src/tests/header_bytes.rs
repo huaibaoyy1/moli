@@ -467,23 +467,20 @@ async fn range_requests_select_identity_in_every_transport() -> Result<()> {
 }
 
 #[tokio::test]
-async fn range_requests_respect_native_header_configuration() -> Result<()> {
-    for (defaults, headers, expected) in [
-        (vec![("Range", "bytes=0-10")], vec![], "identity"),
+async fn range_requests_force_identity_despite_configured_encodings() -> Result<()> {
+    for (defaults, headers) in [
+        (vec![("Range", "bytes=0-10")], vec![]),
         (
             vec![("aCcEpT-EnCoDiNg", "gzip")],
             vec![("Range", "bytes=0-10")],
-            "gzip",
         ),
         (
             vec![("Range", "bytes=0-10")],
             vec![("Accept-Encoding", "br")],
-            "br",
         ),
         (
             vec![("Range", "bytes=0-10")],
             vec![("Accept-Encoding", "")],
-            "",
         ),
     ] {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -507,7 +504,7 @@ async fn range_requests_respect_native_header_configuration() -> Result<()> {
             fetch_in_mode(&client, request, mode).await?;
         }
         for request in server.await?? {
-            assert_eq!(accept_encoding_values(&request), [expected]);
+            assert_eq!(accept_encoding_values(&request), ["identity"]);
         }
         assert!(client.shutdown().is_clean());
     }

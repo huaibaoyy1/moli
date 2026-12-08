@@ -1,11 +1,25 @@
 use super::*;
-use crate::util::{get_private_value, set_private_value};
+use crate::util::{callback_data_index_value, callback_data_item, get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 const FILE_READER_READY_STATE_SLOT: &str = "__lmFileReaderReadyState";
 const FILE_READER_RESULT_SLOT: &str = "__lmFileReaderResult";
 const FILE_READER_ERROR_SLOT: &str = "__lmFileReaderError";
+const FILE_READER_ONLOADSTART_SLOT: &str = "__lmFileReaderOnloadstart";
+const FILE_READER_ONPROGRESS_SLOT: &str = "__lmFileReaderOnprogress";
+const FILE_READER_ONLOAD_SLOT: &str = "__lmFileReaderOnload";
+const FILE_READER_ONLOADEND_SLOT: &str = "__lmFileReaderOnloadend";
+const FILE_READER_ONERROR_SLOT: &str = "__lmFileReaderOnerror";
+const FILE_READER_ONABORT_SLOT: &str = "__lmFileReaderOnabort";
+const FILE_READER_EVENT_HANDLER_SLOTS: &[&str] = &[
+    FILE_READER_ONLOADSTART_SLOT,
+    FILE_READER_ONPROGRESS_SLOT,
+    FILE_READER_ONLOAD_SLOT,
+    FILE_READER_ONLOADEND_SLOT,
+    FILE_READER_ONERROR_SLOT,
+    FILE_READER_ONABORT_SLOT,
+];
 
 #[derive(Default, WebApiObject)]
 #[webapi(interface = web_api_interfaces::FileReader)]
@@ -22,22 +36,22 @@ struct FileReaderObjectDeclaration {
     #[webapi(slot = FILE_READER_ERROR_SLOT, init = "null")]
     error: (),
 
-    #[webapi(data_property = "onloadstart", init = "null")]
+    #[webapi(slot = FILE_READER_ONLOADSTART_SLOT, init = "null")]
     onloadstart: (),
 
-    #[webapi(data_property = "onprogress", init = "null")]
+    #[webapi(slot = FILE_READER_ONPROGRESS_SLOT, init = "null")]
     onprogress: (),
 
-    #[webapi(data_property = "onload", init = "null")]
+    #[webapi(slot = FILE_READER_ONLOAD_SLOT, init = "null")]
     onload: (),
 
-    #[webapi(data_property = "onloadend", init = "null")]
+    #[webapi(slot = FILE_READER_ONLOADEND_SLOT, init = "null")]
     onloadend: (),
 
-    #[webapi(data_property = "onerror", init = "null")]
+    #[webapi(slot = FILE_READER_ONERROR_SLOT, init = "null")]
     onerror: (),
 
-    #[webapi(data_property = "onabort", init = "null")]
+    #[webapi(slot = FILE_READER_ONABORT_SLOT, init = "null")]
     onabort: (),
 
     #[webapi(slot = FILE_READER_LISTENERS_SLOT, init = "null_object")]
@@ -68,12 +82,46 @@ struct FileReaderPrototypeAccessorsDeclaration {
         enumerable
     )]
     ready_state: (),
-
     #[webapi(accessor_property, getter = file_reader_result_getter_callback, enumerable)]
     result: (),
-
     #[webapi(accessor_property, getter = file_reader_error_getter_callback, enumerable)]
     error: (),
+    #[webapi(accessor_property = "onloadstart", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 0), enumerable)]
+    onloadstart: (),
+    #[webapi(accessor_property = "onprogress", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 1), enumerable)]
+    onprogress: (),
+    #[webapi(accessor_property = "onload", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 2), enumerable)]
+    onload: (),
+    #[webapi(accessor_property = "onabort", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 5), enumerable)]
+    onabort: (),
+    #[webapi(accessor_property = "onerror", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 4), enumerable)]
+    onerror: (),
+    #[webapi(accessor_property = "onloadend", getter = file_reader_event_handler_getter_callback, setter = file_reader_event_handler_setter_callback, data = callback_data_index_value(scope, 3), enumerable)]
+    onloadend: (),
+    #[webapi(enumerable, constant = "EMPTY", value = 0u32)]
+    empty: (),
+    #[webapi(enumerable, constant = "LOADING", value = 1u32)]
+    loading: (),
+    #[webapi(enumerable, constant = "DONE", value = 2u32)]
+    done: (),
+    #[webapi(enumerable, method, length = 0, callback = file_reader_abort_callback)]
+    abort: (),
+    #[webapi(enumerable, 
+        method,
+        length = 1,
+        callback = file_reader_read_as_array_buffer_callback
+    )]
+    read_as_array_buffer: (),
+    #[webapi(enumerable, 
+        method,
+        length = 1,
+        callback = file_reader_read_as_binary_string_callback
+    )]
+    read_as_binary_string: (),
+    #[webapi(enumerable, method = "readAsDataURL", length = 1, callback = file_reader_read_as_data_url_callback)]
+    read_as_data_url: (),
+    #[webapi(enumerable, method, length = 1, callback = file_reader_read_as_text_callback)]
+    read_as_text: (),
 }
 
 pub(in crate::context_bootstrap::file_api) fn install_file_reader_template_bindings<'s>(
@@ -95,6 +143,10 @@ fn file_reader_ready_state_getter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !web_api_interfaces::FileReader::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
     let ready_state = file_reader_ready_state(scope, args.this());
     rv.set(v8::Number::new(scope, ready_state).into());
 }
@@ -104,6 +156,10 @@ fn file_reader_result_getter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !web_api_interfaces::FileReader::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
     let result = args.this();
     let result = file_reader_slot_value(scope, result, FILE_READER_RESULT_SLOT)
         .unwrap_or_else(|| v8::null(scope).into());
@@ -115,10 +171,52 @@ fn file_reader_error_getter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !web_api_interfaces::FileReader::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
     let error = args.this();
     let error = file_reader_slot_value(scope, error, FILE_READER_ERROR_SLOT)
         .unwrap_or_else(|| v8::null(scope).into());
     rv.set(error);
+}
+
+/// 从 FileReader backing 读取事件处理器属性。
+///
+/// # 参数
+/// - `scope`：当前 Realm 的 V8 作用域。
+/// - `args`：带有 FileReader receiver 和槽索引的回调参数。
+/// - `rv`：V8 返回值槽。
+/// # 返回
+/// 返回当前事件处理器或 `null`。
+/// # 错误
+/// 非 FileReader receiver 抛出 `TypeError`。
+/// # 调用注意事项
+/// 回调索引顺序与 `FILE_READER_EVENT_HANDLER_SLOTS` 一致。
+fn file_reader_event_handler_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::FileReader::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(slot) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLER_SLOTS, "FileReader event handler") else { rv.set_null(); return; };
+    rv.set(get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
+}
+
+/// 把 FileReader 事件处理器变更写入 backing 私有槽，供原事件派发器读取。
+///
+/// # 参数
+/// - `scope`：当前 Realm 的 V8 作用域。
+/// - `args`：带有 FileReader receiver、槽索引和赋值值的回调参数。
+/// - `_rv`：setter 不使用的返回值槽。
+/// # 返回
+/// 无返回值；函数或 `null` 更新对应处理器槽。
+/// # 错误
+/// 非 FileReader receiver 抛出 `TypeError`。
+/// # 调用注意事项
+/// 非函数赋值清空 handler；派发器继续通过实例属性访问解析原型 getter。
+fn file_reader_event_handler_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::FileReader::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(slot) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLER_SLOTS, "FileReader event handler") else { return; };
+    let value = args.get(0);
+    let value = if value.is_function() { value } else { v8::null(scope).into() };
+    set_private_value(scope, args.this(), slot, value);
 }
 
 pub(in crate::context_bootstrap::file_api::file_reader) fn initialize_file_reader_object<'s>(

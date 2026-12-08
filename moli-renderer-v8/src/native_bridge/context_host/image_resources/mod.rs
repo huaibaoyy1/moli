@@ -99,6 +99,10 @@ impl super::PendingImageLoadEvent {
 }
 
 impl super::JsContextHost {
+    /// 初始化图片解码器字体策略；fonts为Page开关，无返回/异常；所有图片/预加载共享同一Page解码器状态。
+    pub(super) fn set_image_fonts(&self,fonts:bool){self.image_resources.decode.set_fonts(fonts);}
+
+
     pub(in crate::native_bridge::context_host) fn visual_resource_generation(&self) -> u64 {
         self.image_resources.visual_generation()
     }

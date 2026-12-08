@@ -1,37 +1,50 @@
 from __future__ import annotations
 
-import importlib.util
+import importlib
+import os
+import tempfile
 import sys
+from unittest.mock import patch
 import types
 import unittest
 import urllib.parse
 from pathlib import Path
 
 
-SCRIPT_PATH = (
-    Path(__file__).resolve().parents[1] / "scripts" / "probe-cdp-memory-ablation.py"
-)
-
-
 def load_probe_module():
+    """直接导入开发探针实现；仅为缺失的可选 websocket 依赖提供测试替身。"""
     sys.modules.setdefault("websockets", types.ModuleType("websockets"))
     sys.modules.setdefault("websockets.asyncio", types.ModuleType("websockets.asyncio"))
     websockets_client = types.ModuleType("websockets.asyncio.client")
     websockets_client.ClientConnection = object
     sys.modules.setdefault("websockets.asyncio.client", websockets_client)
-    spec = importlib.util.spec_from_file_location("probe_cdp_memory_ablation", SCRIPT_PATH)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"could not load {SCRIPT_PATH}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return importlib.import_module("moli_benchmark.cdp_memory_ablation")
 
 
 class CdpMemoryAblationProbeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.probe = load_probe_module()
+        cls.metrics = importlib.import_module("moli_benchmark.cdp_memory_metrics")
+
+    def test_default_binary_uses_dev_resolution(self) -> None:
+        """CLI 默认入口复用统一路径解析，不在导入时启动或查找浏览器。"""
+        with patch.object(self.probe, "moli_binary", return_value=Path("target/quick-dev/moli")) as resolve:
+            with patch.object(sys, "argv", ["probe"]):
+                args = self.probe.parse_args()
+        resolve.assert_called_once_with(None)
+        self.assertEqual(args.binary, Path("target/quick-dev/moli"))
+
+    def test_binary_override_is_validated(self) -> None:
+        """显式路径仍经存在性校验，保留调用方覆盖能力。"""
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "custom-moli"
+            binary.write_text("fixture", encoding="utf-8")
+            with patch.object(sys, "argv", ["probe", "--binary", str(binary)]), patch.dict(os.environ, {"MOLI_BIN": "missing-env-binary"}):
+                self.assertEqual(self.probe.parse_args().binary, binary.resolve())
+            with patch.object(sys, "argv", ["probe", "--binary", str(binary.parent / "missing")]):
+                with self.assertRaisesRegex(RuntimeError, "MOLI_BIN does not exist"):
+                    self.probe.parse_args()
 
     def test_fixed_probe_data_page_url_has_no_shared_worker_constructor(self) -> None:
         url = self.probe.fixed_probe_page_url(
@@ -199,7 +212,7 @@ class CdpMemoryAblationProbeTests(unittest.TestCase):
             },
         }
 
-        compact = self.probe.compact_snapshot(snapshot)
+        compact = self.metrics.compact_snapshot(snapshot)
 
         self.assertEqual(compact["per_target_heap"][0]["index"], 1)
         self.assertEqual(compact["per_target_heap"][0]["targetId"], "TID-1")

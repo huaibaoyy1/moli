@@ -63,6 +63,7 @@ impl RendererOwnerHandle {
             RenderRuntimeTurn::WaitLifecycleNavigation(wait) => {
                 remove_page_on_bound_owner_local_store(wait.token());
             }
+            #[cfg(feature = "devtools-protocol")]
             RenderRuntimeTurn::ContinueLivePageRuntimeCommandLifecycle {
                 token, scope_id, ..
             } => {
@@ -114,13 +115,13 @@ impl RendererOwnerHandle {
                     self.restore_live_page_entry(token, entry);
                 }
             }
+            #[cfg(feature = "devtools-protocol")]
+            RenderRuntimeTurn::RunInspectorMainReceiver { .. } | RenderRuntimeTurn::RunDevToolsMainCommand { .. } => {},
             RenderRuntimeTurn::FinishHtmlCreatePage { .. }
             | RenderRuntimeTurn::DrainSharedWorkerServiceLane
             | RenderRuntimeTurn::DrainServiceWorkerServiceLane
             | RenderRuntimeTurn::RunPageTurn { .. }
             | RenderRuntimeTurn::RunOwnerMaintenance { .. }
-            | RenderRuntimeTurn::RunInspectorMainReceiver { .. }
-            | RenderRuntimeTurn::RunDevToolsMainCommand { .. }
             | RenderRuntimeTurn::RunLivePageCommand { .. }
             | RenderRuntimeTurn::ResumeLivePageDocumentLifecycleAfterReply { .. }
             | RenderRuntimeTurn::WaitLivePageNetworkIdle { .. }
@@ -168,12 +169,15 @@ impl RendererOwnerHandle {
     pub(super) async fn finish_live_page_entry_with_page_state_and_continuation(
         &self,
         token: RendererPageToken,
-        mut entry: LivePageEntry,
+        entry: LivePageEntry,
         reply: RendererPageReply,
         turn_records: Vec<PendingRendererOutputRecord>,
         post_response_continuation: Option<RendererPageCommandPostResponseContinuation>,
         capture_policy: super::RendererPageStateCapturePolicy,
     ) -> RenderRuntimeDispatchOutcome {
+        #[cfg(any(test, feature = "devtools-protocol"))]
+        let mut entry = entry;
+        #[cfg(feature = "devtools-protocol")]
         let (runtime_command_output, runtime_session_response) =
             entry.page_vm_mut().take_runtime_command_settlement();
         let expected_command_output_cursor = if turn_records.is_empty() {
@@ -261,6 +265,7 @@ impl RendererOwnerHandle {
             Ok(page_state) => match RendererCommandTurnOutput::new(
                 reply,
                 page_state,
+                #[cfg(feature = "devtools-protocol")]
                 runtime_command_output,
                 post_response_continuation,
                 renderer_output_predecessor.clone(),
@@ -270,7 +275,8 @@ impl RendererOwnerHandle {
             },
             Err(error) => Err(error),
         };
-        match (completion, runtime_session_response) {
+        #[cfg(feature = "devtools-protocol")]
+        { match (completion, runtime_session_response) {
             (Ok(mut output), Some(publication)) => {
                 match publication.commit(renderer_output_predecessor) {
                     Ok(Some(settlement)) => {
@@ -316,7 +322,9 @@ impl RendererOwnerHandle {
                 Ok(RendererOwnerReply::AsyncPageCommandRan(Box::new(output))).into()
             }
             (Err(error), None) => Err(error).into(),
-        }
+        } }
+        #[cfg(not(feature = "devtools-protocol"))]
+        { completion.map(|output| RendererOwnerReply::AsyncPageCommandRan(Box::new(output))).into() }
     }
 
     pub(super) fn merge_pending_download_into_reply(

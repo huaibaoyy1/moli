@@ -11,7 +11,6 @@ use crate::util::{
     set_private_value,
 };
 use crate::web_api_interfaces;
-use crate::webidl;
 use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
 
 use super::*;
@@ -26,20 +25,8 @@ struct DetachedCollectionItemsAndNamedDataDeclaration<'scope> {
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::HTMLAllCollection)]
 struct DetachedDocumentAllCollectionDeclaration<'scope> {
-    /// Declaration-only input shared by `item` and `namedItem`.
-    ///
-    /// Detached `document.all` still needs an `ObjectTemplate` shell so V8 can
-    /// carry the legacy `[[IsHTMLDDA]]` behavior and call-as-function handler.
-    /// This declaration only installs the fixed string members. The backing
-    /// collection object is passed through callback data and must not become an
-    /// own `"data"` property on the web-facing object.
+    #[webapi(slot = crate::native_bridge::collections::HTML_ALL_DATA_SLOT)]
     data: v8::Local<'scope, v8::Object>,
-    #[webapi(data_property, readonly)]
-    length: f64,
-    #[webapi(method, callback = detached_document_all_item_callback, data = self.data)]
-    item: (),
-    #[webapi(method, callback = detached_html_collection_named_item_callback, data = self.data)]
-    named_item: (),
 }
 
 /// Declares the detached `NodeList` wrapper surface.
@@ -58,13 +45,6 @@ struct DetachedNodeListDeclaration {}
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::HTMLCollection, require_prototype)]
 struct DetachedHtmlCollectionDeclaration {}
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "HTMLCollection.namedItem")]
-struct DetachedHtmlCollectionNamedItemArgs {
-    #[webidl(required)]
-    name: String,
-}
 
 enum DetachedHtmlAllNameOrIndex {
     Index(u32),
@@ -208,60 +188,6 @@ fn detached_native_node_list_indexed_enumerator<'s>(
     rv.set(v8::Array::new_with_elements(scope, &keys));
 }
 
-pub(in crate::native_bridge::document) fn detached_document_all_item_callback<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    args: v8::FunctionCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(data) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let Some(items) = object_property_as_object(scope, data, "items") else {
-        rv.set_null();
-        return;
-    };
-    let Some(named) = object_property_as_object(scope, data, "named") else {
-        rv.set_null();
-        return;
-    };
-    let Some(name_or_index) = detached_document_all_name_or_index(scope, &args) else {
-        rv.set_null();
-        return;
-    };
-    match resolve_detached_document_all_value(scope, items, named, name_or_index) {
-        Some(value) => rv.set(value),
-        None => rv.set_null(),
-    }
-}
-
-pub(in crate::native_bridge::document) fn detached_html_collection_named_item_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(data) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let Some(named) = object_property_as_object(scope, data, "named") else {
-        rv.set_null();
-        return;
-    };
-    let Some(parsed) = webidl::parse_args::<DetachedHtmlCollectionNamedItemArgs>(scope, &args)
-    else {
-        return;
-    };
-    let Some(key) = v8_string(scope, &parsed.name) else {
-        rv.set_null();
-        return;
-    };
-    match named.get(scope, key.into()) {
-        Some(value) if !value.is_null_or_undefined() => rv.set(value),
-        _ => rv.set_null(),
-    }
-}
-
 fn detached_collection_named_lookup<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     values: &[v8::Local<'s, v8::Object>],
@@ -343,6 +269,7 @@ fn install_detached_collection_members<'s>(
         let Some(value) = named.get(scope, key) else {
             continue;
         };
+        if target.has(scope, key) == Some(true) { continue; }
         define_collection_value_property(
             scope,
             target,
@@ -494,7 +421,7 @@ pub(in crate::native_bridge::document) fn build_detached_document_all<'s>(
     );
     let collection = object_template.new_instance(scope)?;
     let _ = collection.set_prototype(scope, prototype.into());
-    DetachedDocumentAllCollectionDeclaration::new(data, values.len() as f64)
+    DetachedDocumentAllCollectionDeclaration::new(data)
         .initialize(scope, collection)
         .ok()?;
     install_detached_collection_members(scope, collection, &values, Some(named))?;

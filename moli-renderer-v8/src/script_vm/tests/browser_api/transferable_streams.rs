@@ -1,5 +1,8 @@
 use super::*;
 
+mod cancellation;
+mod deserialization_feedback;
+
 #[test]
 fn failed_message_serialization_does_not_transfer_readable_stream() {
     let mut vm = new_storage_test_vm("https://stream-transfer-failure.test/");

@@ -114,6 +114,60 @@ fn small_static_nodelist_array_indexof_remains_fast_after_length_tamper() {
     assert_eq!(result, "50|-1");
 }
 #[test]
+fn static_nodelist_length_preserves_brand_live_queries_and_author_overrides() {
+    let mut vm = new_parsed_test_vm(
+        "https://nodelist-length.test/",
+        "<!doctype html><html><body></body></html>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const descriptor = Object.getOwnPropertyDescriptor(NodeList.prototype, 'length');
+  const getLength = descriptor.get;
+  const check = (condition, message) => { if (!condition) throw Error(message); };
+  const rejects = receiver => {
+    try { getLength.call(receiver); } catch (error) { return error instanceof TypeError; }
+    return false;
+  };
+  check(descriptor.enumerable && descriptor.configurable && descriptor.set === undefined, 'length descriptor');
+  // 用空集合、小集合和大集合覆盖不同的工厂存储路径。
+  for (const size of [0, 100, 1100]) {
+    const root = document.createElement('div');
+    root.innerHTML = '<span></span>'.repeat(size);
+    document.body.append(root);
+    const nodes = root.querySelectorAll('span');
+    const live = root.childNodes;
+    check(!Object.hasOwn(nodes, 'length') && nodes.length === size && live.length === size, 'initial lengths');
+    root.replaceChildren();
+    check(getLength.call(nodes) === size && getLength.call(live) === 0, 'snapshot and live lengths');
+    check(rejects({}) && rejects(Object.create(nodes)) && rejects(root.children), 'forged receiver');
+    let traps = 0;
+    check(rejects(new Proxy(nodes, {get() { ++traps; }})) && traps === 0, 'author proxy');
+    Object.defineProperty(nodes, 'length', {get() { return 10; }, configurable: true});
+    check(nodes.length === 10 && getLength.call(nodes) === size, 'own length override');
+    delete nodes.length;
+    Object.setPrototypeOf(nodes, {get length() { return 7; }});
+    check(nodes.length === 7 && getLength.call(nodes) === size, 'prototype override');
+    root.remove();
+  }
+  const iframe = document.createElement('iframe');
+  document.body.append(iframe);
+  const child = iframe.contentDocument;
+  child.body.append(child.createElement('span'));
+  const childNodes = child.querySelectorAll('span');
+  check(Object.getPrototypeOf(childNodes) === iframe.contentWindow.NodeList.prototype && getLength.call(childNodes) === 1, 'cross-realm receiver');
+  const nodes = document.querySelectorAll('span');
+  Object.defineProperty(NodeList.prototype, 'length', {get() { return 23; }, configurable: true});
+  check(nodes.length === 23 && getLength.call(nodes) === 0, 'interface prototype override');
+  return 'ok';
+})()
+"#,
+        )
+        .expect("NodeList length should preserve native receiver and author overrides");
+    assert_eq!(result, "ok");
+}
+#[test]
 fn main_document_static_nodelist_reads_preserve_wrapper_identity() {
     let markup = format!(
         "<!doctype html><html><body>{}</body></html>",

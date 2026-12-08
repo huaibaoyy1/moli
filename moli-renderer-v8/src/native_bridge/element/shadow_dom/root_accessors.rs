@@ -774,8 +774,7 @@ fn get_shadow_root_style_sheets_for_receiver<'s>(
         return;
     }
     let holder = receiver;
-    let slot = v8str(scope, SHADOW_ROOT_STYLE_SHEETS_SLOT);
-    if let Some(existing) = holder.get(scope, slot.into())
+    if let Some(existing) = get_private_value(scope, holder, SHADOW_ROOT_STYLE_SHEETS_SLOT)
         && !existing.is_undefined()
     {
         if let Ok(list) = v8::Local::<v8::Object>::try_from(existing) {
@@ -797,7 +796,7 @@ fn get_shadow_root_style_sheets_for_receiver<'s>(
         return;
     }
     let list = new_style_sheet_list_object(scope);
-    let _ = holder.set(scope, slot.into(), list.into());
+    set_private_value(scope, holder, SHADOW_ROOT_STYLE_SHEETS_SLOT, list.into());
     if is_live_receiver {
         sync_shadow_root_style_sheets(scope, list, unsafe { &*runtime_ptr }, handle);
     } else {

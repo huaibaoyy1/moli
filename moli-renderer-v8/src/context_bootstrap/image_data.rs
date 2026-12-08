@@ -47,17 +47,17 @@ struct ImageDataPrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = image_data_getter_callback,
-        data = callback_data_index_value(scope, 2),
-        enumerable
-    )]
-    data: (),
-    #[webapi(
-        accessor_property,
-        getter = image_data_getter_callback,
         data = callback_data_index_value(scope, 3),
         enumerable
     )]
     color_space: (),
+    #[webapi(
+        accessor_property,
+        getter = image_data_getter_callback,
+        data = callback_data_index_value(scope, 2),
+        enumerable
+    )]
+    data: (),
     #[webapi(
         accessor_property,
         getter = image_data_getter_callback,
@@ -109,6 +109,7 @@ struct ImageDataSettingsMembers {
     color_space: ImageDataColorSpace,
 }
 
+/// 用尺寸或像素数组构造ImageData；参数为当前作用域、构造调用和返回槽，返回原生实例；非法尺寸/类型由WebIDL转换抛错，必须通过new调用，保留固定像素数组身份。
 pub(super) fn image_data_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -130,6 +131,8 @@ pub(super) fn image_data_constructor_callback<'s>(
     ImageDataObjectDeclaration::new(width, height, color_space, "rgba-unorm8", data)
         .initialize(scope, args.this())
         .expect("ImageData declaration should initialize object");
+    // Chrome将固定像素数组作为可枚举的只读自有值公开，不能套用普通原型属性的去重规则。
+    let _ = args.this().define_own_property(scope, v8str(scope, "data").into(), data.into(), v8::PropertyAttribute::READ_ONLY);
     rv.set(args.this().into());
 }
 

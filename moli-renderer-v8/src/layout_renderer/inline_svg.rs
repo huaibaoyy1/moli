@@ -39,6 +39,7 @@ pub(super) fn replaced_resource(
     host: &DomHost,
     node: DomHandle,
     style: &ResolvedLayoutStyle,
+    fonts: bool,
 ) -> Option<LayoutImageResource> {
     let declarations = computed_root_declarations(style);
     let source_limit = moli_image::MAX_ENCODED_SVG_BYTES
@@ -63,7 +64,7 @@ pub(super) fn replaced_resource(
         );
         return None;
     };
-    let svg = match moli_image::decode_svg_image(source.as_bytes()) {
+    let svg = match moli_image::decode_svg_image_with_fonts(source.as_bytes(),fonts) {
         Ok(svg) => Arc::new(svg),
         Err(error) => {
             tracing::debug!(

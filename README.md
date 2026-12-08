@@ -49,34 +49,34 @@ resource footprint.
 Moli helps your AI agent fetch and extract web pages, search the web, and
 automate browser tasks.
 
-Use it through the CLI, CDP, WebDriver Classic, or WebDriver BiDi.
+Release uses the Core dynamic library through a language binding or the C ABI; CLI, CDP and WebDriver are dev-only.
+
+[使用手册索引](Huaibao/README.md) · [Moli配置使用手册](Huaibao/MOLI_CONFIGURATION.md) · [Moli更新记录](doc/references/MOLI_IMPROVEMENTS.md) · [Huaibao使用手册](Huaibao/HUAIBAO_CONTROLS.md) · [Huaibao更新记录](doc/references/HUAIBAO_UPDATES.md)
 
 Moli supports Linux, macOS, and Windows.
 
 ## Quick start
 
-Give this prompt to your AI agent:
+Build Core locally: `cargo build --locked --release -p moli-embed`. Windows uses `huaibao.dll`, Linux `libhuaibao.so`, and macOS `libhuaibao.dylib`. The ABI header is `moli-embed/include/moli.h`; check the ABI version before creating an engine.
 
-```text
-Install the skills under https://github.com/lexmount/moli/tree/main/skills,
-follow their instructions to download and install the latest prebuilt Moli
-binary, then use moli-webfetch to fetch https://example.com and show me the
-result.
-```
+Pushing to `main` runs [Build Huaibao Core and Node SDK](.github/workflows/build-core.yml). The `huaibao-node-*` artifacts for Windows x64, Linux x64, and Linux arm64 each include the release Core library, `huaibao.node`, the wrapper, and type declarations. Download the artifact for your platform, extract it to a directory, then load that directory with Node.js 22 or later. Archived upstream workflows are under [`.github/disabled-workflows`](.github/disabled-workflows).
 
-### Direct installation
+The separate local packager bundles Core with C ABI headers and license files. See [release packaging](docs/RELEASING.md) and the [binding manual](Huaibao/RELEASE_RESOURCE_USAGE.md).
 
-On Linux or macOS:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
-```
-
-On Windows, run in PowerShell:
+For a local Windows Node package, supply the root of your Node source tree for its headers:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
+.\build-node-windows.bat release "<Node source root>"
+```
+
+Run the [Node release Page example](Huaibao/examples/page-options/node-release.mjs) from the repository root with `node Huaibao/examples/page-options/node-release.mjs`. Other languages can use the Core ABI.
+
+### Development CLI
+
+The CLI examples below are dev-only. Build first; Windows also supports `.\build-windows.bat quick`. Add `target/quick-dev` to PATH or use its executable path.
+
+```bash
+cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
 ```
 
 ## Showcase
@@ -109,7 +109,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/rele
   <sub>rust-lang.org rendered by Moli, with its live DOM, CSS, and geometry available in Chrome DevTools.</sub>
 </p>
 
-## CLI usage
+## CLI usage (dev)
 
 ### Extract a page
 
@@ -289,6 +289,8 @@ queried. The system has no incrementally maintained layout tree, damage graph,
 retained display list, GPU compositor, or persistent window.
 
 ## Benchmark
+
+Historical measurements below retain their original build profiles and versions; they do not measure the current Core DLL or the new dev-only CLI.
 
 The following measurements show Moli's current capability envelope. They cover
 real websites, automation clients, Chromium/WPT behavior checks, and a large

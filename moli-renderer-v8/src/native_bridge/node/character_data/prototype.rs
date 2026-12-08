@@ -35,6 +35,8 @@ struct CharacterDataPrototypeDeclaration {
 struct TextPrototypeDeclaration {
     #[webapi(accessor_property, getter = text_whole_text_getter_callback)]
     whole_text: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Text"))]
+    assigned_slot: (),
     #[webapi(method, length = 1, callback = text_split_text_callback)]
     split_text: (),
 }
@@ -44,6 +46,22 @@ struct TextPrototypeDeclaration {
 struct ProcessingInstructionPrototypeDeclaration {
     #[webapi(accessor_property, getter = processing_instruction_target_getter_callback)]
     target: (),
+    #[webapi(accessor_property, getter = processing_instruction_sheet_getter_callback)]
+    sheet: (),
+    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    get_attribute: (),
+    #[webapi(method, length = 0, callback = processing_instruction_stub_callback)]
+    get_attribute_names: (),
+    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    has_attribute: (),
+    #[webapi(method, length = 0, callback = processing_instruction_stub_callback)]
+    has_attributes: (),
+    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    remove_attribute: (),
+    #[webapi(method, length = 2, callback = processing_instruction_stub_callback)]
+    set_attribute: (),
+    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    toggle_attribute: (),
 }
 
 fn receiver_has_native_node<'a>(
@@ -287,6 +305,40 @@ fn processing_instruction_target_getter_callback<'a>(
         return;
     };
     rv.set(value.into());
+}
+
+/// 读取 ProcessingInstruction.sheet。
+///
+/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收 getter 结果。
+/// 返回 `null`；receiver 非 ProcessingInstruction 时抛出 `TypeError`。
+/// 调用注意事项：sheet 尚未实现，合法 receiver 暂返回空值。
+fn processing_instruction_sheet_getter_callback<'a>(
+    scope: &mut v8::PinScope<'a, '_>,
+    args: v8::FunctionCallbackArguments<'a>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::ProcessingInstruction::is_instance(scope, args.this()) {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_null();
+}
+
+/// 为尚未实现的 ProcessingInstruction 方法保留 receiver 校验。
+///
+/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收方法结果。
+/// 返回 `undefined`；receiver 非 ProcessingInstruction 时抛出 `TypeError`。
+/// 调用注意事项：该占位不读取或修改 DOM 属性。
+fn processing_instruction_stub_callback<'a>(
+    scope: &mut v8::PinScope<'a, '_>,
+    args: v8::FunctionCallbackArguments<'a>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::ProcessingInstruction::is_instance(scope, args.this()) {
+        webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_undefined();
 }
 
 pub(crate) fn install_character_data_template_bindings<'s>(

@@ -36,14 +36,14 @@ struct GeolocationObjectDeclaration {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Geolocation, enumerable)]
 struct GeolocationPrototypeMethodsDeclaration {
+    #[webapi(method, length = 1, callback = geolocation_clear_watch_callback)]
+    clear_watch: (),
+
     #[webapi(method, length = 1, callback = geolocation_get_current_position_callback)]
     get_current_position: (),
 
     #[webapi(method, length = 1, callback = geolocation_watch_position_callback)]
     watch_position: (),
-
-    #[webapi(method, length = 1, callback = geolocation_clear_watch_callback)]
-    clear_watch: (),
 }
 
 #[derive(WebApiObject)]
@@ -64,18 +64,14 @@ struct GeolocationPositionErrorPrototypeDeclaration {
 
     #[webapi(accessor_property, getter = geolocation_position_error_message_getter_callback)]
     message: (),
-}
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::GeolocationPositionError, enumerable)]
-struct GeolocationPositionErrorConstantsDeclaration {
-    #[webapi(constant = "PERMISSION_DENIED", value = 1u32)]
+    #[webapi(constant = "PERMISSION_DENIED", value = 1u32, dont_delete)]
     permission_denied: (),
 
-    #[webapi(constant = "POSITION_UNAVAILABLE", value = 2u32)]
+    #[webapi(constant = "POSITION_UNAVAILABLE", value = 2u32, dont_delete)]
     position_unavailable: (),
 
-    #[webapi(constant = "TIMEOUT", value = 3u32)]
+    #[webapi(constant = "TIMEOUT", value = 3u32, dont_delete)]
     timeout: (),
 }
 
@@ -125,6 +121,10 @@ struct PositionOptions {
     maximum_age: u32,
 }
 
+/// 按静态基线顺序安装地理位置模板，并直接固定常量的不可配置属性。
+///
+/// `scope` 与 `template` 属于正在创建的 Realm，`interface_name` 指定接口。
+/// 无返回值；未知接口不额外安装成员，不抛出异常。必须在实例创建前调用。
 pub(super) fn install_geolocation_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -137,11 +137,8 @@ pub(super) fn install_geolocation_template_bindings<'s>(
             GeolocationPrototypeMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "GeolocationPositionError" => {
+            GeolocationPositionErrorPrototypeDeclaration::initialize_template(scope, template);
             GeolocationPositionErrorPrototypeDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
-            GeolocationPositionErrorConstantsDeclaration::initialize_template(scope, template);
-            GeolocationPositionErrorConstantsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }

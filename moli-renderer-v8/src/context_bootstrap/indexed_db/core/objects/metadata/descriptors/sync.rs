@@ -10,9 +10,13 @@ use moli_webapi_declare::WebApiObject;
     enumerable
 )]
 struct IdbObjectStoreSurfaceDeclaration<'scope, 'value> {
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_NAME_SLOT)]
     name: &'value str,
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_KEY_PATH_SLOT)]
     key_path: v8::Local<'scope, v8::Value>,
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_AUTO_INCREMENT_SLOT)]
     auto_increment: bool,
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_INDEX_NAMES_SLOT)]
     index_names: v8::Local<'scope, v8::Object>,
 }
 

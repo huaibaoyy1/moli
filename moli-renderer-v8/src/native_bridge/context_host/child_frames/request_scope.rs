@@ -839,13 +839,18 @@ impl JsContextHost {
             && !self.child_browsing_context_has_opaque_origin(handle)
     }
 
+    /// 合并容器属性与实际父Document已提交的sandbox限制；参数为frame容器，返回出生策略，无错误，不读取父容器当前属性来放宽已生效限制。
     pub(in crate::native_bridge::context_host) fn child_browsing_context_sandbox_policy_from_owner(
         &self,
         handle: DomHandle,
     ) -> crate::document_runtime::DocumentSandboxPolicy {
-        document_sandbox_policy_from_attribute(
-            self.dom_host().get_attribute(handle, "sandbox").as_deref(),
-        )
+        let inherited = self.child_browsing_context_parent_handle(handle)
+            .and_then(|parent| self.child_browsing_contexts.get(&parent).map(|entry| entry.document_sandbox_policy()))
+            .or_else(|| self.child_browsing_context_popup_owner_id(handle).and_then(|popup| self.lightweight_popup_policy_container(popup).map(|policy| policy.sandbox)))
+            .unwrap_or_else(|| self.document_policy_container().sandbox);
+        // 已有合并操作取限制并集；出生时只读取一层已冻结父策略，避免每次沿整个祖先链递归。
+        document_sandbox_policy_from_attribute(self.dom_host().get_attribute(handle, "sandbox").as_deref())
+            .with_response_content_security_policy(inherited)
     }
 
     pub(crate) fn child_browsing_context_document_credentialless(&self, handle: DomHandle) -> bool {
@@ -1052,6 +1057,18 @@ mod tests {
         );
         assert!(document_sandbox_policy_from_attribute(Some("ALLOW-MODALS")).allows_modals);
         assert!(document_sandbox_policy_from_attribute(None).allows_modals);
+    }
+
+    /// 无参数；断言后代容器不能放宽父Document限制，失败时panic，覆盖无属性与显式allow-same-origin的出生策略。
+    #[test]
+    fn nested_iframe_inherits_committed_parent_sandbox() {
+        let parent = document_sandbox_policy_from_attribute(Some("allow-scripts"));
+        let inherited = document_sandbox_policy_from_attribute(None).with_response_content_security_policy(parent);
+        assert_eq!(inherited, parent);
+        let child = document_sandbox_policy_from_attribute(Some("allow-scripts allow-same-origin allow-modals allow-top-navigation allow-popups-to-escape-sandbox"))
+            .with_response_content_security_policy(parent);
+        assert!(child.forces_opaque_origin && child.allows_scripts && child.sandboxes_document_domain);
+        assert!(!child.allows_modals && !child.allows_top_navigation && !child.allows_popups_to_escape);
     }
 
     #[test]

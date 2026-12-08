@@ -230,6 +230,8 @@ pub const VERSION_STRING: &str =
 // TODO(piscisaureus): Ideally this trait would not be exported.
 pub use support::MapFnTo;
 
+mod context_shared_buffer;
+
 pub const TYPED_ARRAY_MAX_SIZE_IN_HEAP: usize =
   binding::v8__TYPED_ARRAY_MAX_SIZE_IN_HEAP as _;
 

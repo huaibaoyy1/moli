@@ -257,10 +257,10 @@ def main() -> int:
         "--url", help="Inspect another public URL; requires --list-tools"
     )
     parser.add_argument(
-        "--moli-bin", help="Path to a release Moli binary with native WebMCP support"
+        "--moli-bin", help="Path to a development Moli CLI with native WebMCP support"
     )
     parser.add_argument(
-        "--cdp-endpoint", help="Reuse a release Moli server, e.g. http://127.0.0.1:9222"
+        "--cdp-endpoint", help="Reuse a development Moli server, e.g. http://127.0.0.1:9222"
     )
     parser.add_argument("--http-proxy", help="HTTP proxy used by the Moli process")
     parser.add_argument(

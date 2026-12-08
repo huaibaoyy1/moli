@@ -24,6 +24,9 @@ pub(in crate::context_bootstrap::css_runtime::supports) fn css_supports_property
     }
 
     let property_lower = property_trimmed.to_ascii_lowercase();
+    if property_lower == "-moz-appearance" {
+        return false;
+    }
     let canonical_property = moli_css_parse::canonical_style_property_name(property_trimmed);
     let value_lower = value_trimmed.to_ascii_lowercase();
 

@@ -73,6 +73,7 @@ impl BrowserContext {
             host.document_cookie_manager_surface =
                 self.default_document_cookie_manager_surface.clone();
         }
+        host.native_file_checksum = host.runtime_slot.pending_auxiliary_page().is_none() && self.default_native_file_checksum;
         host.set_base_cache_disabled(self.global_cache_disabled);
         if let Some(config) = self.page_navigation_runtime_config.clone() {
             let engine = self.new_page_navigation_engine_for_auxiliary(

@@ -24,12 +24,8 @@ struct TextEncoderObjectDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TextEncoder, enumerable)]
+#[webapi(interface = web_api_interfaces::TextEncoder)]
 struct TextEncoderPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = text_encoder_encode_callback)]
-    encode: (),
-    #[webapi(method, length = 2, callback = text_encoder_encode_into_callback)]
-    encode_into: (),
     #[webapi(
         accessor_property,
         getter = text_codec_string_attribute_getter_callback,
@@ -37,6 +33,10 @@ struct TextEncoderPrototypeDeclaration {
         enumerable
     )]
     encoding: (),
+    #[webapi(enumerable, method, length = 0, callback = text_encoder_encode_callback)]
+    encode: (),
+    #[webapi(enumerable, method, length = 2, callback = text_encoder_encode_into_callback)]
+    encode_into: (),
 }
 
 #[derive(WebApiObject)]
@@ -51,10 +51,8 @@ struct TextDecoderObjectDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TextDecoder, enumerable)]
+#[webapi(interface = web_api_interfaces::TextDecoder)]
 struct TextDecoderPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = text_decoder_decode_callback)]
-    decode: (),
     #[webapi(
         accessor_property,
         getter = text_codec_string_attribute_getter_callback,
@@ -76,6 +74,8 @@ struct TextDecoderPrototypeDeclaration {
         enumerable
     )]
     ignore_bom: (),
+    #[webapi(enumerable, method, length = 0, callback = text_decoder_decode_callback)]
+    decode: (),
 }
 
 #[derive(WebApiObject)]

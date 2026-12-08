@@ -18,18 +18,18 @@ pub(in crate::context_bootstrap) fn current_document_object<'s>(
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
+/// 创建指定Document的真实Range；参数为owner作用域和文档，返回合法实例或分配/绑定失败None；使用intrinsic构造器避免页面替换全局Range劫持原生选区。
 pub(in crate::context_bootstrap) fn new_range_for_document<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global.get(scope, v8str(scope, "Range").into())?;
-    let ctor = v8::Local::<v8::Function>::try_from(ctor).ok()?;
+    let ctor = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "Range").ok()?;
     let range = ctor.new_instance(scope, &[])?;
     initialize_range_object(scope, range, document);
     Some(range)
 }
 
+/// 初始化真实 Range 的原生身份与活动边界记录；参数为作用域、带两个内部字段的工厂对象及所属文档，无返回值；内部布局不足时退出，接口注册失败视为内部错误，不通过公开原型判断身份。构造、createRange、cloneRange 和 Selection 共用此入口。
 pub(in crate::context_bootstrap) fn initialize_range_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,
@@ -38,6 +38,7 @@ pub(in crate::context_bootstrap) fn initialize_range_object<'s>(
     if range.internal_field_count() < RANGE_WRAPPER_INTERNAL_FIELD_COUNT {
         return;
     }
+    crate::web_api_interfaces::Range::DESCRIPTOR.initialize(scope, range).expect("Range interface should initialize");
     let existing_handle = range_native_record_handle(scope, range);
     initialize_native_range_record(scope, range, document, existing_handle);
 }

@@ -23,28 +23,28 @@ use crate::native_bridge::bindings::set_named_constructor_prototype;
 use crate::webidl::WebIdlCallbackInterface;
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::NodeIterator, enumerable)]
+#[webapi(interface = web_api_interfaces::NodeIterator, enumerable, receiver)]
 struct NodeIteratorPrototypeDeclaration {
     #[webapi(accessor_property, getter = node_iterator_root_getter)]
     root: (),
-    #[webapi(accessor_property, getter = node_iterator_what_to_show_getter)]
-    what_to_show: (),
-    #[webapi(accessor_property, getter = node_iterator_filter_getter)]
-    filter: (),
     #[webapi(accessor_property, getter = node_iterator_reference_node_getter)]
     reference_node: (),
     #[webapi(accessor_property, getter = node_iterator_pointer_before_reference_node_getter)]
     pointer_before_reference_node: (),
+    #[webapi(accessor_property, getter = node_iterator_what_to_show_getter)]
+    what_to_show: (),
+    #[webapi(accessor_property, getter = node_iterator_filter_getter)]
+    filter: (),
+    #[webapi(method, length = 0, callback = node_iterator_detach_callback)]
+    detach: (),
     #[webapi(method, length = 0, callback = node_iterator_next_node_callback)]
     next_node: (),
     #[webapi(method, length = 0, callback = node_iterator_previous_node_callback)]
     previous_node: (),
-    #[webapi(method, length = 0, callback = node_iterator_detach_callback)]
-    detach: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::TreeWalker, enumerable)]
+#[webapi(interface = web_api_interfaces::TreeWalker, enumerable, receiver)]
 struct TreeWalkerPrototypeDeclaration {
     #[webapi(accessor_property, getter = tree_walker_root_getter)]
     root: (),
@@ -58,20 +58,20 @@ struct TreeWalkerPrototypeDeclaration {
         setter = tree_walker_current_node_setter
     )]
     current_node: (),
-    #[webapi(method, length = 0, callback = tree_walker_parent_node_callback)]
-    parent_node: (),
     #[webapi(method, length = 0, callback = tree_walker_first_child_callback)]
     first_child: (),
     #[webapi(method, length = 0, callback = tree_walker_last_child_callback)]
     last_child: (),
-    #[webapi(method, length = 0, callback = tree_walker_next_sibling_callback)]
-    next_sibling: (),
-    #[webapi(method, length = 0, callback = tree_walker_previous_sibling_callback)]
-    previous_sibling: (),
     #[webapi(method, length = 0, callback = tree_walker_next_node_callback)]
     next_node: (),
+    #[webapi(method, length = 0, callback = tree_walker_next_sibling_callback)]
+    next_sibling: (),
+    #[webapi(method, length = 0, callback = tree_walker_parent_node_callback)]
+    parent_node: (),
     #[webapi(method, length = 0, callback = tree_walker_previous_node_callback)]
     previous_node: (),
+    #[webapi(method, length = 0, callback = tree_walker_previous_sibling_callback)]
+    previous_sibling: (),
 }
 
 pub(in crate::native_bridge) fn build_node_iterator_wrapper_template<'s, 'i>(
@@ -131,6 +131,7 @@ pub(in crate::native_bridge) fn build_node_iterator_wrapper<'s>(
         "NodeIterator wrapper must expose its state id field"
     );
     set_named_constructor_prototype(scope, wrapper, "NodeIterator");
+    web_api_interfaces::NodeIterator::DESCRIPTOR.initialize(scope, wrapper).expect("NodeIterator native brand should initialize");
     wrapper
 }
 
@@ -158,5 +159,6 @@ pub(in crate::native_bridge) fn build_tree_walker_wrapper<'s>(
         "TreeWalker wrapper must expose its state id field"
     );
     set_named_constructor_prototype(scope, wrapper, "TreeWalker");
+    web_api_interfaces::TreeWalker::DESCRIPTOR.initialize(scope, wrapper).expect("TreeWalker native brand should initialize");
     wrapper
 }

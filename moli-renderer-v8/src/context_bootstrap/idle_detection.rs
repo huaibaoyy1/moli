@@ -1,5 +1,6 @@
 use super::{
     SIMPLE_EVENT_TARGET_SLOT, dispatch_simple_event_target_event, global_constructor_object,
+    simple_object_event_set_ordered_handler,
 };
 use crate::web_api_interfaces;
 use crate::{
@@ -17,6 +18,7 @@ const IDLE_DETECTOR_USER_ACTIVE_SLOT: &str = "__lmIdleDetectorUserActive";
 const IDLE_DETECTOR_SCREEN_UNLOCKED_SLOT: &str = "__lmIdleDetectorScreenUnlocked";
 const IDLE_DETECTOR_LISTENERS_SLOT: &str = "__lmIdleDetectorListeners";
 const IDLE_DETECTOR_REGISTRY_SLOT: &str = "__lmIdleDetectorRegistry";
+const IDLE_DETECTOR_ONCHANGE_SLOT: &str = "__lmIdleDetectorOnchange";
 const MINIMUM_IDLE_THRESHOLD_MS: u32 = 60_000;
 const ACTUAL_IDLE_STATE: crate::protocol_types::EmulatedIdleOverride =
     crate::protocol_types::EmulatedIdleOverride {
@@ -39,7 +41,7 @@ struct IdleDetectorObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = IDLE_DETECTOR_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(data_property = "onchange", init = "null")]
+    #[webapi(slot = IDLE_DETECTOR_ONCHANGE_SLOT, init = "null")]
     onchange: (),
 }
 
@@ -60,7 +62,10 @@ struct IdleDetectorPrototypeDeclaration {
     )]
     screen_state: (),
 
-    #[webapi(method, length = 0, callback = idle_detector_start_callback)]
+    #[webapi(accessor_property, getter = idle_detector_onchange_getter, setter = idle_detector_onchange_setter, receiver = web_api_interfaces::IdleDetector::is_instance, enumerable)]
+    onchange: (),
+
+    #[webapi(method, length = 0, enumerable, callback = idle_detector_start_callback, returns_promise)]
     start: (),
 }
 
@@ -70,6 +75,7 @@ struct IdleDetectorConstructorDeclaration {
     #[webapi(
         static_method = "requestPermission",
         length = 0,
+        returns_promise,
         callback = idle_detector_request_permission_callback
     )]
     request_permission: (),
@@ -159,6 +165,28 @@ fn idle_detector_screen_state_getter<'s>(
     let unlocked = get_private_value(scope, detector, IDLE_DETECTOR_SCREEN_UNLOCKED_SLOT)
         .is_some_and(|value| value.boolean_value(scope));
     rv.set(v8str(scope, if unlocked { "unlocked" } else { "locked" }).into());
+}
+
+/// 返回 IdleDetector.onchange 的事件处理器；非法 receiver 由模板绑定抛出 TypeError。
+fn idle_detector_onchange_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    rv.set(get_private_value(scope, args.this(), IDLE_DETECTOR_ONCHANGE_SLOT).unwrap_or_else(|| v8::null(scope).into()));
+}
+
+/// 设置 IdleDetector.onchange 并同步 change 事件的有序 handler；非法 receiver 由模板绑定抛出 TypeError。
+fn idle_detector_onchange_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let active = args.get(0).is_object();
+    let value = if active { args.get(0) } else { v8::null(scope).into() };
+    set_private_value(scope, args.this(), IDLE_DETECTOR_ONCHANGE_SLOT, value);
+    simple_object_event_set_ordered_handler(scope, args.this(), IDLE_DETECTOR_LISTENERS_SLOT, "change", IDLE_DETECTOR_ONCHANGE_SLOT, active);
+    rv.set_undefined();
 }
 
 fn idle_detector_start_callback<'s>(

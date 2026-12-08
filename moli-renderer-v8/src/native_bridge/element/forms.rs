@@ -25,8 +25,7 @@ use super::super::{
     throw_dom_exception, webidl_long_from_number,
 };
 use super::{
-    attribute_property_getter_from_object_or_detached,
-    boolean_attribute_property_getter_from_object_or_detached, close_dialog_element,
+    attribute_property_getter_from_object_or_detached, close_dialog_element,
     construct_simple_event, construct_submit_event, dispatch_public_event, element_attribute,
     element_has_attribute, html_element_getter_receiver, html_element_setter_receiver,
     navigate_form_target_browsing_context, parse_non_negative_dimension, property_usv_string_value,
@@ -83,7 +82,8 @@ pub(in crate::native_bridge::element) fn set_form_dom_string_attribute_property_
     let Some(value) = form_dom_string_property_value(scope, value, owner, property, false) else {
         return;
     };
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, object)
+    let Some((runtime_ptr, handle)) =
+        super::reflection::element_reflection_receiver_or_throw(scope, object)
     else {
         return;
     };
@@ -115,6 +115,7 @@ pub(in crate::native_bridge) use self::autocomplete::{
 
 pub(crate) use self::form_element::{
     autofill_related_form_control_elements, form_control_elements, form_data_control_elements,
+    is_form_control_handle,
 };
 pub(in crate::native_bridge) use self::form_element::{
     fieldset_elements_getter_function, form_accept_charset_getter_function,
@@ -248,7 +249,7 @@ pub(in crate::native_bridge) use self::text_control::{
 pub(crate) use self::validation::control_has_datalist_ancestor;
 pub(crate) use self::validation::v8_pattern_is_usable;
 pub(in crate::native_bridge) use self::validation::{
-    control_check_validity_callback, control_matches_validity_pseudo,
+    control_check_validity_callback, control_matches_validity_pseudo, control_validity_for_object,
     control_report_validity_callback, control_set_custom_validity_callback,
     control_validation_message_getter_function, control_validity_getter_function,
     control_will_validate_getter_function, dispatch_invalid_event, form_check_validity_callback,

@@ -19,6 +19,7 @@ mod history_support;
 mod input_support;
 mod js_evaluation;
 mod navigation_diagnostics;
+#[cfg(any(test, feature = "devtools-protocol"))]
 mod network_resource_support;
 mod page_state_cache;
 mod protocol_support;
@@ -38,11 +39,9 @@ use crate::renderer::{
     RendererPageState,
 };
 use anyhow::Result;
-pub use command_dispatch::{
-    CompletedDevToolsIoCommandDispatch, CompletedPageCommand,
-    CompletedRuntimeInspectorCommandDispatch, PendingDevToolsIoCommandDispatch, PendingPageCommand,
-    PendingRuntimeInspectorCommandDispatch,
-};
+pub use command_dispatch::{CompletedPageCommand, PendingPageCommand};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use command_dispatch::{CompletedDevToolsIoCommandDispatch, CompletedRuntimeInspectorCommandDispatch, PendingDevToolsIoCommandDispatch, PendingRuntimeInspectorCommandDispatch};
 
 #[cfg(all(test, debug_assertions))]
 use crate::network::ResourceRequestClient;
@@ -69,46 +68,49 @@ pub use input_support::{
     decode_insert_text_completion,
 };
 pub use moli_page_types::DomScrollIntoViewRect;
+pub use moli_page_types::SessionHistoryUpdateKind;
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub use moli_page_types::{
-    RendererDomDebuggerDomBreakpointType, RendererDomDebuggerEventListenerBreakpoint,
-    RendererDomDebuggerXhrBreakpoint, RendererInspectorProtocolConfiguration,
-    RendererInspectorProtocolConfigurationCommand, RendererInspectorSessionRestoreSnapshot,
-    SessionHistoryUpdateKind, V8InspectorSessionAttach, V8InspectorSessionState,
+    RendererDomDebuggerDomBreakpointType,
+    RendererDomDebuggerEventListenerBreakpoint, RendererDomDebuggerXhrBreakpoint,
+    RendererInspectorProtocolConfiguration, RendererInspectorProtocolConfigurationCommand,
+    RendererInspectorSessionRestoreSnapshot, V8InspectorSessionAttach, V8InspectorSessionState,
     renderer_inspector_protocol_configuration_command_from_message,
     renderer_inspector_protocol_configuration_command_from_method,
 };
 pub use moli_renderer_v8::dom::native::SelectedFile;
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub use moli_renderer_v8::network::{
     RendererNetworkResourceLoadOutcome, RendererNetworkResourceLoadPreparation,
     RendererNetworkResourceLoadResponse, RendererPreparedNetworkResourceLoad,
 };
 pub use moli_renderer_v8::{
-    CompletedWorkerRuntimeInspectorCommandDispatch, DevToolsSessionKey,
-    PendingWorkerRuntimeInspectorSessionResponse, RendererActivityDiagnostics,
-    RendererAgentAttachmentId, RendererAutofillAddressField, RendererAutofillCreditCard,
-    RendererAutofillTriggerOutcome, RendererAutofillTriggerRequest,
-    RendererAuxiliaryDocumentResponse, RendererAuxiliaryNavigationKind, RendererAuxiliaryWindow,
-    RendererBrowsingContextGroup, RendererBrowsingContextName, RendererCaptureScreencastFrameReply,
+    DevToolsSessionKey, RendererActivityDiagnostics, RendererAgentAttachmentId,
+    RendererAutofillAddressField, RendererAutofillCreditCard, RendererAutofillTriggerOutcome,
+    RendererAutofillTriggerRequest, RendererAuxiliaryDocumentResponse,
+    RendererAuxiliaryNavigationKind, RendererAuxiliaryWindow, RendererBrowsingContextGroup,
+    RendererBrowsingContextName, RendererCaptureScreencastFrameReply,
     RendererCaptureScreencastFrameRequest, RendererCaptureScreenshotReply,
     RendererCaptureScreenshotRequest, RendererCapturedDocumentEnvironment,
-    RendererCommandTurnCompletion, RendererCommandTurnOutput, RendererDedicatedWorkerTargetEvent,
-    RendererDedicatedWorkerTargetInfo, RendererDevToolsAgentToken, RendererDocumentHitTestResult,
+    RendererCommandTurnCompletion, RendererCommandTurnOutput,
+    RendererDedicatedWorkerTargetEvent, RendererDedicatedWorkerTargetInfo,
+    RendererDevToolsAgentToken, RendererDocumentHitTestResult,
     RendererDocumentIsolateAccountingDiagnostics, RendererDocumentLifecycleEvent,
     RendererDocumentLifecycleEventKind, RendererDocumentLifecycleIdentity,
     RendererDocumentLifecycleMilestone, RendererDocumentLifecycleSnapshot,
     RendererDocumentLifecycleWaitOutcome, RendererDocumentLifecycleWaiter,
     RendererDocumentNodeGeometry, RendererDocumentSourcedSameDocumentNavigation,
     RendererDocumentSourcedTopLevelLocationNavigation, RendererDocumentTerminationReason,
+    RendererNavigationResponseTiming,
     RendererDocumentToken, RendererDomAttributeMutation, RendererDomAttributeMutationOutcome,
-    RendererDomDebuggerDomBreakpointResolution, RendererDomDebuggerEventListener,
-    RendererDomDebuggerEventListenersResolution, RendererDomEdit, RendererDomEditOutcome,
-    RendererDomFocusOutcome, RendererDomMutationEvent, RendererDomMutationEventBatch,
+    RendererDomDebuggerEventListener, RendererDomEdit, RendererDomEditOutcome,
+    RendererDomFocusOutcome,
     RendererDomSnapshotCaptureOptions, RendererDomSnapshotCapturePayload, RendererDragData,
     RendererDragDataItem, RendererDraggedDirectory, RendererDraggedFile, RendererFrameToken,
-    RendererInputDispatchOutcome, RendererInspectorCommandRoute,
-    RendererJavaScriptDialogCompletion, RendererJavaScriptDialogId, RendererJavaScriptDialogResult,
-    RendererJavaScriptDialogSource, RendererLayoutMetrics, RendererLifecycleEpoch,
-    RendererLifecycleEventStamp, RendererLifecycleStartReason, RendererLifecycleTerminationStamp,
+    RendererInputDispatchOutcome, RendererJavaScriptDialogCompletion,
+    RendererJavaScriptDialogId, RendererJavaScriptDialogResult, RendererJavaScriptDialogSource,
+    RendererLayoutMetrics, RendererLifecycleEpoch, RendererLifecycleEventStamp,
+    RendererLifecycleStartReason, RendererLifecycleTerminationStamp,
     RendererMainDocumentCommit, RendererMainDocumentResource, RendererNavigationInitiator,
     RendererPageCommandPostResponseContinuation, RendererPageCreationArtifacts,
     RendererPageCreationDiagnostics, RendererPageDiagnosticsSnapshot, RendererPageDumpFormat,
@@ -118,14 +120,9 @@ pub use moli_renderer_v8::{
     RendererPendingFileChooserActivation, RendererPendingJavaScriptDialog,
     RendererPendingPopupActivation, RendererPendingSameDocumentNavigation,
     RendererPendingTopLevelHistoryTraversal, RendererPendingWindowOpenEvent,
-    RendererPerformanceMetricSnapshot, RendererPointerEventProperties,
-    RendererPopupActivationSource, RendererPopupDisposition, RendererResourceContentBody,
-    RendererResourceSearchRequest, RendererResourceTextSearchOutcome, RendererRuntimeCommandOutput,
-    RendererRuntimeHeapUsage, RendererRuntimeInspectorIoCommandClaim,
-    RendererRuntimeInspectorIoCommandRoute, RendererRuntimeInspectorMainCommandCompletion,
-    RendererRuntimeInspectorMainCommandRoute, RendererRuntimeInspectorMessage,
-    RendererRuntimeInspectorMessageBatch, RendererRuntimeInspectorProtocolMessage,
-    RendererRuntimeInspectorProtocolMessageValueMut, RendererRuntimeObservableSourceItem,
+    RendererPointerEventProperties, RendererPopupActivationSource, RendererPopupDisposition,
+    RendererResourceContentBody, RendererResourceSearchRequest,
+    RendererResourceTextSearchOutcome, RendererRuntimeObservableSourceItem,
     RendererRuntimeObservableSourceSummary, RendererRuntimeRealmInfo, RendererScreenshotClip,
     RendererScreenshotFormat, RendererScreenshotPurpose, RendererScreenshotRegion,
     RendererScrollIntoViewResult, RendererServiceWorkerConsoleMessage,
@@ -137,6 +134,18 @@ pub use moli_renderer_v8::{
     RendererSharedWorkerTargetInfo, RendererSyntheticResponseBody, RendererTextSearchMatch,
     RendererTouchPoint, RendererVisualStateToken, RendererWindowDocumentSource,
     RuntimeConsoleMessageSnapshot,
+};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use moli_renderer_v8::{
+    RendererDomMutationEvent, RendererDomMutationEventBatch,
+    CompletedWorkerRuntimeInspectorCommandDispatch,
+    PendingWorkerRuntimeInspectorSessionResponse, RendererDomDebuggerDomBreakpointResolution,
+    RendererDomDebuggerEventListenersResolution, RendererInspectorCommandRoute,
+    RendererPerformanceMetricSnapshot, RendererRuntimeCommandOutput, RendererRuntimeHeapUsage,
+    RendererRuntimeInspectorIoCommandClaim, RendererRuntimeInspectorIoCommandRoute,
+    RendererRuntimeInspectorMainCommandCompletion, RendererRuntimeInspectorMainCommandRoute,
+    RendererRuntimeInspectorMessage, RendererRuntimeInspectorMessageBatch,
+    RendererRuntimeInspectorProtocolMessage, RendererRuntimeInspectorProtocolMessageValueMut,
 };
 pub use moli_renderer_v8::{
     RendererAppManifest, RendererAppManifestDisplayMode, RendererAppManifestError,
@@ -150,11 +159,17 @@ pub use moli_renderer_v8::{
     RendererElementClickError, RendererElementClickTarget, RendererPreparedPointerClick,
 };
 pub use moli_renderer_v8::{
-    RendererPopupActivationParts, RendererRuntimeInspectorMessageResponseOrder,
+    RendererPopupActivationParts,
+};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use moli_renderer_v8::{
+    RendererRuntimeInspectorMessageResponseOrder,
 };
 pub use navigation_diagnostics::{NavigationRedirect, NavigationResponse};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use protocol_support::BidiPreloadChannelHandoff;
 pub use protocol_support::{
-    BidiPreloadChannelHandoff, ChildFrameAttachmentSnapshot, ChildFrameDetachmentSnapshot,
+    ChildFrameAttachmentSnapshot, ChildFrameDetachmentSnapshot,
     ChildFrameDocumentNetworkActivitySnapshot, ChildFrameDocumentNetworkSnapshot,
     ChildFrameDocumentOpenedSnapshot, ChildFrameNavigationSnapshot, ChildFrameTreeEventSnapshot,
     ChildFrameTreeSnapshot, ContentSecurityPolicyIssueSnapshot, ContentSecurityPolicyViolationType,
@@ -178,9 +193,9 @@ pub use protocol_support::{
     subresource_auth_credentials_for_challenge,
 };
 pub use renderer_command_support::DocumentNodeClientRectResolution;
-pub use renderer_command_support::{
-    DocumentNodeRuntimeObjectResolution, PageObservableOutputUpdate, TestingOutcome,
-};
+pub use renderer_command_support::{PageObservableOutputUpdate, TestingOutcome};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use renderer_command_support::DocumentNodeRuntimeObjectResolution;
 
 #[cfg(test)]
 use crate::renderer::RendererPageTestingHandle;
@@ -190,12 +205,17 @@ pub use crate::renderer::{
     RendererDocumentNodeAttributesResolution, RendererDocumentNodePropertyResolution,
     RendererDocumentNodeReference, RendererDocumentNodeTextResolution,
     RendererDocumentQuerySelectorNode, RendererDocumentQuerySelectorResolution,
-    RendererDocumentQuerySelectorWithChildNodeSnapshotEvents, RendererDomBidiNodeBindingResolution,
-    RendererDomBidiNodeSharedIdResolution, RendererDomFrontendNodeBindingResolution,
-    RendererDomNodeCreationStackFrame, RendererDomNodeCreationStackTrace, RendererDomNodeReference,
+    RendererDocumentQuerySelectorWithChildNodeSnapshotEvents,
+    RendererDomBidiNodeBindingResolution, RendererDomBidiNodeSharedIdResolution,
+    RendererDomFrontendNodeBindingResolution, RendererDomNodeCreationStackFrame,
+    RendererDomNodeCreationStackTrace, RendererDomNodeReference,
     RendererDomNodeStackTraceResolution, RendererDomSearchRegistration,
-    RendererDomSearchResultNode, RendererDomSearchResultsResolution, RendererRuntimeRemoteObject,
-    RendererStyleSheetHeader, RendererStyleSheetInventoryUpdate, RendererStyleSheetPayload,
+    RendererDomSearchResultNode, RendererDomSearchResultsResolution, RendererStyleSheetHeader,
+    RendererStyleSheetInventoryUpdate, RendererStyleSheetPayload,
+};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub use crate::renderer::{
+    RendererRuntimeRemoteObject,
 };
 
 pub struct Page {
@@ -207,9 +227,12 @@ pub struct Page {
     // most recently.
     idle_override: Option<EmulatedIdleOverride>,
     handle: RendererPageHandle,
+    #[cfg(any(test, feature = "devtools-protocol"))]
     renderer_agent_attachment_id: Option<RendererAgentAttachmentId>,
+    #[cfg(any(test, feature = "devtools-protocol"))]
     renderer_devtools_command_session_id: Option<String>,
     page_creation_artifacts: Option<Box<RendererPageCreationArtifacts>>,
+    browser_context_runtime: Option<moli_renderer_v8::RendererBrowserContextRuntime>,
 }
 
 impl fmt::Debug for Page {
@@ -252,9 +275,12 @@ impl Page {
             page_state: PageStateCache::new(page_state),
             idle_override,
             handle,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_agent_attachment_id: None,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_devtools_command_session_id: None,
             page_creation_artifacts: None,
+            browser_context_runtime: None,
         }
     }
 
@@ -269,10 +295,20 @@ impl Page {
             page_state: PageStateCache::new(page_state),
             idle_override,
             handle,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_agent_attachment_id: None,
+            #[cfg(any(test, feature = "devtools-protocol"))]
             renderer_devtools_command_session_id: None,
             page_creation_artifacts: Some(Box::new(page_creation_artifacts)),
+            browser_context_runtime: None,
         }
+    }
+
+    pub(crate) fn attach_browser_context_runtime(
+        &mut self,
+        runtime: moli_renderer_v8::RendererBrowserContextRuntime,
+    ) {
+        self.browser_context_runtime = Some(runtime);
     }
 
     /// Takes the renderer lifecycle facts captured while this page was created.
@@ -296,21 +332,25 @@ impl Page {
     /// ordinary V8 Inspector command. Protocol integrations use this boundary
     /// to retire the Page without waiting behind a session lane.
     #[doc(hidden)]
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn crash_devtools_target_from_io(&self) {
         self.handle.crash_devtools_target_from_io();
     }
 
     #[doc(hidden)]
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn set_renderer_devtools_command_session_id(&mut self, session_id: Option<String>) {
         self.renderer_devtools_command_session_id = session_id;
     }
 
     #[doc(hidden)]
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn renderer_agent_attachment_id(&self) -> Option<RendererAgentAttachmentId> {
         self.renderer_agent_attachment_id
     }
 
     #[doc(hidden)]
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn bind_renderer_agent_attachment(&mut self, id: RendererAgentAttachmentId) {
         self.renderer_agent_attachment_id = Some(id);
     }

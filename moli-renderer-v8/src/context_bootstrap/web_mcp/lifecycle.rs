@@ -1,5 +1,6 @@
 //! Retire document state before running author code at a browser task boundary.
 
+#[cfg(feature = "devtools-protocol")]
 use moli_page_types::{RendererWebMcpEvent, RendererWebMcpResult, RendererWebMcpToolId};
 
 use crate::{
@@ -7,9 +8,11 @@ use crate::{
     util::context_host_ptr_from_global_bridge,
 };
 
+#[cfg(feature = "devtools-protocol")]
+use super::navigation;
 use super::{
     bindings::dom_error,
-    execution, navigation,
+    execution,
     state::{ModelContextStore, ToolExecutor},
     tasks::{queue_task, remove_abort_registration},
 };
@@ -26,39 +29,46 @@ impl ModelContextStore {
         *self = Self::default();
     }
 
+    /// 回收指定文档的工具与执行；owner为文档身份，dev事件写入可选编译的events输出，无返回值，无错误，Promise/abort统一在后续浏览器任务处理。
     pub(crate) fn retire_document(
         &mut self,
         owner: WindowDocumentOwner,
-    ) -> Vec<RendererWebMcpEvent> {
-        let mut events = Vec::new();
+        #[cfg(feature = "devtools-protocol")] events: &mut Vec<RendererWebMcpEvent>,
+    ) {
+        #[cfg(feature = "devtools-protocol")]
         let observed = !self.enabled_sessions.is_empty();
         self.retired_deliveries.extend(
             self.deliveries
                 .extract_if(|_, delivery| delivery.caller_owner == owner)
                 .map(|(_, delivery)| delivery),
         );
-        if let Some(id) = self.navigation_results.remove(&owner)
+        let _navigation = self.navigation_results.remove(&owner);
+        #[cfg(feature = "devtools-protocol")]
+        if let Some(id) = _navigation
             && observed
         {
             events.push(navigation::failure_event(id));
         }
-        self.child_navigations.retain(|_, (binding, id)| {
+        self.child_navigations.retain(|_, (binding, _id)| {
             if WindowDocumentOwner::Frame(binding.owner()) == owner {
+                #[cfg(feature = "devtools-protocol")]
                 if observed {
-                    events.push(navigation::failure_event(id.clone()));
+                    events.push(navigation::failure_event(_id.clone()));
                 }
                 false
             } else {
                 true
             }
         });
+        #[cfg(feature = "devtools-protocol")]
         let mut removed = Vec::new();
         for (_, entry) in self.documents.extract_if(|_, entry| entry.owner == owner) {
-            for (name, tool) in entry.tools {
+            for (_name, tool) in entry.tools {
+                #[cfg(feature = "devtools-protocol")]
                 if observed && entry.frame_tree.is_none() {
                     removed.push(RendererWebMcpToolId {
                         frame_id: entry.frame_id.clone(),
-                        name,
+                        name: _name,
                     });
                 }
                 if let ToolExecutor::Callback(callback) = tool.executor {
@@ -68,15 +78,17 @@ impl ModelContextStore {
                 }
             }
         }
+        #[cfg(feature = "devtools-protocol")]
         if !removed.is_empty() {
             events.push(RendererWebMcpEvent::ToolsRemoved(removed));
         }
-        for (id, invocation) in self.pending.extract_if(|_, invocation| {
+        for (_id, invocation) in self.pending.extract_if(|_, invocation| {
             invocation.owner == owner || invocation.caller_owner == owner
         }) {
+            #[cfg(feature = "devtools-protocol")]
             if observed && invocation.frame_tree.is_none() {
                 events.push(RendererWebMcpEvent::ToolResponded {
-                    invocation_id: id,
+                    invocation_id: _id,
                     result: if invocation.caller_cancel_requested {
                         RendererWebMcpResult::Canceled
                     } else {
@@ -89,7 +101,6 @@ impl ModelContextStore {
             }
             self.retired_invocations.push(invocation);
         }
-        events
     }
 }
 

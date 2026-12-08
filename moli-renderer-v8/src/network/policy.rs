@@ -22,6 +22,47 @@ fn next_memory_cache_partition_id() -> u64 {
 type SharedHeaderList = Arc<[(Box<str>, Box<[u8]>)]>;
 type SharedPatternList = Arc<[Box<str>]>;
 
+/// 参数 blocked 为已屏蔽类型、resource_type 为待查类型；返回是否放行，无 I/O 或错误。
+fn resource_type_enabled(blocked: &[SubresourceResourceType], resource_type: SubresourceResourceType) -> bool {
+    !blocked.contains(&resource_type) && !(matches!(resource_type, SubresourceResourceType::Audio | SubresourceResourceType::Video) && blocked.contains(&SubresourceResourceType::Media))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalResourceOverride {
+    pub pattern: Box<str>,
+    pub content_type: Box<str>,
+    pub body: Arc<[u8]>,
+}
+
+impl LocalResourceOverride {
+    /// 创建一条将 URL 模式映射到固定本地响应内容的规则。
+    ///
+    /// # 参数
+    ///
+    /// * `pattern` - 按 Moli URL 模式语法匹配的完整请求 URL。
+    /// * `content_type` - 本地响应的 MIME 类型。
+    /// * `body` - 已读取到内存的响应字节。
+    ///
+    /// # 返回
+    ///
+    /// 返回可安装到 Page 网络策略中的规则。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行验证或 I/O，不返回错误。
+    pub fn new(
+        pattern: impl Into<Box<str>>,
+        content_type: impl Into<Box<str>>,
+        body: Vec<u8>,
+    ) -> Self {
+        Self {
+            pattern: pattern.into(),
+            content_type: content_type.into(),
+            body: Arc::from(body),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct PageNetworkPolicyState {
     revision: u64,
@@ -34,6 +75,13 @@ struct PageNetworkPolicyState {
     author_styles_disabled: bool,
     bypass_service_worker: bool,
     cache_disabled: bool,
+    blocked_resource_types: Arc<[SubresourceResourceType]>,
+    allowed_resource_url_patterns: Option<SharedPatternList>,
+    http_proxy_override: Option<Box<str>>,
+    local_resource_overrides: Arc<[LocalResourceOverride]>,
+    local_resource_directory: Option<super::PageLocalResourceDirectory>,
+    resource_cache: Option<crate::network::PageResourceCache>,
+    interception: moli_fetch::interception::RequestBroker,
 }
 
 impl PageNetworkPolicyState {
@@ -58,6 +106,13 @@ impl Default for PageNetworkPolicyState {
             author_styles_disabled: false,
             bypass_service_worker: false,
             cache_disabled: false,
+            blocked_resource_types: Arc::from([]),
+            allowed_resource_url_patterns: None,
+            http_proxy_override: None,
+            local_resource_overrides: Arc::from([]),
+            local_resource_directory: None,
+            resource_cache: None,
+            interception: Default::default(),
         }
     }
 }
@@ -104,6 +159,9 @@ impl Default for PageNetworkPolicy {
 }
 
 impl PageNetworkPolicy {
+    /// 无参数；返回同Page跨Document/专用Worker的纯Rust请求控制器；不执行IO，Page隔离副本使用新控制器。
+    pub fn request_broker(&self) -> moli_fetch::interception::RequestBroker { self.state.lock().interception.clone() }
+
     pub fn new(
         optional_resource_fetch_mask: OptionalResourceFetchMask,
         subframe_loading_enabled: bool,
@@ -125,7 +183,9 @@ impl PageNetworkPolicy {
     /// state. This is the target-creation boundary; ordinary `clone()` keeps
     /// sharing the original target policy.
     pub fn isolated_copy(&self) -> Self {
-        Self::from_snapshot(self.snapshot())
+        let copy = Self::from_snapshot(self.snapshot());
+        copy.state.lock().interception = Default::default();
+        copy
     }
 
     /// Returns a Document-owned mutable view within the same Page target.
@@ -163,6 +223,13 @@ impl PageNetworkPolicy {
                 author_styles_disabled: snapshot.author_styles_disabled,
                 bypass_service_worker: snapshot.bypass_service_worker,
                 cache_disabled: snapshot.cache_disabled,
+                blocked_resource_types: snapshot.blocked_resource_types,
+                allowed_resource_url_patterns: snapshot.allowed_resource_url_patterns,
+                http_proxy_override: snapshot.http_proxy_override,
+                local_resource_overrides: snapshot.local_resource_overrides,
+                local_resource_directory: snapshot.local_resource_directory,
+                resource_cache: snapshot.resource_cache,
+                interception: snapshot.interception,
             })),
             network_conditions: Arc::new(Mutex::new(PageNetworkConditionsState {
                 revision: snapshot.network_conditions_revision,
@@ -192,6 +259,13 @@ impl PageNetworkPolicy {
                 author_styles_disabled: snapshot.author_styles_disabled,
                 bypass_service_worker: snapshot.bypass_service_worker,
                 cache_disabled: snapshot.cache_disabled,
+                blocked_resource_types: snapshot.blocked_resource_types,
+                allowed_resource_url_patterns: snapshot.allowed_resource_url_patterns,
+                http_proxy_override: snapshot.http_proxy_override,
+                local_resource_overrides: snapshot.local_resource_overrides,
+                local_resource_directory: snapshot.local_resource_directory,
+                resource_cache: snapshot.resource_cache,
+                interception: snapshot.interception,
             })),
             network_conditions: Arc::clone(&self.network_conditions),
         }
@@ -228,6 +302,13 @@ impl PageNetworkPolicy {
             author_styles_disabled: state.author_styles_disabled,
             bypass_service_worker: state.bypass_service_worker,
             cache_disabled: state.cache_disabled,
+            blocked_resource_types: state.blocked_resource_types.clone(),
+            allowed_resource_url_patterns: state.allowed_resource_url_patterns.clone(),
+            http_proxy_override: state.http_proxy_override.clone(),
+            local_resource_overrides: state.local_resource_overrides.clone(),
+            local_resource_directory: state.local_resource_directory.clone(),
+            resource_cache: state.resource_cache.clone(),
+            interception: state.interception.clone(),
         }
     }
 
@@ -282,6 +363,11 @@ impl PageNetworkPolicy {
         }
         conditions.offline = offline;
         conditions.advance_revision();
+    }
+
+    /// 返回当前 Page 的 URL 屏蔽规则，无参数或错误；仅在文档创建边界复制一次，保留 Core 配置。
+    pub fn blocked_url_patterns(&self) -> Vec<String> {
+        self.state.lock().blocked_url_patterns.iter().map(ToString::to_string).collect()
     }
 
     pub fn set_blocked_url_patterns(&self, patterns: &[String]) {
@@ -373,8 +459,175 @@ impl PageNetworkPolicy {
         state.advance_revision();
     }
 
+    /// 添加或替换一条本地资源规则；相同 pattern 的后注册规则替换旧规则。
+    ///
+    /// # 参数
+    ///
+    /// * `resource` - URL 模式与固定响应内容。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_local_resource_override(&self, resource: LocalResourceOverride) {
+        let mut state = self.state.lock();
+        let mut resources = state.local_resource_overrides.to_vec();
+        resources.retain(|item| item.pattern != resource.pattern);
+        resources.push(resource);
+        state.local_resource_overrides = Arc::from(resources);
+        state.advance_revision();
+    }
+
+    /// 清除该 Page 当前所有本地资源规则。
+    ///
+    /// # 参数
+    ///
+    /// 无。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn clear_local_resource_overrides(&self) {
+        let mut state = self.state.lock();
+        if state.local_resource_overrides.is_empty() {
+            return;
+        }
+        state.local_resource_overrides = Arc::from([]);
+        state.advance_revision();
+    }
+
     pub fn cache_disabled(&self) -> bool {
         self.state.lock().cache_disabled
+    }
+
+    /// 参数 directory 为初始化后的只读目录或 None；返回空，不执行 I/O，替换后新请求使用新快照。
+    pub fn set_local_resource_directory(&self, directory: Option<super::PageLocalResourceDirectory>) {
+        let mut state = self.state.lock();
+        state.local_resource_directory = directory;
+        state.advance_revision();
+    }
+
+    /// 参数 cache 为已初始化的目录缓存或 None；返回空且不读盘。普通 clone 共享缓存。
+    pub fn set_resource_cache(&self, cache: Option<crate::network::PageResourceCache>) {
+        let mut state = self.state.lock();
+        state.resource_cache = cache;
+        state.advance_revision();
+    }
+
+    /// 设置当前 Page 是否允许请求指定资源类型。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 资源类型，例如脚本或样式表。
+    /// * `enabled` - 为 `false` 时在发送到 wreq 前直接阻止请求。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_resource_fetch_enabled(&self, resource_type: SubresourceResourceType, enabled: bool) {
+        let mut state = self.state.lock();
+        let mut blocked = state.blocked_resource_types.to_vec();
+        if enabled {
+            blocked.retain(|item| *item != resource_type);
+        } else if !blocked.contains(&resource_type) {
+            blocked.push(resource_type);
+        }
+        let blocked: Arc<[SubresourceResourceType]> = Arc::from(blocked);
+        if state.blocked_resource_types != blocked {
+            state.blocked_resource_types = blocked;
+            state.advance_revision();
+        }
+    }
+
+    /// 清除显式资源类型屏蔽，保留 optional resource mask。
+    pub fn clear_resource_fetch_overrides(&self) {
+        let mut state = self.state.lock();
+        if state.blocked_resource_types.is_empty() {
+            return;
+        }
+        state.blocked_resource_types = Arc::from([]);
+        state.advance_revision();
+    }
+
+    /// 查询指定资源类型是否允许请求。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 要查询的资源类型。
+    ///
+    /// # 返回
+    ///
+    /// 资源类型未被屏蔽时返回 `true`。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn resource_fetch_enabled(&self, resource_type: SubresourceResourceType) -> bool {
+        resource_type_enabled(&self.state.lock().blocked_resource_types, resource_type)
+    }
+
+    /// 设置当前 Page 的子资源 URL 白名单。
+    ///
+    /// # 参数
+    ///
+    /// * `patterns` - `Some` 时仅允许匹配这些模式的子资源；`None` 表示不启用白名单。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_allowed_resource_url_patterns(&self, patterns: Option<&[String]>) {
+        let patterns = patterns.map(|patterns| {
+            Arc::from(
+                patterns
+                    .iter()
+                    .map(|pattern| pattern.clone().into_boxed_str())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        let mut state = self.state.lock();
+        if state.allowed_resource_url_patterns == patterns {
+            return;
+        }
+        state.allowed_resource_url_patterns = patterns;
+        state.advance_revision();
+    }
+
+    /// 设置当前 Page 请求使用的代理覆盖。
+    ///
+    /// # 参数
+    ///
+    /// * `proxy` - HTTP、HTTPS 或 SOCKS 代理；`None` 表示继承 FetchConfig。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 代理格式错误会在实际请求进入 wreq 时返回错误。
+    pub fn set_http_proxy_override(&self, proxy: Option<String>) {
+        let proxy = proxy.map(Into::into);
+        let mut state = self.state.lock();
+        if state.http_proxy_override == proxy {
+            return;
+        }
+        state.http_proxy_override = proxy;
+        state.advance_revision();
     }
 }
 
@@ -396,6 +649,13 @@ pub struct PageNetworkPolicySnapshot {
     author_styles_disabled: bool,
     bypass_service_worker: bool,
     cache_disabled: bool,
+    blocked_resource_types: Arc<[SubresourceResourceType]>,
+    allowed_resource_url_patterns: Option<SharedPatternList>,
+    http_proxy_override: Option<Box<str>>,
+    local_resource_overrides: Arc<[LocalResourceOverride]>,
+    local_resource_directory: Option<super::PageLocalResourceDirectory>,
+    resource_cache: Option<crate::network::PageResourceCache>,
+    interception: moli_fetch::interception::RequestBroker,
 }
 
 impl PageNetworkPolicySnapshot {
@@ -428,13 +688,63 @@ impl PageNetworkPolicySnapshot {
         self.cache_disabled
     }
 
+    /// 查询此策略快照是否允许指定资源类型的请求。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 要查询的资源类型。
+    ///
+    /// # 返回
+    ///
+    /// 资源类型未被屏蔽时返回 `true`。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn resource_fetch_enabled(&self, resource_type: SubresourceResourceType) -> bool {
+        resource_type_enabled(&self.blocked_resource_types, resource_type)
+    }
+
+    /// 返回只读目录快照；无参数、I/O 或错误，clone 共享轻量文件名索引。
+    pub(crate) fn local_resource_directory(&self) -> Option<super::PageLocalResourceDirectory> {
+        self.local_resource_directory.clone()
+    }
+
+    pub(crate) fn local_resource_override(
+        &self,
+        url: &url::Url,
+    ) -> Option<LocalResourceOverride> {
+        self.local_resource_overrides
+            .iter()
+            .rev()
+            .find(|resource| url_pattern_matches(&resource.pattern, url.as_str()))
+            .cloned()
+    }
+
+    pub(crate) fn resource_cache(&self) -> Option<crate::network::PageResourceCache> {
+        self.resource_cache.clone()
+    }
+
+    fn has_fresh_cached_resource(&self, request: &Request) -> bool {
+        self.resource_cache
+            .as_ref()
+            .is_some_and(|cache| !self.cache_disabled && request.cache_mode().allows_memory_cache_lookup() && cache.has_fresh(request))
+    }
+
     pub(crate) fn blocks_url(&self, url: &url::Url) -> bool {
         self.blocked_url_patterns
             .iter()
             .any(|pattern| url_pattern_matches(pattern, url.as_str()))
     }
 
-    pub(crate) fn apply_to_request(&self, mut request: Request) -> Result<Request> {
+    pub(crate) fn apply_to_request(&self, request: Request) -> Result<Request> {
+        let has_cached_resource = self.has_fresh_cached_resource(&request);
+        self.apply_to_request_with_cached_resource(request, has_cached_resource)
+    }
+
+    /// 参数 request 为请求、has_cached_resource 为实际命中结果；返回校验后的请求或策略错误。
+    /// 目录文件缺失时传 false 重新检查屏蔽，避免索引预检意外授予网络访问权限。
+    pub(super) fn apply_to_request_with_cached_resource(&self, mut request: Request, has_cached_resource: bool) -> Result<Request> {
         // Worker fetch/XHR enforce their loading policy at the API boundary,
         // but still inherit the identity captured by their resource lease.
         if let Some(identity) = &self.browser_identity {
@@ -444,20 +754,35 @@ impl PageNetworkPolicySnapshot {
         if !request.uses_page_network_policy() {
             return Ok(request);
         }
+        request = request.with_redirect_url_blocklist(self.blocked_url_patterns.clone());
 
-        if self.network_offline {
-            return Err(anyhow!("Network emulation offline"));
+        if request.http_proxy_override().is_none()
+            && let Some(proxy) = &self.http_proxy_override
+        {
+            request = request.with_http_proxy_override(Some(proxy.to_string()));
         }
+
         if self.blocks_url(&request.url) {
             return Err(anyhow!(BLOCKED_BY_CLIENT_ERROR_TEXT));
         }
-        if self.author_styles_disabled
+        let has_local_override = self.local_resource_override(&request.url).is_some();
+        if self.network_offline && !has_local_override && !has_cached_resource {
+            return Err(anyhow!("Network emulation offline"));
+        }
+        if !has_local_override && !has_cached_resource
+            && self.author_styles_disabled
             && matches!(
                 request.resource_type,
                 moli_fetch::RequestResourceType::CssStyleSheet
                     | moli_fetch::RequestResourceType::LatePreloadCssStyleSheet
             )
         {
+            return Err(anyhow!(BLOCKED_BY_CLIENT_ERROR_TEXT));
+        }
+        if !has_local_override && !has_cached_resource && self.blocks_request(&request) {
+            return Err(anyhow!(BLOCKED_BY_CLIENT_ERROR_TEXT));
+        }
+        if !has_local_override && !has_cached_resource && self.blocks_allowlisted_resource(&request) {
             return Err(anyhow!(BLOCKED_BY_CLIENT_ERROR_TEXT));
         }
 
@@ -471,7 +796,95 @@ impl PageNetworkPolicySnapshot {
                 &request.request_headers,
             );
         }
+        if let Some(patterns) = &self.allowed_resource_url_patterns
+            && is_subresource_request(&request)
+        {
+            let patterns = patterns.iter().map(ToString::to_string).collect::<Vec<_>>();
+            request = request.with_redirect_url_allowlist(&patterns);
+        }
         Ok(request)
+    }
+
+    fn blocks_request(&self, request: &Request) -> bool {
+        let resource_type = request
+            .browser_request_metadata
+            .and_then(subresource_type_for_browser_request_metadata)
+            .or_else(|| subresource_type_for_request_resource_type(request.resource_type));
+        let Some(resource_type) = resource_type else {
+            return false;
+        };
+        !self.resource_fetch_enabled(resource_type)
+    }
+
+    fn blocks_allowlisted_resource(&self, request: &Request) -> bool {
+        let Some(patterns) = &self.allowed_resource_url_patterns else {
+            return false;
+        };
+        is_subresource_request(request)
+            && !patterns
+                .iter()
+                .any(|pattern| url_pattern_matches(pattern, request.url.as_str()))
+    }
+}
+
+fn is_subresource_request(request: &Request) -> bool {
+    request.browser_request_metadata.is_some()
+        || request.resource_type != moli_fetch::RequestResourceType::Raw
+        || request.request_mode != moli_fetch::RequestMode::Navigate
+}
+
+fn subresource_type_for_browser_request_metadata(
+    metadata: moli_fetch::BrowserRequestMetadata,
+) -> Option<SubresourceResourceType> {
+    Some(match metadata {
+        moli_fetch::BrowserRequestMetadata::Audio => SubresourceResourceType::Audio,
+        moli_fetch::BrowserRequestMetadata::AudioWorklet => SubresourceResourceType::Audio,
+        moli_fetch::BrowserRequestMetadata::Beacon => SubresourceResourceType::Ping,
+        moli_fetch::BrowserRequestMetadata::EventSource => SubresourceResourceType::EventSource,
+        moli_fetch::BrowserRequestMetadata::Fetch => SubresourceResourceType::Fetch,
+        moli_fetch::BrowserRequestMetadata::Font => SubresourceResourceType::Font,
+        moli_fetch::BrowserRequestMetadata::Image => SubresourceResourceType::Image,
+        moli_fetch::BrowserRequestMetadata::JsonModule => SubresourceResourceType::Script,
+        moli_fetch::BrowserRequestMetadata::Manifest => SubresourceResourceType::Manifest,
+        moli_fetch::BrowserRequestMetadata::Ping => SubresourceResourceType::Ping,
+        moli_fetch::BrowserRequestMetadata::Script => SubresourceResourceType::Script,
+        moli_fetch::BrowserRequestMetadata::Style
+        | moli_fetch::BrowserRequestMetadata::StyleModule => {
+            SubresourceResourceType::Stylesheet
+        }
+        moli_fetch::BrowserRequestMetadata::TextTrack => SubresourceResourceType::TextTrack,
+        moli_fetch::BrowserRequestMetadata::Video => SubresourceResourceType::Video,
+        moli_fetch::BrowserRequestMetadata::Xhr => SubresourceResourceType::Xhr,
+    })
+}
+
+fn subresource_type_for_request_resource_type(
+    resource_type: moli_fetch::RequestResourceType,
+) -> Option<SubresourceResourceType> {
+    match resource_type {
+        moli_fetch::RequestResourceType::Script
+        | moli_fetch::RequestResourceType::ParserBlockingScript
+        | moli_fetch::RequestResourceType::ClassicAsyncOrDeferScript
+        | moli_fetch::RequestResourceType::LatePreloadScript => {
+            Some(SubresourceResourceType::Script)
+        }
+        moli_fetch::RequestResourceType::CssStyleSheet
+        | moli_fetch::RequestResourceType::LatePreloadCssStyleSheet => {
+            Some(SubresourceResourceType::Stylesheet)
+        }
+        moli_fetch::RequestResourceType::Image => Some(SubresourceResourceType::Image),
+        moli_fetch::RequestResourceType::Font => Some(SubresourceResourceType::Font),
+        moli_fetch::RequestResourceType::Media => Some(SubresourceResourceType::Media),
+        moli_fetch::RequestResourceType::TextTrack => Some(SubresourceResourceType::TextTrack),
+        moli_fetch::RequestResourceType::Manifest => Some(SubresourceResourceType::Manifest),
+        moli_fetch::RequestResourceType::Ping => Some(SubresourceResourceType::Ping),
+        moli_fetch::RequestResourceType::CspReport => Some(SubresourceResourceType::CspReport),
+        moli_fetch::RequestResourceType::Dictionary => Some(SubresourceResourceType::Dictionary),
+        moli_fetch::RequestResourceType::Beacon
+        | moli_fetch::RequestResourceType::LinkPrefetch
+        | moli_fetch::RequestResourceType::Raw
+        | moli_fetch::RequestResourceType::SpeculationRules
+        | moli_fetch::RequestResourceType::SvgDocument => None,
     }
 }
 
@@ -558,6 +971,183 @@ mod tests {
             script.resource_type,
             moli_fetch::RequestResourceType::Script
         );
+    }
+
+    #[test]
+    fn resource_type_policy_blocks_scripts_and_stylesheets_before_transport() {
+        let policy = PageNetworkPolicy::default();
+        policy.set_resource_fetch_enabled(SubresourceResourceType::Script, false);
+        policy.set_resource_fetch_enabled(SubresourceResourceType::Stylesheet, false);
+
+        for (resource_type, url) in [
+            (moli_fetch::RequestResourceType::Script, "https://example.test/app.js"),
+            (
+                moli_fetch::RequestResourceType::CssStyleSheet,
+                "https://example.test/app.css",
+            ),
+        ] {
+            let error = policy
+                .snapshot()
+                .apply_to_request(
+                    Request::get(url)
+                        .unwrap()
+                        .with_resource_type(resource_type)
+                        .with_page_network_policy(),
+                )
+                .expect_err("disabled resource type must not reach transport");
+            assert_eq!(error.to_string(), BLOCKED_BY_CLIENT_ERROR_TEXT);
+        }
+
+        assert!(!policy.resource_fetch_enabled(SubresourceResourceType::Script));
+        assert!(!policy.resource_fetch_enabled(SubresourceResourceType::Stylesheet));
+        assert!(policy.resource_fetch_enabled(SubresourceResourceType::Image));
+    }
+
+    #[test]
+    fn resource_allowlist_only_limits_subresources_and_keeps_block_rules_independent() {
+        let policy = PageNetworkPolicy::default();
+        let allowed_url = "https://example.test/app/main.js";
+        let blocked_url = "https://example.test/app/blocked.js";
+        policy.set_allowed_resource_url_patterns(Some(&[
+            allowed_url.to_owned(),
+            blocked_url.to_owned(),
+        ]));
+        policy.set_blocked_url_patterns(&[blocked_url.to_owned()]);
+
+        let allowed = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(allowed_url)
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect("an allowlisted script must pass");
+        assert_eq!(allowed.resource_type, moli_fetch::RequestResourceType::Script);
+
+        let explicitly_blocked = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(blocked_url)
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect_err("an explicit block must remain independent of the allowlist");
+        assert_eq!(
+            explicitly_blocked.to_string(),
+            BLOCKED_BY_CLIENT_ERROR_TEXT
+        );
+
+        let error = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get("https://example.test/app/other.js")
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect_err("a non-allowlisted subresource must be blocked");
+        assert_eq!(error.to_string(), BLOCKED_BY_CLIENT_ERROR_TEXT);
+
+        let navigation = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get("https://example.test/")
+                    .unwrap()
+                    .with_page_network_policy(),
+            )
+            .expect("the main navigation must not be filtered by the subresource allowlist");
+        assert_eq!(
+            navigation.resource_type,
+            moli_fetch::RequestResourceType::Raw
+        );
+
+        policy.set_blocked_url_patterns(&[allowed_url.to_owned()]);
+        let error = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(allowed_url)
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect_err("an explicit URL block must reject an allowlisted URL");
+        assert_eq!(error.to_string(), BLOCKED_BY_CLIENT_ERROR_TEXT);
+    }
+
+    #[test]
+    fn local_override_satisfies_allowlist_without_network_request() {
+        let policy = PageNetworkPolicy::default();
+        let url = "https://example.test/app/local.js";
+        policy.set_allowed_resource_url_patterns(Some(&[
+            "https://example.test/app/main.js".to_owned(),
+        ]));
+        policy.set_local_resource_override(LocalResourceOverride::new(
+            url,
+            "text/javascript",
+            b"local".to_vec(),
+        ));
+
+        let request = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(url)
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect("local reuse is independent of the network allowlist");
+        assert_eq!(request.resource_type, moli_fetch::RequestResourceType::Script);
+    }
+
+    #[test]
+    fn explicit_block_wins_over_local_override() {
+        let policy = PageNetworkPolicy::default();
+        let url = url::Url::parse("https://example.test/app.js").unwrap();
+        policy.set_blocked_url_patterns(&[url.to_string()]);
+        policy.set_resource_fetch_enabled(SubresourceResourceType::Script, false);
+        policy.set_local_resource_override(LocalResourceOverride::new(
+            url.to_string(),
+            "text/javascript",
+            b"local".to_vec(),
+        ));
+
+        let error = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(url.as_str())
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect_err("an explicit block must remain authoritative");
+        assert_eq!(error.to_string(), BLOCKED_BY_CLIENT_ERROR_TEXT);
+    }
+
+    #[test]
+    fn local_override_bypasses_only_the_allowlist() {
+        let policy = PageNetworkPolicy::default();
+        let url = url::Url::parse("https://example.test/app.js").unwrap();
+        policy.set_allowed_resource_url_patterns(Some(&[
+            "https://example.test/other.js".to_owned(),
+        ]));
+        policy.set_local_resource_override(LocalResourceOverride::new(
+            url.to_string(),
+            "text/javascript",
+            b"local".to_vec(),
+        ));
+
+        let request = policy
+            .snapshot()
+            .apply_to_request(
+                Request::get(url.as_str())
+                    .unwrap()
+                    .with_resource_type(moli_fetch::RequestResourceType::Script)
+                    .with_page_network_policy(),
+            )
+            .expect("a local override does not need a network allowlist entry");
+        assert_eq!(request.resource_type, moli_fetch::RequestResourceType::Script);
     }
 
     #[test]

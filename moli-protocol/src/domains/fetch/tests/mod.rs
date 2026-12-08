@@ -322,6 +322,7 @@ mod basics;
 mod command_correlation;
 mod header_bytes;
 mod navigation_auth;
+mod navigation_blocking;
 mod navigation_control;
 mod navigation_response_stage;
 mod navigation_subresource;

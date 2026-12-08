@@ -47,50 +47,6 @@ struct NodeFilterGlobalDeclaration<'scope> {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Node, enumerable)]
-struct NodeConstantsDeclaration {
-    #[webapi(constant = "ELEMENT_NODE", value = 1u32)]
-    _element_node: (),
-    #[webapi(constant = "ATTRIBUTE_NODE", value = 2u32)]
-    _attribute_node: (),
-    #[webapi(constant = "TEXT_NODE", value = 3u32)]
-    _text_node: (),
-    #[webapi(constant = "CDATA_SECTION_NODE", value = 4u32)]
-    _cdata_section_node: (),
-    #[webapi(constant = "ENTITY_REFERENCE_NODE", value = 5u32)]
-    _entity_reference_node: (),
-    #[webapi(constant = "ENTITY_NODE", value = 6u32)]
-    _entity_node: (),
-    #[webapi(constant = "PROCESSING_INSTRUCTION_NODE", value = 7u32)]
-    _processing_instruction_node: (),
-    #[webapi(constant = "COMMENT_NODE", value = 8u32)]
-    _comment_node: (),
-    #[webapi(constant = "DOCUMENT_NODE", value = 9u32)]
-    _document_node: (),
-    #[webapi(constant = "DOCUMENT_TYPE_NODE", value = 10u32)]
-    _document_type_node: (),
-    #[webapi(constant = "DOCUMENT_FRAGMENT_NODE", value = 11u32)]
-    _document_fragment_node: (),
-    #[webapi(constant = "NOTATION_NODE", value = 12u32)]
-    _notation_node: (),
-    #[webapi(constant = "DOCUMENT_POSITION_DISCONNECTED", value = 0x01u32)]
-    _document_position_disconnected: (),
-    #[webapi(constant = "DOCUMENT_POSITION_PRECEDING", value = 0x02u32)]
-    _document_position_preceding: (),
-    #[webapi(constant = "DOCUMENT_POSITION_FOLLOWING", value = 0x04u32)]
-    _document_position_following: (),
-    #[webapi(constant = "DOCUMENT_POSITION_CONTAINS", value = 0x08u32)]
-    _document_position_contains: (),
-    #[webapi(constant = "DOCUMENT_POSITION_CONTAINED_BY", value = 0x10u32)]
-    _document_position_contained_by: (),
-    #[webapi(
-        constant = "DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC",
-        value = 0x20u32
-    )]
-    _document_position_implementation_specific: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLTrackElement, enumerable)]
 struct HtmlTrackElementConstantsDeclaration {
     #[webapi(constant = "NONE", value = 0u32)]
@@ -126,6 +82,15 @@ struct MediaElementPrototypeConstantsDeclaration {
     _have_enough_data: (),
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
+struct WindowConstantsDeclaration {
+    #[webapi(constant = "TEMPORARY", value = 0u32, dont_delete)]
+    temporary: (),
+    #[webapi(constant = "PERSISTENT", value = 1u32, dont_delete)]
+    persistent: (),
+}
+
 pub(in crate::context_bootstrap) fn install_constructor_constant_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -133,49 +98,16 @@ pub(in crate::context_bootstrap) fn install_constructor_constant_template_bindin
 ) {
     let prototype = template.prototype_template(scope);
     match interface_name {
-        "Node" => {
-            NodeConstantsDeclaration::initialize_template(scope, template);
-            NodeConstantsDeclaration::initialize_prototype_template(scope, prototype);
+        "Window" => {
+            WindowConstantsDeclaration::initialize_template(scope, template);
+            WindowConstantsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "HTMLTrackElement" => {
             HtmlTrackElementConstantsDeclaration::initialize_template(scope, template);
             HtmlTrackElementConstantsDeclaration::initialize_prototype_template(scope, prototype);
         }
-        "HTMLMediaElement" | "HTMLAudioElement" | "HTMLVideoElement" => {
+        "HTMLMediaElement" => {
             MediaElementPrototypeConstantsDeclaration::initialize_template(scope, template);
-            MediaElementPrototypeConstantsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
-        }
-        "WebGLRenderingContext" | "WebGL2RenderingContext" => {
-            for (name, value) in super::super::canvas::WEBGL_CONSTANTS {
-                let value = v8::Number::new(scope, *value as f64);
-                template.set_with_attr(
-                    v8str(scope, name).into(),
-                    value.into(),
-                    v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
-                );
-                prototype.set_with_attr(
-                    v8str(scope, name).into(),
-                    value.into(),
-                    v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
-                );
-            }
-            if interface_name == "WebGL2RenderingContext" {
-                for (name, value) in super::super::canvas::WEBGL2_CONSTANTS {
-                    let value = v8::Number::new(scope, *value as f64);
-                    template.set_with_attr(
-                        v8str(scope, name).into(),
-                        value.into(),
-                        v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
-                    );
-                    prototype.set_with_attr(
-                        v8str(scope, name).into(),
-                        value.into(),
-                        v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_DELETE,
-                    );
-                }
-            }
         }
         _ => {}
     }

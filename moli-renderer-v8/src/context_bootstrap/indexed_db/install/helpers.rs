@@ -2,7 +2,7 @@ use super::*;
 use moli_webapi_declare::WebApiFunctionTemplate;
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "IDBEventTarget", enumerable)]
+#[webapi(name = "IDBEventTarget")]
 struct IdbEventTargetPrototypeDeclaration {
     #[webapi(method, length = 2, callback = idb_event_target_add_event_listener_callback)]
     add_event_listener: (),

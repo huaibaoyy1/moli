@@ -330,8 +330,10 @@ where
                     });
                 let effect_clip = expanded_filter_clip(effect_source_clip, &filters.effects);
                 let mut effect_layers = 0usize;
-                let needs_effect_layer =
-                    style.opacity() < 1.0 || style.blend_mode() != crate::PaintBlendMode::Normal;
+                // 恒等滤镜仍隔离子元素的混合绘制，复用无滤镜的合成层以跳过色彩计算。
+                let needs_effect_layer = style.opacity() < 1.0
+                    || style.blend_mode() != crate::PaintBlendMode::Normal
+                    || (filters.has_identity_effect && filters.effects.is_empty());
                 if needs_effect_layer {
                     snapshot.push_fragment(PaintFragment::PushLayer {
                         opacity: style.opacity(),

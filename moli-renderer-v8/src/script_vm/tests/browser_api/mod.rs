@@ -36,6 +36,7 @@ mod message_port_events;
 mod message_port_lifecycle;
 mod misc;
 mod navigation;
+mod navigator_platform_objects;
 mod performance;
 mod performance_memory;
 mod platform_identity;

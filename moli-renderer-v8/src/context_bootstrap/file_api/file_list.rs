@@ -18,6 +18,13 @@ struct FileListObjectDeclaration {
 struct FileListPrototypeAccessorsDeclaration {
     #[webapi(accessor_property, getter = file_list_length_getter_callback, enumerable)]
     length: (),
+    #[webapi(enumerable, method, length = 1, callback = file_list_item_callback)]
+    item: (),
+    #[webapi(
+        intrinsic_data_property = v8::Intrinsic::ArrayProtoValues,
+        symbol = "iterator",
+    )]
+    iterator: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

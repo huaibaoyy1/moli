@@ -1,5 +1,6 @@
 use super::*;
 use crate::web_api_interfaces;
+use crate::context_bootstrap::huaibao::NativeWorker;
 
 struct WorkerOptionsMembers {
     worker_type: WorkerScriptKind,
@@ -17,7 +18,7 @@ use crate::webidl;
 use crate::worker::{NestedWorkerContext, WorkerScriptKind};
 use moli_encoding::{encode_url_query_for_legacy_web, form_output_encoding_for_label};
 use moli_v8_util::v8_string;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
 const WORKER_INVALID_URL_MESSAGE: &str =
@@ -64,47 +65,11 @@ struct WorkerObjectDeclaration {
     #[webapi(slot = WORKER_ONERROR_SLOT, init = "null")]
     onerror_slot: (),
 
-    #[webapi(method, enumerable, callback = simple_event_target_add_event_listener_callback)]
-    add_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = simple_event_target_remove_event_listener_callback
-    )]
-    remove_event_listener: (),
-
-    #[webapi(method, enumerable, callback = simple_event_target_dispatch_event_callback)]
-    dispatch_event: (),
-
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = worker_event_handler_getter,
-        setter = worker_event_handler_setter,
-        data = callback_data_index_value(scope, 0)
-    )]
-    onmessage: (),
-
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = worker_event_handler_getter,
-        setter = worker_event_handler_setter,
-        data = callback_data_index_value(scope, 1)
-    )]
+    #[webapi(accessor_property, enumerable, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 1))]
     onmessageerror: (),
-
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = worker_event_handler_getter,
-        setter = worker_event_handler_setter,
-        data = callback_data_index_value(scope, 2)
-    )]
-    onerror: (),
 }
 
+/// 创建所属Realm的Dedicated Worker；参数为V8构造调用及返回槽，无Rust返回值；参数/URL/权限错误抛对应JS异常，配置只传原生快照，含本地、网络及嵌套路径。
 pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -320,6 +285,9 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 resolved_url.to_string(),
                 creator_request_client.clone(),
             )
+            .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
+            .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
             .with_module_credentials_mode(worker_options.credentials_mode)
             .with_module_static_import_initiator_url(base_url.clone())
@@ -334,15 +302,25 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             .with_storage_key_top_level_site(Some(creator_top_level_site.clone()))
             .with_creator_storage_key(creator_storage_key)
             .with_indexed_db_manager(host.indexed_db_manager())
-            .with_storage_bucket_store(Some(host.storage_bucket_store()))
-            .with_pause_evaluation_until_debugger(
-                host.browser_context_runtime()
-                    .dedicated_worker_pause_on_start_for_devtools(),
-            );
+            .with_storage_bucket_store(Some(host.storage_bucket_store()));
+            #[cfg(feature = "devtools-protocol")]
+            {
+                options = options.with_pause_evaluation_until_debugger(
+                    host.browser_context_runtime()
+                        .dedicated_worker_pause_on_start_for_devtools(),
+                );
+            }
             if let Some(client_id) = reserved_service_worker_client_id {
                 options = options.with_reserved_service_worker_client_id(client_id);
             }
-            let worker_handle = spawn_worker_with_options(options);
+            let native_page = crate::context_bootstrap::huaibao::native_worker_page(scope);
+            let native = crate::context_bootstrap::huaibao::try_spawn_native_worker(&options, native_page);
+            if !matches!(&native, NativeWorker::Js) && let Some(client_id) = options.reserved_service_worker_client_id.take() { host.browser_context_runtime().unregister_service_worker_client(client_id); }
+            let worker_handle = match native {
+                NativeWorker::Js => spawn_worker_with_options(options),
+                NativeWorker::Ready(handle) => handle,
+                NativeWorker::Discard => { rv.set(worker.into()); return; }
+            };
             let worker_id =
                 host.register_worker(scope, worker, worker_handle, execution_context_owner);
             let recorded = host.record_dedicated_worker_target_created(
@@ -521,6 +499,9 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             script_url,
             nested_context.loader.request_client().clone(),
         )
+        .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
+        .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
         .with_module_credentials_mode(worker_options.credentials_mode)
         .with_module_static_import_initiator_url(nested_context.base_url.clone())
@@ -549,16 +530,19 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
         };
         let mut worker_handle = spawn_worker_with_options(options);
         if let Some(mut rx) = worker_handle.take_receiver() {
+            let page_clock=moli_v8_platform::current_clock();
             let wake_tx = nested_context.wake_tx.clone();
             let worker_id = nested_context.worker_id;
             let _ = std::thread::Builder::new()
                 .name(format!("nested-worker-pump:{worker_id}"))
                 .spawn(move || {
                     while let Some(message) = rx.blocking_recv() {
+                        let outgoing=matches!(&message,crate::worker::WorkerToParentMessage::Post(_) | crate::worker::WorkerToParentMessage::Error { .. });
                         let _ = wake_tx.send(crate::worker::WorkerMessage::NestedWorkerEvent {
                             worker_id,
                             message: Box::new(message),
                         });
+                        if outgoing { if let Some(clock)=&page_clock { clock.message_published(); } }
                     }
                 });
         }
@@ -625,6 +609,9 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     script_url_input,
                     request_client,
                 )
+                .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
+                .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
                 .with_script_kind(worker_options.worker_type),
             );
             let handle_box = Box::new(worker_handle);
@@ -1027,7 +1014,7 @@ pub(super) fn get_worker_handle<'s>(
     if ptr.is_null() { None } else { Some(ptr) }
 }
 
-pub(super) fn worker_id<'s>(
+pub(crate) fn worker_id<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     worker: v8::Local<'s, v8::Object>,
 ) -> Option<DedicatedWorkerId> {
@@ -1101,4 +1088,26 @@ mod tests {
             );
         }
     }
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::Worker, enumerable)]
+struct WorkerPrototypeDeclaration {
+    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 0))]
+    onmessage: (),
+    #[webapi(method, length = 1, callback = super::worker_post_message_callback)]
+    post_message: (),
+    #[webapi(method, length = 0, callback = super::worker_terminate_callback)]
+    terminate: (),
+    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 2))]
+    onerror: (),
+}
+
+/// 参数为模板作用域与 Worker 构造器；按原型完整顺序安装，无返回值或 Rust 错误，实例私有槽仍由构造回调初始化。
+pub(in crate::context_bootstrap) fn install_worker_constructor_template_bindings<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    let prototype = template.prototype_template(scope);
+    WorkerPrototypeDeclaration::initialize_prototype_template(scope, prototype);
 }

@@ -5,10 +5,10 @@ use moli_webapi_declare::WebApiObject;
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::IDBObjectStore, require_prototype)]
 struct IdbObjectStoreObjectDeclaration<'scope> {
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_TRANSACTION_SLOT)]
     transaction: v8::Local<'scope, v8::Object>,
 
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = INDEXED_DB_OBJECT_STORE_DATABASE_SLOT)]
     db: v8::Local<'scope, v8::Object>,
 }
 

@@ -30,6 +30,7 @@ impl ScriptVmDefaultWorldBootstrap {
             browser_context_runtime,
             javascript_dialog_runtime,
             isolate_bootstrap,
+            #[cfg(feature = "devtools-protocol")]
             &[],
             backend_node_registry,
             None,
@@ -67,6 +68,17 @@ impl ScriptVmDefaultWorldBootstrap {
         }
         {
             let scope = &mut v8::ContextScope::new(scope, context);
+            // 同步window.open已持有isolate借用，须沿传入scope安装初始Realm种子，且先于Navigator首次物化。
+            crate::fingerprint_profile::install(scope, env.document_settings.huaibao_fingerprint_profile.clone());
+            let zone = env.document_settings.country_environment.as_ref().and_then(|value| value.time_zone()).map(std::sync::Arc::<str>::from);
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone).map_err(|error| Box::new((error, bootstrap.document_runtime.dom_host().clone())))?;
+            crate::worker::global_count::install(scope, env.document_settings.worker_global_count);
+            crate::canvas_backend::install(scope, env.document_settings.canvas_backend).map_err(|error| Box::new((error, bootstrap.document_runtime.dom_host().clone())))?;
+            crate::audio_rendering::install(scope, env.document_settings.audio_rendering.unwrap_or(true));
+            crate::page_rendering::install(scope,env.document_settings.rendering);
+            crate::context_bootstrap::install_memory_heap_size_limit(scope, env.document_settings.memory_heap_size_limit);
+            let isolated = bootstrap.context_host.borrow().cross_origin_isolated();
+            context.install_shared_array_buffer(isolated);
             crate::context_bootstrap::set_window_navigator_identity(scope, &env.navigator_identity)
                 .map_err(|error| {
                     Box::new((error, bootstrap.document_runtime.dom_host().clone()))
@@ -112,6 +124,7 @@ impl ScriptVmPageRealmBootstrap {
             storage_bucket_store,
             renderer_page_script_environment,
             reuse_main_window_proxy,
+            navigation_response_timing: _,
         } = self;
         assert!(
             !reuse_main_window_proxy,
@@ -151,6 +164,7 @@ impl ScriptVmPageRealmBootstrap {
         let scope = &mut v8::ContextScope::new(scope, local_context);
         crate::context_bootstrap::initialize_main_session_history(scope);
         let baseline = (|| {
+            #[cfg(any(test, feature = "test-support", feature = "devtools-protocol"))]
             let baseline = ScriptVmDefaultWorldBootstrap::capture_baseline_globals_in_scope(scope)?;
             let mut host = context_host.borrow_mut();
             let binding = host
@@ -162,9 +176,12 @@ impl ScriptVmPageRealmBootstrap {
                     anyhow!("related Page LocalWindow execution context is unavailable")
                 })?;
             host.register_window_execution_context(binding);
-            Ok(baseline)
+            #[cfg(any(test, feature = "test-support", feature = "devtools-protocol"))]
+            return Ok(baseline);
+            #[cfg(not(any(test, feature = "test-support", feature = "devtools-protocol")))]
+            Ok(())
         })();
-        let baseline_globals = match baseline {
+        let _baseline_globals = match baseline {
             Ok(baseline) => baseline,
             Err(error) => {
                 drop(page_inspector);
@@ -191,7 +208,8 @@ impl ScriptVmPageRealmBootstrap {
             page_default_context: context,
             bridge_ref,
             runtime_observable_context_token,
-            baseline_globals,
+            #[cfg(any(test, feature = "test-support", feature = "devtools-protocol"))]
+            baseline_globals: _baseline_globals,
             document_runtime,
             root_frame_id,
             context_host,
@@ -231,6 +249,7 @@ impl ScriptVm {
         &mut self,
         root_frame_id: Option<String>,
         main_document_commit: Option<crate::runtime::RendererMainDocumentCommit>,
+        #[cfg(feature = "devtools-protocol")]
         restores: &[crate::runtime::RendererInspectorSessionRestoreSnapshot],
     ) -> Result<()> {
         let environment = self
@@ -256,6 +275,7 @@ impl ScriptVm {
         let root_frame_id = self.root_frame_id.as_deref();
         let page_inspector = &mut self.page_inspector;
         isolate.with_renderer_document_isolate_and_inspector_mut(|isolate, backend| {
+            #[cfg(feature = "devtools-protocol")]
             page_inspector.reattach_v8_sessions(backend, restores);
             if let Some(commit) = main_document_commit {
                 journal.append(crate::runtime::PendingRendererOutputRecord::observation(

@@ -127,6 +127,11 @@ def reserve_port() -> ReservedPort:
 
 
 def moli_binary(override: str | None = None) -> Path:
+    """选择开发 CLI，避免误用已禁止发布的 release EXE。
+
+    参数 override 是显式路径，优先于 MOLI_BIN；返回存在的开发可执行文件路径。
+    未找到文件时抛出 RuntimeError；此函数仅解析路径，不启动浏览器。
+    """
     raw_override = override or os.environ.get("MOLI_BIN")
     if raw_override:
         path = Path(raw_override).expanduser().resolve()
@@ -134,16 +139,13 @@ def moli_binary(override: str | None = None) -> Path:
             raise RuntimeError(f"MOLI_BIN does not exist: {path}")
         return path
 
-    candidates = [
-        REPO_ROOT / "target" / "release" / "moli",
-    ]
-    existing = [candidate for candidate in candidates if candidate.exists()]
-    if existing:
-        return max(existing, key=lambda path: path.stat().st_mtime)
+    candidate = REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")
+    if candidate.exists():
+        return candidate
     path_candidate = shutil.which("moli")
     if path_candidate:
         return Path(path_candidate).resolve()
-    raise RuntimeError("missing moli binary; run `cargo build --release` or set MOLI_BIN")
+    raise RuntimeError("missing moli binary; run `cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf` or set MOLI_BIN")
 
 
 def optional_binary(env_key: str, names: tuple[str, ...], override: str | None = None) -> Path | None:

@@ -48,14 +48,15 @@ def reserve_port() -> int:
 
 
 def moli_binary() -> Path:
+    """无参数；返回覆盖路径或现有开发CLI，缺少产物抛RuntimeError；不默认寻找release。"""
     override = os.environ.get("MOLI_BIN")
     if override:
         return Path(override).expanduser().resolve()
     candidates = [
-        REPO_ROOT / "target" / "debug" / "moli",
-        REPO_ROOT / "target" / "release" / "moli",
+        REPO_ROOT / "target" / profile / ("moli.exe" if os.name == "nt" else "moli")
+        for profile in ("quick-dev", "debug")
     ]
     existing = [candidate for candidate in candidates if candidate.exists()]
     if existing:
         return max(existing, key=lambda path: path.stat().st_mtime)
-    raise RuntimeError("missing moli binary; run `cargo build -p moli` or set MOLI_BIN")
+    raise RuntimeError("missing dev Moli CLI; run `cargo build --profile quick-dev -p moli --features protocol-server` or set MOLI_BIN")

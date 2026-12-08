@@ -1,6 +1,8 @@
 //! Worker postMessage, structured cloning, MessagePorts and BroadcastChannels.
 
 use super::*;
+use std::collections::{BTreeMap, VecDeque};
+use crate::message_port_runtime::MessagePortTask;
 
 #[derive(Default, WebApiObject)]
 #[webapi(plain)]
@@ -12,6 +14,69 @@ pub(super) struct DedicatedWorkerGlobalPostMessageDeclaration {
 /// Mutable state accessible from V8 callbacks inside the worker isolate.
 pub(in crate::worker) struct WorkerMessagePortWrapperEntry {
     wrapper: v8::Global<v8::Object>,
+}
+
+/// 未启动端口的已选任务保持原 inbox 顺序。每个就绪端口只索引最早任务。
+#[derive(Default)]
+pub(in crate::worker) struct WorkerMessagePortDeliveryTasks {
+    next_order: u64,
+    pending: HashMap<MessagePortId, VecDeque<(u64, MessagePortTask)>>,
+    ready: BTreeMap<u64, MessagePortId>,
+}
+
+impl WorkerMessagePortDeliveryTasks {
+    /// 保存尚不能交付的任务；没有 JS 副作用，等待端口启动。
+    fn park(&mut self, port_id: MessagePortId, task: MessagePortTask) {
+        let order = self.next_order;
+        self.next_order += 1;
+        self.pending.entry(port_id).or_default().push_back((order, task));
+    }
+
+    /// 端口启动时恢复最早已选任务；没有积压时无需入队。
+    fn start(&mut self, port_id: MessagePortId) {
+        if let Some(&(order, _)) = self.pending.get(&port_id).and_then(VecDeque::front) {
+            self.ready.insert(order, port_id);
+        }
+    }
+
+    /// 转移或销毁包装时移除等待项，避免跨 Realm 借用。
+    fn forget(&mut self, port_id: MessagePortId) {
+        if let Some(tasks) = self.pending.remove(&port_id)
+            && let Some(&(order, _)) = tasks.front()
+        {
+            self.ready.remove(&order);
+        }
+    }
+
+    /// 返回有无可执行任务，不改变调度状态。
+    pub(in crate::worker) fn has_ready(&self) -> bool { !self.ready.is_empty() }
+
+    /// 取一个就绪任务，并为该端口保留下一个就绪顺序。
+    pub(in crate::worker) fn take_ready(&mut self) -> Option<crate::worker::WorkerMessage> {
+        let (_, port_id) = self.ready.pop_first()?;
+        let tasks = self.pending.get_mut(&port_id).expect("ready port has pending tasks");
+        let (_, task) = tasks.pop_front().expect("ready port task exists");
+        if let Some(&(order, _)) = tasks.front() {
+            self.ready.insert(order, port_id);
+        } else {
+            self.pending.remove(&port_id);
+        }
+        Some(crate::worker::WorkerMessage::MessagePortWake(port_id, task))
+    }
+}
+
+/// 在当前 Worker 暂存尚未启动端口的一个原生消息任务。
+pub(crate) fn park_worker_message_port_task(scope: &mut v8::PinScope<'_, '_>, port_id: MessagePortId, task: MessagePortTask) {
+    if let Some(state) = get_worker_state(scope) {
+        state.borrow_mut().message_port_delivery_tasks.park(port_id, task);
+    }
+}
+
+/// 启用当前 Worker 中此前被选中、但因端口未启动而等候的任务。
+pub(crate) fn start_worker_message_port_tasks(scope: &mut v8::PinScope<'_, '_>, port_id: MessagePortId) {
+    if let Some(state) = get_worker_state(scope) {
+        state.borrow_mut().message_port_delivery_tasks.start(port_id);
+    }
 }
 
 pub(crate) fn worker_message_port_wake_sender(
@@ -93,7 +158,9 @@ pub(crate) fn forget_worker_message_port_wrapper(
     port_id: MessagePortId,
 ) {
     if let Some(state) = get_worker_state(scope) {
-        state.borrow_mut().message_port_wrappers.remove(&port_id);
+        let mut state = state.borrow_mut();
+        state.message_port_wrappers.remove(&port_id);
+        state.message_port_delivery_tasks.forget(port_id);
     }
 }
 
@@ -213,10 +280,10 @@ fn worker_post_message_callback<'s>(
     ) else {
         return;
     };
-    let _ = state
-        .borrow()
-        .parent_tx
-        .send(WorkerToParentMessage::Post(data));
+    let clock=matches!(&state.borrow().global_kind,WorkerGlobalKind::Dedicated { .. }).then(moli_v8_platform::current_clock).flatten();
+    if let Some(clock)=&clock { clock.message_enqueued(); }
+    let sent=state.borrow().parent_tx.send(WorkerToParentMessage::Post(data));
+    if sent.is_err() { if let Some(clock)=clock { clock.message_published(); } }
 }
 
 pub(super) fn worker_structured_clone_callback<'s>(

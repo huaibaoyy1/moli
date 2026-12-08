@@ -237,7 +237,9 @@ impl RendererOwnerHandle {
                 wake_token: token,
             };
         }
+        #[cfg(feature = "devtools-protocol")]
         let timing_command_label = renderer_page_command_timing_label(&command);
+        #[cfg(feature = "devtools-protocol")]
         let timing_started = timing_command_label.and_then(|command_label| {
             moli_trace::cdp_nav_timing_enabled().then(|| {
                 tracing::info!(
@@ -251,13 +253,17 @@ impl RendererOwnerHandle {
         });
         let should_follow_pending_navigation =
             live_page_command_should_follow_pending_navigation(&command);
+        #[cfg(feature = "devtools-protocol")]
         let scope_before_dispatch = entry.page_vm().pending_runtime_command_output_scope_id();
-        let (mut entry, reply_result) = dispatch_async_command_on_entry_via_local_task(
+        let (entry, reply_result) = dispatch_async_command_on_entry_via_local_task(
             self.state.local_executor.clone(),
             entry,
             command,
         )
         .await;
+        #[cfg(feature = "devtools-protocol")]
+        let mut entry = entry;
+        #[cfg(feature = "devtools-protocol")]
         if let (Some(command_label), Some(started)) = (timing_command_label, timing_started) {
             tracing::info!(
                 target: "moli_cdp_nav_timing",
@@ -268,6 +274,7 @@ impl RendererOwnerHandle {
             );
         }
         let _ = entry.slot.cancel_in_flight_command(token.page_id);
+        #[cfg(feature = "devtools-protocol")]
         let owned_runtime_command_scope = runtime_command_output_scope_owned_by_dispatch(
             scope_before_dispatch,
             entry.page_vm().pending_runtime_command_output_scope_id(),
@@ -279,6 +286,7 @@ impl RendererOwnerHandle {
         } = match reply_result {
             Ok(dispatch) => dispatch,
             Err(error) => {
+                #[cfg(feature = "devtools-protocol")]
                 if let Some(scope_id) = owned_runtime_command_scope {
                     entry
                         .page_vm_mut()
@@ -288,6 +296,7 @@ impl RendererOwnerHandle {
                 return Err(error).into();
             }
         };
+        #[cfg(feature = "devtools-protocol")]
         if let Some(scope_id) = owned_runtime_command_scope {
             let has_pending_document_lifecycle_turn =
                 has_pending_document_lifecycle_turn_on_entry(&mut entry);
@@ -319,6 +328,7 @@ impl RendererOwnerHandle {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) async fn continue_live_page_runtime_command_lifecycle_turn(
         &self,
         token: RendererPageToken,

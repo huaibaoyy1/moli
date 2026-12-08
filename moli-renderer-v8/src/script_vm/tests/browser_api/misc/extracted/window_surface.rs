@@ -157,7 +157,8 @@ fn zhihu_window_own_surface_descriptors_match_browser_shape() {
                   Object.keys(window).includes("__moliModuleEvaluationSettled"),
                   Object.keys(window).includes("__moliDOMImplementationSingleton"),
                   Object.keys(window).includes("XPathResult"),
-                  Object.keys(window).includes("NodeFilter")
+                  Object.keys(window).includes("NodeFilter"),
+                  Object.getOwnPropertyNames(window).some(name => name.startsWith("__moli") || name.startsWith("__lm"))
                 ]
               });
             })()
@@ -167,7 +168,7 @@ fn zhihu_window_own_surface_descriptors_match_browser_shape() {
 
     assert_eq!(
         result,
-        r#"{"location":{"present":true,"enumerable":true,"configurable":false,"hasGetter":true,"hasSetter":true},"history":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"navigation":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"navigator":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"screen":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"customElements":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"crypto":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"performance":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"visualViewport":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"localStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"sessionStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"indexedDB":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"name":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"keysInclude":[true,true,true,true,true,true,true],"helperLeak":[false,false,false,false,false,false]}"#
+        r#"{"location":{"present":true,"enumerable":true,"configurable":false,"hasGetter":true,"hasSetter":true},"history":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"navigation":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"navigator":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"screen":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"customElements":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"crypto":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"performance":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"visualViewport":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"localStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"sessionStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"indexedDB":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"name":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"keysInclude":[true,true,true,true,true,true,true],"helperLeak":[false,false,false,false,false,false,false]}"#
     );
 }
 #[test]
@@ -543,6 +544,7 @@ fn visual_viewport_private_slots_ignore_reflection_and_spoofing() {
 #[test]
 fn window_agent_rejects_blocking_atomics_wait() {
     let mut vm = new_storage_test_vm("https://window-atomics-wait.test/");
+    vm.enable_shared_buffers_for_test().expect("SAB consumer fixture should initialize");
 
     let result = vm
         .eval(

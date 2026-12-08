@@ -5,6 +5,16 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DOMTokenList, enumerable)]
 struct DomTokenListTemplateMethodsDeclaration {
+    #[webapi(accessor_property, enumerable, getter = properties::class_list_length_getter_callback)]
+    length: (),
+    #[webapi(accessor_property, enumerable, getter = properties::class_list_value_getter_callback, setter = properties::class_list_value_setter_callback)]
+    value: (),
+    #[webapi(method, length = 1, callback = methods::class_list_item_callback)]
+    item: (),
+    #[webapi(method, length = 1, callback = methods::class_list_contains_callback)]
+    contains: (),
+    #[webapi(method, length = 1, callback = methods::class_list_add_callback)]
+    add: (),
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries,
         enumerable
@@ -35,19 +45,6 @@ struct DomTokenListTemplateMethodsDeclaration {
     )]
     iterator: (),
 
-    #[webapi(method, length = 1, callback = methods::class_list_item_callback)]
-    item: (),
-
-    #[webapi(
-        method,
-        length = 1,
-        callback = methods::class_list_contains_callback
-    )]
-    contains: (),
-
-    #[webapi(method, length = 1, callback = methods::class_list_add_callback)]
-    add: (),
-
     #[webapi(method, length = 1, callback = methods::class_list_remove_callback)]
     remove: (),
 
@@ -62,25 +59,6 @@ struct DomTokenListTemplateMethodsDeclaration {
 
     #[webapi(method, length = 0, callback = methods::class_list_to_string_callback)]
     to_string: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DOMTokenList)]
-struct DomTokenListAttributeDescriptorsDeclaration {
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = properties::class_list_length_getter_callback
-    )]
-    length: (),
-
-    #[webapi(
-        accessor_property,
-        enumerable,
-        getter = properties::class_list_value_getter_callback,
-        setter = properties::class_list_value_setter_callback
-    )]
-    value: (),
 }
 
 pub(in crate::native_bridge) fn build_dom_token_list_wrapper_template<'s, 'i>(
@@ -107,5 +85,4 @@ pub(crate) fn install_dom_token_list_prototype_bindings<'s>(
 ) {
     let proto = template.prototype_template(scope);
     DomTokenListTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
-    DomTokenListAttributeDescriptorsDeclaration::initialize_prototype_template(scope, proto);
 }

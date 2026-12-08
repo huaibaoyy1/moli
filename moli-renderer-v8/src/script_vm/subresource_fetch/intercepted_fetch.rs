@@ -12,6 +12,7 @@ impl ScriptVm {
                 .borrow()
                 .should_intercept_subresource(SubresourceResourceType::Script)
     }
+    /// 将原脚本、请求客户端和执行器冻结为暂停能力；返回尚未完成的源加载，无 IO，缺失 Document/journal 属于内部不变量错误。
     pub(crate) fn start_parser_script_source_fetch_interception(
         &mut self,
         script: crate::planning::PreparedScript,
@@ -27,6 +28,12 @@ impl ScriptVm {
         // protocol snapshot to rediscover.
         let (load, completer) =
             crate::planning::SharedScriptSourceLoad::pending_with_owner_wake(None);
+        let source_document = self
+            ._context_host
+            .borrow()
+            .root_document_lifecycle_identity()
+            .expect("parser fetch interception requires an active root Document");
+        let output_journal = self.renderer_command_output_journal();
         let (info, continuation) = browser_context_runtime.prepare_detached_parser_script_fetch(
             PendingSubresourceFetchInfo {
                 internal_id: 0,
@@ -51,12 +58,9 @@ impl ScriptVm {
             task_runner,
             document_character_set,
             completer,
+            source_document,
+            output_journal,
         );
-        let source_document = self
-            ._context_host
-            .borrow()
-            .root_document_lifecycle_identity()
-            .expect("parser fetch interception requires an active root Document");
         let appended = self._context_host.borrow().append_live_turn_owner_action(
             crate::runtime::RendererOwnerAction::DetachedParserScriptFetchPause {
                 source_document,

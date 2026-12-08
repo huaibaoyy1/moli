@@ -1,3 +1,4 @@
+#[cfg(feature = "devtools-protocol")]
 use super::page_surface::RendererInspectorPageCommand;
 use super::*;
 
@@ -10,9 +11,16 @@ impl PageVm {
             self.flush_page_action_window(barrier)?;
         }
         match command {
+            RendererPageCommand::SetHostPaused { paused } => self.set_host_paused(paused).map(|()| RendererPageReply::Unit),
+            RendererPageCommand::HostNavigate { url, approval, no_referrer } => {
+                self.vm_mut().queue_host_navigation(url, approval, no_referrer)?;
+                Ok(RendererPageReply::Unit)
+            }
+            RendererPageCommand::HostWebIdl { .. } => Err(anyhow!("WebIDL host control must run through the owner command turn")),
             RendererPageCommand::Native(command) => {
                 Ok(RendererPageReply::NativeCommandReady(Box::new(command.dispatch(self))))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::Inspector(command) => {
                 self.dispatch_renderer_inspector_command(command)
             }
@@ -171,6 +179,7 @@ impl PageVm {
             RendererPageCommand::TriggerAutofill(request) => self
                 .trigger_autofill(request)
                 .map(RendererPageReply::AutofillTriggerOutcome),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::WebMcp { session, command } => {
                 let enabled = match command {
                     moli_page_types::RendererWebMcpCommand::Enable => Some(true),
@@ -230,18 +239,21 @@ impl PageVm {
                     .map(RendererPageReply::ExecutionContextId),
             },
             RendererPageCommand::CreateIsolatedWorldRuntimeActivity {
+                #[cfg(feature = "devtools-protocol")]
                 inspector_session_id,
                 frame_id,
                 name,
                 grant_universal_access,
             } => self
                 .create_isolated_world_runtime_activity(
+                    #[cfg(feature = "devtools-protocol")]
                     inspector_session_id.as_deref(),
                     frame_id.as_deref(),
                     &name,
                     grant_universal_access,
                 )
                 .map(RendererPageReply::ExecutionContextId),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::InstallRuntimeBinding {
                 name,
                 execution_context_name,
@@ -254,10 +266,12 @@ impl PageVm {
                 )?;
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RemoveRuntimeBinding(name) => {
                 self.remove_runtime_binding(&name)?;
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RemoveDefaultRuntimeBinding(name) => {
                 self.remove_default_runtime_binding(&name)?;
                 Ok(RendererPageReply::Unit)
@@ -271,11 +285,13 @@ impl PageVm {
                 Ok(RendererPageReply::Unit)
             }
             RendererPageCommand::AddDocumentStartScriptRuntimeActivity {
+                #[cfg(feature = "devtools-protocol")]
                 inspector_session_id,
                 script,
                 run_immediately,
             } => Ok(RendererPageReply::DocumentStartScriptResult(
                 self.add_document_start_script_runtime_activity(
+                    #[cfg(feature = "devtools-protocol")]
                     inspector_session_id.as_deref(),
                     &script,
                     run_immediately,
@@ -290,6 +306,7 @@ impl PageVm {
                 self.set_stored_document_start_scripts(&scripts);
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::SetRuntimeBindingState {
                 inspector_session_id,
                 stored_runtime_bindings,
@@ -321,15 +338,18 @@ impl PageVm {
                     self.has_isolated_execution_context_id(execution_context_id),
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::EnsureIsolatedWorldsAttachedToInspector => {
                 self.ensure_isolated_worlds_attached_to_inspector()?;
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::InspectorExecutionContextIdForIsolatedContext(
                 execution_context_id,
             ) => Ok(RendererPageReply::OptionalExecutionContextId(
                 self.inspector_execution_context_id_for_isolated_context(execution_context_id),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::IsolatedExecutionContextIdForInspectorContext(
                 execution_context_id,
             ) => Ok(RendererPageReply::OptionalExecutionContextId(
@@ -354,11 +374,13 @@ impl PageVm {
                         .child_default_execution_context_id_for_frame_id(&frame_id),
                 ),
             ),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RuntimeConsoleMessagesWithContext => {
                 Ok(RendererPageReply::RuntimeConsoleMessageSnapshots(
                     self.vm_mut().snapshot_console_messages_with_context()?,
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RuntimeHeapUsage => {
                 Ok(RendererPageReply::RuntimeHeapUsage(Box::new(
                     self.vm_mut()
@@ -366,11 +388,13 @@ impl PageVm {
                         .renderer_document_isolate_heap_usage()?,
                 )))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::PerformanceMetricSnapshot => Ok(
                 RendererPageReply::PerformanceMetricSnapshot(Box::new(
                     self.vm_mut().performance_metric_snapshot()?,
                 )),
             ),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DomDebuggerConfigureEventListenerBreakpoint {
                 inspector_session_id,
                 breakpoint,
@@ -383,6 +407,7 @@ impl PageVm {
                 );
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DomDebuggerConfigureXhrBreakpoint {
                 inspector_session_id,
                 breakpoint,
@@ -395,6 +420,7 @@ impl PageVm {
                 );
                 Ok(RendererPageReply::Unit)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DomDebuggerConfigureDomBreakpoint {
                 inspector_session_id,
                 frontend_node_id,
@@ -408,6 +434,7 @@ impl PageVm {
                     enabled,
                 ),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RuntimeCollectGarbage => {
                 self.vm_mut()
                     .renderer_document_isolate_ops()
@@ -432,6 +459,7 @@ impl PageVm {
                     self.computed_style_properties_for_node(reference)?,
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::SetInlineStyleSheetTextForStyleSheetId {
                 inspector_session_id,
                 style_sheet_id,
@@ -523,10 +551,13 @@ impl PageVm {
             RendererPageCommand::DiscardDomAgentFrontendBindings {
                 inspector_session_id,
             } => {
+                #[cfg(feature = "devtools-protocol")]
+                {
                 self.vm_mut()
                     .clear_dom_debugger_dom_breakpoints_for_session(
                         inspector_session_id.as_deref(),
                     );
+                }
                 self.discard_document_frontend_bindings(inspector_session_id.as_deref());
                 Ok(RendererPageReply::Unit)
             }
@@ -624,6 +655,7 @@ impl PageVm {
                     ),
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentPerformSearch {
                 inspector_session_id,
                 query,
@@ -642,6 +674,7 @@ impl PageVm {
                     ),
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentGetSearchResults {
                 inspector_session_id,
                 search_id,
@@ -655,6 +688,7 @@ impl PageVm {
                     to_index,
                 ),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentDiscardSearchResults {
                 inspector_session_id,
                 search_id,
@@ -662,6 +696,7 @@ impl PageVm {
                 self.discard_document_search_results(inspector_session_id.as_deref(), &search_id);
                 Ok(RendererPageReply::DocumentSearchResultsDiscarded)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentSetNodeStackTracesEnabled {
                 inspector_session_id,
                 enabled,
@@ -672,6 +707,7 @@ impl PageVm {
                 );
                 Ok(RendererPageReply::DocumentNodeStackTracesEnabled)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentNodeStackTrace {
                 inspector_session_id,
                 frontend_node_id,
@@ -690,6 +726,7 @@ impl PageVm {
                     frontend_node_id,
                 ),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::RegisterDocumentBidiNodeBinding {
                 inspector_session_id,
                 shared_id,
@@ -702,12 +739,14 @@ impl PageVm {
                 );
                 Ok(RendererPageReply::DocumentBidiNodeBindingRegistered)
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentBidiNodeBinding {
                 inspector_session_id,
                 shared_id,
             } => Ok(RendererPageReply::DocumentBidiNodeBinding(
                 self.document_bidi_node_binding(inspector_session_id.as_deref(), &shared_id),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::DocumentBidiNodeSharedIdForBackendNodeId {
                 inspector_session_id,
                 backend_node_id,
@@ -784,6 +823,7 @@ impl PageVm {
                     self.accessibility_node_payload_for_child_frame(&frame_id),
                 ))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::StyleSheetPayloadForStyleSheetId {
                 inspector_session_id,
                 style_sheet_id,
@@ -793,11 +833,13 @@ impl PageVm {
                     &style_sheet_id,
                 ),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::StyleSheetInventoryForDocument {
                 inspector_session_id,
             } => Ok(RendererPageReply::StyleSheetInventory(
                 self.style_sheet_inventory_for_document(inspector_session_id.as_deref()),
             )),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::ResetCssAgentSession {
                 inspector_session_id,
             } => {
@@ -839,6 +881,7 @@ impl PageVm {
             RendererPageCommand::CaptureScreencastFrame(request) => self
                 .capture_screencast_frame(request)
                 .map(RendererPageReply::CaptureScreencastFrame),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::BlobBytesForUuid { uuid } => Ok(
                 RendererPageReply::OptionalBlobBytes(self.vm().blob_bytes_for_uuid(&uuid)),
             ),
@@ -1038,6 +1081,7 @@ impl PageVm {
                     )),
                 )))
             }
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::PrepareNetworkResourceLoad {
                 frame_id,
                 url,
@@ -1138,6 +1182,7 @@ impl PageVm {
                 self.vm().ms_to_next_timeout(),
             )),
             RendererPageCommand::RefreshFullPageState => Ok(RendererPageReply::Unit),
+            #[cfg(feature = "devtools-protocol")]
             RendererPageCommand::PageDiagnosticsSnapshot => {
                 Ok(RendererPageReply::PageDiagnosticsSnapshot(
                     self.page_diagnostics_snapshot()?,
@@ -1153,6 +1198,7 @@ impl PageVm {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn dispatch_renderer_inspector_command(
         &mut self,
         envelope: RendererInspectorCommandEnvelope,
@@ -1377,6 +1423,9 @@ impl PageVm {
                         .blob_uuid_for_runtime_object_id(inspector_session_id, &object_id)?,
                 ))
             }
+            RendererInspectorPageCommand::ResolveBidiWindow { object_id, target_context } => Ok(RendererPageReply::OptionalString(
+                self.vm_mut().bidi_window_context_for_object_id(inspector_session_id, &object_id, &target_context)?,
+            )),
         }
     }
 }

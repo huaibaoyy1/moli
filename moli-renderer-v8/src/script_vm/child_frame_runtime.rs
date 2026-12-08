@@ -269,6 +269,13 @@ impl ScriptVm {
             .has_pending_location_navigation()
     }
 
+    /// 记录严格绑定于这一次原生导航的批准和 referrer。重复等待被新的宿主导航取代。
+    pub(crate) fn queue_host_navigation(&mut self, url: Url, approval: Option<u64>, no_referrer: bool) -> Result<()> {
+        let seed = self.with_default_context_scope(|scope, _| Ok(crate::context_bootstrap::capture_host_navigation_history(scope, &url)))?;
+        self._context_host.borrow_mut().record_host_navigation(url, seed, approval, no_referrer);
+        Ok(())
+    }
+
     pub(crate) fn pending_location_navigation_kind(
         &self,
     ) -> Option<crate::native_bridge::PendingLocationNavigationKind> {

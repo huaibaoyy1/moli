@@ -4,7 +4,7 @@ use crate::{document_runtime::DomHandle, dom::native::DomHost};
 
 use super::{
     source_dirty::StyleSourceDirtyReason,
-    source_id::{StyleInvalidationSourceTarget, StyleScopeId, StyleSourceId},
+    source_id::{StyleInvalidationSourceTarget, StyleScopeId, StyleSourceId, StyleSourceKind},
 };
 
 #[derive(Default)]
@@ -45,6 +45,31 @@ impl StyleSourceScopeCleanupPlan {
             StyleSourceDirtyReason::OwnerStyleSheet,
             StyleSourceId::owner_style_sheet(host, owner),
         );
+        plan
+    }
+
+    /// Use the former tree scope, since the removed owner can no longer identify it.
+    pub(super) fn removed_owner_stylesheet(
+        host: &DomHost,
+        document: DomHandle,
+        owner: DomHandle,
+        former_scope: Option<DomHandle>,
+    ) -> Self {
+        let mut plan = Self::default();
+        if let Some(root) = former_scope.filter(|root| {
+            host.is_shadow_root(*root) && host.owner_document_handle(*root) == Some(document)
+        }) {
+            let scope_id = StyleScopeId::ShadowRoot(root);
+            plan.add_scoped_roots(
+                document,
+                scope_id,
+                StyleSourceDirtyReason::OwnerStyleSheet,
+                [StyleSourceId { scope_id, kind: StyleSourceKind::OwnerStyleSheet { owner } }],
+                shadow_root_scope_roots(host, root),
+            );
+        } else {
+            plan.add_full_document(document);
+        }
         plan
     }
 

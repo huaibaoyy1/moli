@@ -12,49 +12,80 @@ use crate::context_bootstrap::navigation_entry::wrappers as entry_wrappers;
 use crate::native_bridge::{NavigationActivationSeed, NavigationHistorySerializedEntry};
 use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
-use moli_webapi_declare::WebApiObject;
+use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
+
+const NAVIGATION_ACTIVATION_ENTRY_SLOT: &str = "__moliNavigationActivationEntry";
+const NAVIGATION_ACTIVATION_FROM_SLOT: &str = "__moliNavigationActivationFrom";
+const NAVIGATION_ACTIVATION_TYPE_SLOT: &str = "__moliNavigationActivationType";
+pub(super) const NAVIGATION_TRANSITION_TYPE_SLOT: &str = "__moliNavigationTransitionType";
+pub(super) const NAVIGATION_TRANSITION_FROM_SLOT: &str = "__moliNavigationTransitionFrom";
+pub(super) const NAVIGATION_TRANSITION_TO_SLOT: &str = "__moliNavigationTransitionTo";
+pub(super) const NAVIGATION_TRANSITION_COMMITTED_SLOT: &str = "__moliNavigationTransitionCommitted";
+pub(super) const NAVIGATION_TRANSITION_FINISHED_SLOT: &str = "__moliNavigationTransitionFinished";
 
 #[derive(WebApiObject)]
 #[webapi(
     interface = web_api_interfaces::NavigationActivation,
-    own_to_string_tag = "NavigationActivation",
-    readonly_to_string_tag
 )]
 struct NavigationActivationObjectDeclaration<'scope> {
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_ACTIVATION_ENTRY_SLOT)]
     entry: v8::Local<'scope, v8::Object>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_ACTIVATION_FROM_SLOT)]
     from: v8::Local<'scope, v8::Value>,
 
-    #[webapi(data_property = "navigationType")]
+    #[webapi(slot = NAVIGATION_ACTIVATION_TYPE_SLOT)]
     navigation_type: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiObject)]
 #[webapi(
     interface = web_api_interfaces::NavigationTransition,
-    own_to_string_tag = "NavigationTransition",
-    readonly_to_string_tag
 )]
 struct NavigationTransitionObjectDeclaration<'scope> {
-    #[webapi(data_property)]
-    from: v8::Local<'scope, v8::Object>,
-
-    #[webapi(data_property)]
-    to: v8::Local<'scope, v8::Value>,
-
-    #[webapi(data_property = "navigationType")]
+    #[webapi(slot = NAVIGATION_TRANSITION_TYPE_SLOT)]
     navigation_type: &'static str,
 
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_FROM_SLOT)]
+    from: v8::Local<'scope, v8::Object>,
+
+    #[webapi(slot = NAVIGATION_TRANSITION_TO_SLOT)]
+    to: v8::Local<'scope, v8::Value>,
+
+    #[webapi(slot = NAVIGATION_TRANSITION_COMMITTED_SLOT)]
     committed: v8::Local<'scope, v8::Promise>,
 
     #[webapi(slot = NAVIGATION_TRANSITION_COMMITTED_RESOLVER_SLOT)]
     committed_resolver: v8::Local<'scope, v8::PromiseResolver>,
 
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_FINISHED_SLOT)]
     finished: v8::Local<'scope, v8::Promise>,
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::NavigationActivation, enumerable, receiver)]
+struct NavigationActivationPrototypeDeclaration {
+    #[webapi(accessor_property, getter = navigation_activation_property_getter, data = crate::util::v8str(scope, NAVIGATION_ACTIVATION_ENTRY_SLOT))]
+    entry: (),
+    #[webapi(accessor_property, getter = navigation_activation_property_getter, data = crate::util::v8str(scope, NAVIGATION_ACTIVATION_FROM_SLOT))]
+    from: (),
+    #[webapi(accessor_property = "navigationType", getter = navigation_activation_property_getter, data = crate::util::v8str(scope, NAVIGATION_ACTIVATION_TYPE_SLOT))]
+    navigation_type: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::NavigationTransition, enumerable, receiver)]
+struct NavigationTransitionPrototypeDeclaration {
+    #[webapi(accessor_property = "navigationType", getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_TYPE_SLOT))]
+    navigation_type: (),
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FROM_SLOT))]
+    from: (),
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_TO_SLOT))]
+    to: (),
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_COMMITTED_SLOT))]
+    committed: (),
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FINISHED_SLOT))]
+    finished: (),
 }
 
 #[derive(WebApiObject)]
@@ -75,14 +106,30 @@ pub(super) fn install_navigation_activation_template_bindings<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
     interface_name: &str,
 ) {
-    if interface_name != "NavigationTransition" {
-        return;
+    let prototype = template.prototype_template(scope);
+    match interface_name {
+        "NavigationActivation" => NavigationActivationPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "NavigationTransition" => NavigationTransitionPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        _ => {}
     }
-    template.prototype_template(scope).set_with_attr(
-        v8str(scope, "committed").into(),
-        v8::undefined(scope).into(),
-        v8::PropertyAttribute::DONT_ENUM,
-    );
+}
+
+fn navigation_activation_property_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let slot = args.data().to_rust_string_lossy(scope);
+    rv.set(get_private_value(scope, args.this(), &slot).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+fn navigation_transition_property_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let slot = args.data().to_rust_string_lossy(scope);
+    rv.set(get_private_value(scope, args.this(), &slot).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
 pub(super) fn current_entry_matches_activation_snapshot<'s>(

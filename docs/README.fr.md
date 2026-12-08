@@ -30,34 +30,30 @@ Moli est un navigateur headless conçu pour la production, pensé dès le dépar
 
 Il permet à votre agent d'IA de récupérer et d'extraire le contenu de pages web, d'effectuer des recherches en ligne et d'automatiser des tâches dans le navigateur.
 
-Vous pouvez utiliser Moli via la CLI, CDP, WebDriver Classic ou WebDriver BiDi.
+La release expose Core via une liaison de langage ou la C ABI. Les entrées CLI, CDP et WebDriver sont réservées aux builds dev.
 
 Moli prend en charge Linux, macOS et Windows.
 
 ## Démarrage rapide
 
-Donnez l'instruction suivante à votre agent IA :
+Compilez Core localement : `cargo build --locked --release -p moli-embed`. La bibliothèque est `huaibao.dll` sous Windows, `libhuaibao.so` sous Linux ou `libhuaibao.dylib` sous macOS. L’en-tête ABI est `moli-embed/include/moli.h` ; vérifiez sa version avant de créer un moteur.
 
-```text
-Installe les skills sous https://github.com/lexmount/moli/tree/main/skills,
-suis leurs instructions pour télécharger et installer le dernier binaire Moli
-précompilé, puis utilise moli-webfetch pour récupérer https://example.com et
-montre-moi le résultat.
-```
+Le workflow prépare Core et les en-têtes pour six cibles ; cela ne signifie pas que ces archives ont déjà été publiées. Il ne fournit ni CLI ni liaisons Node précompilées pour les six plateformes. Voir la [publication](RELEASING.md) et le [manuel](../Huaibao/RELEASE_RESOURCE_USAGE.md).
 
-### Installation directe
-
-Sous Linux ou macOS :
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
-```
-
-Sous Windows, exécutez cette commande dans PowerShell :
+Pour le paquet Node Windows local, indiquez la racine des sources Node contenant les en-têtes :
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
+.\build-node-windows.bat release "<Node source root>"
+```
+
+Exécutez `node Huaibao/examples/page-options/node-release.mjs` depuis la racine du dépôt. Voir [l’exemple Page pour Node release](../Huaibao/examples/page-options/node-release.mjs).
+
+### CLI de développement
+
+Les exemples CLI suivants sont réservés à dev : compilez-la d’abord. Windows accepte aussi `.\build-windows.bat quick`. Ajoutez `target/quick-dev` au PATH ou utilisez le chemin de l’exécutable.
+
+```bash
+cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
 ```
 
 ## Démonstration
@@ -90,7 +86,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/rele
   <sub>Le site rust-lang.org rendu par Moli : DOM, CSS et géométrie visibles en direct dans Chrome DevTools.</sub>
 </p>
 
-## Utilisation en ligne de commande
+## Utilisation en ligne de commande (dev)
 
 ### Extraire une page
 
@@ -221,6 +217,8 @@ Moli est un noyau de navigateur autonome — pas une surcouche posée sur Chromi
 Le document et les styles n'ont qu'une seule source de vérité : le DOM natif, intégré à Stylo. Chaque véritable rafraîchissement crée un arbre de travail temporaire, produit et consomme au besoin un nouvel instantané de rendu, fige la géométrie finale des boîtes et des fragments dans un `FrozenLayoutTree` compact, puis élimine l'arbre de travail, les références de style, les caches de mise en page, les diagnostics et l'état de rendu. Les jetons de screencast contiennent des métadonnées de génération, jamais des données de mise en page ou de rendu. Les associations aux sources et les candidats au hit-testing sont dérivés de l'arbre figé au moment des requêtes. Il n'y a ici ni arbre de mise en page maintenu de façon incrémentale, ni graphe de dommages, ni liste d'affichage persistante, ni compositeur GPU, ni fenêtre persistante.
 
 ## Données de test
+
+Les mesures historiques ci-dessous conservent leurs profils et versions d’origine. Elles ne mesurent ni la DLL Core actuelle ni la nouvelle CLI réservée à dev.
 
 Les mesures ci-dessous illustrent les capacités actuelles de Moli. Elles couvrent des sites réels, des clients d'automatisation, des vérifications du comportement Chromium/WPT et une large suite de régression nextest.
 

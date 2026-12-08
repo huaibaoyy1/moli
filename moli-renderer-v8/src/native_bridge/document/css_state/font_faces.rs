@@ -1,4 +1,4 @@
-use super::super::{object_property_as_object, object_string_property};
+use super::super::object_string_property;
 use super::shared::{
     ADOPTED_STYLE_SHEETS_SLOT, FONT_FACE_SET_CONNECTED_FACES_SLOT,
     FONT_FACE_SET_CONNECTED_OWNER_FACES_SLOT, FONTS_SLOT,
@@ -13,7 +13,7 @@ use crate::{
         StylesheetFontFaceDescriptor, StylesheetFontFaceProjection,
         StylesheetFontFaceRuleProjection,
     },
-    util::{get_private_value, serialize_v8_iter_array, set_private_value, v8_string},
+    util::{get_private_object, get_private_value, serialize_v8_iter_array, set_private_value, v8_string},
 };
 use std::convert::TryFrom;
 use std::rc::Rc;
@@ -141,7 +141,7 @@ pub(super) fn sync_document_fonts<'s>(
     host: &JsContextHost,
     document: DomHandle,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let fonts = object_property_as_object(scope, holder, FONTS_SLOT)?;
+    let fonts = get_private_object(scope, holder, FONTS_SLOT)?;
     let candidates = host
         .dom_host()
         .stylesheet_candidate_handles_for_tree_scope(document);
@@ -160,7 +160,7 @@ pub(super) fn apply_font_face_owner_projection<'s>(
     owner: DomHandle,
     refresh: bool,
 ) -> bool {
-    let Some(fonts) = object_property_as_object(scope, holder, FONTS_SLOT) else {
+    let Some(fonts) = get_private_object(scope, holder, FONTS_SLOT) else {
         return false;
     };
     // Native CSS preparation and resource discovery have already run. Only
@@ -178,7 +178,7 @@ pub(super) fn finish_font_face_owner_projections<'s>(
     holder: v8::Local<'s, v8::Object>,
     document: DomHandle,
 ) {
-    let Some(fonts) = object_property_as_object(scope, holder, FONTS_SLOT) else {
+    let Some(fonts) = get_private_object(scope, holder, FONTS_SLOT) else {
         return;
     };
     rebuild_connected_font_faces(scope, fonts, host, document);

@@ -1,11 +1,25 @@
+#[cfg(feature = "devtools-protocol")]
 use tokio::sync::oneshot;
 
+#[cfg(feature = "devtools-protocol")]
 use crate::runtime::{RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender};
 use crate::worker::{WorkerDevToolsHandle, WorkerHandle};
 
 use super::{DedicatedWorkerDevToolsTarget, RendererBrowserContextRuntime};
 
 impl RendererBrowserContextRuntime {
+    pub async fn evaluate_dedicated_worker(
+        &self,
+        instance_id: u64,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        let handle = self
+            .dedicated_worker_devtools_handle(instance_id)
+            .ok_or_else(|| "DedicatedWorkerRuntimeUnavailable".to_owned())?;
+        handle.evaluate(expression, await_promise).await
+    }
+
     /// Allocates a browser-context-unique identity for one DedicatedWorker
     /// lifetime. The JavaScript-facing worker id is Page-local and therefore
     /// cannot safely key protocol targets after Page replacement.
@@ -20,12 +34,15 @@ impl RendererBrowserContextRuntime {
         &self,
         instance_id: u64,
         handle: &WorkerHandle,
-        output_journal: Option<crate::runtime::RendererTurnOutputJournal>,
+        #[cfg(feature = "devtools-protocol")] output_journal: Option<
+            crate::runtime::RendererTurnOutputJournal,
+        >,
     ) {
         self.inner.dedicated_worker_devtools_targets.lock().insert(
             instance_id,
             DedicatedWorkerDevToolsTarget {
                 handle: handle.devtools_handle(),
+                #[cfg(feature = "devtools-protocol")]
                 output_journal,
             },
         );
@@ -38,12 +55,14 @@ impl RendererBrowserContextRuntime {
             .remove(&instance_id);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn set_dedicated_worker_pause_on_start_for_devtools(&self, pause: bool) {
         self.inner
             .dedicated_worker_pause_on_start_for_devtools
             .store(pause, std::sync::atomic::Ordering::Relaxed);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn dedicated_worker_pause_on_start_for_devtools(&self) -> bool {
         self.inner
             .dedicated_worker_pause_on_start_for_devtools
@@ -58,6 +77,7 @@ impl RendererBrowserContextRuntime {
             .map(|target| target.handle.clone())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn dedicated_worker_devtools_target(
         &self,
         instance_id: u64,
@@ -69,6 +89,7 @@ impl RendererBrowserContextRuntime {
             .cloned()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_dedicated_worker_runtime_protocol_message(
         &self,
         instance_id: u64,
@@ -84,6 +105,7 @@ impl RendererBrowserContextRuntime {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_dedicated_worker_runtime_protocol_message_with_deferred_response(
         &self,
         instance_id: u64,
@@ -100,6 +122,7 @@ impl RendererBrowserContextRuntime {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub async fn dispatch_dedicated_worker_runtime_protocol_message_with_devtools_session_response(
         &self,
         instance_id: u64,
@@ -142,6 +165,7 @@ impl RendererBrowserContextRuntime {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     async fn dispatch_dedicated_worker_runtime_protocol_message_with_optional_deferred_response(
         &self,
         instance_id: u64,
@@ -166,6 +190,7 @@ impl RendererBrowserContextRuntime {
             .map_err(|_| "DedicatedWorkerRuntimeUnavailable".to_owned())?
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn attach_dedicated_worker_runtime_inspector_session(
         &self,
         instance_id: u64,
@@ -175,6 +200,7 @@ impl RendererBrowserContextRuntime {
             .is_some_and(|handle| handle.attach_runtime_inspector_session(inspector_session_id))
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn detach_dedicated_worker_runtime_inspector_session(
         &self,
         instance_id: u64,
@@ -184,6 +210,7 @@ impl RendererBrowserContextRuntime {
             .is_some_and(|handle| handle.detach_runtime_inspector_session(inspector_session_id))
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn run_dedicated_worker_if_waiting_for_debugger_for_devtools(
         &self,
         instance_id: u64,
@@ -192,8 +219,9 @@ impl RendererBrowserContextRuntime {
             .is_some_and(|handle| handle.run_if_waiting_for_debugger())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub fn close_dedicated_worker_for_devtools(&self, instance_id: u64) -> bool {
         self.dedicated_worker_devtools_handle(instance_id)
-            .is_some_and(|handle| handle.terminate_for_devtools())
+            .is_some_and(|handle| handle.terminate())
     }
 }

@@ -8,6 +8,7 @@ use super::*;
 /// registration before a later command can run.
 pub(crate) struct RendererCommandTurnOutputScope {
     recorder: Option<RendererCommandTurnOutputRecorder>,
+    #[cfg(feature = "devtools-protocol")]
     pending_dom_mutation_batch_start: usize,
     document_lifecycle: RendererDocumentLifecycleJournalHandle,
     document_lifecycle_registered: bool,
@@ -27,14 +28,19 @@ impl RendererCommandTurnOutputScope {
 
     fn finish(
         mut self,
-        dom_mutation_batches: Vec<RendererDomMutationEventBatch>,
+        #[cfg(feature = "devtools-protocol")] dom_mutation_batches: Vec<
+            RendererDomMutationEventBatch,
+        >,
     ) -> Vec<PendingRendererOutputRecord> {
         self.close();
         let recorder = self
             .recorder
             .take()
             .expect("renderer command-turn output scope recorder was already consumed");
-        let mut records = recorder.finish();
+        let records = recorder.finish();
+        #[cfg(feature = "devtools-protocol")]
+        let mut records = records;
+        #[cfg(feature = "devtools-protocol")]
         records.extend(dom_mutation_batches.into_iter().map(|batch| {
             PendingRendererOutputRecord::observation(
                 None,
@@ -59,10 +65,12 @@ impl PageVm {
         // records in the ordinary Page-turn journal. Freeze it there before
         // installing the command recorder; only later batches may be claimed
         // by this command and its response fence.
+        #[cfg(feature = "devtools-protocol")]
         self.absorb_pending_dom_mutations_into_output_journal();
         let recorder = RendererCommandTurnOutputRecorder::default();
         let mut scope = RendererCommandTurnOutputScope {
             recorder: Some(recorder.clone()),
+            #[cfg(feature = "devtools-protocol")]
             pending_dom_mutation_batch_start: self.pending_dom_mutation_event_batches.len(),
             document_lifecycle: self.document_lifecycle.clone(),
             document_lifecycle_registered: false,
@@ -79,14 +87,20 @@ impl PageVm {
         &mut self,
         scope: RendererCommandTurnOutputScope,
     ) -> Vec<PendingRendererOutputRecord> {
+        #[cfg(feature = "devtools-protocol")]
         self.flush_pending_dom_mutation_event_batches();
+        #[cfg(feature = "devtools-protocol")]
         assert!(
             scope.pending_dom_mutation_batch_start <= self.pending_dom_mutation_event_batches.len(),
             "renderer command cannot drain the pre-command DOM mutation backlog"
         );
+        #[cfg(feature = "devtools-protocol")]
         let dom_mutation_batches = self
             .pending_dom_mutation_event_batches
             .split_off(scope.pending_dom_mutation_batch_start);
-        scope.finish(dom_mutation_batches)
+        scope.finish(
+            #[cfg(feature = "devtools-protocol")]
+            dom_mutation_batches,
+        )
     }
 }

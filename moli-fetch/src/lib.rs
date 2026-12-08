@@ -10,22 +10,23 @@ mod client;
 mod client_hints;
 mod config;
 mod cors;
-mod dns;
 mod error;
 mod fetch_url_list;
 mod headers;
+pub mod interception;
 mod network_fetch_result;
-mod proxy;
-mod proxy_connect;
 mod referrer_policy;
 mod request;
 mod request_policy;
+pub mod page_http;
 mod response;
 mod runtime;
 mod streaming_response;
 #[cfg(test)]
 mod tests;
 mod url_pattern;
+mod wreq_transport;
+mod wreq_runtime;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use blocking::{
@@ -90,3 +91,6 @@ pub use runtime::{
 };
 pub use streaming_response::{StreamingHtmlResponse, StreamingRawResponse};
 pub use url_pattern::url_pattern_matches;
+pub mod request_timing;
+mod response_observer;
+pub mod navigation_approval;

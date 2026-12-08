@@ -18,9 +18,10 @@ use crate::util::{
 
 const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitURL", "URL"),
-    ("SVGPoint", "DOMPoint"),
     ("webkitAudioContext", "AudioContext"),
     ("WebKitCSSMatrix", "DOMMatrix"),
+    ("webkitRTCPeerConnection", "RTCPeerConnection"),
+    ("WebKitMutationObserver", "MutationObserver"),
 ];
 
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(

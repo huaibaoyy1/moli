@@ -130,6 +130,7 @@ impl JsContextHost {
             .collect()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn child_window_inspector_listener_snapshots(
         &self,
         target: ChildWindowEventTarget,

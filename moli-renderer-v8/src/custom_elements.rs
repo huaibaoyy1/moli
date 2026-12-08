@@ -76,6 +76,7 @@ pub(crate) use form_lifecycle_scans::{
 mod html_constructor;
 pub(crate) use html_constructor::{
     create_element_from_registered_constructor, html_constructor_new_target_passes_early_sanity,
+    is_direct_builtin_html_constructor,
 };
 mod html_constructor_prototype;
 mod lifecycle;

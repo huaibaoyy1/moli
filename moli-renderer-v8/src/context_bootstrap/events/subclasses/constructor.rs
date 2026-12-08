@@ -12,13 +12,25 @@ fn event_subclass_kind_from_callback_data(
 fn event_subclass_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
+    rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let Some(kind) = event_subclass_kind_from_callback_data(args.data()) else {
         throw_type_error(scope, "Invalid event subclass constructor.");
         return;
     };
+    moli_webapi_declare::__private::invoke_traced_web_api_callback(
+        scope, args, rv, kind.constructor_name(), "constructor", "event_subclass_constructor_callback",
+        |scope, args, rv| construct_event_subclass(scope, args, rv, kind),
+    );
+}
 
+/// 依既有事件子类元数据初始化实例，参数和调用错误维持各事件合同。
+fn construct_event_subclass<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+    kind: EventSubclassKind,
+) {
     if !args.is_construct_call() {
         throw_type_error(
             scope,

@@ -74,10 +74,6 @@ struct ScreenPrototypeAccessorsDeclaration {
     avail_width: (),
     #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 1), enumerable)]
     avail_height: (),
-    #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 2), enumerable)]
-    avail_left: (),
-    #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 3), enumerable)]
-    avail_top: (),
     #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 4), enumerable)]
     width: (),
     #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 5), enumerable)]
@@ -86,8 +82,16 @@ struct ScreenPrototypeAccessorsDeclaration {
     color_depth: (),
     #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 7), enumerable)]
     pixel_depth: (),
+    #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 2), enumerable)]
+    avail_left: (),
+    #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 3), enumerable)]
+    avail_top: (),
     #[webapi(accessor_property, getter = screen_attribute_getter_callback, data = callback_data_index_value(scope, 8), enumerable)]
     orientation: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Screen"), enumerable)]
+    onchange: (),
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Screen"), enumerable)]
+    is_extended: (),
 }
 
 #[derive(WebApiObject)]
@@ -103,26 +107,21 @@ struct ScreenOrientationObjectDeclaration {
 
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ScreenOrientation)]
-struct ScreenOrientationPrototypeAccessorsDeclaration {
-    #[webapi(accessor_property, name = "type", getter = screen_orientation_attribute_getter_callback, data = callback_data_index_value(scope, 0), enumerable)]
-    orientation_type: (),
+struct ScreenOrientationPrototypeDeclaration {
     #[webapi(accessor_property, getter = screen_orientation_attribute_getter_callback, data = callback_data_index_value(scope, 1), enumerable)]
     angle: (),
+    #[webapi(accessor_property, name = "type", getter = screen_orientation_attribute_getter_callback, data = callback_data_index_value(scope, 0), enumerable)]
+    orientation_type: (),
     #[webapi(accessor_property, getter = screen_orientation_onchange_getter_callback, setter = screen_orientation_onchange_setter_callback, enumerable)]
     onchange: (),
-}
-
-#[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ScreenOrientation)]
-struct ScreenOrientationPrototypeMethodsDeclaration {
-    #[webapi(method, enumerable, length = 1, callback = screen_orientation_lock_callback)]
+    #[webapi(method, enumerable, length = 1, callback = screen_orientation_lock_callback, returns_promise)]
     lock: (),
     #[webapi(method, enumerable, length = 0, callback = screen_orientation_unlock_callback)]
     unlock: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Screen, enumerable)]
+#[webapi(interface = web_api_interfaces::Screen)]
 struct ScreenEventTargetMethodsDeclaration {
     #[webapi(method, length = 2, callback = screen_event_target_add_event_listener_callback)]
     add_event_listener: (),
@@ -137,7 +136,7 @@ struct ScreenEventTargetMethodsDeclaration {
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ScreenOrientation, enumerable)]
+#[webapi(interface = web_api_interfaces::ScreenOrientation)]
 struct ScreenOrientationEventTargetMethodsDeclaration {
     #[webapi(
         method,
@@ -300,6 +299,10 @@ fn screen_orientation_event_target_dispatch_event_callback<'s>(
     simple_event_target_dispatch_event_callback(scope, args, rv);
 }
 
+/// 按静态基线顺序一次性安装屏幕原型，避免每个 Realm 再重排属性。
+///
+/// `scope` 和 `template` 属于正在创建的 Realm，`interface_name` 指定屏幕接口。
+/// 无返回值；未知接口不安装成员，不额外抛出异常。必须在实例创建前调用。
 pub(in crate::context_bootstrap) fn install_screen_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -312,13 +315,8 @@ pub(in crate::context_bootstrap) fn install_screen_template_bindings<'s>(
             ScreenEventTargetMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "ScreenOrientation" => {
-            ScreenOrientationPrototypeAccessorsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
+            ScreenOrientationPrototypeDeclaration::initialize_prototype_template(scope, prototype);
             ScreenOrientationEventTargetMethodsDeclaration::initialize_prototype_template(
-                scope, prototype,
-            );
-            ScreenOrientationPrototypeMethodsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }
@@ -330,15 +328,25 @@ pub(in crate::context_bootstrap) fn build_window_screen<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let profile = &DEFAULT_WINDOW_SURFACE_PROFILE;
+    let configured = crate::fingerprint_profile::profile(scope);
+    let number = |key: &str, fallback: f64| {
+        configured
+            .as_ref()
+            .and_then(|profile| profile.section("screen"))
+            .and_then(|section| section.get(key))
+            .and_then(serde_json::Value::as_f64)
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(fallback)
+    };
     let screen = ScreenObjectDeclaration {
-        width: profile.screen_width,
-        height: profile.screen_height,
-        avail_width: profile.screen_avail_width,
-        avail_height: profile.screen_avail_height,
-        avail_left: 0.0,
-        avail_top: 0.0,
-        color_depth: profile.color_depth,
-        pixel_depth: profile.pixel_depth,
+        width: number("width", profile.screen_width),
+        height: number("height", profile.screen_height),
+        avail_width: number("availWidth", profile.screen_avail_width),
+        avail_height: number("availHeight", profile.screen_avail_height),
+        avail_left: number("availLeft", 0.0),
+        avail_top: number("availTop", 0.0),
+        color_depth: number("colorDepth", profile.color_depth),
+        pixel_depth: number("pixelDepth", profile.pixel_depth),
     }
     .bind(scope)?;
     mark_simple_event_target_slot(scope, screen, SCREEN_EVENT_LISTENERS_SLOT);
@@ -397,6 +405,25 @@ fn screen_attribute_getter_callback<'s>(
         rv.set(v8::Number::new(scope, 0.0).into());
         return;
     }
+    let profile_key = match slot {
+        SCREEN_WIDTH_SLOT => Some("width"),
+        SCREEN_HEIGHT_SLOT => Some("height"),
+        SCREEN_AVAIL_WIDTH_SLOT => Some("availWidth"),
+        SCREEN_AVAIL_HEIGHT_SLOT => Some("availHeight"),
+        SCREEN_AVAIL_LEFT_SLOT => Some("availLeft"),
+        SCREEN_AVAIL_TOP_SLOT => Some("availTop"),
+        SCREEN_COLOR_DEPTH_SLOT => Some("colorDepth"),
+        SCREEN_PIXEL_DEPTH_SLOT => Some("pixelDepth"),
+        _ => None,
+    };
+    if let Some(profile) = crate::fingerprint_profile::for_object(scope, args.this())
+        && let Some(value) =
+            profile_key.and_then(|key| profile.section("screen")?.get(key)?.as_f64())
+        && value.is_finite()
+    {
+        rv.set(v8::Number::new(scope, value).into());
+        return;
+    }
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
         && let Some(viewport) = unsafe { &*host_ptr }.viewport_surface()
     {
@@ -447,11 +474,15 @@ fn build_screen_orientation_in_current_realm<'s>(
     screen: v8::Local<'s, v8::Object>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let profile = &DEFAULT_WINDOW_SURFACE_PROFILE;
-    let orientation = ScreenOrientationObjectDeclaration::new(
-        profile.orientation_type,
-        profile.orientation_angle,
-    )
-    .bind(scope)?;
+    let configured = crate::script_vm::huaibao_profile_section(scope, "screen");
+    let orientation_angle = configured
+        .and_then(|section| section.get(scope, v8str(scope, "orientationAngle").into()))
+        .and_then(|value| value.number_value(scope))
+        .filter(|value| value.is_finite())
+        .unwrap_or(profile.orientation_angle);
+    let orientation =
+        ScreenOrientationObjectDeclaration::new(profile.orientation_type, orientation_angle)
+            .bind(scope)?;
     mark_simple_event_target_slot(scope, orientation, SCREEN_ORIENTATION_EVENT_LISTENERS_SLOT);
     set_private_value(scope, screen, SCREEN_ORIENTATION_SLOT, orientation.into());
     Ok(orientation)

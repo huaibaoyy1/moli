@@ -9,6 +9,7 @@ use std::{
     },
 };
 
+#[cfg(feature = "devtools-protocol")]
 use moli_protocol_cdp::CdpInspectorTaskMode;
 use moli_v8_platform::{ProcessEnvironmentNotifications, ProcessEnvironmentNotifier};
 use parking_lot::{Condvar, Mutex};
@@ -76,7 +77,29 @@ unsafe extern "C" fn dispatch_worker_inspector_interrupt(
     executor.dispatch_interrupt(isolate);
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) type WorkerInspectorTaskMode = CdpInspectorTaskMode;
+
+#[cfg(not(feature = "devtools-protocol"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WorkerInspectorTaskMode {
+    Interrupt,
+    DontInterrupt,
+}
+
+#[cfg(not(feature = "devtools-protocol"))]
+impl WorkerInspectorTaskMode {
+    fn for_method(method: &str) -> Self {
+        match method {
+            "Debugger.evaluateOnCallFrame"
+            | "Runtime.evaluate"
+            | "Runtime.callFunctionOn"
+            | "Runtime.getProperties"
+            | "Runtime.runScript" => Self::DontInterrupt,
+            _ => Self::Interrupt,
+        }
+    }
+}
 
 pub(crate) enum WorkerInspectorTask {
     EnvironmentInvalidation(moli_v8_platform::ProcessEnvironmentInvalidation),
@@ -250,7 +273,7 @@ impl WorkerInspectorTaskRunner {
                 value
                     .get("method")
                     .and_then(serde_json::Value::as_str)
-                    .map(CdpInspectorTaskMode::for_method)
+                    .map(WorkerInspectorTaskMode::for_method)
             })
             .unwrap_or(WorkerInspectorTaskMode::Interrupt);
         self.append(

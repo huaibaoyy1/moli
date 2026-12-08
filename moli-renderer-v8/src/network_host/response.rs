@@ -12,6 +12,7 @@ use super::*;
 pub(in crate::network_host) use self::bindings::ParsedResponseInit;
 pub(crate) use self::bindings::response_constructor_callback;
 pub(super) use self::body_methods::install_response_body_methods;
+pub(crate) use self::body_methods::install_request_body_tail_methods;
 pub(crate) use self::cors::{
     FetchResponseSecurityViolation, cors_preflight_request_headers,
     filter_cors_exposed_response_headers, is_cors_policy_failure_message,

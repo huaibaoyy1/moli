@@ -6,13 +6,33 @@ edition = "2024"
 
 [features]
 default = []
+canvas-tiny-skia = ["dep:moli-canvas-tiny", "moli-browser-profile/canvas-tiny-skia"]
+# Browser DevTools/Inspector integration is quick-dev only. Release builds
+# keep the renderer runtime but do not compile the CDP protocol adapter.
+devtools-protocol = ["dep:moli-protocol-cdp", "moli-page-types/devtools-protocol"]
 # Diagnostic-only page-created global snapshots. Core integration tests enable
 # this through a dev-dependency; normal browser builds leave it compiled out.
-test-support = []
+test-support = ["moli-page-types/test-support"]
 # Test-harness only. Enables non-standard WPT WebDriver globals
 # (`window.webdriver` / `window.WebDriver`) used by imported WPT tests.
 # Keep disabled for normal browser builds so page scripts do not see this test surface.
 wpt-extensions = []
+# Heavy V8/browser test trees are opt-in so ordinary test compilation keeps
+# the small unit-test surface and does not pull in the full script/worker suite.
+renderer-heavy-tests = [
+    "renderer-network-tests",
+    "renderer-lifecycle-tests",
+    "renderer-events-tests",
+    "renderer-api-tests",
+]
+# 网络测试可单独编译，不带页面生命周期和事件测试集。
+renderer-network-tests = []
+# 页面/运行时生命周期测试可单独编译，不带网络和事件测试集。
+renderer-lifecycle-tests = []
+# Worker/事件测试可单独编译，不带网络和页面生命周期测试集。
+renderer-events-tests = []
+# 新增标准API的定向测试入口；只注册本次API所需的测试模块。
+renderer-api-tests = []
 
 [dependencies]
 anyhow = "1.0.100"
@@ -37,18 +57,20 @@ moli-action-window = { path = "../moli-action-window" }
 moli-broadcast-channel = { path = "../moli-broadcast-channel" }
 moli-browser-profile = { path = "../moli-browser-profile" }
 moli-crypto = { path = "../moli-crypto" }
+moli-file-checksum = { path = "../moli-file-checksum" }
 moli-css-parse = { path = "../moli-css-parse" }
 moli-dom = { path = "../moli-dom" }
 moli-disk-pool = { path = "../moli-disk-pool" }
 moli-parser = { path = "../moli-parser" }
 moli-page-types = { path = "../moli-page-types" }
 moli-parkable-image = { path = "../moli-parkable-image" }
-moli-protocol-cdp = { path = "../moli-protocol-cdp" }
+moli-protocol-cdp = { path = "../moli-protocol-cdp", optional = true }
 moli-selector = { path = "../moli-selector" }
 moli-shared-worker = { path = "../moli-shared-worker" }
 moli-storage-service = { path = "../moli-storage-service" }
 moli-cookie-jar = { path = "../moli-cookie-jar" }
 moli-canvas = { path = "../moli-canvas" }
+moli-canvas-tiny = { path = "../moli-canvas-tiny", optional = true }
 moli-encoding = { path = "../moli-encoding" }
 moli-encoding-detector = { path = "../moli-encoding-detector" }
 moli-fetch = { path = "../moli-fetch" }
@@ -112,7 +134,7 @@ strum = { version = "0.28.0", features = ["derive"] }
 # senders remain (tokio-rs/tokio#8095). Older versions retain stopped renderer
 # I/O drivers and leak an eventpoll/eventfd pair per closed target on Linux.
 tokio = { version = "1.53.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tracing = "0.1.41"
+tracing = { version = "0.1.41", features = ["release_max_level_warn"] }
 url = "2.5.7"
 uuid = { version = "1.23.1", default-features = false }
 widestring = "1.2.1"
@@ -136,6 +158,7 @@ fastrand = "2.3.0"
 moli-fetch = { path = "../moli-fetch", features = ["test-support"] }
 moli-parser = { path = "../moli-parser", features = ["test-support"] }
 moli-page-types = { path = "../moli-page-types", features = ["test-support"] }
+moli-renderer-v8-test-support = { path = "../moli-renderer-v8-test-support" }
 moli-v8-test-util = { path = "../moli-v8-test-util" }
 moli-websocket = { path = "../moli-websocket", features = ["test-support"] }
 png = "0.18"

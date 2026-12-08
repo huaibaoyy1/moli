@@ -76,6 +76,7 @@ mod activity;
 mod bridge_install;
 mod broadcast_channels;
 mod canvas_resources;
+mod ancestor_origins;
 mod child_documents;
 mod child_dynamic_scripts;
 mod child_events;
@@ -89,6 +90,7 @@ mod dialogs;
 mod directory_reader_callbacks;
 mod document_domain;
 mod document_script_ready_inputs;
+#[cfg(feature = "devtools-protocol")]
 mod dom_debugger;
 mod element_toggle_events;
 mod event_callbacks;
@@ -109,7 +111,6 @@ pub(crate) use image_resources::{
 mod indexed_db_tasks;
 mod interaction_batch;
 pub(crate) use interaction_batch::PendingScrollObservableEffects;
-mod internal_node_refs;
 mod layout;
 mod layout_snapshot;
 mod layout_state;
@@ -139,6 +140,7 @@ mod resource_timing;
 pub(crate) use resource_timing::ResourceTimingBufferId;
 mod rendering_updates;
 pub(crate) use rendering_updates::PostParseAutofocusAdmission;
+#[cfg(feature = "devtools-protocol")]
 mod runtime_bindings;
 mod runtime_observable;
 mod security_policy;
@@ -258,11 +260,13 @@ struct ChildDefaultContextBootstrapConfig {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg(feature = "devtools-protocol")]
 pub(crate) struct RuntimeBindingExecutionContext {
     local_window_id: crate::frame_owner_model::LocalWindowId,
     context_token: RuntimeObservableContextToken,
 }
 
+#[cfg(feature = "devtools-protocol")]
 impl RuntimeBindingExecutionContext {
     pub(crate) fn new(
         local_window_id: crate::frame_owner_model::LocalWindowId,
@@ -807,6 +811,8 @@ pub(crate) struct JsContextHost {
         super::history_traversal::PendingHistoryTraversalAdmissions,
     runtime: *mut DocumentRuntime,
     layout_policy: moli_page_types::LayoutPolicy,
+    rendering: moli_browser_profile::PageRenderingOptions,
+    uncomputed_styles: RefCell<crate::layout_renderer::UncomputedStyleCache>,
     scrollbars_hidden: bool,
     document_layout_state: RefCell<layout_state::DocumentLayoutState>,
     layout_pass_active: Cell<bool>,
@@ -827,6 +833,7 @@ pub(crate) struct JsContextHost {
     pub(super) bridge: NativeDomBridge,
     backend_node_registry: SharedRendererBackendNodeRegistry,
     dom_agent_state: crate::runtime::RendererDomAgentState,
+    #[cfg(feature = "devtools-protocol")]
     dom_debugger_state: dom_debugger::DomDebuggerState,
     #[cfg(test)]
     bridge_ref_count: Rc<Cell<usize>>,
@@ -871,7 +878,8 @@ pub(crate) struct JsContextHost {
     session_storage_store: SharedWebStorageStore,
     indexed_db_manager: Option<WeakIndexedDbManager>,
     storage_bucket_store: SharedStorageBucketStore,
-    stored_document_start_scripts: Vec<crate::DocumentStartScript>,
+    stored_document_start_scripts: Vec<std::sync::Arc<crate::DocumentStartScript>>,
+    #[cfg(feature = "devtools-protocol")]
     stored_runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
     app_manifest_link_change_epoch: u64,
     extra_http_headers: moli_fetch::RequestHeaders,
@@ -970,8 +978,6 @@ pub(crate) struct JsContextHost {
     mutation_observer_delivery_depth: usize,
     #[cfg(test)]
     pending_child_frame_tree_events: Vec<crate::protocol_types::ChildFrameTreeEventSnapshot>,
-    internal_node_references: HashMap<u64, DomHandle>,
-    internal_inspector_value_references: HashMap<u64, v8::Global<v8::Value>>,
     #[cfg(test)]
     completed_child_browsing_context_loads: Vec<ChildFrameNavigationSnapshot>,
     #[cfg(test)]
@@ -1021,10 +1027,12 @@ pub(crate) struct JsContextHost {
     pub(super) active_navigation_attempts: HashMap<u64, &'static str>,
     pub(super) navigation_lifecycle_trace: VecDeque<(u64, &'static str, &'static str)>,
     command_turn_output: Option<crate::runtime::RendererCommandTurnOutputRecorder>,
+    #[cfg(feature = "devtools-protocol")]
     runtime_binding_execution_context_owners:
         HashMap<RuntimeBindingExecutionContext, FrameDocumentTaskOwner>,
     window_execution_context_realms: WindowExecutionContextRealmRecords,
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pending_runtime_binding_calls: Vec<PendingRuntimeBindingCall>,
     next_runtime_observable_context_token: RuntimeObservableContextToken,
     pending_runtime_observable_console_source_events:
@@ -1190,6 +1198,7 @@ fn child_browsing_context_url_inherits_security_origin(url: &url::Url) -> bool {
     (url.scheme() == "about" && url.path() == "blank") || url.scheme() == "javascript"
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub use crate::protocol_types::PendingRuntimeBindingCall;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1334,7 +1343,6 @@ impl JsContextHost {
         self.child_default_context_bootstrap = None;
         self.command_turn_output = None;
         self.lightweight_popup_browsing_contexts.clear();
-        self.internal_inspector_value_references.clear();
     }
 }
 

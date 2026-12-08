@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { startFixture } from './api-ownership-fixture.mjs';
+
+const release = process.argv.includes('--release');
+const label = release ? 'RELEASE' : 'QUICK';
+const libraryPath = resolve(`target/${release ? 'release' : 'quick-dev'}/huaibao.dll`);
+const hash = createHash('sha256'); for await (const chunk of createReadStream(libraryPath)) hash.update(chunk);
+const librarySha256 = hash.digest('hex');
+const { createBrowser } = createRequire(import.meta.url)(resolve(release ? 'bindings/node/release/index.js' : 'bindings/node/index.js'));
+const fixture = await startFixture();
+let browser;
+let result;
+try {
+  browser = await createBrowser({ libraryPath });
+  const probe = await readFile('scripts/console-shape-probe.js', 'utf8');
+  const page = await browser.newPage();
+  await page.goto(fixture.url);
+  result = await page.evaluate(probe);
+  if (['first','after','follow'].some(stage=>['c','p'].some(entry=>result.samples.memory[stage][entry].limit!==result.samples.memory.first.p.limit))) result.failures.push('native precise provider stable limit');
+  const configured = await browser.newPage({memory:{jsHeapSizeLimit:4395630592},fingerprint:{name:'configured-memory',cap:'shape',profile:{performance:{memory:{jsHeapSizeLimit:2000000000}}}}});
+  await configured.goto(fixture.url);
+  result.configured = await configured.evaluate(probe);
+  if (['first','after','follow'].some(stage=>['c','p'].some(entry=>result.configured.samples.memory[stage][entry].limit!==4395630592))) result.failures.push('configured visible limit');
+  result.iframe = await configured.evaluate(`(()=>{const f=document.createElement('iframe');document.body.appendChild(f);const w=f.contentWindow,p=w.performance;const result={console:w.console.memory.jsHeapSizeLimit,performance:p.memory.jsHeapSizeLimit,borrowed:Object.getOwnPropertyDescriptor(Performance.prototype,'memory').get.call(p).jsHeapSizeLimit};f.remove();return result})()`);
+  if (Object.values(result.iframe).some(value => value !== 4395630592)) result.failures.push('configured iframe/borrowed getter');
+  const separate = await browser.newPage({memory:{jsHeapSizeLimit:2000000000},fingerprint:{name:'configured-memory',cap:'shape',profile:{performance:{memory:{jsHeapSizeLimit:4395630592}}}}});
+  const separateLimit = await separate.evaluate('performance.memory.jsHeapSizeLimit');
+  const originalLimit = await page.evaluate('performance.memory.jsHeapSizeLimit');
+  if (separateLimit !== 2000000000 || originalLimit !== result.samples.memory.first.p.limit) result.failures.push('configured Page isolation');
+  const profileOnly = await browser.newPage({fingerprint:{name:'old-memory',cap:'shape',profile:{performance:{memory:{jsHeapSizeLimit:4395630592}}}}});
+  if (await profileOnly.evaluate('performance.memory.jsHeapSizeLimit') !== originalLimit) result.failures.push('profile memory must not override native default');
+  for (const invalid of [0,-1,1.5,'4395630592',null,Number.MAX_SAFE_INTEGER+1]) await assert.rejects(browser.newPage({memory:{jsHeapSizeLimit:invalid}}), /positive safe integer/);
+} finally { try { await browser?.close(); } finally { await fixture.close(); } }
+await writeFile(`doc/evidence/CONSOLE_MEMORY_20261016_PAGE_OPTIONS_${label}.json`, JSON.stringify({ collectedAt: new Date().toISOString(), libraryPath, librarySha256, result }));
+console.log(JSON.stringify({ label, ...result }));
+assert.deepEqual(result.failures, []);
+assert.deepEqual(result.configured.failures, []);

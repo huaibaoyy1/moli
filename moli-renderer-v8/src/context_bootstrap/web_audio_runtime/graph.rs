@@ -19,6 +19,20 @@ const RENDERED_INPUT: &str = "__moliAudioNodeRenderedInput";
 struct AudioNodePrototypeDeclaration {
     #[webapi(accessor_property, getter = context_getter)]
     context: (),
+    #[webapi(accessor_property, getter = node_number_of_inputs_getter)]
+    number_of_inputs: (),
+    #[webapi(accessor_property, getter = node_number_of_outputs_getter)]
+    number_of_outputs: (),
+    #[webapi(accessor_property, getter = node_channel_count_getter, setter = node_channel_count_setter)]
+    channel_count: (),
+    #[webapi(accessor_property = "channelCountMode", getter = node_channel_count_mode_getter, setter = node_channel_count_mode_setter)]
+    channel_count_mode: (),
+    #[webapi(accessor_property = "channelInterpretation", getter = node_channel_interpretation_getter, setter = node_channel_interpretation_setter)]
+    channel_interpretation: (),
+    #[webapi(method, length = 1, callback = audio_node_connect_callback)]
+    connect: (),
+    #[webapi(method, length = 0, callback = audio_node_disconnect_callback)]
+    disconnect: (),
 }
 
 pub(super) fn install<'s>(
@@ -39,6 +53,70 @@ fn context_getter<'s>(
     if let Some(context) = require_node_context(scope, args.this()) {
         rv.set(context.into());
     }
+}
+
+fn node_number_of_inputs_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if require_node_context(scope, args.this()).is_some() { rv.set_uint32(1); }
+}
+
+fn node_number_of_outputs_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if require_node_context(scope, args.this()).is_some() { rv.set_uint32(1); }
+}
+
+fn node_channel_count_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if require_node_context(scope, args.this()).is_some() { rv.set_uint32(2); }
+}
+
+fn node_channel_count_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let _ = require_node_context(scope, args.this());
+}
+
+fn node_channel_count_mode_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if require_node_context(scope, args.this()).is_some() { rv.set(v8str(scope, "max").into()); }
+}
+
+fn node_channel_count_mode_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let _ = require_node_context(scope, args.this());
+}
+
+fn node_channel_interpretation_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if require_node_context(scope, args.this()).is_some() { rv.set(v8str(scope, "speakers").into()); }
+}
+
+fn node_channel_interpretation_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let _ = require_node_context(scope, args.this());
 }
 
 pub(super) fn initialize_node<'s>(

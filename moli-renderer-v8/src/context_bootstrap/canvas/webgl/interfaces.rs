@@ -14,12 +14,12 @@ const ACTIVE_NAME: &str = "__moliWebGlActiveName";
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WebGLShaderPrecisionFormat, enumerable, receiver)]
 struct PrecisionAttributes {
-    #[webapi(accessor_property, getter = slot_getter, data = v8str(scope, PRECISION))]
-    precision: (),
     #[webapi(accessor_property, getter = slot_getter, data = v8str(scope, RANGE_MIN))]
     range_min: (),
     #[webapi(accessor_property, getter = slot_getter, data = v8str(scope, RANGE_MAX))]
     range_max: (),
+    #[webapi(accessor_property, getter = slot_getter, data = v8str(scope, PRECISION))]
+    precision: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

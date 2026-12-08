@@ -11,11 +11,7 @@ pub(in crate::context_bootstrap::indexed_db) fn sync_transaction_object_store_na
         .map(|value| dom_string_list_values(scope, value))
         .unwrap_or_default();
     let object_store_names = new_idb_dom_string_list(scope, &store_names);
-    let _ = transaction.set(
-        scope,
-        v8str(scope, "objectStoreNames").into(),
-        object_store_names.into(),
-    );
+    set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT, object_store_names.into());
 }
 
 pub(in crate::context_bootstrap::indexed_db) fn set_database_store_metadata<'s>(
@@ -33,11 +29,7 @@ pub(in crate::context_bootstrap::indexed_db) fn set_database_store_metadata<'s>(
         store_names.push(info.name.clone());
     }
     let object_store_names = new_idb_dom_string_list(scope, &store_names);
-    let _ = database.set(
-        scope,
-        v8str(scope, "objectStoreNames").into(),
-        object_store_names.into(),
-    );
+    set_indexed_db_slot_value(scope, database, INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT, object_store_names.into());
     Some(())
 }
 
@@ -52,10 +44,6 @@ pub(in crate::context_bootstrap::indexed_db) fn remove_database_store_metadata<'
         .unwrap_or_default();
     store_names.retain(|name| name != store_name);
     let object_store_names = new_idb_dom_string_list(scope, &store_names);
-    let _ = database.set(
-        scope,
-        v8str(scope, "objectStoreNames").into(),
-        object_store_names.into(),
-    );
+    set_indexed_db_slot_value(scope, database, INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT, object_store_names.into());
     Some(())
 }

@@ -4,6 +4,7 @@ use super::{
     WorkerRelayTerminalState,
 };
 use crate::RendererSyntheticResponseBody;
+use crate::context_bootstrap::huaibao::NativeWorker;
 use crate::network::loads::{ResourceLoadDisposition, ResourceLoadKind, ResourceLoadLease};
 use crate::page_task_queue::{
     RendererDedicatedWorkerClientEvent, RendererDedicatedWorkerMessageEvent,
@@ -20,6 +21,9 @@ use crate::worker::{
 };
 use moli_storage_key::MoliStorageKey;
 use url::Url;
+
+mod script_loading;
+use script_loading::fetch_worker_script_source;
 
 struct LoadedWorkerScript {
     final_url: Url,
@@ -95,6 +99,9 @@ impl JsContextHost {
             crate::worker::WorkerToParentMessage::Post(payload) => {
                 Ok(RendererDedicatedWorkerMessageEvent::Message(payload))
             }
+            crate::worker::WorkerToParentMessage::NativeResult { candidate, filename, notification } => {
+                Ok(RendererDedicatedWorkerMessageEvent::NativeResult { candidate, filename, notification })
+            }
             crate::worker::WorkerToParentMessage::Error {
                 message,
                 filename,
@@ -121,12 +128,16 @@ impl JsContextHost {
         client_event_producer: RendererPageDedicatedWorkerClientEventProducer,
         worker_host_bridge_tx: RendererWorkerHostBridgeEventSender,
         worker_handle: &mut WorkerHandle,
+        page_clock: Option<moli_time::PageClock>,
     ) {
+        // 只有 JS Worker 发送前登记了待发布计数，原生后台任务的消息直接进入 Page 队列。
+        let page_clock = page_clock.filter(|_| !worker_handle.is_native());
         let Some(mut rx) = worker_handle.take_receiver() else {
             return;
         };
         tokio::spawn(async move {
             while let Some(message) = rx.recv().await {
+                let outgoing=matches!(&message,crate::worker::WorkerToParentMessage::Post(_) | crate::worker::WorkerToParentMessage::Error { .. });
                 match Self::dedicated_worker_message_event(message) {
                     Ok(event) => {
                         let _ = client_event_producer
@@ -137,6 +148,7 @@ impl JsContextHost {
                             .send(WorkerRuntimeEvent::Message { worker_id, message });
                     }
                 }
+                if outgoing { if let Some(clock)=&page_clock { clock.message_published(); } }
             }
             // Each marker is ordered behind the relay records routed through
             // its own FIFO. The wrapper can be retired only after both sides
@@ -164,6 +176,7 @@ impl JsContextHost {
             .attach_dedicated_worker_devtools_handle(
                 renderer_instance_id,
                 &worker_handle,
+                #[cfg(feature = "devtools-protocol")]
                 self.renderer_output_journal(),
             );
         let client_event_producer = self.dedicated_worker_client_event_producer(worker_id, &owner);
@@ -172,6 +185,7 @@ impl JsContextHost {
             client_event_producer.clone(),
             self.page_worker_host_bridge_event_sender().clone(),
             &mut worker_handle,
+            self.page_script_environment().map(|environment|environment.page_clock()).or_else(moli_v8_platform::current_clock),
         );
         self.workers.insert(
             worker_id,
@@ -190,6 +204,7 @@ impl JsContextHost {
         worker_id
     }
 
+    /// 登记网络脚本加载中的Worker；参数为包装对象、创建者存储/权限及加载租约，返回内部ID，无可恢复错误；必须同时冻结包装对象Realm的配置，完成时不得改读当前页面。
     pub(crate) fn register_loading_worker(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
@@ -218,10 +233,15 @@ impl JsContextHost {
                 client_event_producer,
                 relay_terminal: WorkerRelayTerminalState::default(),
                 execution: WorkerExecutionState::Loading {
+                    native_page: crate::context_bootstrap::huaibao::native_worker_page(scope),
                     pending_messages: Vec::new(),
                     load_task: None,
                     terminated: false,
                     outside_settings_load,
+                    fingerprint_profile: crate::fingerprint_profile::for_object(scope, wrapper),
+                    global_count: crate::worker::global_count::for_object(scope, wrapper),
+                    canvas_backend: crate::canvas_backend::for_object(scope, wrapper),
+                    rendering: crate::page_rendering::for_object(scope,wrapper),
                     name,
                     module_credentials_mode,
                     module_static_import_policy: None,
@@ -420,8 +440,10 @@ impl JsContextHost {
         }
     }
 
+    /// 完成网络脚本并启动已登记Worker；参数为ID/脚本与响应策略，返回是否接续成功，失效或终止返回false；消费创建时快照，禁止读取完成时其他Document的配置。
     pub(crate) fn finish_loading_worker(
         &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
         worker_id: DedicatedWorkerId,
         script_url: String,
         script_source: WorkerScriptSource,
@@ -436,7 +458,12 @@ impl JsContextHost {
             crate::content_security_policy::ContentSecurityPolicyReportingEndpoints,
     ) -> bool {
         struct FinishLoadingWorkerSpawn {
+            native_page: Option<std::rc::Rc<crate::context_bootstrap::huaibao::NativePage>>,
             pending_messages: Vec<V8StructuredClonePayload>,
+            fingerprint_profile: Option<std::sync::Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
+            global_count: Option<u32>,
+            canvas_backend: moli_browser_profile::CanvasBackend,
+            rendering: moli_browser_profile::PageRenderingOptions,
             name: String,
             storage_key_top_level_site: String,
             creator_storage_key: MoliStorageKey,
@@ -455,6 +482,7 @@ impl JsContextHost {
         let action = match self.workers.get_mut(&worker_id) {
             Some(state) => match &mut state.execution {
                 WorkerExecutionState::Loading {
+                    native_page,
                     pending_messages,
                     load_task,
                     terminated,
@@ -465,13 +493,22 @@ impl JsContextHost {
                     creator_storage_key,
                     reserved_service_worker_client_id,
                     outside_settings_load,
+                    fingerprint_profile,
+                    global_count,
+                    canvas_backend,
+                    rendering,
                 } => {
                     let _ = load_task.take();
                     if *terminated {
                         FinishLoadingAction::DiscardTerminated
                     } else {
                         FinishLoadingAction::Spawn(Box::new(FinishLoadingWorkerSpawn {
+                            native_page: native_page.take(),
                             pending_messages: std::mem::take(pending_messages),
+                            fingerprint_profile: fingerprint_profile.take(),
+                            global_count: *global_count,
+                            canvas_backend: *canvas_backend,
+                            rendering: *rendering,
                             name: name.clone(),
                             storage_key_top_level_site: storage_key_top_level_site.clone(),
                             creator_storage_key: creator_storage_key.clone(),
@@ -488,7 +525,12 @@ impl JsContextHost {
             None => FinishLoadingAction::MissingOrRunning,
         };
         let FinishLoadingWorkerSpawn {
+            native_page,
             pending_messages,
+            fingerprint_profile,
+            global_count,
+            canvas_backend,
+            rendering,
             name,
             storage_key_top_level_site,
             creator_storage_key,
@@ -520,6 +562,9 @@ impl JsContextHost {
             script_url,
             request_client,
         )
+        .with_fingerprint_profile(fingerprint_profile)
+        .with_global_count(global_count)
+        .with_canvas_backend(canvas_backend).with_rendering(rendering)
         .with_script_kind(script_kind)
         .with_module_credentials_mode(module_credentials_mode)
         .with_referrer_policy(response_referrer_policy)
@@ -534,11 +579,14 @@ impl JsContextHost {
         .with_storage_key_top_level_site(Some(storage_key_top_level_site))
         .with_creator_storage_key(creator_storage_key)
         .with_storage_bucket_store(Some(self.storage_bucket_store()))
-        .with_indexed_db_manager(self.indexed_db_manager())
-        .with_pause_evaluation_until_debugger(
-            self.browser_context_runtime()
-                .dedicated_worker_pause_on_start_for_devtools(),
-        );
+        .with_indexed_db_manager(self.indexed_db_manager());
+        #[cfg(feature = "devtools-protocol")]
+        {
+            spawn_options = spawn_options.with_pause_evaluation_until_debugger(
+                self.browser_context_runtime()
+                    .dedicated_worker_pause_on_start_for_devtools(),
+            );
+        }
         if let Some(policy) = module_static_import_policy {
             spawn_options = spawn_options
                 .with_module_static_import_initiator_url(policy.initiator_url)
@@ -549,7 +597,14 @@ impl JsContextHost {
         if let Some(client_id) = reserved_service_worker_client_id {
             spawn_options = spawn_options.with_reserved_service_worker_client_id(client_id);
         }
-        let mut worker_handle = spawn_worker_with_options(spawn_options);
+        spawn_options.page_clock=self.page_script_environment().map(|environment|environment.page_clock());
+        let native = crate::context_bootstrap::huaibao::try_spawn_native_worker(&spawn_options, native_page);
+        if !matches!(&native, NativeWorker::Js) && let Some(client_id) = spawn_options.reserved_service_worker_client_id.take() { self.browser_context_runtime().unregister_service_worker_client(client_id); }
+        let mut worker_handle = match native {
+            NativeWorker::Js => spawn_worker_with_options(spawn_options),
+            NativeWorker::Ready(handle) => handle,
+            NativeWorker::Discard => { self.forget_worker(worker_id); return true; }
+        };
         let renderer_instance_id = self
             .workers
             .get(&worker_id)
@@ -559,6 +614,7 @@ impl JsContextHost {
             .attach_dedicated_worker_devtools_handle(
                 renderer_instance_id,
                 &worker_handle,
+                #[cfg(feature = "devtools-protocol")]
                 self.renderer_output_journal(),
             );
         for message in pending_messages {
@@ -575,6 +631,7 @@ impl JsContextHost {
             client_event_producer,
             worker_host_bridge_tx,
             &mut worker_handle,
+            self.page_script_environment().map(|environment|environment.page_clock()).or_else(moli_v8_platform::current_clock),
         );
         let Some(state) = self.workers.get_mut(&worker_id) else {
             worker_handle.terminate();
@@ -688,6 +745,7 @@ impl JsContextHost {
         true
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn record_dedicated_worker_runtime_inspector_messages(
         &mut self,
         worker_id: DedicatedWorkerId,
@@ -1417,206 +1475,5 @@ impl JsContextHost {
                 }
             }
         }
-    }
-}
-
-async fn fetch_worker_script_source(
-    request_client: &crate::network::ResourceRequestClient,
-    resource_task_runner: crate::network::RendererResourceTaskRunner,
-    cancel_handle: moli_fetch::FetchCancelHandle,
-    script_url: &Url,
-    initiator_url: &Url,
-    network_partition_key: Option<String>,
-    creator_policy_context: SubresourcePolicyContext,
-    script_kind: WorkerScriptKind,
-    module_credentials_mode: moli_fetch::RequestCredentialsMode,
-    document_referrer_policy: Option<String>,
-    browser_context_runtime: RendererBrowserContextRuntime,
-    reserved_service_worker_client_id: Option<ServiceWorkerClientId>,
-) -> Result<LoadedWorkerScript, WorkerScriptLoadFailure> {
-    let mut request_url = script_url.clone();
-    request_url.set_fragment(None);
-    let mut request = moli_fetch::Request::new("GET", request_url.as_str(), None, vec![])
-        .map_err(WorkerScriptLoadFailure::without_response)?
-        .with_page_network_policy()
-        .with_network_partition_key(network_partition_key.clone())
-        .with_initiator_url(initiator_url)
-        .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))
-        .with_credentials_mode(match script_kind {
-            WorkerScriptKind::Classic => moli_fetch::RequestCredentialsMode::SameOrigin,
-            WorkerScriptKind::Module => module_credentials_mode,
-        });
-    if let Some(document_referrer_policy) = document_referrer_policy {
-        request = request.with_script_fetch_metadata(moli_fetch::ScriptFetchRequestMetadata {
-            document_referrer_policy: Some(document_referrer_policy),
-            ..moli_fetch::ScriptFetchRequestMetadata::default()
-        });
-    }
-    if let Some(client_id) = reserved_service_worker_client_id
-        && let Some(response) = browser_context_runtime
-            .fetch_service_worker_main_resource_for_worker(
-                client_id,
-                &request,
-                request_client,
-                resource_task_runner,
-                ServiceWorkerRequestDestination::Worker,
-            )
-            .await
-            .map_err(|error| {
-                WorkerScriptLoadFailure::without_response(format!(
-                    "failed to fetch worker script `{script_url}` through service worker: {error}"
-                ))
-            })?
-    {
-        return loaded_worker_script_from_navigation_response(
-            response,
-            initiator_url,
-            network_partition_key,
-            creator_policy_context,
-            script_kind,
-        );
-    }
-    let observed = request_client
-        .fetch_text_stream_with_cancel_and_network_metadata(request, cancel_handle)
-        .await
-        .map_err(|error| {
-            WorkerScriptLoadFailure::without_response(format!(
-                "failed to fetch worker script `{script_url}`: {error}"
-            ))
-        })?;
-    let (response, request_observation) = observed.into_parts();
-    let network_request_headers =
-        request_observation.map(moli_fetch::NetworkRequestObservation::into_headers);
-
-    loaded_worker_script_from_navigation_response(
-        crate::protocol_types::NavigationResponse::from(response)
-            .with_network_request_headers(network_request_headers),
-        initiator_url,
-        network_partition_key,
-        creator_policy_context,
-        script_kind,
-    )
-}
-
-fn loaded_worker_script_from_navigation_response(
-    response: crate::protocol_types::NavigationResponse,
-    initiator_url: &Url,
-    network_partition_key: Option<String>,
-    creator_policy_context: SubresourcePolicyContext,
-    script_kind: WorkerScriptKind,
-) -> Result<LoadedWorkerScript, WorkerScriptLoadFailure> {
-    let response_head = response.head();
-    if let Err(error) = crate::worker::ensure_worker_script_redirect_chain_same_origin(
-        initiator_url,
-        &response_head.redirect_chain,
-        &response.final_url,
-    ) {
-        return Err(WorkerScriptLoadFailure::with_response(error, response));
-    }
-    if let Err(error) =
-        moli_fetch::ensure_http_status_success(response.final_url.as_str(), response.status, false)
-    {
-        return Err(WorkerScriptLoadFailure::with_response(error, response));
-    }
-    let content_security_policies =
-        crate::content_security_policy::content_security_policy_headers(&response.headers);
-    let content_security_report_only_policies =
-        crate::content_security_policy::content_security_policy_report_only_headers(
-            &response.headers,
-        );
-    let content_security_reporting_endpoints =
-        crate::content_security_policy::content_security_policy_reporting_endpoints_from_headers(
-            &response.headers,
-            &response.final_url,
-        );
-    let response_referrer_policy =
-        crate::referrer_policy::response_referrer_policy_from_headers(&response.headers);
-    let policy_context =
-        dedicated_worker_policy_context_from_headers(&response.headers, creator_policy_context);
-    if script_kind == WorkerScriptKind::Module
-        && crate::worker::worker_response_has_webassembly_mime(&response.headers)
-    {
-        return Ok(LoadedWorkerScript {
-            final_url: response.final_url.clone(),
-            source: WorkerScriptSource::binary(response.clone_body_bytes()),
-            response_referrer_policy,
-            network_partition_key,
-            policy_context,
-            content_security_policies,
-            content_security_report_only_policies,
-            content_security_reporting_endpoints,
-            network_response: response,
-        });
-    }
-    if let Err(error) = crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    ) {
-        return Err(WorkerScriptLoadFailure::with_response(error, response));
-    }
-
-    Ok(LoadedWorkerScript {
-        final_url: response.final_url.clone(),
-        source: WorkerScriptSource::text(response.body_text().to_owned()),
-        response_referrer_policy,
-        network_partition_key,
-        policy_context,
-        content_security_policies,
-        content_security_report_only_policies,
-        content_security_reporting_endpoints,
-        network_response: response,
-    })
-}
-
-fn dedicated_worker_policy_context_from_headers(
-    headers: &[(String, Vec<u8>)],
-    creator_policy_context: SubresourcePolicyContext,
-) -> SubresourcePolicyContext {
-    SubresourcePolicyContext {
-        cross_origin_embedder_policy:
-            crate::cross_origin_isolation::cross_origin_embedder_policy_from_headers(headers),
-        // Chromium's DedicatedWorkerHost currently keeps Document-Isolation-Policy
-        // aligned with the creator while deriving the worker COEP from the script response.
-        document_isolation_policy: creator_policy_context.document_isolation_policy,
-        cross_origin_isolated: creator_policy_context.cross_origin_isolated,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dedicated_worker_policy_context_uses_response_coep_and_creator_dip() {
-        let creator_policy_context = SubresourcePolicyContext {
-            document_isolation_policy:
-                crate::cross_origin_isolation::DocumentIsolationPolicy::IsolateAndRequireCorp,
-            cross_origin_isolated: true,
-            ..Default::default()
-        };
-        let headers: Vec<(String, Vec<u8>)> = vec![
-            (
-                "Cross-Origin-Embedder-Policy".to_owned(),
-                b"credentialless".to_vec(),
-            ),
-            (
-                "Document-Isolation-Policy".to_owned(),
-                b"isolate-and-credentialless".to_vec(),
-            ),
-        ];
-
-        let policy_context =
-            dedicated_worker_policy_context_from_headers(&headers, creator_policy_context);
-
-        assert_eq!(
-            policy_context.cross_origin_embedder_policy,
-            crate::cross_origin_isolation::CrossOriginEmbedderPolicy::Credentialless
-        );
-        assert_eq!(
-            policy_context.document_isolation_policy,
-            crate::cross_origin_isolation::DocumentIsolationPolicy::IsolateAndRequireCorp
-        );
-        assert!(policy_context.cross_origin_isolated);
     }
 }

@@ -3,6 +3,7 @@ use moli_layout::{
     ResolvedLayoutPseudoStyle, ResolvedLayoutStyle,
 };
 use std::time::Instant;
+use super::box_tree_reuse::{RecordedStyles, StyleIdentity};
 
 use crate::{
     document_runtime::DomHandle,
@@ -15,6 +16,7 @@ pub(super) struct NativeLayoutStyleResolver<'a> {
     reads: StyleObservation<'a>,
     scripting_enabled: bool,
     profile: Option<NativeLayoutStyleResolverProfile>,
+    pub(super) recorded_styles: Option<RecordedStyles>,
 }
 
 #[derive(Default)]
@@ -48,7 +50,18 @@ impl<'a> NativeLayoutStyleResolver<'a> {
             scripting_enabled: runtime.document_scripting_enabled(document),
             profile: moli_trace::cpu_profile_enabled()
                 .then(NativeLayoutStyleResolverProfile::default),
+            recorded_styles: None,
         }
+    }
+
+    /// 读取当前 Stylo 样式身份，包括构树会读取的前后伪元素；缺少样式时返回 None。
+    pub(super) fn style_identity(&mut self, node: DomHandle) -> Option<StyleIdentity> {
+        self.reads.read(node).into_element_computed_values()
+    }
+
+    /// 排除会受构造期 hidden/noscript 覆盖的元素。盒角色及样式等价性由模板核对。
+    pub(super) fn accepts_width_template(&self, node: DomHandle) -> bool {
+        !self.runtime.dom_host().is_html_element_named(node, "noscript") && self.runtime.dom_host().get_attribute(node, "hidden").is_none()
     }
 
     pub(super) fn trace_profile(&self, document: crate::document_runtime::DomHandle) {
@@ -106,9 +119,22 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
         &mut self,
         node: DomHandle,
     ) -> Result<Option<ResolvedLayoutElementStyles>, LayoutError> {
+        if !self.runtime.rendering().styles {
+            let mut resolved=self.runtime.prepare_uncomputed_layout_style(node);
+            if !self.runtime.rendering().fonts { resolved=resolved.with_text_metrics(0.0,0.0); }
+            if self.runtime.dom_host().get_attribute(node,"hidden").is_some(){resolved.force_display_none();}
+            return Ok(Some(ResolvedLayoutElementStyles::new(resolved,None,None)));
+        }
         let phase_started = self.profile.as_ref().map(|_| Instant::now());
-        let read = self.reads.read(node);
-        let Some((computed, before, after)) = read.into_element_computed_values() else {
+        let sampled = self.style_identity(node);
+        if let Some(recorded) = self.recorded_styles.as_mut() {
+            if recorded.len() < 256 {
+                recorded.push((node, sampled.clone()));
+            } else {
+                self.recorded_styles = None;
+            }
+        }
+        let Some((computed, before, after)) = sampled else {
             if let Some(profile) = self.profile.as_mut() {
                 profile.primary_count = profile.primary_count.saturating_add(1);
                 profile.primary_read_ns = profile.primary_read_ns.saturating_add(
@@ -138,8 +164,8 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
             );
         }
         let phase_started = self.profile.as_ref().map(|_| Instant::now());
-        let before = before.map(ResolvedLayoutStyle::from_stylo);
-        let after = after.map(ResolvedLayoutStyle::from_stylo);
+        let before = before.map(|value| { let style=ResolvedLayoutStyle::from_stylo(value);if self.runtime.rendering().fonts{style}else{style.with_text_metrics(0.0,0.0)} });
+        let after = after.map(|value| { let style=ResolvedLayoutStyle::from_stylo(value);if self.runtime.rendering().fonts{style}else{style.with_text_metrics(0.0,0.0)} });
         if let Some(profile) = self.profile.as_mut() {
             profile.eager_pseudo_count = profile
                 .eager_pseudo_count
@@ -178,6 +204,7 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
                     .unwrap_or_default(),
             );
         }
+        if !self.runtime.rendering().fonts { resolved=resolved.with_text_metrics(0.0,0.0); }
         Ok(Some(ResolvedLayoutElementStyles::new(
             resolved, before, after,
         )))
@@ -187,6 +214,8 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
         &mut self,
         node: DomHandle,
     ) -> Result<Option<ResolvedLayoutPseudoStyle>, LayoutError> {
+        // 懒解析 marker 不在记录的 eager 样式集合内。
+        self.recorded_styles = None;
         let phase_started = self.profile.as_ref().map(|_| Instant::now());
         let read = self.reads.read(node);
         let computed = read.pseudo_computed_values("marker");
@@ -200,7 +229,7 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
         }
         let phase_started = self.profile.as_ref().map(|_| Instant::now());
         let resolved = computed.map(|computed| {
-            ResolvedLayoutPseudoStyle::new(ResolvedLayoutStyle::from_stylo(computed))
+            ResolvedLayoutPseudoStyle::new({let style=ResolvedLayoutStyle::from_stylo(computed);if self.runtime.rendering().fonts{style}else{style.with_text_metrics(0.0,0.0)}})
         });
         if let Some(profile) = self.profile.as_mut() {
             profile.marker_projection_ns = profile.marker_projection_ns.saturating_add(
@@ -218,6 +247,7 @@ impl LayoutStyleResolver<DomHandle> for NativeLayoutStyleResolver<'_> {
         parent: &ResolvedLayoutStyle,
         display: LayoutDisplay,
     ) -> Result<ResolvedLayoutStyle, LayoutError> {
+        if !self.runtime.rendering().styles { return Ok(ResolvedLayoutStyle::anonymous_from(parent,display)); }
         let parent_computed = parent.stylo_computed_values().ok_or_else(|| {
             LayoutError::style_resolution(
                 format!("{owner:?}"),

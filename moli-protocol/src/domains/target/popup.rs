@@ -236,6 +236,8 @@ pub(crate) async fn create_popup_target_from_renderer_output_background_events_a
             );
         }
         let initial_empty = pending_auxiliary_page.is_some() && exposes_opener;
+        // 已由原生创建的弹窗沿用创建者后端；不能在协议接管时按Context默认值重选。
+        let canvas_backend = pending_auxiliary_page.as_ref().and_then(|_| opener.as_ref()).and_then(|opener| browser_context.page_target(&opener.target_id)).and_then(|target| target.owner_state.canvas_backend);
         let window_id = if disposition == moli_core::page::RendererPopupDisposition::NewWindow {
             browser_context.page_targets.allocate_window_id()
         } else {
@@ -256,11 +258,11 @@ pub(crate) async fn create_popup_target_from_renderer_output_background_events_a
             pending_auxiliary_page,
             window_id,
         );
-        let history = &mut browser_context
+        let target = browser_context
             .page_target_mut(&target_id)
-            .expect("staged popup target")
-            .owner_state
-            .navigation_history_state;
+            .expect("staged popup target");
+        target.owner_state.canvas_backend = canvas_backend;
+        let history = &mut target.owner_state.navigation_history_state;
         history.mark_auxiliary_document_entry(initial_empty);
         if requested_url != "about:blank" {
             history.mark_replace_initial_empty_document("link");

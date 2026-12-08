@@ -7,7 +7,7 @@ account or API key is required: the scripts supply the tool arguments directly.
 ## Operate any WebMCP site
 
 `webmcp.py` accepts a site URL and uses the site's native tool catalog. Build Moli
-with `cargo build --release -p moli`, then list a site's tools and full schemas:
+with `cargo build --profile quick-dev -p moli --features protocol-server`, then list a site's tools and full schemas:
 
 ```bash
 uv run moli-playground/webmcp/webmcp.py \
@@ -65,7 +65,7 @@ select `--frame-id ID` or use `frame ID` in the shell. `frame main` selects the
 main frame; `frame all` returns to the complete catalog. Frame IDs belong to the
 current page, so use the shell or attach to that page when selecting a child.
 
-To reuse an authenticated or already prepared page in an existing release Moli
+To reuse an authenticated or already prepared page in an existing development Moli
 server:
 
 ```bash
@@ -79,22 +79,22 @@ IDs can be obtained from the server's `/json/list` endpoint.
 
 The CLI waits two seconds after page load to collect initial registrations;
 increase `--wait-for-tools` for sites that register tools later. It also supports
-the release binary, proxy, and timeout options listed below. Sites must expose
+the development CLI, proxy, and timeout options listed below. Sites must expose
 native WebMCP tools; a remote MCP endpoint or static inventory alone is not a
 browser tool registration.
 
 ## Run the preset demos
 
-From the repository root, build a release Moli binary with native WebMCP support
+From the repository root, build a development Moli binary with native WebMCP support
 and run all three demos:
 
 ```bash
-cargo build --release -p moli
+cargo build --profile quick-dev -p moli --features protocol-server
 uv run moli-playground/webmcp/webmcp_cdp_demo.py
 ```
 
 The script starts `moli serve` with a temporary profile and an available local
-port, then closes it after the run. It uses `target/release/moli` by default and
+port, then closes it after the run. It uses `target/quick-dev/moli` by default and
 rejects binary paths containing a `debug` directory. `uv` installs the script's
 Python dependency automatically.
 
@@ -143,8 +143,8 @@ timeout. It does not infer tools from a static manifest.
 
 Useful options:
 
-- `--moli-bin /path/to/release/moli` selects a release binary explicitly.
-- `--cdp-endpoint http://127.0.0.1:9222` reuses an existing release Moli server;
+- `--moli-bin /path/to/dev/moli` selects a development CLI explicitly.
+- `--cdp-endpoint http://127.0.0.1:9222` reuses an existing development Moli server;
   the script opens and closes its own tabs and leaves the server running.
 - `--http-proxy http://127.0.0.1:7890` configures a server started by the script.
 - `--timeout 90` increases command, event, and HTTP timeouts in seconds.
@@ -152,7 +152,7 @@ Useful options:
 
 ## External WebMCP usage
 
-Research and Moli verification performed on **2026-10-05**. The runtime checks
+Historical evidence only; current release has no CLI. Research and Moli verification performed on **2026-10-05**. The runtime checks
 below used `target/release/moli`, built with `cargo build --release -p moli`. The
 [Google Chrome Labs directory](https://github.com/GoogleChromeLabs/webmcp-tools/blob/main/AWESOME_WEBMCP.md)
 was a starting point; the links below point to the integrations and their own
@@ -184,9 +184,9 @@ early when native `document.modelContext` exists. The runner supplies no
 polyfill and invokes tools through Moli's registry. `Runtime.evaluate` reads the
 page state and performs the bistro's ordinary confirmation click.
 
-The CLI and demos share [webmcp_client.py](webmcp_client.py), including release
+The CLI and demos share [webmcp_client.py](webmcp_client.py), including development
 server startup, CDP event handling, and invocation tracking. Run the offline CLI
-integration checks with a release binary already built:
+integration checks with a development CLI already built:
 
 ```bash
 uv run --with websockets python3 -m unittest discover \

@@ -27,3 +27,5 @@ pub(in crate::native_bridge) fn is_attr_node_value(
     let object = v8::Local::new(scope, object);
     attr_state_object(scope, object).is_some()
 }
+
+pub(crate) use instance::{attr_attribute_getter, attr_attribute_setter, attr_property_value, set_attr_value, attr_clone_node_callback, attr_lookup_namespace_uri_callback};

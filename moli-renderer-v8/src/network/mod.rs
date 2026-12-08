@@ -11,10 +11,15 @@ use crate::types::SubresourceResourceType;
 mod backend;
 pub mod context;
 mod devtools_resource_load;
+mod local_directory;
+pub mod interception;
 pub(crate) mod loads;
 pub mod navigation;
 mod policy;
 mod request_client;
+mod response_approval;
+mod resource_cache;
+mod resource_reuse;
 mod task_runner;
 
 pub use backend::{
@@ -28,8 +33,11 @@ pub use devtools_resource_load::{
     RendererNetworkResourceLoadOutcome, RendererNetworkResourceLoadPreparation,
     RendererNetworkResourceLoadResponse, RendererPreparedNetworkResourceLoad,
 };
-pub use policy::{PageNetworkPolicy, PageNetworkPolicySnapshot};
+pub use policy::{LocalResourceOverride, PageNetworkPolicy, PageNetworkPolicySnapshot};
+pub use local_directory::PageLocalResourceDirectory;
 pub use request_client::{ResourceRequestClient, ResourceRequestClientOwner};
+pub(crate) use request_client::streaming_raw_response_from_local_response;
+pub use resource_cache::PageResourceCache;
 pub use task_runner::RendererResourceTaskRunner;
 
 pub(crate) fn request_resource_type_for_subresource(

@@ -7,3 +7,5 @@ mod element_interfaces;
 mod forms_and_controls;
 mod geometry_and_svg;
 mod legacy_element_surfaces;
+mod receiver_errors;
+mod validity_state;

@@ -23,7 +23,7 @@ struct OffscreenCanvasObjectDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::OffscreenCanvas)]
+#[webapi(interface = web_api_interfaces::OffscreenCanvas, enumerable)]
 struct OffscreenCanvasPrototypeAccessorsDeclaration {
     #[webapi(
         accessor_property,
@@ -41,6 +41,72 @@ struct OffscreenCanvasPrototypeAccessorsDeclaration {
         enumerable
     )]
     height: (),
+
+    #[webapi(
+        accessor_property,
+        getter = offscreen_canvas_event_getter_callback,
+        setter = offscreen_canvas_event_setter_callback,
+        enumerable
+    )]
+    oncontextlost: (),
+
+    #[webapi(
+        accessor_property,
+        getter = offscreen_canvas_event_getter_callback,
+        setter = offscreen_canvas_event_setter_callback,
+        enumerable
+    )]
+    oncontextrestored: (),
+
+    #[webapi(method, length = 0, callback = offscreen_canvas_convert_to_blob_callback, returns_promise)]
+    convert_to_blob: (),
+
+    #[webapi(method, length = 1, callback = offscreen_canvas_get_context_callback)]
+    get_context: (),
+
+    #[webapi(method, length = 0, callback = offscreen_canvas_stub_callback)]
+    transfer_to_image_bitmap: (),
+}
+
+fn offscreen_canvas_event_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_null();
+}
+
+fn offscreen_canvas_event_setter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_undefined();
+}
+
+/// 为尚未实现的 transferToImageBitmap 保留合法 receiver 语义。
+///
+/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
+/// 返回 `undefined`；receiver 非 OffscreenCanvas 时抛出 `TypeError`。
+/// 调用注意事项：该占位不创建 ImageBitmap。
+fn offscreen_canvas_stub_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set_undefined();
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -161,6 +227,8 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         }
         return;
     }
+    let Some(realm) = args.this().get_creation_context(scope) else { return; };
+    let scope = &mut v8::ContextScope::new(scope, realm);
     let context = match kind {
         CanvasContextKind::TwoD => build_offscreen_2d_context_object(scope),
         CanvasContextKind::WebGl => build_webgl_context_object(scope),
@@ -189,6 +257,7 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
     rv.set(context.into());
 }
 
+/// 将配置URL或显式后端编码为Blob；参数为options与receiver，返回Promise；非法receiver/选项报错，零尺寸拒绝IndexSizeError；不创建像素后备。
 pub(crate) fn offscreen_canvas_convert_to_blob_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -203,9 +272,19 @@ pub(crate) fn offscreen_canvas_convert_to_blob_callback<'s>(
         return;
     };
     let promise = resolver.get_promise(scope);
-    let value = build_blob_object(scope, Vec::new(), String::new())
-        .map(Into::into)
-        .unwrap_or_else(|| v8::undefined(scope).into());
+    let canvas=args.this();
+    let Some(realm)=canvas.get_creation_context(scope) else { return; };
+    let scope=&mut v8::ContextScope::new(scope,realm);
+    let mime = if args.get(0).is_null_or_undefined() { None } else if let Ok(options)=v8::Local::<v8::Object>::try_from(args.get(0)) {
+        let key=v8str(scope,"type");let Some(value)=options.get(scope,key.into()) else { return; };
+        if value.is_undefined() { None } else { let Some(value)=value.to_string(scope) else { return; };Some(value.to_rust_string_lossy(scope).to_ascii_lowercase()) }
+    } else { throw_type_error(scope,"Failed to execute 'convertToBlob' on 'OffscreenCanvas': parameter 1 is not of type 'ImageEncodeOptions'.");return; };
+    if super::backing_store::canvas_like_dimensions(scope,canvas).is_some_and(|(w,h)|w==0||h==0) {
+        let error=crate::context_bootstrap::new_dom_exception_value(scope,"The size of OffscreenCanvas is zero.","IndexSizeError");
+        let _=resolver.reject(scope,error);rv.set(promise.into());return;
+    }
+    let (bytes,mime)=super::blob_output::blob_bytes(scope,canvas,mime.as_deref());
+    let value=build_blob_object(scope,bytes,mime).map(Into::into).unwrap_or_else(||v8::undefined(scope).into());
     let _ = resolver.resolve(scope, value);
     rv.set(promise.into());
 }

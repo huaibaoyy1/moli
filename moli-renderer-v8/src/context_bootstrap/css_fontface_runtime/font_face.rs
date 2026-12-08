@@ -84,7 +84,23 @@ struct FontFacePrototypeAccessorsDeclaration {
         data = callback_data_index_value(scope, 3),
         enumerable
     )]
+    width: (),
+    #[webapi(
+        accessor_property,
+        getter = font_face_writable_attribute_getter_callback,
+        setter = font_face_attribute_setter_callback,
+        data = callback_data_index_value(scope, 3),
+        enumerable
+    )]
     stretch: (),
+    #[webapi(
+        accessor_property,
+        getter = font_face_writable_attribute_getter_callback,
+        setter = font_face_attribute_setter_callback,
+        data = callback_data_index_value(scope, 8),
+        enumerable
+    )]
+    unicode_range: (),
     #[webapi(
         accessor_property,
         getter = font_face_writable_attribute_getter_callback,
@@ -102,14 +118,6 @@ struct FontFacePrototypeAccessorsDeclaration {
     )]
     feature_settings: (),
     #[webapi(
-        accessor_property = "variationSettings",
-        getter = font_face_writable_attribute_getter_callback,
-        setter = font_face_attribute_setter_callback,
-        data = callback_data_index_value(scope, 6),
-        enumerable
-    )]
-    variation_settings: (),
-    #[webapi(
         accessor_property,
         getter = font_face_writable_attribute_getter_callback,
         setter = font_face_attribute_setter_callback,
@@ -117,14 +125,6 @@ struct FontFacePrototypeAccessorsDeclaration {
         enumerable
     )]
     display: (),
-    #[webapi(
-        accessor_property,
-        getter = font_face_writable_attribute_getter_callback,
-        setter = font_face_attribute_setter_callback,
-        data = callback_data_index_value(scope, 8),
-        enumerable
-    )]
-    unicode_range: (),
     #[webapi(
         accessor_property,
         getter = font_face_writable_attribute_getter_callback,
@@ -160,13 +160,6 @@ struct FontFacePrototypeAccessorsDeclaration {
     #[webapi(
         accessor_property,
         getter = font_face_readonly_attribute_getter_callback,
-        data = callback_data_index_value(scope, 0),
-        enumerable
-    )]
-    source: (),
-    #[webapi(
-        accessor_property,
-        getter = font_face_readonly_attribute_getter_callback,
         data = callback_data_index_value(scope, 1),
         enumerable
     )]
@@ -179,6 +172,19 @@ struct FontFacePrototypeAccessorsDeclaration {
         enumerable
     )]
     loaded: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::FontFace, receiver)]
+struct FontFaceVariationSettingsPrototypeAccessorDeclaration {
+    #[webapi(
+        accessor_property = "variationSettings",
+        getter = font_face_writable_attribute_getter_callback,
+        setter = font_face_attribute_setter_callback,
+        data = callback_data_index_value(scope, 6),
+        enumerable
+    )]
+    variation_settings: (),
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -201,6 +207,16 @@ pub(in crate::context_bootstrap) fn install_font_face_template_accessors<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     FontFacePrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
+}
+
+pub(in crate::context_bootstrap) fn install_font_face_variation_settings_template_accessor<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    template: v8::Local<'s, v8::FunctionTemplate>,
+) {
+    let prototype = template.prototype_template(scope);
+    FontFaceVariationSettingsPrototypeAccessorDeclaration::initialize_prototype_template(
+        scope, prototype,
+    );
 }
 
 fn font_face_writable_attribute_getter_callback<'s>(

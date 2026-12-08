@@ -17,10 +17,10 @@ struct TimeRangesObjectDeclaration<'scope> {
 struct TimeRangesPrototypeDeclaration {
     #[webapi(accessor_property, getter = length_getter)]
     length: (),
-    #[webapi(method, length = 1, callback = start_callback)]
-    start: (),
     #[webapi(method, length = 1, callback = end_callback)]
     end: (),
+    #[webapi(method, length = 1, callback = start_callback)]
+    start: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

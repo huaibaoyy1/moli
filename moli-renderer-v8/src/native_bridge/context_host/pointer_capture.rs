@@ -36,6 +36,11 @@ impl JsContextHost {
             .is_some_and(|current| *current == target)
     }
 
+    /// 只读下一次输入将使用的显式capture目标；参数为pointer ID，返回仍连接节点或None，无错误；pending删除即释放，不能用旧active目标回填。
+    pub(crate) fn pending_pointer_capture_target(&self, pointer_id: i32) -> Option<DomHandle> {
+        self.pending_pointer_capture_targets.get(&pointer_id).copied().filter(|target| self.dom_host().is_connected(*target))
+    }
+
     pub(crate) fn active_pointer_capture_target(&self, pointer_id: i32) -> Option<DomHandle> {
         self.pointer_capture_targets
             .get(&pointer_id)

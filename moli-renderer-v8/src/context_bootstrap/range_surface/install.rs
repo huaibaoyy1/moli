@@ -28,54 +28,67 @@ struct DocumentRangePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Range, enumerable)]
 struct RangePrototypeMethodsDeclaration {
-    #[webapi(method, length = 2, callback = range_set_start_callback)]
-    set_start: (),
-    #[webapi(method, length = 2, callback = range_set_end_callback)]
-    set_end: (),
-    #[webapi(method, length = 1, callback = range_select_node_contents_callback)]
-    select_node_contents: (),
+    #[webapi(accessor_property, getter = super::accessors::range_attribute_getter_callback, data = crate::util::callback_data_index_value(scope, 5))]
+    common_ancestor_container: (),
+    #[webapi(constant = "START_TO_START", value = 0u32)]
+    start_to_start: (),
+    #[webapi(constant = "START_TO_END", value = 1u32)]
+    start_to_end: (),
+    #[webapi(constant = "END_TO_END", value = 2u32)]
+    end_to_end: (),
+    #[webapi(constant = "END_TO_START", value = 3u32)]
+    end_to_start: (),
     #[webapi(method, length = 0, callback = range_clone_contents_callback)]
     clone_contents: (),
-    #[webapi(method, length = 0, callback = range_collapse_callback)]
-    collapse: (),
-    #[webapi(method, length = 1, callback = range_select_node_callback)]
-    select_node: (),
-    #[webapi(method, length = 1, callback = range_set_start_before_callback)]
-    set_start_before: (),
-    #[webapi(method, length = 1, callback = range_set_start_after_callback)]
-    set_start_after: (),
-    #[webapi(method, length = 1, callback = range_set_end_before_callback)]
-    set_end_before: (),
-    #[webapi(method, length = 1, callback = range_set_end_after_callback)]
-    set_end_after: (),
     #[webapi(method, length = 0, callback = range_clone_range_callback)]
     clone_range: (),
-    #[webapi(method, length = 0, callback = range_to_string_callback)]
-    to_string: (),
-    #[webapi(method, length = 2, callback = range_compare_point_callback)]
-    compare_point: (),
-    #[webapi(method, length = 2, callback = range_is_point_in_range_callback)]
-    is_point_in_range: (),
-    #[webapi(method, length = 1, callback = range_intersects_node_callback)]
-    intersects_node: (),
+    #[webapi(method, length = 0, callback = range_collapse_callback)]
+    collapse: (),
     #[webapi(method, length = 2, callback = range_compare_boundary_points_callback)]
     compare_boundary_points: (),
-    #[webapi(method, length = 1, callback = range_insert_node_callback)]
-    insert_node: (),
+    #[webapi(method, length = 2, callback = range_compare_point_callback)]
+    compare_point: (),
     #[webapi(method, length = 1, callback = range_create_contextual_fragment_callback)]
     create_contextual_fragment: (),
     #[webapi(method, length = 0, callback = range_delete_contents_callback)]
     delete_contents: (),
+    #[webapi(method, length = 0, callback = range_detach_callback)]
+    detach: (),
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Range"))]
+    expand: (),
     #[webapi(method, length = 0, callback = range_extract_contents_callback)]
     extract_contents: (),
-    #[webapi(method, length = 1, callback = range_surround_contents_callback)]
-    surround_contents: (),
     #[webapi(method, length = 0, callback = range_get_bounding_client_rect_callback)]
     get_bounding_client_rect: (),
     #[webapi(method, length = 0, callback = range_get_client_rects_callback)]
     get_client_rects: (),
-    #[webapi(method, length = 0, callback = range_detach_callback)]
-    detach: (),
+    #[webapi(method, length = 1, callback = range_insert_node_callback)]
+    insert_node: (),
+    #[webapi(method, length = 1, callback = range_intersects_node_callback)]
+    intersects_node: (),
+    #[webapi(method, length = 2, callback = range_is_point_in_range_callback)]
+    is_point_in_range: (),
+    #[webapi(method, length = 1, callback = range_select_node_callback)]
+    select_node: (),
+    #[webapi(method, length = 1, callback = range_select_node_contents_callback)]
+    select_node_contents: (),
+    #[webapi(method, length = 2, callback = range_set_end_callback)]
+    set_end: (),
+    #[webapi(method, length = 1, callback = range_set_end_after_callback)]
+    set_end_after: (),
+    #[webapi(method, length = 1, callback = range_set_end_before_callback)]
+    set_end_before: (),
+    #[webapi(method, length = 2, callback = range_set_start_callback)]
+    set_start: (),
+    #[webapi(method, length = 1, callback = range_set_start_after_callback)]
+    set_start_after: (),
+    #[webapi(method, length = 1, callback = range_set_start_before_callback)]
+    set_start_before: (),
+    #[webapi(method, length = 1, callback = range_surround_contents_callback)]
+    surround_contents: (),
+    #[webapi(method, length = 0, callback = range_to_string_callback)]
+    to_string: (),
+
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -85,7 +98,7 @@ struct AbstractRangePrototypeDeclaration {
         accessor_property,
         getter = super::accessors::range_attribute_getter_callback,
         data = crate::util::callback_data_index_value(scope, 0),
-        enumerable
+
     )]
     start_container: (),
     #[webapi(
@@ -99,7 +112,7 @@ struct AbstractRangePrototypeDeclaration {
         accessor_property,
         getter = super::accessors::range_attribute_getter_callback,
         data = crate::util::callback_data_index_value(scope, 2),
-        enumerable
+
     )]
     end_container: (),
     #[webapi(
@@ -116,13 +129,6 @@ struct AbstractRangePrototypeDeclaration {
         enumerable
     )]
     collapsed: (),
-    #[webapi(
-        accessor_property,
-        getter = super::accessors::range_attribute_getter_callback,
-        data = crate::util::callback_data_index_value(scope, 5),
-        enumerable
-    )]
-    common_ancestor_container: (),
 }
 
 pub(in crate::context_bootstrap) fn install_range_template_bindings<'s>(

@@ -1,11 +1,5 @@
 use super::super::{
-    animation_runtime::{
-        animation_effect_getter, animation_effect_setter, animation_finished_getter,
-        animation_onfinish_getter, animation_onfinish_setter, animation_pending_getter,
-        animation_play_state_getter, animation_ready_getter, animation_start_time_getter,
-        animation_start_time_setter, animation_timeline_getter, animation_timeline_setter,
-        install_animation_template_bindings,
-    },
+    animation_runtime::install_animation_template_bindings,
     broadcast_channel::install_broadcast_channel_template_bindings,
     constructors::{
         install_custom_element_registry_template_bindings, install_dom_exception_template_bindings,
@@ -54,7 +48,7 @@ use super::super::{
     touch_runtime::install_touch_template_bindings,
     view_transition_runtime::install_view_transition_template_bindings,
     web_audio_runtime::{
-        audio_buffer_get_channel_data_callback, install_web_audio_template_bindings,
+        install_web_audio_template_bindings,
     },
     webrtc::install_webrtc_template_bindings,
     websocket::{install_websocket_bindings, install_websocket_stream_bindings},
@@ -84,35 +78,31 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 #[webapi(interface = web_api_interfaces::CSSStyleDeclaration, enumerable)]
 struct CssStyleDeclarationTemplateMethodsDeclaration {
     #[webapi(
-        method = "getPropertyValue",
-        length = 1,
-        callback = element::style_get_property_value_callback
-    )]
-    get_property_value: (),
-
-    #[webapi(
         method = "getPropertyPriority",
         length = 1,
-        callback = element::style_get_property_priority_callback
+        callback = crate::detached_css_style::style_get_property_priority_callback
     )]
     get_property_priority: (),
-
-    #[webapi(method = "setProperty", length = 2, callback = element::style_set_property_callback)]
-    set_property: (),
-
+    #[webapi(
+        method = "getPropertyValue",
+        length = 1,
+        callback = crate::detached_css_style::style_get_property_value_callback
+    )]
+    get_property_value: (),
+    #[webapi(method = "item", length = 1, callback = crate::detached_css_style::style_item_callback)]
+    item: (),
     #[webapi(
         method = "removeProperty",
         length = 1,
-        callback = element::style_remove_property_callback
+        callback = crate::detached_css_style::style_remove_property_callback
     )]
     remove_property: (),
-
-    #[webapi(method = "item", length = 1, callback = element::style_item_callback)]
-    item: (),
+    #[webapi(method = "setProperty", length = 2, callback = crate::detached_css_style::style_set_property_callback)]
+    set_property: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLDocument, enumerable, receiver = web_api_interfaces::Document::is_instance)]
+#[webapi(interface = web_api_interfaces::HTMLDocument, receiver = web_api_interfaces::Document::is_instance)]
 struct HtmlDocumentTemplateAccessorsDeclaration {
     #[webapi(
         accessor_property = "location",
@@ -123,94 +113,28 @@ struct HtmlDocumentTemplateAccessorsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Animation, enumerable)]
-struct AnimationTemplateAccessorsDeclaration {
-    #[webapi(accessor_property = "playState", getter = animation_play_state_getter)]
-    play_state: (),
-
-    #[webapi(accessor_property, getter = animation_pending_getter)]
-    pending: (),
-
-    #[webapi(accessor_property, getter = animation_ready_getter)]
-    ready: (),
-
-    #[webapi(accessor_property, getter = animation_finished_getter)]
-    finished: (),
-
+#[webapi(interface = web_api_interfaces::Document, enumerable)]
+struct DocumentStaticMethodsDeclaration {
     #[webapi(
-        accessor_property,
-        getter = animation_effect_getter,
-        setter = animation_effect_setter
-    )]
-    effect: (),
-
-    #[webapi(
-        accessor_property,
-        getter = animation_timeline_getter,
-        setter = animation_timeline_setter
-    )]
-    timeline: (),
-
-    #[webapi(
-        accessor_property = "startTime",
-        getter = animation_start_time_getter,
-        setter = animation_start_time_setter
-    )]
-    start_time: (),
-
-    #[webapi(
-        accessor_property,
-        getter = animation_onfinish_getter,
-        setter = animation_onfinish_setter
-    )]
-    onfinish: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLCanvasElement, enumerable)]
-struct HtmlCanvasElementTemplateMethodsDeclaration {
-    #[webapi(method = "getContext", length = 1, callback = element::canvas_get_context_callback)]
-    get_context: (),
-
-    #[webapi(method = "toDataURL", length = 0, callback = element::canvas_to_data_url_callback)]
-    to_data_url: (),
-
-    #[webapi(
-        method = "transferControlToOffscreen",
-        length = 0,
-        callback = element::canvas_transfer_control_to_offscreen_callback
-    )]
-    transfer_control_to_offscreen: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AudioBuffer, enumerable)]
-struct AudioBufferTemplateMethodsDeclaration {
-    #[webapi(
-        method = "getChannelData",
+        static_method = "parseHTMLUnsafe",
         length = 1,
-        callback = audio_buffer_get_channel_data_callback
+        callback = super::super::runtime_state::document_parse_html_unsafe_callback
     )]
-    get_channel_data: (),
+    parse_html_unsafe: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Worker, enumerable)]
-struct WorkerTemplateMethodsDeclaration {
+#[webapi(interface = web_api_interfaces::HTMLScriptElement, enumerable)]
+struct HtmlScriptElementStaticMethodsDeclaration {
     #[webapi(
-        method = "postMessage",
+        static_method,
         length = 1,
-        callback = super::super::worker_host::worker_post_message_callback
+        callback = super::super::runtime_state::html_script_element_supports_callback
     )]
-    post_message: (),
-
-    #[webapi(
-        method = "terminate",
-        length = 0,
-        callback = super::super::worker_host::worker_terminate_callback
-    )]
-    terminate: (),
+    supports: (),
 }
+
+
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DataTransfer, enumerable)]
@@ -336,18 +260,17 @@ struct FileSystemDirectoryReaderTemplateMethodsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::StorageBucketManager, enumerable)]
 struct StorageBucketManagerTemplateMethodsDeclaration {
-    #[webapi(method = "open", length = 1, callback = storage_bucket_manager_open_callback)]
-    open: (),
-
-    #[webapi(method = "keys", length = 0, callback = storage_bucket_manager_keys_callback)]
-    keys: (),
-
     #[webapi(
         method = "delete",
         length = 1,
+        returns_promise,
         callback = storage_bucket_manager_delete_callback
     )]
     delete: (),
+    #[webapi(method = "keys", length = 0, callback = storage_bucket_manager_keys_callback, returns_promise)]
+    keys: (),
+    #[webapi(method = "open", length = 1, callback = storage_bucket_manager_open_callback, returns_promise)]
+    open: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -355,48 +278,47 @@ struct StorageBucketManagerTemplateMethodsDeclaration {
 struct StorageBucketTemplateMethodsDeclaration {
     #[webapi(accessor_property, getter = storage_bucket_name_getter_callback)]
     name: (),
-
     #[webapi(
         accessor_property = "indexedDB",
         getter = storage_bucket_indexed_db_getter_callback
     )]
     indexed_db: (),
-
     #[webapi(accessor_property, getter = storage_bucket_caches_getter_callback)]
     caches: (),
-
-    #[webapi(method = "persist", length = 0, callback = storage_bucket_persist_callback)]
-    persist: (),
-
-    #[webapi(method = "persisted", length = 0, callback = storage_bucket_persisted_callback)]
-    persisted: (),
-
-    #[webapi(method = "estimate", length = 0, callback = storage_bucket_estimate_callback)]
+    #[webapi(method = "estimate", length = 0, callback = storage_bucket_estimate_callback, returns_promise)]
     estimate: (),
-
-    #[webapi(
-        method = "durability",
-        length = 0,
-        callback = storage_bucket_durability_callback
-    )]
-    durability: (),
-
-    #[webapi(
-        method = "setExpires",
-        length = 1,
-        callback = storage_bucket_set_expires_callback
-    )]
-    set_expires: (),
-
-    #[webapi(method = "expires", length = 0, callback = storage_bucket_expires_callback)]
+    #[webapi(method = "expires", length = 0, callback = storage_bucket_expires_callback, returns_promise)]
     expires: (),
-
     #[webapi(
         method = "getDirectory",
         length = 0,
+        returns_promise,
         callback = storage_bucket_get_directory_callback
     )]
     get_directory: (),
+    #[webapi(method = "persisted", length = 0, callback = storage_bucket_persisted_callback, returns_promise)]
+    persisted: (),
+    #[webapi(
+        method = "setExpires",
+        length = 1,
+        returns_promise,
+        callback = storage_bucket_set_expires_callback
+    )]
+    set_expires: (),
+    #[webapi(method = "persist", length = 0, callback = storage_bucket_persist_callback, returns_promise)]
+    persist: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::StorageBucket)]
+struct StorageBucketExtraMethodsDeclaration {
+    #[webapi(
+        method = "durability",
+        length = 0,
+        returns_promise,
+        callback = storage_bucket_durability_callback
+    )]
+    durability: (),
 }
 
 pub(super) fn install_constructor_template_bindings<'s>(
@@ -405,7 +327,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
     spec: ConstructorSpec,
 ) {
     install_node_mixin_unscopables(scope, template, spec.interface.name());
-    install_constructor_constant_template_bindings(scope, template, spec.interface.name());
     install_css_style_declaration_template_accessors(scope, template, spec.interface.name());
     install_abort_template_bindings(scope, template, spec.interface.name());
     install_attr_template_bindings(scope, template, spec.interface.name());
@@ -440,7 +361,7 @@ pub(super) fn install_constructor_template_bindings<'s>(
     if spec.interface.name() == "Notification" {
         install_notification_template_bindings(scope, template);
     }
-    install_animation_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Element" { install_animation_template_bindings(scope, template, spec.interface.name()); }
     crate::blob::install_blob_template_bindings(scope, template, spec.interface.name());
     install_css_style_declaration_template_bindings(scope, template, spec.interface.name());
     install_event_template_bindings(scope, template, spec);
@@ -453,13 +374,16 @@ pub(super) fn install_constructor_template_bindings<'s>(
         template,
         spec.interface.name(),
     );
-    crate::native_bridge::install_node_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Element" { crate::native_bridge::install_node_template_bindings(scope, template, spec.interface.name()); }
+    if spec.interface.name() == "Document" {
+        DocumentStaticMethodsDeclaration::initialize_template(scope, template);
+    }
     crate::native_bridge::install_document_template_bindings(
         scope,
         template,
         spec.interface.name(),
     );
-    super::super::web_mcp::install_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Document" { super::super::web_mcp::install_template_bindings(scope, template, spec.interface.name()); }
     crate::native_bridge::install_collection_template_bindings(
         scope,
         template,
@@ -470,16 +394,17 @@ pub(super) fn install_constructor_template_bindings<'s>(
         template,
         spec.interface.name(),
     );
+    if spec.interface.name() == "SVGElement" {
+        super::super::svg_runtime::install_svg_element_prefix_bindings(scope, template);
+    }
     crate::native_bridge::element::install_global_event_handler_template_bindings(
         scope,
         template,
         spec.interface.name(),
     );
-    crate::native_bridge::element::install_element_template_bindings(
-        scope,
-        template,
-        spec.interface.name(),
-    );
+    if spec.interface.name() != "Document" {
+        crate::native_bridge::element::install_element_template_bindings(scope, template, spec.interface.name());
+    }
     crate::native_bridge::element::install_element_internals_template_bindings(
         scope,
         template,
@@ -517,9 +442,9 @@ pub(super) fn install_constructor_template_bindings<'s>(
     );
     install_svg_template_bindings(scope, template, spec.interface.name());
     install_opfs_constructor_template_bindings(scope, template, spec.interface.name());
-    install_css_typed_om_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Element" { install_css_typed_om_template_bindings(scope, template, spec.interface.name()); }
     install_css_stylesheet_template_bindings(scope, template, spec.interface.name());
-    install_range_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Document" { install_range_template_bindings(scope, template, spec.interface.name()); }
     install_indexed_db_template_bindings(scope, template, spec.interface.name());
     crate::context_bootstrap::window_runtime::install_cache_template_bindings(
         scope,
@@ -531,7 +456,9 @@ pub(super) fn install_constructor_template_bindings<'s>(
     install_dom_parser_template_bindings(scope, template, spec.interface.name());
     install_performance_template_bindings(scope, template, spec.interface.name());
     install_crypto_template_bindings(scope, template, spec.interface.name());
+    super::super::trusted_types::install_trusted_types_template_bindings(scope, template, spec.interface.name());
     install_navigator_template_bindings(scope, template, spec.interface.name());
+    super::super::window_runtime::install_service_worker_template_bindings(scope, template, spec.interface.name());
     install_screen_template_bindings(scope, template, spec.interface.name());
     crate::context_bootstrap::external::install_external_template_bindings(
         scope,
@@ -542,19 +469,52 @@ pub(super) fn install_constructor_template_bindings<'s>(
     install_speech_synthesis_template_bindings(scope, template, spec.interface.name());
     install_storage_access_template_bindings(scope, template, spec.interface.name());
     install_touch_template_bindings(scope, template, spec.interface.name());
-    install_view_transition_template_bindings(scope, template, spec.interface.name());
+    if spec.interface.name() != "Document" { install_view_transition_template_bindings(scope, template, spec.interface.name()); }
     install_web_audio_template_bindings(scope, template, spec.interface.name());
     install_webrtc_template_bindings(scope, template, spec.interface.name());
+    super::super::remaining_surface::install_remaining_surface_bindings(
+        scope,
+        template,
+        spec.interface.name(),
+    );
     crate::context_bootstrap::navigation_activation::install_navigation_activation_template_bindings(
         scope, template, spec.interface.name(),
     );
+    if spec.interface.name() == "NavigateEvent" {
+        crate::context_bootstrap::events::install_navigate_event_template_bindings(scope, template);
+    }
+    if spec.interface.name() == "NavigationPrecommitController" {
+        crate::context_bootstrap::events::install_navigation_precommit_controller_template_bindings(scope, template);
+    }
+    if spec.interface.name() == "NavigationDestination" {
+        crate::context_bootstrap::navigation_events::install_navigation_destination_template_bindings(
+            scope, template,
+        );
+    }
+    if spec.interface.name() == "NavigationHistoryEntry" {
+        crate::context_bootstrap::navigation_entry::install_navigation_history_entry_template_bindings(
+            scope, template,
+        );
+    }
+    super::stub_surface::install_stub_surface_bindings(scope, template, spec);
+    if spec.interface.name() == "HTMLScriptElement" {
+        HtmlScriptElementStaticMethodsDeclaration::initialize_template(scope, template);
+    }
+    crate::context_bootstrap::bulk_surface::install_bulk_surface_bindings(
+        scope,
+        template,
+        spec.interface.name(),
+    );
+    // WebIDL 常量属于声明序列中的成员，必须在同接口的属性和方法之后安装，
+    // 否则它们会整体跑到 prototype/constructor 的最前面，破坏浏览器顺序。
+    install_constructor_constant_template_bindings(scope, template, spec.interface.name());
 
     match spec.interface.name() {
         "HTMLDocument" => {
             let proto = template.prototype_template(scope);
             HtmlDocumentTemplateAccessorsDeclaration::initialize_prototype_template(scope, proto);
         }
-        "XMLHttpRequestEventTarget" => {
+"XMLHttpRequestEventTarget" => {
             network_host::install_xml_http_request_event_target_bindings(scope, template);
         }
         "XMLHttpRequest" => {
@@ -569,10 +529,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "WebSocketStream" => {
             install_websocket_stream_bindings(scope, template);
         }
-        "Animation" => {
-            let proto = template.prototype_template(scope);
-            AnimationTemplateAccessorsDeclaration::initialize_prototype_template(scope, proto);
-        }
         "StorageManager" => {
             install_storage_manager_constructor_template_bindings(scope, template, true);
         }
@@ -585,6 +541,7 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "StorageBucket" => {
             let proto = template.prototype_template(scope);
             StorageBucketTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
+            StorageBucketExtraMethodsDeclaration::initialize_prototype_template(scope, proto);
         }
         "CSSStyleDeclaration" => {
             let proto = template.prototype_template(scope);
@@ -601,14 +558,11 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "Response" => {
             network_host::install_response_bindings(scope, template);
         }
-        "HTMLCanvasElement" => {
-            let proto = template.prototype_template(scope);
-            HtmlCanvasElementTemplateMethodsDeclaration::initialize_prototype_template(
-                scope, proto,
-            );
-        }
         "HTMLSelectElement" => {
             element::install_html_select_element_prototype_bindings(scope, template);
+        }
+        "HTMLInputElement" => {
+            element::install_html_input_element_prototype_bindings(scope, template);
         }
         "History" => {
             install_history_bindings(scope, template);
@@ -616,14 +570,8 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "Navigation" => {
             install_navigation_bindings(scope, template);
         }
-        "AudioBuffer" => {
-            let proto = template.prototype_template(scope);
-            AudioBufferTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
-        }
-        "Worker" => {
-            let proto = template.prototype_template(scope);
-            WorkerTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
-        }
+        "Worker" => { super::super::worker_host::install_worker_constructor_template_bindings(scope, template); }
+        "SharedWorker" => { super::super::shared_worker_host::install_shared_worker_template_bindings(scope, template); }
         "DataTransfer" => {
             let proto = template.prototype_template(scope);
             DataTransferTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);

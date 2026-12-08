@@ -1,7 +1,4 @@
 //! Local, repeatable owner workload. See moli-curl/README.md for commands.
-#[path = "websocket_owner_probe/http.rs"]
-mod http;
-
 use anyhow::{Context, Result, bail};
 use moli_curl::websocket::{
     CurlWebSocketConnection, CurlWebSocketEvent, CurlWebSocketRequest, CurlWebSocketRuntime,
@@ -18,7 +15,6 @@ use tokio_tungstenite::tungstenite::{self, Message};
 
 struct Options {
     scenario: String,
-    http: String,
     idle: usize,
     duration: Duration,
 }
@@ -26,7 +22,6 @@ struct Options {
 fn options() -> Result<Options> {
     let mut options = Options {
         scenario: "active".into(),
-        http: "off".into(),
         idle: 32,
         duration: Duration::from_secs(3),
     };
@@ -34,10 +29,9 @@ fn options() -> Result<Options> {
     while let Some(arg) = args.next() {
         let value = args
             .next()
-            .context("expected a value after --scenario, --http, --idle or --seconds")?;
+            .context("expected a value after --scenario, --idle or --seconds")?;
         match arg.as_str() {
             "--scenario" => options.scenario = value,
-            "--http" => options.http = value,
             "--idle" => options.idle = value.parse()?,
             "--seconds" => options.duration = Duration::try_from_secs_f64(value.parse()?)?,
             _ => bail!("unknown option: {arg}"),
@@ -48,9 +42,6 @@ fn options() -> Result<Options> {
         "idle" | "active" | "slow-read" | "wss"
     ) {
         bail!("scenario must be idle, active, slow-read or wss");
-    }
-    if !matches!(options.http.as_str(), "off" | "shared" | "separate") {
-        bail!("http must be off, shared or separate");
     }
     let count = options
         .idle
@@ -139,7 +130,7 @@ fn owner_cpu_ns() -> Option<(usize, u64)> {
         let Ok(name) = std::fs::read_to_string(path.join("comm")) else {
             continue;
         };
-        if name.starts_with("moli-curl-web") || name.starts_with("moli-curl-http") {
+        if name.starts_with("moli-curl-web") {
             count += 1;
             cpu += std::fs::read_to_string(path.join("schedstat"))
                 .ok()?
@@ -182,20 +173,8 @@ async fn main() -> Result<()> {
         .with_ansi(false)
         .with_writer(std::io::stderr)
         .init();
-    let http = (options.http != "off")
-        .then(http::Workload::new)
-        .transpose()?;
-    let runtime = (options.http != "shared")
-        .then(CurlWebSocketRuntime::new)
-        .transpose()?;
-    let connector = match &runtime {
-        Some(runtime) => runtime.connector(),
-        None => http
-            .as_ref()
-            .context("shared HTTP runtime missing")?
-            .runtime
-            .websocket_connector(),
-    };
+    let runtime = CurlWebSocketRuntime::new()?;
+    let connector = runtime.connector();
     let tls = (options.scenario == "wss").then(tls_config).transpose()?;
     let mut peers = Vec::new();
     let mut connections = Vec::new();
@@ -233,9 +212,6 @@ async fn main() -> Result<()> {
     }
     let cpu_before = owner_cpu_ns();
     let started = Instant::now();
-    let http_task = http
-        .as_ref()
-        .map(|http| http.start(started + options.duration));
     let end = tokio::time::Instant::from_std(started + options.duration);
     let bytes = match options.scenario.as_str() {
         "idle" => {
@@ -275,23 +251,16 @@ async fn main() -> Result<()> {
         .zip(owner_cpu_ns())
         .map(|((_, before), (_, after))| after.saturating_sub(before) as f64 / 1_000_000.0);
     println!(
-        "scenario={} http={} idle={} elapsed_s={:.3} bytes={} mib_per_s={:.3} owner_cpu_ms={cpu_ms:?} owner_threads={:?}",
+        "scenario={} idle={} elapsed_s={:.3} bytes={} mib_per_s={:.3} owner_cpu_ms={cpu_ms:?} owner_threads={:?}",
         options.scenario,
-        options.http,
         options.idle,
         elapsed.as_secs_f64(),
         bytes,
         bytes as f64 / 1_048_576.0 / elapsed.as_secs_f64(),
         cpu_before.map(|(count, _)| count)
     );
-    if let Some(task) = http_task {
-        http::report(task)?;
-    }
     drop(connections);
     drop(runtime);
-    if let Some(http) = http {
-        http.finish()?;
-    }
     for task in peers {
         task.join()
             .map_err(|_| anyhow::anyhow!("peer panicked"))??;

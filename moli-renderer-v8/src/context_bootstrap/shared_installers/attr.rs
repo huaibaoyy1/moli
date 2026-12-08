@@ -1,22 +1,23 @@
-use super::*;
 use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiFunctionTemplate;
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Attr)]
+#[webapi(interface = web_api_interfaces::Attr, receiver)]
 struct AttrPrototypeDeclaration {
-    #[webapi(method = "toString", length = 0, callback = attr_to_string_callback)]
-    to_string: (),
-}
-
-fn attr_to_string_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if let Some(value) = v8_string(scope, "[object Attr]") {
-        rv.set(value.into());
-    }
+    #[webapi(enumerable, accessor_property = "namespaceURI", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "namespaceURI"))]
+    r#namespace_u_r_i: (),
+    #[webapi(enumerable, accessor_property = "prefix", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "prefix"))]
+    r#prefix: (),
+    #[webapi(enumerable, accessor_property = "localName", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "localName"))]
+    r#local_name: (),
+    #[webapi(enumerable, accessor_property = "name", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "name"))]
+    r#name: (),
+    #[webapi(enumerable, accessor_property = "value", getter = crate::native_bridge::document::attr_attribute_getter, setter = crate::native_bridge::document::attr_attribute_setter, data = crate::util::v8str(scope, "value"))]
+    r#value: (),
+    #[webapi(enumerable, accessor_property = "ownerElement", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "ownerElement"))]
+    r#owner_element: (),
+    #[webapi(enumerable, accessor_property = "specified", getter = crate::native_bridge::document::attr_attribute_getter, data = crate::util::v8str(scope, "specified"))]
+    r#specified: (),
 }
 
 pub(in crate::context_bootstrap) fn install_attr_template_bindings<'s>(

@@ -1,0 +1,172 @@
+name: Build Huaibao Core and Node SDK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-core-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "2"
+  NODE_VERSION: "22.20.0"
+  NODE_HEADERS_SHA256: "22ba4692576442821f70156219752835a920e9ea2c0113a50fd9ebecb0ea6bbd"
+  NODE_WIN_X64_LIB_SHA256: "f9d314af772d5d4d9c0f6bd483fa204240fb9c962f874d46334b95e59900575e"
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win32
+            arch: x64
+            core: huaibao.dll
+            runner: windows-2025
+            rust_target: x86_64-pc-windows-msvc
+          - platform: linux
+            arch: x64
+            core: libhuaibao.so
+            runner: ubuntu-22.04
+            rust_target: x86_64-unknown-linux-gnu
+          - platform: linux
+            arch: arm64
+            core: libhuaibao.so
+            runner: ubuntu-22.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Check committed Core and Node build inputs
+        run: node .github/scripts/check-core-inputs.mjs --tracked
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        env:
+          MOLI_EXPECTED_TARGET: ${{ matrix.rust_target }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $toolchain = (Get-Content rust-toolchain -Raw).Trim()
+          rustup toolchain install $toolchain --profile minimal --no-self-update
+          $info = @(rustc -vV)
+          $info
+          if ("host: $env:MOLI_EXPECTED_TARGET" -notin $info) { throw "Unexpected Rust host target" }
+
+      - name: Prepare matching Node headers and import library
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dist = "https://nodejs.org/download/release/v$env:NODE_VERSION"
+          $name = "node-v$env:NODE_VERSION"
+          $archive = Join-Path $env:RUNNER_TEMP "$name-headers.tar.gz"
+          $curl = if ($IsWindows) { 'curl.exe' } else { 'curl' }
+          & $curl --fail --location --silent --show-error --retry 3 --max-time 300 -o $archive "$dist/$name-headers.tar.gz"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $env:NODE_HEADERS_SHA256) {
+            throw "Node headers checksum mismatch"
+          }
+          tar -xzf $archive -C $env:RUNNER_TEMP
+          $nodeRoot = Join-Path $env:RUNNER_TEMP $name
+          $include = Join-Path $nodeRoot 'include/node'
+          if (!(Test-Path -LiteralPath (Join-Path $include 'node_api.h')) -or !(Test-Path -LiteralPath (Join-Path $include 'uv.h'))) {
+            throw "Incomplete Node headers archive"
+          }
+          if ($IsWindows) {
+            # 现有 Windows 编译器入口按 Node 源码树的 src 目录查找头文件。
+            Copy-Item -LiteralPath $include -Destination (Join-Path $nodeRoot 'src') -Recurse
+            $importLib = Join-Path $nodeRoot 'node.lib'
+            & $curl --fail --location --silent --show-error --retry 3 --max-time 300 -o $importLib "$dist/win-x64/node.lib"
+            if ((Get-FileHash -LiteralPath $importLib -Algorithm SHA256).Hash -ne $env:NODE_WIN_X64_LIB_SHA256) {
+              throw "Node import library checksum mismatch"
+            }
+            "NODE_ROOT=$nodeRoot" >> $env:GITHUB_ENV
+            "NODE_LIB=$importLib" >> $env:GITHUB_ENV
+          } else {
+            "NODE_INCLUDE=$include" >> $env:GITHUB_ENV
+            "UV_INCLUDE=$include" >> $env:GITHUB_ENV
+          }
+
+      - name: Build Windows Core and addon
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!(Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm --yes --no-progress
+          }
+          .\build-node-windows.bat release "$env:NODE_ROOT"
+
+      - name: Build Linux Core and addon
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev nasm
+          cargo build --locked --release -p moli-embed
+          sh bindings/node/build-posix.sh release
+          cp target/release/libhuaibao.so bindings/node/release/build/
+
+      - name: Smoke test packaged SDK
+        shell: pwsh
+        env:
+          MOLI_EXPECTED_PLATFORM: ${{ matrix.platform }}
+          MOLI_EXPECTED_ARCH: ${{ matrix.arch }}
+          MOLI_EXPECTED_CORE: ${{ matrix.core }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          const assert = require('node:assert/strict');
+          const { existsSync } = require('node:fs');
+          const { resolve } = require('node:path');
+
+          async function main() {
+            assert.equal(process.platform, process.env.MOLI_EXPECTED_PLATFORM);
+            assert.equal(process.arch, process.env.MOLI_EXPECTED_ARCH);
+            const sdkPath = resolve('bindings/node/release');
+            const core = process.env.MOLI_EXPECTED_CORE;
+            for (const file of ['index.js', 'index.d.ts', 'file-checksum.js', 'package.json', 'build/huaibao.node', 'build/' + core]) {
+              assert(existsSync(resolve(sdkPath, file)), 'Missing ' + file);
+            }
+            assert.equal(require(resolve(sdkPath, 'package.json')).name, '@huaibao/node');
+            delete process.env.MOLI_EMBED_LIBRARY;
+            const { createBrowser } = require(sdkPath);
+            const browser = await createBrowser();
+            try {
+              assert.equal(typeof browser.runtimeStats, 'undefined');
+              const page = await browser.newPage();
+              try { assert.equal(await page.evaluate('21 * 2'), 42); }
+              finally { await page.close(); }
+            } finally { await browser.close(); }
+          }
+
+          main().catch(error => { console.error(error); process.exitCode = 1; });
+          '@ | node
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: huaibao-node-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            bindings/node/release/index.js
+            bindings/node/release/index.d.ts
+            bindings/node/release/file-checksum.js
+            bindings/node/release/package.json
+            bindings/node/release/build/huaibao.node
+            bindings/node/release/build/${{ matrix.core }}
+          if-no-files-found: error
+          retention-days: 7

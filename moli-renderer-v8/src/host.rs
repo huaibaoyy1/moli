@@ -28,13 +28,15 @@ mod window_callbacks;
 
 pub use self::document::*;
 use self::document::{EVENT_STOP_IMMEDIATE_SLOT, EVENT_STOP_PROPAGATION_SLOT};
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use self::events::EventListenerInspectorSnapshot;
+pub(crate) use self::events::EventListenerRegistration;
 pub(super) use self::events::{
     DispatchStatus, HostEventTargetRegistry, PublicEventDispatchResult, create_host_event,
     dispatch_host_event, dispatch_public_event, dispatch_public_event_with_original_target,
     event_dispatch_status, event_target_value, host_event_defaults, invoke_prepared_event_callback,
     report_event_callback_exception, report_event_listener_exception,
 };
-pub(crate) use self::events::{EventListenerInspectorSnapshot, EventListenerRegistration};
 pub(super) use self::scripts::{
     CommittedInlineClassicScript, FailedDynamicScript, HostScriptScheduler, ModuleFailurePolicy,
     PreparedRuntimeScriptStartCommit, QueuedScriptFailureKind, RuntimeScriptAdmission,
@@ -53,3 +55,5 @@ pub(super) use self::scripts::{
     DynamicScriptBatch, ScriptHandleExecutionSubject, ScriptHostEventSubject,
 };
 pub(super) use self::timers::{HostTimeoutRunResult, HostTimeoutScheduler, HostTimerOwner};
+
+pub(crate) use self::timers::{ClockAdvanceOptions, ClockAdvanceStep, ClockAdvanceProgress, queue_clock_tick, poll_clock_advance, fail_clock_advance, NativeTimerController, TimerControlAction, TimerControlSnapshot, queue_clock_advance, queue_native_input};

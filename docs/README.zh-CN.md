@@ -30,33 +30,32 @@ Moli 是一款面向 AI 智能体、可用于生产环境的无头浏览器。�
 
 Moli 可以帮助你的 AI 智能体抓取和提取网页、搜索网络，以及自动化各类浏览器任务。
 
-你可以通过 CLI、CDP、WebDriver Classic 或 WebDriver BiDi 来使用它。
+release 通过语言绑定或 C ABI 加载 Core 动态库；CLI、CDP 和 WebDriver 外部入口仅在 dev 构建中提供。
+
+[使用手册索引](../Huaibao/README.md) · [Moli配置使用手册](../Huaibao/MOLI_CONFIGURATION.md) · [Moli更新记录](../doc/references/MOLI_IMPROVEMENTS.md) · [Huaibao使用手册](../Huaibao/HUAIBAO_CONTROLS.md) · [Huaibao更新记录](../doc/references/HUAIBAO_UPDATES.md)
 
 Moli 支持 Linux、macOS 和 Windows。
 
 ## 快速开始
 
-把这句话发给你的 AI 智能体：
+本机构建 Core：`cargo build --locked --release -p moli-embed`。Windows 使用 `huaibao.dll`，Linux 使用 `libhuaibao.so`，macOS 使用 `libhuaibao.dylib`。ABI 头是 `moli-embed/include/moli.h`，创建引擎前先校验 ABI 版本。
 
-```text
-安装 https://github.com/lexmount/moli/tree/main/skills 下面的 skills，
-根据 skills 指引下载并安装最新版预编译 Moli 二进制，然后用 moli-webfetch
-抓取 https://example.com 并把结果给我。
-```
+工作流为六种目标打包 Core 和 ABI 头，不表示这些资产已经远程发布；不含 CLI 或六平台预编译 Node 绑定。参见[发布说明](RELEASING.md)和[绑定手册](../Huaibao/RELEASE_RESOURCE_USAGE.md)。
 
-### 直接安装
-
-在 Linux 或 macOS 上：
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh | sh
-```
-
-在 Windows 上，请在 PowerShell 中运行：
+本地 Windows Node 包按下述命令构建；参数填写含头文件的 Node 源码根目录：
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/releases/latest/download/moli-installer.ps1 | iex"
+.\build-node-windows.bat release "<Node source root>"
+```
+
+从仓库根运行 `node Huaibao/examples/page-options/node-release.mjs`，源码见 [Node release Page 示例](../Huaibao/examples/page-options/node-release.mjs)。其他语言可使用 Core ABI。
+
+### 开发 CLI
+
+下文 CLI 示例仅用于 dev；先构建再运行。Windows 也支持 `.\build-windows.bat quick`。将 `target/quick-dev` 加入 PATH，或直接使用可执行文件路径。
+
+```bash
+cargo build --locked --profile quick-dev -p moli --features protocol-server,raster-pdf
 ```
 
 ## 效果展示
@@ -89,7 +88,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/lexmount/moli/rele
   <sub>由 Moli 渲染的 rust-lang.org，其实时 DOM、CSS 和几何信息可在 Chrome DevTools 中查看。</sub>
 </p>
 
-## CLI 用法
+## CLI 用法 (dev)
 
 ### 提取页面
 
@@ -219,6 +218,8 @@ Moli 是一个独立的浏览器内核，而不是对 Chromium 的封装。它�
 文档和样式只有一个事实来源：原生 DOM 与 Stylo 的集成。每次真正的刷新，都会据此构建临时工作树，按需生成并消费一份新的绘制快照，把最终的盒与文字分片几何冻结成紧凑的 `FrozenLayoutTree`，随后丢弃工作树、样式借用、布局缓存、诊断和绘制状态。屏幕串流 token 只包含 generation 元数据，不包含布局或绘制数据。来源查询表和命中测试候选仍在查询时从冻结树派生。整个系统没有增量维护的布局树、损伤区域图、保留式显示列表、GPU 合成器或持久化窗口。
 
 ## 测试数据
+
+以下历史测量保留原始构建配置与版本，不代表当前 Core DLL 或新的仅 dev CLI 性能。
 
 下面的实测数据展示了 Moli 目前的能力区间。测试覆盖真实网站、自动化客户端、Chromium/WPT 行为验证，以及大规模的 nextest 回归测试套件。
 

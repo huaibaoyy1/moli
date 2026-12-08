@@ -542,14 +542,17 @@ fn synchronize_document(
         {
             continue;
         }
+        #[cfg(feature = "devtools-protocol")]
         let backend_node_id = host.renderer_backend_node_id_for_live_handle(definition.handle);
         let tool = RegisteredTool {
             metadata: definition.metadata,
+            #[cfg(feature = "devtools-protocol")]
             stack_trace: None,
             exposed_to: Vec::new(),
             executor: ToolExecutor::Form {
                 handle: definition.handle,
                 autosubmit: definition.autosubmit,
+                #[cfg(feature = "devtools-protocol")]
                 backend_node_id,
             },
         };

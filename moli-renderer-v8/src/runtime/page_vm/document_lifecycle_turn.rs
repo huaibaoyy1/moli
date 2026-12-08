@@ -173,6 +173,7 @@ impl PageVm {
             "activating exact Document replacement lifecycle admission"
         );
 
+        #[cfg(feature = "devtools-protocol")]
         if self.has_pending_runtime_command_lifecycle() {
             self.bind_pending_runtime_command_lifecycle_observer(document)?;
         }

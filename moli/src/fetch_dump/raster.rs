@@ -52,8 +52,14 @@ pub(super) async fn render_pdf(page: &mut Page) -> Result<Vec<u8>> {
             image.mime_type
         );
     }
-    moli_protocol::build_default_raster_pdf(&image.bytes, image.width, image.height)
-        .context("failed to encode PDF output")
+    moli_paint::raster_pdf::build_raster_pdf(
+        &image.bytes,
+        image.width,
+        image.height,
+        &moli_paint::raster_pdf::RasterPdfOptions::default(),
+    )
+    .map_err(|error| anyhow::anyhow!(error.message().to_owned()))
+    .context("failed to encode PDF output")
 }
 
 async fn capture_page_raster(

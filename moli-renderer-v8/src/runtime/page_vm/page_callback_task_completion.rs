@@ -20,6 +20,15 @@ use anyhow::Result;
 use super::PageVm;
 
 impl PageVm {
+    /// 在当前 Page owner 执行宿主 WebIDL 配置；先结算输入，再运行源码，最后同步页面副作用，错误归宿主。
+    pub(in crate::runtime) async fn run_host_webidl_turn(&mut self, source: &str) -> Result<()> {
+        self.flush_page_action_window(moli_action_window::ActionBarrier::Explicit)?;
+        let loader = self.request_client.clone();
+        let result = self.vm_mut().run_host_webidl(source);
+        let completion = self.finish_selected_page_callback_task(&loader).await;
+        result.and(completion)
+    }
+
     /// Finish one selected callback task whose body dispatched into the
     /// current exact Window owner.
     ///

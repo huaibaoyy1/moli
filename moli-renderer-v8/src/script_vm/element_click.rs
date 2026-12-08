@@ -8,6 +8,7 @@ use crate::runtime::{
     RendererInputDispatchOutcome, RendererPointerEventProperties, RendererPreparedPointerClick,
 };
 use moli_layout::{LayoutPoint, LayoutQuad};
+mod actions;
 
 fn layout_error(error: impl std::fmt::Display) -> ClickError {
     ClickError::LayoutUnavailable(error.to_string())

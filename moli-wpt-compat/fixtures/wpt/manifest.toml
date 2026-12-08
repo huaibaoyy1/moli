@@ -430,7 +430,7 @@ wait_until = "load"
 timeout_ms = 5000
 suite = "smoke"
 tags = ["cssom", "css-style-declaration", "css-style-properties"]
-notes = "Manual smoke port for live and detached CSSStyleDeclaration/CSSStyleProperties cssText, property, priority, removeProperty, object branding, item() unsigned long conversion behavior, and CSS.supports() overload DOMString conversion."
+notes = "Manual smoke port for live and detached CSSStyleDeclaration/CSSStyleProperties cssText, property, priority, removeProperty, object branding, item() unsigned long conversion behavior, CSS.supports() overload DOMString conversion, and identical typed inline property writes preserving order without attribute mutation records."
 
 [[test]]
 id = "eventtarget-idlharness"

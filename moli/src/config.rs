@@ -15,12 +15,16 @@ use std::str::FromStr;
 use crate::cli::{Cli, Commands, CommonArgs, DumpFormat, StripOptions, WebBotAuthProfileChoice};
 use crate::network_trace::NetworkTraceConfigSummary;
 
+#[cfg(feature = "protocol-server")]
 pub use moli_protocol_server::ServerConfig;
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub log_filter: String,
+    pub webidl_trace: bool,
+    pub webidl_trace_stack: String,
     pub browser: BrowserConfig,
+    #[cfg(feature = "protocol-server")]
     pub server: ServerConfig,
     pub fetch: FetchCommandConfig,
 }
@@ -60,11 +64,14 @@ impl AppConfig {
                     config.fetch.response_wait = Some(response_wait);
                 }
             }
+            #[cfg(feature = "protocol-server")]
             Commands::Serve(args) => {
                 apply_common_args(&mut config, &args.common)?;
                 config.server.host = args.host.clone();
                 config.server.port = args.port;
                 config.server.timeout_secs = args.timeout;
+                config.webidl_trace = args.trace;
+                config.webidl_trace_stack = args.trace_stack.as_str().to_owned();
                 if let Some(interval_ms) = args.screencast_interval {
                     config.server.screencast_interval_ms = interval_ms;
                 }
@@ -284,7 +291,10 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             log_filter: "info".to_owned(),
+            webidl_trace: false,
+            webidl_trace_stack: "top".to_owned(),
             browser: BrowserConfig::default(),
+            #[cfg(feature = "protocol-server")]
             server: ServerConfig::default(),
             fetch: FetchCommandConfig::default(),
         }

@@ -209,6 +209,7 @@ impl DocumentRuntime {
         let retain_css_images = host.layout_policy().uses_real_layout();
         let mut admitted = Vec::with_capacity(resources.len());
         for (binding, resource) in resources {
+            if !host.rendering().fonts && resource.kind()==crate::css_resource_urls::StylesheetLoadBlockingResourceKind::Font { host.settle_stylesheet_subresource_load_delay(binding);continue; }
             match resource.kind() {
                 crate::css_resource_urls::StylesheetLoadBlockingResourceKind::Font
                     if binding.child_handle().is_none() =>

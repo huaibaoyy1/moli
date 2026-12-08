@@ -12,7 +12,13 @@ pub(crate) use body_window::compile_window_body_onmessageerror_attribute;
 pub(super) use body_window::{
     body_onmessageerror_getter_function, body_onmessageerror_setter_function,
 };
-pub(crate) use generic::{GlobalEventHandlerOwner, install_global_event_handler_template_bindings};
+pub(crate) use generic::{
+    GlobalEventHandlerOwner, install_document_event_handler_template_bindings,
+    install_global_event_handler_template_bindings, node_event_handler_getter_function,
+    node_event_handler_setter_function, install_svg_element_event_handler_template_bindings,
+    install_svg_element_late_event_handler_template_bindings,
+    install_svg_element_final_event_handler_template_bindings,
+};
 pub(crate) use shared::{EventAttributeHandlerScope, compile_event_attribute_handler_for_owner};
 
 fn is_body_or_frameset_element(
@@ -34,3 +40,7 @@ pub(crate) fn invalidate_event_handler_content_attribute(
     generic::invalidate_node_event_attribute_handler(runtime, handle, name);
     body_onload::invalidate_body_window_event_attribute_handler(scope, runtime, handle, name);
 }
+
+pub(crate) use generic::{document_event_handler_getter_function, document_event_handler_setter_function};
+
+pub(crate) use generic::legacy_event_handler_receiver;

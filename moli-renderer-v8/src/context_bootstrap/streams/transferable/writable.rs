@@ -191,6 +191,8 @@ fn message_callback<'s>(
     rv.set_undefined();
 }
 
+/// 用当前 `scope` 处理 `args` 中的写入状态，并以 `rv` 返回 undefined。
+/// 反序列化失败时先尝试通知对端，再停用本端并拒绝挂起写入。
 fn messageerror_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -209,8 +211,11 @@ fn messageerror_callback<'s>(
             "Failed to deserialize transferred WritableStream control message.",
             "DataCloneError",
         );
-        error_local_stream_and_pending(scope, state, error);
+        if let Some(port) = writable_state::port(scope, state) {
+            let _ = protocol::post_to_port(scope, port, MessageKind::Error, error);
+        }
         writable_state::finish(scope, state);
+        error_local_stream_and_pending(scope, state, error);
     }
     rv.set_undefined();
 }

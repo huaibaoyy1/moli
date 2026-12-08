@@ -32,14 +32,14 @@ impl AudioEventKind {
     }
 }
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AudioProcessingEvent, enumerable, receiver)]
+#[webapi(interface = web_api_interfaces::AudioProcessingEvent, receiver)]
 struct AudioProcessingEventPrototypeDeclaration {
-    #[webapi(accessor_property, getter = payload_getter, data = v8str(scope, INPUT_BUFFER_SLOT))]
-    input_buffer: (),
-    #[webapi(accessor_property, getter = payload_getter, data = v8str(scope, OUTPUT_BUFFER_SLOT))]
-    output_buffer: (),
-    #[webapi(accessor_property, getter = payload_getter, data = v8str(scope, PLAYBACK_TIME_SLOT))]
+    #[webapi(enumerable, accessor_property, getter = payload_getter, data = v8str(scope, PLAYBACK_TIME_SLOT))]
     playback_time: (),
+    #[webapi(enumerable, accessor_property, getter = payload_getter, data = v8str(scope, INPUT_BUFFER_SLOT))]
+    input_buffer: (),
+    #[webapi(enumerable, accessor_property, getter = payload_getter, data = v8str(scope, OUTPUT_BUFFER_SLOT))]
+    output_buffer: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

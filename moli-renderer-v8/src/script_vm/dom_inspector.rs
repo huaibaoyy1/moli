@@ -490,6 +490,52 @@ fn run_dom_inspector_edit(
 }
 
 impl ScriptVm {
+    /// 在样式节点所属 Realm 修改正文，保留原生 DOM 副作用与命令结束检查点。
+    /// 失效或非 style 节点返回 false，微任务检查失败时返回错误。
+    #[cfg(feature = "devtools-protocol")]
+    pub(crate) fn set_style_text_for_inspector(&mut self, handle: DomHandle, text: &str) -> Result<bool> {
+        let apply = |scope: &mut v8::PinScope<'_, '_>, host_ptr: *mut JsContextHost| {
+            let host = unsafe { &mut *host_ptr };
+            let is_style = host.dom_host().node(handle).and_then(Node::as_element)
+                .is_some_and(|element| element.local_name().eq_ignore_ascii_case("style"));
+            if is_style {
+                host.set_text_content(scope, host_ptr, handle, text);
+            }
+            Ok(is_style)
+        };
+        let body = match self.child_execution_context_id_for_live_dom_handle(handle) {
+            Some(Some(id)) => self.with_child_frame_realm_context_scope(id, apply),
+            Some(None) => Ok(false),
+            None => self.with_default_context_scope(apply),
+        };
+        self.finish_devtools_live_dom_command(body)
+    }
+
+    /// 在节点所属Realm执行原生移除；handle为内部节点标识，返回是否实际移除。
+    /// 失效或无父节点返回false；微任务失败返回错误，保留自定义元素反应及子Realm同步。
+    pub(crate) fn remove_document_node(&mut self, handle: DomHandle) -> Result<bool> {
+        let remove = move |scope: &mut v8::PinScope<'_, '_>, host_ptr: *mut JsContextHost| {
+            let Some(parent) = unsafe { &*host_ptr }.dom_host().parent_node(handle) else {
+                return Ok(false);
+            };
+            Ok(crate::custom_elements::with_custom_element_reaction_scope(
+                scope,
+                host_ptr,
+                |scope| {
+                    unsafe { &mut *host_ptr }.remove_child_appending_to_current_reaction_queue(
+                        scope, host_ptr, parent, handle,
+                    )
+                },
+            ))
+        };
+        let body = match self.child_execution_context_id_for_live_dom_handle(handle) {
+            Some(Some(id)) => self.with_child_frame_realm_context_scope(id, remove),
+            Some(None) => Ok(false),
+            None => self.with_default_context_scope(remove),
+        };
+        self.finish_devtools_live_dom_command(body)
+    }
+
     /// Completes one DevTools live-DOM command that entered a Window realm.
     ///
     /// The native mutation/focus helpers are command bodies, not task

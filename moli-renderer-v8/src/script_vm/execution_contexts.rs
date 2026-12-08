@@ -224,6 +224,7 @@ impl ScriptVm {
         realms
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn runtime_inspector_messages_from_v8_messages(
         &self,
         messages: impl IntoIterator<Item = Value>,
@@ -251,15 +252,21 @@ impl ScriptVm {
 
     pub(crate) fn has_isolated_world_for_owner(
         &self,
-        devtools_session: Option<&DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<&DevToolsSessionKey>,
         frame_id: Option<&str>,
         name: &str,
     ) -> bool {
         self.page_isolated_world_contexts
-            .execution_context_id_for_scope(devtools_session, frame_id, name)
+            .execution_context_id_for_scope(
+                #[cfg(feature = "devtools-protocol")]
+                devtools_session,
+                frame_id,
+                name,
+            )
             .is_some()
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn inspector_execution_context_id_for_isolated_context(
         &self,
         execution_context_id: i64,
@@ -268,6 +275,7 @@ impl ScriptVm {
             .inspector_execution_context_id(execution_context_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn isolated_execution_context_id_for_inspector_context(
         &self,
         execution_context_id: i64,
@@ -632,38 +640,44 @@ impl ScriptVm {
         self.cancel_history_traversals_for_retiring_window(
             crate::native_bridge::WindowExecutionContextOwner::Frame(context.local_window_id),
         );
-        let retired_timer_count = self
+        let _retired_timer_count = self
             .document_runtime
             .cancel_timers_for_context_token(context.runtime_observable_context_token);
-        let runtime_binding_retirement = {
+        #[cfg(feature = "devtools-protocol")]
+        let retired_binding_count;
+        let _retirement = {
             let mut host = self._context_host.borrow_mut();
             host.clear_child_default_execution_context_if_matches(
                 context.child_handle,
                 context.owner_realm_id,
                 execution_context_id,
             );
-            let runtime_binding_retirement =
-                host.retire_runtime_binding_context_token(context.runtime_observable_context_token);
-            let retired_image_decode_count = host.retire_image_decode_requests_for_context_token(
+            #[cfg(feature = "devtools-protocol")]
+            {
+                retired_binding_count = host
+                    .retire_runtime_binding_context_token(context.runtime_observable_context_token)
+                    .retired_execution_context_count();
+            }
+            let _retired_image_decode_count = host.retire_image_decode_requests_for_context_token(
                 context.runtime_observable_context_token,
             );
-            let retired_webcrypto_count =
+            let _retired_webcrypto_count =
                 host.retire_webcrypto_context_token(context.runtime_observable_context_token);
             host.retire_opfs_context_token(context.runtime_observable_context_token);
-            let retired_worker_count =
+            let _retired_worker_count =
                 host.retire_workers_for_context_token(context.runtime_observable_context_token);
-            let retired_shared_worker_count = host
+            let _retired_shared_worker_count = host
                 .disconnect_shared_worker_clients_for_context_token(
                     context.runtime_observable_context_token,
                 );
-            let retired_xhr_count =
+            let _retired_xhr_count =
                 host.retire_window_xhrs_for_context_token(context.runtime_observable_context_token);
-            let retired_fetch_count = host
+            let _retired_fetch_count = host
                 .retire_window_fetches_for_context_token(context.runtime_observable_context_token);
             host.retire_window_event_sources_for_context_token(
                 context.runtime_observable_context_token,
             );
-            let retired_message_port_count = host
+            let _retired_message_port_count = host
                 .retire_message_ports_for_context_token(context.runtime_observable_context_token);
             let retired_window_message_count = host
                 .retire_window_messages_for_context_token(context.runtime_observable_context_token);
@@ -672,34 +686,33 @@ impl ScriptVm {
                     context.runtime_observable_context_token,
                 );
             (
-                runtime_binding_retirement,
-                retired_image_decode_count,
-                retired_message_port_count,
+                _retired_image_decode_count,
+                _retired_message_port_count,
                 retired_window_message_count,
                 retired_window_execution_context_count,
-                retired_webcrypto_count,
-                retired_worker_count,
-                retired_shared_worker_count,
-                retired_xhr_count,
-                retired_fetch_count,
+                _retired_webcrypto_count,
+                _retired_worker_count,
+                _retired_shared_worker_count,
+                _retired_xhr_count,
+                _retired_fetch_count,
             )
         };
+        #[cfg(feature = "devtools-protocol")]
         tracing::debug!(
             execution_context_id,
             context_token = ?context.runtime_observable_context_token,
-            retired_runtime_binding_context_count = runtime_binding_retirement.0
-                .retired_execution_context_count(),
-            retired_image_decode_count = runtime_binding_retirement.1,
-            retired_message_port_count = runtime_binding_retirement.2,
-            retired_window_message_count = runtime_binding_retirement.3,
-            retired_window_execution_context_count = runtime_binding_retirement.4,
-            retired_webcrypto_count = runtime_binding_retirement.5,
-            retired_worker_count = runtime_binding_retirement.6,
-            retired_shared_worker_count = runtime_binding_retirement.7,
-            retired_xhr_count = runtime_binding_retirement.8,
-            aborted_fetch_count = runtime_binding_retirement.9.0,
-            detached_keepalive_fetch_count = runtime_binding_retirement.9.1,
-            retired_timer_count,
+            retired_runtime_binding_context_count = retired_binding_count,
+            retired_image_decode_count = _retirement.0,
+            retired_message_port_count = _retirement.1,
+            retired_window_message_count = _retirement.2,
+            retired_window_execution_context_count = _retirement.3,
+            retired_webcrypto_count = _retirement.4,
+            retired_worker_count = _retirement.5,
+            retired_shared_worker_count = _retirement.6,
+            retired_xhr_count = _retirement.7,
+            aborted_fetch_count = _retirement.8.0,
+            detached_keepalive_fetch_count = _retirement.8.1,
+            retired_timer_count = _retired_timer_count,
             "retired child Runtime binding context"
         );
         assert!(
@@ -757,52 +770,56 @@ impl ScriptVm {
         else {
             return;
         };
-        let retired_timer_count = self
+        let _retired_timer_count = self
             .document_runtime
             .cancel_timers_for_context_token(context.runtime_observable_context_token);
+        #[cfg(feature = "devtools-protocol")]
+        let retired_binding_count;
         let (
-            runtime_binding_retirement,
-            retired_image_decode_count,
-            retired_message_port_count,
-            retired_webcrypto_count,
-            retired_worker_count,
-            retired_shared_worker_count,
-            retired_xhr_count,
-            retired_fetch_count,
+            _retired_image_decode_count,
+            _retired_message_port_count,
+            _retired_webcrypto_count,
+            _retired_worker_count,
+            _retired_shared_worker_count,
+            _retired_xhr_count,
+            _retired_fetch_count,
         ) = {
             let mut host = self._context_host.borrow_mut();
-            let runtime_binding_retirement =
-                host.retire_runtime_binding_context_token(context.runtime_observable_context_token);
-            let retired_image_decode_count = host.retire_image_decode_requests_for_context_token(
+            #[cfg(feature = "devtools-protocol")]
+            {
+                retired_binding_count = host
+                    .retire_runtime_binding_context_token(context.runtime_observable_context_token)
+                    .retired_execution_context_count();
+            }
+            let _retired_image_decode_count = host.retire_image_decode_requests_for_context_token(
                 context.runtime_observable_context_token,
             );
-            let retired_webcrypto_count =
+            let _retired_webcrypto_count =
                 host.retire_webcrypto_context_token(context.runtime_observable_context_token);
             host.retire_opfs_context_token(context.runtime_observable_context_token);
-            let retired_worker_count =
+            let _retired_worker_count =
                 host.retire_workers_for_context_token(context.runtime_observable_context_token);
-            let retired_shared_worker_count = host
+            let _retired_shared_worker_count = host
                 .disconnect_shared_worker_clients_for_context_token(
                     context.runtime_observable_context_token,
                 );
-            let retired_xhr_count =
+            let _retired_xhr_count =
                 host.retire_window_xhrs_for_context_token(context.runtime_observable_context_token);
-            let retired_fetch_count = host
+            let _retired_fetch_count = host
                 .retire_window_fetches_for_context_token(context.runtime_observable_context_token);
             host.retire_window_event_sources_for_context_token(
                 context.runtime_observable_context_token,
             );
-            let retired_message_port_count = host
+            let _retired_message_port_count = host
                 .retire_message_ports_for_context_token(context.runtime_observable_context_token);
             (
-                runtime_binding_retirement,
-                retired_image_decode_count,
-                retired_message_port_count,
-                retired_webcrypto_count,
-                retired_worker_count,
-                retired_shared_worker_count,
-                retired_xhr_count,
-                retired_fetch_count,
+                _retired_image_decode_count,
+                _retired_message_port_count,
+                _retired_webcrypto_count,
+                _retired_worker_count,
+                _retired_shared_worker_count,
+                _retired_xhr_count,
+                _retired_fetch_count,
             )
         };
         assert!(
@@ -817,25 +834,25 @@ impl ScriptVm {
         // named child worlds). Only after that notification may the strict
         // realm locator become stale. Isolated worlds have no owner-indexed
         // default-world binding, so retire only this token's registry entry.
-        let retired_window_execution_context_realm_count = self
+        let _retired_window_execution_context_realm_count = self
             ._context_host
             .borrow_mut()
             .retire_isolated_window_execution_context(context.runtime_observable_context_token);
+        #[cfg(feature = "devtools-protocol")]
         tracing::debug!(
             execution_context_id,
             context_token = ?context.runtime_observable_context_token,
-            retired_runtime_binding_context_count = runtime_binding_retirement
-                .retired_execution_context_count(),
-            retired_image_decode_count,
-            retired_message_port_count,
-            retired_webcrypto_count,
-            retired_worker_count,
-            retired_shared_worker_count,
-            retired_xhr_count,
-            aborted_fetch_count = retired_fetch_count.0,
-            detached_keepalive_fetch_count = retired_fetch_count.1,
-            retired_window_execution_context_realm_count,
-            retired_timer_count,
+            retired_runtime_binding_context_count = retired_binding_count,
+            retired_image_decode_count = _retired_image_decode_count,
+            retired_message_port_count = _retired_message_port_count,
+            retired_webcrypto_count = _retired_webcrypto_count,
+            retired_worker_count = _retired_worker_count,
+            retired_shared_worker_count = _retired_shared_worker_count,
+            retired_xhr_count = _retired_xhr_count,
+            aborted_fetch_count = _retired_fetch_count.0,
+            detached_keepalive_fetch_count = _retired_fetch_count.1,
+            retired_window_execution_context_realm_count = _retired_window_execution_context_realm_count,
+            retired_timer_count = _retired_timer_count,
             "retired isolated-world Runtime binding context"
         );
     }
@@ -856,6 +873,7 @@ impl ScriptVm {
         retired_count
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn retire_isolated_worlds_for_devtools_session(
         &mut self,
         devtools_session: &DevToolsSessionKey,
@@ -949,7 +967,7 @@ impl ScriptVm {
 
     pub(super) fn create_new_isolated_world(
         &mut self,
-        devtools_session: Option<DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<DevToolsSessionKey>,
         name: &str,
         grant_universal_access: bool,
         frame_id: Option<String>,
@@ -1028,6 +1046,7 @@ impl ScriptVm {
             execution_context_id,
             PageIsolatedWorldContext {
                 name: name.to_owned(),
+                #[cfg(feature = "devtools-protocol")]
                 devtools_session,
                 grant_universal_access,
                 frame_id,
@@ -1101,6 +1120,7 @@ impl ScriptVm {
         Ok(execution_context_id)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn ensure_isolated_worlds_attached_to_inspector(&mut self) -> Result<()> {
         let pending_ids = self
             .page_isolated_world_contexts
@@ -1173,7 +1193,12 @@ impl ScriptVm {
         name: &str,
         grant_universal_access: bool,
     ) -> Result<i64> {
-        self.ensure_isolated_world_for_owner(None, name, grant_universal_access)
+        self.ensure_isolated_world_for_owner(
+            #[cfg(feature = "devtools-protocol")]
+            None,
+            name,
+            grant_universal_access,
+        )
     }
 
     pub(crate) fn create_isolated_world_for_frame(
@@ -1182,18 +1207,29 @@ impl ScriptVm {
         name: &str,
         grant_universal_access: bool,
     ) -> Result<i64> {
-        self.ensure_isolated_world_for_frame_owner(None, frame_id, name, grant_universal_access)
+        self.ensure_isolated_world_for_frame_owner(
+            #[cfg(feature = "devtools-protocol")]
+            None,
+            frame_id,
+            name,
+            grant_universal_access,
+        )
     }
 
     pub(crate) fn ensure_isolated_world_for_owner(
         &mut self,
-        devtools_session: Option<&DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<&DevToolsSessionKey>,
         name: &str,
         grant_universal_access: bool,
     ) -> Result<i64> {
         if let Some(execution_context_id) = self
             .page_isolated_world_contexts
-            .execution_context_id_for_scope(devtools_session, None, name)
+            .execution_context_id_for_scope(
+                #[cfg(feature = "devtools-protocol")]
+                devtools_session,
+                None,
+                name,
+            )
         {
             let owner_is_current = self
                 .page_isolated_world_contexts
@@ -1211,6 +1247,7 @@ impl ScriptVm {
             return Ok(execution_context_id);
         }
         self.create_new_isolated_world(
+            #[cfg(feature = "devtools-protocol")]
             devtools_session.cloned(),
             name,
             grant_universal_access,
@@ -1221,14 +1258,19 @@ impl ScriptVm {
 
     pub(crate) fn ensure_isolated_world_for_frame_owner(
         &mut self,
-        devtools_session: Option<&DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<&DevToolsSessionKey>,
         frame_id: &str,
         name: &str,
         grant_universal_access: bool,
     ) -> Result<i64> {
         if let Some(execution_context_id) = self
             .page_isolated_world_contexts
-            .execution_context_id_for_scope(devtools_session, Some(frame_id), name)
+            .execution_context_id_for_scope(
+                #[cfg(feature = "devtools-protocol")]
+                devtools_session,
+                Some(frame_id),
+                name,
+            )
         {
             let owner_is_current = self
                 .page_isolated_world_contexts
@@ -1249,6 +1291,7 @@ impl ScriptVm {
             .child_browsing_context_handle_by_frame_id(frame_id)
             .ok_or_else(|| anyhow!("no live child browsing context for frame `{frame_id}`"))?;
         self.create_new_isolated_world(
+            #[cfg(feature = "devtools-protocol")]
             devtools_session.cloned(),
             name,
             grant_universal_access,
@@ -1257,6 +1300,7 @@ impl ScriptVm {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn install_runtime_binding(
         &mut self,
         name: &str,
@@ -1282,6 +1326,7 @@ impl ScriptVm {
         Ok(())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn remove_runtime_binding(&mut self, name: &str) -> Result<()> {
         self.remove_runtime_binding_from_default_context(name)?;
         let isolated_context_ids = self
@@ -1295,6 +1340,7 @@ impl ScriptVm {
         Ok(())
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn remove_default_runtime_binding(&mut self, name: &str) -> Result<()> {
         self.remove_runtime_binding_from_default_context(name)
     }
@@ -1308,12 +1354,14 @@ impl ScriptVm {
                 let created = self
                     .page_isolated_world_contexts
                     .execution_context_id_for_scope(
+                        #[cfg(feature = "devtools-protocol")]
                         script.devtools_session.as_ref(),
                         None,
                         world_name,
                     )
                     .is_none();
                 let execution_context_id = self.ensure_isolated_world_for_owner(
+                    #[cfg(feature = "devtools-protocol")]
                     script.devtools_session.as_ref(),
                     world_name,
                     false,

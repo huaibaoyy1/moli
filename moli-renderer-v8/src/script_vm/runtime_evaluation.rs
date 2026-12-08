@@ -59,6 +59,7 @@ impl ScriptVm {
         self.require_completed_runtime_evaluate(outcome)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn performance_metric_snapshot(
         &mut self,
     ) -> Result<RendererPerformanceMetricSnapshot> {
@@ -68,6 +69,7 @@ impl ScriptVm {
         serde_json::from_str(&snapshot_json).context("failed to decode performance metric snapshot")
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn performance_metric_snapshot_without_script(
         &self,
         lifecycle: crate::runtime::RendererDocumentLifecycleSnapshot,
@@ -107,109 +109,139 @@ impl ScriptVm {
         code_generation_policy: RuntimeEvaluateCodeGenerationPolicy,
         result_mode: RuntimeEvaluateResultMode,
     ) -> Result<RuntimeEvaluateOutcome> {
-        self.validate_runtime_evaluate_context(execution_context_id)?;
-        let call_id = self.next_internal_runtime_evaluate_call_id()?;
-        let mut params = serde_json::Map::new();
-        params.insert("expression".to_owned(), json!(expression));
-        params.insert("awaitPromise".to_owned(), json!(await_promise));
-        params.insert(
-            "returnByValue".to_owned(),
-            json!(result_mode.returns_by_value()),
-        );
-        params.insert(
-            "allowUnsafeEvalBlockedByCSP".to_owned(),
-            json!(code_generation_policy.allows_unsafe_eval_blocked_by_csp()),
-        );
-        if let Some(execution_context_id) = execution_context_id {
-            params.insert("contextId".to_owned(), json!(execution_context_id));
-        }
-        if user_gesture {
-            params.insert("userGesture".to_owned(), json!(true));
-        }
-        if let Some(file_prompt_handler) = file_prompt_handler {
-            params.insert(
-                WEBDRIVER_BIDI_FILE_PROMPT_HANDLER_PARAM.to_owned(),
-                json!(file_prompt_handler),
+        #[cfg(feature = "devtools-protocol")]
+        if matches!(result_mode, RuntimeEvaluateResultMode::RemoteObject) {
+            return self.begin_devtools_evaluate(
+                execution_context_id,
+                expression,
+                await_promise,
+                user_gesture,
+                file_prompt_handler,
+                code_generation_policy,
+                result_mode,
             );
         }
-        let raw_request = serde_json::to_string(&json!({
-            "id": call_id,
-            "method": "Runtime.evaluate",
-            "params": params,
-        }))
-        .context("failed to encode internal Runtime.evaluate request")?;
-        let (response_tx, mut response_rx) = tokio::sync::oneshot::channel();
-        self.dispatch_internal_runtime_evaluate_protocol_message(
-            &raw_request,
-            RendererRuntimeInspectorResponseSender::new(call_id, response_tx),
-        )?;
-        match response_rx.try_recv() {
-            Ok(completion) => self
-                .runtime_evaluate_payload_from_completion(completion)
-                .map(RuntimeEvaluateOutcome::Complete),
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty) if await_promise => {
+        self.validate_runtime_evaluate_context(execution_context_id)?;
+        let call_id = self.next_internal_runtime_evaluate_call_id()?;
+        let target = execution_context_id
+            .map(InspectorWindowDispatchTarget::ExecutionContext)
+            .unwrap_or(InspectorWindowDispatchTarget::DefaultTop);
+        let owner = self
+            .inspector_window_dispatch_scope_for_target(target)
+            .ok_or_else(|| anyhow!("evaluation Realm is no longer live"))?;
+        let _ = result_mode;
+        if user_gesture {
+            self._context_host
+                .borrow_mut()
+                .begin_protocol_user_gesture_activation();
+        }
+        if let Some(handler) = file_prompt_handler {
+            self._context_host
+                .borrow_mut()
+                .begin_webdriver_bidi_file_prompt_handler(handler);
+        }
+        let result = self.with_context_scope_by_ptr(owner.context_ptr, |scope, _| {
+            let previous = enter_inspector_window_dispatch_scope(scope, owner);
+            let outcome = crate::execution::begin(
+                scope,
+                expression,
+                await_promise,
+                code_generation_policy.allows_unsafe_eval_blocked_by_csp(),
+            );
+            let checkpoint = Self::perform_microtask_checkpoints(scope, None);
+            restore_inspector_window_dispatch_scope(scope, owner, &previous);
+            checkpoint?;
+            match outcome? {
+                crate::execution::ExecutionOutcome::Pending(pending) => {
+                    match crate::execution::poll(scope, &pending)? {
+                        Some(value) => Ok(crate::execution::ExecutionOutcome::Complete(value)),
+                        None => Ok(crate::execution::ExecutionOutcome::Pending(pending)),
+                    }
+                }
+                complete => Ok(complete),
+            }
+        });
+        if file_prompt_handler.is_some() {
+            self._context_host
+                .borrow_mut()
+                .end_webdriver_bidi_file_prompt_handler();
+        }
+        if user_gesture {
+            self._context_host
+                .borrow_mut()
+                .end_protocol_user_gesture_activation();
+        }
+        match result? {
+            crate::execution::ExecutionOutcome::Complete(value) => {
+                Ok(RuntimeEvaluateOutcome::Complete(value))
+            }
+            crate::execution::ExecutionOutcome::Pending(pending) => {
                 self.pending_internal_runtime_evaluates
-                    .insert(call_id, response_rx);
+                    .insert(call_id, (execution_context_id, pending));
                 Ok(RuntimeEvaluateOutcome::Pending(
                     PendingRuntimeEvaluateCall { call_id },
                 ))
             }
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
-                self.page_inspector
-                    .cancel_internal_runtime_evaluate_response(call_id);
-                Err(anyhow!(
-                    "internal Runtime.evaluate `{call_id}` produced no synchronous response"
-                ))
-            }
-            Err(tokio::sync::oneshot::error::TryRecvError::Closed) => Err(anyhow!(
-                "internal Runtime.evaluate `{call_id}` response channel closed"
-            )),
         }
     }
 
+    /// 检查 owner 保留的 Promise；不阻塞线程，目标失效或重复消费返回错误。
     pub(crate) fn poll_pending_runtime_evaluate(
         &mut self,
         pending: PendingRuntimeEvaluateCall,
     ) -> Result<RuntimeEvaluateOutcome> {
-        let Some(response_rx) = self
+        #[cfg(feature = "devtools-protocol")]
+        if self
+            .pending_inspector_runtime_evaluates
+            .contains_key(&pending.call_id)
+        {
+            return self.poll_pending_devtools_evaluate(pending);
+        }
+        let (execution_context_id, evaluation) = self
             .pending_internal_runtime_evaluates
-            .get_mut(&pending.call_id)
-        else {
-            return Err(anyhow!(
-                "internal Runtime.evaluate `{}` is no longer pending",
-                pending.call_id
-            ));
-        };
-        match response_rx.try_recv() {
-            Ok(completion) => {
-                self.pending_internal_runtime_evaluates
-                    .remove(&pending.call_id);
-                self.runtime_evaluate_payload_from_completion(completion)
-                    .map(RuntimeEvaluateOutcome::Complete)
+            .remove(&pending.call_id)
+            .ok_or_else(|| anyhow!("evaluation `{}` is no longer pending", pending.call_id))?;
+        if let Err(error) = self.validate_runtime_evaluate_context(execution_context_id) {
+            self.renderer_document_isolate
+                .with_renderer_document_isolate_mut(|_| drop(evaluation));
+            return Err(error);
+        }
+        let outcome = self.with_default_context_scope(|scope, _| {
+            match crate::execution::poll(scope, &evaluation) {
+                Ok(Some(value)) => {
+                    drop(evaluation);
+                    Ok(crate::execution::ExecutionOutcome::Complete(value))
+                }
+                Ok(None) => Ok(crate::execution::ExecutionOutcome::Pending(evaluation)),
+                Err(error) => {
+                    drop(evaluation);
+                    Err(error)
+                }
             }
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
+        })?;
+        match outcome {
+            crate::execution::ExecutionOutcome::Complete(value) => {
+                Ok(RuntimeEvaluateOutcome::Complete(value))
+            }
+            crate::execution::ExecutionOutcome::Pending(evaluation) => {
+                self.pending_internal_runtime_evaluates
+                    .insert(pending.call_id, (execution_context_id, evaluation));
                 Ok(RuntimeEvaluateOutcome::Pending(pending))
-            }
-            Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
-                self.pending_internal_runtime_evaluates
-                    .remove(&pending.call_id);
-                Err(anyhow!(
-                    "internal Runtime.evaluate `{}` response channel closed",
-                    pending.call_id
-                ))
             }
         }
     }
 
+    /// 取消 pending 并立即释放其 V8 句柄；重复取消无副作用，不会失败。
     pub(crate) fn cancel_pending_runtime_evaluate(&mut self, pending: PendingRuntimeEvaluateCall) {
-        if self
+        if let Some(evaluation) = self
             .pending_internal_runtime_evaluates
             .remove(&pending.call_id)
-            .is_some()
         {
-            self.page_inspector
-                .cancel_internal_runtime_evaluate_response(pending.call_id);
+            self.renderer_document_isolate
+                .with_renderer_document_isolate_mut(|_| drop(evaluation));
         }
+        #[cfg(feature = "devtools-protocol")]
+        self.cancel_pending_devtools_evaluate(pending);
     }
 
     pub(super) fn validate_runtime_evaluate_context(
@@ -244,6 +276,13 @@ impl ScriptVm {
         {
             return Err(anyhow!("internal Runtime.evaluate call id space exhausted"));
         }
+        #[cfg(feature = "devtools-protocol")]
+        if self
+            .pending_inspector_runtime_evaluates
+            .contains_key(&call_id)
+        {
+            return Err(anyhow!("evaluation call id space exhausted"));
+        }
         Ok(call_id)
     }
 
@@ -260,43 +299,6 @@ impl ScriptVm {
                 ))
             }
         }
-    }
-
-    pub(super) fn runtime_evaluate_payload_from_completion(
-        &self,
-        completion: RendererRuntimeInspectorAsyncCompletion,
-    ) -> Result<Value> {
-        let call_id = completion.call_id;
-        let response = completion
-            .output
-            .into_protocol_response(call_id)
-            .ok_or_else(|| anyhow!("internal Runtime.evaluate `{call_id}` returned no response"))?;
-        if let Some(error) = response.get("error") {
-            let message = error
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown inspector error");
-            return Err(anyhow!(
-                "internal Runtime.evaluate `{call_id}` failed: {message}"
-            ));
-        }
-        let result = response
-            .get("result")
-            .and_then(Value::as_object)
-            .ok_or_else(|| {
-                anyhow!("internal Runtime.evaluate `{call_id}` returned an invalid result")
-            })?;
-        if let Some(exception_details) = result.get("exceptionDetails") {
-            let description = exception_details
-                .pointer("/exception/description")
-                .and_then(Value::as_str)
-                .or_else(|| exception_details.get("text").and_then(Value::as_str))
-                .unwrap_or("Uncaught");
-            return Ok(json!({ "exception": description }));
-        }
-        result.get("result").cloned().ok_or_else(|| {
-            anyhow!("internal Runtime.evaluate `{call_id}` returned no remote object")
-        })
     }
 
     pub(crate) fn exec_in_execution_context(
@@ -317,6 +319,7 @@ impl ScriptVm {
         self.exec_in_isolated_context(execution_context_id, source)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn runtime_binding_document_owner(
         &mut self,
         execution_context_id: Option<i64>,
@@ -364,6 +367,7 @@ impl ScriptVm {
             })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn install_runtime_binding_in_default_context(&mut self, name: &str) -> Result<()> {
         let owner = self.runtime_binding_document_owner(None)?;
         let context_ptr: *const v8::Global<v8::Context> = &self.page_default_context as *const _;
@@ -371,6 +375,7 @@ impl ScriptVm {
         self.install_runtime_binding_in_context(context_ptr, execution_context_id, owner, name)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn install_runtime_binding_in_execution_context(
         &mut self,
         execution_context_id: i64,
@@ -389,6 +394,7 @@ impl ScriptVm {
         self.install_runtime_binding_in_isolated_context(execution_context_id, name)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn install_runtime_binding_in_isolated_context(
         &mut self,
         execution_context_id: i64,
@@ -405,6 +411,7 @@ impl ScriptVm {
         self.install_runtime_binding_in_context(context_ptr, execution_context_id, owner, name)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn install_runtime_binding_in_child_default_context(
         &mut self,
         execution_context_id: i64,
@@ -416,6 +423,7 @@ impl ScriptVm {
         self.install_runtime_binding_in_context(context_ptr, execution_context_id, owner, name)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn install_runtime_binding_in_context(
         &mut self,
         context_ptr: *const v8::Global<v8::Context>,
@@ -470,6 +478,7 @@ impl ScriptVm {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn remove_runtime_binding_from_default_context(&mut self, name: &str) -> Result<()> {
         let context_ptr: *const v8::Global<v8::Context> = &self.page_default_context as *const _;
         self.with_context_scope_by_ptr(context_ptr, |scope, _| {
@@ -481,6 +490,7 @@ impl ScriptVm {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn remove_runtime_binding_from_isolated_context(
         &mut self,
         execution_context_id: i64,
@@ -502,6 +512,7 @@ impl ScriptVm {
         })
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn remove_runtime_binding_from_child_default_contexts(
         &mut self,
         name: &str,

@@ -52,6 +52,7 @@ pub struct FrozenLayoutBox<N> {
 /// parent. It is deliberately recursive rather than an independently keyed
 /// cache entry, so capturing input geometry does not publish a child over the
 /// top-level tree.
+#[derive(Clone)]
 pub struct FrozenEmbeddedFrame<N>
 where
     N: Copy + Debug + Eq + Hash,
@@ -94,6 +95,7 @@ pub const MAX_RETAINED_LAYOUT_TREE_BYTES: usize = 256 * 1024 * 1024;
 /// they preserve results that cannot be reconstructed after the working tree,
 /// Taffy caches, Parley state, and computed styles are dropped. Source and
 /// hit-test indexes are derived from the box provenance and fragments.
+#[derive(Clone)]
 pub struct FrozenLayoutTree<N>
 where
     N: Copy + Debug + Eq + Hash,
@@ -132,6 +134,43 @@ where
         self.embedded_frames
             .iter()
             .find_map(|frame| frame.tree.tree_for_root(source_root))
+    }
+
+    /// 读取父文档为嵌入叶子实际使用的视口。节点、根或叶子身份不匹配时返回 None。
+    pub fn embedded_leaf_viewport(&self, frame: N, root: N) -> Option<LayoutViewport> {
+        self.embedded_frames.iter().find_map(|member| {
+            if member.source == frame && member.tree.source_root == root && member.tree.embedded_frames.is_empty() {
+                Some(member.tree.viewport)
+            } else {
+                member.tree.embedded_leaf_viewport(frame, root)
+            }
+        })
+    }
+
+    /// 更新已有的叶子文档。root 和 viewport 取自 replacement，frame 是父文档中的嵌入节点。
+    /// 找不到匹配成员时返回 false，超出保留预算时恢复原树并返回错误。不改变父文档的坐标或裁剪。
+    pub fn replace_embedded_leaf(&mut self, frame: N, replacement: Self) -> Result<bool, LayoutError> {
+        if !replacement.embedded_frames.is_empty() { return Ok(false); }
+        let root = replacement.source_root;
+        let viewport = replacement.viewport;
+        let Some(tree) = self.embedded_leaf_mut(frame, root, viewport) else { return Ok(false); };
+        let previous = std::mem::replace(tree, replacement);
+        if let Err(error) = self.validate_retention_budget() {
+            *self.embedded_leaf_mut(frame, root, viewport).expect("replacement preserves leaf identity") = previous;
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    /// 查找同一个嵌入节点、文档根和视口对应的叶子，避免替换重挂载或尺寸已变的文档。
+    fn embedded_leaf_mut(&mut self, frame: N, root: N, viewport: LayoutViewport) -> Option<&mut Self> {
+        self.embedded_frames.iter_mut().find_map(|member| {
+            if member.source == frame && member.tree.source_root == root && member.tree.viewport == viewport && member.tree.embedded_frames.is_empty() {
+                Some(member.tree.as_mut())
+            } else {
+                member.tree.embedded_leaf_mut(frame, root, viewport)
+            }
+        })
     }
 
     pub fn retention_metrics(&self) -> LayoutTreeRetentionMetrics {
@@ -303,6 +342,39 @@ fn validate_retention_metrics(metrics: LayoutTreeRetentionMetrics) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 创建仅含几何元数据的快照，用于验证嵌入成员替换的身份和保留预算，不运行布局。
+    fn frame_tree(root: u32, width: u32, children: Vec<FrozenEmbeddedFrame<u32>>) -> FrozenLayoutTree<u32> {
+        let identity = super::super::model::LayoutTransform2D::IDENTITY;
+        FrozenLayoutTree::new(
+            root, LayoutViewport::new(width, 100, 1.0), LayoutPoint::new(0.0, 0.0),
+            LayoutSize::new(width as f32, 100.0), LayoutOutputBoxId::from_index(0),
+            Vec::new(), Vec::new(), Vec::new(),
+            FrozenCoordinateSpace { owner: None, local_to_viewport: identity, local_to_viewport_ignoring_css_transforms: identity },
+            Vec::new(), children,
+        )
+    }
+
+    /// 只能替换身份及视口匹配的叶子。失败或预算不足时，父级和原成员必须仍有效。
+    #[test]
+    fn replacing_a_leaf_preserves_other_members_and_rolls_back_on_error() {
+        let leaf = FrozenEmbeddedFrame { source: 21, tree: Box::new(frame_tree(3, 150, Vec::new())) };
+        let branch = FrozenEmbeddedFrame { source: 11, tree: Box::new(frame_tree(2, 200, vec![leaf])) };
+        let sibling = FrozenEmbeddedFrame { source: 12, tree: Box::new(frame_tree(4, 100, Vec::new())) };
+        let mut tree = frame_tree(1, 600, vec![branch, sibling]);
+        assert!(!tree.replace_embedded_leaf(99, frame_tree(3, 150, Vec::new())).unwrap());
+        assert!(!tree.replace_embedded_leaf(21, frame_tree(3, 160, Vec::new())).unwrap());
+        assert!(!tree.replace_embedded_leaf(11, frame_tree(2, 200, Vec::new())).unwrap());
+        let mut replacement = frame_tree(3, 150, Vec::new());
+        replacement.content_size.height = 200.0;
+        assert!(tree.replace_embedded_leaf(21, replacement).unwrap());
+        assert_eq!(tree.tree_for_root(3).unwrap().content_size.height, 200.0);
+        assert_eq!(tree.tree_for_root(4).unwrap().content_size.height, 100.0);
+        let mut oversized = frame_tree(3, 150, Vec::new());
+        oversized.fragments.reserve_exact(MAX_RETAINED_LAYOUT_TREE_BYTES / std::mem::size_of::<LayoutFragment>() + 1);
+        assert!(tree.replace_embedded_leaf(21, oversized).is_err());
+        assert_eq!(tree.tree_for_root(3).unwrap().content_size.height, 200.0);
+    }
 
     #[test]
     fn retained_tree_budget_reports_each_bounded_dimension() {

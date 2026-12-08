@@ -41,16 +41,6 @@ impl ScriptVm {
             })
     }
 
-    fn frame_script_job_window_message_source(
-        &self,
-        job: &FrameScriptJob,
-    ) -> Option<PendingWindowMessageEndpoint> {
-        self._context_host
-            .borrow()
-            .frame_owner_child_handle_for_script_job(job)
-            .map(PendingWindowMessageEndpoint::ChildWindow)
-    }
-
     #[cfg(test)]
     pub(crate) fn eval_in_child_default_context(
         &mut self,
@@ -138,7 +128,11 @@ impl ScriptVm {
         } else {
             None
         };
-        let message_source = self.frame_script_job_window_message_source(&job);
+        let child_handle = self
+            ._context_host
+            .borrow()
+            .frame_owner_child_handle_for_script_job(&job);
+        let message_source = child_handle.map(PendingWindowMessageEndpoint::ChildWindow);
         let previous_message_source = message_source.map(|source| {
             self._context_host
                 .borrow_mut()
@@ -175,6 +169,7 @@ impl ScriptVm {
                             true,
                             true,
                             source_completion_mode,
+                            child_handle.map(crate::native_bridge::OwnerDispatchScope::Child),
                         ),
                     FrameScriptJobExecutionBoundary::SelectedPageTaskBody => self
                         .execute_source_text_in_context_ptr_selected_page_task_body(
@@ -185,6 +180,7 @@ impl ScriptVm {
                             0,
                             script_nonce.as_deref(),
                             source_completion_mode,
+                            child_handle.map(crate::native_bridge::OwnerDispatchScope::Child),
                         ),
                 };
                 if let Some(token) = current_script_token {

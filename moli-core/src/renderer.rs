@@ -2,29 +2,35 @@ use crate::page::Page;
 use anyhow::{Result, anyhow};
 pub use moli_renderer_v8::ExternalRawDocumentBodyStream;
 pub(crate) use moli_renderer_v8::RendererClientRect;
+#[cfg(any(test, feature = "devtools-protocol"))]
 pub use moli_renderer_v8::RendererRuntimeRemoteObject;
 pub(crate) use moli_renderer_v8::{
     DocumentCookieBackendConnectionState, DocumentCookieBrowserContextSnapshot,
     DocumentCookieCacheLookupResult, DocumentCookieCacheSnapshot, DocumentCookieCacheStatus,
     DocumentCookieCapabilitySnapshot, DocumentCookieFacadeTelemetrySnapshot,
-    DocumentCookieFirstOperation, DocumentCookieGetFreshnessStatus, DocumentCookieOwnerSnapshot,
-    DocumentCookieSetReadinessStatus, DocumentCookieWriteCapabilitySnapshot, JsRuntime,
-    RendererAccessibilityPayloadsForObjectId, RendererAutofillTriggerOutcome,
-    RendererAutofillTriggerRequest, RendererCaptureScreencastFrameReply,
-    RendererCaptureScreencastFrameRequest, RendererCaptureScreenshotReply,
-    RendererCaptureScreenshotRequest, RendererDocumentHitTestResult,
-    RendererDocumentNodeClientRect, RendererDocumentNodeGeometry, RendererDomAttributeMutation,
-    RendererDomAttributeMutationOutcome, RendererDomDebuggerDomBreakpointResolution,
-    RendererDomDebuggerEventListenerBreakpoint, RendererDomDebuggerEventListenersResolution,
-    RendererDomDebuggerXhrBreakpoint, RendererDomFocusOutcome, RendererDomSnapshotCaptureOptions,
-    RendererDomSnapshotCapturePayload, RendererInspectorCommandEnvelope,
-    RendererInspectorCommandRoute, RendererInspectorIngressTicket, RendererLayoutMetrics,
-    RendererOwnerCommand, RendererOwnerHandle, RendererOwnerReply, RendererPageCommand,
-    RendererPageCommandPending, RendererPageCookieFacadeSnapshotReply, RendererPageDumpOptions,
-    RendererPageHandle, RendererPageReply, RendererPageState, RendererPendingDownloadActivation,
-    RendererPerformanceMetricSnapshot, RendererRuntimeHeapUsage,
-    RendererRuntimeInspectorResponseSender, RendererRuntimeRemoteObjectResolution,
-    ScriptRunOutcome,
+    DocumentCookieFirstOperation, DocumentCookieGetFreshnessStatus,
+    DocumentCookieOwnerSnapshot, DocumentCookieSetReadinessStatus,
+    DocumentCookieWriteCapabilitySnapshot, JsRuntime, RendererAccessibilityPayloadsForObjectId,
+    RendererAutofillTriggerOutcome, RendererAutofillTriggerRequest,
+    RendererCaptureScreencastFrameReply, RendererCaptureScreencastFrameRequest,
+    RendererCaptureScreenshotReply, RendererCaptureScreenshotRequest,
+    RendererDocumentHitTestResult, RendererDocumentNodeClientRect,
+    RendererDocumentNodeGeometry, RendererDomAttributeMutation,
+    RendererDomAttributeMutationOutcome, RendererDomFocusOutcome,
+    RendererDomSnapshotCaptureOptions, RendererDomSnapshotCapturePayload,
+    RendererLayoutMetrics, RendererOwnerCommand, RendererOwnerHandle, RendererOwnerReply,
+    RendererPageCommand, RendererPageCommandPending, RendererPageCookieFacadeSnapshotReply,
+    RendererPageDumpOptions, RendererPageHandle, RendererPageReply, RendererPageState,
+    RendererPendingDownloadActivation, ScriptRunOutcome,
+};
+#[cfg(any(test, feature = "devtools-protocol"))]
+pub(crate) use moli_renderer_v8::{
+    RendererDomDebuggerDomBreakpointResolution, RendererDomDebuggerEventListenerBreakpoint,
+    RendererDomDebuggerEventListenersResolution, RendererDomDebuggerXhrBreakpoint,
+    RendererInspectorCommandEnvelope, RendererInspectorCommandRoute,
+    RendererInspectorIngressTicket, RendererPerformanceMetricSnapshot,
+    RendererRuntimeHeapUsage, RendererRuntimeInspectorResponseSender,
+    RendererRuntimeRemoteObjectResolution,
 };
 pub use moli_renderer_v8::{
     RendererDocumentChildNodeSnapshotEvents, RendererDocumentFrontendNodeIdsResolution,

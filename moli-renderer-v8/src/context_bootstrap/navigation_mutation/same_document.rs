@@ -17,10 +17,7 @@ pub(in crate::context_bootstrap) fn update_navigation_current_entry_for_same_doc
         return;
     };
     let previous_entry = current_entry;
-    let current_navigation_index = get_own_static_property(scope, current_entry, "index")
-        .and_then(|value| value.integer_value(scope))
-        .unwrap_or(0)
-        .max(0) as u32;
+    let current_navigation_index = super::super::navigation_entry::navigation_current_entry_index(scope, owner).unwrap_or(0);
     let mut pruned_entries = Vec::new();
     match kind {
         LocationNavigationKind::Assign => {

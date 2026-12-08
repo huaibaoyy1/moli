@@ -25,6 +25,8 @@ const ANIMATION_MICROTASK_TOKEN_SLOT: &str = "__moliAnimationMicrotaskToken";
 const CSS_ANIMATION_TARGET_SLOT: &str = "__moliCssAnimationTarget";
 const KEYFRAME_EFFECT_TARGET_SLOT: &str = "__moliKeyframeEffectTarget";
 const KEYFRAME_EFFECT_KEYFRAMES_SLOT: &str = "__moliKeyframeEffectKeyframes";
+const ANIMATION_PLAYBACK_RATE_SLOT: &str = "__moliAnimationPlaybackRate";
+const KEYFRAME_EFFECT_COMPOSITE_SLOT: &str = "__moliKeyframeEffectComposite";
 
 #[derive(Default, WebApiObject)]
 #[webapi(plain)]
@@ -38,22 +40,134 @@ struct AnimationPromiseEntryDeclaration {
 struct AnimationPrototypeMethodsDeclaration {
     #[webapi(
         accessor_property,
+        getter = animation_effect_getter,
+        setter = animation_effect_setter
+    )]
+    effect: (),
+    #[webapi(
+        accessor_property,
+        getter = animation_timeline_getter,
+        setter = animation_timeline_setter
+    )]
+    timeline: (),
+    #[webapi(
+        accessor_property = "startTime",
+        getter = animation_start_time_getter,
+        setter = animation_start_time_setter
+    )]
+    start_time: (),
+    #[webapi(
+        accessor_property = "currentTime",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    current_time: (),
+    #[webapi(
+        accessor_property = "playbackRate",
+        getter = animation_playback_rate_getter,
+        setter = animation_playback_rate_setter
+    )]
+    playback_rate: (),
+    #[webapi(
+        accessor_property = "rangeStart",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    range_start: (),
+    #[webapi(
+        accessor_property = "rangeEnd",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    range_end: (),
+    #[webapi(
+        accessor_property = "playState",
+        getter = animation_play_state_getter
+    )]
+    play_state: (),
+    #[webapi(
+        accessor_property = "replaceState",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    replace_state: (),
+    #[webapi(accessor_property, getter = animation_pending_getter)]
+    pending: (),
+    #[webapi(
+        accessor_property,
         getter = animation_id_getter_callback,
         setter = animation_id_setter_callback
     )]
     id: (),
-    #[webapi(method, length = 0, callback = animation_play_callback)]
-    play: (),
-    #[webapi(method, length = 0, callback = animation_pause_callback)]
-    pause: (),
-    #[webapi(method, length = 0, callback = animation_cancel_callback)]
+    #[webapi(
+        accessor_property,
+        getter = animation_onfinish_getter,
+        setter = animation_onfinish_setter
+    )]
+    onfinish: (),
+    #[webapi(
+        accessor_property = "oncancel",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    oncancel: (),
+    #[webapi(
+        accessor_property = "onremove",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    onremove: (),
+    #[webapi(accessor_property, getter = animation_finished_getter, returns_promise)]
+    finished: (),
+    #[webapi(accessor_property, getter = animation_ready_getter, returns_promise)]
+    ready: (),
+    #[webapi(
+        method,
+        length = 0,
+        callback = animation_cancel_callback
+    )]
     cancel: (),
+    #[webapi(
+        method,
+        length = 0,
+        callback = animation_commit_styles_callback
+    )]
+    commit_styles: (),
     #[webapi(method, length = 0, callback = animation_finish_callback)]
     finish: (),
+    #[webapi(method, length = 0, callback = animation_pause_callback)]
+    pause: (),
+    #[webapi(
+        method,
+        name = "persist",
+        length = 0,
+        callback = crate::context_bootstrap::bulk_surface::bulk_method_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    persist: (),
+    #[webapi(method, length = 0, callback = animation_play_callback)]
+    play: (),
     #[webapi(method, length = 0, callback = animation_reverse_callback)]
     reverse: (),
-    #[webapi(method, length = 0, callback = animation_commit_styles_callback)]
-    commit_styles: (),
+    #[webapi(
+        method,
+        name = "updatePlaybackRate",
+        length = 1,
+        callback = crate::context_bootstrap::bulk_surface::bulk_method_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    update_playback_rate: (),
+    #[webapi(
+        accessor_property = "overallProgress",
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        data = crate::util::v8str(scope, "Animation")
+    )]
+    overall_progress: (),
 }
 
 #[derive(WebApiObject)]
@@ -142,6 +256,14 @@ struct KeyframeEffectObjectDeclaration<'s> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::KeyframeEffect, enumerable)]
 struct KeyframeEffectPrototypeDeclaration {
+    #[webapi(accessor_property = "target", getter = keyframe_effect_target_getter, setter = keyframe_effect_target_setter)]
+    r#target: (),
+    #[webapi(accessor_property = "pseudoElement", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "KeyframeEffect"))]
+    r#pseudo_element: (),
+    #[webapi(accessor_property = "composite", getter = keyframe_effect_composite_getter, setter = keyframe_effect_composite_setter)]
+    r#composite: (),
+    #[webapi(method = "getKeyframes", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyframeEffect"))]
+    r#get_keyframes: (),
     #[webapi(method, length = 1, callback = keyframe_effect_set_keyframes_callback)]
     set_keyframes: (),
 }
@@ -149,7 +271,7 @@ struct KeyframeEffectPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Element, enumerable)]
 struct ElementAnimationPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = element_animate_callback)]
+    #[webapi(method, length = 1, callback = element_animate_callback)]
     animate: (),
     #[webapi(method, length = 0, callback = element_get_animations_callback)]
     get_animations: (),
@@ -214,6 +336,7 @@ pub(super) fn animation_constructor_callback<'s>(
         args.get(1)
     };
     initialize_animation_object(scope, args.this(), effect, timeline);
+    set_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT, v8::Number::new(scope, 1.0).into());
     rv.set(args.this().into());
 }
 
@@ -232,6 +355,7 @@ pub(super) fn keyframe_effect_constructor_callback<'s>(
     KeyframeEffectObjectDeclaration::new(args.get(0), args.get(1))
         .initialize(scope, args.this())
         .expect("KeyframeEffect declaration should initialize object");
+    set_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT, v8str(scope, "replace").into());
     rv.set(args.this().into());
 }
 
@@ -247,6 +371,45 @@ fn keyframe_effect_set_keyframes_callback<'s>(
         args.get(0),
     );
     rv.set_undefined();
+}
+
+fn animation_playback_rate_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !require_animation_receiver(scope, args.this(), "playbackRate getter") { return; }
+    rv.set(get_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT).unwrap_or_else(|| v8::Number::new(scope, 1.0).into()));
+}
+
+fn animation_playback_rate_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if !require_animation_receiver(scope, args.this(), "playbackRate setter") { return; }
+    let value = args.get(0).number_value(scope).unwrap_or(f64::NAN);
+    set_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT, v8::Number::new(scope, value).into());
+}
+
+fn keyframe_effect_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, member: &str) -> bool {
+    if web_api_interfaces::KeyframeEffect::is_instance(scope, receiver) { return true; }
+    throw_type_error(scope, &format!("KeyframeEffect.{member} called on incompatible receiver."));
+    false
+}
+
+fn keyframe_effect_target_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !keyframe_effect_receiver(scope, args.this(), "target getter") { return; }
+    rv.set(get_private_value(scope, args.this(), KEYFRAME_EFFECT_TARGET_SLOT).unwrap_or_else(|| v8::null(scope).into()));
+}
+
+fn keyframe_effect_target_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if !keyframe_effect_receiver(scope, args.this(), "target setter") { return; }
+    set_private_value(scope, args.this(), KEYFRAME_EFFECT_TARGET_SLOT, if args.get(0).is_null_or_undefined() { v8::null(scope).into() } else { args.get(0) });
+}
+
+fn keyframe_effect_composite_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !keyframe_effect_receiver(scope, args.this(), "composite getter") { return; }
+    rv.set(get_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT).unwrap_or_else(|| v8str(scope, "replace").into()));
+}
+
+fn keyframe_effect_composite_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if !keyframe_effect_receiver(scope, args.this(), "composite setter") { return; }
+    let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_else(|| "replace".to_owned());
+    let string = v8::String::new(scope, &value).unwrap_or_else(|| v8str(scope, "replace"));
+    set_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT, string.into());
 }
 
 fn initialize_animation_object<'s>(
@@ -498,7 +661,7 @@ pub(super) fn animation_commit_styles_callback<'s>(
     rv.set_undefined();
 }
 
-fn element_animate_callback<'s>(
+pub(crate) fn element_animate_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -527,7 +690,7 @@ fn element_animate_callback<'s>(
     rv.set(animation.into());
 }
 
-fn element_get_animations_callback<'s>(
+pub(crate) fn element_get_animations_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

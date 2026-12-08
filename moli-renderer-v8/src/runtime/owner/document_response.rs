@@ -48,7 +48,9 @@ impl RendererCreateStreamingRawPageRequest {
             web_storage,
             raw_body,
             document_start_scripts,
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings,
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots,
             runtime_isolated_worlds,
             permission_overrides,
@@ -86,7 +88,9 @@ impl RendererCreateStreamingRawPageRequest {
         let mut env = PageVmEnvConfig {
             web_storage,
             document_start_scripts,
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings,
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots,
             runtime_isolated_worlds,
             permission_overrides,

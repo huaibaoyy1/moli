@@ -56,7 +56,7 @@ pub(super) fn runtime_top_window_owner<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Object> {
-    object_own_hidden_value(scope, window, WINDOW_TOP_SLOT)
+    get_private_value(scope, window, WINDOW_TOP_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .unwrap_or_else(|| runtime_window_owner(scope, window))
 }

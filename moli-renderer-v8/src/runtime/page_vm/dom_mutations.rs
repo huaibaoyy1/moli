@@ -1,15 +1,21 @@
+#[cfg(feature = "devtools-protocol")]
 use std::collections::HashSet;
 
+#[cfg(feature = "devtools-protocol")]
 use crate::document_runtime::{DevToolsDomChildListMutationFact, DevToolsDomMutationFact};
 use crate::dom::native::NodeType;
+#[cfg(feature = "devtools-protocol")]
 use crate::runtime::{
     RendererDocumentLifecycleIdentity, RendererDomMutationEvent, RendererDomMutationEventBatch,
 };
-use moli_page_types::{DevToolsSessionKey, DocumentNodeSnapshot};
+#[cfg(feature = "devtools-protocol")]
+use moli_page_types::DevToolsSessionKey;
+use moli_page_types::DocumentNodeSnapshot;
 
 use super::PageVm;
 
 impl PageVm {
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn sync_devtools_dom_mutation_recording_interest(&mut self) {
         let enabled = self.dom_agent_state.has_frontend_bindings();
         self.vm()
@@ -89,6 +95,7 @@ impl PageVm {
     }
 
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn take_pending_dom_mutation_event_batches(
         &mut self,
     ) -> Vec<RendererDomMutationEventBatch> {
@@ -96,6 +103,7 @@ impl PageVm {
         std::mem::take(&mut self.pending_dom_mutation_event_batches)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn flush_pending_dom_mutation_event_batches(&mut self) {
         let facts = self
             .vm_mut()
@@ -131,6 +139,7 @@ impl PageVm {
     /// they must join the same journal as lifecycle and Runtime observations;
     /// leaving them in this side queue across a turn would let later output
     /// overtake an earlier DOM change.
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn absorb_pending_dom_mutations_into_output_journal(&mut self) {
         self.flush_pending_dom_mutation_event_batches();
         let batches = std::mem::take(&mut self.pending_dom_mutation_event_batches);
@@ -153,6 +162,7 @@ impl PageVm {
     /// Implements the root Inspector DOM binding barrier that Chromium places
     /// after page `DOMContentLoaded` handlers and before its
     /// `DOM.documentUpdated` notification.
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn prepare_dom_agent_for_main_document_dom_content_loaded(
         &mut self,
         dispatched_document: RendererDocumentLifecycleIdentity,
@@ -177,6 +187,7 @@ impl PageVm {
         true
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn project_dom_mutation_facts_for_session(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -264,6 +275,7 @@ impl PageVm {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[cfg(feature = "devtools-protocol")]
     fn project_character_data_mutation_for_session(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -462,6 +474,7 @@ impl PageVm {
         });
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn project_child_list_mutation_for_session(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -655,6 +668,7 @@ impl PageVm {
         false
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn remove_finally_detached_bindings_for_resynchronized_parent(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -688,6 +702,7 @@ impl PageVm {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn resynchronize_child_nodes_for_session(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -776,6 +791,7 @@ impl PageVm {
         true
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn existing_frontend_node_id_for_handle(
         &mut self,
         inspector_session_id: Option<&str>,
@@ -792,11 +808,12 @@ impl PageVm {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "devtools-protocol", feature = "renderer-lifecycle-tests"))]
 mod tests {
     use super::*;
 
     #[test]
+    #[cfg(feature = "devtools-protocol")]
     fn missing_previous_sibling_binding_resynchronizes_children_without_zero_ids() {
         let mut page_vm = super::super::tests::test_page_vm();
         page_vm

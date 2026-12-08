@@ -264,10 +264,6 @@ impl CompletedDevToolsRuntimeCommandDispatch {
     }
 }
 
-struct DevToolsWindowRemoteCandidate {
-    deep_serialized_value: Option<Value>,
-}
-
 pub(crate) enum RuntimeCommandTaskStep {
     Pending(Box<PendingRuntimeCommandDispatch>),
     Complete(CommandOutputPlan),
@@ -1340,7 +1336,7 @@ pub(crate) async fn execute_devtools_runtime_command_async_with_protocol_events(
                     target_realm.as_ref(),
                 )
                 .await;
-                materialize_devtools_script_window_remote_value(&mut result, &target);
+
                 register_devtools_script_result_remote_object_realm(
                     conn,
                     &target_owner,
@@ -1613,7 +1609,7 @@ impl CdpConnection {
             state.target_realm.as_ref(),
         )
         .await;
-        materialize_devtools_script_window_remote_value(&mut result, &state.target);
+
         register_devtools_script_result_remote_object_realm(
             self,
             &target_owner,
@@ -1909,11 +1905,6 @@ struct RuntimeRemoteReference {
     kind: RuntimeRemoteReferenceKind,
 }
 
-enum BidiWindowRemoteResult {
-    TargetWindow,
-    Context(DevToolsTargetId),
-}
-
 #[derive(Clone, Debug)]
 struct DeepSerializedNodeCandidatePath {
     json_pointer: String,
@@ -2153,18 +2144,17 @@ mod protocol_neutral_tests {
         devtools_serialization_options_for_node_probe,
     };
     use super::{
-        DevToolsRuntimeTarget, RuntimeCommandTaskStep,
+        RuntimeCommandTaskStep,
         apply_shared_worker_runtime_completion_projection,
         automation_command_has_bidi_script_channel_arguments, build_cdp_call_function_command,
         build_cdp_evaluate_script_command, cdp_call_argument_from_devtools_argument,
         devtools_call_function_cdp_arguments, devtools_call_function_declaration,
         devtools_call_function_deserializes_bidi_local_values, locate_nodes_error_from_exception,
-        materialize_devtools_script_window_remote_value, start_console_inspector_command_dispatch,
+        start_console_inspector_command_dispatch,
         start_devtools_runtime_command,
     };
     use crate::automation::{
-        AutomationResult, DevToolsErrorKind, DevToolsLocateNodesLocator, DevToolsRemoteHandleId,
-        DevToolsRemoteValue, DevToolsScriptException, DevToolsScriptResult, DevToolsTargetId,
+        DevToolsErrorKind, DevToolsLocateNodesLocator, DevToolsRemoteHandleId, DevToolsScriptException,
     };
 
     fn worker_context_created_event(context_id: i64) -> RuntimeExecutionContextEvent {
@@ -2352,71 +2342,6 @@ mod protocol_neutral_tests {
         assert!(command.await_promise);
         assert!(command.user_gesture);
         assert_eq!(command.result_ownership, DevToolsResultOwnership::ByValue);
-    }
-
-    #[test]
-    fn bidi_window_context_requires_explicit_remote_metadata() {
-        let target = DevToolsRuntimeTarget {
-            route: CdpSessionRoute::Browser,
-            execution_context_id: None,
-            window_context_id: Some(DevToolsTargetId::from("TOP")),
-        };
-        let mut shape_only = DevToolsRemoteValue::from_json_value(Value::Null);
-        shape_only.deep_serialized_value = Some(json!({
-            "type": "object",
-            "internalId": "WINDOW-1",
-            "value": [
-                ["window", {"type": "object", "internalId": "WINDOW-1"}],
-                ["self", {"type": "object", "internalId": "WINDOW-1"}],
-                ["parent", {"type": "object", "internalId": "WINDOW-1"}],
-                ["top", {"type": "object", "internalId": "WINDOW-1"}],
-                ["frames", {"type": "object", "internalId": "WINDOW-1"}],
-                ["document", {"type": "node"}]
-            ]
-        }));
-        let mut shape_only_result =
-            AutomationResult::Script(Box::new(DevToolsScriptResult::Value(shape_only)));
-
-        materialize_devtools_script_window_remote_value(&mut shape_only_result, &target);
-
-        let AutomationResult::Script(result) = shape_only_result else {
-            panic!("expected script result");
-        };
-        let DevToolsScriptResult::Value(value) = *result else {
-            panic!("expected value result");
-        };
-        assert_eq!(
-            value.window_context, None,
-            "a Window-shaped deep serialization must not be guessed into the current context without the renderer BiDi window marker"
-        );
-
-        let mut marked_window = DevToolsRemoteValue::from_json_value(Value::Null);
-        marked_window.deep_serialized_value = Some(json!({
-            "type": "object",
-            "value": [
-                ["__moliBidiRemoteValue", {"type": "boolean", "value": true}],
-                ["type", {"type": "string", "value": "window"}],
-                ["context", {"type": "string", "value": "CHILD"}]
-            ]
-        }));
-        let mut marked_result =
-            AutomationResult::Script(Box::new(DevToolsScriptResult::Value(marked_window)));
-
-        materialize_devtools_script_window_remote_value(&mut marked_result, &target);
-
-        let AutomationResult::Script(result) = marked_result else {
-            panic!("expected script result");
-        };
-        let DevToolsScriptResult::Value(value) = *result else {
-            panic!("expected value result");
-        };
-        assert_eq!(
-            value
-                .window_context
-                .as_deref()
-                .map(DevToolsTargetId::as_str),
-            Some("CHILD")
-        );
     }
 
     #[test]

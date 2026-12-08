@@ -196,6 +196,13 @@ struct KeyboardEventGetModifierStateArgs {
     key_arg: String,
 }
 
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "MouseEvent.getModifierState")]
+struct MouseEventGetModifierStateArgs {
+    #[webidl(required)]
+    key_arg: String,
+}
+
 #[derive(WebApiObject)]
 #[webapi(plain, data_properties, enumerable)]
 struct LegacyUiEventInitDeclaration<'scope> {
@@ -524,6 +531,7 @@ pub(super) fn storage_event_init_callback<'s>(
     );
 }
 
+/// KeyboardEvent原生modifier入口；参数为合法receiver与必填键名，返回布尔；品牌与IDL转换错误按既有声明抛出，不把AltGraph等同Alt。
 pub(super) fn keyboard_event_get_modifier_state_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -532,9 +540,24 @@ pub(super) fn keyboard_event_get_modifier_state_callback<'s>(
     let Some(parsed) = webidl::parse_args::<KeyboardEventGetModifierStateArgs>(scope, &args) else {
         return;
     };
-    let event = super::events::event_backing(scope, args.this());
-    let key_name = match parsed.key_arg.as_str() {
-        "Alt" | "AltGraph" => "altKey",
+    let value = event_modifier_state(scope, args.this(), &parsed.key_arg);
+    rv.set(v8::Boolean::new(scope, value).into());
+}
+
+/// MouseEvent原生modifier入口；参数为合法receiver及必填键名，返回独立modifier布尔，IDL转换失败抛TypeError，品牌由声明校验。
+pub(super) fn mouse_event_get_modifier_state_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<MouseEventGetModifierStateArgs>(scope, &args) else { return; };
+    let value = event_modifier_state(scope, args.this(), &parsed.key_arg);
+    rv.set(v8::Boolean::new(scope, value).into());
+}
+
+/// 共享独立modifier读取；参数为合法原生事件与规范键名，返回布尔，无错误；AltGraph不得由Alt推断，未支持键保持false。
+fn event_modifier_state<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, key: &str) -> bool {
+    let event = super::events::event_backing(scope, receiver);
+    let key_name = match key {
+        "Alt" => "altKey",
+        "AltGraph" => "modifierAltGraph",
+        "CapsLock" => "modifierCapsLock",
         "Control" => "ctrlKey",
         "Shift" => "shiftKey",
         "Meta" => "metaKey",
@@ -545,16 +568,13 @@ pub(super) fn keyboard_event_get_modifier_state_callback<'s>(
             let meta = event
                 .get(scope, v8str(scope, "metaKey").into())
                 .is_some_and(|value| value.boolean_value(scope));
-            rv.set(v8::Boolean::new(scope, ctrl || meta).into());
-            return;
+            return ctrl || meta;
         }
         _ => {
-            rv.set(v8::Boolean::new(scope, false).into());
-            return;
+            return false;
         }
     };
-    let value = event
+    event
         .get(scope, v8str(scope, key_name).into())
-        .is_some_and(|value| value.boolean_value(scope));
-    rv.set(v8::Boolean::new(scope, value).into());
+        .is_some_and(|value| value.boolean_value(scope))
 }

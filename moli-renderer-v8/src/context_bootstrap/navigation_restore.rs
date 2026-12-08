@@ -13,6 +13,20 @@ use super::navigation_window::{window_history_for_holder, window_navigation_for_
 use crate::context_bootstrap::navigation_entry::wrappers as entry_wrappers;
 use crate::native_bridge::NavigationHistoryEntrySeed;
 
+/// 宿主导航准备历史种子。仅快照，不触发旧页面的同步卸载或新文档事件。
+pub(crate) fn capture_host_navigation_history(scope: &mut v8::PinScope<'_, '_>, url: &url::Url) -> Option<NavigationHistoryEntrySeed> {
+    let owner = scope.get_current_context().global(scope);
+    let history = window_history_for_holder(scope, owner)?;
+    let entries = super::navigation_serialize::serialize_history_entries(scope, history);
+    let current = super::navigation_entry::history_index(scope, history);
+    let index = super::navigation_entry::navigation_current_entry_index(scope, owner).unwrap_or(0);
+    let replace = entries.iter().find(|entry| entry.history_index == current).is_some_and(|entry| entry.url == "about:blank" || entry.url == url.as_str());
+    let mutation = if replace { moli_page_types::NavigationHistoryMutation::Replace } else { moli_page_types::NavigationHistoryMutation::Push };
+    let mut seed = moli_page_types::cross_document_navigation_seed(entries, current, index, url, mutation);
+    super::session_history::capture_for_navigation(scope, owner, &mut seed);
+    Some(seed)
+}
+
 /// Preserve committed inherited-origin entries when a browser navigation
 /// replaces their Document. The browser's position determines the history
 /// operation; unsupported joint-history positions keep the existing path.

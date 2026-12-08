@@ -1,7 +1,5 @@
-use crate::web_api_interfaces;
 use std::pin::pin;
 
-use moli_webapi_declare::WebApiObject;
 
 use super::{WORKER_LISTENERS_SLOT, WORKER_ONERROR_SLOT};
 use crate::context_bootstrap::{
@@ -13,39 +11,7 @@ use crate::structured_clone::V8StructuredClonePayload;
 use crate::util::v8str;
 use crate::worker::{WorkerParentErrorEventKind, WorkerToParentMessage};
 
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct WorkerHostErrorEventInitDeclaration<'scope> {
-    #[webapi(data_property, enumerable)]
-    message: v8::Local<'scope, v8::String>,
-    #[webapi(data_property, enumerable)]
-    filename: v8::Local<'scope, v8::String>,
-    #[webapi(data_property, enumerable)]
-    lineno: u32,
-    #[webapi(data_property, enumerable)]
-    colno: u32,
-    #[webapi(data_property, enumerable)]
-    cancelable: bool,
-    #[webapi(data_property, enumerable)]
-    error: v8::Local<'scope, v8::Value>,
-}
 
-#[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::ErrorEvent, prototype = "Object", scope_lifetime = 'scope)]
-struct WorkerHostErrorEventFallbackDeclaration<'scope, 'text> {
-    #[webapi(data_property, enumerable)]
-    r#type: &'static str,
-    #[webapi(data_property, enumerable)]
-    message: &'text str,
-    #[webapi(data_property, enumerable)]
-    filename: &'text str,
-    #[webapi(data_property, enumerable)]
-    lineno: u32,
-    #[webapi(data_property, enumerable)]
-    colno: u32,
-    #[webapi(data_property, enumerable)]
-    error: v8::Local<'scope, v8::Value>,
-}
 
 pub(crate) fn dispatch_worker_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -56,6 +22,13 @@ pub(crate) fn dispatch_worker_event<'s>(
         WorkerToParentMessage::Post(payload) => {
             dispatch_onmessage(scope, worker, payload);
             true
+        }
+        WorkerToParentMessage::NativeResult { candidate, filename, notification } => {
+            let message = WorkerToParentMessage::materialize_native_result(scope, candidate.as_deref(), filename.clone());
+            let normal = matches!(&message, WorkerToParentMessage::Post(_));
+            let delivered = dispatch_worker_event(scope, worker, &message);
+            if normal && let Some(notification) = notification { notification.clone().deliver(); }
+            delivered
         }
         WorkerToParentMessage::Error {
             message,
@@ -85,7 +58,6 @@ pub(crate) fn dispatch_worker_event<'s>(
         | WorkerToParentMessage::WebSocketLifecycle(_)
         | WorkerToParentMessage::WebSocketFrame(_)
         | WorkerToParentMessage::Console(_)
-        | WorkerToParentMessage::RuntimeInspectorMessages(_)
         | WorkerToParentMessage::ServiceWorkerLifecycleCompleted(_)
         | WorkerToParentMessage::ServiceWorkerFetchCompleted(_)
         | WorkerToParentMessage::ServiceWorkerFetchStreamStarted(_)
@@ -115,7 +87,9 @@ pub(crate) fn dispatch_worker_event<'s>(
         | WorkerToParentMessage::ServiceWorkerSkipWaiting { .. }
         | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
         | WorkerToParentMessage::ServiceWorkerImportedScriptLoaded { .. }
-        | WorkerToParentMessage::SharedWorkerClosed
+        | WorkerToParentMessage::SharedWorkerClosed => false,
+        #[cfg(feature = "devtools-protocol")]
+        WorkerToParentMessage::RuntimeInspectorMessages(_)
         | WorkerToParentMessage::RuntimeInspectorResponse(_) => false,
     }
 }
@@ -175,6 +149,7 @@ fn dispatch_worker_message_event<'s>(
     ports: v8::Local<'s, v8::Array>,
 ) {
     let event = new_message_event(scope, event_type, data, ports);
+    crate::context_bootstrap::mark_event_trusted(scope, event);
     let _ =
         dispatch_simple_event_target_event(scope, worker, WORKER_LISTENERS_SLOT, event_type, event);
 }
@@ -300,30 +275,5 @@ fn new_error_event<'s>(
     colno: u32,
     error: v8::Local<'s, v8::Value>,
 ) -> v8::Local<'s, v8::Object> {
-    let global = scope.get_current_context().global(scope);
-    if let Some(error_ctor) = global
-        .get(scope, v8str(scope, "ErrorEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    {
-        let init = WorkerHostErrorEventInitDeclaration::new(
-            v8::String::new(scope, message).unwrap(),
-            v8::String::new(scope, filename).unwrap(),
-            lineno,
-            colno,
-            true,
-            error,
-        )
-        .bind(scope)
-        .expect("worker host ErrorEvent init declaration should bind");
-        if let Some(event) = error_ctor.new_instance(
-            scope,
-            &[v8::String::new(scope, "error").unwrap().into(), init.into()],
-        ) {
-            return event;
-        }
-    }
-
-    WorkerHostErrorEventFallbackDeclaration::new("error", message, filename, lineno, colno, error)
-        .bind(scope)
-        .expect("worker host ErrorEvent fallback declaration should bind")
+    crate::context_bootstrap::construct_original_error_event(scope, message, filename, lineno, colno, error).expect("native worker ErrorEvent should initialize")
 }

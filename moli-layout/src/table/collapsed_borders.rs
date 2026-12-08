@@ -359,14 +359,15 @@ impl CollapsedTableBorders {
     }
 }
 
+/// 用 `world` 为表格 `root` 准备合并边框。分离边框表格直接跳过，无返回值或外部错误。
 pub(super) fn prepare_collapsed_table_borders<N>(world: &mut LayoutWorld<N>, root: LayoutBoxId)
 where
     N: Copy + Debug + Eq + Hash,
 {
-    let context = super::build_table_context(world, root);
-    if !context.collapsed_borders {
+    if !world.boxes[root.index()].style.table_border_is_collapsed() {
         return;
     }
+    let context = super::build_table_context(world, root);
 
     let mut borders = CollapsedTableBorders::new(context.rows.len(), context.column_count);
     let mut box_order = 0usize;
@@ -468,7 +469,7 @@ where
     {
         world.boxes[part.index()].collapsed_table_border_part = true;
     }
-    world.boxes[root.index()].collapsed_table_borders = Some(borders);
+    world.collapsed_table_borders.insert(root, borders);
 }
 
 pub(super) fn set_collapsed_border_geometry<N>(
@@ -479,7 +480,7 @@ pub(super) fn set_collapsed_border_geometry<N>(
 ) where
     N: Copy + Debug + Eq + Hash,
 {
-    if let Some(borders) = world.boxes[root.index()].collapsed_table_borders.as_mut() {
+    if let Some(borders) = world.collapsed_table_borders.get_mut(&root) {
         borders.set_geometry(columns, rows);
     }
 }

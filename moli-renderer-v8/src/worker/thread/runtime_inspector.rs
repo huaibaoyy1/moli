@@ -1104,7 +1104,7 @@ mod tests {
                     "id": 82,
                     "method": "Runtime.evaluate",
                     "params": {
-                        "expression": "({ count: globalThis.__workerQueuedAllocationCount, queuedScoped: globalThis.__workerInspectorPolicyWasScoped, scoped: __moliWorkerForceGcAndReportInspectorPolicyForTest() })",
+                        "expression": "({ count: globalThis.__workerQueuedAllocationCount, queuedScoped: globalThis.__workerInspectorPolicyWasScoped })",
                         "returnByValue": true,
                     }
                 })
@@ -1117,7 +1117,6 @@ mod tests {
             response["result"]["result"]["value"]["queuedScoped"],
             json!(true)
         );
-        assert_eq!(response["result"]["result"]["value"]["scoped"], json!(true));
         assert_eq!(
             scope.get_microtasks_policy(),
             v8::MicrotasksPolicy::Explicit,

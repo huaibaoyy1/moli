@@ -174,6 +174,7 @@ fn web_audio_analyser_writes_only_available_samples_in_the_destination_view() {
 #[test]
 fn web_audio_analyser_checks_receiver_and_typed_array_without_duck_typing() {
     let mut vm = new_storage_test_vm("https://audio-analyser-arguments.test/");
+    vm.enable_shared_buffers_for_test().expect("SAB consumer fixture should initialize");
     let result = vm.eval(r#"
 (() => {
   const errors = [];

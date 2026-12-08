@@ -10,6 +10,7 @@ use crate::module_runtime::{
     PendingDynamicModuleEvaluationReaction, PendingDynamicModuleImport, WasmModuleRecord,
 };
 #[cfg(test)]
+#[cfg(feature = "devtools-protocol")]
 use crate::native_bridge::PendingRuntimeBindingCall;
 use url::Url;
 
@@ -616,6 +617,7 @@ impl DocumentRuntime {
     }
 
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn absorb_runtime_binding_calls(
         &mut self,
         calls: Vec<PendingRuntimeBindingCall>,
@@ -628,6 +630,7 @@ impl DocumentRuntime {
     }
 
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn absorb_runtime_binding_calls_from_host(
         &mut self,
         host: &mut JsContextHost,
@@ -636,10 +639,12 @@ impl DocumentRuntime {
     }
 
     #[cfg(test)]
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn take_runtime_binding_calls(&mut self) -> Vec<PendingRuntimeBindingCall> {
         std::mem::take(&mut self.pending_runtime_binding_calls)
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn pending_runtime_binding_call_count(&self) -> usize {
         #[cfg(test)]
         {

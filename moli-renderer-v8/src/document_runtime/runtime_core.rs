@@ -97,10 +97,14 @@ impl DocumentRuntime {
             parser_discovered_modulepreloads: HashSet::new(),
             modulepreload_invalid_as_link_errors: HashSet::new(),
             style_source_document_sync_pending: false,
+            #[cfg(feature = "devtools-protocol")]
             pending_devtools_dom_mutations: Vec::new(),
             #[cfg(test)]
+            #[cfg(feature = "devtools-protocol")]
             pending_runtime_binding_calls: Vec::new(),
+            #[cfg(feature = "devtools-protocol")]
             pending_inspector_issues: Vec::new(),
+            #[cfg(feature = "devtools-protocol")]
             quirks_mode_issue_reported: false,
             script_lifecycle: DocumentScriptLifecycle::with_scheduler(
                 page_task_tx
@@ -222,10 +226,14 @@ impl DocumentRuntime {
             parser_discovered_modulepreloads: _,
             modulepreload_invalid_as_link_errors: _,
             style_source_document_sync_pending: _,
+            #[cfg(feature = "devtools-protocol")]
             pending_devtools_dom_mutations: _,
             #[cfg(test)]
+                #[cfg(feature = "devtools-protocol")]
                 pending_runtime_binding_calls: _,
+            #[cfg(feature = "devtools-protocol")]
             pending_inspector_issues: _,
+            #[cfg(feature = "devtools-protocol")]
             quirks_mode_issue_reported: _,
             script_lifecycle: _,
             parser_script_start_positions: _,

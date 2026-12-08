@@ -2,7 +2,9 @@ mod binary;
 mod text_json;
 
 use super::super::fetch_surface::{
-    REQUEST_BODY_USED_SLOT, REQUEST_HEADERS_SLOT, RESPONSE_BODY_USED_SLOT, RESPONSE_HEADERS_SLOT,
+    is_branded_request_object, is_branded_response_object, request_clone_callback,
+    response_clone_callback, REQUEST_BODY_USED_SLOT, REQUEST_HEADERS_SLOT,
+    RESPONSE_BODY_USED_SLOT, RESPONSE_HEADERS_SLOT,
 };
 use super::*;
 use moli_web_mime::{
@@ -16,32 +18,86 @@ use self::text_json::{response_json_callback, response_text_callback};
 use moli_webapi_declare::WebApiFunctionTemplate;
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "Body", enumerable)]
-struct BodyTemplateMethodsDeclaration {
-    #[webapi(method = "text", length = 0, callback = response_text_callback)]
-    text: (),
-
-    #[webapi(method = "json", length = 0, callback = response_json_callback)]
-    json: (),
-
-    #[webapi(method = "arrayBuffer", length = 0, callback = response_array_buffer_callback)]
+#[webapi(interface = crate::web_api_interfaces::Request, enumerable)]
+struct RequestBodyTemplateMethodsDeclaration {
+    #[webapi(method = "arrayBuffer", length = 0, callback = response_array_buffer_callback, returns_promise)]
     array_buffer: (),
-
-    #[webapi(method = "blob", length = 0, callback = response_blob_callback)]
+    #[webapi(method = "blob", length = 0, callback = response_blob_callback, returns_promise)]
     blob: (),
-
-    #[webapi(method = "formData", length = 0, callback = response_form_data_callback)]
+    #[webapi(method = "clone", length = 0, callback = request_clone_callback)]
+    clone: (),
+    #[webapi(method = "formData", length = 0, callback = response_form_data_callback, returns_promise)]
     form_data: (),
-
-    #[webapi(method = "bytes", length = 0, callback = response_bytes_callback)]
-    bytes: (),
+    #[webapi(method = "json", length = 0, callback = response_json_callback, returns_promise)]
+    json: (),
+    #[webapi(method = "text", length = 0, callback = response_text_callback, returns_promise)]
+    text: (),
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = crate::web_api_interfaces::Request, enumerable)]
+struct RequestBodyTailTemplateMethodsDeclaration {
+    #[webapi(method = "bytes", length = 0, callback = response_bytes_callback, returns_promise)]
+    bytes: (),
+    #[webapi(method = "textStream", length = 0, callback = response_text_stream_callback)]
+    text_stream: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = crate::web_api_interfaces::Response, enumerable)]
+struct ResponseBodyTemplateMethodsDeclaration {
+    #[webapi(method = "arrayBuffer", length = 0, callback = response_array_buffer_callback, returns_promise)]
+    array_buffer: (),
+    #[webapi(method = "blob", length = 0, callback = response_blob_callback, returns_promise)]
+    blob: (),
+    #[webapi(method = "clone", length = 0, callback = response_clone_callback)]
+    clone: (),
+    #[webapi(method = "formData", length = 0, callback = response_form_data_callback, returns_promise)]
+    form_data: (),
+    #[webapi(method = "json", length = 0, callback = response_json_callback, returns_promise)]
+    json: (),
+    #[webapi(method = "text", length = 0, callback = response_text_callback, returns_promise)]
+    text: (),
+    #[webapi(method = "bytes", length = 0, callback = response_bytes_callback, returns_promise)]
+    bytes: (),
+    #[webapi(method = "textStream", length = 0, callback = response_text_stream_callback)]
+    text_stream: (),
+}
+
+fn response_text_stream_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !is_branded_request_object(scope, args.this()) && !is_branded_response_object(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    rv.set(v8::undefined(scope).into());
+}
+
+/// 为 Request/Response 共用的 Body 算法安装所属接口的 Promise 操作。
+///
+/// 参数：`scope` 为当前作用域；`prototype` 为待安装模板；`request` 表示所属接口为 Request。
+/// 返回值：无。异常：无额外异常，安装失败沿用原声明层处理。
+/// 注意事项：接口在安装时静态选定，不能从 this 的可变原型推断，确保错误文本和品牌均正确。
 pub(in crate::network_host) fn install_response_body_methods<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     prototype: v8::Local<'s, v8::ObjectTemplate>,
+    request: bool,
 ) {
-    BodyTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
+    if request {
+        RequestBodyTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
+    } else {
+        ResponseBodyTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
+    }
+}
+
+pub(crate) fn install_request_body_tail_methods<'s>(
+    scope: &mut v8::PinScope<'s, '_, ()>,
+    prototype: v8::Local<'s, v8::ObjectTemplate>,
+) {
+    RequestBodyTailTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
 }
 
 fn response_form_data_callback<'s>(

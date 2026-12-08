@@ -3,11 +3,16 @@ use super::*;
 
 impl ServiceWorkerRuntimeService {
     pub(crate) fn terminate_all_for_context_shutdown(&self) {
-        let (hosts, aborted_jobs, force_update_page_load_waiters) =
-            self.take_context_shutdown_work();
+        #[cfg(feature = "devtools-protocol")]
+        let mut force_update_page_load_waiters = Vec::new();
+        let (hosts, aborted_jobs) = self.take_context_shutdown_work(
+            #[cfg(feature = "devtools-protocol")]
+            &mut force_update_page_load_waiters,
+        );
         for aborted_job in aborted_jobs {
             Self::send_aborted_job(aborted_job);
         }
+        #[cfg(feature = "devtools-protocol")]
         for waiter in force_update_page_load_waiters {
             let _ = waiter.send(());
         }
@@ -16,7 +21,7 @@ impl ServiceWorkerRuntimeService {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "devtools-protocol"))]
     pub(crate) fn stop_all_running_hosts_for_test(&self) {
         self.devtools_stop_all_workers()
             .expect("test host stop should use the production ServiceWorker retirement path");
@@ -24,13 +29,16 @@ impl ServiceWorkerRuntimeService {
 
     fn take_context_shutdown_work(
         &self,
+        #[cfg(feature = "devtools-protocol")] waiters: &mut Vec<tokio::sync::oneshot::Sender<()>>,
     ) -> (
         Vec<SharedRendererServiceWorkerHost>,
         Vec<ServiceWorkerAbortedJob>,
-        Vec<tokio::sync::oneshot::Sender<()>>,
     ) {
         let mut state = self.inner.state.lock();
-        let force_update_page_load_waiters = state.take_all_force_update_page_load_waiters();
+        #[cfg(feature = "devtools-protocol")]
+        {
+            *waiters = state.take_all_force_update_page_load_waiters();
+        }
         let pending_update_checks = state
             .pending_main_script_update_checks
             .drain()
@@ -57,21 +65,24 @@ impl ServiceWorkerRuntimeService {
             aborted_jobs.push(pending_check.abort());
         }
         hosts.extend(take_running_hosts_for_shutdown_locked(&mut state));
-        let pending_devtools_launch_version_ids = state
-            .pending_devtools_launches
-            .keys()
-            .copied()
-            .collect::<Vec<_>>();
-        for version_id in pending_devtools_launch_version_ids {
-            state.record_target_destroyed(version_id);
+        #[cfg(feature = "devtools-protocol")]
+        {
+            let pending_devtools_launch_version_ids = state
+                .pending_devtools_launches
+                .keys()
+                .copied()
+                .collect::<Vec<_>>();
+            for version_id in pending_devtools_launch_version_ids {
+                state.record_target_destroyed(version_id);
+            }
+            state.pending_devtools_launches.clear();
+            state.pending_devtools_evaluation_releases.clear();
         }
-        state.pending_devtools_launches.clear();
-        state.pending_devtools_evaluation_releases.clear();
         aborted_jobs.extend(abort_pending_register_jobs_for_context_shutdown_locked(
             &mut state,
         ));
         aborted_jobs.extend(state.job_coordinator.abort_all());
-        (hosts, aborted_jobs, force_update_page_load_waiters)
+        (hosts, aborted_jobs)
     }
 
     fn send_aborted_job(aborted_job: ServiceWorkerAbortedJob) {

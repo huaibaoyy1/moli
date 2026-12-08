@@ -33,8 +33,7 @@ pub(super) use slots::{
     slot_assigned_slot_getter_function, slot_name_getter_function, slot_name_setter_function,
 };
 pub(super) use template::{
-    template_content_getter_function, template_shadow_root_adopted_style_sheets_getter_function,
-    template_shadow_root_adopted_style_sheets_setter_function,
+    template_content_getter_function,
     template_shadow_root_clonable_getter_function, template_shadow_root_clonable_setter_function,
     template_shadow_root_custom_element_registry_getter_function,
     template_shadow_root_custom_element_registry_setter_function,

@@ -2,6 +2,8 @@ use crate::{context_bootstrap::mark_event_trusted, util::v8_string};
 
 mod constructors;
 mod dispatch;
+mod input_state;
+pub(crate) use input_state::{begin_native_mouse_input, native_input_context};
 
 pub(crate) use self::constructors::construct_focus_event;
 pub(crate) use self::constructors::{
@@ -25,9 +27,7 @@ fn event_constructor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     name: &str,
 ) -> Option<v8::Local<'s, v8::Function>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global.get(scope, v8_string(scope, name)?.into())?;
-    v8::Local::<v8::Function>::try_from(ctor).ok()
+    crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, name).ok()
 }
 
 pub(in crate::native_bridge::element) fn construct_event<'s>(

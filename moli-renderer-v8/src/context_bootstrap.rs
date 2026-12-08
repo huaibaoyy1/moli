@@ -1,9 +1,15 @@
 pub(crate) mod abort_signal;
 pub(crate) mod abort_signal_events;
 mod animation_runtime;
+pub(crate) mod feature_policy_profile;
+pub(crate) use animation_runtime::{element_animate_callback, element_get_animations_callback};
+pub(crate) use css_runtime::element_computed_style_map_callback;
 mod assets;
 pub(crate) mod bridge_descriptor;
+pub(crate) mod bulk_surface;
 mod external;
+mod global_surface;
+pub(crate) mod remaining_surface;
 pub(crate) use runtime_state::{
     install_lightweight_popup_legacy_objects, window_realm_secure_context_available,
 };
@@ -11,6 +17,7 @@ mod broadcast_channel;
 mod canvas;
 mod chrome_runtime;
 mod constructors;
+pub(crate) mod date_locale_runtime;
 mod crypto;
 mod css_fontface_runtime;
 mod css_runtime;
@@ -27,6 +34,7 @@ mod form_data_runtime;
 mod geometry_runtime;
 mod history_mutation;
 mod history_runtime;
+pub(crate) mod huaibao;
 mod time_ranges;
 pub(crate) mod web_mcp;
 pub(crate) use history_runtime::state::bind_isolated_window_history_owner;
@@ -111,6 +119,7 @@ mod range_live;
 mod range_surface;
 mod resize_observer_runtime;
 pub(crate) use resize_observer_runtime::queue_resize_observer_checks;
+mod constructor_lengths;
 mod runtime_state;
 mod selection;
 mod selection_callbacks;
@@ -176,9 +185,9 @@ pub(crate) use navigation_traversal_execution::apply_authorized_history_traversa
 pub(crate) use performance_runtime::PERFORMANCE_TIME_ORIGIN_SLOT;
 pub(crate) use performance_runtime::performance_slot_number;
 pub(crate) use selection_surface::{
-    selection_value_for_window, sync_selection_owner_document_for_window,
+    selection_value_for_window, sync_selection_owner_document_for_window, update_document_selection_from_input,
 };
-pub(crate) use shared::{dom_time_since_origin_millis, unix_epoch_millis};
+pub(crate) use shared::{dom_time_since_origin_millis, current_dom_time_millis, dom_time_remaining_millis, unix_epoch_millis, performance_time_origin_now, bind_performance_monotonic_origin, copy_performance_monotonic_origin, cache_performance_isolated_capability, PERFORMANCE_MONOTONIC_ORIGIN_SLOT, PERFORMANCE_ISOLATED_CAPABILITY_SLOT};
 mod specs;
 mod stream_adapter;
 mod stream_objects;
@@ -265,7 +274,7 @@ pub(crate) use self::events::{
     EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event,
     construct_original_message_event, event_attribute, event_backing, event_bool_attribute,
     event_initialized, event_internal_bool_flag, event_is_dispatching, event_is_error_event,
-    event_is_mouse_event, event_private_value, initialize_event_object, initialize_event_wrapper,
+    event_is_mouse_event, event_is_ui_event, event_mouse_coordinates_are_integer, event_private_value, initialize_event_object, initialize_event_wrapper,
     mark_agent_submit_event, mark_event_trusted, new_event_state, new_event_wrapper,
     set_event_composed_path, set_event_internal_flag, set_event_private_value, set_event_trusted,
     submit_event_submitter_value,
@@ -278,7 +287,8 @@ pub(crate) use self::file_api::{
 pub(crate) use self::file_api::{apply_drag_modifier_drop_effect, build_data_transfer_object};
 pub(crate) use self::file_api::{
     build_file_list_object, build_file_object, file_list_files_from_object,
-    flush_one_pending_file_reader, is_file_list_object, selected_file_from_object,
+    flush_one_pending_file_reader, is_file_list_object, queue_file_reading_task,
+    selected_file_from_object,
 };
 pub(crate) use self::form_data_runtime::form_data_request_body;
 use self::geometry_runtime::{build_dom_point_object, optional_dom_point_init_arg};
@@ -323,13 +333,12 @@ pub(crate) use self::location_runtime::{
 };
 pub(crate) use self::media_cues::set_text_track_cue_track;
 pub(crate) use self::media_queries::{
-    SimpleObjectEventListenerInspectorSnapshot, SimpleObjectEventListenerSnapshot,
-    dispatch_media_query_list_change_events, dispatch_simple_event_target_event,
-    dispatch_simple_event_target_event_collecting_errors,
+    SimpleObjectEventListenerSnapshot, dispatch_media_query_list_change_events,
+    dispatch_simple_event_target_event, dispatch_simple_event_target_event_collecting_errors,
     evaluate_match_media_query_list_with_viewport, install_simple_event_target_methods,
     install_simple_event_target_ordered_handlers, invoke_simple_event_listener,
     mark_simple_event_target_slot, simple_event_target_add_event_listener_callback,
-    simple_event_target_dispatch_event_callback, simple_event_target_inspector_listener_snapshots,
+    simple_event_target_dispatch_event_callback,
     simple_event_target_remove_event_listener_callback, simple_event_target_slot_name,
     simple_object_event_listeners_snapshot, simple_object_event_set_ordered_handler,
     simple_object_event_target_add_listener, simple_object_event_target_remove_listener,
@@ -338,7 +347,7 @@ pub(crate) use self::media_queries::{
 use self::message_ports::schedule_host_callback;
 pub(crate) use self::message_ports::{
     MessagePortDeliveryRunResult, MessagePortRealmBinding, detach_message_port_owner_for_transfer,
-    detach_transferred_message_port, dispatch_message_port_events_for_port_collecting_errors,
+    detach_transferred_message_port, dispatch_message_port_event_for_task,
     dispatch_one_authorized_message_port_event, ensure_message_port_wrapper_for_id,
     ensure_message_port_wrapper_for_id_in_realm, message_port_id_from_object,
 };
@@ -353,7 +362,7 @@ pub(crate) use self::navigation_events::dispatch_cross_document_navigation_navig
 pub(crate) use self::navigation_events::dispatch_srcdoc_navigation_navigate_event_for_window;
 pub(crate) use self::navigation_mutation::apply_local_window_location_navigation;
 pub(crate) use self::navigation_restore::{
-    capture_inherited_history_for_browser_commit, commit_navigation_history_for_document,
+    capture_host_navigation_history, capture_inherited_history_for_browser_commit, commit_navigation_history_for_document,
     install_navigation_bootstrap_entry, install_navigation_bootstrap_entry_for_holder,
     install_navigation_entry_view_for_holder,
 };
@@ -371,8 +380,9 @@ pub(crate) use self::notification_runtime::{
     notification_options_payload,
 };
 pub(crate) use self::performance_runtime::{
-    ResourcePerformanceEntry, bind_window_performance_seed, current_performance_time_origin,
-    increment_performance_event_count, record_performance_dom_content_loaded_event_end,
+    ResourcePerformanceEntry, bind_window_navigation_response_timing,
+    bind_window_performance_seed, current_performance_time_origin,
+    increment_performance_event_count, install_memory_heap_size_limit, memory_heap_size_limit_for_object, record_performance_dom_content_loaded_event_end,
     record_performance_dom_content_loaded_event_start, record_performance_load_event_end,
     record_performance_load_event_start, record_resource_performance_entry,
     run_resource_timing_buffer_full_task,
@@ -418,12 +428,8 @@ pub(crate) use self::shared::{
 pub(crate) use self::shared::{
     SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
 };
-pub(crate) use self::shared::{
-    console_arg_remote_object_json, current_console_stack,
-    install_console_message_buffers_for_context,
-    snapshot_console_message_details_for_current_context,
-    snapshot_console_messages_for_current_context,
-};
+pub(crate) use self::shared::{build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
+pub(crate) use self::events::stamp_native_event_now;
 pub(crate) use self::shared_worker_host::dispatch_shared_worker_client_error;
 use self::specs::constructor_specs;
 pub(crate) use self::storage_buckets::set_storage_bucket_store_for_context;
@@ -439,7 +445,7 @@ pub use self::storage_buckets::{
 };
 pub(crate) use self::stream_adapter::{
     cancel_readable_stream, close_stream, enqueue_byte_chunk, error_stream,
-    readable_stream_disturbed, readable_stream_has_pipe_owner, readable_stream_locked,
+    readable_stream_disturbed, readable_stream_error, readable_stream_has_pipe_owner, readable_stream_locked,
     require_internal_stream_value,
 };
 pub(crate) use self::streams::{
@@ -632,6 +638,12 @@ pub(in crate::context_bootstrap) fn build_profiled_exposed_interface_template<'s
         return Ok(template);
     }
     let template = match spec.interface.name() {
+        "Performance" => {
+            let template = crate::worker::build_worker_performance_template(scope);
+            template.read_only_prototype();
+            exposed_interfaces::install_interface_template_metadata(scope, template, "Performance");
+            template
+        }
         "StorageManager" => {
             let template = navigator_runtime::build_storage_manager_worker_template(scope);
             template.read_only_prototype();
@@ -1027,4 +1039,29 @@ pub(crate) use self::window_accessors::{
 
 pub(crate) use session_history::{
     initialize_main_session_history, install_session_history_position,
+};
+
+pub(crate) use event_document::{document_create_event_callback, document_has_focus_callback};
+pub(crate) use range_surface::document_create_range_callback;
+pub(crate) use runtime_state::{
+    document_all_runtime_getter, document_cookie_runtime_getter, document_cookie_runtime_setter,
+    document_fullscreen_enabled_getter, document_fullscreen_enabled_lenient_setter,
+};
+pub(crate) use selection_surface::document_get_selection_callback;
+pub(crate) use view_transition_runtime::{
+    document_active_view_transition_getter, document_start_view_transition_callback,
+};
+pub(crate) use web_mcp::model_context_getter as document_model_context_getter;
+
+pub(crate) use svg_runtime::svg_box_animated_length_getter;
+
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use media_queries::{
+    SimpleObjectEventListenerInspectorSnapshot, simple_event_target_inspector_listener_snapshots,
+};
+#[cfg(feature = "devtools-protocol")]
+pub(crate) use shared::{
+    install_console_message_buffers_for_context,
+    snapshot_console_message_details_for_current_context,
+    snapshot_console_messages_for_current_context,
 };

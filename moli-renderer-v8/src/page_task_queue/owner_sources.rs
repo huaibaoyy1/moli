@@ -1814,7 +1814,7 @@ impl RendererPageTaskProducerRoutes {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
 mod conformance_tests;
 
 /// Explicit standalone-only handle used by lane executor unit tests.
@@ -2396,7 +2396,7 @@ impl crate::page_resource_completion::RendererPageResourceCompletionTestSource
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-lifecycle-tests"))]
 mod tests {
     use super::*;
     use crate::{

@@ -171,60 +171,17 @@ fn webidl_attribute_setters_preserve_undefined_and_replaceable_semantics() {
     );
 }
 #[test]
-fn native_bridge_helper_template_preserves_declared_descriptors() {
+fn native_bridge_is_not_publicly_reflectable() {
     let mut vm = new_storage_test_vm("https://native-bridge-template.test/");
 
     let result = vm
         .eval(
             r#"
             (() => {
-              const globalDescriptor =
-                Object.getOwnPropertyDescriptor(window, "__moliNativeBridge");
-              const bridge = globalDescriptor.value;
-              const describe = name => {
-                const descriptor = Object.getOwnPropertyDescriptor(bridge, name);
-                return [
-                  name,
-                  !!descriptor,
-                  typeof descriptor?.get,
-                  typeof descriptor?.set,
-                  typeof descriptor?.value,
-                  descriptor?.value?.name,
-                  descriptor?.value?.length,
-                  descriptor?.enumerable,
-                  descriptor?.writable,
-                  descriptor?.configurable
-                ].join(":");
-              };
               return JSON.stringify({
-                globalDescriptor: [
-                  globalDescriptor.enumerable,
-                  globalDescriptor.writable,
-                  globalDescriptor.configurable
-                ],
-                keys: [
-                  Object.keys(bridge).includes("window"),
-                  Object.keys(bridge).includes("document"),
-                  Object.keys(bridge).includes("getElementById"),
-                  Object.keys(bridge).includes("__detachedGetElementById"),
-                  Object.keys(bridge).includes("__detachedNodeType"),
-                  Object.keys(bridge).includes("__detachedAppend"),
-                  Object.keys(bridge).includes("ownerDocument"),
-                  Object.keys(bridge).includes("resolveNode")
-                ],
-                rawResolver: [
-                  typeof bridge.resolveNode,
-                  Object.getOwnPropertyDescriptor(bridge, "resolveNode") === undefined
-                ],
-                descriptors: [
-                  describe("window"),
-                  describe("document"),
-                  describe("getElementById"),
-                  describe("__detachedGetElementById"),
-                  describe("__detachedNodeType"),
-                  describe("__detachedAppend"),
-                  describe("ownerDocument")
-                ]
+                descriptorAbsent: Object.getOwnPropertyDescriptor(window, "__moliNativeBridge") === undefined,
+                ownNameAbsent: !Object.getOwnPropertyNames(window).includes("__moliNativeBridge"),
+                directValue: typeof globalThis.__moliNativeBridge
               });
             })()
             "#,
@@ -233,7 +190,7 @@ fn native_bridge_helper_template_preserves_declared_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"globalDescriptor":[false,true,true],"keys":[true,true,true,true,true,true,true,false],"rawResolver":["undefined",true],"descriptors":["window:true:undefined:undefined:object::0:true:true:true","document:true:undefined:undefined:object:::true:true:true","getElementById:true:undefined:undefined:function:getElementById:0:true:true:true","__detachedGetElementById:true:undefined:undefined:function:__detachedGetElementById:0:true:true:true","__detachedNodeType:true:undefined:undefined:function:__detachedNodeType:0:true:true:true","__detachedAppend:true:undefined:undefined:function:__detachedAppend:0:true:true:true","ownerDocument:true:undefined:undefined:function:ownerDocument:0:true:true:true"]}"#
+        r#"{"descriptorAbsent":true,"ownNameAbsent":true,"directValue":"undefined"}"#
     );
 }
 #[test]
@@ -739,7 +696,7 @@ fn navigator_declared_objects_keep_brand_and_enumerable_members() {
 
     assert_eq!(
         result,
-        r#"{"ua":"true|[object NavigatorUAData]|brands,mobile,platform|true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Not:A-Brand:99.0.0.0,Google Chrome:145.0.0.0,Chromium:145.0.0.0|x86|145.0.0.0|Desktop|false|false","storage":"true|[object StorageEstimate]|quota,usage,usageDetails|1073741824|0|[object Object]|"}"#
+        r#"{"ua":"true|[object NavigatorUAData]|brands,mobile,platform|true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Not:A-Brand:99.0.0.0,Google Chrome:154.0.0.0,Chromium:154.0.0.0|x86|154.0.0.0|Desktop|false|false","storage":"true|[object StorageEstimate]|quota,usage,usageDetails|1073741824|0|[object Object]|"}"#
     );
 }
 #[test]

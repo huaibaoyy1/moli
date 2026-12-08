@@ -45,6 +45,7 @@ pub(super) struct ChildBrowsingContextEntry {
     name: Option<String>,
     id: Option<String>,
     attribute_bootstrap: ChildBrowsingContextBootstrap,
+    chrome_app_available: bool,
     pending_attribute_bootstrap_commit: bool,
     pending_live_navigation: Option<ChildBrowsingContextBootstrap>,
     pending_live_navigation_reflects_window_state: bool,
@@ -56,7 +57,10 @@ pub(super) struct ChildBrowsingContextEntry {
     completed_document_network: Option<CompletedChildDocumentNetwork>,
     completed_frame_owner_resource_timing: Option<CompletedFrameOwnerResourceTiming>,
     performance_time_origin: ChildPerformanceTimeOrigin,
+    page_clock: moli_time::PageClock,
     pending_document_load_id: Option<u64>,
+    pub(super) ancestor_origins: std::sync::Arc<super::ancestor_origins::AncestorOriginList>,
+    pub(super) pending_ancestor_origins: Option<super::ancestor_origins::AncestorOriginSource>,
     classic_script_document_state: classic_scripts::ChildClassicScriptDocumentState,
     document_domain_override: Option<String>,
     credentialless: bool,
@@ -74,16 +78,14 @@ struct CompletedChildDocumentNetwork {
 pub(super) type ChildDocumentPolicyContainer = DocumentPolicyContainer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ChildPerformanceTimeOrigin(u64);
+pub(super) struct ChildPerformanceTimeOrigin(moli_time::PerformanceTimeOrigin);
 
 impl ChildPerformanceTimeOrigin {
-    pub(super) fn now() -> Self {
-        Self(moli_time::unix_epoch_millis().to_bits())
-    }
+    /// 从活Page逻辑时钟记录Realm出生原点；clock为owner共享句柄，返回不可变时间戳，无错误，不依赖当前线程是否进入V8。
+    pub(super) fn now(clock:&moli_time::PageClock) -> Self { Self(clock.performance_time_origin()) }
 
-    pub(super) fn as_millis(self) -> f64 {
-        f64::from_bits(self.0)
-    }
+    /// 无参数；返回同次出生采样的原生双坐标，无转换和错误，不能从epoch重建单调值。
+    pub(super) fn native_origin(self) -> moli_time::PerformanceTimeOrigin { self.0 }
 }
 
 pub(crate) struct ChildBrowsingContextNavigationSeedSnapshot {
@@ -107,6 +109,9 @@ pub(in crate::native_bridge::context_host) struct ChildBrowsingContextFrameIdent
 }
 
 impl ChildBrowsingContextEntry {
+    /// 原生LocalWindow替换后允许重新绑定；无参数和错误，返回空；仅Document替换且保留Window时不可调用。
+    pub(super) fn allow_chrome_app_for_new_window(&mut self) { self.chrome_app_available = true; }
+
     fn matches_browsing_context_name(&self, key: &str) -> bool {
         self.name.as_deref() == Some(key)
     }
@@ -882,16 +887,12 @@ impl ChildBrowsingContextEntry {
             .unwrap_or("navigate")
     }
 
-    pub(super) fn performance_time_origin_millis(&self) -> f64 {
-        self.performance_time_origin.as_millis()
-    }
-
     pub(super) fn performance_time_origin(&self) -> ChildPerformanceTimeOrigin {
         self.performance_time_origin
     }
 
     pub(super) fn reset_performance_time_origin(&mut self) {
-        self.performance_time_origin = ChildPerformanceTimeOrigin::now();
+        self.performance_time_origin = ChildPerformanceTimeOrigin::now(&self.page_clock);
     }
 
     pub(super) fn clear_script_execution_state(&mut self) {
@@ -1017,6 +1018,7 @@ impl ChildBrowsingContextEntry {
     }
 
     pub(super) fn clear_pending_navigation(&mut self) {
+        self.pending_ancestor_origins = None;
         self.pending_attribute_bootstrap_commit = false;
         self.pending_live_navigation = None;
         self.pending_live_navigation_reflects_window_state = false;

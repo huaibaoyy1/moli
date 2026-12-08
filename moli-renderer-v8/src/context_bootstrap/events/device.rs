@@ -11,6 +11,20 @@ use crate::{
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DeviceOrientationEvent, enumerable)]
+struct OrientationConstructor {
+    #[webapi(static_method, length = 0, callback = device_event_request_permission_callback)]
+    request_permission: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DeviceMotionEvent, enumerable)]
+struct MotionConstructor {
+    #[webapi(static_method, length = 0, callback = device_event_request_permission_callback)]
+    request_permission: (),
+}
+
 const ALPHA: &str = "__moliDeviceAlpha";
 const BETA: &str = "__moliDeviceBeta";
 const GAMMA: &str = "__moliDeviceGamma";
@@ -167,9 +181,13 @@ pub(in crate::context_bootstrap) fn install_device_event_template_bindings<'s>(
     let prototype = template.prototype_template(scope);
     match name {
         "DeviceOrientationEvent" => {
+            OrientationConstructor::initialize_template(scope, template);
             OrientationPrototype::initialize_prototype_template(scope, prototype)
         }
-        "DeviceMotionEvent" => MotionPrototype::initialize_prototype_template(scope, prototype),
+        "DeviceMotionEvent" => {
+            MotionConstructor::initialize_template(scope, template);
+            MotionPrototype::initialize_prototype_template(scope, prototype)
+        }
         "DeviceMotionEventAcceleration" => {
             AccelerationPrototype::initialize_prototype_template(scope, prototype)
         }
@@ -178,6 +196,19 @@ pub(in crate::context_bootstrap) fn install_device_event_template_bindings<'s>(
         }
         _ => {}
     }
+}
+
+fn device_event_request_permission_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    _args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let Some(resolver) = v8::PromiseResolver::new(scope) else {
+        rv.set_undefined();
+        return;
+    };
+    let _ = resolver.resolve(scope, v8str(scope, "denied").into());
+    rv.set(resolver.get_promise(scope).into());
 }
 
 fn event_payload_getter<'s>(

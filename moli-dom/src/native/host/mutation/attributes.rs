@@ -84,8 +84,33 @@ impl DomHost {
         name: &str,
         value: &str,
     ) -> DomAttributeMutationOutcome {
+        self.set_attribute_mutation_outcome_with_match(handle, name, value, false)
+    }
+
+    /// 按空命名空间和本地名写入 `handle` 上的 `name`，返回变更与旧值，并沿用内容属性钩子。
+    pub fn set_content_attribute_mutation_outcome(
+        &mut self,
+        handle: DomHandle,
+        name: &str,
+        value: &str,
+    ) -> DomAttributeMutationOutcome {
+        self.set_attribute_mutation_outcome_with_match(handle, name, value, true)
+    }
+
+    fn set_attribute_mutation_outcome_with_match(
+        &mut self,
+        handle: DomHandle,
+        name: &str,
+        value: &str,
+        match_content: bool,
+    ) -> DomAttributeMutationOutcome {
         let records_enabled = self.mutation_records_enabled();
-        let prior_value = self.get_attribute(handle, name).map(Arc::from);
+        let prior_value = if match_content {
+            self.get_attribute_ns(handle, None, name)
+        } else {
+            self.get_attribute(handle, name)
+        }
+        .map(Arc::from);
         let prior_slot_name = if name.eq_ignore_ascii_case("slot") {
             self.node(handle)
                 .and_then(Node::as_element)
@@ -118,7 +143,11 @@ impl DomHost {
                 )
             })
             .unwrap_or_default();
-        let changed = self.dom.set_attribute(handle, name, value);
+        let changed = if match_content {
+            self.dom.set_attribute_ns(handle, None, None, name, value)
+        } else {
+            self.dom.set_attribute(handle, name, value)
+        };
         if changed {
             self.invalidate_shadow_slot_name_index_for_attribute(handle, None, name);
             self.sync_select_state_after_option_selected_attribute(handle, name);
@@ -128,7 +157,10 @@ impl DomHost {
             if name.eq_ignore_ascii_case("id") || name.eq_ignore_ascii_case("name") {
                 self.record_named_index_candidate(handle);
             }
-            self.record_mutation(MutationScope::QueryState);
+            self.record_mutation_in_document(MutationScope::QueryState, self.owner_document_handle(handle));
+            if name.eq_ignore_ascii_case("style") {
+                self.inline_style_mutation.set(Some((self.dom_version(), handle)));
+            }
             if name.eq_ignore_ascii_case("id") || name.eq_ignore_ascii_case("name") {
                 self.update_target_after_indicated_part_mutation(handle);
             }
@@ -247,6 +279,12 @@ impl DomHost {
         local_name: &str,
         value: &str,
     ) -> DomAttributeMutationOutcome {
+        // 空命名空间的 slot 重用分配快照和 slotchange 处理。
+        if namespace.is_none_or(str::is_empty) && prefix.is_none()
+            && (local_name == "slot" || (local_name == "name" && self.is_html_element_named(handle, "slot")))
+        {
+            return self.set_content_attribute_mutation_outcome(handle, local_name, value);
+        }
         let records_enabled = self.mutation_records_enabled();
         let prior_value = self
             .get_attribute_ns(handle, namespace, local_name)
@@ -260,7 +298,7 @@ impl DomHost {
             if local_name.eq_ignore_ascii_case("id") || local_name.eq_ignore_ascii_case("name") {
                 self.record_named_index_candidate(handle);
             }
-            self.record_mutation(MutationScope::QueryState);
+            self.record_mutation_in_document(MutationScope::QueryState, self.owner_document_handle(handle));
             if local_name.eq_ignore_ascii_case("id") || local_name.eq_ignore_ascii_case("name") {
                 self.update_target_after_indicated_part_mutation(handle);
             }
@@ -298,8 +336,31 @@ impl DomHost {
         handle: DomHandle,
         name: &str,
     ) -> DomAttributeMutationOutcome {
+        self.remove_attribute_mutation_outcome_with_match(handle, name, false)
+    }
+
+    /// 从 `handle` 移除空命名空间的 `name`，返回变更与旧值，保留其它命名空间中的同名属性。
+    pub fn remove_content_attribute_mutation_outcome(
+        &mut self,
+        handle: DomHandle,
+        name: &str,
+    ) -> DomAttributeMutationOutcome {
+        self.remove_attribute_mutation_outcome_with_match(handle, name, true)
+    }
+
+    fn remove_attribute_mutation_outcome_with_match(
+        &mut self,
+        handle: DomHandle,
+        name: &str,
+        match_content: bool,
+    ) -> DomAttributeMutationOutcome {
         let records_enabled = self.mutation_records_enabled();
-        let prior_value = self.get_attribute(handle, name).map(Arc::from);
+        let prior_value = if match_content {
+            self.get_attribute_ns(handle, None, name)
+        } else {
+            self.get_attribute(handle, name)
+        }
+        .map(Arc::from);
         let prior_slot_name = if name.eq_ignore_ascii_case("slot") {
             self.node(handle)
                 .and_then(Node::as_element)
@@ -332,13 +393,17 @@ impl DomHost {
                 )
             })
             .unwrap_or_default();
-        let removed = self.dom.remove_attribute(handle, name);
+        let removed = if match_content {
+            self.dom.remove_attribute_ns(handle, None, name)
+        } else {
+            self.dom.remove_attribute(handle, name)
+        };
         if removed {
             self.invalidate_shadow_slot_name_index_for_attribute(handle, None, name);
             if name.eq_ignore_ascii_case("id") || name.eq_ignore_ascii_case("name") {
                 self.record_named_index_candidate(handle);
             }
-            self.record_mutation(MutationScope::QueryState);
+            self.record_mutation_in_document(MutationScope::QueryState, self.owner_document_handle(handle));
             if name.eq_ignore_ascii_case("id") || name.eq_ignore_ascii_case("name") {
                 self.update_target_after_indicated_part_mutation(handle);
             }
@@ -392,6 +457,11 @@ impl DomHost {
         namespace: Option<&str>,
         local_name: &str,
     ) -> DomAttributeMutationOutcome {
+        if namespace.is_none_or(str::is_empty)
+            && (local_name == "slot" || (local_name == "name" && self.is_html_element_named(handle, "slot")))
+        {
+            return self.remove_content_attribute_mutation_outcome(handle, local_name);
+        }
         let records_enabled = self.mutation_records_enabled();
         let prior_value = self
             .get_attribute_ns(handle, namespace, local_name)
@@ -402,7 +472,7 @@ impl DomHost {
             if local_name.eq_ignore_ascii_case("id") || local_name.eq_ignore_ascii_case("name") {
                 self.record_named_index_candidate(handle);
             }
-            self.record_mutation(MutationScope::QueryState);
+            self.record_mutation_in_document(MutationScope::QueryState, self.owner_document_handle(handle));
             if local_name.eq_ignore_ascii_case("id") || local_name.eq_ignore_ascii_case("name") {
                 self.update_target_after_indicated_part_mutation(handle);
             }

@@ -93,6 +93,7 @@ pub(in crate::native_bridge) fn bridge_create_element_ns_callback<'s>(
                 rv.set_null();
                 return;
             };
+            #[cfg(feature = "devtools-protocol")]
             unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, handle);
             match unsafe { &mut *runtime_ptr }
                 .native_bridge_mut()
@@ -127,6 +128,7 @@ pub(in crate::native_bridge) fn bridge_create_element_ns_callback<'s>(
         rv.set_null();
         return;
     };
+    #[cfg(feature = "devtools-protocol")]
     unsafe { &mut *runtime_ptr }.capture_node_creation_stack_trace(scope, handle);
     match unsafe { &mut *runtime_ptr }
         .native_bridge_mut()
@@ -153,6 +155,7 @@ pub(in crate::native_bridge) fn bridge_create_text_node_callback<'s>(
     };
     let runtime = unsafe { &mut *runtime_ptr };
     let handle = runtime.create_text_node_for_document(document_handle, &parsed.data);
+    #[cfg(feature = "devtools-protocol")]
     runtime.capture_node_creation_stack_trace(scope, handle);
     match runtime.native_bridge_mut().wrap_handle_for_receiver(
         scope,
@@ -181,6 +184,7 @@ pub(in crate::native_bridge) fn bridge_create_comment_callback<'s>(
     };
     let runtime = unsafe { &mut *runtime_ptr };
     let handle = runtime.create_comment_for_document(document_handle, &parsed.data);
+    #[cfg(feature = "devtools-protocol")]
     runtime.capture_node_creation_stack_trace(scope, handle);
     match runtime.native_bridge_mut().wrap_handle_for_receiver(
         scope,
@@ -232,6 +236,7 @@ pub(in crate::native_bridge) fn bridge_create_processing_instruction_callback<'s
         &parsed.target,
         &parsed.data,
     );
+    #[cfg(feature = "devtools-protocol")]
     runtime.capture_node_creation_stack_trace(scope, handle);
     match runtime.native_bridge_mut().wrap_handle_for_receiver(
         scope,

@@ -156,29 +156,30 @@ async fn stream_navigation_preload_response(
 }
 
 impl ServiceWorkerRuntimeService {
+    /// 启动普通Worker；参数为完整启动作业，无返回值，装载失败由所属宿主报告，调试暂停策略只在dev编译。
     pub(super) fn start_queued_launch(&self, launch: ServiceWorkerQueuedLaunch) {
-        let Some(launch) = self.defer_install_launch_until_debugger_if_needed(launch) else {
-            return;
+        #[cfg(feature = "devtools-protocol")]
+        let launch = {
+            let Some(mut launch) = self.defer_install_launch_until_debugger_if_needed(launch)
+            else {
+                return;
+            };
+            self.apply_devtools_evaluation_pause_to_launch_if_needed(&mut launch, false);
+            launch
         };
-        self.start_queued_launch_with_devtools_pause_policy(launch, false);
+        self.start_ready_launch(launch);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn start_queued_launch_without_devtools_pause(
         &self,
         launch: ServiceWorkerQueuedLaunch,
     ) {
-        self.start_queued_launch_with_devtools_pause_policy(launch, true);
+        self.start_ready_launch(launch);
     }
 
-    fn start_queued_launch_with_devtools_pause_policy(
-        &self,
-        mut launch: ServiceWorkerQueuedLaunch,
-        debugger_release_consumed: bool,
-    ) {
-        self.apply_devtools_evaluation_pause_to_launch_if_needed(
-            &mut launch,
-            debugger_release_consumed,
-        );
+    /// 消费已就绪启动作业；参数为启动数据，无返回值，通知与资源装载错误沿原宿主通路返回，禁止持状态锁调用。
+    fn start_ready_launch(&self, launch: ServiceWorkerQueuedLaunch) {
         for notification in launch.lifecycle_notifications {
             notification.send();
         }
@@ -187,6 +188,7 @@ impl ServiceWorkerRuntimeService {
             .start_loading(self.clone(), launch.params, launch.preloaded_script);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn apply_devtools_evaluation_pause_to_launch_if_needed(
         &self,
         launch: &mut ServiceWorkerQueuedLaunch,
@@ -203,6 +205,7 @@ impl ServiceWorkerRuntimeService {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn launch_should_pause_on_start_for_devtools(
         &self,
         version_id: ServiceWorkerVersionId,
@@ -216,6 +219,7 @@ impl ServiceWorkerRuntimeService {
                 || state.devtools_attached_versions.contains(&version_id))
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn defer_install_launch_until_debugger_if_needed(
         &self,
         launch: ServiceWorkerQueuedLaunch,
@@ -283,6 +287,7 @@ impl ServiceWorkerRuntimeService {
             .is_ok()
     }
 
+    /// 参数 fetch_job/request 为浏览器任务/事件；返回派发结果或未派发任务，origin/mode 错误会结算失败；在校验后启用 Page 策略以覆盖直接网络 fallback。
     pub(super) fn dispatch_controlled_fetch_job(
         &self,
         mut fetch_job: ServiceWorkerFetchJob,
@@ -296,6 +301,7 @@ impl ServiceWorkerRuntimeService {
             self.complete_fetch_with_failure(fetch_job, error.to_string());
             return Ok(());
         }
+        fetch_job.request = fetch_job.request.with_page_network_policy();
         let (dispatch_event, start_launch, fallback_job) = {
             let mut state = self.inner.state.lock();
             let (document_url, storage_key) = match state.live_clients.get(&request.client_id) {

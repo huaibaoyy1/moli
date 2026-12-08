@@ -19,6 +19,7 @@ use crate::dom::native::DocumentReadyState;
 use crate::frame_owner_model::{FrameDocumentTaskOwner, MainDocumentInteractiveLifecycleAction};
 
 impl ScriptVm {
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn receive_web_mcp_navigation(
         &mut self,
         id: moli_page_types::RendererWebMcpNavigation,
@@ -31,6 +32,7 @@ impl ScriptVm {
         crate::context_bootstrap::web_mcp::receive_navigation(&mut host, owner, id);
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn fail_web_mcp_navigation(
         &mut self,
         id: moli_page_types::RendererWebMcpNavigation,
@@ -183,6 +185,7 @@ impl ScriptVm {
                 crate::native_bridge::WindowDocumentOwner::Frame(owner),
             );
         }
+        #[cfg(feature = "devtools-protocol")]
         self.document_runtime
             .record_quirks_mode_inspector_issue_at_dom_content_loaded();
         let event_end =

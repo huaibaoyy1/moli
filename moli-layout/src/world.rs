@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Debug, hash::Hash, sync::Arc};
+use std::{collections::HashMap, fmt::Debug, hash::Hash, num::NonZeroU32, sync::Arc};
 
 use style::Atom;
 use taffy::{Cache, Layout, Point, Style};
@@ -263,23 +263,13 @@ pub struct LayoutBox<N> {
     pub(crate) replaced_context: Option<ReplacedContext>,
     pub(crate) replaced_image: Option<crate::LayoutImageResource>,
     pub(crate) css_images: crate::source::LayoutCssImageResources,
-    /// Winning collapsed-table edges owned by the table wrapper for this pass.
-    ///
-    /// The record contains only resolved numeric/color/style data. It is
-    /// produced before Taffy sizing, completed with grid-line geometry after
-    /// sizing, and consumed once by immutable paint projection.
-    pub(crate) collapsed_table_borders: Option<crate::table::CollapsedTableBorders>,
     /// Suppresses ordinary per-box border paint for parts participating in a
     /// collapsed table. Their authored borders have already entered the table
     /// owner's conflict-resolution grid.
     pub(crate) collapsed_table_border_part: bool,
     pub(crate) inline_formatting_context: bool,
-    /// Used Grid tracks produced by the numeric layout pass.
-    ///
-    /// This is browser-owned canonical geometry rather than a retained Taffy
-    /// object. It is frozen with the rest of the layout tree for CSSOM reads.
-    pub(crate) resolved_grid_tracks: Option<LayoutResolvedGridTracks>,
-    pub(crate) cache: Cache,
+      /// 指向所属LayoutWorld紧凑数值缓存存储的一基索引。
+    cache_slot: Option<NonZeroU32>,
     pub(crate) table_measure_cache: Option<Box<crate::table::TableMeasureCache>>,
     pub(crate) unrounded_layout: Layout,
     pub(crate) final_layout: Layout,
@@ -551,13 +541,6 @@ impl Default for ViewportLayoutState {
 }
 
 impl<N> LayoutBox<N> {
-    pub(crate) fn clear_layout_caches(&mut self) {
-        self.cache.clear();
-        if let Some(cache) = &mut self.table_measure_cache {
-            cache.clear();
-        }
-    }
-
     pub fn kind(&self) -> LayoutBoxKind {
         self.kind
     }
@@ -647,6 +630,14 @@ where
     N: Copy + Debug + Eq + Hash,
 {
     pub(crate) boxes: Vec<LayoutBox<N>>,
+      /// 仅为确实拥有存储的盒子创建本次pass使用的数值缓存。
+      /// 扁平化文本盒不需要空的Taffy测量数组。
+    pub(crate) box_caches: Vec<Cache>,
+      /// 本次pass计算并消费的最终折叠表格边框。
+      /// 不拥有表格的盒子不嵌入空槽位。
+    pub(crate) collapsed_table_borders: HashMap<LayoutBoxId, crate::table::CollapsedTableBorders>,
+      /// 实际拥有者使用的Grid轨道；pass-local映射释放前冻结其CSSOM结果。
+    pub(crate) resolved_grid_tracks: HashMap<LayoutBoxId, LayoutResolvedGridTracks>,
     pub(crate) source_mapping: HashMap<N, LayoutBoxId>,
     pub(crate) display_contents_mapping: HashMap<N, Vec<LayoutBoxId>>,
     pub(crate) root: LayoutBoxId,
@@ -671,9 +662,63 @@ impl<N> LayoutWorld<N>
 where
     N: Copy + Debug + Eq + Hash,
 {
+    /// 拷贝构造阶段的结构和样式，数值、行布局及表格缓存由本轮重新建立。
+    /// 调用方仅可传入刚构造的树；无错误，不复用已变异的求解状态。
+    pub(crate) fn clone_box_template(&self) -> Self {
+        let boxes: Vec<_> = self.boxes.iter().map(|src| {
+            let mut node = Self::new_box(src.source, src.owner, src.pseudo, src.source_label.clone(), src.owner_label.clone(), src.element_semantics.clone(), src.anonymous_reason, src.kind, src.style.clone(), src.text.clone());
+            node.parent = src.parent;
+            node.structural_parent = src.structural_parent;
+            node.children.clone_from(&src.children);
+            node.capability_diagnostics.clone_from(&src.capability_diagnostics);
+            node.inline_formatting_context = src.inline_formatting_context;
+            node.outside_list_marker = src.outside_list_marker;
+            node.inline_flattened = src.inline_flattened;
+            node.inline_context_owner = src.inline_context_owner;
+            node.text_selection = src.text_selection;
+            node.scroll_offset = src.scroll_offset;
+            node.replaced_context = src.replaced_context;
+            node.replaced_image.clone_from(&src.replaced_image);
+            node.css_images.clone_from(&src.css_images);
+            node.collapsed_table_border_part = src.collapsed_table_border_part;
+            node
+        }).collect();
+        Self {
+            numeric_layout_touched_marks: vec![false; boxes.len()],
+            boxes, source_mapping: self.source_mapping.clone(), display_contents_mapping: self.display_contents_mapping.clone(),
+            root: self.root, root_is_document_element: self.root_is_document_element, quirks_mode: self.quirks_mode,
+            viewport_scroll_policy: self.viewport_scroll_policy, environment: self.environment,
+            css_image_references: self.css_image_references.clone(),
+            box_caches: Vec::new(), collapsed_table_borders: HashMap::new(), resolved_grid_tracks: HashMap::new(),
+            viewport_layout: ViewportLayoutState::default(), measure_baselines: false, table_cell_percentage_height: None,
+            numeric_layout_tracking: false, numeric_layout_touched: Vec::new(),
+        }
+    }
+
+    /// 将经上层验证仅改变 width 的样式写入普通空叶子。构造阶段修改过原数值样式时拒绝。
+    /// 参数为源节点及新旧样式；返回是否更新，无错误，拒绝时模板保持原样。
+    pub fn update_width_template_leaf(&mut self, source: N, previous: &ResolvedLayoutStyle, next: ResolvedLayoutStyle) -> bool {
+        let Some(id) = self.source_box(source) else { return false; };
+        let leaf = &mut self.boxes[id.index()];
+        let mut next_sizing = next.taffy.clone();
+        next_sizing.size.width = previous.taffy.size.width;
+        if id == self.root || leaf.kind != LayoutBoxKind::PrincipalBlock || !leaf.children.is_empty()
+            || leaf.element_semantics.as_ref().is_none_or(|entry| entry.category != crate::LayoutElementCategory::Generic || entry.is_replaced())
+            || leaf.style.display() != crate::LayoutDisplay::Block || next.display() != crate::LayoutDisplay::Block
+            || leaf.style.taffy != previous.taffy || next_sizing != previous.taffy || next.taffy.size.width == previous.taffy.size.width
+            || leaf.capability_diagnostics != default_capability_diagnostics(leaf.kind, leaf.element_semantics.as_ref(), &next) {
+            return false;
+        }
+        leaf.style = next;
+        true
+    }
+
     pub(crate) fn new(root: LayoutBox<N>, root_is_document_element: bool) -> Self {
         Self {
             boxes: vec![root],
+            box_caches: Vec::new(),
+            collapsed_table_borders: HashMap::new(),
+            resolved_grid_tracks: HashMap::new(),
             source_mapping: HashMap::new(),
             display_contents_mapping: HashMap::new(),
             root: LayoutBoxId::from_index(0),
@@ -689,6 +734,41 @@ where
             numeric_layout_touched: Vec::new(),
             numeric_layout_touched_marks: vec![false],
         }
+    }
+
+    pub(crate) fn clear_layout_caches(&mut self, id: LayoutBoxId) {
+        let layout_box = &mut self.boxes[id.index()];
+        if let Some(slot) = layout_box.cache_slot {
+            self.box_caches[(slot.get() - 1) as usize].clear();
+        }
+        if let Some(cache) = &mut layout_box.table_measure_cache {
+            cache.clear();
+        }
+    }
+
+    pub(crate) fn numeric_cache(&self, id: LayoutBoxId) -> Option<&Cache> {
+        let slot = self.boxes.get(id.index())?.cache_slot?;
+        self.box_caches.get((slot.get() - 1) as usize)
+    }
+
+    pub(crate) fn numeric_cache_mut(&mut self, id: LayoutBoxId) -> &mut Cache {
+        let slot = if let Some(slot) = self.boxes[id.index()].cache_slot {
+            slot
+        } else {
+            if self.box_caches.is_empty() {
+                // 限制首次分配，不扫描构造盒，也不为可能没有存储的盒预留缓存。
+                self.box_caches.reserve_exact(self.boxes.len().min(4));
+            }
+            let slot = u32::try_from(self.box_caches.len())
+                .ok()
+                .and_then(|index| index.checked_add(1))
+                .and_then(NonZeroU32::new)
+                .expect("one layout pass exceeded the u32 cache limit");
+            self.box_caches.push(Cache::new());
+            self.boxes[id.index()].cache_slot = Some(slot);
+            slot
+        };
+        &mut self.box_caches[(slot.get() - 1) as usize]
     }
 
     pub fn root(&self) -> LayoutBoxId {
@@ -916,6 +996,13 @@ where
                 continue;
             }
             stack.extend(self.boxes[id.index()].children.iter().copied());
+        }
+
+        // 大多数树不会丢弃构造盒；ID已经是最终稠密映射，保留本次分配即可避免重建子向量。
+        if reachable.iter().all(|is_reachable| *is_reachable) {
+            self.display_contents_mapping
+                .retain(|_, ids| !ids.is_empty());
+            return;
         }
 
         let mut remap = vec![None; self.boxes.len()];
@@ -1193,11 +1280,9 @@ where
             replaced_context: None,
             replaced_image: None,
             css_images: crate::source::LayoutCssImageResources::default(),
-            collapsed_table_borders: None,
             collapsed_table_border_part: false,
             inline_formatting_context: false,
-            resolved_grid_tracks: None,
-            cache: Cache::new(),
+            cache_slot: None,
             table_measure_cache: None,
             unrounded_layout: Layout::with_order(0),
             final_layout: Layout::with_order(0),

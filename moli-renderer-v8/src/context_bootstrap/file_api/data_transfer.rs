@@ -31,6 +31,8 @@ const FILE_SYSTEM_ENTRY_FULL_PATH_SLOT: &str = "__lmFileSystemEntryFullPath";
 const FILE_SYSTEM_ENTRY_IS_DIRECTORY_SLOT: &str = "__lmFileSystemEntryIsDirectory";
 const FILE_SYSTEM_ENTRY_IS_FILE_SLOT: &str = "__lmFileSystemEntryIsFile";
 const FILE_SYSTEM_ENTRY_NAME_SLOT: &str = "__lmFileSystemEntryName";
+const FILE_SYSTEM_NAME_SLOT: &str = "__lmFileSystemName";
+const FILE_SYSTEM_ROOT_SLOT: &str = "__lmFileSystemRoot";
 const FILE_SYSTEM_FILE_ENTRY_FILE_SLOT: &str = "__lmFileSystemFileEntryFile";
 const FILE_SYSTEM_DIRECTORY_ENTRY_ENTRIES_SLOT: &str = "__lmFileSystemDirectoryEntryEntries";
 pub(super) const FILE_SYSTEM_DIRECTORY_READER_ENTRIES_SLOT: &str =
@@ -85,12 +87,6 @@ struct DataTransferShellDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DataTransfer)]
 struct DataTransferPrototypeAccessorsDeclaration {
-    #[webapi(accessor_property, getter = data_transfer_files_getter, enumerable)]
-    files: (),
-    #[webapi(accessor_property, getter = data_transfer_items_getter, enumerable)]
-    items: (),
-    #[webapi(accessor_property, getter = data_transfer_types_getter, enumerable)]
-    types: (),
     #[webapi(
         accessor_property = "dropEffect",
         getter = data_transfer_drop_effect_getter,
@@ -105,6 +101,25 @@ struct DataTransferPrototypeAccessorsDeclaration {
         enumerable
     )]
     effect_allowed: (),
+    #[webapi(accessor_property, getter = data_transfer_items_getter, enumerable)]
+    items: (),
+    #[webapi(accessor_property, getter = data_transfer_types_getter, enumerable)]
+    types: (),
+    #[webapi(accessor_property, getter = data_transfer_files_getter, enumerable)]
+    files: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DataTransfer, enumerable)]
+struct DataTransferPrototypeMethodsDeclaration {
+    #[webapi(method, length = 1, callback = data_transfer_clear_data_callback)]
+    clear_data: (),
+    #[webapi(method, length = 1, callback = data_transfer_get_data_callback)]
+    get_data: (),
+    #[webapi(method, length = 2, callback = data_transfer_set_data_callback)]
+    set_data: (),
+    #[webapi(method = "setDragImage", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransfer"))]
+    set_drag_image: (),
 }
 
 #[derive(WebApiObject)]
@@ -129,6 +144,14 @@ struct DataTransferItemListObjectDeclaration<'s> {
 struct DataTransferItemListPrototypeAccessorsDeclaration {
     #[webapi(accessor_property, getter = data_transfer_item_list_length_getter, enumerable)]
     length: (),
+    #[webapi(method, length = 1, callback = data_transfer_item_list_add_callback, enumerable)]
+    add: (),
+    #[webapi(method, length = 0, callback = data_transfer_item_list_clear_callback, enumerable)]
+    clear: (),
+    #[webapi(method, length = 1, callback = data_transfer_item_list_remove_callback, enumerable)]
+    remove: (),
+    #[webapi(method, length = 1, callback = data_transfer_item_list_item_callback)]
+    item: (),
 }
 
 #[derive(WebApiObject)]
@@ -175,13 +198,35 @@ struct DataTransferItemPrototypeAccessorsDeclaration {
     item_type: (),
 }
 
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::DataTransferItem, enumerable)]
+struct DataTransferItemPrototypeMethodsDeclaration {
+    #[webapi(method = "getAsFile", length = 0, callback = data_transfer_item_get_as_file_callback)]
+    get_as_file: (),
+    #[webapi(method = "getAsString", length = 1, callback = data_transfer_item_get_as_string_callback)]
+    get_as_string: (),
+    #[webapi(method = "webkitGetAsEntry", length = 0, callback = data_transfer_item_webkit_get_as_entry_callback)]
+    webkit_get_as_entry: (),
+    #[webapi(method = "getAsFileSystemHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransferItem"))]
+    get_as_file_system_handle: (),
+}
+
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::FileSystem, require_prototype)]
 struct FileSystemObjectDeclaration<'s> {
-    #[webapi(data_property, constructor_default = "")]
+    #[webapi(slot = FILE_SYSTEM_NAME_SLOT, constructor_default = "")]
     name: &'static str,
-    #[webapi(data_property)]
+    #[webapi(slot = FILE_SYSTEM_ROOT_SLOT)]
     root: v8::Local<'s, v8::Value>,
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::FileSystem)]
+struct FileSystemPrototypeAccessorsDeclaration {
+    #[webapi(accessor_property, getter = file_system_name_getter, enumerable)]
+    name: (),
+    #[webapi(accessor_property, getter = file_system_root_getter, enumerable)]
+    root: (),
 }
 
 #[derive(WebApiObject)]
@@ -314,6 +359,7 @@ struct DataTransferItemListRemoveArgs {
     index: u32,
 }
 
+/// 安装 DataTransfer 与兼容 FileSystem prototype members；参数为Realm、interface FunctionTemplate和接口名；无返回值；不创建FileSystem或文件访问能力。
 pub(super) fn install_data_transfer_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -321,15 +367,20 @@ pub(super) fn install_data_transfer_template_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     match interface_name {
+        "FileSystem" => {
+            FileSystemPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
+        }
         "DataTransfer" => {
             DataTransferPrototypeAccessorsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
+            DataTransferPrototypeMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "DataTransferItem" => {
             DataTransferItemPrototypeAccessorsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
+            DataTransferItemPrototypeMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "DataTransferItemList" => {
             DataTransferItemListPrototypeAccessorsDeclaration::initialize_prototype_template(
@@ -342,6 +393,36 @@ pub(super) fn install_data_transfer_template_bindings<'s>(
             );
         }
         _ => {}
+    }
+}
+
+/// 从当前 FileSystem 的 private backing 读取名称；参数为 Realm、receiver 和返回槽；返回原始名称字符串；非法 receiver 抛 TypeError；不得创建实例 own shadow。
+fn file_system_name_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !web_api_interfaces::FileSystem::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let value = get_private_value(scope, args.this(), FILE_SYSTEM_NAME_SLOT)
+        .unwrap_or_else(|| v8str(scope, "").into());
+    rv.set(value);
+}
+
+/// 从当前 FileSystem 的 private backing 读取 root；参数为 Realm、receiver 和返回槽；返回原目录对象或 null；非法 receiver 抛 TypeError；保留目录对象 identity。
+fn file_system_root_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !web_api_interfaces::FileSystem::is_instance(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if let Some(value) = get_private_value(scope, args.this(), FILE_SYSTEM_ROOT_SLOT) {
+        rv.set(value);
     }
 }
 

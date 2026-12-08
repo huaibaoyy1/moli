@@ -293,6 +293,7 @@ fn invoke_simple_event_callback<'s>(
     )
 }
 
+#[cfg(feature = "devtools-protocol")]
 fn simple_event_target_interface_name<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     target: v8::Local<'s, v8::Value>,
@@ -314,7 +315,7 @@ fn invoke_simple_event_callback_with_invocation<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
     callback_name: &str,
-    callback_target: v8::Local<'s, v8::Value>,
+    _callback_target: v8::Local<'s, v8::Value>,
     relevant_context: v8::Local<'s, v8::Context>,
     mut invocation: CallbackInvocation<'s, '_>,
     callback_errors: Option<&mut Vec<crate::exception_reporting::V8ExceptionReport>>,
@@ -327,12 +328,13 @@ fn invoke_simple_event_callback_with_invocation<'s>(
     if let Some(host_ptr) = host_ptr {
         invocation = invocation.with_execution_context_currentness(host_ptr, relevant_identity);
     }
+    #[cfg(feature = "devtools-protocol")]
     let _dom_debugger_pause = host_ptr.and_then(|host_ptr| {
         let host = unsafe { &*host_ptr };
         if !host.has_dom_debugger_event_listener_breakpoints() {
             return None;
         }
-        let target_name = simple_event_target_interface_name(scope, callback_target);
+        let target_name = simple_event_target_interface_name(scope, _callback_target);
         host.schedule_dom_debugger_event_listener_pause_for_interface(event_type, &target_name)
     });
     match CallbackInvoker::invoke(

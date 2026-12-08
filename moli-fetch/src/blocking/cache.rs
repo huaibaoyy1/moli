@@ -140,6 +140,7 @@ pub(crate) fn next_redirect_url_from_parts(
         })
 }
 
+/// 检查实际响应后解析重定向目标。显式手动模式允许无效 Location 作为原始响应返回，CORS 校验失败仍返回错误。
 pub(crate) fn next_followed_redirect_url_from_parts(
     request: &Request,
     final_url: &Url,
@@ -162,12 +163,17 @@ pub(crate) fn next_followed_redirect_url_from_parts(
     } else {
         0
     };
-    let next_url =
-        next_redirect_url_from_parts(final_url, status, headers, transport_redirect_count)?;
+    let next_url = match next_redirect_url_from_parts(final_url, status, headers, transport_redirect_count) {
+        Err(_) if !request.follow_redirects && request.redirect_mode == crate::RequestRedirectMode::Manual => return Ok(None),
+        result => result?,
+    };
     if request.follow_redirects
         && let Some(next_url) = next_url.as_ref()
     {
         ensure_http_network_transport_url(next_url)?;
+        if !request.redirect_url_allowed(next_url) {
+            bail!("net::ERR_BLOCKED_BY_CLIENT");
+        }
         request.validate_request_mode_for_url(next_url)?;
     }
     Ok(next_url)
@@ -214,6 +220,53 @@ mod tests {
         let manual = next_followed_redirect_url_from_parts(&request, &current, 302, &headers, 0)?
             .expect("manual redirect URL should remain observable");
         assert_eq!(manual.as_str(), "file:///moli-policy-must-not-open");
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_location_keeps_manual_response_and_rejects_follow() -> Result<()> {
+        let current = Url::parse("https://example.test/start")?;
+        let headers = [("location".to_owned(), b"http://[".to_vec())];
+        let request = Request::get_with_url(current.clone());
+        for mode in [crate::RequestRedirectMode::Follow, crate::RequestRedirectMode::Error] {
+            let request = request.clone().with_redirect_mode(mode);
+            assert!(next_followed_redirect_url_from_parts(&request, &current, 302, &headers, 0).is_err());
+        }
+        let request = request.with_redirect_mode(crate::RequestRedirectMode::Manual);
+        assert_eq!(next_followed_redirect_url_from_parts(&request, &current, 302, &headers, 0)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn automatic_redirect_must_match_request_url_allowlist() -> Result<()> {
+        let current = Url::parse("https://cdn.example.test/assets/main.js")?;
+        let allowed = vec!["https://cdn.example.test/assets/*".to_owned()];
+        let request = Request::get(current.as_str())?
+            .with_redirect_url_allowlist(&allowed)
+            .with_follow_redirects(true);
+        let headers = vec![(
+            "location".to_owned(),
+            b"https://other.example.test/redirected.js".to_vec(),
+        )];
+
+        let error = next_followed_redirect_url_from_parts(&request, &current, 302, &headers, 0)
+            .expect_err("an automatic redirect outside the allowlist must not be requested");
+        assert_eq!(error.to_string(), "net::ERR_BLOCKED_BY_CLIENT");
+
+        let manual = request.with_follow_redirects(false);
+        let next = next_followed_redirect_url_from_parts(&manual, &current, 302, &headers, 0)?
+            .expect("manual redirects return the response URL without following it");
+        assert_eq!(next.as_str(), "https://other.example.test/redirected.js");
+        Ok(())
+    }
+
+    /// 自动跳转目标必须先通过显式block；无参数，返回测试结果，断言失败表示错误；不访问网络，沿真正transport跳转校验入口。
+    #[test]
+    fn automatic_redirect_rejects_blocked_target() -> Result<()> {
+        let url = Url::parse("https://example.test/start")?;
+        let request = Request::get(url.as_str())?.with_redirect_url_blocklist(std::sync::Arc::from(["*://*/blocked.js".into()])).with_follow_redirects(true);
+        let headers = vec![("location".to_owned(), b"https://example.test/blocked.js".to_vec())];
+        assert_eq!(next_followed_redirect_url_from_parts(&request, &url, 302, &headers, 0).unwrap_err().to_string(), "net::ERR_BLOCKED_BY_CLIENT");
         Ok(())
     }
 

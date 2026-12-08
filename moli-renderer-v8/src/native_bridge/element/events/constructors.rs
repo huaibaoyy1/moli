@@ -114,9 +114,9 @@ struct KeyboardEventInitDeclaration<'scope> {
     composed: bool,
     key: v8::Local<'scope, v8::Value>,
     code: v8::Local<'scope, v8::Value>,
+    location: f64,
     char_code: f64,
     key_code: f64,
-    which: f64,
     alt_key: bool,
     ctrl_key: bool,
     meta_key: bool,
@@ -164,18 +164,13 @@ impl TextEditInputType {
     }
 }
 
-fn keyboard_event_legacy_codes(event_type: &str, key: &str, code: &str) -> (u32, u32, u32) {
+fn keyboard_event_legacy_codes(event_type: &str, key: &str, code: &str) -> (u32, u32) {
     let char_code = keyboard_event_char_code(event_type, key);
     let mut key_code = keyboard_event_key_code(key, code);
     if event_type == "keypress" && char_code != 0 {
         key_code = char_code;
     }
-    let which = if event_type == "keypress" && char_code != 0 {
-        char_code
-    } else {
-        key_code
-    };
-    (char_code, key_code, which)
+    (char_code, key_code)
 }
 
 fn keyboard_event_char_code(event_type: &str, key: &str) -> u32 {
@@ -469,6 +464,7 @@ pub(crate) fn construct_mouse_event_with_related_target_and_modifiers<'s>(
     )
 }
 
+/// 创建内部鼠标/激活事件；参数包含坐标、计数、按钮与relatedTarget，返回原生品牌实例；分配失败返回None，脚本构造器不走此工厂。
 fn construct_mouse_event_with_detail_and_related_target<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
@@ -481,10 +477,24 @@ fn construct_mouse_event_with_detail_and_related_target<'s>(
     related_target: Option<v8::Local<'s, v8::Value>>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let modifier_keys = modifier_key_state(modifiers);
+    if matches!(event_type, "click" | "auxclick" | "contextmenu") {
+        let pointer = (event_type != "click" || detail > 0).then(|| super::input_state::native_pointer_for_click(scope)).flatten()
+            .unwrap_or_else(|| RendererPointerEventProperties { pointer_id: -1, pointer_type: String::new(), ..Default::default() });
+        let event = construct_pointer_event_with_related_target_and_modifiers(scope, event_type, x, y, button, buttons, &pointer, related_target, modifiers)?;
+        if event_type == "click" && pointer.pointer_id == -1 {
+            let positionless = v8::Boolean::new(scope, true);
+            crate::context_bootstrap::set_event_private_value(scope, event, "__moliPositionlessMouseEvent", positionless.into());
+        }
+        let data = crate::context_bootstrap::event_backing(scope, event);
+        let detail = v8::Integer::new(scope, detail);
+        data.set(scope, crate::util::v8str(scope, "detail").into(), detail.into());
+        return Some(event);
+    }
+    let boundary = matches!(event_type, "mouseenter" | "mouseleave");
     let init = MouseEventInitDeclaration::new(
-        true,
-        true,
-        true,
+        !boundary,
+        !boundary,
+        !boundary,
         x,
         y,
         detail,
@@ -551,6 +561,7 @@ pub(crate) fn construct_pointer_event_with_related_target<'s>(
     )
 }
 
+/// 创建设备指针事件；参数保留设备身份/按钮/modifier及relatedTarget，返回原生实例；分配失败返回None，边界事件与raw/capture的flags分别派生。
 pub(crate) fn construct_pointer_event_with_related_target_and_modifiers<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
@@ -567,11 +578,11 @@ pub(crate) fn construct_pointer_event_with_related_target_and_modifiers<'s>(
     let modifier_keys = modifier_key_state(modifiers);
     let init = PointerEventInitDeclaration::new(
         !is_enter_or_leave,
+        !matches!(event_type, "pointerenter" | "pointerleave" | "pointerrawupdate" | "pointercancel" | "gotpointercapture" | "lostpointercapture"),
         !is_enter_or_leave,
-        true,
         x,
         y,
-        button,
+        if matches!(event_type, "pointermove" | "pointerrawupdate" | "pointerover" | "pointerout" | "pointerenter" | "pointerleave") { -1 } else { button },
         buttons,
         modifier_keys.alt,
         modifier_keys.ctrl,
@@ -586,7 +597,7 @@ pub(crate) fn construct_pointer_event_with_related_target_and_modifiers<'s>(
         f64::from(pointer.pointer_id),
         1.0,
         1.0,
-        true,
+        pointer.pointer_id != -1,
         related_target,
     )
     .bind(scope)
@@ -737,6 +748,7 @@ fn construct_touch<'s>(
     touch_ctor.new_instance(scope, &[touch_init.into()])
 }
 
+/// 创建内部键盘事件；参数包含按键、物理code及独立modifier状态，返回合法实例；分配失败返回None，普通脚本KeyboardEvent的字典缺省不变。
 pub(crate) fn construct_keyboard_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
@@ -748,7 +760,8 @@ pub(crate) fn construct_keyboard_event<'s>(
     shift: bool,
     repeat: bool,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let (char_code, key_code, which) = keyboard_event_legacy_codes(event_type, key, code);
+    let (char_code, key_code) = keyboard_event_legacy_codes(event_type, key, code);
+    let location = if code.starts_with("Numpad") { 3.0 } else if matches!(code, "ShiftLeft" | "ControlLeft" | "AltLeft" | "MetaLeft" | "OSLeft") { 1.0 } else if matches!(code, "ShiftRight" | "ControlRight" | "AltRight" | "MetaRight" | "OSRight") { 2.0 } else { 0.0 };
     let key = v8_string(scope, key)
         .map(Into::into)
         .unwrap_or_else(|| v8::undefined(scope).into());
@@ -761,9 +774,9 @@ pub(crate) fn construct_keyboard_event<'s>(
         true,
         key,
         code,
+        location,
         char_code as f64,
         key_code as f64,
-        which as f64,
         alt,
         ctrl,
         meta,

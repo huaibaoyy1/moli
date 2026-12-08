@@ -1,8 +1,6 @@
 pub(crate) use crate::util::{
     define_non_enumerable_static_bool_property as define_non_enumerable_bool_property,
-    define_non_enumerable_static_number_property as define_non_enumerable_number_property,
     define_non_enumerable_static_property as define_non_enumerable_value_property,
-    define_non_enumerable_static_string_property as define_non_enumerable_string_property,
 };
 use crate::util::{v8_string, v8str};
 use anyhow::{Result, anyhow};
@@ -54,76 +52,6 @@ pub(crate) fn define_global_template_value(
     let key = v8str(scope, name);
     global.set_with_attr(key.into(), value, v8::PropertyAttribute::DONT_ENUM);
     Ok(())
-}
-
-pub(crate) fn define_own_native_data_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-    getter: impl v8::MapFnTo<v8::AccessorNameGetterCallback>,
-    attributes: v8::PropertyAttribute,
-) -> Result<()> {
-    let key = v8str(scope, name);
-    object
-        .set_native_data_property_with_configuration(
-            scope,
-            key.into(),
-            v8::NativeDataPropertyConfiguration::new(getter).property_attribute(attributes),
-        )
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to define native data property `{name}`"))?;
-    Ok(())
-}
-
-pub(crate) fn define_native_data_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-    getter: impl v8::MapFnTo<v8::AccessorNameGetterCallback>,
-) {
-    let _ =
-        define_own_native_data_property(scope, object, name, getter, v8::PropertyAttribute::NONE);
-}
-
-pub(crate) fn define_own_native_data_property_with_setter(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-    getter: impl v8::MapFnTo<v8::AccessorNameGetterCallback>,
-    setter: impl v8::MapFnTo<v8::AccessorNameSetterCallback>,
-    attributes: v8::PropertyAttribute,
-) -> Result<()> {
-    let key = v8str(scope, name);
-    object
-        .set_native_data_property_with_configuration(
-            scope,
-            key.into(),
-            v8::NativeDataPropertyConfiguration::new(getter)
-                .setter(setter)
-                .property_attribute(attributes),
-        )
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to define native data property `{name}`"))?;
-    Ok(())
-}
-
-pub(crate) fn define_native_data_property_with_setter(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-    getter: impl v8::MapFnTo<v8::AccessorNameGetterCallback>,
-    setter: impl v8::MapFnTo<v8::AccessorNameSetterCallback>,
-) {
-    let _ = define_own_native_data_property_with_setter(
-        scope,
-        object,
-        name,
-        getter,
-        setter,
-        v8::PropertyAttribute::NONE,
-    );
 }
 
 pub(crate) fn define_function_accessor_property(

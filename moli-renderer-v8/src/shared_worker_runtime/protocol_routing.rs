@@ -1,10 +1,25 @@
 use moli_shared_worker::SharedWorkerInstanceId;
 
+#[cfg(feature = "devtools-protocol")]
 use crate::runtime::{RendererRuntimeInspectorMessage, RendererRuntimeInspectorResponseSender};
 
 use super::service::SharedWorkerRuntimeService;
 
 impl SharedWorkerRuntimeService {
+    /// 路由内部执行；参数为实例、源码和Promise选项，返回值或异常载荷，Worker关闭返回错误，不开启调试会话。
+    pub(crate) async fn evaluate(
+        &self,
+        instance_id: SharedWorkerInstanceId,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<serde_json::Value, String> {
+        let host = self
+            .running_host_for_instance(instance_id)
+            .ok_or_else(|| "SharedWorkerRuntimeUnavailable".to_owned())?;
+        host.evaluate(expression, await_promise).await
+    }
+
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -18,6 +33,7 @@ impl SharedWorkerRuntimeService {
             .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message_with_deferred_response(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -36,6 +52,7 @@ impl SharedWorkerRuntimeService {
         .await
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) async fn dispatch_runtime_protocol_message_with_devtools_session_response(
         &self,
         instance_id: SharedWorkerInstanceId,
@@ -70,6 +87,7 @@ impl SharedWorkerRuntimeService {
         )
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) fn detach_runtime_inspector_session(
         &self,
         instance_id: SharedWorkerInstanceId,

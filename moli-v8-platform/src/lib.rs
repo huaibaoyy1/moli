@@ -10,25 +10,31 @@ use std::{
     fmt,
     sync::{
         Arc, LazyLock,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
 
+#[cfg(debug_assertions)]
+use std::sync::atomic::AtomicU64;
 use crossbeam_utils::atomic::AtomicCell;
 use parking_lot::Mutex;
 use tracing::trace;
 
 const MAX_V8_BACKGROUND_WORKER_THREADS: usize = 8;
 
+#[cfg(debug_assertions)]
 mod cpu_tracing;
 mod environment;
+mod clock;
+pub use clock::{clock_for_isolate, current_clock, install_isolate_clock};
 
 pub use environment::{
     ProcessEnvironmentInvalidation, ProcessEnvironmentNotifications, ProcessEnvironmentNotifier,
     ProcessEnvironmentOwner,
 };
 
+#[cfg(debug_assertions)]
 pub use cpu_tracing::{
     PendingV8CpuTraceStart, PendingV8CpuTraceStop, V8CpuProfileSegment, V8CpuTraceConfiguration,
     V8CpuTraceResult, V8CpuTraceSession, V8CpuTraceStartError, V8CpuTraceStartStatus,
@@ -74,6 +80,7 @@ impl fmt::Debug for V8ForegroundTaskWake {
 enum V8ForegroundTaskKind {
     Task(v8::Task),
     IdleTask(v8::IdleTask),
+    #[cfg(debug_assertions)]
     Callback(Box<dyn FnOnce() + Send + 'static>),
 }
 
@@ -102,6 +109,8 @@ impl V8ForegroundTask {
         }
     }
 
+    /// callback为开发采样任务、generation为存活代次；返回可取消的前台任务，无错误，发布不编译该投递路径。
+    #[cfg(debug_assertions)]
     fn callback(
         callback: impl FnOnce() + Send + 'static,
         generation: IsolateRegistrationGeneration,
@@ -121,6 +130,7 @@ impl V8ForegroundTask {
         match self.kind {
             V8ForegroundTaskKind::Task(task) => task.run(),
             V8ForegroundTaskKind::IdleTask(task) => task.run(0.0),
+            #[cfg(debug_assertions)]
             V8ForegroundTaskKind::Callback(callback) => callback(),
         }
         true
@@ -145,19 +155,24 @@ struct IsolateRuntimeRegistration {
 
 #[derive(Clone)]
 struct IsolateRegistrationGeneration {
+    #[cfg(debug_assertions)]
     id: u64,
     active: Arc<AtomicBool>,
 }
 
 impl IsolateRegistrationGeneration {
     fn new() -> Self {
+        #[cfg(debug_assertions)]
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         Self {
+            #[cfg(debug_assertions)]
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             active: Arc::new(AtomicBool::new(true)),
         }
     }
 
+    /// 无参数；返回开发采样代次标识；无错误，正常任务取消仅依赖active身份，不保留额外计数。
+    #[cfg(debug_assertions)]
     fn id(&self) -> u64 {
         self.id
     }
@@ -204,6 +219,10 @@ fn registry_map() -> parking_lot::MutexGuard<'static, IsolateRegistry> {
     ISOLATE_RUNTIME_REGISTRY.lock()
 }
 
+/// 无参数；返回当前仍注册的Moli isolate数量，无错误或堆扫描；用于关闭后归零诊断，不代表进程所有native分配都已归还OS。
+#[cfg(debug_assertions)]
+pub fn active_isolate_count() -> usize { registry_map().len() }
+
 fn unsafe_raw_isolate_addr(isolate_ptr: v8::UnsafeRawIsolatePtr) -> usize {
     // SAFETY: the local v8 crate declares `UnsafeRawIsolatePtr` as a
     // repr(transparent) raw isolate pointer wrapper, but exposes no address
@@ -214,6 +233,7 @@ fn unsafe_raw_isolate_addr(isolate_ptr: v8::UnsafeRawIsolatePtr) -> usize {
     raw.addr()
 }
 
+#[cfg(debug_assertions)]
 fn unsafe_raw_isolate_ptr_from_addr(isolate_addr: usize) -> v8::UnsafeRawIsolatePtr {
     let raw = std::ptr::with_exposed_provenance_mut::<std::ffi::c_void>(isolate_addr);
     // SAFETY: inverse of `unsafe_raw_isolate_addr`. Callers only reconstruct a
@@ -221,12 +241,14 @@ fn unsafe_raw_isolate_ptr_from_addr(isolate_addr: usize) -> v8::UnsafeRawIsolate
     unsafe { std::mem::transmute(raw) }
 }
 
+#[cfg(debug_assertions)]
 #[derive(Clone)]
 struct RegisteredIsolateOwner {
     isolate_addr: usize,
     registration: IsolateRuntimeRegistration,
 }
 
+#[cfg(debug_assertions)]
 fn registered_isolate_owners() -> Vec<RegisteredIsolateOwner> {
     registry_map()
         .iter()
@@ -253,6 +275,7 @@ fn publish_environment_invalidation(
         .collect()
 }
 
+#[cfg(debug_assertions)]
 fn registered_isolate_owner(
     isolate_addr: usize,
     registration_id: u64,
@@ -264,6 +287,7 @@ fn registered_isolate_owner(
     })
 }
 
+#[cfg(debug_assertions)]
 fn dispatch_isolate_owner_callback(
     owner: RegisteredIsolateOwner,
     callback: impl FnOnce() + Send + 'static,
@@ -326,6 +350,7 @@ fn register_isolate_with_wake(
     // from its destructor, just as it can from an explicitly invoked callback.
     drop(previous);
     trace!(isolate = isolate_key, "registered isolate with V8 platform");
+    #[cfg(debug_assertions)]
     cpu_tracing::isolate_registered(isolate_key, generation.clone());
     generation
 }
@@ -366,7 +391,9 @@ impl V8PlatformIsolateRegistration {
     }
 
     pub fn unregister(&self) {
+        #[cfg(debug_assertions)]
         let isolate_ptr = self.isolate_ptr.load();
+        #[cfg(debug_assertions)]
         if !isolate_ptr.is_null() {
             cpu_tracing::isolate_unregistering(
                 unsafe_raw_isolate_addr(isolate_ptr),
@@ -538,11 +565,12 @@ fn v8_background_worker_thread_count_for_parallelism(parallelism: std::num::NonZ
 }
 
 pub fn create_platform() -> v8::SharedRef<v8::Platform> {
-    v8::new_custom_platform(
+    v8::Platform::new_custom_with_clock(
         v8_background_worker_thread_count(),
         false,
         false,
         MoliPlatformImpl,
+        clock::date_clock,
     )
     .make_shared()
 }

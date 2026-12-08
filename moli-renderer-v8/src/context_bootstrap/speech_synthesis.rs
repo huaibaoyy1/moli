@@ -3,7 +3,7 @@ use super::{
     simple_object_event_set_ordered_handler,
 };
 use crate::util::{
-    callback_data_index_value, callback_data_item, get_private_value, set_private_value,
+    callback_data_index_value, callback_data_item, get_private_value, set_private_value, v8str,
     throw_type_error,
 };
 use crate::web_api_interfaces;
@@ -15,6 +15,7 @@ const SPEECH_SYNTHESIS_SPEAKING_SLOT: &str = "__lmSpeechSynthesisSpeaking";
 const SPEECH_SYNTHESIS_PAUSED_SLOT: &str = "__lmSpeechSynthesisPaused";
 const SPEECH_SYNTHESIS_LISTENERS_SLOT: &str = "__lmSpeechSynthesisListeners";
 const SPEECH_SYNTHESIS_ONVOICESCHANGED_SLOT: &str = "__lmSpeechSynthesisOnvoiceschanged";
+const SPEECH_SYNTHESIS_VOICES_SLOT: &str = "__lmSpeechSynthesisVoices";
 
 const SPEECH_UTTERANCE_TEXT_SLOT: &str = "__lmSpeechSynthesisUtteranceText";
 const SPEECH_UTTERANCE_LANG_SLOT: &str = "__lmSpeechSynthesisUtteranceLang";
@@ -52,6 +53,9 @@ struct SpeechSynthesisObjectDeclaration {
     #[webapi(slot = SPEECH_SYNTHESIS_ONVOICESCHANGED_SLOT, init = "null")]
     onvoiceschanged: (),
 
+    #[webapi(slot = SPEECH_SYNTHESIS_VOICES_SLOT, init = false)]
+    voices: (),
+
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SPEECH_SYNTHESIS_LISTENERS_SLOT)]
     event_target_slot: (),
 
@@ -60,50 +64,42 @@ struct SpeechSynthesisObjectDeclaration {
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::SpeechSynthesis, enumerable)]
+#[webapi(interface = web_api_interfaces::SpeechSynthesis)]
 struct SpeechSynthesisPrototypeDeclaration {
-    #[webapi(
+    #[webapi(enumerable,
         accessor_property,
         getter = speech_synthesis_state_getter,
         data = callback_data_index_value(scope, 0)
     )]
     pending: (),
-
-    #[webapi(
+    #[webapi(enumerable,
         accessor_property,
         getter = speech_synthesis_state_getter,
         data = callback_data_index_value(scope, 1)
     )]
     speaking: (),
-
-    #[webapi(
+    #[webapi(enumerable,
         accessor_property,
         getter = speech_synthesis_state_getter,
         data = callback_data_index_value(scope, 2)
     )]
     paused: (),
-
-    #[webapi(method, length = 1, callback = speech_synthesis_speak_callback)]
-    speak: (),
-
-    #[webapi(method, length = 0, callback = speech_synthesis_cancel_callback)]
-    cancel: (),
-
-    #[webapi(method, length = 0, callback = speech_synthesis_pause_callback)]
-    pause: (),
-
-    #[webapi(method, length = 0, callback = speech_synthesis_resume_callback)]
-    resume: (),
-
-    #[webapi(method = "getVoices", length = 0, callback = speech_synthesis_get_voices_callback)]
-    get_voices: (),
-
-    #[webapi(
+    #[webapi(enumerable,
         accessor_property,
         getter = speech_synthesis_onvoiceschanged_getter,
         setter = speech_synthesis_onvoiceschanged_setter
     )]
     onvoiceschanged: (),
+    #[webapi(enumerable, method, length = 0, callback = speech_synthesis_cancel_callback)]
+    cancel: (),
+    #[webapi(enumerable, method = "getVoices", length = 0, callback = speech_synthesis_get_voices_callback)]
+    get_voices: (),
+    #[webapi(enumerable, method, length = 0, callback = speech_synthesis_pause_callback)]
+    pause: (),
+    #[webapi(enumerable, method, length = 0, callback = speech_synthesis_resume_callback)]
+    resume: (),
+    #[webapi(enumerable, method, length = 1, callback = speech_synthesis_speak_callback)]
+    speak: (),
 }
 
 #[derive(WebApiObject)]
@@ -354,10 +350,60 @@ pub(in crate::context_bootstrap) fn install_speech_synthesis_template_bindings<'
     }
 }
 
+/// 创建当前Realm语音容器；scope为owner作用域，返回原生对象，绑定失败传播；voices延迟到getVoices首次读取，保留构造器惰性。
 pub(in crate::context_bootstrap) fn build_window_speech_synthesis<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     Ok(SpeechSynthesisObjectDeclaration::default().bind(scope)?)
+}
+
+/// 按当前Realm指纹创建SpeechSynthesisVoice数组；缺省使用三个指定中文voice，显式数组含空数组覆盖默认。
+/// 参数为当前 V8 作用域；返回值为同一 Realm 的数组；配置字段形状错误时跳过该项，不向页面传播解析异常。
+fn build_profiled_speech_voices<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+) -> v8::Local<'s, v8::Array> {
+    let voices = crate::fingerprint_profile::profile(scope)
+        .and_then(|profile| profile.section("speechSynthesis")
+        .and_then(|section| section.get("voices"))
+        .and_then(serde_json::Value::as_array)
+        .cloned())
+        .unwrap_or_else(default_speech_voices);
+    let result = v8::Array::new(scope, 0);
+    let mut index = 0u32;
+    for voice in voices {
+        let Some(fields) = voice.as_object() else {
+            continue;
+        };
+        let Ok(object) = super::exposed_interfaces::build_intrinsic_interface_instance(scope, "SpeechSynthesisVoice") else { continue; };
+        if web_api_interfaces::SpeechSynthesisVoice::DESCRIPTOR
+            .initialize(scope, object)
+            .is_err()
+        {
+            continue;
+        }
+        let uri = fields.get("voiceURI").and_then(|value| value.as_str()).unwrap_or("").to_owned();
+        let name = fields.get("name").and_then(|value| value.as_str()).unwrap_or("").to_owned();
+        let lang = fields.get("lang").and_then(|value| value.as_str()).unwrap_or("").to_owned();
+        let local_service = fields.get("localService").and_then(|value| value.as_bool()).unwrap_or(false);
+        let is_default = fields.get("default").and_then(|value| value.as_bool()).unwrap_or(false);
+        let uri_value = v8::String::new(scope, &uri).unwrap_or_else(|| v8::String::empty(scope));
+        let name_value = v8::String::new(scope, &name).unwrap_or_else(|| v8::String::empty(scope));
+        let lang_value = v8::String::new(scope, &lang).unwrap_or_else(|| v8::String::empty(scope));
+        set_private_value(scope, object, SPEECH_VOICE_URI_SLOT, uri_value.into());
+        set_private_value(scope, object, SPEECH_VOICE_NAME_SLOT, name_value.into());
+        set_private_value(scope, object, SPEECH_VOICE_LANG_SLOT, lang_value.into());
+        set_private_value(scope, object, SPEECH_VOICE_LOCAL_SERVICE_SLOT, v8::Boolean::new(scope, local_service).into());
+        set_private_value(scope, object, SPEECH_VOICE_DEFAULT_SLOT, v8::Boolean::new(scope, is_default).into());
+        let _ = result.set_index(scope, index, object.into());
+        index += 1;
+    }
+    result
+}
+
+/// 生成缺省语音数据；无参数，返回三个配置对象，无错误；仅在Realm首次getVoices且未给有效数组时构造，顺序及默认标志固定。
+fn default_speech_voices()->Vec<serde_json::Value>{
+    ["Microsoft Huihui - Chinese (Simplified, PRC)","Microsoft Kangkang - Chinese (Simplified, PRC)","Microsoft Yaoyao - Chinese (Simplified, PRC)"]
+        .into_iter().enumerate().map(|(index,name)|serde_json::json!({"voiceURI":name,"name":name,"lang":"zh-CN","localService":true,"default":index==0})).collect()
 }
 
 pub(in crate::context_bootstrap) fn speech_synthesis_utterance_constructor_callback<'s>(
@@ -498,6 +544,7 @@ fn speech_synthesis_resume_callback<'s>(
     rv.set_undefined();
 }
 
+/// 返回当前Realm语音列表副本；scope/args/rv为标准回调，返回新Array及缓存的原生voice成员，非法receiver抛TypeError；未初始化的布尔私有槽不能误作列表，调用方修改数组不污染缓存。
 fn speech_synthesis_get_voices_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -506,7 +553,16 @@ fn speech_synthesis_get_voices_callback<'s>(
     if !require_brand(scope, args.this(), "SpeechSynthesis") {
         return;
     }
-    rv.set(v8::Array::new(scope, 0).into());
+    let voices = if let Some(voices) = get_private_value(scope, args.this(), SPEECH_SYNTHESIS_VOICES_SLOT).and_then(|value|v8::Local::<v8::Array>::try_from(value).ok()) {
+        voices
+    } else {
+        let voices = build_profiled_speech_voices(scope);
+        set_private_value(scope, args.this(), SPEECH_SYNTHESIS_VOICES_SLOT, voices.into());
+        voices
+    };
+    let mut values=Vec::with_capacity(voices.length() as usize);
+    for index in 0..voices.length(){let Some(value)=voices.get_index(scope,index) else{return;};values.push(value);}
+    rv.set(v8::Array::new_with_elements(scope,&values).into());
 }
 
 fn speech_synthesis_onvoiceschanged_getter<'s>(

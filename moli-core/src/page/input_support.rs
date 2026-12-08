@@ -521,6 +521,7 @@ impl PageInputExt for Page {
 }
 
 impl Page {
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub fn start_prepare_element_click(
         &self,
         inspector_session_id: Option<String>,

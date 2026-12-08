@@ -164,8 +164,8 @@ impl QueryElement<'_> {
             }
         } else if element.namespace() == HTML_NAMESPACE {
             append_html_direction_declaration(element, &mut block);
-            if element.local_name() == "object" {
-                append_html_object_dimension_declarations(element, &mut block);
+            if matches!(element.local_name(), "object" | "iframe") {
+                append_html_replaced_dimension_declarations(element, &mut block);
             }
             append_html_table_presentation_declarations(*self, &mut block);
         }
@@ -684,7 +684,8 @@ fn append_html_table_cell_padding_declarations(
     }
 }
 
-fn append_html_object_dimension_declarations(
+/// 将替换元素尺寸属性交给既有HTML尺寸规则和CSS层叠；参数为元素/声明块，无返回值，非法值忽略；避免iframe父几何与子viewport尺寸分歧。
+fn append_html_replaced_dimension_declarations(
     element: &Element,
     block: &mut PropertyDeclarationBlock,
 ) {

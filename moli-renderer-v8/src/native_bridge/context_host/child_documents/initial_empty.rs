@@ -16,6 +16,7 @@ pub(in crate::native_bridge::context_host) struct ChildInitialEmptyDocumentInit 
     inherited_origin: String,
     policy_container: DocumentPolicyContainer,
     resource_authority: crate::network::context::DocumentResourceLoader,
+    ancestor_origins: super::super::ancestor_origins::AncestorOriginSource,
 }
 
 pub(in crate::native_bridge::context_host) struct ChildInitialEmptyDocumentInitialization {
@@ -54,6 +55,7 @@ impl JsContextHost {
         &self,
         handle: DomHandle,
         policy_container: DocumentPolicyContainer,
+        ancestor_origins: super::super::ancestor_origins::AncestorOriginSource,
     ) -> ChildInitialEmptyDocumentInit {
         let resource_authority = self
             .parent_document_resource_loader_for_child_context(handle)
@@ -69,6 +71,7 @@ impl JsContextHost {
             inherited_origin,
             policy_container,
             resource_authority,
+            ancestor_origins,
         }
     }
 
@@ -140,6 +143,7 @@ impl JsContextHost {
             .get_mut(&handle)
             .expect("initial-empty owner must retain its browsing context")
             .set_current_document_loader_id(loader_id);
+        self.commit_child_ancestor_origins(handle, init.ancestor_origins);
         let replaced_document_handle = self
             .child_browsing_context_document_handles
             .insert(handle, document_handle);

@@ -1,7 +1,6 @@
-use super::time_origin_seed;
 use crate::{
     context_bootstrap::{
-        dom_time_since_origin_millis,
+        current_dom_time_millis,
         performance_runtime::{
             ResourcePerformanceEntry,
             install::{EVENT_COUNTS_TRACKED_TYPES, MIN_LIFECYCLE_TIMING_DELTA_MILLIS},
@@ -205,7 +204,7 @@ fn record_pending_lifecycle_timestamp(scope: &mut v8::PinScope<'_, '_>, index: u
         .and_then(|previous| values.get_index(scope, previous as u32))
         .and_then(|value| value.number_value(scope))
         .unwrap_or(0.0);
-    let now = dom_time_since_origin_millis(time_origin_seed(scope, global)).max(0.0);
+    let now = current_dom_time_millis(scope).max(0.0);
     let timestamp = if now > previous {
         now
     } else {

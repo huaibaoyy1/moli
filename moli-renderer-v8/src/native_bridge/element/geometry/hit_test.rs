@@ -87,8 +87,7 @@ pub(crate) fn observable_scrollbar_hit_test(
     })
 }
 
-/// Coordinate input initializes a cold page once, then consumes the same
-/// published tree, including embedded frames, until an explicit refresh.
+/// 坐标输入复用唯一递归几何树；原生输入变脏时刷新几何，不生成画面。
 pub(crate) fn input_surface_hit_test(
     runtime: &JsContextHost,
     document: DomHandle,
@@ -96,6 +95,7 @@ pub(crate) fn input_surface_hit_test(
     ignore_pointer_events_none: bool,
     include_scrollbars: bool,
 ) -> Result<InputSurfaceHit, LayoutError> {
+    if !runtime.rendering().layout { return Ok(InputSurfaceHit::default()); }
     if !runtime.layout_policy().uses_real_layout() {
         return input_hit_test_via_documents(runtime, document, point, ignore_pointer_events_none)
             .map(|input| InputSurfaceHit {
@@ -103,7 +103,7 @@ pub(crate) fn input_surface_hit_test(
                 control: None,
             });
     }
-    runtime.ensure_initial_layout()?;
+    runtime.ensure_current_geometry()?;
     runtime
         .with_latest_layout_tree_for_document(document, |tree| {
             input_surface_hit_test_in_tree(
@@ -217,7 +217,10 @@ fn input_surface_hit_test_in_tree(
         live_hit_in_tree(runtime, tree, point, ignore_pointer_events_none)
     };
     let Some((layout_hit, target)) = live_dom_hit else {
-        return Ok(InputSurfaceHit::default());
+        // 文档可视区域的空白仍属于该Document，不能因此把iframe输入交给父容器。
+        let root = tree.source_root();
+        let input = (tree.viewport.contains(point) && runtime.dom_host().is_connected(root)).then_some(InputHit { handle: root, root_to_frame });
+        return Ok(InputSurfaceHit { input, control: None });
     };
     let target_hit = InputHit {
         handle: target,

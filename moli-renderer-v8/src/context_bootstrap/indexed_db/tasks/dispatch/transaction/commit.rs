@@ -31,7 +31,7 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_transaction_commit_task<'s
         Some(Err(error)) => {
             let _ = with_indexed_db_manager(scope, |manager| manager.abort_transaction(handle));
             let error_value = request_error_object(scope, &error);
-            let _ = transaction.set(scope, v8str(scope, "error").into(), error_value);
+            set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_ERROR_SLOT, error_value);
             finish_failed_commit(scope, transaction);
             return;
         }
@@ -49,7 +49,7 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_transaction_commit_task<'s
         }
         Err(error) => {
             let error_value = request_error_object(scope, &error);
-            let _ = transaction.set(scope, v8str(scope, "error").into(), error_value);
+            set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_ERROR_SLOT, error_value);
             finish_failed_commit(scope, transaction);
         }
     }

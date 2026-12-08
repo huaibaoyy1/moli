@@ -24,3 +24,53 @@ __pycache__
 /moli-benchmark/moli-benchmark/
 
 node_modules
+/.codex_artifacts
+/graphify-out/
+/doc
+/PLAN
+# Node绑定源码必须提交；新增JS模块无需再维护文件白名单。
+/bindings/*
+!/bindings/node/
+/bindings/node/build/
+/bindings/node/release/
+/bindings/node/**/*.node
+/bindings/node/**/*.dll
+/bindings/node/**/*.so
+/bindings/node/**/*.dylib
+/bindings/node/**/*.obj
+/bindings/node/**/*.o
+/bindings/node/**/*.pdb
+/bindings/node/**/*.lib
+/bindings/node/**/*.exp
+/starbucks
+/walmart
+/htmls
+# 本地手册资产不批量上传；仅放行本轮无私有数据的构建指南。
+/Huaibao/*
+!/Huaibao/GITHUB_BUILD.md
+
+# 长期同步规则和阶段检查点必须纳入跟踪。
+!/doc/
+/doc/*
+!/doc/references/
+/doc/references/*
+!/doc/references/UPSTREAM_SYNC.md
+!/doc/evidence/
+/doc/evidence/*
+!/doc/evidence/SVG_SET_STD_DEVIATION_20261028.json
+!/PLAN/
+/PLAN/*
+!/PLAN/EXECUTION_PLAN.md
+!/PLAN/S-upstream-sync.md
+!/PLAN/S-upstream-method-rules.md
+!/PLAN/DEBT.md
+!/PLAN/S-cookie-unicode-date.md
+!/PLAN/S-navigator-languages.md
+!/PLAN/S-fetch-resolver-roots.md
+!/PLAN/S-blob-boundaries.md
+
+# 本地启动配置和原生trace只留在工作区，不进入公开源码仓库。
+/browser-profile.json
+/cdp.mjs
+/moli.mjs
+/moli-webidl-*.log

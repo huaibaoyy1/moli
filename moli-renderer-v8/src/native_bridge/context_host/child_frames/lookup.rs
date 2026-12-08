@@ -3,6 +3,11 @@ use crate::dom::native::Node;
 use std::collections::HashSet;
 
 impl JsContextHost {
+    /// 读取原生Window出生资格；handle是可信子frame句柄，返回是否安装app，无错误；不读可变DOM属性，缺owner时拒绝安装。
+    pub(crate) fn child_chrome_app_available(&self, handle: DomHandle) -> bool {
+        self.child_browsing_contexts.get(&handle).is_some_and(|entry| entry.chrome_app_available)
+    }
+
     #[cfg(test)]
     pub(crate) fn child_browsing_context_has_cached_snapshot_for_test(
         &self,
@@ -434,7 +439,9 @@ impl JsContextHost {
             );
             return None;
         };
+        let ancestor_origins = self.capture_child_ancestor_origin_source(handle);
         let entry = self.child_browsing_contexts.get_mut(&handle)?;
+        entry.pending_ancestor_origins = Some(ancestor_origins);
         entry.set_document_permissions_policy(permissions_policy);
         entry.set_pending_navigation(bootstrap, reflects_window_state);
         self.note_child_frame_load_started_for_parent(handle);

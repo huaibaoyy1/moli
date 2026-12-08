@@ -413,6 +413,7 @@ impl ProtocolSchedulerWork {
             .map(|interest| interest.route_output_while_waiting(output))
     }
 
+    /// 用连接和命令上下文关联精确目标的等待；非导航或失效目标返回 false，不改变原导航 token 校验。
     pub fn observes_main_document_load_for_devtools_context(
         &self,
         conn: &CdpConnection,
@@ -422,8 +423,12 @@ impl ProtocolSchedulerWork {
         else {
             return false;
         };
+        let Some(navigation_target) = conn.target_owner_identity_for_owner(completion.owner_scope()) else {
+            return false;
+        };
         conn.command_owner_scope_for_devtools_context(context)
-            .is_some_and(|owner_scope| completion.owner_scope() == &owner_scope)
+            .and_then(|owner| conn.target_owner_identity_for_owner(&owner))
+            .is_some_and(|target| target == navigation_target)
     }
 
     pub fn start_main_document_load_wait(self) -> PendingDeferredMainDocumentLoadCompletion {

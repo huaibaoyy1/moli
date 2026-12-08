@@ -6,7 +6,7 @@ use url::Url;
 use crate::{
     BrowserNavigationRequestKind, BrowserRequestMetadata, FetchConfig, Request, RequestAuth,
     RequestAuthScheme, RequestAuthTarget, RequestCredentialsMode, RequestMode, RequestResourceType,
-    ScriptFetchRequestMetadata, cookie_header_for_request, outgoing_request_headers,
+    RequestCacheMode, ScriptFetchRequestMetadata, cookie_header_for_request, outgoing_request_headers,
 };
 
 #[test]
@@ -426,6 +426,8 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("navigate"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("document"));
     assert_eq!(header_value(&headers, "sec-fetch-user"), Some("?1"));
+    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
     assert_eq!(header_value(&headers, "sec-ch-ua-mobile"), Some("?0"));
     assert_eq!(
         header_value(&headers, "sec-ch-ua-platform"),
@@ -433,10 +435,24 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     );
     assert_eq!(
         header_value(&headers, "sec-ch-ua"),
-        Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"145\", \"Chromium\";v=\"145\"")
+        Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
     );
     assert_eq!(header_value(&headers, "referer"), None);
     assert_eq!(header_value(&headers, "cache-control"), None);
+}
+
+#[test]
+fn cache_disabled_navigation_adds_no_cache_headers_without_referer() {
+    let config = FetchConfig::default();
+    let request = top_level_navigation_request("https://example.com/docs", None)
+        .with_cache_mode(RequestCacheMode::Bypass);
+    let headers = outgoing_request_headers(&config, &request, None);
+
+    assert_eq!(header_value(&headers, "pragma"), Some("no-cache"));
+    assert_eq!(header_value(&headers, "cache-control"), Some("no-cache"));
+    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
+    assert_eq!(header_value(&headers, "referer"), None);
 }
 
 #[test]
@@ -521,6 +537,8 @@ fn same_origin_reload_navigation_headers_look_like_chromium_reload() {
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("navigate"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("document"));
     assert_eq!(header_value(&headers, "sec-fetch-user"), None);
+    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
     assert_eq!(
         header_value(&headers, "referer"),
         Some("https://example.com/docs")
@@ -617,10 +635,12 @@ fn browser_fetch_and_xhr_subresource_headers_match_chromium_same_origin_shape() 
         assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("cors"));
         assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("empty"));
         assert_eq!(header_value(&headers, "sec-fetch-user"), None);
+        assert_eq!(header_value(&headers, "dnt"), Some("1"));
+        assert_eq!(header_value(&headers, "priority"), Some("u=1, i"));
         assert_eq!(header_value(&headers, "origin"), None);
         assert_eq!(
             header_value(&headers, "sec-ch-ua"),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"145\", \"Chromium\";v=\"145\"")
+            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
         );
         assert_eq!(header_value(&headers, "sec-ch-ua-mobile"), Some("?0"));
         assert_eq!(

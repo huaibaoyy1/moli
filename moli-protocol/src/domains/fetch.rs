@@ -50,6 +50,7 @@ use params::EnableParams;
 use patterns::supported_pattern_config;
 pub(crate) use subresource::{
     detached_parser_script_fetch_pause_prepared_outputs_for_renderer_record_async,
+    detached_parser_script_fetch_response_pause_prepared_outputs_for_renderer_record_async,
     emit_subresource_fetch_pause_outputs,
     subresource_fetch_pause_prepared_outputs_for_renderer_record_async,
 };
@@ -186,6 +187,7 @@ enum PendingFetchCommandKind {
 
 enum PendingFetchCommandOperation {
     Ready,
+    Navigation { job: Box<crate::conn::BackgroundNavigationLoadJob>, body_sink: Option<crate::conn::BackgroundNavigationBodyCompletionSink> },
     Page(moli_core::page::PendingPageCommand),
     MaterializeResponseBody {
         request_id: String,
@@ -196,6 +198,7 @@ enum PendingFetchCommandOperation {
 
 enum CompletedFetchCommandOperation {
     Ready,
+    Navigation(Box<anyhow::Result<crate::conn::NavigationLoadOutcome>>),
     Page(Box<Result<moli_core::page::CompletedPageCommand, String>>),
     MaterializeResponseBody {
         request_id: String,
@@ -322,6 +325,7 @@ impl PendingFetchCommandDispatch {
     pub(crate) async fn wait(self) -> CompletedFetchCommandDispatch {
         let completed = match self.pending {
             PendingFetchCommandOperation::Ready => CompletedFetchCommandOperation::Ready,
+            PendingFetchCommandOperation::Navigation { job, body_sink } => CompletedFetchCommandOperation::Navigation(Box::new(job.run(body_sink).await.0)),
             PendingFetchCommandOperation::Page(pending) => CompletedFetchCommandOperation::Page(
                 Box::new(pending.wait().await.map_err(|error| error.to_string())),
             ),
@@ -361,14 +365,14 @@ impl CompletedFetchCommandOperation {
                 .as_ref()
                 .ok()
                 .and_then(moli_core::page::CompletedPageCommand::renderer_output_predecessor),
-            Self::Ready | Self::MaterializeResponseBody { .. } => None,
+            Self::Ready | Self::Navigation(_) | Self::MaterializeResponseBody { .. } => None,
         }
     }
 
     fn into_page_completion(self) -> Option<Result<moli_core::page::CompletedPageCommand, String>> {
         match self {
             Self::Page(completed) => Some(*completed),
-            Self::Ready | Self::MaterializeResponseBody { .. } => None,
+            Self::Ready | Self::Navigation(_) | Self::MaterializeResponseBody { .. } => None,
         }
     }
 }
@@ -712,32 +716,32 @@ fn network_intercept_fetch_config(
     (handle_auth_requests, auth_url_patterns, patterns)
 }
 
-pub(crate) async fn complete_pending_fetch_command(
+#[cfg(test)]
+pub(crate) async fn complete_pending_fetch_command(conn: &mut CdpConnection, completed: CompletedFetchCommandDispatch) -> CommandOutputPlan {
+    complete_pending_fetch_command_with_context(conn, completed, &mut crate::conn::CommandDispatchContext::default()).await
+}
+
+/// 将单一 Fetch 等待结果交给真实命令的输出边界，避免导航在协议 actor 内等待解析。
+/// 参数为连接、已完成操作和命令上下文；返回输出计划，错误保留在计划中；调用方负责 flush。
+pub(crate) async fn complete_pending_fetch_command_with_context(
     conn: &mut CdpConnection,
     completed: CompletedFetchCommandDispatch,
+    command_context: &mut crate::conn::CommandDispatchContext,
 ) -> CommandOutputPlan {
-    complete_pending_fetch_command_output(conn, completed)
-        .await
-        .into_output_plan()
+    complete_pending_fetch_command_inner(conn, completed, command_context).await.into_output_plan()
 }
 
 async fn complete_pending_devtools_fetch_command(
     conn: &mut CdpConnection,
     completed: CompletedFetchCommandDispatch,
 ) -> FetchCommandOutput {
-    complete_pending_fetch_command_output(conn, completed).await
-}
-
-async fn complete_pending_fetch_command_output(
-    conn: &mut CdpConnection,
-    completed: CompletedFetchCommandDispatch,
-) -> FetchCommandOutput {
-    complete_pending_fetch_command_inner(conn, completed).await
+    complete_pending_fetch_command_inner(conn, completed, &mut crate::conn::CommandDispatchContext::default()).await
 }
 
 async fn complete_pending_fetch_command_inner(
     conn: &mut CdpConnection,
     completed: CompletedFetchCommandDispatch,
+    command_context: &mut crate::conn::CommandDispatchContext,
 ) -> FetchCommandOutput {
     let mut out = FetchCommandOutput::default();
     let owner_scope = completed.owner_scope.clone();
@@ -786,9 +790,10 @@ async fn complete_pending_fetch_command_inner(
             commands::complete_continue_request_command_async(
                 conn,
                 &owner_scope,
-                completed.completed.into_page_completion(),
+                completed.completed,
                 *state,
                 &mut out,
+                command_context,
             )
             .await;
         }
@@ -1011,6 +1016,7 @@ async fn complete_disable_command_async(
         .await;
     }
     for (_, pending) in pending_subresource_fetches {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
         if let Ok(predecessor) = conn
             .fail_pending_subresource_fetch_for_owner_async(
                 owner,
@@ -1057,6 +1063,7 @@ async fn complete_disable_command_async(
         }
     }
     for (_, pending) in pending_subresource_responses {
+        if let Some(continuation) = pending.detached_parser_script_fetch_continuation() { continuation.fail("Fetch pause owner closed or replaced".to_owned()); continue; }
         if let Ok(predecessor) = conn
             .fail_pending_subresource_response_for_owner_async(
                 owner,

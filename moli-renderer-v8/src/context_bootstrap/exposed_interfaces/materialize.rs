@@ -7,11 +7,25 @@ use super::finalize::finalize_materialized_interface;
 use super::metadata::{InterfaceId, ResolvedPrototypeProperty};
 use super::realm_registry::{IntrinsicInterfaceRegistry, RealmInterfaceEntry};
 use super::template_registry::ExposedInterfaceTemplateRegistry;
-use crate::context_bootstrap::constructors::html_element_constructor_with_early_sanity_trap;
 use crate::context_bootstrap::runtime_state::set_interface_prototype_constructor;
 use crate::context_bootstrap::shared::throw_error;
 use crate::context_bootstrap::specs::ConstructorKind;
 use crate::util::{constructor_prototype_object, v8str};
+
+/// 从原生 Realm 注册表核对目标身份，不读取页面可改写的 constructor 属性。
+pub(in crate::context_bootstrap) fn debug_interface_for_prototype<'s>(
+    scope: &mut v8::PinScope<'s, '_>, prototype: v8::Local<'s, v8::Object>,
+) -> Option<(&'static str, v8::Local<'s, v8::Object>)> {
+    let registry = ExposedInterfaceTemplateRegistry::current(scope)?;
+    let realm = IntrinsicInterfaceRegistry::for_current_context(scope, registry.len()).ok()?;
+    for index in 0..registry.len() {
+        let id = InterfaceId::from_index(index).ok()?;
+        if realm.prototype(scope, id).is_some_and(|value| value == prototype) {
+            return Some((registry.metadata(id)?.name, realm.constructor(scope, id)?));
+        }
+    }
+    None
+}
 
 /// Adapter for shared declaration helpers. Recognized Web APIs always resolve
 /// through the realm entry, even when a public binding was deleted or replaced.
@@ -277,22 +291,15 @@ fn finish_materialized_interface<'s>(
         .ok_or_else(|| anyhow!("unknown exposed interface id {}", id.index()))?;
     let public_interface = match metadata.kind {
         ConstructorKind::HtmlElement => {
-            let proxy =
-                html_element_constructor_with_early_sanity_trap(scope, constructor, metadata.name)
-                    .ok_or_else(|| {
-                        anyhow!(
-                            "failed to create HTML constructor sanity proxy for `{}`",
-                            metadata.name
-                        )
-                    })?;
-            set_interface_prototype_constructor(scope, constructor_prototype, proxy.into())?;
-            v8::Local::<v8::Object>::from(proxy)
+            set_interface_prototype_constructor(scope, constructor_prototype, constructor.into())?;
+            constructor.into()
         }
         _ => constructor.into(),
     };
     // Like Blink's ConstructorForTypeSlowCase, finish every fallible binding
     // installation before publishing the interface in the per-context cache.
     finalize_materialized_interface(scope, metadata.name, constructor, constructor_prototype)?;
+    crate::context_bootstrap::constructor_lengths::apply_constructor_length(scope, metadata.name, constructor);
     realm.publish_ready(
         scope,
         id,
@@ -300,6 +307,22 @@ fn finish_materialized_interface<'s>(
         constructor_prototype,
         public_interface,
     )?;
+    if metadata.name == "Window" {
+        crate::context_bootstrap::window_template::link_window_constructor(
+            scope,
+            constructor,
+        );
+        let global = scope.get_current_context().global(scope);
+        if let Some(public_constructor) = v8::String::new(scope, "Window")
+            .and_then(|key| global.get(scope, key.into()))
+            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+        {
+            crate::context_bootstrap::window_template::link_window_constructor(
+                scope,
+                public_constructor,
+            );
+        }
+    }
     registry.record_materialization(id);
     Ok(public_interface.into())
 }

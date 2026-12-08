@@ -27,6 +27,7 @@ mod types;
 
 use self::backend::*;
 use self::core::*;
+pub(in crate::context_bootstrap) use self::core::new_idb_dom_string_list;
 use self::cursor::*;
 use self::database::*;
 use self::event_target::*;
@@ -59,6 +60,23 @@ pub(in crate::context_bootstrap::indexed_db) use self::typed_state::schedule_ind
 
 pub(crate) fn flush_blocked_indexed_db_requests(scope: &mut v8::PinScope<'_, '_>) {
     flush_drain_blocked_open_requests_task(scope);
+}
+
+/// 从IDBCursorWithValue的私有槽读取当前游标值。
+///
+/// # 参数
+/// - `scope`：当前Realm的V8作用域。
+/// - `args`：包含IDBCursorWithValue receiver的getter参数。
+/// - `rv`：V8返回值槽。
+/// # 返回
+/// 返回当前游标记录值；游标结束时返回`undefined`。
+/// # 错误
+/// 非IDBCursorWithValue receiver抛出`TypeError`。
+/// # 调用注意事项
+/// 游标移动时由`refresh_cursor_surface`更新同一私有槽。
+pub(in crate::context_bootstrap) fn idb_cursor_with_value_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !crate::web_api_interfaces::IDBCursorWithValue::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(object_hidden_value(scope, args.this(), INDEXED_DB_CURSOR_VALUE_SLOT).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
 pub(in crate::context_bootstrap) use self::core::indexed_db_usage_bytes_for_storage_key;
@@ -96,6 +114,43 @@ fn indexed_db_private_slot_fallback_allowed(slot: &str) -> bool {
         INDEXED_DB_TYPED_STATE_ID_SLOT
             | INDEXED_DB_TYPED_TASK_ID_SLOT
             | INDEXED_DB_EVENT_LISTENERS_SLOT
+            | INDEXED_DB_DATABASE_NAME_SLOT
+            | INDEXED_DB_DATABASE_VERSION_SLOT
+            | INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT
+            | INDEXED_DB_DATABASE_ON_ABORT_SLOT
+            | INDEXED_DB_DATABASE_ON_CLOSE_SLOT
+            | INDEXED_DB_DATABASE_ON_ERROR_SLOT
+            | INDEXED_DB_DATABASE_ON_VERSION_CHANGE_SLOT
+            | INDEXED_DB_TRANSACTION_DATABASE_SLOT
+            | INDEXED_DB_TRANSACTION_MODE_SLOT
+            | INDEXED_DB_TRANSACTION_ERROR_SLOT
+            | INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT
+            | INDEXED_DB_TRANSACTION_ON_ABORT_SLOT
+            | INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT
+            | INDEXED_DB_TRANSACTION_ON_ERROR_SLOT
+            | INDEXED_DB_REQUEST_ON_SUCCESS_SLOT
+            | INDEXED_DB_REQUEST_ON_ERROR_SLOT
+            | INDEXED_DB_REQUEST_ON_BLOCKED_SLOT
+            | INDEXED_DB_REQUEST_ON_UPGRADE_NEEDED_SLOT
+            | INDEXED_DB_OBJECT_STORE_TRANSACTION_SLOT
+            | INDEXED_DB_OBJECT_STORE_DATABASE_SLOT
+            | INDEXED_DB_OBJECT_STORE_KEY_PATH_SLOT
+            | INDEXED_DB_OBJECT_STORE_AUTO_INCREMENT_SLOT
+            | INDEXED_DB_OBJECT_STORE_INDEX_NAMES_SLOT
+            | INDEXED_DB_INDEX_NAME_SLOT
+            | INDEXED_DB_INDEX_OBJECT_STORE_SLOT
+            | INDEXED_DB_INDEX_KEY_PATH_SLOT
+            | INDEXED_DB_INDEX_MULTI_ENTRY_SLOT
+            | INDEXED_DB_INDEX_UNIQUE_SLOT
+            | INDEXED_DB_CURSOR_SOURCE_SLOT
+            | INDEXED_DB_CURSOR_DIRECTION_SLOT
+            | INDEXED_DB_CURSOR_KEY_SLOT
+            | INDEXED_DB_CURSOR_PRIMARY_KEY_SLOT
+            | INDEXED_DB_CURSOR_VALUE_SLOT
+            | INDEXED_DB_KEY_RANGE_LOWER_SLOT
+            | INDEXED_DB_KEY_RANGE_UPPER_SLOT
+            | INDEXED_DB_KEY_RANGE_LOWER_OPEN_SLOT
+            | INDEXED_DB_KEY_RANGE_UPPER_OPEN_SLOT
     )
 }
 
@@ -215,6 +270,11 @@ fn object_property_as_object<'s>(
     object: v8::Local<'_, v8::Object>,
     key: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
+    let object = v8::Local::new(scope, object);
+    if key == "db" && crate::web_api_interfaces::IDBObjectStore::is_instance(scope, object) {
+        return object_hidden_value(scope, object, INDEXED_DB_OBJECT_STORE_DATABASE_SLOT)
+            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+    }
     if is_indexed_db_private_slot(key) {
         object_hidden_value(scope, object, key)
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
@@ -235,24 +295,10 @@ fn set_indexed_db_request_surface_value(
     scope: &mut v8::PinScope<'_, '_>,
     request: v8::Local<'_, v8::Object>,
     slot: &'static str,
-    property: &'static str,
+    _property: &'static str,
     value: v8::Local<'_, v8::Value>,
 ) {
-    let Some(relevant_context) = request.get_creation_context(scope) else {
-        return;
-    };
     set_indexed_db_slot_value(scope, request, slot, value);
-    if relevant_context == scope.get_current_context() {
-        let _ = request.set(scope, v8str(scope, property).into(), value);
-        return;
-    }
-
-    let request = v8::Global::new(scope, request);
-    let value = v8::Global::new(scope, value);
-    let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
-    let request = v8::Local::new(target_scope, &request);
-    let value = v8::Local::new(target_scope, &value);
-    let _ = request.set(target_scope, v8str(target_scope, property).into(), value);
 }
 
 fn object_bool_property(

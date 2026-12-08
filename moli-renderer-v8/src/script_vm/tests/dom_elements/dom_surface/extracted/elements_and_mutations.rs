@@ -1,6 +1,41 @@
 use super::*;
 
 #[test]
+fn concrete_html_element_constructors_match_browser_illegal_direct_shape() {
+    let mut vm = new_storage_test_vm("https://example.com/");
+
+    let result = vm
+        .eval(
+            r#"
+            (() => {
+              const probe = (name) => {
+                const ctor = globalThis[name];
+                const direct = (() => {
+                  try { new ctor(); return "ok"; }
+                  catch (error) { return `${error.name}:${error.message}`; }
+                })();
+                const call = (() => {
+                  try { ctor(); return "ok"; }
+                  catch (error) { return `${error.name}:${error.message}`; }
+                })();
+                return [name, direct, call];
+              };
+              return JSON.stringify([
+                probe("HTMLAnchorElement"),
+                probe("HTMLElement")
+              ]);
+            })()
+            "#,
+        )
+        .expect("HTML constructor shape probe should evaluate");
+
+    assert_eq!(
+        result,
+        r#"[["HTMLAnchorElement","TypeError:Failed to construct 'HTMLAnchorElement': Illegal constructor","TypeError:Failed to construct 'HTMLAnchorElement': Please use the 'new' operator, this DOM object constructor cannot be called as a function."],["HTMLElement","TypeError:Failed to construct 'HTMLElement': Illegal constructor","TypeError:Failed to construct 'HTMLElement': Please use the 'new' operator, this DOM object constructor cannot be called as a function."]]"#
+    );
+}
+
+#[test]
 fn customized_built_in_constructors_can_extend_specialized_html_elements() {
     let mut vm = new_storage_test_vm("https://example.com/");
 
@@ -9,10 +44,16 @@ fn customized_built_in_constructors_can_extend_specialized_html_elements() {
             r#"
             (() => {
               let directError = null;
+              let callError = null;
               try {
                 new HTMLButtonElement();
               } catch (error) {
-                directError = error && error.name;
+                directError = `${error && error.name}:${error && error.message}`;
+              }
+              try {
+                HTMLButtonElement();
+              } catch (error) {
+                callError = `${error && error.name}:${error && error.message}`;
               }
 
               let constructorCalls = 0;
@@ -34,13 +75,18 @@ fn customized_built_in_constructors_can_extend_specialized_html_elements() {
                 button instanceof HTMLElement,
                 button.tagName,
                 button.customized === true
-              ].join("|");
+              ].concat([callError]).join("|");
             })()
             "#,
         )
         .expect("customized built-in specialized constructor probe should evaluate");
 
-    assert_eq!(result, "TypeError|1|true|true|true|BUTTON|true");
+    assert_eq!(
+        result,
+        "TypeError:Failed to construct 'HTMLButtonElement': Illegal constructor|1|true|true|true|BUTTON|true|\
+         TypeError:Failed to construct 'HTMLButtonElement': Please use the 'new' operator, \
+         this DOM object constructor cannot be called as a function."
+    );
 }
 #[test]
 fn custom_element_disabled_features_shadow_blocks_attach_shadow() {

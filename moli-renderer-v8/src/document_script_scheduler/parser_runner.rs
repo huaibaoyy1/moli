@@ -80,12 +80,15 @@ impl<Owner: Copy> ParserDeferredClassicSourceLoadRequest<Owner> {
         }
     }
 
+    /// 用原 Document 客户端、执行器和可选拦截加载器启动源；返回绑定原 PendingScript 的加载，无额外完成者。
+    /// 已有共享加载优先；拦截器只在缺少共享加载时调用，返回 None 才沿原网络加载，错误仍由源结果交付。
     pub(crate) fn start(
         self,
         loader: &crate::network::context::DocumentResourceLoader,
         task_runner: crate::network::RendererResourceTaskRunner,
+        intercept: impl FnOnce(&PreparedScript, Option<&str>) -> Option<SharedScriptSourceLoad>,
     ) -> ParserDeferredClassicSourceLoad<Owner> {
-        let source_load = self.shared_load.unwrap_or_else(|| {
+        let source_load = self.shared_load.or_else(|| intercept(&self.script, self.document_character_set.as_deref())).unwrap_or_else(|| {
             SharedScriptSourceLoad::spawn_with_request_resource_type(
                 self.script,
                 loader.fetch_context().request_origin(),

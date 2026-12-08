@@ -21,12 +21,16 @@ pub(super) use pending::{
 const WINDOW_PERFORMANCE_TIME_ORIGIN_SEED_SLOT: &str = "__moliWindowPerformanceTimeOriginSeed";
 const WINDOW_PERFORMANCE_NAVIGATION_TYPE_SEED_SLOT: &str =
     "__moliWindowPerformanceNavigationTypeSeed";
+const WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT: &str =
+    "__moliWindowPerformanceNavigationResponseStartSeed";
+const WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT: &str =
+    "__moliWindowPerformanceNavigationResponseEndSeed";
 
 pub(crate) fn bind_window_performance_seed<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
     navigation_type: &str,
-    time_origin: f64,
+    time_origin: moli_time::PerformanceTimeOrigin,
 ) -> Result<()> {
     let relevant_context = window
         .get_creation_context(scope)
@@ -50,20 +54,58 @@ pub(crate) fn bind_window_performance_seed<'s>(
     )
 }
 
+/// 绑定主文档网络响应时间种子。
+///
+/// 参数为当前 Realm 的 Window 和可选响应边界；无返回值、无异常。
+/// 该函数只写入原生私有槽，不能作为页面脚本公开状态或跨 Realm 共享入口。
+pub(crate) fn bind_window_navigation_response_timing(
+    scope: &mut v8::PinScope<'_, '_>,
+    window: v8::Local<'_, v8::Object>,
+    timing: Option<crate::runtime::RendererNavigationResponseTiming>,
+) {
+    let (start, end): (v8::Local<'_, v8::Value>, v8::Local<'_, v8::Value>) = match timing {
+        Some(timing) => (
+            v8::Number::new(scope, timing.response_start_millis).into(),
+            v8::Number::new(scope, timing.response_end_millis).into(),
+        ),
+        None => (v8::undefined(scope).into(), v8::undefined(scope).into()),
+    };
+    set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT, start);
+    set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT, end);
+}
+
+/// 读取当前 Window 的导航响应时间种子。
+///
+/// 参数为当前 V8 作用域和 Window；返回有效的开始/结束纪元毫秒或 None；无异常。
+/// 读取不修改页面状态，调用方必须在创建导航条目前完成读取。
+pub(super) fn navigation_response_timing_seed<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    window: v8::Local<'s, v8::Object>,
+) -> Option<(f64, f64)> {
+    let start = get_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT)
+        .and_then(|value| value.number_value(scope))?;
+    let end = get_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT)
+        .and_then(|value| value.number_value(scope))?;
+    (start.is_finite() && end.is_finite() && end >= start).then_some((start, end))
+}
+
 fn bind_window_performance_seed_in_current_realm<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
     navigation_type: &str,
-    time_origin: f64,
+    time_origin: moli_time::PerformanceTimeOrigin,
 ) -> Result<()> {
-    if time_origin_seed_value(scope, window) == Some(time_origin)
+    if time_origin_seed_value(scope, window) == Some(time_origin.epoch_millis())
         && navigation_type_seed_value(scope, window).as_deref() == Some(navigation_type)
+        && get_private_value(scope, window, crate::context_bootstrap::PERFORMANCE_MONOTONIC_ORIGIN_SLOT)
+            .and_then(|value| v8::Local::<v8::BigInt>::try_from(value).ok()).is_some_and(|value| value.i64_value().0 == time_origin.monotonic_micros())
     {
         return Ok(());
     }
     let navigation_type = v8_string(scope, navigation_type)
         .ok_or_else(|| anyhow!("failed to allocate Performance navigation type seed"))?;
-    let time_origin = v8::Number::new(scope, time_origin);
+    crate::context_bootstrap::bind_performance_monotonic_origin(scope, window, time_origin);
+    let time_origin = v8::Number::new(scope, time_origin.epoch_millis());
     set_private_value(
         scope,
         window,
@@ -85,7 +127,7 @@ pub(in crate::context_bootstrap) fn install_default_window_performance_seed<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
-    bind_window_performance_seed(scope, window, "navigate", unix_epoch_millis())
+    bind_window_performance_seed(scope, window, "navigate", crate::context_bootstrap::performance_time_origin_now())
 }
 
 pub(in crate::context_bootstrap) fn build_window_performance_for_receiver<'s>(

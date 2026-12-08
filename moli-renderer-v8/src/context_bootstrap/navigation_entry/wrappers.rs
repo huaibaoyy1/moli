@@ -126,7 +126,7 @@ fn allocate_in_current_realm<'s>(
         NAVIGATION_ENTRY_EVENT_LISTENERS_SLOT,
         false,
     );
-    shared_event_targets::install_handlers(scope, wrapper, true);
+    shared_event_targets::install_handlers(scope, wrapper);
     set_runtime_window_owner(scope, wrapper, owner);
     wrapper
 }

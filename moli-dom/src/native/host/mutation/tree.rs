@@ -111,7 +111,7 @@ impl DomHost {
                     removed_tree_was_connected,
                 ),
             );
-            self.record_mutation(MutationScope::QueryState);
+            self.record_mutation_in_document(MutationScope::QueryState, owner_document);
             if let Some(document) = owner_document {
                 self.update_document_target_from_url(document);
             }
@@ -368,7 +368,9 @@ impl DomHost {
                     departed_connected_shadow_tree_document,
                 ),
             );
-            self.record_mutation(MutationScope::QueryState);
+            // 片段和跨文档移动可能同时改变原容器及新容器。
+            let local_document = if old_owner_document == new_owner_document && inserted_fragment_children.is_empty() { new_owner_document } else { None };
+            self.record_mutation_in_document(MutationScope::QueryState, local_document);
             if let Some(document) = old_owner_document {
                 self.update_document_target_from_url(document);
             }
@@ -592,7 +594,7 @@ impl DomHost {
         records_enabled: bool,
         old_value: Option<String>,
     ) -> DomMutationEffects {
-        self.record_mutation(MutationScope::QueryState);
+        self.record_mutation_in_document(MutationScope::QueryState, self.owner_document_handle(handle));
         let mut effects = self.node_update_effects(handle);
         effects.mark_style_character_data_mutation(handle);
         if let Some(parent) = self.parent_node(handle) {

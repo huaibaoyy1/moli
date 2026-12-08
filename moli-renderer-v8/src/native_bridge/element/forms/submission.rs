@@ -5,6 +5,7 @@ use crate::native_bridge::element::activation::{
     SpecialBrowsingContextTarget, form_navigation_target_document,
     named_iframe_target_handle_for_navigation,
 };
+use crate::native_bridge::element::html_element_getter_receiver;
 use crate::native_bridge::element::{
     NodePublicEventDispatchOutcome, TextEditInputType, activate_default_submit_button_via_keyboard,
     dispatch_beforeinput,
@@ -303,10 +304,13 @@ pub(in crate::native_bridge) fn form_request_submit_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, form_handle)) =
-        node_runtime_and_handle_from_args_or_detached(scope, &args)
-    else {
-        rv.set_undefined();
+    let Some((runtime_ptr, form_handle)) = html_element_getter_receiver(
+        scope,
+        args.this(),
+        "HTMLFormElement",
+        "requestSubmit",
+        "form",
+    ) else {
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -366,10 +370,9 @@ pub(in crate::native_bridge) fn form_reset_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, form_handle)) =
-        node_runtime_and_handle_from_args_or_detached(scope, &args)
+    let Some((runtime_ptr, form_handle)) =
+        html_element_getter_receiver(scope, args.this(), "HTMLFormElement", "reset", "form")
     else {
-        rv.set_undefined();
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -483,10 +486,9 @@ pub(in crate::native_bridge) fn form_submit_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, form_handle)) =
-        node_runtime_and_handle_from_args_or_detached(scope, &args)
+    let Some((runtime_ptr, form_handle)) =
+        html_element_getter_receiver(scope, args.this(), "HTMLFormElement", "submit", "form")
     else {
-        rv.set_undefined();
         return;
     };
     let runtime = unsafe { &*runtime_ptr };

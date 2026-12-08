@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-10-28T02:33:11+08:00",
+  "scope": "官方41a643091e迁移后的SVG setStdDeviation实现",
+  "moli": {
+    "oracle_role": "被测Moli，不是浏览器oracle",
+    "endpoint": "127.0.0.1:9224",
+    "version": "Chrome/154.0.0.0 (Moli CDP version response)",
+    "build": "target/quick-dev/moli.exe",
+    "probe": "创建feGaussianBlur和feDropShadow，调用setStdDeviation，保留stdDeviationX/Y对象，再写入单值stdDeviation",
+    "result": {
+      "constructors": ["SVGFEGaussianBlurElement", "SVGFEDropShadowElement"],
+      "methods": ["function", "function"],
+      "gaussian": {"attribute": "2.5 3.25", "x": 2.5, "y": 3.25, "same_x": true, "same_y": true},
+      "shadow": {"attribute": "4.5 5.25", "x": 4.5, "y": 5.25, "same_x": true, "same_y": true},
+      "after_single_attribute": {"x": 6, "y": 6}
+    }
+  },
+  "codex_browser": {
+    "oracle_role": "外部浏览器oracle",
+    "browser": "Codex in-app browser",
+    "version": "未由页面提供可复核版本字符串",
+    "realm": "主页面Realm",
+    "url": "http://127.0.0.1:9230/svg-oracle.html",
+    "probe": "同一SVG标签和setStdDeviation/保留对象/单值属性探针",
+    "result": {
+      "constructors": ["function", "function"],
+      "gaussian": {"attribute": null, "x": 2.5, "y": 3.25, "same_x": true, "same_y": true},
+      "shadow": {"attribute": null, "x": 4.5, "y": 5.25, "same_x": true, "same_y": true},
+      "after_single_attribute": {"x": 6, "y": 6}
+    }
+  },
+  "conclusion": "Moli的节点品牌、方法调用、对象身份、数值转换和单值属性复用通过；Moli保留官方实现的stdDeviation属性写回，Codex浏览器不写回该属性，需在后续标准行为审查中单独决定，不能把两者直接宣称完全一致。",
+  "tests": {
+    "cargo_check": "cargo check -p moli-renderer-v8 --profile quick-dev --features devtools-protocol (exit 0)",
+    "quick_build": "cargo build --locked -p moli --profile quick-dev --features protocol-server,raster-pdf (exit 0)",
+    "cargo_test": "仍被现有测试基线错误阻塞，未完成测试二进制运行"
+  }
+}

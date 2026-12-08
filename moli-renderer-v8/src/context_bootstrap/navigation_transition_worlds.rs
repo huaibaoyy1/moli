@@ -1,21 +1,22 @@
 use super::world_wrappers;
 use crate::context_bootstrap::navigation_entry::wrappers as entry_wrappers;
-use crate::util::v8str;
+use super::navigation_activation::{NAVIGATION_TRANSITION_FROM_SLOT, NAVIGATION_TRANSITION_TO_SLOT, NAVIGATION_TRANSITION_TYPE_SLOT, NAVIGATION_TRANSITION_COMMITTED_SLOT, NAVIGATION_TRANSITION_FINISHED_SLOT};
+use crate::util::get_private_value;
 use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::NavigationTransition, own_to_string_tag = "NavigationTransition", readonly_to_string_tag)]
+#[webapi(interface = web_api_interfaces::NavigationTransition)]
 struct TransitionView<'scope> {
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_FROM_SLOT)]
     from: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_TO_SLOT)]
     to: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_TYPE_SLOT)]
     navigation_type: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_COMMITTED_SLOT)]
     committed: v8::Local<'scope, v8::Promise>,
-    #[webapi(data_property)]
+    #[webapi(slot = NAVIGATION_TRANSITION_FINISHED_SLOT)]
     finished: v8::Local<'scope, v8::Promise>,
 }
 
@@ -29,19 +30,19 @@ pub(super) fn transition_in_realm<'s>(
         return Some(wrapper);
     }
     let scope = &mut v8::ContextScope::new(scope, context);
-    let from = transition.get(scope, v8str(scope, "from").into())?;
+    let from = get_private_value(scope, transition, NAVIGATION_TRANSITION_FROM_SLOT)?;
     let from = entry_wrappers::value_in_realm(scope, from, context);
-    let to = transition.get(scope, v8str(scope, "to").into())?;
+    let to = get_private_value(scope, transition, NAVIGATION_TRANSITION_TO_SLOT)?;
     let to = if let Ok(to) = v8::Local::<v8::Object>::try_from(to) {
         super::navigation_events::navigation_destination_for_realm(scope, to)?.into()
     } else {
         to
     };
-    let navigation_type = transition.get(scope, v8str(scope, "navigationType").into())?;
-    let committed = transition.get(scope, v8str(scope, "committed").into())?;
+    let navigation_type = get_private_value(scope, transition, NAVIGATION_TRANSITION_TYPE_SLOT)?;
+    let committed = get_private_value(scope, transition, NAVIGATION_TRANSITION_COMMITTED_SLOT)?;
     let committed =
         promise_in_current_realm(scope, v8::Local::<v8::Promise>::try_from(committed).ok()?)?;
-    let finished = transition.get(scope, v8str(scope, "finished").into())?;
+    let finished = get_private_value(scope, transition, NAVIGATION_TRANSITION_FINISHED_SLOT)?;
     let finished =
         promise_in_current_realm(scope, v8::Local::<v8::Promise>::try_from(finished).ok()?)?;
     let wrapper = TransitionView {

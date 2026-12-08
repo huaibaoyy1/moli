@@ -17,11 +17,10 @@ use super::{
     DocumentStartScript, ExternalRawDocumentBodyStream, PageVmInitStage,
     RendererBrowserContextRuntime, RendererBrowserContextRuntimeOwner,
     RendererBrowserContextRuntimeOwnerAccess, RendererDocumentCommitPermit,
-    RendererDocumentIsolateAccountingDiagnostics, RendererInspectorSessionRestoreSnapshot,
     RendererOwnerCommand, RendererOwnerHandle, RendererOwnerReply, RendererPageCreationArtifacts,
     RendererPageCreationDiagnostics, RendererPageHandle, RendererPageReservationToken,
     RendererPageState, RendererPageStateRevision, RendererPendingDownloadActivation,
-    RendererPerformanceMetricSnapshot, RendererReservedServiceWorkerClient,
+    RendererReservedServiceWorkerClient,
 };
 
 /// Optional document bootstrap inputs shared by HTML and streaming creation.
@@ -31,6 +30,7 @@ pub struct RendererDocumentOptions {
     pub indexed_db_manager: Option<crate::context_bootstrap::WeakIndexedDbManager>,
     pub storage_bucket_store: Option<crate::context_bootstrap::SharedStorageBucketStore>,
     pub document_start_scripts: Vec<DocumentStartScript>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
     pub extra_http_headers: moli_fetch::RequestHeaders,
     pub document_settings: moli_page_types::DocumentSettings,
@@ -38,6 +38,7 @@ pub struct RendererDocumentOptions {
     pub blocked_url_patterns: Vec<String>,
     pub fetch_subresource_interception_enabled: bool,
     pub fetch_subresource_interception_resource_type: Option<crate::SubresourceResourceType>,
+    #[cfg(feature = "devtools-protocol")]
     pub runtime_inspector_session_restore_snapshots: Vec<RendererInspectorSessionRestoreSnapshot>,
     pub root_frame_id: Option<String>,
     pub main_document_commit: Option<crate::RendererMainDocumentCommit>,
@@ -53,7 +54,9 @@ pub(crate) struct PageVmStateCapture {
     pub(crate) idle_override: Option<crate::protocol_types::EmulatedIdleOverride>,
     pub(crate) service_worker_client_id: u64,
     pub(crate) document_isolate_identity: usize,
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) dedicated_worker_running_worker_isolate_count: usize,
+    #[cfg(feature = "devtools-protocol")]
     pub(crate) performance_metric_snapshot: RendererPerformanceMetricSnapshot,
 }
 
@@ -192,6 +195,7 @@ impl JsRuntime {
         Ok(runtime)
     }
 
+    #[cfg(debug_assertions)]
     pub fn initialize_with_page_vm_document_isolate_for_diagnostics() -> JsRuntimeOwner {
         Self::initialize()
     }
@@ -346,10 +350,12 @@ impl JsRuntime {
         (result, cancel_rx)
     }
 
+    #[cfg(debug_assertions)]
     pub fn document_isolate_model_for_diagnostics(&self) -> &'static str {
         "related-pages"
     }
 
+    #[cfg(debug_assertions)]
     pub fn document_isolate_accounting_for_diagnostics(
         &self,
     ) -> RendererDocumentIsolateAccountingDiagnostics {
@@ -691,6 +697,11 @@ impl PreparedRendererDocument {
         self.renderer_devtools_agent_token
     }
 
+    /// 返回该预留文档所属的 BrowserContext runtime；参数为空，返回共享运行时句柄，不执行 I/O。
+    pub fn browser_context_runtime(&self) -> RendererBrowserContextRuntime {
+        self.preparation.runtime.browser_context_runtime()
+    }
+
     pub fn issue_commit_permit(&self) -> RendererDocumentCommitPermit {
         RendererDocumentCommitPermit::new(self.token())
     }
@@ -834,6 +845,11 @@ pub struct PendingHtmlPage {
 }
 
 impl PendingHtmlPage {
+    /// 返回该异步文档所属的 BrowserContext runtime；参数为空，返回共享运行时句柄，不执行 I/O。
+    pub fn browser_context_runtime(&self) -> RendererBrowserContextRuntime {
+        self.runtime.browser_context_runtime()
+    }
+
     pub async fn await_ready(
         self,
     ) -> Result<(
@@ -852,3 +868,9 @@ impl PendingHtmlPage {
             .materialize_page_created_reply_parts(reply)
     }
 }
+
+#[cfg(debug_assertions)]
+use super::RendererDocumentIsolateAccountingDiagnostics;
+
+#[cfg(feature = "devtools-protocol")]
+use super::{RendererInspectorSessionRestoreSnapshot, RendererPerformanceMetricSnapshot};

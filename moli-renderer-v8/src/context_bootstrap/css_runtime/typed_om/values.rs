@@ -54,6 +54,15 @@ struct CssStyleValuePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::CSSStyleValue, enumerable)]
+struct CssStyleValueConstructorDeclaration {
+    #[webapi(static_method = "parse", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    parse: (),
+    #[webapi(static_method = "parseAll", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    parse_all: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSUnitValue, enumerable)]
 struct CssUnitValuePrototypeDeclaration {
     #[webapi(
@@ -90,6 +99,7 @@ pub(super) fn install_typed_value_template_bindings<'s>(
     let prototype = template.prototype_template(scope);
     match interface_name {
         "CSSStyleValue" => {
+            CssStyleValueConstructorDeclaration::initialize_template(scope, template);
             CssStyleValuePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "CSSKeywordValue" => {

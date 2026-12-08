@@ -182,7 +182,7 @@ impl ResponseBody {
             }
             Self::StreamingBytes(response) => {
                 let mut response = *response;
-                let mut bytes = Vec::new();
+                let mut bytes = response.next_chunk().await.unwrap_or_default();
                 while let Some(chunk) = response.next_chunk().await {
                     bytes.extend_from_slice(&chunk);
                 }

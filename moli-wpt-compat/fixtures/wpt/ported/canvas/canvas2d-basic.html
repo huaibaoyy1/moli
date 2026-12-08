@@ -122,3 +122,23 @@ test(function () {
   assert_equals(canvas.toDataURL(), "data:,");
 }, "HTMLCanvasElement.toDataURL() exposes current placeholder serialization");
 </script>
+
+<script>
+// 原生Blob异步合同与像素后端无关；配置模式也应保留类型和任务顺序。
+promise_test(async function () {
+  const canvas=document.createElement('canvas'),order=[];
+  const pending=new Promise(done=>canvas.toBlob(blob=>{order.push('blob');done(blob);}));
+  queueMicrotask(()=>{order.push('micro');queueMicrotask(()=>order.push('nested'));});
+  const blob=await pending;
+  assert_true(blob instanceof Blob);
+  assert_array_equals(order,['micro','nested','blob']);
+}, 'Canvas.toBlob returns a Blob after the microtask checkpoint');
+test(function () {
+  const canvas=document.createElement('canvas');
+  assert_throws_js(TypeError,()=>canvas.toBlob(1));
+  assert_throws_js(TypeError,()=>HTMLCanvasElement.prototype.toBlob.call({},()=>{}));
+  const descriptor=Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,'toBlob');
+  assert_true(descriptor.enumerable && descriptor.configurable && descriptor.writable);
+  assert_equals(HTMLCanvasElement.prototype.toBlob.length,1);
+}, 'Canvas.toBlob preserves callback, receiver and descriptor validation');
+</script>

@@ -165,8 +165,7 @@ impl NetworkPreparedOutputs {
             .then(|| std::mem::take(&mut self.subresource_fetch_pauses))
     }
 
-    #[cfg(test)]
-    pub(crate) fn from_prepared_subresource_continue_actions_for_test(
+    pub(crate) fn from_prepared_subresource_continue_actions(
         actions: Vec<PreparedSubresourceContinueAction>,
     ) -> Self {
         Self {
@@ -601,7 +600,7 @@ mod tests {
         .expect("test target should capture the prepared continue action");
         let mut prepared =
             ProtocolOutputPayloads::from_slot(super::NetworkPreparedOutputSlot::from_outputs(
-                NetworkPreparedOutputs::from_prepared_subresource_continue_actions_for_test(vec![
+                NetworkPreparedOutputs::from_prepared_subresource_continue_actions(vec![
                     action,
                 ]),
             ));

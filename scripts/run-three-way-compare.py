@@ -6,6 +6,7 @@ import asyncio
 import argparse
 import json
 import time
+import os
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -183,10 +184,10 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-    moli_bin = REPO_ROOT / "target" / "release" / "moli"
+    moli_bin = REPO_ROOT / "target" / "quick-dev" / ("moli.exe" if os.name == "nt" else "moli")
     if not moli_bin.exists():
         print(f"Error: moli binary not found at {moli_bin}")
-        print("Please run: cargo build --release")
+        print("Please run: cargo build --profile quick-dev -p moli --features protocol-server,raster-pdf")
         return
 
     target_matrix = collect_target_binaries(

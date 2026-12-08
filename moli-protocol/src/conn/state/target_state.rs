@@ -476,6 +476,8 @@ pub(crate) struct PendingPopupNavigation {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TargetOwnerState {
+    /// 创建时冻结的Canvas图形后端；None仅表示尚未物化Page，不随文档提交清空。
+    pub(crate) canvas_backend: Option<moli_browser_profile::CanvasBackend>,
     pub(crate) initial_empty_document: Option<TargetInitialEmptyDocumentState>,
     pub(crate) pending_popup_navigation: Option<PendingPopupNavigation>,
     pub(crate) committed_document_title: Option<String>,

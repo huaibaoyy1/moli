@@ -228,9 +228,9 @@ def main() -> int:
         help="Seconds to collect initial registrations after page load",
     )
     parser.add_argument(
-        "--moli-bin", help="Release Moli binary (default: target/release/moli)"
+        "--moli-bin", help="Development Moli CLI (default: target/quick-dev/moli[.exe])"
     )
-    parser.add_argument("--cdp-endpoint", help="Reuse an existing release Moli server")
+    parser.add_argument("--cdp-endpoint", help="Reuse an existing development Moli server")
     parser.add_argument(
         "--target-id", help="Attach to a page in --cdp-endpoint; leave it open on exit"
     )

@@ -32,3 +32,5 @@ pub(crate) use metadata::dedicated_worker_lazy_interface_names_for_test;
 pub(in crate::context_bootstrap) use template_registry::ExposedInterfaceTemplateRegistry;
 
 pub(crate) use realm_registry::retain_intrinsic_interfaces_in_realm;
+
+pub(super) use materialize::debug_interface_for_prototype;

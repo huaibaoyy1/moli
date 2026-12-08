@@ -2,7 +2,6 @@ use anyhow::{Context, Result, anyhow};
 
 use crate::context_bootstrap::{
     crypto::finalize_crypto_realm_bindings, events::finalize_pointer_event_realm_bindings,
-    notification_runtime::finalize_notification_realm_bindings,
     performance_runtime::finalize_performance_observer_realm_bindings,
     web_audio_runtime::finalize_base_audio_context_realm_bindings,
 };
@@ -14,7 +13,6 @@ enum RealmDependentFinalizer {
     CryptoSecureContextSurface,
     BaseAudioContextSecureContextSurface,
     XmlHttpRequestEventTargetState,
-    NotificationPermission,
     PointerEventSecureContextSurface,
     PerformanceObserverSupportedEntryTypes,
 }
@@ -49,10 +47,6 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
     (
         "XMLHttpRequestEventTarget",
         RealmDependentFinalizer::XmlHttpRequestEventTargetState,
-    ),
-    (
-        "Notification",
-        RealmDependentFinalizer::NotificationPermission,
     ),
     (
         "PointerEvent",
@@ -98,9 +92,6 @@ pub(super) fn finalize_materialized_interface<'s>(
         }
         RealmDependentFinalizer::XmlHttpRequestEventTargetState => {
             finalize_xml_http_request_event_target_realm_bindings(scope, prototype)
-        }
-        RealmDependentFinalizer::NotificationPermission => {
-            finalize_notification_realm_bindings(scope, constructor.into())
         }
         RealmDependentFinalizer::PointerEventSecureContextSurface => {
             finalize_pointer_event_realm_bindings(scope, prototype)

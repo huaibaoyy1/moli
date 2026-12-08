@@ -1,15 +1,7 @@
 use crate::native_bridge::collections;
 use crate::util::{v8_string, v8str};
-use crate::webidl;
 
 use super::super::super::super::callback_arg_string;
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "HTMLAllCollection.namedItem")]
-struct HtmlAllCollectionNamedItemArgs {
-    #[webidl(required)]
-    name: String,
-}
 
 enum HtmlAllNameOrIndex {
     Index(u32),
@@ -97,70 +89,6 @@ pub(super) fn document_all_call_callback(
     }
 }
 
-pub(super) fn document_all_item_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(data) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let Some(items) = data
-        .get(scope, v8str(scope, "items").into())
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-    else {
-        rv.set_null();
-        return;
-    };
-    let Some(named) = data
-        .get(scope, v8str(scope, "named").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        rv.set_null();
-        return;
-    };
-    let Some(name_or_index) = document_all_name_or_index(scope, &args) else {
-        rv.set_null();
-        return;
-    };
-    match resolve_document_all_value(scope, items, named, name_or_index) {
-        Some(value) => rv.set(value),
-        None => rv.set_null(),
-    }
-}
-
-pub(super) fn document_all_named_item_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(data) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let Some(named) = data
-        .get(scope, v8str(scope, "named").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        rv.set_null();
-        return;
-    };
-    let Some(parsed) = webidl::parse_args::<HtmlAllCollectionNamedItemArgs>(scope, &args) else {
-        return;
-    };
-    let Some(key) = v8_string(scope, &parsed.name) else {
-        rv.set_null();
-        return;
-    };
-    match named.get(scope, key.into()) {
-        Some(value) if !value.is_null_or_undefined() => match fresh_named_value(scope, value) {
-            Some(value) => rv.set(value),
-            None => rv.set_null(),
-        },
-        _ => rv.set_null(),
-    }
-}
 pub(super) fn document_all_named_collection_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     _key: v8::Local<'s, v8::Name>,

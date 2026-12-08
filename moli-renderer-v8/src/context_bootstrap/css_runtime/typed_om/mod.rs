@@ -9,6 +9,7 @@ use cssparser::{Parser, ParserInput, Token};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod map;
+pub(crate) use map::element_computed_style_map_callback;
 mod values;
 
 pub(in crate::context_bootstrap) use values::{

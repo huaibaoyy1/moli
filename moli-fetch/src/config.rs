@@ -21,12 +21,12 @@ pub struct FetchConfig {
     proxy_bearer_token: Option<String>,
     http_max_concurrent: Option<NonZeroU32>,
     // Scheduler cap for simultaneously active transfers to one origin. This is
-    // intentionally separate from the libcurl per-host connection-pool cap so
+    // intentionally separate from the transport per-host connection-pool cap so
     // HTTP/2 can use multiple streams without being limited by the HTTP/1
     // socket default.
     http_max_host_open: Option<NonZeroU32>,
-    // Shared HTTP/WS transport cap passed to libcurl's per-host connection
-    // pool. When unset, use six connections per host/group.
+    // Shared transport cap for per-host connection pools. When unset, use six
+    // connections per host/group.
     http_max_host_connections: Option<u8>,
     // Shared HTTP/WS transport cap for cached/open connections across hosts.
     http_max_total_connections: Option<u16>,
@@ -50,9 +50,10 @@ impl FetchConfig {
         self.browser_identity.user_agent()
     }
 
+    /// 参数为新UA，替换身份但保留独立套件，无返回值或错误；套件不能随UA重建隐式复位。
     pub fn set_user_agent(&mut self, user_agent: impl Into<String>) {
         self.browser_identity =
-            BrowserIdentityProfile::new(user_agent, self.browser_identity.accept_language());
+            BrowserIdentityProfile::new(user_agent, self.browser_identity.accept_language()).with_emulation(self.browser_identity.emulation().clone());
     }
 
     pub fn set_browser_identity(&mut self, browser_identity: BrowserIdentityProfile) {
@@ -119,7 +120,7 @@ impl FetchConfig {
     ) {
         // These are fetch-runtime scheduler limits. In particular,
         // `http_max_host_open` limits active work per origin and does not
-        // configure libcurl's connection pool.
+        // configure the transport connection pool.
         self.http_max_concurrent = http_max_concurrent;
         self.http_max_host_open = http_max_host_open;
         self.http_max_response_size = http_max_response_size;
@@ -260,7 +261,7 @@ impl FetchConfig {
         self.http_max_host_open
     }
 
-    /// Effective libcurl per-host connection cap.
+    /// Effective per-host transport connection cap.
     ///
     /// The default only applies to the transport connection pool. It must not be
     /// reused as a scheduler per-origin active-transfer cap, because that would

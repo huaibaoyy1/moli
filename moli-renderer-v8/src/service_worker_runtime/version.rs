@@ -55,6 +55,7 @@ pub(super) struct ServiceWorkerVersion {
     pub(super) main_script_resource: Option<ServiceWorkerScriptResource>,
     pub(super) imported_script_resources: BTreeMap<String, ServiceWorkerScriptResource>,
     pub(super) allow_identical_script_update: bool,
+    #[cfg(feature = "devtools-protocol")]
     pub(super) should_pause_on_start_for_devtools: bool,
     pub(super) script_kind: WorkerScriptKind,
     pub(super) fetch_handler_existence: ServiceWorkerFetchHandlerExistence,
@@ -155,6 +156,7 @@ impl std::fmt::Debug for ServiceWorkerVersionRunningState {
 }
 
 impl ServiceWorkerVersionRunningState {
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn diagnostics(&self) -> (&'static str, bool) {
         match self {
             Self::Stopped => ("stopped", false),

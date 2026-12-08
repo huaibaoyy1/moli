@@ -3,7 +3,9 @@ use std::sync::Arc;
 use url::Url;
 
 use super::protocol_support::ScriptExecutionReport;
-use crate::renderer::{RendererPageState, RendererPerformanceMetricSnapshot};
+use crate::renderer::RendererPageState;
+#[cfg(any(test, feature = "devtools-protocol"))]
+use crate::renderer::RendererPerformanceMetricSnapshot;
 
 pub(super) struct PageStateCache {
     state: Arc<RendererPageState>,
@@ -70,6 +72,7 @@ impl PageStateCache {
         self.state().script_execution.lifecycle_errors()
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn performance_metric_snapshot(&self) -> &RendererPerformanceMetricSnapshot {
         &self.state().performance_metric_snapshot
     }

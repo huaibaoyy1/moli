@@ -33,6 +33,7 @@ impl SharedWorkerHostStore {
         self.loading_hosts.lock().remove(&instance_id)
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn loading_host_count(&self) -> usize {
         self.loading_hosts.lock().len()
     }

@@ -1,0 +1,31 @@
+//! 原生Date平台路由；注册随isolate槽销毁，不保留已关闭Page。
+use std::{collections::HashMap, sync::{LazyLock, Mutex}};
+use moli_time::PageClock;
+
+static CLOCKS: LazyLock<Mutex<HashMap<usize, PageClock>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+struct ClockRegistration { address: usize, clock: PageClock }
+impl Drop for ClockRegistration {
+    fn drop(&mut self) { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).remove(&self.address); }
+}
+
+/// 安装所属Page时钟；参数为owner线程isolate和共享时钟，无返回值，无错误，必须在执行页面代码前调用。
+pub fn install_isolate_clock(isolate: &mut v8::Isolate, clock: PageClock) {
+    let address = super::unsafe_raw_isolate_addr(unsafe { isolate.as_raw_isolate_ptr() });
+    isolate.set_slot(ClockRegistration { address, clock: clock.clone() });
+    CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).insert(address, clock);
+}
+
+/// 取得isolate时钟，未安装时懒建；参数为owner isolate，返回共享句柄，不访问其他线程V8对象。
+pub fn clock_for_isolate(isolate: &mut v8::Isolate) -> PageClock {
+    if let Some(slot) = isolate.get_slot::<ClockRegistration>() { return slot.clock.clone(); }
+    let clock = PageClock::default();
+    install_isolate_clock(isolate, clock.clone());
+    clock
+}
+
+/// 读取当前进入isolate的时钟；无参数，未进入返回None，无错误，不用于后台任务单调计时。
+pub fn current_clock() -> Option<PageClock> { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&v8::Platform::current_isolate_address()).cloned() }
+
+/// 平台Date取时回调；参数为当前isolate地址，返回epoch毫秒，未注册返回NaN由C++回退真实时钟。
+pub(super) extern "C" fn date_clock(isolate: *mut std::ffi::c_void) -> f64 { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&(isolate as usize)).map_or(f64::NAN, PageClock::now_epoch_millis) }
+

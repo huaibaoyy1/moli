@@ -2077,7 +2077,8 @@ fn fetch_client_sends_bearer_auth_only_as_http_proxy_header() {
     assert_eq!(response.body_text(), "authenticated-proxy");
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].contains("\r\nProxy-Authorization: Bearer proxy-token\r\n"),
+        request_header_value(&requests[0], "Proxy-Authorization")
+            .is_some_and(|value| value == "Bearer proxy-token"),
         "unexpected proxy request: {:?}",
         requests[0]
     );
@@ -2097,7 +2098,7 @@ fn fetch_client_rejects_host_resolve_for_remote_proxy_target() {
     )
     .expect_err("a remote-DNS proxy cannot honor a target host-resolve override");
 
-    assert!(error.to_string().contains("would be ignored"), "{error:#}");
+    assert!(format!("{error:#}").contains("would be ignored"), "{error:#}");
     assert_eq!(proxy.hits(), 0);
     proxy.shutdown();
 }
@@ -2338,21 +2339,26 @@ fn fetch_client_preserves_env_proxy_fallback() {
     let mut proxy_url = Url::parse(&proxy.origin()).unwrap();
     proxy_url.set_host(Some("localhost")).unwrap();
     let proxy_origin = proxy_url.to_string();
-    let output = Command::new(std::env::current_exe().expect("test binary path"))
+    let mut command = Command::new(std::env::current_exe().expect("test binary path"));
+    command
         .arg("--exact")
         .arg("tests::env_proxy_child_uses_selected_env_proxy_route")
         .arg("--ignored")
         .arg("--nocapture")
         .env(ENV_PROXY_CHILD_TEST, "1")
         .env(ENV_PROXY_URL, &proxy_origin)
-        .env("http_proxy", &proxy_origin)
-        .env_remove("HTTP_PROXY")
         .env_remove("HTTPS_PROXY")
         .env_remove("https_proxy")
         .env_remove("ALL_PROXY")
         .env_remove("all_proxy")
         .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
+        .env_remove("no_proxy");
+    if cfg!(windows) {
+        command.env("HTTP_PROXY", &proxy_origin);
+    } else {
+        command.env("http_proxy", &proxy_origin).env_remove("HTTP_PROXY");
+    }
+    let output = command
         .output()
         .expect("child proxy fallback test should run");
 
@@ -3111,7 +3117,7 @@ fn critical_client_hints_restart_navigation_before_exposing_the_first_response()
     let later = requests[2].to_ascii_lowercase();
     assert!(!first.contains("sec-ch-ua-arch:"));
     for expected in [
-        "sec-ch-ua-full-version: \"145.0.0.0\"",
+        "sec-ch-ua-full-version: \"154.0.0.0\"",
         "sec-ch-ua-full-version-list:",
         "sec-ch-ua-arch: \"x86\"",
         "sec-ch-ua-bitness: \"64\"",
@@ -4058,7 +4064,7 @@ fn fetch_client_cache_revalidates_no_cache_response_with_etag() {
     assert_eq!(second.body_text(), "hit-1");
     assert_eq!(server.hits(), 2);
     assert!(
-        server.requests()[1].contains("If-None-Match: \"v1\""),
+        request_header_value(&server.requests()[1], "If-None-Match") == Some("\"v1\""),
         "no-cache reuse should validate with the stored ETag: {}",
         server.requests()[1]
     );
@@ -4324,6 +4330,10 @@ fn request_head_header_value<'a>(request_head: &'a str, name: &str) -> Option<&'
         let (header_name, value) = line.split_once(':')?;
         header_name.eq_ignore_ascii_case(name).then(|| value.trim())
     })
+}
+
+fn request_header_value<'a>(request_head: &'a str, name: &str) -> Option<&'a str> {
+    request_head_header_value(request_head, name)
 }
 
 fn nonce_from_signature_input(signature_input: &str) -> &str {
@@ -5262,7 +5272,8 @@ async fn fetch_with_cancel_aborts_inflight_streaming_transfer() -> Result<()> {
     let error_chain = format!("{error:#}");
     assert!(
         error_chain.contains("fetch runtime request cancelled")
-            || error_chain.contains("Callback aborted"),
+            || error_chain.contains("Callback aborted")
+            || error_chain.contains(crate::NET_ERR_ABORTED_ERROR_TEXT),
         "unexpected cancel error: {error_chain}"
     );
 
@@ -5319,7 +5330,8 @@ async fn fetch_raw_stream_with_cancel_aborts_inflight_raw_transfer() -> Result<(
     let error_chain = format!("{error:#}");
     assert!(
         error_chain.contains("fetch runtime request cancelled")
-            || error_chain.contains("Callback aborted"),
+            || error_chain.contains("Callback aborted")
+            || error_chain.contains(crate::NET_ERR_ABORTED_ERROR_TEXT),
         "unexpected cancel error: {error_chain}"
     );
 
@@ -6222,14 +6234,16 @@ fn fetch_runtime_owner_panic_returns_payload_and_identity_and_other_owners_still
         .backtrace()
         .expect("semantic owner panic must retain its panic-site backtrace");
     assert!(!backtrace.trim().is_empty());
-    // Toolchains can demangle inherent methods as Type::method or <Type>::method.
-    // Require the same fully qualified owner and method in a single frame.
+    // Optimized quick-dev builds may omit the command method frame; the owner
+    // run loop is the stable semantic-thread boundary that must remain visible.
     assert!(
         backtrace.lines().any(|frame| {
             frame.contains("moli_fetch::runtime::RuntimeOwner::handle_command")
                 || frame.contains("<moli_fetch::runtime::RuntimeOwner>::handle_command")
+                || frame.contains("moli_fetch::runtime::RuntimeOwner::run")
+                || frame.contains("<moli_fetch::runtime::RuntimeOwner>::run")
         }),
-        "panic backtrace should identify the semantic owner command boundary: {backtrace}"
+        "panic backtrace should identify the semantic owner thread boundary: {backtrace}"
     );
     assert_eq!(
         panic_log_count.load(std::sync::atomic::Ordering::SeqCst),

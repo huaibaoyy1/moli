@@ -3,8 +3,7 @@ use super::native_bridge::JsContextHost;
 pub use moli_v8_util::{
     array_contains_strict, array_push_value, call_object_method, callback_data_index_value,
     callback_data_item, constructor_object, constructor_prototype, constructor_prototype_object,
-    define_non_enumerable_static_bool_property, define_non_enumerable_static_number_property,
-    define_non_enumerable_static_property, define_non_enumerable_static_string_property,
+    define_non_enumerable_static_bool_property, define_non_enumerable_static_property,
     get_own_static_property, get_private_object, get_private_value, get_property,
     global_constructor_object, global_constructor_prototype,
     initialize_ecmascript_intrinsic_registry, new_null_prototype_object, object_bool_property,
@@ -93,6 +92,10 @@ pub(crate) enum RealmObjectHandle {
 }
 
 impl RealmObjectHandle {
+    pub(crate) fn weak(scope: &mut v8::PinScope<'_, '_>, object: v8::Local<'_, v8::Object>) -> Self {
+        Self::Traced(v8::Weak::new(scope, object))
+    }
+
     pub(crate) fn new(scope: &mut v8::PinScope<'_, '_>, object: v8::Local<'_, v8::Object>) -> Self {
         if page_context_is_detached_document(scope.get_current_context()) {
             Self::traced(scope, object)
@@ -138,6 +141,66 @@ impl RealmObjectHandle {
 
     pub(crate) fn is_strong(&self) -> bool {
         matches!(self, Self::Strong(_))
+    }
+}
+
+/// 临时Promise resolver只在native操作结束前保持Realm强边；分离文档使用所属Realm的可追踪集合，完成后主动移除。
+pub(crate) enum PendingPromiseResolver {
+    Strong(v8::Global<v8::PromiseResolver>),
+    Traced(v8::Weak<v8::PromiseResolver>),
+}
+
+impl PendingPromiseResolver {
+    const ROOTS: &str = "__moliPendingRealmResolvers";
+
+    pub(crate) fn new(scope: &mut v8::PinScope<'_, '_>, resolver: v8::Local<'_, v8::PromiseResolver>) -> Self {
+        if page_context_is_detached_document(scope.get_current_context()) {
+            Self::traced(scope, resolver)
+        } else {
+            Self::Strong(v8::Global::new(scope, resolver))
+        }
+    }
+
+    fn traced(scope: &mut v8::PinScope<'_, '_>, resolver: v8::Local<'_, v8::PromiseResolver>) -> Self {
+        let context = resolver.get_creation_context(scope).unwrap_or_else(|| scope.get_current_context());
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let anchor = context.get_extras_binding_object(scope);
+        let roots = get_private_value(scope, anchor, Self::ROOTS)
+            .and_then(|value| v8::Local::<v8::Set>::try_from(value).ok())
+            .unwrap_or_else(|| {
+                let roots = v8::Set::new(scope);
+                set_private_value(scope, anchor, Self::ROOTS, roots.into());
+                roots
+            });
+        let _ = roots.add(scope, resolver.into());
+        Self::Traced(v8::Weak::new(scope, resolver))
+    }
+
+    pub(crate) fn to_local<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::PromiseResolver>> {
+        match self {
+            Self::Strong(resolver) => Some(v8::Local::new(scope, resolver)),
+            Self::Traced(resolver) => resolver.to_local(scope),
+        }
+    }
+
+    pub(crate) fn retain_in_realm(&mut self, scope: &mut v8::PinScope<'_, '_>) {
+        if let Self::Strong(resolver) = self {
+            let resolver = v8::Local::new(scope, &*resolver);
+            *self = Self::traced(scope, resolver);
+        }
+    }
+
+    pub(crate) fn into_local<'s>(self, scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::PromiseResolver>> {
+        let resolver = self.to_local(scope)?;
+        if matches!(self, Self::Traced(_)) {
+            let context = resolver.get_creation_context(scope).unwrap_or_else(|| scope.get_current_context());
+            let scope = &mut v8::ContextScope::new(scope, context);
+            let anchor = context.get_extras_binding_object(scope);
+            if let Some(roots) = get_private_value(scope, anchor, Self::ROOTS).and_then(|value| v8::Local::<v8::Set>::try_from(value).ok()) {
+                let _ = roots.delete(scope, resolver.into());
+            }
+        }
+        Some(resolver)
     }
 }
 
@@ -488,7 +551,7 @@ pub(super) fn global_bridge_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
-    get_own_static_property(scope, global, "__moliNativeBridge")
+    get_private_value(scope, global, "__moliNativeBridge")
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
@@ -699,10 +762,13 @@ pub(crate) fn call_script_visible_function<'s>(
     crate::script_execution::call_function(scope, function, receiver, args)
 }
 
+/// 从 Window 对象解析所属 ContextHost 指针；参数为当前 Realm 作用域和同一 Realm 的对象句柄，返回非空 host 指针；Context 已断开、内部字段缺失或指针为空时返回 None，调用方不得解引用 None。
 pub(super) fn context_host_ptr_from_window_object(
     scope: &mut v8::PinScope<'_, '_>,
     object: v8::Local<'_, v8::Object>,
 ) -> Option<*mut JsContextHost> {
+    let retained = v8::Global::new(scope, object);
+    let object = v8::Local::new(scope, retained);
     if page_context_is_disconnected(scope.get_current_context())
         || object
             .get_creation_context(scope)
@@ -719,7 +785,7 @@ pub(super) fn context_host_ptr_from_window_object(
         }
     }
 
-    let bridge = get_own_static_property(scope, object, "__moliNativeBridge")
+    let bridge = get_private_value(scope, object, "__moliNativeBridge")
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     let value = bridge.get_internal_field(scope, 0)?;
     let external = v8::Local::<v8::External>::try_from(value).ok()?;

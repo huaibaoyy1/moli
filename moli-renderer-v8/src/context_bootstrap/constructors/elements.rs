@@ -1,13 +1,5 @@
 use super::*;
 use crate::webidl;
-use moli_webapi_declare::WebApiObject;
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct HtmlElementConstructorTrapHandlerDeclaration<'scope> {
-    #[webapi(data_property)]
-    construct: v8::Local<'scope, v8::Function>,
-}
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Image")]
@@ -246,13 +238,31 @@ pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
     rv.set(option.into());
 }
 
+/// 处理 HTML 元素构造器调用，并在进入自定义元素流程前校验 `new.target`。
+///
+/// 参数：`scope` 是当前 V8 作用域，`args` 包含构造参数和 `new.target`，
+/// `rv` 用于写入构造结果。
+/// 返回值：通过 `rv` 返回构造结果；函数本身无返回值。
+/// 异常：宿主桥缺失、构造目标非法或自定义元素构造不合法时抛出 `TypeError`。
+/// 注意事项：校验保留在原生回调入口，使公开 HTML 构造器可以保持普通函数而不依赖 Proxy。
 pub(crate) fn html_element_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let active_constructor_name = args
+        .data()
+        .to_string(scope)
+        .map(|value| value.to_rust_string_lossy(scope))
+        .unwrap_or_else(|| "HTMLElement".to_owned());
     if !args.is_construct_call() {
-        throw_type_error(scope, "HTML element constructor must be called with new");
+        throw_type_error(
+            scope,
+            &format!(
+                "Failed to construct '{active_constructor_name}': Please use the 'new' operator, \
+                 this DOM object constructor cannot be called as a function."
+            ),
+        );
         return;
     }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
@@ -266,11 +276,29 @@ pub(crate) fn html_element_constructor_callback<'s>(
         throw_type_error(scope, "Invalid custom element constructor target");
         return;
     };
-    let active_constructor_name = args
-        .data()
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_else(|| "HTMLElement".to_owned());
+    if custom_elements::is_direct_builtin_html_constructor(
+        scope,
+        &active_constructor_name,
+        new_target,
+    ) {
+        throw_type_error(
+            scope,
+            &format!("Failed to construct '{active_constructor_name}': Illegal constructor"),
+        );
+        return;
+    }
+    if !custom_elements::html_constructor_new_target_passes_early_sanity(
+        scope,
+        host_ptr,
+        new_target,
+        &active_constructor_name,
+    ) {
+        throw_type_error(
+            scope,
+            "Invalid custom element construction outside document.createElement()",
+        );
+        return;
+    }
     match unsafe { &mut *host_ptr }.take_pending_custom_element_wrapper_for(scope, new_target) {
         Some(custom_elements::PendingCustomElementConstruction::Wrapper(wrapper, _handle)) => {
             custom_elements::set_wrapper_custom_element_constructor_prototype(
@@ -301,81 +329,4 @@ pub(crate) fn html_element_constructor_callback<'s>(
             }
         }
     }
-}
-
-pub(crate) fn html_element_constructor_with_early_sanity_trap<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    constructor: v8::Local<'s, v8::Function>,
-    active_constructor_name: &str,
-) -> Option<v8::Local<'s, v8::Proxy>> {
-    let constructor_name = v8_string(scope, active_constructor_name)?;
-    let construct = v8::Function::builder(html_element_constructor_construct_trap_callback)
-        .data(constructor_name.into())
-        .length(3)
-        .build(scope)?;
-    let handler = HtmlElementConstructorTrapHandlerDeclaration { construct }
-        .bind(scope)
-        .ok()?;
-    v8::Proxy::new(scope, constructor.into(), handler)
-}
-
-fn html_element_constructor_construct_trap_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        throw_type_error(
-            scope,
-            "Missing native bridge host for HTML element construction",
-        );
-        return;
-    };
-    let active_constructor_name = args
-        .data()
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_else(|| "HTMLElement".to_owned());
-    let Ok(new_target) = v8::Local::<v8::Function>::try_from(args.get(2)) else {
-        throw_type_error(scope, "Invalid custom element constructor target");
-        return;
-    };
-    if !custom_elements::html_constructor_new_target_passes_early_sanity(
-        scope,
-        host_ptr,
-        new_target,
-        &active_constructor_name,
-    ) {
-        throw_type_error(
-            scope,
-            "Invalid custom element construction outside document.createElement()",
-        );
-        return;
-    }
-    let global = scope.get_current_context().global(scope);
-    let Some(reflect) = global
-        .get(scope, v8str(scope, "Reflect").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        throw_type_error(
-            scope,
-            "Missing Reflect.construct for HTML element construction",
-        );
-        return;
-    };
-    let Some(reflect_construct) = reflect
-        .get(scope, v8str(scope, "construct").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        throw_type_error(
-            scope,
-            "Missing Reflect.construct for HTML element construction",
-        );
-        return;
-    };
-    let forwarded = [args.get(0), args.get(1), new_target.into()];
-    let Some(value) = reflect_construct.call(scope, reflect.into(), &forwarded) else {
-        return;
-    };
-    rv.set(value);
 }

@@ -4,6 +4,16 @@ use moli_page_types::{
     LayoutConfiguration, NavigatorOverrides, ViewportSurface,
 };
 
+/// 从当前 Realm 的私有 profile 快照读取一个顶层分区；没有 profile、分区或对象形状不符时返回 None。
+pub(crate) fn huaibao_profile_section<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    section: &str,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let profile = crate::fingerprint_profile::profile(scope)?;
+    crate::fingerprint_profile::value(scope, profile.section(section)?)
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DocumentSettingsApplication {
     Bootstrap,
@@ -50,6 +60,11 @@ impl DocumentSetting<'_> {
 }
 
 impl ScriptVm {
+    /// 读取Page主Realm的具体后端；无参数，返回选择，作用域建立失败报错；导航快照须保存该值而非再次随机。
+    pub(crate) fn selected_canvas_backend(&mut self) -> anyhow::Result<moli_browser_profile::CanvasBackend> {
+        self.with_default_context_scope(|scope, _| { let global = scope.get_current_context().global(scope); Ok(crate::canvas_backend::for_object(scope, global)) })
+    }
+
     /// Installs every setting before document-start scripts. Keep this
     /// destructure exhaustive so a new snapshot field must gain native setup.
     pub(crate) fn initialize_document_settings(
@@ -57,6 +72,24 @@ impl ScriptVm {
         settings: &DocumentSettings,
         layout: LayoutConfiguration,
     ) -> anyhow::Result<()> {
+        let zone = settings.country_environment.as_ref().and_then(|value| value.time_zone()).map(std::sync::Arc::<str>::from);
+        self.page_clock().set_timezone(zone.clone());
+        self.with_default_context_scope(|scope, _| {
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone)?;
+            crate::fingerprint_profile::install(scope, settings.huaibao_fingerprint_profile.clone());
+            crate::worker::global_count::install(scope, settings.worker_global_count);
+            crate::context_bootstrap::huaibao::set_file_checksum_enabled(scope, settings.native_file_checksum, settings.file_checksum_observer.clone());
+            crate::canvas_backend::install(scope, settings.canvas_backend)?;
+            crate::audio_rendering::install(scope, settings.audio_rendering.unwrap_or(true));
+            crate::page_rendering::install(scope, settings.rendering);
+            crate::context_bootstrap::install_memory_heap_size_limit(scope, settings.memory_heap_size_limit);
+            Ok(())
+        })?;
+        self.initialize_native_document_settings(settings, layout)
+    }
+
+    /// 安装无需进入V8的初始设置；settings/layout为完整快照和布局策略，成功返回空，设置失败透传；已持有scope的弹窗须先在该scope安装profile/memory/SAB。
+    pub(crate) fn initialize_native_document_settings(&mut self, settings: &DocumentSettings, layout: LayoutConfiguration) -> anyhow::Result<()> {
         let DocumentSettings {
             script_execution_disabled,
             scrollbars_hidden,
@@ -66,7 +99,19 @@ impl ScriptVm {
             navigator_overrides,
             viewport_surface,
             document_activity,
+            memory_heap_size_limit: _,
+            worker_global_count: _,
+            canvas_backend: _,
+            audio_rendering: _,
+            rendering,
+            huaibao_fingerprint_profile: _,
+            auto_advance_clock,
+            native_file_checksum: _,
+            file_checksum_observer: _,
+            country_environment: _,
         } = settings;
+        self._context_host.borrow_mut().set_rendering(*rendering);
+        self.renderer_document_isolate.page_clock().set_auto_advance_enabled(*auto_advance_clock);
         for setting in [
             DocumentSetting::ScriptExecutionDisabled(*script_execution_disabled),
             DocumentSetting::BypassContentSecurityPolicy(*bypass_content_security_policy),

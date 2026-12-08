@@ -30,6 +30,21 @@ pub(super) fn build_offscreen_2d_context_object<'s>(
     build_constructed_object(scope, "OffscreenCanvasRenderingContext2D")
 }
 
+/// 创建同时具有原生 prototype 和 brand descriptor 的 CanvasGradient。
+///
+/// 参数为当前 V8 作用域；返回带品牌的 gradient，prototype 或 descriptor 无法安装时返回 `None`。本函数不执行页面 JavaScript；调用方须传播失败，不能返回无品牌对象。
+pub(super) fn build_canvas_gradient_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let prototype = global_constructor_prototype(scope, "CanvasGradient")?;
+    let object = v8::Object::new(scope);
+    if object.set_prototype(scope, prototype.into()) != Some(true) {
+        return None;
+    }
+    web_api_interfaces::CanvasGradient::DESCRIPTOR.initialize(scope, object).ok()?;
+    Some(object)
+}
+
 pub(crate) fn build_webgl_context_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<v8::Local<'s, v8::Object>> {
@@ -42,6 +57,12 @@ pub(crate) fn build_webgl2_context_object<'s>(
     let prototype = global_constructor_prototype(scope, "WebGL2RenderingContext")?;
     let object = v8::Object::new(scope);
     if object.set_prototype(scope, prototype.into()) != Some(true) {
+        return None;
+    }
+    if web_api_interfaces::WebGL2RenderingContext::DESCRIPTOR
+        .initialize(scope, object)
+        .is_err()
+    {
         return None;
     }
     super::webgl::init_webgl2_context_object(scope, object);

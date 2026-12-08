@@ -8,35 +8,35 @@ struct IdbRequestObjectDeclaration<'scope> {
     #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
     event_listeners: (),
 
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = INDEXED_DB_REQUEST_SOURCE_SLOT)]
     source: v8::Local<'scope, v8::Value>,
 
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = INDEXED_DB_REQUEST_TRANSACTION_SLOT)]
     transaction: v8::Local<'scope, v8::Value>,
 
-    #[webapi(data_property, enumerable, init = "undefined")]
+    #[webapi(slot = INDEXED_DB_REQUEST_RESULT_SLOT, init = "undefined")]
     result: (),
 
-    #[webapi(data_property, enumerable, init = "null")]
+    #[webapi(slot = INDEXED_DB_REQUEST_ERROR_SLOT, init = "null")]
     error: (),
 
-    #[webapi(data_property, enumerable)]
+    #[webapi(slot = INDEXED_DB_REQUEST_READY_STATE_SLOT)]
     ready_state: &'static str,
 
-    #[webapi(data_property, enumerable, init = "null")]
+    #[webapi(slot = INDEXED_DB_REQUEST_ON_SUCCESS_SLOT, init = "null")]
     onsuccess: (),
 
-    #[webapi(data_property, enumerable, init = "null")]
+    #[webapi(slot = INDEXED_DB_REQUEST_ON_ERROR_SLOT, init = "null")]
     onerror: (),
 }
 
 #[derive(Default, WebApiObject)]
 #[webapi(prototype = "Object", interface = web_api_interfaces::IDBOpenDBRequest)]
 struct IdbOpenRequestHandlersDeclaration {
-    #[webapi(data_property, enumerable, init = "null")]
+    #[webapi(slot = INDEXED_DB_REQUEST_ON_UPGRADE_NEEDED_SLOT, init = "null")]
     onupgradeneeded: (),
 
-    #[webapi(data_property, enumerable, init = "null")]
+    #[webapi(slot = INDEXED_DB_REQUEST_ON_BLOCKED_SLOT, init = "null")]
     onblocked: (),
 }
 

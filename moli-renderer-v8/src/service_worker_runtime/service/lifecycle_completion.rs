@@ -68,6 +68,7 @@ impl ServiceWorkerRuntimeService {
                             })
                             .chain(register_failed)
                             .collect::<Vec<_>>();
+                        #[cfg(feature = "devtools-protocol")]
                         progress.push(LifecycleProgress::ForceUpdatePageLoadCompleted(
                             state.take_force_update_page_load_waiters_for_version(version_id),
                         ));
@@ -145,6 +146,7 @@ impl ServiceWorkerRuntimeService {
                                     })
                                     .chain(register_failed)
                                     .collect::<Vec<_>>();
+                                #[cfg(feature = "devtools-protocol")]
                                 progress.push(LifecycleProgress::ForceUpdatePageLoadCompleted(
                                     state.take_force_update_page_load_waiters_for_version(
                                         version_id,
@@ -373,6 +375,7 @@ impl ServiceWorkerRuntimeService {
                             LifecycleProgress::NotifyLifecycle(Box::new(notification))
                         }),
                     );
+                    #[cfg(feature = "devtools-protocol")]
                     progress.push(LifecycleProgress::ForceUpdatePageLoadCompleted(
                         state.take_force_update_page_load_waiters_for_version(version_id),
                     ));
@@ -479,6 +482,7 @@ impl ServiceWorkerRuntimeService {
             LifecycleProgress::RegisterFailed((jobs, message)) => {
                 ServiceWorkerRegisterJob::send_all(jobs, Err(message));
             }
+            #[cfg(feature = "devtools-protocol")]
             LifecycleProgress::ForceUpdatePageLoadCompleted(waiters) => {
                 for waiter in waiters {
                     let _ = waiter.send(());

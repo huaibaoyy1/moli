@@ -45,14 +45,6 @@ struct LocationOwnSurfaceDeclaration {
     ancestor_origins: (),
     #[webapi(
         accessor_property,
-        getter = location_readonly_attribute_getter_callback,
-        data = callback_data_index_value(scope, 1),
-        enumerable,
-        dont_delete
-    )]
-    origin: (),
-    #[webapi(
-        accessor_property,
         getter = location_writable_attribute_getter_callback,
         setter = location_writable_attribute_setter_callback,
         data = callback_data_index_value(scope, 0),
@@ -62,31 +54,12 @@ struct LocationOwnSurfaceDeclaration {
     href: (),
     #[webapi(
         accessor_property,
-        getter = location_writable_attribute_getter_callback,
-        setter = location_writable_attribute_setter_callback,
+        getter = location_readonly_attribute_getter_callback,
         data = callback_data_index_value(scope, 1),
         enumerable,
         dont_delete
     )]
-    hash: (),
-    #[webapi(
-        accessor_property,
-        getter = location_writable_attribute_getter_callback,
-        setter = location_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 2),
-        enumerable,
-        dont_delete
-    )]
-    search: (),
-    #[webapi(
-        accessor_property,
-        getter = location_writable_attribute_getter_callback,
-        setter = location_writable_attribute_setter_callback,
-        data = callback_data_index_value(scope, 3),
-        enumerable,
-        dont_delete
-    )]
-    pathname: (),
+    origin: (),
     #[webapi(
         accessor_property,
         getter = location_writable_attribute_getter_callback,
@@ -124,6 +97,33 @@ struct LocationOwnSurfaceDeclaration {
     )]
     port: (),
     #[webapi(
+        accessor_property,
+        getter = location_writable_attribute_getter_callback,
+        setter = location_writable_attribute_setter_callback,
+        data = callback_data_index_value(scope, 3),
+        enumerable,
+        dont_delete
+    )]
+    pathname: (),
+    #[webapi(
+        accessor_property,
+        getter = location_writable_attribute_getter_callback,
+        setter = location_writable_attribute_setter_callback,
+        data = callback_data_index_value(scope, 2),
+        enumerable,
+        dont_delete
+    )]
+    search: (),
+    #[webapi(
+        accessor_property,
+        getter = location_writable_attribute_getter_callback,
+        setter = location_writable_attribute_setter_callback,
+        data = callback_data_index_value(scope, 1),
+        enumerable,
+        dont_delete
+    )]
+    hash: (),
+    #[webapi(
         method,
         callback = location_assign_callback,
         length = 1,
@@ -134,15 +134,6 @@ struct LocationOwnSurfaceDeclaration {
     assign: (),
     #[webapi(
         method,
-        callback = location_replace_callback,
-        length = 1,
-        enumerable,
-        readonly,
-        dont_delete
-    )]
-    replace: (),
-    #[webapi(
-        method,
         callback = location_reload_callback,
         length = 0,
         enumerable,
@@ -150,6 +141,15 @@ struct LocationOwnSurfaceDeclaration {
         dont_delete
     )]
     reload: (),
+    #[webapi(
+        method,
+        callback = location_replace_callback,
+        length = 1,
+        enumerable,
+        readonly,
+        dont_delete
+    )]
+    replace: (),
     #[webapi(
         method,
         callback = location_to_string_callback,
@@ -285,11 +285,15 @@ fn location_attribute_getter<'s>(
     attribute: LocationAttribute,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
 ) {
+    if matches!(attribute, LocationAttribute::AncestorOrigins) {
+        if let Some(list) = super::ancestor_origins::for_location(scope, holder) { rv.set(list.into()); }
+        return;
+    }
     let Some(current_href) = require_location_href_slot(scope, holder) else {
         return;
     };
     match attribute {
-        LocationAttribute::AncestorOrigins => rv.set(v8::Array::new(scope, 0).into()),
+        LocationAttribute::AncestorOrigins => unreachable!("ancestor origins uses its Document getter"),
         LocationAttribute::Href => {
             set_return_string(scope, rv, &current_href);
         }

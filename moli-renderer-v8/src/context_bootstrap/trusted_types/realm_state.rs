@@ -148,7 +148,9 @@ fn build_and_cache_trusted_types_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
-    let factory = TrustedTypesFactoryDeclaration::default()
+    let factory_prototype = build_trusted_types_factory_prototype(scope)?;
+    let policy_prototype = build_trusted_type_policy_prototype(scope)?;
+    let factory = TrustedTypesFactoryDeclaration::new(factory_prototype)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind TrustedTypePolicyFactory: {error}"))?;
     let constructors = TRUSTED_TYPE_KINDS
@@ -157,6 +159,12 @@ fn build_and_cache_trusted_types_state<'s>(
         .collect::<Result<Vec<_>>>()?;
 
     set_private_value(scope, global, TRUSTED_TYPES_FACTORY_SLOT, factory.into());
+    set_private_value(
+        scope,
+        global,
+        TRUSTED_TYPE_POLICY_PROTOTYPE_SLOT,
+        policy_prototype.into(),
+    );
     for binding in constructors {
         set_private_value(
             scope,
@@ -172,6 +180,28 @@ fn build_and_cache_trusted_types_state<'s>(
         );
     }
     Ok(())
+}
+
+fn build_trusted_types_factory_prototype<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+) -> Result<v8::Local<'s, v8::Object>> {
+    let template = TrustedTypesFactoryPrototypeDeclaration::build(scope);
+    let constructor = template
+        .get_function(scope)
+        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicyFactory prototype template"))?;
+    constructor_prototype_object(scope, constructor.into())
+        .ok_or_else(|| anyhow!("TrustedTypePolicyFactory prototype template has no object prototype"))
+}
+
+fn build_trusted_type_policy_prototype<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+) -> Result<v8::Local<'s, v8::Object>> {
+    let template = TrustedTypePolicyPrototypeDeclaration::build(scope);
+    let constructor = template
+        .get_function(scope)
+        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicy prototype template"))?;
+    constructor_prototype_object(scope, constructor.into())
+        .ok_or_else(|| anyhow!("TrustedTypePolicy prototype template has no object prototype"))
 }
 
 fn cached_public_value<'s>(

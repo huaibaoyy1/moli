@@ -12,6 +12,7 @@ pub struct RendererAuxiliaryWindow(Arc<AuxiliaryWindowState>);
 struct AuxiliaryWindowState {
     id: u64,
     closed: AtomicBool,
+    is_popup: AtomicBool,
     frame_sandbox: crate::document_runtime::DocumentSandboxPolicy,
 }
 
@@ -23,6 +24,7 @@ impl RendererAuxiliaryWindow {
         Self(Arc::new(AuxiliaryWindowState {
             id,
             closed: AtomicBool::new(false),
+            is_popup: AtomicBool::new(false),
             frame_sandbox,
         }))
     }
@@ -34,6 +36,12 @@ impl RendererAuxiliaryWindow {
     pub fn is_closed(&self) -> bool {
         self.0.closed.load(Ordering::Acquire)
     }
+
+    /// 记录创建时解析的popup状态；is_popup为原生window.open结果，返回空，无错误；仅新建上下文调用，命名窗口复用不改UI。
+    pub(crate) fn set_is_popup(&self, is_popup: bool) { self.0.is_popup.store(is_popup, Ordering::Release); }
+
+    /// 无参数；返回共享浏览上下文的popup状态，无错误；子Realm与opener观察同一原生记录。
+    pub(crate) fn is_popup(&self) -> bool { self.0.is_popup.load(Ordering::Acquire) }
 
     pub(crate) fn frame_sandbox(&self) -> crate::document_runtime::DocumentSandboxPolicy {
         self.0.frame_sandbox

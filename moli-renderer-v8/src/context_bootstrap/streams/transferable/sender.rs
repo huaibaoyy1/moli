@@ -170,12 +170,7 @@ pub(super) fn message_callback<'s>(
         }
         SenderMessagePlan::CancelSourceAndFinish => {
             state::set_active(scope, state, false);
-            if let Some(stream) = state::stream(scope, state)
-                && let Some(promise) = cancel_readable_stream(scope, stream, value)
-            {
-                suppress_promise_unhandled_rejection(scope, promise);
-            }
-            state::close_port(scope, state);
+            close_port_and_cancel_source(scope, state, value);
         }
         SenderMessagePlan::FailProtocol => {
             let error = new_dom_exception_value(
@@ -230,6 +225,8 @@ fn apply_drain<'s>(
     }
 }
 
+/// 用当前 `scope` 结清发送端 `state`，将 `error` 交付给对端和源。
+/// 无返回值。迟到失败直接退出，对端通知失败仍释放本端。
 fn fail<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     state: v8::Local<'s, v8::Object>,
@@ -238,11 +235,25 @@ fn fail<'s>(
     match state::snapshot(scope, state).plan_sender_failure() {
         SenderFailurePlan::Ignore => {}
         SenderFailurePlan::ErrorSourcePostErrorAndFinish => {
-            if let Some(stream) = state::stream(scope, state) {
-                error_stream(scope, stream, error);
-            }
+            state::set_active(scope, state, false);
             let _ = post(scope, state, MessageKind::Error, error);
-            state::finish(scope, state);
+            close_port_and_cancel_source(scope, state, error);
         }
+    }
+}
+
+/// 用当前 `scope` 关闭已停用的发送端 `state`，将 `reason` 交给源取消算法。
+/// 无返回值。内部取消的 Promise 拒绝由发送端处理。
+fn close_port_and_cancel_source<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    state: v8::Local<'s, v8::Object>,
+    reason: v8::Local<'s, v8::Value>,
+) {
+    // 取消回调可重入或终止所属 Realm，须先关闭端口。
+    state::close_port(scope, state);
+    if let Some(stream) = state::stream(scope, state)
+        && let Some(promise) = cancel_readable_stream(scope, stream, reason)
+    {
+        suppress_promise_unhandled_rejection(scope, promise);
     }
 }

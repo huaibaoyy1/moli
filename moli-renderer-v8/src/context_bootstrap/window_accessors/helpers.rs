@@ -111,6 +111,9 @@ pub(super) fn window_current_dispatch_scope<'s>(
     receiver: v8::Local<'s, v8::Object>,
     host: &JsContextHost,
 ) -> Option<OwnerDispatchScope> {
+    if let Some(handle) = crate::native_bridge::active_child_window_handle(scope) {
+        return Some(OwnerDispatchScope::Child(handle));
+    }
     // The receiver's concrete realm identifies its LocalWindow. An iframe
     // element's marker survives removal and can belong to a replacement Window.
     let context = receiver.get_creation_context(scope)?;

@@ -189,6 +189,7 @@ pub(crate) enum EmulationAction {
     SetLocaleOverride,
     SetTimezoneOverride,
     SetUserAgentOverride,
+    SetHuaibaoPageOptions,
     SetEmulatedMedia,
     SetDefaultBackgroundColorOverride,
 }
@@ -294,6 +295,8 @@ pub(crate) enum NetworkAction {
     SetExtraHttpHeaders,
     #[strum(serialize = "setBlockedURLs")]
     SetBlockedUrls,
+    #[strum(serialize = "setPageResourceOptions")]
+    SetPageResourceOptions,
     EmulateNetworkConditions,
     SetUserAgentOverride,
     SetCookie,

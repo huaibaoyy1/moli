@@ -12,6 +12,13 @@ use crate::{
     runtime::AuthorizedCurrentPageChildRealmMaterialization,
 };
 
+struct PreparedChildNamedRuntimeWorld {
+    #[cfg(feature = "devtools-protocol")]
+    session: Option<moli_page_types::DevToolsSessionKey>,
+    name: String,
+    execution_context_id: i64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChildRealmMaterializationBodyActivity {
     /// No stored document-start script body was entered. Realm construction
@@ -303,6 +310,7 @@ impl ScriptVm {
     /// Binding replay is realm initialization, not a nested HTML task. Its V8
     /// scope must therefore leave the enclosing task's checkpoint pending for
     /// the selected Page dispatcher.
+    #[cfg(feature = "devtools-protocol")]
     fn refresh_default_runtime_bindings_for_child_window_body(&mut self, handle: DomHandle) {
         let context_host = self._context_host.clone();
         let _ = self.with_default_context_scope(move |scope, _host_ptr| {
@@ -324,53 +332,41 @@ impl ScriptVm {
         execution_context_id: i64,
     ) -> (ChildRealmMaterializationBodyActivity, Result<()>) {
         let mut activity = ChildRealmMaterializationBodyActivity::StateOnly;
-        let binding_names = self
-            ._context_host
-            .borrow()
-            .stored_default_runtime_binding_names();
-        for name in binding_names {
-            if let Err(error) =
-                self.install_runtime_binding_in_child_default_context(execution_context_id, &name)
-            {
-                return (activity, Err(error));
+        #[cfg(feature = "devtools-protocol")]
+        {
+            let binding_names = self
+                ._context_host
+                .borrow()
+                .stored_default_runtime_binding_names();
+            for name in binding_names {
+                if let Err(error) = self
+                    .install_runtime_binding_in_child_default_context(execution_context_id, &name)
+                {
+                    return (activity, Err(error));
+                }
             }
         }
-
-        let scripts = self
-            ._context_host
-            .borrow()
-            .stored_default_document_start_scripts();
-        for script in scripts {
-            if script.source.trim().is_empty() {
-                continue;
-            }
-            let job = match self.child_frame_source_script_job_for_execution_context_id(
-                execution_context_id,
-                crate::frame_owner_model::FrameScriptJobKind::Eval,
-                script.source,
-            ) {
-                Ok(job) => job,
-                Err(error) => return (activity, Err(error)),
-            };
-            activity = ChildRealmMaterializationBodyActivity::DocumentStartScript;
-            if let Err(error) = self.execute_frame_script_job_selected_task_body(job) {
-                return (activity, Err(error));
-            }
+        let Some(handle) = self.child_frame_realm_store.get(&execution_context_id).map(|context| context.child_handle) else {
+            return (activity, Err(anyhow!("child init script context has no current owner")));
+        };
+        let replay = self.with_child_frame_realm_context_scope(execution_context_id, |scope, host| {
+            let context = scope.get_current_context();
+            unsafe { &mut *host }.run_child_document_start_before_exposure(scope, context, handle)
+        });
+        match replay {
+            Ok(true) => (ChildRealmMaterializationBodyActivity::DocumentStartScript, Ok(())),
+            Ok(false) => (activity, Ok(())),
+            Err(error) => (activity, Err(error)),
         }
-        (activity, Ok(()))
     }
 
     fn child_named_runtime_world_definitions(
         &self,
         runtime_isolated_worlds: &[crate::protocol_types::RuntimeIsolatedWorldDefinition],
     ) -> Vec<crate::protocol_types::RuntimeIsolatedWorldDefinition> {
-        let (scripts, bindings) = {
-            let host = self._context_host.borrow();
-            (
-                host.stored_document_start_scripts(),
-                host.stored_runtime_bindings(),
-            )
-        };
+        let scripts = self._context_host.borrow().stored_document_start_scripts();
+        #[cfg(feature = "devtools-protocol")]
+        let bindings = self._context_host.borrow().stored_runtime_bindings();
         let mut worlds = Vec::<crate::protocol_types::RuntimeIsolatedWorldDefinition>::new();
         let remember = |worlds: &mut Vec<crate::protocol_types::RuntimeIsolatedWorldDefinition>,
                         name: &str,
@@ -393,6 +389,7 @@ impl ScriptVm {
                 remember(&mut worlds, world_name, false);
             }
         }
+        #[cfg(feature = "devtools-protocol")]
         for binding in bindings {
             if let Some(world_name) = binding.execution_context_name.as_deref() {
                 remember(&mut worlds, world_name, false);
@@ -417,23 +414,29 @@ impl ScriptVm {
         frame_id: &str,
         handle: DomHandle,
         owner: FrameDocumentTaskOwner,
-        devtools_session: Option<&moli_page_types::DevToolsSessionKey>,
+        #[cfg(feature = "devtools-protocol")] devtools_session: Option<
+            &moli_page_types::DevToolsSessionKey,
+        >,
         world: &crate::protocol_types::RuntimeIsolatedWorldDefinition,
+        #[cfg(feature = "devtools-protocol")]
         bindings: &[crate::protocol_types::RuntimeBindingRegistration],
-        prepared_worlds: &mut Vec<(Option<moli_page_types::DevToolsSessionKey>, String, i64)>,
+        prepared_worlds: &mut Vec<PreparedChildNamedRuntimeWorld>,
     ) -> Result<i64> {
-        if let Some((_, _, execution_context_id)) =
-            prepared_worlds.iter().find(|(prepared_session, name, _)| {
-                prepared_session.as_ref() == devtools_session && name == &world.name
-            })
-        {
-            return Ok(*execution_context_id);
+        if let Some(prepared) = prepared_worlds.iter().find(|prepared| {
+            #[cfg(feature = "devtools-protocol")]
+            if prepared.session.as_ref() != devtools_session {
+                return false;
+            }
+            prepared.name == world.name
+        }) {
+            return Ok(prepared.execution_context_id);
         }
         if !self.child_materialization_owner_is_current(handle, owner) {
             anyhow::bail!("child Document owner changed during named-world materialization");
         }
 
         let execution_context_id = self.ensure_isolated_world_for_frame_owner(
+            #[cfg(feature = "devtools-protocol")]
             devtools_session,
             frame_id,
             &world.name,
@@ -448,17 +451,19 @@ impl ScriptVm {
         // Chromium's V8RuntimeAgentImpl::addBindings() boundary. Moli
         // additionally installs its native callback-backed binding so calls
         // enter the exact Document-owned runtime queue.
+        #[cfg(feature = "devtools-protocol")]
         for binding in bindings.iter().filter(|binding| {
             binding.devtools_session.as_ref() == devtools_session
                 && binding.execution_context_name.as_deref() == Some(&world.name)
         }) {
             self.install_runtime_binding_in_execution_context(execution_context_id, &binding.name)?;
         }
-        prepared_worlds.push((
-            devtools_session.cloned(),
-            world.name.clone(),
+        prepared_worlds.push(PreparedChildNamedRuntimeWorld {
+            #[cfg(feature = "devtools-protocol")]
+            session: devtools_session.cloned(),
+            name: world.name.clone(),
             execution_context_id,
-        ));
+        });
         Ok(execution_context_id)
     }
 
@@ -478,16 +483,11 @@ impl ScriptVm {
         owner: FrameDocumentTaskOwner,
         runtime_isolated_worlds: &[crate::protocol_types::RuntimeIsolatedWorldDefinition],
     ) -> ChildRealmMaterializationBodyActivity {
-        let (scripts, bindings) = {
-            let host = self._context_host.borrow();
-            (
-                host.stored_document_start_scripts(),
-                host.stored_runtime_bindings(),
-            )
-        };
+        let scripts = self._context_host.borrow().stored_document_start_scripts();
+        #[cfg(feature = "devtools-protocol")]
+        let bindings = self._context_host.borrow().stored_runtime_bindings();
         let worlds = self.child_named_runtime_world_definitions(runtime_isolated_worlds);
-        let mut prepared_worlds =
-            Vec::<(Option<moli_page_types::DevToolsSessionKey>, String, i64)>::new();
+        let mut prepared_worlds = Vec::<PreparedChildNamedRuntimeWorld>::new();
         let mut activity = ChildRealmMaterializationBodyActivity::StateOnly;
 
         // Explicit Page.createIsolatedWorld state corresponds to Chromium's
@@ -498,8 +498,10 @@ impl ScriptVm {
                 frame_id,
                 handle,
                 owner,
+                #[cfg(feature = "devtools-protocol")]
                 None,
                 world,
+                #[cfg(feature = "devtools-protocol")]
                 &bindings,
                 &mut prepared_worlds,
             ) {
@@ -534,8 +536,10 @@ impl ScriptVm {
                 frame_id,
                 handle,
                 owner,
+                #[cfg(feature = "devtools-protocol")]
                 script.devtools_session.as_ref(),
                 world,
+                #[cfg(feature = "devtools-protocol")]
                 &bindings,
                 &mut prepared_worlds,
             ) {
@@ -567,6 +571,7 @@ impl ScriptVm {
         // trigger lazy creation. Materialize it for that binding's owning
         // session before this child-realm turn settles, so equal world names
         // from peer sessions never share a context or native callback.
+        #[cfg(feature = "devtools-protocol")]
         for binding in &bindings {
             if !self.child_materialization_owner_is_current(handle, owner) {
                 break;
@@ -586,6 +591,7 @@ impl ScriptVm {
                 owner,
                 binding.devtools_session.as_ref(),
                 world,
+                #[cfg(feature = "devtools-protocol")]
                 &bindings,
                 &mut prepared_worlds,
             ) {
@@ -678,6 +684,7 @@ impl ScriptVm {
         // document-start replay happen inside that newly materialized realm;
         // they must not require the pre-registration state to pretend that the
         // realm was already executable.
+        #[cfg(feature = "devtools-protocol")]
         self.refresh_default_runtime_bindings_for_child_window_body(handle);
         let (activity, replay_result) =
             self.replay_default_world_state_into_child_default_context_body(execution_context_id);

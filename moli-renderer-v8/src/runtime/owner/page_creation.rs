@@ -609,7 +609,9 @@ impl RendererOwnerHandle {
         final_url: Url,
         html: String,
         document_start_scripts: Vec<DocumentStartScript>,
+        #[cfg(feature = "devtools-protocol")]
         runtime_bindings: Vec<crate::protocol_types::RuntimeBindingRegistration>,
+        #[cfg(feature = "devtools-protocol")]
         runtime_inspector_session_restore_snapshots: Vec<RendererInspectorSessionRestoreSnapshot>,
         extra_http_headers: moli_fetch::RequestHeaders,
         network_offline: bool,
@@ -633,7 +635,9 @@ impl RendererOwnerHandle {
             stage,
             crate::RendererDocumentOptions {
                 document_start_scripts,
+                #[cfg(feature = "devtools-protocol")]
                 runtime_bindings,
+                #[cfg(feature = "devtools-protocol")]
                 runtime_inspector_session_restore_snapshots,
                 extra_http_headers,
                 network_offline,
@@ -680,7 +684,9 @@ impl RendererOwnerHandle {
             final_url,
             html,
             document_start_scripts: options.document_start_scripts,
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings: options.runtime_bindings,
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots: options
                 .runtime_inspector_session_restore_snapshots,
             runtime_isolated_worlds: Vec::new(),
@@ -740,7 +746,9 @@ impl RendererOwnerHandle {
             web_storage,
             raw_body,
             document_start_scripts: options.document_start_scripts,
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings: options.runtime_bindings,
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots: options
                 .runtime_inspector_session_restore_snapshots,
             runtime_isolated_worlds: Vec::new(),
@@ -810,7 +818,9 @@ impl RendererOwnerHandle {
             final_url,
             html,
             document_start_scripts,
+            #[cfg(feature = "devtools-protocol")]
             runtime_bindings,
+            #[cfg(feature = "devtools-protocol")]
             runtime_inspector_session_restore_snapshots,
             runtime_isolated_worlds,
             permission_overrides,
@@ -900,7 +910,9 @@ impl RendererOwnerHandle {
                 let mut env = PageVmEnvConfig {
                     web_storage,
                     document_start_scripts,
+                    #[cfg(feature = "devtools-protocol")]
                     runtime_bindings,
+                    #[cfg(feature = "devtools-protocol")]
                     runtime_inspector_session_restore_snapshots,
                     runtime_isolated_worlds,
                     permission_overrides,

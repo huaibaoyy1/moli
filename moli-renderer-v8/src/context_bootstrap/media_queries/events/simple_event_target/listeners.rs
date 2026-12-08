@@ -97,6 +97,7 @@ pub(crate) struct SimpleObjectEventListenerSnapshot<'s> {
     pub(crate) handler_slot: Option<String>,
 }
 
+#[cfg(feature = "devtools-protocol")]
 pub(crate) struct SimpleObjectEventListenerInspectorSnapshot<'s> {
     pub(crate) event_type: String,
     pub(crate) original: v8::Local<'s, v8::Value>,
@@ -527,6 +528,8 @@ pub(crate) fn simple_object_has_event_listeners<'s>(
     false
 }
 
+/// 仅为调试会话采样target的监听器；返回当前Realm局部句柄，调用方不可跨scope持有，无额外错误出口。
+#[cfg(feature = "devtools-protocol")]
 pub(crate) fn simple_event_target_inspector_listener_snapshots<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     target: v8::Local<'s, v8::Object>,

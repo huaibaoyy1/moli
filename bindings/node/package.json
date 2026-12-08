@@ -1,0 +1,10 @@
+{
+  "name": "@huaibao/node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Huaibao Rust Core 的 Node-API 包装",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "engines": { "node": ">=22" },
+  "scripts": { "build:windows": "build-windows.bat", "build:posix": "sh build-posix.sh" }
+}

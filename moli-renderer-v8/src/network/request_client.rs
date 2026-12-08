@@ -1,5 +1,6 @@
 use std::{
     fmt,
+    path::Path,
     sync::{Arc, mpsc},
     thread,
     time::Instant,
@@ -32,9 +33,9 @@ use super::{
 
 #[derive(Clone)]
 pub struct ResourceRequestClient {
-    resource_runtime: BrowserResourceRuntime,
-    page_network_policy: PageNetworkPolicy,
-    browser_site_context: Option<Arc<BrowserCookieFacadeContext>>,
+    pub(super) resource_runtime: BrowserResourceRuntime,
+    pub(super) page_network_policy: PageNetworkPolicy,
+    pub(super) browser_site_context: Option<Arc<BrowserCookieFacadeContext>>,
 }
 
 /// Thread-affine lifetime root for a standalone resource request client.
@@ -210,7 +211,14 @@ impl ResourceRequestClient {
     /// Prefer `fetch_raw_stream_with_cancel()` when the caller can consume raw
     /// chunks or pass them into another streaming boundary.
     pub async fn fetch_raw(&self, request: Request) -> Result<RawResponse> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(response.into_materialized_raw_response()); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return self.fetch_reused_raw_stream(request, FetchCancelHandle::new()).await?.into_response().into_materialized_raw_response().await;
+        }
         let request = self.apply_network_policy(request)?;
+        if let Some(response) = self.local_response(&request) {
+            return Ok(response?.into_materialized_raw_response());
+        }
         self.resource_runtime.client().fetch_raw(request).await
     }
 
@@ -218,7 +226,17 @@ impl ResourceRequestClient {
         &self,
         request: Request,
     ) -> Result<NetworkFetchResult<RawResponse>> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(NetworkFetchResult::without_request_observation(response.into_materialized_raw_response())); }
+        if self.resource_reuse_cache(&request).is_some() {
+            let (response, journal) = self.fetch_reused_raw_stream(request, FetchCancelHandle::new()).await?.into_parts_with_observation_journal();
+            return Ok(NetworkFetchResult::with_observation_journal(response.into_materialized_raw_response().await?, journal));
+        }
         let request = self.apply_network_policy(request)?;
+        if let Some(response) = self.local_response(&request) {
+            return Ok(NetworkFetchResult::without_request_observation(
+                response?.into_materialized_raw_response(),
+            ));
+        }
         self.resource_runtime
             .client()
             .fetch_raw_with_network_metadata(request)
@@ -230,6 +248,10 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<StreamingRawResponse> {
+        if let Some(response) = self.directory_response(&request).await? { return streaming_raw_response_from_local_response(response); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return Ok(self.fetch_reused_raw_stream(request, cancel_handle).await?.into_response());
+        }
         let request = self.apply_network_policy(request)?;
         self.fetch_raw_stream_with_cancel_after_policy(request, cancel_handle)
             .await
@@ -254,6 +276,10 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<Response> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(response); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return self.fetch_reused_raw_stream(request, cancel_handle).await?.into_response().into_lossy_materialized_text_response().await;
+        }
         let request = self.apply_network_policy(request)?;
         self.fetch_text_stream_with_cancel_after_policy(request, cancel_handle)
             .await
@@ -272,7 +298,15 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<NetworkFetchResult<Response>> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(NetworkFetchResult::without_request_observation(response)); }
+        if self.resource_reuse_cache(&request).is_some() {
+            let (response, journal) = self.fetch_reused_raw_stream(request, cancel_handle).await?.into_parts_with_observation_journal();
+            return Ok(NetworkFetchResult::with_observation_journal(response.into_lossy_materialized_text_response().await?, journal));
+        }
         let request = self.apply_network_policy(request)?;
+        if let Some(response) = self.local_response(&request) {
+            return Ok(NetworkFetchResult::without_request_observation(response?));
+        }
         if request.auth_requires_buffered_transport() || !request.follow_redirects {
             return self
                 .resource_runtime
@@ -296,8 +330,12 @@ impl ResourceRequestClient {
         &self,
         request: Request,
     ) -> Result<Response> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(response); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return self.fetch_text_stream_with_cancel(request, FetchCancelHandle::new()).await;
+        }
         let request = self.apply_network_policy(request)?;
-        if let Some(result) = local_text_response(&request) {
+        if let Some(result) = self.local_response(&request) {
             return result;
         }
         let timing_enabled = moli_trace::cdp_nav_timing_enabled();
@@ -460,8 +498,19 @@ impl ResourceRequestClient {
     where
         F: FnOnce(Result<Response>) + Send + 'static,
     {
+        if self.resource_reuse_cache(&request).is_some() || (request.uses_page_network_policy() && self.page_network_policy.snapshot().local_resource_directory().is_some()) {
+            let cancel = FetchCancelHandle::new();
+            resource_load.attach_cancel_handle(cancel.clone());
+            let client = self.clone();
+            resource_load.task_runner().spawn(async move {
+                let result = client.fetch_text_stream_with_cancel(request, cancel).await;
+                resource_load.finish();
+                callback(result);
+            });
+            return Ok(());
+        }
         let request = self.apply_network_policy(request)?;
-        if let Some(result) = local_text_response(&request) {
+        if let Some(result) = self.local_response(&request) {
             let task_runner = resource_load.task_runner();
             task_runner.spawn(async move {
                 resource_load.finish();
@@ -649,6 +698,9 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<Response> {
+        if let Some(response) = self.local_response(&request) {
+            return response;
+        }
         if request.auth_requires_buffered_transport() || !request.follow_redirects {
             // Challenge-response schemes still need libcurl's buffered auth
             // retry behavior until the streaming collector models
@@ -677,7 +729,7 @@ impl ResourceRequestClient {
     where
         F: FnOnce(Result<Response>) + Send + 'static,
     {
-        if let Some(result) = local_text_response(&request) {
+        if let Some(result) = self.local_response(&request) {
             callback(result);
             return Ok(());
         }
@@ -691,8 +743,8 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<StreamingRawResponse> {
-        if let Some(response) = local_text_response(&request) {
-            return streaming_raw_response_from_local_response(response?);
+        if let Some(response) = self.local_raw_stream(&request) {
+            return response;
         }
 
         let cache_key = raw_subresource_memory_cache_key(&request).map(|key| {
@@ -727,9 +779,9 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<NetworkFetchResult<StreamingRawResponse>> {
-        if let Some(response) = local_text_response(&request) {
+        if let Some(response) = self.local_raw_stream(&request) {
             return Ok(NetworkFetchResult::without_request_observation(
-                streaming_raw_response_from_local_response(response?)?,
+                response?,
             ));
         }
 
@@ -772,6 +824,10 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: FetchCancelHandle,
     ) -> Result<NetworkFetchResult<StreamingRawResponse>> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(NetworkFetchResult::without_request_observation(streaming_raw_response_from_local_response(response)?)); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return self.fetch_reused_raw_stream(request, cancel_handle).await;
+        }
         let request = self.apply_network_policy(request)?;
         self.fetch_raw_stream_with_cancel_after_policy_and_network_metadata(request, cancel_handle)
             .await
@@ -863,6 +919,12 @@ impl ResourceRequestClient {
     where
         F: FnOnce(Result<Response>) + Send + 'static,
     {
+        if self.resource_reuse_cache(&request).is_some() || (request.uses_page_network_policy() && self.page_network_policy.snapshot().local_resource_directory().is_some()) {
+            let runner = super::RendererResourceTaskRunner::from_current_tokio()?;
+            let client = self.clone();
+            runner.spawn(async move { callback(client.fetch_text_stream(request).await); });
+            return Ok(());
+        }
         let request = self.apply_network_policy(request)?;
         self.fetch_text_callback_with_cancel_after_policy(
             request,
@@ -933,7 +995,14 @@ impl ResourceRequestClient {
         request: Request,
         cancel_handle: Option<FetchCancelHandle>,
     ) -> Result<Response> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok(response); }
+        if self.resource_reuse_cache(&request).is_some() {
+            return self.fetch_text_stream_with_cancel(request, cancel_handle.unwrap_or_default()).await;
+        }
         let request = self.apply_network_policy(request)?;
+        if let Some(response) = self.local_response(&request) {
+            return Ok(response?);
+        }
         if request.auth_requires_buffered_transport() || !request.follow_redirects {
             // Digest auth retries are still completed inside libcurl on the
             // buffered path. Keep auth requests there until the streaming
@@ -1053,6 +1122,47 @@ impl ResourceRequestClient {
             .optional_resource_fetch_enabled(resource_type)
     }
 
+    /// 设置当前 Page 是否允许请求指定资源类型。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 资源类型，例如脚本或样式表。
+    /// * `enabled` - 为 `false` 时在发送到 wreq 前直接阻止请求。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn set_resource_fetch_enabled(
+        &self,
+        resource_type: SubresourceResourceType,
+        enabled: bool,
+    ) {
+        self.page_network_policy
+            .set_resource_fetch_enabled(resource_type, enabled);
+    }
+
+    /// 查询当前 Page 是否允许请求指定资源类型。
+    ///
+    /// # 参数
+    ///
+    /// * `resource_type` - 要查询的资源类型。
+    ///
+    /// # 返回
+    ///
+    /// 资源类型未被屏蔽时返回 `true`。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn resource_fetch_enabled(&self, resource_type: SubresourceResourceType) -> bool {
+        self.page_network_policy
+            .resource_fetch_enabled(resource_type)
+    }
+
     pub fn set_subframe_loading_enabled(&self, enabled: bool) {
         self.page_network_policy
             .set_subframe_loading_enabled(enabled);
@@ -1078,7 +1188,128 @@ impl ResourceRequestClient {
         self.page_network_policy.set_cache_disabled(disabled);
     }
 
+    /// 注册当前 Page 的 URL 模式响应覆盖；命中时不提交 wreq。
+    ///
+    /// # 参数
+    ///
+    /// * `pattern` - 按 Moli URL 模式语法匹配的完整请求 URL。
+    /// * `content_type` - 本地响应的 MIME 类型。
+    /// * `body` - 注册时读取好的本地资源字节。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。响应内容由调用方负责提供。
+    pub fn set_local_resource_override(
+        &self,
+        pattern: impl Into<Box<str>>,
+        content_type: impl Into<Box<str>>,
+        body: Vec<u8>,
+    ) {
+        self.page_network_policy
+            .set_local_resource_override(crate::network::LocalResourceOverride::new(
+                pattern,
+                content_type,
+                body,
+        ));
+    }
+
+    /// 读取本地文件并注册为当前 Page 的 URL 模式响应覆盖。
+    ///
+    /// 文件只在注册时读取一次，避免请求阶段阻塞 renderer。
+    /// 同一 Page 后续命中会使用捕获的字节，修改文件后需重新注册。
+    ///
+    /// # 参数
+    ///
+    /// * `pattern` - 按 Moli URL 模式语法匹配的完整请求 URL。
+    /// * `content_type` - 本地响应的 MIME 类型。
+    /// * `path` - 本地资源文件路径。
+    ///
+    /// # 返回
+    ///
+    /// 文件读取成功时返回 `Ok(())`。
+    ///
+    /// # 错误
+    ///
+    /// 文件不存在、无权限或读取失败时返回错误。
+    pub fn set_local_resource_override_from_file(
+        &self,
+        pattern: impl Into<Box<str>>,
+        content_type: impl Into<Box<str>>,
+        path: &Path,
+    ) -> Result<()> {
+        let body = std::fs::read(path)
+            .with_context(|| format!("failed to read local resource `{}`", path.display()))?;
+        self.set_local_resource_override(pattern, content_type, body);
+        Ok(())
+    }
+
+    /// 清除当前 Page 注册的所有本地资源响应覆盖。
+    ///
+    /// # 参数
+    ///
+    /// 无。
+    ///
+    /// # 返回
+    ///
+    /// 无返回值。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn clear_local_resource_overrides(&self) {
+        self.page_network_policy.clear_local_resource_overrides();
+    }
+
+    fn local_response(&self, request: &Request) -> Option<Result<Response>> {
+        self.local_response_with(request, Ok, |request, resource| Ok(local_resource_override_response(request, resource)))
+    }
+
+    /// 返回配置命中的本地二进制流；保留相同策略和记录，匹配错误直接传回调用方。
+    fn local_raw_stream(&self, request: &Request) -> Option<Result<StreamingRawResponse>> {
+        self.local_response_with(request, streaming_raw_response_from_local_response, |request, resource| {
+            let (head, body) = local_resource_override_parts(request, resource);
+            streaming_raw_response_from_head_and_body(head, body)
+        })
+    }
+
+    /// 统一两种本地响应的匹配与计时；只在策略命中后构建调用方所需的正文类型。
+    fn local_response_with<T>(
+        &self,
+        request: &Request,
+        from_text: impl FnOnce(Response) -> Result<T>,
+        from_override: impl FnOnce(&Request, crate::network::LocalResourceOverride) -> Result<T>,
+    ) -> Option<Result<T>> {
+        if let Some(response) = local_text_response(request) {
+            return Some(response.and_then(from_text));
+        }
+        if !request.uses_page_network_policy() {
+            return None;
+        }
+        let snapshot = self.page_network_policy.snapshot();
+        if let Some(resource) = snapshot.local_resource_override(&request.url) {
+            if let Some(timing) = request.timing_capture() { timing.record_local(request, &request.url, "local", 200); }
+            return Some(from_override(request, resource));
+        }
+        None
+    }
+
+    /// 参数 request 为显式浏览器请求；返回已校验请求及真实本地响应或策略/I/O 错误。
+    /// CORS 预检前调用，命中本地响应不发 OPTIONS；未命中仍须经过原网络策略。
+    pub(crate) async fn prepare_browser_resource(&self, request: Request) -> Result<(Request, Option<Response>)> {
+        if let Some(response) = self.directory_response(&request).await? { return Ok((request, Some(response))); }
+        let request = self.apply_network_policy(request)?;
+        let response = self.local_response(&request).transpose()?;
+        Ok((request, response))
+    }
+
     fn apply_network_policy(&self, mut request: Request) -> Result<Request> {
+        let broker = self.page_network_policy.request_broker();
+        if request.timing_capture().is_none() { request = request.with_timing_capture(broker.timing_capture()); }
+        request.interception = Some(broker);
         request.browser_origin()?;
         if let Some(browser_site_context) = self.browser_site_context.as_deref() {
             request = request.with_browser_site_context(browser_site_context.clone());
@@ -1128,6 +1359,11 @@ async fn collect_streaming_raw_response_as_text(
     response.into_lossy_materialized_text_response().await
 }
 
+fn local_text_response(request: &Request) -> Option<Result<Response>> {
+    crate::network_host::local_url_response_result(&request.url, &request.method)
+        .map(|result| result.map_err(anyhow::Error::msg))
+}
+
 fn streaming_raw_response_from_cached_subresource(
     response: RawResponse,
 ) -> Result<StreamingRawResponse> {
@@ -1140,14 +1376,51 @@ fn streaming_raw_response_from_cached_subresource(
     streaming_raw_response_from_head_and_body(head, response.clone_body_bytes())
 }
 
-fn local_text_response(request: &Request) -> Option<Result<Response>> {
-    crate::network_host::local_url_response_result(&request.url, &request.method)
-        .map(|result| result.map_err(anyhow::Error::msg))
+pub(super) fn local_resource_override_response(
+    request: &Request,
+    resource: crate::network::LocalResourceOverride,
+) -> Response {
+    let (head, body) = local_resource_override_parts(request, resource);
+    Response::from_head_and_lossy_body_bytes(head, body)
 }
 
-fn streaming_raw_response_from_local_response(response: Response) -> Result<StreamingRawResponse> {
+/// 将本地覆盖表示为原始响应头和字节，文本解码由需要文本的边界处理。
+fn local_resource_override_parts(request: &Request, resource: crate::network::LocalResourceOverride) -> (ResponseHead, Vec<u8>) {
+    let headers = vec![
+        (
+            "Content-Type".to_owned(),
+            resource.content_type.as_bytes().to_vec(),
+        ),
+        (
+            "Content-Length".to_owned(),
+            resource.body.len().to_string().into_bytes(),
+        ),
+    ];
+    (
+        ResponseHead {
+            final_url: request.url.clone(),
+            status: 200,
+            headers,
+            request_cookie_report: None,
+            cookie_set_reports: Vec::new(),
+            redirected: false,
+            redirect_chain: Vec::new(),
+            from_cache: false,
+            negotiated_http_version: None,
+        },
+        if request.method.eq_ignore_ascii_case("HEAD") {
+            Vec::new()
+        } else {
+            resource.body.to_vec()
+        },
+    )
+}
+
+pub(crate) fn streaming_raw_response_from_local_response(response: Response) -> Result<StreamingRawResponse> {
     let raw_response = response.into_materialized_raw_response();
-    streaming_raw_response_from_head_and_body(raw_response.head(), raw_response.clone_body_bytes())
+    let (head, body) = raw_response.into_body();
+    let bytes = body.try_into_materialized_bytes().map_err(|_| anyhow!("local response body was not materialized"))?;
+    streaming_raw_response_from_head_and_body(head, bytes)
 }
 
 fn response_with_memory_cache_hit(mut response: Response) -> Response {
@@ -1159,7 +1432,7 @@ fn response_with_memory_cache_hit(mut response: Response) -> Response {
     response
 }
 
-fn streaming_raw_response_from_head_and_body(
+pub(super) fn streaming_raw_response_from_head_and_body(
     head: ResponseHead,
     body: Vec<u8>,
 ) -> Result<StreamingRawResponse> {
@@ -1180,5 +1453,5 @@ fn streaming_raw_response_from_head_and_body(
     ))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "renderer-network-tests"))]
 mod tests;

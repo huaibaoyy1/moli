@@ -141,6 +141,8 @@ fn fail_protocol<'s>(
     state::finish(scope, state);
 }
 
+/// 用当前 `scope` 处理 `args` 中的接收状态，并以 `rv` 返回 undefined。
+/// 反序列化失败时先将 DataCloneError 入对端队列，再关闭端口，最后结清可能重入的读操作。
 fn messageerror_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -158,8 +160,9 @@ fn messageerror_callback<'s>(
             "Failed to deserialize transferred stream chunk.",
             "DataCloneError",
         );
-        error_stream(scope, stream, error);
+        let _ = protocol::post(scope, state, MessageKind::Error, error);
         state::finish(scope, state);
+        error_stream(scope, stream, error);
     }
     rv.set_undefined();
 }

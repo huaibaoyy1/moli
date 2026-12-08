@@ -22,6 +22,8 @@ use crate::web_api_interfaces;
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
+const MEDIA_QUERY_LIST_QUERY_SLOT: &str = "__moliMediaQueryListQuery";
+
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::MediaQueryList)]
 struct MediaQueryListObjectDeclaration {
@@ -95,6 +97,10 @@ fn media_query_list_attribute_getter_callback<'s>(
             .unwrap_or_else(|| scope.get_current_context());
         let scope = &mut v8::ContextScope::new(scope, context);
         let media = media_query_list_media_slot(scope, args.this()).unwrap_or_default();
+        if let Some(matches) = profile_matches(scope, args.this(), &media) {
+            rv.set_bool(matches);
+            return;
+        }
         let matches = if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
             let host = unsafe { &*host_ptr };
             evaluate_match_media_query_list_with_viewport(
@@ -174,14 +180,17 @@ pub(crate) fn window_match_media_callback<'s>(
         } else {
             (None, match_media_style_viewport(None))
         };
-    let matches = evaluate_match_media_query_list_with_viewport(
-        &serialized_query,
-        emulated_media.as_ref(),
-        viewport,
-    );
+    let matches = evaluate_match_media_query_list_with_viewport(&serialized_query, emulated_media.as_ref(), viewport);
     let mql = MediaQueryListObjectDeclaration::new(serialized_query, matches)
         .bind(scope)
         .expect("MediaQueryList declaration should bind");
+    if let Some(query) = v8::String::new(scope, &parsed.query) {
+        set_private_value(scope, mql, MEDIA_QUERY_LIST_QUERY_SLOT, query.into());
+    }
+    let media = media_query_list_media_slot(scope, mql).unwrap_or_default();
+    if let Some(matches) = profile_matches(scope, mql, &media) {
+        set_media_query_list_bool_slot(scope, mql, MEDIA_QUERY_LIST_MATCHES_SLOT, matches);
+    }
     mark_simple_event_target_slot(scope, mql, MEDIA_QUERY_LIST_LISTENERS_SLOT);
     install_simple_event_target_ordered_handlers(scope, mql);
     if global_queue_array(scope, MEDIA_QUERY_LIST_REGISTRY_SLOT).is_none() {
@@ -232,11 +241,7 @@ pub(crate) fn dispatch_media_query_list_change_events<'s>(
         }
         let previous_matches = get_private_value(scope, mql, MEDIA_QUERY_LIST_MATCHES_SLOT)
             .is_some_and(|value| value.boolean_value(scope));
-        let current_matches = evaluate_match_media_query_list_with_viewport(
-            &media,
-            Some(&current_media),
-            current_viewport,
-        );
+        let current_matches = profile_matches(scope, mql, &media).unwrap_or_else(|| evaluate_match_media_query_list_with_viewport(&media, Some(&current_media), current_viewport));
         set_media_query_list_bool_slot(scope, mql, MEDIA_QUERY_LIST_MATCHES_SLOT, current_matches);
         if previous_matches == current_matches {
             continue;
@@ -246,6 +251,14 @@ pub(crate) fn dispatch_media_query_list_change_events<'s>(
         dispatched = true;
     }
     dispatched
+}
+
+/// 从对象创建 Realm 的配置读取查询结果；参数为作用域、原生列表和规范化查询，返回可选布尔值，无配置时由调用方动态计算；保留原输入避免 CSS 规范化改变 JSON 键，每次只查询一个字段。
+fn profile_matches<'s>(scope: &mut v8::PinScope<'s, '_>, list: v8::Local<'s, v8::Object>, media: &str) -> Option<bool> {
+    let profile = crate::fingerprint_profile::for_object(scope, list)?;
+    let table = profile.section("matchMedia")?;
+    let query = get_private_value(scope, list, MEDIA_QUERY_LIST_QUERY_SLOT)?.to_rust_string_lossy(scope);
+    table.get(&query).or_else(|| table.get(media))?.as_bool()
 }
 
 fn media_query_list_slot_value<'s>(

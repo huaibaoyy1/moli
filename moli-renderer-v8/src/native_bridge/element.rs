@@ -35,50 +35,6 @@ mod events;
 mod focus;
 mod forms;
 
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct FormLookupWork {
-    pub traversals: u64,
-    pub enumerations: u64,
-    pub inspected_nodes: u64,
-}
-
-#[cfg(test)]
-std::thread_local! {
-    static FORM_LOOKUP_WORK: std::cell::Cell<FormLookupWork> = const { std::cell::Cell::new(FormLookupWork { traversals: 0, enumerations: 0, inspected_nodes: 0 }) };
-}
-
-#[cfg(test)]
-pub(crate) fn take_form_lookup_work_for_test() -> FormLookupWork {
-    FORM_LOOKUP_WORK.with(|work| work.replace(FormLookupWork::default()))
-}
-
-#[cfg(test)]
-fn record_form_lookup_traversal_for_test() {
-    FORM_LOOKUP_WORK.with(|work| {
-        let mut current = work.get();
-        current.traversals += 1;
-        work.set(current);
-    });
-}
-
-#[cfg(test)]
-fn record_form_lookup_enumeration_for_test() {
-    FORM_LOOKUP_WORK.with(|work| {
-        let mut current = work.get();
-        current.enumerations += 1;
-        work.set(current);
-    });
-}
-
-#[cfg(test)]
-fn record_form_lookup_node_for_test() {
-    FORM_LOOKUP_WORK.with(|work| {
-        let mut current = work.get();
-        current.inspected_nodes += 1;
-        work.set(current);
-    });
-}
 mod geometry;
 mod global_attributes;
 mod html_elements;
@@ -131,7 +87,11 @@ use self::base_prototypes::*;
 mod resource_elements;
 use self::resource_elements::*;
 mod form_controls;
-use self::form_controls::*;
+#[cfg(test)]
+pub(crate) use self::form_controls::{
+    FormLookupWork, record_form_lookup_enumeration_for_test, record_form_lookup_node_for_test,
+    record_form_lookup_traversal_for_test, take_form_lookup_work_for_test,
+};
 mod embedded_elements;
 use self::embedded_elements::*;
 mod media_elements;
@@ -139,13 +99,21 @@ use self::media_elements::*;
 mod text_elements;
 use self::text_elements::*;
 mod form_methods;
-use self::form_methods::*;
+mod prototype_installers;
+pub(crate) use prototype_installers::{
+    install_element_template_bindings, install_global_event_handler_template_bindings,
+    install_svg_element_final_event_handler_template_bindings,
+    install_svg_element_late_event_handler_template_bindings,
+    install_svg_element_trailing_global_attributes,
+};
+mod ordered_forms;
 mod table_elements;
 use self::table_elements::*;
 mod shadow_template;
 pub(in crate::native_bridge) use self::base_prototypes::BODY_LEGACY_PROTOTYPE_ACCESSORS;
 pub(crate) use self::base_prototypes::{
-    computed_style_property_for_handle, install_html_select_element_prototype_bindings,
+    computed_style_property_for_handle, install_html_input_element_prototype_bindings,
+    install_html_select_element_prototype_bindings,
 };
 use self::shadow_template::*;
 
@@ -195,7 +163,7 @@ pub(crate) use activation::{
 };
 pub(crate) use activation::{
     activate_default_submit_button_via_keyboard, activate_handle_after_pointer_release,
-    activate_handle_via_click, activate_handle_via_click_with_detail_and_modifiers,
+    activate_handle_via_click_with_detail_and_modifiers,
     activate_handle_via_synthetic_click, dispatched_click_activation_target,
     finish_legacy_activation_for_dispatched_click, perform_auxiliary_link_default_action,
     perform_click_default_action_for_dispatched_event, perform_drop_default_action,
@@ -256,9 +224,8 @@ pub(crate) use details_dialog::{
     queue_parser_details_toggle_events_in_subtree,
 };
 pub(crate) use event_handlers::compile_window_body_onmessageerror_attribute;
-use event_handlers::install_global_event_handler_template_bindings as install_global_event_handler_templates_for_owner;
 pub(crate) use event_handlers::{
-    EventAttributeHandlerScope, GlobalEventHandlerOwner, compile_event_attribute_handler_for_owner,
+    EventAttributeHandlerScope, compile_event_attribute_handler_for_owner,
     initialize_parser_inserted_body_window_event_handlers,
 };
 use event_handlers::{
@@ -268,6 +235,7 @@ use event_handlers::{
 };
 pub(in crate::native_bridge::element) use events::construct_event;
 pub(crate) use events::construct_focus_event;
+pub(crate) use events::{begin_native_mouse_input, native_input_context};
 pub(crate) use events::{
     NodePublicEventDispatchOutcome, TextEditInputType, TouchEventPoint, construct_command_event,
     construct_drag_event, construct_input_event, construct_interest_event,
@@ -291,7 +259,7 @@ pub(crate) use focus::{
     update_focus,
 };
 use focus::{is_disabled_form_control, is_focusable};
-pub(super) use focus::{node_blur_callback, node_focus_callback};
+pub(crate) use focus::{node_blur_callback, node_focus_callback};
 pub(super) use forms::{
     button_command_for_element_getter_function, button_command_for_element_setter_function,
     button_disabled_getter_function, button_disabled_setter_function,
@@ -411,7 +379,7 @@ pub use geometry::ClientRect;
 #[cfg(test)]
 pub(crate) use geometry::observable_scrollbar_hit_test;
 pub(crate) use geometry::{
-    InputSurfaceHit, apply_scroll_observable_effects, input_surface_hit_test,
+    InputHit, InputSurfaceHit, apply_scroll_observable_effects, input_surface_hit_test,
     observable_caret_position, observable_deep_hit_test, observable_document_metrics,
     observable_event_offset, observable_geometry_batch, observable_geometry_query,
     observable_hit_test, observable_hit_test_all, observable_input_hit_test,
@@ -457,7 +425,7 @@ pub(super) use global_attributes::{
     html_version_getter_function, html_vspace_getter_function, html_width_getter_function,
     image_decoding_setter_function, image_long_desc_setter_function, image_lowsrc_setter_function,
     link_target_getter_function, link_target_setter_function, node_access_key_getter_function,
-    node_access_key_label_getter_function, node_access_key_setter_function,
+    node_access_key_setter_function,
     node_allow_fullscreen_getter_function, node_allow_fullscreen_setter_function,
     node_autocapitalize_getter_function, node_autocapitalize_setter_function,
     node_autocorrect_getter_function, node_autocorrect_setter_function,
@@ -554,7 +522,7 @@ pub(super) use media::{
     media_default_muted_getter_function, media_default_muted_setter_function,
     media_duration_getter_function, media_ended_getter_function, media_error_getter_function,
     media_height_getter_function, media_height_setter_function, media_load_callback,
-    media_loading_getter_function, media_loading_setter_function, media_loop_getter_function,
+    media_loop_getter_function,
     media_loop_setter_function, media_muted_getter_function, media_muted_setter_function,
     media_network_state_getter_function, media_pause_callback, media_paused_getter_function,
     media_play_callback, media_playback_rate_getter_function, media_playback_rate_setter_function,
@@ -585,6 +553,7 @@ pub(super) use query::{
     node_query_selector_all_callback, node_query_selector_callback,
 };
 use reflection::{
+    reflected_element_attribute_handle, resolved_reflected_element_attribute_handle,
     CrossOriginReflection, DomStringReflection, ElementReflectionInterface,
     NullToEmptyDomStringReflection, UnsignedLongReflection, UsvStringReflection,
     attribute_property_getter_from_object_or_detached,
@@ -613,8 +582,7 @@ use shadow_dom::{
     shadow_root_slot_assignment_getter_function, shadow_root_style_sheets_getter_function,
     slot_assign_callback, slot_assigned_elements_callback, slot_assigned_nodes_callback,
     slot_assigned_slot_getter_function, slot_name_getter_function, slot_name_setter_function,
-    template_content_getter_function, template_shadow_root_adopted_style_sheets_getter_function,
-    template_shadow_root_adopted_style_sheets_setter_function,
+    template_content_getter_function,
     template_shadow_root_clonable_getter_function, template_shadow_root_clonable_setter_function,
     template_shadow_root_custom_element_registry_getter_function,
     template_shadow_root_custom_element_registry_setter_function,
@@ -657,7 +625,7 @@ pub(super) use template_install::{
 };
 pub(super) use tree_mutation::{
     node_insert_adjacent_element_callback, node_insert_adjacent_html_callback,
-    node_insert_adjacent_node_callback, node_insert_adjacent_text_callback,
+    node_insert_adjacent_text_callback,
 };
 pub(in crate::native_bridge) use url_attributes::parse_url_with_document_query_encoding;
 pub(super) use url_attributes::update_iframe_snapshot_navigation;
@@ -675,6 +643,18 @@ pub(in crate::native_bridge) fn set_live_element_attribute_appending_to_current_
     name: &str,
     value: &str,
 ) -> bool {
+    set_live_element_attribute_with_match(scope, runtime_ptr, handle, name, value, false)
+}
+
+/// 写入 `handle` 的属性并派发既有副作用。`match_content` 指定空命名空间，返回值仅表示值是否变化。
+fn set_live_element_attribute_with_match(
+    scope: &mut v8::PinScope<'_, '_>,
+    runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
+    name: &str,
+    value: &str,
+    match_content: bool,
+) -> bool {
     clear_detached_iframe_context_before_navigation_attribute_change(
         scope,
         runtime_ptr,
@@ -685,12 +665,13 @@ pub(in crate::native_bridge) fn set_live_element_attribute_appending_to_current_
     let image_plan =
         plan_image_attribute_mutation(unsafe { &*runtime_ptr }, handle, name, Some(value));
     let runtime = unsafe { &mut *runtime_ptr };
-    let did_set = runtime.set_attribute_appending_to_current_reaction_queue(
+    let did_set = runtime.set_attribute_appending_with_match(
         scope,
         runtime_ptr,
         handle,
         name,
         value,
+        match_content,
     );
     if did_set && name.eq_ignore_ascii_case("style") {
         runtime.set_element_inline_style_current_base_url(handle);
@@ -791,6 +772,17 @@ pub(in crate::native_bridge) fn remove_live_element_attribute_appending_to_curre
     handle: DomHandle,
     name: &str,
 ) -> bool {
+    remove_live_element_attribute_with_match(scope, runtime_ptr, handle, name, false)
+}
+
+/// `match_content` 启用空命名空间匹配。沿用 `handle` 的原生副作用，返回属性是否已移除。
+fn remove_live_element_attribute_with_match(
+    scope: &mut v8::PinScope<'_, '_>,
+    runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
+    name: &str,
+    match_content: bool,
+) -> bool {
     clear_detached_iframe_context_before_navigation_attribute_change(
         scope,
         runtime_ptr,
@@ -800,11 +792,12 @@ pub(in crate::native_bridge) fn remove_live_element_attribute_appending_to_curre
     );
     let image_plan = plan_image_attribute_mutation(unsafe { &*runtime_ptr }, handle, name, None);
     let runtime = unsafe { &mut *runtime_ptr };
-    let did_remove = runtime.remove_attribute_appending_to_current_reaction_queue(
+    let did_remove = runtime.remove_attribute_appending_with_match(
         scope,
         runtime_ptr,
         handle,
         name,
+        match_content,
     );
     if did_remove {
         crate::context_bootstrap::reset_html_canvas_backing_store_for_dimension_assignment(
@@ -958,7 +951,7 @@ fn element_id_setter_function<'s>(
     rv.set_undefined();
 }
 
-fn element_class_name_getter_function<'s>(
+pub(crate) fn element_class_name_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -972,7 +965,7 @@ fn element_class_name_getter_function<'s>(
     set_element_string_return_value(scope, &mut rv, &value);
 }
 
-fn element_class_name_setter_function<'s>(
+pub(crate) fn element_class_name_setter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -1336,7 +1329,7 @@ fn element_attributes_getter_function<'s>(
     rv.set(wrapper.into());
 }
 
-fn element_custom_element_registry_getter_function<'s>(
+pub(crate) fn element_custom_element_registry_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -1352,260 +1345,6 @@ fn element_custom_element_registry_getter_function<'s>(
     match unsafe { &mut *runtime_ptr }.custom_element_registry_value_for_handle(scope, handle) {
         Some(value) => rv.set(value),
         None => rv.set_undefined(),
-    }
-}
-
-pub(crate) fn install_global_event_handler_template_bindings<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    template: v8::Local<'s, v8::FunctionTemplate>,
-    interface_name: &str,
-) {
-    let owner = match interface_name {
-        "Document" => GlobalEventHandlerOwner::Document,
-        "HTMLElement" | "SVGElement" | "MathMLElement" => GlobalEventHandlerOwner::Element,
-        _ => return,
-    };
-    install_global_event_handler_templates_for_owner(scope, template, owner);
-}
-
-pub(crate) fn install_element_template_bindings<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    template: v8::Local<'s, v8::FunctionTemplate>,
-    interface_name: &str,
-) {
-    let prototype = template.prototype_template(scope);
-    macro_rules! install {
-        ($($declaration:ident),+ $(,)?) => {{
-            $($declaration::initialize_prototype_template(scope, prototype);)+
-        }};
-    }
-
-    match interface_name {
-        "Element" => install!(
-            ElementAriaStringReflectionDeclaration,
-            ElementAriaElementReflectionDeclaration,
-            ElementPrototypeReflectionDeclaration,
-            ElementPrototypeQueryAndAttributeMethodsDeclaration,
-            ExtendedElementPrototypeMethodsDeclaration,
-            ElementGeometryPrototypeDeclaration,
-            ElementStylePrototypeDeclaration,
-        ),
-        "Document" => install!(DocumentCustomElementRegistryPrototypeDeclaration),
-        "HTMLElement" => install!(
-            ElementStylePrototypeDeclaration,
-            HtmlOrForeignElementPrototypeDeclaration,
-            HtmlElementStandardPrototypeDeclaration,
-            HtmlElementActionPrototypeDeclaration,
-            HtmlElementPopoverPrototypeDeclaration,
-            HtmlElementGeometryPrototypeDeclaration,
-        ),
-        "SVGElement" | "MathMLElement" => install!(
-            ElementStylePrototypeDeclaration,
-            HtmlOrForeignElementPrototypeDeclaration,
-        ),
-        _ => {}
-    }
-
-    if let Some(interface) = HTML_ALIGN_REFLECTION_INTERFACES
-        .iter()
-        .copied()
-        .find(|interface| interface.name() == interface_name)
-    {
-        install_html_align_template_binding(scope, prototype, interface);
-    }
-    if HTML_COMPACT_REFLECTION_INTERFACES.contains(&interface_name) {
-        install!(HtmlCompactPrototypeDeclaration);
-    }
-    if let Some(interface) = HTML_NAME_REFLECTION_INTERFACES
-        .iter()
-        .copied()
-        .find(|interface| interface.name() == interface_name)
-    {
-        install_html_name_template_binding(scope, prototype, interface);
-    }
-    if HTML_FORM_OWNER_REFLECTION_INTERFACES
-        .iter()
-        .any(|interface| interface.name() == interface_name)
-    {
-        install!(HtmlFormOwnerPrototypeDeclaration);
-    }
-    if matches!(
-        interface_name,
-        "HTMLButtonElement"
-            | "HTMLInputElement"
-            | "HTMLMeterElement"
-            | "HTMLOutputElement"
-            | "HTMLProgressElement"
-            | "HTMLSelectElement"
-            | "HTMLTextAreaElement"
-    ) {
-        install!(LabelableElementPrototypeDeclaration);
-    }
-    if matches!(interface_name, "HTMLInputElement" | "HTMLTextAreaElement") {
-        install!(
-            TextControlPrototypeMethodsDeclaration,
-            TextControlSelectionPrototypeDeclaration,
-        );
-    }
-    if matches!(
-        interface_name,
-        "HTMLButtonElement"
-            | "HTMLFieldSetElement"
-            | "HTMLInputElement"
-            | "HTMLObjectElement"
-            | "HTMLOutputElement"
-            | "HTMLSelectElement"
-            | "HTMLTextAreaElement"
-    ) {
-        install!(
-            FormControlValidationPrototypeAccessorsDeclaration,
-            FormControlValidationPrototypeMethodsDeclaration,
-        );
-    }
-
-    match interface_name {
-        "HTMLLIElement" => install!(HtmlLiElementValuePrototypeDeclaration),
-        "HTMLOListElement" => install!(HtmlOListElementPrototypeDeclaration),
-        "HTMLUListElement" => install!(HtmlUListElementPrototypeDeclaration),
-        "HTMLBodyElement" => install!(
-            HtmlBodyOrFrameSetEventHandlersPrototypeDeclaration,
-            HtmlBodyElementLegacyPrototypeDeclaration,
-        ),
-        "HTMLFrameSetElement" => {
-            install!(
-                HtmlBodyOrFrameSetEventHandlersPrototypeDeclaration,
-                HtmlFrameSetElementLegacyPrototypeDeclaration,
-            );
-        }
-        "HTMLHRElement" => install!(HtmlHrElementLegacyPrototypeDeclaration),
-        "HTMLFontElement" => install!(HtmlFontElementLegacyPrototypeDeclaration),
-        "HTMLMarqueeElement" => install!(HtmlMarqueeElementLegacyPrototypeDeclaration),
-        "HTMLScriptElement" => install!(HtmlScriptElementPrototypeDeclaration),
-        "SVGScriptElement" => install!(SvgScriptElementPrototypeDeclaration),
-        "SVGImageElement" => install!(SvgImageElementPrototypeDeclaration),
-        "HTMLStyleElement" => install!(HtmlStyleElementPrototypeDeclaration),
-        "SVGStyleElement" => install!(SvgStyleElementPrototypeDeclaration),
-        "HTMLTableElement" => install!(HtmlTableElementPrototypeDeclaration),
-        "HTMLHtmlElement" => install!(HtmlHtmlElementPrototypeDeclaration),
-        "HTMLAnchorElement" => {
-            install!(
-                HtmlAnchorElementUrlPrototypeDeclaration,
-                HtmlAnchorElementTargetPrototypeDeclaration,
-                HtmlAnchorElementPrototypeDeclaration,
-            );
-            install_html_rel_template_bindings(
-                scope,
-                prototype,
-                ElementReflectionInterface::HtmlAnchorElement,
-            );
-        }
-        "HTMLAreaElement" => {
-            install!(
-                HtmlAreaElementUrlPrototypeDeclaration,
-                HtmlAreaElementTargetPrototypeDeclaration,
-                HtmlAreaElementReferrerPolicyPrototypeDeclaration,
-                HtmlAreaElementPrototypeDeclaration,
-            );
-            install_html_rel_template_bindings(
-                scope,
-                prototype,
-                ElementReflectionInterface::HtmlAreaElement,
-            );
-        }
-        "HTMLFrameElement" => install!(HtmlFrameElementLegacyPrototypeDeclaration),
-        "HTMLIFrameElement" => install!(HtmlIFrameElementPrototypeDeclaration),
-        "HTMLSourceElement" => install!(HtmlSourceElementUrlPrototypeDeclaration),
-        "HTMLEmbedElement" => install!(HtmlEmbedElementUrlPrototypeDeclaration),
-        "HTMLBaseElement" => install!(
-            HtmlBaseElementUrlPrototypeDeclaration,
-            HtmlBaseElementTargetPrototypeDeclaration,
-        ),
-        "HTMLLinkElement" => {
-            install!(
-                HtmlLinkElementUrlPrototypeDeclaration,
-                HtmlLinkElementTargetPrototypeDeclaration,
-            );
-            install_html_rel_template_bindings(
-                scope,
-                prototype,
-                ElementReflectionInterface::HtmlLinkElement,
-            );
-        }
-        "HTMLMetaElement" => install!(
-            HtmlMetaElementPrototypeDeclaration,
-            HtmlMetaElementMediaPrototypeDeclaration,
-        ),
-        "HTMLFieldSetElement" => install!(HtmlFieldSetElementPrototypeDeclaration),
-        "HTMLDataListElement" => install!(HtmlDataListElementPrototypeDeclaration),
-        "HTMLLegendElement" => install!(HtmlLegendElementPrototypeDeclaration),
-        "HTMLMeterElement" => install!(HtmlMeterElementPrototypeDeclaration),
-        "HTMLProgressElement" => install!(HtmlProgressElementPrototypeDeclaration),
-        "HTMLButtonElement" => install!(HtmlButtonElementValuePrototypeDeclaration),
-        "HTMLInputElement" => install!(
-            HtmlInputElementValuePrototypeDeclaration,
-            HtmlInputElementPrototypeMethodsDeclaration,
-        ),
-        "HTMLOutputElement" => install!(HtmlOutputElementValuePrototypeDeclaration),
-        "HTMLTextAreaElement" => install!(
-            HtmlTextAreaElementValuePrototypeDeclaration,
-            HtmlTextAreaElementPrototypeDeclaration,
-        ),
-        "HTMLTitleElement" => install!(HtmlTitleElementTextPrototypeDeclaration),
-        "HTMLDetailsElement" => install!(HtmlDetailsElementPrototypeDeclaration),
-        "HTMLDialogElement" => install!(HtmlDialogElementPrototypeDeclaration),
-        "HTMLQuoteElement" => install!(HtmlQuoteElementPrototypeDeclaration),
-        "HTMLModElement" => install!(HtmlModElementPrototypeDeclaration),
-        "HTMLTimeElement" => install!(HtmlTimeElementPrototypeDeclaration),
-        "HTMLPreElement" => install!(HtmlPreElementPrototypeDeclaration),
-        "HTMLBRElement" => install!(HtmlBrElementPrototypeDeclaration),
-        "HTMLOptGroupElement" => install!(
-            HtmlOptGroupElementDisabledPrototypeDeclaration,
-            HtmlOptGroupElementLabelPrototypeDeclaration,
-        ),
-        "HTMLOptionElement" => install!(
-            HtmlOptionElementValuePrototypeDeclaration,
-            HtmlOptionElementStatePrototypeDeclaration,
-            HtmlOptionElementLabelPrototypeDeclaration,
-            HtmlOptionElementTextPrototypeDeclaration,
-        ),
-        "HTMLDataElement" => install!(HtmlDataElementValuePrototypeDeclaration),
-        "HTMLParamElement" => install!(HtmlParamElementPrototypeDeclaration),
-        "HTMLObjectElement" => install!(HtmlObjectElementPrototypeDeclaration),
-        "HTMLLabelElement" => install!(HtmlLabelElementPrototypeDeclaration),
-        "HTMLFormElement" => {
-            install_html_form_element_prototype_bindings(scope, prototype);
-        }
-        "HTMLMediaElement" => install!(
-            HtmlMediaElementPrototypeDeclaration,
-            HtmlMediaElementPrototypeMethodsDeclaration,
-        ),
-        "HTMLVideoElement" => install!(HtmlVideoElementPrototypeDeclaration),
-        "HTMLImageElement" => install!(
-            HtmlImageElementUrlPrototypeDeclaration,
-            HtmlImageElementPrototypeMethodsDeclaration,
-        ),
-        "HTMLSelectElement" => install!(HtmlSelectElementPrototypeMethodsDeclaration),
-        "HTMLTableSectionElement" => install!(
-            HtmlTableSectionElementPrototypeDeclaration,
-            HtmlTableSectionElementPrototypeMethodsDeclaration,
-            HtmlTableSectionElementLegacyPrototypeDeclaration,
-        ),
-        "HTMLTableRowElement" => install!(
-            HtmlTableRowElementPrototypeDeclaration,
-            HtmlTableRowElementPrototypeMethodsDeclaration,
-            HtmlTableRowElementLegacyPrototypeDeclaration,
-        ),
-        "HTMLTableColElement" => install!(HtmlTableColElementLegacyPrototypeDeclaration),
-        "HTMLTableCellElement" => install!(
-            HtmlTableCellElementPrototypeDeclaration,
-            HtmlTableCellElementLegacyPrototypeDeclaration,
-        ),
-        "ShadowRoot" => install!(ShadowRootPrototypeReflectionDeclaration),
-        "Text" => install!(TextPrototypeReflectionDeclaration),
-        "HTMLTrackElement" => install!(HtmlTrackElementPrototypeDeclaration),
-        "HTMLSlotElement" => install!(HtmlSlotElementPrototypeDeclaration),
-        "HTMLTemplateElement" => install!(HtmlTemplateElementPrototypeDeclaration),
-        _ => {}
     }
 }
 
@@ -1750,92 +1489,8 @@ fn aria_element_reference_attribute_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn element_reference_is_in_valid_scope(
-    runtime: &JsContextHost,
-    owner: DomHandle,
-    candidate: DomHandle,
-) -> bool {
-    if !node_is_element(runtime, candidate) {
-        return false;
-    }
-    let Some(candidate_root) = runtime.dom_host().root_node_handle(candidate) else {
-        return false;
-    };
-    let Some(mut owner_root) = runtime.dom_host().root_node_handle(owner) else {
-        return false;
-    };
-    loop {
-        if candidate_root == owner_root {
-            return true;
-        }
-        if !runtime.dom_host().is_shadow_root(owner_root) {
-            return false;
-        }
-        let Some(host) = runtime.dom_host().shadow_root_host(owner_root) else {
-            return false;
-        };
-        let Some(next_root) = runtime.dom_host().root_node_handle(host) else {
-            return false;
-        };
-        owner_root = next_root;
-    }
-}
-
-fn element_by_id_including_disconnected(
-    runtime: &JsContextHost,
-    owner: DomHandle,
-    id: &str,
-) -> Option<DomHandle> {
-    if id.is_empty() {
-        return None;
-    }
-    let root = runtime.dom_host().root_node_handle(owner)?;
-    let mut stack = runtime
-        .dom_host()
-        .child_handles_reversed(root)
-        .collect::<Vec<_>>();
-    while let Some(candidate) = stack.pop() {
-        if node_is_element(runtime, candidate)
-            && runtime.dom_host().get_attribute(candidate, "id").as_deref() == Some(id)
-        {
-            return Some(candidate);
-        }
-        stack.extend(runtime.dom_host().child_handles_reversed(candidate));
-    }
-    None
-}
-
-pub(in crate::native_bridge::element) fn reflected_element_attribute_handle(
-    runtime: &JsContextHost,
-    owner: DomHandle,
-    attribute: &str,
-) -> Option<DomHandle> {
-    let candidate = match runtime
-        .dom_host()
-        .explicit_element_references(owner, attribute)
-    {
-        Some(references) => references.into_iter().next()?,
-        None => {
-            let id = runtime.dom_host().get_attribute(owner, attribute)?;
-            element_by_id_including_disconnected(runtime, owner, &id)?
-        }
-    };
-    if !element_reference_is_in_valid_scope(runtime, owner, candidate) {
-        return None;
-    }
-    runtime
-        .dom_host()
-        .resolve_reference_target_chain(candidate)
-        .map(|_| candidate)
-}
-
-pub(in crate::native_bridge::element) fn resolved_reflected_element_attribute_handle(
-    runtime: &JsContextHost,
-    owner: DomHandle,
-    attribute: &str,
-) -> Option<DomHandle> {
-    reflected_element_attribute_handle(runtime, owner, attribute)
-        .and_then(|candidate| runtime.dom_host().resolve_reference_target_chain(candidate))
-}
-
 pub(crate) use geometry::read_client_rects;
+
+pub(crate) use event_handlers::{document_event_handler_getter_function, document_event_handler_setter_function};
+
+pub(crate) use event_handlers::legacy_event_handler_receiver;

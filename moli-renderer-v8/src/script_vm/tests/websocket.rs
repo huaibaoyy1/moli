@@ -51,6 +51,7 @@ fn loading_worker_terminate_blocks_late_script_loaded_transition() {
             assert!(host.post_worker_message(worker_id, queued_before_terminate));
             assert!(host.terminate_worker(worker_id));
             let finished = host.finish_loading_worker(
+                scope,
                 worker_id,
                 "https://example.com/worker.js".to_owned(),
                 crate::worker::WorkerScriptSource::text(

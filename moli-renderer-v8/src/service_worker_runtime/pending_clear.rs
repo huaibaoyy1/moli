@@ -18,6 +18,7 @@ pub(super) enum ServiceWorkerPendingClearPhase {
 }
 
 impl ServiceWorkerPendingClearPhase {
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn as_str(self) -> Option<&'static str> {
         match self {
             Self::NotPending => None,
@@ -153,9 +154,11 @@ fn clear_registration_versions_locked(
     version_ids
         .into_iter()
         .flat_map(|version_id| {
-            let mut progress = vec![LifecycleProgress::ForceUpdatePageLoadCompleted(
+            let mut progress = Vec::new();
+            #[cfg(feature = "devtools-protocol")]
+            progress.push(LifecycleProgress::ForceUpdatePageLoadCompleted(
                 state.take_force_update_page_load_waiters_for_version(version_id),
-            )];
+            ));
             state.record_target_destroyed(version_id);
             if let Some(mut version) = state.versions.remove(&version_id)
                 && let Some(host) = version.running_state.take_host_for_shutdown()

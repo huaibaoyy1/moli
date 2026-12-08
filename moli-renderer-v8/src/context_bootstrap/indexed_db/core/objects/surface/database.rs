@@ -6,12 +6,14 @@ use moli_webapi_declare::WebApiObject;
 #[webapi(
     interface = web_api_interfaces::IDBDatabase,
     scope_lifetime = 'scope,
-    data_properties,
     enumerable
 )]
 struct IdbDatabaseSurfaceDeclaration<'scope, 'value> {
+    #[webapi(slot = INDEXED_DB_DATABASE_NAME_SLOT)]
     name: &'value str,
+    #[webapi(slot = INDEXED_DB_DATABASE_VERSION_SLOT)]
     version: f64,
+    #[webapi(slot = INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT)]
     object_store_names: v8::Local<'scope, v8::Object>,
 }
 

@@ -1,3 +1,5 @@
+#[cfg(any(test, feature = "devtools-protocol"))]
+use moli_shared_worker::SharedWorkerRegistryDiagnostics;
 use std::{
     fmt,
     sync::{Arc, OnceLock, Weak},
@@ -7,7 +9,6 @@ use moli_shared_worker::{
     SharedWorkerClientId, SharedWorkerClientOwnerId, SharedWorkerClientRemoval,
     SharedWorkerConnectAction, SharedWorkerDescriptor, SharedWorkerInstanceId,
     SharedWorkerInstanceRemoval, SharedWorkerKey, SharedWorkerLoadFailure, SharedWorkerLoadReady,
-    SharedWorkerRegistryDiagnostics,
 };
 use parking_lot::Mutex;
 use tracing::trace;
@@ -249,10 +250,12 @@ impl SharedWorkerRuntimeService {
             .take_context_shutdown_hosts(|| self.remove_all_matching_instances())
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn matching_diagnostics(&self) -> SharedWorkerRegistryDiagnostics {
         self.inner.matching.diagnostics()
     }
 
+    #[cfg(any(test, feature = "devtools-protocol"))]
     pub(super) fn loading_host_count(&self) -> usize {
         self.inner.hosts.loading_host_count()
     }

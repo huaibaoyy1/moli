@@ -1,6 +1,6 @@
 use super::{
     identity::class_list_runtime_handle_and_kind_from_object,
-    tokens::{class_list_tokens, set_class_list_tokens, token_list_attribute_name},
+    tokens::{class_list_tokens, parse_token_list, set_class_list_tokens, token_list_attribute},
     *,
 };
 use crate::{util::throw_type_error, webidl};
@@ -136,6 +136,7 @@ pub(super) fn class_list_contains_callback<'s>(
     );
 }
 
+/// 校验 `args` 的 receiver 与 token 后，在 `scope` 写回内容属性，非法 token 抛 DOM 异常。无返回值。
 pub(super) fn class_list_add_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -149,13 +150,8 @@ pub(super) fn class_list_add_callback<'s>(
     let Some(parsed) = webidl::parse_args::<ClassListAddArgs>(scope, &args) else {
         return;
     };
-    let had_attribute = element_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        token_list_attribute_name(kind),
-    )
-    .is_some();
-    let mut tokens = class_list_tokens(unsafe { &*runtime_ptr }, handle, kind);
+    let value = token_list_attribute(unsafe { &*runtime_ptr }, handle, kind);
+    let mut tokens = parse_token_list(value.as_deref().unwrap_or_default());
     let mut changed = false;
     for token in parsed.tokens {
         if let Err((name, code, message)) = validate_class_list_token(&token) {
@@ -169,11 +165,12 @@ pub(super) fn class_list_add_callback<'s>(
     }
     // Spec: DOMTokenList update steps run only when something changed OR the
     // attribute already existed (the latter still re-serialises to normalise).
-    if changed || had_attribute {
+    if changed || value.is_some() {
         set_class_list_tokens(scope, runtime_ptr, handle, kind, &tokens);
     }
 }
 
+/// 校验 `args` 的 receiver 与 token 后，在 `scope` 删除匹配 token，非法 token 抛 DOM 异常。无返回值。
 pub(super) fn class_list_remove_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -187,13 +184,8 @@ pub(super) fn class_list_remove_callback<'s>(
     let Some(parsed) = webidl::parse_args::<ClassListRemoveArgs>(scope, &args) else {
         return;
     };
-    let had_attribute = element_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        token_list_attribute_name(kind),
-    )
-    .is_some();
-    let mut tokens = class_list_tokens(unsafe { &*runtime_ptr }, handle, kind);
+    let value = token_list_attribute(unsafe { &*runtime_ptr }, handle, kind);
+    let mut tokens = parse_token_list(value.as_deref().unwrap_or_default());
     for token in parsed.tokens {
         if let Err((name, code, message)) = validate_class_list_token(&token) {
             throw_dom_exception(scope, name, code, message);
@@ -204,7 +196,7 @@ pub(super) fn class_list_remove_callback<'s>(
     // Spec: only re-serialise when the attribute previously existed (or when
     // we have content to write). If the class attribute was null and remove()
     // is a no-op, keep it null.
-    if had_attribute || !tokens.is_empty() {
+    if value.is_some() || !tokens.is_empty() {
         set_class_list_tokens(scope, runtime_ptr, handle, kind, &tokens);
     }
 }
@@ -327,6 +319,7 @@ pub(super) fn class_list_supports_callback<'s>(
     ));
 }
 
+/// 用 `scope` 从 `args` 的 receiver 读取原始内容属性并写入 `rv`，缺失返回空串。沿用原生 receiver 校验。
 pub(super) fn class_list_to_string_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -338,12 +331,7 @@ pub(super) fn class_list_to_string_callback<'s>(
         rv.set_null();
         return;
     };
-    let value = element_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        token_list_attribute_name(kind),
-    )
-    .unwrap_or_default();
+    let value = token_list_attribute(unsafe { &*runtime_ptr }, handle, kind).unwrap_or_default();
     let Some(value) = v8_string(scope, &value) else {
         rv.set_null();
         return;

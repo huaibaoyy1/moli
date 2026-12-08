@@ -8,21 +8,10 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 struct CustomElementRegistryPrototypeMethodsDeclaration {
     #[webapi(method, enumerable, length = 2, callback = custom_elements_define_callback)]
     define: (),
-
     #[webapi(method, enumerable, length = 1, callback = custom_elements_get_callback)]
     get: (),
-
     #[webapi(method, enumerable, length = 1, callback = custom_elements_get_name_callback)]
     get_name: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        length = 1,
-        callback = custom_elements_when_defined_callback
-    )]
-    when_defined: (),
-
     #[webapi(
         method,
         enumerable,
@@ -30,9 +19,16 @@ struct CustomElementRegistryPrototypeMethodsDeclaration {
         callback = custom_elements_initialize_callback
     )]
     initialize: (),
-
     #[webapi(method, enumerable, length = 1, callback = custom_elements_upgrade_callback)]
     upgrade: (),
+    #[webapi(
+        method,
+        enumerable,
+        length = 1,
+        returns_promise,
+        callback = custom_elements_when_defined_callback
+    )]
+    when_defined: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

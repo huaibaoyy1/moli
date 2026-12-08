@@ -58,6 +58,7 @@ impl ExposedInterfaceTemplateRegistry {
         specs: Vec<ConstructorSpec>,
         profile: TemplateBuildProfile,
     ) -> Result<Rc<Self>> {
+        if profile == TemplateBuildProfile::Window { moli_webapi_declare::debug::enable_templates(scope); }
         let metadata = ExposedInterfaceMetadataTable::from_constructor_specs(&specs)?;
         moli_webapi_declare::register_web_api_interfaces(
             scope,

@@ -1,18 +1,23 @@
+#[cfg(feature = "devtools-protocol")]
+use crate::runtime::RendererRuntimeInspectorMessage;
+#[cfg(feature = "devtools-protocol")]
+use crate::worker::WorkerRuntimeInspectorMessageBatch;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+#[cfg(feature = "devtools-protocol")]
 use tracing::trace;
 
 use crate::{
     runtime::{
-        PendingRendererOutputRecord, RendererOwnerAction, RendererRuntimeInspectorMessage,
-        RendererSharedWorkerConsoleMessage, RendererSharedWorkerTargetEvent,
-        RendererSharedWorkerTargetInfo,
+        PendingRendererOutputRecord, RendererOwnerAction, RendererSharedWorkerConsoleMessage,
+        RendererSharedWorkerTargetEvent, RendererSharedWorkerTargetInfo,
     },
-    worker::{WorkerConsoleMessage, WorkerRuntimeInspectorMessageBatch},
+    worker::WorkerConsoleMessage,
 };
 
 use super::host::RendererSharedWorkerHost;
+#[cfg(feature = "devtools-protocol")]
 use super::host::SharedWorkerRuntimeResponsePublicationState;
 
 impl RendererSharedWorkerHost {
@@ -21,6 +26,7 @@ impl RendererSharedWorkerHost {
     }
 
     pub(super) fn publish_destroyed_target_event(self: &Arc<Self>) {
+        #[cfg(feature = "devtools-protocol")]
         self.begin_runtime_response_retirement();
         if !self.claim_target_output_retirement() {
             return;
@@ -28,13 +34,16 @@ impl RendererSharedWorkerHost {
         self.publish_target_event(RendererSharedWorkerTargetEvent::Destroyed {
             instance_id: self.instance_id(),
         });
+        #[cfg(feature = "devtools-protocol")]
         self.finish_runtime_response_retirement();
         self.finish_target_output_retirement();
     }
 
     pub(super) fn retire_target_output_without_destroyed(&self) {
+        #[cfg(feature = "devtools-protocol")]
         self.begin_runtime_response_retirement();
         if self.claim_target_output_retirement() {
+            #[cfg(feature = "devtools-protocol")]
             self.finish_runtime_response_retirement();
             self.finish_target_output_retirement();
         }
@@ -49,6 +58,7 @@ impl RendererSharedWorkerHost {
     /// "execution context destroyed" reply can overtake target detachment,
     /// whereas Chromium closes the target/session and rejects the outstanding
     /// command as `Target closed`.
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn begin_runtime_response_retirement(&self) {
         let mut state = self.runtime_response_publications.lock();
         if matches!(*state, SharedWorkerRuntimeResponsePublicationState::Active) {
@@ -56,6 +66,7 @@ impl RendererSharedWorkerHost {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn publish_runtime_inspector_response(
         &self,
         publication: crate::runtime::RendererRuntimeInspectorResponsePublication,
@@ -80,6 +91,7 @@ impl RendererSharedWorkerHost {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     fn finish_runtime_response_retirement(&self) {
         let target_output = self.target_output();
         let predecessor = target_output
@@ -107,6 +119,7 @@ impl RendererSharedWorkerHost {
         }
     }
 
+    #[cfg(feature = "devtools-protocol")]
     pub(super) fn record_runtime_inspector_messages_if_running(
         self: &Arc<Self>,
         batches: Vec<WorkerRuntimeInspectorMessageBatch>,
@@ -231,6 +244,7 @@ impl RendererSharedWorkerHost {
 
 #[cfg(test)]
 mod tests {
+    use crate::worker::WorkerRuntimeInspectorMessageBatch;
     use moli_shared_worker::SharedWorkerInstanceId;
 
     use crate::{
@@ -239,7 +253,7 @@ mod tests {
             RendererSharedWorkerTargetEvent,
         },
         shared_worker_runtime::test_support,
-        worker::{WorkerConsoleMessage, WorkerRuntimeInspectorMessageBatch},
+        worker::WorkerConsoleMessage,
     };
 
     #[test]

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use moli_cookie_jar::{
@@ -31,9 +31,14 @@ pub struct Request {
     pub body: Option<Vec<u8>>,
     /// Wire bytes, with the source encoding resolved before header merging.
     pub request_headers: crate::RequestHeaders,
+    pub interception: Option<crate::interception::RequestBroker>,
+    pub(crate) page_http_attempt: Option<Arc<crate::page_http::Attempt>>,
+    timing_capture: Option<crate::request_timing::TimingCapture>,
     redirect_headers: Option<crate::RequestHeaders>,
     cache_mode: RequestCacheMode,
     pub resource_type: RequestResourceType,
+    redirect_url_allowlist: Option<Arc<[Box<str>]>>,
+    redirect_url_blocklist: Option<Arc<[Box<str>]>>,
     subresource_request_metadata: Option<SubresourceRequestMetadata>,
     script_scheduler_priority: Option<ScriptFetchSchedulerPriority>,
     pub priority_hints: RequestPriorityHints,
@@ -46,6 +51,7 @@ pub struct Request {
     pub request_mode: RequestMode,
     pub redirect_mode: RequestRedirectMode,
     pub credentials_mode: RequestCredentialsMode,
+    http_proxy_override: Option<String>,
     pub(crate) redirect_chain: Vec<RedirectInfo>,
     network_partition_key: Option<String>,
     auth: Option<RequestAuth>,
@@ -53,6 +59,7 @@ pub struct Request {
     timeout_policy: RequestTimeoutPolicy,
     network_observation_recorder: Option<NetworkObservationRecorder>,
     browser_identity: Option<std::sync::Arc<moli_browser_profile::BrowserIdentityProfile>>,
+    emulation: Option<moli_browser_profile::TransportEmulation>,
 }
 
 /// The lifetime of request headers supplied by an interception command.
@@ -429,9 +436,14 @@ impl Request {
             method: "GET".to_owned(),
             body: None,
             request_headers: crate::RequestHeaders::default(),
+            interception: None,
+            page_http_attempt: None,
+            timing_capture: None,
             redirect_headers: None,
             cache_mode: RequestCacheMode::Default,
             resource_type: RequestResourceType::Raw,
+            redirect_url_allowlist: None,
+            redirect_url_blocklist: None,
             subresource_request_metadata: None,
             script_scheduler_priority: None,
             priority_hints: RequestPriorityHints::default(),
@@ -444,6 +456,7 @@ impl Request {
             request_mode: RequestMode::Navigate,
             redirect_mode: RequestRedirectMode::Follow,
             credentials_mode: RequestCredentialsMode::Include,
+            http_proxy_override: None,
             redirect_chain: Vec::new(),
             network_partition_key: None,
             auth: None,
@@ -451,6 +464,7 @@ impl Request {
             timeout_policy: RequestTimeoutPolicy::default(),
             network_observation_recorder: None,
             browser_identity: None,
+            emulation: None,
         })
     }
 
@@ -461,9 +475,14 @@ impl Request {
             method: "GET".to_owned(),
             body: None,
             request_headers: crate::RequestHeaders::default(),
+            interception: None,
+            page_http_attempt: None,
+            timing_capture: None,
             redirect_headers: None,
             cache_mode: RequestCacheMode::Default,
             resource_type: RequestResourceType::Raw,
+            redirect_url_allowlist: None,
+            redirect_url_blocklist: None,
             subresource_request_metadata: None,
             script_scheduler_priority: None,
             priority_hints: RequestPriorityHints::default(),
@@ -476,6 +495,7 @@ impl Request {
             request_mode: RequestMode::Navigate,
             redirect_mode: RequestRedirectMode::Follow,
             credentials_mode: RequestCredentialsMode::Include,
+            http_proxy_override: None,
             redirect_chain: Vec::new(),
             network_partition_key: None,
             auth: None,
@@ -483,6 +503,7 @@ impl Request {
             timeout_policy: RequestTimeoutPolicy::default(),
             network_observation_recorder: None,
             browser_identity: None,
+            emulation: None,
         }
     }
 
@@ -526,9 +547,14 @@ impl Request {
             method: method.to_owned(),
             body,
             request_headers: request_headers.into(),
+            interception: None,
+            page_http_attempt: None,
+            timing_capture: None,
             redirect_headers: None,
             cache_mode: RequestCacheMode::Default,
             resource_type: RequestResourceType::Raw,
+            redirect_url_allowlist: None,
+            redirect_url_blocklist: None,
             subresource_request_metadata: None,
             script_scheduler_priority: None,
             priority_hints: RequestPriorityHints::default(),
@@ -541,6 +567,7 @@ impl Request {
             request_mode: RequestMode::Cors,
             redirect_mode: RequestRedirectMode::Follow,
             credentials_mode: RequestCredentialsMode::Include,
+            http_proxy_override: None,
             redirect_chain: Vec::new(),
             network_partition_key: None,
             auth: None,
@@ -548,6 +575,7 @@ impl Request {
             timeout_policy: RequestTimeoutPolicy::default(),
             network_observation_recorder: None,
             browser_identity: None,
+            emulation: None,
         }
     }
 
@@ -574,6 +602,12 @@ impl Request {
     pub(crate) fn has_browser_identity_override(&self) -> bool {
         self.browser_identity.is_some()
     }
+
+    /// 冻结显式传输套件；参数可为内置Chrome或已校验不可变覆盖，返回请求，无错误；clone/redirect保留快照，不改UA或Cookie。
+    pub fn with_emulation(mut self, emulation: impl Into<moli_browser_profile::TransportEmulation>) -> Self { self.emulation = Some(emulation.into()); self }
+
+    /// 读取请求传输套件；config为现有身份回退，返回显式值或冻结身份内的套件，无错误；不从UA/指纹版本反推。
+    pub(crate) fn emulation<'a>(&'a self, config: &'a FetchConfig) -> &'a moli_browser_profile::TransportEmulation { self.emulation.as_ref().unwrap_or_else(|| self.browser_identity(config).emulation()) }
 
     pub fn with_min_request_timeout(mut self, minimum_request_timeout: Duration) -> Self {
         self.timeout_policy.minimum_request_timeout = Some(minimum_request_timeout);
@@ -697,6 +731,59 @@ impl Request {
         self
     }
 
+    /// 设置本次请求及其重定向 hop 使用的代理覆盖。
+    ///
+    /// `None` 继承 FetchConfig；空字符串表示直连；非空值必须是
+    /// HTTP、HTTPS 或 SOCKS 代理 URL。该值只属于当前请求，不会修改
+    /// 共享的 BrowserContext 或其他 Page。
+    pub fn with_http_proxy_override(mut self, proxy: Option<String>) -> Self {
+        self.http_proxy_override = proxy;
+        self
+    }
+
+    /// 设置自动重定向目标的 URL 白名单。
+    ///
+    /// # 参数
+    ///
+    /// * `patterns` - 允许的重定向目标 URL 模式；空切片表示不允许任何目标。
+    ///
+    /// # 返回
+    ///
+    /// 返回带有重定向白名单的请求。
+    ///
+    /// # 错误
+    ///
+    /// 本函数不执行 I/O，不返回错误。
+    pub fn with_redirect_url_allowlist(mut self, patterns: &[String]) -> Self {
+        self.redirect_url_allowlist = Some(Arc::from(
+            patterns
+                .iter()
+                .map(|pattern| pattern.clone().into_boxed_str())
+                .collect::<Vec<_>>(),
+        ));
+        self
+    }
+
+    /// 将原生Page的显式屏蔽传给每个自动重定向；参数为共享模式快照，返回请求，无I/O或错误；底层逐跳校验，避免只检查起始URL。
+    pub fn with_redirect_url_blocklist(mut self, patterns: Arc<[Box<str>]>) -> Self {
+        self.redirect_url_blocklist = Some(patterns);
+        self
+    }
+
+    /// 返回本次请求的代理覆盖。
+    pub fn http_proxy_override(&self) -> Option<&str> {
+        self.http_proxy_override.as_deref()
+    }
+
+    pub(crate) fn redirect_url_allowed(&self, url: &Url) -> bool {
+        if self.redirect_url_blocklist.as_ref().is_some_and(|patterns| patterns.iter().any(|pattern| crate::url_pattern_matches(pattern, url.as_str()))) { return false; }
+        self.redirect_url_allowlist.as_ref().is_none_or(|patterns| {
+            patterns
+                .iter()
+                .any(|pattern| crate::url_pattern_matches(pattern, url.as_str()))
+        })
+    }
+
     pub fn uses_page_network_policy(&self) -> bool {
         self.use_page_network_policy
     }
@@ -764,6 +851,15 @@ impl Request {
             RequestContext::Browser(origin) => Some(origin),
         }
     }
+
+    /// 为当前请求绑定 Page 采集轮次；返回原请求，无错误，不改变线上字段或接管配置。
+    pub fn with_timing_capture(mut self, capture: Option<crate::request_timing::TimingCapture>) -> Self {
+        self.timing_capture = capture;
+        self
+    }
+
+    /// 查询本请求携带的采集轮次；无参数或错误，不启动新采集。
+    pub fn timing_capture(&self) -> Option<&crate::request_timing::TimingCapture> { self.timing_capture.as_ref() }
 
     /// Renderer entry points require browser semantics even when the request
     /// happens to use a mode that would not otherwise run a CORS check.
@@ -1136,4 +1232,35 @@ fn is_request_body_header_name(name: &str) -> bool {
             | "content-location"
             | "content-type"
     )
+}
+
+#[cfg(test)]
+mod emulation_tests {
+    use super::*;
+    use moli_browser_profile::{BrowserIdentityProfile, ChromeEmulation};
+
+    /// 验证三个工厂缺省及身份/显式值优先级；无参数，断言失败panic；不执行网络或初始化TLS。
+    #[test]
+    fn factories_and_explicit_emulation_follow_the_frozen_identity() {
+        let mut config = FetchConfig::default();
+        let factories = [Request::get("https://example.test/").unwrap(), Request::get_with_url(Url::parse("https://example.test/").unwrap()), Request::new_bytes("GET", "https://example.test/", None, Vec::new()).unwrap()];
+        for request in factories { assert_eq!(request.emulation(&config).base(), ChromeEmulation::Chrome154); }
+        config.set_browser_identity(BrowserIdentityProfile::default().with_emulation(ChromeEmulation::Chrome100));
+        let request = Request::get("https://example.test/").unwrap();
+        assert_eq!(request.emulation(&config).base(), ChromeEmulation::Chrome100);
+        let identity = Arc::new(BrowserIdentityProfile::default().with_emulation(ChromeEmulation::Chrome148));
+        let request = request.with_browser_identity(identity);
+        assert_eq!(request.emulation(&config).base(), ChromeEmulation::Chrome148);
+        assert_eq!(request.with_emulation(ChromeEmulation::Chrome145).emulation(&config).base(), ChromeEmulation::Chrome145);
+    }
+
+    /// 验证clone及POST重定向保留显式套件；无参数，断言失败panic；方法/body仍沿现有redirect规则处理。
+    #[test]
+    fn clone_and_redirect_keep_the_emulation() {
+        let config = FetchConfig::default();
+        let request = Request::new_bytes("POST", "https://example.test/", Some(vec![1]), Vec::new()).unwrap().with_emulation(ChromeEmulation::Chrome100);
+        let mut redirected = request.clone(); redirected.apply_redirect_status(302);
+        assert_eq!(redirected.method, "GET"); assert_eq!(redirected.body, None);
+        assert_eq!(request.emulation(&config).base(), ChromeEmulation::Chrome100); assert_eq!(redirected.emulation(&config).base(), ChromeEmulation::Chrome100);
+    }
 }

@@ -3,6 +3,42 @@ use super::*;
 const LIFECYCLE_PROBE: &str = include_str!("message_port_lifecycle.js");
 
 #[test]
+fn message_port_removed_endpoint_retires_an_unstarted_wrapper() {
+    let mut vm = new_parsed_test_vm("https://removed-unstarted-port.test/", "<!doctype html><body>");
+    vm.eval("globalThis.channel = new MessageChannel(); globalThis.targetPort = channel.port1;").unwrap();
+    let registry = vm._context_host.borrow().message_port_registry();
+    vm.with_default_context_scope(|scope, _| {
+        let global = scope.get_current_context().global(scope);
+        let target = global.get(scope, crate::util::v8str(scope, "targetPort").into()).unwrap();
+        let target = v8::Local::<v8::Object>::try_from(target).unwrap();
+        let id = crate::context_bootstrap::message_port_id_from_object(scope, target).unwrap();
+        registry.discard_message_port_channel(id);
+        assert_eq!(crate::context_bootstrap::dispatch_message_port_event_for_task(scope, id, None, None), Some(crate::context_bootstrap::MessagePortDeliveryRunResult::Idle));
+        assert!(crate::context_bootstrap::message_port_id_from_object(scope, target).is_none());
+        Ok(())
+    }).unwrap();
+    assert_eq!(registry.endpoint_count(), 0);
+}
+
+#[test]
+fn message_port_discarded_payload_releases_all_stream_channels() {
+    let mut vm = new_parsed_test_vm("https://discarded-stream-ports.test/", "<!doctype html><body>");
+    let registry = vm._context_host.borrow().message_port_registry();
+    vm.eval(r#"
+        globalThis.relay = new MessageChannel();
+        const readable = new ReadableStream();
+        const writable = new WritableStream();
+        const transform = new TransformStream();
+        relay.port2.postMessage([readable, writable, transform], [readable, writable, transform]);
+    "#).unwrap();
+    assert_eq!(registry.endpoint_count(), 10);
+    vm.eval("relay.port1.close()").unwrap();
+    assert_eq!(registry.endpoint_count(), 1);
+    vm.eval("relay.port2.close()").unwrap();
+    assert_eq!(registry.endpoint_count(), 0);
+}
+
+#[test]
 fn message_channel_retained_constructor_creates_detached_ports_without_endpoints() {
     let mut vm = new_parsed_test_vm(
         "https://retired-message-channel.test/",
