@@ -546,8 +546,3 @@ S178/S179最终限定已验收100%：新Core入口/时机、八组回归、JS19�
 - 【阶段】：S219-F 可转移流反序列化反馈；【前置依赖】：S218-C、S219 checkpoint 和空闲子代理槽；【是否可并行】：可并行；【当前状态】：已验收（开发版限定）；【证据】：开发版双向流均收对端 DataCloneError，原 sink/source 只结算一次。内部 owner 计数未跑；【覆盖进度】：100%；【超时时间】：20分钟；【步数上限】：35；【涉及文件】：`moli-renderer-v8/src/context_bootstrap/streams/transferable/receiver.rs`、`moli-renderer-v8/src/context_bootstrap/streams/transferable/writable.rs`、`moli-renderer-v8/src/script_vm/tests/browser_api/transferable_streams.rs`、`moli-renderer-v8/src/script_vm/tests/browser_api/transferable_streams/deserialization_feedback.rs`、`PLAN/S-upstream-stream-feedback.md`；【所属子代理】：agent-upstream-streams；【是否主线程完成】：否。
 - 执行路径：S218 验收 -> S219 快照及同源基线（已完成，失败可重试） -> 各域按调用方及补丁依赖并行、同模块串行 -> 主线程审核 diff 并构建 `quick exe` -> 开发版定向探针和同源性能对比 -> 记录未闭合的后续候选。
 - 【阶段】：S219-G Fetch 手动重定向；【前置依赖】：S219 checkpoint，普通与预检调用方审查；【是否可并行】：可并行；【当前状态】：已验收（开发版限定）；【证据】：本地真实预检的五分支探针 exit 0，CORS 仍前置、手动非法和缺 Location 返回 opaqueredirect；【覆盖进度】：100%；【超时时间】：25分钟；【步数上限】：35；【涉及文件】：`moli-fetch/src/blocking/cache.rs`、`moli-renderer-v8/src/network_host/async_fetch.rs`、`moli-renderer-v8/src/network_host/async_fetch/tests.rs`、`PLAN/S-upstream-redirect-followup.md`；【所属子代理】：主线程；【是否主线程完成】：是。
-
-
-
-
-

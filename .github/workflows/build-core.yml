@@ -165,3 +165,4 @@ jobs:
             .codex_artifacts/**/deepbind.txt
           retention-days: 1
           if-no-files-found: warn
+          include-hidden-files: true

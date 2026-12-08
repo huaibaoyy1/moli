@@ -793,5 +793,3 @@ S161已完成100%：FINAL quick exit0/10m22s，56定向/236Worker/58表面/8控�
 S161用户干预 2026-10-19T17:14:26.584682+08:00：明确不构建release；没有启动release任务。仅静态确认global_count模块及调用不受devtools/debug条件控制，include_str!内嵌JS。release尚无运行证据，不保证未经测试的全平台/全功能结果。
 
 S161/S152调整后目标限定已验收100%：30代码文件最大1374有效行、258本地链接、源码/输入/产物SHA复核、git diff --check通过，实际56/236/58/8及原样双轮证据已锁定WORKER_GLOBAL_COUNT_VALIDATION_20261019.json。Starbucks六条生效纠错模式逐项复核未复发，计数+1；没有构建release，实时oracle/popup/74/完整标准API边界继续保留。由主线程完成，无子代理。
-
-
