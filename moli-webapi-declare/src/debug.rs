@@ -42,8 +42,12 @@ impl DebugMember {
     }
 }
 
+/// 按函数名登记的生成器模板，供 [`find_target`] 把网页拿到的原生函数反查成声明成员。
+///
+/// 用弱引用保存：由模板生成的函数存活时，V8 通过其 SharedFunctionInfo 强引用模板，反查不受影响；
+/// 每次导航都会为新文档重建模板，若用强引用，旧文档的模板会永久滞留在这张 isolate 级的表里，造成随导航线性增长的泄漏。
 #[derive(Default)]
-struct Templates(RefCell<HashMap<Cow<'static, str>, Vec<(DebugMember, v8::Global<v8::FunctionTemplate>)>>>);
+struct Templates(RefCell<HashMap<Cow<'static, str>, Vec<(DebugMember, v8::Weak<v8::FunctionTemplate>)>>>);
 
 /// 进程内持有 [`ActiveOverrides`] 的 Realm 数。为0时 [`dispatch`] 直接返回，避免每次原生调用都取当前Context并查slot。
 /// 计数随 ActiveOverrides 构造/析构增减，Realm被回收或全部撤销时自动归还；接管只在所属Realm的线程生效，Relaxed足够。
@@ -86,10 +90,19 @@ pub fn enable_templates<C>(scope: &mut v8::PinScope<'_, '_, C>) {
     if scope.get_slot::<Templates>().is_none() { scope.set_slot(Templates::default()); }
 }
 
-/// 保留生成器声明的真实模板，注册时通过 V8 在目标 Realm 的函数身份核对。
-pub(crate) fn remember_template<'s>(scope: &v8::PinScope<'s, '_, ()>, member: DebugMember, template: v8::Local<'s, v8::FunctionTemplate>) {
+/// 弱引用登记生成器声明的真实模板，注册接管时通过 V8 在目标 Realm 的函数身份核对。
+///
+/// 参数：scope 为模板所在 isolate（需可变以创建弱句柄），member 为声明元数据，template 为刚建好的模板。
+/// 无返回值、无错误；未调用 [`enable_templates`] 的 isolate 不登记。登记前顺手清掉同名下已被回收的条目，
+/// 使表大小随存活模板数变化而不随导航次数增长。不进入 JS。
+pub(crate) fn remember_template<'s>(scope: &mut v8::PinScope<'s, '_, ()>, member: DebugMember, template: v8::Local<'s, v8::FunctionTemplate>) {
+    if scope.get_slot::<Templates>().is_none() { return; }
+    let weak = v8::Weak::new(scope, template);
     if let Some(templates) = scope.get_slot::<Templates>() {
-        templates.0.borrow_mut().entry(member.function_name()).or_default().push((member, v8::Global::new(scope, template)));
+        let mut templates = templates.0.borrow_mut();
+        let entries = templates.entry(member.function_name()).or_default();
+        entries.retain(|(_, saved)| !saved.is_empty());
+        entries.push((member, weak));
     }
 }
 
@@ -111,8 +124,9 @@ fn registry<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Ma
 fn find_target<'s>(scope: &v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Function>) -> Option<DebugMember> {
     let templates = scope.get_slot::<Templates>()?.0.borrow();
     let name = target.get_name(scope).to_rust_string_lossy(scope);
+    // 已被回收的模板不可能生成当前存活的 target，直接跳过。
     templates.get(name.as_str())?.iter().find_map(|&(member, ref saved)| {
-        v8::Local::new(scope, saved).get_function(scope)
+        saved.to_local(scope)?.get_function(scope)
             .filter(|function| function.strict_equals(target.into())).map(|_| member)
     })
 }
@@ -224,4 +238,80 @@ pub fn dispatch<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbac
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+
+    use super::*;
+
+    const PROBE: DebugMember = DebugMember { interface: "Probe", name: "probe", callback: "probe_callback", module: "tests", kind: 0, bulk: false, promise: false };
+
+    fn probe_callback(_scope: &mut v8::PinScope<'_, '_>, _args: v8::FunctionCallbackArguments<'_>, _rv: v8::ReturnValue<'_, v8::Value>) {}
+
+    /// 按生成器同一路径在当前上下文建一个带调试元数据的方法模板，返回实例化后的函数；函数名与 PROBE 一致，供 find_target 按名查表。
+    fn build_probe<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Function> {
+        let holder = v8::ObjectTemplate::new(scope);
+        let key: v8::Local<v8::Name> = v8::String::new(scope, PROBE.name).unwrap().into();
+        let member = crate::__private::FunctionTemplateMember { callback: v8::MapFnTo::<v8::FunctionCallback>::map_fn_to(probe_callback), length: 0, data: None, class_name: None, debug: Some(PROBE) };
+        let template = crate::__private::install_function_template_method(scope, holder, key, member, v8::PropertyAttribute::NONE);
+        let function = template.get_function(scope).unwrap();
+        function.set_name(v8::String::new(scope, PROBE.name).unwrap());
+        function
+    }
+
+    /// 返回 PROBE 名下的（总条目数，未被回收的条目数）。
+    fn probe_entries(isolate: &v8::Isolate) -> (usize, usize) {
+        let templates = isolate.get_slot::<Templates>().expect("templates are enabled").0.borrow();
+        let entries = templates.get(PROBE.name).map_or(&[][..], Vec::as_slice);
+        (entries.len(), entries.iter().filter(|(_, saved)| !saved.is_empty()).count())
+    }
+
+    /// 回归：每次导航重建的模板曾被强引用永久留在 isolate 级表里；上下文回收后条目必须失效并在下次登记时清除。
+    #[test]
+    fn templates_from_collected_contexts_do_not_accumulate() {
+        moli_v8_test_util::ensure_v8();
+        let mut isolate = v8::Isolate::new(Default::default());
+        {
+            let scope = pin!(v8::HandleScope::new(&mut isolate));
+            let scope = &mut scope.init();
+            enable_templates(scope);
+        }
+        for _ in 0..64 {
+            let scope = pin!(v8::HandleScope::new(&mut isolate));
+            let scope = &mut scope.init();
+            let context = v8::Context::new(scope, Default::default());
+            let scope = &mut v8::ContextScope::new(scope, context);
+            let function = build_probe(scope);
+            assert!(find_target(scope, function) == Some(PROBE), "a live generated function must stay discoverable");
+        }
+        isolate.low_memory_notification();
+        let (_, live) = probe_entries(&isolate);
+        assert!(live <= 1, "templates of collected contexts must not stay alive: {live}");
+        {
+            let scope = pin!(v8::HandleScope::new(&mut isolate));
+            let scope = &mut scope.init();
+            let context = v8::Context::new(scope, Default::default());
+            let scope = &mut v8::ContextScope::new(scope, context);
+            build_probe(scope);
+        }
+        let (total, _) = probe_entries(&isolate);
+        assert!(total <= 2, "registration must prune collected entries instead of growing per context: {total}");
+    }
+
+    /// 弱引用不能让仍有存活函数的模板被回收，否则 WebIDL 接管会找不到目标。
+    #[test]
+    fn templates_with_live_functions_survive_full_gc() {
+        moli_v8_test_util::ensure_v8();
+        let mut isolate = v8::Isolate::new(Default::default());
+        let scope = pin!(v8::HandleScope::new(&mut isolate));
+        let scope = &mut scope.init();
+        enable_templates(scope);
+        let context = v8::Context::new(scope, Default::default());
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let function = build_probe(scope);
+        scope.low_memory_notification();
+        assert!(find_target(scope, function) == Some(PROBE), "full GC must keep templates of live functions");
+    }
 }

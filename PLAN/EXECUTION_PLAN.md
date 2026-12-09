@@ -1,5 +1,9 @@
 # 执行计划
 
+## S355 同一Page连续导航内存泄漏修复（20261209）
+
+- 【阶段】：S355；【阶段目标】：同一Page连续导航内存收敛，作为后续Page轻量回收的前置条件；【前置依赖】：用户确认“必须先修泄漏”并同意弱引用方案，要求暂不编译；【是否可并行】：必须串行；【当前状态】：进行中（源码与单测已写，未编译、未提交编译任务）；【证据】：泄漏实测与定位过程见MOLI_IMPROVEMENTS S355；修复前同一Page 10500次导航RSS 620MB/JS堆122MB；【覆盖进度】：源码100%，验证0%；【超时时间】：90分钟；【步数上限】：120；【涉及文件】：moli-webapi-declare/src/debug.rs、moli-webapi-declare/src/__private.rs、本计划、MOLI_IMPROVEMENTS.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：用户同意后编译；`cargo test -p moli-webapi-declare --profile quick-dev`通过；Actions arm64 SDK同一Page连续导航12000次RSS与JS堆收敛；多次导航后`configure_webidl`在主文档与iframe仍生效、非法目标报原错误。若仍有残留增长，改用dev版`moli serve`的CDP HeapProfiler对比堆快照继续定位。
+
 ## S354 原生调用热路径与TextEncoder优化（20261209）
 
 - 【阶段】：S354；【阶段目标】：在不改变公开行为的前提下降低每次原生WebIDL调用的固定开销（私有键缓存、Attr守卫、宿主槽单次查找、品牌名字表FNV、接管快速返回）并优化TextEncoder.encode；【前置依赖】：S353后用户要求“全做、在二开基础上做、不在本机验证”；【是否可并行】：必须串行；【当前状态】：进行中（源码与文档已提交PR，待用户Windows编译与回归）；【证据】：本机arm64 SDK/官方v1.1.31对照与perf结论见MOLI_IMPROVEMENTS S354；源码未编译；【覆盖进度】：源码100%（跨源外形懒安装未做，见更新记录），验证0%；【超时时间】：120分钟；【步数上限】：150；【涉及文件】：moli-v8-util/src/symbols.rs、moli-webapi-declare/src/{brand,debug}.rs、moli-renderer-v8/src/util.rs、moli-renderer-v8/src/native_bridge/document/attributes/attr_object/instance/accessors.rs、moli-renderer-v8/src/context_bootstrap/constructors/text_codecs.rs、moli-wpt-compat textencoder-basic用例及manifest、本计划、MOLI_IMPROVEMENTS.md、DEBT.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：Windows quick构建通过，`cargo test -p moli-v8-util`、`-p moli-webapi-declare`、`-p moli-curl`及`textencoder-basic`等定向WPT通过，再做30并发CPU/内存对照。

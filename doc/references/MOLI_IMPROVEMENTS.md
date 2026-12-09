@@ -1,5 +1,12 @@
 # Moli 更新与维护记录
 
+## 2026-12-09 / S355 同一Page连续导航内存泄漏：WebIDL调试模板改为弱引用（进行中，未编译）
+
+- 问题：同一Page反复`goto`时内存线性增长。arm64 SDK实测每次导航残留约47KB RSS、约11KB JS堆，10500次后RSS 620MB、JS堆122MB且不收敛；PR #1前的旧SDK同样泄漏；本地资源/真实HTTP、`location.assign`/`HostNavigate`两条路径都漏。官方v1.1.31 `moli serve`同场景3000次内持平（约83–102MB）。现有“每次新建Page”的用法不受影响，但Page复用/轻量回收会直接撞上。
+- 原因（推测，待编译后实测确认）：二开独有的`moli-webapi-declare/src/debug.rs`为`configure_webidl`反查目标，把每个新建FunctionTemplate用强引用`v8::Global`追加进isolate级`Templates`表，从不去重或删除；派生宏对所有非静态成员都登记且release同样生效；每次导航的新文档都会重建一批模板，旧文档的模板因此永久滞留，`find_target`也随之越来越慢。
+- 改动：`Templates`改存`v8::Weak<FunctionTemplate>`；`remember_template`登记前清掉同名下已回收条目；`find_target`跳过已回收条目。存活函数经SharedFunctionInfo强引用模板，反查与接管语义不变。为创建弱句柄，`__private`的`build_function_template_member`与三个模板安装器的scope由`&v8::PinScope`改为`&mut v8::PinScope`；调用方仅派生宏生成代码，其所在函数本就持有`&mut`，派生宏与业务代码无需改动。新增两个单元测试：64轮上下文回收后条目有上限；存活函数在完整GC后仍可反查。
+- 使用手册无需改动：无公开API、配置或ABI变化。未验证：未编译、未运行单测与连续导航对照；验证计划见`PLAN/EXECUTION_PLAN.md` S355。
+
 ## 2026-12-09 / S354 原生调用热路径与TextEncoder优化（待用户Windows验证，未编译）
 
 - 依据：arm64 SDK与官方v1.1.31同页同脚本对照及perf采样。原生调用每次0.5–19µs的固定开销主要来自官方架构；`nodeType`内26%花在二开新增的Attr检查，`performance.now`内37%花在按字符串读私有值（其中约15%为键名内部化与`Private::for_api`），`page_context_is_disconnected`占4–15%，WebIDL接管检查占1–5%。
