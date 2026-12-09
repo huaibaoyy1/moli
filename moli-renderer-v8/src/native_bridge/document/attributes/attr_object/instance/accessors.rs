@@ -9,7 +9,10 @@ use crate::native_bridge::node_runtime_and_handle_from_object;
 use crate::webidl;
 
 /// 从原生 Attr 状态读取标准属性；scope/attr/property 为作用域、实例及属性名，返回值或非 Attr 的 None，无新增异常；动态值必须经过现有原生属性同步路径。
+/// Node getter 每次调用都会先经过这里：Attr 由普通对象构建、没有 internal field，而 Node 包装对象固定带 1 或 2 个，
+/// 因此有 internal field 的 receiver 直接返回 None，省掉按名字读取私有状态的开销；脱离文档节点等无字段对象仍走原检查。
 pub(crate) fn attr_property_value<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8::Local<'s, v8::Object>, property: &str) -> Option<v8::Local<'s, v8::Value>> {
+    if attr.internal_field_count() != 0 { return None; }
     let state = attr_state_object(scope, attr)?;
     match property {
         "nodeType" => Some(v8::Integer::new(scope, 2).into()),

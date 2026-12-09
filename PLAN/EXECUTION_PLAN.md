@@ -1,5 +1,13 @@
 # 执行计划
 
+## S354 原生调用热路径与TextEncoder优化（20261209）
+
+- 【阶段】：S354；【阶段目标】：在不改变公开行为的前提下降低每次原生WebIDL调用的固定开销（私有键缓存、Attr守卫、宿主槽单次查找、品牌名字表FNV、接管快速返回）并优化TextEncoder.encode；【前置依赖】：S353后用户要求“全做、在二开基础上做、不在本机验证”；【是否可并行】：必须串行；【当前状态】：进行中（源码与文档已提交PR，待用户Windows编译与回归）；【证据】：本机arm64 SDK/官方v1.1.31对照与perf结论见MOLI_IMPROVEMENTS S354；源码未编译；【覆盖进度】：源码100%（跨源外形懒安装未做，见更新记录），验证0%；【超时时间】：120分钟；【步数上限】：150；【涉及文件】：moli-v8-util/src/symbols.rs、moli-webapi-declare/src/{brand,debug}.rs、moli-renderer-v8/src/util.rs、moli-renderer-v8/src/native_bridge/document/attributes/attr_object/instance/accessors.rs、moli-renderer-v8/src/context_bootstrap/constructors/text_codecs.rs、moli-wpt-compat textencoder-basic用例及manifest、本计划、MOLI_IMPROVEMENTS.md、DEBT.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：Windows quick构建通过，`cargo test -p moli-v8-util`、`-p moli-webapi-declare`、`-p moli-curl`及`textencoder-basic`等定向WPT通过，再做30并发CPU/内存对照。
+
+## S353 WebSocket curl运行时按需启动（20261209）
+
+- 【阶段】：S353；【阶段目标】：Page创建时不再预建只服务WebSocket的curl线程/Multi，首个WebSocket连接时才启动，行为与错误合同不变；【前置依赖】：用户确认“用了才启动”；【是否可并行】：必须串行；【当前状态】：进行中（源码已随S354提交PR，按用户要求不在本机验证，待用户Windows编译与回归）；【证据】：worktree分支`worktree-lazy-curl-runtime`改动`moli-curl/src/runtime.rs`、`moli-curl/src/websocket/connector.rs`，新增2个moli-curl单测，尚未运行；【覆盖进度】：源码100%，验证0%；【超时时间】：60分钟；【步数上限】：60；【涉及文件】：上述2个源码文件、本计划、MOLI_IMPROVEMENTS.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：`cargo test -p moli-curl --profile quick-dev`与`cargo check -p moli-fetch`通过，再按AGENTS.md跑quick构建与WebSocket定向回归。
+
 ## S352 Huaibao手册公开与SDK交付（20261209）
 
 - 【阶段】：S352；【阶段目标】：按用户确认，把现有Huaibao手册/必要示例与AI入口公开并纳入SDK文档交付，修正失效链接和本机依赖，复用既有二进制；【前置依赖】：用户询问后明确要求提供对应手册；【是否可并行】：与S351状态读取独立，主线程串行编辑；【当前状态】：已验收；【证据】：09c22fac7/48162548850三平台带手册包success，Core/addon摘要保持；实际ZIP含110文件/103文档，506链接和包内Win命令通过；见S-public-manuals.md；【覆盖进度】：100%；【超时时间】：90分钟；【步数上限】：120；【涉及文件】：S-public-manuals.md所列白名单、入口/打包器/工作流及示例；【所属子代理】：主线程；【是否主线程完成】：是。

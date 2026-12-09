@@ -1,6 +1,6 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use moli_v8_util::v8str;
+use moli_v8_util::{FnvBuildHasher, v8str};
 
 use crate::{BindError, v8};
 
@@ -31,7 +31,8 @@ struct TypeRegistry {
     key: v8::Global<v8::Private>,
     proxy_key: v8::Global<v8::Private>,
     entries: Vec<TypeEntry>,
-    names: HashMap<&'static str, usize>,
+    // implements_interface 每次原生调用都按接口名查表；名字来自 Rust 声明，FNV 比默认 SipHash 快且无碰撞风险顾虑。
+    names: HashMap<&'static str, usize, FnvBuildHasher>,
 }
 
 impl TypeRegistry {
@@ -76,7 +77,7 @@ fn registry(scope: &mut v8::PinScope<'_, '_, ()>) -> Rc<RefCell<TypeRegistry>> {
         proxy_key: v8::Global::new(scope, proxy_key),
         key: v8::Global::new(scope, key),
         entries: Vec::new(),
-        names: HashMap::new(),
+        names: HashMap::default(),
     }));
     scope.as_mut().set_slot(registry.clone());
     registry

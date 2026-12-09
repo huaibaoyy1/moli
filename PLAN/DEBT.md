@@ -1,5 +1,14 @@
 # 技术负债台账
 
+## WebIDL声明文档与receiver默认行为不一致
+
+- 【位置】：`moli-webapi-declare/src/lib.rs`“Receiver checks and Promise-returning members”一节；实际行为见`moli-webapi-declare-derive/src/attrs/types.rs`的`resolve_interface_receiver`。
+- 【负债类型】：过时/错误文档。文档称“声明了 interface 的模板默认使用该 interface 进行校验”，派生宏只有显式`receiver`简写或`receiver = ...`才生成校验；TextEncoder等声明依赖回调内手写品牌检查。
+- 【确认状态】：待确认（源码行为已核对；应改文档还是改为默认校验需用户决定，后者会改变所有未写receiver的成员的检查位置）。
+- 【发现时间】：20261209。
+- 【清理代价】：只改文档为小改动；改默认行为需全量核对未写receiver的成员并跑receiver/错误文本回归。
+- 【下次跟进】：维护WebIDL派生宏或新增成员需要receiver合同时处理。
+
 ## V8原子更新旧名称警告
 
 - 【位置】：vendor/v8-152.2.0/src/isolate.rs:2392，fetch_update调用。

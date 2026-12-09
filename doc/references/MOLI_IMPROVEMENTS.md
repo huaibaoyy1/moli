@@ -1,5 +1,19 @@
 # Moli 更新与维护记录
 
+## 2026-12-09 / S354 原生调用热路径与TextEncoder优化（待用户Windows验证，未编译）
+
+- 依据：arm64 SDK与官方v1.1.31同页同脚本对照及perf采样。原生调用每次0.5–19µs的固定开销主要来自官方架构；`nodeType`内26%花在二开新增的Attr检查，`performance.now`内37%花在按字符串读私有值（其中约15%为键名内部化与`Private::for_api`），`page_context_is_disconnected`占4–15%，WebIDL接管检查占1–5%。
+- 改动：`moli_v8_util::private_key`按isolate缓存`Global<Private>`（上限4096，FNV哈希），1965处字符串私有值读写同时受益；`attr_property_value`对带internal field的Node包装直接返回None；`context_host_ptr_from_global_bridge`由5次Context slot查找合并为1次，并删除从未设置的`DisconnectedPageContext`；品牌注册表名字表改用FNV；`debug::dispatch`在进程内无任何接管时首行返回；`TextEncoder.encode`对缺省/字符串输入直接按`kReplaceInvalidUtf8`写入V8分配的ArrayBuffer，其他输入仍走原WebIDL转换。
+- 合同：返回值、异常文本、receiver检查、ToString副作用、孤立代理项U+FFFD替换及接管语义保持不变；`textencoder-basic`新增缺省输入、孤立代理项、非字符串/Symbol/toString异常与receiver断言。
+- 未做：跨源子窗口外形与脱离节点方法改为首次访问再安装（涉及WindowProxy跨源访问链，需配套回归另行实施）；按模板缓存访问器函数会改变各窗口函数身份，不采用；`remember_template`无法事后从Function取回模板，保留建表。
+- 使用手册无需改动：无公开配置、API或ABI变化。未验证：未编译、未运行任何测试与性能对照，由用户在Windows执行quick构建、定向单测/WPT与30并发对照。
+
+## 2026-12-09 / S353 WebSocket curl运行时按需启动（待用户Windows验证，未编译）
+
+- 问题：每个Page的FetchClient创建时都立即启动`lm-net-multi`线程与curl Multi，该线程只服务WebSocket且空闲时每50ms唤醒；多数Page从不打开WebSocket，30页即30条常驻线程。
+- 改动：`moli-curl/src/runtime.rs`新增`LazyOwner`，`CurlMultiRuntime::new`只校验配置；首个通过关闭检查、地址策略与会话名额的`connect()`才启动线程和Multi，并发首连只建一个；`shutdown`幂等，未启动时只标记关闭，之后connect仍报`curl WebSocket runtime is closed`。HTTP（wreq）链路、WebSocket协议行为、错误文本与校验顺序不变；首个WebSocket多一次建线程的短暂等待。
+- 使用手册无需改动：无公开配置、API或ABI变化。未验证：本机无Rust工具链，尚未`cargo check`/`cargo test -p moli-curl`，未构建quick/release，未做30并发线程数与内存对照，也未跑WebSocket WPT。
+
 ## 2026-12-09 / S352 公开手册与SDK同源文档（已验收）
 
 - 现有Huaibao主手册/分册、必要示例和AI入口按PUBLIC_FILES.json精确公开，保留旧二进制/业务数据/临时采集忽略。SDK文档复用同一份源，不另维护API简版；发布包带独立本地HTML上手例、类型声明和C ABI头文件。

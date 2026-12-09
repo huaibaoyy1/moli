@@ -1,6 +1,50 @@
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+};
+
 use v8::{Local, Object, PinScope, Private, PropertyAttribute, Symbol};
 
 use crate::strings::{v8_string, v8str};
+
+/// FNV-1a 哈希，供进程内固定短字符串表（私有槽名、接口名）使用。
+///
+/// 这些键由 Rust 声明决定、数量有限且不来自网页输入，不需要 SipHash 的抗碰撞能力；
+/// 原生回调热路径每次调用都会查表，FNV 对二三十字节的键明显更快。
+#[derive(Clone, Copy)]
+pub struct FnvHasher(u64);
+
+impl Default for FnvHasher {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Hasher for FnvHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+/// 使用 [`FnvHasher`] 的 `HashMap` 构造器。
+pub type FnvBuildHasher = BuildHasherDefault<FnvHasher>;
+
+/// 每个 isolate 的私有槽键缓存：槽名 -> `Private::for_api` 结果。
+///
+/// `Private::for_api` 在 isolate 内对同名返回同一符号，缓存不改变语义；它省掉每次调用的
+/// 键名内部化与注册表查找。条目随 isolate slot 一起释放。
+#[derive(Default)]
+struct PrivateKeyCache(RefCell<HashMap<Box<str>, v8::Global<Private>, FnvBuildHasher>>);
+
+/// 缓存条目上限。槽名应来自有限的静态集合；超过上限的新名字不再缓存，避免拼接出的动态名无限增长。
+const PRIVATE_KEY_CACHE_LIMIT: usize = 4096;
 
 pub fn define_symbol_to_string_tag(
     scope: &mut PinScope<'_, '_>,
@@ -43,10 +87,28 @@ pub fn set_symbol_to_string_tag(
 
 /// 在 `scope` 的 isolate 中按 `name` 获取私有槽键。字符串创建失败时返回 `None`，不抛出 JS 异常。
 /// 键名在同一 isolate 的 Realm 间共享，调用方须保证槽名不会冲突。
+///
+/// 命中 isolate 级缓存时只做一次 Rust 哈希查表；未命中时按原方式内部化键名并调用
+/// `Private::for_api`，再在未超过 [`PRIVATE_KEY_CACHE_LIMIT`] 时写入缓存。缓存借用期间不进入 JS。
 pub fn private_key<'s>(scope: &mut PinScope<'s, '_>, name: &str) -> Option<Local<'s, Private>> {
+    if let Some(cache) = scope.get_slot::<PrivateKeyCache>()
+        && let Some(key) = cache.0.borrow().get(name)
+    {
+        return Some(Local::new(scope, key));
+    }
     // `Private::for_api` 会内部化键名，直接使用规范字符串可避免反复分配和计算哈希。
-    let name = v8::String::new_from_utf8(scope, name.as_bytes(), v8::NewStringType::Internalized)?;
-    Some(Private::for_api(scope, Some(name)))
+    let text = v8::String::new_from_utf8(scope, name.as_bytes(), v8::NewStringType::Internalized)?;
+    let key = Private::for_api(scope, Some(text));
+    if scope.get_slot::<PrivateKeyCache>().is_none() {
+        scope.set_slot(PrivateKeyCache::default());
+    }
+    if let Some(cache) = scope.get_slot::<PrivateKeyCache>() {
+        let mut entries = cache.0.borrow_mut();
+        if entries.len() < PRIVATE_KEY_CACHE_LIMIT {
+            entries.insert(name.into(), v8::Global::new(scope, key));
+        }
+    }
+    Some(key)
 }
 
 pub fn set_private_value(
@@ -112,5 +174,22 @@ mod tests {
                 Some(7.0)
             );
         }
+    }
+
+    /// 缓存命中与未命中返回同一私有符号，缓存只按名字收录一次。
+    #[test]
+    fn cached_private_keys_match_uncached_symbols() {
+        ensure_v8();
+        let mut isolate = v8::Isolate::new(v8::CreateParams::default());
+        let scope = pin!(v8::HandleScope::new(&mut isolate));
+        let scope = &mut scope.init();
+        let context = v8::Context::new(scope, Default::default());
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let first = private_key(scope, "__moliCacheProbe").unwrap();
+        let second = private_key(scope, "__moliCacheProbe").unwrap();
+        let text = v8_string(scope, "__moliCacheProbe").unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first, Private::for_api(scope, Some(text)));
+        assert_eq!(scope.get_slot::<PrivateKeyCache>().map(|cache| cache.0.borrow().len()), Some(1));
     }
 }

@@ -63,16 +63,6 @@ pub(crate) enum ContextHostLifecycle {
     Destroyed,
 }
 
-/// Marks a V8 Context whose native Document host has been retired.
-///
-/// Navigation can keep the stable WindowProxy while replacing its Context and
-/// `JsContextHost`; final Page close also parks that proxy on a host-free
-/// facade. In both cases retained functions and wrappers can outlive the Rust
-/// host, so every raw-pointer entry point must fail closed before inspecting
-/// embedder data.
-#[derive(Debug)]
-struct DisconnectedPageContext;
-
 /// Marks a real Document realm whose browsing-context execution authority has
 /// ended while its ordinary JS and DOM objects remain usable if author code
 /// still retains them.
@@ -592,11 +582,9 @@ pub(super) fn context_host_ptr_from_global_bridge(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<*mut JsContextHost> {
     let context = scope.get_current_context();
-    if page_context_is_disconnected(context) {
-        return None;
-    }
-    if let Some(host_ptr) = context_host_ptr_from_context_slot(context) {
-        return Some(host_ptr);
+    // 每次原生回调都会走到这里：只读一次宿主槽同时完成断开判断与取指针（原先一次调用要查5次Context slot）。
+    if let Some(slot) = context.get_slot::<ContextHostPointerSlot>() {
+        return (!host_slot_is_disconnected(&slot)).then(|| slot.host_ptr.as_ptr());
     }
     // Read directly from bridge internal field 0 — no Rc ref-count overhead.
     let global = context.global(scope);
@@ -632,12 +620,18 @@ pub(super) fn install_context_host_pointer_slot(
 pub(super) fn context_host_ptr_from_context_slot(
     context: v8::Local<'_, v8::Context>,
 ) -> Option<*mut JsContextHost> {
-    if page_context_is_disconnected(context) {
-        return None;
+    let slot = context.get_slot::<ContextHostPointerSlot>()?;
+    (!host_slot_is_disconnected(&slot)).then(|| slot.host_ptr.as_ptr())
+}
+
+/// 判断宿主槽对应的Document宿主是否已不可用：Destroyed，或Detached且没有保留的realm owner。
+/// 参数为已取得的槽，返回布尔，无错误；只读Cell/RefCell，不进入V8。
+fn host_slot_is_disconnected(slot: &ContextHostPointerSlot) -> bool {
+    match slot.host_lifecycle.get() {
+        ContextHostLifecycle::Active => false,
+        ContextHostLifecycle::Detached => slot.retained_realm_owner.borrow().is_none(),
+        ContextHostLifecycle::Destroyed => true,
     }
-    context
-        .get_slot::<ContextHostPointerSlot>()
-        .map(|slot| slot.host_ptr.as_ptr())
 }
 
 pub(crate) fn retain_context_host_for_document_realm(
@@ -692,15 +686,11 @@ pub(crate) fn retain_context_v8_handle_state_for_safe_release<T: 'static>(
         .push(Box::new(state));
 }
 
+/// 当前Context的Document宿主是否已断开；参数为Context，返回布尔，无错误。没有宿主槽的Context视为未断开。
 pub(crate) fn page_context_is_disconnected(context: v8::Local<'_, v8::Context>) -> bool {
-    context.get_slot::<DisconnectedPageContext>().is_some()
-        || context
-            .get_slot::<ContextHostPointerSlot>()
-            .is_some_and(|slot| match slot.host_lifecycle.get() {
-                ContextHostLifecycle::Active => false,
-                ContextHostLifecycle::Detached => slot.retained_realm_owner.borrow().is_none(),
-                ContextHostLifecycle::Destroyed => true,
-            })
+    context
+        .get_slot::<ContextHostPointerSlot>()
+        .is_some_and(|slot| host_slot_is_disconnected(&slot))
 }
 
 pub(crate) fn page_context_is_detached_document(context: v8::Local<'_, v8::Context>) -> bool {

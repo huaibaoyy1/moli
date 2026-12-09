@@ -30,4 +30,26 @@ test(function () {
   assert_equals(result.written, 1);
   assert_array_equals(Array.from(destination), [97, 0]);
 }, "TextEncoder.encodeInto stops before a character that does not fit");
+
+test(function () {
+  const encoder = new TextEncoder();
+  assert_array_equals(Array.from(encoder.encode()), []);
+  assert_array_equals(Array.from(encoder.encode(undefined)), []);
+  assert_array_equals(Array.from(encoder.encode("")), []);
+  assert_array_equals(Array.from(encoder.encode("\ud800")), [239, 191, 189]);
+  assert_array_equals(Array.from(encoder.encode("a\udc00b")), [97, 239, 191, 189, 98]);
+  assert_array_equals(Array.from(encoder.encode("x\ud83d")), [120, 239, 191, 189]);
+  assert_array_equals(Array.from(encoder.encode("\udc00\ud800")), [239, 191, 189, 239, 191, 189]);
+}, "TextEncoder.encode treats a missing input as empty and replaces lone surrogates with U+FFFD");
+
+test(function () {
+  const encoder = new TextEncoder();
+  assert_array_equals(Array.from(encoder.encode(123)), [49, 50, 51]);
+  assert_array_equals(Array.from(encoder.encode(null)), [110, 117, 108, 108]);
+  assert_array_equals(Array.from(encoder.encode({ toString() { return "£"; } })), [194, 163]);
+  assert_throws_js(TypeError, () => encoder.encode(Symbol("s")));
+  const error = new Error("toString failed");
+  assert_throws_exactly(error, () => encoder.encode({ toString() { throw error; } }));
+  assert_throws_js(TypeError, () => TextEncoder.prototype.encode.call({}, "abc"));
+}, "TextEncoder.encode stringifies non-string input, propagates conversion errors, and checks its receiver");
 </script>
