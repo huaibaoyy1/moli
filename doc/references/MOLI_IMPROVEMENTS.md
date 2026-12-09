@@ -9,8 +9,9 @@
 - 实测（2026-12-09，Actions 48419649667 linux-arm64，Core SHA256 `3eae0e0d…`，本机4核arm64）：
   - WebIDL接管：第1次与第300次导航后，主文档与iframe注册、调用原实现、撤销、非法目标报错共12项全部通过（与修复前一致）。行为回归43项全部通过。
   - 同一Page连续导航（本地资源页面）：JS堆12000次内在1.6–11MB间波动，不再增长（修复前10500次涨到122MB）；RSS 10500次316MB（修复前620MB），12000次338MB；速度约快一倍（修复前越跑越慢）。本机HTTP页面3000次：RSS 220MB（修复前343MB），JS堆8.4MB（修复前41MB）。
-  - 残留：6000次后RSS仍按约13KB/次增长；`MALLOC_ARENA_MAX=1`下走势相同（7500次均为276MB），基本排除多arena碎片，推测还有一处原生侧保留，与本次已修复的JS堆泄漏无关。官方v1.1.31同场景1000次后持平。
-- 未验证：Windows编译与`cargo test -p moli-webapi-declare`单测；原生侧残留增长的来源。
+  - 残留：6000次后RSS仍按约13KB/次增长；`MALLOC_ARENA_MAX=1`下走势相同（7500次均为276MB），基本排除多arena碎片。
+  - 残留定位（bpftrace仅挂测试进程，预热1000次后追踪500次）：未释放分配16347个、2.23MB，主要是会话历史——新文档经`commit_navigation_history_for_document`持有完整`JointSessionHistory`克隆（1501个节点＝历史条数），以及Window侧`moli_history`条目与Navigation API条目（每条历史各约2个）。会话历史无上限（同一URL导航200次后`history.length=201`），每个新文档又持有全量副本，内存与每次导航工作量随历史长度线性增长。官方v1.1.31同样无上限，但单次开销更小；`moli-session-history`二开未改过。轻量回收会清空历史、关闭再新建会随Page销毁，两种用法均不受影响。修法（上限50条，与Chrome一致）待用户确认。
+- 未验证：Windows编译与`cargo test -p moli-webapi-declare`单测。
 
 ## 2026-12-09 / S354 原生调用热路径与TextEncoder优化（待用户Windows验证，未编译）
 
