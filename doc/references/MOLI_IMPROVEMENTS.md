@@ -5,7 +5,12 @@
 - 问题：同一Page反复`goto`时内存线性增长。arm64 SDK实测每次导航残留约47KB RSS、约11KB JS堆，10500次后RSS 620MB、JS堆122MB且不收敛；PR #1前的旧SDK同样泄漏；本地资源/真实HTTP、`location.assign`/`HostNavigate`两条路径都漏。官方v1.1.31 `moli serve`同场景3000次内持平（约83–102MB）。现有“每次新建Page”的用法不受影响，但Page复用/轻量回收会直接撞上。
 - 原因（推测，待编译后实测确认）：二开独有的`moli-webapi-declare/src/debug.rs`为`configure_webidl`反查目标，把每个新建FunctionTemplate用强引用`v8::Global`追加进isolate级`Templates`表，从不去重或删除；派生宏对所有非静态成员都登记且release同样生效；每次导航的新文档都会重建一批模板，旧文档的模板因此永久滞留，`find_target`也随之越来越慢。
 - 改动：`Templates`改存`v8::Weak<FunctionTemplate>`；`remember_template`登记前清掉同名下已回收条目；`find_target`跳过已回收条目。存活函数经SharedFunctionInfo强引用模板，反查与接管语义不变。为创建弱句柄，`__private`的`build_function_template_member`与三个模板安装器的scope由`&v8::PinScope`改为`&mut v8::PinScope`；调用方仅派生宏生成代码，其所在函数本就持有`&mut`，派生宏与业务代码无需改动。新增两个单元测试：64轮上下文回收后条目有上限；存活函数在完整GC后仍可反查。
-- 使用手册无需改动：无公开API、配置或ABI变化。未验证：未编译、未运行单测与连续导航对照；验证计划见`PLAN/EXECUTION_PLAN.md` S355。
+- 使用手册无需改动：无公开API、配置或ABI变化。
+- 实测（2026-12-09，Actions 48419649667 linux-arm64，Core SHA256 `3eae0e0d…`，本机4核arm64）：
+  - WebIDL接管：第1次与第300次导航后，主文档与iframe注册、调用原实现、撤销、非法目标报错共12项全部通过（与修复前一致）。行为回归43项全部通过。
+  - 同一Page连续导航（本地资源页面）：JS堆12000次内在1.6–11MB间波动，不再增长（修复前10500次涨到122MB）；RSS 10500次316MB（修复前620MB），12000次338MB；速度约快一倍（修复前越跑越慢）。本机HTTP页面3000次：RSS 220MB（修复前343MB），JS堆8.4MB（修复前41MB）。
+  - 残留：6000次后RSS仍按约13KB/次增长；`MALLOC_ARENA_MAX=1`下走势相同（7500次均为276MB），基本排除多arena碎片，推测还有一处原生侧保留，与本次已修复的JS堆泄漏无关。官方v1.1.31同场景1000次后持平。
+- 未验证：Windows编译与`cargo test -p moli-webapi-declare`单测；原生侧残留增长的来源。
 
 ## 2026-12-09 / S354 原生调用热路径与TextEncoder优化（待用户Windows验证，未编译）
 
