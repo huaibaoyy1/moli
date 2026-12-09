@@ -1,6 +1,12 @@
 //! WebIDL 模板注册与当前 Realm 的回调分派。
 
-use std::{borrow::Cow, cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    borrow::Cow,
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use moli_v8_util::{get_private_value, private_key};
 
@@ -39,8 +45,25 @@ impl DebugMember {
 #[derive(Default)]
 struct Templates(RefCell<HashMap<Cow<'static, str>, Vec<(DebugMember, v8::Global<v8::FunctionTemplate>)>>>);
 
-#[derive(Default)]
+/// 进程内持有 [`ActiveOverrides`] 的 Realm 数。为0时 [`dispatch`] 直接返回，避免每次原生调用都取当前Context并查slot。
+/// 计数随 ActiveOverrides 构造/析构增减，Realm被回收或全部撤销时自动归还；接管只在所属Realm的线程生效，Relaxed足够。
+static ACTIVE_OVERRIDE_REALMS: AtomicUsize = AtomicUsize::new(0);
+
 struct ActiveOverrides(RefCell<HashMap<DebugMember, v8::Global<v8::String>>>);
+
+impl ActiveOverrides {
+    /// 创建当前Realm的接管索引并登记进程计数；无参数，返回空索引，无错误。
+    fn new() -> Self {
+        ACTIVE_OVERRIDE_REALMS.fetch_add(1, Ordering::Relaxed);
+        Self(RefCell::default())
+    }
+}
+
+impl Drop for ActiveOverrides {
+    fn drop(&mut self) {
+        ACTIVE_OVERRIDE_REALMS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 struct ForwardedTarget {
     registry: v8::Global<v8::Map>,
@@ -111,7 +134,7 @@ pub fn install<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::V
     let row = v8::Array::new_with_elements(scope, &[token.into(), callback.into(), target.into()]);
     map.set(scope, key.into(), row.into()).ok_or("Could not register WebIDL debug callback")?;
     let context = scope.get_current_context();
-    if context.get_slot::<ActiveOverrides>().is_none() { context.set_slot(Rc::new(ActiveOverrides::default())); }
+    if context.get_slot::<ActiveOverrides>().is_none() { context.set_slot(Rc::new(ActiveOverrides::new())); }
     context.get_slot::<ActiveOverrides>().expect("WebIDL active index is installed").0.borrow_mut().insert(member, v8::Global::new(scope, key));
     Ok(token)
 }
@@ -172,6 +195,7 @@ fn take_forwarding(scope: &v8::PinScope<'_, '_>, map: v8::Local<'_, v8::Map>, ke
 
 /// 品牌通过才调用已注册的回调。已命中时，JS 抛错也由原生适配器传播，避免重复执行原逻辑。
 pub fn dispatch<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s>, member: DebugMember) -> bool {
+    if ACTIVE_OVERRIDE_REALMS.load(Ordering::Relaxed) == 0 { return false; }
     let Some(active) = scope.get_current_context().get_slot::<ActiveOverrides>() else { return false; };
     let Some(key) = active.0.borrow().get(&member).map(|key| v8::Local::new(scope, key)) else { return false; };
     let Some(map) = registry(scope) else { return false; };

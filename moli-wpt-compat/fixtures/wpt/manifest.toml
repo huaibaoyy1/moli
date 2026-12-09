@@ -3082,7 +3082,7 @@ wait_until = "load"
 timeout_ms = 5000
 suite = "smoke"
 tags = ["encoding", "textencoder"]
-notes = "Manual smoke port for TextEncoder constructor, encoding label, encode(), and encodeInto() UTF-8 behavior."
+notes = "Manual smoke port for TextEncoder constructor, encoding label, encode(), and encodeInto() UTF-8 behavior, plus encode() missing/undefined input, lone-surrogate U+FFFD replacement, non-string stringification, Symbol/toString error propagation, and receiver brand checks."
 
 [[test]]
 id = "textencoder-idlharness"

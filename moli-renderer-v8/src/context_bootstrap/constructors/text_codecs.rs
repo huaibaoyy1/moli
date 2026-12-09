@@ -229,6 +229,17 @@ fn text_encoder_encode_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
+    // 快速路径：缺省参数（WebIDL默认空串）或本身就是字符串时，不需要ToString，也不会抛异常，直接写UTF-8；
+    // 其余类型仍走通用转换，保留ToString副作用、异常与Symbol报错合同。
+    let input = args.get(0);
+    let fast_input = if input.is_undefined() { Some(None) } else { v8::Local::<v8::String>::try_from(input).ok().map(Some) };
+    if let Some(text) = fast_input {
+        match encode_usv_string_to_uint8_array(scope, text) {
+            Some(array) => rv.set(array.into()),
+            None => rv.set_undefined(),
+        }
+        return;
+    }
     let Some(parsed) = webidl::parse_args::<TextEncoderEncodeArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -239,6 +250,30 @@ fn text_encoder_encode_callback<'s>(
     } else {
         rv.set_undefined();
     }
+}
+
+/// 把 V8 字符串按 USVString 规则编码为新的 Uint8Array。
+///
+/// 参数：`text` 为 None 时表示缺省输入（空串）。返回：新数组；V8 分配失败返回 None。
+/// `kReplaceInvalidUtf8` 把孤立代理项替换为 U+FFFD，与原 UTF-16 → `from_utf16_lossy` 路径结果一致；
+/// `utf8_length` 对孤立代理项同样按3字节计数，因此可精确预分配。直接写入 V8 自己分配的 ArrayBuffer，
+/// 省掉 UTF-16 中间缓冲、Rust `Vec` 和外部 backing store。
+fn encode_usv_string_to_uint8_array<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    text: Option<v8::Local<'s, v8::String>>,
+) -> Option<v8::Local<'s, v8::Uint8Array>> {
+    let length = text.map_or(0, |text| text.utf8_length(scope));
+    let buffer = v8::ArrayBuffer::new(scope, length);
+    if let Some(text) = text
+        && length > 0
+    {
+        let data = buffer.data()?.cast::<u8>();
+        // SAFETY: ArrayBuffer 刚由 V8 分配且尚未暴露给 JS，data 指向 length 字节的可写内存。
+        let bytes = unsafe { std::slice::from_raw_parts_mut(data.as_ptr(), length) };
+        let written = text.write_utf8_v2(scope, bytes, v8::WriteFlags::kReplaceInvalidUtf8, None);
+        debug_assert_eq!(written, length, "utf8_length must match the replacing UTF-8 writer");
+    }
+    v8::Uint8Array::new(scope, buffer, 0, length)
 }
 
 fn text_encoder_encode_into_callback<'s>(
