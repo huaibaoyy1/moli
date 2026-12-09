@@ -1163,6 +1163,31 @@ fn navigation_history_prune_rejects_only_pending_existing_entry_traversal() {
     assert!(!history.prune_all_but_current());
 }
 
+/// 连续 Push 超过渲染端上限：CDP 列表同样只保留最新 50 条，当前条目为最后一条。
+#[test]
+fn navigation_history_push_keeps_at_most_max_entries() {
+    use moli_session_history::MAX_SESSION_HISTORY_ENTRIES as MAX;
+    let mut history = TargetNavigationHistoryState::default();
+    let initial_id = history.allocate_entry_id();
+    history.seed_entry(PageNavigationHistoryEntry {
+        id: initial_id,
+        url: "https://example.test/0".to_owned(),
+        user_typed_url: "https://example.test/0".to_owned(),
+        title: "0".to_owned(),
+        transition_type: "typed".to_owned(),
+        document_sequence_number: None,
+        browsing_context_group: None,
+    });
+    for index in 1..=MAX + 5 {
+        assert!(history.record_session_history_update(format!("https://example.test/{index}"), index.to_string(), SessionHistoryUpdateKind::Push));
+    }
+    let (current_index, entries) = history.snapshot();
+    assert_eq!(entries.len(), MAX);
+    assert_eq!(current_index, MAX - 1);
+    assert_eq!(entries[0].url, "https://example.test/6");
+    assert_eq!(entries[MAX - 1].url, format!("https://example.test/{}", MAX + 5));
+}
+
 #[test]
 fn navigation_history_traversal_reuses_same_document_entries() {
     let mut history = TargetNavigationHistoryState::default();

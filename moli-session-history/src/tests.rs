@@ -230,6 +230,59 @@ fn unchanged_context_attachment_preserves_admission_and_survives_commit() {
     assert!(history.entry(child).is_none());
 }
 
+fn key(value: &str) -> NavigationHistoryEntryKey {
+    NavigationHistoryEntryKey::from_serialized(value.into())
+}
+
+/// 连续导航超过上限：长度固定为上限、丢最老步骤；满员后后退再导航仍截断前进分支且光标正确。
+#[test]
+fn push_keeps_at_most_max_steps_and_drops_the_oldest() {
+    let root = SessionHistoryContextId::ROOT;
+    let mut history = JointSessionHistory::default();
+    history.attach(root, None, entry("k0", "d0"));
+    let oldest = history.current_step();
+    for index in 1..=MAX_SESSION_HISTORY_ENTRIES + 10 {
+        history.push(root, entry(&format!("k{index}"), &format!("d{index}")));
+    }
+    assert_eq!(history.position(), SessionHistoryPosition::new(MAX_SESSION_HISTORY_ENTRIES - 1, MAX_SESSION_HISTORY_ENTRIES).unwrap());
+    assert_eq!(history.entry(root), Some(&entry("k60", "d60")));
+    assert!(history.delta_to(oldest).is_none(), "最老的步骤必须被丢弃");
+    assert!(!history.contains_entry(root, &key("k10")));
+    assert!(history.contains_entry(root, &key("k11")));
+
+    let plan = history.plan_traversal(history.step_by_delta(-1).unwrap()).unwrap();
+    assert_eq!(history.commit_traversal(&plan), Some(-1));
+    assert_eq!(history.entry(root), Some(&entry("k59", "d59")));
+    history.push(root, entry("branch", "branch-document"));
+    assert_eq!(history.position(), SessionHistoryPosition::new(MAX_SESSION_HISTORY_ENTRIES - 1, MAX_SESSION_HISTORY_ENTRIES).unwrap());
+    assert!(!history.contains_entry(root, &key("k60")), "前进分支必须被截断");
+    assert!(history.step_by_delta(-(MAX_SESSION_HISTORY_ENTRIES as i64 - 1)).is_some());
+    assert!(history.step_by_delta(-(MAX_SESSION_HISTORY_ENTRIES as i64)).is_none());
+}
+
+/// 裁剪最老步骤的 push 必须让之前生成的遍历计划失效。
+#[test]
+fn stale_plan_is_rejected_after_pruning_push() {
+    let root = SessionHistoryContextId::ROOT;
+    let mut history = JointSessionHistory::default();
+    history.attach(root, None, entry("k0", "d0"));
+    for index in 1..MAX_SESSION_HISTORY_ENTRIES {
+        history.push(root, entry(&format!("k{index}"), &format!("d{index}")));
+    }
+    let plan = history.plan_traversal(history.step_by_delta(-1).unwrap()).unwrap();
+    history.push(root, entry("next", "next-document"));
+    assert_eq!(history.commit_traversal(&plan), None);
+}
+
+/// 浏览器给出超过上限的位置时，只保留包含当前步骤的最新窗口。
+#[test]
+fn browser_position_longer_than_max_is_clamped_around_current() {
+    for ((index, length), expected) in [((50, 51), (49, 50)), ((70, 100), (20, 50)), ((3, 100), (3, 50)), ((2, 5), (2, 5))] {
+        let history = JointSessionHistory::new(SessionHistoryPosition::new(index, length).unwrap());
+        assert_eq!(history.position(), SessionHistoryPosition::new(expected.0, expected.1).unwrap(), "{index}/{length}");
+    }
+}
+
 fn entry(key: &str, document: &str) -> SessionHistoryEntry {
     SessionHistoryEntry {
         key: NavigationHistoryEntryKey::from_serialized(key.into()),

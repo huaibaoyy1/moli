@@ -6,6 +6,12 @@ use crate::{
 };
 use crate::{SessionHistoryContextChange, SessionHistoryRevision, SessionHistoryTraversalPlan};
 
+/// 每个可遍历对象最多保留的会话历史步骤数，与 Chrome `kMaxSessionHistoryEntries` 一致。
+///
+/// 超出时丢弃最老的步骤：长期复用的 Page 反复导航时，历史本身和每个新文档持有的历史副本
+/// 不再随导航次数线性增长。Window 视图、跨文档种子与 CDP 列表使用同一上限保持编号一致。
+pub const MAX_SESSION_HISTORY_ENTRIES: usize = 50;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct SessionHistoryStep {
     id: SessionHistoryStepId,
@@ -29,16 +35,22 @@ impl Default for JointSessionHistory {
 }
 
 impl JointSessionHistory {
+    /// 按浏览器提供的位置创建历史；位置长度超过 [`MAX_SESSION_HISTORY_ENTRIES`] 时只保留包含
+    /// 当前步骤的最新窗口（优先丢最老的步骤，当前步骤过于靠前时才丢前进步骤）。
+    ///
+    /// CDP 在导航提交前给出的是“追加后”的假想位置（满员时为 50/51），在这里统一裁回上限。
     pub fn new(position: SessionHistoryPosition) -> Self {
+        let length = position.length.min(MAX_SESSION_HISTORY_ENTRIES);
+        let start = (position.length - length).min(position.index);
         Self {
             revision: SessionHistoryRevision::allocate(),
-            steps: (0..position.length)
+            steps: (0..length)
                 .map(|_| SessionHistoryStep {
                     id: SessionHistoryStepId::allocate(),
                     entries: BTreeMap::new(),
                 })
                 .collect(),
-            current: position.index,
+            current: position.index - start,
             parents: BTreeMap::new(),
         }
     }
@@ -97,6 +109,10 @@ impl JointSessionHistory {
         self.steps.truncate(self.current + 1);
         self.steps.push(next);
         self.current += 1;
+        // 超过上限时丢弃最老的步骤；遍历计划按步骤 ID 与 revision 校验，新 revision 会让旧计划失效。
+        let excess = self.steps.len().saturating_sub(MAX_SESSION_HISTORY_ENTRIES);
+        self.steps.drain(..excess);
+        self.current -= excess;
         self.revision = SessionHistoryRevision::allocate();
     }
 

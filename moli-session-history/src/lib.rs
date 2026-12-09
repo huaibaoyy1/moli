@@ -16,7 +16,7 @@ pub use identity::{
     NavigationHistoryDocumentId, NavigationHistoryEntryKey, SessionHistoryContextId,
     SessionHistoryRevision, SessionHistoryStepId,
 };
-pub use joint::JointSessionHistory;
+pub use joint::{JointSessionHistory, MAX_SESSION_HISTORY_ENTRIES};
 pub use traversal::{SessionHistoryContextChange, SessionHistoryTraversalPlan};
 
 #[cfg(test)]

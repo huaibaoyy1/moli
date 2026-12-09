@@ -284,6 +284,17 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
     {
         return;
     }
+    // HTML navigate 算法：historyHandling 为 auto 时，目标 URL 等于当前文档 URL 且发起方与目标文档同源，
+    // 改为 replace（Chrome 同样把同 URL 导航转为替换）。宿主 goto 反复打开同一 URL 时历史因此不再增长。
+    let kind = if matches!(kind, LocationNavigationKind::Assign)
+        && exact_same_href
+        && !force_exact_same_document_navigation
+        && same_url_initiator_is_same_origin(scope, owner, &resolved, navigation_source.as_ref())
+    {
+        LocationNavigationKind::Replace
+    } else {
+        kind
+    };
     let owner = runtime_window_owner(scope, location);
     if navigation_unload_event_active(scope, owner) {
         return;
@@ -713,6 +724,33 @@ pub(crate) fn navigate_borrowed_location<'s>(
     let scope = &mut v8::ContextScope::new(scope, context);
     navigate_location_object_with_child_navigate_event(scope, receiver, kind, Some(raw));
     true
+}
+
+/// 判断同 URL 导航的发起方是否与目标文档同源，供 assign 转 replace 使用。
+///
+/// - `source` 为 [`capture_location_navigation_source`] 的结果；有值表示跨宿主发起，比较发起方 origin 与目标
+///   文档 origin（目标为不透明 origin 时与任何其它文档都不同源）。
+/// - 无值时只在当前调用方 Realm 就是目标 Window 时返回 true（发起方即目标文档自身）；同宿主内的其它
+///   frame 发起或拿不到 incumbent 时返回 false，保持原来的 push。
+///
+/// shortcut: 同宿主跨 frame 发起的同 URL 导航不做 origin 比较、仍为 push；需要时再补发起方 origin 捕获。
+fn same_url_initiator_is_same_origin<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
+    resolved: &url::Url,
+    source: Option<&(
+        crate::runtime::RendererNavigationInitiator,
+        Option<crate::runtime::RendererCapturedDocumentEnvironment>,
+    )>,
+) -> bool {
+    if let Some((initiator, _)) = source {
+        return !navigation_document_has_opaque_origin(scope, owner)
+            && initiator.origin().same_origin(&moli_url::WebOrigin::from_url(resolved));
+    }
+    let Some(incumbent) = scope.get_incumbent_context() else {
+        return false;
+    };
+    incumbent.global(scope).strict_equals(owner.into())
 }
 
 fn capture_location_navigation_source<'s>(

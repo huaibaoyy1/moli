@@ -369,17 +369,17 @@ pub fn cross_document_navigation_seed(
     let (destination_entry, destination_index) = match mutation {
         NavigationHistoryMutation::Push => {
             entries.retain(|entry| entry.history_index <= current_index);
-            let next_index = current_index + 1;
-            let entry = navigation_history_entry(
+            entries.push(navigation_history_entry(
                 destination_url.as_str(),
-                next_index,
+                current_index + 1,
                 current_navigation_index + 1,
                 NavigationHistoryDocumentId::allocate(),
                 NavigationHistoryEntryId::allocate(),
                 NavigationHistoryEntryKey::allocate(),
-            );
-            entries.push(entry.clone());
-            (entry, next_index)
+            ));
+            let excess = drop_oldest_entries(&mut entries);
+            let entry = entries.last().cloned().expect("pushed entry is retained");
+            (entry, current_index + 1 - excess)
         }
         NavigationHistoryMutation::Replace => {
             let next_document_id = NavigationHistoryDocumentId::allocate();
@@ -420,6 +420,23 @@ pub fn cross_document_navigation_seed(
             navigation_type: Some(mutation.navigation_type().to_owned()),
         }),
     }
+}
+
+/// 丢弃超过 [`moli_session_history::MAX_SESSION_HISTORY_ENTRIES`] 的最老条目，返回丢弃条数。
+///
+/// 条目的 `history_index` 是从 0 开始的连续位置；剩余条目的 `history_index` 与存储的 Navigation
+/// 初始 `index` 同步前移，和 `WindowHistory::push` 的同文档裁剪保持一致。调用前条目须按位置排列（Push 分支追加在末尾）。
+fn drop_oldest_entries(entries: &mut Vec<NavigationHistorySerializedEntry>) -> u32 {
+    let excess = entries.len().saturating_sub(moli_session_history::MAX_SESSION_HISTORY_ENTRIES) as u32;
+    if excess == 0 {
+        return 0;
+    }
+    entries.retain(|entry| entry.history_index >= excess);
+    for entry in entries.iter_mut() {
+        entry.history_index -= excess;
+        entry.index = entry.index.saturating_sub(excess);
+    }
+    excess
 }
 
 pub fn reload_navigation_seed(
@@ -563,6 +580,35 @@ mod tests {
         assert_eq!(child_seed.current_index, 0);
         assert_eq!(child_seed.entries.len(), 1);
         assert_eq!(child_seed.entries[0].url, "https://example.test/frame");
+    }
+
+    /// 满员时跨文档 Push：种子保持上限条数，丢最老条目，位置与 Navigation index 连续前移，新条目为当前条目。
+    #[test]
+    fn cross_document_push_keeps_at_most_max_entries() {
+        use moli_session_history::MAX_SESSION_HISTORY_ENTRIES as MAX;
+        let entries: Vec<_> = (0..MAX as u32)
+            .map(|index| navigation_history_entry(&format!("https://example.test/{index}"), index, index, document_id(&format!("d{index}")), entry_id(&format!("i{index}")), entry_key(&format!("k{index}"))))
+            .collect();
+        let destination = Url::parse("https://example.test/next").unwrap();
+        let seed = cross_document_navigation_seed(entries.clone(), MAX as u32 - 1, MAX as u32 - 1, &destination, NavigationHistoryMutation::Push);
+        assert_eq!(seed.entries.len(), MAX);
+        assert_eq!(seed.current_index, MAX as u32 - 1);
+        assert_eq!(seed.entries[0].url, "https://example.test/1");
+        assert!(seed.entries.iter().enumerate().all(|(position, entry)| entry.history_index == position as u32 && entry.index == position as u32));
+        let current = seed.entries.iter().find(|entry| entry.history_index == seed.current_index).unwrap();
+        assert_eq!(current.url, destination.as_str());
+        assert_eq!(seed.activation.as_ref().unwrap().entry, *current);
+
+        // 后退后的 Push 先截断前进条目，未超限时不丢最老条目。
+        let seed = cross_document_navigation_seed(entries.clone(), 10, 10, &destination, NavigationHistoryMutation::Push);
+        assert_eq!(seed.entries.len(), 12);
+        assert_eq!(seed.current_index, 11);
+        assert_eq!(seed.entries[0].url, "https://example.test/0");
+
+        // Replace 不改变条数。
+        let seed = cross_document_navigation_seed(entries, MAX as u32 - 1, MAX as u32 - 1, &destination, NavigationHistoryMutation::Replace);
+        assert_eq!(seed.entries.len(), MAX);
+        assert_eq!(seed.current_index, MAX as u32 - 1);
     }
 
     #[test]

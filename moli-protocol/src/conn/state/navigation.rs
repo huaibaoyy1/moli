@@ -148,11 +148,16 @@ impl TargetNavigationHistoryState {
         id
     }
 
+    /// 截断前进条目后追加并成为当前条目；超过渲染端同一上限
+    /// [`moli_session_history::MAX_SESSION_HISTORY_ENTRIES`] 时丢弃最老条目，使
+    /// `Page.getNavigationHistory` 与渲染端 `history.length` 一致（Chrome 同为 50）。
     fn push_entry(&mut self, entry: PageNavigationHistoryEntry) {
         if let Some(current_index) = self.current_index {
             self.entries.truncate(current_index + 1);
         }
         self.entries.push(entry);
+        let excess = self.entries.len().saturating_sub(moli_session_history::MAX_SESSION_HISTORY_ENTRIES);
+        self.entries.drain(..excess);
         self.current_index = self.entries.len().checked_sub(1);
     }
 

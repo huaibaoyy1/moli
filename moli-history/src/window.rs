@@ -66,13 +66,26 @@ impl WindowHistory {
         }
     }
 
+    /// 在当前条目之后追加新条目并成为当前条目。
+    ///
+    /// 返回被移除的条目（先是截断的前进条目，再是超过
+    /// [`moli_session_history::MAX_SESSION_HISTORY_ENTRIES`] 被丢弃的最老条目），调用方据此派发 dispose。
+    /// 丢弃最老条目时，剩余条目存储的 Navigation 初始 index 同步前移，与跨文档种子的重新编号保持一致。
     pub fn push(&mut self, entry: HistoryEntryRef) -> Vec<HistoryEntryRef> {
         let restoration = self.scroll_restoration();
         entry.borrow_mut().scroll_restoration = restoration;
         let next = (self.current as usize + 1).min(self.entries.len());
-        let removed = self.entries.split_off(next);
+        let mut removed = self.entries.split_off(next);
         self.entries.push(entry);
-        self.current = next as u32;
+        let excess = self.entries.len().saturating_sub(moli_session_history::MAX_SESSION_HISTORY_ENTRIES);
+        if excess > 0 {
+            removed.extend(self.entries.drain(..excess));
+            for retained in &self.entries {
+                let mut retained = retained.borrow_mut();
+                retained.index = retained.index.saturating_sub(excess as u32);
+            }
+        }
+        self.current = (self.entries.len() - 1) as u32;
         self.invalidate_state_cache();
         removed
     }

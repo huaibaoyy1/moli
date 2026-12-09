@@ -162,6 +162,7 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 - 不把官方curl、TLS或默认浏览器身份配置直接覆盖到本地wreq/指纹实现；先拆出与传输无关的语义修复。
 - 不把官方测试通过当作本地通过；本地fixture、quick构建、Codex浏览器、真实站点、release和性能证据分别记录。
 - 不把“路径重叠”当作“冲突”，也不把“编译成功”当作“行为等价”。
+- S355本地补丁（改动了官方模块，同步时必须保留）：会话历史上限`MAX_SESSION_HISTORY_ENTRIES=50`（`moli-session-history`的`JointSessionHistory::new/push`、`moli-history`的`WindowHistory::push`、`moli-page-types`的`cross_document_navigation_seed`、`moli-protocol`的CDP历史`push_entry`四处同一上限、同一前移编号规则）；`location_navigation.rs`中同URL且同源的assign按HTML navigate规则转replace。官方若改这些函数，先合入官方逻辑再重放上限与编号前移，并重跑各crate的上限单测。
 
 ## 证据和状态
 
