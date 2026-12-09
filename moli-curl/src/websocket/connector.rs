@@ -5,14 +5,10 @@ use super::{
 };
 use crate::{
     CurlTransferId, HostResolveOverrides, NetworkAddressPolicy, SelectedProxy,
-    runtime::identity::next_transfer_id,
+    runtime::{LazyOwner, identity::next_transfer_id},
 };
 use anyhow::{Context, Result, bail};
-use curl::multi::MultiWaker;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
 use tokio::sync::Semaphore;
 use url::{Host, Url};
 
@@ -32,10 +28,8 @@ pub struct CurlWebSocketConnector {
 
 #[derive(Debug)]
 struct ConnectorInner {
-    submissions: crossbeam_channel::Sender<Submission>,
+    owner: Arc<LazyOwner>,
     slots: Arc<Semaphore>,
-    waker: MultiWaker,
-    shutdown: Arc<AtomicBool>,
 }
 
 impl CurlWebSocketConnector {
@@ -51,18 +45,10 @@ impl CurlWebSocketConnector {
         crossbeam_channel::bounded(SESSION_CAPACITY)
     }
 
-    pub(crate) fn new(
-        submissions: crossbeam_channel::Sender<Submission>,
-        waker: MultiWaker,
-        shutdown: Arc<AtomicBool>,
-    ) -> Self {
+    /// 为按需启动的owner创建连接器；owner为所属运行时状态，返回连接器，无错误；不启动线程，clone不延长线程生命周期。
+    pub(crate) fn new(owner: Arc<LazyOwner>) -> Self {
         Self {
-            inner: Arc::new(ConnectorInner {
-                submissions,
-                slots: Arc::new(Semaphore::new(SESSION_CAPACITY)),
-                waker,
-                shutdown,
-            }),
+            inner: Arc::new(ConnectorInner { owner, slots: Arc::new(Semaphore::new(SESSION_CAPACITY)) }),
             network_address_policy: NetworkAddressPolicy::default(),
         }
     }
@@ -75,8 +61,10 @@ impl CurlWebSocketConnector {
         self
     }
 
+    /// 提交一个WebSocket会话；request为握手参数，返回连接句柄；运行时已关闭、地址策略拒绝、会话名额满、owner启动失败或无法入队时报错。
+    /// 首个成功通过校验的会话会启动owner线程；关闭检查和校验保持在启动之前，被拒绝的请求不会创建线程。
     pub fn connect(&self, mut request: CurlWebSocketRequest) -> Result<CurlWebSocketConnection> {
-        if self.inner.shutdown.load(Ordering::Acquire) {
+        if self.inner.owner.is_closed() {
             bail!("curl WebSocket runtime is closed");
         }
         self.apply_network_address_policy(&mut request)?;
@@ -86,13 +74,13 @@ impl CurlWebSocketConnector {
             .clone()
             .try_acquire_owned()
             .context("too many curl WebSocket sessions")?;
+        let (submissions, waker) = self.inner.owner.ensure_started()?;
         let id = next_transfer_id()?;
-        let (connection, io) = CurlWebSocketConnection::channel(id, self.inner.waker.clone(), slot);
-        self.inner
-            .submissions
+        let (connection, io) = CurlWebSocketConnection::channel(id, waker.clone(), slot);
+        submissions
             .try_send(Submission { id, request, io })
             .map_err(|_| anyhow::anyhow!("curl WebSocket runtime cannot accept a session"))?;
-        let _ = self.inner.waker.wakeup();
+        let _ = waker.wakeup();
         Ok(connection)
     }
 
