@@ -25,13 +25,13 @@ use super::owner_local_store::{
 };
 use crate::local_executor::JsLocalExecutor;
 
-const ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD: Duration = Duration::from_secs(1);
+const ACTIVE_PAGE_MEMORY_PRESSURE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RendererOwnerMaintenanceAction {
-    /// Ask V8 to perform memory-pressure maintenance for the isolate currently
-    /// attached to this Page. The isolate selects moderate or critical
-    /// pressure from its current heap occupancy.
+    /// Check the heap of the isolate currently attached to this Page and ask
+    /// V8 for critical memory-pressure collection only once it reaches a third
+    /// of its own limit; below that threshold the check does not touch V8 GC.
     MemoryPressure,
 }
 
@@ -74,7 +74,7 @@ impl RendererPageOwnerMaintenanceResidence {
     pub(super) fn new(now: Instant) -> Self {
         Self {
             state: RendererPageOwnerMaintenanceState::Scheduled {
-                deadline: next_moderate_memory_pressure_deadline_after(now),
+                deadline: next_memory_pressure_check_deadline_after(now),
             },
         }
     }
@@ -121,7 +121,7 @@ impl RendererPageOwnerMaintenanceResidence {
             "owner maintenance task settled a different admitted deadline"
         );
         self.state = RendererPageOwnerMaintenanceState::Scheduled {
-            deadline: next_moderate_memory_pressure_deadline_after(now),
+            deadline: next_memory_pressure_check_deadline_after(now),
         };
         Ok(())
     }
@@ -131,8 +131,8 @@ impl RendererPageOwnerMaintenanceResidence {
     }
 }
 
-fn next_moderate_memory_pressure_deadline_after(now: Instant) -> Instant {
-    now.checked_add(ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD)
+fn next_memory_pressure_check_deadline_after(now: Instant) -> Instant {
+    now.checked_add(ACTIVE_PAGE_MEMORY_PRESSURE_CHECK_PERIOD)
         .unwrap_or(now)
 }
 

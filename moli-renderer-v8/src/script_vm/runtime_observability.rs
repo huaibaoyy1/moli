@@ -471,6 +471,16 @@ impl ScriptVm {
             })
     }
 
+    /// 周期维护：只在本 isolate 堆用量达到自身上限 1/3 时强制回收，平时不干预 V8 自身的 GC 节奏。
+    ///
+    /// 读取堆统计几乎无开销；只有达到阈值才发 critical 压力并调用 `low_memory_notification`。
+    /// 不再每次发 moderate：V8 每次收到从无到 moderate 的切换都会启动一轮以减内存为目标的
+    /// 整堆增量标记，按 1 秒周期发送等于每秒整堆回收一次，空闲 Page 的 CPU 随堆大小成倍上涨
+    /// （S371 实测：10 个各持约 30MB 堆的空闲 Page 约 220% 单核）。平时的回收交给 V8 按分配
+    /// 增长和空闲内存缩减器自行触发。
+    ///
+    /// # Errors
+    /// 无法进入当前文档 isolate 时返回错误；调用方为 owner 维护任务，错误不影响 Page 任务调度。
     pub(super) fn notify_renderer_document_isolate_memory_pressure(&mut self) -> Result<()> {
         self.renderer_document_isolate
             .with_entered_renderer_document_isolate(|isolate| {
@@ -486,8 +496,6 @@ impl ScriptVm {
                     // once this isolate consumes a third of its own limit.
                     isolate.memory_pressure_notification(v8::MemoryPressureLevel::Critical);
                     isolate.low_memory_notification();
-                } else {
-                    isolate.memory_pressure_notification(v8::MemoryPressureLevel::Moderate);
                 }
                 Ok(())
             })
