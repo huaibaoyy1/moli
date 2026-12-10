@@ -163,7 +163,7 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 - 不把官方测试通过当作本地通过；本地fixture、quick构建、Codex浏览器、真实站点、release和性能证据分别记录。
 - 不把“路径重叠”当作“冲突”，也不把“编译成功”当作“行为等价”。
 - S355本地补丁（改动了官方模块，同步时必须保留）：会话历史上限`MAX_SESSION_HISTORY_ENTRIES=50`（`moli-session-history`的`JointSessionHistory::new/push`、`moli-history`的`WindowHistory::push`、`moli-page-types`的`cross_document_navigation_seed`、`moli-protocol`的CDP历史`push_entry`四处同一上限、同一前移编号规则）；`location_navigation.rs`中同URL且同源的assign按HTML navigate规则转replace。官方若改这些函数，先合入官方逻辑再重放上限与编号前移，并重跑各crate的上限单测。
-- S371本地补丁（改动了官方模块，同步时必须保留）：`moli-renderer-v8/src/script_vm/runtime_observability.rs`的`notify_renderer_document_isolate_memory_pressure`只在堆达上限1/3时发critical，不再每秒无条件发moderate（官方原逻辑会让空闲Page每秒整堆回收，10页各约65MB堆空闲约225%单核）。官方若改此函数或`owner_maintenance.rs`周期，先合入官方逻辑再去掉moderate分支，并用`scripts/gc-bench/`复测空闲CPU、释放后内存回落与超阈值保护。
+- S371本地补丁（改动了官方模块，同步时必须保留）：`moli-renderer-v8/src/runtime/owner_maintenance.rs`的`ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD`由官方1秒改为3秒，moderate/critical判定保持官方逻辑（官方1秒周期让空闲Page频繁整堆回收，10页各约65MB堆空闲约225%单核）。官方若改该周期或`notify_renderer_document_isolate_memory_pressure`，先合入官方逻辑再重放3秒周期，并用`scripts/gc-bench/`复测空闲CPU与超阈值保护。
 
 ## 证据和状态
 

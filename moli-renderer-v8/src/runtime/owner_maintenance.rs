@@ -25,13 +25,16 @@ use super::owner_local_store::{
 };
 use crate::local_executor::JsLocalExecutor;
 
-const ACTIVE_PAGE_MEMORY_PRESSURE_CHECK_PERIOD: Duration = Duration::from_secs(1);
+/// 每页内存压力维护周期。每次 moderate 都会让 V8 启动一轮整堆减内存标记，空闲 Page 的 CPU
+/// 与堆大小成正比；上游 1 秒在多页大堆并发时 CPU 过高（S371：10 页各约 65MB 约 225% 单核），
+/// 用户 2026-12-10 决定保留 moderate、周期放宽到 3 秒以降低频率，同时保留及时回收。
+const ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RendererOwnerMaintenanceAction {
-    /// Check the heap of the isolate currently attached to this Page and ask
-    /// V8 for critical memory-pressure collection only once it reaches a third
-    /// of its own limit; below that threshold the check does not touch V8 GC.
+    /// Ask V8 to perform memory-pressure maintenance for the isolate currently
+    /// attached to this Page. The isolate selects moderate or critical
+    /// pressure from its current heap occupancy.
     MemoryPressure,
 }
 
@@ -74,7 +77,7 @@ impl RendererPageOwnerMaintenanceResidence {
     pub(super) fn new(now: Instant) -> Self {
         Self {
             state: RendererPageOwnerMaintenanceState::Scheduled {
-                deadline: next_memory_pressure_check_deadline_after(now),
+                deadline: next_moderate_memory_pressure_deadline_after(now),
             },
         }
     }
@@ -121,7 +124,7 @@ impl RendererPageOwnerMaintenanceResidence {
             "owner maintenance task settled a different admitted deadline"
         );
         self.state = RendererPageOwnerMaintenanceState::Scheduled {
-            deadline: next_memory_pressure_check_deadline_after(now),
+            deadline: next_moderate_memory_pressure_deadline_after(now),
         };
         Ok(())
     }
@@ -131,8 +134,8 @@ impl RendererPageOwnerMaintenanceResidence {
     }
 }
 
-fn next_memory_pressure_check_deadline_after(now: Instant) -> Instant {
-    now.checked_add(ACTIVE_PAGE_MEMORY_PRESSURE_CHECK_PERIOD)
+fn next_moderate_memory_pressure_deadline_after(now: Instant) -> Instant {
+    now.checked_add(ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD)
         .unwrap_or(now)
 }
 

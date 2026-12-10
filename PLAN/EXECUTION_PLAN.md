@@ -31,12 +31,12 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
-## S371 空闲 Page 每秒 moderate 内存压力导致并发 CPU 升高（20261210）
+## S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（20261210）
 
-- 【状态】已验收（arm64 SDK）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高、改事件驱动是否更好”，复核排除轮询，定位到每秒 moderate 内存压力；用户批准方案 A 并编译，“不行就回退，可以就保留”。
-- 【文件】moli-renderer-v8/src/script_vm/runtime_observability.rs、moli-renderer-v8/src/runtime/owner_maintenance.rs、scripts/gc-bench/{gc-compare,gc-critical,small-idle}.cjs、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
-- 【证据】Actions 48522305971（提交 2d7de8c5）arm64 产物对照 48474432295：10 页各约 65MB 堆空闲 CPU 225%→0.1%，20 页小堆 8.0%→0.2%；释放后 RSS 10–20s 内回落；超阈值 critical 保护仍触发、页面可响应；输入回归 10/10。明细见 MOLI_IMPROVEMENTS S371。
-- 【未验证】Windows/Linux x64 产物未实测；真实站点长时间内存曲线。
+- 【状态】进行中（3 秒版已改源码，未编译）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高”，复核排除轮询，定位到每秒 moderate 内存压力。
+- 【过程】方案 A（去掉 moderate，提交 2d7de8c5，Actions 48522305971）arm64 实测空闲大堆 CPU 225%→0.1%，但用户试用后认为“不太行”，决定撤回方案 A、保留原逻辑并把周期改为 3 秒。
+- 【文件】moli-renderer-v8/src/runtime/owner_maintenance.rs、scripts/gc-bench/{gc-compare,gc-critical,small-idle}.cjs、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
+- 【下一步】用户同意后触发 Actions，用 `scripts/gc-bench/` 对照 1 秒基线测空闲 CPU、释放后内存与超阈值保护。
 
 ## S370 判别评估与 Fitts 拟合口径修复（20261210）
 
