@@ -919,6 +919,23 @@ export interface MousePathOptions {
 /**
  * 轨迹点；继承根视口x/y，时间偏移非负单调。screenX/screenY仅供显式mouseMove成对提供，generatePath不生成它们。
  */
+/**
+ * input.wheel的一格滚轮输入。
+ */
+export interface WheelStep {
+  /**
+   * 横向滚动量，CSS像素（deltaMode=0），正值向右；省略为0；必须是有限数。
+   */
+  deltaX?: number;
+  /**
+   * 纵向滚动量，CSS像素（deltaMode=0），正值向下；省略为0；Windows Chrome滚一格通常为100。
+   */
+  deltaY?: number;
+  /**
+   * 相对本次调用开始的逻辑毫秒偏移，必须非负且沿数组单调不减，不是Unix时间。
+   */
+  timeOffsetMs: number;
+}
 export interface MousePathPoint extends MousePosition {
   /**
    * 相对此轨迹起点的逻辑毫秒偏移，必须非负且沿数组单调，不是Unix时间。
@@ -1180,6 +1197,14 @@ export interface HuaibaoControls {
      * @remarks 不会撤销此前按下事件；按住时间可用clock推进，但需await事务结束后再释放。给出目标时定位规则同click：鼠标已在目标上则原地释放，否则保持按压移到目标中心再释放。
      */
     pointerUp(selector?: string): Promise<JsonValue>;
+    /**
+     * 在原生鼠标当前位置按逻辑时间派发滚轮。
+     * @param steps 1..10000项有序滚轮步；位置取上一次原生鼠标输入的终点，从未输入过为根视口(0,0)，不移动鼠标。
+     * @returns 原生推进结果JSON（now/advancedMs/tasks/frozen），完成后保持冻结，需要时clock.resume。
+     * @throws 非数组、项数越界、缺timeOffsetMs、未知字段、非有限数或偏移倒序抛错；推进事务冲突、布局或执行失败使Promise拒绝，已发生的滚动不回滚。
+     * @remarks 派发trusted WheelEvent（deltaMode=0）；未被preventDefault时由引擎瞬时滚动最近可滚容器并派生scroll事件，无平滑动画、不派发旧式mousewheel。
+     */
+    wheel(steps: WheelStep[]): Promise<JsonValue>;
   };
 }
 /**

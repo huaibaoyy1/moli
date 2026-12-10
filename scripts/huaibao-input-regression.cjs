@@ -1,8 +1,8 @@
 /**
- * huaibao 元素输入定位规则的黑盒回归（S357）：经 Node SDK 真实调用 click/pointerDown/pointerUp/mouseMoveTo，
- * 断言页面可见的事件序列、坐标与滚动位置。
+ * huaibao 原生输入黑盒回归：S357 元素输入定位规则（click/pointerDown/pointerUp/mouseMoveTo）与 S358 原生滚轮 wheel。
+ * 经 Node SDK 真实调用，断言页面可见的事件序列、坐标、滚动位置与 isTrusted。
  *
- * 用法：node scripts/huaibao-pointer-position-regression.cjs [SDK目录=bindings/node]
+ * 用法：node scripts/huaibao-input-regression.cjs [SDK目录=bindings/node]
  * 依赖：SDK 目录内可加载当前源码对应的 Core；页面只用 resources.local，不访问网络。
  * 输出：每个用例一行 PASS/FAIL；任一失败时退出码 1。
  */
@@ -12,7 +12,8 @@ const {resolve} = require('node:path');
 
 const html = `<!doctype html><html><body style="margin:0;height:4000px">
 <button id="near" style="position:absolute;left:100px;top:900px;width:120px;height:40px">near</button>
-<button id="far" style="position:absolute;left:100px;top:2500px;width:120px;height:40px">far</button></body></html>`;
+<button id="far" style="position:absolute;left:100px;top:2500px;width:120px;height:40px">far</button>
+<div id="box" style="position:absolute;left:400px;top:100px;width:200px;height:200px;overflow:auto"><div style="height:1000px"></div></div></body></html>`;
 const recorder = `(() => { globalThis.log = []; for (const type of ['pointermove','pointerdown','pointerup','click']) document.addEventListener(type, event => log.push([type, event.clientX, event.clientY, event.target.id || event.target.nodeName]), true); return 1; })()`;
 
 /** 读取并清空页面事件记录；参数为 Page；返回 [类型, clientX, clientY, 目标] 数组。 */
@@ -70,6 +71,30 @@ async function take(page) { const rows = JSON.parse(await page.evaluate('JSON.st
       assert.equal(scrollY, 2540 - height, `scrollY=${scrollY} innerHeight=${height}`);
       const down = (await take(page)).find(row => row[0] === 'pointerdown');
       assert.deepEqual(down, ['pointerdown', 160, 2520 - scrollY, 'far']);
+    });
+    await test('wheel 在当前鼠标位置派发 trusted 事件并滚动视口', async page => {
+      await page.evaluate(`globalThis.wheels = []; addEventListener('wheel', event => wheels.push([event.deltaY, event.deltaMode, event.isTrusted, event.clientX, event.clientY])); 1`);
+      await page.huaibao.input.mouseMove([{x: 50, y: 60, timeOffsetMs: 0}]);
+      await page.huaibao.input.wheel([{deltaY: 100, timeOffsetMs: 0}, {deltaY: 100, timeOffsetMs: 80}, {deltaY: 100, timeOffsetMs: 150}]);
+      assert.equal(await page.evaluate('scrollY'), 300);
+      assert.deepEqual(JSON.parse(await page.evaluate('JSON.stringify(wheels)')), [[100, 0, true, 50, 60], [100, 0, true, 50, 60], [100, 0, true, 50, 60]]);
+      assert.ok(!(await take(page)).some(row => row[0] === 'pointermove'), 'wheel 不应移动鼠标');
+    });
+    await test('wheel 在可滚动容器上滚动容器而非视口', async page => {
+      await page.huaibao.input.mouseMove([{x: 500, y: 200, timeOffsetMs: 0}]);
+      await page.huaibao.input.wheel([{deltaY: 120, timeOffsetMs: 0}]);
+      assert.deepEqual(JSON.parse(await page.evaluate('JSON.stringify([box.scrollTop, scrollY])')), [120, 0]);
+    });
+    await test('wheel 被 preventDefault 时不滚动', async page => {
+      await page.evaluate(`addEventListener('wheel', event => event.preventDefault(), {passive: false}); 1`);
+      await page.huaibao.input.mouseMove([{x: 50, y: 60, timeOffsetMs: 0}]);
+      await page.huaibao.input.wheel([{deltaY: 100, timeOffsetMs: 0}]);
+      assert.equal(await page.evaluate('scrollY'), 0);
+    });
+    await test('wheel 非法参数同步抛 TypeError', async page => {
+      assert.deepEqual(await page.evaluate('[typeof huaibao.input.wheel, huaibao.input.wheel.length]'), ['function', 1]);
+      const result = await page.evaluate(`(() => { const out = []; for (const arg of [undefined, [], [{deltaY: 1}], [{deltaY: 1, timeOffsetMs: 0, extra: 1}], [{deltaY: Infinity, timeOffsetMs: 0}], [{timeOffsetMs: 5}, {timeOffsetMs: 1}]]) { try { huaibao.input.wheel(arg); out.push('no-throw'); } catch (error) { out.push(error.constructor.name); } } return out; })()`);
+      assert.deepEqual(result, Array(6).fill('TypeError'));
     });
   } finally { await browser.close(); }
   for (const [name, error] of results) console.log(`${error ? 'FAIL' : 'PASS'} ${name}${error ? `\n  ${error.message}` : ''}`);

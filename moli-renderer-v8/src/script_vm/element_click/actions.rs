@@ -5,6 +5,9 @@ impl ScriptVm {
     /// 读取真实鼠标按钮掩码；无参数，返回当前buttons，无错误或变更；供轨迹移动保留按压状态，不在JS包装保存副本。
     pub(crate) fn huaibao_mouse_buttons(&self)->i32{self.pressed_mouse_buttons}
 
+    /// 读取原生鼠标当前所在的根视口坐标；无参数，返回上一次原生鼠标输入的位置，从未输入过返回 (0,0)；无副作用，供滚轮等“在当前位置”的输入使用。
+    pub(crate) fn huaibao_mouse_position(&self)->(f64,f64){self.mouse_root_position.unwrap_or((0.0,0.0))}
+
     /// 校验并准备真实元素输入；target为排队前的文档快照。返回(根坐标/文档链, 是否需先移动鼠标)；失效、无真实布局、无可见矩形或遮挡返回错误。
     ///
     /// 定位规则（避免无故滚动与瞬移）：

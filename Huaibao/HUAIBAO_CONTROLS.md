@@ -62,6 +62,7 @@ Page控制从Window/iframe或Node发起。普通Dedicated/Shared/Service Worker�
 | [input.click](HUAIBAO_INPUT.md#input-click) | Element/CSS，原生左键单击Promise | CSS字符串，同名Promise |
 | [input.pointerDown](HUAIBAO_INPUT.md#input-pointerdown) | Element/CSS，原生按下Promise | CSS字符串，同名Promise |
 | [input.pointerUp](HUAIBAO_INPUT.md#input-pointerup) | 可选Element/CSS，原生释放Promise | 可选CSS字符串，同名Promise |
+| [input.wheel](HUAIBAO_INPUT.md#input-wheel) | 当前鼠标位置的滚轮点列，Promise | 同名Promise |
 | [network.enable](HUAIBAO_NETWORK.md#network-enable) | 同步null | Promise，成功undefined |
 | [network.disable](HUAIBAO_NETWORK.md#network-disable) | 同步null | Promise null |
 | [network.state](HUAIBAO_NETWORK.md#network-state) | 同步enabled快照 | Promise快照 |

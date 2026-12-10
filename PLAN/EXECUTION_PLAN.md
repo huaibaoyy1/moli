@@ -4,8 +4,8 @@
 
 用户 2026-12-10 要求：元素输入按方案 B 定位（click 一起改）；新增原生滚轮；鼠标轨迹改为更拟人。三阶段必须串行，均由主线程完成。
 
-- S357 元素输入定位规则：【状态】进行中（源码、手册、d.ts、回归脚本已写，未编译）；【涉及文件】moli-renderer-v8/src/script_vm/{element_click.rs,element_click/actions.rs}、moli-renderer-v8/src/native_bridge/element{.rs,/geometry.rs,/geometry/scroll_into_view.rs}、Huaibao/HUAIBAO_INPUT.md、bindings/node/index.d.ts、scripts/huaibao-pointer-position-regression.cjs、HUAIBAO_UPDATES.md；【证据】旧行为实测与回归脚本对旧 SDK 5/5 失败（见 HUAIBAO_UPDATES S357）；【恢复条件】编译后用新 SDK 运行回归脚本 5/5 通过，CDP 元素点击回归不变。
-- S358 原生滚轮 `huaibao.input.wheel`：【状态】未开始；【前置】S357；【计划】复用引擎已有的 wheel 默认滚动（`perform_wheel_scroll_default_action`），在当前鼠标位置派发 trusted WheelEvent 并执行默认滚动；同步页面/Node 入口、d.ts、手册、示例与回归。
+- S357 元素输入定位规则：【状态】进行中（源码、手册、d.ts、回归脚本已写，未编译）；【涉及文件】moli-renderer-v8/src/script_vm/{element_click.rs,element_click/actions.rs}、moli-renderer-v8/src/native_bridge/element{.rs,/geometry.rs,/geometry/scroll_into_view.rs}、Huaibao/HUAIBAO_INPUT.md、bindings/node/index.d.ts、scripts/huaibao-input-regression.cjs、HUAIBAO_UPDATES.md；【证据】旧行为实测与回归脚本对旧 SDK 5/5 失败（见 HUAIBAO_UPDATES S357）；【恢复条件】编译后用新 SDK 运行回归脚本 5/5 通过，CDP 元素点击回归不变。
+- S358 原生滚轮 `huaibao.input.wheel`：【状态】进行中（源码、手册、示例、d.ts、回归已写，未编译）；【涉及文件】moli-renderer-v8/src/context_bootstrap/huaibao/input.rs、script_vm/element_click/actions.rs（`huaibao_mouse_position`）、bindings/node/{index.js,index.d.ts}、Huaibao/{HUAIBAO_INPUT,HUAIBAO_CONTROLS,HUAIBAO_QUICKSTART}.md、scripts/huaibao-input-regression.cjs；【证据】文档检查 native 33/examples 76 通过；回归对旧 SDK 9/9 失败（变异对照）；【恢复条件】编译后新 SDK 回归 9/9 与 `run.mjs --case input.wheel` 通过。
 - S359 轨迹拟人化：【状态】未开始；【前置】S358；【现状证据】mouseMoveTo 实测速度恒定（每段 min=med=max 0.2–0.3px/ms）、900px 耗时 3.0–4.4s、事件间隔 6–300ms 随种子变化、单步最大 87px、除首尾外坐标均为小数、点数 11–71 与距离无关；【计划】Fitts 时长、钟形（最小加加速度）速度、约 16.7ms 采样、整数坐标、长距离概率过冲回调；原生与 `scripts/ghost-cursor.mjs` 同步并更新等价测试与手册。
 
 ## S356 导航来源一致性修复（20261210）

@@ -22,6 +22,20 @@ struct Input {
     pointer_down: (),
     #[webapi(method = "pointerUp", length = 0, callback = pointer_up)]
     pointer_up: (),
+    #[webapi(method = "wheel", length = 1, callback = wheel)]
+    wheel: (),
+}
+
+/// 一格滚轮输入；deltaX/deltaY 为 CSS 像素（deltaMode=0，正值向右/向下），省略视为 0；timeOffsetMs 为相对本次调用的虚拟时间偏移。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WheelStep {
+    #[serde(default, rename = "deltaX")]
+    delta_x: f64,
+    #[serde(default, rename = "deltaY")]
+    delta_y: f64,
+    #[serde(rename = "timeOffsetMs")]
+    offset: f64,
 }
 
 #[derive(Deserialize)]
@@ -64,7 +78,36 @@ fn schedule_mouse_move<'s>(scope: &mut v8::PinScope<'s, '_>, points: Vec<MousePo
             vm.dispatch_mouse_event_at_point_with_pointer_and_modifiers_without_checkpoint(x, y, "mousemove", 0, Some(buttons), 0, 0.0, 0.0, crate::runtime::RendererPointerEventProperties::default(), 0).map(|_| ()).map_err(|error| error.to_string())
         }) });
     }
-    match queue_clock_advance(scope, previous, ClockAdvanceOptions::default(), steps) { Ok(promise) => rv.set(promise.into()), Err(error) => { let Some(resolver) = v8::PromiseResolver::new(scope) else { return; }; let Some(message) = v8::String::new(scope, &error) else { return; }; let error = v8::Exception::type_error(scope, message); resolver.reject(scope, error); rv.set(resolver.get_promise(scope).into()); } }
+    queue_steps(scope, previous, steps, rv);
+}
+
+/// 把输入步骤排入 Page 时钟推进；total 为最后一步偏移（毫秒），返回推进 Promise；入队失败返回以 TypeError 拒绝的 Promise，不同步抛错。
+fn queue_steps<'s>(scope: &mut v8::PinScope<'s, '_>, total: f64, steps: Vec<ClockAdvanceStep>, rv: &mut v8::ReturnValue<'s, v8::Value>) {
+    match queue_clock_advance(scope, total, ClockAdvanceOptions::default(), steps) { Ok(promise) => rv.set(promise.into()), Err(error) => { let Some(resolver) = v8::PromiseResolver::new(scope) else { return; }; let Some(message) = v8::String::new(scope, &error) else { return; }; let error = v8::Exception::type_error(scope, message); resolver.reject(scope, error); rv.set(resolver.get_promise(scope).into()); } }
+}
+
+/// 在当前鼠标位置按虚拟时间派发原生滚轮；参数为 1..10000 个有序 {deltaX?,deltaY?,timeOffsetMs}，返回推进 Promise。
+///
+/// 每步复用引擎的 wheel 派发：trusted WheelEvent 发给命中元素，未被 preventDefault 时执行默认滚动并派生 scroll 事件；
+/// 位置取上一次原生鼠标输入的终点（从未移动过为根视口 (0,0)），按钮掩码沿用当前按压状态，不移动鼠标。
+/// 非法形状、未知字段、非有限数或偏移倒序同步抛 TypeError；派发失败拒绝 Promise，已发生的事件与滚动不回滚。
+fn wheel<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(array) = v8::Local::<v8::Array>::try_from(args.get(0)) else { throw_type_error(scope, "wheel requires an array of steps"); return; };
+    if array.length() == 0 || array.length() > 10000 { throw_type_error(scope, "wheel requires between 1 and 10000 steps"); return; }
+    let input: Vec<WheelStep> = match serde_v8::from_v8(scope, array.into()) { Ok(steps) => steps, Err(_) => { throw_type_error(scope, "wheel steps require timeOffsetMs and optional numeric deltaX/deltaY"); return; } };
+    let mut previous = 0.0;
+    let mut steps = Vec::with_capacity(input.len());
+    for step in input {
+        if !step.delta_x.is_finite() || !step.delta_y.is_finite() || !step.offset.is_finite() || step.offset < previous { throw_type_error(scope, "wheel steps must have finite deltas and ordered nonnegative offsets"); return; }
+        previous = step.offset;
+        let (delta_x, delta_y) = (step.delta_x, step.delta_y);
+        steps.push(ClockAdvanceStep { offset_ms: step.offset, callback: Box::new(move |vm| {
+            let (x, y) = vm.huaibao_mouse_position();
+            let buttons = vm.huaibao_mouse_buttons();
+            vm.dispatch_mouse_event_at_point_with_pointer_and_modifiers_without_checkpoint(x, y, "wheel", 0, Some(buttons), 0, delta_x, delta_y, crate::runtime::RendererPointerEventProperties::default(), 0).map(|_| ()).map_err(|error| error.to_string())
+        }) });
+    }
+    queue_steps(scope, previous, steps, &mut rv);
 }
 
 /// 读取普通对象的原始数值；names为完整允许自有键，required要求每项存在；返回数值或抛TypeError，getter异常原样传播；跨Realm比较对象出生Realm原型，不读可替换的Object构造器。

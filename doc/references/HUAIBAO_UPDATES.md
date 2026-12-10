@@ -1,11 +1,20 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S358 新增原生滚轮 `input.wheel`（进行中，未编译）
+
+- 原因：S357 后视口外元素仍由原生瞬时滚动露出，页面看不到 wheel；用户要求补原生滚轮供后续拟人滚动使用。
+- 新增公开方法（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-wheel)）：页面 `huaibao.input.wheel(steps)`、Node `page.huaibao.input.wheel(steps)`，`steps` 为 1..10000 项 `{deltaX?,deltaY?,timeOffsetMs}`。每步在原生鼠标当前位置（从未输入为 (0,0)）复用引擎已有的 wheel 派发：trusted WheelEvent（deltaMode=0），未被 preventDefault 时滚动最近可滚容器并派生 scroll；走 `mouseMove` 同一时钟推进事务，返回与冻结合同相同。
+- 已知差异（未处理）：默认滚动瞬时完成，没有 Chrome 平滑滚动动画；不派发旧式 `mousewheel`（Moli 引擎原有行为，CDP `mouseWheel` 同样如此）。
+- 同步：`HUAIBAO_INPUT.md` 新章节与双端示例、总手册方法表、`HUAIBAO_QUICKSTART.md`、`bindings/node/index.js`、`index.d.ts`（新增 `WheelStep` 类型）。破坏性变化：无，纯新增。
+- 回归：`scripts/huaibao-input-regression.cjs` 新增 4 个 wheel 用例（视口滚动与 trusted/坐标、容器优先、preventDefault、非法参数），对旧 SDK 4/4 失败；`node scripts/huaibao-docs-check.mjs` 通过（native 33、examples 76）。
+- 未验证：未编译，新 SDK 运行与手册示例执行待构建后完成；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S357 元素输入定位规则：不再强制居中滚动与瞬移（进行中，未编译）
 
 - 问题（arm64 SDK `sdk-arm64-leakfix` 实测）：`input.click`/`pointerDown`/带目标的 `pointerUp` 每次都先 `scrollIntoView` 居中（元素已可见也滚：top=900 的按钮使 `scrollY` 0→380，只有 scroll 没有 wheel 事件，按下点固定在视口正中 y=540），再瞬移到中心补一次 mousemove；先用 `mouseMoveTo` 把鼠标沿轨迹移到按钮内 (130,108) 后，`pointerDown` 仍在 5ms 内瞬移到 (160,120) 再按。
 - 新行为（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#element-input-position)）：鼠标当前位置已命中目标（含后代、未被遮挡）时原地操作，不滚动、不补 mousemove；否则按最小距离滚入视口（已完整可见不滚，视口外只滚到刚好露出），取可见矩形中心并验证命中后移动过去再操作。CDP 元素点击仍走原居中路径，未改。
 - 调用方迁移：无需改调用；想要拟人点击时先 `mouseMoveTo` 移入元素再点击/按下。依赖“点击前页面被居中滚动”的脚本需自行滚动。
-- 回归：新增 `scripts/huaibao-pointer-position-regression.cjs`（5 个黑盒用例）；对旧 SDK 运行 5/5 失败且失败点均为旧行为（变异对照通过），新 SDK 待编译后运行。
+- 回归：`scripts/huaibao-input-regression.cjs` 前 5 个黑盒用例；对旧 SDK 运行 5/5 失败且失败点均为旧行为（变异对照通过），新 SDK 待编译后运行。
 - 未验证：未编译；Codex 浏览器 oracle 阻塞。
 
 ## 2026-12-10 / S356 宿主 goto 改为浏览器发起导航（进行中，未编译）

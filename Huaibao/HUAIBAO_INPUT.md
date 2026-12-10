@@ -268,4 +268,59 @@ await (async () => {
 })();
 ```
 
+<a id="input-wheel"></a>
+## input.wheel
+
+**参数**：页面`huaibao.input.wheel(steps)`；Node`page.huaibao.input.wheel(steps)`。`steps`是1..10000项数组，每项为`{deltaX?,deltaY?,timeOffsetMs}`：`deltaX/deltaY`是CSS像素（对应WheelEvent的`deltaMode=0`），正值向右/向下，省略为0；`timeOffsetMs`必填，含义、非负单调与上限同`mouseMove`。不接收未知字段或额外options参数。
+
+**行为**：每一步在原生鼠标当前所在位置派发一次滚轮，位置是上一次原生鼠标输入（mouseMove/mouseMoveTo/click/pointerDown/pointerUp）的终点，从未输入过时为根视口`(0,0)`；不移动鼠标，buttons沿用当前按压状态。引擎把trusted `WheelEvent`发给该点命中的元素（含iframe内），没被`preventDefault`时执行默认滚动：从命中元素向外找第一个还能沿该方向滚动的容器，最后到视口，并派生`scroll`事件。滚动是瞬时完成的，没有Chrome那种平滑动画；也不派发旧式`mousewheel`事件。真实鼠标滚一格在Windows Chrome中通常是`deltaY:100`，两格间隔几十到上百毫秒。
+
+**返回**：页面`Promise<{now,advancedMs,tasks,frozen}>`，Node是解析相同对象的Promise；时钟推进、任务预算、真实超时和完成后保持冻结的合同同`mouseMove`。
+
+**错误**：不是数组、项数越界、缺`timeOffsetMs`、未知字段、非有限数或偏移倒序同步抛`TypeError`；Page owner、已有推进事务、期限和执行失败拒绝Promise，已派发的滚轮与已发生的滚动不回滚。关闭真实布局时命中失败拒绝。不要与`clock.advance`/`mouseMove`/`mouseMoveTo`并发。
+
+**预期**：鼠标先移到`(100,100)`，再在0/80/150ms各滚一格`deltaY:100`；页面收到3次`isTrusted:true`、`deltaMode:0`的wheel，`scrollY`增加300。finally移除监听、滚回顶部、删除临时撑高元素并恢复时钟。
+
+**页面**：
+<!-- huaibao-example:input.wheel:page -->
+```js
+await (async () => {
+  const spacer = document.createElement('div');
+  spacer.style.cssText = 'height:5000px';
+  document.body.appendChild(spacer);
+  const events = [];
+  const handler = event => events.push({ deltaY: event.deltaY, deltaMode: event.deltaMode, trusted: event.isTrusted });
+  addEventListener('wheel', handler);
+  try {
+    await huaibao.input.mouseMove([{ x: 100, y: 100, timeOffsetMs: 0 }]);
+    const before = scrollY;
+    const result = await huaibao.input.wheel([{ deltaY: 100, timeOffsetMs: 0 }, { deltaY: 100, timeOffsetMs: 80 }, { deltaY: 100, timeOffsetMs: 150 }]);
+    const scrolled = scrollY - before;
+    if (events.length !== 3 || events.some(event => !event.trusted || event.deltaY !== 100 || event.deltaMode !== 0) || scrolled !== 300) throw new Error('native wheel result mismatch');
+    return { result, events, scrolled };
+  } finally { removeEventListener('wheel', handler); scrollTo(0, 0); spacer.remove(); huaibao.clock.resume(); }
+})();
+```
+
+**Node**：
+<!-- huaibao-example:input.wheel:node -->
+```js
+await (async () => {
+  await page.evaluate(`(()=>{const spacer=document.createElement('div');spacer.id='native-wheel-demo';spacer.style.cssText='height:5000px';document.body.appendChild(spacer);globalThis.nativeWheel=[];addEventListener('wheel',globalThis.nativeWheelHandler=event=>nativeWheel.push([event.deltaY,event.isTrusted]));return 1})()`);
+  try {
+    await page.huaibao.input.mouseMove([{ x: 100, y: 100, timeOffsetMs: 0 }]);
+    const before = await page.evaluate('scrollY');
+    const result = await page.huaibao.input.wheel([{ deltaY: 100, timeOffsetMs: 0 }, { deltaY: 100, timeOffsetMs: 80 }, { deltaY: 100, timeOffsetMs: 150 }]);
+    const scrolled = (await page.evaluate('scrollY')) - before;
+    const events = JSON.parse(await page.evaluate('JSON.stringify(nativeWheel)'));
+    assert.deepEqual(events, [[100, true], [100, true], [100, true]]);
+    assert.equal(scrolled, 300);
+    return { result, scrolled };
+  } finally {
+    await page.evaluate("removeEventListener('wheel',globalThis.nativeWheelHandler);scrollTo(0,0);document.getElementById('native-wheel-demo')?.remove();delete globalThis.nativeWheel;delete globalThis.nativeWheelHandler;1");
+    await page.huaibao.clock.resume();
+  }
+})();
+```
+
 源码依据：[`input.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input.rs)、[`ghost.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs)、[`advance.rs`](../moli-renderer-v8/src/host/timers/advance.rs)、[`Node SDK`](../bindings/node/index.js)。本册只说明现有实现；完整绘制/重绘、SVG输入与真实浏览器oracle不由这些示例证明。
