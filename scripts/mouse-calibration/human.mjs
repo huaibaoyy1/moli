@@ -69,7 +69,8 @@ export function wheelSteps(profile, totalDeltaY, options = {}) {
  * 按个人节奏执行一串页面动作（Node SDK Page）。
  *
  * 每个 click 步骤：目标在其滚动容器（最近的可滚动祖先，没有则为视口）的可视区内时先停顿 thinkMs（按 session.idle 概率带 1–3 个小幅漂移点）；
- * 不在时停顿 scroll.leadMs →（鼠标不在该容器上时先移进容器）→ 按 wheelSteps 滚动 → 停顿 scroll.settleMs → 重新读矩形（最多滚 4 轮）。然后用 sampleClick 取落点与时序，mouseMoveTo 移过去（>200px 时按 session.midPause 概率先移到 55–80% 处停一下），
+ * 不在时停顿 scroll.leadMs →（鼠标不在该容器上时先移进容器）→ 按 wheelSteps 滚动 → 停顿 scroll.settleMs → 重新读矩形（最多滚 4 轮）。
+ * 不需要滚动时，按 session.preMove 概率先往拟合出的方向挪开一段（落点夹在视口内），停 preMove.pauseMs 后再瞄准。然后用 sampleClick 取落点与时序，mouseMoveTo 移过去（>200px 时按 session.midPause 概率先移到 55–80% 处停一下），
  * 停 dwellMs → pointerDown(选择器) → 停 pressMs → pointerUp(选择器)。光标已在目标上，原生按下/抬起原地执行，不再瞬移。
  *
  * @param {object} page Node SDK 的 Page（用到 page.evaluate、page.huaibao.input.*、page.huaibao.clock.advance/resume）
@@ -135,7 +136,7 @@ export async function perform(page, actions, options = {}) {
         const c = node.getBoundingClientRect(), top = c.top + node.clientTop, left = c.left + node.clientLeft;
         view = { left: Math.max(0, left), top: Math.max(0, top), right: Math.min(innerWidth, left + node.clientWidth), bottom: Math.min(innerHeight, top + node.clientHeight) }; inner = true; break;
       }
-      return JSON.stringify({ left: r.left, top: r.top, width: r.width, height: r.height, view, inner });
+      return JSON.stringify({ left: r.left, top: r.top, width: r.width, height: r.height, view, inner, vw: innerWidth, vh: innerHeight });
     })()`);
     if (!text) throw new Error(`perform: no element matches ${selector}`);
     return JSON.parse(text);
@@ -151,7 +152,19 @@ export async function perform(page, actions, options = {}) {
       else if ('move' in action) { await pause(random.lognormal(session.thinkMs)); await moveTo({ x: action.move.x, y: action.move.y }, 0); }
       else {
         let rect = await rectOf(action.click), rounds = 0;
-        if (visible(rect)) await pause(random.lognormal(session.thinkMs));
+        if (visible(rect)) {
+          await pause(random.lognormal(session.thinkMs));
+          // 瞄准前先挪开：按方向概率选档，档内 ±22.5° 均匀，幅度对数正态；挪开不点击，宽度不参与时长计算。
+          const pre = session.preMove;
+          if (pre && random.next() < pre.probability) {
+            let pick = random.next(), bin = 0;
+            while (bin < 7 && pick >= pre.directionBins[bin]) pick -= pre.directionBins[bin++];
+            const angle = (bin * 45 + (random.next() - 0.5) * 45) * Math.PI / 180, amplitude = random.lognormal(pre.amplitudePx);
+            const away = { x: Math.round(Math.min(rect.vw - 5, Math.max(5, position.x + Math.cos(angle) * amplitude))), y: Math.round(Math.min(rect.vh - 5, Math.max(5, position.y + Math.sin(angle) * amplitude))) };
+            await moveTo(away, 0);
+            await advance(random.lognormal(pre.pauseMs));
+          }
+        }
         // 目标不在可视区内：先停一下再滚，滚完停一下重新读位置；最多 4 轮，仍不可见就交给原生按下时的最小滚动。
         while (!visible(rect) && rounds < 4) {
           await pause(random.lognormal(session.scroll.leadMs));

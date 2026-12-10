@@ -6,7 +6,7 @@
  */
 import { generatePath, loadTraceLibrary } from '../ghost-cursor.mjs';
 import { synthesize, synthesizeFree, TRUTH, FREE_TRUTH } from './synthetic.mjs';
-import { analyzeTrial, analyzeAll, summarize, usable, distanceBin, ks } from './analyze.mjs';
+import { analyzeTrial, analyzeAll, summarize, usable, distanceBin, ks, stats } from './analyze.mjs';
 import { fitProfile, fitSession, DEFAULT_PROFILE } from './fit.mjs';
 import { buildLibrary } from './build-library.mjs';
 import { sampleClick, wheelSteps, perform } from './human.mjs';
@@ -106,7 +106,7 @@ check('注册表超过 8 个时淘汰最早的', throwsType(() => generatePath(r
 
 // ---- 自由操作（动作之间） ----
 {
-  const { data: freeData } = synthesizeFree({ tasks: 200, seed: 7 });
+  const { data: freeData, realized } = synthesizeFree({ tasks: 200, seed: 7 });
   const freeRows = analyzeAll(freeData.trials), free = summarize(freeRows).free, session = fitSession(freeRows);
   const near = (value, truth, tolerance) => Math.abs(value - truth) / truth < tolerance;
   check('自由操作逐步分析', free.analyzed === 200 && free.scrolled > 30, `${free.analyzed} 步，含滚轮 ${free.scrolled}`);
@@ -126,6 +126,25 @@ check('注册表超过 8 个时淘汰最早的', throwsType(() => generatePath(r
   check('拟合合并点击模式与自由操作样本', mixed.source.freeMoves === moves.length && mixed.source.clickTrials === human.length + moves.length);
   check('帧距按目标环境而非录制', fitProfile(rows, [data.session], { frameMs: 7 }).sampling.frameMs === 7 && profile.sampling.frameMs === DEFAULT_PROFILE.sampling.frameMs);
   check('静止微动拟合手抖幅度', mixed.tremor.amplitudePx >= 0 && mixed.tremor.amplitudePx < 1, `${mixed.tremor.amplitudePx.toFixed(3)}px`);
+  // 瞄准段拆分与前置动作：合成数据中 30% 的无滚轮步先朝目标反方向挪开 ~150px 再停 ~120ms。
+  // 与实际发生率比较（名义概率 0.3 的 140 次抽样本身有 ±0.04 波动）。
+  const preRate = realized.preMoves / realized.plain;
+  check('先挪开比例≈实际发生率', Math.abs(free.preMoveProbability - preRate) < 0.05, `测得 ${free.preMoveProbability.toFixed(3)}（${free.preMoveCount}/${free.aimed}），实际 ${preRate.toFixed(3)}（${realized.preMoves}/${realized.plain}）`);
+  check('挪开幅度中位≈150px', near(Math.exp(free.preMovePx.mu), FREE_TRUTH.preMoveMedian, 0.2), `${Math.exp(free.preMovePx.mu).toFixed(0)}`);
+  // 挪开后停顿含挪开动作末端低速蠕动与起步检测滞后，固定偏高约 60ms（同中途停顿 +36ms、滚完到移动 +55ms），按绝对偏差 −20..+80ms 检查。
+  const pauseBias = Math.exp(free.aimPauseMs.mu) - FREE_TRUTH.preMovePauseMedian;
+  check('挪开后停顿中位≈120ms（固定偏高）', pauseBias > -20 && pauseBias < 80, `${Math.exp(free.aimPauseMs.mu).toFixed(0)}（偏差 ${pauseBias.toFixed(0)}ms）`);
+  check('session 拟合 preMove', Math.abs(session.preMove.probability - free.preMoveProbability) < 1e-12 && Math.abs(session.preMove.directionBins.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  const withPre = freeRows.filter(r => r.kind === 'free-task' && r.preMove).map(r => r.id + 100000000), preMoves = moves.filter(r => withPre.includes(r.id));
+  check('先挪开的步仍产出瞄准移动样本', preMoves.length >= withPre.length * 0.9, `${preMoves.length}/${withPre.length}`);
+  // 帧重采样：库内相邻点间隔中位应≈帧距（原始采样 1ms，合成派发 16.67ms），换成 10ms 也应随之变化。
+  const gaps = library => { const all = library.traces.flatMap(trace => trace.points.slice(2, -1).map((p, i) => p[0] - trace.points[i + 1][0])); return stats(all).median; };
+  // 点击模式合成数据带 1000Hz 原始采样，可检验重采样到任意帧距；自由操作合成每个事件只有 1 个采样，只能检验 60Hz。
+  const lib60 = buildLibrary([data]).library, lib10 = buildLibrary([data], { frameMs: 10 }).library;
+  check('回放库按目标帧距重采样', Math.abs(gaps(lib60) - 1000 / 60) < 1.5 && Math.abs(gaps(lib10) - 10) < 1.5 && lib10.source.frameMs === 10 && Math.abs(gaps(freeLibrary) - 1000 / 60) < 1.5, `60Hz 中位 ${gaps(lib60).toFixed(2)}ms，10ms 中位 ${gaps(lib10).toFixed(2)}ms`);
+  // 宽目标沿移动方向取宽度：横向进入 225×39 的条目取 225，纵向取 39。
+  const pseudoW = moves.map(r => r._trial.target.w);
+  check('目标宽度按移动方向取值', pseudoW.every(w => w >= 4 && w <= 60) && pseudoW.some(w => w > 28), `范围 ${Math.min(...pseudoW).toFixed(1)}–${Math.max(...pseudoW).toFixed(1)}`);
 }
 
 // ---- human.mjs ----

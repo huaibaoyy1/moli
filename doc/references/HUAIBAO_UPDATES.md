@@ -1,5 +1,18 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S369 自由操作瞄准段拆分、前置挪开动作、回放帧重采样（工具已验收，待更多录制）
+
+- 问题：第二批自由操作录制 101 步按 S367 规则只得到 33 条可用移动（“边移动边滚动”整条排除 42 步、“找目标”26 步）；实际多数是点完先把鼠标挪开再瞄准的真实习惯。回放库沿用录制时 144Hz 的派发节奏，与 Moli 声明的 60Hz 不一致。宽目标按短边算 Fitts 宽度。
+- 变化（只改 `scripts/mouse-calibration/` 纯 JS 工具，无原生/公开 API 变更）：
+  - `analyze.mjs`：每步拆成前置动作与瞄准移动，瞄准段作为真实样本；统计前置挪开的概率、幅度、方向与停顿；中途停顿只在瞄准段内统计；瞄准段目标宽度沿移动方向取值；报告列出瞄准段拒绝原因。
+  - `fit.mjs`：`session.preMove = {probability, amplitudePx, directionBins, pauseMs}`，`DEFAULT_SESSION` 同步。
+  - `human.mjs` 的 `perform`：不需滚动的点击按 `session.preMove` 概率先挪开再瞄准。
+  - `build-library.mjs`：`--frame-ms`（缺省 60Hz）按帧重采样原始采样，帧距写入 `library.source.frameMs`（原生库结构不变，`source` 本就允许任意 JSON）。
+- 调用方迁移：旧 `session.json` 缺 `preMove` 时 `perform` 不做挪开动作（按缺省 session 使用时概率 0.15）；建议用 `fit.mjs` 重新生成。`build-library.mjs` 缺省输出从“录制派发节奏”变为 60Hz 重采样。
+- 使用章节：[个人校准](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)；方案细节见 [S-mouse-trajectory-calibration 6.7](../../PLAN/S-mouse-trajectory-calibration.md)。
+- 已验证：`pipeline-test.mjs` 67/67、`selftest.mjs` 16/16、`ghost-cursor.test.mjs` 9 通过 0 失败；第二批数据可用瞄准移动 57 条、profile 仅滚轮段缺省；arm64 SDK 上个人 profile/session + 回放库 `perform` 14 次点击命中且 trusted，页面 pointermove 间隔中位 16.7ms。
+- 已知限制与未验证：原生回放 0.8–1.25 倍时间缩放让帧间隔伸缩（需改 `replay.rs`、需编译）；挪开后停顿多数为 0，对数正态无法表示，暂用缺省 60ms；自由操作中的 373 次滚轮尚未用于拟合滚轮参数；覆盖表 48 格中仅 7 格 ≥3 条，回放多数仍会兜底合成；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S367 自由操作录制、动作节奏拟合与 perform 串联执行（工具已验收，待第二批真实录制）
 
 - 问题：第一批真实录制（51 条点击）中 27 条是目标在起点抬起后才出现导致的“找目标”移动；“抖动”拟合的是路径高频残差而非手抖，会与弯曲/修正重复；帧距照搬录制环境的 144Hz 会与 Moli 指纹声明的刷新率冲突；点击模式只覆盖单次移动，学不到真实网页里动作之间的停顿与滚动衔接。

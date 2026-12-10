@@ -244,12 +244,12 @@ await (async () => {
 1. **录制**：在日常浏览器里直接双击打开[`scripts/mouse-calibration/recorder.html`](../scripts/mouse-calibration/recorder.html)（`file://`是安全上下文；也可在项目根运行`python -m http.server 8080 --bind 127.0.0.1`后访问`http://127.0.0.1:8080/scripts/mouse-calibration/recorder.html`），窗口最大化、缩放100%。三种模式可交替，按Esc或“停止”随时结束，录多少都行：
    - **录制点击轨迹**：灰色起点与浅蓝色目标同时出现，看清目标后点起点，再点目标（变实心）。距离40–1300px按对数均匀随机、方向0–360°连续随机，宽度12/24/48/96px。
    - **录制滚轮**：用滚轮把红条滚进虚线框再点它。
-   - **自由操作**：模拟网站（导航、可滚动侧栏、表单、下拉框、商品卡片、翻页），底部提示当前要点的元素（橙色实线框）与下一个（虚线框）；需要时自己滚动查找。整段连续记录，学的是动作之间的停顿、滚动与移动的衔接；其中的移动也作为真实网页样本参与拟合与建库。
-   下载的`rec-*.json`放到被git忽略的`doc/evidence/mouse-calibration/`。录制内容是你本人的行为数据，不要提交或分享。建议至少150–200次点击、20次以上滚轮、自由操作100步以上。
+   - **自由操作**（推荐为主）：模拟网站（导航、可滚动侧栏、表单、下拉框、商品卡片、翻页），底部提示当前要点的元素（橙色实线框）与下一个（虚线框）；需要时自己滚动查找。整段连续记录：每步拆成“前置动作（点完先挪开鼠标、移到滚动区、滚动）+ 最后的瞄准移动”，瞄准移动作为真实网页样本参与拟合与建库，前置动作与停顿写进session。
+   下载的`rec-*.json`放到被git忽略的`doc/evidence/mouse-calibration/`。录制内容是你本人的行为数据，不要提交或分享。建议自由操作累计500步以上（约每100步得到55–60条瞄准移动，3–4分钟），覆盖表稀的方向再少量用点击模式补；滚轮参数目前只从“录制滚轮”学，录20次以上。
 2. **方案A（拟合profile与session）**：`node scripts/mouse-calibration/fit.mjs --out doc/evidence/mouse-calibration/profile.json doc/evidence/mouse-calibration/rec-*.json`，同目录另写`session.json`（动作之间的节奏，可用`--session-out`改路径）。任一参数有效样本少于30条时用缺省值，`source.fallbacks`列出这些字段；不录也可以直接用`fit.mjs`导出的`DEFAULT_PROFILE`/`DEFAULT_SESSION`。“找目标”试次（起步80ms后方向偏离目标60°以上，或过冲超过移动距离）不参与拟合，数量见`source.searchExcluded`。生成帧距按目标环境给`--frame-ms`（缺省60Hz≈16.67ms，应与Moli页面声明的刷新率一致），录制环境测到的帧距只写入`source.recordedFrameMs`。
-3. **方案B（回放）**：`node scripts/mouse-calibration/build-library.mjs --out doc/evidence/mouse-calibration/library.json doc/evidence/mouse-calibration/rec-*.json`，再把库对象交给`input.loadTraceLibrary`。打印的覆盖表中标`*`的“距离×方向”格少于3条，这些移动多半会兜底合成，可针对性多录。
+3. **方案B（回放）**：`node scripts/mouse-calibration/build-library.mjs --out doc/evidence/mouse-calibration/library.json doc/evidence/mouse-calibration/rec-*.json`，再把库对象交给`input.loadTraceLibrary`。打印的覆盖表中标`*`的“距离×方向”格少于3条，这些移动多半会兜底合成，可针对性多录。建库按`--frame-ms`（缺省60Hz，应与Moli页面声明的刷新率一致）重采样：每帧取该帧之前最新的原始采样，录制环境的144Hz等派发节奏不进入库；帧距写入`library.source.frameMs`。已知限制：原生回放把时间整体再缩放0.8–1.25倍，帧间隔随之伸缩（60Hz库实测页面pointermove间隔中位16.7ms、10%–90%分位15–18.9ms），不严格落在帧距上。
 4. **点击时序与滚轮**：[`scripts/mouse-calibration/human.mjs`](../scripts/mouse-calibration/human.mjs)的`sampleClick(profile, rect, {seed})`给出落点、到达后停顿`dwellMs`和按住时长`pressMs`；`wheelSteps(profile, totalDeltaY, {seed})`按你的滚动节奏（每格量、段内间隔、段间停顿、偶尔回滚）返回可直接传给`input.wheel`的步骤。两者是纯JS，不派发事件。
-5. **串联执行**：同文件的`perform(page, actions, options)`（Node SDK宿主用，见下例）把“点某元素/滚动/停顿/移动”串成连贯操作：停顿（按session带静止漂移）→目标不在其滚动容器可视区时先停一下、鼠标移进该容器、按`wheelSteps`滚动、再停一下→移动（profile合成或`replay`回放，长距离按session偶尔中途停一下）→到达后停顿→`pointerDown`→按住→`pointerUp`。它只调用已有原生入口，全程走Page虚拟时钟，不真实等待；不是`huaibao`的新方法，也不注入页面脚本模拟事件。
+5. **串联执行**：同文件的`perform(page, actions, options)`（Node SDK宿主用，见下例）把“点某元素/滚动/停顿/移动”串成连贯操作：停顿（按session带静止漂移）→目标在可视区时按`session.preMove`概率先往拟合出的方向挪开一段再瞄准；不在时先停一下、鼠标移进该容器、按`wheelSteps`滚动、再停一下→移动（profile合成或`replay`回放，长距离按session偶尔中途停一下）→到达后停顿→`pointerDown`→按住→`pointerUp`。它只调用已有原生入口，全程走Page虚拟时钟，不真实等待；不是`huaibao`的新方法，也不注入页面脚本模拟事件。
 6. **自检**：`node scripts/mouse-calibration/pipeline-test.mjs`用合成录制跑完“拟合→生成→建库→回放→滚轮→自由操作节奏”全流程，不需要Moli、不写文件。
 
 **perform例**（Node SDK，工作目录为仓库根；`<SDK目录>`替换为解压后的Node SDK目录，`profile.json`/`session.json`可省略而用缺省值）：
