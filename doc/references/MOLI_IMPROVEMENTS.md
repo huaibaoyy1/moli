@@ -1,5 +1,24 @@
 # Moli 更新与维护记录
 
+## 2026-12-10 / S371 空闲 Page 每秒整堆回收导致并发 CPU 升高（arm64 SDK 已验收）
+
+- 问题：并发打开多个 Page 后即使完全空闲，进程 CPU 也随每页 JS 堆大小成倍上涨。arm64 SDK（Actions 48474432295）实测：10 个各持约 65MB 堆的空闲 Page 持续约 225% 单核，20 个约 338%；耗时集中在 isolate 线程（`render_runtime`）和 V8 GC 辅助线程。用户最初怀疑是事件循环短超时轮询，复核后排除：Page owner、Worker、curl 网络循环、拦截队列、Core↔Node 回调均为事件驱动，S320 已去掉结果轮询，只剩 CDP 等待类命令的 100ms 挂起检查（Node SDK 不用）。
+- 根因：上游代码中每个 Page 的 owner 维护任务每 1 秒调用一次 `notify_renderer_document_isolate_memory_pressure`，未达阈值时无条件发 `MemoryPressureLevel::Moderate`。V8（`src/heap/heap.cc` 的 `MemoryPressureNotification`/`CheckMemoryPressure`）每次从无切到 moderate 都会启动一轮 `kReduceMemoryFootprint` 整堆增量标记，处理后又把级别重置为无，所以等于每秒整堆回收一次。
+- 改动：`moli-renderer-v8/src/script_vm/runtime_observability.rs` 去掉 moderate 分支，只在堆用量达到自身上限 1/3 时发 critical 并 `low_memory_notification`（原有保护不变）；`runtime/owner_maintenance.rs` 常量改名 `ACTIVE_PAGE_MEMORY_PRESSURE_CHECK_PERIOD` 并更正注释，每秒检查保留（只读堆统计）。平时回收交给 V8 自身的分配触发 GC 与空闲内存缩减器。
+- 实测（arm64，同机同脚本 `scripts/gc-bench/`，改前 Actions 48474432295 / 提交 51cea5d3，改后 Actions 48522305971 / 提交 2d7de8c5）：
+
+  | 场景 | 改前 | 改后 |
+  | --- | --- | --- |
+  | 20 页小堆空闲 CPU | 8.0% | 0.2% |
+  | 10 页各持约 65MB 堆空闲 CPU（3 窗口） | 225% | 0.1% |
+  | 上一场景释放成垃圾后 RSS | 2s 内回落到约 233MB | 10–20s 间回落，60s 时 211MB |
+  | 10 页持续制造垃圾 10s | CPU 13.4%，RSS 峰值 266MB | CPU 9.2%，RSS 峰值 238MB |
+  | 20 页小堆打开后 RSS（3s / 45s） | 197 / 197MB | 246 / 198MB（每页已提交堆 4.5→1.5MB） |
+  | 单页活对象超阈值（578MB，阈值 471MB） | 空闲 CPU 149%，页面可响应 | 空闲 CPU 145%，页面可响应（critical 保护仍在） |
+
+- 代价：新开页面和刚释放的垃圾要等 V8 内存缩减器（实测约 10–30 秒）才归还，期间每页多占几 MB 已提交堆；活对象占用不变。`scripts/huaibao-input-regression.cjs` 10/10 通过。
+- 使用手册无需改动：不改公开 API、配置和返回值。未验证：Windows x64 与 Linux x64 产物未实测（同一源码同次构建）；真实站点长时间运行的内存曲线未测；Codex 浏览器 oracle 不适用（纯内部 GC 节奏）。上游同步时必须保留本补丁，见 [UPSTREAM_SYNC 本地合同](UPSTREAM_SYNC.md#必须守住的本地合同)。
+
 ## 2026-12-10 / S366 `scrollIntoView` 的 `nearest` 对完全不可见元素误居中（开发版已验收）
 
 - 问题（arm64 SDK，Actions 运行 48469815425 的产物实测）：`huaibao.input.click('#far')` 点击视口下方 1460px 外的按钮，`scrollY` 变为 1980，正好把按钮中心滚到视口中央，而不是 S357 设计的“只滚到刚好露出”（期望 1460）。
