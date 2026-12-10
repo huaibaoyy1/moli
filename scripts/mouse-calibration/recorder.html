@@ -197,7 +197,7 @@ document.addEventListener('pointerup', () => {
 function finishRound() {
   recording = false; phase = 'idle'; trial = null; stage.replaceChildren(); hud.textContent = '';
   const valid = session.trials.filter(t => t.valid).length;
-  document.getElementById('doneText').textContent = `累计 ${session.trials.length} 次，其中有效 ${valid} 次（方案要求累计有效 ≥300，建议至少 2 轮且在不同时间段录制）。`;
+  document.getElementById('doneText').textContent = `累计 ${session.trials.length} 次，其中有效 ${valid} 次（1 轮即可开始分析和拟合；要用回放模式建议再录 1 轮，最好换个时间段）。`;
   document.getElementById('done').classList.remove('hidden');
 }
 

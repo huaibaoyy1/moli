@@ -1,6 +1,6 @@
 # 执行计划
 
-## S360–S365 鼠标轨迹按真人数据校准（20261210，交由用户本地另一个 AI 执行）
+## S360–S365 鼠标轨迹按真人数据校准（20261210，用户改为由本会话直接实施）
 
 方案与完整要求：[S-mouse-trajectory-calibration.md](S-mouse-trajectory-calibration.md)。用户 2026-12-10 决定：录制 → 分析对比 → A（拟合 profile）与 B（回放变形，可选模式）都做；`getCoalescedEvents` 空数组与整数坐标两处问题本任务不修，只记风险。
 
@@ -9,9 +9,9 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
                                                         \-> S365(可选) 拖动滑块
 ```
 
-- S360 录制工具：【状态】未开始；【负责方】本地执行 AI；【文件】scripts/mouse-calibration/{serve.mjs,recorder.html,recorder.js}。
-- S361 用户录制：【状态】未开始；【前置】S360；【负责方】用户人工；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
-- S362 分析与基线对比：【状态】未开始；【前置】S361；【文件】scripts/mouse-calibration/analyze.mjs。
+- S360 录制工具：【状态】已完成（`9dcd48d1a8`）；【文件】scripts/mouse-calibration/recorder.html（单文件，去掉了 serve.mjs）；【证据】旧 SDK 在 Moli 中自动走 3 个试次，3/3 有效，每试次约 260 条事件、约 85 条 pointerrawupdate，secureContext=true。
+- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】1 轮起步（约 190 条），用回放再补 1 轮；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
+- S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
 - S363 A 拟合 profile：【状态】未开始；【前置】S362；【文件】fit.mjs、ghost.rs、ghost-cursor.mjs、input.rs、手册/d.ts/更新记录。
 - S364 B 回放：【状态】未开始；【前置】S363；【文件】build-library.mjs、moli-embed/src/options.rs、ghost.rs、ghost-cursor.mjs、input.rs、配置手册/d.ts/更新记录。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。

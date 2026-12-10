@@ -1,6 +1,6 @@
 # 鼠标轨迹按真人数据校准：录制 → 分析对比 → 调参（A）/ 回放（B）
 
-> 状态：方案已定，**未开始实施**（2026-12-10）。执行方：用户本地的另一个 AI，主线程不参与。
+> 状态：S360 录制页、S362 分析脚本已完成（`9dcd48d1a8`），等待用户录制（S361）。执行方：2026-12-10 用户改为由本会话直接实施（原定交给另一个 AI）。
 > 本文是该任务的唯一入口；阶段状态同步到 `PLAN/EXECUTION_PLAN.md` 的 S360–S365。
 > 执行前先读仓库根 `AGENTS.md`（项目规则）和本文“项目规则提醒”一节。
 
@@ -43,8 +43,8 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 | 阶段 | 内容 | 前置 | 并行 | 产物 |
 | --- | --- | --- | --- | --- |
-| S360 | 录制页+静态服务+导出 | 无 | — | `scripts/mouse-calibration/{serve.mjs,recorder.html,recorder.js}` |
-| S361 | 用户录 ≥300 次有效点击 | S360 | 人工 | `doc/evidence/mouse-calibration/rec-*.json`（忽略） |
+| S360 | 单文件录制页+导出 | 无 | — | `scripts/mouse-calibration/recorder.html` |
+| S361 | 用户录 1 轮起步（约 190 条轨迹+点击），用回放再补 1 轮 | S360 | 人工 | `doc/evidence/mouse-calibration/rec-*.json`（忽略） |
 | S362 | 指标计算、与当前算法对比 | S361 | — | `analyze.mjs`、本地报告（忽略） |
 | S363 | A：`fit.mjs`、`profile` 选项、算法扩展 | S362 | — | 源码+文档+测试 |
 | S364 | B：`build-library.mjs`、`mode:'replay'` | S363 | — | 源码+文档+测试 |
@@ -54,9 +54,9 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 ### 3.1 文件与启动
 
-- `scripts/mouse-calibration/serve.mjs`：零依赖 Node 静态服务，只监听 `127.0.0.1`，默认端口 8765；提供 `recorder.html/js`，并接受 `POST /save` 把导出 JSON 写入 `doc/evidence/mouse-calibration/rec-<时间戳>.json`（路径固定，拒绝其它路径与超过 50MB 的请求体）。用 `localhost` 是为了安全上下文（`pointerrawupdate` 只在安全上下文派发）。
-- 用户操作：`node scripts/mouse-calibration/serve.mjs`，然后**自己**在日常使用的浏览器打开 `http://127.0.0.1:8765/`。浏览器窗口最大化，缩放 100%，不开开发者工具（开着会改变视口和帧率）。
-- 页面同时提供“下载 JSON”按钮，作为 `POST /save` 失败时的退路。
+- 实施时简化为单文件 `scripts/mouse-calibration/recorder.html`（内联脚本），不需要静态服务：`file://` 是安全上下文，`pointerrawupdate` 可用。
+- 用户操作：**自己**在日常使用的浏览器里双击打开该文件，窗口最大化，缩放 100%，不开开发者工具（开着会改变视口和帧率）；每轮结束点“下载 JSON”，把文件放到 `doc/evidence/mouse-calibration/`。
+- 自动化自检入口 `window.__recorder.{begin,export}` 只供 Moli 冒烟测试使用。
 
 ### 3.2 试次设计
 
@@ -67,7 +67,7 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - 距离 D：`{60, 120, 240, 400, 650, 1000}` px（超出视口的组合跳过）。
 - 目标宽度 W：`{12, 24, 48, 96}` px，圆形或按钮形各半（按钮形与真实页面更接近）。
 - 方向：8 个方向（每 45°），起点随机放在保证目标在视口内的位置。
-- 6×4×8=192 种组合打乱顺序，每轮约 10 分钟，至少录 2 轮（建议不同时间段），有效试次总数 ≥300。
+- 6×4×8=192 种组合打乱顺序，每轮约 10 分钟。每个试次就是一条“移动轨迹+点击”。1 轮即可开始分析和做 A（每档距离约 32 条）；用回放（B）建议再录 1 轮、换个时间段，让每次可选的相近轨迹更多、重复更少。
 - 未点中目标、点击前离开窗口（`blur`/`visibilitychange`）、单次用时 >5s 的试次标记 `valid:false`，保留但不参与拟合。
 - 每 40 个试次给一次可跳过的休息提示，避免疲劳偏差。
 
@@ -78,7 +78,7 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - `mousemove`：`timeStamp`、`clientX/Y`（用于对比 MouseEvent 的整数投影）。
 - `pointerdown`、`pointerup`、`click`：`timeStamp`、坐标、`button/buttons`、目标是否命中。
 - `requestAnimationFrame` 回调时间（录制期间持续记录，用于判断 pointermove 与帧对齐的方式）。
-- 试次事件：起点出现/点击时间、目标出现时间、目标几何（中心、W、形状）、`valid` 及原因。
+- 试次事件：起点出现/点击时间、目标出现时间、目标几何（中心、W、形状）、`valid` 及原因；目标出现时的事件下标 `target.eventIndex`（起点的 down/up/click 可能与目标出现同一时间戳，按下标切分目标阶段）。
 - 会话元数据：`schemaVersion`、`userAgent`、`navigator.userAgentData`（若可用）、`devicePixelRatio`、`screen.width/height/availWidth/availHeight`、`innerWidth/innerHeight`、`outerWidth/outerHeight`、`matchMedia('(pointer:fine)')`、录制开始时间（只到分钟）、用户手填的鼠标型号/回报率/惯用手/系统指针速度（可空）。
 - 不记录：IP、Cookie、页面以外的任何内容。
 
@@ -213,13 +213,15 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 ## 6. S364 方案 B：回放用户录下的轨迹
 
+回放不会真实等待：生成的点列交给 `mouseMoveTo` 既有的 Page 虚拟时钟推进，按 `timeOffsetMs` 推进逻辑时间并派发事件。实测（旧 SDK）2000ms 的轨迹真实耗时 69ms，页面 `performance.now()`/`Date.now()` 前进 2002ms、期间 100ms 定时器触发 20 次；完成后时钟冻结，需要时调用 `clock.resume()`。
+
 ### 6.1 建库
 
 `scripts/mouse-calibration/build-library.mjs <rec*.json...> --profile profile.json --out doc/evidence/mouse-calibration/library.json`：
 - 只收有效试次。每条记录：`D`、方向角、`W`、`MT`；以及**派发的 pointermove 序列**，每个事件为 `[t, x, y]`，时间相对 onset、坐标相对起点，同时附带该事件合并的原始采样（`coalesced`）。合并采样留给将来 `getCoalescedEvents` 支持后使用，本任务只回放派发序列。
 - 截掉 onset 之前的静止段与 arrival 之后的点击段；保留起止阶段的慢速部分。
 - 库头部记录 `schemaVersion`、`source`（同 profile）和覆盖表（D 档 × 8 方向的条数）。覆盖不足的格子（少于 8 条）在建库报告中列出。
-- 库整体建议 ≥300 条；文件放忽略区，不提交。
+- 库越大重复越少：1 轮约 190 条可用，2 轮更好；文件放忽略区，不提交。
 
 ### 6.2 运行时算法（`generateReplayPath`，Rust 与 JS 逐步一致）
 
@@ -262,7 +264,7 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 ## 9. 我的建议：怎么做
 
-1. 先录 2 轮、每轮约 150 个有效试次，在不同时间段录；如果业务涉及滑块，同时录一轮拖动（S365）。
+1. 先录 1 轮（约 190 条轨迹+点击）开始分析；要用回放再补 1 轮，换个时间段录；如果业务涉及滑块，同时录一轮拖动（S365）。
 2. 跑 S362，先拿到“当前算法 vs 你”的差距报告。哪些指标明显偏离，决定 A 优先改哪几项；不要一次改全部。
 3. **先做 A**。B 的时间缩放和无候选时的兜底都依赖 A 的拟合参数，而且 A 不保存原始轨迹，泄露面更小。
 4. A 达标后再做 B，作为可选模式：日常移动用 A，验证码点击、滑块这类高风险步骤用 `mode:'replay'`。
