@@ -1,9 +1,58 @@
 # 鼠标轨迹按真人数据校准：录制 → 分析对比 → 调参（A）/ 回放（B）
 
-> 状态：S360 录制页、S362 分析、S363 拟合与 profile 合成、S364 回放库与 replay、滚轮校准工具的代码均已写完（2026-12-10，Rust 未编译）；等待用户录制（S361）与编译验收。执行方：2026-12-10 用户改为由本会话直接实施（原定交给另一个 AI）。
-> 实施与原方案的差异：回放库改由 `huaibao.input.loadTraceLibrary(library)` 注册到进程级注册表（不走 PageOptions）；选项为 `replay:{library,fallback}`（不是 `mode/replayFallback`）；录制不限条数，随时开始/停止；新增滚轮录制与 `wheelSteps`。下文各节已按实际实现改写。
-> 本文是该任务的唯一入口；阶段状态同步到 `PLAN/EXECUTION_PLAN.md` 的 S360–S365。
-> 执行前先读仓库根 `AGENTS.md`（项目规则）和本文“项目规则提醒”一节。
+> 状态（2026-12-10）：S360–S370 全部完成。工具链（录制页、分析、拟合、建库、判别评估、`perform` 串联执行）可用，用户已录三批数据，个人 profile/session/回放库已生成；后续以补录自由操作和按评估结果改进为主。阶段证据见 `PLAN/EXECUTION_PLAN.md` 的 S360–S370。
+> 本文是该任务的唯一入口。接手先读下面“接手必读”，再读仓库根 `AGENTS.md` 与第 10 节规则提醒；第 0–8 节是方案与实现细节（第 3–6 节按实际实现维护）。
+
+## 接手必读：当前状态与标准流程
+
+### A. 现状（2026-12-10）
+
+- 数据（全部在被 git 忽略的 `doc/evidence/mouse-calibration/`，用户个人行为数据，**不得提交、不得复制到 `Huaibao/` 或临时目录长期保留**）：
+
+| 文件 | 内容 | 是否参与拟合/建库 |
+| --- | --- | --- |
+| `rec-20261210-0656.json` | 旧版点击模式 51 条（目标在起点抬起后才出现，27 条为“找目标”） | **默认不用**：节奏刻板（到达后停顿 148ms，自由操作 79ms），混入会把参数拉偏 |
+| `rec-20261210-0740.json` | 自由操作 101 步 | 用 |
+| `rec-20261210-0908.json` | 自由操作 306 步 | 用 |
+| `profile.json` / `session.json` / `library.json` | 由 0740+0908 生成（240 条瞄准移动、回放库 240 条、60Hz） | 当前使用的产物 |
+| `report-*` | 分析报告 | 只读参考 |
+
+- 判别评估（`discriminate.mjs`，240 条，AdaBoost AUC，0.5=分不出）：缺省算法 0.997；个人 profile 合成 0.933（仅形状 0.869）；**回放（留出）0.701**。结论：回放为主、profile 兜底是目前最接近真人的组合；profile 合成剩余差距主要在事件时间节奏（真实 60Hz 下慢速时跳帧）与收尾偏慢。
+- 覆盖表 48 格中 31 格 ≥3 条，0 条的格：650px 向左下、1000px 向下、1000px 向右上。profile 仅 `wheel` 段为缺省（用户尚未录滚轮模式）。
+
+### B. 用户每次传来新录制后的标准流程（仓库根执行）
+
+1. `node scripts/mouse-calibration/analyze.mjs --validate <新文件>`：结构校验；再用一小段 `node -e` 统计各模式条数、自由操作步数、点错、打断（只打印数字）。
+2. `node scripts/mouse-calibration/analyze.mjs --out doc/evidence/mouse-calibration/report-free <全部自由操作文件>`：看“参与统计”条数、search 数、瞄准段拒绝原因；异常比例（如 search 突增）先逐条查轨迹再下结论，不要直接改阈值。
+3. `node scripts/mouse-calibration/fit.mjs --out doc/evidence/mouse-calibration/profile.json <同上>`：同目录生成 `session.json`；记录 `fallbacks`、`sessionFallbacks`。录了滚轮模式时把含滚轮试次的文件也加入。
+4. `node scripts/mouse-calibration/build-library.mjs --out doc/evidence/mouse-calibration/library.json <同上>`：记录条数与覆盖表（`*` 为不足 3 条）。
+5. `node scripts/mouse-calibration/discriminate.mjs --profile doc/evidence/mouse-calibration/profile.json <同上>`：与上表 A 的基线比较三组 AUC 与仅形状 AUC。
+6. 向用户汇报：新增步数、可用瞄准移动、覆盖表变化与空格、三组 AUC 变化、仍为缺省的参数、下一步建议。更新 `PLAN/EXECUTION_PLAN.md` 对应阶段与本节表 A。
+- 改了分析/拟合代码时先跑 `node scripts/mouse-calibration/pipeline-test.mjs`（当前 67/67）、`selftest.mjs`（16/16）、`node scripts/ghost-cursor.test.mjs`（pass 9 fail 0）。
+- Moli 实测用已构建的 Node SDK（用户从 Actions 下载或本地产物），脚本放会话临时目录；不得启动本机浏览器。
+
+### C. 推荐用法
+
+`scripts/mouse-calibration/human.mjs` 的 `perform(page, actions, { profile, session, replay: { library: await page.huaibao.input.loadTraceLibrary(library), fallback: 'synthetic' }, seed, from })`，完整说明与可运行示例见 [`Huaibao/HUAIBAO_INPUT.md` 个人校准](../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)。
+
+### D. 用户已定决策（不要重新讨论，除非用户提起）
+
+- A（拟合合成）与 B（回放）都做，B 可选；实际推荐回放为主、合成兜底（S370 评估）。
+- 自由操作为主要数据来源（用户 2026-12-10 确认）；点击模式只用于定向补空格。
+- 不修 `getCoalescedEvents()` 返回空数组与整数像素/dpr 坐标两处问题（第 0 节）。
+- 回放注册表上限保持 8 个库。
+- **编译只在用户明确要求时进行**（包括触发 Actions）；需要改 Rust 的方案先说明再等指示。
+- 只用一个工作分支（当前 `claude/webidl-template-leak`）；用户说“合并”时开 PR 到 main，合并提交标题带 `[skip ci]`（push 到 main 会触发三平台构建），`gh` 命令加 `--repo huaibaoyy1/moli`；合并前不替用户 push 到 main。
+- 冒烟发现的两个 Moli 缺陷（S368：`overflow:auto` 溢出时其后绝对定位子盒 0×0；元素滚动不派发 `scroll`）待用户同意编译后再修。
+
+### E. 待办候选（按收益排序，均需用户点头）
+
+1. 用户录“录制滚轮”20 次以上 → 滚轮节奏个人化（零代码）。
+2. 合成收尾偏慢：末段减速时长比 0.48 vs 真实 0.36、总时长约长 22%（纯 JS，`fit.mjs`/修正段建模；若改生成器算法需原生同步并编译）。
+3. 把 session 节奏（停顿、先挪开、滚动衔接）纳入判别评估（纯 JS）。
+4. 生成器跳帧采样模型；回放时间缩放后按帧对齐（`ghost-cursor.mjs` 与 `ghost/profile.rs`/`replay.rs` 逐步同步，需编译）。
+5. 回放重复使用风险评估；多人数据或 profile 随机化缓解“所有会话像同一个人”。
+6. 是否训练生成模型：等 2–4 完成后若仅形状 AUC 仍明显高于 0.6 再议；240 条样本训练神经网络易记住样本。
 
 ## 0. 背景与用户决定
 
@@ -315,13 +364,12 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - **过拟合**：样本少时子运动、过冲等参数不稳定。每个参数在报告中给出样本数与置信区间，样本少于 30 的参数退回 S359 的默认值。
 - **隐私**：原始录制和回放库能反映用户的操作习惯，只放忽略区；清理时删除整个 `doc/evidence/mouse-calibration/`。
 
-## 9. 我的建议：怎么做
+## 9. 我的建议：怎么做（2026-12-10 按评估结果更新）
 
-1. 不限条数，录多少都行；先录一批（建议点击 200 条左右、滚轮 20 条以上）就可以分析，之后随时补录，多个文件一起交给脚本。换个时间段补录能减少疲劳偏差；如果业务涉及滑块，再加一轮拖动（S365）。
-2. 跑 S362，先拿到“当前算法 vs 你”的差距报告。哪些指标明显偏离，决定 A 优先改哪几项；不要一次改全部。
-3. **先做 A**。B 的时间缩放和无候选时的兜底都依赖 A 的拟合参数，而且 A 不保存原始轨迹，泄露面更小。
-4. A 达标后再用 B：日常移动用 A（`profile`），验证码点击、滑块这类高风险步骤用 `replay:{library}`，库里没有相近轨迹时自动退回 A。
-5. 换鼠标、换电脑或改了系统缩放、指针速度后要重新录制；profile 和库按设备分开保存。
+1. 以自由操作为主持续补录，累计到约 1000 条瞄准移动（约再录 1000 步）后回放收益基本饱和；换时间段分次录可减少疲劳偏差。滚轮模式单独录 20 次以上。
+2. 日常使用回放为主、个人 profile 兜底（`replay:{library, fallback:'synthetic'}` + `profile` + `session`），不要只用 profile 合成。
+3. 每批新数据按“接手必读 B”跑完并用判别评估对比基线；改进优先针对评估指出的特征，不要凭感觉调参。
+4. 换鼠标、换电脑或改了系统缩放、指针速度后重新录制；profile 和库按设备分开保存。
 
 ## 10. 项目规则提醒（执行 AI 必读）
 
@@ -331,11 +379,12 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - 新增函数、配置字段和导出类型都要写中文语义注释（JSDoc/rustdoc）。
 - 不得提交 `doc/evidence/mouse-calibration/` 下的任何文件；提交前用 `git status --ignored` 核对。
 
-## 11. 交接提示词（可直接发给执行 AI）
+## 11. 交接提示词（可直接发给接手 AI）
 
 ```text
-请阅读仓库根 AGENTS.md 和 PLAN/S-mouse-trajectory-calibration.md，按文中 S360→S361→S362→S363→S364 的顺序执行鼠标轨迹校准任务。
-约束：不得启动或连接本机浏览器，录制页由我手动打开；录制数据只能放 doc/evidence/mouse-calibration/ 且不提交；
-不修 getCoalescedEvents 空数组和坐标取整两个问题；不给 profile 时 generatePath 的输出必须与现有金标准完全一致。
-每个阶段结束时更新 PLAN/EXECUTION_PLAN.md，并给出命令、原始输出和未验证项。S361 需要我人工录制，做完 S360 就停下来，等我录完。
+请先读仓库根 AGENTS.md，再读 PLAN/S-mouse-trajectory-calibration.md 的“接手必读”一节，从当前状态继续鼠标轨迹校准任务。
+我会把新的录制文件放到 doc/evidence/mouse-calibration/，请按“接手必读 B”的标准流程分析、拟合、建库、判别评估，并按 B.6 汇报。
+约束：录制与产物是我的个人数据，只放 doc/evidence/mouse-calibration/ 且不提交；不得启动或连接本机浏览器；
+不修 getCoalescedEvents 空数组与坐标取整；编译（含触发 Actions）和合并都要等我明确说；需要改 Rust 的方案先说明。
+每次结束更新 PLAN/EXECUTION_PLAN.md 与“接手必读 A”的现状表，给出命令、原始输出和未验证项。
 ```

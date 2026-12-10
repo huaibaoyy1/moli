@@ -11,10 +11,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 - S360 录制工具：【状态】已完成（`9dcd48d1a8`）；【文件】scripts/mouse-calibration/recorder.html（单文件，去掉了 serve.mjs）；【证据】旧 SDK 在 Moli 中自动走 3 个试次，3/3 有效，每试次约 260 条事件、约 85 条 pointerrawupdate，secureContext=true。
 - S360 补充（20261210）：录制改为不限条数、随时开始/停止（Esc 或停止按钮，未完成试次记 `stopped`），新增滚轮模式；【证据】旧 SDK 冒烟：点击 3/3 有效、第 4 条 stopped、滚轮 1 条有效（旧 SDK 无原生 wheel，用 scrollTop 代替）、第 2 条 stopped。
-- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】不限条数，建议点击约 200 条、滚轮 20 条以上起步，可多次补录；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
-- S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
-- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码已编译并在 arm64 SDK 实测，原生与 JS 逐点一致，见 S366；等真实录制做统计对比）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
-- S364 B 回放：【状态】进行中（代码已编译，端到端回放与虚拟时钟快进实测通过，见 S366；等真实录制）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
+- S361 用户录制：【状态】已完成（用户 2026-12-10 录三批：`rec-20261210-0656.json` 旧版点击模式 51 条、`rec-20261210-0740.json` 自由操作 101 步、`rec-20261210-0908.json` 自由操作 306 步，均在被忽略的 doc/evidence/mouse-calibration/）；后续补录按 PLAN/S-mouse-trajectory-calibration.md“接手必读 B”处理。
+- S362 分析与基线对比：【状态】已完成；【证据】selftest 16/16；真实数据分析见 S367（第一批 search 27 条）、S369（瞄准段拆分 33→57）、S370（两批 240 条）。
+- S363 A 拟合 profile（含滚轮节奏）：【状态】已完成（S366 编译实测原生与 JS 逐点一致；S370 修复 Fitts 主运动口径，判别 AUC 0.975→0.933）；滚轮段待用户录滚轮模式后个人化。
+- S364 B 回放：【状态】已完成（S366 端到端实测；S369 60Hz 重采样，个人库 240 条；S370 留出判别 AUC 0.701）；已知限制：原生时间缩放 0.8–1.25 倍使帧间隔伸缩。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
 
 ## S366 编译后实测与修复（20261210）
@@ -29,7 +29,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【状态】已完成（纯 JS 工具；开发版 SDK 冒烟通过）；【前置】S366；用户 2026-12-10 要求改录制页、加自由操作模式，录好的数据同时用于生成（A）和可选回放（B）。
 - 【文件】scripts/mouse-calibration/{recorder.html,analyze.mjs,fit.mjs,build-library.mjs,human.mjs,synthetic.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
-- 【后续】用户第二批录制（建议点击 150–200、滚轮 20+、自由操作 100 步+）→ analyze/fit/build-library → A/B 与真人统计对比；S363/S364 保持进行中直到对比完成。
+- 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
 ## S370 判别评估与 Fitts 拟合口径修复（20261210）
 
