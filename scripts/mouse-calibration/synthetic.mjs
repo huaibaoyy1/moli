@@ -8,6 +8,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generatePath } from '../ghost-cursor.mjs';
 
 /** 缺省真值参数；selftest 用同一份对比。 */
 export const TRUTH = { a: 100, b: 150, mtNoise: 0.08, leftProbability: 0.7, deviation: 0.06, overshootProbability: 0.3, overshootRatio: 0.06, dwellMedian: 180, pressMedian: 90, landingSd: 0.18, frameMs: 1000 / 60, pollingMs: 1, notch: 100, wheelInterval: 45, wheelBurst: 4, wheelPause: 400, reverseProbability: 0.2 };
@@ -88,6 +89,55 @@ export function synthesize({ trials = 400, wheelTrials = 0, seed = 1, truth = {}
   }
   const data = { schemaVersion: 1, session: { startedAt: 'synthetic', userAgent: 'synthetic', devicePixelRatio: 1, secureContext: true, screen: { width, height }, inner: { width, height }, device: { mouse: 'synthetic', pollingHz: 1000 / p.pollingMs, hand: 'right', osPointerSpeed: null } }, frames: [], trials: out };
   return { data, truth: facts };
+}
+
+/** 自由操作合成真值：起步前停顿中位、停顿带漂移概率、>200px 移动中途停顿概率与中位、需要滚动的比例、出现到滚动与滚完到移动的停顿中位（ms）。 */
+export const FREE_TRUTH = { thinkMedian: 500, idleProbability: 0.25, midPauseProbability: 0.3, midPauseMedian: 220, scrollProbability: 0.3, scrollLeadMedian: 400, scrollSettleMedian: 300 };
+
+/**
+ * 生成一段参数已知的合成自由操作（recorder.html 的 kind='free' 同格式），用于自检 analyzeFree / fitSession 能否还原节奏参数。
+ * 每步：停顿（按概率中途漂移 4px）→ [按概率] 停顿 lead → 4 格滚轮 → 停顿 settle → 移动（ghost-cursor 轨迹，>200px 按概率在 55–80% 处停一下）→ 停 180ms 按下 → 90ms 抬起。
+ * @param {{tasks?:number, seed?:number, truth?:object}} options 步数、种子、覆盖真值
+ * @returns {{data:object, truth:object}} data 为录制格式对象（单个 free 试次）；truth 为实际使用的真值
+ */
+export function synthesizeFree({ tasks = 200, seed = 7, truth = {} } = {}) {
+  const p = { ...FREE_TRUTH, ...truth }, r = rng(seed), events = [], list = [];
+  const logn = median => median * Math.exp(0.35 * r.normal());
+  const emit = (time, x, y) => events.push({ type: 'pointermove', t: time, x, y, coalesced: [[time, x, y]] });
+  /** 沿 ghost-cursor 轨迹移动，时间从 at 起算；返回结束时间。 */
+  const travel = (from, to, at, pathSeed) => { const points = generatePath(from, to, { seed: pathSeed }); for (const point of points.slice(1)) emit(at + point.timeOffsetMs, point.x, point.y); return at + points.at(-1).timeOffsetMs; };
+  let t = 1000, pos = { x: 960, y: 450 };
+  for (let k = 0; k < tasks; k++) {
+    const target = { x: 300 + Math.round(r.next() * 1400), y: 120 + Math.round(r.next() * 680) }, w = 60, h = 28, id = `t-${k}`;
+    const scrolls = r.next() < p.scrollProbability;
+    const task = { index: k, id, label: id, group: 'synthetic', previewAt: t, shownAt: t, eventIndex: events.length, rectAtShown: { x: target.x - w / 2, y: target.y - h / 2 + (scrolls ? 900 : 0), w, h }, scrollAtShown: { main: 0, side: 0 }, clickedAt: null, rectAtClick: null, misses: 0, done: false };
+    if (scrolls) {
+      t += logn(p.scrollLeadMedian);
+      for (let i = 0; i < 4; i++) { events.push({ type: 'wheel', t, x: pos.x, y: pos.y, dx: 0, dy: 100, mode: 0 }); t += 50; }
+      t += logn(p.scrollSettleMedian) - 50;
+    } else {
+      const think = logn(p.thinkMedian);
+      if (r.next() < p.idleProbability) { pos = { x: pos.x + 4, y: pos.y }; emit(t + think / 2, pos.x, pos.y); }
+      t += think;
+    }
+    const landing = { x: target.x + Math.round(r.normal() * 5), y: target.y + Math.round(r.normal() * 3) }, distance = Math.hypot(landing.x - pos.x, landing.y - pos.y);
+    if (distance > 200 && r.next() < p.midPauseProbability) {
+      const f = 0.55 + 0.25 * r.next(), mid = { x: Math.round(pos.x + (landing.x - pos.x) * f), y: Math.round(pos.y + (landing.y - pos.y) * f) };
+      t = travel(pos, mid, t, k * 2 + 1) + logn(p.midPauseMedian);
+      t = travel(mid, landing, t, k * 2 + 2);
+    } else t = travel(pos, landing, t, k * 2 + 1);
+    t += 180;
+    events.push({ type: 'pointerdown', t, x: landing.x, y: landing.y, role: 'free', tid: id });
+    task.clickedAt = t;
+    task.rectAtClick = { x: target.x - w / 2, y: target.y - h / 2, w, h };
+    events.push({ type: 'pointerup', t: t + 90, x: landing.x, y: landing.y, role: 'free', tid: id }, { type: 'click', t: t + 91, x: landing.x, y: landing.y, role: 'free', tid: id });
+    task.done = true;
+    list.push(task);
+    pos = landing;
+    t += 100;
+  }
+  const session = { startedAt: 'synthetic', userAgent: 'synthetic', devicePixelRatio: 1, secureContext: true, screen: { width: 1920, height: 1080 }, inner: { width: 1920, height: 911 }, device: { mouse: 'synthetic', pollingHz: 1000, hand: 'right', osPointerSpeed: null } };
+  return { data: { schemaVersion: 1, session, frames: [], trials: [{ id: 0, kind: 'free', valid: true, done: true, reason: null, layout: { inner: { width: 1920, height: 911 } }, tasks: list, interruptions: [], events }] }, truth: p };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

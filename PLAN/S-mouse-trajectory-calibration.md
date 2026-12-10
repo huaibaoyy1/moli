@@ -58,19 +58,20 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 - 实施时简化为单文件 `scripts/mouse-calibration/recorder.html`（内联脚本），不需要静态服务：`file://` 是安全上下文，`pointerrawupdate` 可用。
 - 用户操作：**自己**在日常使用的浏览器里双击打开该文件，窗口最大化，缩放 100%，不开开发者工具（开着会改变视口和帧率）；每轮结束点“下载 JSON”，把文件放到 `doc/evidence/mouse-calibration/`。
-- 录制不限条数：点“录制点击轨迹”或“录制滚轮”后一直记录，按 Esc 或右上角“停止”随时结束；停止后可下载，也可继续录（点击/滚轮可交替）。停止时未完成的试次标记 `valid:false, reason:'stopped'`。多次下载的文件可以一起交给分析。
-- 自动化自检入口 `window.__recorder.{begin(kind), stop(), export()}` 只供 Moli 冒烟测试使用。
+- 录制不限条数：点“录制点击轨迹”“录制滚轮”或“自由操作”后一直记录，按 Esc 或右下角“停止”随时结束；停止后可下载，也可继续录（三种模式可交替）。停止时未完成的点击/滚轮试次标记 `valid:false, reason:'stopped'`；自由操作整段保留，未完成的那一步不计。多次下载的文件可以一起交给分析。
+- 自动化自检入口 `window.__recorder.{begin(kind), stop(), export(), task(), phase()}` 只供 Moli 冒烟测试使用（`task()` 返回自由操作当前目标的选择器）。
 
 ### 3.2 试次设计
 
 每个试次两步：
-1. 屏幕上出现一个起点圆（直径 16px），用户点击它。这样每次都从静止状态出发，起点位置已知。
-2. 起点消失、目标出现，用户移动并点击目标。
+1. 起点圆（直径 16px）与半透明的目标预览同时出现（S367 起；`target.previewAt` 记录出现时刻）。用户先看清目标再点起点，每次都从静止状态出发、起点位置已知。
+2. 起点消失、目标变实心（`target.shownAt`、`eventIndex` 记录激活时刻与事件下标），用户移动并点击目标。
 
-- 距离 D：`{60, 120, 240, 400, 650, 1000}` px（超出视口的组合跳过）。
-- 目标宽度 W：`{12, 24, 48, 96}` px，圆形或按钮形各半（按钮形与真实页面更接近）。
-- 方向：8 个方向（每 45°），起点随机放在保证目标在视口内的位置。
-- 6×4×8=192 种组合打乱顺序，用完自动再洗一轮，不设上限。每个试次就是一条“移动轨迹+点击”。拟合时每个参数至少要 30 条有效样本，不足的参数用缺省值（`source.fallbacks` 列出）；回放库越大，可选的相近轨迹越多、重复越少，`build-library.mjs` 打印的覆盖表会标出少于 3 条的“距离×方向”格。
+- S367 前目标在起点抬起后约 1ms 才出现，第一批录制 51 条中 27 条是“手先动、眼睛再找目标”（起步方向错或大幅绕路），无法代表“知道目标在哪时”的移动，因此改为预览。
+- 距离 D：40–1300px 按对数均匀连续随机（S367 起，旧版为 6 档离散值）；统计、拟合概率表与覆盖表按对数最近归入 `{60, 120, 240, 400, 650, 1000}` 档（`analyze.mjs` 的 `distanceBin`）。视口放不下的组合跳过。
+- 目标宽度 W：`{12, 24, 48, 96}` px，圆形或按钮形交替（按钮形与真实页面更接近）；`nominal` 记录实际 `{d, w, angle}`。
+- 方向：0–360° 连续随机（S367 起），起点随机放在保证目标在视口内的位置。
+- 每批随机生成 48 个组合，用完再生成，不设上限。每个试次就是一条“移动轨迹+点击”。拟合时每个参数至少要 30 条有效样本，不足的参数用缺省值（`source.fallbacks` 列出）；回放库越大，可选的相近轨迹越多、重复越少，`build-library.mjs` 打印的覆盖表会标出少于 3 条的“距离×方向”格。
 - 滚轮模式：可滚动区域中有一个红条，离屏幕中央的虚线框 600–4000px（随机向上或向下）；用滚轮把红条滚进框里再点它。点错或红条不在框内记 `valid:false`（`miss`/`outside-box`）。记录 wheel（deltaX/deltaY/deltaMode）、scroll（scrollTop）与点击事件；试次字段为 `{kind:'wheel', wheel:{startTop, barTop, barHeight, boxTop, boxHeight, viewHeight, shownAt, endTop}, events}`。
 - 未点中目标、点击前离开窗口（`blur`/`visibilitychange`）、单次用时 >5s 的试次标记 `valid:false`，保留但不参与拟合。
 - 每 40 个试次给一次可跳过的休息提示，避免疲劳偏差。
@@ -261,6 +262,20 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - 拟合：`fit.mjs` 产出 `profile.wheel`（有效滚轮试次少于 10 时用缺省值）。
 - 使用：`human.mjs` 的 `wheelSteps(profile, totalDeltaY, {seed})` 按 burst/间隔/停顿/回滚概率生成步骤，交给原生 `input.wheel(steps)`，同样走虚拟时钟。
 - 原生 `input.wheel` 是瞬时滚动（无平滑动画）、不派发旧式 `mousewheel`，这两点不在本任务范围。
+
+### 6.6 S367 自由操作模式与动作串联
+
+目的：点击模式只覆盖“单次移动”，真实网页还包括动作之间的停顿、滚动找目标、滚完再移动、长距离中途停顿。S367 让同一份录制同时服务 A（生成）、B（回放）与动作衔接。
+
+- 录制页“自由操作”：模拟网站（顶部导航、40 项可滚动侧栏 `#freeSide`、可滚动主区 `#freeMain` 内的表单/勾选/单选/下拉框/9 个商品卡片/翻页与提交）。底部提示当前目标（橙色实线框）与下一个目标（虚线框，提前显示便于规划）；选到下拉选项时先插入“打开下拉框”。整段为一个 `kind:'free'` 试次：`tasks[]` 每步 `{index, id, label, group, previewAt, shownAt, eventIndex, rectAtShown, scrollAtShown, clickedAt, rectAtClick, misses, done}`；指针事件带 `role`/`tid`（最近的 `[data-id]`），滚动容器的 scroll 事件带 `target:'main'|'side'`；离开窗口只记入 `interruptions[]`，分析时丢弃受影响的那一步，整段不作废。点错只计 `misses`。
+- 分析（`analyze.mjs`）：`analyzeFree` 逐步算起步前停顿 `thinkMs`、停顿期间静止漂移、移动中途停顿（速度 <0.02px/ms 持续 ≥100ms 且期间无滚轮）、滚轮衔接（出现到首个滚轮 `leadMs`、末个滚轮到重新起步 `settleMs`）、是否边移动边滚动；无滚轮参与移动过程的步另构造为点击试次（`source:'free'`，目标取按下时的矩形）参与统计、拟合与建库。`analyzeAll` 统一入口；报告新增“自由操作（动作之间）”一节。
+- “找目标”剔除：起步 80ms 后方向偏离目标 >60° 或过冲超过距离本身记 `search`，`usable()` 统一排除（summarize/compare/fit/build-library），报告列出数量。
+- 手抖：改用到达后至按下之间的静止 RMS（`holdRms`）拟合 `tremor.amplitudePx`；原“抖动 RMS”实为路径高频残差（含弯曲与修正，已由 curvature/submovement 建模），报告改名“路径高频残差”，不再用于拟合。第一批录制该残差约 4.5Hz、1.66px，静止 RMS 仅 0.012px。
+- 帧距：`fit.mjs --frame-ms` 指定目标环境帧距（缺省 60Hz），录制环境帧距（第一批 144Hz≈7ms）只写入 `source.recordedFrameMs`，避免指纹声明 60Hz 却按 144Hz 派发。
+- `session.json`（`fitSession`）：`{schemaVersion:1, thinkMs, idle{moveProbability, driftPx}, midPause{probability, durationMs}, scroll{leadMs, settleMs}, source}`，对数正态参数同 profile；样本不足用 `DEFAULT_SESSION` 并列入 `source.fallbacks`。纯 JS 消费，不传给原生。
+- `human.mjs` 的 `perform(page, actions, {profile, session, replay, seed, from, resume})`：动作 `{click:选择器}`/`{scroll:deltaY}`/`{wait:ms}`/`{move:{x,y}}`。click 先读目标矩形与其滚动容器可视区；不可见时停顿 leadMs → 鼠标不在容器上则先移进容器 → `wheelSteps` 滚动 → 停顿 settleMs → 重读（最多 4 轮）；然后 `sampleClick` 取落点与时序，`mouseMoveTo`（>200px 按 midPause 概率先到 55–80% 处停一下）→ dwell → `pointerDown(选择器)` → press → `pointerUp(选择器)`。只调用已有原生入口，全程虚拟时钟；结束（含失败）调用 `clock.resume()`。
+- 验收（S367）：`pipeline-test.mjs` 60/60（合成自由操作还原起步前停顿 489/500ms、漂移比例 0.29/0.25、中途停顿比例 0.29/0.3、出现到滚动 385/400ms；中途停顿与滚完到移动含起步检测滞后，偏高 16–18%，容差 30%）；selftest 16/16；ghost-cursor.test 9/0；第一批真实录制重新分析标出 search 27 条（与人工筛选一致）；arm64 SDK 冒烟：录制页点击预览 3/3 有效，自由操作由 `perform` 自动完成 16 步（含 4 步需滚动，滚动 1–2 轮后目标位于可视区中部）、0 点错、全部 trusted，虚拟 35.3s/真实 3.6s，导出经 analyze/fit/build-library 处理；视口滚动场景两次点击命中、trusted。
+- 冒烟发现的 Moli 缺陷（未修，需编译，见执行计划 S368）：① 页面存在内容溢出的 `overflow:auto` 容器时，其后的绝对定位元素的子元素矩形为 0×0（`overflow:scroll`/`hidden` 与不溢出时正常），下拉菜单选项因此 `NoClickableRect`；疑在 `moli-layout/src/pass.rs` 滚动条二次布局只清理变化路径缓存、绝对定位子树缓存命中后子盒几何未写回。冒烟中把两个滚动区临时设为 `overflow-y:scroll` 绕过。② 元素滚动（滚轮或 `scrollTop` 赋值）不派发 `scroll` 事件，只有 Document 级派发（`rendering_updates.rs`）；录制页在真实浏览器中不受影响，分析只用 wheel 事件。
 
 ## 7. S365（可选）拖动滑块
 

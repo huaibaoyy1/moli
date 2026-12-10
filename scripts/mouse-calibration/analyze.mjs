@@ -14,6 +14,18 @@ import { fileURLToPath } from 'node:url';
 import { generatePath } from '../ghost-cursor.mjs';
 
 const ONSET_SPEED = 0.05, ONSET_HOLD = 20, SMOOTH = 15, LOWPASS = 100, PROFILE_POINTS = 21;
+/** 距离分档（px）：连续随机距离按对数最近的档位统计；fit 概率表、build-library 覆盖表共用。 */
+export const DISTANCE_BINS = [60, 120, 240, 400, 650, 1000];
+/** “找目标”判定：起步 SEARCH_PROBE_MS 后的位移方向偏离目标方向超过 SEARCH_ANGLE 度，或过冲超过移动距离本身。 */
+const SEARCH_ANGLE = 60, SEARCH_PROBE_MS = 80;
+/** 自由操作中途停顿：起步到到达之间速度低于 PAUSE_SPEED 持续至少 MID_PAUSE_MS（且期间没有滚轮）。 */
+const PAUSE_SPEED = 0.02, MID_PAUSE_MS = 100;
+
+/** 返回距离所属档位（对数距离最近的 DISTANCE_BINS 项）。 */
+export function distanceBin(distance) { return DISTANCE_BINS.reduce((best, bin) => (Math.abs(Math.log(distance / bin)) < Math.abs(Math.log(distance / best)) ? bin : best), DISTANCE_BINS[0]); }
+
+/** 能参与统计、拟合与建库的点击行：分析成功、录制有效、不是“找目标”（先往错方向动再找回来）。 */
+export function usable(row) { return row.kind === 'click' && row.ok && row.valid && !row.search; }
 
 /**
  * 校验录制文件结构（schemaVersion 1）。
@@ -30,6 +42,8 @@ export function validate(data) {
     if (!num(trial?.id) || typeof trial.valid !== 'boolean') errors.push(`${at}: id/valid 缺失`);
     if (trial?.kind === 'wheel') {
       if (!num(trial?.wheel?.startTop) || !num(trial?.wheel?.shownAt)) errors.push(`${at}: wheel 试次缺少 startTop/shownAt`);
+    } else if (trial?.kind === 'free') {
+      if (!Array.isArray(trial.tasks)) errors.push(`${at}: free 试次缺少 tasks`);
     } else {
       if (!num(trial?.start?.x) || !num(trial?.start?.y)) errors.push(`${at}: start 坐标缺失`);
       if (!num(trial?.target?.x) || !num(trial?.target?.y) || !num(trial?.target?.w)) errors.push(`${at}: target 坐标或宽度缺失`);
@@ -193,6 +207,18 @@ export function analyzeTrial(trial) {
     if (Math.abs(dev) > Math.abs(maxDev)) maxDev = dev;
   }
   const overshootPx = Math.max(0, maxProj - distance);
+  // 找目标：起步 80ms 后的位移方向（未平滑插值点）与目标方向的夹角。
+  const probe = Math.min(arrival, onset + SEARCH_PROBE_MS), qx = x[probe] - ox, qy = y[probe] - oy, probeLength = Math.hypot(qx, qy);
+  const initialAngle = probeLength > 0 ? Math.acos(Math.max(-1, Math.min(1, (qx * ux + qy * uy) / probeLength))) * 180 / Math.PI : 0;
+  const search = initialAngle > SEARCH_ANGLE || overshootPx > distance;
+  // 静止微动：到达后到按下之间位置相对均值的 RMS。路径高频残差含弯曲与修正动作，不能当手抖；鼠标静止时的真实微动以此为准。
+  let holdRms = null;
+  if (n - arrival >= 30) {
+    let sx2 = 0, sy2 = 0; for (let i = arrival; i < n; i++) { sx2 += x[i]; sy2 += y[i]; }
+    const mx = sx2 / (n - arrival), my = sy2 / (n - arrival);
+    let sum = 0; for (let i = arrival; i < n; i++) sum += (x[i] - mx) ** 2 + (y[i] - my) ** 2;
+    holdRms = Math.sqrt(sum / (n - arrival));
+  }
   const primaryReach = ((x[primaryEnd] - ox) * ux + (y[primaryEnd] - oy) * uy) / distance;
   const lx = smooth(x, LOWPASS), ly = smooth(y, LOWPASS), perp = [];
   for (let i = onset; i <= arrival; i++) perp.push((x[i] - lx[i]) * uy - (y[i] - ly[i]) * ux);
@@ -208,7 +234,7 @@ export function analyzeTrial(trial) {
   return {
     ...base, ok: true, distance, angle, angleBin: Math.round(angle / 45) % 8,
     id_fitts: Math.log2(distance / w + 1), reaction: onset, mt, peakSpeed: peak, peakRatio: (peakAt - onset) / mt, profile,
-    submovements, overshoot: overshootPx > 2, overshootPx, overshootRatio: overshootPx / distance, deviationRatio: maxDev / distance,
+    submovements, overshoot: overshootPx > 2, overshootPx, overshootRatio: overshootPx / distance, deviationRatio: maxDev / distance, initialAngle, search, holdRms,
     primaryReach, correctionMs: submovements > 0 ? (arrival - primaryEnd) / submovements : null,
     onsetAt: t0 + onset, arrivalAt: t0 + arrival, downAt: down.t, origin: { x: ox, y: oy }, click: { x: down.x, y: down.y },
     tremorRms, tremorHz: mt > 400 ? dominantFrequency(perp) : null,
@@ -256,6 +282,97 @@ export function lognormalFit(values) {
   return { mu, sigma: Math.sqrt(logs.reduce((a, b) => a + (b - mu) ** 2, 0) / (logs.length - 1)), n: logs.length };
 }
 
+/**
+ * 分析一段自由操作（kind='free'）：逐步计算思考停顿、静止漂移、滚轮与移动的衔接、移动中途停顿。
+ * 没有滚轮参与（滚轮全部发生在起步之前）的移动另外构造成点击试次分析，作为真实网页中的移动样本参与拟合与建库。
+ * @param {object} trial 录制试次
+ * @returns {object[]} 每一步一行 kind='free-task'；可分析的移动另出一行 kind='click'、source='free'（构造的试次放在不可枚举的 _trial）。
+ */
+export function analyzeFree(trial) {
+  const rows = [];
+  const position = event => Number.isFinite(event.x) && ['pointermove', 'pointerrawupdate', 'pointerdown', 'pointerup', 'mousemove'].includes(event.type);
+  for (const task of trial.tasks ?? []) {
+    const base = { id: trial.id * 1000 + task.index, kind: 'free-task', valid: trial.valid, group: task.group, misses: task.misses };
+    if (!task.done || !Number.isFinite(task.shownAt) || !Number.isInteger(task.eventIndex)) continue;
+    if ((trial.interruptions ?? []).some(item => item.t >= task.shownAt - 50 && item.t <= task.clickedAt)) { rows.push({ ...base, ok: false, reason: 'interrupted' }); continue; }
+    const events = trial.events.slice(task.eventIndex);
+    const downIndex = events.findIndex(event => event.type === 'pointerdown' && event.tid === task.id && Math.abs(event.t - task.clickedAt) < 1);
+    if (downIndex < 0) { rows.push({ ...base, ok: false, reason: 'incomplete' }); continue; }
+    const upIndex = events.findIndex((event, i) => i > downIndex && event.type === 'pointerup');
+    const segment = events.slice(0, downIndex + 1), down = segment.at(-1), t0 = task.shownAt;
+    let start = null;
+    for (let i = task.eventIndex - 1; i >= 0 && !start; i--) if (position(trial.events[i])) start = { x: trial.events[i].x, y: trial.events[i].y };
+    start ??= { x: down.x, y: down.y };
+    const raw = [[t0, start.x, start.y]];
+    for (const event of segment) {
+      if (event.type !== 'pointermove') continue;
+      const samples = Array.isArray(event.coalesced) && event.coalesced.length ? event.coalesced : [[event.t, event.x, event.y]];
+      for (const sample of samples) if (sample[0] > raw.at(-1)[0] && sample[0] <= down.t) raw.push(sample);
+    }
+    if (down.t > raw.at(-1)[0]) raw.push([down.t, down.x, down.y]);
+    const { x, y } = resample(raw, t0, down.t), sx = smooth(x, SMOOTH), sy = smooth(y, SMOOTH), n = x.length, v = new Array(n).fill(0);
+    for (let i = 1; i < n - 1; i++) v[i] = Math.hypot(sx[i + 1] - sx[i - 1], sy[i + 1] - sy[i - 1]) / 2;
+    const sustained = from => { for (let i = Math.max(0, from), run = 0; i < n; i++) { run = v[i] > ONSET_SPEED ? run + 1 : 0; if (run >= ONSET_HOLD) return i - ONSET_HOLD + 1; } return -1; };
+    const onset = sustained(0);
+    let arrival = -1; for (let i = n - 2; i > 0; i--) if (v[i] > ONSET_SPEED) { arrival = i; break; }
+    const moved = onset >= 0 && arrival > onset;
+    const wheels = segment.filter(event => event.type === 'wheel').map(event => event.t - t0);
+    // 静止漂移只看起步前 50ms 之前：起步检测有滞后，最后一段慢速起步不能算成漂移。
+    let idleDriftPx = 0;
+    for (let i = 0; i < (moved ? Math.max(0, onset - 50) : n); i++) idleDriftPx = Math.max(idleDriftPx, Math.hypot(x[i] - x[0], y[i] - y[0]));
+    const midPauses = [];
+    if (moved) {
+      for (let i = onset, runStart = -1; i <= arrival; i++) {
+        if (v[i] < PAUSE_SPEED) { if (runStart < 0) runStart = i; continue; }
+        if (runStart >= 0 && i - runStart >= MID_PAUSE_MS && !wheels.some(w => w >= runStart && w <= i)) midPauses.push(i - runStart);
+        runStart = -1;
+      }
+    }
+    const lastWheel = wheels.at(-1), resume = Number.isFinite(lastWheel) ? sustained(Math.ceil(lastWheel)) : -1;
+    const row = {
+      ...base, ok: true, moved, thinkMs: moved ? onset : down.t - t0, idleDriftPx, distance: Math.hypot(down.x - start.x, down.y - start.y),
+      wheelCount: wheels.length, leadMs: wheels.length ? wheels[0] : null, settleMs: resume >= 0 ? resume - lastWheel : null,
+      scrollBeforeMove: moved && wheels.some(w => w < onset), scrollDuringMove: moved && wheels.some(w => w >= onset && w <= arrival), midPauses,
+    };
+    rows.push(row);
+    // 真实移动样本：有移动、滚轮不在移动过程中；目标取按下时的矩形（滚动后的位置）。
+    if (!moved || row.scrollDuringMove || !task.rectAtClick || upIndex < 0) continue;
+    const rect = task.rectAtClick, pseudo = {
+      id: 100000000 + trial.id * 1000 + task.index, kind: 'click', valid: trial.valid, nominal: null, start: { x: start.x, y: start.y },
+      target: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: Math.max(4, Math.min(rect.w, rect.h)), shownAt: t0, eventIndex: 0 },
+      events: events.slice(0, upIndex + 1),
+    };
+    const move = analyzeTrial(pseudo);
+    move.source = 'free';
+    Object.defineProperty(move, '_trial', { value: pseudo, enumerable: false });
+    rows.push(move);
+  }
+  return rows;
+}
+
+/**
+ * 汇总自由操作的“动作之间”参数（只统计 ok 且 valid 的步）。
+ * @returns {object} thinkMs（无滚轮步的起步前停顿）、idle（静止漂移）、midPause（>200px 移动的中途停顿）、scroll（滚轮衔接）、misses。
+ */
+export function summarizeFree(rows) {
+  const tasks = rows.filter(row => row.kind === 'free-task'), ok = tasks.filter(row => row.ok && row.valid);
+  const plain = ok.filter(row => row.moved && !row.wheelCount), long = plain.filter(row => row.distance > 200), scrolled = ok.filter(row => row.wheelCount);
+  return {
+    tasks: tasks.length, analyzed: ok.length, plain: plain.length, scrolled: scrolled.length,
+    thinkMs: lognormalFit(plain.map(r => r.thinkMs)), thinkStats: stats(plain.map(r => r.thinkMs)),
+    idleDriftStats: stats(plain.map(r => r.idleDriftPx)), idleMoveProbability: plain.length ? plain.filter(r => r.idleDriftPx > 2).length / plain.length : null,
+    idleDriftPx: lognormalFit(plain.map(r => r.idleDriftPx).filter(v => v > 2)),
+    midPauseProbability: long.length ? long.filter(r => r.midPauses.length).length / long.length : null, midPauseMs: lognormalFit(long.flatMap(r => r.midPauses)), midPauseStats: stats(long.flatMap(r => r.midPauses)),
+    scrollLeadMs: lognormalFit(scrolled.map(r => r.leadMs)), scrollLeadStats: stats(scrolled.map(r => r.leadMs)),
+    scrollSettleMs: lognormalFit(scrolled.map(r => r.settleMs).filter(v => v !== null)), scrollSettleStats: stats(scrolled.map(r => r.settleMs).filter(v => v !== null)),
+    scrollDuringMoveProbability: scrolled.length ? scrolled.filter(r => r.scrollDuringMove).length / scrolled.length : null,
+    misses: stats(ok.map(r => r.misses)),
+  };
+}
+
+/** 分析全部试次：点击/滚轮各一行，自由操作展开为每步一行加真实移动样本行；多文件时调用方先保证 id 唯一。 */
+export function analyzeAll(trials) { return trials.flatMap(trial => (trial.kind === 'free' ? analyzeFree(trial) : [analyzeTrial(trial)])); }
+
 /** 汇总滚轮试次（只统计 ok 且 valid）。 */
 export function summarizeWheel(rows) {
   const ok = rows.filter(row => row.kind === 'wheel' && row.ok && row.valid);
@@ -296,28 +413,28 @@ function medianProfile(rows) { return Array.from({ length: PROFILE_POINTS }, (_,
  * @param {object[]} rows analyzeTrial 结果（只统计 ok 且 valid 的行）
  */
 export function summarize(rows) {
-  const clicks = rows.filter(row => row.kind !== 'wheel'), ok = clicks.filter(row => row.ok && row.valid), skipped = {};
-  // 跳过原因：录制时标记无效的按 invalid 计，分析失败的按原因计。
-  for (const row of clicks) if (!row.ok || !row.valid) { const key = row.valid ? row.reason : 'invalid'; skipped[key] = (skipped[key] ?? 0) + 1; }
+  const clicks = rows.filter(row => row.kind === 'click'), ok = clicks.filter(usable), skipped = {};
+  // 跳过原因：录制时标记无效的按 invalid 计，分析失败的按原因计，先往错方向动再找目标的按 search 计。
+  for (const row of clicks) if (!usable(row)) { const key = !row.valid ? 'invalid' : !row.ok ? row.reason : 'search'; skipped[key] = (skipped[key] ?? 0) + 1; }
   const fitts = regress(ok.map(row => row.id_fitts), ok.map(row => row.mt));
   const power = regress(ok.map(row => Math.log(row.distance)), ok.map(row => Math.log(row.peakSpeed)));
   const byDistance = {};
-  for (const [d, group] of groupBy(ok, row => row.nominal?.d ?? Math.round(row.distance))) {
+  for (const [d, group] of groupBy(ok, row => distanceBin(row.nominal?.d ?? row.distance))) {
     byDistance[d] = { n: group.length, mt: stats(group.map(r => r.mt)), peakSpeed: stats(group.map(r => r.peakSpeed)), peakRatio: stats(group.map(r => r.peakRatio)), submovements: stats(group.map(r => r.submovements)), overshootRate: group.filter(r => r.overshoot).length / group.length, overshootRatio: stats(group.filter(r => r.overshoot).map(r => r.overshootRatio)), profile: medianProfile(group) };
   }
   const byDirection = {};
   for (const [bin, group] of groupBy(ok, row => row.angleBin)) byDirection[bin * 45] = { n: group.length, leftProbability: group.filter(r => r.deviationRatio > 0).length / group.length, absDeviationRatio: stats(group.map(r => Math.abs(r.deviationRatio))) };
   return {
-    trials: clicks.length, analyzed: ok.length, skipped,
+    trials: clicks.length, analyzed: ok.length, skipped, sources: { click: ok.filter(r => r.source !== 'free').length, free: ok.filter(r => r.source === 'free').length },
     primaryReach: stats(ok.map(r => r.primaryReach)), correctionMs: lognormalFit(ok.map(r => r.correctionMs).filter(v => v !== null)),
     fitts, peakSpeedPower: power && { c: Math.exp(power.a), k: power.b, r2: power.r2 },
     reaction: stats(ok.map(r => r.reaction)), peakRatio: stats(ok.map(r => r.peakRatio)), submovements: stats(ok.map(r => r.submovements)),
     overshootRate: ok.length ? ok.filter(r => r.overshoot).length / ok.length : null, absDeviationRatio: stats(ok.map(r => Math.abs(r.deviationRatio))),
-    tremorRms: stats(ok.map(r => r.tremorRms)), tremorHz: stats(ok.map(r => r.tremorHz).filter(v => v !== null)),
+    tremorRms: stats(ok.map(r => r.tremorRms)), tremorHz: stats(ok.map(r => r.tremorHz).filter(v => v !== null)), holdRms: stats(ok.map(r => r.holdRms).filter(v => v !== null)),
     dwell: stats(ok.map(r => r.dwell)), press: stats(ok.map(r => r.press).filter(v => v !== null)), pressDrift: stats(ok.map(r => r.pressDrift).filter(v => v !== null)),
     landingSdRatio: { x: Math.sqrt(stats(ok.map(r => r.landing.x ** 2)).mean ?? NaN), y: Math.sqrt(stats(ok.map(r => r.landing.y ** 2)).mean ?? NaN) },
     events: { dispatchInterval: stats(ok.map(r => r.dispatchInterval)), coalescedPerEvent: stats(ok.map(r => r.coalescedMedian)), rawInterval: stats(ok.map(r => r.rawInterval).filter(v => v !== null)), fractions: [...new Set(ok.flatMap(r => r.fractionSet))].sort((a, b) => a - b).slice(0, 16) },
-    byDistance, byDirection, wheel: summarizeWheel(rows),
+    byDistance, byDirection, wheel: summarizeWheel(rows), free: summarizeFree(rows),
   };
 }
 
@@ -325,7 +442,7 @@ export function summarize(rows) {
 const COMPARE = [
   ['mt', r => r.mt, '移动时间 ms'], ['peakSpeed', r => r.peakSpeed, '峰值速度 px/ms'], ['peakRatio', r => r.peakRatio, '峰值时刻比'],
   ['submovements', r => r.submovements, '子运动个数'], ['overshootRatio', r => r.overshootRatio, '过冲幅度/距离'], ['absDeviation', r => Math.abs(r.deviationRatio), '最大侧偏/距离'],
-  ['tremorRms', r => r.tremorRms, '抖动 RMS px'], ['dispatchInterval', r => r.dispatchInterval, '派发间隔 ms'],
+  ['tremorRms', r => r.tremorRms, '路径高频残差 RMS px'], ['dispatchInterval', r => r.dispatchInterval, '派发间隔 ms'],
 ];
 
 /** 按 KS 统计量给出判定文字。 */
@@ -337,8 +454,8 @@ function verdict(d) { return d === null ? '无数据' : d < 0.2 ? '接近' : d <
  */
 export function compare(rows, trials) {
   const byId = new Map(trials.map(trial => [trial.id, trial]));
-  const human = rows.filter(row => row.kind !== 'wheel' && row.ok && row.valid);
-  const synthetic = human.map(row => baselineTrial(row, byId.get(row.id))).filter(row => row.ok);
+  const human = rows.filter(usable);
+  const synthetic = human.map(row => baselineTrial(row, row._trial ?? byId.get(row.id))).filter(row => row.ok);
   const items = COMPARE.map(([key, pick, label]) => {
     const a = human.map(pick), b = synthetic.map(pick), d = ks(a, b), ma = stats(a).median, mb = stats(b).median;
     return { key, label, ks: d, verdict: verdict(d), human: ma, synthetic: mb, diff: Number.isFinite(ma) && ma !== 0 && Number.isFinite(mb) ? (mb - ma) / Math.abs(ma) : null };
@@ -352,13 +469,13 @@ function fmt(value, digits = 3) { return Number.isFinite(value) ? Number(value.t
 
 /** 生成中文 report.md；只写数字与差距，不下“像真人”的结论。 */
 export function report(summary, comparison, sessions) {
-  const lines = ['# 鼠标录制分析报告', '', `录制会话 ${sessions.length} 个；试次 ${summary.trials}，参与统计 ${summary.analyzed}；跳过：${JSON.stringify(summary.skipped)}。`, ''];
+  const lines = ['# 鼠标录制分析报告', '', `录制会话 ${sessions.length} 个；点击移动 ${summary.trials} 条（点击模式 ${summary.sources.click} + 自由操作 ${summary.sources.free} 条参与统计），参与统计 ${summary.analyzed}；跳过：${JSON.stringify(summary.skipped)}（search=先往错方向动再找目标）。`, ''];
   for (const s of sessions) lines.push(`- ${s.startedAt ?? '?'}，dpr=${s.devicePixelRatio}，视口 ${s.inner?.width}×${s.inner?.height}，鼠标：${s.device?.mouse || '未填'}，回报率：${s.device?.pollingHz ?? '未填'}`);
   const f = summary.fitts;
   lines.push('', '## 总体', '', '| 指标 | 中位数 | 四分位 |', '| --- | --- | --- |');
   const row = (name, st) => lines.push(`| ${name} | ${fmt(st?.median)} | ${fmt(st?.q1)}–${fmt(st?.q3)} |`);
   row('反应时间 ms', summary.reaction); row('峰值时刻比', summary.peakRatio); row('子运动个数', summary.submovements); row('最大侧偏/距离', summary.absDeviationRatio);
-  row('抖动 RMS px', summary.tremorRms); row('抖动主频 Hz', summary.tremorHz); row('停留时间 ms', summary.dwell); row('按住时长 ms', summary.press); row('按住期间位移 px', summary.pressDrift);
+  row('路径高频残差 RMS px', summary.tremorRms); row('残差主频 Hz', summary.tremorHz); row('静止微动 RMS px', summary.holdRms); row('停留时间 ms', summary.dwell); row('按住时长 ms', summary.press); row('按住期间位移 px', summary.pressDrift);
   row('派发间隔 ms', summary.events.dispatchInterval); row('每事件合并条数', summary.events.coalescedPerEvent); row('原始采样间隔 ms', summary.events.rawInterval);
   lines.push('', `- Fitts：MT = ${fmt(f?.a)} + ${fmt(f?.b)}·log2(D/W+1)，R²=${fmt(f?.r2)}，n=${f?.n ?? 0}`);
   lines.push(`- 峰值速度：v = ${fmt(summary.peakSpeedPower?.c)}·D^${fmt(summary.peakSpeedPower?.k)}，R²=${fmt(summary.peakSpeedPower?.r2)}`);
@@ -373,6 +490,13 @@ export function report(summary, comparison, sessions) {
     lines.push('', '## 滚轮', '', `试次 ${wh.trials}，参与统计 ${wh.analyzed}；deltaMode：${wh.deltaModes.join(', ')}`, '', '| 指标 | 中位数 | 四分位 |', '| --- | --- | --- |');
     row('每格滚动量', wh.notch); row('段内两格间隔 ms', wh.intervalStats); row('每段格数', wh.burstStats); row('段间停顿 ms', wh.pauseStats); row('反应时间 ms', wh.reaction); row('最后一格到点击 ms', wh.toClick);
     lines.push('', `- 反向回滚比例：${fmt(wh.reverseProbability)}`);
+  }
+  const fr = summary.free;
+  if (fr?.tasks) {
+    lines.push('', '## 自由操作（动作之间）', '', `共 ${fr.tasks} 步，参与统计 ${fr.analyzed}（无滚轮 ${fr.plain}、含滚轮 ${fr.scrolled}）`, '', '| 指标 | 中位数 | 四分位 |', '| --- | --- | --- |');
+    row('起步前停顿 ms（无滚轮步）', fr.thinkStats); row('停顿时静止漂移 px', fr.idleDriftStats); row('中途停顿 ms（>200px 移动）', fr.midPauseStats);
+    row('出现到开始滚动 ms', fr.scrollLeadStats); row('滚完到开始移动 ms', fr.scrollSettleStats); row('点错次数/步', fr.misses);
+    lines.push('', `- 停顿期间有漂移（>2px）比例：${fmt(fr.idleMoveProbability)}；>200px 移动中途停顿比例：${fmt(fr.midPauseProbability)}；边移动边滚动比例：${fmt(fr.scrollDuringMoveProbability)}`);
   }
   if (comparison) {
     lines.push('', '## 与当前算法（scripts/ghost-cursor.mjs）对比', '', 'KS<0.2 接近，0.2–0.4 偏离，>0.4 明显偏离；“差值”为（合成−真人）/真人。合并条数、坐标量化差异属于不修的问题，不列入。', '', '| 指标 | 真人中位 | 合成中位 | 差值 | KS | 判定 |', '| --- | --- | --- | --- | --- | --- |');
@@ -401,7 +525,7 @@ async function main(argv) {
   // 多个文件的试次 id 可能重复：按文件顺序加偏移，保证唯一（也作为基线 seed）。
   const trials = [];
   for (const [index, data] of datasets.entries()) for (const trial of data.trials) trials.push({ ...trial, id: index * 100000 + trial.id });
-  const rows = trials.map(analyzeTrial), summary = summarize(rows), comparison = flags.baseline ? compare(rows, trials) : null;
+  const rows = analyzeAll(trials), summary = summarize(rows), comparison = flags.baseline ? compare(rows, trials) : null;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
   const out = resolve(flags.out ?? `doc/evidence/mouse-calibration/report-${stamp}`);
   await mkdir(out, { recursive: true });

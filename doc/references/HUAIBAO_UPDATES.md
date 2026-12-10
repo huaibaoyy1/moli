@@ -1,6 +1,33 @@
 # Huaibao 更新记录
 
-## 2026-12-10 / S363–S364 个人鼠标校准：profile 合成、真人轨迹回放、滚轮节奏（进行中，未编译）
+## 2026-12-10 / S367 自由操作录制、动作节奏拟合与 perform 串联执行（工具已验收，待第二批真实录制）
+
+- 问题：第一批真实录制（51 条点击）中 27 条是目标在起点抬起后才出现导致的“找目标”移动；“抖动”拟合的是路径高频残差而非手抖，会与弯曲/修正重复；帧距照搬录制环境的 144Hz 会与 Moli 指纹声明的刷新率冲突；点击模式只覆盖单次移动，学不到真实网页里动作之间的停顿与滚动衔接。
+- 变化（只改 `scripts/mouse-calibration/` 纯 JS 工具，无原生/公开 API 变更，`huaibao` 与 Node SDK 不变）：
+  - 录制页：目标与起点同时预览；距离 40–1300px 对数均匀、方向 0–360° 连续随机；新增“自由操作”模拟网站模式（当前/下一个目标提示，整段记录任务、滚动、点错与打断）。
+  - `analyze.mjs`：`search` 标记与 `usable()` 统一剔除；`distanceBin` 按档统计连续距离；`holdRms` 静止微动；`analyzeFree`/`summarizeFree`/`analyzeAll`，自由操作中的移动作为真实样本参与统计、拟合与建库。
+  - `fit.mjs`：手抖幅度取静止 RMS；`--frame-ms`（缺省 60Hz）；新增 `DEFAULT_SESSION`/`fitSession`，CLI 同时写 `session.json`。
+  - `build-library.mjs`：纳入自由操作的移动，覆盖表固定列出全部距离档。
+  - `human.mjs`：新增 `perform(page, actions, options)`，按 profile/session（或回放库）把停顿、滚动、移动、点击串成连贯操作，只调已有原生入口、全程虚拟时钟。
+- 调用方迁移：`profile.json` 结构不变（schemaVersion 1），旧录制文件仍可分析（无 `previewAt` 的点击试次照常处理，旧数据中的“找目标”试次会被剔除，有效样本数下降属预期）。`fit.mjs` 拟合的 `sampling.frameMs` 不再取录制值。
+- 使用章节：[个人校准](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)（录制三模式、session、perform 例与已知限制）；方案细节见 [S-mouse-trajectory-calibration 6.6](../../PLAN/S-mouse-trajectory-calibration.md)。
+- 已验证：`pipeline-test.mjs` 60/60、`selftest.mjs` 16/16、`ghost-cursor.test.mjs` 9 通过 0 失败；第一批录制重新分析 search 27 条；arm64 SDK（Actions 48474432295 产物）冒烟：录制页点击预览、自由操作 16 步由 `perform` 自动完成（4 步需滚动）、视口滚动场景两次点击命中且 trusted；导出数据经 analyze/fit/build-library 处理。
+- 发现的 Moli 缺陷（未修复，记入执行计划 S368）：内容溢出的 `overflow:auto` 容器存在时其后绝对定位元素子盒矩形 0×0（下拉选项不可点）；元素滚动不派发 `scroll` 事件。
+- 未验证：真实用户的第二批录制与 A/B 统计对比；Codex 浏览器 oracle 阻塞。
+
+## 2026-12-10 / S366 编译后实测与修复：嵌套未知字段、视口外元素居中（开发版已验收）
+
+- 实测（Actions 运行 48469815425，三平台编译通过；arm64 SDK 在本机执行）：
+  - 通过：原生与独立 JS 逐点对比 S359 12 组、profile 3 组、回放 3 组、200 个随机端点 profile，最大误差 4.5e-13（容差 1e-8）；输入相关 Node 手册示例 8 个、页面示例 5 个（含新增 `input.loadTraceLibrary`、profile 例）全部 PASS；录制页冒烟带原生滚轮（滚轮试次 24 次 trusted wheel、判定有效）；端到端“录制→建库→loadTraceLibrary→mouseMoveTo({replay})”：页面收到 41 个 trusted pointermove、末点为目标、页面时间跨度 629ms、真实耗时 28ms（虚拟时钟快进）。
+  - `scripts/huaibao-input-regression.cjs` 9 例 6 过 3 败，原因如下。
+- 问题与修复：
+  1. **嵌套未知字段被静默接受**：serde_v8 反序列化结构体时按字段名逐个取属性、不遍历其它键，`#[serde(deny_unknown_fields)]` 不生效。受影响：`mouseMove` 的点（手册写“不接收未知字段”，旧代码起就未生效）、`wheel` 的步骤、`profile` 所有嵌套段、回放库每条轨迹。修复：`input.rs` 新增静态结构表 `Shape` 与 `check_shape`，四个入口在 serde_v8 解析前逐层检查——每层必须是普通对象（自身 Realm 的 `Object.prototype` 或 null 原型）且只含列出的自有键（含不可枚举/Symbol），与独立 JS 的 `object()` 一致。**行为变化**：`mouseMove` 的点、`wheel` 的步骤现在必须是普通对象，类实例或自定义原型对象会抛 TypeError（此前只要有对应数值字段即可）。
+  2. **视口外元素仍被居中滚动**：标准 `nearest` 对齐实现错误，详见 [MOLI_IMPROVEMENTS S366](MOLI_IMPROVEMENTS.md)。
+  3. 回归脚本自身问题：wheel 用例在 `mouseMove` 后没清空事件记录，把 mouseMove 的 pointermove 误判为 wheel 移动了鼠标；探针确认 wheel 不派发任何指针事件。已修正脚本，并新增“嵌套未知字段一律拒绝”用例。
+- 同步：`HUAIBAO_INPUT.md` 的 mouseMove、wheel 参数说明补“每项为普通对象”。
+- 修复后验证：Actions 运行 48474432295（`51cea5d3c4`）三平台编译通过；arm64 SDK 实测：`scripts/huaibao-input-regression.cjs` 10/10 通过；原生与 JS 逐点对比 19 组全过（最大误差 4.5e-13）；输入相关 Node 示例 8 个、页面示例 5 个 PASS；录制冒烟（滚轮试次 37 次 wheel、有效）与端到端回放（24 个 trusted pointermove、页面 349ms/真实 17ms）通过。未执行：CI 只做 `cargo build` 不跑 `cargo test`、本机无 cargo，新 Rust 单测未实际运行（其断言的行为已由上述黑盒对等与回归在真实产物上覆盖）；Codex 浏览器 oracle 阻塞。
+
+## 2026-12-10 / S363–S364 个人鼠标校准：profile 合成、真人轨迹回放、滚轮节奏（开发版已验收，待真实录制对比）
 
 - 问题：S359 的轨迹参数是人群常识值，没有和任何真人对比过；用户要求按自己录制的鼠标数据调参（A），并能回放录下的轨迹（B），滚轮也要按自己的习惯。
 - 新增公开能力（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)）：

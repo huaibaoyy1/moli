@@ -1,5 +1,6 @@
 /**
- * huaibao 原生输入黑盒回归：S357 元素输入定位规则（click/pointerDown/pointerUp/mouseMoveTo）与 S358 原生滚轮 wheel。
+ * huaibao 原生输入黑盒回归：S357 元素输入定位规则（click/pointerDown/pointerUp/mouseMoveTo）、S358 原生滚轮 wheel、
+ * S366 嵌套未知字段拒绝（mouseMove 点、profile 嵌套段、回放库轨迹）。
  * 经 Node SDK 真实调用，断言页面可见的事件序列、坐标、滚动位置与 isTrusted。
  *
  * 用法：node scripts/huaibao-input-regression.cjs [SDK目录=bindings/node]
@@ -75,6 +76,7 @@ async function take(page) { const rows = JSON.parse(await page.evaluate('JSON.st
     await test('wheel 在当前鼠标位置派发 trusted 事件并滚动视口', async page => {
       await page.evaluate(`globalThis.wheels = []; addEventListener('wheel', event => wheels.push([event.deltaY, event.deltaMode, event.isTrusted, event.clientX, event.clientY])); 1`);
       await page.huaibao.input.mouseMove([{x: 50, y: 60, timeOffsetMs: 0}]);
+      await take(page);
       await page.huaibao.input.wheel([{deltaY: 100, timeOffsetMs: 0}, {deltaY: 100, timeOffsetMs: 80}, {deltaY: 100, timeOffsetMs: 150}]);
       assert.equal(await page.evaluate('scrollY'), 300);
       assert.deepEqual(JSON.parse(await page.evaluate('JSON.stringify(wheels)')), [[100, 0, true, 50, 60], [100, 0, true, 50, 60], [100, 0, true, 50, 60]]);
@@ -95,6 +97,26 @@ async function take(page) { const rows = JSON.parse(await page.evaluate('JSON.st
       assert.deepEqual(await page.evaluate('[typeof huaibao.input.wheel, huaibao.input.wheel.length]'), ['function', 1]);
       const result = await page.evaluate(`(() => { const out = []; for (const arg of [undefined, [], [{deltaY: 1}], [{deltaY: 1, timeOffsetMs: 0, extra: 1}], [{deltaY: Infinity, timeOffsetMs: 0}], [{timeOffsetMs: 5}, {timeOffsetMs: 1}]]) { try { huaibao.input.wheel(arg); out.push('no-throw'); } catch (error) { out.push(error.constructor.name); } } return out; })()`);
       assert.deepEqual(result, Array(6).fill('TypeError'));
+    });
+    await test('嵌套未知字段一律拒绝（mouseMove 点、profile 嵌套段、回放库轨迹）', async page => {
+      // serde_v8 不遵守 deny_unknown_fields；原生须在解析前逐层检查键，与独立 JS 一致。
+      const {DEFAULT_PROFILE} = await import(resolve(__dirname, 'mouse-calibration/fit.mjs'));
+      await page.evaluate(`globalThis.P = ${JSON.stringify(DEFAULT_PROFILE)}; 1`);
+      const result = await page.evaluate(`(() => {
+        const run = f => { try { f(); return 'no-throw'; } catch (e) { return e.constructor.name; } };
+        const nested = mutate => { const p = JSON.parse(JSON.stringify(P)); mutate(p); return {profile: p}; };
+        const path = options => () => huaibao.input.generatePath({x: 0, y: 0}, {x: 300, y: 0}, options);
+        return [
+          run(() => huaibao.input.mouseMove([{x: 1, y: 1, timeOffsetMs: 0, extra: 1}])),
+          run(path(nested(p => { p.fitts.extra = 1; }))),
+          run(path(nested(p => { p.curvature.bins[3].extra = 1; }))),
+          run(path(nested(p => { p.submovement.durationMs.extra = 1; }))),
+          run(path(nested(p => { p.wheel.extra = 1; }))),
+          run(() => huaibao.input.loadTraceLibrary({schemaVersion: 1, traces: [{points: [[0, 0, 0], [10, 50, 0]], extra: 1}]})),
+          run(path({seed: 1, profile: P})),
+        ];
+      })()`);
+      assert.deepEqual(result, [...Array(6).fill('TypeError'), 'no-throw']);
     });
   } finally { await browser.close(); }
   for (const [name, error] of results) console.log(`${error ? 'FAIL' : 'PASS'} ${name}${error ? `\n  ${error.message}` : ''}`);

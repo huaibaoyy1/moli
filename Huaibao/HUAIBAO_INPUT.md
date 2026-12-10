@@ -147,7 +147,7 @@ await (async()=>{
 <a id="input-mousemove"></a>
 ## input.mouseMove
 
-**参数**：页面`huaibao.input.mouseMove(points)`；Node`page.huaibao.input.mouseMove(points)`。`points`是1..10000项数组，每项必填有限数值`x/y/timeOffsetMs`，不接收未知字段；`timeOffsetMs`为相对此次调用开始的毫秒，首项可以大于0，整体非负且单调不减，相同时间按数组顺序执行。可选`screenX/screenY`必须成对且有限，缺省沿原生输入坐标规则派生。末偏移不超过86400000000ms。没有额外options参数。
+**参数**：页面`huaibao.input.mouseMove(points)`；Node`page.huaibao.input.mouseMove(points)`。`points`是1..10000项数组，每项是普通对象（自身Realm的`Object.prototype`或null原型），必填有限数值`x/y/timeOffsetMs`，不接收未知字段（含不可枚举/Symbol键）；`timeOffsetMs`为相对此次调用开始的毫秒，首项可以大于0，整体非负且单调不减，相同时间按数组顺序执行。可选`screenX/screenY`必须成对且有限，缺省沿原生输入坐标规则派生。末偏移不超过86400000000ms。没有额外options参数。
 
 **返回**：页面返回`Promise<{now,advancedMs,tasks,frozen}>`；Node返回解析相同对象的Promise。`now`为推进后的epoch毫秒，`advancedMs`是实际推进量，`tasks`含输入步骤和期间调度任务，不能当鼠标事件数；成功`frozen:true`。默认最多10000任务、真实超时5000ms，无自定义预算入口。
 
@@ -241,11 +241,39 @@ await (async () => {
 
 缺省算法的参数是人群范围，不是某个人的习惯。要贴近你自己的鼠标，先录制再二选一或组合使用：
 
-1. **录制**：用浏览器打开[`scripts/mouse-calibration/recorder.html`](../scripts/mouse-calibration/recorder.html)（项目根运行`python -m http.server 8080 --bind 127.0.0.1`后访问`http://127.0.0.1:8080/scripts/mouse-calibration/recorder.html`）。点“开始点击录制”或“开始滚轮录制”后一直记录，按Esc或“停止”随时结束，录多少都行；下载的`rec-*.json`放到被git忽略的`doc/evidence/mouse-calibration/`。录制内容是你本人的行为数据，不要提交或分享。
-2. **方案A（拟合profile）**：`node scripts/mouse-calibration/fit.mjs --out doc/evidence/mouse-calibration/profile.json doc/evidence/mouse-calibration/rec-*.json`。任一参数有效样本少于30条时用缺省值，`source.fallbacks`列出这些字段；不录也可以直接用`fit.mjs`导出的`DEFAULT_PROFILE`。
+1. **录制**：在日常浏览器里直接双击打开[`scripts/mouse-calibration/recorder.html`](../scripts/mouse-calibration/recorder.html)（`file://`是安全上下文；也可在项目根运行`python -m http.server 8080 --bind 127.0.0.1`后访问`http://127.0.0.1:8080/scripts/mouse-calibration/recorder.html`），窗口最大化、缩放100%。三种模式可交替，按Esc或“停止”随时结束，录多少都行：
+   - **录制点击轨迹**：灰色起点与浅蓝色目标同时出现，看清目标后点起点，再点目标（变实心）。距离40–1300px按对数均匀随机、方向0–360°连续随机，宽度12/24/48/96px。
+   - **录制滚轮**：用滚轮把红条滚进虚线框再点它。
+   - **自由操作**：模拟网站（导航、可滚动侧栏、表单、下拉框、商品卡片、翻页），底部提示当前要点的元素（橙色实线框）与下一个（虚线框）；需要时自己滚动查找。整段连续记录，学的是动作之间的停顿、滚动与移动的衔接；其中的移动也作为真实网页样本参与拟合与建库。
+   下载的`rec-*.json`放到被git忽略的`doc/evidence/mouse-calibration/`。录制内容是你本人的行为数据，不要提交或分享。建议至少150–200次点击、20次以上滚轮、自由操作100步以上。
+2. **方案A（拟合profile与session）**：`node scripts/mouse-calibration/fit.mjs --out doc/evidence/mouse-calibration/profile.json doc/evidence/mouse-calibration/rec-*.json`，同目录另写`session.json`（动作之间的节奏，可用`--session-out`改路径）。任一参数有效样本少于30条时用缺省值，`source.fallbacks`列出这些字段；不录也可以直接用`fit.mjs`导出的`DEFAULT_PROFILE`/`DEFAULT_SESSION`。“找目标”试次（起步80ms后方向偏离目标60°以上，或过冲超过移动距离）不参与拟合，数量见`source.searchExcluded`。生成帧距按目标环境给`--frame-ms`（缺省60Hz≈16.67ms，应与Moli页面声明的刷新率一致），录制环境测到的帧距只写入`source.recordedFrameMs`。
 3. **方案B（回放）**：`node scripts/mouse-calibration/build-library.mjs --out doc/evidence/mouse-calibration/library.json doc/evidence/mouse-calibration/rec-*.json`，再把库对象交给`input.loadTraceLibrary`。打印的覆盖表中标`*`的“距离×方向”格少于3条，这些移动多半会兜底合成，可针对性多录。
 4. **点击时序与滚轮**：[`scripts/mouse-calibration/human.mjs`](../scripts/mouse-calibration/human.mjs)的`sampleClick(profile, rect, {seed})`给出落点、到达后停顿`dwellMs`和按住时长`pressMs`；`wheelSteps(profile, totalDeltaY, {seed})`按你的滚动节奏（每格量、段内间隔、段间停顿、偶尔回滚）返回可直接传给`input.wheel`的步骤。两者是纯JS，不派发事件。
-5. **自检**：`node scripts/mouse-calibration/pipeline-test.mjs`用合成录制跑完“拟合→生成→建库→回放→滚轮”全流程，不需要Moli、不写文件。
+5. **串联执行**：同文件的`perform(page, actions, options)`（Node SDK宿主用，见下例）把“点某元素/滚动/停顿/移动”串成连贯操作：停顿（按session带静止漂移）→目标不在其滚动容器可视区时先停一下、鼠标移进该容器、按`wheelSteps`滚动、再停一下→移动（profile合成或`replay`回放，长距离按session偶尔中途停一下）→到达后停顿→`pointerDown`→按住→`pointerUp`。它只调用已有原生入口，全程走Page虚拟时钟，不真实等待；不是`huaibao`的新方法，也不注入页面脚本模拟事件。
+6. **自检**：`node scripts/mouse-calibration/pipeline-test.mjs`用合成录制跑完“拟合→生成→建库→回放→滚轮→自由操作节奏”全流程，不需要Moli、不写文件。
+
+**perform例**（Node SDK，工作目录为仓库根；`<SDK目录>`替换为解压后的Node SDK目录，`profile.json`/`session.json`可省略而用缺省值）：
+
+```js
+// 保存为仓库根下的 perform-demo.mjs，运行：node perform-demo.mjs <SDK目录>
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { perform } from './scripts/mouse-calibration/human.mjs';
+const { createBrowser } = createRequire(import.meta.url)(resolve(process.argv[2]));
+const html = `<!doctype html><body style="margin:0"><button id="a" style="position:absolute;left:100px;top:100px">上</button><div style="height:3000px"></div>
+<button id="b" style="position:absolute;left:600px;top:2400px">下</button><script>window.hits=[];for(const id of['a','b'])document.getElementById(id).onclick=e=>hits.push([id,e.isTrusted])</script></body>`;
+const browser = await createBrowser();
+try {
+  const page = await browser.newPage({ resources: { local: [{ url: 'https://demo.test/', contentType: 'text/html', body: html }] } });
+  await page.goto('https://demo.test/');
+  // 连续调用时把上一次返回的 position 作为下一次的 from；options.profile/session/replay 可换成自己拟合的结果。
+  const result = await perform(page, [{ click: '#a' }, { wait: 300 }, { click: '#b' }, { scroll: -500 }, { move: { x: 300, y: 300 } }], { seed: 42, from: { x: 10, y: 10 } });
+  console.log(await page.evaluate('JSON.stringify(hits)'), result.position, Math.round(result.virtualMs));
+  await page.close();
+} finally { await browser.close(); }
+```
+
+预期：输出`[["a",true],["b",true]]`、`{ x: 300, y: 300 }`和十秒左右的虚拟时间合计，真实耗时远小于它（第二个按钮在折叠线以下，perform先滚动再点击）。选择器找不到元素时Promise拒绝（`perform: no element matches ...`），已派发的事件不回滚；结束（含失败）后自动`clock.resume()`，传`resume:false`保持冻结。已知限制：Moli当前在页面存在内容溢出的`overflow:auto`容器时，其后的绝对定位元素的子元素矩形为0×0（例如下拉菜单选项），对这类目标`pointerDown`会报`NoClickableRect`，见[执行计划S368](../PLAN/EXECUTION_PLAN.md)。
 
 **profile结构**（未知字段、缺必填段、越界一律TypeError；完整注释见`bindings/node/index.d.ts`的`MouseProfile`）：
 
@@ -259,7 +287,7 @@ await (async () => {
 | overshoot | `{probability, ratio{mean 0..1, sd 0..1}, maxPx 0..10000}` | 过冲概率表、幅度比例与像素上限；过冲后至少一次修正 |
 | curvature | `{bins: 恰好8项{leftProbability 0..1, ratio{mean 0..1, sd 0..1}}}` | 按方向（0°向右、顺时针，每45°一档）的弯曲侧与侧偏比例 |
 | tremor | `{frequencyHz 0..50, amplitudePx 0..10}` | 法向低频手抖，两端衰减为0；幅度0关闭 |
-| sampling | `{frameMs 1..1000, jitterRatio 0..0.5}` | 帧距与帧距抖动 |
+| sampling | `{frameMs 1..1000, jitterRatio 0..0.5}` | 帧距与帧距抖动（fit.mjs按`--frame-ms`设帧距，不照搬录制环境） |
 | click | 可省略或null：`{dwellMs, pressMs, landing{sdRatio 0..2}}` | 只校验，轨迹不用；供`sampleClick` |
 | wheel | 可省略或null：`{notchDelta 0.001..10000, intervalMs, burstNotches, pauseMs, reverseProbability 0..1}` | 只校验，轨迹不用；供`wheelSteps` |
 | source | 任意JSON | 拟合元数据，不校验 |
@@ -339,7 +367,7 @@ await (async () => {
 <a id="input-wheel"></a>
 ## input.wheel
 
-**参数**：页面`huaibao.input.wheel(steps)`；Node`page.huaibao.input.wheel(steps)`。`steps`是1..10000项数组，每项为`{deltaX?,deltaY?,timeOffsetMs}`：`deltaX/deltaY`是CSS像素（对应WheelEvent的`deltaMode=0`），正值向右/向下，省略为0；`timeOffsetMs`必填，含义、非负单调与上限同`mouseMove`。不接收未知字段或额外options参数。
+**参数**：页面`huaibao.input.wheel(steps)`；Node`page.huaibao.input.wheel(steps)`。`steps`是1..10000项数组，每项为普通对象`{deltaX?,deltaY?,timeOffsetMs}`（自身Realm的`Object.prototype`或null原型）：`deltaX/deltaY`是CSS像素（对应WheelEvent的`deltaMode=0`），正值向右/向下，省略为0；`timeOffsetMs`必填，含义、非负单调与上限同`mouseMove`。不接收未知字段或额外options参数。
 
 **行为**：每一步在原生鼠标当前所在位置派发一次滚轮，位置是上一次原生鼠标输入（mouseMove/mouseMoveTo/click/pointerDown/pointerUp）的终点，从未输入过时为根视口`(0,0)`；不移动鼠标，buttons沿用当前按压状态。引擎把trusted `WheelEvent`发给该点命中的元素（含iframe内），没被`preventDefault`时执行默认滚动：从命中元素向外找第一个还能沿该方向滚动的容器，最后到视口，并派生`scroll`事件。滚动是瞬时完成的，没有Chrome那种平滑动画；也不派发旧式`mousewheel`事件。真实鼠标滚一格在Windows Chrome中通常是`deltaY:100`，两格间隔几十到上百毫秒。
 

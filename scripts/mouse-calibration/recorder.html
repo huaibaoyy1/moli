@@ -1,12 +1,14 @@
 <!doctype html>
 <!--
-  鼠标轨迹录制页（S360，方案见 PLAN/S-mouse-trajectory-calibration.md 第 3 节）。
+  鼠标轨迹录制页（S360/S367，方案见 PLAN/S-mouse-trajectory-calibration.md 第 3 节）。
   用法：在自己的日常浏览器中直接双击打开本文件（file:// 是安全上下文，pointerrawupdate 可用），窗口最大化、缩放 100%、不开开发者工具。
-  - “录制点击轨迹”：先点灰色起点，再点出现的蓝色目标；目标会一直出现，不限条数。
+  - “录制点击轨迹”：灰色起点和浅蓝色目标同时出现；先看清目标，再点起点，然后自然地点目标（目标变成实心蓝色）。距离、方向连续随机，不限条数。
   - “录制滚轮”：用滚轮把红色横条滚进中间的虚线框，然后点击红条；同样不限条数。
-  - 随时按 Esc 或右下角“停止”结束；停止后可下载 JSON，也可以继续录（同一份数据里累加）。
-  数据只保存在本页内存，关闭或刷新即丢失；不联网、不读 Cookie。导出文件放到 doc/evidence/mouse-calibration/（被 git 忽略）。
-  自动化自检：window.__recorder.{begin(kind), stop(), export()}（供 Moli 等被测环境调用，不用于真实采集）。
+  - “自由操作”：一个模拟网站（导航、侧栏列表、表单、下拉框、商品卡片、翻页）。底部提示“当前”要点的元素（橙色实线框）和“下一个”（橙色虚线框，提前显示便于规划）；
+    需要时自己滚动查找。按平时用网页的节奏操作即可，整段连续记录，学的是动作之间的停顿、滚动与移动的衔接。
+  - 随时按 Esc 或右下角“停止”结束；停止后可下载 JSON，也可以继续录（同一份数据里累加，三种模式可交替）。
+  数据只保存在本页内存，关闭或刷新即丢失；不联网、不读 Cookie、不记录按键内容。导出文件放到 doc/evidence/mouse-calibration/（被 git 忽略）。
+  自动化自检：window.__recorder.{begin(kind), stop(), export(), task(), phase()}（供 Moli 等被测环境调用，不用于真实采集）。
 -->
 <html lang="zh-CN">
 <head>
@@ -19,19 +21,47 @@
   #startDot { background: #888; }
   .target { background: #1e6fe8; }
   .target.button { border-radius: 6px; }
+  .target.preview { background: #1e6fe8; opacity: .28; }
   #scroller { position: fixed; inset: 0; overflow-y: auto; background: repeating-linear-gradient(#fafafa 0 59px, #eee 59px 60px); }
   #scroller .content { position: relative; height: 12000px; }
   #bar { position: absolute; left: 10%; width: 80%; height: 36px; background: #e5484d; border-radius: 6px; }
   #box { position: fixed; left: 5%; width: 90%; height: 120px; top: calc(50% - 60px); border: 2px dashed #1e6fe8; box-sizing: border-box; pointer-events: none; }
-  #hud { position: fixed; left: 8px; top: 6px; color: #999; font-size: 12px; pointer-events: none; z-index: 3; }
-  #stop { position: fixed; right: 12px; bottom: 12px; z-index: 3; padding: 4px 12px; font: inherit; font-size: 12px; color: #666; background: #fff; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; }
-  .panel { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 90vw); background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 20px 24px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+  #hud { position: fixed; left: 8px; top: 6px; color: #999; font-size: 12px; pointer-events: none; z-index: 5; }
+  #stop { position: fixed; right: 12px; bottom: 12px; z-index: 5; padding: 4px 12px; font: inherit; font-size: 12px; color: #666; background: #fff; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; }
+  .panel { position: fixed; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(600px, 90vw); background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 20px 24px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
   .panel h1 { font-size: 18px; margin: 0 0 8px; }
   .panel label { display: block; margin: 8px 0 2px; color: #555; }
   .panel input, .panel select { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; }
   .panel button { margin-top: 14px; margin-right: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
   .hidden { display: none !important; }
   .warn { color: #b45309; }
+  /* 自由操作场景 */
+  #free { position: fixed; inset: 0; background: #f4f5f7; }
+  #freeHeader { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: #fff; border-bottom: 1px solid #e3e5e8; display: flex; align-items: center; gap: 28px; padding: 0 28px 0 260px; box-sizing: border-box; }
+  #freeHeader .logo { position: absolute; left: 24px; font-weight: 600; font-size: 16px; }
+  #freeHeader a { color: #333; text-decoration: none; padding: 6px 4px; }
+  #freeSide { position: absolute; left: 0; top: 56px; bottom: 64px; width: 240px; overflow-y: auto; background: #fff; border-right: 1px solid #e3e5e8; }
+  #freeSide .item { padding: 8px 20px; border-bottom: 1px solid #f0f1f3; }
+  #freeMain { position: absolute; left: 240px; right: 0; top: 56px; bottom: 64px; overflow-y: auto; }
+  #freeMain .content { padding: 24px 32px 60px; max-width: 1100px; }
+  .card { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 18px 20px; margin-bottom: 20px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; margin: 10px 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; width: 230px; }
+  .field input { padding: 7px 9px; border: 1px solid #cfd3d8; border-radius: 6px; font: inherit; background: #fff; }
+  .choice { display: inline-flex; align-items: center; gap: 6px; }
+  .btn { display: inline-block; padding: 7px 16px; border: 1px solid #cfd3d8; border-radius: 6px; background: #fff; cursor: pointer; }
+  .btn.primary { background: #1e6fe8; color: #fff; border-color: #1e6fe8; }
+  .dropdown { position: relative; display: inline-block; }
+  .menu { position: absolute; left: 0; top: 40px; z-index: 2; background: #fff; border: 1px solid #cfd3d8; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.08); min-width: 170px; }
+  .menu .opt { padding: 7px 14px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 20px; }
+  .product { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 16px; height: 150px; display: flex; flex-direction: column; justify-content: space-between; }
+  .pager { display: flex; gap: 10px; align-items: center; margin-top: 600px; }
+  .free-current { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .free-next { outline: 2px dashed #f7c46c; outline-offset: 2px; }
+  #freeTask { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: #fff; border-top: 1px solid #e3e5e8; display: flex; align-items: center; justify-content: center; gap: 28px; font-size: 15px; }
+  #freeTask .next { color: #999; }
 </style>
 </head>
 <body>
@@ -41,8 +71,8 @@
 
 <div id="intro" class="panel">
   <h1>鼠标轨迹录制</h1>
-  <p><b>点击轨迹</b>：先点灰色小圆（起点），再自然地点蓝色目标。<b>滚轮</b>：用滚轮把红条滚进虚线框，再点红条。按平时操作网页的习惯就行，不用刻意快或慢。</p>
-  <p>不限条数、不限时间：随时按 <b>Esc</b> 停止，停止后可以下载，也可以继续录。</p>
+  <p><b>点击轨迹</b>：灰色起点和浅蓝色目标同时出现，先看清目标，再点起点，然后自然地点目标。<b>滚轮</b>：用滚轮把红条滚进虚线框，再点红条。<b>自由操作</b>：在模拟网站里按底部提示依次点击，需要时自己滚动；橙色实线框是当前要点的，虚线框是下一个。</p>
+  <p>按平时操作网页的习惯就行，不用刻意快或慢。不限条数、不限时间：随时按 <b>Esc</b> 停止，停止后可以下载，也可以继续录。</p>
   <p class="warn" id="envWarn"></p>
   <label>鼠标型号（可空）<input id="mouse" placeholder="例如 Logitech G304"></label>
   <label>鼠标回报率 Hz（不清楚就留空）<input id="polling" type="number" min="1" max="8000"></label>
@@ -50,6 +80,7 @@
   <label>系统指针速度/加速设置（可空）<input id="osSpeed" placeholder="例如 Windows 默认、关闭提高指针精确度"></label>
   <button data-begin="click">录制点击轨迹</button>
   <button data-begin="wheel">录制滚轮</button>
+  <button data-begin="free">自由操作</button>
 </div>
 
 <div id="paused" class="panel hidden">
@@ -58,19 +89,21 @@
   <button id="download">下载 JSON</button>
   <button data-begin="click">继续录点击</button>
   <button data-begin="wheel">继续录滚轮</button>
+  <button data-begin="free">继续自由操作</button>
 </div>
 
 <script>
 'use strict';
-/** 点击试次参数：距离、目标宽度、方向（屏幕坐标，x 向右为 0°，顺时针）；全部组合洗牌后循环出现，不限条数。 */
-const DISTANCES = [60, 120, 240, 400, 650, 1000];
+/** 点击试次参数：距离在 [D_MIN, D_MAX] 按对数均匀随机，方向 0–360° 连续随机，目标宽度取 WIDTHS 之一；不限条数。 */
+const D_MIN = 40, D_MAX = 1300;
 const WIDTHS = [12, 24, 48, 96];
-const DIRECTIONS = [0, 45, 90, 135, 180, 225, 270, 315];
 const MARGIN = 40, MAX_TRIAL_MS = 5000, START_SIZE = 16, BAR_HEIGHT = 36;
 
 const stage = document.getElementById('stage'), hud = document.getElementById('hud'), stopButton = document.getElementById('stop');
 const session = { schemaVersion: 1, session: null, frames: [], trials: [] };
 let queue = [], kind = null, trial = null, phase = 'idle', recording = false, scroller = null;
+/** 自由操作的运行状态：可点元素表、任务队列与当前下标。 */
+let free = null;
 
 /** 返回浏览器环境元数据；只读标准属性，不含 IP/Cookie。 */
 function environment() {
@@ -87,9 +120,6 @@ function environment() {
   };
 }
 
-/** Fisher-Yates 洗牌；录制用 Math.random 即可，不要求可复现。 */
-function shuffle(list) { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; }
-
 /**
  * 为一个组合随机选起点，使起点与目标都留在视口边距内；返回 {start, target}，视口放不下返回 null（该组合跳过）。
  * 每个轴的可行起点区间 = [m, size-m] 与 [m - D·u, size-m - D·u] 的交集。
@@ -103,11 +133,14 @@ function place(distance, width, angle) {
   return { start: { x: Math.round(sx), y: Math.round(sy) }, target: { x: Math.round(sx + distance * ux), y: Math.round(sy + distance * uy) } };
 }
 
-/** 生成一批点击组合（192 种洗牌，形状交替圆/按钮）；用完自动再生成，所以条数不受限。 */
+/** 生成一批点击组合：距离对数均匀、方向连续随机、宽度随机，形状交替圆/按钮；用完自动再生成，条数不受限。 */
 function refill() {
-  const list = [];
-  for (const d of DISTANCES) for (const w of WIDTHS) for (const a of DIRECTIONS) list.push({ d, w, a });
-  queue = shuffle(list).map((item, index) => ({ ...item, shape: index % 2 ? 'button' : 'circle' }));
+  queue = Array.from({ length: 48 }, (_, index) => ({
+    d: Math.round(Math.exp(Math.log(D_MIN) + Math.random() * Math.log(D_MAX / D_MIN))),
+    w: WIDTHS[Math.floor(Math.random() * WIDTHS.length)],
+    a: Math.round(Math.random() * 3600) / 10,
+    shape: index % 2 ? 'button' : 'circle',
+  }));
 }
 
 /** 记录一条事件到当前试次；只在录制中且有试次时写入。 */
@@ -127,7 +160,8 @@ for (const type of ['pointermove', 'pointerrawupdate', 'mousemove', 'pointerdown
     } else if (type === 'pointerrawupdate' || type === 'mousemove') {
       push(base);
     } else {
-      push({ ...base, button: event.button, buttons: event.buttons, pointerType: event.pointerType, trusted: event.isTrusted, role: event.target?.dataset?.role ?? null });
+      const element = event.target?.closest?.('[data-role]');
+      push({ ...base, button: event.button, buttons: event.buttons, pointerType: event.pointerType, trusted: event.isTrusted, role: element?.dataset?.role ?? null, tid: element?.dataset?.id ?? null });
     }
   }, { capture: true, passive: true });
 }
@@ -135,8 +169,12 @@ for (const type of ['pointermove', 'pointerrawupdate', 'mousemove', 'pointerdown
 /** 持续记录 rAF 帧时间（只在录制中），用于判断 pointermove 与帧的对齐方式。 */
 (function frame(time) { if (recording) session.frames.push(time); requestAnimationFrame(frame); })(0);
 
-/** 离开窗口时把当前试次标记为无效（失焦会打断自然操作）。 */
-function interrupt(reason) { if (trial && trial.valid && phase !== 'idle') { trial.valid = false; trial.reason = reason; } }
+/** 离开窗口：点击/滚轮试次标记无效；自由操作只记下打断时刻（分析时丢弃受影响的任务），整段不作废。 */
+function interrupt(reason) {
+  if (!trial || phase === 'idle') return;
+  if (trial.kind === 'free') { trial.interruptions.push({ t: performance.now(), reason }); return; }
+  if (trial.valid) { trial.valid = false; trial.reason = reason; }
+}
 addEventListener('blur', () => interrupt('blur'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt('hidden'); });
 
@@ -152,11 +190,16 @@ function dot(center, size, className, role) {
 
 /** 刷新左上角计数。 */
 function updateHud() {
-  const clicks = session.trials.filter(t => t.kind === 'click' && t.valid && t.done).length, wheels = session.trials.filter(t => t.kind === 'wheel' && t.valid && t.done).length;
-  hud.textContent = `${kind === 'wheel' ? '滚轮' : '点击'}录制中 · 有效点击 ${clicks} · 有效滚轮 ${wheels} · Esc 停止`;
+  const done = session.trials.filter(t => t.valid && t.done), clicks = done.filter(t => t.kind === 'click').length, wheels = done.filter(t => t.kind === 'wheel').length;
+  const tasks = session.trials.filter(t => t.kind === 'free').reduce((sum, t) => sum + t.tasks.filter(task => task.done).length, 0);
+  const label = { click: '点击', wheel: '滚轮', free: '自由操作' }[kind] ?? '';
+  hud.textContent = `${label}录制中 · 有效点击 ${clicks} · 有效滚轮 ${wheels} · 自由操作 ${tasks} 步 · Esc 停止`;
 }
 
-/** 点击模式：取下一个可放下的组合并显示起点；组合用完自动补充。 */
+/**
+ * 点击模式：起点与目标预览同时出现（目标半透明），点了起点后目标变实心才计时。
+ * 先看到目标再出发，避免“手先动、眼睛再找目标”的试次（第一批录制约一半属于这种）。
+ */
 function nextClick() {
   stage.replaceChildren();
   let spec, placed;
@@ -167,19 +210,22 @@ function nextClick() {
   }
   if (!placed) { stop(); return; }
   recording = true;
-  trial = { id: session.trials.length, kind: 'click', valid: true, done: false, reason: null, nominal: { d: spec.d, w: spec.w, angle: spec.a }, start: { ...placed.start, shownAt: performance.now(), clickedAt: null }, target: { ...placed.target, w: spec.w, shape: spec.shape, shownAt: null }, events: [] };
+  const now = performance.now();
+  trial = { id: session.trials.length, kind: 'click', valid: true, done: false, reason: null, nominal: { d: spec.d, w: spec.w, angle: spec.a }, start: { ...placed.start, shownAt: now, clickedAt: null }, target: { ...placed.target, w: spec.w, shape: spec.shape, previewAt: now, shownAt: null }, events: [] };
   session.trials.push(trial);
   phase = 'start';
   updateHud();
+  const target = dot(placed.target, spec.w, `target ${spec.shape} preview`, 'target-preview');
   const start = dot(placed.start, START_SIZE, '', 'start');
   start.id = 'startDot';
   start.addEventListener('click', event => {
     if (phase !== 'start') return;
     trial.start.clickedAt = event.timeStamp;
-    stage.replaceChildren();
-    dot(trial.target, spec.w, `target ${spec.shape}`, 'target');
+    start.remove();
+    target.classList.remove('preview');
+    target.dataset.role = 'target';
     trial.target.shownAt = performance.now();
-    // 目标出现时的事件下标：起点的 down/up/click 可能与 shownAt 同一时间戳，分析时按下标切分比按时间可靠。
+    // 目标激活时的事件下标：起点的 down/up/click 可能与 shownAt 同一时间戳，分析时按下标切分比按时间可靠。
     trial.target.eventIndex = trial.events.length;
     phase = 'target';
   });
@@ -206,12 +252,98 @@ function nextWheel() {
   updateHud();
 }
 
-/** 按当前模式进入下一个试次。 */
-function next() { if (kind === 'wheel') nextWheel(); else nextClick(); }
+/** 自由操作场景的 HTML：每个可点元素带 data-role="free"、唯一 data-id、显示用 data-label、分组 data-group。 */
+function freeScene() {
+  const t = (id, label, group, html, tag = 'span', cls = '') => `<${tag} class="${cls}" data-role="free" data-id="${id}" data-label="${label}" data-group="${group}">${html}</${tag}>`;
+  const nav = ['首页', '产品', '价格', '文档', '登录'].map((name, i) => t(`nav-${i}`, `导航「${name}」`, 'nav', name, 'a')).join('');
+  const side = Array.from({ length: 40 }, (_, i) => t(`side-${i}`, `侧栏「条目 ${i + 1}」`, 'side', `条目 ${i + 1}`, 'div', 'item')).join('');
+  const fields = ['姓名', '邮箱', '电话', '公司'].map((name, i) => `<label class="field">${name}${t(`field-${i}`, `输入框「${name}」`, 'form', '', 'input', '').replace('></input>', ' readonly>')}</label>`).join('');
+  const checks = ['订阅周报', '同意条款', '记住我'].map((name, i) => t(`check-${i}`, `勾选「${name}」`, 'form', `<input type="checkbox" tabindex="-1">${name}`, 'label', 'choice')).join('');
+  const radios = ['个人', '团队', '企业'].map((name, i) => t(`radio-${i}`, `单选「${name}」`, 'form', `<input type="radio" name="plan" tabindex="-1">${name}`, 'label', 'choice')).join('');
+  const options = ['默认', '最新', '价格从低到高', '价格从高到低', '评分最高'].map((name, i) => t(`opt-${i}`, `下拉选项「${name}」`, 'menu', name, 'div', 'opt')).join('');
+  const products = Array.from({ length: 9 }, (_, i) => `<div class="product"><div><b>商品 ${i + 1}</b><div style="color:#888">示例描述文字</div></div><div class="row">${t(`detail-${i}`, `商品 ${i + 1}「查看详情」`, 'card', '查看详情', 'span', 'btn')}${t(`fav-${i}`, `商品 ${i + 1}「收藏」`, 'card', '收藏', 'span', 'btn')}</div></div>`).join('');
+  const pages = Array.from({ length: 6 }, (_, i) => t(`page-${i}`, `翻页「${i + 1}」`, 'pager', String(i + 1), 'span', 'btn')).join('');
+  return `<div id="freeHeader"><span class="logo">示例商城</span>${nav}</div>
+<div id="freeSide">${side}</div>
+<div id="freeMain"><div class="content">
+  <div class="card"><h2>账户信息</h2><div class="row">${fields}</div><div class="row">${checks}</div><div class="row">${radios}</div>
+    <div class="row"><span class="dropdown">${t('dropdown', '下拉框「排序方式」', 'form', '排序方式 ▾', 'span', 'btn')}<div class="menu hidden" id="freeMenu">${options}</div></span>
+    ${t('save', '按钮「保存」', 'form', '保存', 'span', 'btn primary')}${t('cancel', '按钮「取消」', 'form', '取消', 'span', 'btn')}</div></div>
+  <div class="card"><h2>推荐商品</h2><div class="grid">${products}</div></div>
+  <div class="pager">${t('prev', '按钮「上一页」', 'pager', '上一页', 'span', 'btn')}${pages}${t('next', '按钮「下一页」', 'pager', '下一页', 'span', 'btn')}${t('submit', '按钮「提交订单」', 'pager', '提交订单', 'span', 'btn primary')}</div>
+</div></div>
+<div id="freeTask"><span id="freeNow"></span><span class="next" id="freeNext"></span></div>`;
+}
 
-/** 目标阶段的第一次按下结束本试次；点在“停止”按钮上不算。 */
+/** 随机生成下一个任务：先随机选分组再随机选元素；选到下拉选项时先插入“打开下拉框”。 */
+function addFreeTasks() {
+  const groups = ['nav', 'side', 'form', 'card', 'pager', 'menu'];
+  const group = groups[Math.floor(Math.random() * groups.length)];
+  const pool = free.elements.filter(el => el.dataset.group === group);
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const last = free.tasks.at(-1)?.id;
+  if (pick.dataset.id === last) return;
+  if (group === 'menu') free.tasks.push(task(document.querySelector('[data-id="dropdown"]')));
+  free.tasks.push(task(pick));
+}
+
+/** 新建任务记录；只保存元素标识与标签，时间与矩形在激活/点击时写入。 */
+function task(el) { return { index: free.tasks.length, id: el.dataset.id, label: el.dataset.label, group: el.dataset.group, previewAt: null, shownAt: null, eventIndex: null, rectAtShown: null, scrollAtShown: null, clickedAt: null, rectAtClick: null, misses: 0, done: false }; }
+
+/** 读取元素的视口矩形（取整到 0.1px）。 */
+function rectOf(id) { const r = document.querySelector(`[data-id="${id}"]`).getBoundingClientRect(); const f = v => Math.round(v * 10) / 10; return { x: f(r.left), y: f(r.top), w: f(r.width), h: f(r.height) }; }
+
+/** 激活当前任务并预告下一个：当前元素实线框、下一个元素虚线框；记录激活时间、事件下标、矩形与两个滚动区位置。 */
+function showFreeTask() {
+  while (free.tasks.length < free.index + 2) addFreeTasks();
+  for (const el of document.querySelectorAll('.free-current, .free-next')) el.classList.remove('free-current', 'free-next');
+  const now = performance.now(), current = free.tasks[free.index], upcoming = free.tasks[free.index + 1];
+  current.previewAt ??= now;
+  current.shownAt = now;
+  current.eventIndex = trial.events.length;
+  current.rectAtShown = rectOf(current.id);
+  current.scrollAtShown = { main: document.getElementById('freeMain').scrollTop, side: document.getElementById('freeSide').scrollTop };
+  upcoming.previewAt = now;
+  document.querySelector(`[data-id="${current.id}"]`).classList.add('free-current');
+  document.querySelector(`[data-id="${upcoming.id}"]`).classList.add('free-next');
+  document.getElementById('freeNow').textContent = `当前：点${current.label}`;
+  document.getElementById('freeNext').textContent = `下一个：${upcoming.label}`;
+  updateHud();
+}
+
+/** 自由操作模式：搭建场景，整段作为一个 kind='free' 试次连续记录，直到停止。 */
+function nextFree() {
+  stage.replaceChildren();
+  const root = document.createElement('div'); root.id = 'free'; root.innerHTML = freeScene(); stage.appendChild(root);
+  recording = true;
+  trial = { id: session.trials.length, kind: 'free', valid: true, done: false, reason: null, layout: { inner: { width: innerWidth, height: innerHeight } }, tasks: [], interruptions: [], events: [] };
+  session.trials.push(trial);
+  free = { elements: [...root.querySelectorAll('[data-role="free"]')], tasks: trial.tasks, index: 0 };
+  for (const id of ['freeMain', 'freeSide']) { const el = document.getElementById(id); el.addEventListener('scroll', () => push({ type: 'scroll', t: performance.now(), top: el.scrollTop, target: id === 'freeMain' ? 'main' : 'side' }), { passive: true }); }
+  // 下拉框：点按钮开关菜单，点选项或别处关闭；与任务无关的点击照常生效（勾选、单选、输入框聚焦）。
+  root.addEventListener('click', event => {
+    const el = event.target.closest('[data-role="free"]'), menu = document.getElementById('freeMenu');
+    if (el?.dataset.id === 'dropdown') menu.classList.toggle('hidden');
+    else if (!menu.contains(event.target) || el) menu.classList.add('hidden');
+  });
+  phase = 'free';
+  showFreeTask();
+}
+
+/** 按当前模式进入下一个试次。 */
+function next() { if (kind === 'wheel') nextWheel(); else if (kind === 'free') nextFree(); else nextClick(); }
+
+/** 目标阶段的第一次按下结束本试次；自由操作中按下当前元素完成该步，点错只计数；点在“停止”按钮上不算。 */
 document.addEventListener('pointerdown', event => {
   if (event.target === stopButton || !trial) return;
+  if (phase === 'free') {
+    const el = event.target.closest('[data-role="free"]'), current = free.tasks[free.index];
+    if (el?.dataset.id !== current.id) { current.misses++; return; }
+    current.clickedAt = event.timeStamp;
+    current.rectAtClick = rectOf(current.id);
+    phase = 'free-press';
+    return;
+  }
   if (phase === 'target') {
     if (event.target?.dataset?.role !== 'target') { trial.valid = false; trial.reason = trial.reason || 'miss'; }
     if (event.timeStamp - trial.target.shownAt > MAX_TRIAL_MS) { trial.valid = false; trial.reason = trial.reason || 'timeout'; }
@@ -225,6 +357,14 @@ document.addEventListener('pointerdown', event => {
   phase = 'press';
 }, true);
 document.addEventListener('pointerup', () => {
+  if (phase === 'free-press') {
+    free.tasks[free.index].done = true;
+    free.index++;
+    phase = 'free';
+    // 等 click 与下拉菜单状态更新后再激活下一步，保证矩形读到的是最新布局。
+    setTimeout(() => { if (phase === 'free') showFreeTask(); }, 0);
+    return;
+  }
   if (phase !== 'press') return;
   phase = 'between';
   trial.done = true;
@@ -232,21 +372,23 @@ document.addEventListener('pointerup', () => {
   setTimeout(() => { if (phase === 'between') { recording = false; next(); } }, 120);
 }, true);
 
-/** 停止录制：未完成的试次标记为 stopped，显示导出面板；可随时调用。 */
+/** 停止录制：未完成的点击/滚轮试次标记为 stopped；自由操作整段保留（未完成的那一步不计）。显示导出面板；可随时调用。 */
 function stop() {
   if (kind === null) return;
-  if (trial && !trial.done) { trial.valid = false; trial.reason = 'stopped'; }
-  recording = false; phase = 'idle'; trial = null; kind = null; stage.replaceChildren();
+  if (trial?.kind === 'free') { trial.done = trial.tasks.some(t => t.done); if (!trial.done) { trial.valid = false; trial.reason = 'stopped'; } }
+  else if (trial && !trial.done) { trial.valid = false; trial.reason = 'stopped'; }
+  recording = false; phase = 'idle'; trial = null; kind = null; free = null; stage.replaceChildren();
   hud.classList.add('hidden'); stopButton.classList.add('hidden');
   const done = session.trials.filter(t => t.done), valid = done.filter(t => t.valid);
-  document.getElementById('pausedText').textContent = `已完成 ${done.length} 条，其中有效点击 ${valid.filter(t => t.kind === 'click').length} 条、有效滚轮 ${valid.filter(t => t.kind === 'wheel').length} 条。条数不限，可以继续录，也可以先下载交给分析。`;
+  const steps = session.trials.filter(t => t.kind === 'free').reduce((sum, t) => sum + t.tasks.filter(task => task.done).length, 0);
+  document.getElementById('pausedText').textContent = `有效点击 ${valid.filter(t => t.kind === 'click').length} 条、有效滚轮 ${valid.filter(t => t.kind === 'wheel').length} 条、自由操作 ${steps} 步。条数不限，可以继续录，也可以先下载交给分析。`;
   document.getElementById('paused').classList.remove('hidden');
 }
 
-/** 开始或继续录制；参数 mode 为 'click' 或 'wheel'；首次写入会话元数据。 */
+/** 开始或继续录制；参数 mode 为 'click'、'wheel' 或 'free'；首次写入会话元数据。 */
 function begin(mode) {
   if (!session.session) session.session = environment();
-  kind = mode === 'wheel' ? 'wheel' : 'click';
+  kind = ['wheel', 'free'].includes(mode) ? mode : 'click';
   for (const id of ['intro', 'paused']) document.getElementById(id).classList.add('hidden');
   hud.classList.remove('hidden'); stopButton.classList.remove('hidden');
   next();
@@ -276,7 +418,9 @@ if (devicePixelRatio !== 1) warnings.push(`当前 devicePixelRatio=${devicePixel
 if (innerWidth < 1100) warnings.push('窗口较窄，长距离组合会被跳过，建议最大化窗口。');
 document.getElementById('envWarn').textContent = warnings.join(' ');
 
-window.__recorder = { begin, stop, export: exportData };
+/** 自动化自检：当前自由操作任务的选择器（无任务时 null）与当前阶段。 */
+function currentTask() { const current = free?.tasks[free.index]; return current ? `[data-id="${current.id}"]` : null; }
+window.__recorder = { begin, stop, export: exportData, task: currentTask, phase: () => phase };
 </script>
 </body>
 </html>

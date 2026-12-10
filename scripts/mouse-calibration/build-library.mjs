@@ -2,16 +2,15 @@
  * 从录制数据建回放库（S364 方案 B，格式见 PLAN/S-mouse-trajectory-calibration.md 第 6.1 节）。
  *
  * 用法（仓库根）：node scripts/mouse-calibration/build-library.mjs [--out doc/evidence/mouse-calibration/library.json] rec-*.json
- * 每条有效点击试次截取“运动起点 → 到达”之间派发的 pointermove，坐标相对运动起点、时间相对运动起点（首点固定 [0,0,0]），末点为点击位置。
+ * 每条可用的移动（点击模式试次与自由操作中的真实移动；“找目标”试次除外）截取“运动起点 → 到达”之间派发的 pointermove，
+ * 坐标相对运动起点、时间相对运动起点（首点固定 [0,0,0]），末点为点击位置。
  * 产物交给 huaibao.input.loadTraceLibrary(library) 注册，返回的 id 用于 generatePath/mouseMoveTo 的 replay.library。
  * 库包含你本人的原始轨迹，只能放在被 git 忽略的 doc/evidence/mouse-calibration/，不要提交或分享。
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeTrial, validate } from './analyze.mjs';
-
-const DISTANCE_BINS = [60, 120, 240, 400, 650, 1000];
+import { analyzeAll, validate, usable, distanceBin, DISTANCE_BINS } from './analyze.mjs';
 
 /**
  * 把一个已分析的点击试次转换为回放轨迹。
@@ -42,14 +41,14 @@ export function traceFromTrial(trial, row) {
 export function buildLibrary(datasets) {
   const traces = [], coverage = {};
   for (const [index, data] of datasets.entries()) {
-    for (const raw of data.trials) {
-      if (raw.kind === 'wheel') continue;
-      const trial = { ...raw, id: index * 100000 + raw.id }, row = analyzeTrial(trial);
-      if (!row.ok || !row.valid) continue;
-      const trace = traceFromTrial(trial, row);
+    const trials = data.trials.map(raw => ({ ...raw, id: index * 100000 + raw.id })), byId = new Map(trials.map(trial => [trial.id, trial]));
+    for (const row of analyzeAll(trials)) {
+      if (!usable(row)) continue;
+      // 自由操作的移动用分析时构造的试次（_trial），点击模式按 id 取原试次。
+      const trace = traceFromTrial(row._trial ?? byId.get(row.id), row);
       if (!trace) continue;
       traces.push(trace);
-      const bin = DISTANCE_BINS.reduce((best, d) => (Math.abs(Math.log(row.distance / d)) < Math.abs(Math.log(row.distance / best)) ? d : best), DISTANCE_BINS[0]);
+      const bin = distanceBin(row.distance);
       coverage[bin] ??= Array(8).fill(0);
       coverage[bin][row.angleBin]++;
     }
@@ -75,7 +74,7 @@ async function main(argv) {
   await writeFile(resolve(out), JSON.stringify(library));
   console.log(JSON.stringify({ out: resolve(out), traces: library.traces.length }));
   console.log('覆盖表（行=距离档 px，列=方向 0°..315°，* 表示少于 3 条）：');
-  for (const [d, row] of Object.entries(coverage)) console.log(`${String(d).padStart(5)}  ${row.map(n => `${String(n).padStart(3)}${n < 3 ? '*' : ' '}`).join(' ')}`);
+  for (const [d, row] of DISTANCE_BINS.map(bin => [bin, coverage[bin] ?? Array(8).fill(0)])) console.log(`${String(d).padStart(5)}  ${row.map(n => `${String(n).padStart(3)}${n < 3 ? '*' : ' '}`).join(' ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
