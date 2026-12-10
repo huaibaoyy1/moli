@@ -45,6 +45,8 @@ export const DEFAULT_PROFILE = Object.freeze({
  * 缺省 session：动作之间的节奏，取常见范围，不代表任何人。字段：
  * - thinkMs：上一步完成到开始移动的停顿（对数正态，ms）；
  * - idle：停顿期间是否有小幅漂移（moveProbability 0..1）与漂移幅度（driftPx，对数正态，px）；
+ * - preMove：瞄准前先把鼠标挪开的概率（probability 0..1）、挪开幅度（amplitudePx，对数正态，px）、挪开的绝对方向
+ *   （directionBins，恰好 8 项、和为 1 的概率，0° 向右顺时针每 45° 一档）、挪开后到瞄准起步的停顿（pauseMs，对数正态，ms）；
  * - midPause：>200px 的移动中途停一下的概率与时长（对数正态，ms）；
  * - scroll：目标不在视口内时，出现到开始滚动（leadMs）、滚完到开始移动（settleMs）的停顿（对数正态，ms）。
  */
@@ -52,6 +54,7 @@ export const DEFAULT_SESSION = Object.freeze({
   schemaVersion: 1,
   thinkMs: { mu: Math.log(450), sigma: 0.5 },
   idle: { moveProbability: 0.2, driftPx: { mu: Math.log(4), sigma: 0.6 } },
+  preMove: { probability: 0.15, amplitudePx: { mu: Math.log(120), sigma: 0.6 }, directionBins: [0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125], pauseMs: { mu: Math.log(60), sigma: 0.8 } },
   midPause: { probability: 0.1, durationMs: { mu: Math.log(180), sigma: 0.5 } },
   scroll: { leadMs: { mu: Math.log(350), sigma: 0.5 }, settleMs: { mu: Math.log(250), sigma: 0.5 } },
 });
@@ -155,11 +158,15 @@ export function fitSession(rows) {
   use('thinkMs', free.thinkMs && free.thinkMs.n >= MIN_SAMPLES, () => { session.thinkMs = spec(free.thinkMs); });
   use('idle.moveProbability', free.plain >= MIN_SAMPLES, () => { session.idle.moveProbability = clamp(free.idleMoveProbability, 0, 1); });
   use('idle.driftPx', free.idleDriftPx && free.idleDriftPx.n >= MIN_BIN * 2, () => { session.idle.driftPx = spec(free.idleDriftPx); });
+  use('preMove.probability', free.aimed >= MIN_SAMPLES, () => { session.preMove.probability = clamp(free.preMoveProbability, 0, 1); });
+  use('preMove.amplitudePx', free.preMovePx && free.preMovePx.n >= MIN_BIN * 2, () => { session.preMove.amplitudePx = spec(free.preMovePx); });
+  use('preMove.directionBins', free.preMoveCount >= MIN_BIN * 2, () => { session.preMove.directionBins = free.preMoveDirections; });
+  use('preMove.pauseMs', free.aimPauseMs && free.aimPauseMs.n >= MIN_BIN * 2, () => { session.preMove.pauseMs = spec(free.aimPauseMs); });
   use('midPause.probability', Number.isFinite(free.midPauseProbability) && free.plain >= MIN_SAMPLES, () => { session.midPause.probability = clamp(free.midPauseProbability, 0, 1); });
   use('midPause.durationMs', free.midPauseMs && free.midPauseMs.n >= MIN_BIN * 2, () => { session.midPause.durationMs = spec(free.midPauseMs); });
   use('scroll.leadMs', free.scrollLeadMs && free.scrollLeadMs.n >= MIN_BIN * 2, () => { session.scroll.leadMs = spec(free.scrollLeadMs); });
   use('scroll.settleMs', free.scrollSettleMs && free.scrollSettleMs.n >= MIN_BIN * 2, () => { session.scroll.settleMs = spec(free.scrollSettleMs); });
-  session.source = { generatedAt: new Date().toISOString().slice(0, 16), tasks: free.analyzed, plainMoves: free.plain, scrolledTasks: free.scrolled, fallbacks };
+  session.source = { generatedAt: new Date().toISOString().slice(0, 16), tasks: free.analyzed, plainMoves: free.plain, aimedMoves: free.aimed, scrolledTasks: free.scrolled, fallbacks };
   return session;
 }
 

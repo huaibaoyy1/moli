@@ -91,17 +91,22 @@ export function synthesize({ trials = 400, wheelTrials = 0, seed = 1, truth = {}
   return { data, truth: facts };
 }
 
-/** 自由操作合成真值：起步前停顿中位、停顿带漂移概率、>200px 移动中途停顿概率与中位、需要滚动的比例、出现到滚动与滚完到移动的停顿中位（ms）。 */
-export const FREE_TRUTH = { thinkMedian: 500, idleProbability: 0.25, midPauseProbability: 0.3, midPauseMedian: 220, scrollProbability: 0.3, scrollLeadMedian: 400, scrollSettleMedian: 300 };
+/**
+ * 自由操作合成真值：起步前停顿中位、停顿带漂移概率、>200px 移动中途停顿概率与中位、需要滚动的比例、出现到滚动与滚完到移动的停顿中位（ms）、
+ * 无滚轮步先挪开的概率、挪开幅度中位（px）与挪开后停顿中位（ms）。
+ */
+export const FREE_TRUTH = { thinkMedian: 500, idleProbability: 0.25, midPauseProbability: 0.3, midPauseMedian: 220, scrollProbability: 0.3, scrollLeadMedian: 400, scrollSettleMedian: 300, preMoveProbability: 0.3, preMoveMedian: 150, preMovePauseMedian: 120 };
 
 /**
  * 生成一段参数已知的合成自由操作（recorder.html 的 kind='free' 同格式），用于自检 analyzeFree / fitSession 能否还原节奏参数。
- * 每步：停顿（按概率中途漂移 4px）→ [按概率] 停顿 lead → 4 格滚轮 → 停顿 settle → 移动（ghost-cursor 轨迹，>200px 按概率在 55–80% 处停一下）→ 停 180ms 按下 → 90ms 抬起。
+ * 每步：停顿（按概率中途漂移 4px）→ [按概率] 停顿 lead → 4 格滚轮 → 停顿 settle →（无滚轮步按概率先朝目标反方向 ±30° 挪开再停顿）
+ * → 移动（ghost-cursor 轨迹，>200px 按概率在 55–80% 处停一下）→ 停 180ms 按下 → 90ms 抬起。
  * @param {{tasks?:number, seed?:number, truth?:object}} options 步数、种子、覆盖真值
- * @returns {{data:object, truth:object}} data 为录制格式对象（单个 free 试次）；truth 为实际使用的真值
+ * @returns {{data:object, truth:object, realized:{plain:number, preMoves:number}}} data 为录制格式对象（单个 free 试次）；truth 为实际使用的真值；
+ *   realized 为实际生成的无滚轮步数与其中先挪开的步数（概率抽样的实际发生率）
  */
 export function synthesizeFree({ tasks = 200, seed = 7, truth = {} } = {}) {
-  const p = { ...FREE_TRUTH, ...truth }, r = rng(seed), events = [], list = [];
+  const p = { ...FREE_TRUTH, ...truth }, r = rng(seed), events = [], list = [], realized = { plain: 0, preMoves: 0 };
   const logn = median => median * Math.exp(0.35 * r.normal());
   const emit = (time, x, y) => events.push({ type: 'pointermove', t: time, x, y, coalesced: [[time, x, y]] });
   /** 沿 ghost-cursor 轨迹移动，时间从 at 起算；返回结束时间。 */
@@ -119,6 +124,15 @@ export function synthesizeFree({ tasks = 200, seed = 7, truth = {} } = {}) {
       const think = logn(p.thinkMedian);
       if (r.next() < p.idleProbability) { pos = { x: pos.x + 4, y: pos.y }; emit(t + think / 2, pos.x, pos.y); }
       t += think;
+      realized.plain++;
+      // 先挪开：朝目标反方向 ±30°（朝目标方向挪不会出现折返，分析也就看不出前置动作），落点夹在视口内。
+      if (r.next() < p.preMoveProbability) {
+        const angle = Math.atan2(target.y - pos.y, target.x - pos.x) + Math.PI + (r.next() - 0.5) * Math.PI / 3, amplitude = logn(p.preMoveMedian);
+        const away = { x: Math.round(Math.min(1880, Math.max(40, pos.x + Math.cos(angle) * amplitude))), y: Math.round(Math.min(870, Math.max(40, pos.y + Math.sin(angle) * amplitude))) };
+        t = travel(pos, away, t, 100000 + k) + logn(p.preMovePauseMedian);
+        realized.preMoves++;
+        pos = away;
+      }
     }
     const landing = { x: target.x + Math.round(r.normal() * 5), y: target.y + Math.round(r.normal() * 3) }, distance = Math.hypot(landing.x - pos.x, landing.y - pos.y);
     if (distance > 200 && r.next() < p.midPauseProbability) {
@@ -137,7 +151,7 @@ export function synthesizeFree({ tasks = 200, seed = 7, truth = {} } = {}) {
     t += 100;
   }
   const session = { startedAt: 'synthetic', userAgent: 'synthetic', devicePixelRatio: 1, secureContext: true, screen: { width: 1920, height: 1080 }, inner: { width: 1920, height: 911 }, device: { mouse: 'synthetic', pollingHz: 1000, hand: 'right', osPointerSpeed: null } };
-  return { data: { schemaVersion: 1, session, frames: [], trials: [{ id: 0, kind: 'free', valid: true, done: true, reason: null, layout: { inner: { width: 1920, height: 911 } }, tasks: list, interruptions: [], events }] }, truth: p };
+  return { data: { schemaVersion: 1, session, frames: [], trials: [{ id: 0, kind: 'free', valid: true, done: true, reason: null, layout: { inner: { width: 1920, height: 911 } }, tasks: list, interruptions: [], events }] }, truth: p, realized };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

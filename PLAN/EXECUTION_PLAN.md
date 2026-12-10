@@ -31,6 +31,13 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】用户第二批录制（建议点击 150–200、滚轮 20+、自由操作 100 步+）→ analyze/fit/build-library → A/B 与真人统计对比；S363/S364 保持进行中直到对比完成。
 
+## S369 自由操作瞄准段拆分与回放帧重采样（20261210）
+
+- 【状态】已完成（纯 JS 工具；arm64 SDK 实测通过）；【前置】S367；用户 2026-12-10 确认以自由操作为主，要求四处一起改：瞄准段拆分、前置挪开动作进 session/perform、回放按目标帧率重采样、目标宽度沿移动方向。
+- 【文件】scripts/mouse-calibration/{analyze.mjs,fit.mjs,human.mjs,build-library.mjs,synthetic.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
+- 【证据】`pipeline-test.mjs` 67/67；`selftest.mjs` 16/16；`ghost-cursor.test.mjs` pass 9 fail 0；第二批录制可用瞄准移动 33→57；arm64 SDK 个人参数 + 回放 `perform` 14/14 命中 trusted、pointermove 间隔中位 16.7ms。
+- 【后续】继续录自由操作（累计 500 步以上）；可选：从自由操作滚轮拟合滚轮参数、`preMove.pauseMs` 支持“不停顿”概率、`replay.rs` 缩放后按帧对齐（需编译）。
+
 ## S368 冒烟发现的 Moli 布局/事件缺陷（20261210）
 
 - 【状态】未开始（修复需改 Rust 并编译，等用户指示）；【前置】无。

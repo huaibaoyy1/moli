@@ -18,8 +18,24 @@ const ONSET_SPEED = 0.05, ONSET_HOLD = 20, SMOOTH = 15, LOWPASS = 100, PROFILE_P
 export const DISTANCE_BINS = [60, 120, 240, 400, 650, 1000];
 /** “找目标”判定：起步 SEARCH_PROBE_MS 后的位移方向偏离目标方向超过 SEARCH_ANGLE 度，或过冲超过移动距离本身。 */
 const SEARCH_ANGLE = 60, SEARCH_PROBE_MS = 80;
-/** 自由操作中途停顿：起步到到达之间速度低于 PAUSE_SPEED 持续至少 MID_PAUSE_MS（且期间没有滚轮）。 */
+/** 自由操作中途停顿：瞄准移动起步到到达之间速度低于 PAUSE_SPEED 持续至少 MID_PAUSE_MS（且期间没有滚轮）。 */
 const PAUSE_SPEED = 0.02, MID_PAUSE_MS = 100;
+/**
+ * 自由操作瞄准段拆分（S368a）：从按下往回找“离点击点距离”的峰值（新峰需高出 1px，平台取最晚点），峰值达到全程最大距离一半后、
+ * 距离回落超过 AIM_TURN_PX 即越过折返点；峰值处即瞄准移动起点。有滚轮时起点不早于末个滚轮 + SCROLL_SETTLE_MS（浏览器平滑滚动余量，
+ * 期间目标仍在移动）。起点速度须低于 AIM_START_SPEED（从静止或折返开始），离点击点至少 AIM_MIN_PX。
+ * 起点处离点击点的距离比任务开始时远 PRE_MOVE_PX 以上记为“前置动作”（点完后先挪开鼠标、边挪边找目标），幅度取起点前离起点的最大位移。
+ */
+const AIM_TURN_PX = 15, SCROLL_SETTLE_MS = 200, AIM_START_SPEED = 0.3, AIM_MIN_PX = 20, PRE_MOVE_PX = 20;
+
+/**
+ * 目标沿移动方向的宽度（Fitts 的 W）：过矩形中心、方向为 (ux,uy) 的直线落在矩形内的长度，夹到 [4, 长边]。
+ * 宽条目（侧栏 225px 宽）横向进入时取宽度、纵向进入时取高度；只取短边会把横向移动的难度算高。
+ */
+function widthAlong(rect, ux, uy) {
+  const along = Math.min(Math.abs(ux) > 1e-9 ? rect.w / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-9 ? rect.h / Math.abs(uy) : Infinity);
+  return Math.max(4, Math.min(along, Math.max(rect.w, rect.h)));
+}
 
 /** 返回距离所属档位（对数距离最近的 DISTANCE_BINS 项）。 */
 export function distanceBin(distance) { return DISTANCE_BINS.reduce((best, bin) => (Math.abs(Math.log(distance / bin)) < Math.abs(Math.log(distance / best)) ? bin : best), DISTANCE_BINS[0]); }
@@ -283,10 +299,11 @@ export function lognormalFit(values) {
 }
 
 /**
- * 分析一段自由操作（kind='free'）：逐步计算思考停顿、静止漂移、滚轮与移动的衔接、移动中途停顿。
- * 没有滚轮参与（滚轮全部发生在起步之前）的移动另外构造成点击试次分析，作为真实网页中的移动样本参与拟合与建库。
+ * 分析一段自由操作（kind='free'）：逐步计算思考停顿、静止漂移、前置动作、滚轮与移动的衔接、瞄准移动中途停顿。
+ * 每步拆成“前置动作（挪开鼠标、移到滚动区、滚动）+ 最后的瞄准移动”，瞄准移动另外构造成点击试次分析，作为真实网页中的移动样本参与拟合与建库。
  * @param {object} trial 录制试次
- * @returns {object[]} 每一步一行 kind='free-task'；可分析的移动另出一行 kind='click'、source='free'（构造的试次放在不可枚举的 _trial）。
+ * @returns {object[]} 每一步一行 kind='free-task'（aim 为瞄准段拒绝原因或 null）；可分析的瞄准移动另出一行 kind='click'、source='free'
+ *   （构造的试次放在不可枚举的 _trial）。
  */
 export function analyzeFree(trial) {
   const rows = [];
@@ -320,27 +337,49 @@ export function analyzeFree(trial) {
     // 静止漂移只看起步前 50ms 之前：起步检测有滞后，最后一段慢速起步不能算成漂移。
     let idleDriftPx = 0;
     for (let i = 0; i < (moved ? Math.max(0, onset - 50) : n); i++) idleDriftPx = Math.max(idleDriftPx, Math.hypot(x[i] - x[0], y[i] - y[0]));
+    // 瞄准段起点：见 AIM_* 常量说明。
+    const dist = x.map((px, i) => Math.hypot(down.x - px, down.y - y[i])), maxDist = Math.max(...dist);
+    let peak = -1, turn = 0;
+    for (let i = n - 1; i >= 0; i--) {
+      if (dist[i] > peak + 1) { peak = dist[i]; turn = i; } else if (peak >= maxDist / 2 && dist[i] < peak - AIM_TURN_PX) break;
+    }
+    const lastWheel = wheels.at(-1), aimStart = Number.isFinite(lastWheel) ? Math.max(turn, Math.ceil(lastWheel + SCROLL_SETTLE_MS)) : turn;
+    const aim = !moved ? 'no-move' : aimStart >= n - 30 ? 'too-late' : v[aimStart] > AIM_START_SPEED ? 'start-moving' : dist[aimStart] < AIM_MIN_PX ? 'short' : null;
+    const aimOnset = aim ? -1 : sustained(aimStart);
+    // 前置动作：只对没有滚轮的步统计（滚动步的前置动作是移到滚动区与滚动本身，已由 scroll 参数描述）。
+    let preMovePx = 0, preMoveAngle = null;
+    if (moved && !aim && !wheels.length) {
+      for (let i = 0; i <= aimStart; i++) { const d = Math.hypot(x[i] - x[0], y[i] - y[0]); if (d > preMovePx) { preMovePx = d; preMoveAngle = (Math.atan2(y[i] - y[0], x[i] - x[0]) * 180 / Math.PI + 360) % 360; } }
+    }
+    // 判定看“离点击点的距离是否增加”：起步带弯曲的正常移动离起点会有位移，但不会远离目标。
+    const preMove = moved && !aim && !wheels.length && dist[aimStart] - dist[0] > PRE_MOVE_PX;
+    // 挪开后的停顿：瞄准起步前连续低于起步阈值的时长（折返不停时为 0；含挪开动作末端的低速蠕动，固定略偏高）。
+    let aimPauseMs = 0;
+    if (preMove && aimOnset >= 0) for (let i = aimOnset - 1; i > onset && v[i] <= ONSET_SPEED; i--) aimPauseMs++;
     const midPauses = [];
-    if (moved) {
-      for (let i = onset, runStart = -1; i <= arrival; i++) {
+    if (aimOnset >= 0) {
+      for (let i = aimOnset, runStart = -1; i <= arrival; i++) {
         if (v[i] < PAUSE_SPEED) { if (runStart < 0) runStart = i; continue; }
         if (runStart >= 0 && i - runStart >= MID_PAUSE_MS && !wheels.some(w => w >= runStart && w <= i)) midPauses.push(i - runStart);
         runStart = -1;
       }
     }
-    const lastWheel = wheels.at(-1), resume = Number.isFinite(lastWheel) ? sustained(Math.ceil(lastWheel)) : -1;
+    const resume = Number.isFinite(lastWheel) ? sustained(Math.ceil(lastWheel)) : -1;
     const row = {
       ...base, ok: true, moved, thinkMs: moved ? onset : down.t - t0, idleDriftPx, distance: Math.hypot(down.x - start.x, down.y - start.y),
       wheelCount: wheels.length, leadMs: wheels.length ? wheels[0] : null, settleMs: resume >= 0 ? resume - lastWheel : null,
       scrollBeforeMove: moved && wheels.some(w => w < onset), scrollDuringMove: moved && wheels.some(w => w >= onset && w <= arrival), midPauses,
+      aim, preMove, preMovePx, preMoveAngle: preMove ? preMoveAngle : null, aimPauseMs: preMove && aimOnset >= 0 ? aimPauseMs : null,
     };
     rows.push(row);
-    // 真实移动样本：有移动、滚轮不在移动过程中；目标取按下时的矩形（滚动后的位置）。
-    if (!moved || row.scrollDuringMove || !task.rectAtClick || upIndex < 0) continue;
-    const rect = task.rectAtClick, pseudo = {
-      id: 100000000 + trial.id * 1000 + task.index, kind: 'click', valid: trial.valid, nominal: null, start: { x: start.x, y: start.y },
-      target: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: Math.max(4, Math.min(rect.w, rect.h)), shownAt: t0, eventIndex: 0 },
-      events: events.slice(0, upIndex + 1),
+    // 真实移动样本：瞄准段（起点之后没有滚轮）；目标取按下时的矩形（滚动后的位置），宽度取沿移动方向的宽度。
+    if (aim || !task.rectAtClick || upIndex < 0) continue;
+    const rect = task.rectAtClick, from = { x: x[aimStart], y: y[aimStart] }, reach = dist[aimStart];
+    const aimAt = t0 + aimStart, pseudo = {
+      id: 100000000 + trial.id * 1000 + task.index, kind: 'click', valid: trial.valid, nominal: null, start: from,
+      target: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: widthAlong(rect, (down.x - from.x) / reach, (down.y - from.y) / reach), shownAt: aimAt, eventIndex: 0 },
+      // 只保留瞄准段内派发的 pointermove（派发间隔统计不混入前置动作）与本步的按下/抬起；点错的按下不进入。
+      events: [...events.slice(0, downIndex).filter(event => event.type === 'pointermove' && event.t >= aimAt), ...events.slice(downIndex, upIndex + 1)],
     };
     const move = analyzeTrial(pseudo);
     move.source = 'free';
@@ -352,11 +391,16 @@ export function analyzeFree(trial) {
 
 /**
  * 汇总自由操作的“动作之间”参数（只统计 ok 且 valid 的步）。
- * @returns {object} thinkMs（无滚轮步的起步前停顿）、idle（静止漂移）、midPause（>200px 移动的中途停顿）、scroll（滚轮衔接）、misses。
+ * @returns {object} thinkMs（无滚轮步的起步前停顿）、idle（静止漂移）、preMove（瞄准前先挪开：概率、幅度、绝对方向 8 档、挪开后到瞄准起步的停顿）、
+ *   midPause（>200px 瞄准移动的中途停顿）、scroll（滚轮衔接）、aimRejected（瞄准段拒绝原因计数）、misses。
  */
 export function summarizeFree(rows) {
   const tasks = rows.filter(row => row.kind === 'free-task'), ok = tasks.filter(row => row.ok && row.valid);
   const plain = ok.filter(row => row.moved && !row.wheelCount), long = plain.filter(row => row.distance > 200), scrolled = ok.filter(row => row.wheelCount);
+  // 前置动作只在瞄准段成功拆出的无滚轮步上统计，概率分母同此。
+  const aimed = plain.filter(row => !row.aim), pre = aimed.filter(row => row.preMove);
+  const directionBins = Array(8).fill(0);
+  for (const row of pre) directionBins[Math.round(row.preMoveAngle / 45) % 8]++;
   return {
     tasks: tasks.length, analyzed: ok.length, plain: plain.length, scrolled: scrolled.length,
     thinkMs: lognormalFit(plain.map(r => r.thinkMs)), thinkStats: stats(plain.map(r => r.thinkMs)),
@@ -366,6 +410,11 @@ export function summarizeFree(rows) {
     scrollLeadMs: lognormalFit(scrolled.map(r => r.leadMs)), scrollLeadStats: stats(scrolled.map(r => r.leadMs)),
     scrollSettleMs: lognormalFit(scrolled.map(r => r.settleMs).filter(v => v !== null)), scrollSettleStats: stats(scrolled.map(r => r.settleMs).filter(v => v !== null)),
     scrollDuringMoveProbability: scrolled.length ? scrolled.filter(r => r.scrollDuringMove).length / scrolled.length : null,
+    aimed: aimed.length, preMoveProbability: aimed.length ? pre.length / aimed.length : null,
+    preMovePx: lognormalFit(pre.map(r => r.preMovePx)), preMoveStats: stats(pre.map(r => r.preMovePx)),
+    preMoveDirections: pre.length ? directionBins.map(count => count / pre.length) : null, preMoveCount: pre.length,
+    aimPauseMs: lognormalFit(pre.map(r => r.aimPauseMs).filter(v => v !== null)), aimPauseStats: stats(pre.map(r => r.aimPauseMs).filter(v => v !== null)),
+    aimRejected: ok.reduce((counts, r) => (r.aim ? { ...counts, [r.aim]: (counts[r.aim] ?? 0) + 1 } : counts), {}),
     misses: stats(ok.map(r => r.misses)),
   };
 }
@@ -494,9 +543,11 @@ export function report(summary, comparison, sessions) {
   const fr = summary.free;
   if (fr?.tasks) {
     lines.push('', '## 自由操作（动作之间）', '', `共 ${fr.tasks} 步，参与统计 ${fr.analyzed}（无滚轮 ${fr.plain}、含滚轮 ${fr.scrolled}）`, '', '| 指标 | 中位数 | 四分位 |', '| --- | --- | --- |');
-    row('起步前停顿 ms（无滚轮步）', fr.thinkStats); row('停顿时静止漂移 px', fr.idleDriftStats); row('中途停顿 ms（>200px 移动）', fr.midPauseStats);
+    row('起步前停顿 ms（无滚轮步）', fr.thinkStats); row('停顿时静止漂移 px', fr.idleDriftStats); row('瞄准前先挪开 px', fr.preMoveStats); row('挪开后到瞄准起步 ms', fr.aimPauseStats); row('中途停顿 ms（>200px 瞄准移动）', fr.midPauseStats);
     row('出现到开始滚动 ms', fr.scrollLeadStats); row('滚完到开始移动 ms', fr.scrollSettleStats); row('点错次数/步', fr.misses);
     lines.push('', `- 停顿期间有漂移（>2px）比例：${fmt(fr.idleMoveProbability)}；>200px 移动中途停顿比例：${fmt(fr.midPauseProbability)}；边移动边滚动比例：${fmt(fr.scrollDuringMoveProbability)}`);
+    lines.push(`- 瞄准前先挪开比例：${fmt(fr.preMoveProbability)}（${fr.preMoveCount}/${fr.aimed} 个无滚轮步）；挪开方向（0°右、顺时针每 45°）：${fr.preMoveDirections ? fr.preMoveDirections.map(p => fmt(p, 2)).join(' / ') : '-'}`);
+    lines.push(`- 瞄准段未拆出的步：${JSON.stringify(fr.aimRejected)}（start-moving=滚动未停或折返时仍在快速移动，too-late=瞄准段不足 30ms，short=离点击点不足 20px）`);
   }
   if (comparison) {
     lines.push('', '## 与当前算法（scripts/ghost-cursor.mjs）对比', '', 'KS<0.2 接近，0.2–0.4 偏离，>0.4 明显偏离；“差值”为（合成−真人）/真人。合并条数、坐标量化差异属于不修的问题，不列入。', '', '| 指标 | 真人中位 | 合成中位 | 差值 | KS | 判定 |', '| --- | --- | --- | --- | --- | --- |');
