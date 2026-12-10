@@ -1,5 +1,13 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S359 鼠标轨迹拟人化：generatePath/mouseMoveTo 新算法（进行中，未编译）
+
+- 问题（旧 SDK 实测 `mouseMoveTo` 派发给页面的 pointermove，3 个距离×3 个种子）：速度全程恒定（每段 min=med=max 0.2–0.3px/ms，无加减速）；900px 用时 3.0–4.4s；帧间隔随种子在 4–300ms 间变化，单步最大跳 87px；点数 11–71 与距离无关；除首尾外坐标均为小数；LCG 对相邻小种子首个输出几乎相同，seed 1..5 总在同一侧弯曲。
+- 新行为（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-generatepath)）：Fitts 时长；沿弧长的最小加加速度钟形速度（峰值约 30–50%）；约 16.7ms 帧采样带 ±6% 抖动；中间点整数像素且省略不变帧；控制点按运动方向排序；≥200px 约 35% 概率过冲 3–8%（≤40px）再修正；种子经 fmix32 打散。新算法下 JS 统计（seed 1–5）：50px≈0.3s/17 点，300px 0.6–0.9s，900px 0.8–1.2s/46–68 点；首末段速度约为峰值 3%；帧距中位 16.6–17.2ms；单步最大 35px；过冲 6/15（800px 200 种子中 72 次）。
+- 选项语义变化（调用方迁移）：`moveSpeed` 由“速度参数+点数启发”改为平均速度 px/ms，极小值不再因点数超限拒绝，只在自然时长超 86400000000ms 时拒绝；`durationMs` 由“按比例缩放时间”改为“决定总时长，帧距不变、点数随之变化”；`spreadOverride` 缺省由 `min(200,max(2,距离))` 改为 `min(120,max(2,距离×0.25))`。同一 seed 生成的轨迹与旧版不同；依赖旧轨迹逐点值的脚本需更新。方法签名、返回结构、端点与时长合同不变。
+- 同步：`moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs` 与 `scripts/ghost-cursor.mjs` 逐步同算法（Rust 单测含 JS 生成的金标准值）；`HUAIBAO_INPUT.md`、`HUAIBAO_CONTROLS.md`、`index.d.ts`。`node scripts/huaibao-docs-check.mjs` 通过。
+- 未验证：未编译，Rust 单测与 `scripts/ghost-path-regression.mjs`（原生与 JS 1e-8 对比）待构建后运行；Codex 浏览器 oracle 阻塞，未与真人或 Chrome 轨迹数据做统计对照。
+
 ## 2026-12-10 / S358 新增原生滚轮 `input.wheel`（进行中，未编译）
 
 - 原因：S357 后视口外元素仍由原生瞬时滚动露出，页面看不到 wheel；用户要求补原生滚轮供后续拟人滚动使用。

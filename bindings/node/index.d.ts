@@ -900,19 +900,19 @@ export interface MousePosition {
  */
 export interface MousePathOptions {
   /**
-   * uint32整数0..4294967295；省略从安全随机源取一次，后续使用局部LCG；固定输入/seed可复现。
+   * uint32整数0..4294967295；省略从安全随机源取一次；种子经fmix32打散后驱动局部LCG，固定输入/seed可复现。
    */
   seed?: number;
   /**
-   * 非负有限CSS距离；0关闭法向偏移，省略min(200,max(2,端点距离))。
+   * 控制点法向最大偏移，非负有限CSS像素；0为直线（仍有亚像素抖动），省略min(120,max(2,端点距离×0.25))。
    */
   spreadOverride?: number;
   /**
-   * 正有限速度参数；省略局部随机速度，还参与点数计算；过小导致超过10000点时拒绝，不静默截断。
+   * 平均速度px/ms，正有限数；总时长=弧长/moveSpeed（过冲修正段按一半速度）；省略按Fitts定律随距离计算；自然时长超过86400000000ms拒绝。
    */
   moveSpeed?: number;
   /**
-   * 总逻辑时长毫秒，有限0..86400000000；省略自然时长，显式值缩放时间偏移，但不能掩盖自然时间/点数超限。
+   * 总逻辑时长毫秒，有限0..86400000000；省略用自然时长。显式值决定总时长，帧距仍约16.7ms（超过9000帧时按比例放大），末点时间精确等于它；不能掩盖自然时长超限。
    */
   durationMs?: number;
 }
@@ -1160,8 +1160,8 @@ export interface HuaibaoControls {
      * @param to 有限根视口CSS终点，可负。
      * @param options 可省略；seed/速度/偏移/时长规则见MousePathOptions。
      * @returns MousePathPoint数组，生成器不附screen字段。
-     * @throws 非法形状、点数/自然时长超限、非有限数或未知选项拒绝。
-     * @remarks 无输入/时钟副作用，固定输入和seed可复现。
+     * @throws 非法形状、自然时长超限、非有限数或未知选项拒绝。
+     * @remarks 无输入/时钟副作用，固定输入和seed可复现。拟人特征：Fitts时长、钟形速度、约16.7ms帧采样、中间点整数像素且不重复、长距离约35%概率过冲再修正。
      */
     generatePath(from: MousePosition, to: MousePosition, options?: MousePathOptions): Promise<MousePathPoint[]>;
     /**

@@ -22,12 +22,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-/** 源于ghost-cursor纯轨迹思路（5525a783fcf833a60f1b0746a8f80653ccfee2ba）；改为局部种子、固定积分与严格预算，不包含浏览器控制。 */
+/** 路径形状沿用ghost-cursor的随机三次贝塞尔思路（5525a783fcf833a60f1b0746a8f80653ccfee2ba）；时长、速度曲线、采样与过冲为本地拟人化实现，与原生ghost.rs逐步一致。 */
 
 const MAX_TIME = 86400000000;
-const MAX_POINTS = 10000;
-const NODES = [0.1252334085114689, 0.3678314989981802, 0.5873179542866175, 0.7699026741943047, 0.9041172563704749, 0.9815606342467192];
-const WEIGHTS = [0.2491470458134028, 0.2334925365383548, 0.2031674267230659, 0.1600783285433462, 0.1069393259953184, 0.0471753363865118];
+const FRAME = 1000 / 60;
+const MAX_FRAMES = 9000;
+const TABLE = 64;
 
 /** 校验原始数值；@param {*} value 字段值；@param {string} name 错误字段；@returns {number} 原值；@throws {TypeError} 类型或有限性错误，不做强制转换。 */
 function number(value, name) {
@@ -64,21 +64,26 @@ function position(a, b, c, d, t) {
   return finite(abc + finite(bcd - abc) * t);
 }
 
-/** 固定12点积分使每段成本恒定；@param {object} a/b/c/d 四控制点；@returns {number} 三次曲线长度；@throws {TypeError} 中间溢出；不按总点数嵌套积分。 */
-function length(a, b, c, d) {
-  const ax = finite(b.x - a.x), ay = finite(b.y - a.y), bx = finite(c.x - b.x), by = finite(c.y - b.y), cx = finite(d.x - c.x), cy = finite(d.y - c.y);
-  const speed = t => {
-    const u = 1 - t;
-    const dx = finite(3 * u * u * ax + 6 * u * t * bx + 3 * t * t * cx);
-    const dy = finite(3 * u * u * ay + 6 * u * t * by + 3 * t * t * cy);
-    return finite(Math.hypot(dx, dy));
-  };
-  let sum = 0;
-  for (let i = 0; i < NODES.length; i++) sum = finite(sum + WEIGHTS[i] * finite(speed(0.5 * (1 - NODES[i])) + speed(0.5 * (1 + NODES[i]))));
-  return finite(0.5 * sum);
-}
+/** 最小加加速度进度曲线；@param {number} x 归一化时间[0,1]；@returns {number} 归一化行程[0,1]，起止速度与加速度为0，速度呈钟形。 */
+function minimumJerk(x) { return x * x * x * (10 + x * (-15 + 6 * x)); }
 
-/** 生成纯数值轨迹；@param {{x:number,y:number}} from 精确起点；@param {{x:number,y:number}} to 精确终点；@param {{seed?:number,spreadOverride?:number,moveSpeed?:number,durationMs?:number}} options 局部uint32种子、同侧弯曲幅度、正速度及总时长；@returns {{x:number,y:number,timeOffsetMs:number}[]} 相对毫秒、单调不减的独立点数组；@throws {TypeError|Error} 非法字段/类型、溢出/点数或自然时长超限、缺平台随机源；不派发事件、不安装全局属性，显式seed可在无宿主VM使用。 */
+/** 四舍五入到整数像素；@param {number} value 坐标；@returns {number} floor(value+0.5)，与Rust实现一致（不用Math.round避免负半值差异）。 */
+function pixel(value) { return Math.floor(value + 0.5); }
+
+/**
+ * 生成拟人鼠标轨迹（纯数值，不派发事件）。
+ *
+ * 时长按Fitts定律随距离对数增长（给moveSpeed时为弧长/平均速度，给durationMs时为该值）；速度沿弧长按最小加加速度钟形分布、峰值略靠前；
+ * 采样按约16.7ms一帧并带±6%抖动（总时长超过9000帧时按比例放大帧距）；中间点取整数像素并省略位置不变的帧；
+ * 距离≥200px时35%概率越过目标3–8%（最多40px）再以一小段修正移动回到终点。
+ *
+ * @param {{x:number,y:number}} from 精确起点（首点原样保留，时间0）。
+ * @param {{x:number,y:number}} to 精确终点（末点原样保留）。
+ * @param {{seed?:number,spreadOverride?:number,moveSpeed?:number,durationMs?:number}} options seed为uint32可复现种子，缺省取一次平台安全随机；spreadOverride为控制点法向最大偏移（像素，非负，0为直线），缺省min(120,max(2,距离×0.25))；moveSpeed为平均速度px/ms（正数）；durationMs为总时长0..86400000000毫秒。
+ * @returns {{x:number,y:number,timeOffsetMs:number}[]} 2..约9600点，时间单调不减；有durationMs时末点时间精确等于它。零距离返回两项相同坐标、时间0与durationMs??0。
+ * @throws {TypeError} 非法字段/类型、几何溢出、自然时长超过86400000000ms（显式durationMs不能掩盖）。
+ * @throws {Error} 未给seed且平台缺crypto.getRandomValues。
+ */
 export function generatePath(from, to, options = {}) {
   const a = point(from, 'from'), d = point(to, 'to');
   object(options, ['seed', 'spreadOverride', 'moveSpeed', 'durationMs'], 'options');
@@ -97,40 +102,73 @@ export function generatePath(from, to, options = {}) {
     if (typeof globalThis.crypto?.getRandomValues !== 'function') throw new Error('A platform crypto.getRandomValues source or explicit seed is required');
     state = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
   }
+  // 先用murmur3 fmix32打散种子：LCG对相邻小种子的首个输出几乎相同（seed 1..5首值都≈0.236），不打散会让小种子总是同侧弯曲、同一过冲判定。
+  state ^= state >>> 16; state = Math.imul(state, 0x85ebca6b); state ^= state >>> 13; state = Math.imul(state, 0xc2b2ae35); state = (state ^ (state >>> 16)) >>> 0;
   const random = () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296; };
+  // 随机数抽取顺序是与Rust实现的共同合同：过冲判定 → (过冲幅度/侧偏) → 弯曲侧 → 两个控制点 → 时长参数 → 每帧(帧距, 抖动)。
+  const ux = dx / distance, uy = dy / distance;
+  let tx = d.x, ty = d.y;
+  if (random() < 0.35 && distance >= 200) {
+    const magnitude = Math.min(40, distance * (0.03 + 0.05 * random()));
+    const lateral = (random() - 0.5) * 0.5 * magnitude;
+    tx = finite(d.x + ux * magnitude + uy * lateral);
+    ty = finite(d.y + uy * magnitude - ux * lateral);
+  }
+  const mx = finite(tx - a.x), my = finite(ty - a.y), mainDistance = finite(Math.hypot(mx, my));
+  const nx = my / mainDistance, ny = -mx / mainDistance;
   const side = random() >= 0.5 ? 1 : -1;
-  const spread = spreadOverride ?? Math.min(200, Math.max(2, distance));
-  const nx = dy / distance, ny = -dx / distance;
+  const spread = spreadOverride ?? Math.min(120, Math.max(2, distance * 0.25));
   const anchor = () => {
-    const t = random(), r = random(), offset = finite(side * spread * r);
-    return { x: finite(a.x + dx * t + nx * offset), y: finite(a.y + dy * t + ny * offset) };
+    const t = 0.1 + 0.8 * random(), offset = side * spread * random();
+    return { t, x: finite(a.x + mx * t + nx * offset), y: finite(a.y + my * t + ny * offset) };
   };
   let b = anchor(), c = anchor();
-  if (b.x > c.x) [b, c] = [c, b];
-  const curveLength = finite(length(a, b, c, d) * 0.8);
-  const countSpeed = moveSpeed === undefined ? random() : finite(25 / moveSpeed);
-  const count = Math.max(2, Math.ceil(finite((Math.log2(Math.log2(curveLength / 100 + 1) + 1) + 25 * countSpeed) * 3)));
-  if (count > MAX_POINTS) throw new TypeError('Path exceeds 10000 points');
-  const speed = moveSpeed === undefined ? 0.5 + 0.5 * random() : moveSpeed;
-  const points = new Array(count);
-  // 均匀参数采样与固定积分各只遍历一次，避免上游逐点重复积分随点数平方增长。
-  for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    const p = i === 0 ? a : i === count - 1 ? d : { x: position(a.x, b.x, c.x, d.x, t), y: position(a.y, b.y, c.y, d.y, t) };
-    points[i] = { x: p.x, y: p.y, timeOffsetMs: 0 };
+  if (b.t > c.t) [b, c] = [c, b];
+  // 64段弦长表近似弧长，速度曲线作用在弧长上而不是贝塞尔参数上；每帧用单调游标反查，整体O(64+帧数)。
+  const table = new Array(TABLE + 1).fill(0);
+  let px = a.x, py = a.y;
+  for (let i = 1; i <= TABLE; i++) {
+    const t = i / TABLE, qx = position(a.x, b.x, c.x, tx, t), qy = position(a.y, b.y, c.y, ty, t);
+    table[i] = finite(table[i - 1] + Math.hypot(qx - px, qy - py));
+    px = qx; py = qy;
   }
-  let total = 0;
-  for (let i = 1; i < count; i++) {
-    const p0 = points[i - 1], p1 = points[i];
-    const p2 = points[i + 1] ?? { x: finite(2 * p1.x - p0.x), y: finite(2 * p1.y - p0.y) };
-    const p3 = points[i + 2] ?? { x: finite(2 * p2.x - p1.x), y: finite(2 * p2.y - p1.y) };
-    total = finite(total + finite(Math.round(finite(length(p0, p1, p2, p3) / speed))));
-    if (total > MAX_TIME) throw new TypeError('Natural path duration exceeds the time budget');
-    points[i].timeOffsetMs = total;
+  const curveLength = table[TABLE];
+  const fittsA = 90 + 40 * random(), fittsB = 130 + 40 * random(), skew = 0.8 + 0.2 * random(), correctionRoll = random();
+  const correction = finite(Math.hypot(d.x - tx, d.y - ty));
+  const mainTime = finite(moveSpeed === undefined ? fittsA + fittsB * Math.log2(curveLength / 32 + 1) : curveLength / moveSpeed);
+  const correctionTime = correction === 0 ? 0 : finite(moveSpeed === undefined ? 110 + 60 * correctionRoll + 20 * Math.sqrt(correction) : 2 * correction / moveSpeed);
+  const natural = finite(mainTime + correctionTime);
+  if (natural > MAX_TIME) throw new TypeError('Natural path duration exceeds the time budget');
+  const total = durationMs ?? natural;
+  const mainEnd = natural === 0 ? total : total * (mainTime / natural);
+  const frame = Math.max(FRAME, total / MAX_FRAMES);
+  const points = [{ x: a.x, y: a.y, timeOffsetMs: 0 }];
+  let lastX = a.x, lastY = a.y, cursor = 0, time = 0;
+  for (;;) {
+    time = finite(time + frame * (1 + (random() - 0.5) * 0.12));
+    if (time >= total) break;
+    const jitter = (random() - 0.5) * 1.2;
+    let x, y;
+    if (time < mainEnd) {
+      const tau = time / mainEnd;
+      const target = minimumJerk(Math.pow(tau, skew)) * curveLength;
+      while (cursor < TABLE - 1 && table[cursor + 1] < target) cursor++;
+      const span = table[cursor + 1] - table[cursor];
+      const t = (cursor + (span > 0 ? Math.min(1, Math.max(0, (target - table[cursor]) / span)) : 0)) / TABLE;
+      const wobble = jitter * Math.sin(Math.PI * tau);
+      x = position(a.x, b.x, c.x, tx, t) + nx * wobble;
+      y = position(a.y, b.y, c.y, ty, t) + ny * wobble;
+    } else {
+      const tau = (time - mainEnd) / (total - mainEnd), s = minimumJerk(tau), wobble = jitter * Math.sin(Math.PI * tau);
+      x = tx + (d.x - tx) * s + nx * wobble;
+      y = ty + (d.y - ty) * s + ny * wobble;
+    }
+    x = pixel(finite(x)); y = pixel(finite(y));
+    if (x === lastX && y === lastY) continue;
+    points.push({ x, y, timeOffsetMs: time });
+    lastX = x; lastY = y;
   }
-  if (durationMs !== undefined) {
-    for (let i = 1; i < count; i++) points[i].timeOffsetMs = finite(durationMs * (total === 0 ? i / (count - 1) : points[i].timeOffsetMs / total));
-    points[count - 1].timeOffsetMs = durationMs;
-  }
+  if (points.length > 1 && lastX === d.x && lastY === d.y) points.pop();
+  points.push({ x: d.x, y: d.y, timeOffsetMs: total });
   return points;
 }
