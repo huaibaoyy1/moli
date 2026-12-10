@@ -898,27 +898,196 @@ export interface MousePosition {
 /**
  * 原生轨迹生成参数；省略自动计算，null/未知字段/非法数值拒绝。不保证与第三方ghost-cursor实现逐点一致。
  */
+/**
+ * 正态分布参数。
+ */
+export interface MouseMeanSd {
+  /** 均值；合法范围由所在字段注明。 */
+  mean: number;
+  /** 标准差，非负；上限由所在字段注明。 */
+  sd: number;
+}
+/**
+ * 对数正态分布参数：样本 = exp(mu + sigma·N(0,1))，单位为毫秒（或次数）取自然对数后的值。
+ */
+export interface MouseLogNormal {
+  /** 对数均值，有限数 -10..15；例如 Math.log(180) 表示中位数 180ms。 */
+  mu: number;
+  /** 对数标准差，0..3。 */
+  sigma: number;
+}
+/**
+ * 个人鼠标 profile（schemaVersion 1），由 scripts/mouse-calibration/fit.mjs 从录制数据拟合；也可手写。
+ * 传给 generatePath/mouseMoveTo 的 `profile` 选项后，轨迹按其中参数合成；不传时行为不变。未知字段、缺必填段、越界均抛 TypeError。
+ */
+export interface MouseProfile {
+  /** 固定为 1。 */
+  schemaVersion: 1;
+  /** Fitts 时长：MT = a + b·log2(弧长/W + 1)，再乘 exp(residualSd·N(0,1))。 */
+  fitts: {
+    /** 截距 ms，0..10000。 */
+    a: number;
+    /** 斜率 ms/bit，(0, 10000]。 */
+    b: number;
+    /** 时长对数残差标准差，0..2。 */
+    residualSd: number;
+    /** 未给 targetWidth 时使用的目标宽度 W（px），(0, 10000]。 */
+    defaultWidth: number;
+  };
+  /** 主运动的归一化速度曲线：21 个非负数（0..1e6），首尾必须为 0 且至少一个为正；运行时积分成进度曲线。 */
+  velocityShape: number[];
+  /** 没有过冲时主运动走到全程的比例：mean 0.5..1.2，sd 0..0.5；运行时夹到 0.6..1，小于 1 时由修正子运动补完。 */
+  primaryReach: MouseMeanSd;
+  /** 修正子运动。 */
+  submovement: {
+    /** 按距离的发生概率表 [[距离px, 概率0..1], ...]，1..32 项，距离严格递增，区间内线性插值、两端取端点值；每次修正独立判定。 */
+    probability: [number, number][];
+    /** 最多修正次数，整数 0..3；有过冲时至少 1 次。 */
+    maxCount: number;
+    /** 每次修正的时长（未给 moveSpeed 时使用）。 */
+    durationMs: MouseLogNormal;
+  };
+  /** 过冲。 */
+  overshoot: {
+    /** 按距离的过冲概率表，格式同 submovement.probability。 */
+    probability: [number, number][];
+    /** 过冲幅度占距离的比例：mean 0..1，sd 0..1（取绝对值）。 */
+    ratio: MouseMeanSd;
+    /** 过冲最大像素，0..10000。 */
+    maxPx: number;
+  };
+  /** 弯曲：按运动方向分 8 档（0° 向右、顺时针，每 45° 一档，索引 0..7）。 */
+  curvature: {
+    /** 恰好 8 项。 */
+    bins: {
+      /** 向左弯（沿运动方向看）的概率，0..1。 */
+      leftProbability: number;
+      /** 最大侧偏占距离的比例：mean 0..1，sd 0..1（取绝对值）。 */
+      ratio: MouseMeanSd;
+    }[];
+  };
+  /** 低频手抖（法向，两端衰减为 0）。 */
+  tremor: {
+    /** 主频 Hz，0..50。 */
+    frequencyHz: number;
+    /** 幅度 px，0..10；0 关闭。 */
+    amplitudePx: number;
+  };
+  /** 事件采样。 */
+  sampling: {
+    /** 帧距 ms，1..1000（60Hz 约 16.67）；总时长超过 9000 帧时自动放大。 */
+    frameMs: number;
+    /** 每帧帧距的相对抖动幅度，0..0.5。 */
+    jitterRatio: number;
+  };
+  /** 点击时序（轨迹生成不使用，供 scripts/mouse-calibration/human.mjs 的 sampleClick；可省略或为 null）。 */
+  click?: {
+    /** 到达目标后到按下的停顿。 */
+    dwellMs: MouseLogNormal;
+    /** 按住时长。 */
+    pressMs: MouseLogNormal;
+    /** 落点散布。 */
+    landing: {
+      /** 落点相对目标中心的标准差占目标宽/高的比例，0..2。 */
+      sdRatio: number;
+    };
+  } | null;
+  /** 滚轮习惯（轨迹生成不使用，供 human.mjs 的 wheelSteps；可省略或为 null）。 */
+  wheel?: {
+    /** 每格滚动量（px，对应 WheelEvent.deltaY），0.001..10000。 */
+    notchDelta: number;
+    /** 同一段内相邻两格的间隔。 */
+    intervalMs: MouseLogNormal;
+    /** 每段连续滚动的格数。 */
+    burstNotches: MouseLogNormal;
+    /** 段与段之间的停顿。 */
+    pauseMs: MouseLogNormal;
+    /** 结尾多滚一格再回滚一格的概率，0..1。 */
+    reverseProbability: number;
+  } | null;
+  /** 拟合来源元数据，任意 JSON，不校验、不使用。 */
+  source?: unknown;
+}
+/**
+ * 回放库（schemaVersion 1），由 scripts/mouse-calibration/build-library.mjs 生成，交给 input.loadTraceLibrary 注册。
+ */
+export interface TraceLibrary {
+  /** 固定为 1。 */
+  schemaVersion: 1;
+  /** 1..10000 条，总点数不超过 2000000。 */
+  traces: {
+    /** [t, x, y]：毫秒与像素，相对运动起点；首点必须是 [0,0,0]，t 单调不减，末点为点击位置且距起点 ≥1px；2..10000 点。 */
+    points: [number, number, number][];
+    /** 元数据（试次 id），不参与计算。 */
+    id?: unknown;
+    /** 元数据（录制时的目标宽度），不参与计算。 */
+    w?: unknown;
+    /** 元数据（录制时的移动时间），不参与计算。 */
+    mt?: unknown;
+  }[];
+  /** 建库来源元数据，任意 JSON，不校验、不使用。 */
+  source?: unknown;
+}
+/**
+ * 回放选项：从已注册的库里挑一条距离（±25%）与方向（±30°）相近的真人轨迹，按新起止点变换后输出。
+ */
+export interface MouseReplayOptions {
+  /** input.loadTraceLibrary 返回的库 id；未知或已被淘汰抛 TypeError（零距离时也校验）。 */
+  library: string;
+  /** 没有相近轨迹时的处理：'synthetic'（缺省，退回 profile 或缺省算法，结果与不带 replay 相同）或 'error'（抛 TypeError）。 */
+  fallback?: 'synthetic' | 'error';
+}
 export interface MousePathOptions {
   /**
-   * uint32整数0..4294967295；省略从安全随机源取一次，后续使用局部LCG；固定输入/seed可复现。
+   * uint32整数0..4294967295；省略从安全随机源取一次；种子经fmix32打散后驱动局部LCG，固定输入/seed可复现。
    */
   seed?: number;
   /**
-   * 非负有限CSS距离；0关闭法向偏移，省略min(200,max(2,端点距离))。
+   * 控制点法向最大偏移，非负有限CSS像素；0为直线（仍有亚像素抖动），省略min(120,max(2,端点距离×0.25))。
    */
   spreadOverride?: number;
   /**
-   * 正有限速度参数；省略局部随机速度，还参与点数计算；过小导致超过10000点时拒绝，不静默截断。
+   * 平均速度px/ms，正有限数；总时长=弧长/moveSpeed（过冲修正段按一半速度）；省略按Fitts定律随距离计算；自然时长超过86400000000ms拒绝。
    */
   moveSpeed?: number;
   /**
-   * 总逻辑时长毫秒，有限0..86400000000；省略自然时长，显式值缩放时间偏移，但不能掩盖自然时间/点数超限。
+   * 总逻辑时长毫秒，有限0..86400000000；省略用自然时长。显式值决定总时长，帧距仍约16.7ms（超过9000帧时按比例放大），末点时间精确等于它；不能掩盖自然时长超限。
    */
   durationMs?: number;
+  /**
+   * Fitts 公式中的目标宽度 W（px），(0, 10000]；省略用 profile.fitts.defaultWidth，没有 profile 时 32。只影响 profile 合成与回放的时长缩放。
+   */
+  targetWidth?: number;
+  /**
+   * 个人鼠标参数；给出后按 profile 合成（与 spreadOverride 互斥，可与 moveSpeed/durationMs/targetWidth 同用）。显式 null 拒绝。
+   */
+  profile?: MouseProfile;
+  /**
+   * 回放真人轨迹；与 spreadOverride、moveSpeed 互斥，可与 profile（时间缩放与兜底）、durationMs、seed 同用。显式 null 拒绝。
+   * 生成的点列与合成轨迹一样按虚拟时钟推进，不真实等待。
+   */
+  replay?: MouseReplayOptions;
 }
 /**
  * 轨迹点；继承根视口x/y，时间偏移非负单调。screenX/screenY仅供显式mouseMove成对提供，generatePath不生成它们。
  */
+/**
+ * input.wheel的一格滚轮输入。
+ */
+export interface WheelStep {
+  /**
+   * 横向滚动量，CSS像素（deltaMode=0），正值向右；省略为0；必须是有限数。
+   */
+  deltaX?: number;
+  /**
+   * 纵向滚动量，CSS像素（deltaMode=0），正值向下；省略为0；Windows Chrome滚一格通常为100。
+   */
+  deltaY?: number;
+  /**
+   * 相对本次调用开始的逻辑毫秒偏移，必须非负且沿数组单调不减，不是Unix时间。
+   */
+  timeOffsetMs: number;
+}
 export interface MousePathPoint extends MousePosition {
   /**
    * 相对此轨迹起点的逻辑毫秒偏移，必须非负且沿数组单调，不是Unix时间。
@@ -1143,8 +1312,8 @@ export interface HuaibaoControls {
      * @param to 有限根视口CSS终点，可负。
      * @param options 可省略；seed/速度/偏移/时长规则见MousePathOptions。
      * @returns MousePathPoint数组，生成器不附screen字段。
-     * @throws 非法形状、点数/自然时长超限、非有限数或未知选项拒绝。
-     * @remarks 无输入/时钟副作用，固定输入和seed可复现。
+     * @throws 非法形状、自然时长超限、非有限数或未知选项拒绝。
+     * @remarks 无输入/时钟副作用，固定输入和seed可复现。拟人特征：Fitts时长、钟形速度、约16.7ms帧采样、中间点整数像素且不重复、长距离约35%概率过冲再修正。
      */
     generatePath(from: MousePosition, to: MousePosition, options?: MousePathOptions): Promise<MousePathPoint[]>;
     /**
@@ -1161,7 +1330,7 @@ export interface HuaibaoControls {
      * @param selector 当前Page原生查询可解析的CSS selector；宿主不接受直接传Node/Element。
      * @returns 原生点击结果JSON。
      * @throws 未匹配、不可定位、关闭布局或执行异常使调用拒绝。
-     * @remarks 依赖原生几何和输入流程，不等于Element.click或JS dispatchEvent；不自行合并pointerdown/up/click为同一脚本事件。
+     * @remarks 依赖原生几何和输入流程，不等于Element.click或JS dispatchEvent；不自行合并pointerdown/up/click为同一脚本事件。定位规则：鼠标当前位置已命中目标时原地点击（不滚动、不补mousemove）；否则按最小距离滚入视口（已可见不滚），移到可见矩形中心再点击。
      */
     click(selector: string): Promise<JsonValue>;
     /**
@@ -1169,6 +1338,7 @@ export interface HuaibaoControls {
      * @param selector 用于定位目标的CSS selector。
      * @returns 原生按下结果JSON；之后需pointerUp完成释放。
      * @throws 非法选择器、无目标/几何、当前输入状态或执行错误拒绝。
+     * @remarks 定位规则同click：鼠标已在目标上则原地按下；否则按最小距离滚入视口后移到中心按下。先用mouseMoveTo移入元素可避免瞬移。
      */
     pointerDown(selector: string): Promise<JsonValue>;
     /**
@@ -1176,9 +1346,25 @@ export interface HuaibaoControls {
      * @param selector 可选目标CSS selector；省略沿原生当前输入/命中状态，不用空字符串代替省略。
      * @returns 原生释放结果JSON。
      * @throws 目标/输入状态、时钟事务或执行错误拒绝。
-     * @remarks 不会撤销此前按下事件；按住时间可用clock推进，但需await事务结束后再释放。
+     * @remarks 不会撤销此前按下事件；按住时间可用clock推进，但需await事务结束后再释放。给出目标时定位规则同click：鼠标已在目标上则原地释放，否则保持按压移到目标中心再释放。
      */
     pointerUp(selector?: string): Promise<JsonValue>;
+    /**
+     * 在原生鼠标当前位置按逻辑时间派发滚轮。
+     * @param steps 1..10000项有序滚轮步；位置取上一次原生鼠标输入的终点，从未输入过为根视口(0,0)，不移动鼠标。
+     * @returns 原生推进结果JSON（now/advancedMs/tasks/frozen），完成后保持冻结，需要时clock.resume。
+     * @throws 非数组、项数越界、缺timeOffsetMs、未知字段、非有限数或偏移倒序抛错；推进事务冲突、布局或执行失败使Promise拒绝，已发生的滚动不回滚。
+     * @remarks 派发trusted WheelEvent（deltaMode=0）；未被preventDefault时由引擎瞬时滚动最近可滚容器并派生scroll事件，无平滑动画、不派发旧式mousewheel。
+     */
+    wheel(steps: WheelStep[]): Promise<JsonValue>;
+    /**
+     * 注册回放库，供 generatePath/mouseMoveTo 的 replay.library 使用。
+     * @param library build-library.mjs 生成的库对象（不要传文件路径；先读文件再 JSON.parse）。
+     * @returns 库 id（`trace-library-<序号>`）。
+     * @throws 结构或数值不合法使 Promise 拒绝（TypeError）。
+     * @remarks 注册表为进程级：同一 Core 进程内所有 Page 共用，加载一次即可在其它 Page 使用；最多保留 8 个，超出淘汰最久未使用的。不派发事件、不推进时钟。
+     */
+    loadTraceLibrary(library: TraceLibrary): Promise<string>;
   };
 }
 /**
@@ -1198,16 +1384,16 @@ export interface Page {
    */
   addInitScript(source: string): Promise<void>;
   /**
-   * 导航当前Page，可配置不发送Referer。
-   * @param url 目标URL字符串，按原生导航规则校验；本地响应请用resources.local等配置。
-   * @param options 可省略，仅支持referrerPolicy:no-referrer；未知选项拒绝。
-   * @returns 原生导航JSON结果，不保证业务应用全部timer/异步工作已完成。
-   * @throws 非法参数、网络/脚本/宿主watchdog、beforeParse拒绝及关闭/暂停状态使Promise拒绝。
-   * @remarks 等待此前登记的必要订阅屏障；observe回调可见正文不等于解析前拦截。独立Page不互相串行等待。
+   * 以浏览器身份导航当前Page，等同在地址栏输入网址。
+   * @param url 目标URL字符串，只接受HTTP/HTTPS或about:blank；本地响应请用resources.local等配置。
+   * @param options 可省略；仅接受referrerPolicy:no-referrer，其余选项拒绝。
+   * @returns 原生导航JSON结果（最终地址），不保证业务应用全部timer/异步工作已完成。
+   * @throws 非法参数、网络/宿主watchdog、beforeParse拒绝及关闭/暂停状态使Promise拒绝。
+   * @remarks 请求不发Referer，Sec-Fetch-Site为none并带Sec-Fetch-User:?1，新文档document.referrer为空；目标与当前文档URL相同时替换当前历史条目，history.length不增长。要模拟“从当前页跳转”，在page.evaluate里执行location.href赋值。等待此前登记的必要订阅屏障；observe回调可见正文不等于解析前拦截。独立Page不互相串行等待。
    */
   goto(url: string, options?: {
     /**
-     * 只接受no-referrer，用于该次导航抑制Referer；省略沿原生策略，不声明支持完整浏览器ReferrerPolicy枚举。
+     * 只接受no-referrer。goto已一律不发Referer，该选项与省略等价，不再改变行为。
      */
     referrerPolicy?: 'no-referrer';
   }): Promise<JsonValue>;

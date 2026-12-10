@@ -1,5 +1,38 @@
 # 执行计划
 
+## S360–S365 鼠标轨迹按真人数据校准（20261210，用户改为由本会话直接实施）
+
+方案与完整要求：[S-mouse-trajectory-calibration.md](S-mouse-trajectory-calibration.md)。用户 2026-12-10 决定：录制 → 分析对比 → A（拟合 profile）与 B（回放变形，可选模式）都做；`getCoalescedEvents` 空数组与整数坐标两处问题本任务不修，只记风险。
+
+```text
+S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> S363 A 拟合profile -> S364 B 回放库/replay
+                                                        \-> S365(可选) 拖动滑块
+```
+
+- S360 录制工具：【状态】已完成（`9dcd48d1a8`）；【文件】scripts/mouse-calibration/recorder.html（单文件，去掉了 serve.mjs）；【证据】旧 SDK 在 Moli 中自动走 3 个试次，3/3 有效，每试次约 260 条事件、约 85 条 pointerrawupdate，secureContext=true。
+- S360 补充（20261210）：录制改为不限条数、随时开始/停止（Esc 或停止按钮，未完成试次记 `stopped`），新增滚轮模式；【证据】旧 SDK 冒烟：点击 3/3 有效、第 4 条 stopped、滚轮 1 条有效（旧 SDK 无原生 wheel，用 scrollTop 代替）、第 2 条 stopped。
+- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】不限条数，建议点击约 200 条、滚轮 20 条以上起步，可多次补录；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
+- S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
+- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码与文档已写完，未编译）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
+- S364 B 回放：【状态】进行中（代码与文档已写完，未编译）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
+- S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
+
+## S357–S359 鼠标输入拟人化（20261210）
+
+用户 2026-12-10 要求：元素输入按方案 B 定位（click 一起改）；新增原生滚轮；鼠标轨迹改为更拟人。三阶段必须串行，均由主线程完成。
+
+- S357 元素输入定位规则：【状态】进行中（源码、手册、d.ts、回归脚本已写，未编译）；【涉及文件】moli-renderer-v8/src/script_vm/{element_click.rs,element_click/actions.rs}、moli-renderer-v8/src/native_bridge/element{.rs,/geometry.rs,/geometry/scroll_into_view.rs}、Huaibao/HUAIBAO_INPUT.md、bindings/node/index.d.ts、scripts/huaibao-input-regression.cjs、HUAIBAO_UPDATES.md；【证据】旧行为实测与回归脚本对旧 SDK 5/5 失败（见 HUAIBAO_UPDATES S357）；【恢复条件】编译后用新 SDK 运行回归脚本 5/5 通过，CDP 元素点击回归不变。
+- S358 原生滚轮 `huaibao.input.wheel`：【状态】进行中（源码、手册、示例、d.ts、回归已写，未编译）；【涉及文件】moli-renderer-v8/src/context_bootstrap/huaibao/input.rs、script_vm/element_click/actions.rs（`huaibao_mouse_position`）、bindings/node/{index.js,index.d.ts}、Huaibao/{HUAIBAO_INPUT,HUAIBAO_CONTROLS,HUAIBAO_QUICKSTART}.md、scripts/huaibao-input-regression.cjs；【证据】文档检查 native 33/examples 76 通过；回归对旧 SDK 9/9 失败（变异对照）；【恢复条件】编译后新 SDK 回归 9/9 与 `run.mjs --case input.wheel` 通过。
+- S359 轨迹拟人化：【状态】进行中（ghost.rs 与 ghost-cursor.mjs 新算法、手册、d.ts 已写，未编译；JS 统计见 HUAIBAO_UPDATES S359）；【恢复条件】编译后 Rust 单测（含金标准）、ghost-path-regression、新 SDK 上 move-analysis 复测通过；【前置】S358；【现状证据】mouseMoveTo 实测速度恒定（每段 min=med=max 0.2–0.3px/ms）、900px 耗时 3.0–4.4s、事件间隔 6–300ms 随种子变化、单步最大 87px、除首尾外坐标均为小数、点数 11–71 与距离无关；【计划】Fitts 时长、钟形（最小加加速度）速度、约 16.7ms 采样、整数坐标、长距离概率过冲回调；原生与 `scripts/ghost-cursor.mjs` 同步并更新等价测试与手册。
+
+## S356 导航来源一致性修复（20261210）
+
+- 【阶段】：S356；【阶段目标】：主框架脚本导航的 `document.referrer` 与实际 `Referer` 一致、遵守发起文档来源策略；宿主 `goto` 等同地址栏输入（不发 Referer、Sec-Fetch-Site none、Sec-Fetch-User ?1）；【前置依赖】：用户 2026-12-10 要求“先修复，攒多一点再触发编译”；【是否可并行】：必须串行；【当前状态】：进行中（源码与单测已写，未编译、单测未运行）；【证据】：修复前实测见 MOLI_IMPROVEMENTS S356（arm64 SDK 与官方 v1.1.31 CDP 对照，本地HTTP回显）；【覆盖进度】：源码100%，验证0%；【涉及文件】：moli-fetch/src/{request.rs,blocking/mod.rs}、moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs 及其 tests.rs、moli-renderer-v8/src/native_bridge/context_host/navigation.rs、moli-renderer-v8/src/script_vm/child_frame_runtime.rs、moli-renderer-v8/src/runtime/{page_commands.rs,page_surface/commands.rs}、moli-renderer-v8/src/context_bootstrap{.rs,/navigation_serialize.rs}、moli-core/src/runtime/embed_support.rs、moli-embed/src/{owner.rs,owner/page.rs}、Huaibao/examples/host-controls/reset_approval.rs、Huaibao/HUAIBAO_NETWORK.md、bindings/node/index.d.ts、HUAIBAO_UPDATES.md、MOLI_IMPROVEMENTS.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：与 S355 一起触发编译；`cargo test -p moli-fetch`、`-p moli-renderer-v8` 跟随导航单测通过；arm64 SDK 用 `referer-check.cjs` 复测：goto 无 Referer/Sec-Fetch-Site none/User ?1/document.referrer 空，页面 `location.href` 跳转 document.referrer 等于 Referer，`<meta name="referrer" content="no-referrer">` 页面跳转不发 Referer；Codex 浏览器 oracle 可用时补采。待用户决定：是否删除 `goto` 的 `referrerPolicy` 选项；`Sec-Fetch-User` 与 `input.click` 跳转拒绝两项另行处理。
+
+## S355 同一Page连续导航内存泄漏修复（20261209）
+
+- 【阶段】：S355；【阶段目标】：同一Page连续导航内存收敛，作为后续Page轻量回收的前置条件；【前置依赖】：用户确认“必须先修泄漏”并同意弱引用方案，要求暂不编译；【是否可并行】：必须串行；【当前状态】：进行中（JS堆泄漏已修复并实测；残留增长经bpftrace定位为会话历史无上限，已按用户确认实现历史上限50条与同URL同源assign转replace，未编译、单测未运行）；【证据】：Actions 48419649667 linux-arm64产物实测，见MOLI_IMPROVEMENTS S355：JS堆12000次内1.6–11MB不增长，RSS 10500次316MB（修复前620MB），接管12项与行为回归43项全部通过，`MALLOC_ARENA_MAX=1`下残留走势不变；【覆盖进度】：源码100%，JS堆泄漏验证完成，原生残留0%，Windows单测未跑；【超时时间】：90分钟；【步数上限】：120；【涉及文件】：moli-webapi-declare/src/debug.rs、moli-webapi-declare/src/__private.rs、moli-session-history/src/{joint,lib,tests}.rs、moli-history/src/{window,tests}.rs、moli-page-types/src/navigation_history.rs、moli-protocol/src/conn/state/{navigation,tests}.rs、moli-renderer-v8/src/context_bootstrap/location_navigation.rs、Huaibao/HUAIBAO_NETWORK.md、UPSTREAM_SYNC.md、本计划、MOLI_IMPROVEMENTS.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：用户同意后编译；`cargo test -p moli-session-history -p moli-history -p moli-page-types`与`moli-protocol`历史状态单测通过；同一Page不同URL导航200次后`history.length`与`navigation.entries().length`为50、`history.back()`正常，同URL导航20次后`history.length`不变；`cargo test -p moli-webapi-declare --profile quick-dev`通过；Actions arm64 SDK同一Page连续导航12000次RSS与JS堆收敛；多次导航后`configure_webidl`在主文档与iframe仍生效、非法目标报原错误。若仍有残留增长，改用dev版`moli serve`的CDP HeapProfiler对比堆快照继续定位。
+
 ## S354 原生调用热路径与TextEncoder优化（20261209）
 
 - 【阶段】：S354；【阶段目标】：在不改变公开行为的前提下降低每次原生WebIDL调用的固定开销（私有键缓存、Attr守卫、宿主槽单次查找、品牌名字表FNV、接管快速返回）并优化TextEncoder.encode；【前置依赖】：S353后用户要求“全做、在二开基础上做、不在本机验证”；【是否可并行】：必须串行；【当前状态】：进行中（源码与文档已提交PR，待用户Windows编译与回归）；【证据】：本机arm64 SDK/官方v1.1.31对照与perf结论见MOLI_IMPROVEMENTS S354；源码未编译；【覆盖进度】：源码100%（跨源外形懒安装未做，见更新记录），验证0%；【超时时间】：120分钟；【步数上限】：150；【涉及文件】：moli-v8-util/src/symbols.rs、moli-webapi-declare/src/{brand,debug}.rs、moli-renderer-v8/src/util.rs、moli-renderer-v8/src/native_bridge/document/attributes/attr_object/instance/accessors.rs、moli-renderer-v8/src/context_bootstrap/constructors/text_codecs.rs、moli-wpt-compat textencoder-basic用例及manifest、本计划、MOLI_IMPROVEMENTS.md、DEBT.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：Windows quick构建通过，`cargo test -p moli-v8-util`、`-p moli-webapi-declare`、`-p moli-curl`及`textencoder-basic`等定向WPT通过，再做30并发CPU/内存对照。

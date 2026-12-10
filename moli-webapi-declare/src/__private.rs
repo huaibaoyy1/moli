@@ -22,9 +22,12 @@ pub struct FunctionTemplateMember<'s> {
     pub debug: Option<crate::debug::DebugMember>,
 }
 
+/// 按成员描述构建函数模板，并在带调试元数据时弱引用登记供 WebIDL 接管反查。
+///
+/// scope 需可变：登记弱句柄要求 `&mut Isolate`。返回新模板，无错误；不进入 JS。
 #[inline(always)]
 fn build_function_template_member<'s>(
-    scope: &v8::PinScope<'s, '_, ()>,
+    scope: &mut v8::PinScope<'s, '_, ()>,
     member: FunctionTemplateMember<'s>,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
     let builder = v8::FunctionTemplate::builder_raw(member.callback)
@@ -45,7 +48,7 @@ fn build_function_template_member<'s>(
 #[doc(hidden)]
 #[inline(never)]
 pub fn install_function_template_method<'s>(
-    scope: &v8::PinScope<'s, '_, ()>,
+    scope: &mut v8::PinScope<'s, '_, ()>,
     target: v8::Local<'s, v8::ObjectTemplate>,
     property_key: v8::Local<'s, v8::Name>,
     member: FunctionTemplateMember<'s>,
@@ -61,7 +64,7 @@ pub fn install_function_template_method<'s>(
 #[doc(hidden)]
 #[inline(never)]
 pub fn install_function_template_static_method<'s>(
-    scope: &v8::PinScope<'s, '_, ()>,
+    scope: &mut v8::PinScope<'s, '_, ()>,
     target: v8::Local<'s, v8::FunctionTemplate>,
     property_key: v8::Local<'s, v8::Name>,
     member: FunctionTemplateMember<'s>,
@@ -76,7 +79,7 @@ pub fn install_function_template_static_method<'s>(
 #[doc(hidden)]
 #[inline(never)]
 pub fn install_function_template_accessor<'s>(
-    scope: &v8::PinScope<'s, '_, ()>,
+    scope: &mut v8::PinScope<'s, '_, ()>,
     target: v8::Local<'s, v8::ObjectTemplate>,
     property_key: v8::Local<'s, v8::Name>,
     getter: FunctionTemplateMember<'s>,

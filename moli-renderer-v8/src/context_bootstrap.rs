@@ -361,6 +361,7 @@ pub(crate) use self::navigation_bootstrap::{
 pub(crate) use self::navigation_events::dispatch_cross_document_navigation_navigate_event_for_window;
 pub(crate) use self::navigation_events::dispatch_srcdoc_navigation_navigate_event_for_window;
 pub(crate) use self::navigation_mutation::apply_local_window_location_navigation;
+pub(crate) use self::navigation_serialize::document_referrer_policy_for_native_document;
 pub(crate) use self::navigation_restore::{
     capture_host_navigation_history, capture_inherited_history_for_browser_commit, commit_navigation_history_for_document,
     install_navigation_bootstrap_entry, install_navigation_bootstrap_entry_for_holder,

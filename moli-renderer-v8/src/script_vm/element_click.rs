@@ -94,7 +94,37 @@ impl ScriptVm {
         let mut quad = [LayoutQuad { points: [point; 4] }];
         self.compose_layout_quads_to_top(document, &mut quad)
             .map_err(layout_error)?;
-        let point = quad[0].points[0];
+        self.prepared_pointer_click_at(handle, quad[0].points[0], root_document)
+    }
+
+    /// 以当前鼠标所在的根视口坐标准备输入：该点命中目标或其后代时返回准备结果，否则返回错误。
+    ///
+    /// 参数为目标句柄与根视口 CSS 坐标；目标离树返回 `StaleNode`，被其它元素覆盖或不在该点返回 `Obscured`，
+    /// 布局不可用返回 `LayoutUnavailable`。调用方须先确保几何为最新；本函数不滚动、不派发事件。
+    pub(super) fn prepare_pointer_click_at_root(
+        &mut self,
+        handle: DomHandle,
+        x: f64,
+        y: f64,
+    ) -> Result<RendererPreparedPointerClick, ClickError> {
+        let root_document = {
+            let host = self._context_host.borrow();
+            if !host.dom_host().is_connected(handle) {
+                return Err(ClickError::StaleNode);
+            }
+            host.root_document_lifecycle_identity()
+        };
+        self.prepared_pointer_click_at(handle, LayoutPoint::new(x as f32, y as f32), root_document)
+    }
+
+    /// 在根视口坐标 `point` 做深层命中，确认命中节点沿组合祖先链（含 shadow host 与 frame owner）属于目标，
+    /// 并记录各级文档身份供派发前复核；不属于目标返回 `Obscured`。
+    fn prepared_pointer_click_at(
+        &mut self,
+        handle: DomHandle,
+        point: LayoutPoint,
+        root_document: Option<crate::runtime::RendererDocumentLifecycleIdentity>,
+    ) -> Result<RendererPreparedPointerClick, ClickError> {
         let hit = self
             .observable_deep_hit_test_for_current_document(point, false)
             .map_err(layout_error)?
@@ -162,6 +192,18 @@ impl ScriptVm {
         &mut self,
         click: RendererPreparedPointerClick,
     ) -> Result<RendererInputDispatchOutcome, ClickError> {
+        self.dispatch_prepared_element_click_with_move(click, true)
+    }
+
+    /// 派发一次左键单击；`move_first` 为 false 时鼠标已在准备点上，省略开头的 mousemove，只派发按下与抬起。
+    ///
+    /// 返回派发结果；文档或目标失效返回 `StaleNode`，派发失败返回 `LayoutUnavailable` 并清理按键状态；
+    /// 触发顶层导航后停止后续阶段。CDP 元素点击固定 `move_first = true`，行为不变。
+    pub(crate) fn dispatch_prepared_element_click_with_move(
+        &mut self,
+        click: RendererPreparedPointerClick,
+        move_first: bool,
+    ) -> Result<RendererInputDispatchOutcome, ClickError> {
         if !self.click_documents_are_current(&click) {
             return Err(ClickError::StaleNode);
         }
@@ -177,7 +219,12 @@ impl ScriptVm {
         // uses the existing hit-test/snapshot policy; DOM or style mutations
         // must not introduce an extra layout refresh or replay the sequence.
         let mut outcome = RendererInputDispatchOutcome::default();
-        for (event, buttons) in [("mousemove", 0), ("mousedown", 1), ("mouseup", 0)] {
+        let phases: &[(&str, i32)] = if move_first {
+            &[("mousemove", 0), ("mousedown", 1), ("mouseup", 0)]
+        } else {
+            &[("mousedown", 1), ("mouseup", 0)]
+        };
+        for &(event, buttons) in phases {
             if !self.click_documents_are_current(&click) {
                 clear_input_dispatch_state(self);
                 break;

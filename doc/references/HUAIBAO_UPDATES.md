@@ -1,5 +1,52 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S363–S364 个人鼠标校准：profile 合成、真人轨迹回放、滚轮节奏（进行中，未编译）
+
+- 问题：S359 的轨迹参数是人群常识值，没有和任何真人对比过；用户要求按自己录制的鼠标数据调参（A），并能回放录下的轨迹（B），滚轮也要按自己的习惯。
+- 新增公开能力（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)）：
+  - `generatePath/mouseMoveTo` 新增可选 `targetWidth`、`profile`、`replay`；不传时行为与 S359 完全相同（含随机数抽取顺序，S359 金标准不变）。`profile` 与 `spreadOverride` 互斥；`replay` 与 `spreadOverride`、`moveSpeed` 互斥；显式 null 拒绝。
+  - 新方法 [`input.loadTraceLibrary(library)`](../../Huaibao/HUAIBAO_INPUT.md#input-loadtracelibrary)：校验回放库并注册到 Core 进程级注册表，返回 `trace-library-<序号>`；同进程 Page 共用，最多 8 个、LRU 淘汰。Node 包装同名返回 Promise。
+  - 回放与 profile 合成得到的点列和 S359 一样交给 Page 虚拟时钟推进，不真实等待。
+- 工具（`scripts/mouse-calibration/`，纯 JS）：录制页改为不限条数、随时开始/停止（Esc），新增滚轮模式；`analyze.mjs` 增加主运动到达比例、修正时长、滚轮节奏；新增 `fit.mjs`（拟合 profile，样本 <30 的参数用缺省并列入 `source.fallbacks`）、`build-library.mjs`（建回放库并打印覆盖表）、`human.mjs`（`sampleClick` 点击落点/停顿/按住时长，`wheelSteps` 滚轮步骤）、`pipeline-test.mjs`（端到端自检）。
+- 与原方案差异：回放库不走 PageOptions，改为 `loadTraceLibrary` 注册（无 embed/core 传递链改动，`MOLI_CONFIGURATION.md` 无需改动）；回放几何变换简化为“沿弦等比缩放 + 侧向 U(0.9,1.1)”，不做低通分解；profile 未加 64KB 体积上限（各数组长度已限定）。详见 [方案](../../PLAN/S-mouse-trajectory-calibration.md)。
+- 调用方迁移：无破坏性变化；`scripts/ghost-cursor.mjs` 新增命名导出 `loadTraceLibrary`（JS 注册表与原生独立）。
+- 同步：`ghost.rs` 新增子模块 `ghost/profile.rs`、`ghost/replay.rs`，与 `scripts/ghost-cursor.mjs` 逐步同算法（Rust 单测含 JS 生成的金标准）；`input.rs` 选项解析重构（`plain_object`/`own_value`，profile 与库经 serde_v8 + `deny_unknown_fields` 解析再做范围校验）；`index.js`、`index.d.ts`（`MouseProfile`、`TraceLibrary`、`MouseReplayOptions`、`loadTraceLibrary`）、`HUAIBAO_INPUT.md`、`HUAIBAO_CONTROLS.md`、`HUAIBAO_QUICKSTART.md`；`scripts/ghost-path-regression.mjs` 新增 profile/回放的原生与 JS 对等用例；顺带把 S359 时漏改的 `scripts/ghost-cursor.test.mjs` 4 项过时断言改为 S359 金标准。
+- 已验证（纯 JS）：`pipeline-test.mjs` 43/43（拟合 Fitts b 147.4/150、滚轮段内间隔 46.0/45ms，用拟合 profile 重生成的 MT 分布 KS=0.115；回放 20 个种子两两不同、兜底与不带 replay 逐点一致、库校验与 LRU 淘汰）；`selftest.mjs` 16/16；`ghost-cursor.test.mjs` 9 通过 3 跳过（宿主 vm 能力）0 失败；手册两个新页面示例用 JS 实现顶替 `huaibao.input` 执行通过；`node scripts/huaibao-docs-check.mjs` 通过（native 34、examples 79、missing 0）；旧 SDK 在 Moli 中跑录制页冒烟：点击 3/3 有效、停止时未完成试次记 `stopped`、滚轮模式结构正确（旧 SDK 无原生 wheel，用 scrollTop 代替），导出能被 analyze/fit/build-library 处理。
+- 未验证：未编译；Rust 单测、`ghost-path-regression.mjs` 原生对等、新 SDK 上手册示例与冒烟中的原生滚轮待构建后运行；没有真实录制数据，A/B 与真人的统计对比待 S361；Codex 浏览器 oracle 阻塞。
+
+## 2026-12-10 / S359 鼠标轨迹拟人化：generatePath/mouseMoveTo 新算法（进行中，未编译）
+
+- 问题（旧 SDK 实测 `mouseMoveTo` 派发给页面的 pointermove，3 个距离×3 个种子）：速度全程恒定（每段 min=med=max 0.2–0.3px/ms，无加减速）；900px 用时 3.0–4.4s；帧间隔随种子在 4–300ms 间变化，单步最大跳 87px；点数 11–71 与距离无关；除首尾外坐标均为小数；LCG 对相邻小种子首个输出几乎相同，seed 1..5 总在同一侧弯曲。
+- 新行为（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-generatepath)）：Fitts 时长；沿弧长的最小加加速度钟形速度（峰值约 30–50%）；约 16.7ms 帧采样带 ±6% 抖动；中间点整数像素且省略不变帧；控制点按运动方向排序；≥200px 约 35% 概率过冲 3–8%（≤40px）再修正；种子经 fmix32 打散。新算法下 JS 统计（seed 1–5）：50px≈0.3s/17 点，300px 0.6–0.9s，900px 0.8–1.2s/46–68 点；首末段速度约为峰值 3%；帧距中位 16.6–17.2ms；单步最大 35px；过冲 6/15（800px 200 种子中 72 次）。
+- 选项语义变化（调用方迁移）：`moveSpeed` 由“速度参数+点数启发”改为平均速度 px/ms，极小值不再因点数超限拒绝，只在自然时长超 86400000000ms 时拒绝；`durationMs` 由“按比例缩放时间”改为“决定总时长，帧距不变、点数随之变化”；`spreadOverride` 缺省由 `min(200,max(2,距离))` 改为 `min(120,max(2,距离×0.25))`。同一 seed 生成的轨迹与旧版不同；依赖旧轨迹逐点值的脚本需更新。方法签名、返回结构、端点与时长合同不变。
+- 同步：`moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs` 与 `scripts/ghost-cursor.mjs` 逐步同算法（Rust 单测含 JS 生成的金标准值）；`HUAIBAO_INPUT.md`、`HUAIBAO_CONTROLS.md`、`index.d.ts`。`node scripts/huaibao-docs-check.mjs` 通过。
+- 未验证：未编译，Rust 单测与 `scripts/ghost-path-regression.mjs`（原生与 JS 1e-8 对比）待构建后运行；Codex 浏览器 oracle 阻塞，未与真人或 Chrome 轨迹数据做统计对照。
+
+## 2026-12-10 / S358 新增原生滚轮 `input.wheel`（进行中，未编译）
+
+- 原因：S357 后视口外元素仍由原生瞬时滚动露出，页面看不到 wheel；用户要求补原生滚轮供后续拟人滚动使用。
+- 新增公开方法（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#input-wheel)）：页面 `huaibao.input.wheel(steps)`、Node `page.huaibao.input.wheel(steps)`，`steps` 为 1..10000 项 `{deltaX?,deltaY?,timeOffsetMs}`。每步在原生鼠标当前位置（从未输入为 (0,0)）复用引擎已有的 wheel 派发：trusted WheelEvent（deltaMode=0），未被 preventDefault 时滚动最近可滚容器并派生 scroll；走 `mouseMove` 同一时钟推进事务，返回与冻结合同相同。
+- 已知差异（未处理）：默认滚动瞬时完成，没有 Chrome 平滑滚动动画；不派发旧式 `mousewheel`（Moli 引擎原有行为，CDP `mouseWheel` 同样如此）。
+- 同步：`HUAIBAO_INPUT.md` 新章节与双端示例、总手册方法表、`HUAIBAO_QUICKSTART.md`、`bindings/node/index.js`、`index.d.ts`（新增 `WheelStep` 类型）。破坏性变化：无，纯新增。
+- 回归：`scripts/huaibao-input-regression.cjs` 新增 4 个 wheel 用例（视口滚动与 trusted/坐标、容器优先、preventDefault、非法参数），对旧 SDK 4/4 失败；`node scripts/huaibao-docs-check.mjs` 通过（native 33、examples 76）。
+- 未验证：未编译，新 SDK 运行与手册示例执行待构建后完成；Codex 浏览器 oracle 阻塞。
+
+## 2026-12-10 / S357 元素输入定位规则：不再强制居中滚动与瞬移（进行中，未编译）
+
+- 问题（arm64 SDK `sdk-arm64-leakfix` 实测）：`input.click`/`pointerDown`/带目标的 `pointerUp` 每次都先 `scrollIntoView` 居中（元素已可见也滚：top=900 的按钮使 `scrollY` 0→380，只有 scroll 没有 wheel 事件，按下点固定在视口正中 y=540），再瞬移到中心补一次 mousemove；先用 `mouseMoveTo` 把鼠标沿轨迹移到按钮内 (130,108) 后，`pointerDown` 仍在 5ms 内瞬移到 (160,120) 再按。
+- 新行为（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#element-input-position)）：鼠标当前位置已命中目标（含后代、未被遮挡）时原地操作，不滚动、不补 mousemove；否则按最小距离滚入视口（已完整可见不滚，视口外只滚到刚好露出），取可见矩形中心并验证命中后移动过去再操作。CDP 元素点击仍走原居中路径，未改。
+- 调用方迁移：无需改调用；想要拟人点击时先 `mouseMoveTo` 移入元素再点击/按下。依赖“点击前页面被居中滚动”的脚本需自行滚动。
+- 回归：`scripts/huaibao-input-regression.cjs` 前 5 个黑盒用例；对旧 SDK 运行 5/5 失败且失败点均为旧行为（变异对照通过），新 SDK 待编译后运行。
+- 未验证：未编译；Codex 浏览器 oracle 阻塞。
+
+## 2026-12-10 / S356 宿主 goto 改为浏览器发起导航（进行中，未编译）
+
+- 问题：默认 `page.goto(url)` 实为在当前文档执行 `location.assign(url)`，会把上一页当 `Referer` 发出（同源完整URL、跨源origin），首次导航 `Sec-Fetch-Site` 为 `cross-site`；带 `referrerPolicy:'no-referrer'` 时虽不发 `Referer`，`Sec-Fetch-Site` 仍是 `same-origin`。Chrome 的 CDP `Page.navigate`（puppeteer `page.goto`）等同地址栏输入：不发 `Referer`、`Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`。实测见 [MOLI_IMPROVEMENTS S356](MOLI_IMPROVEMENTS.md)。
+- 新行为：`goto` 一律走宿主导航（`HostNavigate`），请求不带 initiator：不发 `Referer`（含重定向）、`Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`、新文档 `document.referrer` 为空；同 URL 替换当前历史条目。`moli-core` 的 `EmbeddedPage::goto_with_policy(url, approval, no_referrer)` 改为 `goto_with_approval(url, approval)`，`RendererPageCommand::HostNavigate` 去掉 `no_referrer`。
+- 调用方迁移：多数调用无需改动。依赖“goto 带上一页 Referer”的调用改为在页面里发起导航（`page.evaluate("location.href = '/next'")`）。`referrerPolicy:'no-referrer'` 仍被 SDK 与 ABI 接受但不再改变行为（与省略等价），是否删除待用户确认（删除会让传该字段的 ABI 调用因 `deny_unknown_fields` 报错）。Rust 宿主示例 `reset_approval.rs` 已改用新方法。
+- 使用章节：[HUAIBAO_NETWORK.md](../../Huaibao/HUAIBAO_NETWORK.md) `goto` 段、`bindings/node/index.d.ts` 的 `goto` 注释已同步。
+- 未验证：未编译、未运行；Codex 浏览器 oracle 不可用（阻塞），浏览器侧行为依据规范与 Chrome 已知行为。
+
 ## 2026-12-09 / S352 手册公开与SDK入口（已验收）
 
 - 现有主手册、各分册、AI快速入口和必要示例按同一清单上传/装配SDK；SDK内以README和Huaibao/AI_QUICKSTART.md说明宿主/页面、dev/release及源码依赖。未增加或修改huaibao运行接口，Core/addon复用已验证产物。

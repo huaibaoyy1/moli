@@ -121,7 +121,11 @@ node Huaibao/examples/network-timing/node.mjs http://127.0.0.1:8769/ .codex_arti
 
 `mode: 'beforeParse'` 绑定下一次宿主 `goto()` 的最终 HTTP(S) HTML 文档，自动限于主文档。Rust 暂存正文和 HTTP Cookie，缓冲时绕过缓存及 Service Worker。响应体上限 4 MiB，等待决定上限 30 秒，从完整正文送入批准通道起算。同步或异步返回严格的 `true` 才继续使用原响应。其他返回值、异常、超时或 `stop()` 取消本次导航，`goto()` 拒绝，旧文档保留，暂存 Cookie 不提交。大正文、非 HTML 和下载拒绝进入批准流程。每次审查各注册一次，handler 只使用正文参数或独立宿主数据，避免在 handler 内等待串行的 `page.evaluate()`、`goto()` 或 `reset()`。
 
-`page.goto(url, { referrerPolicy: 'no-referrer' })` 对本次宿主 HTTP(S) 请求抑制来源头，包括该次请求的重定向。省略时使用已有导航来源策略。两种 `onResponse` 模式可以各自使用该参数。
+`page.goto(url)` 以浏览器身份导航，等同在地址栏输入网址：请求（含重定向的每一跳）不发 `Referer`，`Sec-Fetch-Site: none` 并带 `Sec-Fetch-User: ?1`，新文档的 `document.referrer` 为空。`{ referrerPolicy: 'no-referrer' }` 仍可传，与省略等价。两种 `onResponse` 模式都适用。
+
+要模拟“从当前页面跳过去”，在页面里发起导航，例如 `await page.evaluate("location.href = '/next'")`，再等新页面加载。这时请求按当前文档的来源策略（含 `<meta name="referrer">`）发送 `Referer`：同源发完整 URL，跨源只发 origin；新文档的 `document.referrer` 与发出的 `Referer` 相同。
+
+`goto()` 导航到与当前文档相同的 URL 时替换当前历史条目，`history.length` 不增长；页面脚本对同一 URL 执行 `location.assign()` 同样替换。每个 Page 的会话历史最多 50 条（与 Chrome 相同），超出时丢弃最老的条目，最早的页面无法再后退回去。`reset()` 会重建 Page，历史从头开始。
 
 <!-- huaibao-example:network.onResponse:node -->
 

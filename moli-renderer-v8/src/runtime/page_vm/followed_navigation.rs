@@ -71,7 +71,8 @@ pub(super) async fn load_followed_location_navigation(
     request_headers: Vec<(String, String)>,
     browser_navigation_kind: BrowserNavigationRequestKind,
     approval: Option<u64>,
-    no_referrer: bool,
+    browser_initiated: bool,
+    referrer_policy: Option<String>,
 ) -> Result<LoadedFollowedLocationNavigation> {
     debug!(%url, "starting pre-commit location navigation fetch");
     if let Some(response) = about_blank_navigation_response(&url)
@@ -110,16 +111,16 @@ pub(super) async fn load_followed_location_navigation(
             raw_body,
         });
     }
-    let mut request = build_followed_location_navigation_request(
-        &initiator_url,
+    let request = build_followed_location_navigation_request(
+        (!browser_initiated).then_some(&initiator_url),
         &url,
         &request_method,
         request_body,
         request_headers,
         browser_navigation_kind,
     )
-    .map_err(|error| anyhow!("failed to build location navigation request: {error}"))?;
-    if no_referrer { request = request.without_inferred_referrer(); }
+    .map_err(|error| anyhow!("failed to build location navigation request: {error}"))?
+    .with_navigation_referrer_policy(referrer_policy);
     let mut response = if let Some(id) = approval {
         let lease = loader.page_network_policy().request_broker().navigation_approval().claim(id)?;
         loader.fetch_main_document_for_approval(request, lease).await?
@@ -464,8 +465,17 @@ fn external_raw_document_body_from_materialized_response(
 }
 
 /// 参数为来源/目标 URL、方法、正文、请求头和导航种类；返回保留 Page 策略的浏览器请求；构造失败返回错误，所有 follow 导航必须携带策略标记以统一代理和屏蔽。
+/// 构造顶层跟随导航请求。
+///
+/// - `initiator_url` 为 `Some` 时是文档脚本/元素发起的导航：带 initiator 与其 origin，`Referer`、
+///   `Sec-Fetch-Site` 按发起文档计算。
+/// - 为 `None` 时是宿主（浏览器）发起的导航，等同地址栏输入：origin 为不透明值且没有 initiator，
+///   fetch 层据此发送 `Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`，不发 `Referer`（与 `moli-core`
+///   导航引擎的浏览器发起请求一致）。
+///
+/// 返回请求；方法或 URL 非法时返回错误。
 fn build_followed_location_navigation_request(
-    initiator_url: &Url,
+    initiator_url: Option<&Url>,
     url: &Url,
     request_method: &str,
     request_body: Option<Vec<u8>>,
@@ -473,13 +483,33 @@ fn build_followed_location_navigation_request(
     browser_navigation_kind: BrowserNavigationRequestKind,
 ) -> Result<Request> {
     Request::new_bytes(request_method, url.as_str(), request_body, request_headers).map(|request| {
-        request
+        let request = request
             .with_page_network_policy()
             .with_top_level_navigation_cookie_context()
-            .with_browser_navigation_kind(browser_navigation_kind)
-            .with_initiator_url(initiator_url)
-            .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))
+            .with_browser_navigation_kind(browser_navigation_kind);
+        match initiator_url {
+            Some(initiator_url) => request
+                .with_initiator_url(initiator_url)
+                .with_request_origin(moli_url::WebOrigin::from_url(initiator_url)),
+            None => request.with_request_origin(moli_url::WebOrigin::Opaque),
+        }
     })
+}
+
+/// 按与请求相同的来源规则计算新文档的 `document.referrer`。
+///
+/// 宿主发起的导航没有来源，返回空串；脚本发起时以发起文档 URL、其来源策略和最终 URL 计算，
+/// 与最后一跳实际发出的 `Referer` 一致（本地/非 HTTP 目标同样适用，见 `moli_fetch::referrer_value`）。
+fn followed_navigation_document_referrer(
+    initiator_url: &Url,
+    final_url: &Url,
+    browser_initiated: bool,
+    referrer_policy: Option<&str>,
+) -> String {
+    if browser_initiated {
+        return String::new();
+    }
+    moli_fetch::referrer_value(initiator_url, final_url, referrer_policy, None).unwrap_or_default()
 }
 
 fn about_blank_navigation_response(url: &Url) -> Option<moli_fetch::Response> {
@@ -528,6 +558,8 @@ pub(in crate::runtime) enum PageVmDocumentCommitPreparation {
 
 pub(in crate::runtime) struct PageVmPreparedFollowedNavigationCommit {
     initiator_url: Url,
+    /// 新文档的 `document.referrer`，在加载完成、最终 URL 已知时计算。
+    document_referrer: String,
     navigation_handoff: crate::page_task_queue::RendererTopLevelNavigationHandoff,
     loaded: LoadedFollowedLocationNavigation,
     navigation_bootstrap_entry: Option<crate::native_bridge::NavigationHistoryEntrySeed>,
@@ -779,7 +811,9 @@ impl PageVm {
         let request_headers = pending.request_headers.clone();
         let browser_navigation_kind = pending.browser_navigation_kind;
         let approval = pending.approval;
-        let no_referrer = pending.no_referrer;
+        let browser_initiated = pending.browser_initiated;
+        // 导航开始时冻结发起文档的来源策略（含 <meta name="referrer">），宿主导航不需要。
+        let referrer_policy = if browser_initiated { None } else { self.vm().main_document_referrer_policy() };
         let reserved_service_worker_client_id = pending
             .reserved_service_worker_client
             .map(|reserved| reserved.release());
@@ -849,7 +883,8 @@ impl PageVm {
             request_headers,
             browser_navigation_kind,
             approval,
-            no_referrer,
+            browser_initiated,
+            referrer_policy.clone(),
         )
         .await
         {
@@ -903,10 +938,24 @@ impl PageVm {
             loaded @ (LoadedFollowedLocationNavigation::StreamingDocument { .. }
             | LoadedFollowedLocationNavigation::ExternalDocument { .. }) => loaded,
         };
+        let final_url = match &loaded {
+            LoadedFollowedLocationNavigation::StreamingDocument { response, .. } => &response.final_url,
+            LoadedFollowedLocationNavigation::ExternalDocument { final_url, .. } => final_url,
+            LoadedFollowedLocationNavigation::NoDocument | LoadedFollowedLocationNavigation::Download(_) => {
+                unreachable!("non-document outcomes returned above")
+            }
+        };
+        let document_referrer = followed_navigation_document_referrer(
+            &initiator_url,
+            final_url,
+            browser_initiated,
+            referrer_policy.as_deref(),
+        );
 
         Ok(PageVmDocumentCommitPreparation::Prepared(Box::new(
             PageVmPreparedFollowedNavigationCommit {
                 initiator_url,
+                document_referrer,
                 navigation_handoff,
                 loaded,
                 navigation_bootstrap_entry: pending.entry_seed,
@@ -1037,6 +1086,7 @@ impl PageVm {
     ) -> Result<PageVmValidatedFollowedNavigationCommit> {
         let PageVmPreparedFollowedNavigationCommit {
             initiator_url,
+            document_referrer,
             navigation_handoff,
             loaded,
             navigation_bootstrap_entry,
@@ -1045,7 +1095,8 @@ impl PageVm {
             web_mcp_invocation,
             stage,
         } = prepared;
-        let env = self.followed_location_navigation_env();
+        let mut env = self.followed_location_navigation_env();
+        env.document_policy_container.document_referrer = document_referrer;
         let mut runtime_hooks = self.runtime_hooks.clone().for_cross_document_commit();
         runtime_hooks.web_mcp_navigation = web_mcp_invocation.clone();
         #[cfg(test)]

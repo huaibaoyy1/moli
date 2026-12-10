@@ -66,7 +66,7 @@ async fn verify(page: &mut EmbeddedPage, base: &str, audit: Arc<Mutex<Audit>>) -
     for (id, accepted) in [(1, false), (2, true)] {
         control.control(&json!({"action":"startApproval","approval":id}))?;
         let decision = tokio::task::spawn_local(decide(control.clone(), audit.clone(), id, accepted));
-        let result = page.goto_with_policy(&format!("{base}/start"), Some(id), true).await;
+        let result = page.goto_with_approval(&format!("{base}/start"), Some(id)).await;
         decision.await??;
         if accepted {
             ensure!(result? == format!("{base}/document"));

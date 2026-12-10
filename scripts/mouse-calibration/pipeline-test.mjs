@@ -1,0 +1,101 @@
+/**
+ * 方案 A/B 与滚轮工具的端到端自检（纯 JS，不需要 Moli）：
+ * 合成录制 → fit.mjs 拟合 → generatePath({profile})；合成录制 → build-library.mjs → loadTraceLibrary → generatePath({replay})；human.mjs 的 sampleClick/wheelSteps。
+ * 用法：node scripts/mouse-calibration/pipeline-test.mjs；全部通过退出码 0。不写任何文件。
+ */
+import { generatePath, loadTraceLibrary } from '../ghost-cursor.mjs';
+import { synthesize, TRUTH } from './synthetic.mjs';
+import { analyzeTrial, ks } from './analyze.mjs';
+import { fitProfile, DEFAULT_PROFILE } from './fit.mjs';
+import { buildLibrary } from './build-library.mjs';
+import { sampleClick, wheelSteps } from './human.mjs';
+
+const results = [];
+/** 记录一项检查。 */
+const check = (name, pass, detail = '') => results.push({ name, pass: Boolean(pass), detail });
+/** 期望抛出 TypeError。 */
+const throwsType = run => { try { run(); return false; } catch (error) { return error instanceof TypeError; } };
+/** 轨迹合同：首末精确、时间单调、中间整数且相邻不重复。 */
+const valid = (points, from, to) => points[0].x === from.x && points[0].y === from.y && points[0].timeOffsetMs === 0 && points.at(-1).x === to.x && points.at(-1).y === to.y
+  && points.every((p, i) => i === 0 || p.timeOffsetMs >= points[i - 1].timeOffsetMs) && points.slice(1, -1).every(p => Number.isInteger(p.x) && Number.isInteger(p.y))
+  && points.every((p, i) => i === 0 || p.x !== points[i - 1].x || p.y !== points[i - 1].y);
+
+// ---- 方案 A：缺省 profile ----
+const from = { x: 100, y: 100 }, to = { x: 700, y: 400 };
+const withDefault = generatePath(from, to, { seed: 3, profile: DEFAULT_PROFILE });
+check('缺省 profile 轨迹满足合同', valid(withDefault, from, to), `${withDefault.length} 点`);
+check('相同 seed 可复现', JSON.stringify(withDefault) === JSON.stringify(generatePath(from, to, { seed: 3, profile: DEFAULT_PROFILE })));
+check('不同 seed 不同', JSON.stringify(withDefault) !== JSON.stringify(generatePath(from, to, { seed: 4, profile: DEFAULT_PROFILE })));
+const exact = generatePath(from, to, { seed: 3, profile: DEFAULT_PROFILE, durationMs: 777 });
+check('durationMs 精确末时间', exact.at(-1).timeOffsetMs === 777);
+check('targetWidth 越小时长越长', generatePath(from, to, { seed: 9, profile: DEFAULT_PROFILE, targetWidth: 4 }).at(-1).timeOffsetMs > generatePath(from, to, { seed: 9, profile: DEFAULT_PROFILE, targetWidth: 200 }).at(-1).timeOffsetMs);
+const bad = (patch) => throwsType(() => generatePath(from, to, { seed: 1, profile: { ...structuredClone(DEFAULT_PROFILE), ...patch } }));
+check('profile 未知字段拒绝', bad({ extra: 1 }));
+check('profile 缺段拒绝', throwsType(() => { const p = structuredClone(DEFAULT_PROFILE); delete p.tremor; generatePath(from, to, { profile: p }); }));
+check('velocityShape 长度错误拒绝', bad({ velocityShape: [0, 1, 0] }));
+check('velocityShape 首尾非 0 拒绝', bad({ velocityShape: Array(21).fill(1) }));
+check('maxCount 非整数拒绝', bad({ submovement: { ...DEFAULT_PROFILE.submovement, maxCount: 1.5 } }));
+check('curvature 不是 8 档拒绝', bad({ curvature: { bins: DEFAULT_PROFILE.curvature.bins.slice(0, 7) } }));
+check('概率表距离不递增拒绝', bad({ overshoot: { ...DEFAULT_PROFILE.overshoot, probability: [[200, 0.1], [100, 0.2]] } }));
+check('profile 与 spreadOverride 互斥', throwsType(() => generatePath(from, to, { profile: DEFAULT_PROFILE, spreadOverride: 5 })));
+check('targetWidth 非正拒绝', throwsType(() => generatePath(from, to, { targetWidth: 0 })));
+check('profile=null 拒绝', throwsType(() => generatePath(from, to, { profile: null })));
+
+// ---- 方案 A：拟合 ----
+const { data } = synthesize({ trials: 400, wheelTrials: 60, seed: 11 });
+const rows = data.trials.map(analyzeTrial), profile = fitProfile(rows, [data.session]);
+check('拟合结果能被 generatePath 接受', valid(generatePath(from, to, { seed: 5, profile }), from, to), `fallbacks=${JSON.stringify(profile.source.fallbacks)}`);
+check('拟合 Fitts b 接近真值', Math.abs(profile.fitts.b - TRUTH.b) / TRUTH.b < 0.25, `b=${profile.fitts.b.toFixed(1)}`);
+check('拟合偏左概率接近真值', Math.abs(profile.curvature.bins.reduce((s, b) => s + b.leftProbability, 0) / 8 - TRUTH.leftProbability) < 0.12);
+check('拟合滚轮每格 100', profile.wheel.notchDelta === TRUTH.notch, `notch=${profile.wheel.notchDelta}`);
+check('拟合滚轮段内间隔中位≈45ms', Math.abs(Math.exp(profile.wheel.intervalMs.mu) - TRUTH.wheelInterval) / TRUTH.wheelInterval < 0.15, `${Math.exp(profile.wheel.intervalMs.mu).toFixed(1)}`);
+check('拟合滚轮段间停顿中位≈400ms', Math.abs(Math.exp(profile.wheel.pauseMs.mu) - TRUTH.wheelPause) / TRUTH.wheelPause < 0.2, `${Math.exp(profile.wheel.pauseMs.mu).toFixed(0)}`);
+// 用拟合 profile 重新生成同起止点轨迹并分析，MT 分布应与“真人”（合成录制）接近。
+const human = rows.filter(r => r.kind !== 'wheel' && r.ok && r.valid);
+const regenerated = human.map(row => {
+  const points = generatePath(row.origin, row.click, { seed: row.id, profile, targetWidth: row.w });
+  const events = points.map(p => ({ type: 'pointermove', t: p.timeOffsetMs, x: p.x, y: p.y, coalesced: [] }));
+  events.push({ type: 'pointerdown', t: points.at(-1).timeOffsetMs + 1, x: row.click.x, y: row.click.y });
+  return analyzeTrial({ id: row.id, valid: true, start: row.origin, target: { x: row.click.x, y: row.click.y, w: row.w, shownAt: 0 }, events });
+}).filter(r => r.ok);
+const mtKs = ks(human.map(r => r.mt), regenerated.map(r => r.mt));
+check('拟合后 MT 分布接近（KS<0.3）', mtKs < 0.3, `KS=${mtKs?.toFixed(3)}`);
+
+// ---- 方案 B：回放 ----
+const { library, coverage } = buildLibrary([data]);
+check('建库得到轨迹', library.traces.length >= 350, `${library.traces.length} 条，覆盖 ${Object.keys(coverage).length} 档`);
+check('建库首点为 [0,0,0]', library.traces.every(t => t.points[0].join() === '0,0,0'));
+const id = loadTraceLibrary(library);
+check('加载返回库 id', /^trace-library-\d+$/.test(id), id);
+const rFrom = { x: 200, y: 300 }, rTo = { x: 600, y: 300 };
+const replayed = generatePath(rFrom, rTo, { seed: 1, replay: { library: id } });
+check('回放轨迹满足合同', valid(replayed, rFrom, rTo), `${replayed.length} 点，${replayed.at(-1).timeOffsetMs.toFixed(0)}ms`);
+check('回放可复现', JSON.stringify(replayed) === JSON.stringify(generatePath(rFrom, rTo, { seed: 1, replay: { library: id } })));
+const variants = new Set(Array.from({ length: 20 }, (_, seed) => JSON.stringify(generatePath(rFrom, rTo, { seed, replay: { library: id } }))));
+check('20 个种子轨迹两两不同', variants.size === 20, `${variants.size} 种`);
+check('回放 durationMs 精确', generatePath(rFrom, rTo, { seed: 2, replay: { library: id }, durationMs: 1500 }).at(-1).timeOffsetMs === 1500);
+const far = { x: 200 + 5000, y: 300 };
+check('没有相近轨迹时缺省兜底为合成', valid(generatePath(rFrom, far, { seed: 1, replay: { library: id } }), rFrom, far));
+check('fallback=error 时抛 TypeError', throwsType(() => generatePath(rFrom, far, { seed: 1, replay: { library: id, fallback: 'error' } })));
+check('兜底与不带 replay 结果一致', JSON.stringify(generatePath(rFrom, far, { seed: 1, replay: { library: id } })) === JSON.stringify(generatePath(rFrom, far, { seed: 1 })));
+check('未知库 id 拒绝', throwsType(() => generatePath(rFrom, rTo, { replay: { library: 'trace-library-999' } })));
+check('replay 与 moveSpeed 互斥', throwsType(() => generatePath(rFrom, rTo, { replay: { library: id }, moveSpeed: 1 })));
+check('replay.fallback 非法拒绝', throwsType(() => generatePath(rFrom, rTo, { replay: { library: id, fallback: 'x' } })));
+check('库首点不是原点拒绝', throwsType(() => loadTraceLibrary({ schemaVersion: 1, traces: [{ points: [[0, 1, 0], [10, 50, 0]] }] })));
+check('库时间倒退拒绝', throwsType(() => loadTraceLibrary({ schemaVersion: 1, traces: [{ points: [[0, 0, 0], [10, 20, 0], [5, 50, 0]] }] })));
+check('库未知字段拒绝', throwsType(() => loadTraceLibrary({ schemaVersion: 1, traces: [{ points: [[0, 0, 0], [10, 50, 0]], extra: 1 }] })));
+const tiny = { schemaVersion: 1, traces: [{ points: [[0, 0, 0], [16, 30, 2], [33, 80, 4], [50, 100, 0]] }] };
+const ids = Array.from({ length: 9 }, () => loadTraceLibrary(tiny));
+check('注册表超过 8 个时淘汰最早的', throwsType(() => generatePath(rFrom, rTo, { replay: { library: ids[0] } })) && valid(generatePath({ x: 0, y: 0 }, { x: 100, y: 0 }, { seed: 1, replay: { library: ids[8] } }), { x: 0, y: 0 }, { x: 100, y: 0 }));
+
+// ---- human.mjs ----
+const rect = { left: 300, top: 200, width: 120, height: 40 }, click = sampleClick(profile, rect, { seed: 3 });
+check('sampleClick 落点在矩形内', click.x >= 302 && click.x <= 418 && click.y >= 202 && click.y <= 238 && click.dwellMs > 0 && click.pressMs > 0, JSON.stringify(click));
+const steps = wheelSteps(profile, 1234, { seed: 4 }), total = steps.reduce((s, step) => s + step.deltaY, 0);
+check('wheelSteps 总量为整格且接近期望', total === Math.round(1234 / profile.wheel.notchDelta) * profile.wheel.notchDelta, `${steps.length} 步，总量 ${total}`);
+check('wheelSteps 时间单调', steps.every((s, i) => i === 0 || s.timeOffsetMs >= steps[i - 1].timeOffsetMs));
+check('wheelSteps 向上为负', wheelSteps(profile, -500, { seed: 1 })[0].deltaY < 0);
+
+for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'} ${r.name}${r.detail ? `：${r.detail}` : ''}`);
+console.log(`${results.filter(r => r.pass).length}/${results.length}`);
+process.exitCode = results.every(r => r.pass) ? 0 : 1;

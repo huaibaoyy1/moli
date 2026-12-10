@@ -45,6 +45,9 @@ pub struct Request {
     pub browser_request_metadata: Option<BrowserRequestMetadata>,
     browser_navigation_kind: BrowserNavigationRequestKind,
     infer_referrer_from_initiator: bool,
+    /// 导航请求的来源策略（发起文档策略容器中的值）；仅在没有子资源元数据时用于计算 `Referer`，
+    /// 避免为导航挂子资源元数据而改变加载优先级。
+    navigation_referrer_policy: Option<String>,
     context: RequestContext,
     pub use_page_network_policy: bool,
     pub follow_redirects: bool,
@@ -450,6 +453,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
             follow_redirects: true,
@@ -489,6 +493,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
             follow_redirects: true,
@@ -561,6 +566,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
             follow_redirects: true,
@@ -720,6 +726,20 @@ impl Request {
     pub fn without_inferred_referrer(mut self) -> Self {
         self.infer_referrer_from_initiator = false;
         self
+    }
+
+    /// 设置导航请求的来源策略；`None` 表示按默认策略（strict-origin-when-cross-origin）。
+    ///
+    /// 只影响由 initiator 推断出的 `Referer`，重定向的每一跳按同一策略重新计算；不改变子资源元数据、
+    /// 优先级或缓存键。
+    pub fn with_navigation_referrer_policy(mut self, policy: Option<String>) -> Self {
+        self.navigation_referrer_policy = policy;
+        self
+    }
+
+    /// 导航请求的来源策略，见 [`Self::with_navigation_referrer_policy`]。
+    pub fn navigation_referrer_policy(&self) -> Option<&str> {
+        self.navigation_referrer_policy.as_deref()
     }
 
     pub fn infers_referrer_from_initiator(&self) -> bool {

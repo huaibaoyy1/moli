@@ -251,7 +251,7 @@ function pageControls(page) {
     webidl: { run: source => typeof source === 'string' ? page._call({ op: 'huaibaoWebIdl', page: page._id, source }).then(() => undefined) : Promise.reject(new TypeError('webidl.run expects a JavaScript source string')) },
     clock: { freeze: () => call('clock', 'freeze'), resume: () => call('clock', 'resume'), state: () => call('clock', 'state'), advance: (ms, options = {}) => call('clock', 'advance', [ms, options]), shift: ms => call('clock', 'shift', [ms]) },
     timers: Object.fromEntries(['list','pause','resume','clear','pauseAll','resumeAll','clearAll'].map(method => [method, (...args) => call('timers', method, args)])),
-    input: { mouseMove: points => call('input', 'mouseMove', [points]), generatePath: (from, to, options = {}) => call('input', 'generatePath', [from, to, options]), mouseMoveTo: (from, to, options = {}) => call('input', 'mouseMoveTo', [from, to, options]), click: selector => call('input', 'click', [selector]), pointerDown: selector => call('input', 'pointerDown', [selector]), pointerUp: selector => call('input', 'pointerUp', selector === undefined ? [] : [selector]) },
+    input: { mouseMove: points => call('input', 'mouseMove', [points]), generatePath: (from, to, options = {}) => call('input', 'generatePath', [from, to, options]), mouseMoveTo: (from, to, options = {}) => call('input', 'mouseMoveTo', [from, to, options]), click: selector => call('input', 'click', [selector]), pointerDown: selector => call('input', 'pointerDown', [selector]), pointerUp: selector => call('input', 'pointerUp', selector === undefined ? [] : [selector]), wheel: steps => call('input', 'wheel', [steps]), loadTraceLibrary: library => call('input', 'loadTraceLibrary', [library]) },
   };
 }
 

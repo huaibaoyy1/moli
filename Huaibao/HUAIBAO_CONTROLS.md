@@ -62,6 +62,8 @@ Page控制从Window/iframe或Node发起。普通Dedicated/Shared/Service Worker�
 | [input.click](HUAIBAO_INPUT.md#input-click) | Element/CSS，原生左键单击Promise | CSS字符串，同名Promise |
 | [input.pointerDown](HUAIBAO_INPUT.md#input-pointerdown) | Element/CSS，原生按下Promise | CSS字符串，同名Promise |
 | [input.pointerUp](HUAIBAO_INPUT.md#input-pointerup) | 可选Element/CSS，原生释放Promise | 可选CSS字符串，同名Promise |
+| [input.wheel](HUAIBAO_INPUT.md#input-wheel) | 当前鼠标位置的滚轮点列，Promise | 同名Promise |
+| [input.loadTraceLibrary](HUAIBAO_INPUT.md#input-loadtracelibrary) | 同步注册回放库，返回id | Promise id |
 | [network.enable](HUAIBAO_NETWORK.md#network-enable) | 同步null | Promise，成功undefined |
 | [network.disable](HUAIBAO_NETWORK.md#network-disable) | 同步null | Promise null |
 | [network.state](HUAIBAO_NETWORK.md#network-state) | 同步enabled快照 | Promise快照 |
@@ -200,16 +202,19 @@ await page.huaibao.clock.resume();
 
 生成器返回的x/y是曲线f64数学值；普通MouseEvent的screen/client/page/x/y按Chromium原生getter向下取整，offset独立round；PointerEvent常规移动保留小数，click/auxclick/contextmenu走整数分支，movementX/Y则两类都按long整数。不能将生成器点列/所有事件/时间统一取整或仅格式化预览。`Date.now()`本来为整数毫秒，截图末尾打印它不等于event.timeStamp；高精度时间沿原有100/5µs策略及浮点表示保持。
 
-from/to为仅含有限数值x/y的普通对象，坐标单位为根视口CSS像素，保留负值。options可省略，支持下表；显式null、未知own键（包括不可枚举/Symbol）、错误数值及结果超限抛TypeError，Node交付为Promise拒绝。页面/独立JS中已知可选字段undefined视为省略；Node包装沿既有JSON边界，不接收对象属性undefined，应直接省略键。透明Proxy不作两语言等价保证。同步生成返回至少2点、至多10000点的`{x,y,timeOffsetMs}[]`，首点偏移0、时间非递减、端点精确；零距离为两点同坐标。生成不含screen字段，执行时采用已有虚拟窗口映射。
+from/to为仅含有限数值x/y的普通对象，坐标单位为根视口CSS像素，保留负值。options可省略，支持下表；显式null、未知own键（包括不可枚举/Symbol）、错误数值及结果超限抛TypeError，Node交付为Promise拒绝。页面/独立JS中已知可选字段undefined视为省略；Node包装沿既有JSON边界，不接收对象属性undefined，应直接省略键。透明Proxy不作两语言等价保证。同步生成返回至少2点、至多10000点的`{x,y,timeOffsetMs}[]`，首点偏移0、时间非递减、端点精确、中间点为整数像素且相邻不重复；零距离为两点同坐标。轨迹特征见[输入分册](HUAIBAO_INPUT.md#input-generatepath)。生成不含screen字段，执行时采用已有虚拟窗口映射。
 
 | 参数 | 含义/缺省 | 拒绝条件 |
 | --- | --- | --- |
 | seed | uint32固定种子；缺省从平台随机源取一次、本次生成独立使用 | 非整数、负数、超过4294967295 |
-| spreadOverride | 曲线偏移尺度，缺省距离限制在2..200 | 负值或非有限 |
-| moveSpeed | 正速度参数，也影响ghost启发式点数；缺省内部随机，若只需指定时长优先durationMs | 非正、非有限，过慢导致点数超10000 |
-| durationMs | 可选总虚拟时长，覆盖自动计算的总时间 | 非有限、超0..86400000000 |
+| spreadOverride | 控制点法向最大偏移（像素），0为直线；缺省`min(120,max(2,距离×0.25))` | 负值或非有限 |
+| moveSpeed | 平均速度px/ms，总时长=弧长/moveSpeed（有过冲时修正段按一半速度）；缺省按Fitts定律随距离计算 | 非正、非有限；自然时长超86400000000ms |
+| durationMs | 总虚拟时长，帧距仍约16.7ms、点数随之变化；缺省用自动计算的时长 | 非有限、超0..86400000000 |
+| targetWidth | Fitts的目标宽度W（px）；缺省profile.fitts.defaultWidth或32；只影响profile与回放时长 | 非有限、≤0、>10000 |
+| profile | 个人鼠标参数，见[个人校准](HUAIBAO_INPUT.md#input-personal-profile) | null、结构/范围错误、与spreadOverride同用 |
+| replay | `{library, fallback?}`回放真人轨迹，见[loadTraceLibrary](HUAIBAO_INPUT.md#input-loadtracelibrary) | null、未知库id、fallback非法、与spreadOverride/moveSpeed同用 |
 
-mouseMoveTo与mouseMove一样完成后保持冻结，恢复真实速率需resume；中途到期timer按时间执行，回调/预算失败Promise拒绝，已派发事件不撤回。from是显式起点，不自动读取当前鼠标位置；曲线不避障或自动限制在视口内。仅移动，不自动点击、拖拽、查找元素或滚动。命中精度仍取决于当前几何能力，生成器不引入画面输出。曲线基于ghost-cursor思路并修正零距离、端点、负坐标及积分预算；不是上游完整GhostCursor控制器，也不承诺同上游随机轨迹逐点相同。[上游许可](../doc/references/GHOST_CURSOR_LICENSE.txt)随衍生部分分发保留。
+mouseMoveTo与mouseMove一样完成后保持冻结，恢复真实速率需resume；中途到期timer按时间执行，回调/预算失败Promise拒绝，已派发事件不撤回。from是显式起点，不自动读取当前鼠标位置；曲线不避障或自动限制在视口内。仅移动，不自动点击、拖拽、查找元素或滚动。命中精度仍取决于当前几何能力，生成器不引入画面输出。路径形状沿用ghost-cursor的随机贝塞尔思路，时长、速度曲线、帧采样与过冲为本地实现；不是上游完整GhostCursor控制器，也不承诺同上游随机轨迹逐点相同。[上游许可](../doc/references/GHOST_CURSOR_LICENSE.txt)随衍生部分分发保留。
 
 独立单文件[`scripts/ghost-cursor.mjs`](../scripts/ghost-cursor.mjs)使用同参数的命名导出generatePath，可由Node或浏览器ESM导入，不依赖Node/DOM/Puppeteer，也不派发事件。缺省随机需要crypto.getRandomValues；缺少时传seed即可。Node测试：
 

@@ -1,5 +1,39 @@
 # Moli 更新与维护记录
 
+## 2026-12-10 / S356 导航来源一致性：document.referrer、发起文档来源策略、宿主导航（进行中，未编译）
+
+- 实测（arm64 SDK `sdk-arm64-leakfix`，本地HTTP回显请求头；官方对照为 v1.1.31 `moli serve` CDP）：
+  - 主框架跟随导航（`location.assign`/`location.href`、点击链接、旧默认 `goto`）发出 `Referer` 后，新文档 `document.referrer` 始终为空；官方 v1.1.31 的 `location.assign` 同样为空，属官方既有问题。
+  - 跟随导航请求不带发起文档的来源策略，`<meta name="referrer">` 与响应头 `Referrer-Policy` 对脚本导航不生效，一律按默认 `strict-origin-when-cross-origin`。
+  - 宿主 goto 的问题与新行为见 [HUAIBAO_UPDATES S356](HUAIBAO_UPDATES.md)。
+- 根因：`followed_location_navigation_env()` 用 `DocumentPolicyContainer::default()` 建新文档策略容器，`document_referrer` 天然为空，CDP 侧 `main_document_commit.document_referrer` 只在弹窗等带 initiator 的辅助导航时填写；`build_followed_location_navigation_request` 只设 initiator URL/origin，未传策略。
+- 改动：
+  - `moli-fetch` `Request` 新增 `navigation_referrer_policy`（`with_navigation_referrer_policy`），仅在没有子资源元数据时作为计算 `Referer` 的策略，避免为导航挂子资源元数据改变加载优先级；重定向每跳按同一策略重算。
+  - 渲染层跟随导航：脚本发起时在导航开始冻结主文档来源策略（`ScriptVm::main_document_referrer_policy`，先 meta 后响应头）并传入请求；加载完成后用 `moli_fetch::referrer_value(发起URL, 最终URL, 策略)` 计算新文档 `document.referrer` 写入策略容器，与最后一跳 `Referer` 同一规则。宿主发起时请求不带 initiator、origin 为不透明值（与 `moli-core` 导航引擎的浏览器发起请求一致），`document.referrer` 为空。
+  - 待处理导航字段 `no_referrer` 更名为 `browser_initiated`，只由 `record_host_navigation` 置位。
+- 新增单测：`moli-fetch`（导航策略 no-referrer/origin/默认与浏览器发起请求头）、`followed_navigation/tests.rs`（宿主请求头、document.referrer 计算规则）。
+- 已知未覆盖：点击链接等有用户激活的导航仍不发 `Sec-Fetch-User: ?1`（fetch 层只对无 initiator 的导航发送）；`page.huaibao.input.click` 点击会跳转的链接时 Promise 以 `evaluation ... is no longer pending` 拒绝。两项待另行处理。iframe/弹窗导航的 referrer 走各自路径，本次未改。
+- 使用手册：`HUAIBAO_NETWORK.md` 的 `goto` 段已改为当前行为。未验证：未编译、单测未运行、Codex 浏览器 oracle 阻塞。
+
+## 2026-12-09 / S355 同一Page连续导航内存泄漏：WebIDL调试模板改为弱引用（进行中，未编译）
+
+- 问题：同一Page反复`goto`时内存线性增长。arm64 SDK实测每次导航残留约47KB RSS、约11KB JS堆，10500次后RSS 620MB、JS堆122MB且不收敛；PR #1前的旧SDK同样泄漏；本地资源/真实HTTP、`location.assign`/`HostNavigate`两条路径都漏。官方v1.1.31 `moli serve`同场景3000次内持平（约83–102MB）。现有“每次新建Page”的用法不受影响，但Page复用/轻量回收会直接撞上。
+- 原因（推测，待编译后实测确认）：二开独有的`moli-webapi-declare/src/debug.rs`为`configure_webidl`反查目标，把每个新建FunctionTemplate用强引用`v8::Global`追加进isolate级`Templates`表，从不去重或删除；派生宏对所有非静态成员都登记且release同样生效；每次导航的新文档都会重建一批模板，旧文档的模板因此永久滞留，`find_target`也随之越来越慢。
+- 改动：`Templates`改存`v8::Weak<FunctionTemplate>`；`remember_template`登记前清掉同名下已回收条目；`find_target`跳过已回收条目。存活函数经SharedFunctionInfo强引用模板，反查与接管语义不变。为创建弱句柄，`__private`的`build_function_template_member`与三个模板安装器的scope由`&v8::PinScope`改为`&mut v8::PinScope`；调用方仅派生宏生成代码，其所在函数本就持有`&mut`，派生宏与业务代码无需改动。新增两个单元测试：64轮上下文回收后条目有上限；存活函数在完整GC后仍可反查。
+- 使用手册无需改动：无公开API、配置或ABI变化。
+- 实测（2026-12-09，Actions 48419649667 linux-arm64，Core SHA256 `3eae0e0d…`，本机4核arm64）：
+  - WebIDL接管：第1次与第300次导航后，主文档与iframe注册、调用原实现、撤销、非法目标报错共12项全部通过（与修复前一致）。行为回归43项全部通过。
+  - 同一Page连续导航（本地资源页面）：JS堆12000次内在1.6–11MB间波动，不再增长（修复前10500次涨到122MB）；RSS 10500次316MB（修复前620MB），12000次338MB；速度约快一倍（修复前越跑越慢）。本机HTTP页面3000次：RSS 220MB（修复前343MB），JS堆8.4MB（修复前41MB）。
+  - 残留：6000次后RSS仍按约13KB/次增长；`MALLOC_ARENA_MAX=1`下走势相同（7500次均为276MB），基本排除多arena碎片。
+  - 残留定位（bpftrace仅挂测试进程，预热1000次后追踪500次）：未释放分配16347个、2.23MB，主要是会话历史——新文档经`commit_navigation_history_for_document`持有完整`JointSessionHistory`克隆（1501个节点＝历史条数），以及Window侧`moli_history`条目与Navigation API条目（每条历史各约2个）。会话历史无上限（同一URL导航200次后`history.length=201`），每个新文档又持有全量副本，内存与每次导航工作量随历史长度线性增长。官方v1.1.31同样无上限，但单次开销更小；`moli-session-history`二开未改过。轻量回收会清空历史、关闭再新建会随Page销毁，两种用法均不受影响。
+- 残留修复（用户2026-12-09确认，未编译）：
+  - 会话历史上限`moli_session_history::MAX_SESSION_HISTORY_ENTRIES=50`（与Chrome `kMaxSessionHistoryEntries`一致），四处同一上限：`JointSessionHistory::push`超限丢最老步骤（新revision使旧遍历计划失效），`new(position)`把CDP给出的超长位置裁成包含当前步骤的最新窗口；`WindowHistory::push`同步丢最老条目，剩余条目存储的Navigation初始index前移，丢弃条目并入返回值沿用现有dispose派发；`cross_document_navigation_seed`的Push分支裁剪种子并重排`history_index`/`index`；`moli-protocol` CDP历史`push_entry`同样只留50条，使`Page.getNavigationHistory`与`history.length`一致。
+  - 同URL替换：`location_navigation.rs`中assign的目标URL等于当前文档URL、且发起方与目标文档同源时按HTML navigate规则改为replace（Chrome同样如此）。同Realm发起视为同源（宿主默认`goto`即此路径）；跨宿主发起比较发起方origin，目标为不透明origin时不替换；同宿主跨frame发起暂保持push（代码内已注shortcut）。`HostNavigate`路径原本就按同URL替换。
+  - 页面可见变化：同URL反复`goto`时`history.length`保持不变；不同URL连续导航时`history.length`与`navigation.entries().length`最大50，最早的条目不能再后退。使用手册[HUAIBAO_NETWORK.md](../../Huaibao/HUAIBAO_NETWORK.md)的`goto`段已补当前行为。
+  - 新增单测：`moli-session-history`（超限丢最老、满员后退再导航截断前进分支、裁剪使旧计划失效、超长位置裁剪四种情形）、`moli-history`（Window视图裁剪与index前移）、`moli-page-types`（种子满员Push/后退后Push/Replace）、`moli-protocol`（CDP列表上限）。
+- 同时发现（未改动，待用户决定）：默认`goto`（无`referrerPolicy`）实为在当前文档执行`location.assign`，会按来源策略发送`Referer`（同源发上一页完整URL、跨源发origin），与Chrome地址栏输入不发`Referer`不同；且新文档`document.referrer`为空，与已发出的`Referer`头不一致。实测：arm64 SDK `sdk-arm64-leakfix`、本地HTTP回显，`no-referrer`参数有效。
+- 未验证：本机无Rust工具链，上述单测与`cargo test -p moli-webapi-declare`均未运行；未编译，未做同一Page 12000次导航的RSS收敛复测、`history.back()`黑盒、iframe历史与WPT history/navigation回归。
+
 ## 2026-12-09 / S354 原生调用热路径与TextEncoder优化（待用户Windows验证，未编译）
 
 - 依据：arm64 SDK与官方v1.1.31同页同脚本对照及perf采样。原生调用每次0.5–19µs的固定开销主要来自官方架构；`nodeType`内26%花在二开新增的Attr检查，`performance.now`内37%花在按字符串读私有值（其中约15%为键名内部化与`Private::for_api`），`page_context_is_disconnected`占4–15%，WebIDL接管检查占1–5%。

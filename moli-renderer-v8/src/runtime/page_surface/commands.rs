@@ -8,7 +8,7 @@ pub enum RendererPageCommand {
     // The call fits inline; its operation boxes the recursively contained page command.
     Native(RendererCdpCall),
     SetHostPaused { paused: bool },
-    HostNavigate { url: url::Url, approval: Option<u64>, no_referrer: bool },
+    HostNavigate { url: url::Url, approval: Option<u64> },
     HostWebIdl { source: String },
     #[cfg(feature = "devtools-protocol")]
     Inspector(RendererInspectorCommandEnvelope),

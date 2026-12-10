@@ -21,6 +21,32 @@ fn entry(id: &str) -> HistoryEntryRef {
     .into_ref()
 }
 
+/// 满员后继续追加：长度保持上限，最老条目随 removed 返回（排在前进条目之后），初始 index 前移。
+#[test]
+fn pushing_beyond_the_limit_drops_oldest_entries_and_shifts_indices() {
+    use moli_session_history::MAX_SESSION_HISTORY_ENTRIES as MAX;
+    let entries: Vec<_> = (0..MAX).map(|index| { let e = entry(&format!("e{index}")); e.borrow_mut().index = index as u32; e }).collect();
+    let mut history = WindowHistory::new(entries.clone(), (MAX - 1) as u32);
+    let next = entry("next");
+    next.borrow_mut().index = MAX as u32;
+    let removed = history.push(next.clone());
+    assert_eq!(history.entries().len(), MAX);
+    assert_eq!(history.current_index(), (MAX - 1) as u32);
+    assert!(Rc::ptr_eq(history.current_entry().unwrap(), &next));
+    assert_eq!(removed.len(), 1);
+    assert!(Rc::ptr_eq(&removed[0], &entries[0]));
+    assert!(Rc::ptr_eq(&history.entries()[0], &entries[1]));
+    assert!(history.entries().iter().enumerate().all(|(position, e)| e.borrow().index == position as u32));
+
+    // 后退两步再追加：先截断两条前进条目，此时未超限，不再丢最老条目。
+    history.set_current_index((MAX - 3) as u32);
+    let branch = entry("branch");
+    let removed = history.push(branch.clone());
+    assert_eq!(removed.len(), 2);
+    assert_eq!(history.entries().len(), MAX - 1);
+    assert!(Rc::ptr_eq(history.current_entry().unwrap(), &branch));
+}
+
 #[test]
 fn pushing_after_a_traversal_discards_only_forward_entries() {
     let first = entry("first");

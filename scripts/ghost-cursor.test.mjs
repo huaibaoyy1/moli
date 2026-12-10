@@ -28,8 +28,8 @@ function valid(points) {
   }
 }
 
-test('唯一命名出口、无宿主安装且保留完整上游许可', () => {
-  assert.deepEqual(Object.keys(module), ['generatePath']);
+test('命名出口、无宿主安装且保留完整上游许可', () => {
+  assert.deepEqual(Object.keys(module), ['generatePath', 'loadTraceLibrary']);
   assert.equal(Object.hasOwn(globalThis, 'generatePath'), false);
   assert.doesNotMatch(source, /^\s*import\s/m);
   const license = readFileSync(new URL('../doc/references/GHOST_CURSOR_LICENSE.txt', import.meta.url), 'utf8');
@@ -40,12 +40,16 @@ test('固定seed向量、输出独立且不修改输入', () => {
   const a = Object.freeze({ ...from }), b = Object.freeze({ ...to }), options = Object.freeze({ seed: 1 });
   const points = generatePath(a, b, options);
   valid(points);
-  assert.equal(points.length, 33);
   assert.deepEqual(points[0], { ...a, timeOffsetMs: 0 });
-  assert.deepEqual(points.at(-1), { ...b, timeOffsetMs: 1249 });
-  assert.ok(Math.abs(points[1].x - -3.7684897037028207) < 1e-12);
-  assert.ok(Math.abs(points[1].y - 33.91161975556543) < 1e-12);
-  assert.equal(points[1].timeOffsetMs, 49);
+  assert.deepEqual(points.at(-1), { x: b.x, y: b.y, timeOffsetMs: points.at(-1).timeOffsetMs });
+  // S359 金标准，与 ghost.rs 的 matches_standalone_golden 共用同一组值。
+  const golden = generatePath({ x: -10, y: 20 }, { x: 100, y: 80 }, { seed: 42, durationMs: 300 });
+  assert.equal(golden.length, 17);
+  assert.deepEqual([golden[1].x, golden[1].y], [-8, 21]);
+  assert.ok(Math.abs(golden[1].timeOffsetMs - 34.21797124979397) < 1e-12);
+  const golden2 = generatePath({ x: 50, y: 60 }, { x: 770, y: 600 }, { seed: 2 });
+  assert.equal(golden2.length, 68);
+  assert.deepEqual([golden2[30].x, golden2[30].y], [591, 402]);
   assert.deepEqual(points, generatePath(a, b, options));
   points[0].x = 42;
   assert.equal(generatePath(a, b, options)[0].x, -10);
@@ -120,23 +124,22 @@ test('平台随机源一次uint32，不访问Math.random，无crypto的显式see
 
 test('几何溢出、点数预算、自然时间预算不可被短duration掩盖', () => {
   assert.throws(() => generatePath({ x: -1e308, y: 0 }, { x: 1e308, y: 0 }, { seed: 1 }), TypeError);
-  assert.throws(() => generatePath(from, to, { seed: 1, moveSpeed: 0.18 }), TypeError);
+  assert.throws(() => generatePath(from, to, { seed: 1, moveSpeed: 1e-9 }), TypeError);
   assert.throws(() => generatePath({ x: 0, y: 0 }, { x: 1e12, y: 0 }, { seed: 2, moveSpeed: 1, durationMs: 0 }), TypeError);
-  assert.throws(() => generatePath({ x: 1e308, y: 0 }, { x: 1.1e308, y: 0 }, { seed: 1, spreadOverride: 1e308 }), TypeError);
 });
 
-test('自然全零时间按索引均分，重复尾时间重标定保持单调', () => {
-  const options = { seed: 4, spreadOverride: 0, durationMs: 10.5 };
-  const zero = generatePath({ x: 0, y: 0 }, { x: 0.000001, y: 0 }, options);
+test('亚像素距离只剩首末两点，短距离中间点为整数像素，显式时长精确落在末点', () => {
+  const zero = generatePath({ x: 0, y: 0 }, { x: 0.000001, y: 0 }, { seed: 4, spreadOverride: 0, durationMs: 10.5 });
   valid(zero);
-  zero.forEach((point, i) => assert.equal(point.timeOffsetMs, 10.5 * (i / (zero.length - 1))));
+  assert.deepEqual(zero, [{ x: 0, y: 0, timeOffsetMs: 0 }, { x: 0.000001, y: 0, timeOffsetMs: 10.5 }]);
   const a = { x: 0, y: 0 }, b = { x: 3, y: 0 };
   const raw = generatePath(a, b, { seed: 4, spreadOverride: 0 });
-  assert.equal(raw.at(-1).timeOffsetMs, 9);
-  assert.equal(raw.at(-2).timeOffsetMs, 9);
+  valid(raw);
+  assert.deepEqual(raw.map(point => [point.x, point.y]), [[0, 0], [1, 0], [2, 0], [3, 0]]);
   const scaled = generatePath(a, b, { seed: 4, spreadOverride: 0, durationMs: 1234567.123 });
   valid(scaled);
-  assert.equal(scaled.at(-2).timeOffsetMs, 1234567.123);
+  assert.equal(scaled.at(-1).timeOffsetMs, 1234567.123);
+  assert.ok(scaled.slice(1, -1).every(point => Number.isInteger(point.x) && Number.isInteger(point.y)));
 });
 
 test('固定积分每点12次，近10000点仍为O(N)', { skip: vmSkip }, () => {

@@ -123,7 +123,17 @@ enum Command {
     #[serde(rename = "resetPage")]
     ResetPage { page: u64, #[serde(default)] options: Map<String, Value> },
     #[serde(rename = "goto")]
-    Goto { page: u64, url: String, #[serde(default)] approval: Option<u64>, #[serde(default, rename = "referrerPolicy")] referrer_policy: Option<ReferrerPolicy> },
+    Goto {
+        page: u64,
+        url: String,
+        #[serde(default)]
+        approval: Option<u64>,
+        /// 只接受 `"no-referrer"`。宿主 goto 已一律按浏览器发起、不发 `Referer`，该字段不再改变行为。
+        /// shortcut: 为不让已传该字段的宿主调用因 deny_unknown_fields 报错而保留，用户确认后连同 SDK 选项一起删除。
+        #[allow(dead_code)]
+        #[serde(default, rename = "referrerPolicy")]
+        referrer_policy: Option<ReferrerPolicy>,
+    },
     #[serde(rename = "huaibaoCookies")]
     Cookies { page: u64, #[serde(default)] domain: Option<String> },
     #[serde(rename = "huaibaoSetCookie")]

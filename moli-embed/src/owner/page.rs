@@ -87,7 +87,7 @@ async fn execute(command: Command, id: u64, slot: &mut Option<PageSession>, cont
     }
     let entry = slot.as_mut().context("unknown or closed page")?;
     match command {
-        Command::Goto { url, approval, referrer_policy, .. } => { ensure!(approval.is_none_or(|id| (1..=9_007_199_254_740_991).contains(&id)), "invalid main-document approval ID"); Ok(json!({"url":entry.page.goto_with_policy(&url, approval, referrer_policy.is_some()).await?})) }
+        Command::Goto { url, approval, .. } => { ensure!(approval.is_none_or(|id| (1..=9_007_199_254_740_991).contains(&id)), "invalid main-document approval ID"); Ok(json!({"url":entry.page.goto_with_approval(&url, approval).await?})) }
         Command::Cookies { domain, .. } => entry.page.cookies(domain.as_deref()),
         Command::SetCookie { cookie, .. } => Ok(json!(entry.page.set_cookies(&cookie)?)),
         Command::Dom { .. } => Ok(json!(entry.page.dom().await?)),
