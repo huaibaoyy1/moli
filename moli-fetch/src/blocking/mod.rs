@@ -540,7 +540,7 @@ fn referrer_header_value_for_request(request: &Request, request_url: &Url) -> Op
                 metadata.document_referrer_policy.as_deref(),
             )
         })
-        .unwrap_or((None, None));
+        .unwrap_or((request.navigation_referrer_policy(), None));
     crate::referrer_header_value(
         referrer_url,
         request_url,
@@ -1109,6 +1109,41 @@ mod tests {
         );
         assert!(header_value(&headers, "accept").is_some());
         assert!(header_value(&headers, "sec-ch-ua").is_some());
+    }
+
+    /// 脚本发起的顶层导航按发起文档的来源策略计算 `Referer`；宿主（浏览器）发起的导航没有 initiator，
+    /// 不发 `Referer`，`Sec-Fetch-Site: none` 且带 `Sec-Fetch-User: ?1`。
+    #[test]
+    fn top_level_navigation_referrer_follows_initiator_policy_or_browser_initiation() {
+        let config = FetchConfig::default();
+        let initiator = url("https://page.test/path?q=1");
+        let navigation = |target: &str, policy: Option<&str>| {
+            let request_url = url(target);
+            let request = Request::new("GET", request_url.as_str(), None, Vec::new())
+                .unwrap()
+                .with_top_level_navigation_cookie_context()
+                .with_initiator_url(&initiator)
+                .with_request_origin(moli_url::WebOrigin::from_url(&initiator))
+                .with_navigation_referrer_policy(policy.map(str::to_owned));
+            outgoing_request_headers_for_url(&config, &request, &request_url, None)
+        };
+        let default = navigation("https://page.test/next", None);
+        assert_eq!(header_value(&default, "referer").as_deref(), Some("https://page.test/path?q=1"));
+        assert_eq!(header_value(&default, "sec-fetch-site").as_deref(), Some("same-origin"));
+        assert_eq!(header_value(&default, "sec-fetch-user"), None);
+        assert_eq!(header_value(&navigation("https://other.test/", None), "referer").as_deref(), Some("https://page.test/"));
+        assert_eq!(header_value(&navigation("https://page.test/next", Some("no-referrer")), "referer"), None);
+        assert_eq!(header_value(&navigation("https://page.test/next", Some("origin")), "referer").as_deref(), Some("https://page.test/"));
+
+        let request_url = url("https://page.test/typed");
+        let typed = Request::new("GET", request_url.as_str(), None, Vec::new())
+            .unwrap()
+            .with_top_level_navigation_cookie_context()
+            .with_request_origin(moli_url::WebOrigin::Opaque);
+        let typed = outgoing_request_headers_for_url(&config, &typed, &request_url, None);
+        assert_eq!(header_value(&typed, "referer"), None);
+        assert_eq!(header_value(&typed, "sec-fetch-site").as_deref(), Some("none"));
+        assert_eq!(header_value(&typed, "sec-fetch-user").as_deref(), Some("?1"));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use super::{
     LoadedFollowedLocationNavigation, about_blank_navigation_response,
-    build_followed_location_navigation_request, load_followed_location_navigation,
+    build_followed_location_navigation_request, followed_navigation_document_referrer,
+    load_followed_location_navigation,
 };
 use crate::network::ResourceRequestClient;
 use moli_fetch::{BrowserNavigationRequestKind, outgoing_request_headers};
@@ -14,7 +15,7 @@ fn followed_location_navigation_request_uses_document_url_as_initiator() {
     let target_url = Url::parse("https://example.com/path/index.html?from=challenge").unwrap();
 
     let request = build_followed_location_navigation_request(
-        &initiator_url,
+        Some(&initiator_url),
         &target_url,
         "GET",
         None,
@@ -52,6 +53,44 @@ fn followed_location_navigation_request_uses_document_url_as_initiator() {
     );
 }
 
+/// 宿主（浏览器）发起的导航等同地址栏输入：没有 initiator，不发 Referer，Sec-Fetch-Site 为 none 且带 Sec-Fetch-User。
+#[test]
+fn host_navigation_request_is_browser_initiated() {
+    let target_url = Url::parse("https://example.com/typed").unwrap();
+    let request = build_followed_location_navigation_request(
+        None,
+        &target_url,
+        "GET",
+        None,
+        Vec::new(),
+        BrowserNavigationRequestKind::Navigate,
+    )
+    .unwrap();
+    assert!(request.uses_page_network_policy());
+    assert_eq!(request.cookie_context.initiator_url, None);
+    let headers = outgoing_request_headers(&Default::default(), &request, None);
+    let header = |name: &str| headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str());
+    assert_eq!(header("referer"), None);
+    assert_eq!(header("sec-fetch-site"), Some("none"));
+    assert_eq!(header("sec-fetch-user"), Some("?1"));
+    assert_eq!(header("sec-fetch-mode"), Some("navigate"));
+}
+
+/// document.referrer 与实际 Referer 同一规则：宿主导航为空；脚本导航按发起文档策略对最终 URL 计算。
+#[test]
+fn followed_navigation_document_referrer_matches_request_referrer_rules() {
+    let initiator = Url::parse("https://page.test/a?x=1").unwrap();
+    let same = Url::parse("https://page.test/b").unwrap();
+    let cross = Url::parse("https://other.test/").unwrap();
+    assert_eq!(followed_navigation_document_referrer(&initiator, &same, true, None), "");
+    assert_eq!(followed_navigation_document_referrer(&initiator, &same, false, None), "https://page.test/a?x=1");
+    assert_eq!(followed_navigation_document_referrer(&initiator, &cross, false, None), "https://page.test/");
+    assert_eq!(followed_navigation_document_referrer(&initiator, &same, false, Some("no-referrer")), "");
+    assert_eq!(followed_navigation_document_referrer(&initiator, &cross, false, Some("unsafe-url")), "https://page.test/a?x=1");
+    let blank = Url::parse("about:blank").unwrap();
+    assert_eq!(followed_navigation_document_referrer(&blank, &same, false, None), "", "非 HTTP(S) 发起文档没有来源");
+}
+
 /// 无参数；断言 reload 导航种类与浏览器请求头保留；失败触发断言，不联网。
 #[test]
 fn followed_location_reload_preserves_request_kind_and_browser_headers() {
@@ -59,7 +98,7 @@ fn followed_location_reload_preserves_request_kind_and_browser_headers() {
     let target_url = initiator_url.clone();
 
     let request = build_followed_location_navigation_request(
-        &initiator_url,
+        Some(&initiator_url),
         &target_url,
         "GET",
         None,
@@ -90,7 +129,7 @@ fn followed_location_navigation_preserves_post_request() {
     let body = b"answer=42".to_vec();
 
     let request = build_followed_location_navigation_request(
-        &initiator_url,
+        Some(&initiator_url),
         &target_url,
         "POST",
         Some(body.clone()),
@@ -129,6 +168,7 @@ async fn local_navigation_fetch_preserves_the_request_method() {
             BrowserNavigationRequestKind::Navigate,
             None,
             false,
+            None,
         )
         .await;
         match result {
@@ -149,6 +189,7 @@ async fn local_navigation_fetch_preserves_the_request_method() {
         BrowserNavigationRequestKind::Navigate,
         None,
         false,
+        None,
     )
     .await
     .unwrap();

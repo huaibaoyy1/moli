@@ -1,5 +1,20 @@
 # Moli 更新与维护记录
 
+## 2026-12-10 / S356 导航来源一致性：document.referrer、发起文档来源策略、宿主导航（进行中，未编译）
+
+- 实测（arm64 SDK `sdk-arm64-leakfix`，本地HTTP回显请求头；官方对照为 v1.1.31 `moli serve` CDP）：
+  - 主框架跟随导航（`location.assign`/`location.href`、点击链接、旧默认 `goto`）发出 `Referer` 后，新文档 `document.referrer` 始终为空；官方 v1.1.31 的 `location.assign` 同样为空，属官方既有问题。
+  - 跟随导航请求不带发起文档的来源策略，`<meta name="referrer">` 与响应头 `Referrer-Policy` 对脚本导航不生效，一律按默认 `strict-origin-when-cross-origin`。
+  - 宿主 goto 的问题与新行为见 [HUAIBAO_UPDATES S356](HUAIBAO_UPDATES.md)。
+- 根因：`followed_location_navigation_env()` 用 `DocumentPolicyContainer::default()` 建新文档策略容器，`document_referrer` 天然为空，CDP 侧 `main_document_commit.document_referrer` 只在弹窗等带 initiator 的辅助导航时填写；`build_followed_location_navigation_request` 只设 initiator URL/origin，未传策略。
+- 改动：
+  - `moli-fetch` `Request` 新增 `navigation_referrer_policy`（`with_navigation_referrer_policy`），仅在没有子资源元数据时作为计算 `Referer` 的策略，避免为导航挂子资源元数据改变加载优先级；重定向每跳按同一策略重算。
+  - 渲染层跟随导航：脚本发起时在导航开始冻结主文档来源策略（`ScriptVm::main_document_referrer_policy`，先 meta 后响应头）并传入请求；加载完成后用 `moli_fetch::referrer_value(发起URL, 最终URL, 策略)` 计算新文档 `document.referrer` 写入策略容器，与最后一跳 `Referer` 同一规则。宿主发起时请求不带 initiator、origin 为不透明值（与 `moli-core` 导航引擎的浏览器发起请求一致），`document.referrer` 为空。
+  - 待处理导航字段 `no_referrer` 更名为 `browser_initiated`，只由 `record_host_navigation` 置位。
+- 新增单测：`moli-fetch`（导航策略 no-referrer/origin/默认与浏览器发起请求头）、`followed_navigation/tests.rs`（宿主请求头、document.referrer 计算规则）。
+- 已知未覆盖：点击链接等有用户激活的导航仍不发 `Sec-Fetch-User: ?1`（fetch 层只对无 initiator 的导航发送）；`page.huaibao.input.click` 点击会跳转的链接时 Promise 以 `evaluation ... is no longer pending` 拒绝。两项待另行处理。iframe/弹窗导航的 referrer 走各自路径，本次未改。
+- 使用手册：`HUAIBAO_NETWORK.md` 的 `goto` 段已改为当前行为。未验证：未编译、单测未运行、Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-09 / S355 同一Page连续导航内存泄漏：WebIDL调试模板改为弱引用（进行中，未编译）
 
 - 问题：同一Page反复`goto`时内存线性增长。arm64 SDK实测每次导航残留约47KB RSS、约11KB JS堆，10500次后RSS 620MB、JS堆122MB且不收敛；PR #1前的旧SDK同样泄漏；本地资源/真实HTTP、`location.assign`/`HostNavigate`两条路径都漏。官方v1.1.31 `moli serve`同场景3000次内持平（约83–102MB）。现有“每次新建Page”的用法不受影响，但Page复用/轻量回收会直接撞上。

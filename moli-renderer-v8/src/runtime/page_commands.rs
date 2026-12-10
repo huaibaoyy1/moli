@@ -12,8 +12,8 @@ impl PageVm {
         }
         match command {
             RendererPageCommand::SetHostPaused { paused } => self.set_host_paused(paused).map(|()| RendererPageReply::Unit),
-            RendererPageCommand::HostNavigate { url, approval, no_referrer } => {
-                self.vm_mut().queue_host_navigation(url, approval, no_referrer)?;
+            RendererPageCommand::HostNavigate { url, approval } => {
+                self.vm_mut().queue_host_navigation(url, approval)?;
                 Ok(RendererPageReply::Unit)
             }
             RendererPageCommand::HostWebIdl { .. } => Err(anyhow!("WebIDL host control must run through the owner command turn")),

@@ -270,10 +270,18 @@ impl ScriptVm {
     }
 
     /// 记录严格绑定于这一次原生导航的批准和 referrer。重复等待被新的宿主导航取代。
-    pub(crate) fn queue_host_navigation(&mut self, url: Url, approval: Option<u64>, no_referrer: bool) -> Result<()> {
+    /// 排入一次宿主（浏览器）发起的主文档导航；参数为目标 URL 与可选正文批准代号。
+    /// 先按当前历史生成种子（同 URL 替换当前条目），再登记待提交导航；取当前上下文失败时返回错误。
+    pub(crate) fn queue_host_navigation(&mut self, url: Url, approval: Option<u64>) -> Result<()> {
         let seed = self.with_default_context_scope(|scope, _| Ok(crate::context_bootstrap::capture_host_navigation_history(scope, &url)))?;
-        self._context_host.borrow_mut().record_host_navigation(url, seed, approval, no_referrer);
+        self._context_host.borrow_mut().record_host_navigation(url, seed, approval);
         Ok(())
+    }
+
+    /// 当前主文档的来源策略（先 `<meta name="referrer">`，再响应头）；未声明时返回 `None`（按默认策略）。
+    pub(crate) fn main_document_referrer_policy(&self) -> Option<String> {
+        let host = self._context_host.borrow();
+        crate::context_bootstrap::document_referrer_policy_for_native_document(&host, host.document_handle())
     }
 
     pub(crate) fn pending_location_navigation_kind(

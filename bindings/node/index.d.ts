@@ -1198,16 +1198,16 @@ export interface Page {
    */
   addInitScript(source: string): Promise<void>;
   /**
-   * 导航当前Page，可配置不发送Referer。
-   * @param url 目标URL字符串，按原生导航规则校验；本地响应请用resources.local等配置。
-   * @param options 可省略，仅支持referrerPolicy:no-referrer；未知选项拒绝。
-   * @returns 原生导航JSON结果，不保证业务应用全部timer/异步工作已完成。
-   * @throws 非法参数、网络/脚本/宿主watchdog、beforeParse拒绝及关闭/暂停状态使Promise拒绝。
-   * @remarks 等待此前登记的必要订阅屏障；observe回调可见正文不等于解析前拦截。独立Page不互相串行等待。
+   * 以浏览器身份导航当前Page，等同在地址栏输入网址。
+   * @param url 目标URL字符串，只接受HTTP/HTTPS或about:blank；本地响应请用resources.local等配置。
+   * @param options 可省略；仅接受referrerPolicy:no-referrer，其余选项拒绝。
+   * @returns 原生导航JSON结果（最终地址），不保证业务应用全部timer/异步工作已完成。
+   * @throws 非法参数、网络/宿主watchdog、beforeParse拒绝及关闭/暂停状态使Promise拒绝。
+   * @remarks 请求不发Referer，Sec-Fetch-Site为none并带Sec-Fetch-User:?1，新文档document.referrer为空；目标与当前文档URL相同时替换当前历史条目，history.length不增长。要模拟“从当前页跳转”，在page.evaluate里执行location.href赋值。等待此前登记的必要订阅屏障；observe回调可见正文不等于解析前拦截。独立Page不互相串行等待。
    */
   goto(url: string, options?: {
     /**
-     * 只接受no-referrer，用于该次导航抑制Referer；省略沿原生策略，不声明支持完整浏览器ReferrerPolicy枚举。
+     * 只接受no-referrer。goto已一律不发Referer，该选项与省略等价，不再改变行为。
      */
     referrerPolicy?: 'no-referrer';
   }): Promise<JsonValue>;

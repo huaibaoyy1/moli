@@ -1,5 +1,13 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S356 宿主 goto 改为浏览器发起导航（进行中，未编译）
+
+- 问题：默认 `page.goto(url)` 实为在当前文档执行 `location.assign(url)`，会把上一页当 `Referer` 发出（同源完整URL、跨源origin），首次导航 `Sec-Fetch-Site` 为 `cross-site`；带 `referrerPolicy:'no-referrer'` 时虽不发 `Referer`，`Sec-Fetch-Site` 仍是 `same-origin`。Chrome 的 CDP `Page.navigate`（puppeteer `page.goto`）等同地址栏输入：不发 `Referer`、`Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`。实测见 [MOLI_IMPROVEMENTS S356](MOLI_IMPROVEMENTS.md)。
+- 新行为：`goto` 一律走宿主导航（`HostNavigate`），请求不带 initiator：不发 `Referer`（含重定向）、`Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`、新文档 `document.referrer` 为空；同 URL 替换当前历史条目。`moli-core` 的 `EmbeddedPage::goto_with_policy(url, approval, no_referrer)` 改为 `goto_with_approval(url, approval)`，`RendererPageCommand::HostNavigate` 去掉 `no_referrer`。
+- 调用方迁移：多数调用无需改动。依赖“goto 带上一页 Referer”的调用改为在页面里发起导航（`page.evaluate("location.href = '/next'")`）。`referrerPolicy:'no-referrer'` 仍被 SDK 与 ABI 接受但不再改变行为（与省略等价），是否删除待用户确认（删除会让传该字段的 ABI 调用因 `deny_unknown_fields` 报错）。Rust 宿主示例 `reset_approval.rs` 已改用新方法。
+- 使用章节：[HUAIBAO_NETWORK.md](../../Huaibao/HUAIBAO_NETWORK.md) `goto` 段、`bindings/node/index.d.ts` 的 `goto` 注释已同步。
+- 未验证：未编译、未运行；Codex 浏览器 oracle 不可用（阻塞），浏览器侧行为依据规范与 Chrome 已知行为。
+
 ## 2026-12-09 / S352 手册公开与SDK入口（已验收）
 
 - 现有主手册、各分册、AI快速入口和必要示例按同一清单上传/装配SDK；SDK内以README和Huaibao/AI_QUICKSTART.md说明宿主/页面、dev/release及源码依赖。未增加或修改huaibao运行接口，Core/addon复用已验证产物。

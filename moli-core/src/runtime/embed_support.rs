@@ -111,11 +111,16 @@ impl EmbeddedPage {
 
     /// 参数 url 为 HTTP/HTTPS/about:blank URL；返回最终地址；导航/页面完成超时或脚本异常报错。通过现有原生导航 continuation 保留 Page/storage/settings，不创建替代 Browser。
     pub async fn goto(&mut self, raw_url: &str) -> Result<String> {
-        self.goto_with_policy(raw_url, None, false).await
+        self.goto_with_approval(raw_url, None).await
     }
 
-    /// 导航一次，approval 在解析前只使用一次，no_referrer 抑制来源头。拒绝保持旧文档；等待器或导航失败返回错误。
-    pub async fn goto_with_policy(&mut self, raw_url: &str, approval: Option<u64>, no_referrer: bool) -> Result<String> {
+    /// 以宿主（浏览器）身份导航一次，等同地址栏输入：不发 `Referer`，`Sec-Fetch-Site: none`、
+    /// `Sec-Fetch-User: ?1`，新文档 `document.referrer` 为空；目标与当前文档 URL 相同时替换当前历史条目。
+    ///
+    /// 参数 `raw_url` 只接受 HTTP/HTTPS 或 `about:blank`；`approval` 为正文批准代号，在解析前只使用一次。
+    /// 返回最终地址。暂停中、URL 非法、批准用于非 HTTP(S)、导航失败或 30 秒内未 complete 时返回错误；
+    /// 拒绝批准时保持旧文档。
+    pub async fn goto_with_approval(&mut self, raw_url: &str, approval: Option<u64>) -> Result<String> {
         ensure!(!self.paused, "Page is paused");
         let url = url::Url::parse(raw_url)?;
         ensure!(matches!(url.scheme(), "http" | "https") || url.as_str() == "about:blank", "unsupported navigation URL scheme");
@@ -123,15 +128,10 @@ impl EmbeddedPage {
             self.store_cookie_pairs(&url, &self.pending_cookies)?;
             self.pending_cookies.clear();
         }
-        if approval.is_some() || no_referrer {
-            ensure!(approval.is_none() || matches!(url.scheme(), "http" | "https"), "main-document approval requires an HTTP(S) URL");
-            let command = moli_renderer_v8::RendererPageCommand::HostNavigate { url, approval, no_referrer };
-            let completion = self.page.start_page_command(command)?.wait().await?;
-            ensure!(matches!(self.page.finish_page_command(completion), moli_renderer_v8::RendererPageReply::Unit), "unexpected host navigation result");
-        } else {
-            let remote = self.page.evaluate_runtime_expression_with_await_async(&format!("location.assign({})", serde_json::to_string(url.as_str())?), false).await?;
-            ensure!(remote.get("exception").is_none(), "navigation JavaScript exception: {remote}");
-        }
+        ensure!(approval.is_none() || matches!(url.scheme(), "http" | "https"), "main-document approval requires an HTTP(S) URL");
+        let command = moli_renderer_v8::RendererPageCommand::HostNavigate { url, approval };
+        let completion = self.page.start_page_command(command)?.wait().await?;
+        ensure!(matches!(self.page.finish_page_command(completion), moli_renderer_v8::RendererPageReply::Unit), "unexpected host navigation result");
         self.browser.wait_for_script_truthy(&mut self.page, "document.readyState === 'complete'", Duration::from_secs(30)).await?;
         ensure!(self.page.status() != 0, "navigation has no committed response: {}", self.page.script_execution().lifecycle_errors().join("; "));
         Ok(self.page.final_url().as_str().to_owned())
