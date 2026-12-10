@@ -182,6 +182,7 @@ node_modules
 !/PLAN/S-navigator-languages.md
 !/PLAN/S-fetch-resolver-roots.md
 !/PLAN/S-blob-boundaries.md
+!/PLAN/S-mouse-trajectory-calibration.md
 
 # 本地启动配置和原生trace只留在工作区，不进入公开源码仓库。
 /browser-profile.json
