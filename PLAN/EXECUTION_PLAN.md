@@ -17,6 +17,13 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - S364 B 回放：【状态】进行中（代码与文档已写完，未编译）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
 
+## S366 编译后实测与修复（20261210）
+
+- 【状态】进行中（修复已提交，待分支重编验证）；【前置】S355–S364 合并进 main（PR #2，`43258cf03a`），Actions 运行 48469815425 三平台编译通过。
+- 【证据（arm64 SDK 实测）】原生与 JS 逐点对比 S359 12 组/profile 3 组/回放 3 组/200 随机端点最大误差 4.5e-13；输入相关 Node 示例 8 个与页面示例 5 个 PASS；录制页冒烟带原生滚轮 24 次 wheel；端到端回放 41 个 trusted pointermove、页面时间 629ms、真实 28ms。`scripts/huaibao-input-regression.cjs` 修复前 7 过 3 败（失败项正是下列两处 Rust 问题）。
+- 【修复】① serde_v8 不遵守 `deny_unknown_fields` → `input.rs` 新增 `Shape`/`check_shape` 逐层检查 mouseMove/wheel/profile/回放库；② `nearest` 误用 `scrollIntoViewIfNeeded` 的居中逻辑 → `scroll_into_view.rs` 新增 `scroll_axis_to_nearest_edge`。记录见 HUAIBAO_UPDATES S366、MOLI_IMPROVEMENTS S366。
+- 【恢复条件】分支重编后：Rust 单测（含 `nearest_aligns_to_the_closest_edge_without_centering`、profile/replay 金标准）、`huaibao-input-regression.cjs` 10 例全过、对等探针复跑；通过后合并 main。
+
 ## S357–S359 鼠标输入拟人化（20261210）
 
 用户 2026-12-10 要求：元素输入按方案 B 定位（click 一起改）；新增原生滚轮；鼠标轨迹改为更拟人。三阶段必须串行，均由主线程完成。

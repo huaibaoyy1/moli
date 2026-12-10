@@ -60,6 +60,7 @@ pub(super) fn build<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s
 fn mouse_move<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let Ok(array) = v8::Local::<v8::Array>::try_from(args.get(0)) else { throw_type_error(scope, "mouseMove requires an array of points"); return; };
     if array.length() == 0 || array.length() > 10000 { throw_type_error(scope, "mouseMove requires between 1 and 10000 points"); return; }
+    if check_shape(scope, array.into(), &MOUSE_POINTS).is_none() { return; }
     let points: Vec<MousePoint> = match serde_v8::from_v8(scope, array.into()) { Ok(points) => points, Err(_) => { throw_type_error(scope, "mouseMove points require x, y and timeOffsetMs"); return; } };
     schedule_mouse_move(scope, points, &mut rv);
 }
@@ -96,6 +97,7 @@ fn queue_steps<'s>(scope: &mut v8::PinScope<'s, '_>, total: f64, steps: Vec<Cloc
 fn wheel<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let Ok(array) = v8::Local::<v8::Array>::try_from(args.get(0)) else { throw_type_error(scope, "wheel requires an array of steps"); return; };
     if array.length() == 0 || array.length() > 10000 { throw_type_error(scope, "wheel requires between 1 and 10000 steps"); return; }
+    if check_shape(scope, array.into(), &WHEEL_STEPS).is_none() { return; }
     let input: Vec<WheelStep> = match serde_v8::from_v8(scope, array.into()) { Ok(steps) => steps, Err(_) => { throw_type_error(scope, "wheel steps require timeOffsetMs and optional numeric deltaX/deltaY"); return; } };
     let mut previous = 0.0;
     let mut steps = Vec::with_capacity(input.len());
@@ -137,6 +139,68 @@ fn own_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Obj
     Some(if value.is_undefined() { None } else { Some(value) })
 }
 
+/// 嵌套参数的字段结构表。serde_v8 反序列化结构体时按字段名逐个取属性、不遍历其它键，`deny_unknown_fields` 不生效，
+/// 所以每个经 serde_v8 解析的入口先用本表逐层检查：对象必须是普通对象且只含列出的自有键（含不可枚举/Symbol），与 JS 版 `object()` 一致。
+enum Shape {
+    /// 普通对象及其允许字段；字段值为 Leaf 时不再深入。
+    Object(&'static [(&'static str, Shape)]),
+    /// 数组的每个元素都按给定结构检查；不是数组时交给 serde 报错。
+    Each(&'static Shape),
+    /// 数值、数值数组或任意 JSON（如 source），不检查键。
+    Leaf,
+}
+
+const MEAN_SD: Shape = Shape::Object(&[("mean", Shape::Leaf), ("sd", Shape::Leaf)]);
+const LOG_NORMAL: Shape = Shape::Object(&[("mu", Shape::Leaf), ("sigma", Shape::Leaf)]);
+/// mouseMove 的点列。
+const MOUSE_POINTS: Shape = Shape::Each(&Shape::Object(&[("x", Shape::Leaf), ("y", Shape::Leaf), ("timeOffsetMs", Shape::Leaf), ("screenX", Shape::Leaf), ("screenY", Shape::Leaf)]));
+/// wheel 的步骤。
+const WHEEL_STEPS: Shape = Shape::Each(&Shape::Object(&[("deltaX", Shape::Leaf), ("deltaY", Shape::Leaf), ("timeOffsetMs", Shape::Leaf)]));
+/// 鼠标 profile（与 ghost/profile.rs 的结构体一一对应）。
+const PROFILE: Shape = Shape::Object(&[
+    ("schemaVersion", Shape::Leaf),
+    ("fitts", Shape::Object(&[("a", Shape::Leaf), ("b", Shape::Leaf), ("residualSd", Shape::Leaf), ("defaultWidth", Shape::Leaf)])),
+    ("velocityShape", Shape::Leaf),
+    ("primaryReach", MEAN_SD),
+    ("submovement", Shape::Object(&[("probability", Shape::Leaf), ("maxCount", Shape::Leaf), ("durationMs", LOG_NORMAL)])),
+    ("overshoot", Shape::Object(&[("probability", Shape::Leaf), ("ratio", MEAN_SD), ("maxPx", Shape::Leaf)])),
+    ("curvature", Shape::Object(&[("bins", Shape::Each(&Shape::Object(&[("leftProbability", Shape::Leaf), ("ratio", MEAN_SD)])))])),
+    ("tremor", Shape::Object(&[("frequencyHz", Shape::Leaf), ("amplitudePx", Shape::Leaf)])),
+    ("sampling", Shape::Object(&[("frameMs", Shape::Leaf), ("jitterRatio", Shape::Leaf)])),
+    ("click", Shape::Object(&[("dwellMs", LOG_NORMAL), ("pressMs", LOG_NORMAL), ("landing", Shape::Object(&[("sdRatio", Shape::Leaf)]))])),
+    ("wheel", Shape::Object(&[("notchDelta", Shape::Leaf), ("intervalMs", LOG_NORMAL), ("burstNotches", LOG_NORMAL), ("pauseMs", LOG_NORMAL), ("reverseProbability", Shape::Leaf)])),
+    ("source", Shape::Leaf),
+]);
+/// 回放库（与 ghost/replay.rs 的输入结构体对应；points 为数值数组，不逐点检查键）。
+const TRACE_LIBRARY: Shape = Shape::Object(&[
+    ("schemaVersion", Shape::Leaf),
+    ("traces", Shape::Each(&Shape::Object(&[("points", Shape::Leaf), ("id", Shape::Leaf), ("w", Shape::Leaf), ("mt", Shape::Leaf)]))),
+    ("source", Shape::Leaf),
+]);
+
+/// 按结构表逐层检查自有键；返回 Some(()) 表示通过，None 表示已抛 TypeError 或 getter 异常。
+/// 字段缺失、undefined、null 不在此处判错（必填与类型错误由 serde 报出），只拒绝不在表中的键与非普通对象。
+/// 复杂度 O(对象与数组元素个数)；回放库只检查到每条轨迹这一层，不遍历点列。
+fn check_shape<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, shape: &Shape) -> Option<()> {
+    match shape {
+        Shape::Leaf => Some(()),
+        Shape::Object(fields) => {
+            let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+            let object = plain_object(scope, value, &names)?;
+            for (name, inner) in fields.iter() {
+                if matches!(inner, Shape::Leaf) { continue; }
+                if let Some(child) = own_value(scope, object, *name)? { if !child.is_null() { check_shape(scope, child, inner)?; } }
+            }
+            Some(())
+        }
+        Shape::Each(inner) => {
+            let Ok(array) = v8::Local::<v8::Array>::try_from(value) else { return Some(()); };
+            for index in 0..array.length() { let item = array.get_index(scope, index)?; check_shape(scope, item, inner)?; }
+            Some(())
+        }
+    }
+}
+
 /// 读取普通对象的原始数值；names为完整允许自有键，required要求每项存在；返回数值或抛TypeError，getter异常原样传播。
 fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, names: [&'static str; N], required: bool) -> Option<[Option<f64>; N]> {
     let object = plain_object(scope, value, &names)?;
@@ -156,12 +220,10 @@ fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8
 
 /// generatePath/mouseMoveTo 的全部可选字段；前 5 项是数值。
 const PATH_OPTIONS: [&str; 7] = ["seed", "spreadOverride", "moveSpeed", "durationMs", "targetWidth", "profile", "replay"];
-/// profile 顶层允许字段（嵌套层由 serde deny_unknown_fields 校验）。
-const PROFILE_FIELDS: [&str; 12] = ["schemaVersion", "fitts", "velocityShape", "primaryReach", "submovement", "overshoot", "curvature", "tremor", "sampling", "click", "wheel", "source"];
 
-/// 解析并校验 profile：顶层普通对象与字段名，嵌套结构由 serde 解析，再做数值范围校验；失败抛TypeError并返回None。null 拒绝。
+/// 解析并校验 profile：先按 PROFILE 结构表逐层拒绝未知键与非普通对象，再由 serde 解析、做数值范围校验；失败抛TypeError并返回None。null 拒绝。
 fn parse_profile<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<ghost::Profile> {
-    plain_object(scope, value, &PROFILE_FIELDS)?;
+    check_shape(scope, value, &PROFILE)?;
     let profile: ghost::Profile = match serde_v8::from_v8(scope, value) { Ok(profile) => profile, Err(_) => { throw_type_error(scope, "invalid mouse profile"); return None; } };
     if let Err(error) = profile.validate() { throw_type_error(scope, error); return None; }
     Some(profile)
@@ -211,7 +273,7 @@ fn path_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallb
 /// 注册表在同一 Core 进程内所有 Page 共用，最多 8 个，超出淘汰最久未使用的；不派发事件、不推进时钟。
 fn load_trace_library<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let value = args.get(0);
-    if plain_object(scope, value, &["schemaVersion", "traces", "source"]).is_none() { return; }
+    if check_shape(scope, value, &TRACE_LIBRARY).is_none() { return; }
     let input: ghost::LibraryInput = match serde_v8::from_v8(scope, value) { Ok(input) => input, Err(_) => { throw_type_error(scope, "invalid trace library"); return; } };
     match ghost::Library::new(input) {
         Ok(library) => { let id = ghost::register_library(library); let Some(id) = v8::String::new(scope, &id) else { return; }; rv.set(id.into()); }

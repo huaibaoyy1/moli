@@ -50,6 +50,35 @@ fn scroll_axis_to_expose(
     (target_start + target_end - viewport_extent) / 2.0
 }
 
+/// CSSOM `block/inline: "nearest"`（Chromium ToEdgeIfNeeded）：已完整可见或元素覆盖整个视口时不动；
+/// 否则对齐到最近的一条边，不居中。
+///
+/// 规范规则：元素起边在视口外且元素不大于视口，或终边在视口外且元素大于视口 → 起边对齐起边；其余情况终边对齐终边。
+/// 参数为目标在滚动内容中的起止坐标、当前滚动位置、视口长度（同一轴、CSS 像素）；返回未钳制的目标滚动位置。
+/// 与 [`scroll_axis_to_expose`]（`scrollIntoViewIfNeeded` 的完全不可见时居中）不同，二者不能互换。
+fn scroll_axis_to_nearest_edge(
+    target_start: f64,
+    target_end: f64,
+    current_scroll: f64,
+    viewport_extent: f64,
+) -> f64 {
+    let viewport_start = current_scroll;
+    let viewport_end = current_scroll + viewport_extent;
+    let size = target_end - target_start;
+    let target_contains_viewport = target_start <= viewport_start && target_end >= viewport_end;
+    let target_is_fully_visible = target_start >= viewport_start && target_end <= viewport_end;
+    if target_contains_viewport || target_is_fully_visible {
+        return current_scroll;
+    }
+    if (target_start < viewport_start && size <= viewport_extent)
+        || (target_end > viewport_end && size > viewport_extent)
+    {
+        target_start
+    } else {
+        target_end - viewport_extent
+    }
+}
+
 fn aligned_scroll_position(
     target_start: f64,
     target_end: f64,
@@ -62,7 +91,7 @@ fn aligned_scroll_position(
         ScrollIntoViewAlignment::Center => (target_start + target_end - viewport_extent) / 2.0,
         ScrollIntoViewAlignment::End => target_end - viewport_extent,
         ScrollIntoViewAlignment::Nearest => {
-            scroll_axis_to_expose(target_start, target_end, current_scroll, viewport_extent)
+            scroll_axis_to_nearest_edge(target_start, target_end, current_scroll, viewport_extent)
         }
     }
 }
@@ -466,7 +495,21 @@ fn translate_quads_for_scroll(
 
 #[cfg(test)]
 mod tests {
-    use super::{convert_quads_to_parent_frame, scroll_axis_to_expose};
+    use super::{convert_quads_to_parent_frame, scroll_axis_to_expose, scroll_axis_to_nearest_edge};
+
+    /// 自检 nearest 只滚到最近的边：完全在下方/上方的元素不居中，大于视口的元素按规范对齐另一条边。
+    #[test]
+    fn nearest_aligns_to_the_closest_edge_without_centering() {
+        let viewport = 100.0;
+        assert_eq!(scroll_axis_to_nearest_edge(20.0, 40.0, 0.0, viewport), 0.0, "fully visible stays put");
+        assert_eq!(scroll_axis_to_nearest_edge(-20.0, 120.0, 0.0, viewport), 0.0, "covering the viewport stays put");
+        assert_eq!(scroll_axis_to_nearest_edge(200.0, 220.0, 0.0, viewport), 120.0, "below: bottom edge to bottom edge");
+        assert_eq!(scroll_axis_to_nearest_edge(0.0, 20.0, 200.0, viewport), 0.0, "above: top edge to top edge");
+        assert_eq!(scroll_axis_to_nearest_edge(90.0, 120.0, 0.0, viewport), 20.0, "partially below");
+        assert_eq!(scroll_axis_to_nearest_edge(-10.0, 20.0, 0.0, viewport), -10.0, "partially above");
+        assert_eq!(scroll_axis_to_nearest_edge(50.0, 300.0, 0.0, viewport), 50.0, "taller than viewport and overflowing below: align start");
+        assert_eq!(scroll_axis_to_nearest_edge(-300.0, 50.0, 0.0, viewport), -50.0, "taller than viewport and overflowing above: align end");
+    }
 
     #[test]
     fn center_if_needed_returns_the_unclamped_chromium_alignment_position() {

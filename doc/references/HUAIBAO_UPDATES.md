@@ -1,5 +1,17 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S366 编译后实测与修复：嵌套未知字段、视口外元素居中（已改源码，待重编验证）
+
+- 实测（Actions 运行 48469815425，三平台编译通过；arm64 SDK 在本机执行）：
+  - 通过：原生与独立 JS 逐点对比 S359 12 组、profile 3 组、回放 3 组、200 个随机端点 profile，最大误差 4.5e-13（容差 1e-8）；输入相关 Node 手册示例 8 个、页面示例 5 个（含新增 `input.loadTraceLibrary`、profile 例）全部 PASS；录制页冒烟带原生滚轮（滚轮试次 24 次 trusted wheel、判定有效）；端到端“录制→建库→loadTraceLibrary→mouseMoveTo({replay})”：页面收到 41 个 trusted pointermove、末点为目标、页面时间跨度 629ms、真实耗时 28ms（虚拟时钟快进）。
+  - `scripts/huaibao-input-regression.cjs` 9 例 6 过 3 败，原因如下。
+- 问题与修复：
+  1. **嵌套未知字段被静默接受**：serde_v8 反序列化结构体时按字段名逐个取属性、不遍历其它键，`#[serde(deny_unknown_fields)]` 不生效。受影响：`mouseMove` 的点（手册写“不接收未知字段”，旧代码起就未生效）、`wheel` 的步骤、`profile` 所有嵌套段、回放库每条轨迹。修复：`input.rs` 新增静态结构表 `Shape` 与 `check_shape`，四个入口在 serde_v8 解析前逐层检查——每层必须是普通对象（自身 Realm 的 `Object.prototype` 或 null 原型）且只含列出的自有键（含不可枚举/Symbol），与独立 JS 的 `object()` 一致。**行为变化**：`mouseMove` 的点、`wheel` 的步骤现在必须是普通对象，类实例或自定义原型对象会抛 TypeError（此前只要有对应数值字段即可）。
+  2. **视口外元素仍被居中滚动**：标准 `nearest` 对齐实现错误，详见 [MOLI_IMPROVEMENTS S366](MOLI_IMPROVEMENTS.md)。
+  3. 回归脚本自身问题：wheel 用例在 `mouseMove` 后没清空事件记录，把 mouseMove 的 pointermove 误判为 wheel 移动了鼠标；探针确认 wheel 不派发任何指针事件。已修正脚本，并新增“嵌套未知字段一律拒绝”用例。
+- 同步：`HUAIBAO_INPUT.md` 的 mouseMove、wheel 参数说明补“每项为普通对象”。
+- 未验证：上述修复待重新编译后跑 Rust 单测与输入回归；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S363–S364 个人鼠标校准：profile 合成、真人轨迹回放、滚轮节奏（进行中，未编译）
 
 - 问题：S359 的轨迹参数是人群常识值，没有和任何真人对比过；用户要求按自己录制的鼠标数据调参（A），并能回放录下的轨迹（B），滚轮也要按自己的习惯。

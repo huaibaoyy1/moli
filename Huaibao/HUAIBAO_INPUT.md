@@ -147,7 +147,7 @@ await (async()=>{
 <a id="input-mousemove"></a>
 ## input.mouseMove
 
-**参数**：页面`huaibao.input.mouseMove(points)`；Node`page.huaibao.input.mouseMove(points)`。`points`是1..10000项数组，每项必填有限数值`x/y/timeOffsetMs`，不接收未知字段；`timeOffsetMs`为相对此次调用开始的毫秒，首项可以大于0，整体非负且单调不减，相同时间按数组顺序执行。可选`screenX/screenY`必须成对且有限，缺省沿原生输入坐标规则派生。末偏移不超过86400000000ms。没有额外options参数。
+**参数**：页面`huaibao.input.mouseMove(points)`；Node`page.huaibao.input.mouseMove(points)`。`points`是1..10000项数组，每项是普通对象（自身Realm的`Object.prototype`或null原型），必填有限数值`x/y/timeOffsetMs`，不接收未知字段（含不可枚举/Symbol键）；`timeOffsetMs`为相对此次调用开始的毫秒，首项可以大于0，整体非负且单调不减，相同时间按数组顺序执行。可选`screenX/screenY`必须成对且有限，缺省沿原生输入坐标规则派生。末偏移不超过86400000000ms。没有额外options参数。
 
 **返回**：页面返回`Promise<{now,advancedMs,tasks,frozen}>`；Node返回解析相同对象的Promise。`now`为推进后的epoch毫秒，`advancedMs`是实际推进量，`tasks`含输入步骤和期间调度任务，不能当鼠标事件数；成功`frozen:true`。默认最多10000任务、真实超时5000ms，无自定义预算入口。
 
@@ -339,7 +339,7 @@ await (async () => {
 <a id="input-wheel"></a>
 ## input.wheel
 
-**参数**：页面`huaibao.input.wheel(steps)`；Node`page.huaibao.input.wheel(steps)`。`steps`是1..10000项数组，每项为`{deltaX?,deltaY?,timeOffsetMs}`：`deltaX/deltaY`是CSS像素（对应WheelEvent的`deltaMode=0`），正值向右/向下，省略为0；`timeOffsetMs`必填，含义、非负单调与上限同`mouseMove`。不接收未知字段或额外options参数。
+**参数**：页面`huaibao.input.wheel(steps)`；Node`page.huaibao.input.wheel(steps)`。`steps`是1..10000项数组，每项为普通对象`{deltaX?,deltaY?,timeOffsetMs}`（自身Realm的`Object.prototype`或null原型）：`deltaX/deltaY`是CSS像素（对应WheelEvent的`deltaMode=0`），正值向右/向下，省略为0；`timeOffsetMs`必填，含义、非负单调与上限同`mouseMove`。不接收未知字段或额外options参数。
 
 **行为**：每一步在原生鼠标当前所在位置派发一次滚轮，位置是上一次原生鼠标输入（mouseMove/mouseMoveTo/click/pointerDown/pointerUp）的终点，从未输入过时为根视口`(0,0)`；不移动鼠标，buttons沿用当前按压状态。引擎把trusted `WheelEvent`发给该点命中的元素（含iframe内），没被`preventDefault`时执行默认滚动：从命中元素向外找第一个还能沿该方向滚动的容器，最后到视口，并派生`scroll`事件。滚动是瞬时完成的，没有Chrome那种平滑动画；也不派发旧式`mousewheel`事件。真实鼠标滚一格在Windows Chrome中通常是`deltaY:100`，两格间隔几十到上百毫秒。
 
