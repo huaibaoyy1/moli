@@ -385,7 +385,7 @@ pub(crate) use geometry::{
     observable_hit_test, observable_hit_test_all, observable_input_hit_test,
     observable_sources_with_fragments, perform_scrollbar_scroll_default_action,
     perform_wheel_scroll_default_action, published_geometry_batch, queue_scroll_observable_effects,
-    scroll_node_into_view_at_center, scroll_node_into_view_at_start,
+    scroll_node_into_view_at_center, scroll_node_into_view_at_start, scroll_node_into_view_nearest,
 };
 pub(super) use geometry::{
     node_client_height_getter_function, node_client_left_getter_function,

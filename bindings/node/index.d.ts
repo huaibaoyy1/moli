@@ -1161,7 +1161,7 @@ export interface HuaibaoControls {
      * @param selector 当前Page原生查询可解析的CSS selector；宿主不接受直接传Node/Element。
      * @returns 原生点击结果JSON。
      * @throws 未匹配、不可定位、关闭布局或执行异常使调用拒绝。
-     * @remarks 依赖原生几何和输入流程，不等于Element.click或JS dispatchEvent；不自行合并pointerdown/up/click为同一脚本事件。
+     * @remarks 依赖原生几何和输入流程，不等于Element.click或JS dispatchEvent；不自行合并pointerdown/up/click为同一脚本事件。定位规则：鼠标当前位置已命中目标时原地点击（不滚动、不补mousemove）；否则按最小距离滚入视口（已可见不滚），移到可见矩形中心再点击。
      */
     click(selector: string): Promise<JsonValue>;
     /**
@@ -1169,6 +1169,7 @@ export interface HuaibaoControls {
      * @param selector 用于定位目标的CSS selector。
      * @returns 原生按下结果JSON；之后需pointerUp完成释放。
      * @throws 非法选择器、无目标/几何、当前输入状态或执行错误拒绝。
+     * @remarks 定位规则同click：鼠标已在目标上则原地按下；否则按最小距离滚入视口后移到中心按下。先用mouseMoveTo移入元素可避免瞬移。
      */
     pointerDown(selector: string): Promise<JsonValue>;
     /**
@@ -1176,7 +1177,7 @@ export interface HuaibaoControls {
      * @param selector 可选目标CSS selector；省略沿原生当前输入/命中状态，不用空字符串代替省略。
      * @returns 原生释放结果JSON。
      * @throws 目标/输入状态、时钟事务或执行错误拒绝。
-     * @remarks 不会撤销此前按下事件；按住时间可用clock推进，但需await事务结束后再释放。
+     * @remarks 不会撤销此前按下事件；按住时间可用clock推进，但需await事务结束后再释放。给出目标时定位规则同click：鼠标已在目标上则原地释放，否则保持按压移到目标中心再释放。
      */
     pointerUp(selector?: string): Promise<JsonValue>;
   };

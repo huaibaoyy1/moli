@@ -1,5 +1,13 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S357 元素输入定位规则：不再强制居中滚动与瞬移（进行中，未编译）
+
+- 问题（arm64 SDK `sdk-arm64-leakfix` 实测）：`input.click`/`pointerDown`/带目标的 `pointerUp` 每次都先 `scrollIntoView` 居中（元素已可见也滚：top=900 的按钮使 `scrollY` 0→380，只有 scroll 没有 wheel 事件，按下点固定在视口正中 y=540），再瞬移到中心补一次 mousemove；先用 `mouseMoveTo` 把鼠标沿轨迹移到按钮内 (130,108) 后，`pointerDown` 仍在 5ms 内瞬移到 (160,120) 再按。
+- 新行为（[当前用法](../../Huaibao/HUAIBAO_INPUT.md#element-input-position)）：鼠标当前位置已命中目标（含后代、未被遮挡）时原地操作，不滚动、不补 mousemove；否则按最小距离滚入视口（已完整可见不滚，视口外只滚到刚好露出），取可见矩形中心并验证命中后移动过去再操作。CDP 元素点击仍走原居中路径，未改。
+- 调用方迁移：无需改调用；想要拟人点击时先 `mouseMoveTo` 移入元素再点击/按下。依赖“点击前页面被居中滚动”的脚本需自行滚动。
+- 回归：新增 `scripts/huaibao-pointer-position-regression.cjs`（5 个黑盒用例）；对旧 SDK 运行 5/5 失败且失败点均为旧行为（变异对照通过），新 SDK 待编译后运行。
+- 未验证：未编译；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S356 宿主 goto 改为浏览器发起导航（进行中，未编译）
 
 - 问题：默认 `page.goto(url)` 实为在当前文档执行 `location.assign(url)`，会把上一页当 `Referer` 发出（同源完整URL、跨源origin），首次导航 `Sec-Fetch-Site` 为 `cross-site`；带 `referrerPolicy:'no-referrer'` 时虽不发 `Referer`，`Sec-Fetch-Site` 仍是 `same-origin`。Chrome 的 CDP `Page.navigate`（puppeteer `page.goto`）等同地址栏输入：不发 `Referer`、`Sec-Fetch-Site: none`、`Sec-Fetch-User: ?1`。实测见 [MOLI_IMPROVEMENTS S356](MOLI_IMPROVEMENTS.md)。

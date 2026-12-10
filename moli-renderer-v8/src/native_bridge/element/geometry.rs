@@ -46,5 +46,5 @@ pub(crate) use scroll::{
 };
 pub(crate) use scroll_into_view::{
     scroll_node_into_view_at_center, scroll_node_into_view_at_start,
-    scroll_node_into_view_if_needed,
+    scroll_node_into_view_if_needed, scroll_node_into_view_nearest,
 };

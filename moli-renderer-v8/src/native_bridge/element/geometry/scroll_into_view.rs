@@ -159,6 +159,28 @@ pub(crate) fn scroll_node_into_view_at_center(
     )
 }
 
+/// 按最小距离把元素滚入视口：元素已完整可见时不滚动，否则两个方向都只滚到刚好露出（`nearest`）。
+///
+/// 供 huaibao 原生指针输入使用，避免每次输入都把目标强制居中。返回值同
+/// [`scroll_node_into_view_at_center`]：`None` 表示没有可见矩形，`Some(changed)` 表示是否发生滚动；布局错误原样返回。
+pub(crate) fn scroll_node_into_view_nearest(
+    scope: &mut v8::PinScope<'_, '_>,
+    runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
+) -> Result<Option<bool>, moli_layout::LayoutError> {
+    scroll_node_into_view_with_params(
+        scope,
+        runtime_ptr,
+        handle,
+        None,
+        ScrollIntoViewParams {
+            horizontal: ScrollIntoViewAlignment::Nearest,
+            vertical: ScrollIntoViewAlignment::Nearest,
+            center_if_fully_hidden: false,
+        },
+    )
+}
+
 pub(crate) fn scroll_node_into_view_at_start(
     scope: &mut v8::PinScope<'_, '_>,
     runtime_ptr: *mut JsContextHost,

@@ -45,12 +45,22 @@ node Huaibao/examples/input/click.mjs https://example.com/ 500 300
 
 坐标使用根视口CSS像素，不是屏幕坐标或文档滚动坐标，不乘devicePixelRatio。iframe内点击也传根视口坐标，原生层进入子frame并换算；closed模式不需要改成open。同源且没有缩放/旋转时，子元素中心可换算为 `frameRect.left + frame.clientLeft + childRect.left + childRect.width/2`，y同理；多层逐层换算。复杂变换或无法通过JS查询的closed/跨源内部节点，应使用已确定的根视口位置；当前没有自动穿透选择器或自动寻找点击点的接口。
 
+<a id="element-input-position"></a>
+## 元素输入的定位规则
+
+`input.click`、`input.pointerDown` 与带目标的 `input.pointerUp` 共用以下规则：
+
+1. 鼠标当前位置（上一次原生输入或轨迹的终点）命中目标或其后代、且没有被其它元素盖住时，原地操作：不滚动、不移动，不补 mousemove。
+2. 否则把目标按最小距离滚入视口：已经完整可见就不滚；不在视口时只滚到刚好露出，不强制居中。随后取目标第一个可见矩形的中心（取整），验证该点命中目标，再移动过去（一次 mousemove）并操作。
+
+想要拟人的点击，先用 [input.mouseMoveTo](#input-mousemoveto) 沿轨迹把鼠标移到元素内某点，再调用点击或按下，就会按规则 1 原地操作。规则 2 的滚动由原生滚动完成，不产生 wheel 事件，也不会移动鼠标。CDP 的元素点击不使用这套规则。
+
 <a id="input-click"></a>
 ## input.click
 
 **参数**：页面 `await huaibao.input.click(target)`，target为同Page的真实Element或原始CSS字符串；字符串按 `huaibao.dom.queryAll` 的范围和顺序取首个元素，包含open/closed shadow、已加载同源/跨源iframe及嵌套。Node `await page.huaibao.input.click(selector)` 只传字符串，真实Element在page.evaluate内使用。只接收一个目标，不接收坐标对象或额外options。
 
-**返回**：Promise输入快照 `{now,advancedMs,tasks,frozen}`。原生尝试将目标滚入视口，计算根视口坐标并验证命中，依次完成mousemove、mousedown、mouseup，由既有引擎生成pointer及兼容mouse事件、click、capture和默认动作。事件isTrusted=true，不调用公开HTMLElement.click或JS dispatchEvent。当前是鼠标左键单击，非触摸/笔、右键或双击接口。
+**返回**：Promise输入快照 `{now,advancedMs,tasks,frozen}`。原生先按[元素定位规则](#element-input-position)确定点击点，再完成按下与抬起（需要移动时先补一次mousemove），由既有引擎生成pointer及兼容mouse事件、click、capture和默认动作。事件isTrusted=true，不调用公开HTMLElement.click或JS dispatchEvent。当前是鼠标左键单击，非触摸/笔、右键或双击接口。
 
 离散动作结束恢复调用前的时钟运行/冻结状态，`frozen`反映实际结束状态；不会因为点击而意外冻结原本运行的页面。已经冻结时仍保持冻结。`tasks`是调度任务数，不是事件数；必须await操作后再发起下一次推进或输入。
 Promise完成只表示输入阶段结束；取消事件、禁用控件和命中变化仍可能影响click与默认动作，业务结果需要另外检查。
@@ -81,7 +91,7 @@ await (async()=>{
 
 **参数**：页面 `await huaibao.input.pointerDown(target)`，Element/CSS规则与click相同；Node `await page.huaibao.input.pointerDown(selector)`。当前仅鼠标左键，无其他参数。
 
-**返回**：Promise输入快照，目标滚入视口并命中后，先移动再按下，生成pointerdown及兼容mousedown；不自动释放。按压状态属于Page的原生鼠标，期间的mouseMove/mouseMoveTo保留buttons=1，支持后续移动/capture。结束后保持调用前时钟状态；运行状态下可正常等待timer，再调用pointerUp。
+**返回**：Promise输入快照，按[元素定位规则](#element-input-position)确定按下点后按下（需要移动时先补一次mousemove），生成pointerdown及兼容mousedown；不自动释放。按压状态属于Page的原生鼠标，期间的mouseMove/mouseMoveTo保留buttons=1，支持后续移动/capture。结束后保持调用前时钟状态；运行状态下可正常等待timer，再调用pointerUp。
 
 **错误**：参数/选择器和几何错误同click；已有按钮按下或并发推进拒绝，既有按压不因重复pointerDown而被清除。输入已开始后发生失效/异常时清理按压及捕获状态，不回滚已经交付的事件。必须await，不并行提交多个动作。
 
@@ -107,7 +117,7 @@ await (async()=>{
 <a id="input-pointerup"></a>
 ## input.pointerUp
 
-**参数**：页面 `await huaibao.input.pointerUp(target?)`；省略/undefined在当前根视口鼠标位置释放，不重新查询原按下元素。提供Element/CSS时先在保持按压状态下移动到该目标，再释放；Node `await page.huaibao.input.pointerUp(selector?)`。null不表示省略，多个参数拒绝。
+**参数**：页面 `await huaibao.input.pointerUp(target?)`；省略/undefined在当前根视口鼠标位置释放，不重新查询原按下元素。提供Element/CSS时按[元素定位规则](#element-input-position)确定释放点，需要时在保持按压状态下先移动过去，再释放；Node `await page.huaibao.input.pointerUp(selector?)`。null不表示省略，多个参数拒绝。
 
 **返回**：Promise输入快照，生成pointerup及兼容mouseup，符合既有按下/释放规则时产生click。实际接收者仍服从命中、pointer capture和frame按压路由，不通过强制dispatch到指定节点伪造结果。原时钟运行/冻结状态保持；mouseMove原有结束冻结合同不变，使用轨迹移动后可按需clock.resume。
 

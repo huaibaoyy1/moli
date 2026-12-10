@@ -1,5 +1,13 @@
 # 执行计划
 
+## S357–S359 鼠标输入拟人化（20261210）
+
+用户 2026-12-10 要求：元素输入按方案 B 定位（click 一起改）；新增原生滚轮；鼠标轨迹改为更拟人。三阶段必须串行，均由主线程完成。
+
+- S357 元素输入定位规则：【状态】进行中（源码、手册、d.ts、回归脚本已写，未编译）；【涉及文件】moli-renderer-v8/src/script_vm/{element_click.rs,element_click/actions.rs}、moli-renderer-v8/src/native_bridge/element{.rs,/geometry.rs,/geometry/scroll_into_view.rs}、Huaibao/HUAIBAO_INPUT.md、bindings/node/index.d.ts、scripts/huaibao-pointer-position-regression.cjs、HUAIBAO_UPDATES.md；【证据】旧行为实测与回归脚本对旧 SDK 5/5 失败（见 HUAIBAO_UPDATES S357）；【恢复条件】编译后用新 SDK 运行回归脚本 5/5 通过，CDP 元素点击回归不变。
+- S358 原生滚轮 `huaibao.input.wheel`：【状态】未开始；【前置】S357；【计划】复用引擎已有的 wheel 默认滚动（`perform_wheel_scroll_default_action`），在当前鼠标位置派发 trusted WheelEvent 并执行默认滚动；同步页面/Node 入口、d.ts、手册、示例与回归。
+- S359 轨迹拟人化：【状态】未开始；【前置】S358；【现状证据】mouseMoveTo 实测速度恒定（每段 min=med=max 0.2–0.3px/ms）、900px 耗时 3.0–4.4s、事件间隔 6–300ms 随种子变化、单步最大 87px、除首尾外坐标均为小数、点数 11–71 与距离无关；【计划】Fitts 时长、钟形（最小加加速度）速度、约 16.7ms 采样、整数坐标、长距离概率过冲回调；原生与 `scripts/ghost-cursor.mjs` 同步并更新等价测试与手册。
+
 ## S356 导航来源一致性修复（20261210）
 
 - 【阶段】：S356；【阶段目标】：主框架脚本导航的 `document.referrer` 与实际 `Referer` 一致、遵守发起文档来源策略；宿主 `goto` 等同地址栏输入（不发 Referer、Sec-Fetch-Site none、Sec-Fetch-User ?1）；【前置依赖】：用户 2026-12-10 要求“先修复，攒多一点再触发编译”；【是否可并行】：必须串行；【当前状态】：进行中（源码与单测已写，未编译、单测未运行）；【证据】：修复前实测见 MOLI_IMPROVEMENTS S356（arm64 SDK 与官方 v1.1.31 CDP 对照，本地HTTP回显）；【覆盖进度】：源码100%，验证0%；【涉及文件】：moli-fetch/src/{request.rs,blocking/mod.rs}、moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs 及其 tests.rs、moli-renderer-v8/src/native_bridge/context_host/navigation.rs、moli-renderer-v8/src/script_vm/child_frame_runtime.rs、moli-renderer-v8/src/runtime/{page_commands.rs,page_surface/commands.rs}、moli-renderer-v8/src/context_bootstrap{.rs,/navigation_serialize.rs}、moli-core/src/runtime/embed_support.rs、moli-embed/src/{owner.rs,owner/page.rs}、Huaibao/examples/host-controls/reset_approval.rs、Huaibao/HUAIBAO_NETWORK.md、bindings/node/index.d.ts、HUAIBAO_UPDATES.md、MOLI_IMPROVEMENTS.md；【所属子代理】：主线程；【是否主线程完成】：是。恢复条件：与 S355 一起触发编译；`cargo test -p moli-fetch`、`-p moli-renderer-v8` 跟随导航单测通过；arm64 SDK 用 `referer-check.cjs` 复测：goto 无 Referer/Sec-Fetch-Site none/User ?1/document.referrer 空，页面 `location.href` 跳转 document.referrer 等于 Referer，`<meta name="referrer" content="no-referrer">` 页面跳转不发 Referer；Codex 浏览器 oracle 可用时补采。待用户决定：是否删除 `goto` 的 `referrerPolicy` 选项；`Sec-Fetch-User` 与 `input.click` 跳转拒绝两项另行处理。
