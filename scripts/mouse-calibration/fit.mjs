@@ -82,12 +82,13 @@ export function fitProfile(rows, sessions = [], options = {}) {
   const summary = summarize(rows), ok = rows.filter(usable), profile = copy(DEFAULT_PROFILE), fallbacks = [];
   const use = (name, enough, apply) => { if (enough) apply(); else fallbacks.push(name); };
 
-  use('fitts', summary.fitts && summary.fitts.n >= MIN_SAMPLES && summary.fitts.b > 0, () => {
-    const { a, b } = summary.fitts, residuals = ok.map(row => Math.log(row.mt / Math.max(1, a + b * row.id_fitts)));
+  // Fitts 与速度曲线只用主运动段：生成器的总时长 = 主运动 Fitts 时长 + 各修正子运动时长。
+  use('fitts', summary.fittsPrimary && summary.fittsPrimary.n >= MIN_SAMPLES && summary.fittsPrimary.b > 0, () => {
+    const { a, b } = summary.fittsPrimary, residuals = ok.map(row => Math.log(row.primaryMt / Math.max(1, a + b * row.id_fitts)));
     profile.fitts = { a: clamp(a, 0, 10000), b: clamp(b, 1e-3, 10000), residualSd: clamp(meanSd(residuals)?.sd ?? 0.12, 0, 2), defaultWidth: clamp(stats(ok.map(row => row.w)).median, 1, 10000) };
   });
   use('velocityShape', ok.length >= MIN_SAMPLES, () => {
-    const shape = Array.from({ length: 21 }, (_, k) => stats(ok.map(row => row.profile[k])).median), peak = Math.max(...shape);
+    const shape = Array.from({ length: 21 }, (_, k) => stats(ok.map(row => row.primaryProfile[k])).median), peak = Math.max(...shape);
     profile.velocityShape = shape.map((value, k) => (k === 0 || k === 20 || !(peak > 0) ? 0 : clamp(value / peak, 0, 1)));
     if (!profile.velocityShape.some(value => value > 0)) profile.velocityShape = MINIMUM_JERK_SHAPE;
   });

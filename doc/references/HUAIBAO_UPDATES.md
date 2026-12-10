@@ -1,5 +1,14 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S370 判别评估工具与 Fitts 拟合口径修复（工具已验收）
+
+- 问题：profile 的 Fitts 与速度曲线描述“主运动”，生成器再叠加修正子运动时长；`fit.mjs` 却按含修正的总时长拟合，修正时间被算两次，按个人 profile 合成的轨迹时长约为真实两倍、速度峰值过早。
+- 变化（纯 JS 工具，无原生/公开 API 变更）：`analyze.mjs` 新增主运动时长/速度曲线与主运动口径 `fittsPrimary`（报告的 Fitts 仍为总时长口径）；`fit.mjs` 改用主运动口径；新增 `discriminate.mjs` 判别评估（缺省算法、个人 profile、回放留出三组，含仅形状一轮）。
+- 调用方迁移：已有 `profile.json` 需用 `fit.mjs` 重新生成，旧文件的 fitts/velocityShape 偏大偏早；结构不变。
+- 使用章节：[个人校准](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)第 7 步；方案见 [S-mouse-trajectory-calibration 6.8](../../PLAN/S-mouse-trajectory-calibration.md)。
+- 已验证：`pipeline-test.mjs` 67/67（新增总时长一致检查，变异对照可拦下旧口径）、`selftest.mjs` 16/16、`ghost-cursor.test.mjs` 9/0；两批自由操作 240 条判别：个人 profile AUC 0.975→0.933（AdaBoost），回放（留出）0.701，缺省算法 0.997。
+- 未验证：判别只用简单分类器，不代表任何真实检测系统；回放重复使用风险未评估；跳帧采样模型未做（需改生成器与原生、需编译）；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S369 自由操作瞄准段拆分、前置挪开动作、回放帧重采样（工具已验收，待更多录制）
 
 - 问题：第二批自由操作录制 101 步按 S367 规则只得到 33 条可用移动（“边移动边滚动”整条排除 42 步、“找目标”26 步）；实际多数是点完先把鼠标挪开再瞄准的真实习惯。回放库沿用录制时 144Hz 的派发节奏，与 Moli 声明的 60Hz 不一致。宽目标按短边算 Fitts 宽度。

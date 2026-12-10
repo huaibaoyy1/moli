@@ -31,6 +31,13 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】用户第二批录制（建议点击 150–200、滚轮 20+、自由操作 100 步+）→ analyze/fit/build-library → A/B 与真人统计对比；S363/S364 保持进行中直到对比完成。
 
+## S370 判别评估与 Fitts 拟合口径修复（20261210）
+
+- 【状态】已完成（纯 JS 工具）；【前置】S369；用户 2026-12-10 问“继续参数拟合还是训练模型”，先用判别评估量化差距再决定，第三批录制 306 步。
+- 【文件】scripts/mouse-calibration/{discriminate.mjs(新),analyze.mjs,fit.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
+- 【证据】`pipeline-test.mjs` 67/67；`selftest.mjs` 16/16；`ghost-cursor.test.mjs` pass 9 fail 0；`discriminate.mjs` 两批 240 条：缺省 0.997、个人 profile 0.933（修复前 0.975）、回放留出 0.701（AdaBoost AUC）。
+- 【后续候选】生成器跳帧采样模型（JS+原生，需编译）；收尾/修正段建模；回放重复风险评估。是否训练生成模型待上述完成后按仅形状 AUC 再定。
+
 ## S369 自由操作瞄准段拆分与回放帧重采样（20261210）
 
 - 【状态】已完成（纯 JS 工具；arm64 SDK 实测通过）；【前置】S367；用户 2026-12-10 确认以自由操作为主，要求四处一起改：瞄准段拆分、前置挪开动作进 session/perform、回放按目标帧率重采样、目标宽度沿移动方向。

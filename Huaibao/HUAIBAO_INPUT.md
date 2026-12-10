@@ -251,6 +251,7 @@ await (async () => {
 4. **点击时序与滚轮**：[`scripts/mouse-calibration/human.mjs`](../scripts/mouse-calibration/human.mjs)的`sampleClick(profile, rect, {seed})`给出落点、到达后停顿`dwellMs`和按住时长`pressMs`；`wheelSteps(profile, totalDeltaY, {seed})`按你的滚动节奏（每格量、段内间隔、段间停顿、偶尔回滚）返回可直接传给`input.wheel`的步骤。两者是纯JS，不派发事件。
 5. **串联执行**：同文件的`perform(page, actions, options)`（Node SDK宿主用，见下例）把“点某元素/滚动/停顿/移动”串成连贯操作：停顿（按session带静止漂移）→目标在可视区时按`session.preMove`概率先往拟合出的方向挪开一段再瞄准；不在时先停一下、鼠标移进该容器、按`wheelSteps`滚动、再停一下→移动（profile合成或`replay`回放，长距离按session偶尔中途停一下）→到达后停顿→`pointerDown`→按住→`pointerUp`。它只调用已有原生入口，全程走Page虚拟时钟，不真实等待；不是`huaibao`的新方法，也不注入页面脚本模拟事件。
 6. **自检**：`node scripts/mouse-calibration/pipeline-test.mjs`用合成录制跑完“拟合→生成→建库→回放→滚轮→自由操作节奏”全流程，不需要Moli、不写文件。
+7. **判别评估**：`node scripts/mouse-calibration/discriminate.mjs --profile doc/evidence/mouse-calibration/profile.json doc/evidence/mouse-calibration/rec-*.json`用简单分类器（逻辑回归、AdaBoost，成对5折交叉验证）区分真实移动与“缺省算法/个人profile/回放（留出：每条只从不含自己的库里回放）”生成的同起终点轨迹，打印AUC（0.5=分不出，1=完全分得出）与主要区分特征，另有去掉事件时间节奏的“仅形状”一轮。只输出统计数字、不写文件；是简单分类器的下限检验，不代表任何真实检测系统。
 
 **perform例**（Node SDK，工作目录为仓库根；`<SDK目录>`替换为解压后的Node SDK目录，`profile.json`/`session.json`可省略而用缺省值）：
 
