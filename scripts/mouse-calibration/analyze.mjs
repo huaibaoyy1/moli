@@ -28,8 +28,12 @@ export function validate(data) {
   data.trials.forEach((trial, index) => {
     const at = `trials[${index}]`;
     if (!num(trial?.id) || typeof trial.valid !== 'boolean') errors.push(`${at}: id/valid 缺失`);
-    if (!num(trial?.start?.x) || !num(trial?.start?.y)) errors.push(`${at}: start 坐标缺失`);
-    if (!num(trial?.target?.x) || !num(trial?.target?.y) || !num(trial?.target?.w)) errors.push(`${at}: target 坐标或宽度缺失`);
+    if (trial?.kind === 'wheel') {
+      if (!num(trial?.wheel?.startTop) || !num(trial?.wheel?.shownAt)) errors.push(`${at}: wheel 试次缺少 startTop/shownAt`);
+    } else {
+      if (!num(trial?.start?.x) || !num(trial?.start?.y)) errors.push(`${at}: start 坐标缺失`);
+      if (!num(trial?.target?.x) || !num(trial?.target?.y) || !num(trial?.target?.w)) errors.push(`${at}: target 坐标或宽度缺失`);
+    }
     if (!Array.isArray(trial?.events)) { errors.push(`${at}: events 必须是数组`); return; }
     const bad = trial.events.findIndex(event => typeof event?.type !== 'string' || !num(event.t));
     if (bad >= 0) errors.push(`${at}.events[${bad}]: 缺少 type 或 t`);
@@ -149,7 +153,8 @@ function dominantFrequency(signal) {
  * @returns {object} `{id, ok, reason?, ...指标}`；未完成或检测不到运动时 ok=false 并给出 reason，不抛错。
  */
 export function analyzeTrial(trial) {
-  const base = { id: trial.id, round: trial.round ?? null, valid: trial.valid, nominal: trial.nominal ?? null, w: trial.target?.w };
+  if (trial.kind === 'wheel') return analyzeWheel(trial);
+  const base = { id: trial.id, kind: 'click', round: trial.round ?? null, valid: trial.valid, nominal: trial.nominal ?? null, w: trial.target?.w };
   const data = extract(trial);
   if (!data) return { ...base, ok: false, reason: 'incomplete' };
   const { t0, down, up, raw, dispatched } = data;
@@ -170,6 +175,9 @@ export function analyzeTrial(trial) {
   let peak = 0, peakAt = onset;
   for (let i = onset; i <= arrival; i++) if (v[i] > peak) { peak = v[i]; peakAt = i; }
   const profile = Array.from({ length: PROFILE_POINTS }, (_, k) => v[Math.round(onset + mt * k / (PROFILE_POINTS - 1))] / peak);
+  // 主运动结束点：主峰之后速度降到峰值30%以下的第一个局部极小；没有则取到达点。用于拟合 primaryReach 与修正时长。
+  let primaryEnd = arrival;
+  for (let i = peakAt + 1; i < arrival; i++) if (v[i] < 0.3 * peak && v[i] <= v[i + 1]) { primaryEnd = i; break; }
   // 子运动：主峰之后先降到峰值30%以下，再比谷底回升超过峰值10%记一次。
   let submovements = 0, low = null;
   for (let i = peakAt; i <= arrival; i++) {
@@ -185,6 +193,7 @@ export function analyzeTrial(trial) {
     if (Math.abs(dev) > Math.abs(maxDev)) maxDev = dev;
   }
   const overshootPx = Math.max(0, maxProj - distance);
+  const primaryReach = ((x[primaryEnd] - ox) * ux + (y[primaryEnd] - oy) * uy) / distance;
   const lx = smooth(x, LOWPASS), ly = smooth(y, LOWPASS), perp = [];
   for (let i = onset; i <= arrival; i++) perp.push((x[i] - lx[i]) * uy - (y[i] - ly[i]) * ux);
   const tremorRms = Math.sqrt(perp.reduce((s, value) => s + value * value, 0) / perp.length);
@@ -199,12 +208,65 @@ export function analyzeTrial(trial) {
   return {
     ...base, ok: true, distance, angle, angleBin: Math.round(angle / 45) % 8,
     id_fitts: Math.log2(distance / w + 1), reaction: onset, mt, peakSpeed: peak, peakRatio: (peakAt - onset) / mt, profile,
-    submovements, overshoot: overshootPx > 2, overshootRatio: overshootPx / distance, deviationRatio: maxDev / distance,
+    submovements, overshoot: overshootPx > 2, overshootPx, overshootRatio: overshootPx / distance, deviationRatio: maxDev / distance,
+    primaryReach, correctionMs: submovements > 0 ? (arrival - primaryEnd) / submovements : null,
+    onsetAt: t0 + onset, arrivalAt: t0 + arrival, downAt: down.t, origin: { x: ox, y: oy }, click: { x: down.x, y: down.y },
     tremorRms, tremorHz: mt > 400 ? dominantFrequency(perp) : null,
     dispatchInterval: stats(intervals).median ?? null, coalescedMedian: stats(coalescedCounts).median ?? null,
     rawInterval: stats(rawIntervals).median ?? null, fractionSet: [...new Set(fractions)].slice(0, 8),
     dwell: down.t - (t0 + arrival), press: up ? up.t - down.t : null, pressDrift: drift,
     landing: { x: (down.x - trial.target.x) / w, y: (down.y - trial.target.y) / w },
+  };
+}
+
+/** 滚轮连续段的分隔阈值：相邻 wheel 间隔超过它算新的一段（一次“搓动”）。 */
+const WHEEL_BURST_GAP = 250;
+
+/**
+ * 分析一个滚轮试次：每格滚动量、段内间隔、每段格数、段间停顿、是否反向回滚、反应时间、最后一格到点击的时间。
+ * @param {object} trial kind='wheel' 的录制试次
+ * @returns {object} `{id, kind:'wheel', ok, ...}`；没有 wheel 事件或未完成时 ok=false。
+ */
+export function analyzeWheel(trial) {
+  const base = { id: trial.id, kind: 'wheel', valid: trial.valid };
+  const wheels = trial.events.filter(event => event.type === 'wheel' && event.t >= trial.wheel.shownAt);
+  const down = trial.events.find(event => event.type === 'pointerdown' && event.t >= trial.wheel.shownAt);
+  if (!wheels.length || !down) return { ...base, ok: false, reason: wheels.length ? 'incomplete' : 'no-wheel' };
+  const intervals = [], bursts = [], pauses = [];
+  let burst = 1, reversed = false;
+  for (let i = 1; i < wheels.length; i++) {
+    const gap = wheels[i].t - wheels[i - 1].t;
+    if (Math.sign(wheels[i].dy) !== Math.sign(wheels[i - 1].dy) && wheels[i].dy !== 0 && wheels[i - 1].dy !== 0) reversed = true;
+    if (gap > WHEEL_BURST_GAP) { bursts.push(burst); pauses.push(gap); burst = 1; } else { intervals.push(gap); burst++; }
+  }
+  bursts.push(burst);
+  const notches = wheels.map(event => Math.abs(event.dy)).filter(value => value > 0);
+  return {
+    ...base, ok: true, events: wheels.length, deltaMode: wheels[0].mode ?? 0, notch: stats(notches).median ?? null,
+    intervals, bursts, pauses, reversed, reaction: wheels[0].t - trial.wheel.shownAt, toClick: down.t - wheels.at(-1).t,
+    scrolled: Number.isFinite(trial.wheel.endTop) ? Math.abs(trial.wheel.endTop - trial.wheel.startTop) : null,
+  };
+}
+
+/** 对数正态参数：返回 {mu, sigma}（毫秒/次数取自然对数后的均值与标准差）；样本少于 2 个返回 null。 */
+export function lognormalFit(values) {
+  const logs = values.filter(value => Number.isFinite(value) && value > 0).map(Math.log);
+  if (logs.length < 2) return null;
+  const mu = logs.reduce((a, b) => a + b, 0) / logs.length;
+  return { mu, sigma: Math.sqrt(logs.reduce((a, b) => a + (b - mu) ** 2, 0) / (logs.length - 1)), n: logs.length };
+}
+
+/** 汇总滚轮试次（只统计 ok 且 valid）。 */
+export function summarizeWheel(rows) {
+  const ok = rows.filter(row => row.kind === 'wheel' && row.ok && row.valid);
+  return {
+    trials: rows.filter(row => row.kind === 'wheel').length, analyzed: ok.length,
+    notch: stats(ok.map(r => r.notch)), deltaModes: [...new Set(ok.map(r => r.deltaMode))],
+    intervalMs: lognormalFit(ok.flatMap(r => r.intervals)), intervalStats: stats(ok.flatMap(r => r.intervals)),
+    burstNotches: lognormalFit(ok.flatMap(r => r.bursts)), burstStats: stats(ok.flatMap(r => r.bursts)),
+    pauseMs: lognormalFit(ok.flatMap(r => r.pauses)), pauseStats: stats(ok.flatMap(r => r.pauses)),
+    reverseProbability: ok.length ? ok.filter(r => r.reversed).length / ok.length : null,
+    reaction: stats(ok.map(r => r.reaction)), toClick: stats(ok.map(r => r.toClick)),
   };
 }
 
@@ -234,9 +296,9 @@ function medianProfile(rows) { return Array.from({ length: PROFILE_POINTS }, (_,
  * @param {object[]} rows analyzeTrial 结果（只统计 ok 且 valid 的行）
  */
 export function summarize(rows) {
-  const ok = rows.filter(row => row.ok && row.valid), skipped = {};
+  const clicks = rows.filter(row => row.kind !== 'wheel'), ok = clicks.filter(row => row.ok && row.valid), skipped = {};
   // 跳过原因：录制时标记无效的按 invalid 计，分析失败的按原因计。
-  for (const row of rows) if (!row.ok || !row.valid) { const key = row.valid ? row.reason : 'invalid'; skipped[key] = (skipped[key] ?? 0) + 1; }
+  for (const row of clicks) if (!row.ok || !row.valid) { const key = row.valid ? row.reason : 'invalid'; skipped[key] = (skipped[key] ?? 0) + 1; }
   const fitts = regress(ok.map(row => row.id_fitts), ok.map(row => row.mt));
   const power = regress(ok.map(row => Math.log(row.distance)), ok.map(row => Math.log(row.peakSpeed)));
   const byDistance = {};
@@ -246,7 +308,8 @@ export function summarize(rows) {
   const byDirection = {};
   for (const [bin, group] of groupBy(ok, row => row.angleBin)) byDirection[bin * 45] = { n: group.length, leftProbability: group.filter(r => r.deviationRatio > 0).length / group.length, absDeviationRatio: stats(group.map(r => Math.abs(r.deviationRatio))) };
   return {
-    trials: rows.length, analyzed: ok.length, skipped,
+    trials: clicks.length, analyzed: ok.length, skipped,
+    primaryReach: stats(ok.map(r => r.primaryReach)), correctionMs: lognormalFit(ok.map(r => r.correctionMs).filter(v => v !== null)),
     fitts, peakSpeedPower: power && { c: Math.exp(power.a), k: power.b, r2: power.r2 },
     reaction: stats(ok.map(r => r.reaction)), peakRatio: stats(ok.map(r => r.peakRatio)), submovements: stats(ok.map(r => r.submovements)),
     overshootRate: ok.length ? ok.filter(r => r.overshoot).length / ok.length : null, absDeviationRatio: stats(ok.map(r => Math.abs(r.deviationRatio))),
@@ -254,7 +317,7 @@ export function summarize(rows) {
     dwell: stats(ok.map(r => r.dwell)), press: stats(ok.map(r => r.press).filter(v => v !== null)), pressDrift: stats(ok.map(r => r.pressDrift).filter(v => v !== null)),
     landingSdRatio: { x: Math.sqrt(stats(ok.map(r => r.landing.x ** 2)).mean ?? NaN), y: Math.sqrt(stats(ok.map(r => r.landing.y ** 2)).mean ?? NaN) },
     events: { dispatchInterval: stats(ok.map(r => r.dispatchInterval)), coalescedPerEvent: stats(ok.map(r => r.coalescedMedian)), rawInterval: stats(ok.map(r => r.rawInterval).filter(v => v !== null)), fractions: [...new Set(ok.flatMap(r => r.fractionSet))].sort((a, b) => a - b).slice(0, 16) },
-    byDistance, byDirection,
+    byDistance, byDirection, wheel: summarizeWheel(rows),
   };
 }
 
@@ -274,7 +337,7 @@ function verdict(d) { return d === null ? '无数据' : d < 0.2 ? '接近' : d <
  */
 export function compare(rows, trials) {
   const byId = new Map(trials.map(trial => [trial.id, trial]));
-  const human = rows.filter(row => row.ok && row.valid);
+  const human = rows.filter(row => row.kind !== 'wheel' && row.ok && row.valid);
   const synthetic = human.map(row => baselineTrial(row, byId.get(row.id))).filter(row => row.ok);
   const items = COMPARE.map(([key, pick, label]) => {
     const a = human.map(pick), b = synthetic.map(pick), d = ks(a, b), ma = stats(a).median, mb = stats(b).median;
@@ -305,6 +368,12 @@ export function report(summary, comparison, sessions) {
   for (const [d, g] of Object.entries(summary.byDistance)) lines.push(`| ${d} | ${g.n} | ${fmt(g.mt.median)} | ${fmt(g.peakSpeed.median)} | ${fmt(g.peakRatio.median)} | ${fmt(g.submovements.median)} | ${fmt(g.overshootRate)} |`);
   lines.push('', '## 按方向（0°向右，顺时针）', '', '| 方向 | n | 向左弯比例 | 侧偏/距离中位 |', '| --- | --- | --- | --- |');
   for (const [a, g] of Object.entries(summary.byDirection)) lines.push(`| ${a}° | ${g.n} | ${fmt(g.leftProbability)} | ${fmt(g.absDeviationRatio.median)} |`);
+  const wh = summary.wheel;
+  if (wh?.trials) {
+    lines.push('', '## 滚轮', '', `试次 ${wh.trials}，参与统计 ${wh.analyzed}；deltaMode：${wh.deltaModes.join(', ')}`, '', '| 指标 | 中位数 | 四分位 |', '| --- | --- | --- |');
+    row('每格滚动量', wh.notch); row('段内两格间隔 ms', wh.intervalStats); row('每段格数', wh.burstStats); row('段间停顿 ms', wh.pauseStats); row('反应时间 ms', wh.reaction); row('最后一格到点击 ms', wh.toClick);
+    lines.push('', `- 反向回滚比例：${fmt(wh.reverseProbability)}`);
+  }
   if (comparison) {
     lines.push('', '## 与当前算法（scripts/ghost-cursor.mjs）对比', '', 'KS<0.2 接近，0.2–0.4 偏离，>0.4 明显偏离；“差值”为（合成−真人）/真人。合并条数、坐标量化差异属于不修的问题，不列入。', '', '| 指标 | 真人中位 | 合成中位 | 差值 | KS | 判定 |', '| --- | --- | --- | --- | --- | --- |');
     for (const item of comparison.items) lines.push(`| ${item.label} | ${fmt(item.human)} | ${fmt(item.synthetic)} | ${item.diff === null ? '-' : `${(item.diff * 100).toFixed(0)}%`} | ${fmt(item.ks, 2)} | ${item.verdict} |`);

@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { generatePath } from './ghost-cursor.mjs';
+import { generatePath, loadTraceLibrary } from './ghost-cursor.mjs';
+import { DEFAULT_PROFILE } from './mouse-calibration/fit.mjs';
 import { startMoli } from './input-events-wpt-driver.mjs';
 
 const libraryPath = resolve(process.argv[2] ?? 'target/quick-dev/huaibao.dll');
@@ -83,6 +84,29 @@ try {
       assert.equal(actual.at(-1).x, to.x); assert.equal(actual.at(-1).y, to.y);
       if (options.durationMs !== undefined) assert.equal(actual.at(-1).timeOffsetMs, options.durationMs);
     }
+  });
+  await test('profile-and-replay-numeric-parity', async row => {
+    // S363/S364：同一 profile 与回放库，原生与独立 JS 逐点 1e-8；回放库分别在两侧注册，id 各自独立。
+    const profile = JSON.parse(JSON.stringify(DEFAULT_PROFILE));
+    const library = { schemaVersion: 1, traces: [{ points: [[0, 0, 0], [16, 20, -2], [33, 70, -6], [50, 150, -8], [66, 210, -5], [83, 240, -1], [100, 250, 0]] }, { points: [[0, 0, 0], [17, 10, 3], [34, 60, 9], [51, 120, 10], [68, 170, 6], [85, 195, 2], [110, 200, 0]] }] };
+    const jsId = loadTraceLibrary(library), nativeId = await page.huaibao.input.loadTraceLibrary(library);
+    assert.match(nativeId, /^trace-library-\d+$/);
+    const vectors = [
+      [{ x: 100, y: 100 }, { x: 700, y: 400 }, { seed: 3, profile }],
+      [{ x: 100, y: 100 }, { x: 700, y: 400 }, { seed: 8, profile, durationMs: 900, targetWidth: 12 }],
+      [{ x: 900, y: 50 }, { x: 40, y: 600 }, { seed: 21, profile, moveSpeed: 1.5 }],
+      [{ x: 20, y: 30 }, { x: 250, y: 40 }, { seed: 5 }, true],
+      [{ x: 20, y: 30 }, { x: 250, y: 40 }, { seed: 6, profile, durationMs: 400 }, true],
+      [{ x: 20, y: 30 }, { x: 20, y: 330 }, { seed: 5 }, true],
+    ];
+    row.value = [];
+    for (const [from, to, base, useReplay] of vectors) {
+      const expected = generatePath(from, to, useReplay ? { ...base, replay: { library: jsId } } : base);
+      const actual = await page.huaibao.input.generatePath(from, to, useReplay ? { ...base, replay: { library: nativeId } } : base);
+      row.value.push({ from, to, replay: Boolean(useReplay), points: actual.length, maxError: compare(actual, expected) });
+    }
+    const errors = await page.evaluate(`(()=>{const out=[];const bad=[{profile:null},{profile:{schemaVersion:1}},{replay:{library:'trace-library-999999'}},{replay:{library:${JSON.stringify(nativeId)},fallback:'x'}},{targetWidth:0}];for(const options of bad){try{huaibao.input.generatePath({x:0,y:0},{x:10,y:0},options);out.push('none')}catch(error){out.push(error.constructor.name)}}return out})()`);
+    assert.deepEqual(errors, Array(5).fill('TypeError'));
   });
   await test('new-method-call-and-construction-contract', async row => {
     row.value = await page.evaluate(`(()=>{const from={x:1,y:2},to={x:20,y:30},options={seed:1};const fn=huaibao.input.generatePath;const direct=fn(from,to,options),borrowed=fn.call({},from,to,options);const errors=[];for(const method of ['generatePath','mouseMoveTo']){try{new huaibao.input[method](from,to,options);errors.push('accepted')}catch(e){errors.push(e.name)}}return {same:JSON.stringify(direct)===JSON.stringify(borrowed),errors}})()`);

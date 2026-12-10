@@ -1,6 +1,7 @@
 # 鼠标轨迹按真人数据校准：录制 → 分析对比 → 调参（A）/ 回放（B）
 
-> 状态：S360 录制页、S362 分析脚本已完成（`9dcd48d1a8`），等待用户录制（S361）。执行方：2026-12-10 用户改为由本会话直接实施（原定交给另一个 AI）。
+> 状态：S360 录制页、S362 分析、S363 拟合与 profile 合成、S364 回放库与 replay、滚轮校准工具的代码均已写完（2026-12-10，Rust 未编译）；等待用户录制（S361）与编译验收。执行方：2026-12-10 用户改为由本会话直接实施（原定交给另一个 AI）。
+> 实施与原方案的差异：回放库改由 `huaibao.input.loadTraceLibrary(library)` 注册到进程级注册表（不走 PageOptions）；选项为 `replay:{library,fallback}`（不是 `mode/replayFallback`）；录制不限条数，随时开始/停止；新增滚轮录制与 `wheelSteps`。下文各节已按实际实现改写。
 > 本文是该任务的唯一入口；阶段状态同步到 `PLAN/EXECUTION_PLAN.md` 的 S360–S365。
 > 执行前先读仓库根 `AGENTS.md`（项目规则）和本文“项目规则提醒”一节。
 
@@ -20,14 +21,14 @@
 - `scripts/mouse-calibration/`：录制页、静态服务、分析、拟合、建库脚本（全部新建）。
 - 轨迹算法：`moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs` 与 `scripts/ghost-cursor.mjs`（两份必须逐步一致）。
 - 入口参数解析：`moli-renderer-v8/src/context_bootstrap/huaibao/input.rs`（`path_arguments`、`number_fields`）。
-- B 需要的 PageOptions 字段：`moli-embed/src/options.rs` 以及向 Page 传递的链路。
-- 文档：`Huaibao/HUAIBAO_INPUT.md`、`Huaibao/HUAIBAO_CONTROLS.md`、`Huaibao/MOLI_CONFIGURATION.md`（B）、`bindings/node/index.d.ts`、`doc/references/HUAIBAO_UPDATES.md`、`doc/references/MOLI_IMPROVEMENTS.md`（B）。
+- B 的库注册：`huaibao.input.loadTraceLibrary`（`input.rs` + `ghost/replay.rs` 进程级注册表）与 Node 包装 `bindings/node/index.js`。原方案的 PageOptions 字段不做：避免改 embed/core/renderer 传递链，且库可在任何 Page 加载一次后共用。
+- 文档：`Huaibao/HUAIBAO_INPUT.md`、`Huaibao/HUAIBAO_CONTROLS.md`、`Huaibao/HUAIBAO_QUICKSTART.md`、`bindings/node/index.d.ts`、`doc/references/HUAIBAO_UPDATES.md`。没有 PageOptions 变化，`MOLI_CONFIGURATION.md`/`MOLI_IMPROVEMENTS.md` 无需改动。
 
 **禁止**
 - AI 不得启动或连接本机 Chrome/Chromium/Edge、CDP 端口或 Playwright/Puppeteer（`AGENTS.md` 浏览器规则）。录制页由**用户自己手动**在日常浏览器中打开，AI 只提供文件和静态服务。录制数据是人工输入样本，**不是**浏览器 oracle 证据，不能拿来宣称“与 Chrome 一致”。
 - 录制原始数据、回放库属于用户个人行为特征：只能放在被忽略的 `doc/evidence/mouse-calibration/`，**不得提交**、不得放进 `Huaibao/`、不得写进 `Huaibao/PUBLIC_FILES.json`。手册示例只用脚本生成的合成小库。
 - 不修第 0 节列出的两处问题，也不为它们写兼容或绕过代码。
-- 不改标准 Web API（`PointerEvent`、`dispatchEvent` 等）的实现和原型；新能力只挂在 `huaibao.input` 和 PageOptions 下。
+- 不改标准 Web API（`PointerEvent`、`dispatchEvent` 等）的实现和原型；新能力只挂在 `huaibao.input` 下。
 
 ## 2. 阶段总览
 
@@ -47,7 +48,8 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 | S361 | 用户录 1 轮起步（约 190 条轨迹+点击），用回放再补 1 轮 | S360 | 人工 | `doc/evidence/mouse-calibration/rec-*.json`（忽略） |
 | S362 | 指标计算、与当前算法对比 | S361 | — | `analyze.mjs`、本地报告（忽略） |
 | S363 | A：`fit.mjs`、`profile` 选项、算法扩展 | S362 | — | 源码+文档+测试 |
-| S364 | B：`build-library.mjs`、`mode:'replay'` | S363 | — | 源码+文档+测试 |
+| S364 | B：`build-library.mjs`、`loadTraceLibrary`、`replay` 选项 | S363 | — | 源码+文档+测试 |
+| 滚轮 | 录制页滚轮模式、`analyzeWheel`、profile.wheel、`wheelSteps` | S360 | 并入 S362/S363 | 同上 |
 | S365 | 可选：拖动滑块录制与校准 | S362 | 可与 S363 并行（文件不交叉时） | 同上 |
 
 ## 3. S360 录制工具
@@ -56,7 +58,8 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 - 实施时简化为单文件 `scripts/mouse-calibration/recorder.html`（内联脚本），不需要静态服务：`file://` 是安全上下文，`pointerrawupdate` 可用。
 - 用户操作：**自己**在日常使用的浏览器里双击打开该文件，窗口最大化，缩放 100%，不开开发者工具（开着会改变视口和帧率）；每轮结束点“下载 JSON”，把文件放到 `doc/evidence/mouse-calibration/`。
-- 自动化自检入口 `window.__recorder.{begin,export}` 只供 Moli 冒烟测试使用。
+- 录制不限条数：点“录制点击轨迹”或“录制滚轮”后一直记录，按 Esc 或右上角“停止”随时结束；停止后可下载，也可继续录（点击/滚轮可交替）。停止时未完成的试次标记 `valid:false, reason:'stopped'`。多次下载的文件可以一起交给分析。
+- 自动化自检入口 `window.__recorder.{begin(kind), stop(), export()}` 只供 Moli 冒烟测试使用。
 
 ### 3.2 试次设计
 
@@ -67,7 +70,8 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 - 距离 D：`{60, 120, 240, 400, 650, 1000}` px（超出视口的组合跳过）。
 - 目标宽度 W：`{12, 24, 48, 96}` px，圆形或按钮形各半（按钮形与真实页面更接近）。
 - 方向：8 个方向（每 45°），起点随机放在保证目标在视口内的位置。
-- 6×4×8=192 种组合打乱顺序，每轮约 10 分钟。每个试次就是一条“移动轨迹+点击”。1 轮即可开始分析和做 A（每档距离约 32 条）；用回放（B）建议再录 1 轮、换个时间段，让每次可选的相近轨迹更多、重复更少。
+- 6×4×8=192 种组合打乱顺序，用完自动再洗一轮，不设上限。每个试次就是一条“移动轨迹+点击”。拟合时每个参数至少要 30 条有效样本，不足的参数用缺省值（`source.fallbacks` 列出）；回放库越大，可选的相近轨迹越多、重复越少，`build-library.mjs` 打印的覆盖表会标出少于 3 条的“距离×方向”格。
+- 滚轮模式：可滚动区域中有一个红条，离屏幕中央的虚线框 600–4000px（随机向上或向下）；用滚轮把红条滚进框里再点它。点错或红条不在框内记 `valid:false`（`miss`/`outside-box`）。记录 wheel（deltaX/deltaY/deltaMode）、scroll（scrollTop）与点击事件；试次字段为 `{kind:'wheel', wheel:{startTop, barTop, barHeight, boxTop, boxHeight, viewHeight, shownAt, endTop}, events}`。
 - 未点中目标、点击前离开窗口（`blur`/`visibilitychange`）、单次用时 >5s 的试次标记 `valid:false`，保留但不参与拟合。
 - 每 40 个试次给一次可跳过的休息提示，避免疲劳偏差。
 
@@ -166,21 +170,25 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 {
   "schemaVersion": 1,
   "fitts": { "a": 110, "b": 150, "residualSd": 0.12, "defaultWidth": 32 },
-  "velocityShape": [0, 0.08, 0.25, 0.48, 0.72, 0.9, 0.99, 1, 0.95, 0.85, 0.72, 0.58, 0.45, 0.34, 0.25, 0.17, 0.11, 0.07, 0.04, 0.02, 0],
-  "primaryReach": { "mean": 0.96, "sd": 0.04 },
-  "submovement": { "probability": [[100, 0.2], [400, 0.45], [1000, 0.6]], "maxCount": 2, "durationMs": { "mu": 5.1, "sigma": 0.3 } },
-  "overshoot": { "probability": [[200, 0.1], [600, 0.3], [1000, 0.4]], "ratio": { "mean": 0.04, "sd": 0.02 }, "maxPx": 50 },
-  "curvature": { "bins": [{ "angle": 0, "leftProbability": 0.7, "ratio": { "mean": 0.05, "sd": 0.03 } }] },
-  "tremor": { "frequencyHz": 10, "amplitudePx": 0.4, "driftPx": 1.2 },
-  "sampling": { "frameMs": 16.67, "jitterRatio": 0.05 },
-  "click": { "dwellMs": { "mu": 5.2, "sigma": 0.4 }, "pressMs": { "mu": 4.5, "sigma": 0.3 }, "landing": { "sdRatio": 0.18 } },
-  "source": { "trials": 342, "sessions": 2, "devicePixelRatio": 1, "pollingHz": 1000 }
+  "velocityShape": [0, 0.036, 0.13, 0.26, 0.41, 0.56, 0.71, 0.83, 0.92, 0.98, 1, 0.98, 0.92, 0.83, 0.71, 0.56, 0.41, 0.26, 0.13, 0.036, 0],
+  "primaryReach": { "mean": 0.97, "sd": 0.03 },
+  "submovement": { "probability": [[100, 0.15], [400, 0.35], [1000, 0.5]], "maxCount": 2, "durationMs": { "mu": 5.19, "sigma": 0.3 } },
+  "overshoot": { "probability": [[150, 0], [200, 0.2], [600, 0.35], [1000, 0.4]], "ratio": { "mean": 0.05, "sd": 0.02 }, "maxPx": 40 },
+  "curvature": { "bins": [{ "leftProbability": 0.5, "ratio": { "mean": 0.06, "sd": 0.03 } }, "……共 8 项"] },
+  "tremor": { "frequencyHz": 10, "amplitudePx": 0.4 },
+  "sampling": { "frameMs": 16.67, "jitterRatio": 0.06 },
+  "click": { "dwellMs": { "mu": 5.19, "sigma": 0.4 }, "pressMs": { "mu": 4.55, "sigma": 0.3 }, "landing": { "sdRatio": 0.18 } },
+  "wheel": { "notchDelta": 100, "intervalMs": { "mu": 3.81, "sigma": 0.4 }, "burstNotches": { "mu": 1.39, "sigma": 0.5 }, "pauseMs": { "mu": 5.86, "sigma": 0.5 }, "reverseProbability": 0.15 },
+  "source": { "generatedAt": "2026-12-10T12:00", "clickTrials": 342, "wheelTrials": 40, "sessions": 2, "devicePixelRatio": 1, "estimatedPollingHz": 1000, "fallbacks": [] }
 }
 ```
 
-- `probability` 一类是按距离的分段线性表 `[[距离px, 概率], ...]`；对数正态参数 `mu/sigma` 以毫秒的自然对数为单位。
-- `velocityShape` 是 21 点归一化速度曲线（首尾为 0，最大为 1），运行时积分并归一化成进度曲线，替代固定的最小加加速度。
-- `curvature.bins` 固定 8 项（0°、45°…315°，屏幕坐标、x 向右为 0°、顺时针）。
+- 以上即 `fit.mjs` 导出的 `DEFAULT_PROFILE`（没有录制时也可直接用）；逐字段类型、范围见 `bindings/node/index.d.ts` 的 `MouseProfile` 和手册“个人校准”一节。
+- `probability` 一类是按距离的分段线性表 `[[距离px, 概率], ...]`（1..32 项，距离严格递增）；对数正态参数 `mu/sigma` 以毫秒（或格数）的自然对数为单位。
+- `velocityShape` 是 21 点归一化速度曲线（首尾为 0），运行时按梯形积分成进度曲线，替代固定的最小加加速度。
+- `curvature.bins` 固定 8 项，按索引对应 0°、45°…315°（屏幕坐标、x 向右为 0°、顺时针），不带 `angle` 字段。
+- `click`、`wheel` 可省略或为 null，只校验、不参与轨迹生成；`source` 不校验。
+- 拟合规则：每个参数有效样本少于 `MIN_SAMPLES=30`（距离/方向分档每档少于 5）时用缺省值并写进 `source.fallbacks`。
 - profile 是聚合参数，不含原始轨迹；是否提交由用户决定，默认放忽略区。
 
 ### 5.2 算法扩展（ghost.rs 与 ghost-cursor.mjs 同步）
@@ -193,16 +201,16 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 3. 按 `submovement.probability(D)` 决定 0..maxCount 次修正子运动，每次时长取对数正态分布，形状用最小加加速度，最后一次精确落到终点。
 4. 过冲概率、幅度来自 `overshoot`，替代固定的 35% 和 3–8%。
 5. 弯曲：按运动方向所在的 bin 决定偏向哪一侧（`leftProbability`）和最大侧偏比，再反解贝塞尔控制点的偏移量，不再随机选侧。
-6. 抖动：替换每帧独立的白噪声，改为若干个频率在 `frequencyHz` 附近的正弦分量（相位由种子决定）叠加慢漂移，幅度按 `tremor` 设置，两端衰减为 0。
+6. 抖动：替换每帧独立的白噪声，改为两个正弦分量（`frequencyHz` 与其 1.37 倍，权重 0.7/0.3，相位由种子决定），沿主运动法向，乘 `sin(π·t/T)` 使两端为 0；不做慢漂移。
 7. 采样帧距与抖动来自 `sampling`。坐标量化保持整数像素（第 0 节决定不改）。
-8. `click` 段不进入轨迹生成。停留时间、按住时长、落点由调用方使用：在 `scripts/mouse-calibration/` 提供一个纯 JS 工具 `sampleClick(profile, seed)`，返回 `{dwellMs, pressMs, landing:{dx,dy}}`；**不新增原生 API**。
+8. `click`/`wheel` 段不进入轨迹生成，由纯 JS 工具 `scripts/mouse-calibration/human.mjs` 使用（**不新增原生 API**）：`sampleClick(profile, rect, {seed})` 返回 `{x, y, dwellMs, pressMs}`（落点为整数像素、夹在矩形内缩 2px 内）；`wheelSteps(profile, totalDeltaY, {seed})` 返回可直接传给 `input.wheel` 的步骤。
 
-随机数抽取顺序：profile 分支另写一份固定顺序，并在两份实现的注释里列明。
+随机数抽取顺序（两份实现注释一致）：过冲判定 → 过冲幅度或主运动到达比例（正态）→ 逐次修正判定 → [有修正]主终点侧偏（正态）→ 弯曲侧 → 侧偏比（正态）→ [无 moveSpeed]时长残差（正态）→ 每段修正时长（无 moveSpeed 时对数正态）→ 两个震颤相位 → 每帧帧距。
 
 ### 5.3 参数校验
 
 - `profile` 必须是普通对象，按 schema 逐层校验：未知字段、缺必填字段、非有限数、概率不在 [0,1]、表格非单调递增的距离、`velocityShape` 长度不是 21 或首尾不为 0，均抛 `TypeError`（Node 为 Promise 拒绝）。现有 `number_fields` 只支持扁平数字，需要新写一个嵌套解析器（Rust 侧用 serde + `deny_unknown_fields` 再加数值校验即可），并保持“已知可选字段为 undefined 视为省略、显式 null 拒绝”的既有约定。
-- profile 体积上限 64KB（JSON 序列化后），超出拒绝。
+- 未做原方案的 64KB 体积上限：各数组长度已在校验中限定（概率表 ≤32、bins=8、velocityShape=21），只有 `source` 不校验；输入由页面/宿主自己传入，过大只影响调用方自身。shortcut: 解析先于长度校验，超大 `source` 会先被完整反序列化，若出现由不可信方提供 profile 的场景再加体积上限。
 
 ### 5.4 S363 验收
 
@@ -217,38 +225,42 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 ### 6.1 建库
 
-`scripts/mouse-calibration/build-library.mjs <rec*.json...> --profile profile.json --out doc/evidence/mouse-calibration/library.json`：
-- 只收有效试次。每条记录：`D`、方向角、`W`、`MT`；以及**派发的 pointermove 序列**，每个事件为 `[t, x, y]`，时间相对 onset、坐标相对起点，同时附带该事件合并的原始采样（`coalesced`）。合并采样留给将来 `getCoalescedEvents` 支持后使用，本任务只回放派发序列。
-- 截掉 onset 之前的静止段与 arrival 之后的点击段；保留起止阶段的慢速部分。
-- 库头部记录 `schemaVersion`、`source`（同 profile）和覆盖表（D 档 × 8 方向的条数）。覆盖不足的格子（少于 8 条）在建库报告中列出。
-- 库越大重复越少：1 轮约 190 条可用，2 轮更好；文件放忽略区，不提交。
+`node scripts/mouse-calibration/build-library.mjs [--out doc/evidence/mouse-calibration/library.json] rec-*.json`：
+- 只收有效点击试次（滚轮试次跳过）。每条为 `{id, w, mt, points}`，`points` 是“运动起点 onset → 到达 arrival”之间**派发的 pointermove** `[t, x, y]`（时间相对 onset、坐标相对运动起点），首点固定 `[0,0,0]`，末点替换/追加为点击位置。合并采样（coalesced）不入库，留给将来 `getCoalescedEvents` 支持后再说。
+- 库头部为 `schemaVersion: 1` 与 `source`（生成时间、会话、dpr、条数）；CLI 打印“距离档 × 8 方向”的覆盖表，少于 3 条的格子标 `*`。
+- 文件放忽略区，不提交。
 
-### 6.2 运行时算法（`generateReplayPath`，Rust 与 JS 逐步一致）
+### 6.2 运行时算法（Rust `ghost/replay.rs` 与 JS `replayPath` 逐步一致）
 
-1. **选样**：对每条库记录打分 `score = |ln(D_new/D)|/ln(1.25) + |Δ角度|/30°`，取 `score ≤ 2` 的候选；按分数排序取前 8 条，用种子随机选 1 条。没有候选时按 `replayFallback` 处理：`'synthetic'`（缺省）退回方案 A（有 profile 用 profile，否则 S359 算法），`'error'` 抛 `TypeError`。
-2. **分解**：把选中的路径分成平滑分量（5Hz 低通）和残差（手抖）。
-3. **几何变换**：平滑分量做相似变换（旋转+均匀缩放），把录制起点→录制终点精确映射到新起点→新终点；再额外旋转 ±2°，并把侧偏分量乘以 U(0.9, 1.1)，然后重新校正终点。残差只旋转、不缩放（手抖幅度与距离无关）。
-4. **时间变换**：`k = MT_profile(D_new)/MT_profile(D)`，夹在 [0.8, 1.25]，再乘以 U(0.95, 1.05)；所有事件时间乘以 k。给了 `durationMs` 时改为整体缩放到该总时长。
-5. **输出**：沿用 `generatePath` 的合同——首点为 from（时间 0）、末点精确为 to、时间单调不减、中间点取整且相邻不重复、最多 10000 点。
+1. **选样**：对每条记录打分 `score = |ln(D_new/D)|/ln(1.25) + |Δ角度|/30°`，取 `score ≤ 2` 的候选；按（分数, 库内序号）排序取前 8 条，用种子随机选 1 条。没有候选时不消耗随机数，按 `fallback` 处理：`'synthetic'`（缺省）退回 profile 或 S359 算法，结果与不带 replay 完全一致；`'error'` 抛 `TypeError`。
+2. **几何变换**（实施简化：不做低通分解与额外 ±2° 旋转）：把录制点分解为沿录制弦方向的分量 `along` 和垂直分量 `perp`，按 `s = D_new/D` 等比缩放后映射到新弦方向，`perp` 再乘 U(0.9, 1.1)。终点由收尾步骤精确设为 to。
+3. **时间变换**：`k = clamp(MT(D_new)/MT(D), 0.8, 1.25)·U(0.95, 1.05)`，MT 用 profile 的 Fitts 参数（没有 profile 时 a=110、b=150、W=32），W 为 `targetWidth` 或 `defaultWidth`；给了 `durationMs` 时整体缩放到该总时长。
+4. **输出**：沿用 `generatePath` 的合同——首点为 from（时间 0）、末点精确为 to、时间单调不减、中间点取整且相邻不重复。
+5. 随机数抽取顺序：选样 → 侧向缩放 → 时间扰动。
 
 “变换+扰动”是为了避免同一条真人轨迹被原样重复使用；库越大越安全。
 
 ### 6.3 接口
 
-- PageOptions 新增 `input` 对象（`moli-embed/src/options.rs`，同样 `deny_unknown_fields`）：
-  ```json
-  { "input": { "traceLibrary": { "file": "mouse/library.json" } } }
-  ```
-  `file` 相对 `baseDir`；在 Page 创建时于 blocking 池中读取并校验一次，解析结果放在只读 `Arc` 中供该 Page 使用；文件不存在或格式错误时 Page 创建失败并给出明确错误。为控制内存，库文件上限 32MB。只有 `file` 一种来源，不提供内联（库很大，经 Node JSON 传入成本高）。
-- `generatePath/mouseMoveTo` 新增 `mode: 'synthetic' | 'replay'`（缺省 `'synthetic'`）和 `replayFallback: 'synthetic' | 'error'`（缺省 `'synthetic'`）。`mode:'replay'` 与 `spreadOverride`、`moveSpeed` 互斥，同时出现抛 `TypeError`；可以与 `profile`（用于时间缩放和兜底）、`durationMs`、`seed` 一起使用。Page 没有加载库时，`mode:'replay'` 按 `replayFallback` 处理。
-- 独立 JS：`scripts/ghost-cursor.mjs` 新增命名导出 `generateReplayPath(from, to, library, options)`，用于对等测试和无 Moli 场景。
+- `huaibao.input.loadTraceLibrary(library)`（页面同步返回、Node 为 Promise）：校验后注册到 **Core 进程级**注册表，返回 `trace-library-<序号>`；同进程所有 Page 共用，最多 8 个，超出淘汰最久未使用的（被 replay 引用即刷新）；进程退出即丢失。校验：schemaVersion 1、1..10000 条、每条 2..10000 点、总点数 ≤2000000、首点 `[0,0,0]`、t 单调不减、终点距离 ≥1px、各层未知字段拒绝。
+- `generatePath/mouseMoveTo` 新增 `replay: {library, fallback?}`：与 `spreadOverride`、`moveSpeed` 互斥；可与 `profile`（时间缩放与兜底）、`durationMs`、`targetWidth`、`seed` 同用；未知/已淘汰 id 抛 `TypeError`（零距离也校验）；显式 null 拒绝。
+- 独立 JS：`scripts/ghost-cursor.mjs` 新增命名导出 `loadTraceLibrary`，`generatePath` 同样接受 `replay`；JS 注册表与原生互相独立。
 
 ### 6.4 S364 验收
 
-- Rust 单测与 JS 对等：同一个合成小库、同一个种子，原生与 JS 误差 1e-8；覆盖选样、兜底两分支、互斥参数报错、终点精确、时间单调、点数上限。
-- 防重复：同一库对同一对端点连续用 20 个种子生成，任意两条轨迹不得逐点相同。
-- 统计：用回放模式重跑 `analyze.mjs` 的基线对比，各运动学指标的 D_KS 应不差于方案 A；如果更差，在报告中如实写明。
-- 文档：`MOLI_CONFIGURATION.md` 加 `input.traceLibrary`（类型、路径基准、生效时机、Page/iframe/Worker 作用域、错误、内存上限），`Huaibao/examples/MOLI_PAGE_OPTIONS.json` 只有在示例库为合成数据时才加入；`HUAIBAO_INPUT.md` 写 `mode/replayFallback`，并附双端示例（用脚本生成的合成小库）；`index.d.ts` 的 PageOptions 和 `MousePathOptions` 补齐 JSDoc；`MOLI_IMPROVEMENTS.md` 与 `HUAIBAO_UPDATES.md` 各记一条并互相链接。
+- Rust 单测（`ghost/replay.rs`）：JS 生成的回放金标准、兜底与不带 replay 逐点相同、`fallback:'error'`、与 moveSpeed 互斥、库校验各分支、注册表淘汰。
+- 对等：`scripts/ghost-path-regression.mjs` 的 `profile-and-replay-numeric-parity` 用同一合成小库、同一种子比较原生与 JS（1e-8），并检查 null/未知 id/非法 fallback/非法 targetWidth 均为 TypeError。
+- 防重复：`pipeline-test.mjs` 对同一对端点用 20 个种子生成，20 条两两不同（已通过，JS）。
+- 统计：用回放重跑 `analyze.mjs` 基线对比，各运动学指标的 D_KS 应不差于方案 A；如果更差，在报告中如实写明（等真实录制）。
+- 文档：`HUAIBAO_INPUT.md` 的 `input.loadTraceLibrary` 一节与“个人校准”一节（双端示例用合成小库）、`HUAIBAO_CONTROLS.md` 方法表与参数表、`index.d.ts` 的 `TraceLibrary`/`MouseReplayOptions`/`loadTraceLibrary`、`HUAIBAO_UPDATES.md`。
+
+### 6.5 滚轮校准
+
+- 录制：录制页滚轮模式（第 3.2 节）。
+- 分析：`analyze.mjs` 的 `analyzeWheel`/`summarizeWheel` 计算每格滚动量与 deltaMode、段内间隔、每段格数（相邻两格间隔 >250ms 视为分段）、段间停顿、是否回滚、反应时间、滚完到点击的时间；报告含“滚轮”一节。
+- 拟合：`fit.mjs` 产出 `profile.wheel`（有效滚轮试次少于 10 时用缺省值）。
+- 使用：`human.mjs` 的 `wheelSteps(profile, totalDeltaY, {seed})` 按 burst/间隔/停顿/回滚概率生成步骤，交给原生 `input.wheel(steps)`，同样走虚拟时钟。
+- 原生 `input.wheel` 是瞬时滚动（无平滑动画）、不派发旧式 `mousewheel`，这两点不在本任务范围。
 
 ## 7. S365（可选）拖动滑块
 
@@ -264,10 +276,10 @@ S360 录制工具 ──> S361 用户录制(人工) ──> S362 分析与基线
 
 ## 9. 我的建议：怎么做
 
-1. 先录 1 轮（约 190 条轨迹+点击）开始分析；要用回放再补 1 轮，换个时间段录；如果业务涉及滑块，同时录一轮拖动（S365）。
+1. 不限条数，录多少都行；先录一批（建议点击 200 条左右、滚轮 20 条以上）就可以分析，之后随时补录，多个文件一起交给脚本。换个时间段补录能减少疲劳偏差；如果业务涉及滑块，再加一轮拖动（S365）。
 2. 跑 S362，先拿到“当前算法 vs 你”的差距报告。哪些指标明显偏离，决定 A 优先改哪几项；不要一次改全部。
 3. **先做 A**。B 的时间缩放和无候选时的兜底都依赖 A 的拟合参数，而且 A 不保存原始轨迹，泄露面更小。
-4. A 达标后再做 B，作为可选模式：日常移动用 A，验证码点击、滑块这类高风险步骤用 `mode:'replay'`。
+4. A 达标后再用 B：日常移动用 A（`profile`），验证码点击、滑块这类高风险步骤用 `replay:{library}`，库里没有相近轨迹时自动退回 A。
 5. 换鼠标、换电脑或改了系统缩放、指针速度后要重新录制；profile 和库按设备分开保存。
 
 ## 10. 项目规则提醒（执行 AI 必读）

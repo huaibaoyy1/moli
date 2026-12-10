@@ -24,6 +24,8 @@ struct Input {
     pointer_up: (),
     #[webapi(method = "wheel", length = 1, callback = wheel)]
     wheel: (),
+    #[webapi(method = "loadTraceLibrary", length = 1, callback = load_trace_library)]
+    load_trace_library: (),
 }
 
 /// 一格滚轮输入；deltaX/deltaY 为 CSS 像素（deltaMode=0，正值向右/向下），省略视为 0；timeOffsetMs 为相对本次调用的虚拟时间偏移。
@@ -110,8 +112,8 @@ fn wheel<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArgumen
     queue_steps(scope, previous, steps, &mut rv);
 }
 
-/// 读取普通对象的原始数值；names为完整允许自有键，required要求每项存在；返回数值或抛TypeError，getter异常原样传播；跨Realm比较对象出生Realm原型，不读可替换的Object构造器。
-fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, names: [&'static str; N], required: bool) -> Option<[Option<f64>; N]> {
+/// 校验普通对象且只含允许的自有键（含不可枚举键）；返回对象或抛TypeError；跨Realm比较对象出生Realm原型，不读可替换的Object构造器。
+fn plain_object<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, names: &[&str]) -> Option<v8::Local<'s, v8::Object>> {
     let object = match v8::Local::<v8::Object>::try_from(value) { Ok(object) if !value.is_array() && !value.is_function() => object, _ => { throw_type_error(scope, "path arguments must be plain objects"); return None; } };
     let prototype = object.get_prototype(scope)?;
     if !prototype.is_null() {
@@ -124,6 +126,20 @@ fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8
         let key = keys.get_index(scope, index)?;
         if !key.is_string() || !names.contains(&key.to_rust_string_lossy(scope).as_str()) { throw_type_error(scope, "unknown path argument field"); return None; }
     }
+    Some(object)
+}
+
+/// 读取自有字段：不存在或为 undefined 返回 Some(None)，存在返回 Some(Some(值))；getter 异常时返回 None 并保留异常。
+fn own_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str) -> Option<Option<v8::Local<'s, v8::Value>>> {
+    let key = v8str(scope, name);
+    if !object.has_own_property(scope, key.into())? { return Some(None); }
+    let value = object.get(scope, key.into())?;
+    Some(if value.is_undefined() { None } else { Some(value) })
+}
+
+/// 读取普通对象的原始数值；names为完整允许自有键，required要求每项存在；返回数值或抛TypeError，getter异常原样传播。
+fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, names: [&'static str; N], required: bool) -> Option<[Option<f64>; N]> {
+    let object = plain_object(scope, value, &names)?;
     let mut numbers = [None; N];
     for (index, name) in names.iter().enumerate() {
         let key = v8str(scope, name);
@@ -138,15 +154,69 @@ fn number_fields<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>, value: v8
     Some(numbers)
 }
 
+/// generatePath/mouseMoveTo 的全部可选字段；前 5 项是数值。
+const PATH_OPTIONS: [&str; 7] = ["seed", "spreadOverride", "moveSpeed", "durationMs", "targetWidth", "profile", "replay"];
+/// profile 顶层允许字段（嵌套层由 serde deny_unknown_fields 校验）。
+const PROFILE_FIELDS: [&str; 12] = ["schemaVersion", "fitts", "velocityShape", "primaryReach", "submovement", "overshoot", "curvature", "tremor", "sampling", "click", "wheel", "source"];
+
+/// 解析并校验 profile：顶层普通对象与字段名，嵌套结构由 serde 解析，再做数值范围校验；失败抛TypeError并返回None。null 拒绝。
+fn parse_profile<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<ghost::Profile> {
+    plain_object(scope, value, &PROFILE_FIELDS)?;
+    let profile: ghost::Profile = match serde_v8::from_v8(scope, value) { Ok(profile) => profile, Err(_) => { throw_type_error(scope, "invalid mouse profile"); return None; } };
+    if let Err(error) = profile.validate() { throw_type_error(scope, error); return None; }
+    Some(profile)
+}
+
+/// 解析 replay 选项 {library: id, fallback?: 'synthetic'|'error'}；返回 (库, 无候选时是否报错)。未知或已淘汰的 id、非法 fallback 抛TypeError。
+fn parse_replay<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<(std::sync::Arc<ghost::Library>, bool)> {
+    let object = plain_object(scope, value, &["library", "fallback"])?;
+    let library = match own_value(scope, object, "library")? { Some(value) if value.is_string() => value.to_rust_string_lossy(scope), _ => { throw_type_error(scope, "replay.library must be a trace library id"); return None; } };
+    let fallback_error = match own_value(scope, object, "fallback")? {
+        None => false,
+        Some(value) if value.is_string() && value.to_rust_string_lossy(scope) == "synthetic" => false,
+        Some(value) if value.is_string() && value.to_rust_string_lossy(scope) == "error" => true,
+        Some(_) => { throw_type_error(scope, "replay.fallback must be 'synthetic' or 'error'"); return None; }
+    };
+    match ghost::lookup_library(&library) { Some(library) => Some((library, fallback_error)), None => { throw_type_error(scope, "unknown trace library"); None } }
+}
+
 /// 校验并生成原生点；args为两个端点及可选参数，返回Rust轨迹或抛TypeError；默认seed只取一次安全随机，零距离不读取随机源。
+/// 可选参数中 profile/replay 显式 null 拒绝、undefined 视为省略；replay 的库 id 在零距离时也先校验。
 fn path_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<Vec<ghost::Point>> {
     let [x, y] = number_fields(scope, args.get(0), ["x", "y"], true)?; let from = ghost::Position { x: x?, y: y? };
     let [x, y] = number_fields(scope, args.get(1), ["x", "y"], true)?; let to = ghost::Position { x: x?, y: y? };
-    let [seed, spread, speed, duration] = if args.get(2).is_undefined() { [None; 4] } else { number_fields(scope, args.get(2), ["seed", "spreadOverride", "moveSpeed", "durationMs"], false)? };
+    let mut numbers = [None; 5];
+    let (mut profile, mut replay) = (None, None);
+    if !args.get(2).is_undefined() {
+        let object = plain_object(scope, args.get(2), &PATH_OPTIONS)?;
+        for (index, name) in PATH_OPTIONS[..5].iter().enumerate() {
+            let Some(value) = own_value(scope, object, *name)? else { continue; };
+            if !value.is_number() { throw_type_error(scope, "path fields must be primitive finite numbers"); return None; }
+            let number = value.number_value(scope)?;
+            if !number.is_finite() { throw_type_error(scope, "path fields must be finite numbers"); return None; }
+            numbers[index] = Some(number);
+        }
+        if let Some(value) = own_value(scope, object, "profile")? { profile = Some(parse_profile(scope, value)?); }
+        if let Some(value) = own_value(scope, object, "replay")? { replay = Some(parse_replay(scope, value)?); }
+    }
+    let [seed, spread, speed, duration, target_width] = numbers;
     if seed.is_some_and(|value| value < 0.0 || value > u32::MAX as f64 || value.fract() != 0.0) || spread.is_some_and(|value| value < 0.0)
         || speed.is_some_and(|value| value <= 0.0) || duration.is_some_and(|value| !(0.0..=ghost::MAX_DURATION).contains(&value)) { throw_type_error(scope, "invalid path seed, spreadOverride, moveSpeed or durationMs"); return None; }
     let seed = match seed { Some(seed) => seed as u32, None if from == to => 0, None => { let mut bytes = [0; 4]; if let Err(error) = moli_crypto::fill_secure_random(&mut bytes) { throw_type_error(scope, &error.to_string()); return None; } u32::from_le_bytes(bytes) } };
-    match ghost::generate(from, to, ghost::Options { seed, spread, speed, duration }) { Ok(points) => Some(points), Err(error) => { throw_type_error(scope, error); None } }
+    let options = ghost::Options { seed, spread, speed, duration, target_width, profile: profile.as_ref(), replay: replay.as_ref().map(|(library, fallback_error)| (library.as_ref(), *fallback_error)) };
+    match ghost::generate(from, to, options) { Ok(points) => Some(points), Err(error) => { throw_type_error(scope, error); None } }
+}
+
+/// 加载回放库并注册到进程级注册表；参数为库对象（格式见 ghost/replay.rs），同步返回库 id 字符串；结构或数值不合法抛TypeError。
+/// 注册表在同一 Core 进程内所有 Page 共用，最多 8 个，超出淘汰最久未使用的；不派发事件、不推进时钟。
+fn load_trace_library<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let value = args.get(0);
+    if plain_object(scope, value, &["schemaVersion", "traces", "source"]).is_none() { return; }
+    let input: ghost::LibraryInput = match serde_v8::from_v8(scope, value) { Ok(input) => input, Err(_) => { throw_type_error(scope, "invalid trace library"); return; } };
+    match ghost::Library::new(input) {
+        Ok(library) => { let id = ghost::register_library(library); let Some(id) = v8::String::new(scope, &id) else { return; }; rv.set(id.into()); }
+        Err(error) => throw_type_error(scope, error),
+    }
 }
 
 /// 同步返回轨迹普通值数组；参数为两个端点/可选设置，返回{x,y,timeOffsetMs}[]；非法数值或预算抛TypeError，不派发事件/推进时钟。

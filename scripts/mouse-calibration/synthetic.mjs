@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** 缺省真值参数；selftest 用同一份对比。 */
-export const TRUTH = { a: 100, b: 150, mtNoise: 0.08, leftProbability: 0.7, deviation: 0.06, overshootProbability: 0.3, overshootRatio: 0.06, dwellMedian: 180, pressMedian: 90, landingSd: 0.18, frameMs: 1000 / 60, pollingMs: 1 };
+export const TRUTH = { a: 100, b: 150, mtNoise: 0.08, leftProbability: 0.7, deviation: 0.06, overshootProbability: 0.3, overshootRatio: 0.06, dwellMedian: 180, pressMedian: 90, landingSd: 0.18, frameMs: 1000 / 60, pollingMs: 1, notch: 100, wheelInterval: 45, wheelBurst: 4, wheelPause: 400, reverseProbability: 0.2 };
 
 /** 可复现随机源（LCG）与正态采样（Box-Muller）。 */
 function rng(seed) {
@@ -24,10 +24,10 @@ const jerk = x => x * x * x * (10 + x * (-15 + 6 * x));
 
 /**
  * 生成合成录制。
- * @param {{trials?:number, seed?:number, truth?:object}} options 试次数、种子、覆盖真值
+ * @param {{trials?:number, wheelTrials?:number, seed?:number, truth?:object}} options 点击试次数、滚轮试次数（缺省 0）、种子、覆盖真值
  * @returns {{data:object, truth:object[]}} data 为录制格式对象；truth 为逐试次真值（overshoot、left、deviation、mt）
  */
-export function synthesize({ trials = 400, seed = 1, truth = {} } = {}) {
+export function synthesize({ trials = 400, wheelTrials = 0, seed = 1, truth = {} } = {}) {
   const p = { ...TRUTH, ...truth }, r = rng(seed), width = 1920, height = 1080, out = [], facts = [];
   const D = [60, 120, 240, 400, 650, 1000], W = [12, 24, 48, 96];
   let clock = 1000;
@@ -68,6 +68,23 @@ export function synthesize({ trials = 400, seed = 1, truth = {} } = {}) {
     out.push({ id: out.length, round: 1, valid: true, reason: null, nominal: { d, w, angle }, start: { ...start, shownAt: t0 - 400, clickedAt: t0 - 5 }, target: { x: center.x, y: center.y, w, shape: 'circle', shownAt: t0, eventIndex: 3 }, events });
     facts.push({ id: out.length - 1, overshoot, left, deviation, mt, dwell, press });
     clock = downAt + press + 600;
+  }
+  // 滚轮试次：每格 notch，段内间隔、每段格数、段间停顿均为对数正态（中位数为真值），按概率在末尾多滚一格再回滚一格。
+  for (let k = 0; k < wheelTrials; k++) {
+    const events = [], shownAt = clock, sign = r.next() < 0.5 ? -1 : 1;
+    let t = shownAt + 300 + 100 * r.next(), remaining = 8 + Math.floor(r.next() * 20);
+    while (remaining > 0) {
+      const burst = Math.max(1, Math.round(p.wheelBurst * Math.exp(0.4 * r.normal())));
+      for (let i = 0; i < burst && remaining > 0; i++, remaining--) { events.push({ type: 'wheel', t, x: 900, y: 500, dx: 0, dy: sign * p.notch, mode: 0 }); t += p.wheelInterval * Math.exp(0.3 * r.normal()); }
+      if (remaining > 0) t += p.wheelPause * Math.exp(0.3 * r.normal());
+    }
+    const reversed = r.next() < p.reverseProbability;
+    if (reversed) { events.push({ type: 'wheel', t, x: 900, y: 500, dx: 0, dy: sign * p.notch, mode: 0 }); t += p.wheelPause; events.push({ type: 'wheel', t, x: 900, y: 500, dx: 0, dy: -sign * p.notch, mode: 0 }); }
+    t += 500;
+    events.push({ type: 'pointerdown', t, x: 900, y: 500, role: 'bar' }, { type: 'pointerup', t: t + 90, x: 900, y: 500 });
+    out.push({ id: out.length, kind: 'wheel', valid: true, done: true, reason: null, wheel: { startTop: 4000, barTop: 0, barHeight: 36, boxTop: 480, boxHeight: 120, viewHeight: height, shownAt, endTop: 4000 + sign * 1000 }, events });
+    facts.push({ id: out.length - 1, kind: 'wheel', reversed });
+    clock = t + 600;
   }
   const data = { schemaVersion: 1, session: { startedAt: 'synthetic', userAgent: 'synthetic', devicePixelRatio: 1, secureContext: true, screen: { width, height }, inner: { width, height }, device: { mouse: 'synthetic', pollingHz: 1000 / p.pollingMs, hand: 'right', osPointerSpeed: null } }, frames: [], trials: out };
   return { data, truth: facts };

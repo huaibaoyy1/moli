@@ -3,6 +3,11 @@
 //! 时长、速度曲线、采样与过冲为本地实现，必须与 scripts/ghost-cursor.mjs 逐步一致（含随机数抽取顺序），两者按1e-8容差回归比较。
 use std::f64::consts::PI;
 
+mod profile;
+mod replay;
+pub(super) use profile::Profile;
+pub(super) use replay::{Library, LibraryInput, lookup as lookup_library, register as register_library};
+
 pub(super) const MAX_DURATION: f64 = 86400000000.0;
 /// 采样帧距：Chrome 按渲染帧合并 pointermove，60Hz 约 16.7ms。
 const FRAME: f64 = 1000.0 / 60.0;
@@ -15,8 +20,9 @@ const TABLE: usize = 64;
 pub(super) struct Position { pub x: f64, pub y: f64 }
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Point { pub position: Position, pub offset: f64 }
+/// 生成选项：seed 已确定；spread/speed/duration 同公开参数；target_width 为 Fitts 的 W；profile 为个人参数；replay 为 (回放库, 无候选时是否报错)。
 #[derive(Clone, Copy, Default)]
-pub(super) struct Options { pub seed: u32, pub spread: Option<f64>, pub speed: Option<f64>, pub duration: Option<f64> }
+pub(super) struct Options<'a> { pub seed: u32, pub spread: Option<f64>, pub speed: Option<f64>, pub duration: Option<f64>, pub target_width: Option<f64>, pub profile: Option<&'a Profile>, pub replay: Option<(&'a Library, bool)> }
 struct Random(u32);
 impl Random {
     /// 推进局部LCG；返回[0,1)数值，无错误；不访问宿主随机状态，seed由入口只初始化一次。
@@ -34,6 +40,12 @@ fn minimum_jerk(x: f64) -> f64 { x * x * x * (10.0 + x * (-15.0 + 6.0 * x)) }
 fn pixel(value: f64) -> f64 { (value + 0.5).floor() }
 /// 检查点坐标；参数为位置，返回有限性，无错误；入口与采样均复用，不转换字符串或补默认坐标。
 fn finite(point: Position) -> bool { point.x.is_finite() && point.y.is_finite() }
+/// 收尾：最后一个中间点与终点重合时去掉它，再追加精确终点（时间为总时长）；profile 与 replay 共用。
+fn finish(mut points: Vec<Point>, last: Position, to: Position, total: f64) -> Vec<Point> {
+    if points.len() > 1 && last == to { points.pop(); }
+    points.push(Point { position: to, offset: total });
+    points
+}
 
 /// 生成拟人鼠标轨迹（纯数值，不派发事件）。
 ///
@@ -48,12 +60,21 @@ pub(super) fn generate(from: Position, to: Position, options: Options) -> Result
     if !finite(from) || !finite(to) { return Err("path coordinates must be finite numbers"); }
     if options.spread.is_some_and(|value| !value.is_finite() || value < 0.0) || options.speed.is_some_and(|value| !value.is_finite() || value <= 0.0)
         || options.duration.is_some_and(|value| !value.is_finite() || !(0.0..=MAX_DURATION).contains(&value)) { return Err("invalid path spreadOverride, moveSpeed or durationMs"); }
+    if options.target_width.is_some_and(|value| !value.is_finite() || value <= 0.0 || value > 10000.0) { return Err("targetWidth must be within (0, 10000]"); }
+    if options.profile.is_some() && options.spread.is_some() { return Err("profile and spreadOverride are mutually exclusive"); }
+    if options.replay.is_some() && (options.spread.is_some() || options.speed.is_some()) { return Err("replay cannot be combined with spreadOverride or moveSpeed"); }
     let dx = to.x - from.x; let dy = to.y - from.y;
     if !dx.is_finite() || !dy.is_finite() { return Err("path distance overflow"); }
     if dx == 0.0 && dy == 0.0 { return Ok(vec![Point { position: from, offset: 0.0 }, Point { position: to, offset: options.duration.unwrap_or(0.0) }]); }
     let distance = dx.hypot(dy);
     if !distance.is_finite() { return Err("path distance overflow"); }
     let mut random = Random(mix(options.seed));
+    // 优先级：replay（有相近轨迹时）> profile > 缺省算法；无候选时 replay 不消耗随机数，兜底结果与不带 replay 完全一致。
+    if let Some((library, fallback_error)) = options.replay {
+        if let Some(points) = replay::generate(from, to, distance, library, options.profile, options.target_width, options.duration, &mut random)? { return Ok(points); }
+        if fallback_error { return Err("no trace in the library is close to this movement"); }
+    }
+    if let Some(profile) = options.profile { return profile::generate(from, to, distance, profile, options.target_width, options.speed, options.duration, &mut random); }
     // 随机数抽取顺序是与JS实现的共同合同：过冲判定 → (过冲幅度/侧偏) → 弯曲侧 → 两个控制点 → 时长参数 → 每帧(帧距, 抖动)。
     let (ux, uy) = (dx / distance, dy / distance);
     let mut target = to;

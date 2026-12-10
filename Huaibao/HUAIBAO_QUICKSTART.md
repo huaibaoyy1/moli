@@ -13,6 +13,7 @@
 | Node控制Page | `page.huaibao.*`；多数方法返回Promise，必须await |
 | 原生点击/按下释放 | 页面input.click/pointerDown/pointerUp接受Element/CSS，Node同名方法接受CSS；不需要CDP，见[输入分册](HUAIBAO_INPUT.md#input-click) |
 | 原生滚轮 | input.wheel在当前鼠标位置按时间派发trusted wheel并滚动，见[输入分册](HUAIBAO_INPUT.md#input-wheel) |
+| 个人轨迹校准 | 录制自己的鼠标后用profile合成或用input.loadTraceLibrary回放，见[个人校准](HUAIBAO_INPUT.md#input-personal-profile) |
 | Node创建/派发Event | `page.evaluate(...)`内调用`huaibao.events.*`；不把原生Event对象传回Node |
 | 只生成JS曲线 | 独立`import {generatePath} from './scripts/ghost-cursor.mjs'`，只返回点列，不派发trusted事件 |
 

@@ -10,10 +10,11 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 ```
 
 - S360 录制工具：【状态】已完成（`9dcd48d1a8`）；【文件】scripts/mouse-calibration/recorder.html（单文件，去掉了 serve.mjs）；【证据】旧 SDK 在 Moli 中自动走 3 个试次，3/3 有效，每试次约 260 条事件、约 85 条 pointerrawupdate，secureContext=true。
-- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】1 轮起步（约 190 条），用回放再补 1 轮；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
+- S360 补充（20261210）：录制改为不限条数、随时开始/停止（Esc 或停止按钮，未完成试次记 `stopped`），新增滚轮模式；【证据】旧 SDK 冒烟：点击 3/3 有效、第 4 条 stopped、滚轮 1 条有效（旧 SDK 无原生 wheel，用 scrollTop 代替）、第 2 条 stopped。
+- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】不限条数，建议点击约 200 条、滚轮 20 条以上起步，可多次补录；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
 - S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
-- S363 A 拟合 profile：【状态】未开始；【前置】S362；【文件】fit.mjs、ghost.rs、ghost-cursor.mjs、input.rs、手册/d.ts/更新记录。
-- S364 B 回放：【状态】未开始；【前置】S363；【文件】build-library.mjs、moli-embed/src/options.rs、ghost.rs、ghost-cursor.mjs、input.rs、配置手册/d.ts/更新记录。
+- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码与文档已写完，未编译）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
+- S364 B 回放：【状态】进行中（代码与文档已写完，未编译）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
 
 ## S357–S359 鼠标输入拟人化（20261210）

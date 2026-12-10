@@ -193,6 +193,9 @@ await (async () => {
 | spreadOverride | 控制点法向最大偏移（像素）；缺省`min(120,max(2,端点距离×0.25))`；非负有限数，0为直线（仍有亚像素抖动） |
 | moveSpeed | 平均速度px/ms，正有限数；总时长=弧长/moveSpeed，过冲修正段按一半速度；缺省按Fitts定律计算 |
 | durationMs | 缺省使用自然时长；显式有限0..86400000000作为总时长，帧距仍约16.7ms（超过9000帧时按比例放大），末点时间精确等于它 |
+| targetWidth | Fitts公式中的目标宽度W（px），有限(0,10000]；缺省取`profile.fitts.defaultWidth`，没有profile时32。只影响profile合成和回放的时长缩放，不影响缺省算法 |
+| profile | 个人鼠标参数对象（schemaVersion 1，结构见下方[个人校准](#input-personal-profile)）；给出后按profile合成。与spreadOverride互斥，可与moveSpeed/durationMs/targetWidth同用 |
+| replay | `{library, fallback?}`：library为[`input.loadTraceLibrary`](#input-loadtracelibrary)返回的id，fallback为`'synthetic'`（缺省）或`'error'`；从库中挑相近的真人轨迹变换后输出。与spreadOverride、moveSpeed互斥，可与profile/durationMs/targetWidth同用 |
 
 **返回**：页面同步返回新的`{x,y,timeOffsetMs}[]`，Node包装为Promise解析同数组。2..约9600点，首末端点坐标精确保留、负坐标不钳制，时间单调不减；不移动鼠标、不派发事件、不推进时钟。零距离也先校验参数，再返回两项相同坐标，时间0和`durationMs??0`，不取随机；`durationMs:0`返回首末两点、时间都为0。
 
@@ -233,12 +236,70 @@ await (async () => {
 })();
 ```
 
-独立Node/浏览器ESM也可导入[`scripts/ghost-cursor.mjs`](../scripts/ghost-cursor.mjs)的命名`generatePath`，同参数且同步；它无Node/DOM导入、不安装全局属性。未给seed且非零距离时需要平台`crypto.getRandomValues`，缺源抛错；显式seed可在无宿主VM使用。手动预览见[`ghost-cursor-demo.html`](examples/input/ghost-cursor-demo.html)，通过HTTP服务打开；不属于Node SDK或页面`huaibao`新增方法。
+<a id="input-personal-profile"></a>
+### 个人校准：profile 与 replay
+
+缺省算法的参数是人群范围，不是某个人的习惯。要贴近你自己的鼠标，先录制再二选一或组合使用：
+
+1. **录制**：用浏览器打开[`scripts/mouse-calibration/recorder.html`](../scripts/mouse-calibration/recorder.html)（项目根运行`python -m http.server 8080 --bind 127.0.0.1`后访问`http://127.0.0.1:8080/scripts/mouse-calibration/recorder.html`）。点“开始点击录制”或“开始滚轮录制”后一直记录，按Esc或“停止”随时结束，录多少都行；下载的`rec-*.json`放到被git忽略的`doc/evidence/mouse-calibration/`。录制内容是你本人的行为数据，不要提交或分享。
+2. **方案A（拟合profile）**：`node scripts/mouse-calibration/fit.mjs --out doc/evidence/mouse-calibration/profile.json doc/evidence/mouse-calibration/rec-*.json`。任一参数有效样本少于30条时用缺省值，`source.fallbacks`列出这些字段；不录也可以直接用`fit.mjs`导出的`DEFAULT_PROFILE`。
+3. **方案B（回放）**：`node scripts/mouse-calibration/build-library.mjs --out doc/evidence/mouse-calibration/library.json doc/evidence/mouse-calibration/rec-*.json`，再把库对象交给`input.loadTraceLibrary`。打印的覆盖表中标`*`的“距离×方向”格少于3条，这些移动多半会兜底合成，可针对性多录。
+4. **点击时序与滚轮**：[`scripts/mouse-calibration/human.mjs`](../scripts/mouse-calibration/human.mjs)的`sampleClick(profile, rect, {seed})`给出落点、到达后停顿`dwellMs`和按住时长`pressMs`；`wheelSteps(profile, totalDeltaY, {seed})`按你的滚动节奏（每格量、段内间隔、段间停顿、偶尔回滚）返回可直接传给`input.wheel`的步骤。两者是纯JS，不派发事件。
+5. **自检**：`node scripts/mouse-calibration/pipeline-test.mjs`用合成录制跑完“拟合→生成→建库→回放→滚轮”全流程，不需要Moli、不写文件。
+
+**profile结构**（未知字段、缺必填段、越界一律TypeError；完整注释见`bindings/node/index.d.ts`的`MouseProfile`）：
+
+| 字段 | 类型与范围 | 作用 |
+| --- | --- | --- |
+| schemaVersion | 固定1 | 格式版本 |
+| fitts | `{a 0..10000, b (0,10000], residualSd 0..2, defaultWidth (0,10000]}` | 时长`(a+b·log2(弧长/W+1))·exp(residualSd·N)`；给moveSpeed时改为弧长/moveSpeed |
+| velocityShape | 21个0..1e6的数，首尾为0、至少一个为正 | 主运动的速度曲线（等分21点，峰值位置决定加减速比例） |
+| primaryReach | `{mean 0.5..1.2, sd 0..0.5}` | 不过冲时主运动走到全程的比例（运行时夹到0.6..1），不足部分由修正补完 |
+| submovement | `{probability, maxCount 整数0..3, durationMs}` | 修正子运动：按距离的概率表、最多次数、每次时长（对数正态） |
+| overshoot | `{probability, ratio{mean 0..1, sd 0..1}, maxPx 0..10000}` | 过冲概率表、幅度比例与像素上限；过冲后至少一次修正 |
+| curvature | `{bins: 恰好8项{leftProbability 0..1, ratio{mean 0..1, sd 0..1}}}` | 按方向（0°向右、顺时针，每45°一档）的弯曲侧与侧偏比例 |
+| tremor | `{frequencyHz 0..50, amplitudePx 0..10}` | 法向低频手抖，两端衰减为0；幅度0关闭 |
+| sampling | `{frameMs 1..1000, jitterRatio 0..0.5}` | 帧距与帧距抖动 |
+| click | 可省略或null：`{dwellMs, pressMs, landing{sdRatio 0..2}}` | 只校验，轨迹不用；供`sampleClick` |
+| wheel | 可省略或null：`{notchDelta 0.001..10000, intervalMs, burstNotches, pauseMs, reverseProbability 0..1}` | 只校验，轨迹不用；供`wheelSteps` |
+| source | 任意JSON | 拟合元数据，不校验 |
+
+概率表格式为`[[距离px, 概率0..1], ...]`，1..32项、距离严格递增，区间内线性插值、两端取端点值。对数正态为`{mu -10..15, sigma 0..3}`，样本`exp(mu+sigma·N(0,1))`，例如`mu: Math.log(180)`表示中位数180ms。
+
+**生成优先级**：给了replay且库里有相近轨迹（距离±25%、方向±30°以内，取最相近的至多8条再按seed随机选一条）时回放；没有相近轨迹时`fallback:'synthetic'`退回profile或缺省算法，结果与不带replay完全相同（选样前不消耗随机数），`fallback:'error'`抛TypeError；否则给了profile按profile合成；都没有用缺省算法。回放沿弦方向按距离等比缩放、侧向再乘0.9..1.1，时间按Fitts比例缩放（夹到0.8..1.25倍，再乘0.95..1.05），给durationMs时整体缩放到该时长。
+
+**时间**：profile合成与回放得到的点列和缺省轨迹一样交给`mouseMove`/`mouseMoveTo`的Page虚拟时钟推进；录制时2秒完成的轨迹回放时同样是2秒逻辑时间，但真实耗时只是事件派发与timer执行的CPU时间，不会真实等待2秒。
+
+**profile例**（页面，用最小手写profile，不依赖录制）：
+<!-- huaibao-example:input.generatePath.profile:page -->
+```js
+await (async () => {
+  const shape = Array.from({ length: 21 }, (_, k) => { const t = k / 20; return 16 * t * t * (1 - t) * (1 - t); });
+  const profile = {
+    schemaVersion: 1, fitts: { a: 110, b: 150, residualSd: 0.12, defaultWidth: 32 }, velocityShape: shape, primaryReach: { mean: 0.97, sd: 0.03 },
+    submovement: { probability: [[100, 0.15], [1000, 0.5]], maxCount: 2, durationMs: { mu: Math.log(180), sigma: 0.3 } },
+    overshoot: { probability: [[150, 0], [1000, 0.4]], ratio: { mean: 0.05, sd: 0.02 }, maxPx: 40 },
+    curvature: { bins: Array.from({ length: 8 }, () => ({ leftProbability: 0.5, ratio: { mean: 0.06, sd: 0.03 } })) },
+    tremor: { frequencyHz: 10, amplitudePx: 0.4 }, sampling: { frameMs: 1000 / 60, jitterRatio: 0.06 },
+  };
+  const from = { x: 100, y: 100 }, to = { x: 700, y: 400 };
+  const points = huaibao.input.generatePath(from, to, { seed: 3, profile, targetWidth: 24 });
+  const again = huaibao.input.generatePath(from, to, { seed: 3, profile, targetWidth: 24 });
+  let rejected = false;
+  try { huaibao.input.generatePath(from, to, { profile: { ...profile, extra: 1 } }); } catch (error) { rejected = error instanceof TypeError; }
+  if (JSON.stringify(points) !== JSON.stringify(again) || points.at(-1).x !== 700 || points.at(-1).y !== 400 || !rejected) throw new Error('profile path mismatch');
+  return { count: points.length, durationMs: points.at(-1).timeOffsetMs, rejected };
+})();
+```
+
+预期：固定seed两次相同、末点为`(700,400)`、带未知字段的profile抛TypeError；只计算数据，无需清理。
+
+独立Node/浏览器ESM也可导入[`scripts/ghost-cursor.mjs`](../scripts/ghost-cursor.mjs)的命名`generatePath`（同样支持profile/targetWidth/replay，回放库用同文件导出的`loadTraceLibrary`注册，注册表与原生互相独立），同参数且同步；它无Node/DOM导入、不安装全局属性。未给seed且非零距离时需要平台`crypto.getRandomValues`，缺源抛错；显式seed可在无宿主VM使用。手动预览见[`ghost-cursor-demo.html`](examples/input/ghost-cursor-demo.html)，通过HTTP服务打开；不属于Node SDK或页面`huaibao`新增方法。
 
 <a id="input-mousemoveto"></a>
 ## input.mouseMoveTo
 
-**参数**：页面`huaibao.input.mouseMoveTo(from,to,options={})`；Node`page.huaibao.input.mouseMoveTo(from,to,options={})`。from/to与seed/spreadOverride/moveSpeed/durationMs的允许字段、默认、范围、零距离及数值预算与`input.generatePath`相同；没有目标元素、点击、滚动或任意额外选项。
+**参数**：页面`huaibao.input.mouseMoveTo(from,to,options={})`；Node`page.huaibao.input.mouseMoveTo(from,to,options={})`。from/to与seed/spreadOverride/moveSpeed/durationMs/targetWidth/profile/replay的允许字段、默认、范围、零距离及数值预算与`input.generatePath`相同；没有目标元素、点击、滚动或任意额外选项。
 
 **返回**：页面`Promise<{now,advancedMs,tasks,frozen}>`；Node也是Promise。Rust内部生成数值轨迹后直接走`mouseMove`原生步进，不调用公开JS生成器，不返回点数组。成功后时钟处于冻结态；任务/真实超时预算同`mouseMove`。
 
@@ -330,4 +391,53 @@ await (async () => {
 })();
 ```
 
-源码依据：[`input.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input.rs)、[`ghost.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs)、[`advance.rs`](../moli-renderer-v8/src/host/timers/advance.rs)、[`Node SDK`](../bindings/node/index.js)。本册只说明现有实现；完整绘制/重绘、SVG输入与真实浏览器oracle不由这些示例证明。
+<a id="input-loadtracelibrary"></a>
+## input.loadTraceLibrary
+
+**参数**：页面`huaibao.input.loadTraceLibrary(library)`；Node`page.huaibao.input.loadTraceLibrary(library)`。library是普通对象`{schemaVersion:1, traces, source?}`（Node传对象本身，不传文件路径；文件先`JSON.parse`）。traces为1..10000条，每条`{points, id?, w?, mt?}`：points为2..10000个`[t,x,y]`（毫秒、像素，相对运动起点），首点必须是`[0,0,0]`，t单调不减，末点为点击位置且距起点≥1px；整个库总点数≤2000000。id/w/mt/source是元数据，不参与计算。库通常由`scripts/mouse-calibration/build-library.mjs`生成，也可手写。
+
+**返回**：页面同步返回库id字符串`trace-library-<序号>`；Node为解析同字符串的Promise。id交给`generatePath`/`mouseMoveTo`的`replay.library`使用。
+
+**作用域**：注册表是Core进程级的：同一进程内所有Page共用，在一个Page加载后其它Page也能用同一id；最多保留8个库，超出淘汰最久未使用的（被`replay`引用一次即刷新）。进程退出后丢失，需要重新加载。不派发事件、不推进时钟、不读写文件。
+
+**错误**：不是普通对象、未知字段（各层）、schemaVersion不是1、条数/点数越界、点不是3个有限数、首点不是原点、时间倒退、终点距离<1px均同步抛TypeError；Node为Promise拒绝。replay引用未知或已淘汰的id、fallback不是`'synthetic'`/`'error'`时由generatePath/mouseMoveTo抛TypeError。
+
+**预期**：两条约250px、200px向右的轨迹注册后，`(20,30)→(250,40)`回放：首末点精确、时间单调、固定seed可复现；`(20,30)→(20,330)`向下300px没有相近轨迹，`fallback:'error'`抛TypeError，缺省兜底结果与不带replay相同。只计算数据，无需清理；库留在注册表中直到被淘汰。
+
+**页面**：
+<!-- huaibao-example:input.loadTraceLibrary:page -->
+```js
+await (async () => {
+  const library = huaibao.input.loadTraceLibrary({ schemaVersion: 1, traces: [{ points: [[0, 0, 0], [16, 20, -2], [33, 70, -6], [50, 150, -8], [66, 210, -5], [83, 240, -1], [100, 250, 0]] }, { points: [[0, 0, 0], [17, 10, 3], [34, 60, 9], [51, 120, 10], [68, 170, 6], [85, 195, 2], [110, 200, 0]] }] });
+  const from = { x: 20, y: 30 }, to = { x: 250, y: 40 };
+  const points = huaibao.input.generatePath(from, to, { seed: 5, replay: { library } });
+  const again = huaibao.input.generatePath(from, to, { seed: 5, replay: { library } });
+  const down = { x: 20, y: 330 };
+  const fallback = JSON.stringify(huaibao.input.generatePath(from, down, { seed: 5, replay: { library } })) === JSON.stringify(huaibao.input.generatePath(from, down, { seed: 5 }));
+  let strict = false;
+  try { huaibao.input.generatePath(from, down, { seed: 5, replay: { library, fallback: 'error' } }); } catch (error) { strict = error instanceof TypeError; }
+  if (!/^trace-library-\d+$/.test(library) || JSON.stringify(points) !== JSON.stringify(again) || points.at(-1).x !== 250 || !fallback || !strict) throw new Error('trace library replay mismatch');
+  return { library, count: points.length, durationMs: points.at(-1).timeOffsetMs, fallback, strict };
+})();
+```
+
+**Node**：
+<!-- huaibao-example:input.loadTraceLibrary:node -->
+```js
+await (async () => {
+  const library = await page.huaibao.input.loadTraceLibrary({ schemaVersion: 1, traces: [{ points: [[0, 0, 0], [16, 20, -2], [33, 70, -6], [50, 150, -8], [66, 210, -5], [83, 240, -1], [100, 250, 0]] }, { points: [[0, 0, 0], [17, 10, 3], [34, 60, 9], [51, 120, 10], [68, 170, 6], [85, 195, 2], [110, 200, 0]] }] });
+  assert.match(library, /^trace-library-\d+$/);
+  const from = { x: 20, y: 30 }, to = { x: 250, y: 40 };
+  const points = await page.huaibao.input.generatePath(from, to, { seed: 5, replay: { library } });
+  assert.deepEqual(points, await page.huaibao.input.generatePath(from, to, { seed: 5, replay: { library } }));
+  assert.deepEqual([points[0].x, points[0].y, points.at(-1).x, points.at(-1).y], [20, 30, 250, 40]);
+  await assert.rejects(page.huaibao.input.generatePath(from, { x: 20, y: 330 }, { seed: 5, replay: { library, fallback: 'error' } }));
+  try {
+    const result = await page.huaibao.input.mouseMoveTo(from, to, { seed: 5, replay: { library } });
+    assert.equal(result.frozen, true);
+    return { library, count: points.length, result };
+  } finally { await page.huaibao.clock.resume(); }
+})();
+```
+
+源码依据：[`input.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input.rs)、[`ghost.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost.rs)（[`profile.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost/profile.rs)、[`replay.rs`](../moli-renderer-v8/src/context_bootstrap/huaibao/input/ghost/replay.rs)）、[`advance.rs`](../moli-renderer-v8/src/host/timers/advance.rs)、[`Node SDK`](../bindings/node/index.js)。本册只说明现有实现；完整绘制/重绘、SVG输入与真实浏览器oracle不由这些示例证明。

@@ -63,6 +63,7 @@ Page控制从Window/iframe或Node发起。普通Dedicated/Shared/Service Worker�
 | [input.pointerDown](HUAIBAO_INPUT.md#input-pointerdown) | Element/CSS，原生按下Promise | CSS字符串，同名Promise |
 | [input.pointerUp](HUAIBAO_INPUT.md#input-pointerup) | 可选Element/CSS，原生释放Promise | 可选CSS字符串，同名Promise |
 | [input.wheel](HUAIBAO_INPUT.md#input-wheel) | 当前鼠标位置的滚轮点列，Promise | 同名Promise |
+| [input.loadTraceLibrary](HUAIBAO_INPUT.md#input-loadtracelibrary) | 同步注册回放库，返回id | Promise id |
 | [network.enable](HUAIBAO_NETWORK.md#network-enable) | 同步null | Promise，成功undefined |
 | [network.disable](HUAIBAO_NETWORK.md#network-disable) | 同步null | Promise null |
 | [network.state](HUAIBAO_NETWORK.md#network-state) | 同步enabled快照 | Promise快照 |
@@ -209,6 +210,9 @@ from/to为仅含有限数值x/y的普通对象，坐标单位为根视口CSS像�
 | spreadOverride | 控制点法向最大偏移（像素），0为直线；缺省`min(120,max(2,距离×0.25))` | 负值或非有限 |
 | moveSpeed | 平均速度px/ms，总时长=弧长/moveSpeed（有过冲时修正段按一半速度）；缺省按Fitts定律随距离计算 | 非正、非有限；自然时长超86400000000ms |
 | durationMs | 总虚拟时长，帧距仍约16.7ms、点数随之变化；缺省用自动计算的时长 | 非有限、超0..86400000000 |
+| targetWidth | Fitts的目标宽度W（px）；缺省profile.fitts.defaultWidth或32；只影响profile与回放时长 | 非有限、≤0、>10000 |
+| profile | 个人鼠标参数，见[个人校准](HUAIBAO_INPUT.md#input-personal-profile) | null、结构/范围错误、与spreadOverride同用 |
+| replay | `{library, fallback?}`回放真人轨迹，见[loadTraceLibrary](HUAIBAO_INPUT.md#input-loadtracelibrary) | null、未知库id、fallback非法、与spreadOverride/moveSpeed同用 |
 
 mouseMoveTo与mouseMove一样完成后保持冻结，恢复真实速率需resume；中途到期timer按时间执行，回调/预算失败Promise拒绝，已派发事件不撤回。from是显式起点，不自动读取当前鼠标位置；曲线不避障或自动限制在视口内。仅移动，不自动点击、拖拽、查找元素或滚动。命中精度仍取决于当前几何能力，生成器不引入画面输出。路径形状沿用ghost-cursor的随机贝塞尔思路，时长、速度曲线、帧采样与过冲为本地实现；不是上游完整GhostCursor控制器，也不承诺同上游随机轨迹逐点相同。[上游许可](../doc/references/GHOST_CURSOR_LICENSE.txt)随衍生部分分发保留。
 
