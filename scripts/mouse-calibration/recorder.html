@@ -1,0 +1,239 @@
+<!doctype html>
+<!--
+  鼠标轨迹录制页（S360，方案见 PLAN/S-mouse-trajectory-calibration.md 第 3 节）。
+  用法：在自己的日常浏览器中直接双击打开本文件（file:// 是安全上下文，pointerrawupdate 可用），窗口最大化、缩放 100%、不开开发者工具。
+  每个试次先点灰色起点，再点出现的蓝色目标；一轮 192 次（不可行的距离组合会跳过），结束后点“下载 JSON”。
+  数据只保存在本页内存，关闭或刷新即丢失；不联网、不读 Cookie。导出文件请放到 doc/evidence/mouse-calibration/（被 git 忽略）。
+  自动化自检：window.__recorder.export() 返回当前导出对象（供 Moli 等被测环境调用，不用于真实采集）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鼠标轨迹录制</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fafafa; font: 14px/1.6 system-ui, sans-serif; color: #222; user-select: none; }
+  #stage { position: fixed; inset: 0; }
+  .dot { position: absolute; box-sizing: border-box; border-radius: 50%; }
+  #start { width: 16px; height: 16px; background: #888; }
+  .target { background: #1e6fe8; }
+  .target.button { border-radius: 6px; background: #1e6fe8; }
+  #hud { position: fixed; left: 8px; top: 6px; color: #999; font-size: 12px; pointer-events: none; }
+  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 90vw); background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 20px 24px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+  .panel h1 { font-size: 18px; margin: 0 0 8px; }
+  .panel label { display: block; margin: 8px 0 2px; color: #555; }
+  .panel input, .panel select { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; }
+  .panel button { margin-top: 14px; margin-right: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  .hidden { display: none; }
+  .warn { color: #b45309; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"></div>
+
+<div id="intro" class="panel">
+  <h1>鼠标轨迹录制</h1>
+  <p>每次先点<b>灰色小圆</b>（起点），再尽量自然地点<b>蓝色目标</b>。不用刻意快或慢，按平时操作网页的习惯就行。一轮约 10 分钟，中途每 40 次可以休息。</p>
+  <p class="warn" id="envWarn"></p>
+  <label>鼠标型号（可空）<input id="mouse" placeholder="例如 Logitech G304"></label>
+  <label>鼠标回报率 Hz（不清楚就留空）<input id="polling" type="number" min="1" max="8000"></label>
+  <label>惯用手<select id="hand"><option value="right">右手</option><option value="left">左手</option></select></label>
+  <label>系统指针速度/加速设置（可空）<input id="osSpeed" placeholder="例如 Windows 默认、关闭提高指针精确度"></label>
+  <button id="begin">开始第 1 轮</button>
+</div>
+
+<div id="rest" class="panel hidden">
+  <h1>休息一下</h1>
+  <p id="restText"></p>
+  <button id="resume">继续</button>
+  <button class="exportBtn">先下载已录数据</button>
+</div>
+
+<div id="done" class="panel hidden">
+  <h1>本轮完成</h1>
+  <p id="doneText"></p>
+  <button class="exportBtn">下载 JSON</button>
+  <button id="again">再录一轮</button>
+</div>
+
+<script>
+'use strict';
+/** 试次参数：距离、目标宽度、方向（屏幕坐标，x 向右为 0°，顺时针）。 */
+const DISTANCES = [60, 120, 240, 400, 650, 1000];
+const WIDTHS = [12, 24, 48, 96];
+const DIRECTIONS = [0, 45, 90, 135, 180, 225, 270, 315];
+const MARGIN = 40, REST_EVERY = 40, MAX_TRIAL_MS = 5000, START_SIZE = 16;
+
+const stage = document.getElementById('stage'), hud = document.getElementById('hud');
+const session = { schemaVersion: 1, session: null, frames: [], trials: [] };
+let queue = [], round = 0, trial = null, phase = 'idle', trialIndex = 0, recording = false;
+
+/** 返回浏览器环境元数据；只读标准属性，不含 IP/Cookie。 */
+function environment() {
+  const now = new Date(), pad = n => String(n).padStart(2, '0');
+  return {
+    startedAt: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    userAgent: navigator.userAgent,
+    userAgentData: navigator.userAgentData ? { brands: navigator.userAgentData.brands, mobile: navigator.userAgentData.mobile, platform: navigator.userAgentData.platform } : null,
+    devicePixelRatio, secureContext: isSecureContext,
+    screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight },
+    inner: { width: innerWidth, height: innerHeight }, outer: { width: outerWidth, height: outerHeight },
+    pointerFine: matchMedia('(pointer:fine)').matches,
+    device: { mouse: document.getElementById('mouse').value.trim(), pollingHz: Number(document.getElementById('polling').value) || null, hand: document.getElementById('hand').value, osPointerSpeed: document.getElementById('osSpeed').value.trim() || null },
+  };
+}
+
+/** Fisher-Yates 洗牌；参数为数组，原地打乱并返回。录制用 Math.random 即可，不要求可复现。 */
+function shuffle(list) { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; }
+
+/**
+ * 为一个组合随机选起点，使起点与目标都留在视口边距内；参数为距离/宽度/方向；返回 {start, target} 或 null（视口放不下时跳过）。
+ * 每个轴的可行起点区间 = [m, size-m] 与 [m - D·u, size-m - D·u] 的交集。
+ */
+function place(distance, width, angle) {
+  const rad = angle * Math.PI / 180, ux = Math.cos(rad), uy = Math.sin(rad), half = Math.max(width, START_SIZE) / 2 + MARGIN;
+  const range = (size, u) => [Math.max(half, half - distance * u), Math.min(size - half, size - half - distance * u)];
+  const [x0, x1] = range(innerWidth, ux), [y0, y1] = range(innerHeight, uy);
+  if (x1 < x0 || y1 < y0) return null;
+  const sx = x0 + Math.random() * (x1 - x0), sy = y0 + Math.random() * (y1 - y0);
+  return { start: { x: Math.round(sx), y: Math.round(sy) }, target: { x: Math.round(sx + distance * ux), y: Math.round(sy + distance * uy) } };
+}
+
+/** 生成一轮试次队列：全部组合洗牌，形状按序号交替圆/按钮；放不下的组合在出队时跳过。 */
+function buildRound() {
+  const list = [];
+  for (const d of DISTANCES) for (const w of WIDTHS) for (const a of DIRECTIONS) list.push({ d, w, a });
+  return shuffle(list).map((item, index) => ({ ...item, shape: index % 2 ? 'button' : 'circle' }));
+}
+
+/** 记录一条事件到当前试次；只在录制中且有试次时写入。 */
+function push(record) { if (recording && trial) trial.events.push(record); }
+
+/** 读取 pointermove 的合并与预测事件；不支持时返回空数组。 */
+function coalesced(event) {
+  try { return event.getCoalescedEvents().map(e => [e.timeStamp, e.clientX, e.clientY]); } catch { return []; }
+}
+
+for (const type of ['pointermove', 'pointerrawupdate', 'mousemove', 'pointerdown', 'pointerup', 'click']) {
+  document.addEventListener(type, event => {
+    const base = { type, t: event.timeStamp, x: event.clientX, y: event.clientY };
+    if (type === 'pointermove') {
+      let predicted = 0; try { predicted = event.getPredictedEvents().length; } catch {}
+      push({ ...base, sx: event.screenX, sy: event.screenY, mx: event.movementX, my: event.movementY, buttons: event.buttons, pointerType: event.pointerType, trusted: event.isTrusted, coalesced: coalesced(event), predicted });
+    } else if (type === 'pointerrawupdate' || type === 'mousemove') {
+      push(base);
+    } else {
+      push({ ...base, button: event.button, buttons: event.buttons, pointerType: event.pointerType, trusted: event.isTrusted, hit: event.target?.dataset?.role === 'target' });
+    }
+  }, { capture: true, passive: true });
+}
+
+/** 持续记录 rAF 帧时间，用于判断 pointermove 与帧的对齐方式。 */
+(function frame(time) { if (recording) session.frames.push(time); requestAnimationFrame(frame); })(0);
+
+/** 离开窗口时把当前试次标记为无效（失焦会打断自然移动）。 */
+function interrupt(reason) { if (trial && phase !== 'idle' && trial.valid) { trial.valid = false; trial.reason = reason; } }
+addEventListener('blur', () => interrupt('blur'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt('hidden'); });
+
+/** 生成一个圆点或按钮元素；参数为中心、尺寸、类名、角色。 */
+function dot(center, size, className, role) {
+  const el = document.createElement('div');
+  el.className = `dot ${className}`;
+  el.dataset.role = role;
+  Object.assign(el.style, { left: `${center.x - size / 2}px`, top: `${center.y - size / 2}px`, width: `${size}px`, height: `${size}px` });
+  stage.appendChild(el);
+  return el;
+}
+
+/** 取下一个可放下的组合并显示起点；队列空时结束本轮；每 REST_EVERY 次插入休息。 */
+function next() {
+  stage.replaceChildren();
+  if (trialIndex > 0 && trialIndex % REST_EVERY === 0 && phase !== 'rested') {
+    phase = 'rest'; recording = false;
+    document.getElementById('restText').textContent = `已完成 ${trialIndex} 次，本轮剩余约 ${queue.length} 次。`;
+    document.getElementById('rest').classList.remove('hidden');
+    return;
+  }
+  let spec, placed;
+  while ((spec = queue.shift())) { placed = place(spec.d, spec.w, spec.a); if (placed) break; }
+  if (!spec) return finishRound();
+  trialIndex++;
+  recording = true;
+  trial = { id: session.trials.length, round, valid: true, reason: null, nominal: { d: spec.d, w: spec.w, angle: spec.a }, start: { ...placed.start, shownAt: performance.now(), clickedAt: null }, target: { ...placed.target, w: spec.w, shape: spec.shape, shownAt: null }, events: [] };
+  session.trials.push(trial);
+  phase = 'start';
+  hud.textContent = `第 ${round} 轮 · ${trialIndex} 次 · 剩余约 ${queue.length}`;
+  dot(placed.start, START_SIZE, '', 'start').addEventListener('click', event => {
+    if (phase !== 'start') return;
+    trial.start.clickedAt = event.timeStamp;
+    stage.replaceChildren();
+    const target = dot(trial.target, spec.w, `target ${spec.shape}`, 'target');
+    trial.target.shownAt = performance.now();
+    // 目标出现时的事件下标：起点的 down/up/click 可能与 shownAt 同一时间戳，分析时按下标切分比按时间可靠。
+    trial.target.eventIndex = trial.events.length;
+    phase = 'target';
+    target.dataset.role = 'target';
+  });
+}
+
+/** 目标阶段的第一次按下结束本试次（命中或未命中），等抬起后进入下一次。 */
+document.addEventListener('pointerdown', event => {
+  if (phase !== 'target') return;
+  const hit = event.target?.dataset?.role === 'target';
+  if (!hit) { trial.valid = false; trial.reason = trial.reason || 'miss'; }
+  if (event.pointerType !== 'mouse') { trial.valid = false; trial.reason = trial.reason || `pointerType:${event.pointerType}`; }
+  if (event.timeStamp - trial.target.shownAt > MAX_TRIAL_MS) { trial.valid = false; trial.reason = trial.reason || 'timeout'; }
+  phase = 'press';
+}, true);
+document.addEventListener('pointerup', () => {
+  if (phase !== 'press') return;
+  phase = 'between';
+  // 留一点时间记录抬起后的 click，再出下一个起点。
+  setTimeout(() => { recording = false; next(); }, 120);
+}, true);
+
+/** 结束一轮：停止录制并显示导出面板。 */
+function finishRound() {
+  recording = false; phase = 'idle'; trial = null; stage.replaceChildren(); hud.textContent = '';
+  const valid = session.trials.filter(t => t.valid).length;
+  document.getElementById('doneText').textContent = `累计 ${session.trials.length} 次，其中有效 ${valid} 次（方案要求累计有效 ≥300，建议至少 2 轮且在不同时间段录制）。`;
+  document.getElementById('done').classList.remove('hidden');
+}
+
+/** 开始新一轮：首轮写入会话元数据。 */
+function beginRound() {
+  if (!session.session) session.session = environment();
+  round++; trialIndex = 0; queue = buildRound(); phase = 'idle';
+  for (const id of ['intro', 'done']) document.getElementById(id).classList.add('hidden');
+  next();
+}
+
+/** 返回导出对象（深拷贝前的引用即可，导出时序列化）。 */
+function exportData() { return { ...session, session: session.session ?? environment(), exportedAt: new Date().toISOString().slice(0, 16) }; }
+
+/** 下载 JSON 文件；文件名 rec-YYYYMMDD-HHMM.json。 */
+function download() {
+  const data = exportData(), stamp = (data.exportedAt || '').replace(/[-:]/g, '').replace('T', '-');
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `rec-${stamp}.json` });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('begin').addEventListener('click', beginRound);
+document.getElementById('again').addEventListener('click', beginRound);
+document.getElementById('resume').addEventListener('click', () => { document.getElementById('rest').classList.add('hidden'); phase = 'rested'; next(); });
+for (const button of document.querySelectorAll('.exportBtn')) button.addEventListener('click', download);
+addEventListener('beforeunload', event => { if (session.trials.length) { event.preventDefault(); event.returnValue = ''; } });
+
+const warnings = [];
+if (!isSecureContext) warnings.push('当前不是安全上下文，pointerrawupdate 不可用；请直接双击本地文件或用 localhost 打开。');
+if (devicePixelRatio !== 1) warnings.push(`当前 devicePixelRatio=${devicePixelRatio}（系统缩放或浏览器缩放），会如实记录；如果平时就是这个设置可以照常录。`);
+if (innerWidth < 1100) warnings.push('窗口较窄，长距离试次会被跳过，建议最大化窗口。');
+document.getElementById('envWarn').textContent = warnings.join(' ');
+
+window.__recorder = { export: exportData, begin: beginRound };
+</script>
+</body>
+</html>
