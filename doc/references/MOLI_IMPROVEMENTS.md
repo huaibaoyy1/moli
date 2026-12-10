@@ -1,12 +1,12 @@
 # Moli 更新与维护记录
 
-## 2026-12-10 / S366 `scrollIntoView` 的 `nearest` 对完全不可见元素误居中（已改源码，待重编验证）
+## 2026-12-10 / S366 `scrollIntoView` 的 `nearest` 对完全不可见元素误居中（开发版已验收）
 
 - 问题（arm64 SDK，Actions 运行 48469815425 的产物实测）：`huaibao.input.click('#far')` 点击视口下方 1460px 外的按钮，`scrollY` 变为 1980，正好把按钮中心滚到视口中央，而不是 S357 设计的“只滚到刚好露出”（期望 1460）。
 - 根因：`scroll_into_view.rs` 的 `aligned_scroll_position` 把 `ScrollIntoViewAlignment::Nearest` 交给 `scroll_axis_to_expose`；该函数实现的是 `scrollIntoViewIfNeeded` 的语义（完全不可见时居中，单测名即 `center_if_needed_...`）。CSSOM 的 `nearest`（Chromium ToEdgeIfNeeded）应对齐最近的一条边，不居中。
 - 改动：新增 `scroll_axis_to_nearest_edge` 按规范实现 `nearest`（完整可见或覆盖视口时不动；起边在外且元素不大于视口、或终边在外且元素大于视口 → 起边对齐；否则终边对齐）；`Nearest` 改用它；`scrollIntoViewIfNeeded`（`center_if_fully_hidden`）继续用原居中逻辑，二者不再共用。补单测 `nearest_aligns_to_the_closest_edge_without_centering`。
 - 影响范围：标准 `element.scrollIntoView({block:'nearest'})`、默认 `inline:'nearest'` 的横向滚动、huaibao 原生指针输入（click/pointerDown/pointerUp）的最小滚动。原先对完全不可见元素会居中，现在与规范和 Chrome 一致滚到最近边；部分可见且大于视口的元素按规范对齐另一条边。`scrollIntoViewIfNeeded()` 行为不变。使用手册无需改动（S357 手册已按“最小距离”描述）。
-- 验证：无相关既有测试或 WPT fixture 依赖“nearest 居中”（已 grep）；新单测与 `scripts/huaibao-input-regression.cjs` 的“视口外元素只滚最小距离”用例待重新编译后运行。未验证：Codex 浏览器 oracle 阻塞，未与 Chrome 实测对照。关联 [HUAIBAO_UPDATES S366](HUAIBAO_UPDATES.md)。
+- 验证：无相关既有测试或 WPT fixture 依赖“nearest 居中”（已 grep）；Actions 运行 48474432295 产物上 `scripts/huaibao-input-regression.cjs` 的“视口外元素只滚最小距离”通过（`scrollY = 2540 - innerHeight`），回归 10/10。新单测 `nearest_aligns_to_the_closest_edge_without_centering` 未实际运行（CI 不跑 `cargo test`，本机无 cargo）；标准 `scrollIntoView({block:'nearest'})` 未单独做页面测试。未验证：Codex 浏览器 oracle 阻塞，未与 Chrome 实测对照。关联 [HUAIBAO_UPDATES S366](HUAIBAO_UPDATES.md)。
 
 ## 2026-12-10 / S356 导航来源一致性：document.referrer、发起文档来源策略、宿主导航（进行中，未编译）
 

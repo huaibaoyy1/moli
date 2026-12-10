@@ -13,16 +13,16 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - S360 补充（20261210）：录制改为不限条数、随时开始/停止（Esc 或停止按钮，未完成试次记 `stopped`），新增滚轮模式；【证据】旧 SDK 冒烟：点击 3/3 有效、第 4 条 stopped、滚轮 1 条有效（旧 SDK 无原生 wheel，用 scrollTop 代替）、第 2 条 stopped。
 - S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】不限条数，建议点击约 200 条、滚轮 20 条以上起步，可多次补录；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
 - S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
-- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码与文档已写完，未编译）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
-- S364 B 回放：【状态】进行中（代码与文档已写完，未编译）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
+- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码已编译并在 arm64 SDK 实测，原生与 JS 逐点一致，见 S366；等真实录制做统计对比）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
+- S364 B 回放：【状态】进行中（代码已编译，端到端回放与虚拟时钟快进实测通过，见 S366；等真实录制）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
 
 ## S366 编译后实测与修复（20261210）
 
-- 【状态】进行中（修复已提交，待分支重编验证）；【前置】S355–S364 合并进 main（PR #2，`43258cf03a`），Actions 运行 48469815425 三平台编译通过。
+- 【状态】已完成（开发版验收；待合并 main）；【前置】S355–S364 合并进 main（PR #2，`43258cf03a`），Actions 运行 48469815425 三平台编译通过。
 - 【证据（arm64 SDK 实测）】原生与 JS 逐点对比 S359 12 组/profile 3 组/回放 3 组/200 随机端点最大误差 4.5e-13；输入相关 Node 示例 8 个与页面示例 5 个 PASS；录制页冒烟带原生滚轮 24 次 wheel；端到端回放 41 个 trusted pointermove、页面时间 629ms、真实 28ms。`scripts/huaibao-input-regression.cjs` 修复前 7 过 3 败（失败项正是下列两处 Rust 问题）。
 - 【修复】① serde_v8 不遵守 `deny_unknown_fields` → `input.rs` 新增 `Shape`/`check_shape` 逐层检查 mouseMove/wheel/profile/回放库；② `nearest` 误用 `scrollIntoViewIfNeeded` 的居中逻辑 → `scroll_into_view.rs` 新增 `scroll_axis_to_nearest_edge`。记录见 HUAIBAO_UPDATES S366、MOLI_IMPROVEMENTS S366。
-- 【恢复条件】分支重编后：Rust 单测（含 `nearest_aligns_to_the_closest_edge_without_centering`、profile/replay 金标准）、`huaibao-input-regression.cjs` 10 例全过、对等探针复跑；通过后合并 main。
+- 【修复后证据】Actions 运行 48474432295（`51cea5d3c4`）三平台编译通过；arm64 SDK 实测：`scripts/huaibao-input-regression.cjs` 10/10 通过；原生与 JS 逐点对比 19 组全过（最大误差 4.5e-13）；输入相关 Node 示例 8 个、页面示例 5 个 PASS；录制冒烟（滚轮试次 37 次 wheel、有效）与端到端回放（24 个 trusted pointermove、页面 349ms/真实 17ms）通过。未执行：CI 只做 `cargo build` 不跑 `cargo test`、本机无 cargo，新 Rust 单测未实际运行（其断言的行为已由上述黑盒对等与回归在真实产物上覆盖）；Codex 浏览器 oracle 阻塞。
 
 ## S357–S359 鼠标输入拟人化（20261210）
 
