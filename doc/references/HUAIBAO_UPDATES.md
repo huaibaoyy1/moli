@@ -1,5 +1,20 @@
 # Huaibao 更新记录
 
+## 2026-12-10 / S367 自由操作录制、动作节奏拟合与 perform 串联执行（工具已验收，待第二批真实录制）
+
+- 问题：第一批真实录制（51 条点击）中 27 条是目标在起点抬起后才出现导致的“找目标”移动；“抖动”拟合的是路径高频残差而非手抖，会与弯曲/修正重复；帧距照搬录制环境的 144Hz 会与 Moli 指纹声明的刷新率冲突；点击模式只覆盖单次移动，学不到真实网页里动作之间的停顿与滚动衔接。
+- 变化（只改 `scripts/mouse-calibration/` 纯 JS 工具，无原生/公开 API 变更，`huaibao` 与 Node SDK 不变）：
+  - 录制页：目标与起点同时预览；距离 40–1300px 对数均匀、方向 0–360° 连续随机；新增“自由操作”模拟网站模式（当前/下一个目标提示，整段记录任务、滚动、点错与打断）。
+  - `analyze.mjs`：`search` 标记与 `usable()` 统一剔除；`distanceBin` 按档统计连续距离；`holdRms` 静止微动；`analyzeFree`/`summarizeFree`/`analyzeAll`，自由操作中的移动作为真实样本参与统计、拟合与建库。
+  - `fit.mjs`：手抖幅度取静止 RMS；`--frame-ms`（缺省 60Hz）；新增 `DEFAULT_SESSION`/`fitSession`，CLI 同时写 `session.json`。
+  - `build-library.mjs`：纳入自由操作的移动，覆盖表固定列出全部距离档。
+  - `human.mjs`：新增 `perform(page, actions, options)`，按 profile/session（或回放库）把停顿、滚动、移动、点击串成连贯操作，只调已有原生入口、全程虚拟时钟。
+- 调用方迁移：`profile.json` 结构不变（schemaVersion 1），旧录制文件仍可分析（无 `previewAt` 的点击试次照常处理，旧数据中的“找目标”试次会被剔除，有效样本数下降属预期）。`fit.mjs` 拟合的 `sampling.frameMs` 不再取录制值。
+- 使用章节：[个人校准](../../Huaibao/HUAIBAO_INPUT.md#input-personal-profile)（录制三模式、session、perform 例与已知限制）；方案细节见 [S-mouse-trajectory-calibration 6.6](../../PLAN/S-mouse-trajectory-calibration.md)。
+- 已验证：`pipeline-test.mjs` 60/60、`selftest.mjs` 16/16、`ghost-cursor.test.mjs` 9 通过 0 失败；第一批录制重新分析 search 27 条；arm64 SDK（Actions 48474432295 产物）冒烟：录制页点击预览、自由操作 16 步由 `perform` 自动完成（4 步需滚动）、视口滚动场景两次点击命中且 trusted；导出数据经 analyze/fit/build-library 处理。
+- 发现的 Moli 缺陷（未修复，记入执行计划 S368）：内容溢出的 `overflow:auto` 容器存在时其后绝对定位元素子盒矩形 0×0（下拉选项不可点）；元素滚动不派发 `scroll` 事件。
+- 未验证：真实用户的第二批录制与 A/B 统计对比；Codex 浏览器 oracle 阻塞。
+
 ## 2026-12-10 / S366 编译后实测与修复：嵌套未知字段、视口外元素居中（开发版已验收）
 
 - 实测（Actions 运行 48469815425，三平台编译通过；arm64 SDK 在本机执行）：

@@ -24,6 +24,20 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【修复】① serde_v8 不遵守 `deny_unknown_fields` → `input.rs` 新增 `Shape`/`check_shape` 逐层检查 mouseMove/wheel/profile/回放库；② `nearest` 误用 `scrollIntoViewIfNeeded` 的居中逻辑 → `scroll_into_view.rs` 新增 `scroll_axis_to_nearest_edge`。记录见 HUAIBAO_UPDATES S366、MOLI_IMPROVEMENTS S366。
 - 【修复后证据】Actions 运行 48474432295（`51cea5d3c4`）三平台编译通过；arm64 SDK 实测：`scripts/huaibao-input-regression.cjs` 10/10 通过；原生与 JS 逐点对比 19 组全过（最大误差 4.5e-13）；输入相关 Node 示例 8 个、页面示例 5 个 PASS；录制冒烟（滚轮试次 37 次 wheel、有效）与端到端回放（24 个 trusted pointermove、页面 349ms/真实 17ms）通过。未执行：CI 只做 `cargo build` 不跑 `cargo test`、本机无 cargo，新 Rust 单测未实际运行（其断言的行为已由上述黑盒对等与回归在真实产物上覆盖）；Codex 浏览器 oracle 阻塞。
 
+## S367 自由操作录制与 perform 串联执行（20261210）
+
+- 【状态】已完成（纯 JS 工具；开发版 SDK 冒烟通过）；【前置】S366；用户 2026-12-10 要求改录制页、加自由操作模式，录好的数据同时用于生成（A）和可选回放（B）。
+- 【文件】scripts/mouse-calibration/{recorder.html,analyze.mjs,fit.mjs,build-library.mjs,human.mjs,synthetic.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
+- 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
+- 【后续】用户第二批录制（建议点击 150–200、滚轮 20+、自由操作 100 步+）→ analyze/fit/build-library → A/B 与真人统计对比；S363/S364 保持进行中直到对比完成。
+
+## S368 冒烟发现的 Moli 布局/事件缺陷（20261210）
+
+- 【状态】未开始（修复需改 Rust 并编译，等用户指示）；【前置】无。
+- ① `overflow:auto` 且内容溢出的容器存在时，文档中其后的绝对定位元素的子元素矩形为 0×0（`offsetWidth` 也为 0），`overflow:scroll`/`hidden`、内容不溢出、菜单位于滚动容器内时均正常。最小复现：`<div style="overflow:auto;height:100px"><div style="height:300px"></div></div><div style="position:relative"><b>按钮</b><div style="position:absolute;top:40px;width:170px"><div>选项一</div></div></div>`。影响：真实网站下拉菜单类元素 `click/pointerDown` 报 `NoClickableRect`。疑点：`moli-layout/src/pass.rs` `compute_world_layout_with_scrollbars` 第二轮只清理变化路径缓存，绝对定位子树缓存命中后子盒最终几何未写回。
+- ② 元素滚动（滚轮或 `scrollTop` 赋值）不向该元素派发 `scroll`/`scrollend`；视口滚动正常。当前只有 `native_bridge/context_host/rendering_updates.rs` 的 Document 级派发，缺规范的 pending scroll event targets。
+- 【恢复条件】用户同意编译后：先写 moli-layout 单测复现①，修根因；②补元素级 scroll 事件；新增回归后在 SDK 上复跑本阶段两条最小复现与 S367 冒烟（去掉 `overflow-y:scroll` 绕过）。
+
 ## S357–S359 鼠标输入拟人化（20261210）
 
 用户 2026-12-10 要求：元素输入按方案 B 定位（click 一起改）；新增原生滚轮；鼠标轨迹改为更拟人。三阶段必须串行，均由主线程完成。

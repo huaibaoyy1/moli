@@ -1,14 +1,19 @@
 /**
  * 从录制数据拟合个人鼠标 profile（S363 方案 A，格式见 PLAN/S-mouse-trajectory-calibration.md 第 5.1 节）。
  *
- * 用法（仓库根）：node scripts/mouse-calibration/fit.mjs [--out doc/evidence/mouse-calibration/profile.json] rec-*.json
- * 产物传给 huaibao.input.generatePath / mouseMoveTo 的 `profile` 选项；click/wheel 段供 human.mjs 的 sampleClick / wheelSteps 使用。
- * 任一参数的有效样本少于 MIN_SAMPLES 时退回 DEFAULT_PROFILE 对应值，并在 source.fallbacks 中列出，避免小样本过拟合。
+ * 用法（仓库根）：node scripts/mouse-calibration/fit.mjs [--out profile.json] [--session-out session.json] [--frame-ms 16.67] rec-*.json
+ * 缺省输出 doc/evidence/mouse-calibration/profile.json 与同目录 session.json。
+ * - profile：传给 huaibao.input.generatePath / mouseMoveTo 的 `profile` 选项；click/wheel 段供 human.mjs 的 sampleClick / wheelSteps 使用。
+ * - session：动作之间的节奏（起步前停顿、静止漂移、移动中途停顿、滚轮衔接），由自由操作录制拟合，供 human.mjs 的 perform 使用（纯 JS，不传给原生）。
+ * - --frame-ms：生成轨迹的帧距（毫秒），应与 Moli 页面声明的刷新率一致（缺省 60Hz≈16.67ms）；录制环境测到的帧距只写进 source.recordedFrameMs，
+ *   不直接照搬，避免指纹声明 60Hz 却按 144Hz 节奏派发 pointermove。
+ * 任一参数的有效样本少于 MIN_SAMPLES 时退回缺省值，并在 source.fallbacks 中列出，避免小样本过拟合。
+ * “找目标”试次（先往错方向动再找回来）不参与拟合，见 analyze.mjs 的 usable。
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeTrial, summarize, validate, stats, lognormalFit } from './analyze.mjs';
+import { analyzeAll, summarize, validate, stats, usable, distanceBin, lognormalFit } from './analyze.mjs';
 
 /** 单个参数至少需要的样本数。 */
 export const MIN_SAMPLES = 30;
@@ -36,6 +41,21 @@ export const DEFAULT_PROFILE = Object.freeze({
   wheel: { notchDelta: 100, intervalMs: { mu: Math.log(45), sigma: 0.4 }, burstNotches: { mu: Math.log(4), sigma: 0.5 }, pauseMs: { mu: Math.log(350), sigma: 0.5 }, reverseProbability: 0.15 },
 });
 
+/**
+ * 缺省 session：动作之间的节奏，取常见范围，不代表任何人。字段：
+ * - thinkMs：上一步完成到开始移动的停顿（对数正态，ms）；
+ * - idle：停顿期间是否有小幅漂移（moveProbability 0..1）与漂移幅度（driftPx，对数正态，px）；
+ * - midPause：>200px 的移动中途停一下的概率与时长（对数正态，ms）；
+ * - scroll：目标不在视口内时，出现到开始滚动（leadMs）、滚完到开始移动（settleMs）的停顿（对数正态，ms）。
+ */
+export const DEFAULT_SESSION = Object.freeze({
+  schemaVersion: 1,
+  thinkMs: { mu: Math.log(450), sigma: 0.5 },
+  idle: { moveProbability: 0.2, driftPx: { mu: Math.log(4), sigma: 0.6 } },
+  midPause: { probability: 0.1, durationMs: { mu: Math.log(180), sigma: 0.5 } },
+  scroll: { leadMs: { mu: Math.log(350), sigma: 0.5 }, settleMs: { mu: Math.log(250), sigma: 0.5 } },
+});
+
 /** 夹到区间。 */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 /** 均值与样本标准差；少于 2 个返回 null。 */
@@ -50,12 +70,13 @@ const copy = value => JSON.parse(JSON.stringify(value));
 
 /**
  * 由逐试次分析结果拟合 profile。
- * @param {object[]} rows analyzeTrial 的结果（点击与滚轮混合）
+ * @param {object[]} rows analyzeAll 的结果（点击、滚轮、自由操作混合；只用 usable 的点击行与滚轮行）
  * @param {object[]} sessions 录制会话元数据（写入 source）
+ * @param {{frameMs?:number}} [options] frameMs 为生成轨迹的帧距（1..1000ms），应与 Moli 页面声明的刷新率一致，缺省 60Hz；录制测到的帧距只写入 source.recordedFrameMs
  * @returns {object} 符合 schemaVersion 1 的 profile；source.fallbacks 列出因样本不足而用缺省值的字段
  */
-export function fitProfile(rows, sessions = []) {
-  const summary = summarize(rows), ok = rows.filter(row => row.kind !== 'wheel' && row.ok && row.valid), profile = copy(DEFAULT_PROFILE), fallbacks = [];
+export function fitProfile(rows, sessions = [], options = {}) {
+  const summary = summarize(rows), ok = rows.filter(usable), profile = copy(DEFAULT_PROFILE), fallbacks = [];
   const use = (name, enough, apply) => { if (enough) apply(); else fallbacks.push(name); };
 
   use('fitts', summary.fitts && summary.fitts.n >= MIN_SAMPLES && summary.fitts.b > 0, () => {
@@ -72,7 +93,7 @@ export function fitProfile(rows, sessions = []) {
 
   const bins = Object.entries(summary.byDistance).filter(([, group]) => group.n >= MIN_BIN);
   use('submovement.probability', ok.length >= MIN_SAMPLES && bins.length >= 2, () => {
-    profile.submovement.probability = bins.map(([d]) => [Number(d), ok.filter(row => (row.nominal?.d ?? Math.round(row.distance)) === Number(d)).filter(row => row.submovements > 0).length / summary.byDistance[d].n]);
+    profile.submovement.probability = bins.map(([d]) => [Number(d), ok.filter(row => distanceBin(row.nominal?.d ?? row.distance) === Number(d)).filter(row => row.submovements > 0).length / summary.byDistance[d].n]);
     const counts = ok.map(row => row.submovements).sort((a, b) => a - b);
     profile.submovement.maxCount = clamp(Math.round(counts[Math.floor(counts.length * 0.9)] ?? 1), 1, 3);
   });
@@ -92,13 +113,12 @@ export function fitProfile(rows, sessions = []) {
       return { leftProbability: group.filter(row => row.deviationRatio > 0).length / group.length, ratio: { mean: clamp(spread.mean, 0, 1), sd: clamp(spread.sd, 0, 1) } };
     });
   });
-  use('tremor', summary.tremorRms.n >= MIN_SAMPLES, () => {
-    profile.tremor = { frequencyHz: clamp(summary.tremorHz.median ?? 10, 0, 50), amplitudePx: clamp(summary.tremorRms.median * Math.SQRT2, 0, 10) };
-  });
+  // 手抖幅度取“到达后静止阶段”的位置 RMS（正弦振幅 = RMS·√2）；路径高频残差含弯曲与修正，已由 curvature/submovement 建模，不能再叠加一次。
+  use('tremor', summary.holdRms.n >= MIN_SAMPLES, () => { profile.tremor = { frequencyHz: DEFAULT_PROFILE.tremor.frequencyHz, amplitudePx: clamp(summary.holdRms.median * Math.SQRT2, 0, 10) }; });
+  // 帧距按目标环境（--frame-ms，缺省 60Hz）；抖动比例用录制中派发间隔的相对离散度。
   const interval = summary.events.dispatchInterval;
-  use('sampling', interval.n >= MIN_SAMPLES && interval.median > 0, () => {
-    profile.sampling = { frameMs: clamp(interval.median, 1, 1000), jitterRatio: clamp((interval.q3 - interval.q1) / (2 * interval.median), 0, 0.5) };
-  });
+  profile.sampling.frameMs = clamp(options.frameMs ?? DEFAULT_PROFILE.sampling.frameMs, 1, 1000);
+  use('sampling.jitterRatio', interval.n >= MIN_SAMPLES && interval.median > 0, () => { profile.sampling.jitterRatio = clamp((interval.q3 - interval.q1) / (2 * interval.median), 0, 0.5); });
   const dwell = lognormalFit(ok.map(row => row.dwell)), press = lognormalFit(ok.map(row => row.press).filter(value => value !== null));
   use('click.dwellMs', dwell && dwell.n >= MIN_SAMPLES, () => { profile.click.dwellMs = { mu: dwell.mu, sigma: clamp(dwell.sigma, 0, 3) }; });
   use('click.pressMs', press && press.n >= MIN_SAMPLES, () => { profile.click.pressMs = { mu: press.mu, sigma: clamp(press.sigma, 0, 3) }; });
@@ -117,29 +137,57 @@ export function fitProfile(rows, sessions = []) {
 
   const raw = summary.events.rawInterval.median;
   profile.source = {
-    generatedAt: new Date().toISOString().slice(0, 16), clickTrials: ok.length, wheelTrials: wheel.analyzed, sessions: sessions.length,
-    devicePixelRatio: sessions[0]?.devicePixelRatio ?? null, estimatedPollingHz: raw > 0 ? Math.round(1000 / raw) : null, fallbacks,
+    generatedAt: new Date().toISOString().slice(0, 16), clickTrials: ok.length, freeMoves: summary.sources.free, searchExcluded: summary.skipped.search ?? 0, wheelTrials: wheel.analyzed, sessions: sessions.length,
+    devicePixelRatio: sessions[0]?.devicePixelRatio ?? null, estimatedPollingHz: raw > 0 ? Math.round(1000 / raw) : null, recordedFrameMs: interval.median ?? null, fallbacks,
   };
   return profile;
+}
+
+/**
+ * 由自由操作分析结果拟合 session（动作之间的节奏）。
+ * @param {object[]} rows analyzeAll 的结果
+ * @returns {object} schemaVersion 1 的 session；样本不足的字段用 DEFAULT_SESSION 并列入 source.fallbacks
+ */
+export function fitSession(rows) {
+  const free = summarize(rows).free, session = copy(DEFAULT_SESSION), fallbacks = [];
+  const use = (name, enough, apply) => { if (enough) apply(); else fallbacks.push(name); };
+  const spec = fit => ({ mu: clamp(fit.mu, -10, 15), sigma: clamp(fit.sigma, 0, 3) });
+  use('thinkMs', free.thinkMs && free.thinkMs.n >= MIN_SAMPLES, () => { session.thinkMs = spec(free.thinkMs); });
+  use('idle.moveProbability', free.plain >= MIN_SAMPLES, () => { session.idle.moveProbability = clamp(free.idleMoveProbability, 0, 1); });
+  use('idle.driftPx', free.idleDriftPx && free.idleDriftPx.n >= MIN_BIN * 2, () => { session.idle.driftPx = spec(free.idleDriftPx); });
+  use('midPause.probability', Number.isFinite(free.midPauseProbability) && free.plain >= MIN_SAMPLES, () => { session.midPause.probability = clamp(free.midPauseProbability, 0, 1); });
+  use('midPause.durationMs', free.midPauseMs && free.midPauseMs.n >= MIN_BIN * 2, () => { session.midPause.durationMs = spec(free.midPauseMs); });
+  use('scroll.leadMs', free.scrollLeadMs && free.scrollLeadMs.n >= MIN_BIN * 2, () => { session.scroll.leadMs = spec(free.scrollLeadMs); });
+  use('scroll.settleMs', free.scrollSettleMs && free.scrollSettleMs.n >= MIN_BIN * 2, () => { session.scroll.settleMs = spec(free.scrollSettleMs); });
+  session.source = { generatedAt: new Date().toISOString().slice(0, 16), tasks: free.analyzed, plainMoves: free.plain, scrolledTasks: free.scrolled, fallbacks };
+  return session;
 }
 
 /** CLI：读取录制、分析、拟合并写出 profile。 */
 async function main(argv) {
   const files = [];
-  let out = 'doc/evidence/mouse-calibration/profile.json';
-  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--out') out = argv[++i]; else files.push(argv[i]); }
-  if (!files.length) throw new Error('用法：node scripts/mouse-calibration/fit.mjs [--out profile.json] rec-*.json');
+  let out = 'doc/evidence/mouse-calibration/profile.json', sessionOut = null, frameMs;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--out') out = argv[++i];
+    else if (argv[i] === '--session-out') sessionOut = argv[++i];
+    else if (argv[i] === '--frame-ms') frameMs = Number(argv[++i]);
+    else files.push(argv[i]);
+  }
+  if (!files.length) throw new Error('用法：node scripts/mouse-calibration/fit.mjs [--out profile.json] [--session-out session.json] [--frame-ms 16.67] rec-*.json');
+  if (frameMs !== undefined && !(frameMs >= 1 && frameMs <= 1000)) throw new Error('--frame-ms 必须在 1..1000 之间');
   const rows = [], sessions = [];
   for (const [index, file] of files.entries()) {
     const data = JSON.parse(await readFile(file, 'utf8')), errors = validate(data);
     if (errors.length) throw new Error(`${file} 结构错误：\n${errors.slice(0, 20).join('\n')}`);
     sessions.push(data.session);
-    for (const trial of data.trials) rows.push(analyzeTrial({ ...trial, id: index * 100000 + trial.id }));
+    rows.push(...analyzeAll(data.trials.map(trial => ({ ...trial, id: index * 100000 + trial.id }))));
   }
-  const profile = fitProfile(rows, sessions);
+  const profile = fitProfile(rows, sessions, { frameMs }), session = fitSession(rows);
+  sessionOut = resolve(sessionOut ?? resolve(dirname(resolve(out)), 'session.json'));
   await mkdir(dirname(resolve(out)), { recursive: true });
   await writeFile(resolve(out), JSON.stringify(profile, null, 2));
-  console.log(JSON.stringify({ out: resolve(out), clickTrials: profile.source.clickTrials, wheelTrials: profile.source.wheelTrials, fallbacks: profile.source.fallbacks }));
+  await writeFile(sessionOut, JSON.stringify(session, null, 2));
+  console.log(JSON.stringify({ out: resolve(out), sessionOut, clickTrials: profile.source.clickTrials, freeMoves: profile.source.freeMoves, searchExcluded: profile.source.searchExcluded, wheelTrials: profile.source.wheelTrials, fallbacks: profile.source.fallbacks, sessionFallbacks: session.source.fallbacks }));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,14 +1,15 @@
 /**
- * 方案 A/B 与滚轮工具的端到端自检（纯 JS，不需要 Moli）：
- * 合成录制 → fit.mjs 拟合 → generatePath({profile})；合成录制 → build-library.mjs → loadTraceLibrary → generatePath({replay})；human.mjs 的 sampleClick/wheelSteps。
+ * 方案 A/B、滚轮与自由操作工具的端到端自检（纯 JS，不需要 Moli）：
+ * 合成录制 → fit.mjs 拟合 → generatePath({profile})；合成录制 → build-library.mjs → loadTraceLibrary → generatePath({replay})；
+ * 合成自由操作 → analyzeFree/fitSession 还原节奏参数；“找目标”试次剔除；human.mjs 的 sampleClick/wheelSteps/perform 参数检查。
  * 用法：node scripts/mouse-calibration/pipeline-test.mjs；全部通过退出码 0。不写任何文件。
  */
 import { generatePath, loadTraceLibrary } from '../ghost-cursor.mjs';
-import { synthesize, TRUTH } from './synthetic.mjs';
-import { analyzeTrial, ks } from './analyze.mjs';
-import { fitProfile, DEFAULT_PROFILE } from './fit.mjs';
+import { synthesize, synthesizeFree, TRUTH, FREE_TRUTH } from './synthetic.mjs';
+import { analyzeTrial, analyzeAll, summarize, usable, distanceBin, ks } from './analyze.mjs';
+import { fitProfile, fitSession, DEFAULT_PROFILE } from './fit.mjs';
 import { buildLibrary } from './build-library.mjs';
-import { sampleClick, wheelSteps } from './human.mjs';
+import { sampleClick, wheelSteps, perform } from './human.mjs';
 
 const results = [];
 /** 记录一项检查。 */
@@ -51,7 +52,7 @@ check('拟合滚轮每格 100', profile.wheel.notchDelta === TRUTH.notch, `notch
 check('拟合滚轮段内间隔中位≈45ms', Math.abs(Math.exp(profile.wheel.intervalMs.mu) - TRUTH.wheelInterval) / TRUTH.wheelInterval < 0.15, `${Math.exp(profile.wheel.intervalMs.mu).toFixed(1)}`);
 check('拟合滚轮段间停顿中位≈400ms', Math.abs(Math.exp(profile.wheel.pauseMs.mu) - TRUTH.wheelPause) / TRUTH.wheelPause < 0.2, `${Math.exp(profile.wheel.pauseMs.mu).toFixed(0)}`);
 // 用拟合 profile 重新生成同起止点轨迹并分析，MT 分布应与“真人”（合成录制）接近。
-const human = rows.filter(r => r.kind !== 'wheel' && r.ok && r.valid);
+const human = rows.filter(usable);
 const regenerated = human.map(row => {
   const points = generatePath(row.origin, row.click, { seed: row.id, profile, targetWidth: row.w });
   const events = points.map(p => ({ type: 'pointermove', t: p.timeOffsetMs, x: p.x, y: p.y, coalesced: [] }));
@@ -88,7 +89,51 @@ const tiny = { schemaVersion: 1, traces: [{ points: [[0, 0, 0], [16, 30, 2], [33
 const ids = Array.from({ length: 9 }, () => loadTraceLibrary(tiny));
 check('注册表超过 8 个时淘汰最早的', throwsType(() => generatePath(rFrom, rTo, { replay: { library: ids[0] } })) && valid(generatePath({ x: 0, y: 0 }, { x: 100, y: 0 }, { seed: 1, replay: { library: ids[8] } }), { x: 0, y: 0 }, { x: 100, y: 0 }));
 
+// ---- 找目标剔除 ----
+// 构造一条“先往反方向冲 300px 再回来”的点击试次：必须被标记为 search 且不参与统计。
+{
+  const origin = { x: 600, y: 400 }, target = { x: 660, y: 400 }, events = [];
+  const away = generatePath(origin, { x: 300, y: 400 }, { seed: 1 }), back = generatePath({ x: 300, y: 400 }, target, { seed: 2 });
+  for (const point of away.slice(1)) events.push({ type: 'pointermove', t: point.timeOffsetMs, x: point.x, y: point.y, coalesced: [] });
+  const offset = away.at(-1).timeOffsetMs;
+  for (const point of back.slice(1)) events.push({ type: 'pointermove', t: offset + point.timeOffsetMs, x: point.x, y: point.y, coalesced: [] });
+  events.push({ type: 'pointerdown', t: offset + back.at(-1).timeOffsetMs + 150, x: target.x, y: target.y });
+  const row = analyzeTrial({ id: 9, valid: true, kind: 'click', start: origin, target: { ...target, w: 24, shownAt: 0, eventIndex: 0 }, events });
+  check('反向起步的试次标记为 search', row.ok && row.search && !usable(row), `起步偏角 ${row.initialAngle?.toFixed(0)}°`);
+  check('正常试次不标记 search', human.every(r => !r.search) && human.length > 300, `${human.length} 条`);
+  check('连续距离按档统计（对数最近）', distanceBin(80) === 60 && distanceBin(90) === 120 && distanceBin(5000) === 1000);
+}
+
+// ---- 自由操作（动作之间） ----
+{
+  const { data: freeData } = synthesizeFree({ tasks: 200, seed: 7 });
+  const freeRows = analyzeAll(freeData.trials), free = summarize(freeRows).free, session = fitSession(freeRows);
+  const near = (value, truth, tolerance) => Math.abs(value - truth) / truth < tolerance;
+  check('自由操作逐步分析', free.analyzed === 200 && free.scrolled > 30, `${free.analyzed} 步，含滚轮 ${free.scrolled}`);
+  check('起步前停顿中位≈500ms', near(Math.exp(free.thinkMs.mu), FREE_TRUTH.thinkMedian, 0.15), `${Math.exp(free.thinkMs.mu).toFixed(0)}`);
+  check('停顿带漂移比例≈0.25', Math.abs(free.idleMoveProbability - FREE_TRUTH.idleProbability) < 0.1, `${free.idleMoveProbability.toFixed(2)}`);
+  check('长距离中途停顿比例≈0.3', Math.abs(free.midPauseProbability - FREE_TRUTH.midPauseProbability) < 0.1, `${free.midPauseProbability.toFixed(2)}`);
+  // 中途停顿与滚完到移动都含起步检测滞后（约 30–60ms，固定偏高），容差放宽到 30%。
+  check('中途停顿中位≈220ms', near(Math.exp(free.midPauseMs.mu), FREE_TRUTH.midPauseMedian, 0.3), `${Math.exp(free.midPauseMs.mu).toFixed(0)}`);
+  check('出现到滚动中位≈400ms', near(Math.exp(free.scrollLeadMs.mu), FREE_TRUTH.scrollLeadMedian, 0.15), `${Math.exp(free.scrollLeadMs.mu).toFixed(0)}`);
+  check('滚完到移动中位≈300ms', near(Math.exp(free.scrollSettleMs.mu), FREE_TRUTH.scrollSettleMedian, 0.3), `${Math.exp(free.scrollSettleMs.mu).toFixed(0)}`);
+  check('session 拟合无缺省字段', session.source.fallbacks.length === 0, JSON.stringify(session.source.fallbacks));
+  const moves = freeRows.filter(usable);
+  check('自由操作的移动作为真实样本', moves.length > 150 && moves.every(r => r.source === 'free'), `${moves.length} 条`);
+  const { library: freeLibrary } = buildLibrary([freeData]);
+  check('自由操作的移动进入回放库', freeLibrary.traces.length === moves.length, `${freeLibrary.traces.length} 条`);
+  const mixed = fitProfile([...rows, ...freeRows], [data.session]);
+  check('拟合合并点击模式与自由操作样本', mixed.source.freeMoves === moves.length && mixed.source.clickTrials === human.length + moves.length);
+  check('帧距按目标环境而非录制', fitProfile(rows, [data.session], { frameMs: 7 }).sampling.frameMs === 7 && profile.sampling.frameMs === DEFAULT_PROFILE.sampling.frameMs);
+  check('静止微动拟合手抖幅度', mixed.tremor.amplitudePx >= 0 && mixed.tremor.amplitudePx < 1, `${mixed.tremor.amplitudePx.toFixed(3)}px`);
+}
+
 // ---- human.mjs ----
+{
+  let rejected = 0;
+  for (const bad of [null, [{ tap: '#a' }], [{ click: '#a', wait: 1 }]]) await perform({}, bad).catch(error => { if (error instanceof TypeError) rejected++; });
+  check('perform 参数格式错误同步拒绝', rejected === 3);
+}
 const rect = { left: 300, top: 200, width: 120, height: 40 }, click = sampleClick(profile, rect, { seed: 3 });
 check('sampleClick 落点在矩形内', click.x >= 302 && click.x <= 418 && click.y >= 202 && click.y <= 238 && click.dwellMs > 0 && click.pressMs > 0, JSON.stringify(click));
 const steps = wheelSteps(profile, 1234, { seed: 4 }), total = steps.reduce((s, step) => s + step.deltaY, 0);
