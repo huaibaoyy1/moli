@@ -37,6 +37,7 @@ mod detached_surface;
 mod hit_test;
 mod lifecycle;
 mod live_collections;
+mod named_properties;
 mod queries;
 mod state;
 mod structure;
@@ -44,6 +45,7 @@ mod structure;
 include!("document/prototype.rs");
 
 pub(crate) use attributes::install_named_node_map_template_bindings;
+pub(in crate::native_bridge) use named_properties::install_document_named_property_handler;
 #[cfg(feature = "devtools-protocol")]
 pub(crate) use queries::evaluate_live_xpath_search_node_handles;
 

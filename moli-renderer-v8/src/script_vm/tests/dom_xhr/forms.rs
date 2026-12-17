@@ -2839,7 +2839,8 @@ fn submit_event_constructor_surface() {
     submitter: button
   });
   const desc = Object.getOwnPropertyDescriptor(SubmitEvent.prototype, 'submitter');
-  const created = document.createEvent('SubmitEvent');
+  let created;
+  try { document.createEvent('SubmitEvent'); created = 'created'; } catch (error) { created = error.name; }
   return [
     typeof SubmitEvent,
     SubmitEvent.length,
@@ -2856,8 +2857,7 @@ fn submit_event_constructor_surface() {
     Object.prototype.toString.call(second),
     typeof desc.get,
     desc.set === undefined,
-    created instanceof SubmitEvent,
-    created.submitter === null
+    created
   ].join('|');
 })()
 "#,
@@ -2866,7 +2866,7 @@ fn submit_event_constructor_surface() {
 
     assert_eq!(
         result,
-        "function|1|true|true|true|submit|false|false|true|true|true|true|[object SubmitEvent]|function|true|true|true"
+        "function|1|true|true|true|submit|false|false|true|true|true|true|[object SubmitEvent]|function|true|NotSupportedError"
     );
 }
 #[test]

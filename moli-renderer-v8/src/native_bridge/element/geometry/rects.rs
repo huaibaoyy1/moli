@@ -4,7 +4,7 @@ use super::super::super::node::{
 };
 use super::{ClientRect, read_bounding_client_rect, read_client_rects};
 use crate::context_bootstrap::build_dom_rect_object;
-use crate::util::{serialize_v8_array, v8_string};
+use crate::util::v8_string;
 
 pub(crate) fn client_rect_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -19,15 +19,16 @@ pub(crate) fn client_rect_object<'s>(
     ))
 }
 
+/// 把布局得到的矩形包装成当前 Realm 的 `DOMRectList`（Chromium 返回 DOMRectList，不是数组）。
 fn client_rect_list<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rects: impl IntoIterator<Item = ClientRect>,
-) -> Option<v8::Local<'s, v8::Array>> {
+) -> Option<v8::Local<'s, v8::Object>> {
     let rects = rects
         .into_iter()
         .filter_map(|rect| client_rect_object(scope, rect))
         .collect::<Vec<_>>();
-    serialize_v8_array(scope, rects)
+    crate::context_bootstrap::new_dom_rect_list(scope, &rects)
 }
 
 fn throw_layout_error(scope: &mut v8::PinScope<'_, '_>, error: moli_layout::LayoutError) {
@@ -93,8 +94,8 @@ pub(in crate::native_bridge) fn node_get_client_rects_callback(
             return;
         }
     };
-    let value = client_rect_list(scope, rects)
-        .map(Into::into)
-        .unwrap_or_else(|| v8::Array::new(scope, 0).into());
-    rv.set(value);
+    match client_rect_list(scope, rects) {
+        Some(list) => rv.set(list.into()),
+        None => rv.set_undefined(),
+    }
 }

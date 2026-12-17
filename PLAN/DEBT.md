@@ -311,6 +311,9 @@
 - 【位置】：moli-renderer-v8/src/network_host/response/materialize.rs `network_response_filter`（只要最终状态是 3xx 就返回 `OpaqueRedirect`），共 5 个调用方。
 - 【负债类型】：规范一致性。follow 模式最终仍是 3xx，说明没有 Location；规范要求原样交付（`basic:302`），本地实测为 `opaqueredirect:0`。上游改为只有“3xx 且带 Location”才是 opaqueredirect，manual 模式在结算时按请求模式单独处理（`c053c08137`）。
 - 【确认状态】：已实测（S376 基线）；未修，因为要把重定向模式传进 5 个调用方（样式表、模块脚本、Service Worker 都依赖这个分类）。
+  - 20261217 Chromium 130 对照确认：无 Location 的 302 在 follow 和 error 模式下都是 `basic:302`，manual 为 `opaqueredirect:0`（与本地一致）。
+  - error 模式本地按规范和上游 `c053c08137` 抛 TypeError，Chromium 130 不抛。高版本是否已改无法确认，暂按规范保留。
+  - S379 曾计划修复后撤下：window fetch 主路径的网络完成通知 `response_filter` 固定为 None，`PendingSubresourceFetchState` 有约 40 处创建点没有重定向模式；改 `moli_fetch::ResponseHead` 又会碰缓存元数据。检测价值低，不值得这个改动面。
 - 【发现时间】：20261217。
 - 【清理代价】：给 `network_response_filter` 增加重定向模式参数，或在 manual 模式的结算点单独标记；回归 fetch/XHR/样式表/模块/Service Worker 的重定向用例。
 - 【下次跟进】：做网络正确性批次时。

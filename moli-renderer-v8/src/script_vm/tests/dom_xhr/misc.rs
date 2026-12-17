@@ -1756,6 +1756,7 @@ fn geometry_rect_objects_expose_domrect_to_json() {
     [
       'x', 'y', 'width', 'height', 'top', 'right', 'bottom', 'left'
     ].every(name => json[name] === rect[name]),
+    Object.prototype.toString.call(rects),
     Array.isArray(rects),
     rects.length,
     rects[0] instanceof DOMRect,
@@ -1775,7 +1776,7 @@ fn geometry_rect_objects_expose_domrect_to_json() {
 
     assert_eq!(
         result,
-        "true|true||function|x,y,width,height,top,right,bottom,left|true|true|1|true|function|true|function|true|true|function|true|false"
+        "true|true||function|x,y,width,height,top,right,bottom,left|true|[object DOMRectList]|false|1|true|function|true|function|true|true|function|true|false"
     );
 }
 

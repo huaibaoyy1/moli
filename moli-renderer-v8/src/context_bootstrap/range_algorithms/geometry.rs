@@ -1,5 +1,5 @@
 use super::*;
-use crate::util::{call_object_method, object_string_property, serialize_v8_array};
+use crate::util::{call_object_method, object_string_property};
 
 enum NativeRangeGeometryQuery {
     Text,
@@ -329,10 +329,11 @@ pub(in crate::context_bootstrap) fn range_geometry_dom_rect<'s>(
     new_dom_rect_from_client_rect(scope, rect)
 }
 
+/// `Range.getClientRects()` 的结果：当前 Realm 的 `DOMRectList`；布局错误时抛出并返回 None。
 pub(in crate::context_bootstrap) fn range_geometry_client_rects<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Array>> {
+) -> Option<v8::Local<'s, v8::Object>> {
     if let Some(rects) = native_range_client_rects(scope, range) {
         return match rects {
             Ok(rects) => {
@@ -340,7 +341,7 @@ pub(in crate::context_bootstrap) fn range_geometry_client_rects<'s>(
                     .into_iter()
                     .filter_map(|rect| new_dom_rect_from_client_rect(scope, rect))
                     .collect::<Vec<_>>();
-                serialize_v8_array(scope, rects)
+                super::super::new_dom_rect_list(scope, &rects)
             }
             Err(error) => {
                 throw_range_layout_error(scope, error);
@@ -350,12 +351,12 @@ pub(in crate::context_bootstrap) fn range_geometry_client_rects<'s>(
     }
     if let Some(rect) = collapsed_text_range_client_rect(scope, range) {
         let rect = new_dom_rect_from_client_rect(scope, rect)?;
-        return serialize_v8_array(scope, [rect]);
+        return super::super::new_dom_rect_list(scope, &[rect]);
     }
     let target = range_geometry_target(scope, range)?;
     let rect = client_rect_for_object(scope, target)?;
     let rect = new_dom_rect_from_client_rect(scope, rect)?;
-    serialize_v8_array(scope, [rect])
+    super::super::new_dom_rect_list(scope, &[rect])
 }
 
 pub(in crate::context_bootstrap) fn new_dom_rect_zero<'s>(

@@ -1,4 +1,6 @@
-use super::events::{new_uninitialized_text_event, set_event_initialized};
+use super::events::{
+    new_uninitialized_before_unload_event, new_uninitialized_text_event, set_event_initialized,
+};
 use super::*;
 use crate::webidl;
 use std::str::FromStr;
@@ -10,10 +12,19 @@ struct DocumentCreateEventArgs {
     interface: String,
 }
 
+/// `document.createEvent` 接受的接口名（大小写不敏感）。
+/// 集合按服务器无头 Chromium 130 实测（2026-12-17，`ce-probe`）：比 DOM 规范表多出 Chromium 的遗留支持项，
+/// 不含 Chromium 拒绝的 SubmitEvent、DeviceMotionEvent、DeviceOrientationEvent、TouchEvent。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
 #[strum(serialize_all = "lowercase", ascii_case_insensitive)]
 enum DocumentCreateEventKind {
+    AnimationEvent,
     BeforeUnloadEvent,
+    CloseEvent,
+    CompositionEvent,
+    CustomEvent,
+    DragEvent,
+    ErrorEvent,
     #[strum(
         serialize = "event",
         serialize = "events",
@@ -21,43 +32,51 @@ enum DocumentCreateEventKind {
         serialize = "svgevents"
     )]
     Event,
-    CustomEvent,
-    DeviceMotionEvent,
-    DeviceOrientationEvent,
-    DragEvent,
-    #[strum(serialize = "uievent", serialize = "uievents")]
-    UiEvent,
-    TextEvent,
-    CompositionEvent,
     FocusEvent,
     HashChangeEvent,
-    #[strum(serialize = "mouseevent", serialize = "mouseevents")]
-    MouseEvent,
+    IdbVersionChangeEvent,
     KeyboardEvent,
     MessageEvent,
+    #[strum(serialize = "mouseevent", serialize = "mouseevents")]
+    MouseEvent,
+    PageTransitionEvent,
+    PopStateEvent,
     StorageEvent,
-    SubmitEvent,
+    TextEvent,
+    TrackEvent,
+    TransitionEvent,
+    #[strum(serialize = "uievent", serialize = "uievents")]
+    UiEvent,
+    WebGlContextEvent,
+    WheelEvent,
 }
 
 impl DocumentCreateEventKind {
     fn constructor_name(self) -> &'static str {
         match self {
-            DocumentCreateEventKind::BeforeUnloadEvent => "Event",
-            DocumentCreateEventKind::Event => "Event",
-            DocumentCreateEventKind::CustomEvent => "CustomEvent",
-            DocumentCreateEventKind::DeviceMotionEvent => "DeviceMotionEvent",
-            DocumentCreateEventKind::DeviceOrientationEvent => "DeviceOrientationEvent",
-            DocumentCreateEventKind::DragEvent => "Event",
-            DocumentCreateEventKind::UiEvent => "UIEvent",
-            DocumentCreateEventKind::TextEvent => "TextEvent",
+            DocumentCreateEventKind::AnimationEvent => "AnimationEvent",
+            DocumentCreateEventKind::BeforeUnloadEvent => "BeforeUnloadEvent",
+            DocumentCreateEventKind::CloseEvent => "CloseEvent",
             DocumentCreateEventKind::CompositionEvent => "CompositionEvent",
+            DocumentCreateEventKind::CustomEvent => "CustomEvent",
+            DocumentCreateEventKind::DragEvent => "DragEvent",
+            DocumentCreateEventKind::ErrorEvent => "ErrorEvent",
+            DocumentCreateEventKind::Event => "Event",
             DocumentCreateEventKind::FocusEvent => "FocusEvent",
-            DocumentCreateEventKind::HashChangeEvent => "Event",
-            DocumentCreateEventKind::MouseEvent => "MouseEvent",
+            DocumentCreateEventKind::HashChangeEvent => "HashChangeEvent",
+            DocumentCreateEventKind::IdbVersionChangeEvent => "IDBVersionChangeEvent",
             DocumentCreateEventKind::KeyboardEvent => "KeyboardEvent",
             DocumentCreateEventKind::MessageEvent => "MessageEvent",
+            DocumentCreateEventKind::MouseEvent => "MouseEvent",
+            DocumentCreateEventKind::PageTransitionEvent => "PageTransitionEvent",
+            DocumentCreateEventKind::PopStateEvent => "PopStateEvent",
             DocumentCreateEventKind::StorageEvent => "StorageEvent",
-            DocumentCreateEventKind::SubmitEvent => "SubmitEvent",
+            DocumentCreateEventKind::TextEvent => "TextEvent",
+            DocumentCreateEventKind::TrackEvent => "TrackEvent",
+            DocumentCreateEventKind::TransitionEvent => "TransitionEvent",
+            DocumentCreateEventKind::UiEvent => "UIEvent",
+            DocumentCreateEventKind::WebGlContextEvent => "WebGLContextEvent",
+            DocumentCreateEventKind::WheelEvent => "WheelEvent",
         }
     }
 }
@@ -73,8 +92,13 @@ fn new_uninitialized_document_event<'s>(
     let name = kind.constructor_name();
     let constructor =
         super::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, name).ok()?;
-    if kind == DocumentCreateEventKind::TextEvent {
-        return new_uninitialized_text_event(scope);
+    // TextEvent 与 BeforeUnloadEvent 不可构造，走各自的原生创建路径。
+    match kind {
+        DocumentCreateEventKind::TextEvent => return new_uninitialized_text_event(scope),
+        DocumentCreateEventKind::BeforeUnloadEvent => {
+            return new_uninitialized_before_unload_event(scope);
+        }
+        _ => {}
     }
     let empty_type = v8str(scope, "");
     let event = constructor.new_instance(scope, &[empty_type.into()])?;
@@ -170,11 +194,20 @@ mod tests {
                 .map(DocumentCreateEventKind::constructor_name),
             Ok("MouseEvent")
         );
-        assert_eq!(
-            DocumentCreateEventKind::from_str("SubmitEvent")
-                .map(DocumentCreateEventKind::constructor_name),
-            Ok("SubmitEvent")
-        );
-        assert!(DocumentCreateEventKind::from_str("PointerEvent").is_err());
+        for (input, name) in [
+            ("WheelEvent", "WheelEvent"),
+            ("idbversionchangeevent", "IDBVersionChangeEvent"),
+            ("WebGLContextEvent", "WebGLContextEvent"),
+            ("beforeunloadevent", "BeforeUnloadEvent"),
+            ("HashChangeEvent", "HashChangeEvent"),
+        ] {
+            assert_eq!(
+                DocumentCreateEventKind::from_str(input).map(DocumentCreateEventKind::constructor_name),
+                Ok(name)
+            );
+        }
+        for rejected in ["PointerEvent", "SubmitEvent", "DeviceMotionEvent", "TouchEvent", "KeyEvents"] {
+            assert!(DocumentCreateEventKind::from_str(rejected).is_err(), "{rejected}");
+        }
     }
 }
