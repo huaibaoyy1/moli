@@ -33,7 +33,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S378 上游未接提交第一批：反检测与稳定性（20261217）
 
-- 【状态】进行中（源码已改，未编译）；【前置】S377；用户 2026-12-17 回复“可以 按照第一批做吧”。
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S377；用户 2026-12-17 回复“可以 按照第一批做吧”。
 - 【范围】12 项：
   - F7 方法 length（扩展到同类 23 处）。
   - F6 Streams catch。
@@ -54,8 +54,13 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
   - moli-webapi-declare/src/{declaration,prototype}.rs、tests/declare.rs。
   - moli-renderer-v8 下 IDB/canvas/classList/xpath/svg 声明、stream_adapter/utils.rs、script_vm/runtime_bindings.rs、worker/thread/dispatch/event_core.rs、host/events/callbacks.rs、child_documents/initial_empty.rs、popups/{navigation,lifecycle}.rs、worker 脚本加载三处、network/policy.rs、navigator declarations.rs、network_host/{browser_response,response/materialize,xhr/*}.rs、element/animations.rs 与 specified_values.rs、child_frame_runtime/{window/proxy_state,document}.rs、script_vm/{runtime_observability,child_document_modulator}.rs、subresource_fetch/streaming.rs，以及相关测试。
   - 新增验收脚本 scripts/gc-bench/s378-accept.cjs。
-- 【证据】修复前 S376 SDK 跑 s378-accept：前 15 项只通过 3 项（均为回归项），S8 耗时 9,951 ms，S7 内存增长 982 MB，S1 段错误退出。
-- 【下一步】编译；arm64 SDK 跑 s378-accept（目标全部通过）、s376/s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier、XHR/hash 探针。
+- 【证据】
+  - 修复前 S376 SDK 跑 s378-accept：前 15 项只通过 3 项（均为回归项），S8 耗时 9,951 ms，S7 内存增长 982 MB，S1 段错误退出。
+  - Actions 50030136625（提交 5231e7851a）三平台通过。arm64 上：
+    - s378-accept 18/18。
+    - 深度边界 254 层正常、260 层截断。
+    - s376 17/17、s373 13/13、input 10/10、clock 17/17、barrier 通过。
+- 【下一步】第二批（F9 字体列表需新增公开配置、F1 UA 样式表、F8 fetch 资源计时、S3 Taffy pin）等用户决定。
 
 ## S377 上游 b21b4f05..bdc114a0 未接提交盘点（20261217，只审不改）
 

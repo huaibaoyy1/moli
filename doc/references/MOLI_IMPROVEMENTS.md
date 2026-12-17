@@ -1,6 +1,6 @@
 # Moli 更新与维护记录
 
-## 2026-12-17 / S378 上游未接提交第一批：反检测差异与稳定性（进行中，未编译）
+## 2026-12-17 / S378 上游未接提交第一批：反检测差异与稳定性（arm64 SDK 已验收）
 
 来源：S377 盘点（本地报告 `doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md`）。用户 2026-12-17 按“对反检测用途有用”的取舍，选定第一批。
 
@@ -36,8 +36,16 @@
 12. XHR 流式响应体中途失败时走请求错误步骤（上游 `645af59622`）。旧：停在 readyState 3，3 秒内没有任何事件。
 - 撤下：`location.hash` 清空导致整页导航（G3 B19）。实测本地不存在：该问题是上游 `536fa76aee` 引入的回归，本地停在它之前。另有一处细节差异待 oracle 确认：清空 hash 后本地 URL 末尾没有 `#`，规范应保留。
 - 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐 Chromium。
+- 验收：Actions 50030136625（提交 5231e7851a），三平台构建通过。在 arm64 SDK 上：
+  - `s378-accept` 18/18：
+    - 动画扫描 9,951 ms → 62 ms。
+    - 移除 iframe 后进程内存增长 982 MB → -3 MB。
+    - 5000 层、20000 层嵌套不崩溃（宽度 0）。
+    - HTTP/2（本机自签证书，`SSL_CERT_FILE`）的 fetch 和 XHR `statusText` 均为 ""。
+  - 深度边界探针：混合 block/flex、带 padding 的 254 层在 8 MiB 栈下正常布局（宽 41.4），260 层被截断（宽 0）。
+  - 回归：`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、`worker-clock-barrier` 2 轮通过、缓存命中探针一致、`location.hash` 探针与修复前一致。
 - 未验证：
-  - 未编译。
+  - Windows/x64 只构建未运行。
   - Codex 浏览器 oracle 不可用。WorkerNavigator 与 statusText 以规范和上游说明为准。
   - 上游附带的 Rust 测试未运行。
 
