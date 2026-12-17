@@ -62,10 +62,8 @@ pub(in crate::context_bootstrap) fn tee_readable_stream<'s>(
             v8::Local::new(scope, &branch2),
         ]
     };
-    let result = v8::Array::new(scope, 2);
-    let _ = result.set_index(scope, 0, branch1.into());
-    let _ = result.set_index(scope, 1, branch2.into());
-    Ok(result)
+    // tee() 的返回数组按规范用 CreateArrayFromList 建立自有元素，不经过 Array.prototype 下标访问器。
+    Ok(v8::Array::new_with_elements(scope, &[branch1.into(), branch2.into()]))
 }
 
 fn tee_readable_stream_in_current_realm<'s>(
@@ -1100,15 +1098,14 @@ fn resolve_readable_stream_tee_cancel_from_original<'s>(
     else {
         return;
     };
-    let composite_reason = v8::Array::new(scope, 2);
     let reason1 = tee_state
         .get_index(scope, STREAM_TEE_REASON1_INDEX)
         .unwrap_or_else(|| v8::undefined(scope).into());
     let reason2 = tee_state
         .get_index(scope, STREAM_TEE_REASON2_INDEX)
         .unwrap_or_else(|| v8::undefined(scope).into());
-    let _ = composite_reason.set_index(scope, 0, reason1);
-    let _ = composite_reason.set_index(scope, 1, reason2);
+    // 组合取消原因按规范用 CreateArrayFromList 建立自有元素，页面改写的 Array.prototype 下标访问器无法替换原因。
+    let composite_reason = v8::Array::new_with_elements(scope, &[reason1, reason2]);
     let _ = tee_state.set_index(
         scope,
         STREAM_TEE_CANCEL_SETTLED_INDEX,

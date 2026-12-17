@@ -573,20 +573,21 @@ fn control_suffers_pattern_mismatch(scope: &mut v8::PinScope<'_, '_>, element: &
     {
         return false;
     }
-    let Some(pattern) = element.attribute("pattern") else {
+    // 反射用的内容属性只看空命名空间，外来命名空间的同名 pattern 不参与校验。
+    let Some(pattern) = element.attribute_ns("", "pattern") else {
         return false;
     };
     let value = element.input_value();
     if value.is_empty() {
         return false;
     }
-    let Some(regex) = pattern::compile_or_reuse_html_pattern(scope, pattern) else {
+    let Some(regex) = pattern::compile_html_pattern(scope, pattern) else {
         return false;
     };
     if element.input_type() == InputType::Email && element.has_attribute("multiple") {
-        return value.split(',').map(str::trim).any(|part| pattern::mismatches(scope, regex, part));
+        return value.split(',').map(str::trim).any(|part| pattern::mismatches(scope, &regex, part));
     }
-    pattern::mismatches(scope, regex, &value)
+    pattern::mismatches(scope, &regex, &value)
 }
 
 fn control_suffers_too_long(runtime: &JsContextHost, handle: DomHandle, element: &Element) -> bool {

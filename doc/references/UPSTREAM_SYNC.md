@@ -186,6 +186,21 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 | C1 缓存命中减拷贝 | `51bc69048d` | PORT-INTERNAL | `request_client.rs` 用 `into_parts` 移入正文；本地返回错误而非 `expect` |
 | C6 缓存读块 64KiB | `0bb1411f6d` | PORT-INTERNAL（部分） | 本地是独立线程加无界 channel，只接读块大小；共享 worker 和有界队列未接，见 DEBT |
 
+## 2026-12-17 审查修复（S376）
+
+S375 审查（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）发现 Codex 此前的移植有接错或只接一半的情况，第 1–6 项修复如下：
+
+| 项 | 官方提交 | 本地落点与差异 |
+| --- | --- | --- |
+| Blob/File 构造 | `38d1425b89`、`785d6da551` | 本地没有上游的 `AllowSharedBufferSource`，所以在 `moli-webidl/src/non_shared_buffer.rs` 自写最小 `NonSharedBufferSource`；`lastModified` 用 `unsigned_long_long` 按补码解释，不新增 derive 转换器 |
+| 流错误值 | `650a15fa7e` | 同时修了 stream 模块里同类的 tee 返回值、tee 组合原因和 PipeOwner 登记；其余模块的同类写法记入 DEBT |
+| pattern 隔离 | `a0617d37b5`、`3946a7aa59` | 去掉 S220 的 Realm 缓存；vendor 新增 `regexp_ext.cc`，刷新 vendor 时必须保留 |
+| 重定向 error 模式 | `c053c08137`（error 部分） | 只改 `async_fetch.rs` 两处；follow 模式过滤问题记入 DEBT |
+| XMLSerializer | `0a5568eb3e` | 只套用源码部分，上游测试文件在本地不存在 |
+| 媒体反射读取 | `3b8ab487fa`（读取部分） | `media/attributes.rs` 新增空命名空间读取辅助函数 |
+
+S194 中“`650a15fa7e` 已接”的记录不实，以本节为准。
+
 ## 必须守住的本地合同
 
 - 不因接上游而改变原型顺序、属性描述符、属性所属层、构造语义、合法/非法receiver、错误类型或错误文本。

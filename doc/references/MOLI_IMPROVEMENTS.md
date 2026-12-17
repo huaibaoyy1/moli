@@ -1,5 +1,49 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / S376 修复 Codex 上游移植审查发现的 6 项问题（进行中，未编译）
+
+来源是 S375 审查报告（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）的第 1–6 项，用户 2026-12-17 选定“先修 1-6”。验收脚本 `scripts/gc-bench/s376-accept.cjs`（17 项）；修复前的 S373 SDK 只通过 6/17，失败项与下列问题一一对应。
+
+1. Blob/File 构造（上游 `785d6da551` 及前置 `38d1425b89`）
+   - 旧行为（实测）：
+     - `new Blob([ab, {toString(){改 ab; return 'S'}}])` 得到 `AS`，应为 `BS`。
+     - 后续参数转移了 buffer，仍带着旧字节（`CDS`，应为 `S`）。
+     - 可变长 ArrayBuffer 被接受。
+     - `File` 的 `lastModified: NaN/Infinity` 得到当前时间（应为 0），`2**64+8192` 不回绕（应为 8192）。
+   - 新行为：
+     - 新增 `moli_webidl::NonSharedBufferSource`：转换时只保存引用；拒绝 SharedArrayBuffer、共享内存视图和可变长 buffer；在 `into_bytes` 时才复制。
+     - `lastModified` 改按 WebIDL `long long` 转换（用 `unsigned_long_long` 再按补码解释）。
+   - 已知捷径：已转移的可变长 buffer 会被当作空 buffer 接受，详见代码中的 `shortcut` 注释。
+2. 流错误值不受 `Array.prototype` 下标访问器影响（上游 `650a15fa7e`；S194 曾记为已接，实际没接）
+   - 旧行为（实测）：页面在 `Array.prototype[0]` 上定义访问器后，`ReadableStream` 的错误原因变成 `'hijacked'`，`tee()` 返回的数组没有自有元素。
+   - 新行为：`error_stream`、`tee()` 返回值、tee 组合取消原因、PipeOwner 的关闭原因与中止登记，都改为 `Array::new_with_elements` 直接建立自有元素。
+   - PipeOwner 原来在 `set_index` 后接 `.expect`，页面定义一个会抛错的 setter 就可能让进程 panic【推测，未实测】，这次一并消除。
+3. 表单 pattern 隔离匹配（上游 `3946a7aa59` + V8 绑定 `a0617d37b5`）
+   - 旧行为（实测）：
+     - 页面改写 `RegExp.prototype.exec = () => null` 后，`checkValidity()` 的结果被左右。
+     - `pattern='(a+)+$'` 配合 30 个 `a` 加 `!`，读取 `validity` 卡住页面 **12 秒**。
+   - 新行为：
+     - 新增 `moli_v8_util::NativeRegExp`，在不含页面对象的独立 Context 中编译和执行，回溯上限 1,000,000（与 Blink 相同），达到上限按不匹配处理。
+     - vendor V8 新增 `RegExp::new_with_backtrack_limit` 与 `src/regexp_ext.cc`，构建会自动编译 `*_ext.cc`。
+     - 去掉 S220 在页面全局对象上的 Realm 正则缓存（缓存里存的是页面 Realm 的对象，与隔离匹配冲突；上游最终方案同样去掉了缓存）。
+     - `pattern` 属性改按空命名空间读取。
+4. `redirect:'error'` 遇到无 Location 的 3xx（上游 `c053c08137` 的 error 部分）
+   - 旧行为（实测）：交付 `opaqueredirect:0`。
+   - 新行为：error 模式只看 301/302/303/307/308 状态码，直接按网络错误处理（`TypeError`）。
+   - 未修（单独记 DEBT）：follow 模式下无 Location 的 302 也被过滤成 `opaqueredirect:0`（实测），规范应为 `basic:302`。
+5. `XMLSerializer.serializeToString` 参数校验（上游 `0a5568eb3e`）
+   - 旧行为（实测）：不传参数或传 `{}` 时返回空串。
+   - 新行为：参数必填且必须是 Node，否则抛 WebIDL `TypeError`。
+6. 媒体反射 getter（上游 `3b8ab487fa` 的读取部分）
+   - 旧行为（实测）：`setAttributeNS('urn:x','controls','')` 后 `v.controls` 为 true，`crossOrigin` 为 `"use-credentials"`。
+   - 新行为：`crossOrigin`、`loading`、`preload`、`playsInline` 和布尔属性（autoplay、controls、muted、loop）只读空命名空间属性；setter 比较旧值时也改为空命名空间读取。
+- 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐规范和 Chromium。
+- 未验证：
+  - 未编译。
+  - 本机页面没有 SharedArrayBuffer，共享内存分支只能靠代码审查。
+  - Codex 浏览器 oracle 不可用。
+  - 上游附带的 `moli-v8-test-util/tests/regexp_bindings.rs` 与 `moli-webapi-declare/tests/brand.rs` 未运行。
+
 ## 2026-12-17 / S374 上游小优化：receiver 检查免哈希、缓存命中减拷贝与大块读取（进行中，未编译）
 
 来源是 S372 报告的 B2、B3、C1、C6，用户 2026-12-17 选定“先做 B2 B3 C1 C6”。

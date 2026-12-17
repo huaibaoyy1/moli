@@ -296,3 +296,21 @@
 - 【发现时间】：20261217。
 - 【清理代价】：改为复用 `moli_file_api::body_data::read_body_on_worker` 一类共享执行器，并把 body channel 改为有界；会影响所有消费该 channel 的调用方与取消路径，需要回归缓存命中、取消、大文件流。
 - 【下次跟进】：做网络内存优化批次（S372 C 组）或排查缓存命中多的页面线程数/内存时。
+
+## 内部数组用 Array::new + set_index，会经过页面可改写的 Array.prototype
+
+- 【位置】：moli-renderer-v8/src 下约 10 处 `v8::Array::new(scope, n)` 后接 `set_index`，例如 `streams/transferable/state.rs:87`、`stream_adapter/writable.rs:639,788`、`web_audio_runtime/worklet.rs:321,426`、`css_fontface_runtime/events.rs:305`、`performance_runtime/entries.rs:593`、`selection_callbacks/ranges.rs:247`。
+- 【负债类型】：一致性和健壮性。对空洞数组 `set_index` 会经过页面在 `Array.prototype` 上定义的下标访问器，内部暂存值可能被吞掉或替换；返回给页面的数组也没有自有元素。
+- 【确认状态】：待确认；S376 只修了 stream 模块里存放拒绝原因的几处（上游 `650a15fa7e` 及同类）。
+- 【发现时间】：20261217。
+- 【清理代价】：逐处改为 `Array::new_with_elements`，或先收集再一次性创建；需逐处确认是否依赖空洞或之后扩容。
+- 【下次跟进】：涉及这些模块的改动，或做页面可检测差异的批量清理时。
+
+## follow 模式无 Location 的 3xx 被过滤成 opaqueredirect
+
+- 【位置】：moli-renderer-v8/src/network_host/response/materialize.rs `network_response_filter`（只要最终状态是 3xx 就返回 `OpaqueRedirect`），共 5 个调用方。
+- 【负债类型】：规范一致性。follow 模式最终仍是 3xx，说明没有 Location；规范要求原样交付（`basic:302`），本地实测为 `opaqueredirect:0`。上游改为只有“3xx 且带 Location”才是 opaqueredirect，manual 模式在结算时按请求模式单独处理（`c053c08137`）。
+- 【确认状态】：已实测（S376 基线）；未修，因为要把重定向模式传进 5 个调用方（样式表、模块脚本、Service Worker 都依赖这个分类）。
+- 【发现时间】：20261217。
+- 【清理代价】：给 `network_response_filter` 增加重定向模式参数，或在 manual 模式的结算点单独标记；回归 fetch/XHR/样式表/模块/Service Worker 的重定向用例。
+- 【下次跟进】：做网络正确性批次时。

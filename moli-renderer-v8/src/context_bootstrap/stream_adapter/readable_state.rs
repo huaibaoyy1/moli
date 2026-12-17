@@ -197,8 +197,9 @@ pub(crate) fn error_stream<'s>(
     if readable_stream_is_byte_stream(scope, stream) {
         reset_byte_stream_pending_pull_intos(scope, stream);
     }
-    let error_entry = v8::Array::new(scope, 1);
-    let _ = error_entry.set_index(scope, 0, reason);
+    // 直接创建带自有元素的数组（上游 650a15fa7e）：对空数组 set_index 会查到页面改写的
+    // Array.prototype 下标访问器，原拒绝值可能被吞掉或替换；直接初始化也保留 undefined 拒绝值。
+    let error_entry = v8::Array::new_with_elements(scope, &[reason]);
     set_stream_slot_value(
         scope,
         stream,

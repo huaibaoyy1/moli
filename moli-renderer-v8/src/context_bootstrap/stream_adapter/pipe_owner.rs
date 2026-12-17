@@ -300,10 +300,9 @@ impl<'scope> PipeOwner<'scope> {
         // `undefined` is a valid rejection reason, while the shared private
         // slot helper treats it as an absent slot. Keep every reason inside a
         // residence entry so the full JavaScript value domain is preserved.
-        let entry = v8::Array::new(scope, 1);
-        entry
-            .set_index(scope, 0, reason)
-            .expect("PipeOwner shutdown reason must publish");
+        // 直接初始化自有元素：set_index 会经过页面可改写的 Array.prototype 下标访问器，
+        // 抛错时原先的 expect 会让进程 panic。
+        let entry = v8::Array::new_with_elements(scope, &[reason]);
         set_required_value(
             scope,
             self.object,
@@ -331,13 +330,8 @@ impl<'scope> PipeOwner<'scope> {
         signal: v8::Local<'scope, v8::Object>,
         listener: v8::Local<'scope, v8::Function>,
     ) {
-        let registration = v8::Array::new(scope, 2);
-        registration
-            .set_index(scope, 0, signal.into())
-            .expect("PipeOwner AbortSignal must publish");
-        registration
-            .set_index(scope, 1, listener.into())
-            .expect("PipeOwner abort listener must publish");
+        // 同上：不经过 Array.prototype 下标访问器，页面无法让内部登记失败。
+        let registration = v8::Array::new_with_elements(scope, &[signal.into(), listener.into()]);
         set_required_value(
             scope,
             self.object,

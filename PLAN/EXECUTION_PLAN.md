@@ -31,6 +31,20 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S376 修复审查第 1–6 项（20261217）
+
+- 【状态】进行中（源码已改，未编译）；【前置】S375；用户 2026-12-17 选定“先修 1-6”。
+- 【文件】
+  - 1：moli-webidl/src/{non_shared_buffer.rs,lib.rs}、moli-renderer-v8/src/blob/parts.rs、context_bootstrap/file_api/file.rs。
+  - 2：context_bootstrap/stream_adapter/{readable_state,tee,pipe_owner}.rs。
+  - 3：vendor/v8-152.2.0/{src/regexp.rs,src/regexp_ext.cc,MOLI_VENDORING.md}、moli-v8-test-util/tests/regexp_bindings.rs、moli-v8-util/src/{regexp.rs,lib.rs}、native_bridge/element/forms/{validation.rs,validation/pattern.rs}。
+  - 4：network_host/async_fetch.rs。
+  - 5：xml_serializer.rs。
+  - 6：native_bridge/element/media/attributes.rs。
+  - 新增验收脚本 scripts/gc-bench/s376-accept.cjs；文档 doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md、PLAN/DEBT.md。
+- 【证据】修复前 S373 SDK 跑 s376-accept：6/17 通过，失败项与目标一致；pattern 灾难性回溯实测卡住 12 秒。
+- 【下一步】与 S374 合并编译一次；arm64 SDK 跑 s376-accept（目标 17/17）、s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier。
+
 ## S375 Codex 上游移植质量审查（20261217）
 
 - 【状态】已完成（只读审查，未改源码、未编译）；【前置】S183–S196、S218–S222、S311；用户 2026-12-17 担心 Codex 的同步没做好，要求用子代理审查。

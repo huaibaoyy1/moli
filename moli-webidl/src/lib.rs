@@ -59,6 +59,8 @@ extern crate self as moli_webidl;
 
 mod convert;
 mod error;
+mod non_shared_buffer;
+pub use non_shared_buffer::NonSharedBufferSource;
 mod helpers;
 mod traits;
 mod types;
