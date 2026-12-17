@@ -886,6 +886,10 @@ pub(crate) struct JsContextHost {
     permission_overrides: Vec<crate::protocol_types::PermissionOverrideRegistration>,
     idle_override: Option<crate::protocol_types::EmulatedIdleOverride>,
     protocol_user_gesture_activation_depth: usize,
+    /// HTML user activation：可信输入（mousedown/touchend/非修饰键 keydown）后为 true，之后不再清除（sticky activation）。
+    user_activation_sticky: bool,
+    /// 瞬时激活的截止时间（真实单调时钟，与上游一致，不随虚拟时钟冻结/推进）；`None` 表示从未激活。
+    user_activation_transient_until: Option<std::time::Instant>,
     current_input_event: Option<crate::native_bridge::CurrentInputEvent>,
     webdriver_bidi_file_prompt_handler_stack: Vec<String>,
     emulated_media: crate::protocol_types::EmulatedMediaOverrides,

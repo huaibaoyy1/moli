@@ -553,9 +553,9 @@ struct UserActivationObjectDeclaration {}
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::UserActivation, enumerable)]
 struct UserActivationPrototypeDeclaration {
-    #[webapi(accessor_property, getter = navigator_user_activation_state_getter_callback)]
+    #[webapi(accessor_property, getter = navigator_user_activation_has_been_active_getter_callback)]
     has_been_active: (),
-    #[webapi(accessor_property, getter = navigator_user_activation_state_getter_callback)]
+    #[webapi(accessor_property, getter = navigator_user_activation_is_active_getter_callback)]
     is_active: (),
 }
 

@@ -150,16 +150,38 @@ pub(crate) fn current_protocol_user_gesture_activation(scope: &mut v8::PinScope<
         .is_some_and(|host_ptr| unsafe { (&*host_ptr).protocol_user_gesture_activation() })
 }
 
-fn navigator_user_activation_state_getter_callback<'s>(
+/// `UserActivation.prototype.hasBeenActive` getter：返回页面是否收到过可信激活输入。
+///
+/// 非 UserActivation receiver 抛 `TypeError: Illegal invocation`（声明未启用 receiver 元数据，由本 callback 负责品牌检查）。
+fn navigator_user_activation_has_been_active_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    user_activation_getter(scope, args, rv, |host| host.has_sticky_user_activation());
+}
+
+/// `UserActivation.prototype.isActive` getter：返回当前是否处于瞬时激活（可信输入后 5 秒内）。receiver 错误同上。
+fn navigator_user_activation_is_active_getter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    user_activation_getter(scope, args, rv, |host| host.has_transient_user_activation());
+}
+
+/// 两个 UserActivation getter 的共用流程：品牌检查后读取所属 host 的激活状态；没有 host（已脱离）时返回 false。
+fn user_activation_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
+    read: impl FnOnce(&crate::native_bridge::JsContextHost) -> bool,
 ) {
     if !web_api_interfaces::UserActivation::is_instance(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    let active = current_protocol_user_gesture_activation(scope);
+    let active = context_host_ptr_from_global_bridge(scope).is_some_and(|host_ptr| read(unsafe { &*host_ptr }));
     rv.set(v8::Boolean::new(scope, active).into());
 }
 

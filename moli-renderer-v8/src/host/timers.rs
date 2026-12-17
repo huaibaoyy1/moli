@@ -8,6 +8,7 @@ use crate::{
         CHILD_BROWSING_CONTEXT_HANDLE_SLOT, dispatch_window_error_event_with_details,
     },
     document_runtime::DomHandle,
+    html_timer::{HtmlTimerTask, schedule_html_timer, with_html_timer_task},
     native_bridge::{
         CALLBACK_ERROR_WINDOW_HANDLE_SLOT, OwnerDispatchScope, ResourceTimingBufferId,
         RuntimeObservableContextToken, WindowExecutionContextBinding,
@@ -199,6 +200,8 @@ struct ScheduledTimerTask {
     callback: ScheduledTimerCallback,
     owner: ScheduledTimerOwner,
     is_interval: bool,
+    /// 页面 setTimeout/setInterval 的嵌套层级；内部任务（空闲回调、地理位置、资源计时等）为 `None`，不受嵌套钳制。
+    html_timer: Option<HtmlTimerTask>,
     extra_args: Vec<v8::Global<v8::Value>>,
 }
 
@@ -325,6 +328,7 @@ impl HostTimeoutScheduler {
                 callback: ScheduledTimerCallback::InternalFunction(callback),
                 owner,
                 is_interval: false,
+                html_timer: None,
                 extra_args: Vec::new(),
             },
             delay_ms,
@@ -372,6 +376,7 @@ impl HostTimeoutScheduler {
                     callback: ScheduledTimerCallback::Function(callback),
                     owner,
                     is_interval: false,
+                    html_timer: None,
                     extra_args,
                 },
                 delay_ms,
@@ -519,16 +524,22 @@ impl HostTimeoutScheduler {
         ) else {
             return 0;
         };
+        let delay_ms = u64::from(delay_ms);
+        let (html_timer, delay_ms) = if matches!(kind, WindowWebIdlCallbackTaskKind::Timer) {
+            let (task, delay_ms) = schedule_html_timer(scope, delay_ms, is_interval);
+            (Some(task), delay_ms)
+        } else {
+            (None, delay_ms)
+        };
         let task = ScheduledTimerTask {
             callback: ScheduledTimerCallback::WindowWebIdl(callback),
             owner,
             is_interval,
+            html_timer,
             extra_args,
         };
         let now = self.now();
-        let id = self
-            .scheduler
-            .schedule_after(task, u64::from(delay_ms), now);
+        let id = self.scheduler.schedule_after(task, delay_ms, now);
         id.get()
     }
 
@@ -563,6 +574,7 @@ impl HostTimeoutScheduler {
         } else {
             timer_context_realm_token(scope, context)
         };
+        let (html_timer, delay_ms) = schedule_html_timer(scope, u64::from(delay_ms), false);
         let now=self.now();
         self.scheduler
             .schedule_after(
@@ -577,9 +589,10 @@ impl HostTimeoutScheduler {
                     }),
                     owner,
                     is_interval: false,
+                    html_timer: Some(html_timer),
                     extra_args,
                 },
-                u64::from(delay_ms),
+                delay_ms,
                 now,
             )
             .get()
@@ -616,6 +629,7 @@ impl HostTimeoutScheduler {
         } else {
             timer_context_realm_token(scope, context)
         };
+        let (html_timer, delay_ms) = schedule_html_timer(scope, u64::from(delay_ms), true);
         let now=self.now();
         self.scheduler
             .schedule_after(
@@ -630,9 +644,10 @@ impl HostTimeoutScheduler {
                     }),
                     owner,
                     is_interval: true,
+                    html_timer: Some(html_timer),
                     extra_args,
                 },
-                u64::from(delay_ms),
+                delay_ms,
                 now,
             )
             .get()
@@ -665,6 +680,7 @@ impl HostTimeoutScheduler {
                     },
                     owner,
                     is_interval: false,
+                    html_timer: None,
                     extra_args: Vec::new(),
                 },
                 0,
@@ -883,11 +899,9 @@ impl HostTimeoutScheduler {
             let scope = &mut v8::ContextScope::new(scope, execution_context);
             let previous_dispatch_scope =
                 execution_dispatch_scope.map(|dispatch_scope| dispatch_scope.enter(scope));
-            let callback_result = run_window_timer_callback(
-                scope,
-                &timer.payload.callback,
-                &timer.payload.extra_args,
-            );
+            let callback_result = with_html_timer_task(scope, timer.payload.html_timer, |scope| {
+                run_window_timer_callback(scope, &timer.payload.callback, &timer.payload.extra_args)
+            });
             let target_remains_current =
                 target_binding.is_none_or(|binding| window_timer_target_is_current(scope, binding));
             let callback_remains_current =
@@ -907,13 +921,19 @@ impl HostTimeoutScheduler {
         };
         self.running_timer = None;
         if timer_is_interval && target_remains_current && callback_remains_current {
+            let mut delay_ms = timer_delay_ms.max(1);
+            if let Some((task, clamped_delay_ms)) = timer.payload.html_timer.and_then(|task| task.repeat(delay_ms)) {
+                timer.payload.html_timer = Some(task);
+                delay_ms = clamped_delay_ms;
+            }
             let now=self.now();
-            self.scheduler.reschedule_running_after(
-                timer_id,
-                timer.payload,
-                timer_delay_ms.max(1),
-                now,
-            );
+            // 节拍对齐只用于页面 setInterval；内部重复任务保持“完成后再等一个周期”。
+            if timer.payload.html_timer.is_some() {
+                let deadline = crate::html_timer::next_interval_deadline(timer.deadline, now, timer_delay_ms, delay_ms);
+                self.scheduler.reschedule_running_at(timer_id, timer.payload, delay_ms, deadline, now);
+            } else {
+                self.scheduler.reschedule_running_after(timer_id, timer.payload, delay_ms, now);
+            }
         } else {
             self.scheduler.finish_running(timer_id);
         }

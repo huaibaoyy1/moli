@@ -131,6 +131,8 @@ impl JsContextHost {
             permission_overrides: Vec::new(),
             idle_override: None,
             protocol_user_gesture_activation_depth: 0,
+            user_activation_sticky: false,
+            user_activation_transient_until: None,
             current_input_event: None,
             webdriver_bidi_file_prompt_handler_stack: Vec::new(),
             emulated_media: crate::protocol_types::EmulatedMediaOverrides::default(),

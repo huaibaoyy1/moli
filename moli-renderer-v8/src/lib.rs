@@ -69,6 +69,7 @@ mod exception_reporting;
 mod execution;
 mod frame_owner_model;
 mod host;
+mod html_timer;
 #[cfg(feature = "devtools-protocol")]
 mod inspector_microtasks;
 #[cfg(feature = "devtools-protocol")]

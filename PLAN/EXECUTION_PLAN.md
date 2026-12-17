@@ -31,6 +31,29 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S373 上游第一批移植：A1 最小版、A2、A3、B1（20261217）
+
+- 【状态】进行中（源码已改，未编译）；【前置】S372；用户 2026-12-16 选定“做第一批，A1 用最小版”。
+- 【文件】
+  - 新增：moli-renderer-v8/src/html_timer.rs、scripts/gc-bench/s373-accept.cjs。
+  - A2：moli-renderer-v8/src/{lib.rs,host/timers.rs}、worker/{abort.rs,global_scope/timers.rs,global_scope/xhr.rs,thread/state.rs,thread/timers.rs,thread/dispatch/worker_messages.rs}、moli-time/src/timers.rs。
+  - A1：native_bridge/context_host/{mod.rs,core/bootstrap.rs,host_environment/configuration.rs}、script_vm/input_dispatch/{mouse,keyboard,touch}.rs、context_bootstrap/navigator_runtime/navigator/{accessors,declarations}.rs。
+  - A3：context_bootstrap/specs/{registry,types}.rs、context_bootstrap/assets/constructor_templates.rs、context_bootstrap/canvas{.rs,/constructors.rs,/objects.rs}。
+  - B1：moli-fetch/src/runtime.rs。
+  - 文档：doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
+- 【证据】旧 SDK 基线 `node scripts/gc-bench/s373-accept.cjs`：直接运行时，进程在 `WEBGL_debug_renderer_info()` 处 panic；跳过该调用后 5/13 通过，失败项与本批目标一一对应。新版未编译、未运行。
+- 【下一步】
+  1. 推送后触发 Actions `build-core.yml`。
+  2. 用 arm64 SDK 跑 s373-accept（目标 13/13）、`scripts/ghost-cursor.test.mjs`、鼠标校准 pipeline-test 与 gc-bench。
+  3. 任何失败按项回退。
+
+## S372 官方上游增量盘点（20261216）
+
+- 【状态】已完成（只读盘点与探针，未改源码、未编译）；【前置】S310/S311；用户 2026-12-16 要求“先别做，仔细看完后整合详细报告，再决定做哪些”。
+- 【文件】doc/reports/UPSTREAM_SYNC_20261216.md、doc/reports/UPSTREAM_SYNC_20261216_INDEX.md（新，`.gitignore` 单独放行）、doc/references/UPSTREAM_SYNC.md、scripts/gc-bench/{timer-nesting,upstream-probe}.cjs。
+- 【证据】`git fetch upstream main --tags` 后 `bdc114a0..23132df7` 824 提交 / 2,009 路径，逐条 `git apply --check`（34 条可直接套用）；旧 SDK（Actions 48474432295）探针：userActivation 点击后仍 false、嵌套 100 层 setTimeout(0) 9.6ms、CanvasRenderingContext2D 可构造、style 自有属性 754、Worker 全局自有属性 214、offsetX/layerX 取整。
+- 【下一步】等用户按报告第四节 A1–A7、B1–B5、C1–C6、D 逐项决定；选定后每批单独立 S 阶段、编译和回归。Codex 浏览器 oracle 本轮阻塞（A5–A7 的“应为”待对照）。
+
 ## S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（20261210）
 
 - 【状态】进行中（3 秒版已改源码，未编译）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高”，复核排除轮询，定位到每秒 moderate 内存压力。

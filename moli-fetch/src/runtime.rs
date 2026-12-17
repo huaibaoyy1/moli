@@ -57,6 +57,8 @@ use wreq_integration::{empty_http_navigation_https_upgrade_url, should_retry_wre
 use wreq_integration::record_wreq_request_headers;
 
 const RUNTIME_POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// fetch 运行时 owner 每轮对单个输入（新请求、已完成传输）最多处理的事件数，取自上游 `eddaf627ad`。
+const MAX_EVENTS_PER_BATCH: usize = 64;
 static NEXT_FETCH_RUNTIME_ID: AtomicU64 = AtomicU64::new(0);
 static NEXT_WREQ_JOB_ID: AtomicU64 = AtomicU64::new(0);
 static INSTALL_FETCH_RUNTIME_PANIC_HOOK: Once = Once::new();
@@ -730,8 +732,12 @@ impl RuntimeOwner {
         }
     }
 
+    /// 每轮最多处理 [`MAX_EVENTS_PER_BATCH`] 个新请求命令；发送端全部断开时标记关闭。
+    ///
+    /// 批量上限保证持续涌入的新请求不会无限推迟已完成传输的交付；剩余命令留给下一轮，
+    /// `run` 里的 `select!` 在任一队列仍有积压时立即返回，不会因此阻塞。
     fn drain_commands(&mut self, state: &mut OwnerState) {
-        loop {
+        for _ in 0..MAX_EVENTS_PER_BATCH {
             match self.request_rx.try_recv() {
                 Ok(command) => self.handle_command(state, command),
                 Err(crossbeam_channel::TryRecvError::Empty) => break,
@@ -743,8 +749,12 @@ impl RuntimeOwner {
         }
     }
 
+    /// 每轮最多交付 [`MAX_EVENTS_PER_BATCH`] 个已完成的 wreq 传输，与 `drain_commands` 轮流执行。
     fn drain_wreq_completions(&self, state: &mut OwnerState) {
-        while let Ok(completion) = self.wreq_completion_rx.try_recv() {
+        for _ in 0..MAX_EVENTS_PER_BATCH {
+            let Ok(completion) = self.wreq_completion_rx.try_recv() else {
+                break;
+            };
             self.finish_wreq_completion(state, completion);
         }
     }

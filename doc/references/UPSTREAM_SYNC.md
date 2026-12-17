@@ -68,6 +68,16 @@ S222 完成本地反射写入修复。共同祖先和官方 `8339eac2` 的 Canva
 
 最终 `build-windows.bat quick exe` 成功。首批 15 项、上轮功能 18 项、MessagePort 的 11 个 WPT/ported 页面内 33 项和端口 registry 的 7 项单元测试均通过。另有既有 CSSStyleProperties 七项失败，在未改动 DLL 与新 EXE 结果一致；Codex 浏览器对照遇 URL 策略阻塞。只做开发 EXE 的定向验证，源码仍在二开工作区并已保存独立基线与应用后文件快照。 [阶段记录](../../PLAN/S-upstream-first-runtime-20261206.md) · [测试证据](../evidence/S311_UPSTREAM_FIRST_RUNTIME_20261206.json)
 
+## 2026-12-16 新增盘点（S372）
+
+| 对照区间 | 固定目标 | 新增提交 | 净变化路径 |
+| --- | --- | ---: | ---: |
+| 上轮 `bdc114a0` → `v1.1.31` | `0c8e2237` | 111 | 490 |
+| `v1.1.31` → `v1.1.32` | `c2d9196d` | 425 | 1,462 |
+| `v1.1.32` → 官方 `main` | `23132df7` | 288 | 634 |
+
+累计 824 个提交、2,009 条净变化路径，线性推进；共同祖先仍为 `b21b4f05`，本地 HEAD `78cf8e2d07`、工作区干净。本轮只读：逐条阅读全部提交并用现有 SDK 探针确认，本地存在 5 处页面可检测的差异（可信点击后 `navigator.userActivation` 恒为 false、无定时器嵌套限制、`CanvasRenderingContext2D` 可构造、`element.style` 与 Worker 全局带大量自有属性、鼠标偏移取整），上游均有对应修复。候选分 A 一致性、B CPU 并发、C 内存网络、D 小修复四组，等用户逐项决定；SVG 重写、存储迁 SQLite、molio/CDP、performance 时钟、TLS/DoH 不建议引入。上游未改内存压力维护，S371 不冲突。见 [S372 详细报告](../reports/UPSTREAM_SYNC_20261216.md) 与 [全量索引](../reports/UPSTREAM_SYNC_20261216_INDEX.md)。
+
 ## 为什么需要本地提交
 
 “提交”在本手册中指本地可恢复的Git checkpoint，不代表发布、推送或部署。没有它也可以做只读调查，但不能可靠进行实际同步，原因是：
@@ -155,7 +165,17 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 未验证项和恢复条件：
 ```
 
-## 必须守住的本地合同
+## 2026-12-17 第一批移植（S373）
+
+按 S372 报告接入 A1（最小版）、A2、A3、B1，未编译。分类如下：
+
+| 项 | 官方提交 | 分类 | 本地落点与差异 |
+| --- | --- | --- | --- |
+| A1 user activation | `66f05cde89`、`19bafcc899` | PORT-CORRECTNESS（部分） | 状态放在 `JsContextHost`，写入点是三个原生输入派发入口；getter 拆成两个 callback，声明、描述符、receiver 错误不变。未接官方的按 Window 记录、frame 传播与门控 API 消费。 |
+| A2 定时器嵌套与节拍 | `f9cef34b27`、`a681343163`、`36102da772` | PORT-CORRECTNESS | `html_timer.rs` 同官方；期限改用本地页面逻辑时钟并接入 `moli-time` 双域调度（官方用 `Instant::now()`）；Worker 侧接在本地 `worker/thread/timers.rs` 与 `WorkerIsolateTimerQueues::finish`。 |
+| A3 上下文构造器 | `1e3a5f0e86` | PORT-CORRECTNESS | registry 改为 `ConstructorKind::Illegal`，工厂对象改由 `canvas/objects.rs::build_branded_object` 创建；错误文本保持本地 `Illegal constructor`。 |
+| B1 fetch 队列公平 | `eddaf627ad`、`e9178fef09` 的思路 | PORT-INTERNAL | 官方改的是 curl 运行时；本地 wreq 的 `drain_commands`/`drain_wreq_completions` 每轮各限 64 个。 |
+
 
 - 不因接上游而改变原型顺序、属性描述符、属性所属层、构造语义、合法/非法receiver、错误类型或错误文本。
 - 不因内部优化绕过owner、Realm、线程归属、Page/iframe/Worker隔离、Promise取消和退休清理。
@@ -179,4 +199,4 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 - [ ] 第一次批次完成后回填“当前本地集成点”，并保留未迁移官方提交列表。
 - [ ] 建立固定周期的官方tag检查；周期任务只报告差异，不自动修改主工作区。
 
-本手册最后更新：2026-12-06。S310 记录增量盘点，S311 记录首批运行时移植及定向验证。
+本手册最后更新：2026-12-17。S310、S372 记录增量盘点，S311、S373 记录运行时移植，S371 记录内存压力维护周期本地补丁。

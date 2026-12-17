@@ -989,15 +989,15 @@ const CONSTRUCTOR_SPECS_AFTER_STREAMS: &[ConstructorSpec] = &[
     },
     ConstructorSpec {
         interface: web_api_interfaces::CanvasRenderingContext2D::DESCRIPTOR,
-        kind: ConstructorKind::CanvasRenderingContext2D,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::OffscreenCanvasRenderingContext2D::DESCRIPTOR,
-        kind: ConstructorKind::OffscreenCanvasRenderingContext2D,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::WebGLRenderingContext::DESCRIPTOR,
-        kind: ConstructorKind::WebGLRenderingContext,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::WebGL2RenderingContext::DESCRIPTOR,
@@ -1069,11 +1069,11 @@ const CONSTRUCTOR_SPECS_AFTER_STREAMS: &[ConstructorSpec] = &[
     },
     ConstructorSpec {
         interface: web_api_interfaces::WEBGLDebugRendererInfo::DESCRIPTOR,
-        kind: ConstructorKind::WebGlDebugRendererInfo,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::WEBGLLoseContext::DESCRIPTOR,
-        kind: ConstructorKind::WebGlLoseContext,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::File::DESCRIPTOR,

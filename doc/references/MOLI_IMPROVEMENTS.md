@@ -1,5 +1,45 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（进行中，未编译）
+
+来源是 [S372 上游盘点报告](../reports/UPSTREAM_SYNC_20261216.md) 的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。
+
+- A1 `navigator.userActivation`（最小版，参考上游 `66f05cde89`/`19bafcc899`）
+  - 旧行为：`isActive`/`hasBeenActive` 只在 CDP `userGesture` 求值期间为 true，原生点击后仍恒为 false，页面可检测。
+  - 新行为：原生输入派发入口在派发事件前记录激活，包括 `huaibao.input` 与 CDP `Input.*`，二者都走 `dispatch_mouse_event_*`/`dispatch_key_event`/`dispatch_touch_event_at_point`。
+    - 触发的事件为 mousedown、touchend、非修饰键且非 Escape 的 keydown。
+    - `hasBeenActive` 置位后不再清除；`isActive` 维持 5 秒，按真实单调时钟计算，与上游一致，不随虚拟时钟冻结或推进。
+    - 脚本 `dispatchEvent()`/`click()` 不会激活。
+  - 未做（最小版范围）：
+    - 消费，即 `window.open`、全屏、剪贴板等门控 API 在激活后消费它；这些 API 仍只认 CDP `userGesture`。
+    - 父子 frame 之间的激活传播。
+    - 按 Window 分别记录：目前同一 `JsContextHost` 共用一份状态。
+- A2 HTML 定时器嵌套与 setInterval 节拍（上游 `f9cef34b27`/`a681343163`/`36102da772`）
+  - 旧行为：`setTimeout(fn,0)` 嵌套 100 层只需约 9ms，Chromium 约 380ms；setInterval 每次以“回调结束时刻 + 周期”排下一次，回调耗时 3ms 的 `setInterval(10)` 20 次漂移到约 265ms。
+  - 新行为：新增 `moli-renderer-v8/src/html_timer.rs`。
+    - 嵌套层级大于 5 时，延迟至少 4ms，setInterval 的每次重复同样计入层级；微任务中调度的定时器从第 0 层开始。
+    - 页面 setInterval 的下一次期限按原节拍对齐，并保留 Blink 的 5% 提前量。
+    - Window 侧（`host/timers.rs`）与 Worker 侧（`worker/global_scope/timers.rs`、`worker/thread/timers.rs`）都已接入；内部重复任务保持原调度方式。
+    - 期限用页面逻辑时钟 `self.now()`，`huaibao.clock` 冻结与推进照常生效。
+    - `moli-time` 新增 `ReadyTimer::deadline` 与 `TimerScheduler::reschedule_running_at`。
+  - 影响：密集使用 `setTimeout(0)` 递归的页面，在真实时间和虚拟时间下都会变慢到与 Chromium 相同的节奏，`huaibao.clock` 推进同样多的回调需要更长的虚拟时间。
+- A3 Canvas/WebGL 上下文接口不可构造（上游 `1e3a5f0e86`）
+  - 旧行为：
+    - `new CanvasRenderingContext2D()`、`OffscreenCanvasRenderingContext2D`、`WebGLRenderingContext`、`WEBGL_debug_renderer_info`、`WEBGL_lose_context` 都能构造成功。
+    - 不带 `new` 调用时报出泄露内部信息的 `cannot change Window identity`。
+    - `WEBGL_debug_renderer_info()` 不带 `new` 调用会触发 panic，导致整个进程崩溃。
+  - 新行为：五个接口一律抛 `TypeError: Illegal constructor`。`getContext()`/`getExtension()` 返回的实例改为由原生代码按原型和品牌直接创建，原型、方法、常量（`UNMASKED_VENDOR_WEBGL` 等）不变。
+- B1 fetch 运行时队列公平（思路来自上游 `eddaf627ad`/`e9178fef09`，适配 wreq）：`moli-fetch/src/runtime.rs` 每轮最多处理 64 个命令和 64 个完成事件，然后回到 `select!`，避免一侧积压饿死另一侧。页面行为不变。
+- 使用手册无需改动：不改公开配置、huaibao 方法和返回值，只把标准 API 行为对齐 Chromium。
+- 验收：
+  - 验收脚本为 `scripts/gc-bench/s373-accept.cjs`，共 13 项断言。
+  - 旧 SDK（S371 方案 A 构建）上，直接运行会在 `WEBGL_debug_renderer_info()` 处使进程崩溃；跳过该调用后通过 5/13，失败的 8 项正是本批要改的行为。
+  - 新版待编译后实测。
+- 未验证：
+  - 未编译；本机无 Rust 工具链，类型检查依赖 Actions。
+  - Codex 浏览器 oracle 不可用（阻塞），“应为”值取自 HTML 规范、上游测试与 Chromium 已知行为。
+  - 真实站点未测。
+
 ## 2026-12-10 / S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（进行中，3 秒版未编译）
 
 - 问题：并发打开多个 Page 后即使完全空闲，进程 CPU 也随每页 JS 堆大小成倍上涨。arm64 SDK（Actions 48474432295）实测：10 个各持约 65MB 堆的空闲 Page 持续约 225% 单核，20 个约 338%；耗时集中在 isolate 线程（`render_runtime`）和 V8 GC 辅助线程。用户最初怀疑是事件循环短超时轮询，复核后排除：Page owner、Worker、curl 网络循环、拦截队列、Core↔Node 回调均为事件驱动，S320 已去掉结果轮询，只剩 CDP 等待类命令的 100ms 挂起检查（Node SDK 不用）。
