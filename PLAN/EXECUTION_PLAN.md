@@ -31,6 +31,28 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S379 按 Chromium 对照修可检测差异（20261217）
+
+- 【状态】进行中（已提交 d3620b696f，Actions 50077864072 编译中）。
+- 【前置】首次浏览器对照（服务器无头 Chromium 130）。用户 2026-12-17 回复“先做这批吧”。
+- 【范围】
+  - `location.hash`。
+  - `document.createEvent` 接口表与 `BeforeUnloadEvent`。
+  - `getClientRects` 改为返回 `DOMRectList`。
+  - `HTMLDocument` 命名属性。
+  - 无 Location 的 3xx：撤出，留在 DEBT。
+  - `setMatrix.length` 改回 1（随本批编译）。
+- 【文件】
+  - moli-dom：`document_nodes.rs`。
+  - moli-renderer-v8：`context_bootstrap/{dom_rect_list.rs(新), event_document.rs, events.rs, location_runtime/install.rs, range_algorithms/geometry.rs, range_surface/geometry.rs, remaining_surface/bulk_only.rs, bulk_surface/shell_declarations/shell_01.rs}`、`native_bridge/{document/named_properties.rs(新), document.rs, bindings/node_template.rs, element/geometry/rects.rs, identity.rs, named_access.rs}`。
+  - 测试：`forms.rs`、`misc.rs`、`detached_document_and_element_surfaces.rs`。
+  - WPT fixture：`form-submit-event-basic.html`。
+  - 脚本：`scripts/gc-bench/{s379-probe,s379-named-edge,s379-create-event}.cjs`、`oracle-diff.py`。
+- 【下一步】
+  - arm64 SDK 跑 `s379-*` 三个探针，与 Chromium 逐项比对。
+  - 回归：s378、s376、s373 验收，输入回归，`huaibao.clock` 回归，Worker 时钟屏障。
+  - 额外看命名拦截器对 document 属性访问的性能影响。
+
 ## S378 上游未接提交第一批：反检测与稳定性（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S377；用户 2026-12-17 回复“可以 按照第一批做吧”。

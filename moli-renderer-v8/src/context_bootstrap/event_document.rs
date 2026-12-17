@@ -14,7 +14,7 @@ struct DocumentCreateEventArgs {
 
 /// `document.createEvent` 接受的接口名（大小写不敏感）。
 /// 集合按服务器无头 Chromium 130 实测（2026-12-17，`ce-probe`）：比 DOM 规范表多出 Chromium 的遗留支持项，
-/// 不含 Chromium 拒绝的 SubmitEvent、DeviceMotionEvent、DeviceOrientationEvent、TouchEvent。
+/// 不含 Chromium 拒绝的 SubmitEvent、TouchEvent。DeviceMotionEvent/DeviceOrientationEvent 只在安全上下文暴露，由下方暴露检查处理。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
 #[strum(serialize_all = "lowercase", ascii_case_insensitive)]
 enum DocumentCreateEventKind {
@@ -23,6 +23,8 @@ enum DocumentCreateEventKind {
     CloseEvent,
     CompositionEvent,
     CustomEvent,
+    DeviceMotionEvent,
+    DeviceOrientationEvent,
     DragEvent,
     ErrorEvent,
     #[strum(
@@ -59,6 +61,8 @@ impl DocumentCreateEventKind {
             DocumentCreateEventKind::CloseEvent => "CloseEvent",
             DocumentCreateEventKind::CompositionEvent => "CompositionEvent",
             DocumentCreateEventKind::CustomEvent => "CustomEvent",
+            DocumentCreateEventKind::DeviceMotionEvent => "DeviceMotionEvent",
+            DocumentCreateEventKind::DeviceOrientationEvent => "DeviceOrientationEvent",
             DocumentCreateEventKind::DragEvent => "DragEvent",
             DocumentCreateEventKind::ErrorEvent => "ErrorEvent",
             DocumentCreateEventKind::Event => "Event",
@@ -206,7 +210,7 @@ mod tests {
                 Ok(name)
             );
         }
-        for rejected in ["PointerEvent", "SubmitEvent", "DeviceMotionEvent", "TouchEvent", "KeyEvents"] {
+        for rejected in ["PointerEvent", "SubmitEvent", "TouchEvent", "KeyEvents"] {
             assert!(DocumentCreateEventKind::from_str(rejected).is_err(), "{rejected}");
         }
     }

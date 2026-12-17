@@ -422,7 +422,8 @@ struct DOMRectListSurfaceDeclaration {
     length: (),
     #[webapi(method, name = "item", length = 1, callback = crate::context_bootstrap::dom_rect_list::dom_rect_list_item_callback, enumerable)]
     item: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DOMRectList"))]
+    // Chromium 中 DOMRectList.prototype[Symbol.iterator] === Array.prototype.values（索引 + length 的遗留列表）。
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 

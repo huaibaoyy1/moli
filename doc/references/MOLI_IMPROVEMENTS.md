@@ -1,5 +1,40 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / S379 按 Chromium 对照修可检测差异（进行中，编译中）
+
+- 来源：首次浏览器对照（见下一节）。用户 2026-12-17 回复“先做这批吧”。
+- 依据：服务器无头 Chromium 130 实测，探针为 `scripts/gc-bench/s379-probe.cjs`、`s379-named-edge.cjs`、`s379-create-event.cjs`，比对工具为 `oracle-diff.py`。
+- 已改（每项第一行为改动前 Moli 的实测）：
+  1. `location.hash`
+     - 旧：`/p#abc` 清空后为 `/p`；原 URL 无 fragment 时设为 `#`，会导航并触发 hashchange/popstate。
+     - 新：用 URL 解析器设置 fragment（含百分号编码）。清空后保留 `/p#`；原本无 fragment 时，设为 `#` 或空串都不导航。后者跟随 Chromium，规范为严格比较。
+  2. `document.createEvent`
+     - 旧：`WheelEvent`、`ErrorEvent`、`PopStateEvent`、`PageTransitionEvent`、`AnimationEvent`、`TransitionEvent`、`CloseEvent`、`TrackEvent`、`IDBVersionChangeEvent`、`WebGLContextEvent` 抛 NotSupportedError；`BeforeUnloadEvent`、`DragEvent`、`HashChangeEvent` 返回普通 Event；`SubmitEvent` 可以创建。
+     - 新：接口表按 Chromium 实测支持表重写。`SubmitEvent`、`DeviceMotionEvent`、`DeviceOrientationEvent` 抛 NotSupportedError。
+     - `BeforeUnloadEvent` 不可构造，改为原生创建；`returnValue` 从空占位改为真实的 DOMString 存取。Moli 不派发 beforeunload，不据此拦截导航。
+     - 本地测试 `forms.rs` 与 WPT fixture `form-submit-event-basic.html` 原先断言 `createEvent('SubmitEvent')` 成功，与 DOM 规范和 Chromium 都不符，已改为断言 NotSupportedError。
+  3. `getClientRects()`（Element 与 Range）
+     - 旧：返回普通数组，`Object.prototype.toString` 为 `[object Array]`，自有键含 `length`，索引可写、可删。
+     - 新：返回真正的 `DOMRectList`。
+       - 索引由拦截器提供：只读、configurable、`delete` 返回 false、严格模式赋值抛 TypeError。
+       - `item()` 越界返回 null，缺参数按 WebIDL 抛 TypeError。
+     - 本地测试 `misc.rs`、`detached_document_and_element_surfaces.rs` 原先断言 `Array.isArray` 为 true，已改。
+  4. `document.<name>` 命名属性（HTMLDocument，`[LegacyOverrideBuiltIns]`）
+     - 旧：完全没有。
+     - 新：按 name 暴露 `embed`、`form`、`iframe`、`img`、`object`；`object` 和带 name 的 `img` 另按 id 暴露。
+       - 唯一命中是 iframe 时返回其 WindowProxy；多个命中时返回实时 HTMLCollection。
+       - 遮住原型上的内置成员和实例上的 expando，`location` 例外。
+       - 只有主文档和 iframe 文档有命名属性；`createHTMLDocument()` 和 `new Document()` 创建的文档没有。
+       - 命名属性名出现在 `Object.keys`/`getOwnPropertyNames` 里。
+     - 实现：
+       - DOM 侧新增按文档限定的索引查询，取值走 id/name 索引；只有枚举时才遍历整棵树。
+       - `shortcut`：未实现规范中 object/embed 的 “exposed” 嵌套过滤。
+     - 已知副作用：Moli 有两处 native 代码通过 JS 属性读取 `document.defaultView`（element.rs、lifecycle.rs）。页面里如果有名为 `defaultView` 的表单，这两处也会读到表单；Chromium 的 C++ 内部不受影响。真实页面几乎不会这样命名。
+- 撤出：无 Location 的 3xx（DEBT 已补记）。window fetch 主路径拿不到重定向模式，改动面约 40 处，或者要碰缓存元数据，不值得。
+- 改正：`SVGTransform.setMatrix.length` 改回 1（上一节已记录），随本批一起编译。
+- 使用手册无需改动：只把标准 API 行为对齐 Chromium，不涉及公开配置和 huaibao 方法。
+- 未验证：编译中；Windows/x64 只编译不运行；Chromium 130 与 Moli 模拟的 Chrome 150 前后相差约 20 个大版本。
+
 ## 2026-12-17 / 首次浏览器对照（服务器无头 Chromium 130）
 
 - 背景：`AGENTS.md` 的浏览器验收规则是为 Codex 写的。用户确认 Claude 改用服务器上的无头 Chromium 作 oracle，这条约定写在仓库 `CLAUDE.md` 的“Claude Code 补充约定”。
@@ -10,7 +45,7 @@
   - S376：Blob 构造顺序与分离检测、Streams 不受 `Array.prototype` 污染、`pattern` 不受 `RegExp.prototype.exec` 劫持、XMLSerializer 参数、媒体属性命名空间。
 - 更正 1 项：`SVGTransform.setMatrix.length`，Chromium 为 1，S378 照上游改成了 0，已改回。
 - 无法对照：B10（`Object.prototype.get` 污染后读 HTMLCollection 索引描述符）在 Chromium 130 中渲染进程崩溃，属于 Chromium 自身缺陷。Moli 按规范返回数据描述符。
-- 新发现的差异（未修，待用户排期）：
+- 新发现的差异（`getClientRects`、`createEvent`、`document` 命名属性、`location.hash` 已在 S379 修复；其余未修）：
   - `getClientRects()` 返回普通数组。`Object.prototype.toString` 得到 `[object Array]`，Chromium 为 `[object DOMRectList]`。
   - `document.createEvent` 中，`BeforeUnloadEvent`、`DragEvent`、`HashChangeEvent` 返回普通 `Event`；`SubmitEvent` 本地支持，Chromium 抛 `NotSupportedError`。
   - `document.<name>` 命名属性不可用：`document.probeForm` 本地为 undefined，Chromium 返回该表单。
