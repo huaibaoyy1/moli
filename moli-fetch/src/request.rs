@@ -119,10 +119,14 @@ pub enum BrowserRequestMetadata {
     Manifest,
     Ping,
     Script,
+    /// SharedWorker 主脚本：`Sec-Fetch-Dest: sharedworker`。
+    SharedWorker,
     Style,
     StyleModule,
     TextTrack,
     Video,
+    /// Dedicated Worker（含嵌套 Worker）主脚本：`Sec-Fetch-Dest: worker`。
+    Worker,
     Xhr,
 }
 

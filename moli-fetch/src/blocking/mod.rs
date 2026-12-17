@@ -385,10 +385,12 @@ fn append_browser_subresource_headers(
         | BrowserRequestMetadata::Manifest
         | BrowserRequestMetadata::Ping
         | BrowserRequestMetadata::Script
+        | BrowserRequestMetadata::SharedWorker
         | BrowserRequestMetadata::Style
         | BrowserRequestMetadata::StyleModule
         | BrowserRequestMetadata::TextTrack
         | BrowserRequestMetadata::Video
+        | BrowserRequestMetadata::Worker
         | BrowserRequestMetadata::Xhr => {
             let accept = match metadata {
                 BrowserRequestMetadata::Image => {
@@ -427,6 +429,8 @@ fn append_browser_subresource_headers(
                 BrowserRequestMetadata::JsonModule => "json",
                 BrowserRequestMetadata::Manifest => "manifest",
                 BrowserRequestMetadata::Script => "script",
+                BrowserRequestMetadata::SharedWorker => "sharedworker",
+                BrowserRequestMetadata::Worker => "worker",
                 BrowserRequestMetadata::Style | BrowserRequestMetadata::StyleModule => "style",
                 BrowserRequestMetadata::TextTrack => "track",
                 BrowserRequestMetadata::Video => "video",

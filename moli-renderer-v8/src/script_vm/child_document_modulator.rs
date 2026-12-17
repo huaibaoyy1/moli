@@ -82,12 +82,25 @@ impl ScriptVm {
             if execution_context_retired {
                 self.cancel_history_traversals_for_retiring_window(execution_context_owner);
             }
-            if execution_context_retired
-                && let Some(execution_context_id) = self
+            if execution_context_retired {
+                if let Some(execution_context_id) = self
                     .child_frame_realm_store
                     .context_id_for_local_window_id(retired_owner.local_window_id)
-            {
-                self.destroy_child_default_context(execution_context_id);
+                {
+                    self.destroy_child_default_context(execution_context_id);
+                } else {
+                    // 同步的 contentDocument/contentWindow getter 可能在 owner 任务提升之前就暴露了 realm。
+                    // 先把包装对象移入该 realm 的追踪图，再由下面的退役步骤丢弃强缓存（上游 `3239d00706`）。
+                    let pending_context = self
+                        .prebootstrapped_child_default_contexts
+                        .borrow()
+                        .values()
+                        .find(|context| context.local_window_id == retired_owner.local_window_id)
+                        .map(|context| context.context.clone());
+                    if let Some(context) = pending_context {
+                        self.clear_context_wrapper_cache_for_context_ptr(&context, false);
+                    }
+                }
             }
             let _retired_timer_count = if execution_context_retired {
                 self.document_runtime

@@ -186,6 +186,26 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 | C1 缓存命中减拷贝 | `51bc69048d` | PORT-INTERNAL | `request_client.rs` 用 `into_parts` 移入正文；本地返回错误而非 `expect` |
 | C6 缓存读块 64KiB | `0bb1411f6d` | PORT-INTERNAL（部分） | 本地是独立线程加无界 channel，只接读块大小；共享 worker 和有界队列未接，见 DEBT |
 
+## 2026-12-17 未接提交第一批（S378）
+
+S377 盘点出 `b21b4f05..bdc114a0` 中 Codex 从未接入的提交，用户按反检测用途选定第一批。
+
+| 项 | 官方提交 | 本地落点与差异 |
+| --- | --- | --- |
+| 方法 length | `63473feb30` | 按上游 `23132df7` 的最终数值，对比整个 renderer 的声明，同类修正 23 处；`Element.animate` 不跟上游 |
+| Streams 内部拒绝 | `8b08758bd1` | 另在 Window/Worker 宿主派发前过滤 `has_handler()`，修上游照搬会出现的误派发 |
+| onerror 返回值 | `e577ded2d9` | 原样 |
+| 描述符 null 原型 | `d9928760ed` | 原样套用（含 `moli-webapi-declare/tests`） |
+| iframe/弹窗初始文档 | `815554cedf`、`06aae76199` | `popups/renderer_owned.rs` 按上游至今保留 doctype |
+| Worker Fetch Metadata | `59b0aa9754` | 本地 `blocking/mod.rs` 结构不同，按语义迁移；`network/policy.rs` 把 Worker/SharedWorker 映射为 Script |
+| WorkerNavigator | `d8073b72a2` | 只删声明，后端数据下标不动 |
+| statusText | `cfc97efe51` | 只接 H2/H3 空串；HTTP/1 自定义 reason 和缓存持久化记入 DEBT |
+| 动画扫描 | `458f3c9951` | 原样套用（含测试） |
+| 布局深度 | `87f875c8f7`、`3897c904bd` | 改为截断子树，上限 256，保持 8 MiB 栈；SVG 解码深度部分未接 |
+| iframe 泄漏 | `3239d00706`、`622beac089` | 本地拆分到 `window/proxy_state.rs` 与 `document.rs` |
+| XHR 流式失败 | `645af59622` | 两处失败路径都改为先校验当前请求 |
+| location.hash | `536fa76aee`→`7d13c04262` | 不接：本地停在引入回归之前 |
+
 ## 2026-12-17 审查修复（S376）
 
 S375 审查（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）发现 Codex 此前的移植有接错或只接一半的情况，第 1–6 项修复如下：

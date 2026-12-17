@@ -30,11 +30,11 @@ struct IdbDatabasePrototypeDeclaration {
     on_version_change: (),
     #[webapi(method, length = 0, callback = idb_database_close_callback)]
     close: (),
-    #[webapi(method, length = 2, callback = idb_database_create_object_store_callback)]
+    #[webapi(method, length = 1, callback = idb_database_create_object_store_callback)]
     create_object_store: (),
     #[webapi(method, length = 1, callback = idb_database_delete_object_store_callback)]
     delete_object_store: (),
-    #[webapi(method, length = 2, callback = idb_database_transaction_callback)]
+    #[webapi(method, length = 1, callback = idb_database_transaction_callback)]
     transaction: (),
 }
 

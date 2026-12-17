@@ -562,6 +562,9 @@ fn shared_worker_script_request(
         .map(|request| {
             request
                 .with_credentials_mode(request_policy.credentials_mode)
+                // SharedWorker 主脚本：same-origin 模式、destination "sharedworker"（上游 `59b0aa9754`）。
+                .with_request_mode(moli_fetch::RequestMode::SameOrigin)
+                .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::SharedWorker)
                 .with_page_network_policy()
                 .with_initiator_url(initiator_url)
                 .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))

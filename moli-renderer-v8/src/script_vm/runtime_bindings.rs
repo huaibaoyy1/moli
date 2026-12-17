@@ -151,6 +151,10 @@ fn flush_promise_rejection_state(
             .realm
             .with_current_scope(scope, host_ptr, |scope, dispatch_scope| {
                 let promise = v8::Local::new(scope, &rejection.promise);
+                // 拒绝之后才被原生算法 mark_as_handled 的 promise（Streams 内部）不会触发 HandlerAddedAfterReject，在这里跳过。
+                if promise.has_handler() {
+                    return;
+                }
                 let reason = rejection
                     .reason
                     .as_ref()

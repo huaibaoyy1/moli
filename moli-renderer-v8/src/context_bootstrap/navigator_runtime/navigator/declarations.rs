@@ -345,14 +345,10 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     platform: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 5))]
     language: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 6))]
-    vendor: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 7))]
-    vendor_sub: (),
+    // vendor、vendorSub、productSub 在规范中是 [Exposed=Window]，WorkerNavigator 不暴露（上游 `d8073b72a2`）。
+    // 后端数据下标 6/7/9 保留不动，避免改动其余字段的下标。
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 8))]
     product: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 9))]
-    product_sub: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 10))]
     on_line: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]

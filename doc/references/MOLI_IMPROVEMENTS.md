@@ -1,5 +1,46 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / S378 上游未接提交第一批：反检测差异与稳定性（进行中，未编译）
+
+来源：S377 盘点（本地报告 `doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md`）。用户 2026-12-17 按“对反检测用途有用”的取舍，选定第一批。
+
+验收脚本 `scripts/gc-bench/s378-accept.cjs`。修复前的 S376 SDK 跑完了前 15 项，只通过 3 项（都是回归项），随后在深层 DOM 测试处段错误退出。下列“旧行为”都是这次实测的结果。
+
+1. 方法 `length`（上游 `63473feb30` 及上游后续数值）
+   - 旧：IndexedDB 的 `put`/`add` 为 2，`count`/`getAll`/`openCursor` 为 1–2，`createIndex` 为 3，`transaction`/`createObjectStore` 为 2，`IDBCursor.continue` 为 1。
+   - 同类问题一并修正：`DOMTokenList.add`/`remove`、2D 与 Offscreen 的 `fill`、`SVGTransform.setMatrix` 改为 0，`XPathResult.snapshotItem` 改为 1。
+   - 新：按 WebIDL 只计必填参数，共 23 处声明。
+   - `Element.animate` 本地是 1，正确，上游的 0 不跟。
+2. Streams 内部拒绝（上游 `8b08758bd1`）
+   - 旧：原生流操作会读取页面的 `Promise.prototype.catch`，页面 getter 抛出的异常直接冒到页面。
+   - 新：改用 V8 `mark_as_handled`。
+   - 配套修改：Window 与 Worker 宿主在派发 `unhandledrejection` 前跳过已有处理器的 promise。否则在拒绝之后才标记的内部 promise（例如 `releaseLock` 后新建的已拒绝 `closed`）会被误派发。上游照搬会有这个回归。
+3. `window.onerror` 只在返回严格的 `true` 时才取消事件（上游 `e577ded2d9`）。旧：返回 1 或 "x" 也会取消。
+4. 内部描述符记录改用 null 原型（上游 `d9928760ed`）。旧：污染 `Object.prototype.get` 后，`Object.getOwnPropertyDescriptor(集合, 0)` 抛出 TypeError。
+5. iframe 初始 about:blank 文档和轻量空白弹窗不再带 doctype，采用 quirks 模式（上游 `815554cedf`、`06aae76199`）。旧：`compatMode` 为 `CSS1Compat`，doctype 不为 null。
+6. Worker 主脚本请求的 Fetch Metadata（上游 `59b0aa9754`）
+   - 旧：专用 Worker 发出 `Sec-Fetch-Dest: script`、`Mode: cors`；嵌套 Worker 和 SharedWorker 完全不带 `Sec-Fetch-*`、`Accept` 和客户端提示头。
+   - 新：dest 分别为 `worker`/`sharedworker`，mode 为 `same-origin`；嵌套 Worker 的凭据模式按脚本类型设置。
+   - 本地网络策略和拦截仍把它们归类为 Script 资源。
+7. Worker 中的 `navigator` 不再暴露 `vendor`、`vendorSub`、`productSub`（上游 `d8073b72a2`；规范为 `[Exposed=Window]`）。Window 上不变。
+8. `statusText`（上游 `cfc97efe51` 的最小版）
+   - 旧：实际协商到 HTTP/2 时，fetch 和 XHR 的 `statusText` 都是 "OK"，Chrome 是空串。
+   - 新：协商到 HTTP/2 或 HTTP/3 时返回空串。
+   - 未做（见 DEBT）：HTTP/1 服务器自定义的 reason 仍用标准短语；H2 响应从缓存读出时，也回落到标准短语。
+9. 动画扫描不再为每个元素序列化并重新解析整份样式表（上游 `458f3c9951`，原样套用）。旧：4000 条规则加 200 个动画元素，耗时约 10 秒。
+10. 布局构建递归深度上限 256（对应上游 `87f875c8f7`、`3897c904bd` 的布局部分）
+    - 旧：深层嵌套 DOM 让进程段错误退出，同进程的所有 Page 一起丢失。
+    - 新：超过上限的子树不生成布局盒，效果等同 `display:none`，几何为 0，不抛异常。
+    - 与上游的差别：上游返回 `DepthLimitExceeded`，并把渲染线程栈加到 16 MiB。本地保持 8 MiB，所以上限更保守。
+11. 已移除 iframe 的 contentWindow/contentDocument 身份缓存改为弱引用，GC 后清理死条目（上游 `3239d00706`、`622beac089`）。旧：移除 30 个各占 32 MB 的 iframe 后，进程内存增长 982 MB，回收不掉。
+12. XHR 流式响应体中途失败时走请求错误步骤（上游 `645af59622`）。旧：停在 readyState 3，3 秒内没有任何事件。
+- 撤下：`location.hash` 清空导致整页导航（G3 B19）。实测本地不存在：该问题是上游 `536fa76aee` 引入的回归，本地停在它之前。另有一处细节差异待 oracle 确认：清空 hash 后本地 URL 末尾没有 `#`，规范应保留。
+- 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐 Chromium。
+- 未验证：
+  - 未编译。
+  - Codex 浏览器 oracle 不可用。WorkerNavigator 与 statusText 以规范和上游说明为准。
+  - 上游附带的 Rust 测试未运行。
+
 ## 2026-12-17 / S376 修复 Codex 上游移植审查发现的 6 项问题（arm64 SDK 已验收）
 
 来源是 S375 审查报告（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）的第 1–6 项，用户 2026-12-17 选定“先修 1-6”。验收脚本 `scripts/gc-bench/s376-accept.cjs`（17 项）；修复前的 S373 SDK 只通过 6/17，失败项与下列问题一一对应。

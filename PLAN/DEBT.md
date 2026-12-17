@@ -314,3 +314,14 @@
 - 【发现时间】：20261217。
 - 【清理代价】：给 `network_response_filter` 增加重定向模式参数，或在 manual 模式的结算点单独标记；回归 fetch/XHR/样式表/模块/Service Worker 的重定向用例。
 - 【下次跟进】：做网络正确性批次时。
+
+## statusText 只按协议版本区分，未透传 HTTP/1 reason，缓存命中不知道协议版本
+
+- 【位置】：moli-renderer-v8/src/network_host/browser_response.rs `http_status_text`（带 `shortcut` 注释）；moli-fetch 中 `ResponseHead`、缓存命中构造处 `negotiated_http_version: None`（runtime.rs 约 2116、2178）。
+- 【负债类型】：指纹一致性。
+  - HTTP/1 服务器发 `200 Fine` 时，Chrome 的 statusText 是 "Fine"，本地是 "OK"。
+  - H2 响应从 HTTP 缓存读出时没有协议版本，回落为 "OK"，Chrome 为 ""。
+- 【确认状态】：已确认（S378 实测 HTTP/1 自定义 reason 为 "OK"）；有意保留的捷径。
+- 【发现时间】：20261217。
+- 【清理代价】：按上游 `cfc97efe51`，在 ResponseHead、Response、RawResponse、NavigationResponse 和流式响应中加 `status_text`，用 `wreq_proto::ext::ReasonPhrase` 填充，并持久化到磁盘缓存元数据。缓存格式改动属于历史数据风险，要先过安全刹车。
+- 【下次跟进】：目标站点出现 HTTP/1 自定义 reason，或可缓存的 fetch 被检测时。

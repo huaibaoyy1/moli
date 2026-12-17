@@ -451,7 +451,12 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 }
             };
         let (script_url, script_source) =
-            match materialize_nested_worker_script_source(&resolved_url, &nested_context) {
+            match materialize_nested_worker_script_source(
+                &resolved_url,
+                &nested_context,
+                worker_options.worker_type,
+                worker_options.credentials_mode,
+            ) {
                 Ok(source) => source,
                 Err(message) => {
                     let _ = nested_context.wake_tx.send(
@@ -851,9 +856,16 @@ fn child_context_handle_from_global<'s>(
         .map(|value| DomHandle::new(value as usize))
 }
 
+/// 获取嵌套 Worker 的主脚本源码（data:/blob: 直接物化，其余走网络）。
+///
+/// 网络请求与顶层 Worker 一致：same-origin 模式、`Sec-Fetch-Dest: worker`；classic 脚本凭据为 same-origin，
+/// module 脚本使用构造参数里的 `credentials`（上游 `59b0aa9754`）。
+/// 返回 `(最终 URL, 源码)`；网络失败、跨源重定向、非成功状态或 MIME 不合规时返回错误文本。
 fn materialize_nested_worker_script_source(
     script_url: &Url,
     context: &NestedWorkerContext,
+    script_kind: WorkerScriptKind,
+    module_credentials_mode: moli_fetch::RequestCredentialsMode,
 ) -> Result<(String, String), String> {
     if let Some(source) = materialize_worker_script_source(script_url)? {
         return Ok((script_url.to_string(), source));
@@ -865,7 +877,13 @@ fn materialize_nested_worker_script_source(
         .with_page_network_policy()
         .with_network_partition_key(context.network_policy.network_partition_key.clone())
         .with_initiator_url(&context.base_url)
-        .with_request_origin(moli_url::WebOrigin::from_url(&context.base_url));
+        .with_request_origin(moli_url::WebOrigin::from_url(&context.base_url))
+        .with_request_mode(moli_fetch::RequestMode::SameOrigin)
+        .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Worker)
+        .with_credentials_mode(match script_kind {
+            WorkerScriptKind::Classic => moli_fetch::RequestCredentialsMode::SameOrigin,
+            WorkerScriptKind::Module => module_credentials_mode,
+        });
     let response = loader
         .request_client()
         .fetch_text_for_worker_blocking_boundary(request)

@@ -468,7 +468,11 @@ impl ScriptVm {
                 isolate.memory_pressure_notification(v8::MemoryPressureLevel::Critical);
                 isolate.low_memory_notification();
                 Ok(())
-            })
+            })?;
+        self._context_host
+            .borrow_mut()
+            .prune_collected_iframe_content_surfaces();
+        Ok(())
     }
 
     pub(super) fn notify_renderer_document_isolate_memory_pressure(&mut self) -> Result<()> {
@@ -490,7 +494,12 @@ impl ScriptVm {
                     isolate.memory_pressure_notification(v8::MemoryPressureLevel::Moderate);
                 }
                 Ok(())
-            })
+            })?;
+        // 维护周期内顺带回收已分离 iframe 缓存中的死条目。
+        self._context_host
+            .borrow_mut()
+            .prune_collected_iframe_content_surfaces();
+        Ok(())
     }
 
     #[cfg(feature = "devtools-protocol")]

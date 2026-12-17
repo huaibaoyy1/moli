@@ -32,8 +32,10 @@ struct ChildWindowProxyFacadeContextHandle(DomHandle);
 #[derive(Default)]
 pub(in crate::native_bridge::context_host) struct ChildWindowProxyRecords {
     records: HashMap<DomHandle, ChildWindowProxyRecord>,
-    detached_content_window_wrappers: HashMap<DomHandle, v8::Global<v8::Object>>,
-    detached_content_document_wrappers: HashMap<DomHandle, v8::Global<v8::Object>>,
+    // 实时 Window 由 records 持有；已分离的投影由 iframe 包装对象的私有槽追踪，或由页面自己持有。
+    // 这两个身份缓存只用弱引用，否则 iframe 移除后整个子 realm 永远回收不掉（上游 `3239d00706`）。
+    detached_content_window_wrappers: HashMap<DomHandle, v8::Weak<v8::Object>>,
+    detached_content_document_wrappers: HashMap<DomHandle, v8::Weak<v8::Object>>,
 }
 
 #[derive(Default)]
@@ -350,7 +352,7 @@ impl ChildWindowProxyRecords {
     ) -> Option<v8::Local<'s, v8::Object>> {
         self.detached_content_document_wrappers
             .get(&handle)
-            .map(|wrapper| v8::Local::new(scope, wrapper))
+            .and_then(|wrapper| wrapper.to_local(scope))
     }
 
     pub(in crate::native_bridge::context_host) fn set_detached_content_document(
@@ -360,7 +362,7 @@ impl ChildWindowProxyRecords {
         document: v8::Local<'_, v8::Object>,
     ) {
         self.detached_content_document_wrappers
-            .insert(handle, v8::Global::new(scope, document));
+            .insert(handle, v8::Weak::new(scope, document));
     }
 
     pub(in crate::native_bridge::context_host) fn detached_content_window<'s>(
@@ -370,7 +372,7 @@ impl ChildWindowProxyRecords {
     ) -> Option<v8::Local<'s, v8::Object>> {
         self.detached_content_window_wrappers
             .get(&handle)
-            .map(|wrapper| v8::Local::new(scope, wrapper))
+            .and_then(|wrapper| wrapper.to_local(scope))
     }
 
     pub(in crate::native_bridge::context_host) fn set_detached_content_window(
@@ -380,7 +382,27 @@ impl ChildWindowProxyRecords {
         window: v8::Local<'_, v8::Object>,
     ) {
         self.detached_content_window_wrappers
-            .insert(handle, v8::Global::new(scope, window));
+            .insert(handle, v8::Weak::new(scope, window));
+    }
+
+    /// 丢弃目标已被 GC 回收的弱引用条目，稀疏时收缩容量。
+    ///
+    /// 只在 V8 GC 调用返回之后执行，不跨 GC 持有 Host 借用；空的 Weak 句柄仍占着原生控制块，必须显式删除（上游 `622beac089`）。
+    /// 仍可被页面访问的条目保持不动，身份不变。
+    pub(in crate::native_bridge::context_host) fn prune_collected_detached_content_surfaces(
+        &mut self,
+    ) {
+        for cache in [
+            &mut self.detached_content_window_wrappers,
+            &mut self.detached_content_document_wrappers,
+        ] {
+            cache.retain(|_, wrapper| !wrapper.is_empty());
+            if cache.is_empty() {
+                *cache = HashMap::new();
+            } else if cache.len() <= cache.capacity() / 4 {
+                cache.shrink_to_fit();
+            }
+        }
     }
 
     pub(in crate::native_bridge::context_host) fn clear_detached_content_surfaces(

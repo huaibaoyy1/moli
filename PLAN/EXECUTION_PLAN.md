@@ -31,6 +31,32 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S378 上游未接提交第一批：反检测与稳定性（20261217）
+
+- 【状态】进行中（源码已改，未编译）；【前置】S377；用户 2026-12-17 回复“可以 按照第一批做吧”。
+- 【范围】12 项：
+  - F7 方法 length（扩展到同类 23 处）。
+  - F6 Streams catch。
+  - B9 onerror。
+  - B10 描述符。
+  - F3 iframe quirks。
+  - N2 Worker Fetch Metadata。
+  - D5 WorkerNavigator。
+  - N3 statusText（最小版）。
+  - S8 动画扫描。
+  - S1 布局深度。
+  - S7 iframe 泄漏。
+  - S9 XHR 流式失败。
+  - B19 实测本地不存在，已撤下。
+- 【文件】
+  - moli-fetch/src/{request,runtime}.rs、moli-fetch/src/blocking/mod.rs。
+  - moli-layout/src/builder.rs。
+  - moli-webapi-declare/src/{declaration,prototype}.rs、tests/declare.rs。
+  - moli-renderer-v8 下 IDB/canvas/classList/xpath/svg 声明、stream_adapter/utils.rs、script_vm/runtime_bindings.rs、worker/thread/dispatch/event_core.rs、host/events/callbacks.rs、child_documents/initial_empty.rs、popups/{navigation,lifecycle}.rs、worker 脚本加载三处、network/policy.rs、navigator declarations.rs、network_host/{browser_response,response/materialize,xhr/*}.rs、element/animations.rs 与 specified_values.rs、child_frame_runtime/{window/proxy_state,document}.rs、script_vm/{runtime_observability,child_document_modulator}.rs、subresource_fetch/streaming.rs，以及相关测试。
+  - 新增验收脚本 scripts/gc-bench/s378-accept.cjs。
+- 【证据】修复前 S376 SDK 跑 s378-accept：前 15 项只通过 3 项（均为回归项），S8 耗时 9,951 ms，S7 内存增长 982 MB，S1 段错误退出。
+- 【下一步】编译；arm64 SDK 跑 s378-accept（目标全部通过）、s376/s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier、XHR/hash 探针。
+
 ## S377 上游 b21b4f05..bdc114a0 未接提交盘点（20261217，只审不改）
 
 - 【状态】已完成（只审）；【前置】S375；用户 2026-12-17 要求“从第 1 项开始，用子代理，目前只审先不做，后续再决定做哪些”。

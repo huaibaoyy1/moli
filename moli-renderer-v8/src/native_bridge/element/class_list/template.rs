@@ -13,7 +13,7 @@ struct DomTokenListTemplateMethodsDeclaration {
     item: (),
     #[webapi(method, length = 1, callback = methods::class_list_contains_callback)]
     contains: (),
-    #[webapi(method, length = 1, callback = methods::class_list_add_callback)]
+    #[webapi(method, length = 0, callback = methods::class_list_add_callback)]
     add: (),
     #[webapi(
         intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries,
@@ -45,7 +45,7 @@ struct DomTokenListTemplateMethodsDeclaration {
     )]
     iterator: (),
 
-    #[webapi(method, length = 1, callback = methods::class_list_remove_callback)]
+    #[webapi(method, length = 0, callback = methods::class_list_remove_callback)]
     remove: (),
 
     #[webapi(method, length = 1, callback = methods::class_list_toggle_callback)]

@@ -20,21 +20,21 @@ struct IdbIndexPrototypeDeclaration {
     multi_entry: (),
     #[webapi(accessor_property, getter = idb_index_attribute_getter, data = crate::util::callback_data_index_value(scope, 4))]
     unique: (),
-    #[webapi(method, length = 1, callback = idb_index_count_callback)]
+    #[webapi(method, length = 0, callback = idb_index_count_callback)]
     count: (),
     #[webapi(method, length = 1, callback = idb_index_get_callback)]
     get: (),
-    #[webapi(method, length = 2, callback = idb_index_get_all_callback)]
+    #[webapi(method, length = 0, callback = idb_index_get_all_callback)]
     get_all: (),
-    #[webapi(method, length = 2, callback = idb_index_get_all_keys_callback)]
+    #[webapi(method, length = 0, callback = idb_index_get_all_keys_callback)]
     get_all_keys: (),
     #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IDBIndex"))]
     get_all_records: (),
     #[webapi(method, length = 1, callback = idb_index_get_key_callback)]
     get_key: (),
-    #[webapi(method, length = 2, callback = idb_index_open_cursor_callback)]
+    #[webapi(method, length = 0, callback = idb_index_open_cursor_callback)]
     open_cursor: (),
-    #[webapi(method, length = 2, callback = idb_index_open_key_cursor_callback)]
+    #[webapi(method, length = 0, callback = idb_index_open_key_cursor_callback)]
     open_key_cursor: (),
 }
 

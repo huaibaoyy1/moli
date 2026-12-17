@@ -206,6 +206,12 @@ impl JsContextHost {
             .set_detached_content_window(scope, handle, window);
     }
 
+    /// GC 之后清理已被回收的分离 iframe 内容缓存条目（见 `prune_collected_detached_content_surfaces`）。
+    pub(crate) fn prune_collected_iframe_content_surfaces(&mut self) {
+        self.child_window_proxy_records
+            .prune_collected_detached_content_surfaces();
+    }
+
     pub(crate) fn clear_cached_detached_iframe_content_surfaces(&mut self, handle: DomHandle) {
         self.child_window_proxy_records
             .clear_detached_content_surfaces(handle);
