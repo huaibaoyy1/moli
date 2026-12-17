@@ -1,6 +1,6 @@
 # Moli 更新与维护记录
 
-## 2026-12-17 / S376 修复 Codex 上游移植审查发现的 6 项问题（进行中，未编译）
+## 2026-12-17 / S376 修复 Codex 上游移植审查发现的 6 项问题（arm64 SDK 已验收）
 
 来源是 S375 审查报告（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）的第 1–6 项，用户 2026-12-17 选定“先修 1-6”。验收脚本 `scripts/gc-bench/s376-accept.cjs`（17 项）；修复前的 S373 SDK 只通过 6/17，失败项与下列问题一一对应。
 
@@ -38,13 +38,25 @@
    - 旧行为（实测）：`setAttributeNS('urn:x','controls','')` 后 `v.controls` 为 true，`crossOrigin` 为 `"use-credentials"`。
    - 新行为：`crossOrigin`、`loading`、`preload`、`playsInline` 和布尔属性（autoplay、controls、muted、loop）只读空命名空间属性；setter 比较旧值时也改为空命名空间读取。
 - 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐规范和 Chromium。
+- 验收：Actions 50002449093（提交 414b12315e，S374 与 S376 合并编译，三平台通过），在 arm64 SDK 上：
+  - `s376-accept` 17/17：
+    - 改写 buffer 后读到 `BS`，转移后得到 `S`。
+    - 可变长 buffer 抛 TypeError。
+    - `lastModified` 为 0/0/8192。
+    - 流错误原因保持 `'orig'`。
+    - `(a+)+$` 校验耗时 8ms（修前 12 秒）。
+    - `redirect:'error'` 抛 TypeError。
+    - XMLSerializer 非 Node 参数抛 TypeError。
+    - 外来命名空间属性不参与媒体反射。
+  - 回归：`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、`worker-clock-barrier` 2 轮通过。
+  - 第 6 项初版测试误在同一元素上先 `setAttributeNS` 再 `setAttribute`。按 DOM 规范，后者改写的是已有的同限定名外来属性，所以读不到空命名空间属性，已改为新元素断言。
 - 未验证：
-  - 未编译。
+  - Windows/x64 只构建未运行。
   - 本机页面没有 SharedArrayBuffer，共享内存分支只能靠代码审查。
   - Codex 浏览器 oracle 不可用。
   - 上游附带的 `moli-v8-test-util/tests/regexp_bindings.rs` 与 `moli-webapi-declare/tests/brand.rs` 未运行。
 
-## 2026-12-17 / S374 上游小优化：receiver 检查免哈希、缓存命中减拷贝与大块读取（进行中，未编译）
+## 2026-12-17 / S374 上游小优化：receiver 检查免哈希、缓存命中减拷贝与大块读取（arm64 SDK 已验收）
 
 来源是 S372 报告的 B2、B3、C1、C6，用户 2026-12-17 选定“先做 B2 B3 C1 C6”。
 
@@ -65,7 +77,10 @@
   - HTML 流仍按 16KiB 分块。
   - 逐个起线程、无背压的问题记入 `PLAN/DEBT.md`。
 - 使用手册无需改动：不改公开 API、配置和页面行为。
-- 未验证：未编译、未运行。
+- 验收：与 S376 合并编译（Actions 50002449093）。
+  - B2：receiver 回归在 `s376-accept` 中，非法 receiver 仍抛 `Illegal invocation`，继承链上的合法调用正常。
+  - C1/C6：缓存命中探针显示，200KB 可缓存资源连续两次 fetch 加一次 XHR 均完整（204,800 字节），服务器只收到 1 次请求，与修改前一致。
+- 未验证：性能收益未单独测量；上游单测 `moli-webapi-declare/tests/brand.rs` 未运行。
 
 ## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（arm64 SDK 已验收）
 

@@ -33,7 +33,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S376 修复审查第 1–6 项（20261217）
 
-- 【状态】进行中（源码已改，未编译）；【前置】S375；用户 2026-12-17 选定“先修 1-6”。
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S375；用户 2026-12-17 选定“先修 1-6”。
 - 【文件】
   - 1：moli-webidl/src/{non_shared_buffer.rs,lib.rs}、moli-renderer-v8/src/blob/parts.rs、context_bootstrap/file_api/file.rs。
   - 2：context_bootstrap/stream_adapter/{readable_state,tee,pipe_owner}.rs。
@@ -42,8 +42,15 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
   - 5：xml_serializer.rs。
   - 6：native_bridge/element/media/attributes.rs。
   - 新增验收脚本 scripts/gc-bench/s376-accept.cjs；文档 doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md、PLAN/DEBT.md。
-- 【证据】修复前 S373 SDK 跑 s376-accept：6/17 通过，失败项与目标一致；pattern 灾难性回溯实测卡住 12 秒。
-- 【下一步】与 S374 合并编译一次；arm64 SDK 跑 s376-accept（目标 17/17）、s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier。
+- 【证据】
+  - 修复前 S373 SDK 跑 s376-accept：6/17 通过；pattern 灾难性回溯实测卡住 12 秒。
+  - Actions 50002449093（提交 414b12315e）三平台通过。arm64 上：
+    - s376-accept 17/17。
+    - s373-accept 13/13。
+    - huaibao-input 10/10。
+    - huaibao-clock 17/17。
+    - worker-clock-barrier 2 轮通过。
+- 【下一步】审查剩余第 7–18 项等用户另定；DEBT 新增的 follow 模式过滤、内部数组同类写法待排期。
 
 ## S375 Codex 上游移植质量审查（20261217）
 
@@ -59,7 +66,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S374 上游小优化：B2、C1、C6（B3 拒绝）（20261217）
 
-- 【状态】进行中（源码已改，未编译）；【前置】S372；用户 2026-12-17 选定“先做 B2 B3 C1 C6”，同时要求用子代理审查 Codex 已接的上游批次（结果另记 S375）。
+- 【状态】已完成（随 S376 合并编译 50002449093，arm64 验收：B2 receiver 回归通过，C1/C6 缓存命中探针内容完整、服务器只收到 1 次请求）；【前置】S372；用户 2026-12-17 选定“先做 B2 B3 C1 C6”，同时要求用子代理审查 Codex 已接的上游批次（结果另记 S375）。
 - 【文件】
   - moli-webapi-declare/src/brand.rs、moli-webapi-declare/tests/brand.rs（B2）。
   - moli-renderer-v8/src/network/request_client.rs（C1）。

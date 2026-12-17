@@ -103,8 +103,10 @@ const check = (name, ok, actual) => results.push({name, ok: !!ok, actual});
       const v = document.createElement('video');
       v.setAttributeNS('urn:x', 'controls', ''); v.setAttributeNS('urn:x', 'crossorigin', 'use-credentials'); v.setAttributeNS('urn:x', 'preload', 'none');
       const foreign = {controls: v.controls, crossOrigin: v.crossOrigin, preload: v.preload};
-      v.setAttribute('controls', ''); v.setAttribute('crossorigin', ''); v.setAttribute('preload', 'none');
-      return {foreign, own: {controls: v.controls, crossOrigin: v.crossOrigin, preload: v.preload}};
+      // 新元素：同一元素上 setAttribute 会改写已有的同限定名外来属性（DOM 规范），不会新建空命名空间属性。
+      const w = document.createElement('video');
+      w.setAttribute('controls', ''); w.setAttribute('crossorigin', ''); w.setAttribute('preload', 'none');
+      return {foreign, own: {controls: w.controls, crossOrigin: w.crossOrigin, preload: w.preload}};
     })()`);
     check('6 外来命名空间同名属性不参与反射', media.foreign.controls === false && media.foreign.crossOrigin === null && media.foreign.preload !== 'none', media);
     check('6 空命名空间属性正常反射', media.own.controls === true && media.own.crossOrigin === 'anonymous' && media.own.preload === 'none', media);
