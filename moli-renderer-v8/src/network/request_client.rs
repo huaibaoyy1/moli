@@ -1364,16 +1364,23 @@ fn local_text_response(request: &Request) -> Option<Result<Response>> {
         .map(|result| result.map_err(anyhow::Error::msg))
 }
 
+/// 把内存缓存命中的子资源转成流式响应（上游 `51bc69048d`）。
+///
+/// 参数 `response` 按值消费：头部与已物化的正文直接移入流，不再整体复制一份正文。
+/// 返回流式响应；正文意外不是已物化状态，或入队失败时返回错误（不 panic）。
 fn streaming_raw_response_from_cached_subresource(
     response: RawResponse,
 ) -> Result<StreamingRawResponse> {
-    let mut head = response.head();
+    let (mut head, body) = response.into_parts();
     head.from_cache = true;
     for redirect in &mut head.redirect_chain {
         redirect.from_cache = true;
         redirect.network_extra_info_available = false;
     }
-    streaming_raw_response_from_head_and_body(head, response.clone_body_bytes())
+    let body = body
+        .try_into_materialized_bytes()
+        .map_err(|_| anyhow!("cached RawResponse body should remain materialized"))?;
+    streaming_raw_response_from_head_and_body(head, body)
 }
 
 pub(super) fn local_resource_override_response(

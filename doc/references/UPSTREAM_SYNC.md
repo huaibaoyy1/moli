@@ -177,6 +177,17 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 | B1 fetch 队列公平 | `eddaf627ad`、`e9178fef09` 的思路 | PORT-INTERNAL | 官方改的是 curl 运行时；本地 wreq 的 `drain_commands`/`drain_wreq_completions` 每轮各限 64 个。 |
 
 
+## 2026-12-17 小优化批次（S374）
+
+| 项 | 官方提交 | 分类 | 本地落点与差异 |
+| --- | --- | --- | --- |
+| B2 receiver 免哈希 | `a6e0fb0c8e` | PORT-INTERNAL | 原样套用 `moli-webapi-declare/src/brand.rs` 及上游单测 |
+| B3 集合 length | `3cb1ffea5c` | 拒绝（本地无对应收益） | 本地生成器不默认校验 receiver，callback 是唯一的品牌检查，照搬会丢校验 |
+| C1 缓存命中减拷贝 | `51bc69048d` | PORT-INTERNAL | `request_client.rs` 用 `into_parts` 移入正文；本地返回错误而非 `expect` |
+| C6 缓存读块 64KiB | `0bb1411f6d` | PORT-INTERNAL（部分） | 本地是独立线程加无界 channel，只接读块大小；共享 worker 和有界队列未接，见 DEBT |
+
+## 必须守住的本地合同
+
 - 不因接上游而改变原型顺序、属性描述符、属性所属层、构造语义、合法/非法receiver、错误类型或错误文本。
 - 不因内部优化绕过owner、Realm、线程归属、Page/iframe/Worker隔离、Promise取消和退休清理。
 - 不把官方curl、TLS或默认浏览器身份配置直接覆盖到本地wreq/指纹实现；先拆出与传输无关的语义修复。

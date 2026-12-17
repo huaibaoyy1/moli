@@ -1,5 +1,28 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / S374 上游小优化：receiver 检查免哈希、缓存命中减拷贝与大块读取（进行中，未编译）
+
+来源是 S372 报告的 B2、B3、C1、C6，用户 2026-12-17 选定“先做 B2 B3 C1 C6”。
+
+- B2 receiver 检查不再哈希（上游 `a6e0fb0c8e`，直接套用并附带上游单测 `moli-webapi-declare/tests/brand.rs`）
+  - 旧行为：每次原生方法或属性调用，在 `implements_interface` 里先按接口名查一次 FNV 哈希表，再沿继承链比较编号。
+  - 新行为：沿接收者自身的继承链直接比较接口名（链通常只有几层）。哈希表只在注册和初始化时使用。
+  - 判定结果与错误文本不变。
+- B3 集合 length 复用生成器校验（上游 `3cb1ffea5c`）：不做。
+  - 上游省掉的是“生成器校验一次、callback 再校验一次”里的重复。
+  - 本地生成器只在声明了 `receiver` 时才校验，集合 length 的 callback 本来就是唯一一次品牌查询。
+  - 本地已有静态 NodeList 长度复用（`static_collection_length_from_internal_field`）。
+  - 照搬会去掉 receiver 校验，导致 NodeList 的 getter 对 HTMLCollection 返回长度，而不是抛 `Illegal invocation`。
+- C1 内存缓存命中的子资源正文直接移入响应流（上游 `51bc69048d`）
+  - `streaming_raw_response_from_cached_subresource` 改为按值拆出头部和已物化的正文，少一次整块正文复制。
+  - 正文意外不是物化状态时返回错误，不 panic。
+- C6 缓存命中的原始响应体每次读 64KiB（上游 `0bb1411f6d`，本地适配）
+  - 本地缓存读取在独立线程同步读、写入无界 channel，与上游有界队列的结构不同，所以只把读块由 16KiB 提到 64KiB，`send` 次数和分块分配降到 1/4。
+  - HTML 流仍按 16KiB 分块。
+  - 逐个起线程、无背压的问题记入 `PLAN/DEBT.md`。
+- 使用手册无需改动：不改公开 API、配置和页面行为。
+- 未验证：未编译、未运行。
+
 ## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（arm64 SDK 已验收）
 
 来源是 S372 上游盘点报告（`doc/reports/UPSTREAM_SYNC_20261216.md`，仅本地，未入库）的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。

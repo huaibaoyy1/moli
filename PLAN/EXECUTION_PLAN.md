@@ -31,6 +31,17 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S374 上游小优化：B2、C1、C6（B3 拒绝）（20261217）
+
+- 【状态】进行中（源码已改，未编译）；【前置】S372；用户 2026-12-17 选定“先做 B2 B3 C1 C6”，同时要求用子代理审查 Codex 已接的上游批次（结果另记 S375）。
+- 【文件】
+  - moli-webapi-declare/src/brand.rs、moli-webapi-declare/tests/brand.rs（B2）。
+  - moli-renderer-v8/src/network/request_client.rs（C1）。
+  - moli-fetch/src/runtime.rs（C6）。
+  - PLAN/DEBT.md、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md（顺带补回 S373 误删的“必须守住的本地合同”标题）。
+- 【证据】无（未编译）。B3 不做的理由见 MOLI_IMPROVEMENTS S374。
+- 【下一步】与审查发现的修复合并后，统一编译一次并回归 s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier、gc-bench。
+
 ## S373 上游第一批移植：A1 最小版、A2、A3、B1（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S372；用户 2026-12-16 选定“做第一批，A1 用最小版”。

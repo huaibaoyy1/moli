@@ -287,3 +287,12 @@
 - 【发现时间】：20261209。
 - 【清理代价】：分类归档并保留原入口/既有引用；需核对依赖锚点和读取流程。
 - 【下次跟进】：独立台账整理或下次维护ERRORS入口时，核对引用后迁移旧记录。
+
+## 缓存命中原始响应体逐个起线程且无背压
+
+- 【位置】：moli-fetch/src/runtime.rs，缓存命中流式原始响应处理处 `thread::spawn(move || send_cached_raw_body_chunks(...))` 与 `send_cached_raw_body_chunks`（写入 `mpsc::UnboundedSender<Vec<u8>>`）。
+- 【负债类型】：性能/内存。每个缓存命中都新建一个 OS 线程；无界 channel 没有背压，接收端不读时整个正文会堆在内存里。上游已改为在共享 worker 池读取、有界队列加 512KiB 排队预算（`0bb1411f6d` 及其前置）。
+- 【确认状态】：待确认；S374 移植 C6 时发现，本轮只把读块提到 64KiB，未改线程与 channel。
+- 【发现时间】：20261217。
+- 【清理代价】：改为复用 `moli_file_api::body_data::read_body_on_worker` 一类共享执行器，并把 body channel 改为有界；会影响所有消费该 channel 的调用方与取消路径，需要回归缓存命中、取消、大文件流。
+- 【下次跟进】：做网络内存优化批次（S372 C 组）或排查缓存命中多的页面线程数/内存时。

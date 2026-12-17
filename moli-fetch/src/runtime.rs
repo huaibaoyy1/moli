@@ -2659,11 +2659,18 @@ fn complete_cached_streaming_raw_job(
     }
 }
 
+/// 缓存命中的原始响应体每次读取的字节数（上游 `0bb1411f6d` 由 16KiB 提到 64KiB）。
+///
+/// 本地缓存读取在独立线程同步进行并写入无界 channel，没有上游有界队列的排队预算问题；
+/// 读块变大只减少 `send` 次数与分块分配。HTML 流仍按 16KiB 分块，保持增量解析节奏。
+const CACHED_RAW_BODY_READ_BYTES: usize = 64 * 1024;
+
+/// 把缓存命中的原始响应体按块送入 `body_tx`；接收端已关闭时提前结束并返回 Ok，读取失败返回错误。
 fn send_cached_raw_body_chunks(
     body: &mut impl Read,
     body_tx: &mpsc::UnboundedSender<Vec<u8>>,
 ) -> Result<()> {
-    let mut buffer = [0u8; 16 * 1024];
+    let mut buffer = vec![0u8; CACHED_RAW_BODY_READ_BYTES];
     loop {
         let read = body
             .read(&mut buffer)
