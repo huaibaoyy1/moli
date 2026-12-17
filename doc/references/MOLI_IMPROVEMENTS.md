@@ -1,6 +1,6 @@
 # Moli 更新与维护记录
 
-## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（进行中，未编译）
+## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（arm64 SDK 已验收）
 
 来源是 S372 上游盘点报告（`doc/reports/UPSTREAM_SYNC_20261216.md`，仅本地，未入库）的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。
 
@@ -34,13 +34,24 @@
 - 验收：
   - 验收脚本为 `scripts/gc-bench/s373-accept.cjs`，共 13 项断言。
   - 旧 SDK（S371 方案 A 构建）上，直接运行会在 `WEBGL_debug_renderer_info()` 处使进程崩溃；跳过该调用后通过 5/13，失败的 8 项正是本批要改的行为。
-  - 新版待编译后实测。
+  - 新版：Actions 49941831279（提交 e8f5a9ce25，三平台构建通过）arm64 SDK 实测 13/13。
+    - 嵌套 100 层 setTimeout(0) 400ms、setInterval(0) 100 次 388ms。
+    - setInterval(10) 回调 3ms 时 20 次 203ms。
+    - Worker 嵌套 484ms。
+    - 点击后 isActive/hasBeenActive 为 true，5.3 秒后瞬时激活过期、sticky 保留。
+    - 五个接口 new 与直接调用都抛 `TypeError: Illegal constructor`，工厂实例正常。
+  - 回归（同一 SDK）：
+    - `scripts/huaibao-input-regression.cjs`：10/10。
+    - `scripts/huaibao-clock-regression.mjs`（改为加载该 SDK）：17/17。
+    - `scripts/worker-clock-barrier-regression.cjs`：2 轮通过。
+    - 鼠标校准 pipeline-test 67/67、ghost-cursor 9/9（纯 JS）。
 - 未验证：
-  - 未编译；本机无 Rust 工具链，类型检查依赖 Actions。
+  - Windows/x64 SDK 只构建未运行。
+  - 完整 renderer/WPT 未跑。
   - Codex 浏览器 oracle 不可用（阻塞），“应为”值取自 HTML 规范、上游测试与 Chromium 已知行为。
   - 真实站点未测。
 
-## 2026-12-10 / S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（进行中，3 秒版未编译）
+## 2026-12-10 / S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（3 秒版 arm64 已实测）
 
 - 问题：并发打开多个 Page 后即使完全空闲，进程 CPU 也随每页 JS 堆大小成倍上涨。arm64 SDK（Actions 48474432295）实测：10 个各持约 65MB 堆的空闲 Page 持续约 225% 单核，20 个约 338%；耗时集中在 isolate 线程（`render_runtime`）和 V8 GC 辅助线程。用户最初怀疑是事件循环短超时轮询，复核后排除：Page owner、Worker、curl 网络循环、拦截队列、Core↔Node 回调均为事件驱动，S320 已去掉结果轮询，只剩 CDP 等待类命令的 100ms 挂起检查（Node SDK 不用）。
 - 根因：上游代码中每个 Page 的 owner 维护任务每 1 秒调用一次 `notify_renderer_document_isolate_memory_pressure`，未达阈值时无条件发 `MemoryPressureLevel::Moderate`。V8（`src/heap/heap.cc` 的 `MemoryPressureNotification`/`CheckMemoryPressure`）每次从无切到 moderate 都会启动一轮 `kReduceMemoryFootprint` 整堆增量标记，处理后又把级别重置为无，所以等于每秒整堆回收一次。
@@ -57,7 +68,12 @@
   | 单页活对象超阈值（578MB，阈值 471MB） | 空闲 CPU 149%，页面可响应 | 空闲 CPU 145%，页面可响应（critical 保护仍在） |
 
 - 方案 A 的代价：新开页面和刚释放的垃圾要等 V8 内存缩减器（实测约 10–30 秒）才归还，期间每页多占几 MB 已提交堆。
-- 使用手册无需改动：不改公开 API、配置和返回值。未验证：3 秒版未编译、未实测；真实站点长时间运行的内存曲线未测；Codex 浏览器 oracle 不适用（纯内部 GC 节奏）。上游同步时必须保留本补丁，见 [UPSTREAM_SYNC 本地合同](UPSTREAM_SYNC.md#必须守住的本地合同)。
+- 3 秒版实测：随 S373 构建一起编译（Actions 49941831279，提交 e8f5a9ce25），arm64 用 `scripts/gc-bench/gc-compare.cjs` 测得：
+  - 20 页小堆空闲 CPU 3.0%（改前 8.0%）。
+  - 10 页各约 65MB 堆空闲 CPU 三个窗口 102/59/76%（改前 225%）。
+  - 释放后 10 秒内 RSS 回落到 225MB（改前 2 秒内）。
+  - 10 页持续制造垃圾 10s 时 CPU 10.1%、RSS 峰值 266MB（改前 13.4%、266MB）。
+- 使用手册无需改动：不改公开 API、配置和返回值。未验证：超阈值保护（`gc-critical.cjs`）未在 3 秒版复测；真实站点长时间运行的内存曲线未测；Codex 浏览器 oracle 不适用（纯内部 GC 节奏）。上游同步时必须保留本补丁，见 [UPSTREAM_SYNC 本地合同](UPSTREAM_SYNC.md#必须守住的本地合同)。
 
 ## 2026-12-10 / S366 `scrollIntoView` 的 `nearest` 对完全不可见元素误居中（开发版已验收）
 

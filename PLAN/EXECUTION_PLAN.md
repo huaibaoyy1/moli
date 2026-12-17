@@ -33,7 +33,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S373 上游第一批移植：A1 最小版、A2、A3、B1（20261217）
 
-- 【状态】进行中（源码已改，未编译）；【前置】S372；用户 2026-12-16 选定“做第一批，A1 用最小版”。
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S372；用户 2026-12-16 选定“做第一批，A1 用最小版”。
 - 【文件】
   - 新增：moli-renderer-v8/src/html_timer.rs、scripts/gc-bench/s373-accept.cjs。
   - A2：moli-renderer-v8/src/{lib.rs,host/timers.rs}、worker/{abort.rs,global_scope/timers.rs,global_scope/xhr.rs,thread/state.rs,thread/timers.rs,thread/dispatch/worker_messages.rs}、moli-time/src/timers.rs。
@@ -41,11 +41,16 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
   - A3：context_bootstrap/specs/{registry,types}.rs、context_bootstrap/assets/constructor_templates.rs、context_bootstrap/canvas{.rs,/constructors.rs,/objects.rs}。
   - B1：moli-fetch/src/runtime.rs。
   - 文档：doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
-- 【证据】旧 SDK 基线 `node scripts/gc-bench/s373-accept.cjs`：直接运行时，进程在 `WEBGL_debug_renderer_info()` 处 panic；跳过该调用后 5/13 通过，失败项与本批目标一一对应。新版未编译、未运行。
-- 【下一步】
-  1. 推送后触发 Actions `build-core.yml`。
-  2. 用 arm64 SDK 跑 s373-accept（目标 13/13）、`scripts/ghost-cursor.test.mjs`、鼠标校准 pipeline-test 与 gc-bench。
-  3. 任何失败按项回退。
+- 【证据】
+  - 旧 SDK 基线 `node scripts/gc-bench/s373-accept.cjs`：直接运行时，进程在 `WEBGL_debug_renderer_info()` 处 panic；跳过该调用后 5/13 通过。
+  - 第一次构建 49937743628：Windows/arm64 编译通过，因 MOLI_IMPROVEMENTS 链接未入库报告导致文档打包断言失败；x64 下载 V8 预编译库失败。由 e8f5a9ce25 修复。
+  - 第二次构建 49941831279：三平台通过。arm64 SDK 上：
+    - s373-accept 13/13。
+    - huaibao-input-regression 10/10。
+    - huaibao-clock-regression 17/17。
+    - worker-clock-barrier 2 轮通过。
+    - pipeline-test 67/67、ghost-cursor 9/9。
+- 【下一步】用户决定是否提交 S372 的 `.gitignore` 放行与两份报告；A1 的消费与 frame 传播、其余 A4–A7/B2–B5/C/D 候选等用户另定。
 
 ## S372 官方上游增量盘点（20261216）
 
@@ -56,7 +61,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（20261210）
 
-- 【状态】进行中（3 秒版已改源码，未编译）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高”，复核排除轮询，定位到每秒 moderate 内存压力。
+- 【状态】已完成（3 秒版随 S373 构建 49941831279 在 arm64 实测：小堆空闲 8.0→3.0%，大堆空闲 225%→约 59–102%，释放后 10 秒内回落；超阈值保护未复测）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高”，复核排除轮询，定位到每秒 moderate 内存压力。
 - 【过程】方案 A（去掉 moderate，提交 2d7de8c5，Actions 48522305971）arm64 实测空闲大堆 CPU 225%→0.1%，但用户试用后认为“不太行”，决定撤回方案 A、保留原逻辑并把周期改为 3 秒。
 - 【文件】moli-renderer-v8/src/runtime/owner_maintenance.rs、scripts/gc-bench/{gc-compare,gc-critical,small-idle}.cjs、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
 - 【下一步】用户同意后触发 Actions，用 `scripts/gc-bench/` 对照 1 秒基线测空闲 CPU、释放后内存与超阈值保护。
