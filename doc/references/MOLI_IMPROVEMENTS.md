@@ -1,5 +1,27 @@
 # Moli 更新与维护记录
 
+## 2026-12-17 / 首次浏览器对照（服务器无头 Chromium 130）
+
+- 背景：`AGENTS.md` 的浏览器验收规则是为 Codex 写的。用户确认 Claude 改用服务器上的无头 Chromium 作 oracle，这条约定写在仓库 `CLAUDE.md` 的“Claude Code 补充约定”。
+- 工具：`scripts/gc-bench/chromium-oracle.cjs`。同一套探针分别跑 Chromium 和 Moli SDK，共 87 个叶子值；结果 JSON 存在本地 `doc/evidence/browser-oracle-20261217/`（被忽略）。
+- 对照对象：headless Chromium 130.0.6723.31，2026-12-17 采集；被测为 S378 的 arm64 SDK（Actions 50030136625）。61 项一致。
+- 已确认与 Chromium 一致的 S376/S378 改动：
+  - S378：19 处方法 length、Streams 不调用页面 `catch`、onerror 严格 true、iframe 初始文档 quirks 且无 doctype、三种 Worker 主脚本的 Fetch Metadata、WorkerNavigator 无 vendor 等属性、HTTP/2 `statusText` 为空串、XHR 流式中断收尾。
+  - S376：Blob 构造顺序与分离检测、Streams 不受 `Array.prototype` 污染、`pattern` 不受 `RegExp.prototype.exec` 劫持、XMLSerializer 参数、媒体属性命名空间。
+- 更正 1 项：`SVGTransform.setMatrix.length`，Chromium 为 1，S378 照上游改成了 0，已改回。
+- 无法对照：B10（`Object.prototype.get` 污染后读 HTMLCollection 索引描述符）在 Chromium 130 中渲染进程崩溃，属于 Chromium 自身缺陷。Moli 按规范返回数据描述符。
+- 新发现的差异（未修，待用户排期）：
+  - `getClientRects()` 返回普通数组。`Object.prototype.toString` 得到 `[object Array]`，Chromium 为 `[object DOMRectList]`。
+  - `document.createEvent` 中，`BeforeUnloadEvent`、`DragEvent`、`HashChangeEvent` 返回普通 `Event`；`SubmitEvent` 本地支持，Chromium 抛 `NotSupportedError`。
+  - `document.<name>` 命名属性不可用：`document.probeForm` 本地为 undefined，Chromium 返回该表单。
+  - SVG `getComputedTextLength`、`getSubStringLength`、文本 `getBBox` 恒为 0。
+  - `new FontFace()` 刚构造时 status 为 loaded，Chromium 为 unloaded；`local()` 不存在的字体也能 load 成功，Chromium 为 NetworkError。
+  - fetch 不产生资源计时条目（F8）。
+  - 清空 `location.hash` 后 URL 末尾 `#` 被去掉，Chromium 保留 `/p#`。
+  - 无 Location 的 302：error 模式抛 TypeError，follow 模式返回 opaqueredirect；Chromium 两种都返回 `basic:302`。已在 DEBT 中，此次确认。
+  - HTTP/1 自定义 reason：Chromium 为 "Fine"，本地为 "OK"。已在 DEBT 中，此次确认。
+- 使用手册无需改动：只新增验证工具和证据。
+
 ## 2026-12-17 / S378 上游未接提交第一批：反检测差异与稳定性（arm64 SDK 已验收）
 
 来源：S377 盘点（本地报告 `doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md`）。用户 2026-12-17 按“对反检测用途有用”的取舍，选定第一批。
@@ -8,7 +30,8 @@
 
 1. 方法 `length`（上游 `63473feb30` 及上游后续数值）
    - 旧：IndexedDB 的 `put`/`add` 为 2，`count`/`getAll`/`openCursor` 为 1–2，`createIndex` 为 3，`transaction`/`createObjectStore` 为 2，`IDBCursor.continue` 为 1。
-   - 同类问题一并修正：`DOMTokenList.add`/`remove`、2D 与 Offscreen 的 `fill`、`SVGTransform.setMatrix` 改为 0，`XPathResult.snapshotItem` 改为 1。
+   - 同类问题一并修正：`DOMTokenList.add`/`remove`、2D 与 Offscreen 的 `fill` 改为 0，`XPathResult.snapshotItem` 改为 1。
+   - 更正：`SVGTransform.setMatrix` 一度按上游改为 0（SVG2 写法），Chromium 130 对照实测为 1，已改回 1（随下次构建生效）。
    - 新：按 WebIDL 只计必填参数，共 23 处声明。
    - `Element.animate` 本地是 1，正确，上游的 0 不跟。
 2. Streams 内部拒绝（上游 `8b08758bd1`）

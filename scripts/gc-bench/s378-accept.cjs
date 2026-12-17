@@ -63,7 +63,7 @@ const seen = {};
         fillOff: L(globalThis.OffscreenCanvasRenderingContext2D, 'fill'), snapshotItem: L(XPathResult, 'snapshotItem'), setMatrix: L(globalThis.SVGTransform, 'setMatrix')};
     })()`);
     const want = {put: 1, add: 1, count: 0, getAll: 0, getAllKeys: 0, openCursor: 0, createIndex: 2, idxCount: 0, idxGetAll: 0, idxOpenCursor: 0,
-      transaction: 1, createObjectStore: 1, cursorContinue: 0, tokenAdd: 0, tokenRemove: 0, fill2d: 0, fillOff: 0, snapshotItem: 1, setMatrix: 0};
+      transaction: 1, createObjectStore: 1, cursorContinue: 0, tokenAdd: 0, tokenRemove: 0, fill2d: 0, fillOff: 0, snapshotItem: 1, setMatrix: 1};
     const wrong = Object.keys(want).filter(k => len[k] !== want[k]);
     check('F7 方法 length 与 WebIDL 一致', wrong.length === 0, {wrong, len});
 
