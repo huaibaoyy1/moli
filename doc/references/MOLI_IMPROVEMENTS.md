@@ -1,6 +1,6 @@
 # Moli 更新与维护记录
 
-## 2026-12-17 / S379 按 Chromium 对照修可检测差异（进行中，编译中）
+## 2026-12-17 / S379 按 Chromium 对照修可检测差异（arm64 SDK 已验收）
 
 - 来源：首次浏览器对照（见下一节）。用户 2026-12-17 回复“先做这批吧”。
 - 依据：服务器无头 Chromium 130 实测，探针为 `scripts/gc-bench/s379-probe.cjs`、`s379-named-edge.cjs`、`s379-create-event.cjs`，比对工具为 `oracle-diff.py`。
@@ -33,7 +33,24 @@
 - 撤出：无 Location 的 3xx（DEBT 已补记）。window fetch 主路径拿不到重定向模式，改动面约 40 处，或者要碰缓存元数据，不值得。
 - 改正：`SVGTransform.setMatrix.length` 改回 1（上一节已记录），随本批一起编译。
 - 使用手册无需改动：只把标准 API 行为对齐 Chromium，不涉及公开配置和 huaibao 方法。
-- 未验证：编译中；Windows/x64 只编译不运行；Chromium 130 与 Moli 模拟的 Chrome 150 前后相差约 20 个大版本。
+- 首版构建后补修两处，提交 d0d52db2c2：
+  - `DOMRectList.prototype[Symbol.iterator]` 原是占位回调，展开语法会抛 TypeError，改为 `Array.prototype.values`（与 Chromium 一致）。
+  - `createEvent` 恢复 `DeviceMotionEvent`、`DeviceOrientationEvent`。首次全表对照在 about:blank 上做，这两个只在安全上下文暴露的接口被误判为不支持。
+- 验收：Actions 50086262394，三平台构建通过。在 arm64 SDK 上：
+  - `s379-probe` 与 Chromium 相同 144 项，剩余 9 项都不是 Moli 问题：
+    - 2 项是撤出的 302；
+    - 6 项是驱动差异：Playwright 新页面先停在 about:blank，`history.length` 多 1；
+    - 1 项是两种驱动对节点的序列化方式不同。
+  - `s379-named-edge` 15/15 一致；`s379-create-event` 全表一致。
+  - `chromium-oracle` 由 61 项一致提升到 71 项，剩余为已知项：statusText、302、SVG 文本、FontFace、fetch 资源计时，另有 Chromium 自身崩溃项和耗时数字。
+  - 回归：`s378-accept` 18/18、`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、Worker 时钟屏障通过、缓存命中探针一致。
+- 性能代价：`s379-doc-access-bench` 新旧 SDK 交替各 3 次。每次读取 `document.xxx` 多约 1.0–1.5 微秒；以 10 万次计，`createElement` 从 204–249 ms 升到 333–409 ms。
+- 顺带发现（未处理）：
+  - 旧 SDK 读一次 `document.body` 约 3.8 微秒、`document.title` 约 14 微秒，明显慢于 Chrome。
+  - 页面脚本长时间运行导致引擎作废后，`browser.close()` 会段错误。
+- 未验证：
+  - Windows/x64 只编译不运行。
+  - Chromium 130 与 Moli 模拟的 Chrome 150 前后相差约 20 个大版本。
 
 ## 2026-12-17 / 首次浏览器对照（服务器无头 Chromium 130）
 

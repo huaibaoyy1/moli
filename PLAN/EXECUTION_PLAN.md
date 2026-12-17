@@ -33,7 +33,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S379 按 Chromium 对照修可检测差异（20261217）
 
-- 【状态】进行中（已提交 d3620b696f，Actions 50077864072 编译中）。
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d3620b696f + d0d52db2c2，Actions 50086262394。
 - 【前置】首次浏览器对照（服务器无头 Chromium 130）。用户 2026-12-17 回复“先做这批吧”。
 - 【范围】
   - `location.hash`。
@@ -48,10 +48,15 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
   - 测试：`forms.rs`、`misc.rs`、`detached_document_and_element_surfaces.rs`。
   - WPT fixture：`form-submit-event-basic.html`。
   - 脚本：`scripts/gc-bench/{s379-probe,s379-named-edge,s379-create-event}.cjs`、`oracle-diff.py`。
+- 【证据】
+  - s379-probe：与 Chromium 相同 144 项，剩余 9 项为撤出项或驱动差异。
+  - named-edge 15/15，createEvent 全表一致。
+  - chromium-oracle：一致项 61→71。
+  - 回归全部通过。
+  - 性能：每次读取 document 属性多约 1.0–1.5 微秒。
 - 【下一步】
-  - arm64 SDK 跑 `s379-*` 三个探针，与 Chromium 逐项比对。
-  - 回归：s378、s376、s373 验收，输入回归，`huaibao.clock` 回归，Worker 时钟屏障。
-  - 额外看命名拦截器对 document 属性访问的性能影响。
+  - 字体与文本度量（需新增 profile 配置，待用户决定）。
+  - 可另查 document 属性读取本身偏慢、引擎作废后 close 段错误。
 
 ## S378 上游未接提交第一批：反检测与稳定性（20261217）
 
