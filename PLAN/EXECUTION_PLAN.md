@@ -31,6 +31,20 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S377 上游 b21b4f05..bdc114a0 未接提交盘点（20261217，只审不改）
+
+- 【状态】已完成（只审）；【前置】S375；用户 2026-12-17 要求“从第 1 项开始，用子代理，目前只审先不做，后续再决定做哪些”。
+- 【范围】3,300 个提交。去掉 S375 已审的 44 个；纯 CDP/协议/CI/文档的 521 个按 S217 的范围排除；其余 2,735 个分三组（渲染 854、网络存储 888、DOM/运行时 993），由 3 个只读子代理审查，主线程合并、去重，并复核 10 项。
+- 【证据】合并报告：doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md；分组报告与逐提交分类：doc/reports/upstream-unported-20261217/（均只在本地）。
+- 【结论】
+  - 约 25 个 P1 批次：深层 DOM/SVG 栈溢出、Taffy 网格死循环、OPFS 死锁、iframe realm 泄漏、Sec-Fetch/statusText/WS 头大小写等服务端可见差异、UA 样式表/DOMRectList/document 命名属性/iframe quirks/FontFace 等页面可检测差异。
+  - 7 项需用户决定：Cookie 默认 Lax、30 秒总超时、内存压力节流（关联 S371）、TouchEvent、WorkerNavigator、Taffy/Stylo 升级、输入事件域。
+  - 渲染组 246 个依赖上游新布局架构，整体 DEFER。
+- 【未覆盖】
+  - 约 1,200 个只按标题或代码前像判断：G1 架构 DEFER 246、G2 待核 214、G3 未核 340，三组 refactor 496。
+  - 没有编译、运行和 oracle。
+- 【下一步】用户从报告第 6 节挑选批次后，再按 AGENTS 的上游同步流程逐批接入。
+
 ## S376 修复审查第 1–6 项（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S375；用户 2026-12-17 选定“先修 1-6”。
