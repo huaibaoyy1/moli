@@ -2,7 +2,7 @@
 
 ## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（进行中，未编译）
 
-来源是 [S372 上游盘点报告](../reports/UPSTREAM_SYNC_20261216.md) 的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。
+来源是 S372 上游盘点报告（`doc/reports/UPSTREAM_SYNC_20261216.md`，仅本地，未入库）的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。
 
 - A1 `navigator.userActivation`（最小版，参考上游 `66f05cde89`/`19bafcc899`）
   - 旧行为：`isActive`/`hasBeenActive` 只在 CDP `userGesture` 求值期间为 true，原生点击后仍恒为 false，页面可检测。
