@@ -31,6 +31,18 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S375 Codex 上游移植质量审查（20261217）
+
+- 【状态】已完成（只读审查，未改源码、未编译）；【前置】S183–S196、S218–S222、S311；用户 2026-12-17 担心 Codex 的同步没做好，要求用子代理审查。
+- 【方法】3 个只读子代理按 layout、网络/消息、DOM/CSS 分域，逐提交对照上游 diff 与本地落点；主线程抽查 11 条关键结论，全部成立。
+- 【结论】
+  - layout 无接错。
+  - 网络/消息：1 处接错（Blob/File 构造）、1 处文档称已接实际未接（`650a15fa7e`）、若干半截。
+  - DOM/CSS：主体完整，漏接同域修复（pattern 隔离匹配、XMLSerializer 校验）、媒体 getter 半截。
+  - 共 18 项待修，按严重度排序。
+- 【文件】doc/reports/UPSTREAM_PORT_REVIEW_20261217.md（本地，未入库）。
+- 【下一步】等用户选择要修的项；修复与 S374 合并后统一编译、回归。
+
 ## S374 上游小优化：B2、C1、C6（B3 拒绝）（20261217）
 
 - 【状态】进行中（源码已改，未编译）；【前置】S372；用户 2026-12-17 选定“先做 B2 B3 C1 C6”，同时要求用子代理审查 Codex 已接的上游批次（结果另记 S375）。
