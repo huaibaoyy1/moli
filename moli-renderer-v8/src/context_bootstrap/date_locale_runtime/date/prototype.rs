@@ -2,7 +2,7 @@ use super::*;
 use crate::util::call_script_visible_function;
 
 use super::super::{
-    intl::{intl_date_locales_with_default, intl_datetime_options_with_default_timezone},
+    intl::{DateLocaleFormat, cached_date_locale_formatter, intl_date_locales_with_default, intl_datetime_options_with_default_timezone},
     overrides::current_date_locale_overrides,
 };
 
@@ -79,6 +79,24 @@ fn set_date_locale_method_result<'s>(
     original: DateIntrinsic,
     action: &str,
 ) {
+    let kind = match original {
+        DateIntrinsic::ToLocaleDateString => DateLocaleFormat::Date,
+        DateIntrinsic::ToLocaleTimeString => DateLocaleFormat::Time,
+        _ => DateLocaleFormat::DateTime,
+    };
+    // 无参（或全部 undefined）且接收者是有效 Date：复用本 Realm 缓存的原生格式器，结果与通用路径相同。
+    // 无效 Date、错误接收者和带参调用仍走通用路径，由原生实现给出 "Invalid Date" 或原生错误。
+    if (0..args.length()).all(|index| args.get(index).is_undefined())
+        && let Ok(date) = v8::Local::<v8::Date>::try_from(args.this())
+        && date.value_of().is_finite()
+        && let Some(format) = cached_date_locale_formatter(scope, kind)
+    {
+        let receiver = v8::undefined(scope).into();
+        if let Some(value) = call_script_visible_function(scope, format, receiver, &[date.into()], action) {
+            rv.set(value);
+        }
+        return;
+    }
     let Some(original) = original_date_method(scope, original) else {
         rv.set_undefined();
         return;

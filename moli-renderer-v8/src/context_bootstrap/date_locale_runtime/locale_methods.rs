@@ -140,11 +140,19 @@ fn forward_with_defaults<'s>(
     let (locale, timezone) = current_date_locale_overrides(scope);
     let undefined: v8::Local<v8::Value> = v8::undefined(scope).into();
     let mut forwarded = (0..args.length()).map(|index| args.get(index)).collect::<Vec<_>>();
-    if let Some(locale) = locale.as_deref()
-        && let Some(list) = defer_locale_list(scope, forwarded.get(locale_index).copied().unwrap_or(undefined), locale, LocaleIntrinsics::new(data.canonicalize, data.supported))
-    {
-        if forwarded.len() <= locale_index { forwarded.resize(locale_index + 1, undefined); }
-        forwarded[locale_index] = list.into();
+    if let Some(locale) = locale.as_deref() {
+        let requested = forwarded.get(locale_index).copied().unwrap_or(undefined);
+        // 页面省略 locales 时传默认标签字符串：V8 只对 undefined/字符串 locales 复用缓存的 ICU 对象，
+        // 传列表对象会让每次调用都重建 Collator/NumberFormat（实测慢 20–30 微秒）。
+        let replacement = if requested.is_undefined() {
+            crate::util::v8_string(scope, locale).map(Into::into)
+        } else {
+            defer_locale_list(scope, requested, locale, LocaleIntrinsics::new(data.canonicalize, data.supported)).map(Into::into)
+        };
+        if let Some(replacement) = replacement {
+            if forwarded.len() <= locale_index { forwarded.resize(locale_index + 1, undefined); }
+            forwarded[locale_index] = replacement;
+        }
     }
     if let (Some(index), Some(timezone)) = (timezone_index, timezone.as_deref())
         && let Some(options) = intl_datetime_options_with_default_timezone(scope, forwarded.get(index).copied(), timezone)

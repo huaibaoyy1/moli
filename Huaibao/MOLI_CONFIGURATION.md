@@ -45,9 +45,9 @@ Core/连接就绪 -> 读取PageOptions -> 原生校验/读取资产 -> 创建初
 | emulation | 内置chrome_*字符串或{file: 路径}；省略/null默认chrome_154 | 只选TLS/H2，不随UA版本变化；未知内置名称、坏文件/字段拒绝。完整集合与文件格式见[传输套件](PAGE_EMULATION.md)、[外部文件](EXTERNAL_EMULATION.md) |
 | userAgent | 可选非空字符串 | 顶层决定请求UA及Navigator，不从profile旧userAgent补齐；非法头字符拒绝 |
 | acceptLanguage | 可选语言字符串；无覆盖时通常为en-US,en;q=0.9，有profile语言偏好时按原生规则形成基础身份 | 顶层显式值优先；禁止NUL/CR/LF；profile.language/languages仍按自身读取规则参与可见值 |
-| country | 两字母国家/地区码；首尾空格会去除，按ASCII大写匹配；内部表覆盖用户提供的232个码 | 默认推导locale、IANA时区和Accept-Language；`us`、`Us`、`US`等价。当前国家快照已接入Page配置链，原生Date/Intl消费仍在S211验收中 |
-| locale | 可选Intl locale字符串；省略时使用country映射 | 只覆盖locale，不改变country推导的时区；country存在时优先级为显式locale > country默认 > 系统默认 |
-| timeZone | 可选 IANA 时区字符串，省略时可由 `country` 推导 | `newPage()` 或 `reset()` 校验后应用于 Page 的 `Date` 和 `Intl.DateTimeFormat`，iframe 与 Dedicated Worker 继承。显式传给 Intl 的时区优先，开发协议的进程级时区覆盖是独立入口 |
+| country | 两字母国家/地区码；首尾空格会去除，按ASCII大写匹配；内部表覆盖用户提供的232个码 | 默认推导locale、IANA时区和Accept-Language；`us`、`Us`、`US`等价。每个Page独立生效，同一进程里不同Page可设不同国家；推导出的locale/时区作用范围见下两行 |
+| locale | 可选BCP47语言标签，例如`ja-JP`、`zh-Hant-TW`；大小写会规范化，`en_US`这类非BCP47写法或非法标签使`newPage()`/`reset()`报错；省略时使用country映射 | 设为本Page省略locales时的默认locale：全部Intl服务（Collator、DateTimeFormat、DisplayNames、DurationFormat、ListFormat、NumberFormat、PluralRules、RelativeTimeFormat、Segmenter），`Date`/`Number`/`BigInt`/数组/Temporal的`toLocaleString`系列，`String`的`localeCompare`/`toLocaleUpperCase`/`toLocaleLowerCase`，以及`Date#toString`括号内时区名的语言；历法、数字系统、12/24小时制随之变化。页面显式传入且受支持的locale优先。可单独使用（不传country/timeZone也生效），不改变时区，也不改变`navigator.language`；有country时Accept-Language按此locale推导。优先级：显式locale > country默认 > 系统默认。iframe与Dedicated Worker继承，Page之间独立 |
+| timeZone | 可选 IANA 时区字符串，省略时可由 `country` 推导 | `newPage()` 或 `reset()` 校验后应用于 Page 的 `Date`（本地时间、`toString` 括号内时区名）、Intl 默认时区、`Temporal.Now` 和 `document.lastModified`，iframe 与 Dedicated Worker 继承，Page 之间独立。显式传给 Intl/Temporal 的时区优先，开发协议的进程级时区覆盖是独立入口 |
 | countryPolicy | `{locale,timeZone,acceptLanguage,navigatorLanguage}`布尔开关，默认`true,true,true,false` | 控制国家配置分别影响Intl/Date、时区、请求Accept-Language和Navigator语言；`navigatorLanguage`默认关闭，避免国家配置隐式改写`navigator.language/languages` |
 | userAgentData | brands/mobile/platform必填，高熵字段可选 | 必须同时给非空userAgent；同一份输入供Navigator和Client Hints，实际发头受请求策略约束 |
 | memory | {jsHeapSizeLimit: 正JS安全整数}，单位字节；省略/null保留原V8可见上限 | 只改performance.memory/console.memory可见上限，不扩大真实V8堆。memory对象内的null、0、负数、小数或超安全整数拒绝 |

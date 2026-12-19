@@ -134,6 +134,9 @@ pub(super) fn install_intl_default_override_constructors<'s>(
             .get(scope, v8str(scope, "prototype").into())
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
             .ok_or_else(|| anyhow!("missing native Intl.{name}.prototype"))?;
+        if uses_timezone {
+            retain_date_time_format(scope, global, original, prototype);
+        }
         replace_constructor_natively(scope, intl, key, original, prototype, handler)?;
     }
     Ok(())
@@ -206,20 +209,29 @@ fn intl_constructor_proxy_construct_callback<'s>(
     }
 }
 
+/// 给 Intl 构造实参补本 Realm 的默认 locale 与时区；返回用于标记 resolvedOptions 默认身份的来源：
+/// 字符串表示页面省略了 locales，对象是延迟列表（只有页面请求全部不受支持时才带默认标记）。
 fn apply_intl_constructor_defaults<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     arguments: v8::Local<'s, v8::Array>,
     data: IntlConstructorData<'s>,
-) -> Option<v8::Local<'s, v8::Object>> {
+) -> Option<v8::Local<'s, v8::Value>> {
     let (locale_override, timezone_override) = current_date_locale_overrides(scope);
     let locale_list = locale_override.as_deref().and_then(|locale| {
-        // The Proxy trap array is internal and dense. Reading beyond its
+        // The trap array is internal and dense. Reading beyond its
         // length would incorrectly consult the page's Array.prototype.
         let original = if arguments.length() == 0 {
             v8::undefined(scope).into()
         } else {
             arguments.get_index(scope, 0)?
         };
+        // 页面省略 locales 时直接传默认标签字符串：结果与默认 locale 相同，且不必为每次构造
+        // 规范化/匹配一遍列表；resolvedOptions 仍按这个字符串标记默认身份。
+        if original.is_undefined() {
+            let tag: v8::Local<v8::Value> = v8_string(scope, locale)?.into();
+            define_v8_array_data_property(scope, arguments, 0, tag)?;
+            return Some(tag);
+        }
         let list = locales::defer_locale_list(
             scope,
             original,
@@ -227,7 +239,7 @@ fn apply_intl_constructor_defaults<'s>(
             LocaleIntrinsics::new(data.canonicalize_locales, data.supported_locales),
         )?;
         define_v8_array_data_property(scope, arguments, 0, list.into())?;
-        Some(list)
+        Some(list.into())
     });
     if data.uses_timezone
         && let Some(timezone) = timezone_override.as_deref()
@@ -247,14 +259,19 @@ fn apply_intl_constructor_defaults<'s>(
 fn tag_intl_default_locale<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     result: v8::Local<'s, v8::Value>,
-    locale_list: Option<v8::Local<'s, v8::Object>>,
+    locale_list: Option<v8::Local<'s, v8::Value>>,
 ) {
     // Supplying the emulated default as an explicit locale can minimize a
     // service's resolved tag (for example Collator may report `fr`). ICU's
     // overridden default, and therefore Chromium, retains `fr-FR`. Tag the
     // instance so resolvedOptions can expose that same default identity.
-    if let Some(list) = locale_list
-        && let Some(locale) = get_private_value(scope, list, locales::DEFAULT_LOCALE_SLOT)
+    let Some(source) = locale_list else { return; };
+    let locale = if source.is_string() {
+        Some(source)
+    } else {
+        v8::Local::<v8::Object>::try_from(source).ok().and_then(|list| get_private_value(scope, list, locales::DEFAULT_LOCALE_SLOT))
+    };
+    if let Some(locale) = locale
         && let Ok(instance) = v8::Local::<v8::Object>::try_from(result)
     {
         set_private_value(scope, instance, INTL_DEFAULT_LOCALE_SLOT, locale);
@@ -266,6 +283,10 @@ pub(super) fn intl_date_locales_with_default<'s>(
     original: v8::Local<'s, v8::Value>,
     locale: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
+    // 页面省略 locales 时传字符串，结果相同且省去列表规范化。
+    if original.is_undefined() {
+        return v8_string(scope, locale).map(Into::into);
+    }
     locales::defer_date_locale_list(scope, original, locale).map(Into::into)
 }
 
@@ -353,4 +374,68 @@ fn intl_datetime_options_get_callback<'s>(
     } else {
         rv.set(value);
     }
+}
+
+const ORIGINAL_DATE_TIME_FORMAT_SLOT: &str = "__moliOriginalDateTimeFormat";
+const DATE_TIME_FORMAT_FORMAT_GETTER_SLOT: &str = "__moliDateTimeFormatFormatGetter";
+const DATE_LOCALE_FORMATTER_SLOTS: [&str; 3] = ["__moliDateToLocaleStringFormat", "__moliDateToLocaleDateStringFormat", "__moliDateToLocaleTimeStringFormat"];
+
+/// `Date.prototype.toLocale*` 无参调用对应的格式器种类：按 ECMA-402 ToDateTimeOptions 补的默认字段。
+#[derive(Clone, Copy)]
+pub(super) enum DateLocaleFormat {
+    DateTime = 0,
+    Date = 1,
+    Time = 2,
+}
+
+/// 安装期保存原始 `Intl.DateTimeFormat` 与原型上 `format` 的 getter，供快路径使用；
+/// 之后页面替换全局构造器或原型 getter 都影响不到它们。只在安装期调用，失败时快路径自动不可用。
+fn retain_date_time_format<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, original: v8::Local<'s, v8::Function>, prototype: v8::Local<'s, v8::Object>) {
+    set_private_value(scope, global, ORIGINAL_DATE_TIME_FORMAT_SLOT, original.into());
+    let key = v8str(scope, "format");
+    if let Some(descriptor) = prototype.get_own_property_descriptor(scope, key.into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+        && let Some(getter) = descriptor.get(scope, v8str(scope, "get").into()).filter(|value| value.is_function())
+    {
+        set_private_value(scope, global, DATE_TIME_FORMAT_FORMAT_GETTER_SLOT, getter);
+    }
+}
+
+/// 返回本 Realm 缓存的原生 `format` 函数，等价于无参调用对应的 `Date.prototype.toLocale*`。
+///
+/// V8 只在 locales 为 undefined/字符串且 options 为 undefined 时复用缓存格式器，而补默认时区必须传
+/// options，所以这里用原始构造器按“本 Realm locale + 默认字段 + 时区”建一次格式器并缓存（每次省约 100 微秒）。
+/// options 是无原型对象，页面在 `Object.prototype` 上的 getter 观察不到。返回 None 时调用方走通用路径。
+pub(super) fn cached_date_locale_formatter<'s>(scope: &mut v8::PinScope<'s, '_>, kind: DateLocaleFormat) -> Option<v8::Local<'s, v8::Function>> {
+    let global = scope.get_current_context().global(scope);
+    let slot = DATE_LOCALE_FORMATTER_SLOTS[kind as usize];
+    if let Some(cached) = get_private_value(scope, global, slot) {
+        return v8::Local::<v8::Function>::try_from(cached).ok();
+    }
+    let constructor = v8::Local::<v8::Function>::try_from(get_private_value(scope, global, ORIGINAL_DATE_TIME_FORMAT_SLOT)?).ok()?;
+    let getter = v8::Local::<v8::Function>::try_from(get_private_value(scope, global, DATE_TIME_FORMAT_FORMAT_GETTER_SLOT)?).ok()?;
+    let (locale, timezone) = current_date_locale_overrides(scope);
+    let fields: &[&'static str] = match kind {
+        DateLocaleFormat::DateTime => &["year", "month", "day", "hour", "minute", "second"],
+        DateLocaleFormat::Date => &["year", "month", "day"],
+        DateLocaleFormat::Time => &["hour", "minute", "second"],
+    };
+    let null = v8::null(scope).into();
+    let options = v8::Object::with_prototype_and_properties(scope, null, &[], &[]);
+    let numeric = v8_string(scope, "numeric")?;
+    for &field in fields {
+        options.create_data_property(scope, v8str(scope, field).into(), numeric.into())?;
+    }
+    if let Some(timezone) = timezone.as_deref() {
+        let zone = v8_string(scope, timezone)?;
+        options.create_data_property(scope, v8str(scope, "timeZone").into(), zone.into())?;
+    }
+    let locales: v8::Local<v8::Value> = match locale.as_deref() {
+        Some(locale) => v8_string(scope, locale)?.into(),
+        None => v8::undefined(scope).into(),
+    };
+    let instance = constructor.new_instance(scope, &[locales, options.into()])?;
+    let format = call_script_visible_function(scope, getter, instance.into(), &[], "read native Intl.DateTimeFormat format")?;
+    let format = v8::Local::<v8::Function>::try_from(format).ok()?;
+    set_private_value(scope, global, slot, format.into());
+    Some(format)
 }

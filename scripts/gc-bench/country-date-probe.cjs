@@ -20,6 +20,10 @@ const CASES = [
   ['US+fr-FR', {country: 'US', locale: 'fr-FR'}, {locale: 'fr-FR', timezoneId: 'America/New_York'}],
   ['tzOnly', {timeZone: 'Asia/Tokyo'}, {timezoneId: 'Asia/Tokyo'}],
   ['JP+navLang', {country: 'JP', countryPolicy: {navigatorLanguage: true}}, {locale: 'ja-JP', timezoneId: 'Asia/Tokyo'}],
+  ['TR', {country: 'TR'}, {locale: 'tr-TR', timezoneId: 'Europe/Istanbul'}],
+  ['SE', {country: 'SE'}, {locale: 'sv-SE', timezoneId: 'Europe/Stockholm'}],
+  ['localeOnly', {locale: 'de-DE'}, {locale: 'de-DE'}],
+  ['JP+tzOff', {country: 'JP', countryPolicy: {timeZone: false}}, {locale: 'ja-JP'}],
 ];
 
 /** 页面内采集：固定时间点，避免依赖当前时间。 */
@@ -40,7 +44,16 @@ const COLLECT = `(() => {
     rtf: T(() => new Intl.RelativeTimeFormat().format(-1, 'day')),
     plural: T(() => new Intl.PluralRules().resolvedOptions().locale),
     listFmt: T(() => new Intl.ListFormat().format(['a', 'b', 'c'])),
-    localeUpper: 'i'.toLocaleUpperCase(),
+    localeUpper: 'i'.toLocaleUpperCase(), localeLower: 'I'.toLocaleLowerCase(),
+    localeSort: ['z', '\u00e4', 'a', 'o', '\u00f6'].sort((a, b) => a.localeCompare(b)).join(''),
+    explicitLocale: (1234.5).toLocaleString('en-US') + '|' + new Intl.DateTimeFormat('en-GB').resolvedOptions().locale,
+    unsupportedLocale: new Intl.NumberFormat('xx').resolvedOptions().locale,
+    bigint: T(() => (12345678901234567890n).toLocaleString()),
+    arrayLocale: [1234.5, d].toLocaleString(),
+    displayNames: T(() => new Intl.DisplayNames(undefined, {type: 'region'}).of('US')),
+    segmenter: T(() => new Intl.Segmenter().resolvedOptions().locale),
+    dateCall: typeof self.document === 'object' ? Date().replace(/^.*GMT/, 'GMT') : 'n/a',
+    lastModified: self.document ? document.lastModified.slice(11) : 'n/a',
     navLanguage: self.navigator.language, navLanguages: [...self.navigator.languages],
   };
 })()`;
@@ -59,7 +72,7 @@ async function collectAll(evalJson) {
 
 (async () => {
   let lastLang = '';
-  const server = http.createServer((q, res) => { lastLang = q.headers['accept-language'] || ''; res.writeHead(200, {'Content-Type': 'text/html'}); res.end('<!doctype html><body></body>'); });
+  const server = http.createServer((q, res) => { lastLang = q.headers['accept-language'] || ''; res.writeHead(200, {'Content-Type': 'text/html', 'Last-Modified': 'Wed, 15 Jul 2026 12:34:56 GMT'}); res.end('<!doctype html><body></body>'); });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/`;
   const out = {};

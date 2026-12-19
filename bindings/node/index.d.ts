@@ -242,11 +242,11 @@ export interface PageOptions {
    */
   country?: string;
   /**
-   * 显式Intl locale，优先于country推导；只改locale，不同时更改时区。
+   * 显式BCP47 locale（如ja-JP），优先于country推导；非法标签使newPage/reset拒绝。设为本Page全部Intl服务及toLocaleString/localeCompare/toLocaleUpperCase等省略locales时的默认值，页面显式传入的受支持locale优先；可单独使用，不更改时区和navigator.language，iframe/Dedicated Worker继承，Page之间独立。
    */
   locale?: string;
   /**
-   * 显式IANA时区，例如Asia/Shanghai；创建/reset校验并设置Page独立Date/Intl，iframe及Dedicated Worker继承，非法时区拒绝。
+   * 显式IANA时区，例如Asia/Shanghai；创建/reset校验并设置Page独立的Date、Intl默认时区、Temporal.Now与document.lastModified，iframe及Dedicated Worker继承，非法时区拒绝。
    */
   timeZone?: string;
   /**
