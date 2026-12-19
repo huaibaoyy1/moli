@@ -52,7 +52,7 @@ pub(crate) fn install<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s
 ///
 /// # 错误
 /// 读取属性名或复制属性失败时报错，调用方中止本次 `huaibao` 安装。
-fn retain_host<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, groups: [(&str, v8::Local<'s, v8::Object>); 7]) -> Result<()> {
+fn retain_host<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, groups: [(&'static str, v8::Local<'s, v8::Object>); 7]) -> Result<()> {
     let table = new_null_prototype_object(scope);
     for (group_name, group) in groups {
         let copy = new_null_prototype_object(scope);
