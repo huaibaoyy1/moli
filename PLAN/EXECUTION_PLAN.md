@@ -1135,4 +1135,5 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【文件】总入口 [S-persona-handoff.md](S-persona-handoff.md)（Firefox、Safari、Mac 版 Chrome 的工作包、文件落点、验收与复现命令）；Firefox 依据 [S-firefox-persona.md](S-firefox-persona.md)；新增脚本 `scripts/gc-bench/{jsc-oracle.cjs,mac-chrome-check.cjs}`。
 - 【证据】jsc 2.52.6 与 S383 SDK 实测，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。
 - 【阻塞项】Windows/Mac 真机数据；真机采集入口尚未制作。
-- 【20261219 补充】API 表面全量采集：`doc/references/persona-surface/`（Firefox 实测、Safari 由 MDN 数据推得、Chrome Worker 缺口）；覆盖表与未采集项见交接文档 §2.5。对照时发现现有 Chrome 身份的 WebGL 常量大面积为 0、Worker 缺 128 个全局，未修，见 §2.6 与 `PLAN/DEBT.md`。
+- 【20261219 补充】API 表面全量采集：`doc/references/persona-surface/`（Firefox 实测、Safari 由 MDN 数据推得、Chrome Worker 缺口）；覆盖表与未采集项见交接文档 §2.5。
+- 【20261219 Chrome 154 复核】改用 Google Chrome 正式版 154.0.8037.92 对照：Math、报错、TLS、HTTP/2 设置一致；确认并登记 C1–C16 共 16 项缺陷（§2.6），均未修，等用户定范围。证据 `doc/evidence/chrome154-oracle-20261219/`（本地）。

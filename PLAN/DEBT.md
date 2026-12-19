@@ -347,11 +347,11 @@
 - 【清理代价】：小，改用 `current_dom_time_millis` 同一坐标；需同时核对 ResizeObserver/PerformanceObserver 等出口并编译验收。
 - 【下次跟进】：下一次改动 renderer 并触发三平台构建时一并处理。
 
-## WebGL 常量大面积为 0、Worker 缺全局
+## 默认 Chrome 身份与真 Chrome 154 的差异（C1–C15）
 
-- 【位置】：`moli-renderer-v8/src/context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs`；Worker 全局安装在 `moli-renderer-v8/src/worker/`。
-- 【负债类型】：标准常量占位值未填（与 Chromium 130 相比，WebGL1 298 个中 251 个、WebGL2 559 个中 453 个错写成 0）；Dedicated Worker 比 Chromium 130 少 128 个全局。两者都能被页面直接区分。
-- 【确认状态】：已确认（S371、S383 SDK 均复现；常量自首次集成提交 c61dfd156a 起即如此）。Worker 名单须按 Chrome 154 复核。
+- 【位置】：逐项落点见 `PLAN/S-persona-handoff.md` §2.6，名单见 `doc/references/persona-surface/CHROME154_API_DIFF.md`。
+- 【负债类型】：标准常量写成 0、请求头多发或取值不同、全局描述符与顺序不同、Worker 缺 158 个全局等，页面或服务器可直接区分。
+- 【确认状态】：已确认（S383 SDK 对 Google Chrome 正式版 154.0.8037.92，Linux arm64；平台相关项待 Windows 复核）。
 - 【发现时间】：20261219。
-- 【清理代价】：常量为纯数据修正，小；Worker 全局需逐接口确认可用性与行为，大。
-- 【下次跟进】：用户决定后优先处理，详见 `PLAN/S-persona-handoff.md` §2.6。
+- 【清理代价】：C1–C6 小到中；C7–C11 涉及公开表面，需用户同意；C12 大。
+- 【下次跟进】：用户决定范围后开工。

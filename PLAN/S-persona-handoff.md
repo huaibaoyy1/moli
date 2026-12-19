@@ -112,14 +112,33 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 
 标“没有”的项，开工前必须先采集，不能按经验填。
 
-### 2.6 现有 Chrome 身份的缺陷（对照时发现，未修）
+### 2.6 现有 Chrome 身份的缺陷（未修）
 
-这些与 Firefox/Safari 无关，但影响当前产品，建议最先修：
+对照物：**Google Chrome 正式版 154.0.8037.92**（Linux arm64、有界面、20261219），与默认身份同一大版本。完整名单见 `doc/references/persona-surface/CHROME154_API_DIFF.md`。
 
-1. **WebGL 常量大面积为 0**【事实】：`WebGLRenderingContext` 的 298 个常量有 251 个错写成 0，`WebGL2RenderingContext` 的 559 个有 453 个错写成 0，例如 `LINES` 应为 1、`STENCIL_BUFFER_BIT` 应为 1024；少数常量本来就是 0，不要误改。对照值来自 Chromium 130，与 Firefox 162 没有冲突。源码里直接写成 `value = 0u32`（`context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs`）。正确值取 `firefox-surface.json` 或 Khronos 规范。
-2. **Dedicated Worker 缺全局**【事实】：Chromium 130 的 Worker 有 313 个全局，Moli 有 214 个，缺 128 个，如 `URLPattern`、`PerformanceObserver`、`DOMMatrix`、`MediaSource`、`VideoDecoder`、`GPU*`、`USB*`，逐个用 `in self` 复核均取不到。名单见 `doc/references/persona-surface/CHROME_WORKER_GAPS.md`。
-3. 少量方法 `length` 与描述符和 Chromium 130 不同，如 `Document.importNode`（2 对 1）、`XPathResult` 成员不可枚举；改前须在真 Chrome 154 上复核。
-4. `IntersectionObserverEntry.time` 返回 epoch 时间，见 `PLAN/DEBT.md`。
+**已与真 Chrome 154 一致，不用动**【事实】：Math（44088 个值 0 差异）、报错文本、调用栈、`toString`、`Intl`、数字与日期格式、`performance.now` 步长；TLS 各字段（扩展按集合比较，Chrome 本身随机排序）；HTTP/2 SETTINGS；导航与子资源请求头的相对顺序。`performance.now` 的小数误差与“系统开机时长”模型吻合，S383 的做法成立。
+
+| # | 缺陷 | 落点 | 改动大小 |
+| --- | --- | --- | --- |
+| C1 | WebGL 常量错写成 0：WebGL1 298 个中 251 个，WebGL2 559 个中 453 个。正确值已列在清单末尾 | `context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs` | 小，纯数据 |
+| C2 | 每个请求都带 `DNT: 1`，而 `navigator.doNotTrack` 为 `null`；真 Chrome 默认不发 | `moli-fetch/src/blocking/mod.rs` 约 312、418 行 | 小 |
+| C3 | 首次导航及同站的脚本、图片、表单也带 `Sec-Fetch-Storage-Access: active`；真 Chrome 只在跨站带凭据时发 | 同文件 `append_browser_storage_access_header` | 小 |
+| C4 | `Priority` 取值：脚本应为 `u=1`（现 `u=1, i`），图片应为 `u=2, i`（现 `u=1, i`）；HTTP/1.1 不应发该头 | `moli-fetch` 请求头生成处 | 小 |
+| C5 | 跨站请求的 `origin`、`sec-fetch-storage-access` 与表单 POST 的头顺序不对；表单 POST 少 `cache-control: max-age=0` | `moli-fetch/src/wreq_transport.rs` `browser_header_order` | 小 |
+| C6 | HTTP/1.1 请求头名全小写、`Host` 在最后、没有 `Connection: keep-alive`；Chrome 为 `Host,Connection,…`，且 `User-Agent`、`Accept` 等首字母大写 | `moli-fetch/src/wreq_transport.rs` | 中 |
+| C7 | 75 个 Window 全局描述符不同，多数是 `onwheel` 等事件属性显示为数据属性，Chrome 是访问器 | `context_bootstrap/global_surface/` | 中 |
+| C8 | Window 全局顺序：894 个需移动。Chrome 130 到 154 之间只动了 40 个，所以是排错而非版本差异 | 同上 | 中 |
+| C9 | 124 个接口的原型成员顺序不同，其中 51 个只是 `@@iterator`、27 个左右只是 `constructor` 位置，宜在共用安装器修 | `moli-webapi-declare`、各安装器 | 中 |
+| C10 | 69 个共有接口的成员差异：缺 11、多 62，如多出 Firefox 才有的 `navigator.getAutoplayPolicy`，缺 `AudioBuffer.copyFromChannel` | 见清单 | 中 |
+| C11 | 多出 34 个 Window 全局，如 `FileSystemEntry`、`clearImmediate`、`ontouchend`（却没有 `ontouchstart`） | `global_surface` | 小，但 `Bluetooth*` 等须先用 Windows 确认 |
+| C12 | Dedicated Worker 缺 158 个全局，另有 25 个成员应在 `WorkerGlobalScope.prototype` 上而被装成自有属性 | `moli-renderer-v8/src/worker/` | 大 |
+| C13 | 计算样式只枚举 399 个属性，Chrome 478 个 | 清单“计算样式属性” | 中 |
+| C14 | 缺 `Iterator.zip/zipKeyed` 与原型 `join/includes`；`Math.f16round` 等的位置不同；`import source` 报错文本不同 | V8 开关或原生补装，未查明 | 待查 |
+| C15 | `MediaSource.isTypeSupported` 对 vp9、av1、mp3、aac 均为 false；`canPlayType` 对 theora 误报支持。HEVC 取决于 Windows 硬件 | 媒体能力表 | 小 |
+| C16 | `IntersectionObserverEntry.time` 返回 epoch 时间 | 见 `PLAN/DEBT.md` | 小 |
+
+`AGENTS.md` 把“原型顺序、描述符”列为本地合同，C7–C11 属于公开表面变更，动手前须得到用户同意，不得夹带。
+未比较：字体、Canvas 像素、音频、WebGL 渲染结果（服务器无 GPU 与 Windows 字体）。
 
 ## 3. 工作包
 
@@ -198,7 +217,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 
 - 依赖：W0、W3–W5 的通用机制，以及 Mac 真机采集。开工前先补齐 §2.3 中未采集的项，再用真机的 `surface-probe.html` 结果替换 `SAFARI_API_DIFF.md`。
 
-**【观点】推荐顺序**：先修 §2.6 的 1、2 → W0 → W1、W2 → W3 → W4 → W5；W6 可随时插入；W7、W8 最后。W1 单独完成时 UA 仍是 Chrome，反而自相矛盾，所以 `browser: 'firefox'` 在 W5 完成前须在文档标为“未完成”。
+**【观点】推荐顺序**：先修 §2.6 的 C1–C6 → W0 → W1、W2 → W3 → W4 → W5；W6 可随时插入；W7、W8 最后。W1 单独完成时 UA 仍是 Chrome，反而自相矛盾，所以 `browser: 'firefox'` 在 W5 完成前须在文档标为“未完成”。
 
 ## 4. 配置设计（建议，未实现）
 
@@ -231,6 +250,19 @@ node scripts/gc-bench/s383-accept.cjs <SDK目录>
 ```
 
 BCD 用 `npm pack @mdn/browser-compat-data` 取得，解压后用其中的 `data.json`。
+
+Chrome 正式版 154 与 159 在 `/root/.claude/tools/chrome/stable-{154,159}/chrome`；有界面采集先起虚拟屏幕：
+
+```bash
+Xvfb :97 -screen 0 1920x1080x24 -nolisten tcp &
+export DISPLAY=:97 CHROME_HEADED=1
+PROBE_HTML=surface-probe.html node scripts/gc-bench/firefox-oracle.cjs chrome surf-chrome.json /root/.claude/tools/chrome/stable-154/chrome
+node scripts/gc-bench/chrome-surface-diff.cjs surf-chrome.json surf-moli.json doc/references/persona-surface/CHROME154_API_DIFF.md
+node scripts/gc-bench/h2-headers-capture.cjs chrome h2-chrome.json /root/.claude/tools/chrome/stable-154/chrome
+node scripts/gc-bench/h2-headers-capture.cjs moli h2-moli.json <SDK目录>
+```
+
+不要用 Chrome for Testing 或无头模式下结论：前者默认带实验接口和一个额外 TLS 扩展，后者的 `Accept-Language` 位置不同，本次都造成过假差异。
 
 其余原始采集结果在本机 `doc/evidence/firefox-oracle-20261219/`，不入库；换机器需用上面的命令重采。
 

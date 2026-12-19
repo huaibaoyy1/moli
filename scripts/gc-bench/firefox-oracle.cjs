@@ -3,11 +3,12 @@
  *
  * 用法：
  *   node scripts/gc-bench/firefox-oracle.cjs firefox <输出.json> <firefox可执行文件>
- *   node scripts/gc-bench/firefox-oracle.cjs chromium <输出.json>
+ *   node scripts/gc-bench/firefox-oracle.cjs chrome <输出.json> <chrome可执行文件>
  *   node scripts/gc-bench/firefox-oracle.cjs moli <输出.json> <SDK目录>
  *
  * Firefox 以 --headless 直接打开页面，不挂 Marionette/BiDi 驱动，navigator.webdriver 与真实用户一致；
- * 使用临时独立 profile，结束后删除。Chromium 为服务器 Playwright 无头 Chromium（见仓库 CLAUDE.md）。
+ * 使用临时独立 profile，结束后删除。Chrome 同样以 --headless 直接启动、临时 profile、不挂 CDP，
+ * 服务器上的版本与路径见仓库 CLAUDE.md。
  * 只访问 127.0.0.1；网络层只覆盖明文 HTTP/1.1 请求头，TLS 与 HTTP/2 指纹不在此采集。
  */
 const {resolve, join} = require('node:path');
@@ -54,13 +55,12 @@ const withTimeout = (promise, ms) => { let timer; return Promise.race([promise, 
     version = require('node:child_process').execFileSync(extra, ['--version']).toString().trim();
     const child = spawn(extra, ['--headless', '--no-remote', '--new-instance', '--profile', profile, url], {stdio: 'ignore', env: {...process.env, MOZ_HEADLESS: '1'}});
     cleanup = async () => { child.kill('SIGTERM'); await new Promise(r => setTimeout(r, 1500)); fs.rmSync(profile, {recursive: true, force: true}); };
-  } else if (engine === 'chromium') {
-    const {chromium} = require('/root/.claude/tools/ui-shot/node_modules/playwright');
-    const browser = await chromium.launch({headless: true});
-    version = 'Chromium ' + browser.version();
-    const page = await browser.newPage();
-    page.goto(url).catch(() => {});
-    cleanup = () => browser.close();
+  } else if (engine === 'chrome') {
+    const profile = fs.mkdtempSync(join(os.tmpdir(), 'cr-oracle-'));
+    version = require('node:child_process').execFileSync(extra, ['--version']).toString().trim();
+    // --no-sandbox 仅因服务器以 root 运行；其余开关只关闭首次运行页与后台外联，不改变页面可见行为。
+    const child = spawn(extra, [...(process.env.CHROME_HEADED ? [] : ['--headless=new']), ...(process.env.CHROME_ARGS ?? '--disable-field-trial-config').split(' ').filter(Boolean), '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', `--user-data-dir=${profile}`, url], {stdio: 'ignore'});
+    cleanup = async () => { child.kill('SIGTERM'); await new Promise(r => setTimeout(r, 1500)); fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); };
   } else if (engine === 'moli') {
     const sdk = require(resolve(extra));
     const browser = await sdk.createBrowser();
@@ -68,7 +68,7 @@ const withTimeout = (promise, ms) => { let timer; return Promise.race([promise, 
     version = 'Moli SDK ' + extra;
     page.goto(url).catch(error => console.error('goto', error.message));
     cleanup = () => browser.close();
-  } else throw new Error('engine must be firefox, chromium or moli');
+  } else throw new Error('engine must be firefox, chrome or moli');
   try {
     const probeResult = await withTimeout(result, 90000);
     await new Promise(r => setTimeout(r, 500));
