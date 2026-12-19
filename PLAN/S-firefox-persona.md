@@ -28,7 +28,7 @@
 | 身份数据（UA、navigator、屏幕、媒体、Canvas/WebGL/音频数值） | 能 | 走现有指纹配置机制，补 Firefox 字段；数值须真机采集 |
 | API 表面（全局接口、原型成员及顺序、Firefox 独有对象） | 能，工作量最大 | 需要第二套 WebIDL 表面数据，Firefox 独有接口要有真实行为 |
 | JS 内建行为（`Function.prototype.toString`、Math、栈格式、内建属性顺序、计时精度、Intl 细节） | 大部分能 | 用 S380 那套“Rust 原生顶替”办法，不用 JS Proxy |
-| V8 内部写死的行为 | **预编译 V8 下做不到** | 见 §2；其中多数在“改为自己从源码编 V8”后可改，时序类永远无法完全一致 |
+| V8 内部写死的行为 | 直接用官方预编译库做不到；**换成自己改过的 V8 可以改大部分** | 见 §2；构建脚本已支持用 `RUSTY_V8_ARCHIVE` 指定静态库。时序类仍无法完全一致 |
 
 【观点】做完 §3 全部可做项后，能通过“看特征、看接口、看数值”的常规检测；面对会专门做“引擎鉴别”的强检测（Shape、PerimeterX、Kasada、DataDome 一档），§2 的项会暴露“UA 是 Firefox、引擎是 V8”。这种自相矛盾比老实的 Chrome 更可疑。是否要走到“自编 V8”是本计划最大的决策点。
 
@@ -48,7 +48,12 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 | 8 | WebAssembly 支持集与验证错误文本 | 本次未采集；属于 V8 内部 | 部分能改 |
 | 9 | Intl/ICU 的深层格式化数据 | V8 内置的 ICU 版本与 Firefox 不同；本次 6 个格式化样本输出一致，但支持值数量不同（§3.4）。数量可原生改，深层数据改不了 | 能换 ICU 数据，代价大 |
 
-【事实】“自编 V8”指：CI 从 V8 源码编译（替换现在的预编译归档），三平台各需数小时编译时间和更大的 runner；之后每次跟随上游版本都要重编并重放补丁。
+### 2.1 链接自己改过的 V8：两种做法（20261219 更正）
+
+1. **只替换目标文件**：官方静态库里 `ieee754.o`（Windows 为 `v8_libbase/ieee754.obj`）是独立目标文件，其他代码只通过 `v8::base::ieee754::*` 符号引用它。Linux arm64/x64、Windows x64 三份库都已确认有这个独立文件。编一个同名符号的替换文件放进库里即可，不用编整个 V8。只适合 Math 这类边界清楚的模块。【未验证】尚未实际替换、链接和运行。
+2. **从源码编整个 V8**：fork `denoland/rusty_v8`，打补丁后产出三平台静态库，Moli 用 `RUSTY_V8_ARCHIVE` 链接。错误文本、语法错误、错误对象属性、递归错误类型要走这条路。官方 v152.2.0 发布时，我们需要的三个目标各用 7–15 分钟，但用的是大规格 runner 和编译缓存；【未验证】我们在免费 4 核 runner 上的冷编译耗时。之后每次升级 V8 都要重放补丁。
+
+【事实】本仓库精简过的 `vendor/v8-152.2.0` 不含完整源码，不能直接设 `V8_FROM_SOURCE=1`。
 
 ## 3. 可以做的改动清单，以及与现有二开内容的关系
 
@@ -103,11 +108,29 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 
 | 项 | 实测 | 做法与代价 |
 | --- | --- | --- |
-| Math 函数 | 2004 个输入/函数：Firefox 与 Chromium 130 在 17 个函数上 **0 差异**（同为 fdlibm），只在 sin、cos、log10、pow、hypot 上不同；**Moli 与两者在 22 个函数上都有最后一位差异**（tan 64、cbrt 148、atan2 240、hypot 394 处，相对误差约 2e-16）；sqrt、fround 三者一致 | 用 Rust 原生实现与 SpiderMonkey 一致的算法（fdlibm 端口 + SpiderMonkey 自己的 pow/hypot/sin/cos），顶替 Math 对应函数。代价：失去 TurboFan 内联，热循环中 Math 调用会变慢（需实测）。SpiderMonkey 源码为 MPL-2.0，移植时要按文件级许可处理 |
-| ⚠️ 现有 Chrome 身份的风险 | 【推测】Moli 与 Chromium 130 的差异来自预编译 V8 在 arm64 上启用了 FMA 合并（差异都在最后一位）；Windows x64 可能没有此问题 | 需用真 Chrome 154（最好 x64）对照确认，**与 Firefox 计划无关，但影响现有产品** |
+| Math 函数 | 见 §3.6 | 见 §3.6 |
 | 计时精度 | Firefox `performance.now()` 以 **1 毫秒**为步长，`timeOrigin` 为整数；Moli/Chromium 为 0.1 毫秒，`timeOrigin` 带小数 | 在 `moli-time` 的 Page 时钟按身份量化；同时核对 `event.timeStamp`、`Date.now()` |
 | Canvas 文字度量 | Firefox `measureText` 宽度为 1/60 像素的整数倍（93.36666870117188），Chromium 为 93.365234375 | 按身份量化为 1/60；具体数值仍需真机数据 |
 | 数字格式化、Date 解析与 toString | 本次 12 个数字格式与 15 个 `Date.parse` 输入三者一致 | 暂无需改；开发时扩大样本复核 |
+
+### 3.6 Math 精度：根因与做法（20261219 复核，取代初稿的 FMA 推测）
+
+`Math.cos(1e12)` 实测：Firefox 162、Chromium 130、Moli 都是 `0.7914463018528902`，Node 22 是 `0.7914463018528903`。差别来自各引擎用的数学库不同：
+
+| 引擎 | 数学库 |
+| --- | --- |
+| Node 22（V8 12.4） | V8 旧 fdlibm，含 sin/cos |
+| Chromium 130 | sin/cos 用 glibc 版，其余为 V8 旧 fdlibm |
+| Moli（V8 15.2） | sin/cos/tan/exp/log/pow 等改用 LLVM libc；sinh/cosh/asinh/acosh/atanh 仍是 V8 公式，但底层调用 LLVM libc |
+| Firefox 162 Linux | 自带 `modules/fdlibm`（FreeBSD 版）；pow 用系统数学库 |
+| Firefox 162 **Windows** | 同上，但 **sin/cos/tan 也改用系统数学库**（偏好项 `use_fdlibm_for_sin_cos_tan` 在 Windows 默认为 false） |
+
+- **现有 Chrome 身份没有发现问题**：V8 15.4（对应 Chrome 154）的 `ieee754.cc` 与我们链接的 15.2.124.1 完全相同。LLVM libc 的 13 个单参数函数和 atan2 在 2004 个输入上全部等于正确舍入的真值，所以这些结果不依赖平台。初稿猜测的 arm64 FMA 差异不成立：五个双曲函数按合并与不合并 FMA 各算一遍，都与 Moli 0 差异。【未验证】没有在真 Chrome 154 上跑过；15.4 的 LLVM libc 版本比 15.2 新。
+- **版本注意**：V8 15.1 起才换成 LLVM libc，15.9 又改了 cosh 等函数。伪装的 Chrome 版本与所链接 V8 的数学库不同代时，精度会对不上。
+- **Firefox 可以逐位一致**：把 Firefox 的 fdlibm 源码单独编译（pow 用 glibc），22 个函数 × 2004 个输入共 44088 个结果，与 Linux 版 Firefox 162 **0 差异**。该源码为 SunPro/FreeBSD 宽松许可。
+- **剩下的缺口是 Windows 版的 sin/cos/tan/pow**：它们来自 Windows 系统库。必须先在真 Windows Firefox 上跑 `firefox-math-probe.html`，再决定怎么复现。
+- **在 V8 层改的好处**：解释器、Maglev、TurboFan 和常量折叠走同一组函数，结果一致，也不用替换 JS 可见的 `Math` 函数对象。
+- **待定的设计点**：这组函数是进程级的。若同一进程要同时开 Chrome 和 Firefox Page，需要按 isolate 选择；V8 后台编译线程也会做常量折叠，不能只靠线程局部变量切换。整个进程只用一种身份则没有这个问题。
 
 ## 4. 配置设计（建议）
 
@@ -129,7 +152,7 @@ S382.3 JS 内建行为与精度（toString、栈格式、Error、Math、内建�
    |
 S382.4 WebIDL 第二套表面（全局与原型成员、Firefox 独有接口、CSS 表）——最大一块
    |
-S382.5（可选）自编 V8：错误文本、语法错误文本、错误对象属性、InternalError
+S382.5（可选）从源码编 V8：错误文本、语法错误文本、错误对象属性、InternalError（Math 可提前用 §2.1 的做法 1 单独做）
 ```
 
 | 阶段 | 依赖 | 主要文件/模块 | 工作量（相对） | 验收 |
@@ -145,7 +168,7 @@ S382.5（可选）自编 V8：错误文本、语法错误文本、错误对象�
 
 ## 6. 待用户决定
 
-1. 目标强度：只求“常规检测看不出”（做到 S382.4），还是要面对强检测（必须 S382.5 自编 V8，且 §2 #7 仍无法消除）？
+1. 目标强度：只求“常规检测看不出”（做到 S382.4），还是要面对强检测（还要做 S382.5 从源码编 V8，且 §2 #7 仍无法消除）？
 2. 是否能提供一台 Windows（最好也有 Mac）运行真实 Firefox 162，用于 S382.0 采集？
 3. 先单独交付 S382.1（纯 HTTP 场景）吗？
-4. 是否先核实 §3.5 的“arm64 上 Math 与真 Chrome 不一致”的风险（与本计划无关，但影响现有产品）？
+4. 同一进程里是否需要同时开 Chrome 和 Firefox 两种 Page（决定 Math 按进程还是按 isolate 切换）？
