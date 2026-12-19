@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>surface-probe</title></head><body><script>
+// API 表面全量探针：Window 与 Dedicated Worker 的每个全局、接口静态成员、原型成员（含顺序与描述符）、继承关系、CSS 属性名。
+// 成员编码：名称|种类与标志。种类 m=方法 g=只读访问器 a=可写访问器 v=数据；标志 e=可枚举 w=可写 c=可配置；方法与构造器附 length。
+(async () => {
+  const collect = () => {
+    const root = globalThis, name = k => typeof k === 'symbol' ? '@@' + String(k.description).replace(/^Symbol\./, '') : k;
+    const enc = (o, k) => { const d = Object.getOwnPropertyDescriptor(o, k); let t; if (!d) return name(k) + '|?'; if (d.get || d.set) t = d.set ? 'a' : 'g'; else t = typeof d.value === 'function' ? 'm' : 'v'; return name(k) + '|' + t + (d.enumerable ? 'e' : '') + (d.writable ? 'w' : '') + (d.configurable ? 'c' : '') + (t === 'm' ? d.value.length : '') + (t === 'v' && typeof d.value === 'number' ? '=' + d.value : ''); };
+    const members = o => Reflect.ownKeys(o).map(k => { try { return enc(o, k); } catch (e) { return name(k) + '|!'; } });
+    const out = {globals: members(root), interfaces: {}, namespaces: {}};
+    for (const k of Object.getOwnPropertyNames(root)) {
+      const d = Object.getOwnPropertyDescriptor(root, k); if (!d || !('value' in d)) continue; const v = d.value;
+      if (typeof v === 'function' && v.prototype && /^[A-Z]/.test(k)) {
+        const parent = Object.getPrototypeOf(v.prototype), pc = parent && Object.getOwnPropertyDescriptor(parent, 'constructor');
+        out.interfaces[k] = {name: v.name, length: v.length, parent: pc && pc.value && pc.value.name || null, static: members(v).filter(x => !/^(length|name|prototype)\|/.test(x)), proto: members(v.prototype)};
+      } else if (v && typeof v === 'object' && v !== root && /^[A-Z]/.test(k)) out.namespaces[k] = members(v);
+    }
+    return out;
+  };
+  const out = {window: collect()};
+  out.css = [...getComputedStyle(document.body)]; out.cssStyle = []; for (const k in document.body.style) out.cssStyle.push(k);
+  const chain = o => { const r = []; for (let p = o; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) r.push(Object.prototype.toString.call(p)); return r; };
+  out.instances = Object.fromEntries(['navigator', 'screen', 'history', 'location', 'performance', 'crypto', 'document', 'visualViewport', 'localStorage', 'customElements', 'speechSynthesis'].map(k => { try { return [k, {own: Reflect.ownKeys(window[k]).map(String), chain: chain(window[k])}]; } catch (e) { return [k, String(e.name)]; } }));
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob([`postMessage((${collect})())`])));
+    out.worker = await new Promise((f, r) => { w.onmessage = e => f(e.data); w.onerror = e => r(new Error(e.message)); setTimeout(() => r(new Error('worker timeout')), 8000); });
+  } catch (e) { out.worker = {error: String(e)}; }
+  await fetch('/result', {method: 'POST', body: JSON.stringify(out)});
+})();
+</script></body></html>

@@ -170,6 +170,7 @@ node_modules
 !/doc/references/
 /doc/references/*
 !/doc/references/UPSTREAM_SYNC.md
+!/doc/references/persona-surface/
 !/doc/evidence/
 /doc/evidence/*
 !/doc/evidence/SVG_SET_STD_DEVIATION_20261028.json

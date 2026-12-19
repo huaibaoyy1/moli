@@ -29,7 +29,7 @@
 | Windows 版 Chrome 154 | 能，当前默认 | 无本次任务；时钟问题已由 S383 修复 |
 | Mac 版 Chrome 154 | **大部分能，靠现有配置拼** | 需要真机数值；几处小改动见 W6 |
 | Firefox 162 | 不能 | 网络、请求头、API 表面、Math、时钟、报错 |
-| Safari 26 | 不能 | 同上，且 Math 必须有 Mac 数据 |
+| Safari 27 | 不能 | 同上，且 Math 必须有 Mac 数据 |
 
 ### 2.1 Mac 版 Chrome（引擎相同，只差平台数据）
 
@@ -52,7 +52,9 @@
 
 对照数据、差异清单与依据见 [S-firefox-persona.md](S-firefox-persona.md)：§2 为 V8 内部项，§3.1 网络，§3.2 身份数据，§3.3 API 表面，§3.4 内建行为，§3.6 Math，§3.8 时钟。
 
-### 2.3 Safari 26
+### 2.3 Safari 27
+
+【事实】Safari 当前正式版是 27.3（MDN 兼容数据 8.1.14），wreq-util 锁定版本的模板最高只到 26.4，网络层要靠真机数据覆盖字段。
 
 【事实】对照物是 Ubuntu 的 `libjavascriptcoregtk-bin` 2.52.6（Safari 的 JS 引擎，无 DOM），用 `scripts/gc-bench/jsc-oracle.cjs` 运行：
 
@@ -73,7 +75,51 @@
 【事实】**Safari 的 Math 直接用操作系统数学库**：jsc 与 Moli 的逐函数差异数，和本机 glibc 与 Moli 的差异数逐项相同，只有 `pow` 例外（59 处，它有自己的实现）。所以 Linux 上的 jsc 数值不能当 Safari 用。
 【推测】macOS 的数学库不开源，无法像 Firefox 那样直接编译源码复现。可选：在 Mac 上大量采样，反推算法；或只对常见检测输入给出准确值，并明确标注其余输入不准。两者都要先有真机数据，目前没有可靠方案。
 
-【事实】wreq-util 锁定版本已有 `Safari26_4` 等模板，UA 固定为 macOS；Safari 的 TLS 与 HTTP/2 尚未与真机对照。Safari 的 API 表面、navigator、时钟步长、请求头均未采集。
+【事实】wreq-util 锁定版本已有 `Safari26_4` 等模板，UA 固定为 macOS；Safari 的 TLS 与 HTTP/2 尚未与真机对照。Safari 的 API 表面只有由 MDN 数据推得的名单（§2.4），navigator、时钟步长、请求头均未采集。
+
+### 2.4 API 差异完整清单
+
+目录 `doc/references/persona-surface/`，由 `surface-probe.html` 与 `surface-diff.cjs` 生成，不要手改：
+
+| 文件 | 内容 | 依据 |
+| --- | --- | --- |
+| `FIREFOX_API_DIFF.md` | Window 与 Worker 的逐接口差异：要补、要删、描述符不同、父接口不同、CSS 属性 | 真 Firefox 162 实测 |
+| `firefox-surface.json` | Firefox 每个接口的全部成员，含**准确顺序**、描述符、方法 `length`、常量值 | 同上，安装表面时以此为数据源 |
+| `SAFARI_API_DIFF.md` | 要补、要删的接口与成员 | MDN 兼容数据推得，**非真机**；同法预测 Firefox 时成员 98.9% 一致 |
+
+Firefox 的工作量（Window）：新增接口 24 个、其他全局 21 个；去掉接口 269 个、其他全局 44 个；704 个共有接口中 202 个成员不同，要补 614 个成员、去掉 1520 个；368 个接口的原型顺序不同。Worker 另需处理 95 个新增、29 个多余的全局。
+
+Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在 Mac 真机核对。
+
+### 2.5 覆盖表：查了什么，没查什么
+
+| 方面 | Firefox | Safari | Mac 版 Chrome |
+| --- | --- | --- | --- |
+| API 名单（接口、成员） | 全量实测（Linux 版） | 由 MDN 推得 | 未在真机核对 |
+| 成员顺序、描述符、Worker 表面 | 实测 | **没有** | 未在真机核对 |
+| API 的**行为**（返回值、事件顺序、抛错） | 只查了探针覆盖的常见项 | **没有** | 未查 |
+| JS 引擎（报错、栈、toString、内建顺序、Intl 数量） | 实测 | 实测（jsc） | 与现有身份相同 |
+| Math | 实测（Linux 版），Windows 缺 4 个函数 | 只知来源，**没有数值** | 【推测】与现有相同 |
+| 时钟 | 步长已测，抖动未测 | **没有** | 与现有相同 |
+| TLS | 实测 | **没有**（只有模板） | 与现有相同 |
+| HTTP/2 帧 | **没有**（只有模板） | **没有** | 与现有相同 |
+| HTTP 请求头 | 五类请求实测；预检、表单、WebSocket、Worker 请求未测 | **没有** | 已实测 |
+| navigator、screen、window 取值 | 实测（Linux 版） | **没有** | 已能配置，缺真机值 |
+| CSS | 属性名实测，`supports` 只测 28 项 | **没有** | 未查 |
+| Canvas、WebGL、音频、字体、媒体解码 | **没有可用数据**（服务器无 GPU） | **没有** | **没有** |
+| SharedWorker、ServiceWorker 表面 | **没有** | **没有** | 未查 |
+| WebAssembly、WebRTC SDP | **没有** | **没有** | 未查 |
+
+标“没有”的项，开工前必须先采集，不能按经验填。
+
+### 2.6 现有 Chrome 身份的缺陷（对照时发现，未修）
+
+这些与 Firefox/Safari 无关，但影响当前产品，建议最先修：
+
+1. **WebGL 常量大面积为 0**【事实】：`WebGLRenderingContext` 的 298 个常量有 251 个错写成 0，`WebGL2RenderingContext` 的 559 个有 453 个错写成 0，例如 `LINES` 应为 1、`STENCIL_BUFFER_BIT` 应为 1024；少数常量本来就是 0，不要误改。对照值来自 Chromium 130，与 Firefox 162 没有冲突。源码里直接写成 `value = 0u32`（`context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs`）。正确值取 `firefox-surface.json` 或 Khronos 规范。
+2. **Dedicated Worker 缺全局**【事实】：Chromium 130 的 Worker 有 313 个全局，Moli 有 214 个，缺 128 个，如 `URLPattern`、`PerformanceObserver`、`DOMMatrix`、`MediaSource`、`VideoDecoder`、`GPU*`、`USB*`，逐个用 `in self` 复核均取不到。名单见 `doc/references/persona-surface/CHROME_WORKER_GAPS.md`。
+3. 少量方法 `length` 与描述符和 Chromium 130 不同，如 `Document.importNode`（2 对 1）、`XPathResult` 成员不可枚举；改前须在真 Chrome 154 上复核。
+4. `IntersectionObserverEntry.time` 返回 epoch 时间，见 `PLAN/DEBT.md`。
 
 ## 3. 工作包
 
@@ -131,7 +177,7 @@
 
 - 依赖：W0 和真机采集。
 - 身份默认值：`moli-browser-profile/src/window_surface.rs`；`window.chrome` 安装：`context_bootstrap/chrome_runtime.rs`；全局表：`context_bootstrap/global_surface/global_surface_data_00.rs`、`_01.rs`。
-- 内容：仅 Moli 有的 313 个全局属性按身份不安装，仅 Firefox 有的 45 个补真实行为，原型成员按 Firefox 顺序安装。数据从 Firefox 的 `dom/webidl` 生成，不手抄。
+- 内容：仅 Moli 有的 313 个全局属性按身份不安装，仅 Firefox 有的 45 个补真实行为，原型成员按 Firefox 顺序安装。名单、顺序与描述符用 `doc/references/persona-surface/firefox-surface.json`，行为按 Firefox 的 `dom/webidl` 与规范实现，不手抄名单。
 - 验收：`globals`、`protoChains`、`navigator`、`windowProps` 分区 0 差异，Chrome 身份回归不变。
 
 ### W6 Mac 版 Chrome
@@ -150,9 +196,9 @@
 
 ### W8 Safari
 
-- 依赖：W0、W3–W5 的通用机制，以及 Mac 真机采集。开工前先补齐 §2.3 中未采集的项，再像 Firefox 那样写一份差异清单。
+- 依赖：W0、W3–W5 的通用机制，以及 Mac 真机采集。开工前先补齐 §2.3 中未采集的项，再用真机的 `surface-probe.html` 结果替换 `SAFARI_API_DIFF.md`。
 
-**【观点】推荐顺序**：W0 → W1、W2 → W3 → W4 → W5；W6 可随时插入；W7、W8 最后。W1 单独完成时 UA 仍是 Chrome，反而自相矛盾，所以 `browser: 'firefox'` 在 W5 完成前须在文档标为“未完成”。
+**【观点】推荐顺序**：先修 §2.6 的 1、2 → W0 → W1、W2 → W3 → W4 → W5；W6 可随时插入；W7、W8 最后。W1 单独完成时 UA 仍是 Chrome，反而自相矛盾，所以 `browser: 'firefox'` 在 W5 完成前须在文档标为“未完成”。
 
 ## 4. 配置设计（建议，未实现）
 
@@ -175,13 +221,18 @@ node scripts/gc-bench/firefox-oracle.cjs moli moli.json <SDK目录>
 node scripts/gc-bench/firefox-diff.cjs ff.json moli.json
 PROBE_HTML=firefox-math-probe.html node scripts/gc-bench/firefox-oracle.cjs firefox math-ff.json <firefox路径>
 PROBE_HTML=js-precision-probe.html node scripts/gc-bench/firefox-oracle.cjs moli js-moli.json <SDK目录>
+PROBE_HTML=surface-probe.html node scripts/gc-bench/firefox-oracle.cjs firefox surf-ff.json <firefox路径>
+PROBE_HTML=surface-probe.html node scripts/gc-bench/firefox-oracle.cjs moli surf-moli.json <SDK目录>
+node scripts/gc-bench/surface-diff.cjs surf-ff.json surf-moli.json <BCD的data.json> doc/references/persona-surface
 node scripts/gc-bench/tls-hello-capture.cjs firefox tls-ff.json <firefox路径>
 LD_LIBRARY_PATH=<库目录> node scripts/gc-bench/jsc-oracle.cjs <jsc> <输出目录>
 node scripts/gc-bench/mac-chrome-check.cjs <SDK目录>
 node scripts/gc-bench/s383-accept.cjs <SDK目录>
 ```
 
-原始采集结果在本机 `doc/evidence/firefox-oracle-20261219/`，不入库；换机器需用上面的命令重采。
+BCD 用 `npm pack @mdn/browser-compat-data` 取得，解压后用其中的 `data.json`。
+
+其余原始采集结果在本机 `doc/evidence/firefox-oracle-20261219/`，不入库；换机器需用上面的命令重采。
 
 **回归基线**：每个工作包完成后，Chrome 身份须通过 `scripts/gc-bench/` 下 `s373/s376/s378/s381/s383-accept.cjs`、`s380-isolation-check.cjs`、`s380-temporal-check.cjs`、`scripts/huaibao-clock-regression.mjs`、`scripts/worker-clock-barrier-regression.cjs`、`scripts/huaibao-input-regression.cjs`。两个时钟脚本要先把 SDK 的 `build/` 放到 `bindings/node/build`，`huaibao-clock-regression.mjs` 还需把动态库放到 `target/quick-dev/`，跑完删除。
 
@@ -189,9 +240,9 @@ node scripts/gc-bench/s383-accept.cjs <SDK目录>
 
 | 机器 | 要采什么 | 给谁用 |
 | --- | --- | --- |
-| Windows + Firefox 162 | 三个探针页（`firefox-probe`、`firefox-math-probe`、`js-precision-probe`）、Canvas/WebGL/音频/字体 | W1 的四个函数、W5 |
+| Windows + Firefox 162 | 四个探针页（`firefox-probe`、`firefox-math-probe`、`js-precision-probe`、`surface-probe`）、Canvas/WebGL/音频/字体 | W1 的四个函数、W5 |
 | Mac + Chrome 154 | 同上，外加 `matchMedia`、语音列表、滚动条 | W6 |
-| Mac + Safari 26 | 同上，外加 TLS、HTTP/2、请求头 | W8 |
+| Mac + Safari 27 | 同上，外加 TLS、HTTP/2、请求头 | W8 |
 | Windows + Chrome 154 | `js-precision-probe` | 复核现有默认身份 |
 
 【未完成】目前的采集脚本会自己启动本机浏览器，没有给真机用户用的入口。真机采集前要先做一个只监听、不启动浏览器的模式，并说明如何导出结果。
