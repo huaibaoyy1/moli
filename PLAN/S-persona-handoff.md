@@ -141,11 +141,12 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 
 | 差异 | 真 Chrome 154 | Moli |
 | --- | --- | --- |
-| Worker 内的 fetch、`importScripts`、模块依赖 | 不带 `sec-ch-ua*`；`importScripts` 为 `no-cors`、`u=0, i`；模块依赖的 `Sec-Fetch-Dest` 为 `worker`、带 `Origin` | 带 `sec-ch-ua*`；`cors`、`u=1`；依赖为 `empty`、`u=1, i` |
+| Worker 内的 fetch、`importScripts`、模块依赖 | 不带 `sec-ch-ua*`；`importScripts` 为 `u=0, i`；模块依赖的 `Sec-Fetch-Dest` 为 `worker`、带 `Origin`、`u=1` | 带 `sec-ch-ua*`；`importScripts` 为 `u=1`；依赖为 `empty`、无 `Origin`、`u=1, i` |
 | 视频、音频 | `accept-encoding: identity;q=1, *;q=0` 并带 `range` | 普通压缩列表，无 `range` |
-| `<link rel=preload as=script>` | `Sec-Fetch-Mode: no-cors` | `cors` |
 | `<link rel=prefetch>` | 完整浏览器头加 `sec-purpose` | 只有 Cookie、Referer、UA 等 4 个头 |
 | manifest、icon、`loading=lazy` 图片 | 会请求 | 不请求 |
+| 脚本重复设置同名头 | 合并成一行 | 分两行 |
+| 带 `crossorigin` 的图片 | 按文档顺序占前 5 张提升名额 | 晚于其他图片占名额 |
 | 页面自定义头的位置 | 按头名散列穿插在各头之间 | 集中在 `sec-ch-ua` 之后 |
 
 `AGENTS.md` 把“原型顺序、描述符”列为本地合同，C7–C11 属于公开表面变更，动手前须得到用户同意，不得夹带。

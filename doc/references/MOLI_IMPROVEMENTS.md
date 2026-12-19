@@ -1,5 +1,33 @@
 # Moli 更新与维护记录
 
+## 2026-12-19 / S385 修默认 Chrome 身份 C1–C6 与 SameSite Cookie 漏发（arm64 SDK 已验收）
+
+- 问题与原因：
+  - 主框架页内导航沿用旧文档（SDK 页面为 `about:blank`）的站点上下文，同站的脚本、图片、iframe、fetch、表单都被当成跨站：`SameSite=Lax/Strict` Cookie 全部漏发，并误发 `Sec-Fetch-Storage-Access: active`。
+  - WebGL1 有 251 个、WebGL2 有 453 个常量错写成 0。
+  - 每个请求都带 `DNT: 1`，与 `navigator.doNotTrack === null` 矛盾；`Priority` 固定为 `u=1, i`；请求头顺序与 Chrome 不同；HTTP/1.1 头名全小写、`Host` 在最后、没有 `Connection`。
+  - `importScripts` 一律拒绝跨源脚本；Chrome 以 `no-cors` 加载，只屏蔽报错。
+- 新行为（对照 Google Chrome 154.0.8037.92 正式版实测）：
+  - 顶层导航及新文档以自身 URL 为第一方；子框架仍保留顶层上下文。
+  - `DNT: 1` 只在 `fingerprint.profile.navigator.doNotTrack` 为 `"1"` 时发送。
+  - `Priority` 按资源类型取值，文档内前 5 张非小图为 `u=2, i`；HTTP/1.1 不发该头。
+  - 导航、子资源、媒体、EventSource、Worker 主脚本、CORS 预检各用一张实测顺序表；HTTP/1.1 头名大小写同 Chrome，页面自定义头保留原大小写，JS 读取仍为小写。
+  - POST 导航带 `Cache-Control: max-age=0`；样式与 CSS/JSON 模块的 `Accept` 同 Chrome；标签发出的同源 CORS 请求带 `Origin`；预检与 Worker 主脚本不带 `sec-ch-ua*`。
+  - `importScripts` 可加载跨源脚本，其编译和运行错误统一为 `NetworkError`。不带 `crossorigin` 的脚本预加载改为 `no-cors`。
+- 影响范围与迁移：无配置项和接口变化。依赖旧请求头的服务端规则（例如要求 `DNT`）需要调整；同站请求会带上以前漏掉的 Cookie。
+- 使用章节：[EXTERNAL_EMULATION.md](../../Huaibao/EXTERNAL_EMULATION.md)、[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md)、[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md)。
+- 提交与构建：12047de0c7、dfcb748fa9、98ec13dbd3、ce9b4e87b7；最终 arm64 包为 Actions 50515065950。dfcb748fa9 三平台编译通过（50509591739），之后两次提交只编译了 arm64。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 031b06e8…e366，2026-12-19）：
+  - `scripts/gc-bench/s385-accept.cjs` 30/30；首版 24 项在旧 SDK 上失败 20 项。
+  - `h2-headers-capture.cjs` + `headers-diff.cjs`：与 Chrome 完全一致的请求，HTTP/2 由 0/91 到 74/91，HTTP/1.1 由 0/91 到 75/91。
+  - 回归：s373、s376、s378、s381、s383、时钟 17/17、Worker 时钟屏障、隔离、Temporal、输入全部通过。
+  - 性能：新建 Page 约 10ms、`goto` 约 11ms、iframe Realm 约 7ms，与 S383 持平。
+  - 单测：`moli-browser-profile` 48/48；`moli-fetch` 373 通过、16 失败，失败项在改动前已存在（见 PLAN/DEBT.md）。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未运行。renderer 内的 Rust 测试只做了类型检查，没有执行。
+  - 剩余请求头差异见 `PLAN/S-persona-handoff.md` §2.6。带 `crossorigin` 的图片不经预加载扫描，前 5 张的提升名额顺序可能与 Chrome 差一位；脚本重复设置同名头时 Moli 分两行发送，Chrome 合并为一行。
+- 构建流程：手动触发默认只编译 linux-arm64 并用满 4 核，`-f platforms=all` 编译三平台。两次实测整体 16.5 与 17.0 分钟，此前为 14–14.5 或 20–21 分钟。
+
 ## 2026-12-19 / S383 修 `timeOrigin` 未取整与 `performance.now()` 尾差（arm64 SDK 已验收）
 
 - 问题与原因：

@@ -1137,3 +1137,11 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【阻塞项】Windows/Mac 真机数据；真机采集入口尚未制作。
 - 【20261219 补充】API 表面全量采集：`doc/references/persona-surface/`（Firefox 实测、Safari 由 MDN 数据推得、Chrome Worker 缺口）；覆盖表与未采集项见交接文档 §2.5。
 - 【20261219 Chrome 154 复核】改用 Google Chrome 正式版 154.0.8037.92 对照：Math、报错、TLS、HTTP/2 设置一致；确认并登记 C1–C16 共 16 项缺陷（§2.6），均未修，等用户定范围。证据 `doc/evidence/chrome154-oracle-20261219/`（本地）。
+
+## S385 默认 Chrome 身份 C1–C6（20261219）
+
+- 【状态】已验收（arm64 SDK）；Windows 与 linux-x64 的最终编译等用户同意。
+- 【前置】用户 2026-12-19 指示“先修 C1-C6”；C7–C16 未授权。
+- 【文件】`moli-fetch/src/{blocking/mod.rs,blocking/priority.rs,wreq_transport.rs,wreq_transport/wire_headers.rs}`、`moli-renderer-v8/src/{runtime/page_vm/followed_navigation.rs,network/request_client.rs,network_host/headers/,network_host/image.rs,worker/global_scope/import_scripts.rs}`、四个 `webgl_*.rs`；验收脚本 `scripts/gc-bench/{s385-accept.cjs,headers-diff.cjs}`。
+- 【证据】Actions 50515065950；验收 30/30、10 套回归通过，详见 MOLI_IMPROVEMENTS 2026-12-19 / S385。
+- 【后续，均待用户决定】窗口初始化提速（跨源外壳与脱离节点方法改为用到才装、全局模板快照小样）；第三方依赖编译缓存；C7–C16。
