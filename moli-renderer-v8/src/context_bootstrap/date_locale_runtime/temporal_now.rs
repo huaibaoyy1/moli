@@ -63,7 +63,7 @@ pub(super) fn install<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s
 }
 
 /// 读取安装期的内建对象属性；此时作者脚本尚未执行。
-fn object<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Object>> {
+fn object<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &'static str) -> Option<v8::Local<'s, v8::Object>> {
     holder.get(scope, v8str(scope, name).into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 

@@ -105,22 +105,22 @@ pub(super) fn install<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s
 }
 
 /// 返回 `Intl[service].supportedLocalesOf`，用于判断页面请求的 locale 能否被该服务匹配。
-fn supported_of<'s>(scope: &mut v8::PinScope<'s, '_>, intl: v8::Local<'s, v8::Object>, service: &str) -> Option<v8::Local<'s, v8::Function>> {
+fn supported_of<'s>(scope: &mut v8::PinScope<'s, '_>, intl: v8::Local<'s, v8::Object>, service: &'static str) -> Option<v8::Local<'s, v8::Function>> {
     object_property(scope, intl, service).and_then(|ctor| function_property(scope, ctor, "supportedLocalesOf"))
 }
 
 /// 读取安装期的内建对象属性；此时作者脚本尚未执行，不会触发页面 getter。
-fn object_property<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Object>> {
+fn object_property<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &'static str) -> Option<v8::Local<'s, v8::Object>> {
     holder.get(scope, v8str(scope, name).into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
 /// 读取安装期的内建函数属性；不是函数时返回 None。
-fn function_property<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Function>> {
+fn function_property<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, name: &'static str) -> Option<v8::Local<'s, v8::Function>> {
     holder.get(scope, v8str(scope, name).into()).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
 }
 
 /// 返回 `holder[owner].prototype` 及其上的原始方法 `method`；任一缺失返回 None。
-fn prototype_method<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, owner: &str, method: &str) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Function>)> {
+fn prototype_method<'s>(scope: &mut v8::PinScope<'s, '_>, holder: v8::Local<'s, v8::Object>, owner: &'static str, method: &'static str) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Function>)> {
     let prototype = object_property(scope, holder, owner).and_then(|ctor| object_property(scope, ctor, "prototype"))?;
     Some((prototype, function_property(scope, prototype, method)?))
 }

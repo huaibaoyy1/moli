@@ -110,7 +110,7 @@ pub(super) fn replace_constructor_natively<'s>(
 }
 
 /// 读取处理器对象上的方法；处理器是我们自己建的内部对象，不会触发页面 getter。
-fn handler_method<'s>(scope: &mut v8::PinScope<'s, '_>, handler: v8::Local<'s, v8::Object>, name: &str) -> anyhow::Result<v8::Local<'s, v8::Function>> {
+fn handler_method<'s>(scope: &mut v8::PinScope<'s, '_>, handler: v8::Local<'s, v8::Object>, name: &'static str) -> anyhow::Result<v8::Local<'s, v8::Function>> {
     handler.get(scope, v8str(scope, name).into()).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()).ok_or_else(|| anyhow::anyhow!("missing constructor handler {name}"))
 }
 
