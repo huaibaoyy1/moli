@@ -68,6 +68,16 @@ S222 完成本地反射写入修复。共同祖先和官方 `8339eac2` 的 Canva
 
 最终 `build-windows.bat quick exe` 成功。首批 15 项、上轮功能 18 项、MessagePort 的 11 个 WPT/ported 页面内 33 项和端口 registry 的 7 项单元测试均通过。另有既有 CSSStyleProperties 七项失败，在未改动 DLL 与新 EXE 结果一致；Codex 浏览器对照遇 URL 策略阻塞。只做开发 EXE 的定向验证，源码仍在二开工作区并已保存独立基线与应用后文件快照。 [阶段记录](../../PLAN/S-upstream-first-runtime-20261206.md) · [测试证据](../evidence/S311_UPSTREAM_FIRST_RUNTIME_20261206.json)
 
+## 2026-12-16 新增盘点（S372）
+
+| 对照区间 | 固定目标 | 新增提交 | 净变化路径 |
+| --- | --- | ---: | ---: |
+| 上轮 `bdc114a0` → `v1.1.31` | `0c8e2237` | 111 | 490 |
+| `v1.1.31` → `v1.1.32` | `c2d9196d` | 425 | 1,462 |
+| `v1.1.32` → 官方 `main` | `23132df7` | 288 | 634 |
+
+累计 824 个提交、2,009 条净变化路径，线性推进；共同祖先仍为 `b21b4f05`，本地 HEAD `78cf8e2d07`、工作区干净。本轮只读：逐条阅读全部提交并用现有 SDK 探针确认，本地存在 5 处页面可检测的差异（可信点击后 `navigator.userActivation` 恒为 false、无定时器嵌套限制、`CanvasRenderingContext2D` 可构造、`element.style` 与 Worker 全局带大量自有属性、鼠标偏移取整），上游均有对应修复。候选分 A 一致性、B CPU 并发、C 内存网络、D 小修复四组，等用户逐项决定；SVG 重写、存储迁 SQLite、molio/CDP、performance 时钟、TLS/DoH 不建议引入。上游未改内存压力维护，S371 不冲突。见 [S372 详细报告](../reports/UPSTREAM_SYNC_20261216.md) 与 [全量索引](../reports/UPSTREAM_SYNC_20261216_INDEX.md)。
+
 ## 为什么需要本地提交
 
 “提交”在本手册中指本地可恢复的Git checkpoint，不代表发布、推送或部署。没有它也可以做只读调查，但不能可靠进行实际同步，原因是：
@@ -155,6 +165,62 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 未验证项和恢复条件：
 ```
 
+## 2026-12-17 第一批移植（S373）
+
+按 S372 报告接入 A1（最小版）、A2、A3、B1，未编译。分类如下：
+
+| 项 | 官方提交 | 分类 | 本地落点与差异 |
+| --- | --- | --- | --- |
+| A1 user activation | `66f05cde89`、`19bafcc899` | PORT-CORRECTNESS（部分） | 状态放在 `JsContextHost`，写入点是三个原生输入派发入口；getter 拆成两个 callback，声明、描述符、receiver 错误不变。未接官方的按 Window 记录、frame 传播与门控 API 消费。 |
+| A2 定时器嵌套与节拍 | `f9cef34b27`、`a681343163`、`36102da772` | PORT-CORRECTNESS | `html_timer.rs` 同官方；期限改用本地页面逻辑时钟并接入 `moli-time` 双域调度（官方用 `Instant::now()`）；Worker 侧接在本地 `worker/thread/timers.rs` 与 `WorkerIsolateTimerQueues::finish`。 |
+| A3 上下文构造器 | `1e3a5f0e86` | PORT-CORRECTNESS | registry 改为 `ConstructorKind::Illegal`，工厂对象改由 `canvas/objects.rs::build_branded_object` 创建；错误文本保持本地 `Illegal constructor`。 |
+| B1 fetch 队列公平 | `eddaf627ad`、`e9178fef09` 的思路 | PORT-INTERNAL | 官方改的是 curl 运行时；本地 wreq 的 `drain_commands`/`drain_wreq_completions` 每轮各限 64 个。 |
+
+
+## 2026-12-17 小优化批次（S374）
+
+| 项 | 官方提交 | 分类 | 本地落点与差异 |
+| --- | --- | --- | --- |
+| B2 receiver 免哈希 | `a6e0fb0c8e` | PORT-INTERNAL | 原样套用 `moli-webapi-declare/src/brand.rs` 及上游单测 |
+| B3 集合 length | `3cb1ffea5c` | 拒绝（本地无对应收益） | 本地生成器不默认校验 receiver，callback 是唯一的品牌检查，照搬会丢校验 |
+| C1 缓存命中减拷贝 | `51bc69048d` | PORT-INTERNAL | `request_client.rs` 用 `into_parts` 移入正文；本地返回错误而非 `expect` |
+| C6 缓存读块 64KiB | `0bb1411f6d` | PORT-INTERNAL（部分） | 本地是独立线程加无界 channel，只接读块大小；共享 worker 和有界队列未接，见 DEBT |
+
+## 2026-12-17 未接提交第一批（S378）
+
+S377 盘点出 `b21b4f05..bdc114a0` 中 Codex 从未接入的提交，用户按反检测用途选定第一批。
+
+| 项 | 官方提交 | 本地落点与差异 |
+| --- | --- | --- |
+| 方法 length | `63473feb30` | 按上游 `23132df7` 的最终数值，对比整个 renderer 的声明，同类修正 23 处；`Element.animate` 不跟上游 |
+| Streams 内部拒绝 | `8b08758bd1` | 另在 Window/Worker 宿主派发前过滤 `has_handler()`，修上游照搬会出现的误派发 |
+| onerror 返回值 | `e577ded2d9` | 原样 |
+| 描述符 null 原型 | `d9928760ed` | 原样套用（含 `moli-webapi-declare/tests`） |
+| iframe/弹窗初始文档 | `815554cedf`、`06aae76199` | `popups/renderer_owned.rs` 按上游至今保留 doctype |
+| Worker Fetch Metadata | `59b0aa9754` | 本地 `blocking/mod.rs` 结构不同，按语义迁移；`network/policy.rs` 把 Worker/SharedWorker 映射为 Script |
+| WorkerNavigator | `d8073b72a2` | 只删声明，后端数据下标不动 |
+| statusText | `cfc97efe51` | 只接 H2/H3 空串；HTTP/1 自定义 reason 和缓存持久化记入 DEBT |
+| 动画扫描 | `458f3c9951` | 原样套用（含测试） |
+| 布局深度 | `87f875c8f7`、`3897c904bd` | 改为截断子树，上限 256，保持 8 MiB 栈；SVG 解码深度部分未接 |
+| iframe 泄漏 | `3239d00706`、`622beac089` | 本地拆分到 `window/proxy_state.rs` 与 `document.rs` |
+| XHR 流式失败 | `645af59622` | 两处失败路径都改为先校验当前请求 |
+| location.hash | `536fa76aee`→`7d13c04262` | 不接：本地停在引入回归之前 |
+
+## 2026-12-17 审查修复（S376）
+
+S375 审查（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）发现 Codex 此前的移植有接错或只接一半的情况，第 1–6 项修复如下：
+
+| 项 | 官方提交 | 本地落点与差异 |
+| --- | --- | --- |
+| Blob/File 构造 | `38d1425b89`、`785d6da551` | 本地没有上游的 `AllowSharedBufferSource`，所以在 `moli-webidl/src/non_shared_buffer.rs` 自写最小 `NonSharedBufferSource`；`lastModified` 用 `unsigned_long_long` 按补码解释，不新增 derive 转换器 |
+| 流错误值 | `650a15fa7e` | 同时修了 stream 模块里同类的 tee 返回值、tee 组合原因和 PipeOwner 登记；其余模块的同类写法记入 DEBT |
+| pattern 隔离 | `a0617d37b5`、`3946a7aa59` | 去掉 S220 的 Realm 缓存；vendor 新增 `regexp_ext.cc`，刷新 vendor 时必须保留 |
+| 重定向 error 模式 | `c053c08137`（error 部分） | 只改 `async_fetch.rs` 两处；follow 模式过滤问题记入 DEBT |
+| XMLSerializer | `0a5568eb3e` | 只套用源码部分，上游测试文件在本地不存在 |
+| 媒体反射读取 | `3b8ab487fa`（读取部分） | `media/attributes.rs` 新增空命名空间读取辅助函数 |
+
+S194 中“`650a15fa7e` 已接”的记录不实，以本节为准。
+
 ## 必须守住的本地合同
 
 - 不因接上游而改变原型顺序、属性描述符、属性所属层、构造语义、合法/非法receiver、错误类型或错误文本。
@@ -163,6 +229,7 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 - 不把官方测试通过当作本地通过；本地fixture、quick构建、Codex浏览器、真实站点、release和性能证据分别记录。
 - 不把“路径重叠”当作“冲突”，也不把“编译成功”当作“行为等价”。
 - S355本地补丁（改动了官方模块，同步时必须保留）：会话历史上限`MAX_SESSION_HISTORY_ENTRIES=50`（`moli-session-history`的`JointSessionHistory::new/push`、`moli-history`的`WindowHistory::push`、`moli-page-types`的`cross_document_navigation_seed`、`moli-protocol`的CDP历史`push_entry`四处同一上限、同一前移编号规则）；`location_navigation.rs`中同URL且同源的assign按HTML navigate规则转replace。官方若改这些函数，先合入官方逻辑再重放上限与编号前移，并重跑各crate的上限单测。
+- S371本地补丁（改动了官方模块，同步时必须保留）：`moli-renderer-v8/src/runtime/owner_maintenance.rs`的`ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD`由官方1秒改为3秒，moderate/critical判定保持官方逻辑（官方1秒周期让空闲Page频繁整堆回收，10页各约65MB堆空闲约225%单核）。官方若改该周期或`notify_renderer_document_isolate_memory_pressure`，先合入官方逻辑再重放3秒周期，并用`scripts/gc-bench/`复测空闲CPU与超阈值保护。
 
 ## 证据和状态
 
@@ -178,4 +245,4 @@ Codex浏览器证据：不适用 | 已验收 | 阻塞
 - [ ] 第一次批次完成后回填“当前本地集成点”，并保留未迁移官方提交列表。
 - [ ] 建立固定周期的官方tag检查；周期任务只报告差异，不自动修改主工作区。
 
-本手册最后更新：2026-12-06。S310 记录增量盘点，S311 记录首批运行时移植及定向验证。
+本手册最后更新：2026-12-17。S310、S372 记录增量盘点，S311、S373 记录运行时移植，S371 记录内存压力维护周期本地补丁。

@@ -24,6 +24,14 @@ use crate::{
 };
 use style::values::generics::image::GenericImage;
 
+/// 构建盒树时允许的元素嵌套深度上限（按当前递归链上的祖先元素数计）。
+///
+/// 构建与后续 Taffy 布局都是递归的，页面用脚本嵌套几千层元素就能让渲染线程栈溢出，release 下会带走同进程的
+/// 所有 Page（上游 `87f875c8f7`、`3897c904bd`）。上游在 16 MiB 栈上取 512 并返回 `DepthLimitExceeded`；
+/// 本地渲染线程仍是 8 MiB，取 256，超出部分直接不生成盒（等同 `display:none`，几何为 0），不向页面抛
+/// `Layout failed` 异常。HTML 解析器本身把嵌套限制在 512 层，正常页面远低于这个值。
+const MAX_LAYOUT_SOURCE_DEPTH: usize = 256;
+
 /// Constructs a complete pass-local CSS box tree from a borrowed source view.
 pub fn build_layout_world<S, R>(
     source: &S,
@@ -258,6 +266,10 @@ where
         world: &mut LayoutWorld<S::NodeId>,
         source_node: S::NodeId,
     ) -> Result<Vec<LayoutBoxId>, LayoutError> {
+        // active_sources 正好是当前递归链上的祖先元素；超过上限的子树不生成盒，避免栈溢出。
+        if self.active_sources.len() >= MAX_LAYOUT_SOURCE_DEPTH {
+            return Ok(Vec::new());
+        }
         if !self.active_sources.insert(source_node) {
             return Err(LayoutError::SourceCycle {
                 source_label: self.source.label(source_node),

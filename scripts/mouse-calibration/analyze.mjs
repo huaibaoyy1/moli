@@ -236,6 +236,10 @@ export function analyzeTrial(trial) {
     holdRms = Math.sqrt(sum / (n - arrival));
   }
   const primaryReach = ((x[primaryEnd] - ox) * ux + (y[primaryEnd] - oy) * uy) / distance;
+  // 主运动段（起步→主运动结束）的时长与速度曲线：profile 的 fitts/velocityShape 只描述主运动，修正子运动时长另由 submovement.durationMs 叠加，
+  // 拟合必须用主运动口径，否则修正时间会被算两次（S370 判别评估发现合成时长约为真实两倍）。
+  const primaryMt = Math.max(1, primaryEnd - onset);
+  const primaryProfile = Array.from({ length: PROFILE_POINTS }, (_, k) => v[Math.round(onset + primaryMt * k / (PROFILE_POINTS - 1))] / peak);
   const lx = smooth(x, LOWPASS), ly = smooth(y, LOWPASS), perp = [];
   for (let i = onset; i <= arrival; i++) perp.push((x[i] - lx[i]) * uy - (y[i] - ly[i]) * ux);
   const tremorRms = Math.sqrt(perp.reduce((s, value) => s + value * value, 0) / perp.length);
@@ -251,7 +255,7 @@ export function analyzeTrial(trial) {
     ...base, ok: true, distance, angle, angleBin: Math.round(angle / 45) % 8,
     id_fitts: Math.log2(distance / w + 1), reaction: onset, mt, peakSpeed: peak, peakRatio: (peakAt - onset) / mt, profile,
     submovements, overshoot: overshootPx > 2, overshootPx, overshootRatio: overshootPx / distance, deviationRatio: maxDev / distance, initialAngle, search, holdRms,
-    primaryReach, correctionMs: submovements > 0 ? (arrival - primaryEnd) / submovements : null,
+    primaryReach, primaryMt, primaryProfile, correctionMs: submovements > 0 ? (arrival - primaryEnd) / submovements : null,
     onsetAt: t0 + onset, arrivalAt: t0 + arrival, downAt: down.t, origin: { x: ox, y: oy }, click: { x: down.x, y: down.y },
     tremorRms, tremorHz: mt > 400 ? dominantFrequency(perp) : null,
     dispatchInterval: stats(intervals).median ?? null, coalescedMedian: stats(coalescedCounts).median ?? null,
@@ -465,7 +469,8 @@ export function summarize(rows) {
   const clicks = rows.filter(row => row.kind === 'click'), ok = clicks.filter(usable), skipped = {};
   // 跳过原因：录制时标记无效的按 invalid 计，分析失败的按原因计，先往错方向动再找目标的按 search 计。
   for (const row of clicks) if (!usable(row)) { const key = !row.valid ? 'invalid' : !row.ok ? row.reason : 'search'; skipped[key] = (skipped[key] ?? 0) + 1; }
-  const fitts = regress(ok.map(row => row.id_fitts), ok.map(row => row.mt));
+  // fitts 为常规口径（总时长，报告用）；fittsPrimary 为主运动口径（fit.mjs 用，与生成器语义一致）。
+  const fitts = regress(ok.map(row => row.id_fitts), ok.map(row => row.mt)), fittsPrimary = regress(ok.map(row => row.id_fitts), ok.map(row => row.primaryMt));
   const power = regress(ok.map(row => Math.log(row.distance)), ok.map(row => Math.log(row.peakSpeed)));
   const byDistance = {};
   for (const [d, group] of groupBy(ok, row => distanceBin(row.nominal?.d ?? row.distance))) {
@@ -476,7 +481,7 @@ export function summarize(rows) {
   return {
     trials: clicks.length, analyzed: ok.length, skipped, sources: { click: ok.filter(r => r.source !== 'free').length, free: ok.filter(r => r.source === 'free').length },
     primaryReach: stats(ok.map(r => r.primaryReach)), correctionMs: lognormalFit(ok.map(r => r.correctionMs).filter(v => v !== null)),
-    fitts, peakSpeedPower: power && { c: Math.exp(power.a), k: power.b, r2: power.r2 },
+    fitts, fittsPrimary, peakSpeedPower: power && { c: Math.exp(power.a), k: power.b, r2: power.r2 },
     reaction: stats(ok.map(r => r.reaction)), peakRatio: stats(ok.map(r => r.peakRatio)), submovements: stats(ok.map(r => r.submovements)),
     overshootRate: ok.length ? ok.filter(r => r.overshoot).length / ok.length : null, absDeviationRatio: stats(ok.map(r => Math.abs(r.deviationRatio))),
     tremorRms: stats(ok.map(r => r.tremorRms)), tremorHz: stats(ok.map(r => r.tremorHz).filter(v => v !== null)), holdRms: stats(ok.map(r => r.holdRms).filter(v => v !== null)),

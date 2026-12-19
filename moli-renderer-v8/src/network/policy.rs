@@ -847,7 +847,9 @@ fn subresource_type_for_browser_request_metadata(
         moli_fetch::BrowserRequestMetadata::JsonModule => SubresourceResourceType::Script,
         moli_fetch::BrowserRequestMetadata::Manifest => SubresourceResourceType::Manifest,
         moli_fetch::BrowserRequestMetadata::Ping => SubresourceResourceType::Ping,
-        moli_fetch::BrowserRequestMetadata::Script => SubresourceResourceType::Script,
+        moli_fetch::BrowserRequestMetadata::Script
+        | moli_fetch::BrowserRequestMetadata::SharedWorker
+        | moli_fetch::BrowserRequestMetadata::Worker => SubresourceResourceType::Script,
         moli_fetch::BrowserRequestMetadata::Style
         | moli_fetch::BrowserRequestMetadata::StyleModule => {
             SubresourceResourceType::Stylesheet

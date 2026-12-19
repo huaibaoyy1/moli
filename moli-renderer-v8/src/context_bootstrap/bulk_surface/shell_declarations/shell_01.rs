@@ -176,44 +176,6 @@ fn gpu_encoder_undefined_method<'s>(
 }
 
 use crate::context_bootstrap::feature_policy_profile::{allowed_features as feature_policy_allowed_features_callback, all_features as feature_policy_features_callback, allows_feature as feature_policy_allows_callback, get_allowlist as feature_policy_get_allowlist_callback};
-fn dom_rect_list_receiver<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-) -> Option<v8::Local<'s, v8::Array>> {
-    let Ok(array) = v8::Local::<v8::Array>::try_from(args.this()) else {
-        crate::util::throw_type_error(scope, "Illegal invocation");
-        return None;
-    };
-    Some(array)
-}
-
-fn dom_rect_list_length_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Some(array) = dom_rect_list_receiver(scope, &args) else {
-        return;
-    };
-    rv.set_uint32(array.length());
-}
-
-fn dom_rect_list_item_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Some(array) = dom_rect_list_receiver(scope, &args) else {
-        return;
-    };
-    let index = args.get(0).uint32_value(scope).unwrap_or(u32::MAX);
-    rv.set(
-        array
-            .get_index(scope, index)
-            .unwrap_or_else(|| v8::undefined(scope).into()),
-    );
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSTransformValue)]
 struct CSSTransformValueSurfaceDeclaration {
@@ -456,11 +418,12 @@ struct CropTargetSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DOMRectList)]
 struct DOMRectListSurfaceDeclaration {
-    #[webapi(accessor_property, name = "length", getter = dom_rect_list_length_getter, enumerable)]
+    #[webapi(accessor_property, name = "length", getter = crate::context_bootstrap::dom_rect_list::dom_rect_list_length_getter, enumerable)]
     length: (),
-    #[webapi(method, name = "item", length = 1, callback = dom_rect_list_item_callback, enumerable)]
+    #[webapi(method, name = "item", length = 1, callback = crate::context_bootstrap::dom_rect_list::dom_rect_list_item_callback, enumerable)]
     item: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DOMRectList"))]
+    // Chromium 中 DOMRectList.prototype[Symbol.iterator] === Array.prototype.values（索引 + length 的遗留列表）。
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 

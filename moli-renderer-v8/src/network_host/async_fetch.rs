@@ -173,7 +173,8 @@ impl ManualCorsRedirectState {
         // Keep redirect-mode error precedence aligned with Fetch: an error-mode
         // redirect is rejected before the redirect response is CORS-checked.
         if self.request.redirect_mode == RequestRedirectMode::Error {
-            if next_redirect_url(&head.final_url, head.status, &head.headers, 0)?.is_some() {
+            // error 模式只看重定向状态码，不看 Location（上游 c053c08137）：无 Location 的 3xx 也是网络错误。
+            if is_redirect_status(head.status) {
                 return Err(redirect_mode_error_message(&head.final_url));
             }
             validate_actual_cors_response_head(&self.request, &head)?;
@@ -847,7 +848,10 @@ fn validate_redirect_mode_response_head(
     validate_redirect_mode_parts(&head.final_url, head.status, &head.headers, redirect_mode)
 }
 
-/// 校验最终响应的重定向语义。非手动模式的非法目标或 error 模式有效重定向返回错误。
+/// 校验最终响应的重定向语义。
+///
+/// manual 模式不校验；error 模式下任何重定向状态码（301/302/303/307/308）都返回错误，
+/// 不看 Location 是否存在（上游 c053c08137，Fetch 规范 4.3 步骤）；follow 模式只在 Location 非法时返回错误。
 fn validate_redirect_mode_parts(
     final_url: &url::Url,
     status: u16,
@@ -857,10 +861,10 @@ fn validate_redirect_mode_parts(
     if redirect_mode == RequestRedirectMode::Manual {
         return Ok(());
     }
-    let target = next_redirect_url(final_url, status, headers, 0)?;
-    if redirect_mode == RequestRedirectMode::Error && target.is_some() {
+    if redirect_mode == RequestRedirectMode::Error && is_redirect_status(status) {
         return Err(redirect_mode_error_message(final_url));
     }
+    next_redirect_url(final_url, status, headers, 0)?;
     Ok(())
 }
 

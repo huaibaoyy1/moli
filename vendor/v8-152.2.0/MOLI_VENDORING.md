@@ -37,6 +37,12 @@ Moli extensions:
   `std::span` ABI boundary from the local C++ extension.
 - `src/cpu_profiler_ext.cc` and `src/cpu_profiler.rs` expose the sampling
   profiler used by Moli diagnostics.
+- `src/icu.rs` adds `canonicalize_language_tag` and
+  `time_zone_long_display_name`, thin wrappers over ICU C APIs already in the
+  prebuilt archive (`uloc_forLanguageTag`/`uloc_toLanguageTag`,
+  `ucal_getTimeZoneDisplayName`). They serve Moli's per-Page locale and the
+  localized zone name in `Date.prototype.toString` without touching ICU's
+  process-wide defaults.
 
 Version-specific corrections:
 - `src/function.rs` declares `v8::Function::GetName()` as returning `Value`,
@@ -66,3 +72,13 @@ Implications:
 `serde_v8 0.320.0` depends on `deno_v8 0.3.0`, whose published manifest still
 selects V8 150. The adjacent slim `vendor/deno_v8-0.3.0` patch changes only that
 dependency constraint to V8 152 so serde_v8 and Moli share one V8 type universe.
+
+
+## Bounded regular expressions
+
+Moli adds `RegExp::new_with_backtrack_limit` and the `regexp_ext.cc` bridge to
+V8's fallible `RegExp::NewWithBacktrackLimit` API. Zero and out-of-Smi-range
+limits return `None` before entering V8; invalid syntax retains the pending
+exception. `moli-v8-test-util/tests/regexp_bindings.rs` covers bounded rejection,
+normal matches, invalid limits and invalid syntax. Keep this local bridge when
+refreshing the vendored bindings.

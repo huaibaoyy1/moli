@@ -1,7 +1,7 @@
 use super::super::geometry::read_bounding_client_rect;
 use super::super::{
     canonical_cross_origin_value, canonical_loading_value, canonical_preload_value,
-    construct_simple_event, dispatch_public_event, element_attribute, element_has_attribute,
+    construct_simple_event, dispatch_public_event,
     html_element_getter_receiver, html_element_setter_receiver, html_media_element_getter_receiver,
     html_media_element_setter_receiver, parsed_url_like_attribute, property_dom_string_value,
     property_usv_string_value, remove_reflected_attribute, resolve_url_like_attribute,
@@ -55,7 +55,7 @@ pub(in crate::native_bridge) fn media_src_setter_function<'s>(
     else {
         return;
     };
-    let previous = element_attribute(unsafe { &*runtime_ptr }, handle, "src");
+    let previous = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "src");
     set_reflected_attribute(scope, runtime_ptr, handle, "src", &value);
     if previous.as_deref() == Some(value.as_str()) {
         // The generic attribute mutation hook owns changed values. Preserve
@@ -77,7 +77,7 @@ pub(in crate::native_bridge) fn media_cross_origin_getter_function<'s>(
         rv.set_null();
         return;
     };
-    match element_attribute(unsafe { &*runtime_ptr }, handle, "crossorigin") {
+    match media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "crossorigin") {
         Some(value) => {
             let Some(value) = v8_string(scope, canonical_cross_origin_value(&value)) else {
                 rv.set_null();
@@ -125,7 +125,7 @@ pub(in crate::native_bridge) fn media_loading_getter_function<'s>(
         rv.set_null();
         return;
     };
-    let value = element_attribute(unsafe { &*runtime_ptr }, handle, "loading").unwrap_or_default();
+    let value = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "loading").unwrap_or_default();
     let Some(value) = v8_string(scope, canonical_loading_value(&value)) else {
         rv.set_null();
         return;
@@ -148,7 +148,7 @@ pub(in crate::native_bridge) fn media_loading_setter_function<'s>(
     else {
         return;
     };
-    let previous = element_attribute(unsafe { &*runtime_ptr }, handle, "loading");
+    let previous = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "loading");
     set_reflected_attribute(scope, runtime_ptr, handle, "loading", &value);
     if previous.as_deref() == Some(value.as_str()) {
         queue_media_load_if_source_or_loading_change(scope, runtime_ptr, handle, "loading");
@@ -167,7 +167,7 @@ pub(in crate::native_bridge) fn media_preload_getter_function<'s>(
         rv.set_empty_string();
         return;
     };
-    let value = element_attribute(unsafe { &*runtime_ptr }, handle, "preload").unwrap_or_default();
+    let value = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "preload").unwrap_or_default();
     if let Some(value) = v8_string(scope, canonical_preload_value(&value)) {
         rv.set(value.into());
     } else {
@@ -877,7 +877,7 @@ pub(in crate::native_bridge) fn media_plays_inline_getter_function<'s>(
         rv.set_bool(false);
         return;
     };
-    rv.set_bool(element_has_attribute(
+    rv.set_bool(media_has_reflected_attribute(
         unsafe { &*runtime_ptr },
         handle,
         "playsinline",
@@ -936,7 +936,7 @@ fn media_boolean_attribute_getter<'s>(
         rv.set_bool(false);
         return;
     };
-    rv.set_bool(element_has_attribute(
+    rv.set_bool(media_has_reflected_attribute(
         unsafe { &*runtime_ptr },
         handle,
         name,
@@ -962,4 +962,17 @@ fn media_boolean_attribute_setter<'s>(
         args.get(0).boolean_value(scope),
     );
     rv.set_undefined();
+}
+
+/// 读取媒体元素反射用的内容属性值（上游 `3b8ab487fa`）。
+///
+/// 只读空命名空间的 `name`：`setAttributeNS('urn:x', 'controls', '')` 这类外来命名空间的同名属性不参与反射，
+/// 与写入路径（S222 共享反射入口，只写空命名空间）一致。节点不存在或不是元素时返回 `None`。
+fn media_reflected_attribute(runtime: &JsContextHost, handle: crate::document_runtime::DomHandle, name: &str) -> Option<String> {
+    runtime.dom_host().get_attribute_ns(handle, None, name)
+}
+
+/// 媒体元素布尔反射属性是否存在；规则同 [`media_reflected_attribute`]，只看空命名空间。
+fn media_has_reflected_attribute(runtime: &JsContextHost, handle: crate::document_runtime::DomHandle, name: &str) -> bool {
+    runtime.dom_host().has_attribute_ns(handle, None, name)
 }

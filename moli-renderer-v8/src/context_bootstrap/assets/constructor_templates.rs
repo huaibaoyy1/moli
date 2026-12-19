@@ -4,10 +4,7 @@ use super::super::{
     animation_runtime::{animation_constructor_callback, keyframe_effect_constructor_callback},
     broadcast_channel::broadcast_channel_constructor_callback,
     canvas::{
-        canvas_rendering_context_2d_constructor_callback, offscreen_canvas_constructor_callback,
-        offscreen_canvas_rendering_context_2d_constructor_callback,
-        webgl_debug_renderer_info_constructor_callback, webgl_lose_context_constructor_callback,
-        webgl_rendering_context_constructor_callback,
+offscreen_canvas_constructor_callback,
     },
     css_fontface_runtime::font_face_constructor_callback,
     css_runtime::{css_keyword_value_constructor_callback, css_unit_value_constructor_callback},
@@ -458,46 +455,6 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
                 offscreen_canvas_constructor_callback
             ))
             .length(2)
-            .build(scope)
-        }
-        ConstructorKind::CanvasRenderingContext2D => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::CanvasRenderingContext2D,
-                canvas_rendering_context_2d_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
-        }
-        ConstructorKind::OffscreenCanvasRenderingContext2D => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::OffscreenCanvasRenderingContext2D,
-                offscreen_canvas_rendering_context_2d_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
-        }
-        ConstructorKind::WebGLRenderingContext => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::WebGLRenderingContext,
-                webgl_rendering_context_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
-        }
-        ConstructorKind::WebGlDebugRendererInfo => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::WEBGLDebugRendererInfo,
-                webgl_debug_renderer_info_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
-        }
-        ConstructorKind::WebGlLoseContext => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::WEBGLLoseContext,
-                webgl_lose_context_constructor_callback
-            ))
-            .length(0)
             .build(scope)
         }
         ConstructorKind::File => {

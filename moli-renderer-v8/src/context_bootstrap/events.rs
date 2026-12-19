@@ -145,6 +145,68 @@ pub(in crate::context_bootstrap) fn new_uninitialized_text_event<'s>(
     Some(wrapper)
 }
 
+const BEFORE_UNLOAD_EVENT_RETURN_VALUE_SLOT: &str = "__moliBeforeUnloadEventReturnValue";
+
+/// 为 `document.createEvent("BeforeUnloadEvent")` 创建未初始化事件；BeforeUnloadEvent 不可构造，只能走这里。
+/// 参数：scope 为文档所属 Realm 的作用域。
+/// 返回：原型为该 Realm 的 `BeforeUnloadEvent.prototype`、`returnValue` 为空串的事件；接口未暴露或品牌初始化失败返回 None。
+/// 调用注意：原型取自内部登记的接口构造器，不读页面可能改写过的全局 `BeforeUnloadEvent`。
+pub(in crate::context_bootstrap) fn new_uninitialized_before_unload_event<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let constructor = super::exposed_interfaces::ensure_intrinsic_interface_constructor(
+        scope,
+        "BeforeUnloadEvent",
+    )
+    .ok()?;
+    let prototype = constructor.get(scope, v8str(scope, "prototype").into())?;
+    let wrapper = v8::Object::new(scope);
+    if wrapper.set_prototype(scope, prototype) != Some(true) {
+        return None;
+    }
+    let event = new_event_state(scope);
+    base::initialize_event_object(scope, event, "", false, false);
+    let empty = v8str(scope, "");
+    set_private_value(scope, event, BEFORE_UNLOAD_EVENT_RETURN_VALUE_SLOT, empty.into());
+    base::set_event_initialized(scope, event, false);
+    web_api_interfaces::initialize(scope, event, "BeforeUnloadEvent").ok()?;
+    initialize_event_wrapper(scope, wrapper, event)?;
+    Some(wrapper)
+}
+
+/// `BeforeUnloadEvent.prototype.returnValue` getter：返回已存的 DOMString，初始为空串。
+/// 异常：receiver 不是本运行时创建的 BeforeUnloadEvent 时抛 TypeError "Illegal invocation"。
+pub(in crate::context_bootstrap) fn before_unload_event_return_value_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let Some(value) = event_private_value(scope, args.this(), BEFORE_UNLOAD_EVENT_RETURN_VALUE_SLOT)
+    else {
+        crate::util::throw_type_error(scope, "Illegal invocation");
+        return;
+    };
+    rv.set(value);
+}
+
+/// `BeforeUnloadEvent.prototype.returnValue` setter：按 DOMString 转换后保存（Symbol 等转换失败时抛出转换异常）。
+/// 异常：receiver 不是本运行时创建的 BeforeUnloadEvent 时抛 TypeError "Illegal invocation"。
+/// 调用注意：只保存值；Moli 目前不派发 beforeunload，因此不据此弹确认框或取消导航。
+pub(in crate::context_bootstrap) fn before_unload_event_return_value_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if event_private_value(scope, args.this(), BEFORE_UNLOAD_EVENT_RETURN_VALUE_SLOT).is_none() {
+        crate::util::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(value) = args.get(0).to_string(scope) else {
+        return;
+    };
+    set_event_private_value(scope, args.this(), BEFORE_UNLOAD_EVENT_RETURN_VALUE_SLOT, value.into());
+}
+
 pub(crate) fn construct_original_page_transition_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,

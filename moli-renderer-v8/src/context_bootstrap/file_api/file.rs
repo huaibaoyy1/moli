@@ -78,8 +78,10 @@ struct FilePropertyBag {
     endings: blob::BlobLineEndingsWebIdl,
     #[webidl(default = String::new())]
     r#type: String,
-    #[webidl(converter = "unrestricted_double")]
-    last_modified: Option<f64>,
+    /// WebIDL `long long`：NaN/±Infinity 为 0，超出范围按 2^64 取模（上游 `785d6da551`）。
+    /// 本地 webidl 没有有符号 64 位转换器；有符号 long long 等于无符号结果按补码解释，所以用 `unsigned_long_long` 再 `as i64`。
+    #[webidl(converter = "unsigned_long_long")]
+    last_modified: Option<u64>,
 }
 
 pub(super) fn install_file_template_bindings<'s>(
@@ -195,7 +197,7 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
     let last_modified = parsed
         .options
         .last_modified
-        .map(|value| value as f64)
+        .map(|value| value as i64 as f64)
         .unwrap_or_else(unix_epoch_millis);
     initialize_file_metadata(scope, args.this(), &parsed.name, last_modified);
     rv.set(args.this().into());

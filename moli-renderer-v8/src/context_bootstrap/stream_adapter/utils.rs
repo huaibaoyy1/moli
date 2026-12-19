@@ -268,23 +268,19 @@ pub(in crate::context_bootstrap) fn suppress_pending_read_unhandled_rejection<'s
     suppress_promise_unhandled_rejection(scope, promise.into());
 }
 
+/// 把 Streams 内部 promise 标记为已处理（规范的 [[PromiseIsHandled]]），不派发 unhandledrejection。
+///
+/// 直接设置 V8 内部标记，不查找也不调用 `promise.catch`：页面可以改写 `Promise.prototype.catch`、它的 getter
+/// 或 species 构造器，查找它们会让原生算法执行页面脚本，可被检测（上游 `8b08758bd1`）。
+/// 已经拒绝的 promise 再标记时，V8 不会发出 HandlerAddedAfterReject；Window/Worker 宿主在派发前会跳过
+/// `has_handler()` 为真的条目，所以调用早晚都不会误派发。非 Promise 值直接忽略。
 pub(in crate::context_bootstrap) fn suppress_promise_unhandled_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
+    _scope: &mut v8::PinScope<'s, '_>,
     promise: v8::Local<'s, v8::Value>,
 ) {
-    let Ok(promise) = v8::Local::<v8::Promise>::try_from(promise) else {
-        return;
-    };
-    let Some(noop) = v8::Function::builder(promise_return_undefined_callback).build(scope) else {
-        return;
-    };
-    let Some(catch) = promise
-        .get(scope, v8str(scope, "catch").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let _ = catch.call(scope, promise.into(), &[noop.into()]);
+    if let Ok(promise) = v8::Local::<v8::Promise>::try_from(promise) {
+        promise.mark_as_handled();
+    }
 }
 
 pub(in crate::context_bootstrap) fn value_buffer_source_bytes(

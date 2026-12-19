@@ -24,7 +24,7 @@ struct IdbCursorPrototypeDeclaration {
     request: (),
     #[webapi(method, length = 1, callback = idb_cursor_advance_callback)]
     advance: (),
-    #[webapi(method = "continue", length = 1, callback = idb_cursor_continue_callback)]
+    #[webapi(method = "continue", length = 0, callback = idb_cursor_continue_callback)]
     _continue: (),
     #[webapi(
         method,

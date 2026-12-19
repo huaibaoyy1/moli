@@ -4,7 +4,8 @@ use std::{collections::{BTreeSet, HashMap, HashSet}, time::{Duration, Instant}};
 pub struct TimerId(u32);
 impl TimerId { pub fn new(id: u32) -> Option<Self> { (id != 0).then_some(Self(id)) } pub fn get(self) -> u32 { self.0 } }
 #[derive(Debug)]
-pub struct ReadyTimer<T> { pub id: TimerId, pub delay_ms: u64, pub payload: T }
+/// 已取出执行的定时器；`deadline` 为本次原定期限（逻辑或真实域），供 setInterval 按原节拍计算下一次期限。
+pub struct ReadyTimer<T> { pub id: TimerId, pub delay_ms: u64, pub deadline: Instant, pub payload: T }
 #[derive(Debug)]
 struct ScheduledTimer<T> { sequence: u64, run_at: Instant, delay_ms: u64, payload: T, paused: Option<Duration>, real: bool }
 #[derive(Debug)]
@@ -27,7 +28,7 @@ impl<T> TimerScheduler<T> {
     /// 返回受控任务快照；参数为逻辑当前时刻，返回ID、暂停、剩余毫秒及借用payload，无错误。
     pub fn snapshot(&self, now: Instant) -> Vec<(TimerId,bool,f64,&T)> { let mut result: Vec<_> = self.pending.iter().map(|(id,t)| (*id,t.paused.is_some(),t.paused.unwrap_or_else(|| t.run_at.saturating_duration_since(now)).as_secs_f64()*1000.0,&t.payload)).collect(); result.sort_by_key(|x| x.0); result }
     pub fn take_next_ready(&mut self, now: Instant) -> Option<ReadyTimer<T>> { self.take_next_ready_dual(now,now,|_|true) }
-    fn take(&mut self, id: TimerId) -> Option<ReadyTimer<T>> { let timer = self.pending.remove(&id)?; self.deadlines[timer.real as usize].remove(&(timer.run_at, timer.sequence, id)); self.running.insert(id); Some(ReadyTimer { id, delay_ms: timer.delay_ms, payload: timer.payload }) }
+    fn take(&mut self, id: TimerId) -> Option<ReadyTimer<T>> { let timer = self.pending.remove(&id)?; self.deadlines[timer.real as usize].remove(&(timer.run_at, timer.sequence, id)); self.running.insert(id); Some(ReadyTimer { id, delay_ms: timer.delay_ms, deadline: timer.run_at, payload: timer.payload }) }
     pub fn take_next_ready_matching<F: FnMut(&T) -> bool>(&mut self, now: Instant, predicate: F) -> Option<ReadyTimer<T>> { self.take_next_ready_dual(now,now,predicate) }
     pub fn has_ready_matching<F: FnMut(&T) -> bool>(&self, now: Instant, predicate: F) -> bool { self.next_ready_deadline_dual(now,now,predicate).is_some() }
     /// 真实内部任务使用独立期限索引；参数与schedule_after相同，返回ID，不会被页面虚拟时间提前触发。
@@ -42,7 +43,12 @@ impl<T> TimerScheduler<T> {
     /// 预算竞争未领取成功时归还任务；参数为尚未执行payload与原期限，无返回值，无错误，保留ID及原周期。
     pub fn return_ready(&mut self,timer:ReadyTimer<T>,deadline:Instant) { self.running.remove(&timer.id);let sequence=self.next_sequence;self.next_sequence=self.next_sequence.wrapping_add(1);self.pending.insert(timer.id,ScheduledTimer { sequence,run_at:deadline,delay_ms:timer.delay_ms,payload:timer.payload,paused:None,real:false });self.deadlines[0].insert((deadline,sequence,timer.id)); }
     pub fn finish_running(&mut self, id: TimerId) { self.running.remove(&id); self.cancelled_running.remove(&id); self.paused_running.remove(&id); }
-    pub fn reschedule_running_after(&mut self, id: TimerId, payload: T, delay_ms: u64, now: Instant) -> bool { self.running.remove(&id); if self.cancelled_running.remove(&id) { self.paused_running.remove(&id); return false; } let paused = self.paused_running.remove(&id); self.schedule_existing_after(id,payload,delay_ms,now,false); if paused { self.pause(id,now); } true }
+    pub fn reschedule_running_after(&mut self, id: TimerId, payload: T, delay_ms: u64, now: Instant) -> bool { self.reschedule_running_at(id,payload,delay_ms,deadline_after(now,Duration::from_millis(delay_ms)),now) }
+    /// 把执行中的重复任务放回逻辑域并指定下一次期限。
+    ///
+    /// 参数：`delay_ms` 记为新周期，`deadline` 为调用方算好的下一次期限（setInterval 节拍对齐），`now` 用于执行中被暂停时计算剩余时间。
+    /// 返回 false 表示回调期间已被取消，任务不再放回；执行中被暂停的任务放回后立即保持暂停。
+    pub fn reschedule_running_at(&mut self, id: TimerId, payload: T, delay_ms: u64, deadline: Instant, now: Instant) -> bool { self.running.remove(&id); if self.cancelled_running.remove(&id) { self.paused_running.remove(&id); return false; } let paused = self.paused_running.remove(&id); self.schedule_existing_at(id,payload,delay_ms,deadline,false); if paused { self.pause(id,now); } true }
     pub fn has_ready_timer(&self, now: Instant) -> bool { self.next_deadline().is_some_and(|deadline| deadline <= now) }
     pub fn next_ready_deadline_matching<F: FnMut(&T) -> bool>(&self, now: Instant, predicate: F) -> Option<Instant> { self.next_ready_deadline_dual(now,now,predicate) }
     pub fn next_deadline(&self) -> Option<Instant> { self.deadlines.iter().filter_map(|set|set.first().map(|key|key.0)).min() }
@@ -75,7 +81,8 @@ impl<T> TimerScheduler<T> {
         }
         Ok(dropped)
     }
-    fn schedule_existing_after(&mut self, id: TimerId, payload: T, delay_ms: u64, now: Instant,real:bool) { let sequence = self.next_sequence; self.next_sequence = self.next_sequence.wrapping_add(1); let run_at = deadline_after(now,Duration::from_millis(delay_ms)); self.pending.insert(id,ScheduledTimer { sequence, run_at, delay_ms, payload, paused: None,real }); self.deadlines[real as usize].insert((run_at,sequence,id)); }
+    fn schedule_existing_after(&mut self, id: TimerId, payload: T, delay_ms: u64, now: Instant,real:bool) { self.schedule_existing_at(id,payload,delay_ms,deadline_after(now,Duration::from_millis(delay_ms)),real) }
+    fn schedule_existing_at(&mut self, id: TimerId, payload: T, delay_ms: u64, run_at: Instant,real:bool) { let sequence = self.next_sequence; self.next_sequence = self.next_sequence.wrapping_add(1); self.pending.insert(id,ScheduledTimer { sequence, run_at, delay_ms, payload, paused: None,real }); self.deadlines[real as usize].insert((run_at,sequence,id)); }
     fn allocate_id(&mut self) -> TimerId { loop { let id=TimerId(self.next_id.max(1)); self.next_id=self.next_id.wrapping_add(1).max(1); if !self.pending.contains_key(&id) && !self.running.contains(&id) { return id; } } }
 }
 #[cfg(test)]

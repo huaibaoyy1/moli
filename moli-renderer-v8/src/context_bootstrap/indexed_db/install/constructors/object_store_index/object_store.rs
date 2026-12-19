@@ -20,13 +20,13 @@ struct IdbObjectStorePrototypeDeclaration {
     transaction: (),
     #[webapi(accessor_property = "autoIncrement", getter = idb_object_store_attribute_getter, data = crate::util::callback_data_index_value(scope, 4))]
     auto_increment: (),
-    #[webapi(method, length = 2, callback = idb_object_store_add_callback)]
+    #[webapi(method, length = 1, callback = idb_object_store_add_callback)]
     add: (),
     #[webapi(method, length = 0, callback = idb_object_store_clear_callback)]
     clear: (),
-    #[webapi(method, length = 1, callback = idb_object_store_count_callback)]
+    #[webapi(method, length = 0, callback = idb_object_store_count_callback)]
     count: (),
-    #[webapi(method, length = 3, callback = idb_object_store_create_index_callback)]
+    #[webapi(method, length = 2, callback = idb_object_store_create_index_callback)]
     create_index: (),
     #[webapi(method = "delete", length = 1, callback = idb_object_store_delete_callback)]
     _delete: (),
@@ -34,9 +34,9 @@ struct IdbObjectStorePrototypeDeclaration {
     delete_index: (),
     #[webapi(method, length = 1, callback = idb_object_store_get_callback)]
     get: (),
-    #[webapi(method, length = 2, callback = idb_object_store_get_all_callback)]
+    #[webapi(method, length = 0, callback = idb_object_store_get_all_callback)]
     get_all: (),
-    #[webapi(method, length = 2, callback = idb_object_store_get_all_keys_callback)]
+    #[webapi(method, length = 0, callback = idb_object_store_get_all_keys_callback)]
     get_all_keys: (),
     #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IDBObjectStore"))]
     get_all_records: (),
@@ -44,11 +44,11 @@ struct IdbObjectStorePrototypeDeclaration {
     get_key: (),
     #[webapi(method, length = 1, callback = idb_object_store_index_callback)]
     index: (),
-    #[webapi(method, length = 2, callback = idb_object_store_open_cursor_callback)]
+    #[webapi(method, length = 0, callback = idb_object_store_open_cursor_callback)]
     open_cursor: (),
-    #[webapi(method, length = 2, callback = idb_object_store_open_key_cursor_callback)]
+    #[webapi(method, length = 0, callback = idb_object_store_open_key_cursor_callback)]
     open_key_cursor: (),
-    #[webapi(method, length = 2, callback = idb_object_store_put_callback)]
+    #[webapi(method, length = 1, callback = idb_object_store_put_callback)]
     put: (),
 }
 

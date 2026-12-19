@@ -36,6 +36,7 @@ mod history_mutation;
 mod history_runtime;
 pub(crate) mod huaibao;
 mod time_ranges;
+mod dom_rect_list;
 pub(crate) mod web_mcp;
 pub(crate) use history_runtime::state::bind_isolated_window_history_owner;
 mod idle_detection;
@@ -459,6 +460,7 @@ pub(crate) use self::streams::{
     prepare_writable_stream_transfer,
 };
 pub(crate) use self::time_ranges::new_time_ranges_value;
+pub(crate) use self::dom_rect_list::new_dom_rect_list;
 #[cfg(test)]
 pub(crate) use self::trusted_types::trusted_types_lazy_state_materialized;
 pub(crate) use self::trusted_types::{

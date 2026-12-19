@@ -1624,7 +1624,11 @@ impl ScriptVm {
                                         streaming.pending.continuation
                                     {
                                         let xhr = v8::Local::new(scope, &xhr);
-                                        crate::network_host::apply_xhr_failure(scope, xhr);
+                                        crate::network_host::apply_xhr_streaming_failure(
+                                            scope,
+                                            xhr,
+                                            internal_id,
+                                        );
                                     }
                                     context_host
                                         .borrow_mut()
@@ -1828,6 +1832,17 @@ impl ScriptVm {
                                 .with_request_body_bytes(
                                     streaming.pending.info.request_body_bytes.clone(),
                                 ),
+                            );
+                        }
+                        // 响应体读到一半出错：XHR 也要走请求错误步骤，否则会停在 readyState 3、永远不触发 loadend。
+                        if let PendingSubresourceContinuation::Xhr(xhr) =
+                            &streaming.pending.continuation
+                        {
+                            let xhr = v8::Local::new(scope, xhr);
+                            crate::network_host::apply_xhr_streaming_failure(
+                                scope,
+                                xhr,
+                                internal_id,
                             );
                         }
                         trace_async_subresource_stage(

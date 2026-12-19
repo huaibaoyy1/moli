@@ -11,10 +11,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 - S360 录制工具：【状态】已完成（`9dcd48d1a8`）；【文件】scripts/mouse-calibration/recorder.html（单文件，去掉了 serve.mjs）；【证据】旧 SDK 在 Moli 中自动走 3 个试次，3/3 有效，每试次约 260 条事件、约 85 条 pointerrawupdate，secureContext=true。
 - S360 补充（20261210）：录制改为不限条数、随时开始/停止（Esc 或停止按钮，未完成试次记 `stopped`），新增滚轮模式；【证据】旧 SDK 冒烟：点击 3/3 有效、第 4 条 stopped、滚轮 1 条有效（旧 SDK 无原生 wheel，用 scrollTop 代替）、第 2 条 stopped。
-- S361 用户录制：【状态】阻塞（等待用户人工录制）；【要求】不限条数，建议点击约 200 条、滚轮 20 条以上起步，可多次补录；【产物】doc/evidence/mouse-calibration/rec-*.json（忽略，不提交）。
-- S362 分析与基线对比：【状态】工具已完成，等真实数据；【文件】analyze.mjs、synthetic.mjs、selftest.mjs；【证据】`node scripts/mouse-calibration/selftest.mjs` 16/16 PASS（Fitts b 146/150，R² 0.945，过冲与弯曲方向判定 100% 一致）。
-- S363 A 拟合 profile（含滚轮节奏）：【状态】进行中（代码已编译并在 arm64 SDK 实测，原生与 JS 逐点一致，见 S366；等真实录制做统计对比）；【文件】fit.mjs、human.mjs、analyze.mjs、ghost.rs、ghost/profile.rs、ghost-cursor.mjs、input.rs、手册/d.ts/HUAIBAO_UPDATES；【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 43/43、selftest 16/16、ghost-cursor.test 9 通过 0 失败、docs-check 通过；【恢复条件】编译后 Rust 单测（profile 金标准）、ghost-path-regression 对等用例通过；真实录制后用 analyze 基线对比 D_KS。
-- S364 B 回放：【状态】进行中（代码已编译，端到端回放与虚拟时钟快进实测通过，见 S366；等真实录制）；【变更】改为 `input.loadTraceLibrary` 进程级注册表 + `replay:{library,fallback}`，不改 PageOptions；【文件】build-library.mjs、ghost/replay.rs、ghost.rs、ghost-cursor.mjs、input.rs、bindings/node/index.js、手册/d.ts/HUAIBAO_UPDATES；【证据】pipeline-test 中回放 13 项通过（金标准由 JS 生成并写入 Rust 测试）；【恢复条件】同 S363，并在新 SDK 上跑 `input.loadTraceLibrary` 双端手册示例。
+- S361 用户录制：【状态】已完成（用户 2026-12-10 录三批：`rec-20261210-0656.json` 旧版点击模式 51 条、`rec-20261210-0740.json` 自由操作 101 步、`rec-20261210-0908.json` 自由操作 306 步，均在被忽略的 doc/evidence/mouse-calibration/）；后续补录按 PLAN/S-mouse-trajectory-calibration.md“接手必读 B”处理。
+- S362 分析与基线对比：【状态】已完成；【证据】selftest 16/16；真实数据分析见 S367（第一批 search 27 条）、S369（瞄准段拆分 33→57）、S370（两批 240 条）。
+- S363 A 拟合 profile（含滚轮节奏）：【状态】已完成（S366 编译实测原生与 JS 逐点一致；S370 修复 Fitts 主运动口径，判别 AUC 0.975→0.933）；滚轮段待用户录滚轮模式后个人化。
+- S364 B 回放：【状态】已完成（S366 端到端实测；S369 60Hz 重采样，个人库 240 条；S370 留出判别 AUC 0.701）；已知限制：原生时间缩放 0.8–1.25 倍使帧间隔伸缩。
 - S365 拖动滑块（可选）：【状态】未开始；【前置】S362。
 
 ## S366 编译后实测与修复（20261210）
@@ -29,7 +29,179 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【状态】已完成（纯 JS 工具；开发版 SDK 冒烟通过）；【前置】S366；用户 2026-12-10 要求改录制页、加自由操作模式，录好的数据同时用于生成（A）和可选回放（B）。
 - 【文件】scripts/mouse-calibration/{recorder.html,analyze.mjs,fit.mjs,build-library.mjs,human.mjs,synthetic.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
-- 【后续】用户第二批录制（建议点击 150–200、滚轮 20+、自由操作 100 步+）→ analyze/fit/build-library → A/B 与真人统计对比；S363/S364 保持进行中直到对比完成。
+- 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
+
+## S380 country/locale/时区按 Page 独立生效（20261219）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d552802ee0、b7050f485e、002c4b1014，Actions 50432117833。
+- 【前置】用户 2026-12-19 要求核对 country 的日期格式。实测发现 locale 未生效、Proxy 泄露等问题。用户要求：每个 Page 独立；不用 JS 层可发现的 Proxy，改在 Rust 层实现；一、二两组（引擎 locale、时区）先做；全部验收通过后合并。
+- 【文件】
+  - `moli-renderer-v8/src/context_bootstrap/date_locale_runtime{.rs,/bindings.rs,/intl.rs,/intl/locales.rs,/overrides.rs,/locale_methods.rs,/temporal_now.rs,/date/constructor.rs,/date/prototype.rs}`
+  - `native_bridge/document.rs`、`script_vm/{document_settings,related_page,post_parse}.rs`、`worker/thread/bootstrap.rs`
+  - `moli-time/src/clock.rs`、`moli-browser-profile/src/page_options.rs`
+  - `vendor/v8-152.2.0/{src/icu.rs,MOLI_VENDORING.md}`
+  - 文档：`Huaibao/MOLI_CONFIGURATION.md`、`bindings/node/index.d.ts`
+  - 验收脚本：`scripts/gc-bench/{country-date-probe,s380-*}.cjs`
+- 【证据】见 MOLI_IMPROVEMENTS 2026-12-19 / S380。
+- 【未做】第三至五组：`navigator.language` 默认跟随、界面文案本地化、字体/语音/键盘，待用户决定。
+
+## S379 按 Chromium 对照修可检测差异（20261217）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d3620b696f + d0d52db2c2，Actions 50086262394。
+- 【前置】首次浏览器对照（服务器无头 Chromium 130）。用户 2026-12-17 回复“先做这批吧”。
+- 【范围】
+  - `location.hash`。
+  - `document.createEvent` 接口表与 `BeforeUnloadEvent`。
+  - `getClientRects` 改为返回 `DOMRectList`。
+  - `HTMLDocument` 命名属性。
+  - 无 Location 的 3xx：撤出，留在 DEBT。
+  - `setMatrix.length` 改回 1（随本批编译）。
+- 【文件】
+  - moli-dom：`document_nodes.rs`。
+  - moli-renderer-v8：`context_bootstrap/{dom_rect_list.rs(新), event_document.rs, events.rs, location_runtime/install.rs, range_algorithms/geometry.rs, range_surface/geometry.rs, remaining_surface/bulk_only.rs, bulk_surface/shell_declarations/shell_01.rs}`、`native_bridge/{document/named_properties.rs(新), document.rs, bindings/node_template.rs, element/geometry/rects.rs, identity.rs, named_access.rs}`。
+  - 测试：`forms.rs`、`misc.rs`、`detached_document_and_element_surfaces.rs`。
+  - WPT fixture：`form-submit-event-basic.html`。
+  - 脚本：`scripts/gc-bench/{s379-probe,s379-named-edge,s379-create-event}.cjs`、`oracle-diff.py`。
+- 【证据】
+  - s379-probe：与 Chromium 相同 144 项，剩余 9 项为撤出项或驱动差异。
+  - named-edge 15/15，createEvent 全表一致。
+  - chromium-oracle：一致项 61→71。
+  - 回归全部通过。
+  - 性能：每次读取 document 属性多约 1.0–1.5 微秒。
+- 【下一步】
+  - 字体与文本度量（需新增 profile 配置，待用户决定）。
+  - 可另查 document 属性读取本身偏慢、引擎作废后 close 段错误。
+
+## S378 上游未接提交第一批：反检测与稳定性（20261217）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S377；用户 2026-12-17 回复“可以 按照第一批做吧”。
+- 【范围】12 项：
+  - F7 方法 length（扩展到同类 23 处）。
+  - F6 Streams catch。
+  - B9 onerror。
+  - B10 描述符。
+  - F3 iframe quirks。
+  - N2 Worker Fetch Metadata。
+  - D5 WorkerNavigator。
+  - N3 statusText（最小版）。
+  - S8 动画扫描。
+  - S1 布局深度。
+  - S7 iframe 泄漏。
+  - S9 XHR 流式失败。
+  - B19 实测本地不存在，已撤下。
+- 【文件】
+  - moli-fetch/src/{request,runtime}.rs、moli-fetch/src/blocking/mod.rs。
+  - moli-layout/src/builder.rs。
+  - moli-webapi-declare/src/{declaration,prototype}.rs、tests/declare.rs。
+  - moli-renderer-v8 下 IDB/canvas/classList/xpath/svg 声明、stream_adapter/utils.rs、script_vm/runtime_bindings.rs、worker/thread/dispatch/event_core.rs、host/events/callbacks.rs、child_documents/initial_empty.rs、popups/{navigation,lifecycle}.rs、worker 脚本加载三处、network/policy.rs、navigator declarations.rs、network_host/{browser_response,response/materialize,xhr/*}.rs、element/animations.rs 与 specified_values.rs、child_frame_runtime/{window/proxy_state,document}.rs、script_vm/{runtime_observability,child_document_modulator}.rs、subresource_fetch/streaming.rs，以及相关测试。
+  - 新增验收脚本 scripts/gc-bench/s378-accept.cjs。
+- 【证据】
+  - 修复前 S376 SDK 跑 s378-accept：前 15 项只通过 3 项（均为回归项），S8 耗时 9,951 ms，S7 内存增长 982 MB，S1 段错误退出。
+  - Actions 50030136625（提交 5231e7851a）三平台通过。arm64 上：
+    - s378-accept 18/18。
+    - 深度边界 254 层正常、260 层截断。
+    - s376 17/17、s373 13/13、input 10/10、clock 17/17、barrier 通过。
+- 【下一步】第二批（F9 字体列表需新增公开配置、F1 UA 样式表、F8 fetch 资源计时、S3 Taffy pin）等用户决定。
+
+## S377 上游 b21b4f05..bdc114a0 未接提交盘点（20261217，只审不改）
+
+- 【状态】已完成（只审）；【前置】S375；用户 2026-12-17 要求“从第 1 项开始，用子代理，目前只审先不做，后续再决定做哪些”。
+- 【范围】3,300 个提交。去掉 S375 已审的 44 个；纯 CDP/协议/CI/文档的 521 个按 S217 的范围排除；其余 2,735 个分三组（渲染 854、网络存储 888、DOM/运行时 993），由 3 个只读子代理审查，主线程合并、去重，并复核 10 项。
+- 【证据】合并报告：doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md；分组报告与逐提交分类：doc/reports/upstream-unported-20261217/（均只在本地）。
+- 【结论】
+  - 约 25 个 P1 批次：深层 DOM/SVG 栈溢出、Taffy 网格死循环、OPFS 死锁、iframe realm 泄漏、Sec-Fetch/statusText/WS 头大小写等服务端可见差异、UA 样式表/DOMRectList/document 命名属性/iframe quirks/FontFace 等页面可检测差异。
+  - 7 项需用户决定：Cookie 默认 Lax、30 秒总超时、内存压力节流（关联 S371）、TouchEvent、WorkerNavigator、Taffy/Stylo 升级、输入事件域。
+  - 渲染组 246 个依赖上游新布局架构，整体 DEFER。
+- 【未覆盖】
+  - 约 1,200 个只按标题或代码前像判断：G1 架构 DEFER 246、G2 待核 214、G3 未核 340，三组 refactor 496。
+  - 没有编译、运行和 oracle。
+- 【下一步】用户从报告第 6 节挑选批次后，再按 AGENTS 的上游同步流程逐批接入。
+
+## S376 修复审查第 1–6 项（20261217）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S375；用户 2026-12-17 选定“先修 1-6”。
+- 【文件】
+  - 1：moli-webidl/src/{non_shared_buffer.rs,lib.rs}、moli-renderer-v8/src/blob/parts.rs、context_bootstrap/file_api/file.rs。
+  - 2：context_bootstrap/stream_adapter/{readable_state,tee,pipe_owner}.rs。
+  - 3：vendor/v8-152.2.0/{src/regexp.rs,src/regexp_ext.cc,MOLI_VENDORING.md}、moli-v8-test-util/tests/regexp_bindings.rs、moli-v8-util/src/{regexp.rs,lib.rs}、native_bridge/element/forms/{validation.rs,validation/pattern.rs}。
+  - 4：network_host/async_fetch.rs。
+  - 5：xml_serializer.rs。
+  - 6：native_bridge/element/media/attributes.rs。
+  - 新增验收脚本 scripts/gc-bench/s376-accept.cjs；文档 doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md、PLAN/DEBT.md。
+- 【证据】
+  - 修复前 S373 SDK 跑 s376-accept：6/17 通过；pattern 灾难性回溯实测卡住 12 秒。
+  - Actions 50002449093（提交 414b12315e）三平台通过。arm64 上：
+    - s376-accept 17/17。
+    - s373-accept 13/13。
+    - huaibao-input 10/10。
+    - huaibao-clock 17/17。
+    - worker-clock-barrier 2 轮通过。
+- 【下一步】审查剩余第 7–18 项等用户另定；DEBT 新增的 follow 模式过滤、内部数组同类写法待排期。
+
+## S375 Codex 上游移植质量审查（20261217）
+
+- 【状态】已完成（只读审查，未改源码、未编译）；【前置】S183–S196、S218–S222、S311；用户 2026-12-17 担心 Codex 的同步没做好，要求用子代理审查。
+- 【方法】3 个只读子代理按 layout、网络/消息、DOM/CSS 分域，逐提交对照上游 diff 与本地落点；主线程抽查 11 条关键结论，全部成立。
+- 【结论】
+  - layout 无接错。
+  - 网络/消息：1 处接错（Blob/File 构造）、1 处文档称已接实际未接（`650a15fa7e`）、若干半截。
+  - DOM/CSS：主体完整，漏接同域修复（pattern 隔离匹配、XMLSerializer 校验）、媒体 getter 半截。
+  - 共 18 项待修，按严重度排序。
+- 【文件】doc/reports/UPSTREAM_PORT_REVIEW_20261217.md（本地，未入库）。
+- 【下一步】等用户选择要修的项；修复与 S374 合并后统一编译、回归。
+
+## S374 上游小优化：B2、C1、C6（B3 拒绝）（20261217）
+
+- 【状态】已完成（随 S376 合并编译 50002449093，arm64 验收：B2 receiver 回归通过，C1/C6 缓存命中探针内容完整、服务器只收到 1 次请求）；【前置】S372；用户 2026-12-17 选定“先做 B2 B3 C1 C6”，同时要求用子代理审查 Codex 已接的上游批次（结果另记 S375）。
+- 【文件】
+  - moli-webapi-declare/src/brand.rs、moli-webapi-declare/tests/brand.rs（B2）。
+  - moli-renderer-v8/src/network/request_client.rs（C1）。
+  - moli-fetch/src/runtime.rs（C6）。
+  - PLAN/DEBT.md、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md（顺带补回 S373 误删的“必须守住的本地合同”标题）。
+- 【证据】无（未编译）。B3 不做的理由见 MOLI_IMPROVEMENTS S374。
+- 【下一步】与审查发现的修复合并后，统一编译一次并回归 s373-accept、huaibao-input、huaibao-clock、worker-clock-barrier、gc-bench。
+
+## S373 上游第一批移植：A1 最小版、A2、A3、B1（20261217）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）；【前置】S372；用户 2026-12-16 选定“做第一批，A1 用最小版”。
+- 【文件】
+  - 新增：moli-renderer-v8/src/html_timer.rs、scripts/gc-bench/s373-accept.cjs。
+  - A2：moli-renderer-v8/src/{lib.rs,host/timers.rs}、worker/{abort.rs,global_scope/timers.rs,global_scope/xhr.rs,thread/state.rs,thread/timers.rs,thread/dispatch/worker_messages.rs}、moli-time/src/timers.rs。
+  - A1：native_bridge/context_host/{mod.rs,core/bootstrap.rs,host_environment/configuration.rs}、script_vm/input_dispatch/{mouse,keyboard,touch}.rs、context_bootstrap/navigator_runtime/navigator/{accessors,declarations}.rs。
+  - A3：context_bootstrap/specs/{registry,types}.rs、context_bootstrap/assets/constructor_templates.rs、context_bootstrap/canvas{.rs,/constructors.rs,/objects.rs}。
+  - B1：moli-fetch/src/runtime.rs。
+  - 文档：doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
+- 【证据】
+  - 旧 SDK 基线 `node scripts/gc-bench/s373-accept.cjs`：直接运行时，进程在 `WEBGL_debug_renderer_info()` 处 panic；跳过该调用后 5/13 通过。
+  - 第一次构建 49937743628：Windows/arm64 编译通过，因 MOLI_IMPROVEMENTS 链接未入库报告导致文档打包断言失败；x64 下载 V8 预编译库失败。由 e8f5a9ce25 修复。
+  - 第二次构建 49941831279：三平台通过。arm64 SDK 上：
+    - s373-accept 13/13。
+    - huaibao-input-regression 10/10。
+    - huaibao-clock-regression 17/17。
+    - worker-clock-barrier 2 轮通过。
+    - pipeline-test 67/67、ghost-cursor 9/9。
+- 【下一步】用户决定是否提交 S372 的 `.gitignore` 放行与两份报告；A1 的消费与 frame 传播、其余 A4–A7/B2–B5/C/D 候选等用户另定。
+
+## S372 官方上游增量盘点（20261216）
+
+- 【状态】已完成（只读盘点与探针，未改源码、未编译）；【前置】S310/S311；用户 2026-12-16 要求“先别做，仔细看完后整合详细报告，再决定做哪些”。
+- 【文件】doc/reports/UPSTREAM_SYNC_20261216.md、doc/reports/UPSTREAM_SYNC_20261216_INDEX.md（新，`.gitignore` 单独放行）、doc/references/UPSTREAM_SYNC.md、scripts/gc-bench/{timer-nesting,upstream-probe}.cjs。
+- 【证据】`git fetch upstream main --tags` 后 `bdc114a0..23132df7` 824 提交 / 2,009 路径，逐条 `git apply --check`（34 条可直接套用）；旧 SDK（Actions 48474432295）探针：userActivation 点击后仍 false、嵌套 100 层 setTimeout(0) 9.6ms、CanvasRenderingContext2D 可构造、style 自有属性 754、Worker 全局自有属性 214、offsetX/layerX 取整。
+- 【下一步】等用户按报告第四节 A1–A7、B1–B5、C1–C6、D 逐项决定；选定后每批单独立 S 阶段、编译和回归。Codex 浏览器 oracle 本轮阻塞（A5–A7 的“应为”待对照）。
+
+## S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（20261210）
+
+- 【状态】已完成（3 秒版随 S373 构建 49941831279 在 arm64 实测：小堆空闲 8.0→3.0%，大堆空闲 225%→约 59–102%，释放后 10 秒内回落；超阈值保护未复测）；【前置】无；用户 2026-12-10 问“isolate 事件循环短超时轮询是否导致并发 CPU 升高”，复核排除轮询，定位到每秒 moderate 内存压力。
+- 【过程】方案 A（去掉 moderate，提交 2d7de8c5，Actions 48522305971）arm64 实测空闲大堆 CPU 225%→0.1%，但用户试用后认为“不太行”，决定撤回方案 A、保留原逻辑并把周期改为 3 秒。
+- 【文件】moli-renderer-v8/src/runtime/owner_maintenance.rs、scripts/gc-bench/{gc-compare,gc-critical,small-idle}.cjs、doc/references/{MOLI_IMPROVEMENTS,UPSTREAM_SYNC}.md。
+- 【下一步】用户同意后触发 Actions，用 `scripts/gc-bench/` 对照 1 秒基线测空闲 CPU、释放后内存与超阈值保护。
+
+## S370 判别评估与 Fitts 拟合口径修复（20261210）
+
+- 【状态】已完成（纯 JS 工具）；【前置】S369；用户 2026-12-10 问“继续参数拟合还是训练模型”，先用判别评估量化差距再决定，第三批录制 306 步。
+- 【文件】scripts/mouse-calibration/{discriminate.mjs(新),analyze.mjs,fit.mjs,pipeline-test.mjs}、Huaibao/HUAIBAO_INPUT.md、doc/references/HUAIBAO_UPDATES.md、PLAN/S-mouse-trajectory-calibration.md。
+- 【证据】`pipeline-test.mjs` 67/67；`selftest.mjs` 16/16；`ghost-cursor.test.mjs` pass 9 fail 0；`discriminate.mjs` 两批 240 条：缺省 0.997、个人 profile 0.933（修复前 0.975）、回放留出 0.701（AdaBoost AUC）。
+- 【后续候选】生成器跳帧采样模型（JS+原生，需编译）；收尾/修正段建模；回放重复风险评估。是否训练生成模型待上述完成后按仅形状 AUC 再定。
 
 ## S369 自由操作瞄准段拆分与回放帧重采样（20261210）
 

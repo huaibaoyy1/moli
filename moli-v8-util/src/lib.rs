@@ -5,6 +5,7 @@ mod json;
 mod microtasks;
 mod object_readers;
 mod properties;
+mod regexp;
 mod strings;
 mod symbols;
 
@@ -15,6 +16,7 @@ pub use json::*;
 pub use microtasks::*;
 pub use object_readers::*;
 pub use properties::*;
+pub use regexp::NativeRegExp;
 pub use strings::*;
 pub use symbols::*;
 

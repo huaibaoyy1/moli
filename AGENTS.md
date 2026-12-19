@@ -77,6 +77,12 @@
 - 新证据、被否定假设、用户纠正和更有效的定位方法必须在当次调查中按该文档同步落盘；新JS先核SHA并重建映射，不沿用旧编号或VM地址，不把来源确认当作根因/修补已确认。
 - 本节只作长期入口；方法、效率记录和适用边界维护在上述文档，逐项结论维护在其当前台账，避免依赖旧对话才能恢复工作。
 
+## 鼠标轨迹个人校准（长期入口）
+
+- 涉及鼠标轨迹录制、拟合 profile/session、回放库、`perform` 或判别评估时，先读[任务入口](PLAN/S-mouse-trajectory-calibration.md)的“接手必读”，按其标准流程与用户已定决策继续；当前用法见[`HUAIBAO_INPUT.md`个人校准](Huaibao/HUAIBAO_INPUT.md#input-personal-profile)。
+- 录制文件与生成的 profile/session/回放库是用户个人行为数据，只放被忽略的`doc/evidence/mouse-calibration/`，不得提交或放入`Huaibao/`。
+- 现状、数据取舍和待办维护在该入口文档，不写进本文件。
+
 ## 浏览器验收环境（强制）
 
 - 只要任务需要启动、连接、导航、执行脚本、读取 DOM/WebIDL、采集截图或

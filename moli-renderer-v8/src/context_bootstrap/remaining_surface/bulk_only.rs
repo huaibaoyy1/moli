@@ -278,7 +278,7 @@ struct CSSNumericValuePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::BeforeUnloadEvent, enumerable)]
 struct BeforeUnloadEventPrototypeDeclaration {
-    #[webapi(accessor_property, name = "returnValue", getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "BeforeUnloadEvent"), enumerable)]
+    #[webapi(accessor_property, name = "returnValue", getter = crate::context_bootstrap::events::before_unload_event_return_value_getter, setter = crate::context_bootstrap::events::before_unload_event_return_value_setter, enumerable)]
     return_value: (),
 }
 

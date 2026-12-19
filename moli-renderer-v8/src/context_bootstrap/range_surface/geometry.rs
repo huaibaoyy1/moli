@@ -18,8 +18,8 @@ pub(super) fn range_get_client_rects_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let rects =
-        range_geometry_client_rects(scope, args.this()).or_else(|| Some(v8::Array::new(scope, 0)));
+    let rects = range_geometry_client_rects(scope, args.this())
+        .or_else(|| crate::context_bootstrap::new_dom_rect_list(scope, &[]));
     if let Some(rects) = rects {
         rv.set(rects.into());
     } else {

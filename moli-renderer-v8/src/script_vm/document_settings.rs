@@ -73,9 +73,11 @@ impl ScriptVm {
         layout: LayoutConfiguration,
     ) -> anyhow::Result<()> {
         let zone = settings.country_environment.as_ref().and_then(|value| value.time_zone()).map(std::sync::Arc::<str>::from);
+        let locale = settings.country_environment.as_ref().and_then(|value| value.locale()).map(std::sync::Arc::<str>::from);
         self.page_clock().set_timezone(zone.clone());
+        self.page_clock().set_locale(locale.clone());
         self.with_default_context_scope(|scope, _| {
-            crate::context_bootstrap::date_locale_runtime::install(scope, zone)?;
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone, locale)?;
             crate::fingerprint_profile::install(scope, settings.huaibao_fingerprint_profile.clone());
             crate::worker::global_count::install(scope, settings.worker_global_count);
             crate::context_bootstrap::huaibao::set_file_checksum_enabled(scope, settings.native_file_checksum, settings.file_checksum_observer.clone());

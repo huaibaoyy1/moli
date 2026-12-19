@@ -14,6 +14,7 @@ pub(super) fn update(
                 callback: timer.callback,
                 delay,
                 is_interval: timer.is_interval,
+                html_timer: timer.html_timer,
                 extra_args: timer.extra_args,
                 next_fire: worker_timer_queues.metadata(timer.id).map(|timer|timer.deadline).unwrap_or_else(std::time::Instant::now),
             });
@@ -47,7 +48,11 @@ pub(super) fn fire_ready(queues:&WorkerIsolateTimerQueues, active:&mut Vec<Activ
         fire_timer_callback(isolate.worker_isolate_mut(),timer,parent,url);
         let timed_out=watchdog.disarm()==crate::v8_execution_watchdog::V8ExecutionWatchdogOutcome::TimedOut;
         if metadata.logical { executed+=1; }
-        queues.finish(timer.id,timer.is_interval,timer.delay.max(Duration::from_millis(1)),if metadata.logical { clock.now_instant() } else { Instant::now() });
+        let previous=timer.delay; let mut delay=previous.max(Duration::from_millis(1));
+        let id=timer.id; let is_interval=timer.is_interval; let cadence=timer.html_timer.is_some();
+        if is_interval && let Some((task,delay_ms))=active[index].html_timer.and_then(|task|task.repeat(delay.as_millis() as u64)) { active[index].html_timer=Some(task); delay=Duration::from_millis(delay_ms); }
+        active[index].delay=delay;
+        queues.finish(id,is_interval,cadence.then_some(previous),delay,if metadata.logical { clock.now_instant() } else { Instant::now() });
         drain_worker_dynamic_module_imports_for_context(isolate.worker_isolate_mut(),context,state,modules);
         if timed_out { break; }
     }

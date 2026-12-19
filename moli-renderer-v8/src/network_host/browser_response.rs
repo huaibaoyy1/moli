@@ -21,8 +21,21 @@ impl fmt::Display for LocalUrlError {
 
 impl std::error::Error for LocalUrlError {}
 
-pub(in crate::network_host) fn http_status_text(status: u16) -> &'static str {
-    StatusCode::from_u16(status)
+/// 响应暴露给页面的 `statusText`（Fetch Response 与 XHR 共用）。
+///
+/// 实际协商到 HTTP/2、HTTP/3 时为空串：这两个协议没有 reason phrase，Chrome 也返回 ""（上游 `cfc97efe51`）；
+/// 其余情况返回状态码的标准短语，未知状态码为空串。
+///
+/// shortcut: HTTP/1 服务器自定义的 reason phrase 没有透传，仍用标准短语；缓存命中时没有协议版本，H2 响应从缓存读出
+/// 也回落到标准短语。需要时按上游把原始 status text 存进 ResponseHead 和缓存元数据（会改缓存持久化格式）。
+pub(in crate::network_host) fn http_status_text(head: &moli_fetch::ResponseHead) -> &'static str {
+    if matches!(
+        head.negotiated_http_version,
+        Some(moli_fetch::NegotiatedHttpVersion::Http2 | moli_fetch::NegotiatedHttpVersion::Http3)
+    ) {
+        return "";
+    }
+    StatusCode::from_u16(head.status)
         .ok()
         .and_then(|status| status.canonical_reason())
         .unwrap_or("")

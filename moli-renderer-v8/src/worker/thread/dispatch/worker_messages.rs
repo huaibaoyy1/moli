@@ -348,17 +348,19 @@ pub(super) fn fire_timer_callback(
 
     let global = ctx.global(scope);
 
-    let callback_error = match timer.callback.invoke(scope, &timer.extra_args) {
-        WorkerTimerCallbackOutcome::Returned => None,
-        WorkerTimerCallbackOutcome::Threw(report) => {
-            trace!(
-                timer_id = timer.id,
-                message = report.summary.as_str(),
-                "timer callback error"
-            );
-            Some(report)
+    let callback_error = crate::html_timer::with_html_timer_task(scope, timer.html_timer, |scope| {
+        match timer.callback.invoke(scope, &timer.extra_args) {
+            WorkerTimerCallbackOutcome::Returned => None,
+            WorkerTimerCallbackOutcome::Threw(report) => {
+                trace!(
+                    timer_id = timer.id,
+                    message = report.summary.as_str(),
+                    "timer callback error"
+                );
+                Some(report)
+            }
         }
-    };
+    });
     if let Some(report) = callback_error {
         let exception = report
             .exception

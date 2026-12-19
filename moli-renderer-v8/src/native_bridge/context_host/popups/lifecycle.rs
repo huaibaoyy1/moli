@@ -432,7 +432,7 @@ impl JsContextHost {
                 crate::dom_parser::parse_browsing_context_document_projection_from_source(
                     scope,
                     initial_url.clone(),
-                    "<!doctype html><html><head></head><body></body></html>",
+                    "<html><head></head><body></body></html>", // 与 Chromium 一致：初始空白弹窗没有 doctype（quirks）
                     Some("text/html"),
                     None,
                     crate::parser::HtmlParser::with_scripting_enabled(

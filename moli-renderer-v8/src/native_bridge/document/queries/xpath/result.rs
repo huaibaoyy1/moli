@@ -67,7 +67,7 @@ struct XPathResultPrototypeDeclaration {
     snapshot_length: (),
     #[webapi(method, length = 0, callback = xpath_result_iterate_next_callback)]
     iterate_next: (),
-    #[webapi(method, length = 0, callback = xpath_result_snapshot_item_callback)]
+    #[webapi(method, length = 1, callback = xpath_result_snapshot_item_callback)]
     snapshot_item: (),
 }
 

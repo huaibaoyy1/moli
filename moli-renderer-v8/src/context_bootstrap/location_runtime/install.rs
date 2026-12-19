@@ -382,24 +382,25 @@ fn location_writable_attribute_setter_callback<'s>(
             navigate_location_object(scope, holder, LocationNavigationKind::Assign, Some(value));
         }
         LocationAttribute::Hash => {
-            let hash = if value.is_empty() {
-                String::new()
-            } else if value.starts_with('#') {
-                value
-            } else {
-                format!("#{value}")
-            };
+            // 按 URL 解析器设置 fragment（含百分号编码），空输入也保留 `#`：Chromium 中 `/p#abc` 清空后为 `/p#`。
+            // Chromium 把“原本无 fragment”与“空 fragment”视为相同而不导航（规范为严格比较），这里跟随 Chromium。
             let current = location_href_slot(scope, holder).unwrap_or_default();
-            let base = current
-                .find('#')
-                .map(|index| current[..index].to_owned())
-                .unwrap_or_else(|| current.clone());
-            let target = format!("{base}{hash}");
-            if target == current {
+            let Ok(mut target) = url::Url::parse(&current) else {
+                rv.set_undefined();
+                return;
+            };
+            let previous = target.fragment().unwrap_or("").to_owned();
+            target.set_fragment(Some(value.strip_prefix('#').unwrap_or(&value)));
+            if target.fragment().unwrap_or("") == previous {
                 rv.set_undefined();
                 return;
             }
-            navigate_location_object(scope, holder, LocationNavigationKind::Assign, Some(target));
+            navigate_location_object(
+                scope,
+                holder,
+                LocationNavigationKind::Assign,
+                Some(target.to_string()),
+            );
         }
         LocationAttribute::Search => {
             let query = value.strip_prefix('?').unwrap_or(&value).to_owned();

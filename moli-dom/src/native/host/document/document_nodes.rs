@@ -296,6 +296,75 @@ impl DomHost {
         matches
     }
 
+    /// 在指定文档的文档树（不含 shadow tree）中查 id 或 name 等于 `key` 的元素，按文档顺序返回。
+    /// 走全局 id/name 索引，主文档和同一 DomHost 内的子文档都不遍历整棵树；未命中时只有两次哈希查找。
+    /// `accepts(handle, by_id, by_name, has_name)` 决定是否收录：by_id/by_name 表示哪个属性等于 key，
+    /// has_name 表示元素带非空 name 属性（HTML 规则中 img 仅在带 name 时按 id 暴露）。
+    pub fn element_handles_by_id_or_name_in_document(
+        &self,
+        document: DomHandle,
+        key: &str,
+        mut accepts: impl FnMut(DomHandle, bool, bool, bool) -> bool,
+    ) -> Vec<DomHandle> {
+        let mut matches = Vec::new();
+        let _ = self.visit_element_candidates_by_id_or_name(key, |handle| {
+            let accepted = self.node(handle).is_some_and(|node| {
+                node.flags().in_document_tree()
+                    && node.owner_document() == Some(document)
+                    && node.as_element().is_some_and(|element| {
+                        let name = element.name_attribute();
+                        accepts(
+                            handle,
+                            element.id() == Some(key),
+                            name == Some(key),
+                            name.is_some_and(|name| !name.is_empty()),
+                        )
+                    })
+            });
+            if accepted {
+                matches.push(handle);
+            }
+            std::ops::ControlFlow::<()>::Continue(())
+        });
+        matches.sort_by(|left, right| self.compare_handles_in_document_order(*left, *right));
+        matches
+    }
+
+    /// 按文档顺序列出指定文档树中元素贡献的 id/name 键（去重，保留首次出现）。
+    /// `accepts(handle, by_id, by_name, has_name)` 与 [`Self::element_handles_by_id_or_name_in_document`] 含义相同，
+    /// 每个键单独询问一次（按 name 询问时 by_name=true，按 id 询问时 by_id=true）。
+    /// 调用注意：会遍历整棵文档树，只用于枚举（如 `Object.keys(document)`），不要放在取值路径上。
+    pub fn element_id_or_name_keys_in_document(
+        &self,
+        document: DomHandle,
+        mut accepts: impl FnMut(DomHandle, bool, bool, bool) -> bool,
+    ) -> Vec<String> {
+        let mut keys = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut stack = vec![document];
+        while let Some(handle) = stack.pop() {
+            if let Some(element) = self.node(handle).and_then(Node::as_element) {
+                let name = element.name_attribute().filter(|name| !name.is_empty());
+                let has_name = name.is_some();
+                if let Some(name) = name
+                    && accepts(handle, false, true, has_name)
+                    && seen.insert(name.to_owned())
+                {
+                    keys.push(name.to_owned());
+                }
+                if let Some(id) = element.id().filter(|id| !id.is_empty())
+                    && accepts(handle, true, false, has_name)
+                    && seen.insert(id.to_owned())
+                {
+                    keys.push(id.to_owned());
+                }
+            }
+            let children = self.child_handles(handle).collect::<Vec<_>>();
+            stack.extend(children.into_iter().rev());
+        }
+        keys
+    }
+
     pub fn element_handle_by_id_in_subtree(&self, root: DomHandle, id: &str) -> Option<DomHandle> {
         if root == self.document_handle() {
             return self.element_handle_by_id(id);

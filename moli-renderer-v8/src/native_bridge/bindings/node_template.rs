@@ -30,6 +30,10 @@ pub(super) fn build_node_wrapper_template<'s, 'i>(
         template,
         descriptor.specialized_template_installer,
     );
+    // Chromium 只在 HTMLDocument 上暴露 document 命名属性（[LegacyOverrideBuiltIns]）。
+    if descriptor.interface.name() == "HTMLDocument" {
+        crate::native_bridge::document::install_document_named_property_handler(template);
+    }
 
     template
 }

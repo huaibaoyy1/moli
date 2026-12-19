@@ -57,6 +57,8 @@ use wreq_integration::{empty_http_navigation_https_upgrade_url, should_retry_wre
 use wreq_integration::record_wreq_request_headers;
 
 const RUNTIME_POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// fetch 运行时 owner 每轮对单个输入（新请求、已完成传输）最多处理的事件数，取自上游 `eddaf627ad`。
+const MAX_EVENTS_PER_BATCH: usize = 64;
 static NEXT_FETCH_RUNTIME_ID: AtomicU64 = AtomicU64::new(0);
 static NEXT_WREQ_JOB_ID: AtomicU64 = AtomicU64::new(0);
 static INSTALL_FETCH_RUNTIME_PANIC_HOOK: Once = Once::new();
@@ -730,8 +732,12 @@ impl RuntimeOwner {
         }
     }
 
+    /// 每轮最多处理 [`MAX_EVENTS_PER_BATCH`] 个新请求命令；发送端全部断开时标记关闭。
+    ///
+    /// 批量上限保证持续涌入的新请求不会无限推迟已完成传输的交付；剩余命令留给下一轮，
+    /// `run` 里的 `select!` 在任一队列仍有积压时立即返回，不会因此阻塞。
     fn drain_commands(&mut self, state: &mut OwnerState) {
-        loop {
+        for _ in 0..MAX_EVENTS_PER_BATCH {
             match self.request_rx.try_recv() {
                 Ok(command) => self.handle_command(state, command),
                 Err(crossbeam_channel::TryRecvError::Empty) => break,
@@ -743,8 +749,12 @@ impl RuntimeOwner {
         }
     }
 
+    /// 每轮最多交付 [`MAX_EVENTS_PER_BATCH`] 个已完成的 wreq 传输，与 `drain_commands` 轮流执行。
     fn drain_wreq_completions(&self, state: &mut OwnerState) {
-        while let Ok(completion) = self.wreq_completion_rx.try_recv() {
+        for _ in 0..MAX_EVENTS_PER_BATCH {
+            let Ok(completion) = self.wreq_completion_rx.try_recv() else {
+                break;
+            };
             self.finish_wreq_completion(state, completion);
         }
     }
@@ -2649,11 +2659,18 @@ fn complete_cached_streaming_raw_job(
     }
 }
 
+/// 缓存命中的原始响应体每次读取的字节数（上游 `0bb1411f6d` 由 16KiB 提到 64KiB）。
+///
+/// 本地缓存读取在独立线程同步进行并写入无界 channel，没有上游有界队列的排队预算问题；
+/// 读块变大只减少 `send` 次数与分块分配。HTML 流仍按 16KiB 分块，保持增量解析节奏。
+const CACHED_RAW_BODY_READ_BYTES: usize = 64 * 1024;
+
+/// 把缓存命中的原始响应体按块送入 `body_tx`；接收端已关闭时提前结束并返回 Ok，读取失败返回错误。
 fn send_cached_raw_body_chunks(
     body: &mut impl Read,
     body_tx: &mpsc::UnboundedSender<Vec<u8>>,
 ) -> Result<()> {
-    let mut buffer = [0u8; 16 * 1024];
+    let mut buffer = vec![0u8; CACHED_RAW_BODY_READ_BYTES];
     loop {
         let read = body
             .read(&mut buffer)
@@ -2689,6 +2706,8 @@ fn request_fetch_load_priority(request: &Request) -> crate::ResourceLoadPriority
                 | crate::BrowserRequestMetadata::Image
                 | crate::BrowserRequestMetadata::Ping
                 | crate::BrowserRequestMetadata::Script
+                | crate::BrowserRequestMetadata::SharedWorker
+                | crate::BrowserRequestMetadata::Worker
                 | crate::BrowserRequestMetadata::Style
                 | crate::BrowserRequestMetadata::TextTrack
                 | crate::BrowserRequestMetadata::Video,

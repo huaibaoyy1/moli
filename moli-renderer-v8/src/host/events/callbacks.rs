@@ -345,7 +345,8 @@ fn invoke_event_handler_property<'s>(
         }
         if let Some(returned) = returned {
             let returned = v8::Local::new(scope, returned);
-            if returned.boolean_value(scope) {
+            // HTML 规定 window.onerror 只有返回严格的 true 才取消；1、"x" 这类真值不算（上游 `e577ded2d9`）。
+            if returned.is_true() {
                 let _ = crate::context_bootstrap::event_backing(scope, event).set(
                     scope,
                     v8str(scope, "defaultPrevented").into(),

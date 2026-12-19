@@ -56,6 +56,9 @@ impl ScriptVm {
             Rc::clone(&self._context_host),
             CurrentInputEvent::keyboard(key, modifiers),
         );
+        if event_name == "keydown" && key != "Escape" && !is_modifier_key(key) {
+            self._context_host.borrow_mut().notify_user_activation();
+        }
         let handle = self
             .document_runtime
             .active_element_handle()
@@ -475,4 +478,9 @@ impl ScriptVm {
         }
         self.finish_input_event_dispatch_turn(result)
     }
+}
+
+/// 按键值本身是否为修饰键（UI Events key 值表的 modifier keys），这类 keydown 不触发 user activation。
+fn is_modifier_key(key: &str) -> bool {
+    matches!(key, "Alt" | "AltGraph" | "CapsLock" | "Control" | "Fn" | "FnLock" | "Hyper" | "Meta" | "NumLock" | "ScrollLock" | "Shift" | "Super" | "Symbol" | "SymbolLock" | "Accel" | "ShiftLevel5")
 }

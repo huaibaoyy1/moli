@@ -459,7 +459,7 @@ struct CanvasRenderingContext2dTemplateDeclaration {
     #[webapi(method = "ellipse", length = 7, callback = canvas_context_ellipse_callback)]
     ellipse: (),
 
-    #[webapi(method = "fill", length = 1, callback = canvas_context_fill_callback)]
+    #[webapi(method = "fill", length = 0, callback = canvas_context_fill_callback)]
     fill: (),
 
     #[webapi(method = "stroke", length = 0, callback = canvas_context_stroke_callback)]
@@ -595,7 +595,7 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     draw_focus_if_needed: (),
     #[webapi(method = "drawImage", length = 3, callback = canvas_context_draw_image_callback)]
     draw_image: (),
-    #[webapi(method, length = 1, callback = canvas_context_fill_callback)]
+    #[webapi(method, length = 0, callback = canvas_context_fill_callback)]
     fill: (),
     #[webapi(method = "fillText", length = 3, callback = canvas_context_fill_text_callback)]
     fill_text: (),
@@ -744,7 +744,7 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     create_radial_gradient: (),
     #[webapi(method = "drawImage", length = 3, callback = canvas_context_draw_image_callback)]
     draw_image: (),
-    #[webapi(method, length = 1, callback = canvas_context_fill_callback)]
+    #[webapi(method, length = 0, callback = canvas_context_fill_callback)]
     fill: (),
     #[webapi(method = "fillText", length = 3, callback = canvas_context_fill_text_callback)]
     fill_text: (),

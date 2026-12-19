@@ -449,6 +449,8 @@ pub(super) struct ActiveTimer {
     callback: super::timer_callback::WorkerTimerCallback,
     delay: Duration,
     is_interval: bool,
+    /// 嵌套层级，每次 setInterval 重复后更新；内部任务为 `None`。
+    html_timer: Option<crate::html_timer::HtmlTimerTask>,
     extra_args: Vec<v8::Global<v8::Value>>,
     next_fire: std::time::Instant,
 }

@@ -37,6 +37,7 @@ mod detached_surface;
 mod hit_test;
 mod lifecycle;
 mod live_collections;
+mod named_properties;
 mod queries;
 mod state;
 mod structure;
@@ -44,6 +45,7 @@ mod structure;
 include!("document/prototype.rs");
 
 pub(crate) use attributes::install_named_node_map_template_bindings;
+pub(in crate::native_bridge) use named_properties::install_document_named_property_handler;
 #[cfg(feature = "devtools-protocol")]
 pub(crate) use queries::evaluate_live_xpath_search_node_handles;
 
@@ -720,8 +722,13 @@ fn document_last_modified_getter_function<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
+    // 按本 Page 的时区格式化；没有时区覆盖时沿用 ICU 进程默认时区。
+    let zone = crate::context_bootstrap::date_locale_runtime::realm_timezone(scope);
     let format = |timestamp| {
-        let offset = v8::icu::default_time_zone_offset_seconds(timestamp)?;
+        let offset = match zone.as_deref() {
+            Some(zone) => moli_time::time_zone_offset_seconds(timestamp, zone)?,
+            None => v8::icu::default_time_zone_offset_seconds(timestamp)?,
+        };
         moli_time::format_document_last_modified_value(timestamp, offset)
     };
     let value = runtime

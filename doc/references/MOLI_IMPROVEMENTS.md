@@ -1,5 +1,342 @@
 # Moli 更新与维护记录
 
+## 2026-12-19 / S380 country/locale/时区按 Page 独立生效，Rust 原生实现（arm64 SDK 已验收）
+
+- 问题与原因：
+  - Huaibao 集成时只把时区接进了 Date/Intl。country 推导出的 locale 没有任何生产代码消费，`Intl`、`toLocaleString` 等一律是 en-US。
+  - 时区的包装用 JS Proxy 顶替了 `Date` 和 `Intl.DateTimeFormat`。设置时区后，`Function.prototype.toString.call(Date)` 返回 `"function () { [native code] }"`，函数名丢失，可被检测。
+  - 有时区覆盖时，`Date#toString`/`toTimeString`/`Date()` 不带括号内的时区名。
+  - `Temporal.Now` 与 `document.lastModified` 用的是进程默认时区（UTC）。
+  - 只传 `locale`（不传 country/timeZone）时整项被忽略。
+- 新行为：
+  - Date 与全部 Intl 构造器由 Rust 注册的原生函数顶替，没有 Proxy。name、length、`prototype` 描述符、静态属性顺序、子类化、调用栈都与原生一致。
+  - 本 Page 的 locale 作为省略 locales 时的默认值，覆盖：
+    - 全部 Intl 服务；
+    - Date、Number、BigInt、数组、Temporal 的 `toLocaleString` 系列；
+    - String 的 `localeCompare`、`toLocaleUpperCase`、`toLocaleLowerCase`。
+  - 页面显式传入、且受支持的 locale 优先。
+  - 时区名由 ICU `ucal_getTimeZoneDisplayName` 生成，与 V8 原生同源。
+  - `Temporal.Now`、`document.lastModified` 按 Page 时区。
+  - 子 Realm 与 Dedicated Worker 经 PageClock 继承。
+  - 同一进程中每个 Page 各自独立。
+  - 非法 locale（如 `en_US`）使 `newPage`/`reset` 报错，大小写自动规范化。
+  - 性能：页面省略 locales 时传标签字符串，命中 V8 的格式器缓存；`Date#toLocale*` 无参调用复用本 Realm 缓存的原生格式器。
+- 影响范围与迁移：
+  - 原来设了 country 的 Page，日期、数字格式和排序会变成对应国家的样式，这正是手册承诺的行为，此前未生效。
+  - 公开配置字段与默认值不变。
+  - `navigator.language`、界面文案、字体、语音、键盘不在本次范围。
+- 使用章节：[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md) 的 country、locale、timeZone 三行；`bindings/node/index.d.ts` 的 `locale`、`timeZone` 注释。
+- 提交与构建：d552802ee0、b7050f485e、002c4b1014，Actions 50432117833，三平台构建通过。
+- 验收（arm64 SDK；对照为服务器无头 Chromium 130.0.6723.31，2026-12-19 采集）：
+  - `s380-tamper-probe`：与 Chromium 相同 87/91 项。剩余 4 项为版本差异：
+    - V8 15.2 的 locale 报错文本；
+    - `toTemporalInstant`；
+    - `Date()` 两次采集的时刻不同。
+  - `country-date-probe`：15 个用例 × 主文档/iframe/Worker，一、二两组全部正确。剩余差异：
+    - SA 历法、IN 长格式、TR 时区名：用未包装的原生 V8 15.2 显式传 locale 复现，属 ICU 数据版本差异；
+    - TR 的大小写：V8 源码确认默认 locale 为 tr 时走慢路径，返回 `İ`；Chromium 对照返回 `I`，属 Playwright 事后模拟 locale 的局限；
+    - iframe 的 `lastModified` 只差采集秒数；
+    - navigator 语言与 Accept-Language 属驱动差异。
+  - `s380-temporal-check` 120/120；`s380-isolation-check` 全部通过。后者包括：同进程 JP、DE、不设国家三个 Page 并发三轮；reset 不串值；非法 locale 被拒绝。
+  - 回归：`s378-accept` 18/18、`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、时钟回归 17/17、Worker 时钟屏障、缓存探针、`s379-probe` 144/153、`chromium-oracle` 71/87，均与 S379 相同。
+  - 单线程性能（JP，单次）：
+    - `date.toLocaleString()` 3.1 微秒，原生 2.2；
+    - `toLocaleString` 数字 25–30 微秒，原生 22；
+    - `localeCompare` 1.5 微秒；
+    - `new Intl.NumberFormat()` 20 微秒，原生 9；
+    - `new Date(y,m,d)` 3.7 微秒，旧版 2.5。
+  - 并发（4 核，`s380-concurrency-bench`）：
+    - 吞吐：8 页设国家每秒 51676 次（不设国家 59273），16 页每秒 44701 次（不设国家 59186）；
+    - CPU 2.5–2.7 核，内存峰值 1.0–1.4 GB，与旧版同一量级；
+    - 串值 0；
+    - 200 轮开关 Page，内存在 230 MB 左右进入平台期，与旧版一致（234 MB），无泄漏。
+- 已知限制：
+  - 以 Proxy 作 `new.target` 构造时，`prototype` 被多读一次。
+  - 显式以 `window` 为接收者调用 String 的 locale 方法会抛 TypeError。
+  - Windows/x64 只构建未运行。
+  - Chromium 130 比 Moli 模拟的 Chrome 旧约 20 个大版本，Temporal 无法对照（只做自洽检查）。
+
+## 2026-12-17 / S379 按 Chromium 对照修可检测差异（arm64 SDK 已验收）
+
+- 来源：首次浏览器对照（见下一节）。用户 2026-12-17 回复“先做这批吧”。
+- 依据：服务器无头 Chromium 130 实测，探针为 `scripts/gc-bench/s379-probe.cjs`、`s379-named-edge.cjs`、`s379-create-event.cjs`，比对工具为 `oracle-diff.py`。
+- 已改（每项第一行为改动前 Moli 的实测）：
+  1. `location.hash`
+     - 旧：`/p#abc` 清空后为 `/p`；原 URL 无 fragment 时设为 `#`，会导航并触发 hashchange/popstate。
+     - 新：用 URL 解析器设置 fragment（含百分号编码）。清空后保留 `/p#`；原本无 fragment 时，设为 `#` 或空串都不导航。后者跟随 Chromium，规范为严格比较。
+  2. `document.createEvent`
+     - 旧：`WheelEvent`、`ErrorEvent`、`PopStateEvent`、`PageTransitionEvent`、`AnimationEvent`、`TransitionEvent`、`CloseEvent`、`TrackEvent`、`IDBVersionChangeEvent`、`WebGLContextEvent` 抛 NotSupportedError；`BeforeUnloadEvent`、`DragEvent`、`HashChangeEvent` 返回普通 Event；`SubmitEvent` 可以创建。
+     - 新：接口表按 Chromium 实测支持表重写。`SubmitEvent`、`DeviceMotionEvent`、`DeviceOrientationEvent` 抛 NotSupportedError。
+     - `BeforeUnloadEvent` 不可构造，改为原生创建；`returnValue` 从空占位改为真实的 DOMString 存取。Moli 不派发 beforeunload，不据此拦截导航。
+     - 本地测试 `forms.rs` 与 WPT fixture `form-submit-event-basic.html` 原先断言 `createEvent('SubmitEvent')` 成功，与 DOM 规范和 Chromium 都不符，已改为断言 NotSupportedError。
+  3. `getClientRects()`（Element 与 Range）
+     - 旧：返回普通数组，`Object.prototype.toString` 为 `[object Array]`，自有键含 `length`，索引可写、可删。
+     - 新：返回真正的 `DOMRectList`。
+       - 索引由拦截器提供：只读、configurable、`delete` 返回 false、严格模式赋值抛 TypeError。
+       - `item()` 越界返回 null，缺参数按 WebIDL 抛 TypeError。
+     - 本地测试 `misc.rs`、`detached_document_and_element_surfaces.rs` 原先断言 `Array.isArray` 为 true，已改。
+  4. `document.<name>` 命名属性（HTMLDocument，`[LegacyOverrideBuiltIns]`）
+     - 旧：完全没有。
+     - 新：按 name 暴露 `embed`、`form`、`iframe`、`img`、`object`；`object` 和带 name 的 `img` 另按 id 暴露。
+       - 唯一命中是 iframe 时返回其 WindowProxy；多个命中时返回实时 HTMLCollection。
+       - 遮住原型上的内置成员和实例上的 expando，`location` 例外。
+       - 只有主文档和 iframe 文档有命名属性；`createHTMLDocument()` 和 `new Document()` 创建的文档没有。
+       - 命名属性名出现在 `Object.keys`/`getOwnPropertyNames` 里。
+     - 实现：
+       - DOM 侧新增按文档限定的索引查询，取值走 id/name 索引；只有枚举时才遍历整棵树。
+       - `shortcut`：未实现规范中 object/embed 的 “exposed” 嵌套过滤。
+     - 已知副作用：Moli 有两处 native 代码通过 JS 属性读取 `document.defaultView`（element.rs、lifecycle.rs）。页面里如果有名为 `defaultView` 的表单，这两处也会读到表单；Chromium 的 C++ 内部不受影响。真实页面几乎不会这样命名。
+- 撤出：无 Location 的 3xx（DEBT 已补记）。window fetch 主路径拿不到重定向模式，改动面约 40 处，或者要碰缓存元数据，不值得。
+- 改正：`SVGTransform.setMatrix.length` 改回 1（上一节已记录），随本批一起编译。
+- 使用手册无需改动：只把标准 API 行为对齐 Chromium，不涉及公开配置和 huaibao 方法。
+- 首版构建后补修两处，提交 d0d52db2c2：
+  - `DOMRectList.prototype[Symbol.iterator]` 原是占位回调，展开语法会抛 TypeError，改为 `Array.prototype.values`（与 Chromium 一致）。
+  - `createEvent` 恢复 `DeviceMotionEvent`、`DeviceOrientationEvent`。首次全表对照在 about:blank 上做，这两个只在安全上下文暴露的接口被误判为不支持。
+- 验收：Actions 50086262394，三平台构建通过。在 arm64 SDK 上：
+  - `s379-probe` 与 Chromium 相同 144 项，剩余 9 项都不是 Moli 问题：
+    - 2 项是撤出的 302；
+    - 6 项是驱动差异：Playwright 新页面先停在 about:blank，`history.length` 多 1；
+    - 1 项是两种驱动对节点的序列化方式不同。
+  - `s379-named-edge` 15/15 一致；`s379-create-event` 全表一致。
+  - `chromium-oracle` 由 61 项一致提升到 71 项，剩余为已知项：statusText、302、SVG 文本、FontFace、fetch 资源计时，另有 Chromium 自身崩溃项和耗时数字。
+  - 回归：`s378-accept` 18/18、`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、Worker 时钟屏障通过、缓存命中探针一致。
+- 性能代价：`s379-doc-access-bench` 新旧 SDK 交替各 3 次。每次读取 `document.xxx` 多约 1.0–1.5 微秒；以 10 万次计，`createElement` 从 204–249 ms 升到 333–409 ms。
+- 顺带发现（未处理）：
+  - 旧 SDK 读一次 `document.body` 约 3.8 微秒、`document.title` 约 14 微秒，明显慢于 Chrome。
+  - 页面脚本长时间运行导致引擎作废后，`browser.close()` 会段错误。
+- 未验证：
+  - Windows/x64 只编译不运行。
+  - Chromium 130 与 Moli 模拟的 Chrome 150 前后相差约 20 个大版本。
+
+## 2026-12-17 / 首次浏览器对照（服务器无头 Chromium 130）
+
+- 背景：`AGENTS.md` 的浏览器验收规则是为 Codex 写的。用户确认 Claude 改用服务器上的无头 Chromium 作 oracle，这条约定写在仓库 `CLAUDE.md` 的“Claude Code 补充约定”。
+- 工具：`scripts/gc-bench/chromium-oracle.cjs`。同一套探针分别跑 Chromium 和 Moli SDK，共 87 个叶子值；结果 JSON 存在本地 `doc/evidence/browser-oracle-20261217/`（被忽略）。
+- 对照对象：headless Chromium 130.0.6723.31，2026-12-17 采集；被测为 S378 的 arm64 SDK（Actions 50030136625）。61 项一致。
+- 已确认与 Chromium 一致的 S376/S378 改动：
+  - S378：19 处方法 length、Streams 不调用页面 `catch`、onerror 严格 true、iframe 初始文档 quirks 且无 doctype、三种 Worker 主脚本的 Fetch Metadata、WorkerNavigator 无 vendor 等属性、HTTP/2 `statusText` 为空串、XHR 流式中断收尾。
+  - S376：Blob 构造顺序与分离检测、Streams 不受 `Array.prototype` 污染、`pattern` 不受 `RegExp.prototype.exec` 劫持、XMLSerializer 参数、媒体属性命名空间。
+- 更正 1 项：`SVGTransform.setMatrix.length`，Chromium 为 1，S378 照上游改成了 0，已改回。
+- 无法对照：B10（`Object.prototype.get` 污染后读 HTMLCollection 索引描述符）在 Chromium 130 中渲染进程崩溃，属于 Chromium 自身缺陷。Moli 按规范返回数据描述符。
+- 新发现的差异（`getClientRects`、`createEvent`、`document` 命名属性、`location.hash` 已在 S379 修复；其余未修）：
+  - `getClientRects()` 返回普通数组。`Object.prototype.toString` 得到 `[object Array]`，Chromium 为 `[object DOMRectList]`。
+  - `document.createEvent` 中，`BeforeUnloadEvent`、`DragEvent`、`HashChangeEvent` 返回普通 `Event`；`SubmitEvent` 本地支持，Chromium 抛 `NotSupportedError`。
+  - `document.<name>` 命名属性不可用：`document.probeForm` 本地为 undefined，Chromium 返回该表单。
+  - SVG `getComputedTextLength`、`getSubStringLength`、文本 `getBBox` 恒为 0。
+  - `new FontFace()` 刚构造时 status 为 loaded，Chromium 为 unloaded；`local()` 不存在的字体也能 load 成功，Chromium 为 NetworkError。
+  - fetch 不产生资源计时条目（F8）。
+  - 清空 `location.hash` 后 URL 末尾 `#` 被去掉，Chromium 保留 `/p#`。
+  - 无 Location 的 302：error 模式抛 TypeError，follow 模式返回 opaqueredirect；Chromium 两种都返回 `basic:302`。已在 DEBT 中，此次确认。
+  - HTTP/1 自定义 reason：Chromium 为 "Fine"，本地为 "OK"。已在 DEBT 中，此次确认。
+- 使用手册无需改动：只新增验证工具和证据。
+
+## 2026-12-17 / S378 上游未接提交第一批：反检测差异与稳定性（arm64 SDK 已验收）
+
+来源：S377 盘点（本地报告 `doc/reports/UPSTREAM_UNPORTED_AUDIT_20261217.md`）。用户 2026-12-17 按“对反检测用途有用”的取舍，选定第一批。
+
+验收脚本 `scripts/gc-bench/s378-accept.cjs`。修复前的 S376 SDK 跑完了前 15 项，只通过 3 项（都是回归项），随后在深层 DOM 测试处段错误退出。下列“旧行为”都是这次实测的结果。
+
+1. 方法 `length`（上游 `63473feb30` 及上游后续数值）
+   - 旧：IndexedDB 的 `put`/`add` 为 2，`count`/`getAll`/`openCursor` 为 1–2，`createIndex` 为 3，`transaction`/`createObjectStore` 为 2，`IDBCursor.continue` 为 1。
+   - 同类问题一并修正：`DOMTokenList.add`/`remove`、2D 与 Offscreen 的 `fill` 改为 0，`XPathResult.snapshotItem` 改为 1。
+   - 更正：`SVGTransform.setMatrix` 一度按上游改为 0（SVG2 写法），Chromium 130 对照实测为 1，已改回 1（随下次构建生效）。
+   - 新：按 WebIDL 只计必填参数，共 23 处声明。
+   - `Element.animate` 本地是 1，正确，上游的 0 不跟。
+2. Streams 内部拒绝（上游 `8b08758bd1`）
+   - 旧：原生流操作会读取页面的 `Promise.prototype.catch`，页面 getter 抛出的异常直接冒到页面。
+   - 新：改用 V8 `mark_as_handled`。
+   - 配套修改：Window 与 Worker 宿主在派发 `unhandledrejection` 前跳过已有处理器的 promise。否则在拒绝之后才标记的内部 promise（例如 `releaseLock` 后新建的已拒绝 `closed`）会被误派发。上游照搬会有这个回归。
+3. `window.onerror` 只在返回严格的 `true` 时才取消事件（上游 `e577ded2d9`）。旧：返回 1 或 "x" 也会取消。
+4. 内部描述符记录改用 null 原型（上游 `d9928760ed`）。旧：污染 `Object.prototype.get` 后，`Object.getOwnPropertyDescriptor(集合, 0)` 抛出 TypeError。
+5. iframe 初始 about:blank 文档和轻量空白弹窗不再带 doctype，采用 quirks 模式（上游 `815554cedf`、`06aae76199`）。旧：`compatMode` 为 `CSS1Compat`，doctype 不为 null。
+6. Worker 主脚本请求的 Fetch Metadata（上游 `59b0aa9754`）
+   - 旧：专用 Worker 发出 `Sec-Fetch-Dest: script`、`Mode: cors`；嵌套 Worker 和 SharedWorker 完全不带 `Sec-Fetch-*`、`Accept` 和客户端提示头。
+   - 新：dest 分别为 `worker`/`sharedworker`，mode 为 `same-origin`；嵌套 Worker 的凭据模式按脚本类型设置。
+   - 本地网络策略和拦截仍把它们归类为 Script 资源。
+7. Worker 中的 `navigator` 不再暴露 `vendor`、`vendorSub`、`productSub`（上游 `d8073b72a2`；规范为 `[Exposed=Window]`）。Window 上不变。
+8. `statusText`（上游 `cfc97efe51` 的最小版）
+   - 旧：实际协商到 HTTP/2 时，fetch 和 XHR 的 `statusText` 都是 "OK"，Chrome 是空串。
+   - 新：协商到 HTTP/2 或 HTTP/3 时返回空串。
+   - 未做（见 DEBT）：HTTP/1 服务器自定义的 reason 仍用标准短语；H2 响应从缓存读出时，也回落到标准短语。
+9. 动画扫描不再为每个元素序列化并重新解析整份样式表（上游 `458f3c9951`，原样套用）。旧：4000 条规则加 200 个动画元素，耗时约 10 秒。
+10. 布局构建递归深度上限 256（对应上游 `87f875c8f7`、`3897c904bd` 的布局部分）
+    - 旧：深层嵌套 DOM 让进程段错误退出，同进程的所有 Page 一起丢失。
+    - 新：超过上限的子树不生成布局盒，效果等同 `display:none`，几何为 0，不抛异常。
+    - 与上游的差别：上游返回 `DepthLimitExceeded`，并把渲染线程栈加到 16 MiB。本地保持 8 MiB，所以上限更保守。
+11. 已移除 iframe 的 contentWindow/contentDocument 身份缓存改为弱引用，GC 后清理死条目（上游 `3239d00706`、`622beac089`）。旧：移除 30 个各占 32 MB 的 iframe 后，进程内存增长 982 MB，回收不掉。
+12. XHR 流式响应体中途失败时走请求错误步骤（上游 `645af59622`）。旧：停在 readyState 3，3 秒内没有任何事件。
+- 撤下：`location.hash` 清空导致整页导航（G3 B19）。实测本地不存在：该问题是上游 `536fa76aee` 引入的回归，本地停在它之前。另有一处细节差异待 oracle 确认：清空 hash 后本地 URL 末尾没有 `#`，规范应保留。
+- 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐 Chromium。
+- 验收：Actions 50030136625（提交 5231e7851a），三平台构建通过。在 arm64 SDK 上：
+  - `s378-accept` 18/18：
+    - 动画扫描 9,951 ms → 62 ms。
+    - 移除 iframe 后进程内存增长 982 MB → -3 MB。
+    - 5000 层、20000 层嵌套不崩溃（宽度 0）。
+    - HTTP/2（本机自签证书，`SSL_CERT_FILE`）的 fetch 和 XHR `statusText` 均为 ""。
+  - 深度边界探针：混合 block/flex、带 padding 的 254 层在 8 MiB 栈下正常布局（宽 41.4），260 层被截断（宽 0）。
+  - 回归：`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、`worker-clock-barrier` 2 轮通过、缓存命中探针一致、`location.hash` 探针与修复前一致。
+- 未验证：
+  - Windows/x64 只构建未运行。
+  - Codex 浏览器 oracle 不可用。WorkerNavigator 与 statusText 以规范和上游说明为准。
+  - 上游附带的 Rust 测试未运行。
+
+## 2026-12-17 / S376 修复 Codex 上游移植审查发现的 6 项问题（arm64 SDK 已验收）
+
+来源是 S375 审查报告（`doc/reports/UPSTREAM_PORT_REVIEW_20261217.md`，仅本地）的第 1–6 项，用户 2026-12-17 选定“先修 1-6”。验收脚本 `scripts/gc-bench/s376-accept.cjs`（17 项）；修复前的 S373 SDK 只通过 6/17，失败项与下列问题一一对应。
+
+1. Blob/File 构造（上游 `785d6da551` 及前置 `38d1425b89`）
+   - 旧行为（实测）：
+     - `new Blob([ab, {toString(){改 ab; return 'S'}}])` 得到 `AS`，应为 `BS`。
+     - 后续参数转移了 buffer，仍带着旧字节（`CDS`，应为 `S`）。
+     - 可变长 ArrayBuffer 被接受。
+     - `File` 的 `lastModified: NaN/Infinity` 得到当前时间（应为 0），`2**64+8192` 不回绕（应为 8192）。
+   - 新行为：
+     - 新增 `moli_webidl::NonSharedBufferSource`：转换时只保存引用；拒绝 SharedArrayBuffer、共享内存视图和可变长 buffer；在 `into_bytes` 时才复制。
+     - `lastModified` 改按 WebIDL `long long` 转换（用 `unsigned_long_long` 再按补码解释）。
+   - 已知捷径：已转移的可变长 buffer 会被当作空 buffer 接受，详见代码中的 `shortcut` 注释。
+2. 流错误值不受 `Array.prototype` 下标访问器影响（上游 `650a15fa7e`；S194 曾记为已接，实际没接）
+   - 旧行为（实测）：页面在 `Array.prototype[0]` 上定义访问器后，`ReadableStream` 的错误原因变成 `'hijacked'`，`tee()` 返回的数组没有自有元素。
+   - 新行为：`error_stream`、`tee()` 返回值、tee 组合取消原因、PipeOwner 的关闭原因与中止登记，都改为 `Array::new_with_elements` 直接建立自有元素。
+   - PipeOwner 原来在 `set_index` 后接 `.expect`，页面定义一个会抛错的 setter 就可能让进程 panic【推测，未实测】，这次一并消除。
+3. 表单 pattern 隔离匹配（上游 `3946a7aa59` + V8 绑定 `a0617d37b5`）
+   - 旧行为（实测）：
+     - 页面改写 `RegExp.prototype.exec = () => null` 后，`checkValidity()` 的结果被左右。
+     - `pattern='(a+)+$'` 配合 30 个 `a` 加 `!`，读取 `validity` 卡住页面 **12 秒**。
+   - 新行为：
+     - 新增 `moli_v8_util::NativeRegExp`，在不含页面对象的独立 Context 中编译和执行，回溯上限 1,000,000（与 Blink 相同），达到上限按不匹配处理。
+     - vendor V8 新增 `RegExp::new_with_backtrack_limit` 与 `src/regexp_ext.cc`，构建会自动编译 `*_ext.cc`。
+     - 去掉 S220 在页面全局对象上的 Realm 正则缓存（缓存里存的是页面 Realm 的对象，与隔离匹配冲突；上游最终方案同样去掉了缓存）。
+     - `pattern` 属性改按空命名空间读取。
+4. `redirect:'error'` 遇到无 Location 的 3xx（上游 `c053c08137` 的 error 部分）
+   - 旧行为（实测）：交付 `opaqueredirect:0`。
+   - 新行为：error 模式只看 301/302/303/307/308 状态码，直接按网络错误处理（`TypeError`）。
+   - 未修（单独记 DEBT）：follow 模式下无 Location 的 302 也被过滤成 `opaqueredirect:0`（实测），规范应为 `basic:302`。
+5. `XMLSerializer.serializeToString` 参数校验（上游 `0a5568eb3e`）
+   - 旧行为（实测）：不传参数或传 `{}` 时返回空串。
+   - 新行为：参数必填且必须是 Node，否则抛 WebIDL `TypeError`。
+6. 媒体反射 getter（上游 `3b8ab487fa` 的读取部分）
+   - 旧行为（实测）：`setAttributeNS('urn:x','controls','')` 后 `v.controls` 为 true，`crossOrigin` 为 `"use-credentials"`。
+   - 新行为：`crossOrigin`、`loading`、`preload`、`playsInline` 和布尔属性（autoplay、controls、muted、loop）只读空命名空间属性；setter 比较旧值时也改为空命名空间读取。
+- 使用手册无需改动：不改公开配置和 huaibao 方法，只把标准 API 行为对齐规范和 Chromium。
+- 验收：Actions 50002449093（提交 414b12315e，S374 与 S376 合并编译，三平台通过），在 arm64 SDK 上：
+  - `s376-accept` 17/17：
+    - 改写 buffer 后读到 `BS`，转移后得到 `S`。
+    - 可变长 buffer 抛 TypeError。
+    - `lastModified` 为 0/0/8192。
+    - 流错误原因保持 `'orig'`。
+    - `(a+)+$` 校验耗时 8ms（修前 12 秒）。
+    - `redirect:'error'` 抛 TypeError。
+    - XMLSerializer 非 Node 参数抛 TypeError。
+    - 外来命名空间属性不参与媒体反射。
+  - 回归：`s373-accept` 13/13、`huaibao-input-regression` 10/10、`huaibao-clock-regression` 17/17、`worker-clock-barrier` 2 轮通过。
+  - 第 6 项初版测试误在同一元素上先 `setAttributeNS` 再 `setAttribute`。按 DOM 规范，后者改写的是已有的同限定名外来属性，所以读不到空命名空间属性，已改为新元素断言。
+- 未验证：
+  - Windows/x64 只构建未运行。
+  - 本机页面没有 SharedArrayBuffer，共享内存分支只能靠代码审查。
+  - Codex 浏览器 oracle 不可用。
+  - 上游附带的 `moli-v8-test-util/tests/regexp_bindings.rs` 与 `moli-webapi-declare/tests/brand.rs` 未运行。
+
+## 2026-12-17 / S374 上游小优化：receiver 检查免哈希、缓存命中减拷贝与大块读取（arm64 SDK 已验收）
+
+来源是 S372 报告的 B2、B3、C1、C6，用户 2026-12-17 选定“先做 B2 B3 C1 C6”。
+
+- B2 receiver 检查不再哈希（上游 `a6e0fb0c8e`，直接套用并附带上游单测 `moli-webapi-declare/tests/brand.rs`）
+  - 旧行为：每次原生方法或属性调用，在 `implements_interface` 里先按接口名查一次 FNV 哈希表，再沿继承链比较编号。
+  - 新行为：沿接收者自身的继承链直接比较接口名（链通常只有几层）。哈希表只在注册和初始化时使用。
+  - 判定结果与错误文本不变。
+- B3 集合 length 复用生成器校验（上游 `3cb1ffea5c`）：不做。
+  - 上游省掉的是“生成器校验一次、callback 再校验一次”里的重复。
+  - 本地生成器只在声明了 `receiver` 时才校验，集合 length 的 callback 本来就是唯一一次品牌查询。
+  - 本地已有静态 NodeList 长度复用（`static_collection_length_from_internal_field`）。
+  - 照搬会去掉 receiver 校验，导致 NodeList 的 getter 对 HTMLCollection 返回长度，而不是抛 `Illegal invocation`。
+- C1 内存缓存命中的子资源正文直接移入响应流（上游 `51bc69048d`）
+  - `streaming_raw_response_from_cached_subresource` 改为按值拆出头部和已物化的正文，少一次整块正文复制。
+  - 正文意外不是物化状态时返回错误，不 panic。
+- C6 缓存命中的原始响应体每次读 64KiB（上游 `0bb1411f6d`，本地适配）
+  - 本地缓存读取在独立线程同步读、写入无界 channel，与上游有界队列的结构不同，所以只把读块由 16KiB 提到 64KiB，`send` 次数和分块分配降到 1/4。
+  - HTML 流仍按 16KiB 分块。
+  - 逐个起线程、无背压的问题记入 `PLAN/DEBT.md`。
+- 使用手册无需改动：不改公开 API、配置和页面行为。
+- 验收：与 S376 合并编译（Actions 50002449093）。
+  - B2：receiver 回归在 `s376-accept` 中，非法 receiver 仍抛 `Illegal invocation`，继承链上的合法调用正常。
+  - C1/C6：缓存命中探针显示，200KB 可缓存资源连续两次 fetch 加一次 XHR 均完整（204,800 字节），服务器只收到 1 次请求，与修改前一致。
+- 未验证：性能收益未单独测量；上游单测 `moli-webapi-declare/tests/brand.rs` 未运行。
+
+## 2026-12-17 / S373 上游第一批：user activation、定时器嵌套与节拍、上下文构造器、fetch 队列公平（arm64 SDK 已验收）
+
+来源是 S372 上游盘点报告（`doc/reports/UPSTREAM_SYNC_20261216.md`，仅本地，未入库）的 A1、A2、A3、B1，用户 2026-12-16 选定“做第一批，A1 用最小版”。
+
+- A1 `navigator.userActivation`（最小版，参考上游 `66f05cde89`/`19bafcc899`）
+  - 旧行为：`isActive`/`hasBeenActive` 只在 CDP `userGesture` 求值期间为 true，原生点击后仍恒为 false，页面可检测。
+  - 新行为：原生输入派发入口在派发事件前记录激活，包括 `huaibao.input` 与 CDP `Input.*`，二者都走 `dispatch_mouse_event_*`/`dispatch_key_event`/`dispatch_touch_event_at_point`。
+    - 触发的事件为 mousedown、touchend、非修饰键且非 Escape 的 keydown。
+    - `hasBeenActive` 置位后不再清除；`isActive` 维持 5 秒，按真实单调时钟计算，与上游一致，不随虚拟时钟冻结或推进。
+    - 脚本 `dispatchEvent()`/`click()` 不会激活。
+  - 未做（最小版范围）：
+    - 消费，即 `window.open`、全屏、剪贴板等门控 API 在激活后消费它；这些 API 仍只认 CDP `userGesture`。
+    - 父子 frame 之间的激活传播。
+    - 按 Window 分别记录：目前同一 `JsContextHost` 共用一份状态。
+- A2 HTML 定时器嵌套与 setInterval 节拍（上游 `f9cef34b27`/`a681343163`/`36102da772`）
+  - 旧行为：`setTimeout(fn,0)` 嵌套 100 层只需约 9ms，Chromium 约 380ms；setInterval 每次以“回调结束时刻 + 周期”排下一次，回调耗时 3ms 的 `setInterval(10)` 20 次漂移到约 265ms。
+  - 新行为：新增 `moli-renderer-v8/src/html_timer.rs`。
+    - 嵌套层级大于 5 时，延迟至少 4ms，setInterval 的每次重复同样计入层级；微任务中调度的定时器从第 0 层开始。
+    - 页面 setInterval 的下一次期限按原节拍对齐，并保留 Blink 的 5% 提前量。
+    - Window 侧（`host/timers.rs`）与 Worker 侧（`worker/global_scope/timers.rs`、`worker/thread/timers.rs`）都已接入；内部重复任务保持原调度方式。
+    - 期限用页面逻辑时钟 `self.now()`，`huaibao.clock` 冻结与推进照常生效。
+    - `moli-time` 新增 `ReadyTimer::deadline` 与 `TimerScheduler::reschedule_running_at`。
+  - 影响：密集使用 `setTimeout(0)` 递归的页面，在真实时间和虚拟时间下都会变慢到与 Chromium 相同的节奏，`huaibao.clock` 推进同样多的回调需要更长的虚拟时间。
+- A3 Canvas/WebGL 上下文接口不可构造（上游 `1e3a5f0e86`）
+  - 旧行为：
+    - `new CanvasRenderingContext2D()`、`OffscreenCanvasRenderingContext2D`、`WebGLRenderingContext`、`WEBGL_debug_renderer_info`、`WEBGL_lose_context` 都能构造成功。
+    - 不带 `new` 调用时报出泄露内部信息的 `cannot change Window identity`。
+    - `WEBGL_debug_renderer_info()` 不带 `new` 调用会触发 panic，导致整个进程崩溃。
+  - 新行为：五个接口一律抛 `TypeError: Illegal constructor`。`getContext()`/`getExtension()` 返回的实例改为由原生代码按原型和品牌直接创建，原型、方法、常量（`UNMASKED_VENDOR_WEBGL` 等）不变。
+- B1 fetch 运行时队列公平（思路来自上游 `eddaf627ad`/`e9178fef09`，适配 wreq）：`moli-fetch/src/runtime.rs` 每轮最多处理 64 个命令和 64 个完成事件，然后回到 `select!`，避免一侧积压饿死另一侧。页面行为不变。
+- 使用手册无需改动：不改公开配置、huaibao 方法和返回值，只把标准 API 行为对齐 Chromium。
+- 验收：
+  - 验收脚本为 `scripts/gc-bench/s373-accept.cjs`，共 13 项断言。
+  - 旧 SDK（S371 方案 A 构建）上，直接运行会在 `WEBGL_debug_renderer_info()` 处使进程崩溃；跳过该调用后通过 5/13，失败的 8 项正是本批要改的行为。
+  - 新版：Actions 49941831279（提交 e8f5a9ce25，三平台构建通过）arm64 SDK 实测 13/13。
+    - 嵌套 100 层 setTimeout(0) 400ms、setInterval(0) 100 次 388ms。
+    - setInterval(10) 回调 3ms 时 20 次 203ms。
+    - Worker 嵌套 484ms。
+    - 点击后 isActive/hasBeenActive 为 true，5.3 秒后瞬时激活过期、sticky 保留。
+    - 五个接口 new 与直接调用都抛 `TypeError: Illegal constructor`，工厂实例正常。
+  - 回归（同一 SDK）：
+    - `scripts/huaibao-input-regression.cjs`：10/10。
+    - `scripts/huaibao-clock-regression.mjs`（改为加载该 SDK）：17/17。
+    - `scripts/worker-clock-barrier-regression.cjs`：2 轮通过。
+    - 鼠标校准 pipeline-test 67/67、ghost-cursor 9/9（纯 JS）。
+- 未验证：
+  - Windows/x64 SDK 只构建未运行。
+  - 完整 renderer/WPT 未跑。
+  - Codex 浏览器 oracle 不可用（阻塞），“应为”值取自 HTML 规范、上游测试与 Chromium 已知行为。
+  - 真实站点未测。
+
+## 2026-12-10 / S371 空闲 Page 内存压力维护周期 1 秒改 3 秒（3 秒版 arm64 已实测）
+
+- 问题：并发打开多个 Page 后即使完全空闲，进程 CPU 也随每页 JS 堆大小成倍上涨。arm64 SDK（Actions 48474432295）实测：10 个各持约 65MB 堆的空闲 Page 持续约 225% 单核，20 个约 338%；耗时集中在 isolate 线程（`render_runtime`）和 V8 GC 辅助线程。用户最初怀疑是事件循环短超时轮询，复核后排除：Page owner、Worker、curl 网络循环、拦截队列、Core↔Node 回调均为事件驱动，S320 已去掉结果轮询，只剩 CDP 等待类命令的 100ms 挂起检查（Node SDK 不用）。
+- 根因：上游代码中每个 Page 的 owner 维护任务每 1 秒调用一次 `notify_renderer_document_isolate_memory_pressure`，未达阈值时无条件发 `MemoryPressureLevel::Moderate`。V8（`src/heap/heap.cc` 的 `MemoryPressureNotification`/`CheckMemoryPressure`）每次从无切到 moderate 都会启动一轮 `kReduceMemoryFootprint` 整堆增量标记，处理后又把级别重置为无，所以等于每秒整堆回收一次。
+- 当前改动：保留上游 moderate/critical 逻辑不变，只把 `moli-renderer-v8/src/runtime/owner_maintenance.rs` 的 `ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD` 从 1 秒改为 3 秒。【推测】空闲大堆 CPU 约降到原来的 1/3，释放后内存回落最慢约 3 秒；待编译实测。
+- 已撤回的方案 A（提交 2d7de8c5，已由后续提交撤回）：去掉 moderate 分支，只在堆达上限 1/3 时发 critical。用户 2026-12-10 试用后认为“不太行”，决定退回原逻辑并放宽周期。方案 A 的实测保留如下供参考（arm64，同机同脚本 `scripts/gc-bench/`，改前 Actions 48474432295 / 提交 51cea5d3，方案 A Actions 48522305971 / 提交 2d7de8c5）：
+
+  | 场景 | 改前（1 秒） | 方案 A（已撤回） |
+  | --- | --- | --- |
+  | 20 页小堆空闲 CPU | 8.0% | 0.2% |
+  | 10 页各持约 65MB 堆空闲 CPU（3 窗口） | 225% | 0.1% |
+  | 上一场景释放成垃圾后 RSS | 2s 内回落到约 233MB | 10–20s 间回落，60s 时 211MB |
+  | 10 页持续制造垃圾 10s | CPU 13.4%，RSS 峰值 266MB | CPU 9.2%，RSS 峰值 238MB |
+  | 20 页小堆打开后 RSS（3s / 45s） | 197 / 197MB | 246 / 198MB（每页已提交堆 4.5→1.5MB） |
+  | 单页活对象超阈值（578MB，阈值 471MB） | 空闲 CPU 149%，页面可响应 | 空闲 CPU 145%，页面可响应（critical 保护仍在） |
+
+- 方案 A 的代价：新开页面和刚释放的垃圾要等 V8 内存缩减器（实测约 10–30 秒）才归还，期间每页多占几 MB 已提交堆。
+- 3 秒版实测：随 S373 构建一起编译（Actions 49941831279，提交 e8f5a9ce25），arm64 用 `scripts/gc-bench/gc-compare.cjs` 测得：
+  - 20 页小堆空闲 CPU 3.0%（改前 8.0%）。
+  - 10 页各约 65MB 堆空闲 CPU 三个窗口 102/59/76%（改前 225%）。
+  - 释放后 10 秒内 RSS 回落到 225MB（改前 2 秒内）。
+  - 10 页持续制造垃圾 10s 时 CPU 10.1%、RSS 峰值 266MB（改前 13.4%、266MB）。
+- 使用手册无需改动：不改公开 API、配置和返回值。未验证：超阈值保护（`gc-critical.cjs`）未在 3 秒版复测；真实站点长时间运行的内存曲线未测；Codex 浏览器 oracle 不适用（纯内部 GC 节奏）。上游同步时必须保留本补丁，见 [UPSTREAM_SYNC 本地合同](UPSTREAM_SYNC.md#必须守住的本地合同)。
+
 ## 2026-12-10 / S366 `scrollIntoView` 的 `nearest` 对完全不可见元素误居中（开发版已验收）
 
 - 问题（arm64 SDK，Actions 运行 48469815425 的产物实测）：`huaibao.input.click('#far')` 点击视口下方 1460px 外的按钮，`scrollY` 变为 1980，正好把按钮中心滚到视口中央，而不是 S357 设计的“只滚到刚好露出”（期望 1460）。

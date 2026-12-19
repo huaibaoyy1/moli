@@ -1,11 +1,12 @@
 use super::{DateIntrinsic, original_date_method};
 use crate::util::{call_script_visible_function, throw_type_error, v8_string, v8str};
 use crate::webidl;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use moli_webapi_declare::WebApiObject;
 
 use super::super::bindings::{
     ConstructorApplyArgs, ConstructorConstructArgs, ReflectIntrinsics, callback_data,
+    replace_constructor_natively,
 };
 use super::super::overrides::current_date_locale_overrides;
 use super::parse_input::local_date_parse_input_as_utc;
@@ -60,7 +61,7 @@ pub(super) fn install_date_parse_override<'s>(
     Ok(())
 }
 
-pub(super) fn install_date_constructor_proxy<'s>(
+pub(super) fn install_date_constructor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
     original: v8::Local<'s, v8::Function>,
@@ -84,12 +85,8 @@ pub(super) fn install_date_constructor_proxy<'s>(
         DateConstructData::new(reflect.construct, date_utc, date_parse),
     )
     .bind(scope)?;
-    let Some(proxy) = v8::Proxy::new(scope, original.into(), handler) else {
-        return Err(anyhow!("failed to create Date constructor proxy"));
-    };
-    let _ = global.set(scope, v8str(scope, "Date").into(), proxy.into());
-    let _ = prototype.set(scope, v8str(scope, "constructor").into(), proxy.into());
-    Ok(())
+    let key = v8str(scope, "Date");
+    replace_constructor_natively(scope, global, key, original, prototype, handler)
 }
 
 fn date_constructor_proxy_apply_callback<'s>(
@@ -103,8 +100,8 @@ fn date_constructor_proxy_apply_callback<'s>(
     let Some(args) = webidl::parse_args::<ConstructorApplyArgs>(scope, &args) else {
         return;
     };
-    let (_, timezone_override) = current_date_locale_overrides(scope);
-    let Some(timezone) = timezone_override.as_deref() else {
+    let (locale_override, timezone_override) = current_date_locale_overrides(scope);
+    if timezone_override.is_none() && locale_override.is_none() {
         let invoke_args = [args.target, args.receiver, args.arguments.into()];
         let receiver = v8::undefined(scope);
         if let Some(result) = call_script_visible_function(
@@ -117,7 +114,7 @@ fn date_constructor_proxy_apply_callback<'s>(
             rv.set(result);
         }
         return;
-    };
+    }
 
     // Calling Date as a function ignores every argument and returns the same
     // local representation as a freshly constructed Date's toString(). Use
@@ -135,7 +132,8 @@ fn date_constructor_proxy_apply_callback<'s>(
     let Some(timestamp_ms) = now.number_value(scope) else {
         return;
     };
-    let value = moli_time::format_date_local_string(timestamp_ms, Some(timezone));
+    let mut value = moli_time::format_date_local_string(timestamp_ms, timezone_override.as_deref());
+    value.push_str(&super::super::zone_name_suffix(scope, timestamp_ms));
     if let Some(value) = v8_string(scope, &value) {
         rv.set(value.into());
     }

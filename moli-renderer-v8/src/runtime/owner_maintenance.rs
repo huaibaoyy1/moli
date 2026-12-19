@@ -25,7 +25,10 @@ use super::owner_local_store::{
 };
 use crate::local_executor::JsLocalExecutor;
 
-const ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD: Duration = Duration::from_secs(1);
+/// 每页内存压力维护周期。每次 moderate 都会让 V8 启动一轮整堆减内存标记，空闲 Page 的 CPU
+/// 与堆大小成正比；上游 1 秒在多页大堆并发时 CPU 过高（S371：10 页各约 65MB 约 225% 单核），
+/// 用户 2026-12-10 决定保留 moderate、周期放宽到 3 秒以降低频率，同时保留及时回收。
+const ACTIVE_PAGE_MODERATE_MEMORY_PRESSURE_PERIOD: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RendererOwnerMaintenanceAction {

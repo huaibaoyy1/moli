@@ -45,11 +45,13 @@ pub(super) fn worker_set_timeout_callback<'s>(
             .map(|i| v8::Global::new(scope, args.get(i)))
             .collect();
 
+        let (html_timer, delay_ms) = crate::html_timer::schedule_html_timer(scope, delay_ms, false);
         let timer_info = TimerInfo {
             id: timer_id,
             callback,
             delay_ms,
             is_interval: false,
+            html_timer: Some(html_timer),
             extra_args,
         };
         if let Some(timers) = worker_isolate_timer_queues(scope) {
@@ -92,11 +94,13 @@ pub(super) fn worker_set_interval_callback<'s>(
             .map(|i| v8::Global::new(scope, args.get(i)))
             .collect();
 
+        let (html_timer, delay_ms) = crate::html_timer::schedule_html_timer(scope, delay_ms, true);
         let timer_info = TimerInfo {
             id: timer_id,
             callback,
             delay_ms,
             is_interval: true,
+            html_timer: Some(html_timer),
             extra_args,
         };
         if let Some(timers) = worker_isolate_timer_queues(scope) {
@@ -255,6 +259,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
         ),
         delay_ms: 16,
         is_interval: false,
+        html_timer: None,
         extra_args: Vec::new(),
     };
     if let Some(timers) = worker_isolate_timer_queues(scope) {
@@ -344,6 +349,8 @@ pub(in crate::worker) struct TimerInfo {
     pub(in crate::worker) callback: crate::worker::timer_callback::WorkerTimerCallback,
     pub(in crate::worker) delay_ms: u64,
     pub(in crate::worker) is_interval: bool,
+    /// Worker 内 setTimeout/setInterval 的嵌套层级；内部任务（rAF、XHR 超时、AbortSignal.timeout）为 `None`。
+    pub(in crate::worker) html_timer: Option<crate::html_timer::HtmlTimerTask>,
     pub(in crate::worker) extra_args: Vec<v8::Global<v8::Value>>,
 }
 
@@ -353,7 +360,8 @@ impl WorkerIsolateTimerQueues {
     /// 读取活跃期限；id为timer标识，返回快照，已取消返回None，不借用跨回调引用。
     pub(in crate::worker) fn metadata(&self,id:u32) -> Option<WorkerTimerMetadata> { self.metadata.borrow().get(&id).cloned() }
     /// 回调完成后更新下一轮；id/interval/delay/now表示已执行任务，无返回值，取消的记录不会复活。
-    pub(in crate::worker) fn finish(&self,id:u32,interval:bool,delay:std::time::Duration,now:Instant) { let mut timers=self.metadata.borrow_mut(); if !interval { timers.remove(&id); } else if let Some(timer)=timers.get_mut(&id) { timer.deadline=now+delay; if timer.paused.is_some() { timer.paused=Some(delay); } } }
+    /// `previous`为页面setInterval的上一周期（内部任务传None）：有值时按原节拍对齐下一次期限，否则完成后再等一个周期。
+    pub(in crate::worker) fn finish(&self,id:u32,interval:bool,previous:Option<std::time::Duration>,delay:std::time::Duration,now:Instant) { let mut timers=self.metadata.borrow_mut(); if !interval { timers.remove(&id); } else if let Some(timer)=timers.get_mut(&id) { timer.deadline=match previous { Some(previous)=>crate::html_timer::next_interval_deadline(timer.deadline,now,previous.as_millis() as u64,delay.as_millis() as u64), None=>now+delay }; if timer.paused.is_some() { timer.paused=Some(delay); } } }
     /// 安装当前Worker控制器；scope为所属V8作用域，返回空，关闭时槽与队列一并释放，不触及其他Worker。
     pub(in crate::worker) fn install_controller(&self,scope:&mut v8::PinScope<'_,'_>) {
         let list=self.clone(); let control=self.clone();

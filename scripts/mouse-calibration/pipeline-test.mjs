@@ -46,7 +46,6 @@ check('profile=null 拒绝', throwsType(() => generatePath(from, to, { profile: 
 const { data } = synthesize({ trials: 400, wheelTrials: 60, seed: 11 });
 const rows = data.trials.map(analyzeTrial), profile = fitProfile(rows, [data.session]);
 check('拟合结果能被 generatePath 接受', valid(generatePath(from, to, { seed: 5, profile }), from, to), `fallbacks=${JSON.stringify(profile.source.fallbacks)}`);
-check('拟合 Fitts b 接近真值', Math.abs(profile.fitts.b - TRUTH.b) / TRUTH.b < 0.25, `b=${profile.fitts.b.toFixed(1)}`);
 check('拟合偏左概率接近真值', Math.abs(profile.curvature.bins.reduce((s, b) => s + b.leftProbability, 0) / 8 - TRUTH.leftProbability) < 0.12);
 check('拟合滚轮每格 100', profile.wheel.notchDelta === TRUTH.notch, `notch=${profile.wheel.notchDelta}`);
 check('拟合滚轮段内间隔中位≈45ms', Math.abs(Math.exp(profile.wheel.intervalMs.mu) - TRUTH.wheelInterval) / TRUTH.wheelInterval < 0.15, `${Math.exp(profile.wheel.intervalMs.mu).toFixed(1)}`);
@@ -61,6 +60,11 @@ const regenerated = human.map(row => {
 }).filter(r => r.ok);
 const mtKs = ks(human.map(r => r.mt), regenerated.map(r => r.mt));
 check('拟合后 MT 分布接近（KS<0.3）', mtKs < 0.3, `KS=${mtKs?.toFixed(3)}`);
+// 修正时间不能重复计算：fitts 必须按主运动口径拟合（生成总时长 = 主运动 Fitts + 修正子运动）。生成轨迹末点时间中位与“真人”总时长中位相差须 <8%；
+// 变异对照：按总时长口径拟合时比值 1.13（合成数据修正少；真实数据约 2 倍），会被拦下。
+const mtMedian = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+const mtRatio = mtMedian(human.map(row => generatePath(row.origin, row.click, { seed: row.id, profile, targetWidth: row.w }).at(-1).timeOffsetMs)) / mtMedian(human.map(r => r.mt));
+check('重生成总时长中位与真人一致（修正时间不重复计算）', Math.abs(mtRatio - 1) < 0.08, `比值 ${mtRatio.toFixed(3)}`);
 
 // ---- 方案 B：回放 ----
 const { library, coverage } = buildLibrary([data]);

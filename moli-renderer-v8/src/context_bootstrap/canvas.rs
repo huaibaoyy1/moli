@@ -249,12 +249,7 @@ pub(crate) use backing_store::{
     attach_canvas_like_context_object, canvas_like_to_data_url,
     reset_html_canvas_backing_store_for_dimension_assignment,
 };
-pub(crate) use constructors::{
-    canvas_rendering_context_2d_constructor_callback, offscreen_canvas_constructor_callback,
-    offscreen_canvas_rendering_context_2d_constructor_callback,
-    webgl_debug_renderer_info_constructor_callback, webgl_lose_context_constructor_callback,
-    webgl_rendering_context_constructor_callback,
-};
+pub(crate) use constructors::offscreen_canvas_constructor_callback;
 pub(crate) use context2d::{
     canvas_context_arc_callback, canvas_context_arc_to_callback,
     canvas_context_canvas_getter_callback,

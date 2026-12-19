@@ -31,7 +31,7 @@ struct TypeRegistry {
     key: v8::Global<v8::Private>,
     proxy_key: v8::Global<v8::Private>,
     entries: Vec<TypeEntry>,
-    // implements_interface 每次原生调用都按接口名查表；名字来自 Rust 声明，FNV 比默认 SipHash 快且无碰撞风险顾虑。
+    // 只在注册/初始化时按名字查表（receiver 检查沿继承链直接比较名字，不再哈希）；名字来自 Rust 声明，FNV 比默认 SipHash 快。
     names: HashMap<&'static str, usize, FnvBuildHasher>,
 }
 
@@ -50,14 +50,19 @@ impl TypeRegistry {
         id
     }
 
-    fn implements(&self, mut id: usize, expected: usize) -> bool {
+    fn implements(&self, mut id: usize, expected: &str) -> bool {
+        // The receiver already identifies its entry. Compare names along the
+        // short ancestry chain to avoid hashing the interface on every access.
         // Registration rejects cycles. The bound also makes incomplete native
         // metadata harmless while a batch of interfaces is being registered.
         for _ in 0..self.entries.len() {
-            if id == expected {
+            let Some(entry) = self.entries.get(id) else {
+                return false;
+            };
+            if entry.name == expected {
                 return true;
             }
-            let Some(parent) = self.entries.get(id).and_then(|entry| entry.parent) else {
+            let Some(parent) = entry.parent else {
                 return false;
             };
             id = parent;
@@ -198,11 +203,7 @@ pub fn implements_interface<'s>(
     let Some(id) = object_type_id(scope, object, &registry) else {
         return false;
     };
-    let registry = registry.borrow();
-    registry
-        .names
-        .get(expected)
-        .is_some_and(|expected| registry.implements(id, *expected))
+    registry.borrow().implements(id, expected)
 }
 
 /// Attaches identity to an initialized native instance. Generated declarations
@@ -225,13 +226,13 @@ pub fn initialize_web_api_object<'s>(
     let id = registry.borrow_mut().intern(interface);
     if let Some(existing) = object_type_id(scope, object, &registry) {
         let registry = registry.borrow();
-        if registry.implements(existing, id) {
+        if registry.implements(existing, interface) {
             return Ok(());
         }
-        if !registry.implements(id, existing) {
+        let existing_name = registry.entries[existing].name;
+        if !registry.implements(id, existing_name) {
             return Err(BindError::new(format!(
-                "cannot change `{}` identity to `{interface}`",
-                registry.entries[existing].name
+                "cannot change `{existing_name}` identity to `{interface}`"
             )));
         }
     }

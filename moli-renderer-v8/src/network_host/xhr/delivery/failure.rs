@@ -3,6 +3,20 @@ use super::super::events::{
 };
 use super::super::*;
 
+/// 流式响应体在读取途中失败（连接中断等）时，对该 XHR 执行请求错误步骤：readyState 4、error、loadend。
+///
+/// 只在 `internal_id` 仍是这个 XHR 当前在途的请求时生效；已 abort、已重新 open/send 的旧请求失败直接忽略，
+/// 不能把它的错误套到新请求上（上游 `645af59622`）。
+pub(crate) fn apply_xhr_streaming_failure(
+    scope: &mut v8::PinScope<'_, '_>,
+    xhr: v8::Local<'_, v8::Object>,
+    internal_id: u64,
+) {
+    if super::progress::xhr_stream_is_current(scope, xhr, internal_id) {
+        apply_xhr_failure(scope, xhr);
+    }
+}
+
 pub(crate) fn apply_xhr_failure(scope: &mut v8::PinScope<'_, '_>, xhr: v8::Local<'_, v8::Object>) {
     super::cancel_xhr_timeout(scope, xhr);
     super::clear_xhr_progress_throttle(scope, xhr);

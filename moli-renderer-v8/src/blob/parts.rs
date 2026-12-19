@@ -4,9 +4,10 @@ use moli_file_api::{BlobLineEndings, normalize_blob_line_endings_with_native_end
 
 pub(crate) struct BlobParts<'s>(Vec<BlobPart<'s>>);
 
+/// 一个已转换的 BlobPart。buffer 只保存引用，等全部参数转换完成、`into_bytes` 时才读字节（上游 `785d6da551`）。
 enum BlobPart<'s> {
     Blob(v8::Local<'s, v8::Object>),
-    Buffer(webidl::BufferSource),
+    Buffer(webidl::NonSharedBufferSource<'s>),
     Text(String),
 }
 
@@ -28,7 +29,7 @@ impl<'s> webidl::WebIdlConverter<'s> for BlobPart<'s> {
         }
         if value.is_array_buffer() || value.is_shared_array_buffer() || value.is_array_buffer_view()
         {
-            return webidl::convert::<webidl::BufferSource>(scope, value, context)
+            return webidl::convert::<webidl::NonSharedBufferSource>(scope, value, context)
                 .map(Self::Buffer);
         }
         webidl::convert::<webidl::UsvString>(scope, value, context).map(|text| Self::Text(text.0))
@@ -53,7 +54,7 @@ impl<'s> BlobParts<'s> {
                     })?;
                     bytes.extend(data);
                 }
-                BlobPart::Buffer(source) => bytes.extend(source.into_bytes()),
+                BlobPart::Buffer(source) => bytes.extend(source.to_vec(scope)),
                 BlobPart::Text(text) => bytes.extend(
                     normalize_blob_line_endings_with_native_ending(
                         &text,

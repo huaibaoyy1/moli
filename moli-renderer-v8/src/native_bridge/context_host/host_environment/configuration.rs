@@ -388,6 +388,28 @@ impl JsContextHost {
         self.protocol_user_gesture_activation_depth > 0
     }
 
+    /// 记录一次可信输入激活（HTML activation-triggering input event）。
+    ///
+    /// 只能由原生输入派发入口在派发事件前调用；页面脚本构造或 `dispatchEvent()` 的事件不会走到这里。
+    /// 同时置 sticky 激活并把瞬时激活续到 5 秒后（Chromium 的 transient activation 时长）。
+    /// shortcut: 未实现“消费”（window.open/全屏/剪贴板等门控 API 没接入激活检查），瞬时激活只按时长过期；接入门控 API 时补消费。
+    pub(crate) fn notify_user_activation(&mut self) {
+        const TRANSIENT_ACTIVATION: std::time::Duration = std::time::Duration::from_secs(5);
+        self.user_activation_sticky = true;
+        self.user_activation_transient_until = Some(std::time::Instant::now() + TRANSIENT_ACTIVATION);
+    }
+
+    /// `navigator.userActivation.isActive`：可信输入后 5 秒内，或 CDP `userGesture` 求值期间为 true。无副作用。
+    pub(crate) fn has_transient_user_activation(&self) -> bool {
+        self.protocol_user_gesture_activation()
+            || self.user_activation_transient_until.is_some_and(|until| std::time::Instant::now() < until)
+    }
+
+    /// `navigator.userActivation.hasBeenActive`：页面收到过可信激活输入，或处于 CDP `userGesture` 求值期间。无副作用。
+    pub(crate) fn has_sticky_user_activation(&self) -> bool {
+        self.protocol_user_gesture_activation() || self.user_activation_sticky
+    }
+
     pub(crate) fn replace_current_input_event(
         &mut self,
         event: Option<crate::native_bridge::CurrentInputEvent>,

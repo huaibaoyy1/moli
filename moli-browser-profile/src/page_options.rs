@@ -145,11 +145,12 @@ impl PageEnvironmentOptions {
         self.country.as_deref().map(CountryEnvironment::resolve).transpose().map(|value| value.map(|value| value.with_overrides(self.locale.as_deref(), self.time_zone.as_deref())))
     }
 
-    /// 返回应用CountryPolicy后的Page快照；未提供country时返回None，避免把显式空配置误当系统覆盖。
+    /// 返回应用CountryPolicy后的Page快照；country、locale、timeZone都未提供时返回None，避免把显式空配置误当系统覆盖。
+    /// 省略country时只采用显式locale/timeZone，各自独立生效。
     pub fn resolved_page_environment(&self) -> Result<Option<PageEnvironmentSnapshot>> {
         let Some(environment) = self.resolved_country_environment()? else {
-            return Ok(self.time_zone.as_ref().map(|zone| PageEnvironmentSnapshot {
-                country: String::new(), locale: self.locale.clone(), time_zone: Some(zone.clone()),
+            return Ok((self.time_zone.is_some() || self.locale.is_some()).then(|| PageEnvironmentSnapshot {
+                country: String::new(), locale: self.locale.clone(), time_zone: self.time_zone.clone(),
                 accept_language: self.accept_language.clone(), navigator_languages: None,
             }));
         };

@@ -69,6 +69,9 @@ impl ScriptVm {
             Rc::clone(&self._context_host),
             CurrentInputEvent::mouse(event_name, prepared.button, modifiers),
         );
+        if event_name == "mousedown" {
+            self._context_host.borrow_mut().notify_user_activation();
+        }
         let result = self.dispatch_mouse_event_at_point_with_pointer_and_modifiers_body(
             x,
             y,
@@ -140,6 +143,9 @@ impl ScriptVm {
             Rc::clone(&self._context_host),
             CurrentInputEvent::mouse(event_name, prepared.button, modifiers),
         );
+        if event_name == "mousedown" {
+            self._context_host.borrow_mut().notify_user_activation();
+        }
         self.dispatch_mouse_event_at_point_with_pointer_and_modifiers_body(
             x,
             y,

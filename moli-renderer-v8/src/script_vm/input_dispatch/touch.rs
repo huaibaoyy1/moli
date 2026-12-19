@@ -28,6 +28,9 @@ impl ScriptVm {
             _ => hit_handle,
         };
         let pointer_event_name = pointer_event_name_for_touch_event(event_name);
+        if event_name == "touchend" {
+            self._context_host.borrow_mut().notify_user_activation();
+        }
         let pointer = touch_pointer_properties(event_name, TOUCH_POINTER_ID);
         let _input = self.with_default_context_scope(|scope, _| Ok(crate::native_bridge::element::begin_native_mouse_input(scope, x, y, None, &pointer)))?;
         let button = button_for_touch_pointer_event(event_name);
