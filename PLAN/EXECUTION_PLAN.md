@@ -31,6 +31,20 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】`node scripts/mouse-calibration/pipeline-test.mjs` 60/60；`selftest.mjs` 16/16；`node scripts/ghost-cursor.test.mjs` pass 9 fail 0；第一批录制重新分析 search 27、参与统计 24；arm64 SDK 冒烟（录制页点击预览 3/3 有效、自由操作 perform 16 步 0 点错全 trusted、虚拟 35.3s/真实 3.6s；视口滚动 perform 两次命中 trusted）；`node scripts/huaibao-docs-check.mjs` 见 HUAIBAO_UPDATES S367。
 - 【后续】已由 S369/S370 承接（第二、三批录制与评估完成）。
 
+## S380 country/locale/时区按 Page 独立生效（20261219）
+
+- 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d552802ee0、b7050f485e、002c4b1014，Actions 50432117833。
+- 【前置】用户 2026-12-19 要求核对 country 的日期格式。实测发现 locale 未生效、Proxy 泄露等问题。用户要求：每个 Page 独立；不用 JS 层可发现的 Proxy，改在 Rust 层实现；一、二两组（引擎 locale、时区）先做；全部验收通过后合并。
+- 【文件】
+  - `moli-renderer-v8/src/context_bootstrap/date_locale_runtime{.rs,/bindings.rs,/intl.rs,/intl/locales.rs,/overrides.rs,/locale_methods.rs,/temporal_now.rs,/date/constructor.rs,/date/prototype.rs}`
+  - `native_bridge/document.rs`、`script_vm/{document_settings,related_page,post_parse}.rs`、`worker/thread/bootstrap.rs`
+  - `moli-time/src/clock.rs`、`moli-browser-profile/src/page_options.rs`
+  - `vendor/v8-152.2.0/{src/icu.rs,MOLI_VENDORING.md}`
+  - 文档：`Huaibao/MOLI_CONFIGURATION.md`、`bindings/node/index.d.ts`
+  - 验收脚本：`scripts/gc-bench/{country-date-probe,s380-*}.cjs`
+- 【证据】见 MOLI_IMPROVEMENTS 2026-12-19 / S380。
+- 【未做】第三至五组：`navigator.language` 默认跟随、界面文案本地化、字体/语音/键盘，待用户决定。
+
 ## S379 按 Chromium 对照修可检测差异（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d3620b696f + d0d52db2c2，Actions 50086262394。

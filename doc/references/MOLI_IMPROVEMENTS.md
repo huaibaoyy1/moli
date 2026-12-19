@@ -1,5 +1,61 @@
 # Moli 更新与维护记录
 
+## 2026-12-19 / S380 country/locale/时区按 Page 独立生效，Rust 原生实现（arm64 SDK 已验收）
+
+- 问题与原因：
+  - Huaibao 集成时只把时区接进了 Date/Intl。country 推导出的 locale 没有任何生产代码消费，`Intl`、`toLocaleString` 等一律是 en-US。
+  - 时区的包装用 JS Proxy 顶替了 `Date` 和 `Intl.DateTimeFormat`。设置时区后，`Function.prototype.toString.call(Date)` 返回 `"function () { [native code] }"`，函数名丢失，可被检测。
+  - 有时区覆盖时，`Date#toString`/`toTimeString`/`Date()` 不带括号内的时区名。
+  - `Temporal.Now` 与 `document.lastModified` 用的是进程默认时区（UTC）。
+  - 只传 `locale`（不传 country/timeZone）时整项被忽略。
+- 新行为：
+  - Date 与全部 Intl 构造器由 Rust 注册的原生函数顶替，没有 Proxy。name、length、`prototype` 描述符、静态属性顺序、子类化、调用栈都与原生一致。
+  - 本 Page 的 locale 作为省略 locales 时的默认值，覆盖：
+    - 全部 Intl 服务；
+    - Date、Number、BigInt、数组、Temporal 的 `toLocaleString` 系列；
+    - String 的 `localeCompare`、`toLocaleUpperCase`、`toLocaleLowerCase`。
+  - 页面显式传入、且受支持的 locale 优先。
+  - 时区名由 ICU `ucal_getTimeZoneDisplayName` 生成，与 V8 原生同源。
+  - `Temporal.Now`、`document.lastModified` 按 Page 时区。
+  - 子 Realm 与 Dedicated Worker 经 PageClock 继承。
+  - 同一进程中每个 Page 各自独立。
+  - 非法 locale（如 `en_US`）使 `newPage`/`reset` 报错，大小写自动规范化。
+  - 性能：页面省略 locales 时传标签字符串，命中 V8 的格式器缓存；`Date#toLocale*` 无参调用复用本 Realm 缓存的原生格式器。
+- 影响范围与迁移：
+  - 原来设了 country 的 Page，日期、数字格式和排序会变成对应国家的样式，这正是手册承诺的行为，此前未生效。
+  - 公开配置字段与默认值不变。
+  - `navigator.language`、界面文案、字体、语音、键盘不在本次范围。
+- 使用章节：[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md) 的 country、locale、timeZone 三行；`bindings/node/index.d.ts` 的 `locale`、`timeZone` 注释。
+- 提交与构建：d552802ee0、b7050f485e、002c4b1014，Actions 50432117833，三平台构建通过。
+- 验收（arm64 SDK；对照为服务器无头 Chromium 130.0.6723.31，2026-12-19 采集）：
+  - `s380-tamper-probe`：与 Chromium 相同 87/91 项。剩余 4 项为版本差异：
+    - V8 15.2 的 locale 报错文本；
+    - `toTemporalInstant`；
+    - `Date()` 两次采集的时刻不同。
+  - `country-date-probe`：15 个用例 × 主文档/iframe/Worker，一、二两组全部正确。剩余差异：
+    - SA 历法、IN 长格式、TR 时区名：用未包装的原生 V8 15.2 显式传 locale 复现，属 ICU 数据版本差异；
+    - TR 的大小写：V8 源码确认默认 locale 为 tr 时走慢路径，返回 `İ`；Chromium 对照返回 `I`，属 Playwright 事后模拟 locale 的局限；
+    - iframe 的 `lastModified` 只差采集秒数；
+    - navigator 语言与 Accept-Language 属驱动差异。
+  - `s380-temporal-check` 120/120；`s380-isolation-check` 全部通过。后者包括：同进程 JP、DE、不设国家三个 Page 并发三轮；reset 不串值；非法 locale 被拒绝。
+  - 回归：`s378-accept` 18/18、`s376-accept` 17/17、`s373-accept` 13/13、`huaibao-input-regression` 10/10、时钟回归 17/17、Worker 时钟屏障、缓存探针、`s379-probe` 144/153、`chromium-oracle` 71/87，均与 S379 相同。
+  - 单线程性能（JP，单次）：
+    - `date.toLocaleString()` 3.1 微秒，原生 2.2；
+    - `toLocaleString` 数字 25–30 微秒，原生 22；
+    - `localeCompare` 1.5 微秒；
+    - `new Intl.NumberFormat()` 20 微秒，原生 9；
+    - `new Date(y,m,d)` 3.7 微秒，旧版 2.5。
+  - 并发（4 核，`s380-concurrency-bench`）：
+    - 吞吐：8 页设国家每秒 51676 次（不设国家 59273），16 页每秒 44701 次（不设国家 59186）；
+    - CPU 2.5–2.7 核，内存峰值 1.0–1.4 GB，与旧版同一量级；
+    - 串值 0；
+    - 200 轮开关 Page，内存在 230 MB 左右进入平台期，与旧版一致（234 MB），无泄漏。
+- 已知限制：
+  - 以 Proxy 作 `new.target` 构造时，`prototype` 被多读一次。
+  - 显式以 `window` 为接收者调用 String 的 locale 方法会抛 TypeError。
+  - Windows/x64 只构建未运行。
+  - Chromium 130 比 Moli 模拟的 Chrome 旧约 20 个大版本，Temporal 无法对照（只做自洽检查）。
+
 ## 2026-12-17 / S379 按 Chromium 对照修可检测差异（arm64 SDK 已验收）
 
 - 来源：首次浏览器对照（见下一节）。用户 2026-12-17 回复“先做这批吧”。
