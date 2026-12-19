@@ -35,6 +35,28 @@ unsafe extern "C" {
   fn icu_get_default_time_zone(output: *mut char, output_len: usize) -> usize;
   fn icu_set_default_time_zone(time_zone_id: *const char) -> bool;
   fn udata_setCommonData_78(this: *const u8, error_code: *mut i32);
+  fn ucal_getTimeZoneDisplayName_78(
+    calendar: *const std::ffi::c_void,
+    kind: i32,
+    locale: *const char,
+    result: *mut u16,
+    capacity: i32,
+    error: *mut i32,
+  ) -> i32;
+  fn uloc_forLanguageTag_78(
+    tag: *const char,
+    locale: *mut char,
+    capacity: i32,
+    parsed: *mut i32,
+    error: *mut i32,
+  ) -> i32;
+  fn uloc_toLanguageTag_78(
+    locale: *const char,
+    tag: *mut char,
+    capacity: i32,
+    strict: i8,
+    error: *mut i32,
+  ) -> i32;
 }
 
 /// This function bypasses the normal ICU data loading process and allows you to force ICU's system
@@ -216,4 +238,73 @@ pub fn set_default_time_zone(time_zone_id: &str) -> bool {
     return false;
   };
   unsafe { icu_set_default_time_zone(c_str.as_ptr()) }
+}
+
+/// 校验并规范化 BCP47 语言标签（例如 `ja-jp` → `ja-JP`）。
+///
+/// 返回 `(规范 BCP47 标签, ICU locale ID)`：前者用作 Intl 默认 locale，后者传给
+/// ICU 的 C 接口。标签必须被完整解析，`en_US` 这类 ICU ID 写法和非法标签返回
+/// `None`。不读写 ICU 的进程级默认值，可在任意线程调用。
+pub fn canonicalize_language_tag(tag: &str) -> Option<(String, String)> {
+  let input = CString::new(tag).ok()?;
+  let mut id = [0u8; 256];
+  let mut parsed = 0;
+  let mut error = 0;
+  // SAFETY: 输入以 NUL 结尾，输出缓冲区在调用期间有效，ICU 不保留指针。
+  let id_len = unsafe {
+    uloc_forLanguageTag_78(input.as_ptr(), id.as_mut_ptr().cast(), id.len() as i32, &mut parsed, &mut error)
+  };
+  if error > 0 || id_len <= 0 || id_len as usize >= id.len() || parsed as usize != tag.len() {
+    return None;
+  }
+  let mut canonical = [0u8; 256];
+  // SAFETY: id 已由 ICU 写入并以 NUL 结尾（id_len < 容量），输出缓冲区有效。
+  let canonical_len = unsafe {
+    uloc_toLanguageTag_78(id.as_ptr().cast(), canonical.as_mut_ptr().cast(), canonical.len() as i32, 1, &mut error)
+  };
+  if error > 0 || canonical_len <= 0 || canonical_len as usize >= canonical.len() {
+    return None;
+  }
+  let id = std::str::from_utf8(&id[..id_len as usize]).ok()?.to_owned();
+  let canonical = std::str::from_utf8(&canonical[..canonical_len as usize]).ok()?.to_owned();
+  Some((canonical, id))
+}
+
+/// 返回时区在给定时刻的长显示名，例如 `日本標準時`、`Eastern Daylight Time`。
+///
+/// 与 V8 `Date.prototype.toString` 括号内的文本同源：V8 调用
+/// `icu::TimeZone::getDisplayName(isDST, LONG, locale)`，这里通过
+/// `ucal_getTimeZoneDisplayName` 走同一实现；夏令时判定同样取该时刻的 DST 偏移。
+/// 参数：`zone` 为 IANA ID，`None` 表示进程默认时区；`locale_id` 为 ICU locale ID，
+/// `None` 表示进程默认 locale；`timestamp_ms` 为 epoch 毫秒。
+/// 返回 `None` 表示时间戳非有限值或 ICU 报错。不修改进程级默认值。
+pub fn time_zone_long_display_name(zone: Option<&str>, locale_id: Option<&str>, timestamp_ms: f64) -> Option<String> {
+  if !timestamp_ms.is_finite() {
+    return None;
+  }
+  let zone: Option<Vec<u16>> = zone.map(|zone| zone.encode_utf16().collect());
+  let locale = match locale_id {
+    Some(locale) => Some(CString::new(locale).ok()?),
+    None => None,
+  };
+  let locale_ptr = locale.as_ref().map_or(std::ptr::null(), |locale| locale.as_ptr());
+  let mut error = 0;
+  let mut output = [0u16; 256];
+  // SAFETY: 所有输入在调用期间存活；非空日历在下面统一关闭，ICU 不保留借用指针。
+  unsafe {
+    let (zone_ptr, zone_len) = zone.as_ref().map_or((std::ptr::null(), 0), |zone| (zone.as_ptr(), zone.len() as i32));
+    let calendar = ucal_open_78(zone_ptr, zone_len, locale_ptr, 1, &mut error); // UCAL_GREGORIAN = 1
+    if calendar.is_null() {
+      return None;
+    }
+    ucal_setMillis_78(calendar, timestamp_ms, &mut error);
+    let daylight = ucal_get_78(calendar, 16, &mut error) != 0; // UCAL_DST_OFFSET
+    let kind = if daylight { 2 } else { 0 }; // UCAL_DST / UCAL_STANDARD（长名）
+    let len = ucal_getTimeZoneDisplayName_78(calendar, kind, locale_ptr, output.as_mut_ptr(), output.len() as i32, &mut error);
+    ucal_close_78(calendar);
+    if error > 0 || len <= 0 || len as usize > output.len() {
+      return None;
+    }
+    String::from_utf16(&output[..len as usize]).ok()
+  }
 }

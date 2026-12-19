@@ -37,6 +37,12 @@ Moli extensions:
   `std::span` ABI boundary from the local C++ extension.
 - `src/cpu_profiler_ext.cc` and `src/cpu_profiler.rs` expose the sampling
   profiler used by Moli diagnostics.
+- `src/icu.rs` adds `canonicalize_language_tag` and
+  `time_zone_long_display_name`, thin wrappers over ICU C APIs already in the
+  prebuilt archive (`uloc_forLanguageTag`/`uloc_toLanguageTag`,
+  `ucal_getTimeZoneDisplayName`). They serve Moli's per-Page locale and the
+  localized zone name in `Date.prototype.toString` without touching ICU's
+  process-wide defaults.
 
 Version-specific corrections:
 - `src/function.rs` declares `v8::Function::GetName()` as returning `Value`,

@@ -342,8 +342,9 @@ impl ScriptVmContextBootstrap {
             crate::context_bootstrap::bind_isolated_window_history_owner(scope, global, owner);
         }
         if !matches!(mode, WindowContextBootstrapMode::MainDefault) {
-            let zone = moli_v8_platform::current_clock().and_then(|clock| clock.timezone());
-            crate::context_bootstrap::date_locale_runtime::install(scope, zone)?;
+            let clock = moli_v8_platform::current_clock();
+            let (zone, locale) = (clock.as_ref().and_then(|clock| clock.timezone()), clock.as_ref().and_then(|clock| clock.locale()));
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone, locale)?;
             // 子Realm在懒建标准对象前继承同页配置：profile只共享快照，堆上限只复制字节值。
             let (profile, memory_heap_size_limit, worker_global_count) = unsafe { &*host_ptr }.page_default_context(scope).map(|context| {
                 let owner = context.global(scope);

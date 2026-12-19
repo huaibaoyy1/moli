@@ -7,7 +7,7 @@ mod constructor;
 mod parse_input;
 mod prototype;
 
-use constructor::{install_date_constructor_proxy, install_date_parse_override};
+use constructor::{install_date_constructor, install_date_parse_override};
 use prototype::{
     date_get_timezone_offset_callback, date_local_field_callback, date_local_setter_callback,
     date_to_date_string_callback, date_to_locale_date_string_callback,
@@ -187,7 +187,7 @@ pub(super) fn install_date_runtime_state<'s>(
         .initialize(scope, date_proto)
         .map_err(|err| anyhow!("failed to initialize Date locale methods: {err}"))?;
     install_date_parse_override(scope, date_ctor)?;
-    install_date_constructor_proxy(scope, global, date_ctor, date_proto)
+    install_date_constructor(scope, global, date_ctor, date_proto)
 }
 
 fn retain_date_intrinsics<'s>(

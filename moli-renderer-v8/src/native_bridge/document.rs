@@ -722,8 +722,13 @@ fn document_last_modified_getter_function<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
+    // 按本 Page 的时区格式化；没有时区覆盖时沿用 ICU 进程默认时区。
+    let zone = crate::context_bootstrap::date_locale_runtime::realm_timezone(scope);
     let format = |timestamp| {
-        let offset = v8::icu::default_time_zone_offset_seconds(timestamp)?;
+        let offset = match zone.as_deref() {
+            Some(zone) => moli_time::time_zone_offset_seconds(timestamp, zone)?,
+            None => v8::icu::default_time_zone_offset_seconds(timestamp)?,
+        };
         moli_time::format_document_last_modified_value(timestamp, offset)
     };
     let value = runtime

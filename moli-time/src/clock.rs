@@ -42,7 +42,7 @@ impl ClockParticipant {
 }
 
 #[derive(Debug)]
-struct State { anchor: Instant, epoch: f64, elapsed: Duration, running_since: Option<Instant>, host_paused: Option<bool>, advance: Option<ClockAdvance>, shifting: bool, auto_advance: bool, timezone: Option<Arc<str>> }
+struct State { anchor: Instant, epoch: f64, elapsed: Duration, running_since: Option<Instant>, host_paused: Option<bool>, advance: Option<ClockAdvance>, shifting: bool, auto_advance: bool, timezone: Option<Arc<str>>, locale: Option<Arc<str>> }
 
 /// 活跃推进事务的归属和真实截止时间，显式推进由调用方的 Promise 结算。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,7 +55,7 @@ impl ClockAdvance {
 
 impl Default for PageClock {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(State { anchor: Instant::now(), epoch: crate::unix_epoch_millis(), elapsed: Duration::ZERO, running_since: Some(Instant::now()), host_paused: None, advance: None, shifting: false, auto_advance: false, timezone: None })), Arc::new((Mutex::new(Participants::default()), Condvar::new())))
+        Self(Arc::new(Mutex::new(State { anchor: Instant::now(), epoch: crate::unix_epoch_millis(), elapsed: Duration::ZERO, running_since: Some(Instant::now()), host_paused: None, advance: None, shifting: false, auto_advance: false, timezone: None, locale: None })), Arc::new((Mutex::new(Participants::default()), Condvar::new())))
     }
 }
 
@@ -63,6 +63,10 @@ impl PageClock {
     /// 保存 Page 的时区种子；子 Realm 和 Dedicated Worker 初始化时取得只读引用。
     pub fn set_timezone(&self, zone: Option<Arc<str>>) { self.0.lock().unwrap_or_else(|error| error.into_inner()).timezone = zone; }
     pub fn timezone(&self) -> Option<Arc<str>> { self.0.lock().unwrap_or_else(|error| error.into_inner()).timezone.clone() }
+    /// 保存 Page 的 Intl 默认 locale 种子（规范 BCP47 标签）；None 表示沿用进程默认。子 Realm 和 Dedicated Worker 初始化时读取。
+    pub fn set_locale(&self, locale: Option<Arc<str>>) { self.0.lock().unwrap_or_else(|error| error.into_inner()).locale = locale; }
+    /// 读取 Page 的 locale 种子；无参数，返回规范标签或 None，无副作用。
+    pub fn locale(&self) -> Option<Arc<str>> { self.0.lock().unwrap_or_else(|error| error.into_inner()).locale.clone() }
     /// 获取同Page高精度单调坐标；无参数，返回真实Instant零点下的逻辑微秒，无墙钟相减或调度副作用。
     pub fn now_monotonic_micros(&self) -> i64 { crate::monotonic_micros_at(self.now_instant()) }
     /// 同锁捕获Realm出生双坐标；无参数，返回epoch展示值与精确逻辑单调微秒，无错误，不改定时器期限。

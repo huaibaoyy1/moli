@@ -71,7 +71,8 @@ impl ScriptVmDefaultWorldBootstrap {
             // 同步window.open已持有isolate借用，须沿传入scope安装初始Realm种子，且先于Navigator首次物化。
             crate::fingerprint_profile::install(scope, env.document_settings.huaibao_fingerprint_profile.clone());
             let zone = env.document_settings.country_environment.as_ref().and_then(|value| value.time_zone()).map(std::sync::Arc::<str>::from);
-            crate::context_bootstrap::date_locale_runtime::install(scope, zone).map_err(|error| Box::new((error, bootstrap.document_runtime.dom_host().clone())))?;
+            let locale = env.document_settings.country_environment.as_ref().and_then(|value| value.locale()).map(std::sync::Arc::<str>::from);
+            crate::context_bootstrap::date_locale_runtime::install(scope, zone, locale).map_err(|error| Box::new((error, bootstrap.document_runtime.dom_host().clone())))?;
             crate::worker::global_count::install(scope, env.document_settings.worker_global_count);
             crate::canvas_backend::install(scope, env.document_settings.canvas_backend).map_err(|error| Box::new((error, bootstrap.document_runtime.dom_host().clone())))?;
             crate::audio_rendering::install(scope, env.document_settings.audio_rendering.unwrap_or(true));

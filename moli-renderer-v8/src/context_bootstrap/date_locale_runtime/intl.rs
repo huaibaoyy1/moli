@@ -8,15 +8,18 @@ use moli_webapi_declare::WebApiObject;
 
 use super::bindings::{
     ConstructorApplyArgs, ConstructorConstructArgs, ReflectIntrinsics, callback_data,
+    replace_constructor_natively,
 };
 use super::overrides::current_date_locale_overrides;
 
 mod locales;
-use locales::LocaleIntrinsics;
+pub(super) use locales::{LocaleIntrinsics, defer_locale_list};
 
 const INTL_DEFAULT_LOCALE_SLOT: &str = "__moliIntlDefaultLocale";
 
-const INTL_CONSTRUCTORS: &[&str] = &["DateTimeFormat"];
+/// 所有在省略 locales 时使用默认 locale 的 Intl 构造器；`Intl.Locale` 必须显式传标签，不在其列。
+/// 当前 V8 缺少的构造器在安装时跳过。
+const INTL_CONSTRUCTORS: &[&str] = &["Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter"];
 
 #[derive(Clone, Copy, WebApiObject, webidl::WebIdlDictionary)]
 #[webapi(plain, data_properties)]
@@ -127,16 +130,11 @@ pub(super) fn install_intl_default_override_constructors<'s>(
             IntlConstructorData::new(reflect.construct, uses_timezone, canonicalize, supported),
         )
         .bind(scope)?;
-        let Some(proxy) = v8::Proxy::new(scope, original.into(), handler) else {
-            return Err(anyhow!("failed to create Intl.{name} constructor proxy"));
-        };
-        let _ = intl.set(scope, key.into(), proxy.into());
-        if let Some(prototype) = original
+        let prototype = original
             .get(scope, v8str(scope, "prototype").into())
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        {
-            let _ = prototype.set(scope, v8str(scope, "constructor").into(), proxy.into());
-        }
+            .ok_or_else(|| anyhow!("missing native Intl.{name}.prototype"))?;
+        replace_constructor_natively(scope, intl, key, original, prototype, handler)?;
     }
     Ok(())
 }

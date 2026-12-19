@@ -18,7 +18,7 @@ pub(super) const DEFAULT_LOCALE_SLOT: &str = "__moliLocaleListDefault";
 
 #[derive(Clone, Copy, WebApiObject, webidl::WebIdlDictionary)]
 #[webapi(plain, data_properties)]
-pub(super) struct LocaleIntrinsics<'s> {
+pub(crate) struct LocaleIntrinsics<'s> {
     #[webidl(required)]
     pub canonicalize: v8::Local<'s, v8::Function>,
     #[webidl(required)]
@@ -45,7 +45,7 @@ struct DeferredLocaleList<'s> {
     length: (),
 }
 
-pub(super) fn defer_locale_list<'s>(
+pub(crate) fn defer_locale_list<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     original: v8::Local<'s, v8::Value>,
     fallback: &str,

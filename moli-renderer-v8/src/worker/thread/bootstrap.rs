@@ -333,7 +333,7 @@ pub(super) async fn worker_main(
         runtime_inspector.attach_context(ctx, v8::Global::new(scope, ctx), &script_url);
 
         let scope = &mut v8::ContextScope::new(scope, ctx);
-        if let Err(error) = crate::context_bootstrap::date_locale_runtime::install(scope, page_clock.timezone()) {
+        if let Err(error) = crate::context_bootstrap::date_locale_runtime::install(scope, page_clock.timezone(), page_clock.locale()) {
             bootstrap_completion.mark_install_global_failure(&script_url, error.to_string());
             return;
         }

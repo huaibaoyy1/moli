@@ -276,6 +276,7 @@ pub(super) fn date_to_string_callback<'s>(
         args,
         rv,
         moli_time::format_date_local_string,
+        true,
         DateIntrinsic::ToString,
         "Date.prototype.toString",
     );
@@ -291,6 +292,7 @@ pub(super) fn date_to_date_string_callback<'s>(
         args,
         rv,
         moli_time::format_date_local_date_string,
+        false,
         DateIntrinsic::ToDateString,
         "Date.prototype.toDateString",
     );
@@ -306,6 +308,7 @@ pub(super) fn date_to_time_string_callback<'s>(
         args,
         rv,
         moli_time::format_date_local_time_string,
+        true,
         DateIntrinsic::ToTimeString,
         "Date.prototype.toTimeString",
     );
@@ -316,11 +319,14 @@ fn set_date_local_string_result<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
     format: fn(f64, Option<&str>) -> String,
+    with_zone_name: bool,
     original: DateIntrinsic,
     action: &str,
 ) {
-    let (_, timezone_override) = current_date_locale_overrides(scope);
+    // 没有任何覆盖时完全走原生；有覆盖时自行格式化，时区名由 ICU 按本 Realm 的 locale 生成。
+    let (locale_override, timezone_override) = current_date_locale_overrides(scope);
     if timezone_override.is_none()
+        && locale_override.is_none()
         && set_original_date_method_result(scope, &args, &mut rv, original, action)
     {
         return;
@@ -329,7 +335,11 @@ fn set_date_local_string_result<'s>(
         throw_type_error(scope, "Date method called on incompatible receiver.");
         return;
     };
-    let value = format(date.value_of(), timezone_override.as_deref());
+    let timestamp_ms = date.value_of();
+    let mut value = format(timestamp_ms, timezone_override.as_deref());
+    if with_zone_name && timestamp_ms.is_finite() {
+        value.push_str(&super::super::zone_name_suffix(scope, timestamp_ms));
+    }
     if let Some(value) = v8_string(scope, &value) {
         rv.set(value.into());
     }
