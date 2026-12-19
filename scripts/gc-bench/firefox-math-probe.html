@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>math-probe</title></head>
+<body>
+<script>
+// 数学精度扫描：对每个 Math 函数用固定伪随机序列生成输入，输出全部结果的精确文本，供跨引擎逐值比较。
+// 输入覆盖小值、常用区间、大值与边界附近；同一种子在各引擎生成完全相同的输入序列。
+(async () => {
+  let seed = 123456789;
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const ranges = [[-1e-8, 1e-8], [-1, 1], [-10, 10], [-1000, 1000], [-1e10, 1e10], [-1e300, 1e300]];
+  const inputs = [];
+  for (const [lo, hi] of ranges) for (let i = 0; i < 334; i++) inputs.push(lo + (hi - lo) * rand());
+  const unary = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'exp', 'expm1', 'log', 'log1p', 'log10', 'log2', 'cbrt', 'sqrt', 'fround'];
+  const out = {count: inputs.length, unary: {}, pow: [], atan2: [], hypot: []};
+  for (const name of unary) out.unary[name] = inputs.map(x => String(Math[name](x)));
+  for (let i = 0; i < inputs.length; i++) {
+    const a = inputs[i], b = inputs[(i * 7 + 3) % inputs.length];
+    out.pow.push(String(Math.pow(Math.abs(a) % 100, b % 20)));
+    out.atan2.push(String(Math.atan2(a, b)));
+    out.hypot.push(String(Math.hypot(a, b)));
+  }
+  await fetch('/result', {method: 'POST', body: JSON.stringify(out)});
+})();
+</script>
+</body></html>

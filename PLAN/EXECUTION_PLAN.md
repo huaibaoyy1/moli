@@ -1114,3 +1114,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 详见 [EXECUTION_PLAN_HISTORY_20261209_3.md](EXECUTION_PLAN_HISTORY_20261209_3.md) 中同名阶段，原证据与状态完整保留。
 
+
+## S382 Firefox 身份调研（20261219）
+
+- 【状态】调研完成，待用户决定开发范围；计划书见 [S-firefox-persona.md](S-firefox-persona.md)。
+- 【前置】用户 2026-12-19 要求：通过配置项让 Page 表现为 Firefox，不二开 Gecko/SpiderMonkey；先列出 V8 内部做不到的项、需要改动的模块与精度问题，写成文档再决定开发。Mac/Safari 后续再看。
+- 【文件】`PLAN/S-firefox-persona.md`；对照脚本 `scripts/gc-bench/{firefox-probe.html,firefox-math-probe.html,firefox-oracle.cjs,firefox-diff.cjs,tls-hello-capture.cjs}`。
+- 【证据】Firefox 162.0.1 官方 Linux aarch64 包（SHA512 校验通过）、无头 Chromium 130.0.6723.31、S381 arm64 SDK，2026-12-19 采集，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。

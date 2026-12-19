@@ -1,0 +1,78 @@
+/**
+ * 引擎对照采集：在本地 HTTP 服务器上打开 firefox-probe.html，收集探针结果与原始请求头。
+ *
+ * 用法：
+ *   node scripts/gc-bench/firefox-oracle.cjs firefox <输出.json> <firefox可执行文件>
+ *   node scripts/gc-bench/firefox-oracle.cjs chromium <输出.json>
+ *   node scripts/gc-bench/firefox-oracle.cjs moli <输出.json> <SDK目录>
+ *
+ * Firefox 以 --headless 直接打开页面，不挂 Marionette/BiDi 驱动，navigator.webdriver 与真实用户一致；
+ * 使用临时独立 profile，结束后删除。Chromium 为服务器 Playwright 无头 Chromium（见仓库 CLAUDE.md）。
+ * 只访问 127.0.0.1；网络层只覆盖明文 HTTP/1.1 请求头，TLS 与 HTTP/2 指纹不在此采集。
+ */
+const {resolve, join} = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const http = require('node:http');
+const {spawn} = require('node:child_process');
+
+const [engine, outFile, extra] = process.argv.slice(2);
+// 环境变量 PROBE_HTML 可换成其他探针页（如 firefox-math-probe.html），默认 firefox-probe.html。
+const probe = fs.readFileSync(join(__dirname, process.env.PROBE_HTML || 'firefox-probe.html'));
+const requests = [];
+let resolveResult;
+const result = new Promise(r => { resolveResult = r; });
+
+const server = http.createServer((req, res) => {
+  const kind = new URL(req.url, 'http://x').searchParams.get('kind') || (req.url === '/' ? 'document' : req.url);
+  if (req.url !== '/result' && req.url !== '/favicon.ico') requests.push({kind, method: req.method, url: req.url, httpVersion: req.httpVersion, rawHeaders: req.rawHeaders});
+  if (req.url === '/result') {
+    let body = ''; req.on('data', c => body += c); req.on('end', () => { res.end('ok'); resolveResult(JSON.parse(body)); });
+    return;
+  }
+  if (req.url === '/') { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); return res.end(probe); }
+  if (req.url.startsWith('/sub.js')) { res.writeHead(200, {'content-type': 'application/javascript'}); return res.end('window.__sub = 1;'); }
+  if (req.url.startsWith('/img.png')) { res.writeHead(200, {'content-type': 'image/png'}); return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64')); }
+  res.writeHead(200, {'content-type': 'text/plain'}); res.end('ok');
+});
+
+/** 带超时等待探针结果；超时抛错，避免浏览器卡住时脚本永不结束。 */
+const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`no probe result within ${ms} ms`)), ms))]);
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  let version = '', cleanup = async () => {};
+  if (engine === 'firefox') {
+    const profile = fs.mkdtempSync(join(os.tmpdir(), 'ff-oracle-'));
+    // 关闭首次运行页、遥测、自动更新与安全浏览等外联，避免干扰与额外请求。
+    fs.writeFileSync(join(profile, 'user.js'), [
+      'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled', 'toolkit.telemetry.reportingpolicy.firstRun',
+      'browser.aboutwelcome.enabled', 'app.update.auto', 'app.normandy.enabled', 'browser.safebrowsing.malware.enabled',
+      'browser.safebrowsing.phishing.enabled', 'network.connectivity-service.enabled', 'browser.newtabpage.enabled', 'extensions.update.enabled',
+    ].map(k => `user_pref("${k}", false);`).join('\n') + '\nuser_pref("browser.startup.homepage_override.mstone", "ignore");\n');
+    version = require('node:child_process').execFileSync(extra, ['--version']).toString().trim();
+    const child = spawn(extra, ['--headless', '--no-remote', '--new-instance', '--profile', profile, url], {stdio: 'ignore', env: {...process.env, MOZ_HEADLESS: '1'}});
+    cleanup = async () => { child.kill('SIGTERM'); await new Promise(r => setTimeout(r, 1500)); fs.rmSync(profile, {recursive: true, force: true}); };
+  } else if (engine === 'chromium') {
+    const {chromium} = require('/root/.claude/tools/ui-shot/node_modules/playwright');
+    const browser = await chromium.launch({headless: true});
+    version = 'Chromium ' + browser.version();
+    const page = await browser.newPage();
+    page.goto(url).catch(() => {});
+    cleanup = () => browser.close();
+  } else if (engine === 'moli') {
+    const sdk = require(resolve(extra));
+    const browser = await sdk.createBrowser();
+    const page = await browser.newPage();
+    version = 'Moli SDK ' + extra;
+    page.goto(url).catch(error => console.error('goto', error.message));
+    cleanup = () => browser.close();
+  } else throw new Error('engine must be firefox, chromium or moli');
+  try {
+    const probeResult = await withTimeout(result, 90000);
+    await new Promise(r => setTimeout(r, 500));
+    fs.writeFileSync(outFile, JSON.stringify({engine, version, collectedAt: new Date().toISOString(), requests, probe: probeResult}, null, 1));
+    console.log(`${engine}: ${version} -> ${outFile} (${requests.length} requests)`);
+  } finally { await cleanup(); server.close(); }
+})().catch(error => { console.error('FATAL', error.message); process.exit(1); });

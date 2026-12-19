@@ -1,0 +1,205 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>engine-probe</title></head>
+<body>
+<p id="t">probe</p>
+<script src="/sub.js?kind=script"></script>
+<img src="/img.png?kind=image" alt="">
+<script>
+// 引擎/API 表面对照探针：同一页面在 Firefox、Moli、Chromium 中运行，结果 POST 到 /result。
+// 只采集行为与特征，不依赖任何驱动；每个分区独立 try，单项失败只记错误。
+(async () => {
+  const out = {};
+  const safe = (name, fn) => { try { out[name] = fn(); } catch (e) { out[name] = {probeError: String(e && e.message || e)}; } };
+  const asyncSafe = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out[name] = {probeError: String(e && e.message || e)}; } };
+  const url = location.origin;
+  const clean = s => typeof s === 'string' ? s.split(url).join('<origin>') : s;
+
+  // ---- 引擎：错误 ----
+  safe('errors', () => {
+    const cases = {
+      nullProp: 'null.x', undefProp: 'undefined.x', undefCall: 'undefined()', notFunction: 'let o={};o.f()',
+      notConstructor: 'new Math.max()', undefinedVar: 'notDefinedVar123', constAssign: 'const c=1;c=2',
+      badArrayLen: 'new Array(-1)', jsonParse: 'JSON.parse("{bad")', bigintMix: '1n+1', symbolToString: '`${Symbol()}`',
+      inOnPrimitive: '"a" in 1', readonlyFrozen: '"use strict";Object.freeze({a:1}).a=2', badRegex: 'new RegExp("[")',
+      stringRepeat: '"x".repeat(-1)', toFixedRange: '(1).toFixed(101)', cyclicJson: 'let a={};a.a=a;JSON.stringify(a)',
+      privateField: 'class A{#x;static g(o){return o.#x}};A.g({})', tdz: '{x;let x=1}', strLenMax: '"x".repeat(2**30)',
+      arrayBufferMax: 'new ArrayBuffer(2**53)', invalidDate: 'new Date(NaN).toISOString()', superCall: 'new (class extends null{})()',
+    };
+    const result = {};
+    for (const [k, src] of Object.entries(cases)) {
+      try { (0, eval)(src); result[k] = 'no-throw'; }
+      catch (e) { result[k] = {name: e && e.name, message: clean(e && e.message), ctor: e && e.constructor && e.constructor.name, ownKeys: e && Object.getOwnPropertyNames(e)}; }
+    }
+    return result;
+  });
+  safe('errorStatics', () => ({
+    captureStackTrace: typeof Error.captureStackTrace, stackTraceLimit: Error.stackTraceLimit, prepareStackTrace: typeof Error.prepareStackTrace,
+    InternalError: typeof globalThis.InternalError, errorProtoKeys: Object.getOwnPropertyNames(Error.prototype),
+    stackDescriptor: (() => { const d = Object.getOwnPropertyDescriptor(Error.prototype, 'stack'); return d ? Object.keys(d) : 'own-on-instance'; })(),
+    newErrorOwnKeys: Object.getOwnPropertyNames(new Error('x')),
+    causeOwnKeys: Object.getOwnPropertyNames(new Error('x', {cause: 1})),
+  }));
+  safe('stack', () => {
+    function outerFn() { return innerFn(); }
+    function innerFn() { return new Error('s').stack; }
+    const anon = (() => (() => new Error('a').stack)())();
+    let evalStack; try { (0, eval)('(function evalFn(){ throw new Error("e") })()'); } catch (e) { evalStack = e.stack; }
+    return {named: clean(outerFn()), anonymous: clean(anon), eval: clean(evalStack)};
+  });
+  safe('recursion', () => {
+    let depth = 0; const f = () => { depth++; f(); };
+    try { f(); } catch (e) { return {depth, name: e.name, message: e.message, ctor: e.constructor.name}; }
+  });
+  safe('fnToString', () => {
+    const t = f => Function.prototype.toString.call(f);
+    return {
+      native: t(Math.max), nativeCtor: t(Array), bound: t(function foo() {}.bind(null)), classDecl: t(class A { m() {} }),
+      arrow: t(() => 1), getter: t(Object.getOwnPropertyDescriptor(Object.prototype, '__proto__').get),
+      webidl: t(document.createElement), webidlGetter: t(Object.getOwnPropertyDescriptor(Document.prototype, 'title').get),
+      toStringItself: t(Function.prototype.toString), symbolNamed: t(Array.prototype[Symbol.iterator]),
+    };
+  });
+  // ---- 引擎：数学精度（常见引擎指纹输入） ----
+  safe('math', () => {
+    const v = {
+      'acos(0.123124234234234242)': Math.acos(0.123124234234234242), 'acosh(1e308)': Math.acosh(1e308),
+      'asin(0.123124234234234242)': Math.asin(0.123124234234234242), 'asinh(1)': Math.asinh(1), 'atanh(0.5)': Math.atanh(0.5),
+      'atan(2)': Math.atan(2), 'atan2(0.5,0.3)': Math.atan2(0.5, 0.3), 'sin(-1e300)': Math.sin(-1e300), 'sinh(1)': Math.sinh(1),
+      'cos(10.000000000123)': Math.cos(10.000000000123), 'cosh(1)': Math.cosh(1), 'tan(-1e300)': Math.tan(-1e300), 'tanh(1)': Math.tanh(1),
+      'exp(1)': Math.exp(1), 'expm1(1)': Math.expm1(1), 'log1p(10)': Math.log1p(10), 'cbrt(100)': Math.cbrt(100),
+      'pow(PI,-100)': Math.pow(Math.PI, -100), 'log(10)': Math.log(10), 'log10(7)': Math.log10(7), 'log2(7)': Math.log2(7),
+      'hypot(1,2,3)': Math.hypot(1, 2, 3), 'sin(1e10)': Math.sin(1e10), 'cos(1e10)': Math.cos(1e10), 'tan(1.5707963267948966)': Math.tan(1.5707963267948966),
+      'exp(100)': Math.exp(100), 'sinh(100)': Math.sinh(100), 'expm1(1e-10)': Math.expm1(1e-10), 'pow(2,0.5)': Math.pow(2, 0.5),
+      '10**-5': 10 ** -5, '1.1**3.3': 1.1 ** 3.3,
+    };
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
+  });
+  safe('numberFormat', () => ({
+    sum: String(0.1 + 0.2), radix36: (123.456).toString(36), radix2: (0.1).toString(2), big: String(1e21), exp: (25).toExponential(),
+    precision: (1 / 3).toPrecision(21), fixed: (1.005).toFixed(2), maxValue: String(Number.MAX_VALUE), minValue: String(Number.MIN_VALUE),
+    negZero: (-0).toLocaleString(), parseFloat: String(parseFloat('1e1000')), radixFrac: (Math.PI).toString(7),
+  }));
+  safe('date', () => {
+    const inputs = ['2024-01-02', '2024-01-02T03:04:05', '2024/01/02', '01/02/2024', 'Jan 2 2024', '2 Jan 2024', 'Tue, 02 Jan 2024 03:04:05 GMT',
+      '2024-1-2', '2024-01-02 03:04', '20240102', 'January 2, 2024 10:00 PM', '2024-01-02T03:04:05.123456Z', 'Tue Jan 02 2024', '12/31/99', 'x2024'];
+    return {parse: Object.fromEntries(inputs.map(s => [s, String(Date.parse(s))])), toString: new Date(0).toString(), toLocale: new Date(0).toLocaleString(),
+      utc: new Date(0).toUTCString(), year2digit: new Date('1/1/49').getFullYear()};
+  });
+  safe('intl', () => {
+    const count = k => { try { return Intl.supportedValuesOf(k).length; } catch (e) { return 'n/a'; } };
+    return {
+      dtf: Intl.DateTimeFormat().resolvedOptions(), nf: Intl.NumberFormat().resolvedOptions(),
+      counts: Object.fromEntries(['calendar', 'collation', 'currency', 'numberingSystem', 'timeZone', 'unit'].map(k => [k, count(k)])),
+      ctors: Object.getOwnPropertyNames(Intl), format1: new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'}).format(1234.5),
+      format2: new Intl.DateTimeFormat('en-US', {dateStyle: 'full', timeStyle: 'long', timeZone: 'UTC'}).format(0),
+      relative: new Intl.RelativeTimeFormat('en').format(-1, 'day'), list: new Intl.ListFormat('en').format(['a', 'b', 'c']),
+      plural: new Intl.PluralRules('ar').select(3),
+    };
+  });
+  safe('features', () => {
+    const paths = ['Iterator', 'Iterator.prototype.map', 'Iterator.concat', 'Set.prototype.union', 'Promise.try', 'RegExp.escape', 'Float16Array',
+      'Math.f16round', 'Math.sumPrecise', 'Error.isError', 'Uint8Array.fromBase64', 'Uint8Array.prototype.toHex', 'Array.fromAsync', 'Temporal',
+      'Atomics.pause', 'Atomics.waitAsync', 'ShadowRealm', 'Symbol.dispose', 'DisposableStack', 'AsyncDisposableStack', 'Intl.DurationFormat',
+      'Intl.Locale.prototype.getWeekInfo', 'Intl.Locale.prototype.weekInfo', 'Object.groupBy', 'Map.groupBy', 'String.prototype.isWellFormed',
+      'Array.prototype.findLast', 'WeakRef', 'FinalizationRegistry', 'structuredClone', 'Math.clamp', 'Iterator.zip', 'Map.prototype.getOrInsert',
+      'Error.captureStackTrace', 'Array.prototype.group', 'String.prototype.at', 'JSON.rawJSON', 'JSON.isRawJSON', 'ArrayBuffer.prototype.transfer',
+      'Promise.withResolvers', 'Intl.Segmenter', 'WebAssembly.Tag', 'WebAssembly.JSTag', 'WebAssembly.Function', 'Atomics.notify'];
+    const get = p => p.split('.').reduce((o, k) => o == null ? undefined : o[k], globalThis);
+    return Object.fromEntries(paths.map(p => { try { return [p, typeof get(p)]; } catch (e) { return [p, 'throws']; } }));
+  });
+  safe('syntax', () => {
+    const snippets = {using: '{ using x = null; }', asyncUsing: 'async()=>{ await using x = null; }', decorators: '@d class A{}', regexModifiers: '/(?i:a)/',
+      dupNamedGroups: '/(?<a>x)|(?<a>y)/', vFlag: '/[\\p{L}--\\p{Ll}]/v', classStatic: 'class A{ static {} }', privateIn: 'class A{#x; static h(o){return #x in o}}',
+      importAttr: 'import("x", { with: { type: "json" } })', sourcePhase: 'import.source', pipeline: 'x |> f(%)', recordTuple: '#{a:1}',
+      hashbangMid: 'a\n#!x', optionalCallTemplate: 'a?.b`c`', numericSep: '1_000', bigintLit: '1n', logicalAssign: 'a ??= 1', deferImport: 'import defer * as x from "y"'};
+    return Object.fromEntries(Object.entries(snippets).map(([k, s]) => { try { new Function(s); return [k, 'ok']; } catch (e) { return [k, e.name + ': ' + e.message]; } }));
+  });
+  safe('builtinOrder', () => Object.fromEntries(['Array.prototype', 'Object', 'Math', 'String.prototype', 'Promise', 'RegExp.prototype', 'Error.prototype',
+    'Function.prototype', 'JSON', 'Reflect', 'Number', 'Symbol', 'Date.prototype', 'Object.prototype', 'Array', 'Map.prototype', 'globalThis.Intl']
+    .map(p => [p, Object.getOwnPropertyNames(p.replace('globalThis.', '').split('.').reduce((o, k) => o[k], globalThis))])));
+  safe('lengths', () => ({
+    arrayCtorLen: Array.length, fnLen: [Math.max.length, Array.prototype.push.length, Array.prototype.splice.length, JSON.stringify.length,
+      Promise.all.length, Date.UTC.length, String.prototype.replace.length, document.createElement.length, setTimeout.length, fetch.length],
+    names: [Object.getOwnPropertyDescriptor(Object.prototype, '__proto__').get.name, (function () {}).bind().name, Symbol.prototype[Symbol.toPrimitive].name],
+  }));
+
+  // ---- API 表面 ----
+  safe('globals', () => Object.getOwnPropertyNames(window));
+  safe('globalSymbols', () => Object.getOwnPropertySymbols(window).map(String));
+  safe('protoChains', () => {
+    const chain = o => { const r = []; for (let p = Object.getPrototypeOf(o); p; p = Object.getPrototypeOf(p)) r.push({name: p.constructor && p.constructor.name, keys: Object.getOwnPropertyNames(p)}); return r; };
+    return {navigator: chain(navigator), document: chain(document), window: chain(window), screen: chain(screen),
+      div: chain(document.createElement('div')), event: chain(new Event('x')), keyboardEvent: chain(new KeyboardEvent('keydown')), performance: chain(performance)};
+  });
+  safe('navigator', () => {
+    const keys = ['userAgent', 'appVersion', 'appName', 'appCodeName', 'platform', 'product', 'productSub', 'vendor', 'vendorSub', 'oscpu', 'buildID',
+      'language', 'languages', 'hardwareConcurrency', 'deviceMemory', 'maxTouchPoints', 'cookieEnabled', 'doNotTrack', 'globalPrivacyControl',
+      'webdriver', 'pdfViewerEnabled', 'onLine'];
+    const v = Object.fromEntries(keys.map(k => [k, k in navigator ? (typeof navigator[k] === 'object' && navigator[k] !== null ? JSON.stringify(navigator[k]) : navigator[k]) : '<absent>']));
+    v.plugins = Array.from(navigator.plugins || [], p => p.name); v.mimeTypes = Array.from(navigator.mimeTypes || [], m => m.type);
+    v.userAgentData = typeof navigator.userAgentData; v.connection = typeof navigator.connection;
+    return v;
+  });
+  safe('windowProps', () => ({
+    chrome: typeof window.chrome, InstallTrigger: typeof window.InstallTrigger, mozInnerScreenX: typeof window.mozInnerScreenX, sidebar: typeof window.sidebar,
+    performanceMemory: typeof performance.memory, devicePixelRatio, outer: [outerWidth, outerHeight], inner: [innerWidth, innerHeight],
+    screen: [screen.width, screen.height, screen.availWidth, screen.availHeight, screen.colorDepth, screen.pixelDepth],
+    scrollbar: innerWidth - document.documentElement.clientWidth, isSecureContext, crossOriginIsolated,
+    webkitProps: Object.getOwnPropertyNames(window).filter(k => /^webkit/i.test(k)), mozProps: Object.getOwnPropertyNames(window).filter(k => /^moz/i.test(k)),
+  }));
+  safe('css', () => {
+    const cs = getComputedStyle(document.documentElement);
+    const props = [['display', 'grid'], ['display', 'contents'], ['-webkit-line-clamp', '2'], ['-moz-appearance', 'none'], ['appearance', 'none'],
+      ['text-wrap', 'balance'], ['anchor-name', '--a'], ['field-sizing', 'content'], ['view-transition-name', 'x'], ['scrollbar-width', 'thin'],
+      ['scrollbar-color', 'red blue'], ['-webkit-text-stroke', '1px red'], ['zoom', '2'], ['math-depth', '1'], ['-moz-user-select', 'none'],
+      ['user-select', 'none'], ['-webkit-user-select', 'none'], ['interpolate-size', 'allow-keywords'], ['reading-flow', 'normal'], ['position-try', 'none'],
+      ['text-box', 'trim-both cap alphabetic'], ['overflow', 'overlay'], ['font-size-adjust', 'from-font'], ['color', 'light-dark(red, blue)'],
+      ['color', 'color-mix(in srgb, red, blue)'], ['width', 'calc-size(auto, size)'], ['container-type', 'scroll-state'], ['-moz-osx-font-smoothing', 'grayscale']];
+    return {computedLength: cs.length, computedFirst: Array.from(cs).slice(0, 15), computedLast: Array.from(cs).slice(-10),
+      supports: Object.fromEntries(props.map(([p, v]) => [p + ':' + v, CSS.supports(p, v)])), fontFamily: cs.fontFamily, fontSize: cs.fontSize};
+  });
+  safe('timing', () => {
+    let min = Infinity, last = performance.now(); const deltas = new Set();
+    for (let i = 0; i < 200000; i++) { const n = performance.now(); if (n !== last) { const d = n - last; if (d < min) min = d; if (deltas.size < 8) deltas.add(Math.round(d * 1e6) / 1e6); last = n; } }
+    return {minDelta: min, sampleDeltas: [...deltas], timeOriginFrac: performance.timeOrigin % 1 !== 0};
+  });
+  safe('media', () => {
+    const v = document.createElement('video'), a = document.createElement('audio');
+    const types = ['video/mp4; codecs="avc1.42E01E"', 'video/webm; codecs="vp9"', 'video/webm; codecs="av01.0.05M.08"', 'video/ogg; codecs="theora"',
+      'video/mp4; codecs="hev1.1.6.L93.B0"', 'audio/ogg; codecs="vorbis"', 'audio/mpeg', 'audio/wav; codecs="1"', 'audio/flac', 'audio/aac', 'audio/x-m4a'];
+    return {canPlay: Object.fromEntries(types.map(t => [t, (t.startsWith('audio') ? a : v).canPlayType(t)])),
+      mse: typeof MediaSource === 'function' ? Object.fromEntries(types.map(t => [t, MediaSource.isTypeSupported(t)])) : 'absent'};
+  });
+  safe('webgl', () => {
+    const c = document.createElement('canvas'); const gl = c.getContext('webgl');
+    if (!gl) return 'no-webgl';
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    return {vendor: gl.getParameter(gl.VENDOR), renderer: gl.getParameter(gl.RENDERER), version: gl.getParameter(gl.VERSION),
+      sl: gl.getParameter(gl.SHADING_LANGUAGE_VERSION), unmaskedVendor: dbg && gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL),
+      unmaskedRenderer: dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL), extensions: gl.getSupportedExtensions(),
+      maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), webgl2: !!document.createElement('canvas').getContext('webgl2')};
+  });
+  safe('canvas', () => {
+    const c = document.createElement('canvas'); c.width = 200; c.height = 40; const x = c.getContext('2d');
+    x.textBaseline = 'top'; x.font = '14px Arial'; x.fillStyle = '#f60'; x.fillRect(100, 1, 62, 20); x.fillStyle = '#069'; x.fillText('Cwm fjordbank 😃', 2, 15);
+    const s = c.toDataURL(); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return {length: s.length, hash: h, measure: x.measureText('Cwm fjordbank').width};
+  });
+  await asyncSafe('audio', async () => {
+    const ctx = new OfflineAudioContext(1, 5000, 44100); const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 10000;
+    const comp = ctx.createDynamicsCompressor(); osc.connect(comp); comp.connect(ctx.destination); osc.start(0);
+    const buf = await ctx.startRendering(); const d = buf.getChannelData(0); let sum = 0; for (let i = 4500; i < 5000; i++) sum += Math.abs(d[i]);
+    return {sum: String(sum), sampleRate: new AudioContext().sampleRate};
+  });
+  safe('events', () => ({eventOwn: Object.getOwnPropertyNames(new Event('x')), mouseOwn: Object.getOwnPropertyNames(new MouseEvent('click'))}));
+  await asyncSafe('requests', async () => {
+    await fetch('/sub?kind=fetch').then(r => r.text());
+    await new Promise(r => { const x = new XMLHttpRequest(); x.open('GET', '/sub?kind=xhr'); x.onloadend = r; x.send(); });
+    return 'sent';
+  });
+  out.userAgent = navigator.userAgent;
+  await fetch('/result', {method: 'POST', body: JSON.stringify(out)});
+  document.getElementById('t').textContent = 'done';
+})();
+</script>
+</body></html>
