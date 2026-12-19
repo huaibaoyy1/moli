@@ -265,7 +265,7 @@ mod tests {
     fn sec_ch_ua_value_matches_chromium_seeded_order_for_chrome() {
         assert_eq!(
             chromium_sec_ch_ua_value(DEFAULT_USER_AGENT).as_deref(),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
+            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
         );
     }
 
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(
             chromium_sec_ch_ua_full_version_list_value(DEFAULT_USER_AGENT).as_deref(),
             Some(
-                "\"Not:A-Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"154.0.0.0\", \"Chromium\";v=\"154.0.0.0\""
+                "\"Chromium\";v=\"154.0.0.0\", \"Google Chrome\";v=\"154.0.0.0\", \"Not A(Brand\";v=\"99.0.0.0\""
             )
         );
         assert_eq!(chromium_full_version(DEFAULT_USER_AGENT), Some("154.0.0.0"));

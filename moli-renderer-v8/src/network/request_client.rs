@@ -139,6 +139,13 @@ impl ResourceRequestClient {
         self
     }
 
+    /// 取得用于顶层导航的客户端：保留传输与页面网络策略，去掉旧文档的站点上下文。
+    ///
+    /// 顶层导航及其新文档以自身 URL 为第一方；沿用旧文档（通常是 `about:blank`）的上下文会让同站子资源被判为跨站，
+    /// 漏发 `SameSite` Cookie 并误发 `Sec-Fetch-Storage-Access`。子框架导航必须保留上下文，不得使用本方法。
+    /// 无参数，返回新客户端，无错误。
+    pub(crate) fn for_top_level_navigation(&self) -> Self { Self { browser_site_context: None, ..self.clone() } }
+
     pub(crate) fn browser_site_context(&self) -> Option<&BrowserCookieFacadeContext> {
         self.browser_site_context.as_deref()
     }

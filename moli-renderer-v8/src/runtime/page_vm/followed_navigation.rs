@@ -75,6 +75,7 @@ pub(super) async fn load_followed_location_navigation(
     referrer_policy: Option<String>,
 ) -> Result<LoadedFollowedLocationNavigation> {
     debug!(%url, "starting pre-commit location navigation fetch");
+    let loader = &loader.for_top_level_navigation();
     if let Some(response) = about_blank_navigation_response(&url)
         .map(Ok)
         .or_else(|| crate::network_host::local_url_response_result(&url, &request_method))
@@ -189,7 +190,7 @@ pub(super) async fn bootstrap_committed_followed_location_navigation(
         reserved_service_worker_client_id,
     );
     let local_executor_clone = local_executor.clone();
-    let loader_for_bootstrap = loader.clone();
+    let loader_for_bootstrap = loader.for_top_level_navigation();
     let (
         requested_url,
         navigation_redirected,

@@ -1,5 +1,6 @@
 mod cache;
 mod collectors;
+mod priority;
 
 use std::{net::IpAddr, str};
 
@@ -309,7 +310,7 @@ fn append_browser_navigation_headers(
         append_encoded_header_if_missing(outgoing, "Pragma", "no-cache".to_owned());
         append_encoded_header_if_missing(outgoing, "Cache-Control", "no-cache".to_owned());
     }
-    append_encoded_header_if_missing(outgoing, "DNT", "1".to_owned());
+    append_do_not_track_header(outgoing, request.browser_identity(config));
 
     append_encoded_header_if_missing(
         outgoing,
@@ -346,7 +347,8 @@ fn append_browser_navigation_headers(
         append_encoded_header_if_missing(outgoing, "Sec-Fetch-User", "?1".to_owned());
     }
 
-    if request.browser_navigation_kind() == crate::BrowserNavigationRequestKind::Reload {
+    // Chrome 对重载与 POST 导航都要求重新验证缓存。
+    if request.browser_navigation_kind() == crate::BrowserNavigationRequestKind::Reload || request.method.eq_ignore_ascii_case("POST") {
         append_encoded_header_if_missing(outgoing, "Cache-Control", "max-age=0".to_owned());
     }
 
@@ -397,6 +399,8 @@ fn append_browser_subresource_headers(
                     "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
                 }
                 BrowserRequestMetadata::EventSource => "text/event-stream",
+                BrowserRequestMetadata::Style | BrowserRequestMetadata::StyleModule => "text/css,*/*;q=0.1",
+                BrowserRequestMetadata::JsonModule => "application/json,*/*;q=0.5",
                 BrowserRequestMetadata::Manifest => "*/*",
                 BrowserRequestMetadata::TextTrack => "text/vtt,*/*;q=0.1",
                 _ => "*/*",
@@ -415,7 +419,7 @@ fn append_browser_subresource_headers(
                 "Sec-Fetch-Site",
                 request_sec_fetch_site(request, request_url),
             );
-            append_encoded_header_if_missing(outgoing, "DNT", "1".to_owned());
+            append_do_not_track_header(outgoing, request.browser_identity(config));
             append_encoded_header_if_missing(
                 outgoing,
                 "Sec-Fetch-Mode",
@@ -441,8 +445,13 @@ fn append_browser_subresource_headers(
                 | BrowserRequestMetadata::Xhr => "empty",
             };
             append_encoded_header_if_missing(outgoing, "Sec-Fetch-Dest", destination.to_owned());
-            append_encoded_header_if_missing(outgoing, "Priority", "u=1, i".to_owned());
-            append_browser_client_hints(outgoing, request.browser_identity(config));
+            if let Some(value) = priority::subresource_priority_header(request, metadata) {
+                append_encoded_header_if_missing(outgoing, "Priority", value.to_owned());
+            }
+            // Chrome 的 CORS 预检与 Worker 主脚本请求不带 Client Hints。
+            if !is_cors_preflight(request) && !matches!(metadata, BrowserRequestMetadata::Worker | BrowserRequestMetadata::SharedWorker) {
+                append_browser_client_hints(outgoing, request.browser_identity(config));
+            }
         }
     }
 }
@@ -461,6 +470,16 @@ fn request_origin_header_value(request: &Request, request_url: &Url) -> Option<S
         return None;
     }
     Some(request.serialized_origin())
+}
+
+/// 判断是否为浏览器自动发出的 CORS 预检；参数为请求，返回布尔，无错误。该头名禁止脚本设置，故可作唯一标志。
+pub(crate) fn is_cors_preflight(request: &Request) -> bool {
+    request.method.eq_ignore_ascii_case("OPTIONS") && header_present(&request.request_headers, "access-control-request-method")
+}
+
+/// 仅当身份声明 `navigator.doNotTrack === "1"` 时补 `DNT: 1`，与页面可见值保持一致；参数为出站头与身份，无返回值和错误。
+fn append_do_not_track_header(outgoing: &mut crate::RequestHeaders, identity: &moli_browser_profile::BrowserIdentityProfile) {
+    if identity.do_not_track() { append_encoded_header_if_missing(outgoing, "DNT", "1".to_owned()); }
 }
 
 fn append_browser_client_hints(
@@ -1148,6 +1167,37 @@ mod tests {
         assert_eq!(header_value(&typed, "referer"), None);
         assert_eq!(header_value(&typed, "sec-fetch-site").as_deref(), Some("none"));
         assert_eq!(header_value(&typed, "sec-fetch-user").as_deref(), Some("?1"));
+    }
+
+    /// DNT 只在身份声明时发送；缺省身份与页面 `navigator.doNotTrack === null` 一致，不发该头。
+    #[test]
+    fn do_not_track_header_follows_browser_identity() {
+        let request_url = url("https://page.test/");
+        let navigation = Request::new("GET", request_url.as_str(), None, Vec::new()).unwrap().with_top_level_navigation_cookie_context();
+        let mut config = FetchConfig::default();
+        assert_eq!(header_value(&outgoing_request_headers_for_url(&config, &navigation, &request_url, None), "dnt"), None);
+        config.set_browser_identity(moli_browser_profile::BrowserIdentityProfile::default().with_do_not_track(true));
+        assert_eq!(header_value(&outgoing_request_headers_for_url(&config, &navigation, &request_url, None), "dnt").as_deref(), Some("1"));
+    }
+
+    /// 对照 Chrome 154：POST 导航带 max-age=0；样式/JSON 模块的 Accept；预检与 Worker 主脚本不带 Client Hints。
+    #[test]
+    fn request_header_values_match_measured_chrome_154() {
+        let config = FetchConfig::default();
+        let request_url = url("https://page.test/a");
+        let headers = |request: Request| outgoing_request_headers_for_url(&config, &request, &request_url, None);
+        let request = |method: &str, extra: Vec<(String, String)>| Request::new(method, request_url.as_str(), None, extra).unwrap();
+        let post = headers(request("POST", Vec::new()).with_top_level_navigation_cookie_context());
+        assert_eq!(header_value(&post, "cache-control").as_deref(), Some("max-age=0"));
+        let get = headers(request("GET", Vec::new()).with_top_level_navigation_cookie_context());
+        assert_eq!(header_value(&get, "cache-control"), None);
+        for (kind, accept) in [(BrowserRequestMetadata::Style, "text/css,*/*;q=0.1"), (BrowserRequestMetadata::StyleModule, "text/css,*/*;q=0.1"), (BrowserRequestMetadata::JsonModule, "application/json,*/*;q=0.5"), (BrowserRequestMetadata::Script, "*/*")] {
+            assert_eq!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(kind)), "accept").as_deref(), Some(accept));
+        }
+        let preflight = headers(request("OPTIONS", vec![("Access-Control-Request-Method".into(), "PUT".into())]).with_browser_request_metadata(BrowserRequestMetadata::Fetch));
+        assert_eq!(header_value(&preflight, "sec-ch-ua"), None);
+        assert_eq!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Worker)), "sec-ch-ua"), None);
+        assert!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Fetch)), "sec-ch-ua").is_some());
     }
 
     #[test]

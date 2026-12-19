@@ -60,6 +60,9 @@ pub struct BrowserIdentityProfile {
     wow64: bool,
     form_factors: Vec<String>,
     languages: Vec<String>,
+    /// 页面的 `navigator.doNotTrack` 是否为 `"1"`；只决定是否发送 `DNT` 请求头，默认否。
+    #[serde(default)]
+    do_not_track: bool,
 }
 
 impl BrowserIdentityProfile {
@@ -118,6 +121,7 @@ impl BrowserIdentityProfile {
             user_agent,
             accept_language,
             navigator_platform: DEFAULT_NAVIGATOR_PLATFORM.to_owned(),
+            do_not_track: false,
         }
     }
 
@@ -243,11 +247,18 @@ impl BrowserIdentityProfile {
             wow64,
             form_factors,
             languages,
+            do_not_track: base.do_not_track,
         }
     }
 
     /// 设置独立传输套件；参数为已校验快照或内置枚举，返回同一身份，无错误；不修改UA或Client Hints。
     pub fn with_emulation(mut self, emulation: impl Into<crate::TransportEmulation>) -> Self { self.emulation = emulation.into(); self }
+
+    /// 设置是否发送 `DNT: 1`；参数应与页面的 `navigator.doNotTrack` 一致，返回同一身份，无错误；不改变页面可见值。
+    pub fn with_do_not_track(mut self, enabled: bool) -> Self { self.do_not_track = enabled; self }
+
+    /// 是否发送 `DNT: 1`；无参数，无错误。
+    pub fn do_not_track(&self) -> bool { self.do_not_track }
 
     /// 读取固定传输套件；无参数，借用不可变快照，无错误；不读文件或复制大配置。
     pub fn emulation(&self) -> &crate::TransportEmulation { &self.emulation }
@@ -415,7 +426,7 @@ mod tests {
         assert_eq!(identity.languages(), ["en-US", "en"]);
         assert_eq!(
             identity.sec_ch_ua_value().as_deref(),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
+            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
         );
         assert_eq!(
             identity
@@ -423,7 +434,7 @@ mod tests {
                 .iter()
                 .map(|entry| entry.brand.as_str())
                 .collect::<Vec<_>>(),
-            ["Not:A-Brand", "Google Chrome", "Chromium"]
+            ["Chromium", "Google Chrome", "Not A(Brand"]
         );
     }
 

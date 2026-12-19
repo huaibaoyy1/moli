@@ -81,7 +81,11 @@ sigalgsList除三种mldsa外，批准ecdsa_secp256r1_sha256、rsa_pss_rsae_sha25
 | settingsOrder | 1/2/3/4/5/6/8/9全部各一次的8项排列；只有配置的setting值实际发送 |
 | pseudoHeaderOrder | method/authority/scheme/path全部各一次的4项排列 |
 
-`pseudoHeaderOrder`只控制HTTP/2的`:method`等伪头，不控制普通请求头。普通头顺序由请求上下文区分：顶层导航、脚本Fetch/XHR和其他子资源使用各自的语义字段集合；已知导航/Fetch顺序按Chrome观测模板写出，模板外的调用方字段保留Moli生成顺序追加。POST的`Origin`、`Content-Type`、`Content-Length`只在请求语义要求时出现；目前没有Chrome POST抓包样本，不宣称这些动态字段相对顺序已与Chrome完全一致。DNT、禁用缓存生成的`Pragma`/`Cache-Control`以及调度Priority不被无条件伪造。
+`pseudoHeaderOrder`只控制HTTP/2的`:method`等伪头，不控制普通请求头。普通头顺序由请求类型决定：导航、子资源、媒体、EventSource、Worker 主脚本和 CORS 预检各用一张按 Chrome 154 实测的顺序表。页面自定义头集中放在 `sec-ch-ua` 附近，彼此保持调用顺序；真 Chrome 会按头名散列把它们穿插开，这一点未还原。
+
+各协议的写法不同：HTTP/2 头名全小写，`Priority` 按资源类型取值（导航 `u=0, i`、样式 `u=0`、阻塞脚本 `u=1`、文档内图片 `u=2, i`、Fetch/XHR `u=1, i`，`async`/`defer` 脚本不发）；HTTP/1.1 以 `Host`、`Connection: keep-alive` 开头，头名大小写同 Chrome，不发 `Priority`。
+
+默认不发 `DNT`。只有 `fingerprint.profile.navigator.doNotTrack` 为字符串 `"1"` 时，请求才带 `DNT: 1`。
 
 当通过CDP执行`Network.setCacheDisabled({cacheDisabled:true})`时，导航和浏览器子资源请求会进入无缓存路径：Moli会补`Pragma: no-cache`与`Cache-Control: no-cache`；导航Priority为`u=0, i`，Fetch/XHR Priority为`u=1, i`；顶层无来源导航不生成`Referer`，有initiator的Fetch保留来源页Referer。`cdp.mjs`会在创建页面后启用Network并设置该缓存状态。
 

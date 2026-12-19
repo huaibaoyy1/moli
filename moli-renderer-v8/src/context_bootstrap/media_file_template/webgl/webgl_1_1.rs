@@ -80,9 +80,9 @@ pub(super) struct WebGl1Part1 {
     member_436: (),
     #[webapi(accessor_property = "drawingBufferFormat", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_437: (),
-    #[webapi(constant = "RGB8", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB8", value = 0x8051u32, dont_delete)]
     member_438: (),
-    #[webapi(constant = "RGBA8", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA8", value = 0x8058u32, dont_delete)]
     member_439: (),
     #[webapi(method = "drawingBufferStorage", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_440: (),

@@ -46,7 +46,7 @@ impl EmbeddedPage {
         let preferences = UserAgentOverride { user_agent: String::new(), accept_language: fingerprint.as_ref().and_then(|profile| profile.navigator_accept_language()), platform: fingerprint.as_ref().and_then(|profile| profile.navigator_platform()), user_agent_metadata: None };
         preferences.validate().map_err(anyhow::Error::msg)?;
         let base = BrowserIdentityProfile::from_devtools_override(&BrowserIdentityProfile::default(), preferences.user_agent, preferences.accept_language, preferences.platform, None);
-        config.fetch_mut().set_browser_identity(environment.identity(&base)?);
+        config.fetch_mut().set_browser_identity(environment.identity(&base)?.with_do_not_track(fingerprint.as_ref().is_some_and(|profile| profile.navigator_do_not_track())));
         let browser = Browser::new(config)?;
         browser.page_network_policy.set_http_proxy_override(proxy);
         resources.apply_to_policy(&browser.page_network_policy).await?;

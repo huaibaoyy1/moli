@@ -89,7 +89,7 @@ full：完整使用当前cap下已实现的profile分区。cap接受shape、peri
 
 emulation-only：只采用语言/平台、hardwareConcurrency/maxTouchPoints及基础视口/屏幕/DPR，不带入deviceMemory、doNotTrack、Canvas/WebGL/音频覆盖。此模式hardwareConcurrency为正uint32、maxTouchPoints为0..16；给出innerWidth/innerHeight时按已实现基础几何规则校验。两模式均在Rust准备，不要求调用端改写JSON。
 
-full模式的navigator.doNotTrack支持字符串或显式null，maxTouchPoints支持非负u32（0有效）；字段缺失/类型不合时getter回退原始实现。WorkerNavigator共用已实现的hardwareConcurrency/deviceMemory及所属Page独立身份，不新增Window专属doNotTrack/maxTouchPoints。Shared/Service Worker不按最后连接的Page继承profile。
+full模式的navigator.doNotTrack支持字符串或显式null，值为"1"时该Page的请求同时带`DNT: 1`，其他值和缺省都不发该头；maxTouchPoints支持非负u32（0有效）；字段缺失/类型不合时getter回退原始实现。WorkerNavigator共用已实现的hardwareConcurrency/deviceMemory及所属Page独立身份，不新增Window专属doNotTrack/maxTouchPoints。Shared/Service Worker不按最后连接的Page继承profile。
 
 userAgent、userAgentData、memory.jsHeapSizeLimit从Page顶层传入，profile旧位置不再决定它们。navigator.deviceMemory是另一项指纹值，不等于JS堆上限或进程RSS。
 

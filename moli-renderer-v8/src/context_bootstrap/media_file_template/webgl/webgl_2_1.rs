@@ -4,7 +4,7 @@ use super::*;
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WebGL2RenderingContext, enumerable)]
 pub(super) struct WebGl2Part1 {
-    #[webapi(constant = "RASTERIZER_DISCARD", value = 0u32, dont_delete)]
+    #[webapi(constant = "RASTERIZER_DISCARD", value = 0x8C89u32, dont_delete)]
     member_400: (),
     #[webapi(
         constant = "MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS",
@@ -18,199 +18,199 @@ pub(super) struct WebGl2Part1 {
         dont_delete
     )]
     member_402: (),
-    #[webapi(constant = "INTERLEAVED_ATTRIBS", value = 0u32, dont_delete)]
+    #[webapi(constant = "INTERLEAVED_ATTRIBS", value = 0x8C8Cu32, dont_delete)]
     member_403: (),
-    #[webapi(constant = "SEPARATE_ATTRIBS", value = 0u32, dont_delete)]
+    #[webapi(constant = "SEPARATE_ATTRIBS", value = 0x8C8Du32, dont_delete)]
     member_404: (),
-    #[webapi(constant = "TRANSFORM_FEEDBACK_BUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "TRANSFORM_FEEDBACK_BUFFER", value = 0x8C8Eu32, dont_delete)]
     member_405: (),
     #[webapi(
         constant = "TRANSFORM_FEEDBACK_BUFFER_BINDING",
-        value = 0u32,
+        value = 0x8C8Fu32,
         dont_delete
     )]
     member_406: (),
-    #[webapi(constant = "RGBA32UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA32UI", value = 0x8D70u32, dont_delete)]
     member_407: (),
-    #[webapi(constant = "RGB32UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB32UI", value = 0x8D71u32, dont_delete)]
     member_408: (),
-    #[webapi(constant = "RGBA16UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA16UI", value = 0x8D76u32, dont_delete)]
     member_409: (),
-    #[webapi(constant = "RGB16UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB16UI", value = 0x8D77u32, dont_delete)]
     member_410: (),
-    #[webapi(constant = "RGBA8UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA8UI", value = 0x8D7Cu32, dont_delete)]
     member_411: (),
-    #[webapi(constant = "RGB8UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB8UI", value = 0x8D7Du32, dont_delete)]
     member_412: (),
-    #[webapi(constant = "RGBA32I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA32I", value = 0x8D82u32, dont_delete)]
     member_413: (),
-    #[webapi(constant = "RGB32I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB32I", value = 0x8D83u32, dont_delete)]
     member_414: (),
-    #[webapi(constant = "RGBA16I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA16I", value = 0x8D88u32, dont_delete)]
     member_415: (),
-    #[webapi(constant = "RGB16I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB16I", value = 0x8D89u32, dont_delete)]
     member_416: (),
-    #[webapi(constant = "RGBA8I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA8I", value = 0x8D8Eu32, dont_delete)]
     member_417: (),
-    #[webapi(constant = "RGB8I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB8I", value = 0x8D8Fu32, dont_delete)]
     member_418: (),
-    #[webapi(constant = "RED_INTEGER", value = 0u32, dont_delete)]
+    #[webapi(constant = "RED_INTEGER", value = 0x8D94u32, dont_delete)]
     member_419: (),
-    #[webapi(constant = "RGB_INTEGER", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB_INTEGER", value = 0x8D98u32, dont_delete)]
     member_420: (),
-    #[webapi(constant = "RGBA_INTEGER", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA_INTEGER", value = 0x8D99u32, dont_delete)]
     member_421: (),
-    #[webapi(constant = "SAMPLER_2D_ARRAY", value = 0u32, dont_delete)]
+    #[webapi(constant = "SAMPLER_2D_ARRAY", value = 0x8DC1u32, dont_delete)]
     member_422: (),
-    #[webapi(constant = "SAMPLER_2D_ARRAY_SHADOW", value = 0u32, dont_delete)]
+    #[webapi(constant = "SAMPLER_2D_ARRAY_SHADOW", value = 0x8DC4u32, dont_delete)]
     member_423: (),
-    #[webapi(constant = "SAMPLER_CUBE_SHADOW", value = 0u32, dont_delete)]
+    #[webapi(constant = "SAMPLER_CUBE_SHADOW", value = 0x8DC5u32, dont_delete)]
     member_424: (),
-    #[webapi(constant = "UNSIGNED_INT_VEC2", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_VEC2", value = 0x8DC6u32, dont_delete)]
     member_425: (),
-    #[webapi(constant = "UNSIGNED_INT_VEC3", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_VEC3", value = 0x8DC7u32, dont_delete)]
     member_426: (),
-    #[webapi(constant = "UNSIGNED_INT_VEC4", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_VEC4", value = 0x8DC8u32, dont_delete)]
     member_427: (),
-    #[webapi(constant = "INT_SAMPLER_2D", value = 0u32, dont_delete)]
+    #[webapi(constant = "INT_SAMPLER_2D", value = 0x8DCAu32, dont_delete)]
     member_428: (),
-    #[webapi(constant = "INT_SAMPLER_3D", value = 0u32, dont_delete)]
+    #[webapi(constant = "INT_SAMPLER_3D", value = 0x8DCBu32, dont_delete)]
     member_429: (),
-    #[webapi(constant = "INT_SAMPLER_CUBE", value = 0u32, dont_delete)]
+    #[webapi(constant = "INT_SAMPLER_CUBE", value = 0x8DCCu32, dont_delete)]
     member_430: (),
-    #[webapi(constant = "INT_SAMPLER_2D_ARRAY", value = 0u32, dont_delete)]
+    #[webapi(constant = "INT_SAMPLER_2D_ARRAY", value = 0x8DCFu32, dont_delete)]
     member_431: (),
-    #[webapi(constant = "UNSIGNED_INT_SAMPLER_2D", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_SAMPLER_2D", value = 0x8DD2u32, dont_delete)]
     member_432: (),
-    #[webapi(constant = "UNSIGNED_INT_SAMPLER_3D", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_SAMPLER_3D", value = 0x8DD3u32, dont_delete)]
     member_433: (),
-    #[webapi(constant = "UNSIGNED_INT_SAMPLER_CUBE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_SAMPLER_CUBE", value = 0x8DD4u32, dont_delete)]
     member_434: (),
-    #[webapi(constant = "UNSIGNED_INT_SAMPLER_2D_ARRAY", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_SAMPLER_2D_ARRAY", value = 0x8DD7u32, dont_delete)]
     member_435: (),
     #[webapi(constant = "DEPTH_COMPONENT32F", value = 0x8CACu32, dont_delete)]
     member_436: (),
     #[webapi(constant = "DEPTH32F_STENCIL8", value = 0x8CADu32, dont_delete)]
     member_437: (),
-    #[webapi(constant = "FLOAT_32_UNSIGNED_INT_24_8_REV", value = 0u32, dont_delete)]
+    #[webapi(constant = "FLOAT_32_UNSIGNED_INT_24_8_REV", value = 0x8DADu32, dont_delete)]
     member_438: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING",
-        value = 0u32,
+        value = 0x8210u32,
         dont_delete
     )]
     member_439: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE",
-        value = 0u32,
+        value = 0x8211u32,
         dont_delete
     )]
     member_440: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_RED_SIZE",
-        value = 0u32,
+        value = 0x8212u32,
         dont_delete
     )]
     member_441: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_GREEN_SIZE",
-        value = 0u32,
+        value = 0x8213u32,
         dont_delete
     )]
     member_442: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_BLUE_SIZE",
-        value = 0u32,
+        value = 0x8214u32,
         dont_delete
     )]
     member_443: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE",
-        value = 0u32,
+        value = 0x8215u32,
         dont_delete
     )]
     member_444: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE",
-        value = 0u32,
+        value = 0x8216u32,
         dont_delete
     )]
     member_445: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE",
-        value = 0u32,
+        value = 0x8217u32,
         dont_delete
     )]
     member_446: (),
-    #[webapi(constant = "FRAMEBUFFER_DEFAULT", value = 0u32, dont_delete)]
+    #[webapi(constant = "FRAMEBUFFER_DEFAULT", value = 0x8218u32, dont_delete)]
     member_447: (),
-    #[webapi(constant = "UNSIGNED_INT_24_8", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_INT_24_8", value = 0x84FAu32, dont_delete)]
     member_448: (),
     #[webapi(constant = "DEPTH24_STENCIL8", value = 0x88F0u32, dont_delete)]
     member_449: (),
-    #[webapi(constant = "UNSIGNED_NORMALIZED", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNED_NORMALIZED", value = 0x8C17u32, dont_delete)]
     member_450: (),
-    #[webapi(constant = "DRAW_FRAMEBUFFER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "DRAW_FRAMEBUFFER_BINDING", value = 0x8CA6u32, dont_delete)]
     member_451: (),
-    #[webapi(constant = "READ_FRAMEBUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "READ_FRAMEBUFFER", value = 0x8CA8u32, dont_delete)]
     member_452: (),
-    #[webapi(constant = "DRAW_FRAMEBUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "DRAW_FRAMEBUFFER", value = 0x8CA9u32, dont_delete)]
     member_453: (),
-    #[webapi(constant = "READ_FRAMEBUFFER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "READ_FRAMEBUFFER_BINDING", value = 0x8CAAu32, dont_delete)]
     member_454: (),
-    #[webapi(constant = "RENDERBUFFER_SAMPLES", value = 0u32, dont_delete)]
+    #[webapi(constant = "RENDERBUFFER_SAMPLES", value = 0x8CABu32, dont_delete)]
     member_455: (),
     #[webapi(
         constant = "FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER",
-        value = 0u32,
+        value = 0x8CD4u32,
         dont_delete
     )]
     member_456: (),
     #[webapi(constant = "MAX_COLOR_ATTACHMENTS", value = 0x8CDFu32, dont_delete)]
     member_457: (),
-    #[webapi(constant = "COLOR_ATTACHMENT1", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT1", value = 0x8CE1u32, dont_delete)]
     member_458: (),
-    #[webapi(constant = "COLOR_ATTACHMENT2", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT2", value = 0x8CE2u32, dont_delete)]
     member_459: (),
-    #[webapi(constant = "COLOR_ATTACHMENT3", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT3", value = 0x8CE3u32, dont_delete)]
     member_460: (),
-    #[webapi(constant = "COLOR_ATTACHMENT4", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT4", value = 0x8CE4u32, dont_delete)]
     member_461: (),
-    #[webapi(constant = "COLOR_ATTACHMENT5", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT5", value = 0x8CE5u32, dont_delete)]
     member_462: (),
-    #[webapi(constant = "COLOR_ATTACHMENT6", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT6", value = 0x8CE6u32, dont_delete)]
     member_463: (),
-    #[webapi(constant = "COLOR_ATTACHMENT7", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT7", value = 0x8CE7u32, dont_delete)]
     member_464: (),
-    #[webapi(constant = "COLOR_ATTACHMENT8", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT8", value = 0x8CE8u32, dont_delete)]
     member_465: (),
-    #[webapi(constant = "COLOR_ATTACHMENT9", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT9", value = 0x8CE9u32, dont_delete)]
     member_466: (),
-    #[webapi(constant = "COLOR_ATTACHMENT10", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT10", value = 0x8CEAu32, dont_delete)]
     member_467: (),
-    #[webapi(constant = "COLOR_ATTACHMENT11", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT11", value = 0x8CEBu32, dont_delete)]
     member_468: (),
-    #[webapi(constant = "COLOR_ATTACHMENT12", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT12", value = 0x8CECu32, dont_delete)]
     member_469: (),
-    #[webapi(constant = "COLOR_ATTACHMENT13", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT13", value = 0x8CEDu32, dont_delete)]
     member_470: (),
-    #[webapi(constant = "COLOR_ATTACHMENT14", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT14", value = 0x8CEEu32, dont_delete)]
     member_471: (),
-    #[webapi(constant = "COLOR_ATTACHMENT15", value = 0u32, dont_delete)]
+    #[webapi(constant = "COLOR_ATTACHMENT15", value = 0x8CEFu32, dont_delete)]
     member_472: (),
     #[webapi(
         constant = "FRAMEBUFFER_INCOMPLETE_MULTISAMPLE",
-        value = 0u32,
+        value = 0x8D56u32,
         dont_delete
     )]
     member_473: (),
     #[webapi(constant = "MAX_SAMPLES", value = 0x8D57u32, dont_delete)]
     member_474: (),
-    #[webapi(constant = "HALF_FLOAT", value = 0u32, dont_delete)]
+    #[webapi(constant = "HALF_FLOAT", value = 0x140Bu32, dont_delete)]
     member_475: (),
-    #[webapi(constant = "RG", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG", value = 0x8227u32, dont_delete)]
     member_476: (),
-    #[webapi(constant = "RG_INTEGER", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG_INTEGER", value = 0x8228u32, dont_delete)]
     member_477: (),
     #[webapi(constant = "R8", value = 0x8229u32, dont_delete)]
     member_478: (),
@@ -224,57 +224,57 @@ pub(super) struct WebGl2Part1 {
     member_482: (),
     #[webapi(constant = "RG32F", value = 0x8230u32, dont_delete)]
     member_483: (),
-    #[webapi(constant = "R8I", value = 0u32, dont_delete)]
+    #[webapi(constant = "R8I", value = 0x8231u32, dont_delete)]
     member_484: (),
-    #[webapi(constant = "R8UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "R8UI", value = 0x8232u32, dont_delete)]
     member_485: (),
-    #[webapi(constant = "R16I", value = 0u32, dont_delete)]
+    #[webapi(constant = "R16I", value = 0x8233u32, dont_delete)]
     member_486: (),
-    #[webapi(constant = "R16UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "R16UI", value = 0x8234u32, dont_delete)]
     member_487: (),
-    #[webapi(constant = "R32I", value = 0u32, dont_delete)]
+    #[webapi(constant = "R32I", value = 0x8235u32, dont_delete)]
     member_488: (),
-    #[webapi(constant = "R32UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "R32UI", value = 0x8236u32, dont_delete)]
     member_489: (),
-    #[webapi(constant = "RG8I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG8I", value = 0x8237u32, dont_delete)]
     member_490: (),
-    #[webapi(constant = "RG8UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG8UI", value = 0x8238u32, dont_delete)]
     member_491: (),
-    #[webapi(constant = "RG16I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG16I", value = 0x8239u32, dont_delete)]
     member_492: (),
-    #[webapi(constant = "RG16UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG16UI", value = 0x823Au32, dont_delete)]
     member_493: (),
-    #[webapi(constant = "RG32I", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG32I", value = 0x823Bu32, dont_delete)]
     member_494: (),
-    #[webapi(constant = "RG32UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG32UI", value = 0x823Cu32, dont_delete)]
     member_495: (),
-    #[webapi(constant = "VERTEX_ARRAY_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "VERTEX_ARRAY_BINDING", value = 0x85B5u32, dont_delete)]
     member_496: (),
-    #[webapi(constant = "R8_SNORM", value = 0u32, dont_delete)]
+    #[webapi(constant = "R8_SNORM", value = 0x8F94u32, dont_delete)]
     member_497: (),
-    #[webapi(constant = "RG8_SNORM", value = 0u32, dont_delete)]
+    #[webapi(constant = "RG8_SNORM", value = 0x8F95u32, dont_delete)]
     member_498: (),
-    #[webapi(constant = "RGB8_SNORM", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB8_SNORM", value = 0x8F96u32, dont_delete)]
     member_499: (),
-    #[webapi(constant = "RGBA8_SNORM", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGBA8_SNORM", value = 0x8F97u32, dont_delete)]
     member_500: (),
-    #[webapi(constant = "SIGNED_NORMALIZED", value = 0u32, dont_delete)]
+    #[webapi(constant = "SIGNED_NORMALIZED", value = 0x8F9Cu32, dont_delete)]
     member_501: (),
-    #[webapi(constant = "COPY_READ_BUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "COPY_READ_BUFFER", value = 0x8F36u32, dont_delete)]
     member_502: (),
-    #[webapi(constant = "COPY_WRITE_BUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "COPY_WRITE_BUFFER", value = 0x8F37u32, dont_delete)]
     member_503: (),
-    #[webapi(constant = "COPY_READ_BUFFER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "COPY_READ_BUFFER_BINDING", value = 0x8F36u32, dont_delete)]
     member_504: (),
-    #[webapi(constant = "COPY_WRITE_BUFFER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "COPY_WRITE_BUFFER_BINDING", value = 0x8F37u32, dont_delete)]
     member_505: (),
-    #[webapi(constant = "UNIFORM_BUFFER", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BUFFER", value = 0x8A11u32, dont_delete)]
     member_506: (),
-    #[webapi(constant = "UNIFORM_BUFFER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BUFFER_BINDING", value = 0x8A28u32, dont_delete)]
     member_507: (),
-    #[webapi(constant = "UNIFORM_BUFFER_START", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BUFFER_START", value = 0x8A29u32, dont_delete)]
     member_508: (),
-    #[webapi(constant = "UNIFORM_BUFFER_SIZE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BUFFER_SIZE", value = 0x8A2Au32, dont_delete)]
     member_509: (),
     #[webapi(constant = "MAX_VERTEX_UNIFORM_BLOCKS", value = 0x8A2Bu32, dont_delete)]
     member_510: (),
@@ -316,47 +316,47 @@ pub(super) struct WebGl2Part1 {
         dont_delete
     )]
     member_517: (),
-    #[webapi(constant = "ACTIVE_UNIFORM_BLOCKS", value = 0u32, dont_delete)]
+    #[webapi(constant = "ACTIVE_UNIFORM_BLOCKS", value = 0x8A36u32, dont_delete)]
     member_518: (),
-    #[webapi(constant = "UNIFORM_TYPE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_TYPE", value = 0x8A37u32, dont_delete)]
     member_519: (),
-    #[webapi(constant = "UNIFORM_SIZE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_SIZE", value = 0x8A38u32, dont_delete)]
     member_520: (),
-    #[webapi(constant = "UNIFORM_BLOCK_INDEX", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BLOCK_INDEX", value = 0x8A3Au32, dont_delete)]
     member_521: (),
-    #[webapi(constant = "UNIFORM_OFFSET", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_OFFSET", value = 0x8A3Bu32, dont_delete)]
     member_522: (),
-    #[webapi(constant = "UNIFORM_ARRAY_STRIDE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_ARRAY_STRIDE", value = 0x8A3Cu32, dont_delete)]
     member_523: (),
-    #[webapi(constant = "UNIFORM_MATRIX_STRIDE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_MATRIX_STRIDE", value = 0x8A3Du32, dont_delete)]
     member_524: (),
-    #[webapi(constant = "UNIFORM_IS_ROW_MAJOR", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_IS_ROW_MAJOR", value = 0x8A3Eu32, dont_delete)]
     member_525: (),
-    #[webapi(constant = "UNIFORM_BLOCK_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BLOCK_BINDING", value = 0x8A3Fu32, dont_delete)]
     member_526: (),
-    #[webapi(constant = "UNIFORM_BLOCK_DATA_SIZE", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BLOCK_DATA_SIZE", value = 0x8A40u32, dont_delete)]
     member_527: (),
-    #[webapi(constant = "UNIFORM_BLOCK_ACTIVE_UNIFORMS", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNIFORM_BLOCK_ACTIVE_UNIFORMS", value = 0x8A42u32, dont_delete)]
     member_528: (),
     #[webapi(
         constant = "UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES",
-        value = 0u32,
+        value = 0x8A43u32,
         dont_delete
     )]
     member_529: (),
     #[webapi(
         constant = "UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER",
-        value = 0u32,
+        value = 0x8A44u32,
         dont_delete
     )]
     member_530: (),
     #[webapi(
         constant = "UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER",
-        value = 0u32,
+        value = 0x8A46u32,
         dont_delete
     )]
     member_531: (),
-    #[webapi(constant = "INVALID_INDEX", value = 0u32, dont_delete)]
+    #[webapi(constant = "INVALID_INDEX", value = 0xFFFFFFFFu32, dont_delete)]
     member_532: (),
     #[webapi(
         constant = "MAX_VERTEX_OUTPUT_COMPONENTS",
@@ -372,63 +372,63 @@ pub(super) struct WebGl2Part1 {
     member_534: (),
     #[webapi(constant = "MAX_SERVER_WAIT_TIMEOUT", value = 0x9111u32, dont_delete)]
     member_535: (),
-    #[webapi(constant = "OBJECT_TYPE", value = 0u32, dont_delete)]
+    #[webapi(constant = "OBJECT_TYPE", value = 0x9112u32, dont_delete)]
     member_536: (),
-    #[webapi(constant = "SYNC_CONDITION", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_CONDITION", value = 0x9113u32, dont_delete)]
     member_537: (),
-    #[webapi(constant = "SYNC_STATUS", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_STATUS", value = 0x9114u32, dont_delete)]
     member_538: (),
-    #[webapi(constant = "SYNC_FLAGS", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_FLAGS", value = 0x9115u32, dont_delete)]
     member_539: (),
-    #[webapi(constant = "SYNC_FENCE", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_FENCE", value = 0x9116u32, dont_delete)]
     member_540: (),
-    #[webapi(constant = "SYNC_GPU_COMMANDS_COMPLETE", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_GPU_COMMANDS_COMPLETE", value = 0x9117u32, dont_delete)]
     member_541: (),
-    #[webapi(constant = "UNSIGNALED", value = 0u32, dont_delete)]
+    #[webapi(constant = "UNSIGNALED", value = 0x9118u32, dont_delete)]
     member_542: (),
-    #[webapi(constant = "SIGNALED", value = 0u32, dont_delete)]
+    #[webapi(constant = "SIGNALED", value = 0x9119u32, dont_delete)]
     member_543: (),
-    #[webapi(constant = "ALREADY_SIGNALED", value = 0u32, dont_delete)]
+    #[webapi(constant = "ALREADY_SIGNALED", value = 0x911Au32, dont_delete)]
     member_544: (),
-    #[webapi(constant = "TIMEOUT_EXPIRED", value = 0u32, dont_delete)]
+    #[webapi(constant = "TIMEOUT_EXPIRED", value = 0x911Bu32, dont_delete)]
     member_545: (),
-    #[webapi(constant = "CONDITION_SATISFIED", value = 0u32, dont_delete)]
+    #[webapi(constant = "CONDITION_SATISFIED", value = 0x911Cu32, dont_delete)]
     member_546: (),
-    #[webapi(constant = "WAIT_FAILED", value = 0u32, dont_delete)]
+    #[webapi(constant = "WAIT_FAILED", value = 0x911Du32, dont_delete)]
     member_547: (),
-    #[webapi(constant = "SYNC_FLUSH_COMMANDS_BIT", value = 0u32, dont_delete)]
+    #[webapi(constant = "SYNC_FLUSH_COMMANDS_BIT", value = 0x0001u32, dont_delete)]
     member_548: (),
-    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_DIVISOR", value = 0u32, dont_delete)]
+    #[webapi(constant = "VERTEX_ATTRIB_ARRAY_DIVISOR", value = 0x88FEu32, dont_delete)]
     member_549: (),
-    #[webapi(constant = "ANY_SAMPLES_PASSED", value = 0u32, dont_delete)]
+    #[webapi(constant = "ANY_SAMPLES_PASSED", value = 0x8C2Fu32, dont_delete)]
     member_550: (),
     #[webapi(
         constant = "ANY_SAMPLES_PASSED_CONSERVATIVE",
-        value = 0u32,
+        value = 0x8D6Au32,
         dont_delete
     )]
     member_551: (),
-    #[webapi(constant = "SAMPLER_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "SAMPLER_BINDING", value = 0x8919u32, dont_delete)]
     member_552: (),
-    #[webapi(constant = "RGB10_A2UI", value = 0u32, dont_delete)]
+    #[webapi(constant = "RGB10_A2UI", value = 0x906Fu32, dont_delete)]
     member_553: (),
-    #[webapi(constant = "INT_2_10_10_10_REV", value = 0u32, dont_delete)]
+    #[webapi(constant = "INT_2_10_10_10_REV", value = 0x8D9Fu32, dont_delete)]
     member_554: (),
-    #[webapi(constant = "TRANSFORM_FEEDBACK", value = 0u32, dont_delete)]
+    #[webapi(constant = "TRANSFORM_FEEDBACK", value = 0x8E22u32, dont_delete)]
     member_555: (),
-    #[webapi(constant = "TRANSFORM_FEEDBACK_PAUSED", value = 0u32, dont_delete)]
+    #[webapi(constant = "TRANSFORM_FEEDBACK_PAUSED", value = 0x8E23u32, dont_delete)]
     member_556: (),
-    #[webapi(constant = "TRANSFORM_FEEDBACK_ACTIVE", value = 0u32, dont_delete)]
+    #[webapi(constant = "TRANSFORM_FEEDBACK_ACTIVE", value = 0x8E24u32, dont_delete)]
     member_557: (),
-    #[webapi(constant = "TRANSFORM_FEEDBACK_BINDING", value = 0u32, dont_delete)]
+    #[webapi(constant = "TRANSFORM_FEEDBACK_BINDING", value = 0x8E25u32, dont_delete)]
     member_558: (),
-    #[webapi(constant = "TEXTURE_IMMUTABLE_FORMAT", value = 0u32, dont_delete)]
+    #[webapi(constant = "TEXTURE_IMMUTABLE_FORMAT", value = 0x912Fu32, dont_delete)]
     member_559: (),
     #[webapi(constant = "MAX_ELEMENT_INDEX", value = 0x8D6Bu32, dont_delete)]
     member_560: (),
-    #[webapi(constant = "TEXTURE_IMMUTABLE_LEVELS", value = 0u32, dont_delete)]
+    #[webapi(constant = "TEXTURE_IMMUTABLE_LEVELS", value = 0x82DFu32, dont_delete)]
     member_561: (),
-    #[webapi(constant = "TIMEOUT_IGNORED", value = 0u32, dont_delete)]
+    #[webapi(constant = "TIMEOUT_IGNORED", value = -1i32, dont_delete)]
     member_562: (),
     #[webapi(
         constant = "MAX_CLIENT_WAIT_TIMEOUT_WEBGL",
