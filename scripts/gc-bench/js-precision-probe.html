@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>js-precision-probe</title></head><body><script>
+// JS 层精度补充探针：其余 Math 成员、常量、检测脚本常用固定输入、performance.now 与 Date.now 的取值规律。可在 Node 中运行。
+(async () => {
+  const S = v => Object.is(v, -0) ? '-0' : String(v), out = {members: Object.getOwnPropertyNames(Math).sort(), consts: {}, rest: {}, fixed: {}, clock: {}};
+  for (const k of out.members) if (typeof Math[k] === 'number') out.consts[k] = S(Math[k]);
+  let seed = 24681357; const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const xs = [0, -0, 0.5, -0.5, 1.5, 2.5, -1.5, 0.49999999999999994, 4503599627370495.5, 9007199254740993, NaN, Infinity, -Infinity, 5e-324, 1.7976931348623157e308, 65504, 65520, 2 ** 31, 2 ** 32 + 1.5];
+  for (const m of [1, 10, 1e5, 1e10, 1e16]) for (let i = 0; i < 400; i++) xs.push((rand() * 2 - 1) * m);
+  for (const k of ['abs', 'ceil', 'floor', 'round', 'trunc', 'sign', 'clz32', 'fround', 'f16round', 'sqrt']) out.rest[k] = Math[k] ? xs.map(x => S(Math[k](x))) : null;
+  for (const k of ['min', 'max', 'imul']) out.rest[k] = xs.map((x, i) => S(Math[k](x, xs[(i * 7 + 3) % xs.length])));
+  out.rest['hypot(3参数)'] = xs.map((x, i) => S(Math.hypot(x, xs[(i + 1) % xs.length], xs[(i + 2) % xs.length])));
+  out.rest.sumPrecise = Math.sumPrecise ? xs.slice(19).map((x, i, a) => S(Math.sumPrecise(a.slice(i, i + 9)))) : null;
+  for (const e of ['cos(1e12)', 'sin(-1e300)', 'cos(-1e300)', 'tan(-1e300)', 'sin(1e22)', 'sin(Math.PI)', 'cos(10.000000000123)', 'cos(21*Math.LN2)', 'tan(10*Math.LOG2E)', 'acos(0.12312423423423424)', 'asin(0.12312423423423424)', 'atan(2)', 'atan2(1e-310,2)', 'atan2(Math.LN2,10)', 'sinh(1)', 'sinh(Math.PI)', 'cosh(1)', 'cosh(10)', 'tanh(1)', 'tanh(0.5)', 'asinh(1)', 'acosh(1e308)', 'acosh(Math.PI)', 'atanh(0.5)', 'exp(1)', 'exp(10)', 'expm1(1)', 'expm1(10)', 'log(10)', 'log1p(10)', 'log10(7*Math.SQRT1_2)', 'log2(0.1)', 'cbrt(100)', 'cbrt(Math.PI)', 'pow(Math.PI,-100)', 'pow(2e-3,-100)', 'hypot(1,2,3)', 'hypot(6*Math.PI,-100)'])
+    out.fixed[e] = S(new Function('return Math.' + e)());
+  // 时钟：连续采样 120 ms，统计步长集合、网格偏差与小数位数；网格偏差为 0 表示严格落在该网格上
+  const P = performance, probe = (get, ms) => { const v = []; let l = get(), end = Date.now() + ms, calls = 0, back = 0; while (Date.now() < end) { const n = get(); calls++; if (n < l) back++; if (n !== l) v.push(n); l = n; } return {v, calls, back}; };
+  const a = probe(() => P.now(), 120), d = a.v.slice(1).map((x, i) => +(x - a.v[i]).toFixed(6)), off = g => a.v.reduce((m, x) => Math.max(m, Math.abs(x / g - Math.round(x / g)) * g), 0);
+  out.clock = {样例: a.v.slice(5, 11).map(String), 步长种类: [...new Set(d)].sort((x, y) => x - y).slice(0, 8), 每毫秒不同值: +(a.v.length / 120).toFixed(2), 倒退次数: a.back, '距1ms网格': off(1), '距0.1ms网格': +off(0.1).toFixed(9), '距0.005ms网格': +off(0.005).toFixed(9), timeOrigin: String(P.timeOrigin), crossOriginIsolated: globalThis.crossOriginIsolated ?? null, 'Date.now 与 now 差(ms)': +(Date.now() - (P.timeOrigin + P.now())).toFixed(3)};
+  const t0 = P.now(); await new Promise(r => setTimeout(r, 5)); out.clock['setTimeout(5) 实测'] = String(P.now() - t0);
+  await fetch('/result', {method: 'POST', body: JSON.stringify(out)});
+})();
+</script></body></html>

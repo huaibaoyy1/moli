@@ -132,6 +132,8 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 - **在 V8 层改的好处**：解释器、Maglev、TurboFan 和常量折叠走同一组函数，结果一致，也不用替换 JS 可见的 `Math` 函数对象。
 - **待定的设计点**：这组函数是进程级的。若同一进程要同时开 Chrome 和 Firefox Page，需要按 isolate 选择；V8 后台编译线程也会做常量折叠，不能只靠线程局部变量切换。整个进程只用一种身份则没有这个问题。
 
+> **范围（用户 20261219 决定）**：精度只做 JS 层，即 Math 与 `performance.now` 等时钟；§3.7 的排版、Canvas、SVG、音频等 DOM 数值不在范围内，仅留档。
+
 ### 3.7 精度差异总清单（20261219，`precision-probe.html` + `firefox-math-probe.html`）
 
 对照：Firefox 162.0.1（Linux）、Moli S381、Chromium 130、Node 22.20（V8 12.4）。Chromium 130 偏旧，下表“现有 Chrome 身份”一栏需在真 Chrome 154 上复核后再改。
@@ -182,6 +184,23 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 CSS 颜色换算、`DOMMatrix` 文本与求逆、`input` 数值三者一致。`measureText` 在 Moli 未配置 Canvas 指纹时返回 0，不计入精度差异。
 
 **未覆盖**：Canvas 像素、WebGL 着色器精度与像素、音频渲染结果、WebAssembly（含 relaxed SIMD）、CSS 动画插值、Windows 与 macOS 平台差异。
+
+### 3.8 Math 与时钟补测（20261219，`js-precision-probe.html`）
+
+- **Math 覆盖**：37 个函数中除 `random` 外都已逐值比较，8 个常量四个引擎全部一致。`abs/ceil/floor/round/trunc/sign/clz32/fround/sqrt/min/max/imul` 在 2019 个输入上四个引擎全部一致；`f16round/sumPrecise` Moli 与 Firefox 一致，Node 22 没有这两个函数；三参数 `hypot` 与 Firefox 有 147 个不同。
+- **`Math.random`** 是随机值，只比较了有效位数（Moli/Firefox 53 位，Node 22/Chromium 130 为 52 位）。
+- **38 个常见指纹输入**：Moli 与 Node、Chromium 130、Firefox 各有 6 个不同。
+
+| 时钟 | Node 22 | Chromium 130 | Moli | Firefox 162 |
+| --- | --- | --- | --- | --- |
+| `performance.now()` 步长 | 纳秒级，无取整 | 0.1 ms | 0.1 ms | 1 ms |
+| 典型值 | `30.477694` | `19.200000762939453` | `4.600000000000001` | `408` |
+| `timeOrigin` | `…654.628` | `…526.2`（取整到 0.1） | `…716.8843`（**未取整**） | 整数 |
+
+**现有 Chrome 身份的两处时钟差异（3 次采样均复现，Chromium main 的 `performance.cc` 与之相符）**：
+
+1. `timeOrigin` 没有取整到 0.1 ms。Chromium 对它调用 `ClampTimeResolution`。
+2. `performance.now()` 与 `Event.timeStamp` 的浮点尾差量级不对。Chromium 用“开机以来的毫秒数”两个大数相减，尾差随开机时长变大（本机约 1e-6）；Moli 的单调零点是进程启动时刻（`moli-time/src/resolution.rs` 的 `ZERO`），尾差只有 1e-14，相当于机器刚开机。修法是给零点加一个合理的开机时长偏移，并让 Page 之间保持一致。
 
 ## 4. 配置设计（建议）
 

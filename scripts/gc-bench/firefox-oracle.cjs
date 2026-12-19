@@ -36,8 +36,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, {'content-type': 'text/plain'}); res.end('ok');
 });
 
-/** 带超时等待探针结果；超时抛错，避免浏览器卡住时脚本永不结束。 */
-const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`no probe result within ${ms} ms`)), ms))]);
+/** 带超时等待探针结果；超时抛错，避免浏览器卡住时脚本永不结束；拿到结果后清除计时器，进程可立即退出。 */
+const withTimeout = (promise, ms) => { let timer; return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no probe result within ${ms} ms`)), ms); })]).finally(() => clearTimeout(timer)); };
 
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -74,5 +74,5 @@ const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reje
     await new Promise(r => setTimeout(r, 500));
     fs.writeFileSync(outFile, JSON.stringify({engine, version, collectedAt: new Date().toISOString(), requests, probe: probeResult}, null, 1));
     console.log(`${engine}: ${version} -> ${outFile} (${requests.length} requests)`);
-  } finally { await cleanup(); server.close(); }
+  } finally { await cleanup(); server.close(); server.closeAllConnections(); }
 })().catch(error => { console.error('FATAL', error.message); process.exit(1); });
