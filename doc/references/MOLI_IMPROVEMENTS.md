@@ -12,7 +12,7 @@
   - `platform_ext.cc` 的 `wrappers` 表与互斥量改为永不析构（NoDestructor 做法），退出期间其他线程仍可安全查表。
 - 影响范围与迁移：默认值下，Promise 等待从 30 秒变为 60 秒，`goto` 加载等待从 30 秒变为 60 秒；原来“一页超时拖垮整个 Browser”的情况变为只关闭该页。ABI 仍为 v2。
 - 使用章节：[HUAIBAO_PAGE_CONCURRENCY.md 超时与卡死的Page](../../Huaibao/HUAIBAO_PAGE_CONCURRENCY.md#page-timeout)；Node 侧变化见 [HUAIBAO_UPDATES S381](HUAIBAO_UPDATES.md)。
-- 提交与构建：39ac4fc38c、e85b96df3e，Actions 50448943318（linux-arm64、linux-x64 构建通过；Windows 见 PLAN S381）。
+- 提交与构建：39ac4fc38c、e85b96df3e，Actions 50448943318 三平台构建通过。
 - 验收（arm64 release SDK，`libhuaibao.so` sha256 134b1baa…8c53，2026-12-19）：
   - `scripts/gc-bench/s381-accept.cjs` 11/11：超时 45 秒时 35 秒的 Promise 能等到；4 个 Page 中一个卡死期间，其余 3 个 5 秒内完成 13472 轮调用、最坏延迟 10ms，卡死页 6 秒后以 `; Page closed` 拒绝，`close()` 直接成功。
   - 示例 `timeout-node.mjs`：软超时 2002ms、硬截止 7002ms，passed=true。

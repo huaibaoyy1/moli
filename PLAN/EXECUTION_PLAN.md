@@ -53,7 +53,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
                  -> 4 退出段错误        /
 ```
 
-- 【状态】已验收（arm64 SDK）；Windows/x64 待构建结果。提交 39ac4fc38c、e85b96df3e（首次运行 50447856695 因 `v8str` 需 'static 失败），Actions 50448943318。
+- 【状态】已验收（arm64 SDK）；三平台构建通过，Windows/x64 只构建未运行；待用户决定是否合并。提交 39ac4fc38c、e85b96df3e（首次运行 50447856695 因 `v8str` 需 'static 失败），Actions 50448943318。
 - 【前置】用户 2026-12-19 要求审查 Node 绑定；决定做第 2、3、4 条，第 1 条（隐藏 `window.huaibao`）因破坏现有页面调用不做，第 5 条（`evaluate(fn, ...args)`）暂不做。
 - 【文件】
   - 2：`moli-renderer-v8/src/context_bootstrap/{huaibao.rs,shared/slots.rs}`、`execution.rs`、`script_vm/{support,runtime_evaluation}.rs`、`runtime/{owner.rs,owner/page_commands.rs,page_surface/commands.rs}`、`moli-core/src/{page/js_evaluation.rs,runtime/embed_support.rs}`、`moli-embed/src/{owner.rs,owner/page.rs}`、`bindings/node/{index.js,index.d.ts}`
