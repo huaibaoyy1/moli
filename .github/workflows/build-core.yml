@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: 测试阶段只构建 linux-arm64；验收通过并经维护者同意后再选 all
+        type: choice
+        options: [linux-arm64, all]
+        default: linux-arm64
 
 permissions:
   contents: read
@@ -27,22 +33,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: win32
-            arch: x64
-            core: huaibao.dll
-            runner: windows-2025
-            rust_target: x86_64-pc-windows-msvc
-          - platform: linux
-            arch: x64
-            core: libhuaibao.so
-            runner: ubuntu-22.04
-            rust_target: x86_64-unknown-linux-gnu
-          - platform: linux
-            arch: arm64
-            core: libhuaibao.so
-            runner: ubuntu-22.04-arm
-            rust_target: aarch64-unknown-linux-gnu
+        # 推送 main 时 inputs 为空，构建全部平台；手动触发默认只构建 arm64。
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]',
+          '{"platform":"linux","arch":"arm64","core":"libhuaibao.so","runner":"ubuntu-22.04-arm","rust_target":"aarch64-unknown-linux-gnu"}',
+          inputs.platforms != 'linux-arm64' && ',{"platform":"linux","arch":"x64","core":"libhuaibao.so","runner":"ubuntu-22.04","rust_target":"x86_64-unknown-linux-gnu"},{"platform":"win32","arch":"x64","core":"huaibao.dll","runner":"windows-2025","rust_target":"x86_64-pc-windows-msvc"}' || '')) }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -130,6 +125,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-22 libclang-22-dev
           "$CXX" --version
+          # arm64 用满全部核；其他平台沿用顶部的并行数。
+          if [ "$(uname -m)" = aarch64 ]; then export CARGO_BUILD_JOBS="$(nproc)"; fi
+          echo "并行任务 $CARGO_BUILD_JOBS / 核数 $(nproc)"; free -g | sed -n 2p; lscpu | grep -i "model name" || true
           cargo build --locked --release -p moli-embed
           sh bindings/node/build-posix.sh release
           cp target/release/libhuaibao.so bindings/node/release/build/

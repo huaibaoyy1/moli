@@ -160,6 +160,8 @@ pub(super) fn fetch_worker_import_source_blocking(
     let mut request = moli_fetch::Request::new("GET", script_url.as_str(), None, vec![])
         .map_err(|error| error.to_string())?
         .with_page_network_policy()
+        // HTML 标准：importScripts 以 no-cors 取脚本，跨源时不要求对方开放 CORS，也不带 Origin。
+        .with_request_mode(moli_fetch::RequestMode::NoCors)
         .with_resource_type(moli_fetch::RequestResourceType::Script)
         .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Script)
         .with_network_partition_key(network_partition_key);

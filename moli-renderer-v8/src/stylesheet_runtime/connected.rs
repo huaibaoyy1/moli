@@ -2051,13 +2051,15 @@ fn preload_like_link_readiness_fetch_options(
         )
     });
     let modulepreload = link_rel_includes_token(rel, "modulepreload");
-    let request_mode = if resource_type == SubresourceResourceType::Fetch
-        && link_rel_includes_token(rel, "preload")
-        && element
-            .attribute("as")
-            .map(str::trim)
-            .is_some_and(|value| value.eq_ignore_ascii_case("fetch"))
+    // 不带 crossorigin 的脚本/fetch 预加载须与随后真正的请求同为 no-cors，否则请求头不同且无法复用。
+    let request_mode = if link_rel_includes_token(rel, "preload")
+        && !modulepreload
         && cross_origin.is_none()
+        && element.attribute("as").map(str::trim).is_some_and(|value| match resource_type {
+            SubresourceResourceType::Fetch => value.eq_ignore_ascii_case("fetch"),
+            SubresourceResourceType::Script => value.eq_ignore_ascii_case("script"),
+            _ => false,
+        })
     {
         moli_fetch::RequestMode::NoCors
     } else {
@@ -4589,6 +4591,18 @@ mod tests {
         assert_eq!(options.request_mode, moli_fetch::RequestMode::NoCors);
         assert!(options.link_preload);
         assert!(options.script_fetch_metadata.is_none());
+    }
+
+    /// 脚本预加载：无 crossorigin 为 no-cors，有 crossorigin 与 modulepreload 为 cors。
+    #[test]
+    fn script_preload_link_readiness_mode_follows_crossorigin() {
+        let document = HtmlParser::SCRIPTING_ENABLED.parse(
+            Url::parse("https://example.test/page").unwrap(),
+            "<!doctype html><html><head><link rel=preload as=script href=/a.js><link rel=preload as=script crossorigin href=/b.js><link rel=modulepreload href=/c.js></head><body></body></html>".to_owned(),
+        );
+        let links = document.document_head_handle().and_then(|head| document.child_nodes(head)).expect("head links");
+        let modes = links.iter().map(|link| preload_like_link_readiness_fetch_options(document.node(*link).and_then(crate::dom::native::Node::as_element).expect("preload link"), false).request_mode).collect::<Vec<_>>();
+        assert_eq!(modes, [moli_fetch::RequestMode::NoCors, moli_fetch::RequestMode::Cors, moli_fetch::RequestMode::Cors]);
     }
 
     #[test]

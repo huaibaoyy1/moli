@@ -12,10 +12,10 @@ const jar = r => String(r?.headers.cookie || '').split('; ').sort().join(';');
   const server = http.createServer((req, res) => {
     const name = req.headers.host.split(':')[0] + req.url; seen.push({name, method: req.method, raw: req.rawHeaders, headers: req.headers});
     if (req.url === '/') res.setHeader('set-cookie', ['lax=1; SameSite=Lax; Path=/', 'strict=1; SameSite=Strict; Path=/', 'plain=1; Path=/']);
-    res.setHeader('access-control-allow-origin', req.headers.origin || '*'); res.setHeader('access-control-allow-credentials', 'true');
+    if (!['/dep.js', '/throw.js'].includes(req.url)) { res.setHeader('access-control-allow-origin', req.headers.origin || '*'); res.setHeader('access-control-allow-credentials', 'true'); }
     res.setHeader('content-type', req.url.endsWith('.js') ? 'application/javascript' : 'text/html');
     res.end(req.url === '/' ? `<script src=/a.js></script><img src=/b.png><iframe src=/frame></iframe><img src="http://127.0.0.1:${port}/third.png"><script>fetch('/same');fetch('http://127.0.0.1:${port}/cross',{credentials:'include'}).catch(()=>{})</script>`
-      : req.url === '/two' ? '<script src=/c.js></script><form id=f method=post action=/post><input name=a value=1></form>' : '1');
+      : req.url === '/w.js' ? `try{importScripts('http://127.0.0.1:${port}/dep.js');let muted='';try{importScripts('http://127.0.0.1:${port}/throw.js')}catch(e){muted=e.name}postMessage('ok '+self.v+' '+muted)}catch(e){postMessage(e.name)}` : req.url === '/dep.js' ? 'self.v=1' : req.url === '/throw.js' ? 'throw new TypeError("secret")' : req.url === '/pre' ? '<link rel=preload as=script href=/p.js>' : req.url === '/two' ? '<script src=/c.js></script><form id=f method=post action=/post><input name=a value=1></form>' : '1');
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); port = server.address().port; const base = `http://localhost:${port}`;
   const sleep = ms => new Promise(r => setTimeout(r, ms)), at = (name, method = 'GET') => seen.find(r => r.name === name && r.method === method);
@@ -44,10 +44,15 @@ const jar = r => String(r?.headers.cookie || '').split('; ').sort().join(';');
     check('HTTP/1.1 不发 Priority', !names.some(n => /^priority$/i.test(n)), names);
     check('缺省不发 DNT', seen.every(r => !r.headers.dnt) && await page.evaluate('navigator.doNotTrack') === null);
     // 页面写入的头名：HTTP/1.1 原样写出，JS 读取为小写；重名沿用第一次的写法。
-    seen.length = 0; const read = JSON.parse(await page.evaluate(`(async()=>{const h=new Headers({'X-Custom-A':'1'});h.append('x-custom-a','2');h.set('X-Set','old');h.set('x-set','new');h.set('Del','1');h.delete('DEL');await fetch('/case',{headers:h});await fetch('/mod-post',{method:'POST',body:'1',headers:{'Content-Type':'text/plain'}});return JSON.stringify([[...h],h.get('X-CUSTOM-A'),h.has('del'),h.get('x-SET')])})()`));
+    seen.length = 0; const read = JSON.parse(await page.evaluate(`(async()=>{const h=new Headers({'X-Custom-A':'1'});h.append('x-custom-a','2');h.set('X-Set','old');h.set('x-set','new');h.set('Del','1');h.delete('DEL');await fetch('/case',{headers:{'X-Custom-A':'1','X-Set':'new'}});await fetch('/lower',{headers:h});await fetch('/mod-post',{method:'POST',body:'1',headers:{'Content-Type':'text/plain'}});return JSON.stringify([[...h],h.get('X-CUSTOM-A'),h.has('del'),h.get('x-SET')])})()`));
     check('Headers 的 JS 读取结果不变', JSON.stringify(read) === JSON.stringify([[['x-custom-a', '1, 2'], ['x-set', 'new']], '1, 2', false, 'new']), read);
     const cased = at('localhost/case')?.raw ?? []; check('HTTP/1.1 保留自定义头大小写', cased.includes('X-Custom-A') && cased.includes('X-Set') && !cased.includes('x-custom-a'), cased);
+    check('经 Headers 对象传入时为小写（同 Chrome）', at('localhost/lower')?.raw.includes('x-custom-a') && at('localhost/lower').raw.includes('x-set'), at('localhost/lower')?.raw);
     check('Content-Type 大小写保留且只有一个', at('localhost/mod-post', 'POST')?.raw.filter(n => /^content-type$/i.test(n)).join() === 'Content-Type', at('localhost/mod-post', 'POST')?.raw);
+    const imported = await page.evaluate("new Promise(r=>{const w=new Worker('/w.js');w.onmessage=e=>r(e.data);w.onerror=e=>r('error '+e.message)})"), dep = at('127.0.0.1/dep.js');
+    check('importScripts 跨源无需 CORS、不带 Origin，跨源报错被屏蔽', imported === 'ok 1 NetworkError' && dep?.headers['sec-fetch-mode'] === 'no-cors' && !dep.headers.origin, [imported, dep?.headers]);
+    await page.goto(base + '/pre'); await wait('localhost/p.js'); const pre = at('localhost/p.js');
+    check('脚本预加载为 no-cors 且不带 Origin', pre?.headers['sec-fetch-mode'] === 'no-cors' && !pre.headers.origin, pre?.headers);
     const gl = JSON.parse(await page.evaluate(`JSON.stringify([WebGLRenderingContext,WebGL2RenderingContext].map(C=>[C.LINES,C.prototype.STENCIL_BUFFER_BIT,C.POINTS,Object.getOwnPropertyNames(C).filter(n=>/^[A-Z0-9_]+$/.test(n)&&C[n]===0).sort().join(),Object.getOwnPropertyDescriptor(C,'LINES').writable]).concat([[WebGL2RenderingContext.TIMEOUT_IGNORED,WebGL2RenderingContext.INVALID_INDEX,WebGL2RenderingContext.READ_BUFFER]]))`));
     check('WebGL1 常量', JSON.stringify(gl[0]) === JSON.stringify([1, 1024, 0, 'NONE,NO_ERROR,POINTS,ZERO', false]), gl[0]);
     check('WebGL2 常量', JSON.stringify(gl[1]) === JSON.stringify([1, 1024, 0, 'NONE,NO_ERROR,POINTS,ZERO', false]), gl[1]);

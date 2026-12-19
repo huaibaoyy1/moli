@@ -7,5 +7,6 @@
 - 浏览器对照（首选）：Google Chrome 正式版 154，`/root/.claude/tools/chrome/stable-154/chrome`，与默认身份同一大版本；另有 `stable-159` 看后续变化。用 Xvfb 有界面运行，入口 `scripts/gc-bench/firefox-oracle.cjs chrome`，证据写明完整版本号与“Linux arm64”。平台相关项仍须 Windows 真机。不用 Chrome for Testing 或无头模式下结论，它们会产生假差异。
 - 浏览器对照（旧脚本）：`AGENTS.md`“浏览器验收环境”中的 Codex 浏览器要求不适用于 Claude。Claude 用服务器上的 Playwright 无头 Chromium（模块 `/root/.claude/tools/ui-shot/node_modules/playwright`，浏览器 `/root/.cache/ms-playwright/chromium-1140`）作 oracle，不再因缺少 Codex 浏览器标“阻塞”。只打开本机测试服务器、用临时独立 profile，不连接用户个人电脑上的 Chrome。证据写明“服务器无头 Chromium <版本>”和采集时间，不写成“Chrome 通过”。该版本比 Moli 模拟的 Chrome 旧约 20 个大版本：长期稳定的行为可作 oracle，新特性只作参考并注明。对照脚本：`scripts/gc-bench/chromium-oracle.cjs`。
 - 编译：服务器没有 Rust 工具链，`build-windows.bat` 和本地 `cargo` 门槛无法执行。改了 Rust 就推送分支并运行 `gh workflow run build-core.yml --repo huaibaoyy1/moli --ref <分支>`，下载 `huaibao-node-linux-arm64` 产物做运行验收；Windows/x64 只能确认编译通过，报告里注明未运行。
+- 构建范围：测试阶段只编译 arm64（上面命令的默认值）；arm64 验收通过后先问用户，同意后才加 `-f platforms=all` 编译 Windows 和 linux-x64。
 - 分支：只在一个 `claude/*` 工作分支上开发（当前 `claude/webidl-template-leak`）；合并时向 `main` 开 PR，合并提交标题带 `[skip ci]`，何时合并由用户决定。
 - 提交署名使用 `Claude <noreply@anthropic.com>`。

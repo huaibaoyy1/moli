@@ -2,6 +2,13 @@
 
 活跃入口：`.github/workflows/build-core.yml`，push到main或workflow_dispatch触发。目标只有Windows x64、Linux x64、Linux arm64，每包包含Node运行包装、类型声明、file-checksum模块、huaibao.node，以及Windows的huaibao.dll或Linux的libhuaibao.so。不构建官方EXE；旧工作流位于disabled-workflows时不会执行，但旧workflows目录中的删除也必须提交到GitHub。
 
+手动触发时用 `platforms` 选择范围，默认 `linux-arm64`，只编译 arm64，并用满该机器的全部核。测试阶段用默认值，验收通过并经维护者同意后再用 `all` 编译三个平台。推送到 main 始终编译三个平台。
+
+```sh
+gh workflow run build-core.yml --ref <分支>                      # 测试：只编译 arm64
+gh workflow run build-core.yml --ref <分支> -f platforms=all     # 验收后：三个平台
+```
+
 Node绑定目录是源码依赖，不能整个忽略。Rust Core单独可能先编出来，但缺bindings会使Node步骤或完整工作流失败。取消忽略只让Git看见文件，不会自动加入索引、commit或push；远端是否已包含输入，以实际提交和Actions检出版本为准。
 
 | 应提交 | 不应提交 |
