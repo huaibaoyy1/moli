@@ -132,6 +132,57 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 - **在 V8 层改的好处**：解释器、Maglev、TurboFan 和常量折叠走同一组函数，结果一致，也不用替换 JS 可见的 `Math` 函数对象。
 - **待定的设计点**：这组函数是进程级的。若同一进程要同时开 Chrome 和 Firefox Page，需要按 isolate 选择；V8 后台编译线程也会做常量折叠，不能只靠线程局部变量切换。整个进程只用一种身份则没有这个问题。
 
+### 3.7 精度差异总清单（20261219，`precision-probe.html` + `firefox-math-probe.html`）
+
+对照：Firefox 162.0.1（Linux）、Moli S381、Chromium 130、Node 22.20（V8 12.4）。Chromium 130 偏旧，下表“现有 Chrome 身份”一栏需在真 Chrome 154 上复核后再改。
+
+**Math（每函数 2004 个输入，数字为结果不同的个数）**
+
+| 函数 | Moli 与 Node | Moli 与 Firefox | Firefox 与 Node |
+| --- | --- | --- | --- |
+| sin / cos / tan | 62 / 53 / 62 | 56 / 38 / 64 | 26 / 25 / 14 |
+| asin / acos / atan / atan2 | 19 / 27 / 43 / 240 | 22 / 28 / 44 / 240 | 5 / 1 / 1 / 0 |
+| sinh / cosh / tanh | 91 / 69 / 24 | 91 / 69 / 24 | 2 / 0 / 0 |
+| asinh / acosh / atanh | 57 / 10 / 27 | 57 / 10 / 27 | 0 / 0 / 0 |
+| exp / expm1 | 94 / 77 | 95 / 77 | 1 / 0 |
+| log / log1p / log10 / log2 | 31 / 48 / 57 / 5 | 31 / 48 / 2 / 5 | 0 / 0 / 55 / 0 |
+| cbrt / pow / hypot | 148 / 133 / 0 | 148 / 0 / 394 | 0 / 133 / 394 |
+| sqrt / fround | 0 / 0 | 0 / 0 | 0 / 0 |
+
+**Math 以外的 JS 数值**
+
+| 项 | 差异 |
+| --- | --- |
+| `**` 运算符 | 与 `Math.pow` 同源：`Math.PI ** -100` 在 Firefox/Moli 为 `…0206e-50`，Node/Chromium 130 为 `…0204e-50`；`10 ** -5` 在后两者为 `0.000009999999999999999` |
+| `toString(36)` 小数部分 | Firefox 与 Moli/Node/Chromium 不同；2、3、7、16 进制一致 |
+| `Math.hypot` 三参数 | Firefox 与其余三者不同 |
+| `NaN` 位模式 | `Math.log(-1)` 在 Node/Chromium 130 为 `7ffc…`，Firefox/Moli 为 `7ff8…` |
+| `Math.random` 有效位数 | Firefox/Moli 53 位，Node/Chromium 130 为 52 位 |
+| 一致项 | 十进制 `toString`、`toFixed`、`toPrecision`、`toExponential`、`toLocaleString`、长小数解析、`%`、Date 极值与解析；Moli 在优化编译前后结果不变 |
+
+**DOM 数值（Firefox 与 Moli）**
+
+| 项 | Firefox | Moli | 现有 Chrome 身份（对比 Chromium 130） |
+| --- | --- | --- | --- |
+| 排版长度单位 | 1/60 px（`14.2833px`） | 1/64 px（`14.2812px`） | 单位一致，但部分取整不同：`calc(1px * sin(1))` 为 `0.84375px`，应为 `0.828125px`；带 0.7px 边框的 33.333% 宽为 `259px`，应为 `258.984px` |
+| `line-height` 计算值 | `18.3167px` | `18.3238px` | **不一致**，Chromium `18.3169px` |
+| `transform` 计算值文本 | 6 位有效数字 | 完整 double | **不一致**，Chromium 也是 6 位 |
+| 旋转后的 `getBoundingClientRect` | float32 | float32 | **不一致**（含上面的排版误差） |
+| `canvas.lineWidth = 0.1` 回读 | `0.10000000149011612` | `0.1` | **不一致**，Chromium 同 Firefox |
+| `canvas.globalAlpha = 0.1` 回读 | `0.10000000149011612` | `0.1` | 一致 |
+| `canvas.font` 回读 | `13.3667px` | `13.37px` | 一致 |
+| `AudioParam.value = 0.1` 回读 | `0.10000000149011612` | `0.1` | **不一致**，Chromium 同 Firefox |
+| `BiquadFilter.gain.maxValue` | `3.4028234663852886e+38` | `1541.273681640625` | 一致 |
+| `getFrequencyResponse` | 有结果 | 抛 `NotSupportedError` | **不一致**，Chromium 有结果 |
+| SVG 路径长度/取点/`getBBox` | float32 | double | **不一致**，三者算法各不相同 |
+| `DOMMatrix` | 一致 | 一致 | Chromium 130 在第 8 位起不同，是否为旧版行为待核实 |
+| `performance.now`/`Event.timeStamp`/`mark` | 1 ms | 0.1 ms | 一致 |
+| `performance.timeOrigin` | 整数 | 带小数 | 一致 |
+
+CSS 颜色换算、`DOMMatrix` 文本与求逆、`input` 数值三者一致。`measureText` 在 Moli 未配置 Canvas 指纹时返回 0，不计入精度差异。
+
+**未覆盖**：Canvas 像素、WebGL 着色器精度与像素、音频渲染结果、WebAssembly（含 relaxed SIMD）、CSS 动画插值、Windows 与 macOS 平台差异。
+
 ## 4. 配置设计（建议）
 
 - 新增 PageOptions 顶层字段 `browser`：`"chrome"`（默认）| `"firefox"`。决定网络模板、请求头策略、API 表面、内建行为与精度规则的**默认值**。

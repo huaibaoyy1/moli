@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>precision-probe</title><style>
+#a{width:33.333%;font:13.37px/1.37 serif;border:0.7px solid}#b{width:100.123px;height:7.77px;margin-left:0.013px;transform:rotate(13deg) scale(1.1)}
+#c{width:calc(100px / 7);height:calc(1px * sin(1))}#d{width:calc(1px * exp(3.3));height:calc(1px * pow(1.1, 33))}
+</style></head><body><div style="width:777px"><div id="a">hello</div><div id="b"></div><div id="c"></div><div id="d"></div><span id="s">mmmMMMlli 123</span></div>
+<svg width="200" height="100"><path id="p" d="M10 10 C 20 93, 41 17, 87 91 S 150 150, 180 11 A 13 27 33 0 1 190 60"/></svg>
+<script>
+// 精度总探针：除 Math 外，逐项收集会暴露引擎差异的数值来源。每项单独捕获异常；缺少 API 时记为 <无>。
+// 纯 JS 分区（js*）可在 Node 中运行；其余分区只在页面中运行。
+(async () => {
+  const out = {};
+  const put = (sec, name, fn) => { let v; try { v = fn(); } catch (e) { v = '<异常 ' + e.name + '>'; } (out[sec] ??= {})[name] = v === undefined ? '<无>' : typeof v === 'string' ? v : JSON.stringify(v); };
+  const S = v => Object.is(v, -0) ? '-0' : String(v);
+  let seed = 987654321; const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const xs = []; for (const m of [1, 10, 1000, 1e12]) for (let i = 0; i < 200; i++) xs.push((rand() * 2 - 1) * m);
+  put('js数字转文本', 'toString(10)', () => xs.map(String).join());
+  put('js数字转文本', 'toFixed', () => xs.map(x => x.toFixed(7) + x.toFixed(20)).join());
+  put('js数字转文本', 'toPrecision/toExponential', () => xs.map(x => x.toPrecision(21) + x.toExponential(13)).join());
+  for (const r of [2, 3, 7, 16, 36]) put('js数字转文本', `toString(${r})`, () => xs.map(x => x.toString(r)).join());
+  put('js数字转文本', 'toLocaleString', () => xs.map(x => x.toLocaleString('en-US', {maximumFractionDigits: 12})).join());
+  put('js数字解析', 'parseFloat 长小数', () => ['0.1000000000000000055511151231257827021181583404541015625', '9007199254740993', '2.2250738585072011e-308', '1.7976931348623158e308', '5e-324'].map(s => S(parseFloat(s))));
+  put('js运算', '** 变量', () => xs.map((x, i) => S(Math.abs(x) ** (xs[(i * 3 + 1) % xs.length] % 9))).join());
+  put('js运算', '** 整数幂', () => [1.1 ** 99, 0.7 ** 33, Math.PI ** -100, 10 ** 308, 10 ** -5, 1.0000001 ** 1e7].map(S));
+  put('js运算', '% 取余', () => xs.map((x, i) => S(x % xs[(i * 3 + 1) % xs.length])).join());
+  put('js运算', 'hypot 三参数', () => xs.map((x, i) => S(Math.hypot(x, xs[(i + 1) % 800], xs[(i + 2) % 800]))).join());
+  put('js运算', 'sumPrecise', () => Math.sumPrecise && S(Math.sumPrecise(xs)));
+  put('js运算', 'f16round', () => Math.f16round && xs.map(x => S(Math.f16round(x))).join());
+  put('js运算', 'NaN 位模式', () => [NaN, 0 / 0, Math.sqrt(-1), Math.log(-1), Infinity - Infinity, parseFloat('x')].map(v => { const f = new Float64Array([v]); return [...new Uint8Array(f.buffer)].reverse().map(b => b.toString(16).padStart(2, '0')).join(''); }));
+  put('js随机数', 'Math.random 有效位数', () => { let m = 0; for (let i = 0; i < 4000; i++) { const v = Math.random(); let b = 0; let t = v * 2 ** 32; t = (t - Math.floor(t)) * 2 ** 21; if (t % 1) b = 54; else for (b = 53; b > 32 && t % 2 === 0; b--) t /= 2; m = Math.max(m, b); } return m; });
+  put('jsDate', '极值与解析', () => [new Date(8.64e15).getTime(), Date.UTC(1970, 0, 1, 0, 0, 0, 0.9), new Date(1.9).getTime(), Date.parse('2020-01-01T00:00:00.123456789Z'), Date.parse('2020-01-01T00:00:00.9999Z')].map(S));
+  put('js优化前后', 'cos/pow/exp 热循环结果是否变化', () => { const f = x => S(Math.cos(x)) + S(Math.pow(x, 0.37)) + S(Math.exp(x % 50)); const a = xs.map(f).join(); for (let i = 0; i < 60000; i++) f(i * 1.1); return String(a === xs.map(f).join()); });
+  if (typeof document !== 'undefined' && document.getElementById('a')) {
+    const $ = id => document.getElementById(id), rect = e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+    for (const id of ['a', 'b', 'c', 'd', 's']) put('排版尺寸', id + ' getBoundingClientRect', () => rect($(id)));
+    for (const [id, p] of [['a', 'width'], ['a', 'lineHeight'], ['a', 'borderTopWidth'], ['b', 'transform'], ['c', 'width'], ['c', 'height'], ['d', 'width'], ['d', 'height'], ['b', 'marginLeft']]) put('计算样式', id + '.' + p, () => getComputedStyle($(id))[p]);
+    for (const c of ['oklch(0.7 0.15 33)', 'lab(50% 33 -17)', 'hsl(33.3 47% 51%)', 'color-mix(in srgb, red 33%, blue)', 'rgb(33.3% 10% 5% / 0.333)']) put('CSS颜色', c, () => { const e = $('a'); e.style.color = ''; e.style.color = c; return getComputedStyle(e).color; });
+    put('几何矩阵', 'DOMMatrix rotate/skew', () => { const m = new DOMMatrix().rotate(33.3).skewX(13).scale(1.1, 0.7).translate(3.3, 7); return [m.a, m.b, m.c, m.d, m.e, m.f]; });
+    put('几何矩阵', 'DOMMatrix 文本', () => String(new DOMMatrix().rotate(33.3)));
+    put('几何矩阵', 'DOMMatrix inverse', () => { const m = new DOMMatrix([1.1, 2.2, 3.3, 4.7, 5, 6]).inverse(); return [m.a, m.b, m.c, m.d]; });
+    put('SVG', 'path 长度', () => $('p').getTotalLength()); put('SVG', 'path 取点', () => { const q = $('p').getPointAtLength(77.7); return [q.x, q.y]; }); put('SVG', 'getBBox', () => { const q = $('p').getBBox(); return [q.x, q.y, q.width, q.height]; });
+    const cv = document.createElement('canvas').getContext('2d');
+    put('Canvas度量', 'measureText.width', () => { cv.font = '13.37px serif'; return cv.measureText('mmmMMMlli 123').width; });
+    put('Canvas度量', 'font 回读', () => cv.font); put('Canvas度量', 'fillStyle 透明度', () => { cv.fillStyle = 'rgba(1,2,3,0.333)'; return cv.fillStyle; }); put('Canvas度量', 'globalAlpha', () => { cv.globalAlpha = 0.1; return cv.globalAlpha; }); put('Canvas度量', 'lineWidth', () => { cv.lineWidth = 0.1; return cv.lineWidth; });
+    const step = f => { const d = new Set(); let l = f(), t = Date.now(); while (Date.now() - t < 60) { const n = f(); if (n !== l) d.add(+(n - l).toFixed(4)); l = n; } return Math.min(...d); };
+    put('时钟', 'performance.now 最小步长', () => step(() => performance.now())); put('时钟', 'Event.timeStamp 最小步长', () => step(() => new Event('x').timeStamp)); put('时钟', 'timeOrigin 是否带小数', () => performance.timeOrigin % 1 !== 0); put('时钟', 'mark.startTime 最小步长', () => step(() => performance.mark('x').startTime)); performance.clearMarks();
+    put('音频参数', '缺省值', () => { const c = new OfflineAudioContext(1, 44100, 44100), f = c.createBiquadFilter(), k = c.createDynamicsCompressor(); return [f.frequency.value, f.Q.maxValue, f.gain.maxValue, f.frequency.maxValue, k.attack.value, k.release.value, k.threshold.value]; });
+    put('音频参数', 'float32 截断', () => { const g = new OfflineAudioContext(1, 1, 44100).createGain(); g.gain.value = 0.1; return g.gain.value; });
+    put('音频参数', 'getFrequencyResponse', () => { const f = new OfflineAudioContext(1, 1, 44100).createBiquadFilter(); const m = new Float32Array(3), q = new Float32Array(3); f.getFrequencyResponse(new Float32Array([100, 1000, 5000]), m, q); return [...m, ...q]; });
+    put('其他DOM数值', 'input number 回写', () => { const i = document.createElement('input'); i.type = 'number'; i.value = '0.1'; i.step = 'any'; return [i.valueAsNumber + 0.2]; });
+    put('其他DOM数值', 'input range 取整', () => { const i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 1; i.step = 0.03; i.value = 0.5; return i.value; });
+    put('其他DOM数值', 'devicePixelRatio', () => devicePixelRatio);
+  }
+  await fetch('/result', {method: 'POST', body: JSON.stringify(out)});
+})();
+</script></body></html>
