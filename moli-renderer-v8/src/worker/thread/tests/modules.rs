@@ -5177,7 +5177,7 @@ async fn worker_importscripts_cross_origin_failures_throw_network_error() {
             "/throw.js",
             "HTTP/1.1 200 OK",
             "application/javascript",
-            "globalThis.__crossOriginLoaded = true;".to_owned(),
+            "globalThis.__crossOriginLoaded = true; throw new Error('secret');".to_owned(),
             Duration::ZERO,
         ),
     ])
@@ -5223,7 +5223,7 @@ async fn worker_importscripts_cross_origin_failures_throw_network_error() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"[{"name":"NetworkError","domException":true,"loaded":false},{"name":"NetworkError","domException":true,"loaded":false}]"#
+        r#"[{"name":"NetworkError","domException":true,"loaded":false},{"name":"NetworkError","domException":true,"loaded":true}]"#
     );
     script_server
         .await
@@ -5237,7 +5237,7 @@ async fn worker_importscripts_redirect_to_cross_origin_failure_throws_network_er
         "/throw.js",
         "HTTP/1.1 200 OK",
         "application/javascript",
-        "globalThis.__redirectedCrossOriginLoaded = true;".to_owned(),
+        "globalThis.__redirectedCrossOriginLoaded = true; throw new Error('secret');".to_owned(),
         Duration::ZERO,
     )])
     .await;
@@ -5281,7 +5281,7 @@ async fn worker_importscripts_redirect_to_cross_origin_failure_throws_network_er
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"NetworkError","domException":true,"loaded":false}"#
+        r#"{"name":"NetworkError","domException":true,"loaded":true}"#
     );
     redirect_server
         .await

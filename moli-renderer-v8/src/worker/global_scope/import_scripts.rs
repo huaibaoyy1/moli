@@ -203,15 +203,11 @@ pub(super) fn fetch_worker_import_source_blocking(
         &response.headers,
         response.body_bytes(),
     )?;
-    if request_initiator_url.as_ref().is_some_and(|initiator_url| {
+    // 跨源脚本照常执行，但其编译与运行错误对外统一屏蔽成 NetworkError，避免泄露跨源内容。
+    let muted_errors = request_initiator_url.as_ref().is_some_and(|initiator_url| {
         matches!(initiator_url.scheme(), "http" | "https")
             && !moli_url::same_origin(initiator_url, &response.final_url)
-    }) {
-        return Err(format!(
-            "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '{}' failed to load.",
-            response.final_url
-        ));
-    }
+    });
     let (head, body, body_bytes) = response.into_parts();
     let resource = crate::worker::WorkerScriptResource::from_response_parts(
         request_url,
@@ -222,7 +218,7 @@ pub(super) fn fetch_worker_import_source_blocking(
     Ok(WorkerImportScriptSource {
         final_url: head.final_url,
         source: body,
-        muted_errors: false,
+        muted_errors,
         resource: Some(resource),
     })
 }
