@@ -1075,7 +1075,7 @@ fn materialized_legacy_performance_timing_uses_integer_milliseconds() {
               const timing = performance.timing;
               globalThis.__legacyTimingBeforeLifecycle = timing;
               return JSON.stringify({
-                timeOrigin: performance.timeOrigin,
+                timeOriginCoarsened: [1700000000000.7, 1700000000000.8].includes(performance.timeOrigin),
                 navigationStart: timing.navigationStart,
                 allInteger: Object.values(timing.toJSON()).every(Number.isInteger)
               });
@@ -1085,7 +1085,7 @@ fn materialized_legacy_performance_timing_uses_integer_milliseconds() {
         .expect("initial legacy PerformanceTiming probe should evaluate");
     assert_eq!(
         before,
-        r#"{"timeOrigin":1700000000000.75,"navigationStart":1700000000000,"allInteger":true}"#
+        r#"{"timeOriginCoarsened":true,"navigationStart":1700000000000,"allInteger":true}"#
     );
 
     vm.dispatch_document_lifecycle_event("DOMContentLoaded")
@@ -1149,7 +1149,7 @@ fn lazily_materialized_legacy_performance_timing_uses_integer_milliseconds() {
               const navigation = performance.getEntriesByType("navigation")[0];
               const legacyLoadEnd = timing.loadEventEnd - timing.navigationStart;
               return JSON.stringify({
-                timeOrigin: performance.timeOrigin,
+                timeOriginCoarsened: [1700000000000.7, 1700000000000.8].includes(performance.timeOrigin),
                 navigationStart: timing.navigationStart,
                 allInteger: Object.values(timing.toJSON()).every(Number.isInteger),
                 legacyLoadEndInteger: Number.isInteger(legacyLoadEnd),
@@ -1165,7 +1165,7 @@ fn lazily_materialized_legacy_performance_timing_uses_integer_milliseconds() {
         .expect("lazy legacy PerformanceTiming probe should evaluate");
     assert_eq!(
         result,
-        r#"{"timeOrigin":1700000000000.75,"navigationStart":1700000000000,"allInteger":true,"legacyLoadEndInteger":true,"navigationHighResolution":true,"withinIntegerQuantization":true}"#
+        r#"{"timeOriginCoarsened":true,"navigationStart":1700000000000,"allInteger":true,"legacyLoadEndInteger":true,"navigationHighResolution":true,"withinIntegerQuantization":true}"#
     );
 }
 

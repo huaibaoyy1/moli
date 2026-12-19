@@ -4,6 +4,9 @@ pub(super) fn create_performance_object<'s>(
     navigation_type: &str,
     time_origin: f64,
 ) -> v8::Local<'s, v8::Object> {
+    // 在唯一创建点收敛，timing、csi、loadTimes等派生值才会与公开的timeOrigin一致。
+    let owner = window.unwrap_or_else(|| scope.get_current_context().global(scope));
+    let time_origin = crate::context_bootstrap::coarsened_time_origin_millis(scope, owner, time_origin);
     let performance = PerformanceObjectDeclaration::new(
         time_origin,
         v8::undefined(scope).into(),

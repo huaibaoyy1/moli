@@ -43,11 +43,26 @@ pub(crate) fn cache_performance_isolated_capability<'s>(scope: &mut v8::PinScope
     crate::util::set_private_value(scope, performance, PERFORMANCE_ISOLATED_CAPABILITY_SLOT, value.into());
 }
 
+/// 计算对页面公开的timeOrigin；参数为作用域、原生owner及原始epoch毫秒，按owner隔离能力收敛后返回，无副作用或错误。
+pub(crate) fn coarsened_time_origin_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>, epoch_millis: f64) -> f64 {
+    moli_time::coarsened_epoch_millis(epoch_millis, isolated_capability(scope, owner))
+}
+
+/// 读取owner的单调出生微秒；参数为作用域和Window/Performance，未绑定原点时返回None，无副作用。
+fn monotonic_origin_micros<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> Option<i64> {
+    crate::util::get_private_value(scope, owner, PERFORMANCE_MONOTONIC_ORIGIN_SLOT)
+        .and_then(|value| v8::Local::<v8::BigInt>::try_from(value).ok()).map(|value| value.i64_value().0)
+}
+
+/// 将相对原点的原始毫秒换成与now同一算法的DOM时间；参数为作用域、owner及偏移毫秒，返回非负毫秒，缺少原点返回0。
+pub(crate) fn dom_time_at_offset_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>, offset_millis: f64) -> f64 {
+    let Some(origin) = monotonic_origin_micros(scope, owner) else { return 0.0; };
+    moli_time::dom_time_from_monotonic_micros(origin.saturating_add((offset_millis * 1000.0).round() as i64), origin, isolated_capability(scope, owner))
+}
+
 /// 按原生owner的精确出生坐标计算DOM时间；参数为作用域和Window/Performance，返回非负毫秒，缺少原点返回0，不回退epoch差值。
 pub(crate) fn dom_time_since_origin_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> f64 {
-    let origin = crate::util::get_private_value(scope, owner, PERFORMANCE_MONOTONIC_ORIGIN_SLOT)
-        .and_then(|value| v8::Local::<v8::BigInt>::try_from(value).ok()).map(|value| value.i64_value().0);
-    let Some(origin) = origin else { return 0.0; };
+    let Some(origin) = monotonic_origin_micros(scope, owner) else { return 0.0; };
     let now = moli_v8_platform::current_clock().map_or_else(moli_time::monotonic_clock_micros, |clock| clock.now_monotonic_micros());
     moli_time::dom_time_from_monotonic_micros(now, origin, isolated_capability(scope, owner))
 }

@@ -86,7 +86,7 @@ fn chrome_timing_snapshots_have_chromium_shape_and_ignore_assignment() {
                     loadTimes.requestTime === loadTimes.startLoadTime,
                     loadTimes.requestTime > 0,
                     csi.startE === startE,
-                    csi.startE === loadTimes.requestTime * 1000,
+                    Number.isInteger(csi.startE) && Number.isInteger(csi.onloadT) && csi.startE / 1000 === loadTimes.requestTime,
                     csi.pageT >= 0,
                 ],
                 fixedValues: [

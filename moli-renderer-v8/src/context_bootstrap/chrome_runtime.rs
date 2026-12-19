@@ -175,7 +175,7 @@ fn chrome_load_times<'s>(
         return;
     };
     let result = v8::Object::new(scope);
-    let start_seconds = timing.time_origin_millis / 1_000.0;
+    let start_seconds = completed_epoch_seconds(timing.time_origin_millis, Some(0.0));
     let finish_document_seconds = completed_epoch_seconds(
         timing.time_origin_millis,
         timing.dom_content_loaded_end_millis,
@@ -244,7 +244,7 @@ fn chrome_csi<'s>(
     let properties = [
         (
             "startE",
-            v8::Number::new(scope, timing.time_origin_millis).into(),
+            v8::Number::new(scope, completed_epoch_millis(timing.time_origin_millis, Some(0.0))).into(),
         ),
         ("onloadT", v8::Number::new(scope, onload_millis).into()),
         (
@@ -269,9 +269,10 @@ fn completed_epoch_seconds(time_origin_millis: f64, relative_millis: Option<f64>
     completed_epoch_millis(time_origin_millis, relative_millis) / 1_000.0
 }
 
+/// 换算里程碑的epoch毫秒；参数为已收敛的原点及相对毫秒，未发生时返回0。Chrome这两个接口取自整毫秒的PerformanceTiming，故截去小数。
 fn completed_epoch_millis(time_origin_millis: f64, relative_millis: Option<f64>) -> f64 {
     relative_millis
-        .map(|relative| time_origin_millis + relative)
+        .map(|relative| (time_origin_millis + relative).trunc())
         .unwrap_or(0.0)
 }
 

@@ -188,7 +188,7 @@ pub(crate) use performance_runtime::performance_slot_number;
 pub(crate) use selection_surface::{
     selection_value_for_window, sync_selection_owner_document_for_window, update_document_selection_from_input,
 };
-pub(crate) use shared::{dom_time_since_origin_millis, current_dom_time_millis, dom_time_remaining_millis, unix_epoch_millis, performance_time_origin_now, bind_performance_monotonic_origin, copy_performance_monotonic_origin, cache_performance_isolated_capability, PERFORMANCE_MONOTONIC_ORIGIN_SLOT, PERFORMANCE_ISOLATED_CAPABILITY_SLOT};
+pub(crate) use shared::{coarsened_time_origin_millis, dom_time_at_offset_millis, dom_time_since_origin_millis, current_dom_time_millis, dom_time_remaining_millis, unix_epoch_millis, performance_time_origin_now, bind_performance_monotonic_origin, copy_performance_monotonic_origin, cache_performance_isolated_capability, PERFORMANCE_MONOTONIC_ORIGIN_SLOT, PERFORMANCE_ISOLATED_CAPABILITY_SLOT};
 mod specs;
 mod stream_adapter;
 mod stream_objects;

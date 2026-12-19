@@ -396,7 +396,9 @@ fn append_resource_performance_entry<'s>(
     performance: v8::Local<'s, v8::Object>,
     entry: ResourcePerformanceEntry,
 ) {
-    let start_time = entry.start_unix_millis.map(|start| start - performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0))
+    let start_time = entry.start_unix_millis
+        .map(|start| start - performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0))
+        .map(|offset| crate::context_bootstrap::dom_time_at_offset_millis(scope, performance, offset))
         .unwrap_or_else(|| dom_time_since_origin_millis(scope, performance));
     let resource =
         entries::create_performance_entry(scope, "resource", &entry.name, start_time, 0.0, None);

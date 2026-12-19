@@ -37,14 +37,14 @@ pub(super) fn install_worker_performance<'s>(
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     let origin = crate::context_bootstrap::performance_time_origin_now();
-    let time_origin = origin.epoch_millis();
+    let isolated = get_worker_state(scope).is_some_and(|state| { let state = state.borrow(); state.secure_context && state.policy_context.cross_origin_isolated });
+    let time_origin = moli_time::coarsened_epoch_millis(origin.epoch_millis(), isolated);
     let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, "Performance")?;
     let performance = WorkerPerformanceObjectDeclaration::new(prototype, time_origin)
         .bind(scope)
         .map_err(|error| anyhow!("failed to create worker performance: {error}"))?;
     crate::context_bootstrap::bind_performance_monotonic_origin(scope, performance, origin);
     crate::context_bootstrap::bind_performance_monotonic_origin(scope, global, origin);
-    let isolated = get_worker_state(scope).is_some_and(|state| { let state = state.borrow(); state.secure_context && state.policy_context.cross_origin_isolated });
     let isolated = v8::Boolean::new(scope, isolated);
     set_private_value(scope, performance, crate::context_bootstrap::PERFORMANCE_ISOLATED_CAPABILITY_SLOT, isolated.into());
     set_private_value(scope, global, crate::context_bootstrap::PERFORMANCE_ISOLATED_CAPABILITY_SLOT, isolated.into());
