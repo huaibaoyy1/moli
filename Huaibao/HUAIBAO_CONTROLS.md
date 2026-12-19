@@ -351,7 +351,7 @@ Chromium 统计口径参考：[memory_info.cc](https://raw.githubusercontent.com
 
 ## 时间戳精度与推进
 
-原生`performance.now()`、事件`timeStamp`、`huaibao.clock.state().performanceNow`使用同一单调坐标；普通页面100µs、真实跨源隔离页面5µs，根据内部策略自动选择。原点与当前时刻分别收敛再作double减法，浮点尾数不是额外有效精度，不要求固定显示一位小数。`Date`仍返回其原有毫秒语义，网络/GC/宿主超时仍使用真实时间。
+原生`performance.now()`、事件`timeStamp`、`huaibao.clock.state().performanceNow`使用同一单调坐标；普通页面100µs、真实跨源隔离页面5µs，根据内部策略自动选择。原点与当前时刻分别收敛再作double减法，浮点尾数不是额外有效精度，不要求固定显示一位小数。单调坐标从“开机时刻”算起，开机时长由每个宿主进程在2小时到7天内随机取一次，同进程的所有Page共用，尾数大小因此与真实Chrome相当（如`19.200000002980232`）。`performance.timeOrigin`按同样精度收敛（普通页面为0.1ms）；`performance.timing`、`chrome.csi()`为整毫秒，`chrome.loadTimes()`为整毫秒换算的秒。`Date`仍返回其原有毫秒语义，网络/GC/宿主超时仍使用真实时间。
 
 ```javascript
 huaibao.clock.freeze();

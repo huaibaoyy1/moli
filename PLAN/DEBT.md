@@ -337,3 +337,12 @@
 - 【发现时间】：20261219。
 - 【清理代价】：需定位导航在“已收响应头、未收正文”阶段的取消路径，让关闭立即中止主文档请求；涉及网络 owner 与导航 continuation，需编译验收。
 - 【下次跟进】：维护导航取消/网络 owner 关闭顺序，或用户反馈 `browser.close()` 偶发很慢时处理。
+
+## `IntersectionObserverEntry.time` 用了 epoch 时间
+
+- 【位置】：`moli-renderer-v8/src/observer_runtime/intersection.rs` 与 `intersection_api.rs`（`entry.time`）。
+- 【负债类型】：时间基准错误。返回 `1797690178614.6147` 这类 epoch 毫秒；Chromium 返回相对 `performance.timeOrigin` 的 DOM 时间（对照值 `227.9000015258789`）。页面可据此区分。
+- 【确认状态】：待确认（旧 SDK 已有，非 S383 引入）。
+- 【发现时间】：20261219。
+- 【清理代价】：小，改用 `current_dom_time_millis` 同一坐标；需同时核对 ResizeObserver/PerformanceObserver 等出口并编译验收。
+- 【下次跟进】：下一次改动 renderer 并触发三平台构建时一并处理。

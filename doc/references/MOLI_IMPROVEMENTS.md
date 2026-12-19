@@ -1,5 +1,26 @@
 # Moli 更新与维护记录
 
+## 2026-12-19 / S383 修 `timeOrigin` 未取整与 `performance.now()` 尾差（arm64 SDK 已验收）
+
+- 问题与原因：
+  - `performance.timeOrigin` 直接返回原始 epoch，露出 4 位小数（如 `…716.8843`）；Chrome 取整到 0.1ms。`chrome.csi()`、`chrome.loadTimes()` 和样式表资源的 `startTime` 也带出同一个未取整的值。
+  - 单调零点取自进程启动时刻，`performance.now()`、`Event.timeStamp` 的 double 尾差只有 1e-14，等同于电脑刚开机；Chrome 的零点是系统开机，尾差随开机时长变大。
+- 新行为（依据 Chrome 154.0.8037.154 源码 `performance.cc`、`performance_timing.cc`、`loadtimes_bindings.cc`）：
+  - 创建 `Performance` 时按隔离能力收敛 `timeOrigin`（0.1ms，跨源隔离 5µs），Window、iframe、Worker 一致；`performance.timing` 随之取自收敛后的值。
+  - `csi().startE/onloadT` 为整毫秒，`loadTimes()` 各时间为整毫秒换算的秒。
+  - 带网络起点的资源条目改用与 `now()` 相同的换算，不再露出微秒小数。
+  - 单调坐标加上开机时长偏移：每进程随机一次，2 小时到 7 天，对数均匀。不读取宿主真实时长，因为服务器常连续运行数月。
+- 影响范围与迁移：公开类型、调用方式和步长都不变；依赖 `timeOrigin` 4 位小数的脚本会得到 1 位小数。无配置项。
+- 提交与构建：0203b0bf75，Actions 50495883374。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 7081418b…4ec，2026-12-19）：
+  - `scripts/gc-bench/s383-accept.cjs` 13/13，连跑 5 个进程均通过（旧 SDK 失败 7 项）；各进程 `now()` 尾差 1.5e-9 到 4.8e-8，典型值 `23.100000023841858`。
+  - 回归：时钟 17/17、Worker 时钟屏障、`s380-temporal`/`s380-isolation`、`s381-accept` 11/11、`s378-accept`、`s376-accept`、`s373-accept` 13/13、输入回归均通过。
+  - 性能：100 万次 `performance.now()` 新旧中位 2229–2401 对 2325–2438 毫秒，持平。
+- 未验证与已知限制：
+  - Windows/x64 只构建未运行；没有在真 Chrome 154 上对照，依据为其源码。renderer 内的 Rust 测试已随行为更新，但未执行。
+  - `IntersectionObserverEntry.time` 返回 epoch 毫秒，Chrome 返回相对 `timeOrigin` 的时间；本次未改，已记入 PLAN/DEBT.md。
+- 使用章节：[HUAIBAO_CONTROLS.md 时间戳精度与推进](../../Huaibao/HUAIBAO_CONTROLS.md#时间戳精度与推进)。
+
 ## 2026-12-19 / S381 超时只关闭出事的 Page、修退出段错误（arm64 SDK 已验收）
 
 - 问题与原因：

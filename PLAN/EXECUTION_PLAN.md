@@ -1121,3 +1121,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【前置】用户 2026-12-19 要求：通过配置项让 Page 表现为 Firefox，不二开 Gecko/SpiderMonkey；先列出 V8 内部做不到的项、需要改动的模块与精度问题，写成文档再决定开发。Mac/Safari 后续再看。
 - 【文件】`PLAN/S-firefox-persona.md`；对照脚本 `scripts/gc-bench/{firefox-probe.html,firefox-math-probe.html,firefox-oracle.cjs,firefox-diff.cjs,tls-hello-capture.cjs}`。
 - 【证据】Firefox 162.0.1 官方 Linux aarch64 包（SHA512 校验通过）、无头 Chromium 130.0.6723.31、S381 arm64 SDK，2026-12-19 采集，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。
+
+## S383 时钟精度修复（20261219）
+
+- 【状态】已验收（arm64 SDK）；构建 Actions 50495883374，验收与回归见 MOLI_IMPROVEMENTS 2026-12-19 / S383。
+- 【前置】用户 2026-12-19 决定先修 S382 §3.8 的两个时钟问题，再考虑 Math 库替换。
+- 【文件】`moli-time/src/resolution.rs`、`moli-renderer-v8/src/context_bootstrap/{shared/time.rs,performance_runtime.rs,performance_runtime/install/entries.rs,chrome_runtime.rs}`、`moli-renderer-v8/src/worker/global_scope/performance.rs`；验收脚本 `scripts/gc-bench/s383-accept.cjs`。
+- 【证据】`resolution.rs` 单测 7/7（rustc 单独编译，连跑 5 次）；验收脚本在旧 SDK `dl-s381` 上失败 7 项。
