@@ -49,23 +49,25 @@ pub(in crate::network_host::headers) fn headers_set_callback<'s>(
     };
     let name = parsed.name;
     let value = parsed.value;
-    let Some(lower) = normalized_header_name_or_throw(scope, &name) else {
+    if normalized_header_name_or_throw(scope, &name).is_none() {
         return;
-    };
+    }
     let Some(value) = normalized_header_value_or_throw(scope, &value) else {
         return;
     };
     let guard = headers_guard(scope, this);
-    if !header_allowed_by_guard(guard, &lower, &value) {
+    if !header_allowed_by_guard(guard, &name, &value) {
         return;
     }
     let mut entries = headers_list(scope, this);
     let insert_at = entries
         .iter()
-        .position(|(entry_name, _)| *entry_name == lower)
+        .position(|(entry_name, _)| entry_name.eq_ignore_ascii_case(&name))
         .unwrap_or(entries.len());
-    entries.retain(|(entry_name, _)| *entry_name != lower);
-    entries.insert(insert_at.min(entries.len()), (lower, value));
+    // 覆盖已有头时沿用它原来的大小写写法。
+    let stored_name = entries.get(insert_at).map_or_else(|| name.clone(), |(existing, _)| existing.clone());
+    entries.retain(|(entry_name, _)| !entry_name.eq_ignore_ascii_case(&name));
+    entries.insert(insert_at.min(entries.len()), (stored_name, value));
     set_headers_entries(scope, this, &entries);
 }
 
@@ -84,11 +86,11 @@ pub(in crate::network_host::headers) fn headers_delete_callback<'s>(
         return;
     };
     let name = parsed.name;
-    let Some(lower) = normalized_header_name_or_throw(scope, &name) else {
+    if normalized_header_name_or_throw(scope, &name).is_none() {
         return;
-    };
+    }
     let mut entries = headers_list(scope, this);
-    entries.retain(|(entry_name, _)| *entry_name != lower);
+    entries.retain(|(entry_name, _)| !entry_name.eq_ignore_ascii_case(&name));
     set_headers_entries(scope, this, &entries);
 }
 
@@ -108,9 +110,9 @@ pub(in crate::network_host::headers) fn headers_append_callback<'s>(
     };
     let name = parsed.name;
     let value = parsed.value;
-    let Some(name) = normalized_header_name_or_throw(scope, &name) else {
+    if normalized_header_name_or_throw(scope, &name).is_none() {
         return;
-    };
+    }
     let Some(value) = normalized_header_value_or_throw(scope, &value) else {
         return;
     };

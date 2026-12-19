@@ -741,6 +741,7 @@ impl PageVm {
         &mut self,
         request_url: Url,
         fetch_priority: Option<moli_fetch::FetchPriorityHint>,
+        small: bool,
     ) -> ScannedImageAdmission {
         if self
             .vm()
@@ -765,7 +766,7 @@ impl PageVm {
         }
         let start = self
             .vm_mut()
-            .start_scanned_image_preload(request_url, fetch_priority);
+            .start_scanned_image_preload(request_url, fetch_priority, small);
         match start {
             Ok(crate::network_host::ScannedImagePreloadStart::Admitted) => {
                 ScannedImageAdmission::Admitted

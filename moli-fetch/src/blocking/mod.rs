@@ -463,9 +463,11 @@ fn request_origin_header_value(request: &Request, request_url: &Url) -> Option<S
     }
     let safe_method =
         request.method.eq_ignore_ascii_case("GET") || request.method.eq_ignore_ascii_case("HEAD");
+    // Chrome 154 实测：`crossorigin` 标签、模块与字体的 CORS 请求即使同源也带 Origin；fetch/XHR 同源 GET 不带。
+    let element_cors = matches!(request.browser_request_metadata(), Some(BrowserRequestMetadata::Style | BrowserRequestMetadata::Script | BrowserRequestMetadata::Image | BrowserRequestMetadata::Font | BrowserRequestMetadata::JsonModule | BrowserRequestMetadata::StyleModule));
     if safe_method
         && (request.request_mode != crate::RequestMode::Cors
-            || !request.has_cross_origin_url(request_url))
+            || !(element_cors || request.has_cross_origin_url(request_url)))
     {
         return None;
     }

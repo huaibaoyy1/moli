@@ -87,8 +87,8 @@ impl WireHeaders {
         let connection = if forward_proxy { header::HeaderName::from_static("proxy-connection") } else { header::CONNECTION };
         names.insert("Host");
         names.insert(if forward_proxy { "Proxy-Connection" } else { "Connection" });
-        // 脚本、字体等以 CORS 模式请求时，Chrome 把 Origin 放在最前。
-        let origin_first = !request.is_navigation_request() && matches!(request.browser_request_metadata(), Some(Kind::Script | Kind::Font | Kind::JsonModule | Kind::StyleModule)) && has(headers, "origin");
+        // 样式、脚本、图片、字体等标签以 CORS 模式请求时，Chrome 把 Origin 放在最前。
+        let origin_first = !request.is_navigation_request() && matches!(request.browser_request_metadata(), Some(Kind::Style | Kind::Script | Kind::Image | Kind::Font | Kind::JsonModule | Kind::StyleModule)) && has(headers, "origin");
         if origin_first { names.insert("Origin"); }
         for name in order {
             if *name == EXTRA {

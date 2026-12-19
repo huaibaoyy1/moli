@@ -347,11 +347,38 @@
 - 【清理代价】：小，改用 `current_dom_time_millis` 同一坐标；需同时核对 ResizeObserver/PerformanceObserver 等出口并编译验收。
 - 【下次跟进】：下一次改动 renderer 并触发三平台构建时一并处理。
 
-## 默认 Chrome 身份与真 Chrome 154 的差异（C1–C15）
+## 默认 Chrome 身份与真 Chrome 154 的差异（C7–C16）
 
 - 【位置】：逐项落点见 `PLAN/S-persona-handoff.md` §2.6，名单见 `doc/references/persona-surface/CHROME154_API_DIFF.md`。
-- 【负债类型】：标准常量写成 0、请求头多发或取值不同、全局描述符与顺序不同、Worker 缺 158 个全局等，页面或服务器可直接区分。
+- 【负债类型】：全局描述符与顺序不同、Worker 缺 158 个全局等，页面或服务器可直接区分。
 - 【确认状态】：已确认（S383 SDK 对 Google Chrome 正式版 154.0.8037.92，Linux arm64；平台相关项待 Windows 复核）。
 - 【发现时间】：20261219。
-- 【清理代价】：C1–C6 小到中；C7–C11 涉及公开表面，需用户同意；C12 大。
+- 【清理代价】：C1–C6 已在 S385 修复；C7–C11 涉及公开表面，需用户同意；C12 大。
 - 【下次跟进】：用户决定范围后开工。
+
+## `page.evaluate` 内直接改 `location` 不发请求
+
+- 【位置】：Node/DLL 的 `page.evaluate()` 与主框架脚本导航（`moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs`、宿主 evaluate 入口），根因未查。
+- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后 `location.pathname` 立即变为 `/next`，但服务器收不到请求，等 1.5 秒也不加载；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
+- 【确认状态】：已确认（S383 与 S385 arm64 SDK 的 `location.href=`、`location.assign()` 均复现）。
+- 【发现时间】：20261219。
+- 【清理代价】：待查；修复前调用方用 `setTimeout` 触发。
+- 【下次跟进】：下一次改导航或宿主 evaluate 时处理，并同步手册示例。
+
+## moli-fetch 有 16 个旧传输层单测失败
+
+- 【位置】：`moli-fetch/src/tests/header_eof.rs`（7 个）、`header_bytes.rs`（1 个）、`tls_credentials.rs`（2 个）、`tests/mod.rs` 的 `network_metadata_*` 与 `web_bot_auth_*`（6 个）。
+- 【负债类型】：过期测试或换用 wreq 后丢失的能力，未逐个归因。例如“只有响应头就断开”现在报错，网络观察记录里没有 `Host`。
+- 【确认状态】：待确认。改动前的 `2929b83cb9` 同样失败，Actions 不跑 `cargo test`，所以一直没有暴露。
+- 【发现时间】：20261219。
+- 【清理代价】：中，需逐个判断是改测试还是补传输能力。
+- 【下次跟进】：改 `moli-fetch` 传输或网络观察时处理。
+
+## 请求头与真 Chrome 154 的剩余差异（S385 后）
+
+- 【位置】：`moli-fetch/src/blocking/{mod.rs,priority.rs}`、`moli-fetch/src/wreq_transport/wire_headers.rs`，以及 renderer 的请求构造处。
+- 【负债类型】：取值或顺序不同，服务器可区分；明细见 `PLAN/S-persona-handoff.md` §2.6 的“C1–C6 剩余”。
+- 【确认状态】：已确认，未授权处理。
+- 【发现时间】：20261219。
+- 【清理代价】：小到中；自定义头的散列穿插需实现 Blink 的头名散列顺序。
+- 【下次跟进】：用户决定继续处理默认身份差异时。

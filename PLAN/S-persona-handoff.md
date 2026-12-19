@@ -112,7 +112,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 
 标“没有”的项，开工前必须先采集，不能按经验填。
 
-### 2.6 现有 Chrome 身份的缺陷（未修）
+### 2.6 现有 Chrome 身份的缺陷（C1–C6 已在 S385 修，C7–C16 未修）
 
 对照物：**Google Chrome 正式版 154.0.8037.92**（Linux arm64、有界面、20261219），与默认身份同一大版本。完整名单见 `doc/references/persona-surface/CHROME154_API_DIFF.md`。
 
@@ -120,12 +120,12 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 
 | # | 缺陷 | 落点 | 改动大小 |
 | --- | --- | --- | --- |
-| C1 | WebGL 常量错写成 0：WebGL1 298 个中 251 个，WebGL2 559 个中 453 个。正确值已列在清单末尾 | `context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs` | 小，纯数据 |
-| C2 | 每个请求都带 `DNT: 1`，而 `navigator.doNotTrack` 为 `null`；真 Chrome 默认不发 | `moli-fetch/src/blocking/mod.rs` 约 312、418 行 | 小 |
-| C3 | 首次导航及同站的脚本、图片、表单也带 `Sec-Fetch-Storage-Access: active`；真 Chrome 只在跨站带凭据时发 | 同文件 `append_browser_storage_access_header` | 小 |
-| C4 | `Priority` 取值：脚本应为 `u=1`（现 `u=1, i`），图片应为 `u=2, i`（现 `u=1, i`）；HTTP/1.1 不应发该头 | `moli-fetch` 请求头生成处 | 小 |
-| C5 | 跨站请求的 `origin`、`sec-fetch-storage-access` 与表单 POST 的头顺序不对；表单 POST 少 `cache-control: max-age=0` | `moli-fetch/src/wreq_transport.rs` `browser_header_order` | 小 |
-| C6 | HTTP/1.1 请求头名全小写、`Host` 在最后、没有 `Connection: keep-alive`；Chrome 为 `Host,Connection,…`，且 `User-Agent`、`Accept` 等首字母大写 | `moli-fetch/src/wreq_transport.rs` | 中 |
+| C1（已修） | WebGL 常量错写成 0：WebGL1 298 个中 251 个，WebGL2 559 个中 453 个。正确值已列在清单末尾 | `context_bootstrap/media_file_template/webgl/webgl_{1_0,1_1,2_0,2_1}.rs` | 小，纯数据 |
+| C2（已修） | 每个请求都带 `DNT: 1`，而 `navigator.doNotTrack` 为 `null`；真 Chrome 默认不发 | `moli-fetch/src/blocking/mod.rs` 约 312、418 行 | 小 |
+| C3（已修） | 首次导航及同站的脚本、图片、表单也带 `Sec-Fetch-Storage-Access: active`；真 Chrome 只在跨站带凭据时发 | 同文件 `append_browser_storage_access_header` | 小 |
+| C4（已修） | `Priority` 取值：脚本应为 `u=1`（现 `u=1, i`），图片应为 `u=2, i`（现 `u=1, i`）；HTTP/1.1 不应发该头 | `moli-fetch` 请求头生成处 | 小 |
+| C5（已修） | 跨站请求的 `origin`、`sec-fetch-storage-access` 与表单 POST 的头顺序不对；表单 POST 少 `cache-control: max-age=0` | `moli-fetch/src/wreq_transport.rs` `browser_header_order` | 小 |
+| C6（已修） | HTTP/1.1 请求头名全小写、`Host` 在最后、没有 `Connection: keep-alive`；Chrome 为 `Host,Connection,…`，且 `User-Agent`、`Accept` 等首字母大写 | `moli-fetch/src/wreq_transport.rs` | 中 |
 | C7 | 75 个 Window 全局描述符不同，多数是 `onwheel` 等事件属性显示为数据属性，Chrome 是访问器 | `context_bootstrap/global_surface/` | 中 |
 | C8 | Window 全局顺序：894 个需移动。Chrome 130 到 154 之间只动了 40 个，所以是排错而非版本差异 | 同上 | 中 |
 | C9 | 124 个接口的原型成员顺序不同，其中 51 个只是 `@@iterator`、27 个左右只是 `constructor` 位置，宜在共用安装器修 | `moli-webapi-declare`、各安装器 | 中 |
@@ -136,6 +136,17 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 | C14 | 缺 `Iterator.zip/zipKeyed` 与原型 `join/includes`；`Math.f16round` 等的位置不同；`import source` 报错文本不同 | V8 开关或原生补装，未查明 | 待查 |
 | C15 | `MediaSource.isTypeSupported` 对 vp9、av1、mp3、aac 均为 false；`canPlayType` 对 theora 误报支持。HEVC 取决于 Windows 硬件 | 媒体能力表 | 小 |
 | C16 | `IntersectionObserverEntry.time` 返回 epoch 时间 | 见 `PLAN/DEBT.md` | 小 |
+
+**C1–C6 剩余**（S385 对照发现，未修）：
+
+| 差异 | 真 Chrome 154 | Moli |
+| --- | --- | --- |
+| Worker 内的 fetch、`importScripts`、模块依赖 | 不带 `sec-ch-ua*`；`importScripts` 为 `no-cors`、`u=0, i`；模块依赖的 `Sec-Fetch-Dest` 为 `worker`、带 `Origin` | 带 `sec-ch-ua*`；`cors`、`u=1`；依赖为 `empty`、`u=1, i` |
+| 视频、音频 | `accept-encoding: identity;q=1, *;q=0` 并带 `range` | 普通压缩列表，无 `range` |
+| `<link rel=preload as=script>` | `Sec-Fetch-Mode: no-cors` | `cors` |
+| `<link rel=prefetch>` | 完整浏览器头加 `sec-purpose` | 只有 Cookie、Referer、UA 等 4 个头 |
+| manifest、icon、`loading=lazy` 图片 | 会请求 | 不请求 |
+| 页面自定义头的位置 | 按头名散列穿插在各头之间 | 集中在 `sec-ch-ua` 之后 |
 
 `AGENTS.md` 把“原型顺序、描述符”列为本地合同，C7–C11 属于公开表面变更，动手前须得到用户同意，不得夹带。
 未比较：字体、Canvas 像素、音频、WebGL 渲染结果（服务器无 GPU 与 Windows 字体）。

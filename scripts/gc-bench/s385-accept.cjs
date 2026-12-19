@@ -43,6 +43,11 @@ const jar = r => String(r?.headers.cookie || '').split('; ').sort().join(';');
     check('HTTP/1.1 头名大小写同 Chrome', ['sec-ch-ua', 'Upgrade-Insecure-Requests', 'User-Agent', 'Accept', 'Sec-Fetch-Site', 'Accept-Encoding', 'Accept-Language', 'Cookie'].every(n => names.includes(n)), names);
     check('HTTP/1.1 不发 Priority', !names.some(n => /^priority$/i.test(n)), names);
     check('缺省不发 DNT', seen.every(r => !r.headers.dnt) && await page.evaluate('navigator.doNotTrack') === null);
+    // 页面写入的头名：HTTP/1.1 原样写出，JS 读取为小写；重名沿用第一次的写法。
+    seen.length = 0; const read = JSON.parse(await page.evaluate(`(async()=>{const h=new Headers({'X-Custom-A':'1'});h.append('x-custom-a','2');h.set('X-Set','old');h.set('x-set','new');h.set('Del','1');h.delete('DEL');await fetch('/case',{headers:h});await fetch('/mod-post',{method:'POST',body:'1',headers:{'Content-Type':'text/plain'}});return JSON.stringify([[...h],h.get('X-CUSTOM-A'),h.has('del'),h.get('x-SET')])})()`));
+    check('Headers 的 JS 读取结果不变', JSON.stringify(read) === JSON.stringify([[['x-custom-a', '1, 2'], ['x-set', 'new']], '1, 2', false, 'new']), read);
+    const cased = at('localhost/case')?.raw ?? []; check('HTTP/1.1 保留自定义头大小写', cased.includes('X-Custom-A') && cased.includes('X-Set') && !cased.includes('x-custom-a'), cased);
+    check('Content-Type 大小写保留且只有一个', at('localhost/mod-post', 'POST')?.raw.filter(n => /^content-type$/i.test(n)).join() === 'Content-Type', at('localhost/mod-post', 'POST')?.raw);
     const gl = JSON.parse(await page.evaluate(`JSON.stringify([WebGLRenderingContext,WebGL2RenderingContext].map(C=>[C.LINES,C.prototype.STENCIL_BUFFER_BIT,C.POINTS,Object.getOwnPropertyNames(C).filter(n=>/^[A-Z0-9_]+$/.test(n)&&C[n]===0).sort().join(),Object.getOwnPropertyDescriptor(C,'LINES').writable]).concat([[WebGL2RenderingContext.TIMEOUT_IGNORED,WebGL2RenderingContext.INVALID_INDEX,WebGL2RenderingContext.READ_BUFFER]]))`));
     check('WebGL1 常量', JSON.stringify(gl[0]) === JSON.stringify([1, 1024, 0, 'NONE,NO_ERROR,POINTS,ZERO', false]), gl[0]);
     check('WebGL2 常量', JSON.stringify(gl[1]) === JSON.stringify([1, 1024, 0, 'NONE,NO_ERROR,POINTS,ZERO', false]), gl[1]);

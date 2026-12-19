@@ -871,6 +871,8 @@ pub(super) struct BufferedStylesheetPreloadRequest {
 pub(super) struct BufferedImagePreloadRequest {
     pub(super) url: Url,
     pub(super) fetch_priority: Option<moli_fetch::FetchPriorityHint>,
+    /// `width`/`height` 表明是小图，不参与首批优先级提升。
+    pub(super) small: bool,
 }
 
 impl BufferedStylesheetPreloadRequest {
@@ -943,7 +945,7 @@ fn admit_image_preloads(page_vm: &mut PageVm, requests: Vec<BufferedImagePreload
     let mut content_security_policy_count = 0_usize;
     let mut service_worker_count = 0_usize;
     for request in requests {
-        match page_vm.admit_scanned_image_preload(request.url, request.fetch_priority) {
+        match page_vm.admit_scanned_image_preload(request.url, request.fetch_priority, request.small) {
             ScannedImageAdmission::Admitted => admitted_count += 1,
             ScannedImageAdmission::DeferredToParser(ScannedImageDeferral::Disabled) => {
                 disabled_count += 1
@@ -1593,6 +1595,10 @@ impl HtmlPreloadScannerSink {
                 url,
                 fetch_priority: moli_fetch::FetchPriorityHint::from_attribute(
                     html_attr_value(&tag.attrs, "fetchpriority").as_deref(),
+                ),
+                small: crate::document_runtime::image_is_small_for_priority_boost(
+                    html_attr_value(&tag.attrs, "width").as_deref(),
+                    html_attr_value(&tag.attrs, "height").as_deref(),
                 ),
             });
         }
