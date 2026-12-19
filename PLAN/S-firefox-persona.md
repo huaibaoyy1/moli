@@ -1,6 +1,6 @@
 # S382 Firefox 身份（browser persona）调研与计划书
 
-> 状态：调研完成，待用户决定开发范围（20261219）。Mac/Safari 后续再看，本文只做 Firefox。
+> 状态：调研完成，待用户决定开发范围（20261219）。本文只放 Firefox 的对照结论与依据；**接手先读 [S-persona-handoff.md](S-persona-handoff.md)**，工作包、文件落点、Mac 版 Chrome 与 Safari 都在那里。
 
 ## 0. 接手必读
 
@@ -129,6 +129,7 @@ Moli 链接的是上游预编译 V8 静态库，只有公开 API 和头文件，
 - **版本注意**：V8 15.1 起才换成 LLVM libc，15.9 又改了 cosh 等函数。伪装的 Chrome 版本与所链接 V8 的数学库不同代时，精度会对不上。
 - **Firefox 可以逐位一致**：把 Firefox 的 fdlibm 源码单独编译（pow 用 glibc），22 个函数 × 2004 个输入共 44088 个结果，与 Linux 版 Firefox 162 **0 差异**。该源码为 SunPro/FreeBSD 宽松许可。
 - **剩下的缺口是 Windows 版的 sin/cos/tan/pow**：它们来自 Windows 系统库。必须先在真 Windows Firefox 上跑 `firefox-math-probe.html`，再决定怎么复现。
+- **采用方案（20261219）**：不动 V8，只在选了 Firefox 的 Page 里用原生函数顶替有差异的 `Math` 成员，默认 Chrome 不安装、无开销。实施细节见交接文档工作包 W1；以下两条是备选的“替换 V8 目标文件”方案的取舍，仅供参考。
 - **在 V8 层改的好处**：解释器、Maglev、TurboFan 和常量折叠走同一组函数，结果一致，也不用替换 JS 可见的 `Math` 函数对象。
 - **待定的设计点**：这组函数是进程级的。若同一进程要同时开 Chrome 和 Firefox Page，需要按 isolate 选择；V8 后台编译线程也会做常量折叠，不能只靠线程局部变量切换。整个进程只用一种身份则没有这个问题。
 
@@ -197,7 +198,7 @@ CSS 颜色换算、`DOMMatrix` 文本与求逆、`input` 数值三者一致。`m
 | 典型值 | `30.477694` | `19.200000762939453` | `4.600000000000001` | `408` |
 | `timeOrigin` | `…654.628` | `…526.2`（取整到 0.1） | `…716.8843`（**未取整**） | 整数 |
 
-**现有 Chrome 身份的两处时钟差异（3 次采样均复现，Chromium main 的 `performance.cc` 与之相符）**：
+**现有 Chrome 身份的两处时钟差异（已由 S383 修复并在 arm64 验收，上表 Moli 列为修复前的值）**：
 
 1. `timeOrigin` 没有取整到 0.1 ms。Chromium 对它调用 `ClampTimeResolution`。
 2. `performance.now()` 与 `Event.timeStamp` 的浮点尾差量级不对。Chromium 用“开机以来的毫秒数”两个大数相减，尾差随开机时长变大（本机约 1e-6）；Moli 的单调零点是进程启动时刻（`moli-time/src/resolution.rs` 的 `ZERO`），尾差只有 1e-14，相当于机器刚开机。修法是给零点加一个合理的开机时长偏移，并让 Page 之间保持一致。
@@ -222,7 +223,7 @@ S382.3 JS 内建行为与精度（toString、栈格式、Error、Math、内建�
    |
 S382.4 WebIDL 第二套表面（全局与原型成员、Firefox 独有接口、CSS 表）——最大一块
    |
-S382.5（可选）从源码编 V8：错误文本、语法错误文本、错误对象属性、InternalError（Math 可提前用 §2.1 的做法 1 单独做）
+S382.5（可选）从源码编 V8：错误文本、语法错误文本、错误对象属性、InternalError（Math 不依赖本阶段，见交接文档 W1）
 ```
 
 | 阶段 | 依赖 | 主要文件/模块 | 工作量（相对） | 验收 |
@@ -241,4 +242,4 @@ S382.5（可选）从源码编 V8：错误文本、语法错误文本、错误�
 1. 目标强度：只求“常规检测看不出”（做到 S382.4），还是要面对强检测（还要做 S382.5 从源码编 V8，且 §2 #7 仍无法消除）？
 2. 是否能提供一台 Windows（最好也有 Mac）运行真实 Firefox 162，用于 S382.0 采集？
 3. 先单独交付 S382.1（纯 HTTP 场景）吗？
-4. 同一进程里是否需要同时开 Chrome 和 Firefox 两种 Page（决定 Math 按进程还是按 isolate 切换）？
+4. 已不需要决定：Math 采用按 Page 安装的原生顶替，同一进程可混用 Chrome 与 Firefox。

@@ -1128,3 +1128,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【前置】用户 2026-12-19 决定先修 S382 §3.8 的两个时钟问题，再考虑 Math 库替换。
 - 【文件】`moli-time/src/resolution.rs`、`moli-renderer-v8/src/context_bootstrap/{shared/time.rs,performance_runtime.rs,performance_runtime/install/entries.rs,chrome_runtime.rs}`、`moli-renderer-v8/src/worker/global_scope/performance.rs`；验收脚本 `scripts/gc-bench/s383-accept.cjs`。
 - 【证据】`resolution.rs` 单测 7/7（rustc 单独编译，连跑 5 次）；验收脚本在旧 SDK `dl-s381` 上失败 7 项。
+
+## S384 浏览器身份改造交接（20261219）
+
+- 【状态】文档完成，开发未开始，等用户决定先做哪个工作包。
+- 【文件】总入口 [S-persona-handoff.md](S-persona-handoff.md)（Firefox、Safari、Mac 版 Chrome 的工作包、文件落点、验收与复现命令）；Firefox 依据 [S-firefox-persona.md](S-firefox-persona.md)；新增脚本 `scripts/gc-bench/{jsc-oracle.cjs,mac-chrome-check.cjs}`。
+- 【证据】jsc 2.52.6 与 S383 SDK 实测，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。
+- 【阻塞项】Windows/Mac 真机数据；真机采集入口尚未制作。
