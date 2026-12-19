@@ -22,10 +22,12 @@ class WrapperGuard {
   SRWLOCK& lock_;
 };
 #else
-std::mutex wrappers_mutex;
+// Leaked on purpose: process exit runs static destructors while renderer threads may still drop isolates.
+std::mutex& wrappers_mutex=*new std::mutex;
 using WrapperGuard=std::lock_guard<std::mutex>;
 #endif
-std::unordered_map<v8::Platform*, v8::Platform*> wrappers;
+// Leaked on purpose for the same exit race; a destroyed table made late isolate teardown fault in find().
+std::unordered_map<v8::Platform*, v8::Platform*>& wrappers=*new std::unordered_map<v8::Platform*, v8::Platform*>;
 class ClockPlatform final : public v8::Platform {
  public:
   ClockPlatform(std::unique_ptr<v8::Platform> inner, double (*clock)(void*)) : inner_(std::move(inner)), clock_(clock) {

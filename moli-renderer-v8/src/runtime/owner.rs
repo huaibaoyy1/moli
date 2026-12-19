@@ -660,6 +660,8 @@ struct RuntimeExpressionAwaitSpec {
     expression: String,
     result_mode: RuntimeEvaluateResultMode,
     navigation_policy: RuntimeEvaluationNavigationPolicy,
+    /// Promise wait budget in milliseconds; `None` uses LIVE_PAGE_RUNTIME_EXPRESSION_AWAIT_TIMEOUT_MS.
+    await_timeout_ms: Option<u64>,
 }
 
 struct RendererPostResponseOwnerWork {

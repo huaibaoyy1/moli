@@ -3,6 +3,8 @@ pub(in crate::context_bootstrap) const WINDOW_LOCATION_HREF_SLOT: &str = "__moli
 pub(in crate::context_bootstrap) const WINDOW_CONSOLE_SLOT: &str = "__moliWindowConsole";
 pub(in crate::context_bootstrap) const WINDOW_ORIGINAL_CONSOLE_SLOT: &str =
     "__moliWindowOriginalConsole";
+/// 宿主控制用的原始 `huaibao` 方法表（见 `huaibao::retain_host`）；页面拿不到私有槽，替换全局 `huaibao` 不影响宿主。
+pub(in crate::context_bootstrap) const HUAIBAO_HOST_SLOT: &str = "__moliHuaibaoHost";
 pub(in crate::context_bootstrap) const WINDOW_ONERROR_SLOT: &str = "__moliWindowOnError";
 pub(in crate::context_bootstrap) const WINDOW_BODY_ONERROR_COMPILED_SLOT: &str =
     "__moliWindowBodyOnErrorCompiled";

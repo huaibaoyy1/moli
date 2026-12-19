@@ -104,6 +104,45 @@ pub(crate) fn begin(
     value::serialize(scope, result).map(ExecutionOutcome::Complete)
 }
 
+/// 执行宿主控制表达式：编译成以 `huaibao` 为形参的函数，传入安装时保存的原始方法表。
+///
+/// 表达式里的 `huaibao` 解析到形参而不是 `window.huaibao`，页面替换或修改全局对象不会劫持宿主调用。
+/// 返回形状、Promise 等待与 [`begin`] 相同（始终等待最终 Promise）。
+///
+/// # 参数
+/// - `scope`：已进入的目标 Window Realm；
+/// - `expression`：宿主生成的调用表达式（如 `huaibao.clock.state()`），不得来自页面。
+///
+/// # 错误
+/// 分配失败返回 `Err`；当前 Realm 没有 `huaibao`、编译或执行抛错时以 `exception` 结果返回。
+pub(crate) fn begin_host_control(scope: &mut v8::PinScope<'_, '_>, expression: &str) -> Result<ExecutionOutcome> {
+    let _policy = HostEvaluationScope::new(true);
+    let catch = pin!(v8::TryCatch::new(scope));
+    let scope = &mut catch.init();
+    let Some(table) = crate::context_bootstrap::huaibao::host_table(scope) else {
+        return Ok(ExecutionOutcome::Complete(json!({ "exception": "huaibao host controls are unavailable in this Realm" })));
+    };
+    let body = v8::String::new(scope, &format!("return ({expression}\n);")).ok_or_else(|| anyhow!("failed to allocate host control source"))?;
+    let parameter = v8::String::new(scope, "huaibao").ok_or_else(|| anyhow!("failed to allocate host control parameter"))?;
+    let mut source = v8::script_compiler::Source::new(body, None);
+    let compiled = v8::script_compiler::compile_function(scope, &mut source, &[parameter], &[], v8::script_compiler::CompileOptions::NoCompileOptions, v8::script_compiler::NoCacheReason::NoReason);
+    let Some(function) = compiled else {
+        let error = scope.exception();
+        return Ok(ExecutionOutcome::Complete(exception(scope, error)));
+    };
+    let receiver = v8::undefined(scope).into();
+    let Some(result) = function.call(scope, receiver, &[table.into()]) else {
+        let error = scope.exception();
+        return Ok(ExecutionOutcome::Complete(exception(scope, error)));
+    };
+    if let Ok(promise) = v8::Local::<v8::Promise>::try_from(result) {
+        promise.mark_as_handled();
+        let pending = PendingExecution { promise: v8::Global::new(scope, promise), context: v8::Global::new(scope, scope.get_current_context()) };
+        return Ok(ExecutionOutcome::Pending(pending));
+    }
+    value::serialize(scope, result).map(ExecutionOutcome::Complete)
+}
+
 /// 在相同 Isolate 检查 pending 的最终值；未完成返回 None，异常/值沿原宿主结果形状返回。
 /// 不运行微任务或阻塞线程；调用方须在目标存活时轮询，取消时直接释放句柄。
 pub(crate) fn poll(

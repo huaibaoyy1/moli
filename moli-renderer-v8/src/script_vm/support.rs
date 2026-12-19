@@ -365,6 +365,10 @@ pub(super) enum RuntimeEvaluateResultMode {
     /// Serialize the result into a JSON-compatible protocol value instead of
     /// returning a remote object handle.
     ByValue,
+    /// Same by-value result, but the expression is a host-built control call
+    /// whose `huaibao` binding is the pristine table retained at install time,
+    /// so page script cannot replace what the host invokes.
+    HostControl,
 }
 
 impl RuntimeEvaluateResultMode {
