@@ -111,6 +111,7 @@ node_modules
 !/Huaibao/examples/host-controls/node.mjs
 !/Huaibao/examples/host-controls/reset-node.mjs
 !/Huaibao/examples/host-controls/reset_approval.rs
+!/Huaibao/examples/host-controls/timeout-node.mjs
 !/Huaibao/examples/input/click.mjs
 !/Huaibao/examples/input/embed.rs
 !/Huaibao/examples/input/ghost-cursor-demo.html

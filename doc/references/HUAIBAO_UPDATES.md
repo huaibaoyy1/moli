@@ -1,5 +1,17 @@
 # Huaibao 更新记录
 
+## 2026-12-19 / S381 宿主控制防劫持与 page.setDefaultTimeout（arm64 SDK 已验收）
+
+- 问题：Node 的 `page.huaibao.clock/timers/input` 原来拼成 `huaibao.xxx()` 字符串交给 `evaluate`，解析的是页面上的 `window.huaibao`。页面替换或修改它后，宿主拿到的是页面伪造的结果（实测 `clock.state()` 返回 `"REPLACED"`）。超时不可配置。
+- 变化：
+  - 新增原生命令 `huaibaoControl {page, group, method, args}`。各 Window Realm 安装 `huaibao` 时把原生方法复制进私有槽，宿主表达式以 `huaibao` 形参绑定这张表，页面无法读取或修改；组名、方法名只接受纯 ASCII 字母。Node 侧方法名、参数、返回值、同步 TypeError 合同不变。
+  - 新增 `page.setDefaultTimeout(ms)`，语义见 MOLI_IMPROVEMENTS S381。原生因硬截止关闭 Page 时，Node 侧同步标记为已关闭，之后 `close()` 直接 resolve。
+  - 页面内 `huaibao.*` 的用法与可见性不变（用户 2026-12-19 决定不隐藏 `window.huaibao`）。
+- 调用方迁移：无需修改；需要长 Promise/慢页面时调用 `setDefaultTimeout`。
+- 使用章节：[HUAIBAO_CONTROLS.md 调用路径](../../Huaibao/HUAIBAO_CONTROLS.md)、[超时与卡死的Page](../../Huaibao/HUAIBAO_PAGE_CONCURRENCY.md#page-timeout)、`bindings/node/index.d.ts` 的 `Page.setDefaultTimeout`；示例 [timeout-node.mjs](../../Huaibao/examples/host-controls/timeout-node.mjs)。
+- 已验证：`s381-accept` 中 5 项防劫持检查全部通过（修改子对象、替换全局、`delete` 后换成抛错 getter、替换 `JSON` 与 `Promise.prototype.then`、导航与 iframe 后的新 Realm，且页面读不到私有表）；非法组名被拒绝；其余证据见 MOLI_IMPROVEMENTS S381。
+- 未验证：Windows/x64 只构建未运行；页面仍可通过 `'huaibao' in window` 识别 Moli（已知并接受）。
+
 ## 2026-12-10 / S370 判别评估工具与 Fitts 拟合口径修复（工具已验收）
 
 - 问题：profile 的 Fitts 与速度曲线描述“主运动”，生成器再叠加修正子运动时长；`fit.mjs` 却按含修正的总时长拟合，修正时间被算两次，按个人 profile 合成的轨迹时长约为真实两倍、速度峰值过早。

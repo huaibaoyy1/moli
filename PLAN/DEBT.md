@@ -328,3 +328,12 @@
 - 【发现时间】：20261217。
 - 【清理代价】：按上游 `cfc97efe51`，在 ResponseHead、Response、RawResponse、NavigationResponse 和流式响应中加 `status_text`，用 `wreq_proto::ext::ReasonPhrase` 填充，并持久化到磁盘缓存元数据。缓存格式改动属于历史数据风险，要先过安全刹车。
 - 【下次跟进】：目标站点出现 HTTP/1 自定义 reason，或可缓存的 fetch 被检测时。
+
+## 主文档只有响应头时关闭 Page 要等网络层超时
+
+- 【位置】：Page 关闭链路 `moli-core/src/runtime/embed_support.rs` `EmbeddedPage::close` → `Page::close_async` → renderer/网络 owner 释放；复现脚本思路见 S381（服务器对主文档只发响应头、不发正文）。
+- 【负债类型】：资源释放被在途主文档请求阻塞。关闭后约到导航开始 30 秒才完成原生释放，期间 `browser.close()` 等待；同 Browser 其他 Page 不受影响（实测最坏 12ms）。
+- 【确认状态】：待确认（旧 SDK 主动 `page.close()` 同样等待 24 秒，非 S381 引入；有正文字节或用户在其他阶段关闭时为毫秒级）。
+- 【发现时间】：20261219。
+- 【清理代价】：需定位导航在“已收响应头、未收正文”阶段的取消路径，让关闭立即中止主文档请求；涉及网络 owner 与导航 continuation，需编译验收。
+- 【下次跟进】：维护导航取消/网络 owner 关闭顺序，或用户反馈 `browser.close()` 偶发很慢时处理。

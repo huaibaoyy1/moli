@@ -37,9 +37,32 @@ Page脚本错误仍返回reject，不破坏该Page后续FIFO，也不自动关�
 
 Browser.close禁止新提交，取消各Page等待并排空已提交操作，最后等待原生owner退出。取消前已经完成的结果仍可成功；尚未完成的操作可能reject，调用方应消费这些Promise，不能用catch吞掉所有业务错误。重复close复用同一关闭结果。
 
-原生ABI仍是v2 JSON和一次完成回调：每engine入口队列32、每Page FIFO32；拒绝提交为非0且无回调，已接受但内部Page队列满时通过完成回调报错。不能假定一次突发固定有多少同步拒绝，取决于分发进度。现有提交起算60秒engine失效上限不变；某一Page触发这一engine级超时仍会影响同Browser所有Page。独立Browser可分开engine生命周期，但不是独立进程。
+原生ABI仍是v2 JSON和一次完成回调：每engine入口队列32、每Page FIFO32；拒绝提交为非0且无回调，已接受但内部Page队列满时通过完成回调报错。不能假定一次突发固定有多少同步拒绝，取决于分发进度。超时按Page处理，见下节；任何一个Page超时都不会作废engine，也不影响同Browser其他Page。独立Browser可分开engine生命周期，但不是独立进程。
 
 失败示例：创建Page后await browser.close()，再调用page.evaluate('1')会reject closed。跨Page并行不允许使用已关闭或reset中的Page；网络回填及fileChecksum订阅仍通过原独立control通道，不能改用同Page普通命令绕过这些边界。
+
+<a id="page-timeout"></a>
+## 超时与卡死的Page
+
+每个Page操作有两层时限，均从原生接受该操作时起算（在Node侧同Page队列里排队的时间不计入）：
+
+| 时限 | 默认 | 作用范围 | 到期结果 |
+| --- | --- | --- | --- |
+| 软超时 `ms` | 60000 毫秒 | `evaluate()` 与 `page.huaibao.clock/timers/input` 返回的Promise；`goto()` 文档已提交后等待complete的阶段 | 只拒绝本次调用，Page继续可用。错误为原生超时文本，如 `timed out waiting for runtime expression awaitPromise` |
+| 硬截止 `ms + 5000` | 65000 毫秒 | 同步脚本卡死（如 `while(true){}`）；`goto()` 主文档响应迟迟不到、文档无法提交；其他软超时无法生效的情况 | 只关闭本Page：本次及其排队操作拒绝，错误以 `; Page closed` 结尾；之后该Page的调用按已关闭拒绝，`page.close()` 直接resolve。engine与同Browser其他Page不受影响 |
+
+`page.setDefaultTimeout(ms)` 修改本Page之后提交的操作的 `ms`，只接受 `1..86400000` 的整数，非法值同步抛 `TypeError` 且原设置不变；已经提交的操作沿用提交时的值。`network.nextRequest(timeoutMs)` 等独立控制通道各自的 `timeoutMs` 不受影响；`newPage()` 创建本身使用默认值。
+
+硬截止靠关闭Page终止其isolate，页面里未保存的状态随Page丢弃；需要继续工作时用同一Browser `newPage()` 重新创建。主文档只返回响应头、正文一直不到时，被关闭Page的原生释放要等到导航开始约30秒后网络层超时，期间同Browser其他Page照常工作，但 `browser.close()` 会等它释放完；主动 `page.close()` 同样如此，这是原有行为。设置的时限不改变页面内 `setTimeout`、虚拟时钟或网络请求自身的超时。
+
+```js
+// 从仓库根目录运行完整例：node Huaibao/examples/host-controls/timeout-node.mjs（需配套SDK与Core，预期输出 passed=true）
+const page = await browser.newPage();
+page.setDefaultTimeout(2000);
+await page.evaluate('new Promise(() => {})').catch(error => console.log('软超时', error.message)); // 约2秒后拒绝，Page仍可用
+await page.evaluate('while (true) {}').catch(error => console.log('硬截止', error.message));      // 约7秒后拒绝，以“; Page closed”结尾
+await page.close(); // 已被关闭的Page直接resolve
+```
 
 ## 构建及已验证边界
 

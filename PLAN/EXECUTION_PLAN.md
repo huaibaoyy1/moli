@@ -45,6 +45,24 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】见 MOLI_IMPROVEMENTS 2026-12-19 / S380。
 - 【未做】第三至五组：`navigator.language` 默认跟随、界面文案本地化、字体/语音/键盘，待用户决定。
 
+## S381 Node 绑定加固（20261219）
+
+```text
+审查实测(已完成) -> 2 宿主控制防劫持 \
+                 -> 3 超时只关单个 Page  +-> CI 编译 -> arm64 验收 -> 文档/更新记录 -> 合并(用户决定)
+                 -> 4 退出段错误        /
+```
+
+- 【状态】已验收（arm64 SDK）；Windows/x64 待构建结果。提交 39ac4fc38c、e85b96df3e（首次运行 50447856695 因 `v8str` 需 'static 失败），Actions 50448943318。
+- 【前置】用户 2026-12-19 要求审查 Node 绑定；决定做第 2、3、4 条，第 1 条（隐藏 `window.huaibao`）因破坏现有页面调用不做，第 5 条（`evaluate(fn, ...args)`）暂不做。
+- 【文件】
+  - 2：`moli-renderer-v8/src/context_bootstrap/{huaibao.rs,shared/slots.rs}`、`execution.rs`、`script_vm/{support,runtime_evaluation}.rs`、`runtime/{owner.rs,owner/page_commands.rs,page_surface/commands.rs}`、`moli-core/src/{page/js_evaluation.rs,runtime/embed_support.rs}`、`moli-embed/src/{owner.rs,owner/page.rs}`、`bindings/node/{index.js,index.d.ts}`
+  - 3：同上 moli-embed/moli-core/renderer 文件
+  - 4：`vendor/v8-152.2.0/src/platform_ext.cc`
+  - 文档与示例：`Huaibao/HUAIBAO_PAGE_CONCURRENCY.md`、`Huaibao/examples/host-controls/timeout-node.mjs`、`Huaibao/examples/README.md`、`Huaibao/PUBLIC_FILES.json`、`.gitignore`（仅示例白名单一行）
+- 【证据】审查阶段（旧 SDK `dl-s380b`）：页面替换 `window.huaibao` 后宿主 `clock.state()` 返回 `"REPLACED"`；任一操作超 60 秒作废整个 engine；段错误 3/3 复现，gdb 栈为 `render_runtime` 线程 `OwnedIsolate::drop -> v8__Platform__UnwrapClockPlatform` 访问 exit 已析构的静态表。修复后验收见 MOLI_IMPROVEMENTS / HUAIBAO_UPDATES 2026-12-19 / S381。
+- 【未做】`page-concurrency-regression.mjs`（需 dev 产物）；主文档只有响应头时关闭要等网络超时，已记 PLAN/DEBT.md。
+
 ## S379 按 Chromium 对照修可检测差异（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d3620b696f + d0d52db2c2，Actions 50086262394。
