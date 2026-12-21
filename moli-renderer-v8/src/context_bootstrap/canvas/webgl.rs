@@ -1,5 +1,5 @@
 mod interfaces;
-use super::objects::{build_webgl_debug_renderer_info_object, build_webgl_lose_context_object};
+use super::webgl_state;
 use super::*;
 use crate::web_api_interfaces;
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
 pub(super) use interfaces::install_value_template_bindings;
 use moli_webapi_declare::{WebApiObject, WebApiValue};
 
-const WEBGL_VIEWPORT_SLOT: &str = "__moliWebGlViewport";
+pub(super) const WEBGL_VIEWPORT_SLOT: &str = "__moliWebGlViewport";
 const WEBGL_ERROR_SLOT: &str = "__moliWebGlError";
 const WEBGL_VIEWPORT: u32 = 0x0BA2;
 const WEBGL_INVALID_VALUE: u32 = 0x0501;
@@ -43,14 +43,6 @@ pub(crate) fn webgl_canvas_getter_callback<'s>(
     } else {
         rv.set(v8::null(scope).into());
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::EnumString)]
-enum WebGlExtension {
-    #[strum(serialize = "WEBGL_debug_renderer_info")]
-    DebugRendererInfo,
-    #[strum(serialize = "WEBGL_lose_context")]
-    LoseContext,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -133,48 +125,6 @@ struct WebGl2GetInternalformatParameterArgs {
 }
 
 #[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLBuffer,
-    fallback_to_string_tag = "WebGLBuffer"
-)]
-struct WebGlBufferHandleDeclaration {}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLProgram,
-    fallback_to_string_tag = "WebGLProgram"
-)]
-struct WebGlProgramHandleDeclaration {}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLShader,
-    fallback_to_string_tag = "WebGLShader"
-)]
-struct WebGlShaderHandleDeclaration {}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLUniformLocation,
-    fallback_to_string_tag = "WebGLUniformLocation"
-)]
-struct WebGlUniformLocationHandleDeclaration {}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLFramebuffer,
-    fallback_to_string_tag = "WebGLFramebuffer"
-)]
-struct WebGlFramebufferHandleDeclaration {}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::WebGLRenderbuffer,
-    fallback_to_string_tag = "WebGLRenderbuffer"
-)]
-struct WebGlRenderbufferHandleDeclaration {}
-
-#[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::WebGL2RenderingContext)]
 struct WebGl2ContextObjectDeclaration {
     #[webapi(slot = WEBGL2_DRAWING_BUFFER_COLOR_SPACE_SLOT)]
@@ -182,12 +132,6 @@ struct WebGl2ContextObjectDeclaration {
     #[webapi(slot = WEBGL2_UNPACK_COLOR_SPACE_SLOT)]
     unpack_color_space: String,
 }
-
-const WEBGL2_SUPPORTED_EXTENSIONS: &[&str] = &[
-    "EXT_color_buffer_float",
-    "EXT_color_buffer_half_float",
-    "WEBGL_lose_context",
-];
 
 fn webgl_array_value<'s, T>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -211,13 +155,14 @@ pub(crate) fn webgl_get_supported_extensions_callback<'s>(
     }
     let Some(realm) = args.this().get_creation_context(scope) else { rv.set_null(); return; };
     let scope = &mut v8::ContextScope::new(scope, realm);
+    if webgl_state::is_lost(scope, args.this()) { rv.set_null(); return; }
     if let Some(value) = webgl_profile_extensions(scope, args.this(), false) {
         if value.is_array() {
             rv.set(value);
             return;
         }
     }
-    let value = webgl_array_value(scope, WEBGL_SUPPORTED_EXTENSIONS)
+    let value = webgl_array_value(scope, webgl_state::default_extensions(false))
         .unwrap_or_else(|| v8::Array::new(scope, 0).into());
     rv.set(value);
 }
@@ -231,13 +176,14 @@ pub(crate) fn webgl2_get_supported_extensions_callback<'s>(
     if !web_api_interfaces::WebGL2RenderingContext::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Some(realm) = args.this().get_creation_context(scope) else { rv.set_null(); return; };
     let scope = &mut v8::ContextScope::new(scope, realm);
+    if webgl_state::is_lost(scope, args.this()) { rv.set_null(); return; }
     if let Some(value) = webgl_profile_extensions(scope, args.this(), true) {
         if value.is_array() {
             rv.set(value);
             return;
         }
     }
-    let value = webgl_array_value(scope, WEBGL2_SUPPORTED_EXTENSIONS)
+    let value = webgl_array_value(scope, webgl_state::default_extensions(true))
         .unwrap_or_else(|| v8::Array::new(scope, 0).into());
     rv.set(value);
 }
@@ -258,34 +204,11 @@ pub(crate) fn webgl_get_extension_callback<'s>(
     };
     let Some(realm) = args.this().get_creation_context(scope) else { rv.set_null(); return; };
     let scope = &mut v8::ContextScope::new(scope, realm);
-    if webgl_profile_has_extension(scope, args.this(), parsed.name.as_str(), false) {
-        let value = if parsed.name == "WEBGL_debug_renderer_info" {
-            build_webgl_debug_renderer_info_object(scope)
-        } else if parsed.name == "WEBGL_lose_context" {
-            build_webgl_lose_context_object(scope)
-        } else {
-            build_webgl_extension_object(scope, args.this(), &parsed.name)
-        };
-        rv.set(
-            value
-                .map(Into::into)
-                .unwrap_or_else(|| v8::null(scope).into()),
-        );
-        return;
+    let supported = webgl_supported_extension_names(scope, args.this(), false);
+    match webgl_state::extension_object(scope, args.this(), &parsed.name, &supported) {
+        Some(object) => rv.set(object.into()),
+        None => rv.set_null(),
     }
-    if webgl_profile_extensions(scope, args.this(), false).is_some_and(|value| value.is_array()) {
-        rv.set_null();
-        return;
-    }
-    let value = match parsed.name.parse::<WebGlExtension>() {
-        Ok(WebGlExtension::DebugRendererInfo) => build_webgl_debug_renderer_info_object(scope),
-        Ok(WebGlExtension::LoseContext) => build_webgl_lose_context_object(scope),
-        Err(_) if parsed.name == "EXT_texture_filter_anisotropic" => build_webgl_anisotropy_extension(scope, args.this()),
-        Err(_) => None,
-    }
-    .map(Into::into)
-    .unwrap_or_else(|| v8::null(scope).into());
-    rv.set(value);
 }
 
 /// 获取已准许的WebGL2扩展；参数为V8调用和返回槽，无Rust返回值；非法receiver/参数转换抛TypeError，不支持返回null，禁止借用WebGL1对象。
@@ -301,55 +224,11 @@ pub(crate) fn webgl2_get_extension_callback<'s>(
     };
     let Some(realm) = args.this().get_creation_context(scope) else { rv.set_null(); return; };
     let scope = &mut v8::ContextScope::new(scope, realm);
-    if webgl_profile_has_extension(scope, args.this(), parsed.name.as_str(), true) {
-        let value = if parsed.name == "WEBGL_debug_renderer_info" {
-            build_webgl_debug_renderer_info_object(scope)
-        } else if parsed.name == "WEBGL_lose_context" {
-            build_webgl_lose_context_object(scope)
-        } else {
-            build_webgl_extension_object(scope, args.this(), &parsed.name)
-        };
-        rv.set(
-            value
-                .map(Into::into)
-                .unwrap_or_else(|| v8::null(scope).into()),
-        );
-        return;
+    let supported = webgl_supported_extension_names(scope, args.this(), true);
+    match webgl_state::extension_object(scope, args.this(), &parsed.name, &supported) {
+        Some(object) => rv.set(object.into()),
+        None => rv.set_null(),
     }
-    if webgl_profile_extensions(scope, args.this(), true).is_some_and(|value| value.is_array()) {
-        rv.set_null();
-        return;
-    }
-    let value = match parsed.name.as_str() {
-        "WEBGL_lose_context" => build_webgl_lose_context_object(scope),
-        "EXT_color_buffer_float" | "EXT_color_buffer_half_float" | "EXT_texture_filter_anisotropic" => {
-            build_webgl_extension_object(scope, args.this(), &parsed.name)
-        }
-        _ => None,
-    }
-    .map(Into::into)
-    .unwrap_or_else(|| v8::null(scope).into());
-    rv.set(value);
-}
-
-/// 创建已准许的扩展对象；参数为作用域、合法context及扩展名，返回对象或V8分配失败None；各向异性扩展保留真实原型/实例身份，不创建公开构造器。
-fn build_webgl_extension_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    context: v8::Local<'s, v8::Object>,
-    name: &str,
-) -> Option<v8::Local<'s, v8::Object>> {
-    if name == "EXT_texture_filter_anisotropic" { return build_webgl_anisotropy_extension(scope, context); }
-    let object = v8::Object::new(scope);
-    let name = v8_string(scope, name)?;
-    object
-        .define_own_property(
-            scope,
-            v8::Symbol::get_to_string_tag(scope).into(),
-            name.into(),
-            v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY,
-        )
-        .filter(|defined| *defined)
-        .map(|_| object)
 }
 
 #[derive(WebApiObject)]
@@ -371,7 +250,7 @@ struct WebGlAnisotropyExtensionDeclaration<'s> {
 }
 
 /// 创建各向异性扩展；参数为作用域及合法context，返回原生对象，分配/原型设置失败None；Realm私有原型与context私有实例分别缓存，保持O(1)复用和跨context隔离。
-fn build_webgl_anisotropy_extension<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+pub(super) fn build_webgl_anisotropy_extension<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
     if let Some(value) = get_private_value(scope, context, WEBGL_ANISOTROPY_EXTENSION_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) { return Some(value); }
     let global = scope.get_current_context().global(scope);
     let prototype = if let Some(value) = get_private_value(scope, global, WEBGL_ANISOTROPY_PROTOTYPE_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) { value } else {
@@ -406,29 +285,21 @@ pub(crate) fn webgl_get_parameter_callback<'s>(
         rv.set_null();
         return;
     }
-    if let Some(value) = webgl_profile_parameter(scope, args.this(), parsed.pname, false) {
-        rv.set(value);
+    match webgl_state::current_parameter(scope, args.this(), false, parsed.pname) {
+        webgl_state::Parameter::Current(value) => { rv.set(value); return; }
+        webgl_state::Parameter::Null => { rv.set_null(); return; }
+        webgl_state::Parameter::Unchanged => {}
+    }
+    if parsed.pname == WEBGL_VIEWPORT {
+        return_webgl_viewport(scope, args.this(), &mut rv);
         return;
     }
-    match parsed.pname {
-        WEBGL_VIEWPORT => return_webgl_viewport(scope, args.this(), &mut rv),
-        0x84FF if get_private_value(scope, args.this(), WEBGL_ANISOTROPY_EXTENSION_SLOT).is_some() => rv.set(v8::Integer::new(scope, 16).into()),
-        0x846D | 0x846E => rv.set(webgl_float32_array(scope, &[1.0, 1.0])),
-        0x0D3A => rv.set(webgl_int32_array(scope, &WEBGL_MAX_VIEWPORT_DIMS)),
-        0x0D52..=0x0D55 => rv.set(v8::Integer::new(scope, 8).into()),
-        0x0D56 => rv.set(v8::Integer::new(scope, 24).into()),
-        0x0D57 => rv.set(v8::Integer::new(scope, 0).into()),
-        0x0D33 | 0x84E8 | 0x851C => rv.set(v8::Integer::new(scope, 4096).into()),
-        0x8869 => rv.set(v8::Integer::new(scope, 16).into()),
-        0x8872 | 0x8B4C => rv.set(v8::Integer::new(scope, 8).into()),
-        0x8B4D => rv.set(v8::Integer::new(scope, 16).into()),
-        0x8DFB..=0x8DFD => rv.set(v8::Integer::new(scope, 128).into()),
-        0x1F00 | 0x9245 => rv.set(v8::String::empty(scope).into()),
-        0x1F01 | 0x9246 => rv.set(v8::String::empty(scope).into()),
-        0x1F02 => rv.set(v8::String::new(scope, "WebGL 1.0").unwrap().into()),
-        0x8B8C => rv.set(v8::String::new(scope, "WebGL GLSL ES 1.0").unwrap().into()),
-        _ => rv.set(v8::null(scope).into()),
-    }
+    let value = match webgl_profile_parameter(scope, args.this(), parsed.pname, false) {
+        Some(value) => value,
+        None if parsed.pname == 0x84FF => v8::Integer::new(scope, 16).into(),
+        None => webgl_state::default_parameter(scope, args.this(), false, parsed.pname),
+    };
+    rv.set(value);
 }
 
 /// 读取WebGL2参数；参数为V8调用和返回槽，无Rust返回值；非法receiver/转换抛TypeError，扩展枚举按启用状态处理，不混用WebGL1 receiver。
@@ -449,54 +320,21 @@ pub(crate) fn webgl2_get_parameter_callback<'s>(
         rv.set_null();
         return;
     }
-    if let Some(value) = webgl_profile_parameter(scope, args.this(), parsed.pname, true) {
-        rv.set(value);
+    match webgl_state::current_parameter(scope, args.this(), true, parsed.pname) {
+        webgl_state::Parameter::Current(value) => { rv.set(value); return; }
+        webgl_state::Parameter::Null => { rv.set_null(); return; }
+        webgl_state::Parameter::Unchanged => {}
+    }
+    if parsed.pname == WEBGL_VIEWPORT {
+        return_webgl_viewport(scope, args.this(), &mut rv);
         return;
     }
-    match parsed.pname {
-        WEBGL_VIEWPORT => return_webgl_viewport(scope, args.this(), &mut rv),
-        0x8B9B => rv.set(v8::Integer::new(scope, 0x1908).into()),
-        0x84FF if get_private_value(scope, args.this(), WEBGL_ANISOTROPY_EXTENSION_SLOT).is_some() => rv.set(v8::Integer::new(scope, 16).into()),
-        0x8B9A => rv.set(v8::Integer::new(scope, 0x1401).into()),
-        0x8073 => rv.set(v8::Integer::new(scope, 2048).into()),
-        0x80E8 | 0x80E9 => rv.set(v8::Integer::new(scope, i32::MAX).into()),
-        0x84FD => rv.set(v8::Integer::new(scope, 15).into()),
-        0x8824 | 0x8CDF => rv.set(v8::Integer::new(scope, 6).into()),
-        0x8B49 | 0x8B4A => rv.set(v8::Integer::new(scope, 16_384).into()),
-        0x88FF => rv.set(v8::Integer::new(scope, 2048).into()),
-        0x8905 => rv.set(v8::Integer::new(scope, 7).into()),
-        0x8904 => rv.set(v8::Integer::new(scope, -8).into()),
-        0x8B4B => rv.set(v8::Integer::new(scope, 124).into()),
-        0x8C80 | 0x8C8B => rv.set(v8::Integer::new(scope, 4).into()),
-        0x8C8A | 0x9122 | 0x9125 => rv.set(v8::Integer::new(scope, 128).into()),
-        0x8D57 => rv.set(v8::Integer::new(scope, 4).into()),
-        0x8A2B | 0x8A2D => rv.set(v8::Integer::new(scope, 14).into()),
-        0x8A2E => rv.set(v8::Integer::new(scope, 60).into()),
-        0x8A2F => rv.set(v8::Integer::new(scope, 72).into()),
-        0x8A30 => rv.set(v8::Integer::new(scope, 65_536).into()),
-        0x8A31 | 0x8A33 => rv.set(v8::Integer::new(scope, 245_760).into()),
-        0x9111 | 0x9247 => rv.set(v8::Integer::new(scope, 0).into()),
-        0x8D6B => rv.set(v8::Integer::new(scope, 1_073_741_823).into()),
-        0x8A34 => rv.set(v8::Integer::new(scope, 256).into()),
-        0x1F00 => rv.set(v8str(scope, "WebKit").into()),
-        0x1F01 => rv.set(v8str(scope, "WebKit WebGL").into()),
-        0x9245 | 0x9246 => rv.set(v8::String::empty(scope).into()),
-        0x1F02 => rv.set(v8str(scope, "WebGL 2.0 (OpenGL ES 3.0 Chromium)").into()),
-        0x8B8C => {
-            rv.set(v8str(scope, "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)").into())
-        }
-        0x86A3 => rv.set(webgl_uint32_array(scope, &[])),
-        0x0D33 | 0x84E8 | 0x851C => rv.set(v8::Integer::new(scope, 8192).into()),
-        0x0D3A => rv.set(webgl_int32_array(scope, &WEBGL_MAX_VIEWPORT_DIMS)),
-        0x846D | 0x846E => rv.set(webgl_float32_array(scope, &[1.0, 1.0])),
-        0x0D52..=0x0D55 => rv.set(v8::Integer::new(scope, 8).into()),
-        0x0D56 => rv.set(v8::Integer::new(scope, 24).into()),
-        0x0D57 => rv.set(v8::Integer::new(scope, 0).into()),
-        0x8869 => rv.set(v8::Integer::new(scope, 16).into()),
-        0x8872 | 0x8B4C => rv.set(v8::Integer::new(scope, 16).into()),
-        0x8B4D => rv.set(v8::Integer::new(scope, 64).into()),
-        _ => rv.set(v8::null(scope).into()),
-    }
+    let value = match webgl_profile_parameter(scope, args.this(), parsed.pname, true) {
+        Some(value) => value,
+        None if parsed.pname == 0x84FF => v8::Integer::new(scope, 16).into(),
+        None => webgl_state::default_parameter(scope, args.this(), true, parsed.pname),
+    };
+    rv.set(value);
 }
 
 /// 读取context所属Realm的WebGL参数；参数为作用域、合法context、枚举和版本标记，返回配置值或None；缺失沿既有后端回退，跨Realm借用方法不读取调用方配置。
@@ -561,21 +399,24 @@ fn numeric_profile_array(value: &serde_json::Value) -> Option<Vec<f64>> {
 }
 
 #[derive(Clone, Copy)]
-enum WebGlArrayKind {
+pub(super) enum WebGlArrayKind {
     Int32,
     Uint32,
     Float32,
 }
 
-fn webgl_float32_array<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    values: &[f32],
-) -> v8::Local<'s, v8::Value> {
-    webgl_float32_array_from_values(
-        scope,
-        &values.iter().map(|value| *value as f64).collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|| v8::Array::new(scope, 0).into())
+/// 按类型建立 TypedArray；数值按目标元素类型截断，分配失败时返回空数组。
+pub(super) fn webgl_array<'s>(scope: &mut v8::PinScope<'s, '_>, kind: WebGlArrayKind, values: &[f64]) -> v8::Local<'s, v8::Value> {
+    match kind {
+        WebGlArrayKind::Float32 => webgl_float32_array_from_values(scope, values).unwrap_or_else(|| v8::Array::new(scope, 0).into()),
+        WebGlArrayKind::Int32 => webgl_int32_array(scope, &values.iter().map(|value| *value as i32).collect::<Vec<_>>()),
+        WebGlArrayKind::Uint32 => webgl_uint32_array(scope, &values.iter().map(|value| *value as u32).collect::<Vec<_>>()),
+    }
+}
+
+/// 建立 `WebGLActiveInfo`；参数为变量名、GL 类型与数组长度，原型或品牌不可用时返回 None。
+pub(super) fn webgl_active_info<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str, kind: u32, size: u32) -> Option<v8::Local<'s, v8::Object>> {
+    interfaces::active_info(scope, name, kind, size)
 }
 
 fn webgl_float32_array_from_values<'s>(
@@ -601,20 +442,13 @@ fn webgl_profile_extensions<'s>(
     crate::fingerprint_profile::value(scope, profile.cap_value("canvas", if webgl2 { "webgl2Extensions" } else { "webglExtensions" })?)
 }
 
-/// 判断context所属profile是否声明扩展；参数为作用域、合法context、扩展名和版本，返回布尔值；数组形状异常返回false，不借用调用方Realm配置。
-fn webgl_profile_has_extension<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, name: &str, webgl2: bool) -> bool {
-    let Some(value) = webgl_profile_extensions(scope, context, webgl2) else {
-        return false;
-    };
-    let Some(array) = v8::Local::<v8::Array>::try_from(value).ok() else {
-        return false;
-    };
-    (0..array.length()).any(|index| {
-        array
-            .get_index(scope, index)
-            .and_then(|item| item.to_string(scope))
-            .is_some_and(|item| item.to_rust_string_lossy(scope) == name)
-    })
+/// 当前可用的扩展名：优先使用配置列表，没有配置时为 Windows 版 Chrome 的默认列表。参数为作用域、合法 context 与版本标记，无错误。
+fn webgl_supported_extension_names<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, webgl2: bool) -> Vec<String> {
+    let configured = webgl_profile_extensions(scope, context, webgl2).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok());
+    match configured {
+        Some(array) => (0..array.length()).filter_map(|index| array.get_index(scope, index)).map(|value| value.to_rust_string_lossy(scope)).collect(),
+        None => webgl_state::default_extensions(webgl2).iter().map(|name| (*name).to_owned()).collect(),
+    }
 }
 
 pub(crate) fn webgl2_get_internalformat_parameter_callback<'s>(
@@ -674,88 +508,6 @@ fn webgl_uint32_array<'s>(
         .into()
 }
 
-pub(crate) fn webgl_create_buffer_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlBufferHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLBuffer handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_create_framebuffer_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlFramebufferHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLFramebuffer handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_create_renderbuffer_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlRenderbufferHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLRenderbuffer handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_check_framebuffer_status_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Integer::new(scope, 0x8CD5).into());
-}
-
-pub(crate) fn webgl_create_program_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlProgramHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLProgram handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_create_shader_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlShaderHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLShader handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_uniform_location_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlUniformLocationHandleDeclaration::new()
-        .bind(scope)
-        .expect("WebGLUniformLocation handle declaration should bind");
-    rv.set(value.into());
-}
-
-pub(crate) fn webgl_get_attrib_location_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Integer::new(scope, 0).into());
-}
-
 /// 消费一个原生GL错误标志；参数为V8调用与返回槽，无Rust返回值；非法receiver抛TypeError，不同错误类型分别保留，同类重复不增加队列。
 pub(crate) fn webgl_get_error_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -766,6 +518,10 @@ pub(crate) fn webgl_get_error_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     };
+    if let Some(error) = webgl_state::take_lost_error(scope, args.this()) {
+        rv.set(v8::Integer::new_from_unsigned(scope, error).into());
+        return;
+    }
     let (error, pending) = if errors == 0 { (0, 0) } else { (WEBGL_INVALID_ENUM + errors.trailing_zeros(), errors & (errors - 1)) };
     rv.set(v8::Integer::new_from_unsigned(scope, error).into());
     set_private_value(
@@ -777,7 +533,7 @@ pub(crate) fn webgl_get_error_callback<'s>(
 }
 
 /// 合并原生GL错误类型；参数为合法context和GL错误枚举，无返回值/异常；私有位图保持O(1)且不会覆盖其他待消费错误，只供已校验receiver的回调调用。
-fn record_webgl_error<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, error: u32) {
+pub(super) fn record_webgl_error<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, error: u32) {
     let pending = get_private_value(scope, context, WEBGL_ERROR_SLOT).and_then(|value| value.uint32_value(scope)).unwrap_or(0);
     set_private_value(scope, context, WEBGL_ERROR_SLOT, v8::Integer::new_from_unsigned(scope, pending | (1 << (error - WEBGL_INVALID_ENUM))).into());
 }
@@ -878,53 +634,44 @@ pub(super) fn initialize_attached_webgl_viewport<'s>(
     }
 }
 
-pub(crate) fn webgl_boolean_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Boolean::new(scope, true).into());
-}
-
-pub(crate) fn webgl_get_shader_info_log_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::String::empty(scope).into());
-}
-
-pub(crate) fn webgl_noop_callback(
-    _scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-}
-
-pub(crate) fn webgl_get_context_attributes_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value = WebGlContextAttributes::default()
-        .bind(scope)
-        .expect("WebGL context attributes declaration should bind");
-    rv.set(value.into());
-}
-
 #[derive(WebApiObject)]
 #[webapi(plain, data_properties, enumerable)]
-struct WebGlContextAttributes {
-    alpha: bool,
-    antialias: bool,
-    depth: bool,
+pub(super) struct WebGlContextAttributes {
+    pub(super) alpha: bool,
+    pub(super) antialias: bool,
+    pub(super) depth: bool,
     desynchronized: bool,
     fail_if_major_performance_caveat: bool,
     premultiplied_alpha: bool,
     preserve_drawing_buffer: bool,
-    stencil: bool,
+    pub(super) stencil: bool,
     xr_compatible: bool,
     power_preference: &'static str,
+}
+
+impl WebGlContextAttributes {
+    /// 从 `getContext()` 第二个参数读取选项；非对象或成员缺省时取默认值，读取时页面 getter 抛出的异常保留在 V8 中。
+    pub(super) fn from_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> Self {
+        let mut attributes = Self::default();
+        let Ok(options) = v8::Local::<v8::Object>::try_from(options) else { return attributes; };
+        for (name, target) in [
+            ("alpha", &mut attributes.alpha),
+            ("antialias", &mut attributes.antialias),
+            ("depth", &mut attributes.depth),
+            ("desynchronized", &mut attributes.desynchronized),
+            ("failIfMajorPerformanceCaveat", &mut attributes.fail_if_major_performance_caveat),
+            ("premultipliedAlpha", &mut attributes.premultiplied_alpha),
+            ("preserveDrawingBuffer", &mut attributes.preserve_drawing_buffer),
+            ("stencil", &mut attributes.stencil),
+            ("xrCompatible", &mut attributes.xr_compatible),
+        ] {
+            if let Some(value) = options.get(scope, v8str(scope, name).into()).filter(|value| !value.is_undefined()) { *target = value.boolean_value(scope); }
+        }
+        if let Some(value) = options.get(scope, v8str(scope, "powerPreference").into()) {
+            attributes.power_preference = match value.to_rust_string_lossy(scope).as_str() { "high-performance" => "high-performance", "low-power" => "low-power", _ => "default" };
+        }
+        attributes
+    }
 }
 
 impl Default for WebGlContextAttributes {
@@ -944,12 +691,10 @@ impl Default for WebGlContextAttributes {
     }
 }
 
-pub(crate) fn webgl_is_context_lost_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Boolean::new(scope, false).into());
+/// `isContextLost()`；非法 receiver 抛 TypeError。
+pub(crate) fn webgl_is_context_lost_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if get_private_value(scope, args.this(), WEBGL_ERROR_SLOT).is_none() { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set_bool(webgl_state::is_lost(scope, args.this()));
 }
 
 /// 返回当前WebGL后端的着色器精度对象；参数为V8作用域、shader/precision枚举和返回槽，无Rust返回值；非法receiver/缺参抛TypeError，非法枚举返回null并记录GL错误；合法跨Realm调用不依赖全局构造器。
@@ -975,6 +720,7 @@ pub(crate) fn webgl2_get_shader_precision_format_callback<'s>(scope: &mut v8::Pi
 
 /// 共用两接口的能力计算；参数为已校验context、两枚举和返回槽，无返回值；非法枚举返回null/GL错误，工厂使用原生私有槽，不再重复receiver品牌判断。
 fn webgl_shader_precision_format<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, shader_type: u32, precision_type: u32, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if webgl_state::is_lost(scope, context) { rv.set_null(); return; }
     let precision = match (shader_type, precision_type) {
         (0x8B30 | 0x8B31, 0x8DF0..=0x8DF2) => Some((23, 127, 127)),
         (0x8B30 | 0x8B31, 0x8DF3..=0x8DF5) => Some((0, 31, 30)),
@@ -1009,13 +755,6 @@ struct WebGlShaderPrecisionFormat<'s> {
     range_min: i32,
     #[webapi(slot = interfaces::RANGE_MAX)]
     range_max: i32,
-}
-
-pub(crate) fn webgl_lose_context_noop_callback(
-    _scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
 }
 
 pub(super) fn init_webgl2_context_object<'s>(
@@ -1097,23 +836,4 @@ pub(crate) fn webgl2_color_space_setter_callback<'s>(
         set_private_value(scope, args.this(), slot, value.into());
     }
     rv.set_undefined();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::WebGlExtension;
-
-    #[test]
-    fn webgl_extension_names_are_case_sensitive() {
-        assert_eq!(
-            "WEBGL_debug_renderer_info".parse::<WebGlExtension>(),
-            Ok(WebGlExtension::DebugRendererInfo)
-        );
-        assert_eq!(
-            "WEBGL_lose_context".parse::<WebGlExtension>(),
-            Ok(WebGlExtension::LoseContext)
-        );
-        assert!("webgl_lose_context".parse::<WebGlExtension>().is_err());
-        assert!("WEBGL_debug_shaders".parse::<WebGlExtension>().is_err());
-    }
 }

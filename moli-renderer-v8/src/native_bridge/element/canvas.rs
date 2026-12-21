@@ -218,6 +218,9 @@ pub(crate) fn canvas_get_context_callback<'s>(
     ) && let Ok(context) = v8::Local::<v8::Object>::try_from(value)
     {
         attach_canvas_like_context_object(scope, canvas, context);
+        if matches!(kind, CanvasContextKind::WebGl | CanvasContextKind::WebGl2) {
+            crate::context_bootstrap::initialize_webgl_context_attributes(scope, context, args.get(1));
+        }
     }
     rv.set(value);
 }

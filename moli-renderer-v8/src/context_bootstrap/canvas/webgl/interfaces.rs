@@ -58,3 +58,17 @@ fn slot_getter<'s>(
         rv.set(value);
     }
 }
+
+/// 建立活动变量信息对象；字段放在私有槽，由原型 getter 读取。
+pub(super) fn active_info<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str, kind: u32, size: u32) -> Option<v8::Local<'s, v8::Object>> {
+    let object = v8::Object::new(scope);
+    if let Some(prototype) = global_constructor_prototype(scope, "WebGLActiveInfo") { object.set_prototype(scope, prototype.into()); }
+    web_api_interfaces::WebGLActiveInfo::DESCRIPTOR.initialize(scope, object).ok()?;
+    let name = v8_string(scope, name)?;
+    set_private_value(scope, object, ACTIVE_NAME, name.into());
+    for (slot, value) in [(ACTIVE_TYPE, kind), (ACTIVE_SIZE, size)] {
+        let value = v8::Integer::new_from_unsigned(scope, value).into();
+        set_private_value(scope, object, slot, value);
+    }
+    Some(object)
+}

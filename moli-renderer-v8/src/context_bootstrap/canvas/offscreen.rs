@@ -246,14 +246,17 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         OFFSCREEN_CANVAS_CONTEXT_SLOT,
         context.into(),
     );
-    let kind = v8str(scope, kind.label());
+    let label = v8str(scope, kind.label());
     set_private_value(
         scope,
         args.this(),
         OFFSCREEN_CANVAS_CONTEXT_KIND_SLOT,
-        kind.into(),
+        label.into(),
     );
     attach_canvas_like_context_object(scope, args.this(), context);
+    if matches!(kind, CanvasContextKind::WebGl | CanvasContextKind::WebGl2) {
+        super::initialize_webgl_context_attributes(scope, context, args.get(1));
+    }
     rv.set(context.into());
 }
 

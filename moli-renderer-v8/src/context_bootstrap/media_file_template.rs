@@ -38,16 +38,12 @@ use super::canvas::{
     canvas_context_stroke_style_setter_callback, canvas_context_stroke_text_callback,
     canvas_context_transform_callback, canvas_context_translate_callback,
     canvas_gradient_add_color_stop_callback, install_canvas_template_bindings,
-    webgl_boolean_callback, webgl_check_framebuffer_status_callback, webgl_create_buffer_callback,
-    webgl_create_framebuffer_callback, webgl_create_program_callback,
-    webgl_create_renderbuffer_callback, webgl_create_shader_callback,
-    webgl_get_attrib_location_callback, webgl_get_context_attributes_callback,
+                webgl_get_context_attributes_callback,
     webgl_get_error_callback, webgl_get_extension_callback, webgl_get_parameter_callback,
-    webgl_get_shader_info_log_callback, webgl_get_shader_precision_format_callback,
+    webgl_get_shader_precision_format_callback,
     webgl2_get_shader_precision_format_callback,
     webgl_get_supported_extensions_callback, webgl_is_context_lost_callback,
-    webgl_lose_context_noop_callback, webgl_noop_callback, webgl_uniform_location_callback,
-    webgl_viewport_callback, webgl2_color_space_getter_callback,
+    webgl_lose_context_callback,     webgl_viewport_callback, webgl2_color_space_getter_callback,
     webgl2_color_space_setter_callback, webgl2_get_extension_callback,
     webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
     webgl2_get_supported_extensions_callback,
@@ -55,13 +51,10 @@ use super::canvas::{
 use crate::web_api_interfaces;
 use crate::webidl;
 use crate::{
-    util::callback_data_index_value, util::get_private_value, util::global_constructor_prototype,
-    util::set_private_value, util::throw_type_error, xml_serializer,
+    util::callback_data_index_value, util::global_constructor_prototype, util::throw_type_error, xml_serializer,
 };
 use moli_webapi_declare::WebApiFunctionTemplate;
 
-const WEBGL_SHADER_SOURCE_SLOT: &str = "__moliWebGlShaderSource";
-const WEBGL_SHADER_COMPILED_SLOT: &str = "__moliWebGlShaderCompiled";
 
 fn radial_gradient_values_valid(values: &[f64; 6]) -> bool {
     values.iter().all(|value| value.is_finite()) && values[2] >= 0.0 && values[5] >= 0.0
@@ -130,64 +123,10 @@ mod p3_self_check {
     }
 }
 
-fn webgl_shader_receiver<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Local::<v8::Object>::try_from(value).ok()?;
-    if !web_api_interfaces::WebGLShader::is_instance(scope, object) {
-        throw_type_error(scope, "WebGLShader method called on incompatible receiver.");
-        return None;
-    }
-    Some(object)
-}
-
-pub(crate) fn webgl_shader_source_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(shader) = webgl_shader_receiver(scope, args.get(0)) else {
-        return;
-    };
-    let source = match webidl::convert::<webidl::DomString>(
-        scope,
-        args.get(1),
-        webidl::Context::argument("WebGLRenderingContext.shaderSource", 2),
-    ) {
-        Ok(value) => value.0,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
-    set_private_value(
-        scope,
-        shader,
-        WEBGL_SHADER_SOURCE_SLOT,
-        v8::String::new(scope, &source).unwrap().into(),
-    );
-    rv.set_undefined();
-}
-
-pub(crate) fn webgl_compile_shader_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(shader) = webgl_shader_receiver(scope, args.get(0)) else {
-        return;
-    };
-    let compiled = get_private_value(scope, shader, WEBGL_SHADER_SOURCE_SLOT).is_some();
-    set_private_value(
-        scope,
-        shader,
-        WEBGL_SHADER_COMPILED_SLOT,
-        v8::Boolean::new(scope, compiled).into(),
-    );
-    rv.set_undefined();
-}
-
+/// `readPixels()`：不做光栅化，像素依次取自配置、最近一次整屏清除色，最后补零。
+///
+/// 配置键为 `canvas.webglData`（WebGL1）与 `canvas.webgl2Data`（WebGL2），值是 Base64 的 RGBA 字节。
+/// 非法 receiver 或目标不是 ArrayBufferView 时抛 TypeError。
 pub(crate) fn webgl_read_pixels_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -212,19 +151,12 @@ pub(crate) fn webgl_read_pixels_callback<'s>(
         .saturating_mul(height)
         .saturating_mul(4)
         .min(view.byte_length());
+    let clear_color = super::canvas::webgl_known_clear_color(scope, args.this());
     let data = view.data();
     if !data.is_null() && byte_count != 0 {
-        let configured =
-            web_api_interfaces::WebGL2RenderingContext::is_instance(scope, args.this())
-                .then(|| crate::fingerprint_profile::profile(scope))
-                .flatten()
-                .and_then(|profile| {
-                    profile
-                        .section("canvas")
-                        .and_then(|canvas| canvas.get("webgl2Data"))
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned)
-                })
+        let key = if web_api_interfaces::WebGL2RenderingContext::is_instance(scope, args.this()) { "webgl2Data" } else { "webglData" };
+        let configured = crate::fingerprint_profile::profile(scope)
+                .and_then(|profile| profile.section("canvas")?.get(key)?.as_str().map(str::to_owned))
                 .and_then(|encoded| {
                     base64::engine::general_purpose::STANDARD
                         .decode(encoded)
@@ -245,8 +177,10 @@ pub(crate) fn webgl_read_pixels_callback<'s>(
                     );
                 }
             } else {
-                // The renderer has no GPU backing store yet; deterministic zeroed RGBA bytes preserve the write contract.
-                std::ptr::write_bytes(data.cast::<u8>(), 0, byte_count);
+                let color = clear_color.unwrap_or([0; 4]);
+                for (offset, value) in color.iter().cycle().take(byte_count).enumerate() {
+                    data.cast::<u8>().add(offset).write(*value);
+                }
             }
         }
     }
@@ -880,10 +814,10 @@ struct MediaRecorderStaticDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WEBGLLoseContext, enumerable)]
 struct WebGlLoseContextTemplateMethodsDeclaration {
-    #[webapi(method = "loseContext", length = 0, callback = webgl_lose_context_noop_callback)]
+    #[webapi(method = "loseContext", length = 0, callback = webgl_lose_context_callback, data = v8::Boolean::new(scope, true))]
     lose_context: (),
 
-    #[webapi(method = "restoreContext", length = 0, callback = webgl_lose_context_noop_callback)]
+    #[webapi(method = "restoreContext", length = 0, callback = webgl_lose_context_callback, data = v8::Boolean::new(scope, false))]
     restore_context: (),
 }
 

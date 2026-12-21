@@ -367,3 +367,12 @@ fn value_event_constructor<'s>(
         rv.set(args.this().into());
     }
 }
+
+/// 建立浏览器派发的 `WebGLContextEvent`；`cancelable` 仅 `webglcontextlost` 为真，不冒泡。初始化失败返回 None。
+pub(in crate::context_bootstrap) fn new_trusted_webgl_context_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, cancelable: bool) -> Option<v8::Local<'s, v8::Object>> {
+    let constructor = crate::context_bootstrap::shared::global_constructor_object(scope, "WebGLContextEvent").and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let options = new_null_prototype_object(scope);
+    let cancelable = v8::Boolean::new(scope, cancelable).into();
+    options.set(scope, v8str(scope, "cancelable").into(), cancelable)?;
+    constructor.new_instance(scope, &[v8str(scope, event_type).into(), options.into()])
+}

@@ -662,31 +662,31 @@ pub(super) struct WebGl1Part0 {
     member_299: (),
     #[webapi(constant = "BROWSER_DEFAULT_WEBGL", value = 0x9244u32, dont_delete)]
     member_300: (),
-    #[webapi(method = "activeTexture", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "activeTexture", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "activeTexture"))]
     member_301: (),
-    #[webapi(method = "attachShader", length = 2, callback = webgl_noop_callback)]
+    #[webapi(method = "attachShader", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "attachShader"))]
     member_302: (),
-    #[webapi(method = "bindAttribLocation", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "bindAttribLocation", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bindAttribLocation"))]
     member_303: (),
-    #[webapi(method = "bindRenderbuffer", length = 2, callback = webgl_noop_callback)]
+    #[webapi(method = "bindRenderbuffer", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bindRenderbuffer"))]
     member_304: (),
-    #[webapi(method = "blendColor", length = 4, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "blendColor", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "blendColor"))]
     member_305: (),
-    #[webapi(method = "blendEquation", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "blendEquation", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "blendEquation"))]
     member_306: (),
-    #[webapi(method = "blendEquationSeparate", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "blendEquationSeparate", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "blendEquationSeparate"))]
     member_307: (),
-    #[webapi(method = "blendFunc", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "blendFunc", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "blendFunc"))]
     member_308: (),
-    #[webapi(method = "blendFuncSeparate", length = 4, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "blendFuncSeparate", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "blendFuncSeparate"))]
     member_309: (),
-    #[webapi(method = "bufferData", length = 3, callback = webgl_noop_callback)]
+    #[webapi(method = "bufferData", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bufferData"))]
     member_310: (),
     #[webapi(method = "bufferSubData", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_311: (),
-    #[webapi(method = "checkFramebufferStatus", length = 1, callback = webgl_check_framebuffer_status_callback)]
+    #[webapi(method = "checkFramebufferStatus", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "checkFramebufferStatus"))]
     member_312: (),
-    #[webapi(method = "compileShader", length = 1, callback = crate::context_bootstrap::media_file_template::webgl_compile_shader_callback)]
+    #[webapi(method = "compileShader", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "compileShader"))]
     member_313: (),
     #[webapi(method = "compressedTexImage2D", length = 7, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_314: (),
@@ -696,65 +696,65 @@ pub(super) struct WebGl1Part0 {
     member_316: (),
     #[webapi(method = "copyTexSubImage2D", length = 8, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_317: (),
-    #[webapi(method = "createBuffer", length = 0, callback = webgl_create_buffer_callback)]
+    #[webapi(method = "createBuffer", length = 0, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createBuffer"))]
     member_318: (),
-    #[webapi(method = "createFramebuffer", length = 0, callback = webgl_create_framebuffer_callback)]
+    #[webapi(method = "createFramebuffer", length = 0, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createFramebuffer"))]
     member_319: (),
-    #[webapi(method = "createProgram", length = 0, callback = webgl_create_program_callback)]
+    #[webapi(method = "createProgram", length = 0, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createProgram"))]
     member_320: (),
-    #[webapi(method = "createRenderbuffer", length = 0, callback = webgl_create_renderbuffer_callback)]
+    #[webapi(method = "createRenderbuffer", length = 0, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createRenderbuffer"))]
     member_321: (),
-    #[webapi(method = "createShader", length = 1, callback = webgl_create_shader_callback)]
+    #[webapi(method = "createShader", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createShader"))]
     member_322: (),
-    #[webapi(method = "createTexture", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "createTexture", length = 0, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "createTexture"))]
     member_323: (),
-    #[webapi(method = "cullFace", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "cullFace", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "cullFace"))]
     member_324: (),
-    #[webapi(method = "deleteBuffer", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "deleteBuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteBuffer"))]
     member_325: (),
-    #[webapi(method = "deleteFramebuffer", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "deleteFramebuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteFramebuffer"))]
     member_326: (),
-    #[webapi(method = "deleteProgram", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "deleteProgram", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteProgram"))]
     member_327: (),
-    #[webapi(method = "deleteRenderbuffer", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "deleteRenderbuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteRenderbuffer"))]
     member_328: (),
-    #[webapi(method = "deleteShader", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "deleteShader", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteShader"))]
     member_329: (),
-    #[webapi(method = "deleteTexture", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "deleteTexture", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "deleteTexture"))]
     member_330: (),
-    #[webapi(method = "depthFunc", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "depthFunc", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "depthFunc"))]
     member_331: (),
-    #[webapi(method = "depthMask", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "depthMask", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "depthMask"))]
     member_332: (),
-    #[webapi(method = "depthRange", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "depthRange", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "depthRange"))]
     member_333: (),
-    #[webapi(method = "detachShader", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "detachShader", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "detachShader"))]
     member_334: (),
-    #[webapi(method = "disable", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "disable", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "disable"))]
     member_335: (),
-    #[webapi(method = "enable", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "enable", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "enable"))]
     member_336: (),
     #[webapi(method = "finish", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_337: (),
     #[webapi(method = "flush", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_338: (),
-    #[webapi(method = "framebufferRenderbuffer", length = 4, callback = webgl_noop_callback)]
+    #[webapi(method = "framebufferRenderbuffer", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "framebufferRenderbuffer"))]
     member_339: (),
-    #[webapi(method = "framebufferTexture2D", length = 5, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "framebufferTexture2D", length = 5, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "framebufferTexture2D"))]
     member_340: (),
-    #[webapi(method = "frontFace", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "frontFace", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "frontFace"))]
     member_341: (),
     #[webapi(method = "generateMipmap", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_342: (),
-    #[webapi(method = "getActiveAttrib", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getActiveAttrib", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getActiveAttrib"))]
     member_343: (),
-    #[webapi(method = "getActiveUniform", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getActiveUniform", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getActiveUniform"))]
     member_344: (),
-    #[webapi(method = "getAttachedShaders", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getAttachedShaders", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getAttachedShaders"))]
     member_345: (),
-    #[webapi(method = "getAttribLocation", length = 2, callback = webgl_get_attrib_location_callback)]
+    #[webapi(method = "getAttribLocation", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getAttribLocation"))]
     member_346: (),
-    #[webapi(method = "getBufferParameter", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getBufferParameter", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getBufferParameter"))]
     member_347: (),
     #[webapi(method = "getContextAttributes", length = 0, callback = webgl_get_context_attributes_callback)]
     member_348: (),
@@ -762,102 +762,102 @@ pub(super) struct WebGl1Part0 {
     member_349: (),
     #[webapi(method = "getExtension", length = 1, callback = webgl_get_extension_callback)]
     member_350: (),
-    #[webapi(method = "getFramebufferAttachmentParameter", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getFramebufferAttachmentParameter", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getFramebufferAttachmentParameter"))]
     member_351: (),
     #[webapi(method = "getParameter", length = 1, callback = webgl_get_parameter_callback)]
     member_352: (),
-    #[webapi(method = "getProgramInfoLog", length = 1, callback = webgl_get_shader_info_log_callback)]
+    #[webapi(method = "getProgramInfoLog", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getProgramInfoLog"))]
     member_353: (),
-    #[webapi(method = "getProgramParameter", length = 2, callback = webgl_boolean_callback)]
+    #[webapi(method = "getProgramParameter", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getProgramParameter"))]
     member_354: (),
-    #[webapi(method = "getRenderbufferParameter", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getRenderbufferParameter", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getRenderbufferParameter"))]
     member_355: (),
-    #[webapi(method = "getShaderInfoLog", length = 1, callback = webgl_get_shader_info_log_callback)]
+    #[webapi(method = "getShaderInfoLog", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getShaderInfoLog"))]
     member_356: (),
-    #[webapi(method = "getShaderParameter", length = 2, callback = webgl_boolean_callback)]
+    #[webapi(method = "getShaderParameter", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getShaderParameter"))]
     member_357: (),
     #[webapi(method = "getShaderPrecisionFormat", length = 2, callback = webgl_get_shader_precision_format_callback)]
     member_358: (),
-    #[webapi(method = "getShaderSource", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getShaderSource", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getShaderSource"))]
     member_359: (),
     #[webapi(method = "getSupportedExtensions", length = 0, callback = webgl_get_supported_extensions_callback)]
     member_360: (),
-    #[webapi(method = "getTexParameter", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getTexParameter", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getTexParameter"))]
     member_361: (),
-    #[webapi(method = "getUniform", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getUniform", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getUniform"))]
     member_362: (),
-    #[webapi(method = "getUniformLocation", length = 2, callback = webgl_uniform_location_callback)]
+    #[webapi(method = "getUniformLocation", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getUniformLocation"))]
     member_363: (),
-    #[webapi(method = "getVertexAttrib", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getVertexAttrib", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getVertexAttrib"))]
     member_364: (),
-    #[webapi(method = "getVertexAttribOffset", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "getVertexAttribOffset", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "getVertexAttribOffset"))]
     member_365: (),
-    #[webapi(method = "hint", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "hint", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "hint"))]
     member_366: (),
-    #[webapi(method = "isBuffer", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isBuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isBuffer"))]
     member_367: (),
     #[webapi(method = "isContextLost", length = 0, callback = webgl_is_context_lost_callback)]
     member_368: (),
-    #[webapi(method = "isEnabled", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isEnabled", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isEnabled"))]
     member_369: (),
-    #[webapi(method = "isFramebuffer", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isFramebuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isFramebuffer"))]
     member_370: (),
-    #[webapi(method = "isProgram", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isProgram", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isProgram"))]
     member_371: (),
-    #[webapi(method = "isRenderbuffer", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isRenderbuffer", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isRenderbuffer"))]
     member_372: (),
-    #[webapi(method = "isShader", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isShader", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isShader"))]
     member_373: (),
-    #[webapi(method = "isTexture", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "isTexture", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "isTexture"))]
     member_374: (),
-    #[webapi(method = "lineWidth", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "lineWidth", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "lineWidth"))]
     member_375: (),
-    #[webapi(method = "linkProgram", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "linkProgram", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "linkProgram"))]
     member_376: (),
-    #[webapi(method = "pixelStorei", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "pixelStorei", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "pixelStorei"))]
     member_377: (),
-    #[webapi(method = "polygonOffset", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "polygonOffset", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "polygonOffset"))]
     member_378: (),
     #[webapi(method = "readPixels", length = 7, callback = crate::context_bootstrap::media_file_template::webgl_read_pixels_callback)]
     member_379: (),
-    #[webapi(method = "renderbufferStorage", length = 4, callback = webgl_noop_callback)]
+    #[webapi(method = "renderbufferStorage", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "renderbufferStorage"))]
     member_380: (),
-    #[webapi(method = "sampleCoverage", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "sampleCoverage", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "sampleCoverage"))]
     member_381: (),
-    #[webapi(method = "shaderSource", length = 2, callback = crate::context_bootstrap::media_file_template::webgl_shader_source_callback)]
+    #[webapi(method = "shaderSource", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "shaderSource"))]
     member_382: (),
-    #[webapi(method = "stencilFunc", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilFunc", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilFunc"))]
     member_383: (),
-    #[webapi(method = "stencilFuncSeparate", length = 4, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilFuncSeparate", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilFuncSeparate"))]
     member_384: (),
-    #[webapi(method = "stencilMask", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilMask", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilMask"))]
     member_385: (),
-    #[webapi(method = "stencilMaskSeparate", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilMaskSeparate", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilMaskSeparate"))]
     member_386: (),
-    #[webapi(method = "stencilOp", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilOp", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilOp"))]
     member_387: (),
-    #[webapi(method = "stencilOpSeparate", length = 4, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "stencilOpSeparate", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "stencilOpSeparate"))]
     member_388: (),
     #[webapi(method = "texImage2D", length = 6, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_389: (),
-    #[webapi(method = "texParameterf", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "texParameterf", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "texParameterf"))]
     member_390: (),
-    #[webapi(method = "texParameteri", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "texParameteri", length = 3, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "texParameteri"))]
     member_391: (),
     #[webapi(method = "texSubImage2D", length = 7, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_392: (),
-    #[webapi(method = "useProgram", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "useProgram", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "useProgram"))]
     member_393: (),
-    #[webapi(method = "validateProgram", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "validateProgram", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "validateProgram"))]
     member_394: (),
-    #[webapi(method = "bindBuffer", length = 2, callback = webgl_noop_callback)]
+    #[webapi(method = "bindBuffer", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bindBuffer"))]
     member_395: (),
-    #[webapi(method = "bindFramebuffer", length = 2, callback = webgl_noop_callback)]
+    #[webapi(method = "bindFramebuffer", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bindFramebuffer"))]
     member_396: (),
-    #[webapi(method = "bindTexture", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "bindTexture", length = 2, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "bindTexture"))]
     member_397: (),
-    #[webapi(method = "clear", length = 1, callback = webgl_noop_callback)]
+    #[webapi(method = "clear", length = 1, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "clear"))]
     member_398: (),
-    #[webapi(method = "clearColor", length = 4, callback = webgl_noop_callback)]
+    #[webapi(method = "clearColor", length = 4, callback = crate::context_bootstrap::canvas::webgl_state_method_callback, data = crate::context_bootstrap::canvas::webgl_method_data(scope, "clearColor"))]
     member_399: (),
 }
