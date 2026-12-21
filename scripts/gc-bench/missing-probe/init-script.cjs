@@ -1,0 +1,4 @@
+// I1/I2：init script 在主文档与跨域 iframe 内的执行情况；G7：在途验证另见 h2 采集
+const http=require('http');(async()=>{let port,got;const s=http.createServer((q,r)=>{r.setHeader('content-type','text/html');if(q.url==='/child')return r.end("<script>parent.postMessage({l:self.L,m:self.M},'*')</script>");r.end(`<iframe src="http://127.0.0.1:${port}/child"></iframe><script>addEventListener('message',e=>self.C=e.data)</script>`)});await new Promise(r=>s.listen(0,'127.0.0.1',r));port=s.address().port;
+const b=await require(process.argv[2]).createBrowser();const p=await b.newPage();await p.addInitScript("self.L=location.href+' top='+(top===self)");await p.addInitScript("self.M='第2个'");await p.goto(`http://localhost:${port}/`);await new Promise(r=>setTimeout(r,800));
+console.log('主文档',await p.evaluate("JSON.stringify([self.L,self.M])"));console.log('跨域iframe',await p.evaluate("JSON.stringify(self.C||null)"));await b.close();process.exit(0)})()

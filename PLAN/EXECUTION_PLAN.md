@@ -1145,3 +1145,10 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【文件】`moli-fetch/src/{blocking/mod.rs,blocking/priority.rs,wreq_transport.rs,wreq_transport/wire_headers.rs}`、`moli-renderer-v8/src/{runtime/page_vm/followed_navigation.rs,network/request_client.rs,network_host/headers/,network_host/image.rs,worker/global_scope/import_scripts.rs}`、四个 `webgl_*.rs`；验收脚本 `scripts/gc-bench/{s385-accept.cjs,headers-diff.cjs}`。
 - 【证据】Actions 50515065950；验收 30/30、10 套回归通过，详见 MOLI_IMPROVEMENTS 2026-12-19 / S385。
 - 【后续，均待用户决定】窗口初始化提速（跨源外壳与脱离节点方法改为用到才装、全局模板快照小样）；第三方依赖编译缓存；C7–C16。
+
+## S386 差异清单复核（20261221）
+
+- 【状态】复核完成，未改产品代码，等用户定批次。
+- 【前置】用户 2026-12-21 上传 `/opt/claude/补齐/MISSING.md` 要求查看。
+- 【文件】结论见 [S386-missing-triage.md](S386-missing-triage.md)；探针 `scripts/gc-bench/missing-probe/`。
+- 【证据】S385 arm64 SDK 对 Google Chrome 154.0.8037.92 与 159，Linux arm64 有界面，2026-12-21 采集。
