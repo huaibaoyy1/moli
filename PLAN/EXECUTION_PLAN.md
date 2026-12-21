@@ -1152,3 +1152,21 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【前置】用户 2026-12-21 上传 `/opt/claude/补齐/MISSING.md` 要求查看。
 - 【文件】结论见 [S386-missing-triage.md](S386-missing-triage.md)；探针 `scripts/gc-bench/missing-probe/`。
 - 【证据】S385 arm64 SDK 对 Google Chrome 154.0.8037.92 与 159，Linux arm64 有界面，2026-12-21 采集。
+
+## S387 补齐差异清单（20261221 开始）
+
+- 【状态】进行中。
+- 【前置】用户 2026-12-21 决定：渲染结果用配置返回，不做真实渲染；乙类既可配置，又要有符合 Chrome 154 的默认值；乙、丙两类全部做。
+- 【依据】[S386-missing-triage.md](S386-missing-triage.md)。
+- 【批次】均由主线程串行完成，每批单独提交，只编 arm64 验收：
+
+```
+A 跨域窗口（U3 U4 U5 G0 E23）
+B 报错文字（16 项）
+C WebGL 状态（F1 C3 E13 E20 W5，新发现的着色器、getError、getContextAttributes，WebGL1 readPixels 配置键）
+D 2D 画布、字体、SVG 文本（C2 G1 E24 E25 E30 命中判断 E39 E42 F2 F3 E21 F4 E49 W7 G2）
+E 计时、音频、WebRTC（S2 E48 T1 T3 C9 C10 F7）
+F 缺的接口与标签（E16 E27 E34 E35 E40 E43 E55 G4 V2 V3 V5 W2 W3）
+G 乙类默认值与配置入口（F5 V1 E14 E15 E18 E19 E22 E38 E52）
+```
+

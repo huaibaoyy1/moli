@@ -38,7 +38,7 @@ pub(in crate::native_bridge::context_host::child_frame_runtime) fn initialize_ch
     validate_registered_realm(host, scope, init)?;
     let snapshot = capture_child_window_realm_snapshot(host, init)?;
     let (parent, top) =
-        host.child_browsing_context_parent_top_for_realm_global(scope, init.handle, global);
+        host.child_browsing_context_parent_top_windows(scope, init.handle, global);
 
     validate_child_window_realm_snapshot(host, &snapshot)?;
     install_child_window_identity_slots(scope, global, init.handle, parent, top);

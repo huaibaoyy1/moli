@@ -217,12 +217,6 @@ fn build_detached_cross_origin_window_index_proxy<'s>(
     proxy
 }
 
-fn build_cross_origin_top_window_proxy<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> v8::Local<'s, v8::Object> {
-    build_cross_origin_top_level_window_proxy(scope, PendingWindowMessageEndpoint::TopWindow)
-}
-
 fn build_cross_origin_popup_window_proxy<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     popup_id: u64,
@@ -239,20 +233,14 @@ fn build_cross_origin_top_level_window_proxy<'s>(
 ) -> v8::Local<'s, v8::Object> {
     let window = new_null_prototype_object(scope);
     match endpoint {
-        PendingWindowMessageEndpoint::TopWindow => set_private_value(
-            scope,
-            window,
-            window_host::TOP_WINDOW_MESSAGE_ENDPOINT_SLOT,
-            v8::Boolean::new(scope, true).into(),
-        ),
         PendingWindowMessageEndpoint::LightweightPopup(popup_id) => set_private_value(
             scope,
             window,
             CROSS_ORIGIN_LIGHTWEIGHT_POPUP_ID_SLOT,
             v8::BigInt::new_from_u64(scope, popup_id).into(),
         ),
-        PendingWindowMessageEndpoint::ChildWindow(_) => {
-            unreachable!("top-level Window projection cannot target a child frame")
+        PendingWindowMessageEndpoint::TopWindow | PendingWindowMessageEndpoint::ChildWindow(_) => {
+            unreachable!("only popups use a detached Window projection")
         }
     }
     set_private_value(

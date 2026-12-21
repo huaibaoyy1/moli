@@ -8,7 +8,6 @@ use crate::{
     document_runtime::DomHandle,
     document_script_scheduler::FrameDocumentClassicScriptSchedulerWork,
     native_bridge::{
-        bridge::throw_dom_exception,
         child_window_surface::bind_materialized_child_window_indexed_db_factory,
     },
     util::{
@@ -591,6 +590,3 @@ const DETACHED_CROSS_ORIGIN_WINDOW_PROXY_SLOT: &str = "__moliDetachedCrossOrigin
 const CROSS_ORIGIN_TOP_WINDOW_PROXY_SLOT: &str = "__moliCrossOriginTopWindowProxy";
 const CROSS_ORIGIN_LIGHTWEIGHT_POPUP_ID_SLOT: &str = "__moliCrossOriginLightweightPopupId";
 const CROSS_ORIGIN_WINDOW_NAMED_CHILD_SLOTS: &str = "__moliCrossOriginWindowNamedChildSlots";
-
-const CROSS_ORIGIN_ACCESS_ERROR: &str =
-    "Blocked a frame with a different origin from accessing a cross-origin frame.";

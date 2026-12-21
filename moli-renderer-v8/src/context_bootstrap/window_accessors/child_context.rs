@@ -41,6 +41,14 @@ pub(in crate::context_bootstrap) fn window_frame_element_getter<'s>(
     let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
+    // 容器文档与当前脚本不同源时，标准要求返回 null，不能暴露跨域的 iframe 元素。
+    if let Some(handle) = window_child_context_handle(scope, receiver)
+        && let Some(host_ptr) = window_host_ptr(scope, receiver)
+        && !unsafe { &*host_ptr }.current_window_can_access_frame_owner(scope, handle)
+    {
+        rv.set_null();
+        return;
+    }
     if let Some(value) = window_hidden_value(scope, receiver, WINDOW_FRAME_ELEMENT_SLOT) {
         rv.set(value);
         return;

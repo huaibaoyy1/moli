@@ -151,6 +151,28 @@ impl JsContextHost {
         top.can_access(&child)
     }
 
+    /// 判断当前脚本所在窗口能否直接访问子窗口。
+    ///
+    /// 必须按访问者判断：跨域 iframe 内再嵌的空白或 srcdoc 子帧与它的父帧同源，却与顶层不同源。
+    /// 参数为作用域与子窗口句柄；当前 Realm 未登记时按顶层窗口判断。返回布尔，无错误。
+    pub(crate) fn current_window_can_access_child(&self, scope: &mut v8::PinScope<'_, '_>, handle: DomHandle) -> bool {
+        let Some(identity) = self.window_execution_context_identity_for_access_check(scope.get_current_context()) else {
+            return self.top_window_can_access_child(handle);
+        };
+        identity.grants_universal_access()
+            || self.window_access_origin_for_dispatch_scope(identity.dispatch_scope()).zip(self.child_window_access_origin(handle)).is_some_and(|(accessing, child)| accessing.can_access(&child))
+    }
+
+    /// 判断当前脚本所在窗口能否访问承载该子窗口的文档（`frameElement` 的可见条件）。参数同上，返回布尔，无错误。
+    pub(crate) fn current_window_can_access_frame_owner(&self, scope: &mut v8::PinScope<'_, '_>, handle: DomHandle) -> bool {
+        match self.child_browsing_context_parent_handle(handle) {
+            Some(parent) => self.current_window_can_access_child(scope, parent),
+            None => self
+                .window_execution_context_identity_for_access_check(scope.get_current_context())
+                .is_none_or(|identity| self.window_execution_context_can_access_dispatch_scope(identity, OwnerDispatchScope::Top)),
+        }
+    }
+
     pub(in crate::native_bridge::context_host) fn child_window_can_access_lightweight_popup(
         &self,
         handle: DomHandle,

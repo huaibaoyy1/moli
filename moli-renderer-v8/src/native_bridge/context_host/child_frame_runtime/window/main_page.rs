@@ -215,6 +215,16 @@ fn refresh_indexed_children<'s>(
     set_private_value(scope, surface, INDEXED_COUNT, count);
 }
 
+/// 按名称取得顶层文档的直接子窗口（跨域时 `parent.名称` 仍可访问）；参数为作用域、顶层 WindowProxy 与名称，未找到返回 None。
+pub(super) fn named_child_window<'s>(scope: &mut v8::PinScope<'s, '_>, window: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Object>> {
+    if name.is_empty() { return None; }
+    let context = window.get_creation_context(scope)?;
+    let host = unsafe { &mut *crate::util::context_host_ptr_from_context_slot(context)? };
+    let handle = (0..host.child_browsing_context_count()).filter_map(|index| host.child_browsing_context_handle_by_index(index)).find(|handle| host.dom_host().get_attribute(*handle, "name").as_deref() == Some(name))?;
+    let scope = &mut v8::ContextScope::new(scope, context);
+    host.child_browsing_context_window_proxy_for_top(scope, handle)
+}
+
 fn main_location_window<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
