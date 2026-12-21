@@ -81,6 +81,7 @@ pub(in crate::context_bootstrap) enum ConstructorKind {
     DataTransfer,
     ImageData,
     OffscreenCanvas,
+    Path2D,
     File,
     FileReader,
     FileReaderSync,

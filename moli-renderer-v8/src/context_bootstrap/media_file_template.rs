@@ -9,7 +9,7 @@ use super::canvas::{
     canvas_context_canvas_getter_callback,
     canvas_context_create_conic_gradient_callback, canvas_context_create_image_data_callback,
     canvas_context_create_linear_gradient_callback, canvas_context_draw_image_callback,
-    canvas_context_ellipse_callback, canvas_context_empty_getter, canvas_context_empty_setter,
+    canvas_context_ellipse_callback,
     canvas_context_fill_callback, canvas_context_fill_rect_callback,
     canvas_context_fill_style_getter_callback, canvas_context_fill_style_setter_callback,
     canvas_context_fill_text_callback, canvas_context_font_getter_callback,
@@ -22,7 +22,7 @@ use super::canvas::{
     canvas_context_image_smoothing_enabled_setter_callback,
     canvas_context_image_smoothing_quality_getter_callback,
     canvas_context_image_smoothing_quality_setter_callback,
-    canvas_context_is_point_in_path_callback, canvas_context_line_cap_getter_callback,
+    canvas_context_line_cap_getter_callback,
     canvas_context_line_cap_setter_callback, canvas_context_line_dash_offset_getter_callback,
     canvas_context_line_dash_offset_setter_callback, canvas_context_line_join_getter_callback,
     canvas_context_line_join_setter_callback, canvas_context_line_to_callback,
@@ -37,6 +37,7 @@ use super::canvas::{
     canvas_context_stroke_rect_callback, canvas_context_stroke_style_getter_callback,
     canvas_context_stroke_style_setter_callback, canvas_context_stroke_text_callback,
     canvas_context_transform_callback, canvas_context_translate_callback,
+    canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback,
     canvas_gradient_add_color_stop_callback, install_canvas_template_bindings,
                 webgl_get_context_attributes_callback,
     webgl_get_error_callback, webgl_get_extension_callback, webgl_get_parameter_callback,
@@ -326,10 +327,10 @@ struct CanvasRenderingContext2dTemplateDeclaration {
     )]
     stroke_text: (),
 
-    #[webapi(method = "save", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "save", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "save"))]
     save: (),
 
-    #[webapi(method = "restore", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "restore", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "restore"))]
     restore: (),
 
     #[webapi(method = "scale", length = 2, callback = canvas_context_scale_callback)]
@@ -399,24 +400,16 @@ struct CanvasRenderingContext2dTemplateDeclaration {
     #[webapi(method = "stroke", length = 0, callback = canvas_context_stroke_callback)]
     stroke: (),
 
-    #[webapi(method = "clip", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "clip", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "clip"))]
     clip: (),
 
     #[webapi(method = "rect", length = 4, callback = canvas_context_rect_callback)]
     rect: (),
 
-    #[webapi(
-        method = "isPointInPath",
-        length = 2,
-        callback = canvas_context_is_point_in_path_callback
-    )]
+    #[webapi(method = "isPointInPath", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInPath"))]
     is_point_in_path: (),
 
-    #[webapi(
-        method = "isPointInStroke",
-        length = 2,
-        callback = canvas_context_is_point_in_path_callback
-    )]
+    #[webapi(method = "isPointInStroke", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInStroke"))]
     is_point_in_stroke: (),
 
     #[webapi(method = "drawImage", length = 3, callback = canvas_context_draw_image_callback)]
@@ -459,31 +452,31 @@ struct CanvasRenderingContext2dTemplateDeclaration {
 struct CanvasRenderingContext2dBaselineDeclaration {
     #[webapi(accessor_property, getter = canvas_context_canvas_getter_callback)]
     canvas: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "lang"))]
     lang: (),
     #[webapi(accessor_property, getter = canvas_context_font_getter_callback, setter = canvas_context_font_setter_callback)]
     font: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textAlign"))]
     text_align: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textBaseline"))]
     text_baseline: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "direction"))]
     direction: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontKerning"))]
     font_kerning: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontStretch"))]
     font_stretch: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontVariantCaps"))]
     font_variant_caps: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "letterSpacing"))]
     letter_spacing: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textRendering"))]
     text_rendering: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "wordSpacing"))]
     word_spacing: (),
     #[webapi(accessor_property = "globalCompositeOperation", getter = canvas_context_global_composite_operation_getter_callback, setter = canvas_context_global_composite_operation_setter_callback)]
     global_composite_operation: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "filter"))]
     filter: (),
     #[webapi(accessor_property = "imageSmoothingQuality", getter = canvas_context_image_smoothing_quality_getter_callback, setter = canvas_context_image_smoothing_quality_setter_callback)]
     image_smoothing_quality: (),
@@ -491,7 +484,7 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     stroke_style: (),
     #[webapi(accessor_property = "fillStyle", getter = canvas_context_fill_style_getter_callback, setter = canvas_context_fill_style_setter_callback)]
     fill_style: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowColor"))]
     shadow_color: (),
     #[webapi(accessor_property = "lineCap", getter = canvas_context_line_cap_getter_callback, setter = canvas_context_line_cap_setter_callback)]
     line_cap: (),
@@ -501,11 +494,11 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     global_alpha: (),
     #[webapi(accessor_property = "imageSmoothingEnabled", getter = canvas_context_image_smoothing_enabled_getter_callback, setter = canvas_context_image_smoothing_enabled_setter_callback)]
     image_smoothing_enabled: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowOffsetX"))]
     shadow_offset_x: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowOffsetY"))]
     shadow_offset_y: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowBlur"))]
     shadow_blur: (),
     #[webapi(accessor_property = "lineWidth", getter = canvas_context_line_width_getter_callback, setter = canvas_context_line_width_setter_callback)]
     line_width: (),
@@ -513,7 +506,7 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     miter_limit: (),
     #[webapi(accessor_property = "lineDashOffset", getter = canvas_context_line_dash_offset_getter_callback, setter = canvas_context_line_dash_offset_setter_callback)]
     line_dash_offset: (),
-    #[webapi(method, length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "clip", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "clip"))]
     clip: (),
     #[webapi(method = "createConicGradient", length = 1, callback = canvas_context_create_conic_gradient_callback)]
     create_conic_gradient: (),
@@ -521,7 +514,7 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     create_image_data: (),
     #[webapi(method = "createLinearGradient", length = 4, callback = canvas_context_create_linear_gradient_callback)]
     create_linear_gradient: (),
-    #[webapi(method = "createPattern", length = 2, callback = canvas_context_noop_callback)]
+    #[webapi(method = "createPattern", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "createPattern"))]
     create_pattern: (),
     #[webapi(method = "createRadialGradient", length = 6, callback = canvas_context_create_radial_gradient_callback)]
     create_radial_gradient: (),
@@ -533,25 +526,25 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     fill: (),
     #[webapi(method = "fillText", length = 3, callback = canvas_context_fill_text_callback)]
     fill_text: (),
-    #[webapi(method = "getContextAttributes", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "getContextAttributes", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "getContextAttributes"))]
     get_context_attributes: (),
     #[webapi(method = "getImageData", length = 4, callback = canvas_context_get_image_data_callback)]
     get_image_data: (),
     #[webapi(method = "getLineDash", length = 0, callback = canvas_context_get_line_dash_callback)]
     get_line_dash: (),
-    #[webapi(method = "getTransform", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "getTransform", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "getTransform"))]
     get_transform: (),
-    #[webapi(method = "isContextLost", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "isContextLost", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isContextLost"))]
     is_context_lost: (),
-    #[webapi(method = "isPointInPath", length = 2, callback = canvas_context_is_point_in_path_callback)]
+    #[webapi(method = "isPointInPath", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInPath"))]
     is_point_in_path: (),
-    #[webapi(method = "isPointInStroke", length = 2, callback = canvas_context_is_point_in_path_callback)]
+    #[webapi(method = "isPointInStroke", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInStroke"))]
     is_point_in_stroke: (),
     #[webapi(method = "measureText", length = 1, callback = canvas_context_measure_text_callback)]
     measure_text: (),
-    #[webapi(method = "reset", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "reset", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "reset"))]
     reset: (),
-    #[webapi(method = "roundRect", length = 4, callback = canvas_context_noop_callback)]
+    #[webapi(method = "roundRect", length = 4, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "roundRect"))]
     round_rect: (),
     #[webapi(method = "setLineDash", length = 1, callback = canvas_context_set_line_dash_callback)]
     set_line_dash: (),
@@ -585,11 +578,11 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     rect: (),
     #[webapi(method = "resetTransform", length = 0, callback = canvas_context_reset_transform_callback)]
     reset_transform: (),
-    #[webapi(method = "restore", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "restore", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "restore"))]
     restore: (),
     #[webapi(method = "rotate", length = 1, callback = canvas_context_rotate_callback)]
     rotate: (),
-    #[webapi(method = "save", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "save", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "save"))]
     save: (),
     #[webapi(method = "scale", length = 2, callback = canvas_context_scale_callback)]
     scale: (),
@@ -610,31 +603,31 @@ struct CanvasRenderingContext2dBaselineDeclaration {
 struct OffscreenCanvasRenderingContext2dDeclaration {
     #[webapi(accessor_property, getter = canvas_context_canvas_getter_callback)]
     canvas: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "lang"))]
     lang: (),
     #[webapi(accessor_property, getter = canvas_context_font_getter_callback, setter = canvas_context_font_setter_callback)]
     font: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textAlign"))]
     text_align: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textBaseline"))]
     text_baseline: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "direction"))]
     direction: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontKerning"))]
     font_kerning: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontStretch"))]
     font_stretch: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "fontVariantCaps"))]
     font_variant_caps: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "letterSpacing"))]
     letter_spacing: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "textRendering"))]
     text_rendering: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "wordSpacing"))]
     word_spacing: (),
     #[webapi(accessor_property = "globalCompositeOperation", getter = canvas_context_global_composite_operation_getter_callback, setter = canvas_context_global_composite_operation_setter_callback)]
     global_composite_operation: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "filter"))]
     filter: (),
     #[webapi(accessor_property = "imageSmoothingQuality", getter = canvas_context_image_smoothing_quality_getter_callback, setter = canvas_context_image_smoothing_quality_setter_callback)]
     image_smoothing_quality: (),
@@ -642,7 +635,7 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     stroke_style: (),
     #[webapi(accessor_property = "fillStyle", getter = canvas_context_fill_style_getter_callback, setter = canvas_context_fill_style_setter_callback)]
     fill_style: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowColor"))]
     shadow_color: (),
     #[webapi(accessor_property = "lineCap", getter = canvas_context_line_cap_getter_callback, setter = canvas_context_line_cap_setter_callback)]
     line_cap: (),
@@ -652,11 +645,11 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     global_alpha: (),
     #[webapi(accessor_property = "imageSmoothingEnabled", getter = canvas_context_image_smoothing_enabled_getter_callback, setter = canvas_context_image_smoothing_enabled_setter_callback)]
     image_smoothing_enabled: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowOffsetX"))]
     shadow_offset_x: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowOffsetY"))]
     shadow_offset_y: (),
-    #[webapi(accessor_property, getter = canvas_context_empty_getter, setter = canvas_context_empty_setter)]
+    #[webapi(accessor_property, getter = canvas_2d_attribute_getter, setter = canvas_2d_attribute_setter, data = crate::util::v8str(scope, "shadowBlur"))]
     shadow_blur: (),
     #[webapi(accessor_property = "lineWidth", getter = canvas_context_line_width_getter_callback, setter = canvas_context_line_width_setter_callback)]
     line_width: (),
@@ -664,7 +657,7 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     miter_limit: (),
     #[webapi(accessor_property = "lineDashOffset", getter = canvas_context_line_dash_offset_getter_callback, setter = canvas_context_line_dash_offset_setter_callback)]
     line_dash_offset: (),
-    #[webapi(method, length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "clip", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "clip"))]
     clip: (),
     #[webapi(method = "createConicGradient", length = 1, callback = canvas_context_create_conic_gradient_callback)]
     create_conic_gradient: (),
@@ -672,7 +665,7 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     create_image_data: (),
     #[webapi(method = "createLinearGradient", length = 4, callback = canvas_context_create_linear_gradient_callback)]
     create_linear_gradient: (),
-    #[webapi(method = "createPattern", length = 2, callback = canvas_context_noop_callback)]
+    #[webapi(method = "createPattern", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "createPattern"))]
     create_pattern: (),
     #[webapi(method = "createRadialGradient", length = 6, callback = canvas_context_create_radial_gradient_callback)]
     create_radial_gradient: (),
@@ -686,19 +679,19 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     get_image_data: (),
     #[webapi(method = "getLineDash", length = 0, callback = canvas_context_get_line_dash_callback)]
     get_line_dash: (),
-    #[webapi(method = "getTransform", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "getTransform", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "getTransform"))]
     get_transform: (),
-    #[webapi(method = "isContextLost", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "isContextLost", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isContextLost"))]
     is_context_lost: (),
-    #[webapi(method = "isPointInPath", length = 2, callback = canvas_context_is_point_in_path_callback)]
+    #[webapi(method = "isPointInPath", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInPath"))]
     is_point_in_path: (),
-    #[webapi(method = "isPointInStroke", length = 2, callback = canvas_context_is_point_in_path_callback)]
+    #[webapi(method = "isPointInStroke", length = 2, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "isPointInStroke"))]
     is_point_in_stroke: (),
     #[webapi(method = "measureText", length = 1, callback = canvas_context_measure_text_callback)]
     measure_text: (),
-    #[webapi(method = "reset", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "reset", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "reset"))]
     reset: (),
-    #[webapi(method = "roundRect", length = 4, callback = canvas_context_noop_callback)]
+    #[webapi(method = "roundRect", length = 4, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "roundRect"))]
     round_rect: (),
     #[webapi(method = "setLineDash", length = 1, callback = canvas_context_set_line_dash_callback)]
     set_line_dash: (),
@@ -732,11 +725,11 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     rect: (),
     #[webapi(method = "resetTransform", length = 0, callback = canvas_context_reset_transform_callback)]
     reset_transform: (),
-    #[webapi(method = "restore", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "restore", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "restore"))]
     restore: (),
     #[webapi(method = "rotate", length = 1, callback = canvas_context_rotate_callback)]
     rotate: (),
-    #[webapi(method = "save", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "save", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "save"))]
     save: (),
     #[webapi(method = "scale", length = 2, callback = canvas_context_scale_callback)]
     scale: (),
@@ -750,7 +743,7 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     transform: (),
     #[webapi(method = "translate", length = 2, callback = canvas_context_translate_callback)]
     translate: (),
-    #[webapi(method = "getContextAttributes", length = 0, callback = canvas_context_noop_callback)]
+    #[webapi(method = "getContextAttributes", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "getContextAttributes"))]
     get_context_attributes: (),
 }
 

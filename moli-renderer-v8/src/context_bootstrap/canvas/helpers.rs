@@ -72,8 +72,13 @@ pub(super) fn canvas_unrestricted_double_arg<'s>(
     .map(f64::from)
 }
 
+/// 已规范化样式的绘制颜色；无法解析时为不透明黑色。
+pub(super) fn fill_style_rgba(style: &str) -> [u8; 4] {
+    moli_css_parse::parse_canvas_color(style).map_or([0, 0, 0, 255], |color| color.1)
+}
+
 pub(super) fn canonical_canvas_fill_style(raw: &str) -> Option<String> {
-    moli_canvas::canonicalize_fill_style(raw)
+    moli_css_parse::parse_canvas_color(raw).map(|color| color.0)
 }
 
 pub(super) fn init_canvas_like_context_object<'s>(

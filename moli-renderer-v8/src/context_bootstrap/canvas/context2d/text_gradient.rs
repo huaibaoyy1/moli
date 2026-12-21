@@ -1,13 +1,5 @@
 use super::*;
 
-pub(crate) fn canvas_context_is_point_in_path_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Boolean::new(scope, false).into());
-}
-
 pub(crate) fn canvas_context_fill_text_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -75,7 +67,7 @@ pub(crate) fn canvas_context_draw_image_callback<'s>(
         return;
     };
     let Some((source_pixels, source_width, source_height)) =
-        html_image_pixels_copy(scope, source).or_else(|| canvas_like_pixels_copy(scope, source))
+        html_image_pixels_copy(scope, source).or_else(|| super::super::image_bitmap::image_bitmap_pixels_copy(scope, source)).or_else(|| canvas_like_pixels_copy(scope, source))
     else {
         return;
     };
@@ -134,24 +126,6 @@ pub(crate) fn canvas_context_noop_callback(
     _args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-}
-
-pub(crate) fn canvas_context_empty_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if canvas_context_relevant_context(scope, args.this()).is_some() {
-        rv.set(v8::undefined(scope).into());
-    }
-}
-
-pub(crate) fn canvas_context_empty_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let _ = canvas_context_relevant_context(scope, args.this());
 }
 
 pub(crate) fn canvas_context_set_line_dash_callback<'s>(
@@ -250,11 +224,7 @@ pub(crate) fn canvas_context_create_linear_gradient_callback<'s>(
         return;
     };
     if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
-        webidl::throw_dom_exception(
-            scope,
-            "NotSupportedError",
-            "Canvas gradient coordinates must be finite.",
-        );
+        super::non_finite_error(scope, args.this(), prefix);
         return;
     }
 
@@ -284,15 +254,11 @@ pub(crate) fn canvas_context_create_radial_gradient_callback<'s>(
         *value = parsed;
     }
     if values.iter().any(|value| !value.is_finite()) {
-        webidl::throw_dom_exception(
-            scope,
-            "NotSupportedError",
-            "Canvas gradient coordinates must be finite.",
-        );
+        super::non_finite_error(scope, args.this(), prefix);
         return;
     }
-    if values[2] < 0.0 || values[5] < 0.0 {
-        webidl::throw_index_size_error(scope);
+    if let Some(name) = [(values[2], "r0"), (values[5], "r1")].into_iter().find(|(radius, _)| *radius < 0.0).map(|(_, name)| name) {
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The {name} provided is less than 0."));
         return;
     }
     let Some(gradient) = super::super::objects::build_canvas_gradient_object(scope) else {
@@ -320,7 +286,7 @@ pub(crate) fn canvas_context_create_conic_gradient_callback<'s>(
         *value = parsed;
     }
     if values.iter().any(|value| !value.is_finite()) {
-        webidl::throw_dom_exception(scope, "NotSupportedError", "Canvas gradient coordinates must be finite.");
+        super::non_finite_error(scope, args.this(), prefix);
         return;
     }
     let Some(gradient) = super::super::objects::build_canvas_gradient_object(scope) else {
@@ -343,7 +309,11 @@ pub(crate) fn canvas_gradient_add_color_stop_callback<'s>(
         return;
     };
     if !(0.0..=1.0).contains(&parsed.offset) {
-        webidl::throw_index_size_error(scope);
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The provided value ({}) is outside the range (0.0, 1.0).", parsed.offset));
+        return;
+    }
+    if canonical_canvas_fill_style(&parsed._color).is_none() {
+        webidl::throw_dom_exception(scope, "SyntaxError", &format!("The value provided ('{}') could not be parsed as a color.", parsed._color));
         return;
     }
     #[cfg(feature = "canvas-tiny-skia")]
@@ -420,11 +390,8 @@ fn profile_text_metrics<'s>(
         .unwrap_or("canvasText");
     let profile = crate::fingerprint_profile::for_object(scope, context)?;
     let table = profile.cap_value("canvas", key)?;
-    let font = context_string_slot(scope, context, CANVAS_CONTEXT_FONT_SLOT)
-        .unwrap_or_default()
-        .replace(' ', "");
-    let key = format!("{font}{}", super::super::profile::encode_component(text));
-    let metrics = table.get(&key)?.as_object()?;
+    let text = super::super::profile::encode_component(text);
+    let metrics = super::extended::font_keys(scope, context).into_iter().find_map(|font| table.get(format!("{font}{text}"))?.as_object())?;
     Some(ProfileTextMetrics {
         width: metrics.get("width").and_then(serde_json::Value::as_f64),
         actual_ascent: metrics.get("abba").and_then(serde_json::Value::as_f64),

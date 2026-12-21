@@ -14,11 +14,11 @@ impl fmt::Display for WebSocketUrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid => write!(f, "The URL is invalid."),
-            Self::SchemeNormalizationFailed => write!(f, "failed to normalize URL scheme"),
+            Self::SchemeNormalizationFailed => write!(f, "The URL is invalid."),
             Self::DisallowedScheme(scheme) => {
                 write!(f, "The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. '{scheme}' is not allowed.")
             }
-            Self::Fragment => write!(f, "URL contains a fragment identifier"),
+            Self::Fragment => write!(f, "The URL contains a fragment identifier. Fragment identifiers are not allowed in WebSocket URLs."),
         }
     }
 }

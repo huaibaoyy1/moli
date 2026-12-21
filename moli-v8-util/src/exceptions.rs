@@ -22,8 +22,11 @@ pub fn throw_with_pending_context(scope: &mut PinScope<'_, '_>, exception: Local
 /// `context` 为 V8 `ExceptionContext` 数值，`member` 可带 `get `/`set ` 前缀。
 /// 没有标记、接口名缺失或种类未知时返回 None，调用方不得改动异常。
 pub fn take_exception_context_prefix<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>, interface: &str, member: &str, context: u32) -> Option<String> {
-    if interface.is_empty() { return None; }
+    // 内部桥接函数的名称不能外露；标记保留，由外层公开方法补上前缀。
+    if interface.is_empty() || interface.starts_with("NativeBridge") || member.contains("__") { return None; }
     crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT).filter(|pending| pending.is_true())?;
+    // DocumentFragment 与 CharacterData 的混入成员由共享声明安装，报错要写实际接口。
+    let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
     let prefix = match context {
         1 => format!("Failed to construct '{interface}': "),

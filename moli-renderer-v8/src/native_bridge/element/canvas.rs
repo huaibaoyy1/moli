@@ -195,6 +195,12 @@ pub(crate) fn canvas_get_context_callback<'s>(
         rv.set_null();
         return;
     };
+    if kind == CanvasContextKind::TwoD
+        && let Ok(context) = v8::Local::<v8::Object>::try_from(value)
+        && !crate::context_bootstrap::initialize_2d_context_attributes(scope, context, args.get(1), "HTMLCanvasElement")
+    {
+        return;
+    }
     let Some(kind_value) = v8_string(scope, kind.label()) else {
         rv.set_null();
         return;

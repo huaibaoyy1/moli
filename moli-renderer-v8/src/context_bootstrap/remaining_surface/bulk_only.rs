@@ -94,27 +94,27 @@ struct VideoPlaybackQualityPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Path2D, enumerable)]
 struct Path2DPrototypeDeclaration {
-    #[webapi(method, name = "addPath", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "addPath", length = 1, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "addPath"), enumerable)]
     add_path: (),
-    #[webapi(method, name = "roundRect", length = 4, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "roundRect", length = 4, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "roundRect"), enumerable)]
     round_rect: (),
-    #[webapi(method, length = 5, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "arc", length = 5, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "arc"), enumerable)]
     arc: (),
-    #[webapi(method, name = "arcTo", length = 5, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "arcTo", length = 5, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "arcTo"), enumerable)]
     arc_to: (),
-    #[webapi(method, name = "bezierCurveTo", length = 6, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "bezierCurveTo", length = 6, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "bezierCurveTo"), enumerable)]
     bezier_curve_to: (),
-    #[webapi(method, name = "closePath", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "closePath", length = 0, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "closePath"), enumerable)]
     close_path: (),
-    #[webapi(method, length = 7, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "ellipse", length = 7, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "ellipse"), enumerable)]
     ellipse: (),
-    #[webapi(method, name = "lineTo", length = 2, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "lineTo", length = 2, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "lineTo"), enumerable)]
     line_to: (),
-    #[webapi(method, name = "moveTo", length = 2, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "moveTo", length = 2, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "moveTo"), enumerable)]
     move_to: (),
-    #[webapi(method, name = "quadraticCurveTo", length = 4, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "quadraticCurveTo", length = 4, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "quadraticCurveTo"), enumerable)]
     quadratic_curve_to: (),
-    #[webapi(method, length = 4, callback = remaining_surface_method, data = crate::util::v8str(scope, "Path2D"), enumerable)]
+    #[webapi(method = "rect", length = 4, callback = crate::context_bootstrap::canvas::path_2d_method_callback, data = crate::util::v8str(scope, "rect"), enumerable)]
     rect: (),
 }
 

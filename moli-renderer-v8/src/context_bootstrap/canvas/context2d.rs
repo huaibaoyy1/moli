@@ -1,7 +1,7 @@
 use super::backing_store::{
     canvas_like_pixels_copy, canvas_owner_from_context, with_canvas_like_pixels_mut,
 };
-use super::helpers::{canonical_canvas_fill_style, canvas_unrestricted_double_arg};
+use super::helpers::{canonical_canvas_fill_style, canvas_unrestricted_double_arg, fill_style_rgba};
 use super::state::canvas_path_state;
 use super::*;
 use crate::context_bootstrap::image_data::{
@@ -15,7 +15,7 @@ use crate::webidl;
 use moli_canvas::{
     DEFAULT_FILL_STYLE, DEFAULT_FONT, DrawImageBlit, ScaleFilter, blit_draw_image_filtered,
     blit_image_data, byte_len, data_image_rgba8_pixels, draw_text, extract_image_data,
-    fill_style_rgba, measure_text_width, normalize_rect as canvas_normalize_rect, paint_rect,
+    measure_text_width, normalize_rect as canvas_normalize_rect, paint_rect,
 };
 use moli_layout::{
     PaintBrush, PaintColor, PaintFragment, PaintLineCap, PaintLineJoin, PaintShape, PaintSnapshot,
@@ -44,8 +44,7 @@ pub(super) fn reset_canvas_context_state<'s>(
     set_private_value(scope, context, CANVAS_CONTEXT_LINE_DASH_SLOT, dash.into());
     set_private_value(scope, context, CANVAS_CONTEXT_FILL_TEXT_SLOT, v8::String::empty(scope).into());
     super::state::reset_canvas_path_state(scope, context);
-    #[cfg(feature = "canvas-tiny-skia")]
-    { gradient::clear(scope, context, CANVAS_CONTEXT_FILL_STYLE_SLOT); gradient::clear(scope, context, CANVAS_CONTEXT_STROKE_STYLE_SLOT); }
+    extended::reset(scope, context);
 }
 
 /// 从 context 私有 owner slot 返回 HTMLCanvasElement 或 OffscreenCanvas。
@@ -458,6 +457,13 @@ fn require_canvas_context_receiver<'s>(
     false
 }
 
+/// 抛出渐变坐标非有限的 TypeError；`prefix` 形如 `接口.方法`，接口名按实际 receiver 取。
+fn non_finite_error<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, prefix: &str) {
+    let interface = if web_api_interfaces::OffscreenCanvasRenderingContext2D::is_instance(scope, receiver) { "OffscreenCanvasRenderingContext2D" } else { "CanvasRenderingContext2D" };
+    let method = prefix.rsplit('.').next().unwrap_or(prefix);
+    throw_type_error(scope, &format!("Failed to execute '{method}' on '{interface}': The provided double value is non-finite."));
+}
+
 pub(crate) fn canvas_context_fill_style_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -466,8 +472,7 @@ pub(crate) fn canvas_context_fill_style_getter_callback<'s>(
     if !require_canvas_context_receiver(scope, args.this(), "fillStyle getter") {
         return;
     }
-    #[cfg(feature = "canvas-tiny-skia")]
-    if let Some(value) = gradient::value(scope, args.this(), CANVAS_CONTEXT_FILL_STYLE_SLOT) { rv.set(value); return; }
+    if let Some(value) = extended::style_object(scope, args.this(), CANVAS_CONTEXT_FILL_STYLE_SLOT) { rv.set(value); return; }
     let value = context_string_slot(scope, args.this(), CANVAS_CONTEXT_FILL_STYLE_SLOT)
         .unwrap_or_else(|| "#000000".to_owned());
     if let Some(value) = v8_string(scope, &value) {
@@ -485,8 +490,7 @@ pub(crate) fn canvas_context_fill_style_setter_callback<'s>(
     if !require_canvas_context_receiver(scope, args.this(), "fillStyle setter") {
         return;
     }
-    #[cfg(feature = "canvas-tiny-skia")]
-    if gradient::assign(scope, args.this(), args.get(0), CANVAS_CONTEXT_FILL_STYLE_SLOT) { return; }
+    if extended::assign_style_object(scope, args.this(), args.get(0), CANVAS_CONTEXT_FILL_STYLE_SLOT) { return; }
     let Some(raw) = canvas_context_dom_string_value(
         scope,
         args.get(0),
@@ -500,8 +504,7 @@ pub(crate) fn canvas_context_fill_style_setter_callback<'s>(
         rv.set_undefined();
         return;
     };
-    #[cfg(feature = "canvas-tiny-skia")]
-    gradient::clear(scope, args.this(), CANVAS_CONTEXT_FILL_STYLE_SLOT);
+    extended::clear_style_object(scope, args.this(), CANVAS_CONTEXT_FILL_STYLE_SLOT);
     set_context_string_slot(
         scope,
         args.this(),
@@ -542,7 +545,7 @@ pub(crate) fn canvas_context_font_setter_callback<'s>(
         rv.set_undefined();
         return;
     };
-    set_context_string_slot(scope, args.this(), CANVAS_CONTEXT_FONT_SLOT, &font);
+    extended::assign_font(scope, args.this(), &font);
     rv.set_undefined();
 }
 
@@ -879,10 +882,12 @@ mod backend;
 #[cfg(feature = "canvas-tiny-skia")]
 mod gradient;
 mod drawing;
+mod extended;
 mod image_data;
 mod text_gradient;
 
 pub(crate) use drawing::*;
+pub(crate) use extended::{canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback};
 pub(crate) use image_data::{canvas_context_create_image_data_callback, canvas_context_get_image_data_callback, canvas_context_put_image_data_callback};
-pub(crate) use text_gradient::{canvas_context_create_conic_gradient_callback, canvas_context_draw_image_callback, canvas_context_empty_getter, canvas_context_empty_setter, canvas_context_fill_text_callback, canvas_context_is_point_in_path_callback, canvas_context_measure_text_callback, canvas_context_noop_callback, canvas_context_set_line_dash_callback, canvas_context_get_line_dash_callback, canvas_context_stroke_text_callback, canvas_gradient_add_color_stop_callback, canvas_context_create_linear_gradient_callback};
+pub(crate) use text_gradient::{canvas_context_create_conic_gradient_callback, canvas_context_draw_image_callback, canvas_context_fill_text_callback, canvas_context_measure_text_callback, canvas_context_noop_callback, canvas_context_set_line_dash_callback, canvas_context_get_line_dash_callback, canvas_context_stroke_text_callback, canvas_gradient_add_color_stop_callback, canvas_context_create_linear_gradient_callback};
 use image_data::{normalized_draw_image_args, normalized_rect};

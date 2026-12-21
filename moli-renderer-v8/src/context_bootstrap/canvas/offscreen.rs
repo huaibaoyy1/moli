@@ -64,7 +64,7 @@ struct OffscreenCanvasPrototypeAccessorsDeclaration {
     #[webapi(method, length = 1, callback = offscreen_canvas_get_context_callback)]
     get_context: (),
 
-    #[webapi(method, length = 0, callback = offscreen_canvas_stub_callback)]
+    #[webapi(method, length = 0, callback = super::image_bitmap::offscreen_canvas_transfer_to_image_bitmap_callback)]
     transfer_to_image_bitmap: (),
 }
 
@@ -81,23 +81,6 @@ fn offscreen_canvas_event_getter_callback<'s>(
 }
 
 fn offscreen_canvas_event_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_undefined();
-}
-
-/// 为尚未实现的 transferToImageBitmap 保留合法 receiver 语义。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
-/// 返回 `undefined`；receiver 非 OffscreenCanvas 时抛出 `TypeError`。
-/// 调用注意事项：该占位不创建 ImageBitmap。
-fn offscreen_canvas_stub_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
@@ -238,6 +221,7 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         rv.set_null();
         return;
     };
+    if kind == CanvasContextKind::TwoD && !super::initialize_2d_context_attributes(scope, context, args.get(1), "OffscreenCanvas") { return; }
     // Reacquiring a context must retain its GL state, and an OffscreenCanvas
     // cannot switch context modes after the first successful acquisition.
     set_private_value(

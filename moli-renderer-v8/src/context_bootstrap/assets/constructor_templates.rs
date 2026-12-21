@@ -457,6 +457,14 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             .length(2)
             .build(scope)
         }
+        ConstructorKind::Path2D => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
+                web_api_interfaces::Path2D,
+                crate::context_bootstrap::canvas::path_2d_constructor_callback
+            ))
+            .length(0)
+            .build(scope)
+        }
         ConstructorKind::File => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
                 web_api_interfaces::File,
