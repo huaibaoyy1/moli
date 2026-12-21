@@ -3,6 +3,7 @@
 //! Centralises shared declaration / `@font-face` / top-level-rule parsers and
 //! the small set of string helpers around them.
 
+mod canvas;
 mod color;
 mod declaration;
 mod font_face;
@@ -14,6 +15,7 @@ mod transform;
 mod util;
 mod value;
 
+pub use canvas::{normalize_canvas_font, parse_canvas_color, system_color_bytes};
 pub use color::{
     css_system_color_srgb, parse_css_color_scheme_flags, parse_css_color_to_opaque_srgb_hex,
     parse_css_color_to_srgb_bytes,

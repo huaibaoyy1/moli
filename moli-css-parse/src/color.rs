@@ -29,16 +29,16 @@ pub fn parse_css_color_to_opaque_srgb_hex(value: &str) -> Option<String> {
 /// preserve alpha instead of applying HTML `<input type=color>`'s opaque
 /// serialization.
 pub fn parse_css_color_to_srgb_bytes(value: &str) -> Option<[u8; 4]> {
-    let color = parse_specified_color(value)?;
-    let absolute = match color {
+    Some(parse_absolute_color(value)?.to_nscolor().to_le_bytes())
+}
+
+/// 解析为绝对颜色：`currentcolor` 为黑色，系统颜色取浅色主题值。语法错误或无法脱离元素求值时返回 None。
+pub(crate) fn parse_absolute_color(value: &str) -> Option<AbsoluteColor> {
+    Some(match parse_specified_color(value)? {
         Color::CurrentColor => AbsoluteColor::BLACK,
         Color::System(system) => system_color_absolute(system),
-        color => color
-            .to_computed_color(None)
-            .ok()?
-            .resolve_to_absolute(&AbsoluteColor::BLACK),
-    };
-    Some(absolute.to_nscolor().to_le_bytes())
+        color => color.to_computed_color(None).ok()?.resolve_to_absolute(&AbsoluteColor::BLACK),
+    })
 }
 
 /// Resolve a CSS system-color keyword through the headless Servo light
@@ -75,7 +75,7 @@ pub fn parse_css_color_scheme_flags(value: &str) -> Option<ColorSchemeFlags> {
         .map(|scheme| scheme.bits)
 }
 
-fn parse_specified_color(value: &str) -> Option<Color> {
+pub(crate) fn parse_specified_color(value: &str) -> Option<Color> {
     let url_data = UrlExtraData::from(url::Url::parse("about:blank").ok()?);
     let context = ParserContext::new(
         Origin::Author,
@@ -94,49 +94,22 @@ fn parse_specified_color(value: &str) -> Option<Color> {
         .ok()
 }
 
-fn system_color_absolute(system: SystemColor) -> AbsoluteColor {
-    let (red, green, blue) = match system {
-        SystemColor::Accentcolor | SystemColor::Selecteditem => (0, 102, 204),
-        SystemColor::Accentcolortext | SystemColor::Selecteditemtext => (255, 255, 255),
-        SystemColor::Activetext => (0, 102, 204),
-        SystemColor::Linktext => (0, 0, 238),
-        SystemColor::Visitedtext => (85, 26, 139),
-        SystemColor::Buttonborder
-        | SystemColor::Activeborder
-        | SystemColor::Inactiveborder
-        | SystemColor::Threeddarkshadow
-        | SystemColor::Threedshadow
-        | SystemColor::Windowframe => (169, 169, 169),
-        SystemColor::Buttonface
-        | SystemColor::Buttonhighlight
-        | SystemColor::Buttonshadow
-        | SystemColor::Threedface
-        | SystemColor::Threedhighlight
-        | SystemColor::Threedlightshadow => (220, 220, 220),
-        SystemColor::Buttontext
-        | SystemColor::Canvastext
-        | SystemColor::Captiontext
-        | SystemColor::Fieldtext
-        | SystemColor::Highlighttext
-        | SystemColor::Infotext
-        | SystemColor::Marktext
-        | SystemColor::Menutext
-        | SystemColor::Windowtext => (0, 0, 0),
-        SystemColor::Canvas
-        | SystemColor::Activecaption
-        | SystemColor::Appworkspace
-        | SystemColor::Background
-        | SystemColor::Field
-        | SystemColor::Inactivecaption
-        | SystemColor::Infobackground
-        | SystemColor::Menu
-        | SystemColor::Scrollbar
-        | SystemColor::Window => (255, 255, 255),
-        SystemColor::Graytext | SystemColor::Inactivecaptiontext => (109, 109, 109),
-        SystemColor::Highlight => (0, 65, 198),
-        SystemColor::Mark => (255, 235, 59),
+/// 系统颜色的浅色主题值，取自 Google Chrome 154 实测；`Highlight` 带透明度。
+pub(crate) fn system_color_absolute(system: SystemColor) -> AbsoluteColor {
+    let (red, green, blue, alpha) = match system {
+        SystemColor::Accentcolor => (0, 117, 255, 1.0),
+        SystemColor::Accentcolortext | SystemColor::Activecaption | SystemColor::Appworkspace | SystemColor::Background | SystemColor::Canvas | SystemColor::Field | SystemColor::Highlighttext | SystemColor::Inactivecaption | SystemColor::Infobackground | SystemColor::Menu | SystemColor::Scrollbar | SystemColor::Selecteditemtext | SystemColor::Window => (255, 255, 255, 1.0),
+        SystemColor::Activetext => (255, 0, 0, 1.0),
+        SystemColor::Activeborder | SystemColor::Buttonborder | SystemColor::Buttontext | SystemColor::Canvastext | SystemColor::Captiontext | SystemColor::Fieldtext | SystemColor::Inactiveborder | SystemColor::Infotext | SystemColor::Marktext | SystemColor::Menutext | SystemColor::Threeddarkshadow | SystemColor::Threedhighlight | SystemColor::Threedlightshadow | SystemColor::Threedshadow | SystemColor::Windowframe | SystemColor::Windowtext => (0, 0, 0, 1.0),
+        SystemColor::Buttonface | SystemColor::Buttonhighlight | SystemColor::Buttonshadow | SystemColor::Threedface => (239, 239, 239, 1.0),
+        SystemColor::Graytext | SystemColor::Inactivecaptiontext => (128, 128, 128, 1.0),
+        SystemColor::Highlight => (0, 65, 198, 0.8),
+        SystemColor::Linktext => (0, 0, 238, 1.0),
+        SystemColor::Mark => (255, 255, 0, 1.0),
+        SystemColor::Selecteditem => (25, 103, 210, 1.0),
+        SystemColor::Visitedtext => (85, 26, 139, 1.0),
     };
-    AbsoluteColor::srgb_legacy(red, green, blue, 1.0)
+    AbsoluteColor::srgb_legacy(red, green, blue, alpha)
 }
 
 #[cfg(test)]
@@ -154,7 +127,7 @@ mod tests {
             ("color(display-p3 1 0 0)", "#ff0000"),
             ("transparent", "#000000"),
             ("currentColor", "#000000"),
-            ("ActiveBorder", "#a9a9a9"),
+            ("ActiveBorder", "#000000"),
         ] {
             assert_eq!(
                 parse_css_color_to_opaque_srgb_hex(value).as_deref(),
@@ -182,7 +155,7 @@ mod tests {
     #[test]
     fn system_color_lookup_rejects_non_system_colors() {
         assert_eq!(css_system_color_srgb("MenuText"), Some((0, 0, 0)));
-        assert_eq!(css_system_color_srgb("ActiveBorder"), Some((169, 169, 169)));
+        assert_eq!(css_system_color_srgb("ActiveBorder"), Some((0, 0, 0)));
         assert_eq!(css_system_color_srgb("red"), None);
     }
 
