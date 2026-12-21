@@ -57,7 +57,7 @@ pub(in crate::native_bridge) fn utf16_index_value_or_throw<'s>(
             scope,
             "IndexSizeError",
             1,
-            "Index or size is negative or greater than the allowed amount",
+            format!("The offset {start} is greater than the node's length ({len})."),
         );
         return None;
     }

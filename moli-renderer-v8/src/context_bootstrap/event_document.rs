@@ -119,7 +119,7 @@ pub(crate) fn document_create_event_callback<'s>(
         return;
     };
     let Ok(kind) = DocumentCreateEventKind::from_str(&parsed.interface) else {
-        throw_not_supported_dom_exception(scope, "The provided event type is not supported.");
+        throw_not_supported_dom_exception(scope, &format!("The provided event type ('{}') is invalid.", parsed.interface));
         return;
     };
     let relevant_context = crate::native_bridge::node_relevant_context(scope, args.this())

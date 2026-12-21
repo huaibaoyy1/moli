@@ -991,7 +991,7 @@ pub(crate) fn css_style_sheet_replace_sync_callback<'s>(
         webidl::throw_dom_exception(
             scope,
             "NotAllowedError",
-            "Cannot replace rules on a non-constructed CSSStyleSheet.",
+            "Can't call replaceSync on non-constructed CSSStyleSheets.",
         );
         return;
     }
@@ -1052,7 +1052,7 @@ pub(crate) fn rejected_css_style_sheet_not_allowed_promise<'s>(
     let reason = moli_v8_util::dom_exception_value(
         scope,
         "NotAllowedError",
-        "Cannot replace rules on a non-constructed CSSStyleSheet.",
+        "Can't call replaceSync on non-constructed CSSStyleSheets.",
     );
     let _ = resolver.reject(scope, reason);
     Some(promise.into())

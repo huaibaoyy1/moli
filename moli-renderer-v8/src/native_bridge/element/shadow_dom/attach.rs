@@ -126,10 +126,11 @@ pub(in crate::native_bridge) fn element_attach_shadow_callback<'s>(
             scope,
             "NotSupportedError",
             9,
-            "Shadow root cannot be created on this host.",
+            "This element does not support attachShadow",
         );
         return;
     }
+    let already_has_root = runtime.dom_host().shadow_root_handle(handle).is_some();
     let Some(root_handle) = runtime
         .dom_host_mut()
         .attach_shadow_root_with_init(handle, shadow_init)
@@ -138,7 +139,7 @@ pub(in crate::native_bridge) fn element_attach_shadow_callback<'s>(
             scope,
             "NotSupportedError",
             9,
-            "Shadow root cannot be created on this host.",
+            if already_has_root { "Shadow root cannot be created on a host which already hosts a shadow tree." } else { "This element does not support attachShadow" },
         );
         return;
     };

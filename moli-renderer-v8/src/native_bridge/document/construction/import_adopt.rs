@@ -176,7 +176,7 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
                     scope,
                     "NotSupportedError",
                     9,
-                    "This operation is not supported for Document nodes.",
+                    "The node provided is of type '#document', which may not be adopted.",
                 );
                 return;
             }

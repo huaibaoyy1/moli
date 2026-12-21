@@ -47,7 +47,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
             scope,
             "TypeMismatchError",
             17,
-            "crypto.getRandomValues requires an integer TypedArray argument.",
+            format!("The provided ArrayBufferView is of type '{}', which is not an integer array type.", crypto_view_type_name(target)),
         );
         return;
     }
@@ -60,7 +60,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
             scope,
             "QuotaExceededError",
             22,
-            "crypto.getRandomValues input exceeds 65,536 bytes.",
+            format!("The ArrayBufferView's byte length ({}) exceeds the number of bytes of entropy available via this API (65536).", view.byte_length()),
         );
         return;
     }
@@ -106,4 +106,9 @@ pub(super) fn crypto_random_uuid_callback<'s>(
     if let Some(value) = v8_string(scope, &uuid) {
         rv.set(value.into());
     }
+}
+
+/// Chrome 报错中使用的视图类型名；参数为已确认是 ArrayBufferView 的值，返回静态文本，无错误。
+fn crypto_view_type_name(value: v8::Local<'_, v8::Value>) -> &'static str {
+    if value.is_float64_array() { "Float64" } else if value.is_float32_array() { "Float32" } else if value.is_data_view() { "DataView" } else { "Float16" }
 }

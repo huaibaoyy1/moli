@@ -124,7 +124,7 @@ pub(in crate::native_bridge) fn bridge_detached_create_processing_instruction_ca
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The target provided ('{}') is not a valid name.", parsed.target),
         );
         return;
     }
@@ -133,7 +133,7 @@ pub(in crate::native_bridge) fn bridge_detached_create_processing_instruction_ca
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The data provided ('{}') contains '?>'.", parsed.data),
         );
         return;
     }
@@ -166,7 +166,7 @@ pub(in crate::native_bridge) fn bridge_detached_create_cdata_section_callback<'s
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            "String cannot contain ']]>' since that is the end delimiter of a CData section.",
         );
         return;
     }
@@ -189,7 +189,7 @@ pub(in crate::native_bridge) fn bridge_create_cdata_section_not_supported_callba
         scope,
         "NotSupportedError",
         9,
-        "This operation is not supported for HTML documents",
+        "This operation is not supported for HTML documents.",
     );
 }
 
@@ -219,7 +219,7 @@ pub(in crate::native_bridge) fn bridge_detached_create_element_callback<'s>(
         Some((
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The tag name provided ('{}') is not a valid name.", parsed.qualified_name),
         ))
     } else {
         None

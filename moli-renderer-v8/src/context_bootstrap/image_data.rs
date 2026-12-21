@@ -412,7 +412,7 @@ pub(super) fn image_data_bytes_from_object<'s>(
 fn throw_image_data_index_size_error(scope: &mut v8::PinScope<'_, '_>) {
     crate::context_bootstrap::throw_dom_exception_value(
         scope,
-        "The source width is zero or not a finite integer.",
+        "The source width is zero or not a number.",
         "IndexSizeError",
     );
 }

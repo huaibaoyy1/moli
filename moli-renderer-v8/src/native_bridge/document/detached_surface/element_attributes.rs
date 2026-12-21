@@ -222,7 +222,7 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_callback<'a>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("'{name}' is not a valid attribute name."),
         );
         return;
     }

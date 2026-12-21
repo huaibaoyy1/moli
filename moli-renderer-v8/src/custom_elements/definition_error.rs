@@ -15,7 +15,7 @@ pub(crate) enum CustomElementDefineError {
 impl CustomElementDefineError {
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::InvalidName(name) => format!("Invalid custom element name `{name}`"),
+            Self::InvalidName(name) => format!("\"{name}\" is not a valid custom element name"),
             Self::NameAlreadyDefined(name) => format!("Custom element `{name}` is already defined"),
             Self::ConstructorAlreadyRegistered => {
                 "Custom element constructor is already registered".to_owned()

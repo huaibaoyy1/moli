@@ -49,11 +49,11 @@ pub(in crate::native_bridge) fn node_append_callback<'s>(
             ))
         })
     else {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     };
     if !appended {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 
@@ -113,11 +113,11 @@ pub(in crate::native_bridge) fn node_prepend_callback<'s>(
             ))
         })
     else {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     };
     if !prepended {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 
@@ -144,23 +144,23 @@ fn validate_parent_node_insertion(
     inserted: &[DomHandle],
 ) -> bool {
     if !node_can_contain_children(runtime, parent) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, None);
         return false;
     }
     for child in inserted {
         if node_is_host_including_inclusive_ancestor(runtime, *child, parent) {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         }
         let Some(child_node_type) = runtime.dom_host().node(*child).map(Node::node_type) else {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         };
         if !node_type_is_insertable(child_node_type)
             || (child_node_type == NodeType::Text && node_is_document(runtime, parent))
             || (child_node_type == NodeType::DocumentType && !node_is_document(runtime, parent))
         {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         }
     }
@@ -175,7 +175,7 @@ fn validate_parent_node_insertion(
         &document_inserted,
         inserted,
     ) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, inserted.first().copied());
         return false;
     }
     true
@@ -265,7 +265,7 @@ pub(in crate::native_bridge) fn node_replace_children_callback<'s>(
             Some(())
         })
     else {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     };
 }
@@ -277,23 +277,23 @@ fn validate_parent_node_replace_children(
     inserted: &[DomHandle],
 ) -> bool {
     if !node_can_contain_children(runtime, parent) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, None);
         return false;
     }
     for child in inserted {
         if node_is_host_including_inclusive_ancestor(runtime, *child, parent) {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         }
         let Some(child_node_type) = runtime.dom_host().node(*child).map(Node::node_type) else {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         };
         if !node_type_is_insertable(child_node_type)
             || (child_node_type == NodeType::Text && node_is_document(runtime, parent))
             || (child_node_type == NodeType::DocumentType && !node_is_document(runtime, parent))
         {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_hierarchy_error(scope, runtime, parent, Some(*child));
             return false;
         }
     }
@@ -302,7 +302,7 @@ fn validate_parent_node_replace_children(
         .flat_map(|handle| pre_insert_validation_handles(runtime, *handle))
         .collect::<Vec<_>>();
     if !validate_document_sequence(runtime, parent, None, &document_inserted, inserted) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, inserted.first().copied());
         return false;
     }
     true

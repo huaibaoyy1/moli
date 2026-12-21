@@ -627,7 +627,7 @@ pub(in crate::native_bridge::element) fn table_insert_row_callback<'s>(
         .table_row_elements(table);
     let len = rows.len() as i32;
     if index < -1 || index > len {
-        throw_index_size_error(scope);
+        throw_index_size_error(scope, index, len, Some("rows in the table"));
         return;
     }
     let row = unsafe { &mut *runtime_ptr }.create_element("tr");
@@ -645,7 +645,7 @@ pub(in crate::native_bridge::element) fn table_insert_row_callback<'s>(
                     )
             });
         if !inserted {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
             return;
         }
         set_wrapped_handle_or_null_for_receiver(
@@ -694,8 +694,7 @@ pub(in crate::native_bridge::element) fn table_delete_row_callback<'s>(
         unsafe { &*runtime_ptr }
             .dom_host()
             .table_row_elements(table),
-        parsed.index,
-    );
+        parsed.index, "rows in the table");
     rv.set_undefined();
 }
 
@@ -719,7 +718,7 @@ pub(in crate::native_bridge::element) fn table_section_insert_row_callback<'s>(
         .table_section_row_elements(section);
     let len = rows.len() as i32;
     if index < -1 || index > len {
-        throw_index_size_error(scope);
+        throw_index_size_error(scope, index, len, Some("rows in the table section"));
         return;
     }
     let row = unsafe { &mut *runtime_ptr }.create_element("tr");
@@ -755,8 +754,7 @@ pub(in crate::native_bridge::element) fn table_section_delete_row_callback<'s>(
         unsafe { &*runtime_ptr }
             .dom_host()
             .table_section_row_elements(section),
-        parsed.index,
-    );
+        parsed.index, "rows in the table section");
     rv.set_undefined();
 }
 
@@ -779,7 +777,7 @@ pub(in crate::native_bridge::element) fn table_row_insert_cell_callback<'s>(
         .table_row_cell_elements(row);
     let len = cells.len() as i32;
     if index < -1 || index > len {
-        throw_index_size_error(scope);
+        throw_index_size_error(scope, index, len, None);
         return;
     }
     let cell = unsafe { &mut *runtime_ptr }.create_element("td");
@@ -822,7 +820,7 @@ pub(in crate::native_bridge::element) fn table_row_delete_cell_callback<'s>(
         parsed.index
     };
     if index < 0 || index >= len {
-        throw_index_size_error(scope);
+        throw_index_size_error(scope, parsed.index, len, None);
         return;
     }
     let cell = cells[index as usize];
@@ -969,10 +967,10 @@ fn set_table_slot_child(
         if matches!(local_name, "thead" | "tfoot")
             && is_html_table_section(unsafe { &*runtime_ptr }, child)
         {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_dom_exception(scope, "HierarchyRequestError", 3, format!("Not a {local_name} element."));
             return;
         }
-        throw_type_error(scope, "Assigned table child has the wrong element type.");
+        throw_type_error(scope, &format!("Failed to set the '{}' property on 'HTMLTableElement': Failed to convert value to '{}'.", if local_name == "caption" { "caption" } else if local_name == "thead" { "tHead" } else { "tFoot" }, if local_name == "caption" { "HTMLTableCaptionElement" } else { "HTMLTableSectionElement" }));
         return;
     }
     let existing = first_direct_html_child(unsafe { &*runtime_ptr }, table, local_name)
@@ -997,7 +995,7 @@ fn set_table_slot_child(
             }
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 
@@ -1088,7 +1086,7 @@ fn insert_table_child<'s>(
             )
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     set_wrapped_handle_or_null_for_receiver(scope, rv, runtime_ptr, receiver, Some(child));
@@ -1157,6 +1155,7 @@ fn delete_row_from_handles(
     runtime_ptr: *mut JsContextHost,
     rows: Vec<DomHandle>,
     raw_index: i32,
+    subject: &str,
 ) {
     let len = rows.len() as i32;
     if raw_index == -1 && len == 0 {
@@ -1164,7 +1163,7 @@ fn delete_row_from_handles(
     }
     let index = if raw_index == -1 { len - 1 } else { raw_index };
     if index < 0 || index >= len {
-        throw_index_size_error(scope);
+        throw_index_size_error(scope, raw_index, len, Some(subject));
         return;
     }
     let row = rows[index as usize];
@@ -1258,11 +1257,12 @@ fn is_html_table_cell(runtime: &JsContextHost, handle: DomHandle) -> bool {
         || runtime.dom_host().is_html_element_named(handle, "th")
 }
 
-fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "IndexSizeError",
-        1,
-        "The index is not in the allowed range.",
-    );
+/// 抛出表格行列下标越界；`subject` 为 `rows in the table` 一类说明，None 时用单元格的区间文本。参数依次为作用域、下标、现有数量与说明。
+fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>, index: i32, len: i32, subject: Option<&str>) {
+    let message = match subject {
+        Some(_) if index < -1 => format!("The index provided ({index}) is less than -1."),
+        Some(subject) => format!("The index provided ({index}) is greater than the number of {subject} ({len})."),
+        None => format!("The value provided ({index}) is outside the range [-1, {len}]."),
+    };
+    throw_dom_exception(scope, "IndexSizeError", 1, message);
 }

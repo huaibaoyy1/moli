@@ -571,7 +571,31 @@ pub(crate) fn throw_dom_exception_value(
     name: &str,
 ) {
     let exception = new_dom_exception_value(scope, message, name);
-    scope.throw_exception(exception);
+    moli_v8_util::throw_with_pending_context(scope, exception, message);
+}
+
+/// V8 异常传播回调：给原生代码抛出、正文尚无前缀的 DOMException 补上“Failed to execute 'x' on 'Y': ”。
+///
+/// 参数见 [`v8::ExceptionPropagationCallback`]。堆栈文本在首次读取时才格式化，因此会包含补全后的正文。
+/// 页面自己抛出的异常没有标记，不受影响。每个 isolate 创建后安装一次。
+pub(crate) unsafe extern "C" fn add_exception_context_callback(
+    exception: v8::Local<'_, v8::Object>,
+    interface: v8::Local<'_, v8::String>,
+    member: v8::Local<'_, v8::String>,
+    context: u32,
+) {
+    let scope = std::pin::pin!(unsafe { v8::CallbackScope::new(exception) });
+    let scope = &mut scope.init();
+    let (interface, member) = (interface.to_rust_string_lossy(scope), member.to_rust_string_lossy(scope));
+    let Some(prefix) = moli_v8_util::take_exception_context_prefix(scope, exception, &interface, &member, context) else {
+        return;
+    };
+    let message = get_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT)
+        .map(|message| message.to_rust_string_lossy(scope))
+        .unwrap_or_default();
+    if let Some(message) = v8_string(scope, &format!("{prefix}{message}")) {
+        set_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT, message.into());
+    }
 }
 
 pub(crate) fn new_most_derived_dom_exception_value<'s>(

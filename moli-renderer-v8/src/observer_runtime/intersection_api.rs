@@ -453,7 +453,7 @@ fn parse_intersection_observer_options<'s>(
 
     options.root_margin = normalize_root_margin(&init.root_margin).ok_or_else(|| {
         IntersectionObserverOptionsError::Type(
-            "Failed to construct 'IntersectionObserver': rootMargin must contain 1 to 4 px or percentage values.".to_owned(),
+            "Failed to construct 'IntersectionObserver': rootMargin must be specified in pixels or percent.".to_owned(),
         )
     })?;
     options.scroll_margin = normalize_root_margin(&init.scroll_margin).ok_or_else(|| {
@@ -520,7 +520,7 @@ fn threshold_number<'s>(
 ) -> Result<f64, IntersectionObserverOptionsError> {
     let Some(number) = value.number_value(scope) else {
         return Err(IntersectionObserverOptionsError::Type(
-            "Failed to construct 'IntersectionObserver': threshold must be a number.".to_owned(),
+            "Failed to construct 'IntersectionObserver': Threshold values must be numbers between 0 and 1".to_owned(),
         ));
     };
     validate_intersection_threshold(number)
@@ -529,7 +529,7 @@ fn threshold_number<'s>(
 fn validate_intersection_threshold(number: f64) -> Result<f64, IntersectionObserverOptionsError> {
     if !number.is_finite() || !(0.0..=1.0).contains(&number) {
         return Err(IntersectionObserverOptionsError::Range(
-            "Failed to construct 'IntersectionObserver': threshold must be between 0 and 1.",
+            "Failed to construct 'IntersectionObserver': Threshold values must be numbers between 0 and 1",
         ));
     }
     Ok(number)

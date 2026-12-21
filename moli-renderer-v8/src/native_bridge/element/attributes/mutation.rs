@@ -23,12 +23,12 @@ use super::{
     ToggleAttributeArgs,
 };
 
-fn throw_invalid_attribute_name(scope: &mut v8::PinScope<'_, '_>) {
+fn throw_invalid_attribute_name(scope: &mut v8::PinScope<'_, '_>, name: &str) {
     throw_dom_exception(
         scope,
         "InvalidCharacterError",
         5,
-        "The attribute name is not valid.",
+        format!("'{name}' is not a valid attribute name."),
     );
 }
 
@@ -85,7 +85,7 @@ pub(in crate::native_bridge) fn node_set_attribute_callback<'s>(
         return;
     };
     if !validate_attribute_name(&parsed.name) {
-        throw_invalid_attribute_name(scope);
+        throw_invalid_attribute_name(scope, &parsed.name);
         return;
     }
     if parsed.name.eq_ignore_ascii_case("src")
@@ -242,7 +242,7 @@ pub(in crate::native_bridge) fn node_toggle_attribute_callback<'s>(
         return;
     };
     if !validate_attribute_name(&parsed.name) {
-        throw_invalid_attribute_name(scope);
+        throw_invalid_attribute_name(scope, &parsed.name);
         return;
     }
     let has_attribute = element_has_attribute(unsafe { &*runtime_ptr }, handle, &parsed.name);

@@ -679,7 +679,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     };
     if !detached_pre_insert_parent_is_valid(scope, parent)
@@ -688,7 +688,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     }
     let parent_has_native_handle = detached_has_native_handle(scope, parent);
@@ -711,7 +711,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     }
 
@@ -725,13 +725,13 @@ fn detached_insert_node_with_current_queue_policy<'s>(
             let runtime_ptr = context_host_ptr_from_global_bridge(scope).ok_or((
                 "HierarchyRequestError",
                 3,
-                "The operation would yield an invalid node tree.",
+                "The new child element contains the parent.",
             ))?;
             let owner_document_handle =
                 owner_document_native_handle(scope, runtime_ptr, owner_document).ok_or((
                     "HierarchyRequestError",
                     3,
-                    "The operation would yield an invalid node tree.",
+                    "The new child element contains the parent.",
                 ))?;
             let child_handle =
                 crate::native_bridge::node::node_or_foreign_arg_handle_allow_detached(
@@ -743,14 +743,14 @@ fn detached_insert_node_with_current_queue_policy<'s>(
                 .ok_or((
                     "HierarchyRequestError",
                     3,
-                    "The operation would yield an invalid node tree.",
+                    "The new child element contains the parent.",
                 ))?;
             define_detached_native_handle(scope, child, child_handle);
         }
         child = adopt_live_node_as_detached_for_insert(scope, owner_document, child).ok_or((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ))?;
     }
 
@@ -758,13 +758,13 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         let runtime_ptr = context_host_ptr_from_global_bridge(scope).ok_or((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ))?;
         let owner_document_handle =
             owner_document_native_handle(scope, runtime_ptr, owner_document).ok_or((
                 "HierarchyRequestError",
                 3,
-                "The operation would yield an invalid node tree.",
+                "The new child element contains the parent.",
             ))?;
         let child_handle = crate::native_bridge::node::node_or_foreign_arg_handle_allow_detached(
             scope,
@@ -775,7 +775,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         .ok_or((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ))?;
         define_detached_native_handle(scope, child, child_handle);
     }
@@ -784,7 +784,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         detached_native_mutation_child_node_objects(scope, parent).ok_or((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ))?
     } else {
         detached_child_node_objects(scope, parent)
@@ -797,7 +797,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     }
     let parent_is_document = detached_node_type(scope, parent) == Some(9);
@@ -812,7 +812,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     }
     let prospective = current_children
@@ -841,7 +841,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
         return Err((
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         ));
     }
     if insert_nodes.is_empty() {
@@ -882,7 +882,7 @@ fn detached_insert_node_with_current_queue_policy<'s>(
             return Err((
                 "HierarchyRequestError",
                 3,
-                "The operation would yield an invalid node tree.",
+                "The new child element contains the parent.",
             ));
         }
     }

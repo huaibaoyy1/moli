@@ -227,6 +227,7 @@ fn expand_template_function_member(
             length: #length,
             data: #data,
             class_name: #class_name,
+            interface: #template_name,
             debug: #debug,
         }
     }

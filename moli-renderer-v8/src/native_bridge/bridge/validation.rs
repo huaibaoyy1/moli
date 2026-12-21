@@ -53,11 +53,11 @@ pub(crate) fn validate_qualified_name(
 pub(crate) fn validate_qualified_element_name_and_namespace(
     namespace: Option<&str>,
     qualified_name: &str,
-) -> std::result::Result<(Option<String>, String), (&'static str, i32, &'static str)> {
+) -> std::result::Result<(Option<String>, String), DomNameError> {
     validate_qualified_name_and_namespace_compat_with(
         namespace,
         qualified_name,
-        validate_element_name,
+        QualifiedNameKind::Element,
     )
 }
 
@@ -87,131 +87,78 @@ const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 pub(crate) fn validate_qualified_name_and_namespace(
     namespace: Option<&str>,
     qualified_name: &str,
-) -> std::result::Result<(Option<String>, String), (&'static str, i32, &'static str)> {
+) -> std::result::Result<(Option<String>, String), DomNameError> {
     validate_qualified_name_and_namespace_compat_with(
         namespace,
         qualified_name,
-        validate_attribute_name,
+        QualifiedNameKind::Attribute,
     )
 }
 
+/// 名称校验失败的 DOMException：名称、旧式代码与正文（前缀由异常传播回调补全）。
+pub(crate) type DomNameError = (&'static str, i32, String);
+
+/// 限定名用于元素还是属性；两者允许的字符与命名空间错误文本不同。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum QualifiedNameKind { Element, Attribute }
+
+/// 找出本地名里第一个不合法的字符；名称合法返回 None。
+fn first_invalid_local_name_char(name: &str, kind: QualifiedNameKind) -> Option<char> {
+    if kind == QualifiedNameKind::Attribute {
+        return name.chars().find(|ch| invalid_attribute_name_char(*ch));
+    }
+    let first = name.chars().next()?;
+    let continuation = |ch: &char| if first.is_ascii_alphabetic() { invalid_element_alpha_continuation_char(*ch) } else { !valid_element_name_continuation(*ch) };
+    if !(first.is_ascii_alphabetic() || matches!(first, ':' | '_') || !first.is_ascii()) { return Some(first); }
+    name.chars().skip(1).find(continuation)
+}
+
+/// 按元素或属性规则拆分并校验限定名；失败时返回与 Chrome 相同的原因文本。
 fn validate_qualified_name_and_namespace_compat_with(
     namespace: Option<&str>,
     qualified_name: &str,
-    validate_local_name: fn(&str) -> bool,
-) -> std::result::Result<(Option<String>, String), (&'static str, i32, &'static str)> {
-    let (prefix, local_name) = if qualified_name.is_empty() {
-        return Err((
-            "InvalidCharacterError",
-            5,
-            "String contains an invalid character",
-        ));
-    } else {
-        match qualified_name.split_once(':') {
-            Some(("", _)) | Some((_, "")) => {
-                return Err((
-                    "InvalidCharacterError",
-                    5,
-                    "String contains an invalid character",
-                ));
-            }
-            Some((prefix, local_name)) => {
-                if !validate_namespace_prefix(prefix) || !validate_local_name(local_name) {
-                    return Err((
-                        "InvalidCharacterError",
-                        5,
-                        "String contains an invalid character",
-                    ));
-                }
-                (Some(prefix.to_owned()), local_name.to_owned())
-            }
-            None => {
-                if !validate_local_name(qualified_name) {
-                    return Err((
-                        "InvalidCharacterError",
-                        5,
-                        "String contains an invalid character",
-                    ));
-                }
-                (None, qualified_name.to_owned())
-            }
-        }
+    kind: QualifiedNameKind,
+) -> std::result::Result<(Option<String>, String), DomNameError> {
+    let invalid = |reason: &str| ("InvalidCharacterError", 5, format!("The qualified name provided{reason}"));
+    if qualified_name.is_empty() { return Err(invalid(" is empty.")); }
+    let (prefix, local_name) = match qualified_name.split_once(':') {
+        Some(("", _)) => return Err(invalid(&format!(" ('{qualified_name}') has an empty namespace prefix."))),
+        Some((_, "")) => return Err(invalid(&format!(" ('{qualified_name}') has an empty local name."))),
+        Some((prefix, local_name)) => (Some(prefix), local_name),
+        None => (None, qualified_name),
     };
+    let bad = prefix.and_then(|prefix| prefix.chars().find(|ch| invalid_name_char(*ch) || *ch == '/')).or_else(|| first_invalid_local_name_char(local_name, kind));
+    if let Some(ch) = bad {
+        return Err(invalid(&format!(" ('{qualified_name}') contains the invalid character '{ch}'.")));
+    }
 
-    validate_qualified_name_namespace_constraints(namespace, qualified_name, prefix, local_name)
+    let namespace = namespace.unwrap_or_default();
+    let is_xmlns = prefix == Some("xmlns") || qualified_name == "xmlns";
+    if (prefix.is_some() && namespace.is_empty()) || (prefix == Some("xml") && namespace != XML_NAMESPACE) || is_xmlns != (namespace == XMLNS_NAMESPACE) {
+        let message = match kind {
+            QualifiedNameKind::Element => format!("The namespace URI provided ('{namespace}') is not valid for the qualified name provided ('{qualified_name}')."),
+            QualifiedNameKind::Attribute => format!("'{namespace}' is an invalid namespace for attributes."),
+        };
+        return Err(("NamespaceError", 14, message));
+    }
+    Ok((prefix.map(str::to_owned), local_name.to_owned()))
 }
 
-fn validate_qualified_name_namespace_constraints(
-    namespace: Option<&str>,
-    qualified_name: &str,
-    prefix: Option<String>,
-    local_name: String,
-) -> std::result::Result<(Option<String>, String), (&'static str, i32, &'static str)> {
-    let namespace = namespace.filter(|namespace| !namespace.is_empty());
-    if prefix.is_some() && namespace.is_none() {
-        return Err((
-            "NamespaceError",
-            14,
-            "A namespace is required when using a prefix.",
-        ));
-    }
-    if prefix.as_deref() == Some("xml") && namespace != Some(XML_NAMESPACE) {
-        return Err((
-            "NamespaceError",
-            14,
-            "The xml prefix is only valid in the XML namespace.",
-        ));
-    }
-    let has_xmlns_name = prefix.as_deref() == Some("xmlns") || qualified_name == "xmlns";
-    if has_xmlns_name && namespace != Some(XMLNS_NAMESPACE) {
-        return Err((
-            "NamespaceError",
-            14,
-            "The xmlns prefix and qualified name require the XMLNS namespace.",
-        ));
-    }
-    if namespace == Some(XMLNS_NAMESPACE) && !has_xmlns_name {
-        return Err((
-            "NamespaceError",
-            14,
-            "The XMLNS namespace requires the xmlns prefix or qualified name.",
-        ));
-    }
-
-    Ok((prefix, local_name))
-}
-
-pub(crate) fn validate_class_list_token(
-    token: &str,
-) -> std::result::Result<(), (&'static str, i32, &'static str)> {
+/// 校验 `classList` 等记号；失败正文带原始记号。
+pub(crate) fn validate_class_list_token(token: &str) -> std::result::Result<(), DomNameError> {
     if token.is_empty() {
-        return Err(("SyntaxError", 12, "The token provided must not be empty."));
+        return Err(("SyntaxError", 12, "The token provided must not be empty.".to_owned()));
     }
     if token.chars().any(is_html_space) {
-        return Err((
-            "InvalidCharacterError",
-            5,
-            "The token provided contains HTML space characters.",
-        ));
+        return Err(("InvalidCharacterError", 5, format!("The token provided ('{token}') contains HTML space characters, which are not valid in tokens.")));
     }
     Ok(())
 }
 
-pub(crate) fn validate_class_list_token_pair(
-    first: &str,
-    second: &str,
-) -> std::result::Result<(), (&'static str, i32, &'static str)> {
-    if first.is_empty() || second.is_empty() {
-        return Err(("SyntaxError", 12, "The token provided must not be empty."));
-    }
-    if first.chars().any(is_html_space) || second.chars().any(is_html_space) {
-        return Err((
-            "InvalidCharacterError",
-            5,
-            "The token provided contains HTML space characters.",
-        ));
-    }
-    Ok(())
+/// 校验 `replace()` 的一对记号；按标准先查空串，再查空白字符。
+pub(crate) fn validate_class_list_token_pair(first: &str, second: &str) -> std::result::Result<(), DomNameError> {
+    if first.is_empty() || second.is_empty() { return validate_class_list_token(""); }
+    validate_class_list_token(first).and_then(|()| validate_class_list_token(second))
 }
 
 fn is_html_space(ch: char) -> bool {

@@ -120,7 +120,7 @@ fn dom_implementation_create_document_type_callback<'s>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The provided doctype name ('{}') contains an invalid character.", parsed.qualified_name),
         );
         return;
     }

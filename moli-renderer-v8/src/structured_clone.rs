@@ -1061,8 +1061,7 @@ fn read_raw_vec(deserializer: &dyn v8::ValueDeserializerHelper) -> Option<Vec<u8
 }
 
 fn throw_data_clone_exception<'s>(scope: &mut v8::PinScope<'s, '_>, message: &str) {
-    let exception = new_dom_exception_value(scope, message, "DataCloneError");
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataCloneError");
 }
 
 fn copy_array_buffer_bytes(buffer: v8::Local<'_, v8::ArrayBuffer>) -> Vec<u8> {

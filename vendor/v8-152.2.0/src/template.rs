@@ -113,6 +113,11 @@ unsafe extern "C" {
     this: *const FunctionTemplate,
     value: bool,
   );
+  fn v8__FunctionTemplate__SetInterfaceContext(
+    this: *const FunctionTemplate,
+    interface_name: *const String,
+    exception_context: u32,
+  );
   fn v8__FunctionTemplate__HasInstance(
     this: *const FunctionTemplate,
     value: *const Value,
@@ -989,6 +994,23 @@ impl FunctionTemplate {
   #[inline(always)]
   pub fn set_class_name(&self, name: Local<String>) {
     unsafe { v8__FunctionTemplate__SetClassName(self, &*name) };
+  }
+
+  /// 记录函数所属接口与成员种类，供异常传播通知拼出
+  /// `Failed to execute 'x' on 'Y'`；取值见 V8 的 `ExceptionContext`。
+  #[inline(always)]
+  pub fn set_interface_context(
+    &self,
+    interface_name: Local<String>,
+    exception_context: u32,
+  ) {
+    unsafe {
+      v8__FunctionTemplate__SetInterfaceContext(
+        self,
+        &*interface_name,
+        exception_context,
+      )
+    };
   }
 
   /// Returns the ObjectTemplate that is used by this

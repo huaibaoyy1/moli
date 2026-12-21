@@ -136,7 +136,7 @@ pub(in crate::native_bridge::document) fn live_set_attribute_node<'s>(
             scope,
             "InUseAttributeError",
             10,
-            "The attribute is already in use by another element.",
+            "The node provided is an attribute node that is already an attribute of another Element; attribute nodes must be explicitly cloned.",
         );
         return Some(v8::undefined(scope).into());
     }
@@ -263,7 +263,7 @@ pub(in crate::native_bridge::document) fn live_remove_attribute_node<'s>(
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     };
@@ -272,7 +272,7 @@ pub(in crate::native_bridge::document) fn live_remove_attribute_node<'s>(
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     };
@@ -299,7 +299,7 @@ pub(in crate::native_bridge::document) fn live_remove_attribute_node<'s>(
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     }
@@ -360,7 +360,7 @@ pub(in crate::native_bridge::document) fn detached_native_set_attribute_node<'s>
             scope,
             "InUseAttributeError",
             10,
-            "The attribute is already in use by another element.",
+            "The node provided is an attribute node that is already an attribute of another Element; attribute nodes must be explicitly cloned.",
         );
         return Some(v8::undefined(scope).into());
     }
@@ -435,7 +435,7 @@ pub(in crate::native_bridge::document) fn detached_native_remove_attribute_node<
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     };
@@ -444,7 +444,7 @@ pub(in crate::native_bridge::document) fn detached_native_remove_attribute_node<
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     };
@@ -468,7 +468,7 @@ pub(in crate::native_bridge::document) fn detached_native_remove_attribute_node<
             scope,
             "NotFoundError",
             8,
-            "The provided attribute was not found.",
+            "The node provided is owned by another element.",
         );
         return Some(v8::undefined(scope).into());
     }
@@ -875,7 +875,7 @@ pub(in crate::native_bridge::document) fn detached_create_attribute_method_callb
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The localName provided ('{}') contains an invalid character.", parsed.name),
         );
         return;
     }

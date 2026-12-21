@@ -307,7 +307,7 @@ pub(super) fn class_list_supports_callback<'s>(
     };
     match kind {
         DomTokenListKind::Class | DomTokenListKind::Part => {
-            throw_type_error(scope, "DOMTokenList has no supported tokens.");
+            throw_type_error(scope, "Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens.");
             return;
         }
         DomTokenListKind::Rel => {}

@@ -174,7 +174,7 @@ pub(in crate::native_bridge) fn select_add_callback<'s>(
         append_child_in_reaction_scope(scope, runtime_ptr, parent, node_handle)
     };
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     rv.set_undefined();

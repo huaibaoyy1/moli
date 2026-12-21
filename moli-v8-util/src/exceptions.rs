@@ -3,6 +3,40 @@ use v8::{Exception, Function, Local, PinScope};
 
 use crate::strings::{v8_string, v8str};
 
+/// 尚未带上下文前缀的 DOMException 标记；异常离开原生函数时由传播回调补前缀并清除。
+const CONTEXT_PENDING_SLOT: &str = "__moliExceptionContextPending";
+
+/// 抛出 DOMException，并在正文没有前缀时登记“待补上下文”。
+///
+/// 参数为作用域、异常值与正文。跨域拦截、页面自建异常等已有完整文本的情况不要经过这里。无返回值。
+pub fn throw_with_pending_context(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::Value>, message: &str) {
+    if !message.starts_with("Failed to ") && let Ok(object) = Local::<v8::Object>::try_from(exception) {
+        let pending = v8::Boolean::new(scope, true);
+        crate::set_private_value(scope, object, CONTEXT_PENDING_SLOT, pending.into());
+    }
+    scope.throw_exception(exception);
+}
+
+/// 取走异常的“待补上下文”标记，并按接口、成员与种类拼出 Chrome 的前缀。
+///
+/// `context` 为 V8 `ExceptionContext` 数值，`member` 可带 `get `/`set ` 前缀。
+/// 没有标记、接口名缺失或种类未知时返回 None，调用方不得改动异常。
+pub fn take_exception_context_prefix<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>, interface: &str, member: &str, context: u32) -> Option<String> {
+    if interface.is_empty() { return None; }
+    crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT).filter(|pending| pending.is_true())?;
+    let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
+    let prefix = match context {
+        1 => format!("Failed to construct '{interface}': "),
+        2 => format!("Failed to execute '{member}' on '{interface}': "),
+        3 => format!("Failed to read the '{member}' property from '{interface}': "),
+        4 => format!("Failed to set the '{member}' property on '{interface}': "),
+        _ => return None,
+    };
+    let done = v8::Boolean::new(scope, false);
+    crate::set_private_value(scope, exception, CONTEXT_PENDING_SLOT, done.into());
+    Some(prefix)
+}
+
 pub fn throw_type_error(scope: &mut PinScope<'_, '_>, message: &str) {
     let Some(message) = v8_string(scope, message) else {
         return;
@@ -52,7 +86,7 @@ pub fn dom_exception_value<'s>(
 
 pub fn throw_dom_exception(scope: &mut PinScope<'_, '_>, name: &'static str, message: &str) {
     let exception = dom_exception_value(scope, name, message);
-    scope.throw_exception(exception);
+    throw_with_pending_context(scope, exception, message);
 }
 
 pub fn throw_index_size_error(scope: &mut PinScope<'_, '_>) {

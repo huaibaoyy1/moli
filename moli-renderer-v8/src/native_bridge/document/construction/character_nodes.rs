@@ -94,7 +94,7 @@ pub(in crate::native_bridge) fn node_create_processing_instruction_callback<'s>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The target provided ('{}') is not a valid name.", parsed.target),
         );
         return;
     }
@@ -103,7 +103,7 @@ pub(in crate::native_bridge) fn node_create_processing_instruction_callback<'s>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The data provided ('{}') contains '?>'.", parsed.data),
         );
         return;
     }

@@ -162,6 +162,7 @@ pub(super) fn install_worker_promise_rejection_dispatch(
         unhandled_rejection_task_queued: Rc::new(Cell::new(false)),
     });
     isolate.set_promise_reject_callback(worker_promise_reject_callback);
+    isolate.set_exception_propagation_callback(crate::context_bootstrap::add_exception_context_callback);
 }
 
 fn worker_promise_reject_dispatch_state(

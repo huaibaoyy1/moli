@@ -241,7 +241,7 @@ fn checked_utf16_offset(
             scope,
             "IndexSizeError",
             1,
-            "Index or size is negative or greater than the allowed amount",
+            format!("The offset {offset} is greater than the node's length ({len})."),
         );
         return None;
     }

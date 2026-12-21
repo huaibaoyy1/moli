@@ -503,7 +503,7 @@ pub(crate) fn dom_exception_value<'s>(
 }
 
 pub(crate) fn abort_error_value<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
-    dom_exception_value(scope, "The operation was aborted.", "AbortError")
+    dom_exception_value(scope, "signal is aborted without reason", "AbortError")
 }
 
 pub(super) fn timeout_error_value<'s>(

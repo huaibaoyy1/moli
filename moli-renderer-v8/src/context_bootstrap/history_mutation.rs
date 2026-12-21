@@ -126,7 +126,7 @@ fn mutate_history_object<'s>(
         Err(_) => {
             throw_history_security_error(
                 scope,
-                "Failed to execute 'pushState' or 'replaceState' on 'History': The current URL is invalid.",
+                "The current URL is invalid.",
             );
             return;
         }
@@ -144,15 +144,14 @@ fn mutate_history_object<'s>(
     let resolve_base_href = inherited_base
         .as_ref()
         .map_or(resolve_base_href, |url| url.as_str());
+    let parsed_target = parsed.url.clone();
     let url = match parsed.url {
         Some(target) if !target.is_empty() => resolve_history_state_url(resolve_base_href, &target),
         _ => Some(current_url.clone()),
     };
     let Some(url) = url else {
-        throw_history_security_error(
-            scope,
-            "Failed to execute 'pushState' or 'replaceState' on 'History': The provided URL is invalid.",
-        );
+        let target = parsed_target.as_deref().unwrap_or_default();
+        throw_history_origin_error(scope, target, &current_url);
         return;
     };
     let can_rewrite = if initial_empty {
@@ -165,10 +164,7 @@ fn mutate_history_object<'s>(
         moli_url::same_origin(&url, &current_url)
     };
     if !can_rewrite {
-        throw_history_security_error(
-            scope,
-            "Failed to execute 'pushState' or 'replaceState' on 'History': A history state object with URL of a different origin cannot be created in a document with origin.",
-        );
+        throw_history_origin_error(scope, url.as_str(), &current_url);
         return;
     }
 
@@ -391,6 +387,13 @@ fn history_url_inherits_origin<'s>(
 ) -> bool {
     !runtime_window_is_global(scope, owner)
         && matches!(current_href, "about:blank" | "about:srcdoc")
+}
+
+/// 抛出 `pushState`/`replaceState` 的跨源错误；参数为目标地址与当前文档地址，正文与 Chrome 相同，前缀由异常传播回调补全。
+fn throw_history_origin_error(scope: &mut v8::PinScope<'_, '_>, target: &str, current: &url::Url) {
+    let origin = moli_url::origin_ascii_serialization(current);
+    let message = format!("A history state object with URL '{target}' cannot be created in a document with origin '{origin}' and URL '{current}'.");
+    throw_history_security_error(scope, &message);
 }
 
 fn throw_history_security_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {

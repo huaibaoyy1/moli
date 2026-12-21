@@ -191,7 +191,7 @@ fn prepare_performance_mark<'s>(
             scope,
             "SyntaxError",
             &format!(
-                "'{name}' is part of the PerformanceTiming interface and cannot be used as a mark name."
+                "'{name}' is part of the PerformanceTiming interface, and cannot be used as a mark name."
             ),
         );
         return None;

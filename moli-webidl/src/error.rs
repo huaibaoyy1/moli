@@ -108,6 +108,16 @@ impl fmt::Display for WebIdlError {
             format!("{}: ", self.context.prefix)
         };
         match self.kind {
+            // 接口类型的实参错误按 Chrome 格式给出；基本类型的转换细节由各调用方处理。
+            WebIdlErrorKind::CannotConvert(kind)
+                if self.context.member.starts_with("Argument") && !self.context.prefix.is_empty() && kind.starts_with(|ch: char| ch.is_ascii_uppercase()) && !kind.ends_with("String") =>
+            {
+                let index = self.context.member.trim_start_matches("Argument").trim();
+                match self.context.prefix.split_once('.') {
+                    Some((interface, member)) => write!(f, "Failed to execute '{member}' on '{interface}': parameter {index} is not of type '{kind}'."),
+                    None => write!(f, "Failed to construct '{}': parameter {index} is not of type '{kind}'.", self.context.prefix),
+                }
+            }
             WebIdlErrorKind::CannotConvert(kind) => {
                 write!(
                     f,

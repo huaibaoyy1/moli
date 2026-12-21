@@ -515,7 +515,7 @@ fn contains_document_type(scope: &mut v8::PinScope<'_, '_>, nodes: &[DomHandle])
 }
 
 fn throw_contents_hierarchy_request_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+    throw_dom_exception(scope, "HierarchyRequestError", 3, "This node type does not support this method.");
 }
 
 fn throw_surround_invalid_state_error(scope: &mut v8::PinScope<'_, '_>) {

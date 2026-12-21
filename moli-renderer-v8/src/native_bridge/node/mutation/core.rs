@@ -14,7 +14,7 @@ fn required_tree_insertion_node_arg_handle(
     invalid_type_message: &'static str,
 ) -> Option<DomHandle> {
     if is_attr_node_value(scope, value) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return None;
     }
     let Some(handle) =
@@ -119,7 +119,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
             true
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, unsafe { &*runtime_ptr }, parent, Some(child));
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);
@@ -224,7 +224,7 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
             true
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, unsafe { &*runtime_ptr }, parent, Some(child));
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);
@@ -277,7 +277,7 @@ fn validate_pre_insert_parent_and_ancestor(
     if !node_can_contain_children(runtime, parent)
         || node_is_host_including_inclusive_ancestor(runtime, child, parent)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     true
@@ -292,7 +292,7 @@ fn validate_pre_insert_node_type_and_document(
     skipped: &[DomHandle],
 ) -> bool {
     let Some(child_node_type) = runtime.dom_host().node(child).map(Node::node_type) else {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     };
     let parent_is_document = node_is_document(runtime, parent);
@@ -300,7 +300,7 @@ fn validate_pre_insert_node_type_and_document(
         || (node_type_is_text_like(child_node_type) && parent_is_document)
         || (child_node_type == NodeType::DocumentType && !parent_is_document)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     if !parent_is_document {
@@ -309,7 +309,7 @@ fn validate_pre_insert_node_type_and_document(
 
     let inserted = pre_insert_validation_handles(runtime, child);
     if !validate_document_sequence(runtime, parent, reference_child, &inserted, skipped) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     true
@@ -377,7 +377,7 @@ pub(in crate::native_bridge) fn node_move_before_callback(
         return;
     }
     if is_attr_node_value(scope, args.get(0)) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
     let Some(child) = node_or_existing_detached_arg_handle(scope, runtime_ptr, args.get(0)) else {
@@ -426,7 +426,7 @@ fn node_move_before_after_argument_validation(
         || node_move_before_shadow_including_root(runtime, parent)
             != node_move_before_shadow_including_root(runtime, child)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
     if let Some(reference_child) = reference_child
@@ -448,7 +448,7 @@ fn node_move_before_after_argument_validation(
         return;
     }
     if !validate_document_sequence(runtime, parent, reference_child, &[child], &[child]) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
 
@@ -467,7 +467,7 @@ fn node_move_before_after_argument_validation(
         true
     });
     if !moved {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
     }
 }
 
@@ -682,7 +682,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
             true
         });
     if !replaced {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);

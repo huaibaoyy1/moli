@@ -412,7 +412,7 @@ pub(super) fn worker_dom_exception_value<'s>(
 pub(super) fn worker_abort_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    worker_dom_exception_value(scope, "The operation was aborted.", "AbortError")
+    worker_dom_exception_value(scope, "signal is aborted without reason", "AbortError")
 }
 
 fn worker_timeout_error_value<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {

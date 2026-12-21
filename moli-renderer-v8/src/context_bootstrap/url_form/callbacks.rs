@@ -69,7 +69,7 @@ pub(super) fn url_constructor_callback<'s>(
         return;
     };
     let Ok(url) = resolve_url_constructor_input(&parsed.input, parsed.base.as_deref()) else {
-        throw_type_error(scope, "Failed to construct 'URL': Invalid URL.");
+        throw_type_error(scope, "Failed to construct 'URL': Invalid URL");
         return;
     };
 

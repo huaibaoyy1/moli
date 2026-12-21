@@ -525,7 +525,7 @@ pub(crate) fn normalized_window_post_message_target_origin(
             scope,
             "SyntaxError",
             12,
-            "Failed to execute 'postMessage' on 'Window': Invalid target origin.",
+            format!("Failed to execute 'postMessage' on 'Window': Invalid target origin '{target_origin}' in a call to 'postMessage'."),
         );
         return None;
     };

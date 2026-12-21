@@ -189,7 +189,7 @@ pub(in crate::native_bridge) fn input_value_setter_function<'s>(
             scope,
             "InvalidStateError",
             11,
-            "File input value may only be set to the empty string.",
+            "This input element accepts a filename, which may only be programmatically set to the empty string.",
         );
         return;
     }
@@ -493,7 +493,7 @@ fn input_step_by(
                 scope,
                 "InvalidStateError",
                 11,
-                "This input type does not support stepUp() or stepDown().",
+                "This form element is not steppable.",
             );
             return;
         }

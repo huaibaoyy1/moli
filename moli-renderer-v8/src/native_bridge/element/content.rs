@@ -953,7 +953,7 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot set outerHTML when the parent is a document.",
+            "This element's parent is a Document, which may not be modified.",
         );
         return;
     }

@@ -25,7 +25,7 @@ fn detached_pre_insert_hierarchy_error() -> (&'static str, i32, &'static str) {
     (
         "HierarchyRequestError",
         3,
-        "The operation would yield an invalid node tree.",
+        "The new child element contains the parent.",
     )
 }
 
@@ -263,12 +263,12 @@ fn detached_parent_node_pre_insert_validate<'s>(
     nodes: &[v8::Local<'s, v8::Object>],
 ) -> bool {
     if !detached_pre_insert_parent_and_ancestor_are_valid_for_nodes(scope, parent, nodes) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return false;
     }
     for node in nodes {
         if !detached_pre_insert_node_type_is_valid(scope, parent, *node) {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
             return false;
         }
     }
@@ -299,7 +299,7 @@ fn detached_parent_node_pre_insert_validate<'s>(
     let mut prospective = current_children;
     prospective.splice(reference_index..reference_index, insertion_nodes);
     if !detached_validate_document_children(scope, &prospective) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return false;
     }
     true
@@ -449,7 +449,7 @@ pub(in crate::native_bridge) fn bridge_detached_append_child_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };
@@ -476,7 +476,7 @@ pub(in crate::native_bridge) fn bridge_detached_insert_before_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };
@@ -542,7 +542,7 @@ pub(in crate::native_bridge) fn bridge_detached_move_before_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     }
@@ -703,7 +703,7 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };

@@ -13,10 +13,10 @@ pub enum WebSocketUrlError {
 impl fmt::Display for WebSocketUrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid => write!(f, "the provided URL is invalid"),
+            Self::Invalid => write!(f, "The URL is invalid."),
             Self::SchemeNormalizationFailed => write!(f, "failed to normalize URL scheme"),
             Self::DisallowedScheme(scheme) => {
-                write!(f, "URL scheme `{scheme}` is not allowed")
+                write!(f, "The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. '{scheme}' is not allowed.")
             }
             Self::Fragment => write!(f, "URL contains a fragment identifier"),
         }
@@ -34,8 +34,8 @@ pub enum WebSocketSubprotocolError {
 impl fmt::Display for WebSocketSubprotocolError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(protocol) => write!(f, "subprotocol `{protocol}` is invalid"),
-            Self::Duplicate(protocol) => write!(f, "subprotocol `{protocol}` is duplicated"),
+            Self::Invalid(protocol) => write!(f, "The subprotocol '{protocol}' is invalid."),
+            Self::Duplicate(protocol) => write!(f, "The subprotocol '{protocol}' is duplicated."),
         }
     }
 }

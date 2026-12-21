@@ -385,7 +385,7 @@ fn invalid_custom_element_name_promise<'s>(
 ) -> Option<v8::Local<'s, v8::Promise>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
-    let message = format!("Invalid custom element name `{name}`");
+    let message = format!("\"{name}\" is not a valid custom element name");
     let error = dom_exception_value(scope, &message, "SyntaxError");
     let _ = resolver.reject(scope, error);
     Some(promise)

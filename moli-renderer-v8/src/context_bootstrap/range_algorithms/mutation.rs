@@ -108,7 +108,7 @@ fn range_insert_target(
 }
 
 fn throw_range_insert_hierarchy_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+    throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
 }
 
 pub(in crate::context_bootstrap::range_algorithms) fn range_select_node_handle<'s>(

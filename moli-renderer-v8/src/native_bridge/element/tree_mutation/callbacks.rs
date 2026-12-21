@@ -56,7 +56,7 @@ fn parse_insert_adjacent_position_or_throw(
             scope,
             "SyntaxError",
             12,
-            "The value provided ('position') is not one of 'beforebegin', 'afterbegin', 'beforeend', or 'afterend'.",
+            format!("The value provided ('{value}') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'."),
         );
     }
     position
@@ -114,7 +114,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_element_callback<'s>(
             .and_then(Node::as_document)
             .is_some()
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "Only one element on document allowed.");
         return;
     }
     let document_handle =
@@ -133,7 +133,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_element_callback<'s>(
         return;
     }
     if !insert_adjacent_handle(scope, runtime_ptr, target, position, handle) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     if receiver_is_detached {
@@ -189,7 +189,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_text_callback<'s>(
             .and_then(Node::as_document)
             .is_some()
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "Nodes of type '#text' may not be inserted inside nodes of type '#document'.");
         return;
     }
     let handle = match unsafe { &*runtime_ptr }
@@ -201,7 +201,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_text_callback<'s>(
         None => unsafe { &mut *runtime_ptr }.create_text_node(&parsed.data),
     };
     if !insert_adjacent_handle(scope, runtime_ptr, target, position, handle) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     rv.set_undefined();
@@ -274,7 +274,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_html_callback<'s>(
             )
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     rv.set_undefined();

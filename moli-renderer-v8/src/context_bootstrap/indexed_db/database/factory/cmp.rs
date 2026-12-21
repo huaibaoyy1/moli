@@ -47,7 +47,7 @@ fn comparison_key_or_throw<'s>(
         Ok(None) | Err(_) => {
             let exception = dom_exception_value(
                 &mut scope,
-                "The value is not a valid IndexedDB key.",
+                "The parameter is not a valid key.",
                 "DataError",
             );
             scope.throw_exception(exception);

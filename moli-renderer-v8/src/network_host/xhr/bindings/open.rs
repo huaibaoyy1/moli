@@ -146,7 +146,7 @@ fn xhr_open_request_url(
                 scope,
                 "SyntaxError",
                 12,
-                "Failed to execute 'open' on 'XMLHttpRequest': The URL is invalid.",
+                "Failed to execute 'open' on 'XMLHttpRequest': Invalid URL",
             );
             return None;
         }

@@ -39,7 +39,7 @@ pub(super) fn xhr_set_request_header_callback<'s>(
     if ready_state as u32 != 1 || send_flag {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.setRequestHeader cannot be called in the current state.",
+            "The object's state must be OPENED.",
         );
         return;
     }
