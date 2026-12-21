@@ -187,6 +187,7 @@ node_modules
 !/PLAN/S-mouse-trajectory-calibration.md
 !/PLAN/S-firefox-persona.md
 !/PLAN/S-persona-handoff.md
+!/PLAN/S386-missing-triage.md
 
 # 本地启动配置和原生trace只留在工作区，不进入公开源码仓库。
 /browser-profile.json
