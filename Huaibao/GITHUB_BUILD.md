@@ -2,7 +2,7 @@
 
 活跃入口：`.github/workflows/build-core.yml`，push到main或workflow_dispatch触发。目标只有Windows x64、Linux x64、Linux arm64，每包包含Node运行包装、类型声明、file-checksum模块、huaibao.node，以及Windows的huaibao.dll或Linux的libhuaibao.so。不构建官方EXE；旧工作流位于disabled-workflows时不会执行，但旧workflows目录中的删除也必须提交到GitHub。
 
-手动触发时用 `platforms` 选择范围，默认 `linux-arm64`，只编译 arm64，并用满该机器的全部核。测试阶段用默认值，验收通过并经维护者同意后再用 `all` 编译三个平台。推送到 main 始终编译三个平台。
+手动触发时用 `platforms` 选择范围，默认 `linux-arm64`，只编译 arm64，并用满该机器的全部核。测试阶段用默认值，验收通过并经维护者同意后再用 `all` 编译三个平台。推送到 main 始终编译三个平台。全平台构建会额外产出 `huaibao-dev-win32-x64`：同一提交、同一 `quick-dev` 配置的 `moli.exe` 与 `huaibao.dll`，用于对照 trace 日志。
 
 ```sh
 gh workflow run build-core.yml --ref <分支>                      # 测试：只编译 arm64
@@ -15,7 +15,7 @@ Node绑定目录是源码依赖，不能整个忽略。Rust Core单独可能先�
 | --- | --- |
 | bindings/node的JS、index.d.ts、package.json、README、build-package.mjs、两个平台构建脚本、src/addon.cc及后续新增源码 | bindings/node/build、bindings/node/release、node_modules及编译的node/dll/so/dylib/obj/o/pdb/lib/exp |
 | 根Cargo.toml/Cargo.lock/rust-toolchain、构建入口、moli-embed及Core实际依赖的所有Rust源码和所引用资源 | target/dist、站点本地数据、私有profile、临时采样和缓存 |
-| 新build-core.yml、输入检查器，以及旧活跃workflow的删除 | 不要把disabled-workflows文件复制回workflows来恢复官方EXE任务 |
+| 新build-core.yml、输入检查器，以及旧活跃workflow的删除 | 不要把disabled-workflows文件复制回workflows来恢复官方EXE任务；开发版EXE由build-core.yml的windows-dev任务产出 |
 
 本地依赖Node >=22及Git；以下检查不加载Core、不创建页面、不联网：
 

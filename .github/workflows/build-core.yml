@@ -180,3 +180,42 @@ jobs:
           retention-days: 1
           if-no-files-found: warn
           include-hidden-files: true
+
+  # 开发版 EXE 与 DLL：同一提交、同一 quick-dev 配置，供 trace 日志互相对照；仅全平台构建时运行。
+  windows-dev:
+    name: win32-x64-dev-exe
+    if: inputs.platforms != 'linux-arm64'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install (Get-Content rust-toolchain -Raw).Trim() --profile minimal --no-self-update
+
+      - name: Build development EXE and DLL
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!(Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm --yes --no-progress
+          }
+          .\build-windows.bat quick all
+          "commit=$env:GITHUB_SHA`nprofile=quick-dev" | Set-Content -LiteralPath target/quick-dev/BUILD_INFO.txt
+          target/quick-dev/moli.exe --help | Out-Null
+
+      - name: Upload development EXE and DLL
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: huaibao-dev-win32-x64
+          path: |
+            target/quick-dev/moli.exe
+            target/quick-dev/huaibao.dll
+            target/quick-dev/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
