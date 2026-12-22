@@ -467,6 +467,10 @@ fn performance_navigation_timing_to_json_callback<'s>(
             .expect("native PerformanceNavigationTiming should retain its attributes");
         let _ = output.create_data_property(scope, v8str(scope, name).into(), value);
     }
+    for name in ["activationStart", "criticalCHRestart", "notRestoredReasons", "confidence"] {
+        let value = crate::context_bootstrap::performance_runtime::entries::derived_timing_value(scope, args.this(), name);
+        let _ = output.create_data_property(scope, v8str(scope, name).into(), value);
+    }
     rv.set(output.into());
 }
 

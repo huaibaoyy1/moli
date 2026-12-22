@@ -565,19 +565,19 @@ struct PerformanceNavigationTimingPrototypeAccessorsDeclaration {
     )]
     redirect_count: (),
 
-    #[webapi(accessor_property = "confidence", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceNavigationTiming"))]
+    #[webapi(accessor_property = "confidence", getter = crate::context_bootstrap::performance_runtime::entries::derived_timing_getter_callback, data = crate::util::v8str(scope, "confidence"))]
     confidence: (),
 
-    #[webapi(accessor_property = "criticalCHRestart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceNavigationTiming"))]
+    #[webapi(accessor_property = "criticalCHRestart", getter = crate::context_bootstrap::performance_runtime::entries::derived_timing_getter_callback, data = crate::util::v8str(scope, "criticalCHRestart"))]
     critical_c_h_restart: (),
 
-    #[webapi(accessor_property = "activationStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceNavigationTiming"))]
+    #[webapi(accessor_property = "activationStart", getter = crate::context_bootstrap::performance_runtime::entries::derived_timing_getter_callback, data = crate::util::v8str(scope, "activationStart"))]
     activation_start: (),
 
     #[webapi(method, name = "toJSON", length = 0, callback = performance_navigation_timing_to_json_callback)]
     to_json: (),
 
-    #[webapi(accessor_property = "notRestoredReasons", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceNavigationTiming"))]
+    #[webapi(accessor_property = "notRestoredReasons", getter = crate::context_bootstrap::performance_runtime::entries::derived_timing_getter_callback, data = crate::util::v8str(scope, "notRestoredReasons"))]
     not_restored_reasons: (),
 }
 

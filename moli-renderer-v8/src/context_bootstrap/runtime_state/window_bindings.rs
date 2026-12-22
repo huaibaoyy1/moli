@@ -154,7 +154,7 @@ fn window_screen_position_getter<'s>(
                 surface.window_y
             }
         })
-        .unwrap_or(0);
+        .unwrap_or(crate::protocol_types::ViewportSurface::default().window_x);
     rv.set_int32(position);
 }
 

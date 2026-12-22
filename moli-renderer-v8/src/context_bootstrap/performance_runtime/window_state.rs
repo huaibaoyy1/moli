@@ -64,8 +64,8 @@ pub(crate) fn bind_window_navigation_response_timing(
     timing: Option<crate::runtime::RendererNavigationResponseTiming>,
 ) {
     let clock_timing = moli_v8_platform::current_clock().and_then(|clock| clock.take_navigation_timing());
-    let timing = timing.or_else(|| clock_timing.map(|timing| crate::runtime::RendererNavigationResponseTiming { response_start_millis: timing.response_start_millis, response_end_millis: timing.response_end_millis }));
-    let (start, end): (v8::Local<'_, v8::Value>, v8::Local<'_, v8::Value>) = match timing {
+    let timing = timing.or_else(|| clock_timing.map(|timing| crate::runtime::RendererNavigationResponseTiming { response_start_millis: timing.response_start_millis, response_end_millis: timing.response_end_millis, ..Default::default() }));
+    let (start, end): (v8::Local<'_, v8::Value>, v8::Local<'_, v8::Value>) = match &timing {
         Some(timing) => (
             v8::Number::new(scope, timing.response_start_millis).into(),
             v8::Number::new(scope, timing.response_end_millis).into(),
@@ -74,6 +74,7 @@ pub(crate) fn bind_window_navigation_response_timing(
     };
     set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT, start);
     set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT, end);
+    if let Some(timing) = timing { let _ = scope.get_current_context().set_slot(std::rc::Rc::new(timing)); }
 }
 
 /// 读取当前 Window 的导航响应时间种子。

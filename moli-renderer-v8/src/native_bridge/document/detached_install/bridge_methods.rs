@@ -15,10 +15,10 @@ use node::{install_detached_node_methods, install_detached_parent_node_move_befo
 #[derive(WebApiObject)]
 #[webapi(fragment, prototype = "ParentNode")]
 struct DocumentFragmentParentNodeQueryMethodsDeclaration {
-    #[webapi(method, enumerable, callback = node_query_selector_callback)]
+    #[webapi(method, length = 1, enumerable, callback = node_query_selector_callback)]
     query_selector: (),
 
-    #[webapi(method, enumerable, callback = node_query_selector_all_callback)]
+    #[webapi(method, length = 1, enumerable, callback = node_query_selector_all_callback)]
     query_selector_all: (),
 }
 

@@ -74,6 +74,7 @@ pub(in crate::context_bootstrap) const PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT
     "__moliPerformanceResourceResponseStatus";
 pub(in crate::context_bootstrap) const PERFORMANCE_RESOURCE_CONTENT_TYPE_SLOT: &str =
     "__moliPerformanceResourceContentType";
+pub(in crate::context_bootstrap) const PERFORMANCE_RESOURCE_CONTENT_ENCODING_SLOT: &str = "__moliPerformanceResourceContentEncoding";
 pub(in crate::context_bootstrap) const PERFORMANCE_EVENT_COUNTS_SLOT: &str =
     "__moliPerformanceEventCounts";
 pub(in crate::context_bootstrap) const PERFORMANCE_EVENT_COUNTS_VALUES_SLOT: &str =
@@ -110,6 +111,7 @@ pub(super) use entries::{
     performance_get_entries_by_type_callback, performance_get_entries_callback,
 };
 pub(in crate::context_bootstrap) use entries::{
+    timing_confidence_to_json_callback,
     performance_entry_slot_number, performance_entry_slot_string, performance_entry_slot_value,
     set_performance_entry_slot_number,
 };

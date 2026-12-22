@@ -431,6 +431,20 @@ pub(super) fn ensure_navigation_performance_entry<'s>(
     entry
 }
 
+/// 把主文档响应的协议、状态码、类型与已收到的大小写入导航条目；没有网络响应的文档保持缺省值。
+fn apply_response_to_navigation_entry<'s>(scope: &mut v8::PinScope<'s, '_>, entry: v8::Local<'s, v8::Object>) {
+    let Some(response) = scope.get_current_context().get_slot::<crate::runtime::RendererNavigationResponseTiming>().filter(|response| response.status != 0) else { return };
+    let decoded = response.body_bytes.total() as f64;
+    let encoded = response.encoded_length.map_or(decoded, |length| length as f64);
+    // 标准规定同源响应的头部大小按固定 300 字节计。
+    for (slot, value) in [(PERFORMANCE_RESOURCE_TRANSFER_SIZE_SLOT, encoded + 300.0), (PERFORMANCE_RESOURCE_ENCODED_BODY_SIZE_SLOT, encoded), (PERFORMANCE_RESOURCE_DECODED_BODY_SIZE_SLOT, decoded), (PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT, f64::from(response.status))] {
+        set_performance_entry_slot_number(scope, entry, slot, value);
+    }
+    for (slot, value) in [(PERFORMANCE_RESOURCE_NEXT_HOP_PROTOCOL_SLOT, response.protocol), (PERFORMANCE_RESOURCE_CONTENT_TYPE_SLOT, &response.content_type), (PERFORMANCE_RESOURCE_CONTENT_ENCODING_SLOT, &response.content_encoding)] {
+        if let Some(value) = v8_string(scope, value) { set_private_value(scope, entry, slot, value.into()); }
+    }
+}
+
 fn apply_lifecycle_to_navigation_entry<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     performance: v8::Local<'s, v8::Object>,
@@ -461,6 +475,7 @@ fn apply_lifecycle_to_navigation_entry<'s>(
         set_performance_entry_slot_number(scope, entry, NAV_DOM_COMPLETE_SLOT, timestamp);
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_START_SLOT, timestamp);
     }
+    apply_response_to_navigation_entry(scope, entry);
     if let Some(timestamp) = performance_lifecycle_timestamp(scope, performance, LOAD_END_INDEX) {
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_END_SLOT, timestamp);
         set_performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_DURATION_SLOT, timestamp);

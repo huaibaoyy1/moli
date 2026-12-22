@@ -594,17 +594,13 @@ async fn build_navigation_from_streaming_raw_response_with_engine_async(
     let (body_tx, body_rx) = mpsc::channel(EXTERNAL_RAW_BODY_CHANNEL_CAPACITY);
     let (completion_tx, completion_rx) = oneshot::channel();
     let raw_body = moli_core::runtime::ExternalRawDocumentBodyStream::new(body_rx, completion_rx);
+    let body_bytes = raw_body.received_bytes();
     let page_storage = load_inputs.page_storage_handles();
     let main_document_commit = load_inputs
         .main_document_commit_for_final_url(&final_url, None)
         .map(|mut commit| {
             let navigation_start_millis = commit.timestamp * 1_000.0;
-            commit.navigation_response_timing = Some(
-                moli_core::page::RendererNavigationResponseTiming {
-                    response_start_millis: (response_start_millis - navigation_start_millis).max(0.0),
-                    response_end_millis: (moli_time::monotonic_timestamp_seconds() * 1_000.0 - navigation_start_millis).max(0.0),
-                },
-            );
+            commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::from_response(navigation_start_millis, response_start_millis, response_status, &response_headers, negotiated_http_version, body_bytes));
             Arc::new(commit)
         });
     let prepared_future = engine

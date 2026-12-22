@@ -23,7 +23,7 @@ struct PerformanceTimingConfidenceSurfaceDeclaration {
     randomized_trigger_rate: (),
     #[webapi(accessor_property, name = "value", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceTimingConfidence"), enumerable)]
     value: (),
-    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PerformanceTimingConfidence"), enumerable)]
+    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::performance_runtime::timing_confidence_to_json_callback, enumerable)]
     to_json: (),
 }
 

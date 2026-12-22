@@ -367,7 +367,7 @@ pub use self::page_surface::{
     RendererDomSnapshotCapturePayload, RendererDragData, RendererDragDataItem,
     RendererDraggedDirectory, RendererDraggedFile, RendererGeometryQuad,
     RendererInputDispatchOutcome, RendererJavaScriptDialogId, RendererJavaScriptDialogSource, RendererLayoutMetrics,
-    RendererMainDocumentCommit, RendererNavigationResponseTiming,
+    RendererMainDocumentCommit, RendererDocumentBodyBytes, RendererNavigationResponseTiming,
     RendererMoliDomMemoryDiagnostics, RendererMoliMemoryDiagnostics,
     RendererMoliMemoryScopeDiagnostics, RendererMoliRuntimeMemoryDiagnostics,
     RendererNavigationInitiator, RendererPageCommand, RendererPageCommandPostResponseContinuation,
