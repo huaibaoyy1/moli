@@ -66,9 +66,10 @@ fn enqueue_intersection_frame(scope: &mut v8::PinScope<'_, '_>) -> bool {
         .and_then(|window| window.get_creation_context(scope))
         .unwrap_or_else(|| scope.get_current_context());
     let scope = &mut v8::ContextScope::new(scope, context);
+    let delay = unsafe { &*host }.observer_frame_delay_ms();
     v8::Function::builder(flush_intersection_checks_callback)
         .build(scope)
-        .is_some_and(|callback| unsafe { &mut *host }.queue_internal_task_after(scope, callback, OBSERVER_FRAME_DELAY_MS))
+        .is_some_and(|callback| unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay))
 }
 
 fn flush_mutation_observers_callback(

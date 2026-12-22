@@ -725,7 +725,8 @@ fn queue_resize_observer_delivery<'s>(
     let Some(callback) = v8::Function::builder(resize_observer_flush_callback).data(observer.into()).build(scope) else {
         return;
     };
-    let scheduled = unsafe { &mut *host_ptr }.queue_internal_task_after(scope, callback, crate::observer_runtime::OBSERVER_FRAME_DELAY_MS);
+    let delay = unsafe { &*host_ptr }.observer_frame_delay_ms();
+    let scheduled = unsafe { &mut *host_ptr }.queue_internal_task_after(scope, callback, delay);
     set_resize_observer_scheduled(scope, observer, scheduled);
 }
 
