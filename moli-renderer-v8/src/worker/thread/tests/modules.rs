@@ -3186,13 +3186,11 @@ async fn worker_classic_dynamic_wasm_import_fetches_namespace() {
     let mut handle = spawn_worker_with_request_client_and_kind(
         r#"
         import("./exports.wasm").then((mod) => {
-            const instance = WebAssembly.namespaceInstance(mod);
             postMessage({
                 funcType: typeof mod.func,
                 glob: mod.glob,
                 memory: mod.mem instanceof WebAssembly.Memory,
                 table: mod.tab instanceof WebAssembly.Table,
-                instance: instance instanceof WebAssembly.Instance,
             });
             close();
         }, (error) => {
@@ -3214,7 +3212,7 @@ async fn worker_classic_dynamic_wasm_import_fetches_namespace() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"funcType":"function","glob":0,"memory":true,"table":true,"instance":true}"#
+        r#"{"funcType":"function","glob":0,"memory":true,"table":true}"#
     );
     server
         .await
@@ -3726,90 +3724,6 @@ async fn worker_module_source_phase_wasm_import_reuses_module_record_without_eva
 }
 
 #[tokio::test]
-async fn worker_module_wasm_namespace_instance_returns_cached_instance() {
-    ensure_v8();
-    let (base_url, server) = spawn_path_response_http_server(vec![
-        (
-            "/worker/exports.wasm",
-            "HTTP/1.1 200 OK",
-            "application/wasm",
-            worker_wasm_exported_names_body(),
-            Duration::ZERO,
-        ),
-        (
-            "/worker/js-module.js",
-            "HTTP/1.1 200 OK",
-            "application/javascript",
-            "export const answer = 42;".to_owned(),
-            Duration::ZERO,
-        ),
-    ])
-    .await;
-    let loader =
-        ResourceRequestClient::new(&FetchConfig::default()).expect("worker wasm namespace loader");
-    let mut handle = spawn_worker_with_request_client_and_kind(
-        r#"
-        import * as staticNamespace from "./exports.wasm";
-
-        try {
-            const staticInstance = WebAssembly.namespaceInstance(staticNamespace);
-            const dynamicNamespace = await import("./exports.wasm");
-            const dynamicInstance =
-                WebAssembly.namespaceInstance(dynamicNamespace);
-            const dynamicNamespace2 = await import("./exports.wasm");
-            const dynamicInstance2 =
-                WebAssembly.namespaceInstance(dynamicNamespace2);
-            const jsNamespace = await import("./js-module.js");
-
-            let plainObjectRejected = false;
-            let jsNamespaceRejected = false;
-            try {
-                WebAssembly.namespaceInstance({});
-            } catch (error) {
-                plainObjectRejected = error instanceof TypeError;
-            }
-            try {
-                WebAssembly.namespaceInstance(jsNamespace);
-            } catch (error) {
-                jsNamespaceRejected = error instanceof TypeError;
-            }
-
-            postMessage({
-                staticInstance: staticInstance instanceof WebAssembly.Instance,
-                shared:
-                    staticInstance === dynamicInstance &&
-                    dynamicInstance === dynamicInstance2,
-                funcType: typeof dynamicInstance.exports.func,
-                plainObjectRejected,
-                jsNamespaceRejected,
-            });
-        } catch (error) {
-            postMessage({
-                error: error && error.message ? error.message : String(error),
-            });
-        }
-        close();
-        "#
-        .into(),
-        format!("{base_url}/worker/main.js"),
-        loader,
-        WorkerScriptKind::Module,
-    );
-
-    let msg = timeout(TIMEOUT, handle.recv())
-        .await
-        .expect("timed out")
-        .expect("channel closed");
-    assert_eq!(
-        expect_post_json(msg),
-        r#"{"staticInstance":true,"shared":true,"funcType":"function","plainObjectRejected":true,"jsNamespaceRejected":true}"#
-    );
-    server
-        .await
-        .expect("worker wasm namespace server should finish");
-}
-
-#[tokio::test]
 async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
     ensure_v8();
     let (base_url, server) = spawn_path_response_http_server(vec![(
@@ -3829,9 +3743,7 @@ async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
         const dynamicNamespace = await import("./exports.wasm");
         postMessage({
             sameNamespace: dynamicNamespace === staticNamespace,
-            sameInstance:
-                WebAssembly.namespaceInstance(dynamicNamespace) ===
-                WebAssembly.namespaceInstance(staticNamespace),
+            sameExport: dynamicNamespace.func === staticNamespace.func,
         });
         close();
         "#
@@ -3847,7 +3759,7 @@ async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"sameNamespace":true,"sameInstance":true}"#
+        r#"{"sameNamespace":true,"sameExport":true}"#
     );
     server
         .await

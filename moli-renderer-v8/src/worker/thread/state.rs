@@ -74,6 +74,8 @@ pub(crate) struct WorkerSpawnOptions {
     pub(crate) script_url: String,
     pub(crate) request_client: ResourceRequestClient,
     pub(crate) script_kind: WorkerScriptKind,
+    /// AudioWorklet 要加载的模块地址；普通 Worker 为 None。
+    pub(crate) audio_worklet_module_url: Option<url::Url>,
     pub(crate) module_static_import_initiator_url: Option<url::Url>,
     pub(crate) module_credentials_mode: RequestCredentialsMode,
     pub(crate) referrer_policy: Option<String>,
@@ -212,6 +214,7 @@ impl WorkerSpawnOptions {
             script_url,
             request_client,
             script_kind: WorkerScriptKind::Classic,
+            audio_worklet_module_url: None,
             module_static_import_initiator_url: None,
             module_credentials_mode: RequestCredentialsMode::SameOrigin,
             referrer_policy: None,
@@ -283,6 +286,9 @@ impl WorkerSpawnOptions {
         self.script_kind = script_kind;
         self
     }
+
+    /// 标记为 AudioWorklet 的载体；`url` 是唯一允许动态导入的模块，None 表示普通 Worker。
+    pub(crate) fn with_audio_worklet_module_url(mut self, url: Option<url::Url>) -> Self { self.audio_worklet_module_url = url; self }
 
     pub(crate) fn with_module_credentials_mode(
         mut self,

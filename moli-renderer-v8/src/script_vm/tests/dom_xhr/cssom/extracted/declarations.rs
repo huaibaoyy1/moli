@@ -596,7 +596,7 @@ fn css_style_property_accessors_keep_webidl_descriptors_when_template_installed(
   (document.head || document.documentElement || document).appendChild(sheet);
   const rulePrototype = index => Object.getPrototypeOf(sheet.sheet.cssRules[index].style);
   return [
-    describe(CSSStyleDeclaration.prototype, 'colorAdjust'),
+    describe(CSSStyleDeclaration.prototype, 'printColorAdjust'),
     describe(CSSStyleProperties.prototype, 'color'),
     describe(rulePrototype(0), 'fontFamily'),
     describe(rulePrototype(1), 'marginTop')
@@ -609,7 +609,7 @@ fn css_style_property_accessors_keep_webidl_descriptors_when_template_installed(
     assert_eq!(
         result,
         concat!(
-            "get colorAdjust,0,set colorAdjust,1,true,true|",
+            "get printColorAdjust,0,set printColorAdjust,1,true,true|",
             "get color,0,set color,1,true,true|",
             "get fontFamily,0,set fontFamily,1,true,true|",
             "get marginTop,0,set marginTop,1,true,true",
@@ -2074,7 +2074,7 @@ fn css_style_declaration_supports_color_adjust_longhands() {
 (() => {
   const live = document.createElement('div').style;
   live['color-scheme'] = 'only light';
-  live.colorAdjust = 'exact';
+  live.webkitPrintColorAdjust = 'exact';
   live.forcedColorAdjust = 'preserve-parent-color';
   live.colorScheme = 'light inherit';
   live.printColorAdjust = 'bad';
@@ -2084,7 +2084,7 @@ fn css_style_declaration_supports_color_adjust_longhands() {
   sheet.insertRule('div {}');
   const rule = sheet.cssRules[0].style;
   rule.setProperty('color-scheme', 'only none');
-  rule.setProperty('color-adjust', 'economy');
+  rule.setProperty('-webkit-print-color-adjust', 'economy');
   rule.setProperty('forced-color-adjust', 'none');
   rule.setProperty('color-scheme', 'default');
   rule.setProperty('print-color-adjust', 'economy exact');
@@ -2093,18 +2093,18 @@ fn css_style_declaration_supports_color_adjust_longhands() {
     CSS.supports('color-scheme', 'only light dark'),
     CSS.supports('color-scheme', 'light inherit'),
     CSS.supports('color-scheme', 'default'),
-    CSS.supports('color-adjust', 'exact'),
+    CSS.supports('-webkit-print-color-adjust', 'exact'),
     CSS.supports('print-color-adjust', 'economy exact'),
     CSS.supports('forced-color-adjust', 'preserve-parent-color'),
     CSS.supports('forced-color-adjust', 'preserve parent color'),
-    'colorAdjust' in live,
-    'color-adjust' in live,
+    'printColorAdjust' in live,
+    'webkitPrintColorAdjust' in live,
     live.getPropertyValue('color-scheme'),
-    live.getPropertyValue('color-adjust'),
+    live.getPropertyValue('-webkit-print-color-adjust'),
     live.getPropertyValue('print-color-adjust'),
     live.getPropertyValue('forced-color-adjust'),
     rule.getPropertyValue('color-scheme'),
-    rule.getPropertyValue('color-adjust'),
+    rule.getPropertyValue('-webkit-print-color-adjust'),
     rule.getPropertyValue('print-color-adjust'),
     rule.getPropertyValue('forced-color-adjust')
   ].join('|');

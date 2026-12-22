@@ -32,6 +32,8 @@ pub(crate) struct WorkerGlobalState {
     pub(in crate::worker) global_kind: crate::worker::thread::WorkerGlobalKind,
     /// Whether this worker was constructed as a classic or module worker.
     pub(in crate::worker) script_kind: crate::worker::thread::WorkerScriptKind,
+    /// AudioWorklet 要加载的模块地址与创建它的文档地址；普通 Worker 为 None。
+    pub(in crate::worker) audio_worklet: Option<(Url, Url)>,
     /// Base URL used to resolve relative worker script fetches.
     pub(in crate::worker) current_script_url: Option<Url>,
     /// Referrer policy parsed from the top-level worker script response.

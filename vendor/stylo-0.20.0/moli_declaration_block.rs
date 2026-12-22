@@ -481,7 +481,7 @@ mod tests {
              scroll-padding-bottom: 0; scroll-snap-align: start start; \
              scrollbar-color: auto; scrollbar-width: thin; shape-margin: 0; \
              appearance: auto; user-select: none; print-color-adjust: economy; \
-             color-adjust: exact; forced-color-adjust: preserve-parent-color; \
+             -webkit-print-color-adjust: exact; forced-color-adjust: preserve-parent-color; \
              color-scheme: dark only; orphans: 2; widows: 3; \
              page-break-after: always; page-break-before: avoid; \
              page-break-inside: avoid; alignment-baseline: alphabetic; \
@@ -523,7 +523,7 @@ mod tests {
         assert_eq!(block.property_value("appearance").as_deref(), Some("auto"));
         assert_eq!(block.property_value("user-select").as_deref(), Some("none"));
         assert_eq!(
-            block.property_value("color-adjust").as_deref(),
+            block.property_value("-webkit-print-color-adjust").as_deref(),
             Some("exact")
         );
         assert_eq!(

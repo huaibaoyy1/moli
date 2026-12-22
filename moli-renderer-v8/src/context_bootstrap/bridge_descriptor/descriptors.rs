@@ -389,6 +389,12 @@ const NODE_BRIDGE_DESCRIPTORS: &[BridgeDescriptor] = &[
             svg_gradient_transform: false,
         },
     ),
+    descriptor(web_api_interfaces::HTMLCameraElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLFencedFrameElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLGeolocationElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLMicrophoneElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLSelectedContentElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLUserMediaElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
     descriptor(
         web_api_interfaces::HTMLUnknownElement::DESCRIPTOR,
         HTML_ELEMENT_GROUPS,
@@ -806,6 +812,18 @@ pub(crate) fn node_bridge_descriptor(name: &str) -> Option<&'static BridgeDescri
 #[cfg(test)]
 mod tests {
     use super::{SpecializedTemplateInstaller, node_bridge_descriptor};
+
+    /// 标签映射到的接口没有包装模板时，首次访问该元素会使整个进程崩溃。
+    #[test]
+    fn every_html_element_interface_has_a_wrapper_template() {
+        let missing: Vec<_> = crate::context_bootstrap::specs::constructor_specs()
+            .iter()
+            .map(|spec| spec.interface.name())
+            .filter(|name| name.starts_with("HTML") && name.ends_with("Element"))
+            .filter(|name| node_bridge_descriptor(name).is_none())
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 
     #[test]
     fn descriptor_maps_specialized_template_installers() {

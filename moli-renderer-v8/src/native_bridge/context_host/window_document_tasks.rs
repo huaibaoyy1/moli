@@ -82,6 +82,12 @@ impl<I: Copy + Eq, K: Copy + Eq, P> ExactWindowDocumentTaskLedger<I, K, P> {
             .find(|pending| pending.task_id() == task_id)
     }
 
+    /// 最早入队且尚未执行的任务；只供没有页面任务调度器的单测使用。
+    #[cfg(test)]
+    pub(super) fn first(&self) -> Option<&PendingExactWindowDocumentTask<I, K, P>> {
+        self.pending.first()
+    }
+
     pub(super) fn find_slot_index(
         &self,
         target: WindowDocumentTaskTarget,

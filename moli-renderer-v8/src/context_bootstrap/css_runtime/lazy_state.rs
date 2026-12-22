@@ -128,9 +128,7 @@ fn build_css_namespace_with_state<'s>(
     css.set_lazy_data_property_with_configuration(
         scope,
         v8str(scope, "highlights").into(),
-        v8::LazyDataPropertyConfiguration::new(css_highlights_lazy_getter).property_attribute(
-            v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY,
-        ),
+        v8::LazyDataPropertyConfiguration::new(css_highlights_lazy_getter).property_attribute(v8::PropertyAttribute::READ_ONLY),
     )
     .unwrap_or(false)
     .then_some(())

@@ -124,8 +124,11 @@ fn start_worker_module_graph_fetch(
     }
     fetch_request = fetch_request
         .with_initiator_url(request.initiator_url())
+        .with_referrer_url(request.referrer_url())
         .with_request_origin(moli_url::WebOrigin::from_url(request.initiator_url()))
         .with_credentials_mode(request.credentials_mode());
+    // Chrome 154 实测：Service Worker 的脚本模块要求重新验证，JSON 等其他模块不要求。
+    if browser_request_metadata == moli_fetch::BrowserRequestMetadata::ServiceWorker { fetch_request = fetch_request.with_cache_mode(moli_fetch::RequestCacheMode::Validate); }
     let requested_url = request.url().clone();
     let request_initiator_url = request.initiator_url().clone();
     let requested_module_type = request.module_type();

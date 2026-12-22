@@ -6,8 +6,8 @@ use super::super::events::{event_private_value, set_event_private_value};
 use super::super::exposed_interfaces::{ensure_intrinsic_interface_constructor, ensure_intrinsic_interface_prototype};
 use super::super::{abort_signal_events, throw_dom_exception_value};
 use super::scheduler::{DEFAULT_PRIORITY, PRIORITIES, reprioritize};
-use crate::util::{get_private_value, new_null_prototype_object, set_private_value, throw_type_error, v8str};
-use crate::{native_bridge::abort, web_api_interfaces, webidl};
+use crate::util::{context_host_ptr_from_global_bridge, get_private_value, new_null_prototype_object, set_private_value, throw_type_error, v8str};
+use crate::{native_bridge::abort, web_api_interfaces, webidl, worker::abort as worker_abort};
 
 const PRIORITY_SLOT: &str = "__moliTaskSignalPriority";
 const CHANGING_SLOT: &str = "__moliTaskSignalChanging";
@@ -37,6 +37,14 @@ fn set_signal_priority(scope: &mut v8::PinScope<'_, '_>, signal: v8::Local<'_, v
     set_private_value(scope, signal, PRIORITY_SLOT, priority);
 }
 
+/// 当前 Realm 是否属于 Worker；Worker 没有页面宿主，中止状态存在它自己的仓库里。
+fn in_worker(scope: &mut v8::PinScope<'_, '_>) -> bool { context_host_ptr_from_global_bridge(scope).is_none() }
+
+/// 控制器持有的信号，按当前 Realm 选择页面或 Worker 的存储位置。
+fn controller_signal<'s>(scope: &mut v8::PinScope<'s, '_>, controller: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    if in_worker(scope) { worker_abort::worker_controller_signal(scope, controller) } else { abort::controller_signal(scope, controller) }
+}
+
 /// 把刚创建、尚未交给页面的 AbortSignal 升级为 TaskSignal；原型或品牌不可用时返回 None。
 fn upgrade_signal<'s>(scope: &mut v8::PinScope<'s, '_>, signal: v8::Local<'s, v8::Object>, priority: u8) -> Option<()> {
     let prototype = ensure_intrinsic_interface_prototype(scope, "TaskSignal").ok()?;
@@ -55,8 +63,8 @@ pub(in crate::context_bootstrap) fn task_controller_constructor<'s>(scope: &mut 
     };
     let priority = match priority { Ok(priority) => priority, Err(error) => { webidl::throw_error(scope, &error); return; } };
     let controller = args.this();
-    abort::abort_controller_constructor_callback(scope, args, rv);
-    if let Some(signal) = abort::controller_signal(scope, controller) { let _ = upgrade_signal(scope, signal, priority); }
+    if in_worker(scope) { worker_abort::worker_abort_controller_constructor_callback(scope, args, rv) } else { abort::abort_controller_constructor_callback(scope, args, rv) }
+    if let Some(signal) = controller_signal(scope, controller) { let _ = upgrade_signal(scope, signal, priority); }
 }
 
 /// `TaskController.setPriority(priority)`：更新信号并同步派发 `prioritychange`；派发期间再次修改抛 NotAllowedError。
@@ -67,7 +75,7 @@ pub(in crate::context_bootstrap) fn set_priority_callback<'s>(scope: &mut v8::Pi
         Ok(priority) => priority,
         Err(error) => { webidl::throw_error(scope, &error); return; }
     };
-    if let Some(signal) = abort::controller_signal(scope, args.this()) { change_priority(scope, signal, priority); }
+    if let Some(signal) = controller_signal(scope, args.this()) { change_priority(scope, signal, priority); }
 }
 
 /// 修改信号优先级并重排它的任务，然后通知页面，最后传给由 `TaskSignal.any` 派生的信号；优先级没变时不做任何事。
@@ -101,7 +109,7 @@ fn priority_change_event<'s>(scope: &mut v8::PinScope<'s, '_>, previous: u8) -> 
 /// `TaskSignal.any(signals, { priority })`：中止来源沿用 `AbortSignal.any`；`priority` 可以是固定值或要跟随的 TaskSignal。
 pub(in crate::context_bootstrap) fn any_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let init = args.get(1);
-    abort::abort_signal_any_callback(scope, args, rv);
+    if in_worker(scope) { worker_abort::worker_abort_signal_any_callback(scope, args, rv) } else { abort::abort_signal_any_callback(scope, args, rv) }
     let Ok(signal) = v8::Local::<v8::Object>::try_from(rv.get(scope)) else { return };
     let source = match priority_member(scope, init, "TaskSignalAnyInit") {
         Ok(source) => source,

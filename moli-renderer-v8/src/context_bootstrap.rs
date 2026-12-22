@@ -226,9 +226,6 @@ pub(crate) use form_data_runtime::{
     snapshot_form_data_value,
 };
 pub(crate) use view_transition_runtime::run_view_transition_update_callback;
-pub(crate) use webassembly_runtime::{
-    mark_module_instantiation_exceeds_v8_limit, module_instantiation_exceeds_v8_limit,
-};
 pub(crate) use window_runtime::{
     ServiceWorkerClientMessageCallbackDispatchEffect, ServiceWorkerClientMessageDispatchEffect,
     ServiceWorkerInternalEventCallbackDispatchEffect, dispatch_service_worker_client_message_body,

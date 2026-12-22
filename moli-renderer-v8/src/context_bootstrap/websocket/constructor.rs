@@ -367,8 +367,9 @@ fn websocket_constructor_callback_inner<'s>(
     rv.set(socket.into());
 }
 
+/// 判断 `ws:` 连接是否属于混合内容；只有 https 来源限制混合内容，`http://localhost` 虽是安全上下文也不限制。
 fn websocket_mixed_content_is_blocked(document_url: &url::Url, websocket_url: &url::Url) -> bool {
-    moli_url::is_potentially_trustworthy_url(document_url)
+    document_url.scheme() == "https"
         && websocket_url.scheme() == "ws"
         && !websocket_url_is_potentially_trustworthy(websocket_url)
 }

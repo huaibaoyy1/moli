@@ -59,6 +59,25 @@ impl ScriptVm {
         })
     }
 
+    /// 按入队顺序执行全部文件读取任务，每项之后做一次微任务检查点，返回执行数量。
+    ///
+    /// 只供没有页面任务调度器的单测使用；任务执行中新入队的读取也会一并执行。
+    #[cfg(test)]
+    pub(crate) fn drain_file_reading_tasks_for_test(&mut self) -> usize {
+        let mut count = 0;
+        loop {
+            let next = self._context_host.borrow_mut().take_first_file_reading_task_for_test();
+            let Some((target, task)) = next else { return count };
+            self.with_default_context_scope(|scope, host_ptr| {
+                let _ = unsafe { &mut *host_ptr }.dispatch_authorized_file_reading_task(scope, host_ptr, target, task);
+                Ok::<_, anyhow::Error>(())
+            })
+            .expect("file reading task should run");
+            self.eval("0").expect("file reading reactions should drain");
+            count += 1;
+        }
+    }
+
     pub(crate) fn discard_stale_file_reading_task(
         &mut self,
         task_id: RendererPageFileReadingTaskId,

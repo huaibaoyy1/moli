@@ -642,7 +642,7 @@ fn permission_unavailable_message(name: &str) -> Option<&'static str> {
 }
 
 /// Chrome 154 的 `PermissionName` 枚举；不在表中的名称按 WebIDL 枚举错误拒绝。
-const PERMISSION_NAMES: &[&str] = &["accelerometer", "ambient-light-sensor", "background-fetch", "background-sync", "camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation", "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network-access", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation", "window-management"];
+const PERMISSION_NAMES: &[&str] = &["accelerometer", "ambient-light-sensor", "background-fetch", "background-sync", "camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation", "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network", "local-network-access", "loopback-network", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation", "window-management"];
 
 /// `push` 查询缺少 `userVisibleOnly: true` 时的内部标记；不是合法权限名，不会与页面输入冲突。
 const PUSH_WITHOUT_USER_VISIBLE: &str = "push:not-user-visible";
@@ -691,12 +691,34 @@ fn permissions_receiver_branded<'s>(
     web_api_interfaces::Permissions::is_instance(scope, receiver)
 }
 
+/// 查询名对应的 `PermissionStatus.name`；Chrome 154 对多数权限返回内部名称而不是查询名。
+fn permission_status_name(name: &str) -> &str {
+    match name {
+        "accelerometer" | "gyroscope" | "magnetometer" => "sensors",
+        "background-fetch" => "background_fetch",
+        "background-sync" => "background_sync",
+        "camera" => "video_capture",
+        "clipboard-read" => "clipboard_read",
+        "clipboard-write" => "clipboard_write",
+        "display-capture" => "display_capture",
+        "idle-detection" => "idle_detection",
+        "local-fonts" => "local_fonts",
+        "microphone" => "audio_capture",
+        "payment-handler" => "payment_handler",
+        "periodic-background-sync" => "periodic_background_sync",
+        "persistent-storage" => "durable_storage",
+        "push" => "notifications",
+        "screen-wake-lock" => "screen_wake_lock",
+        _ => name,
+    }
+}
+
 fn build_permission_status_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     name: &str,
     state: &str,
 ) -> v8::Local<'s, v8::Object> {
-    PermissionStatusObjectDeclaration::new(name.to_owned(), state.to_owned())
+    PermissionStatusObjectDeclaration::new(permission_status_name(name).to_owned(), state.to_owned())
         .bind(scope)
         .expect("PermissionStatus declaration should bind")
 }

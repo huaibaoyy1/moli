@@ -1,6 +1,6 @@
 use super::file_api::initialize_file_api_runtime_queues;
 use super::shared::*;
-use super::webassembly_runtime::install_webassembly_runtime_extensions;
+use super::webassembly_runtime::install_webassembly_streaming;
 use super::window_events::*;
 use super::{
     chrome_runtime::install_chrome_runtime_state,
@@ -487,8 +487,7 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
         set_private_value(scope, global, slot, constructor.into());
     }
     store_webassembly_global_value_getter(scope, global, webassembly);
-    install_webassembly_runtime_extensions(scope)?;
-    install_webassembly_namespace_instance(scope, webassembly);
+    install_webassembly_streaming(scope)?;
     super::webassembly_runtime::capture_webassembly_default_prototypes(scope, global, webassembly);
     Ok(())
 }
@@ -532,42 +531,3 @@ fn store_webassembly_global_value_getter<'s>(
     );
 }
 
-fn install_webassembly_namespace_instance<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    webassembly: v8::Local<'s, v8::Object>,
-) {
-    let key = v8str(scope, "namespaceInstance");
-    if webassembly
-        .get(scope, key.into())
-        .is_some_and(|value| value.is_function())
-    {
-        return;
-    }
-    let _ = WebAssemblyNamespaceDeclaration::default().initialize(scope, webassembly);
-}
-
-fn webassembly_namespace_instance_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Ok(namespace) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        throw_type_error(scope, "WebAssembly namespace object expected.");
-        return;
-    };
-
-    if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
-        && let Some(instance) =
-            (unsafe { &*host_ptr }).native_wasm_instance_for_namespace(scope, namespace)
-    {
-        rv.set(instance.into());
-        return;
-    }
-
-    if let Some(instance) = crate::worker::worker_wasm_instance_for_namespace(scope, namespace) {
-        rv.set(instance.into());
-        return;
-    }
-
-    throw_type_error(scope, "WebAssembly namespace object expected.");
-}

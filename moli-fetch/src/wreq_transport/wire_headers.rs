@@ -39,7 +39,7 @@ const MEDIA: &[&str] = &[
     "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer", "Accept-Language", "Cookie", "Range", "Priority",
 ];
 const WORKER_SCRIPT: &[&str] = &[
-    "DNT", EXTRA, "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Referer", "User-Agent", "Accept-Encoding",
+    "Cache-Control", "DNT", EXTRA, "Accept", "Service-Worker", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Referer", "User-Agent", "Accept-Encoding",
     "Accept-Language", "Cookie", "Priority",
 ];
 const PREFLIGHT: &[&str] = &[
@@ -57,7 +57,7 @@ fn browser_order(request: &Request, headers: &RequestHeaders) -> &'static [&'sta
     match kind {
         Kind::EventSource => EVENT_SOURCE,
         Kind::Audio | Kind::Video => MEDIA,
-        Kind::Worker | Kind::SharedWorker => WORKER_SCRIPT,
+        _ if request.is_worker_main_script() => WORKER_SCRIPT,
         _ if has(headers, "sec-ch-ua-arch") || has(headers, "sec-ch-ua-full-version-list") => SUBRESOURCE_HINTED,
         _ => SUBRESOURCE,
     }
@@ -87,16 +87,17 @@ impl WireHeaders {
         let connection = if forward_proxy { header::HeaderName::from_static("proxy-connection") } else { header::CONNECTION };
         names.insert("Host");
         names.insert(if forward_proxy { "Proxy-Connection" } else { "Connection" });
-        // 样式、脚本、图片、字体等标签以 CORS 模式请求时，Chrome 把 Origin 放在最前。
-        let origin_first = !request.is_navigation_request() && matches!(request.browser_request_metadata(), Some(Kind::Style | Kind::Script | Kind::Image | Kind::Font | Kind::JsonModule | Kind::StyleModule)) && has(headers, "origin");
-        if origin_first { names.insert("Origin"); }
+        // 样式、脚本、图片、字体等以 CORS 模式请求时，Chrome 把 Origin 放在最前；Worker 内的模块导入没有 Client Hints，改在 User-Agent 之后。
+        let origin_early = !request.is_navigation_request() && !request.is_worker_main_script() && matches!(request.browser_request_metadata(), Some(Kind::Style | Kind::Script | Kind::Image | Kind::Font | Kind::JsonModule | Kind::StyleModule | Kind::AudioWorklet | Kind::Worker | Kind::SharedWorker | Kind::ServiceWorker)) && has(headers, "origin");
+        if origin_early && !request.is_from_worker() { names.insert("Origin"); }
         for name in order {
             if *name == EXTRA {
                 for (extra, _) in headers.iter() {
                     if !order.iter().any(|known| known.eq_ignore_ascii_case(extra)) && !names.iter().any(|(known, _)| known.as_str().eq_ignore_ascii_case(extra)) { names.insert(extra.to_owned()); }
                 }
-            } else if !(origin_first && *name == "Origin") {
+            } else if !(origin_early && *name == "Origin") {
                 names.insert(*name);
+                if origin_early && request.is_from_worker() && *name == "User-Agent" { names.insert("Origin"); }
             }
         }
         Self { names, connection: Some(connection) }
@@ -175,6 +176,10 @@ mod tests {
         assert_eq!(present(&WireHeaders::new(&request(Kind::Fetch), &headers(&names), false), &names), ["Content-Length", "User-Agent", "sec-ch-ua", "X-Custom", "content-type", "sec-ch-ua-mobile", "Accept", "Origin", "Cookie"]);
         let names = ["Accept", "Origin", "sec-ch-ua-platform"];
         assert_eq!(present(&WireHeaders::new(&request(Kind::Script), &headers(&names), false), &names), ["Origin", "sec-ch-ua-platform", "Accept"]);
+        let names = ["Accept", "Origin", "User-Agent", "Referer"];
+        assert_eq!(present(&WireHeaders::new(&request(Kind::Worker).with_worker_client(true), &headers(&names), false), &names), ["User-Agent", "Origin", "Accept", "Referer"]);
+        let names = ["User-Agent", "Service-Worker", "Accept", "Cache-Control", "Sec-Fetch-Dest"];
+        assert_eq!(present(&WireHeaders::new(&request(Kind::ServiceWorker).with_request_mode(RequestMode::SameOrigin), &headers(&names), false), &names), ["Cache-Control", "Accept", "Service-Worker", "Sec-Fetch-Dest", "User-Agent"]);
         let names = ["User-Agent", "Sec-CH-UA", "Sec-CH-UA-Arch", "Sec-CH-UA-Platform", "Sec-CH-UA-Platform-Version"];
         assert_eq!(present(&WireHeaders::new(&request(Kind::Image), &headers(&names), false), &names), ["sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-arch", "User-Agent", "sec-ch-ua-platform-version"]);
     }

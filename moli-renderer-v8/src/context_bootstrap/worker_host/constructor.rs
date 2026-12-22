@@ -6,6 +6,8 @@ struct WorkerOptionsMembers {
     worker_type: WorkerScriptKind,
     name: String,
     credentials_mode: moli_fetch::RequestCredentialsMode,
+    /// 由 `AudioWorklet.addModule` 在选项对象的私有槽里传入，页面脚本无法伪造。
+    audio_worklet_module_url: Option<Url>,
 }
 
 use crate::context_bootstrap::navigation_serialize::{
@@ -22,6 +24,8 @@ use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
 const WORKER_SCRIPT_URL_CONVERSION_SLOT: &str = "__moliWorkerScriptUrlConversion";
+/// `new Worker` 选项对象上的私有槽，存 AudioWorklet 模块地址。
+pub(in crate::context_bootstrap) const WORKER_OPTIONS_AUDIO_WORKLET_SLOT: &str = "__moliWorkerOptionsAudioWorklet";
 const WORKER_RECURSIVE_CONSTRUCTOR_MESSAGE: &str = "Maximum call stack size exceeded";
 
 #[derive(Copy, Clone)]
@@ -273,6 +277,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
             .with_module_credentials_mode(worker_options.credentials_mode)
             .with_module_static_import_initiator_url(base_url.clone())
             .with_module_static_import_content_security_policies(document_content_security_policies)
@@ -477,6 +482,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
         .with_module_credentials_mode(worker_options.credentials_mode)
         .with_module_static_import_initiator_url(nested_context.base_url.clone())
         .with_module_static_import_content_security_policies(
@@ -587,7 +593,8 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 .with_global_count(crate::worker::global_count::for_object(scope, worker))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
-                .with_script_kind(worker_options.worker_type),
+                .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone()),
             );
             let handle_box = Box::new(worker_handle);
             let handle_ptr = Box::into_raw(handle_box);
@@ -690,6 +697,7 @@ fn parse_worker_options<'s>(
             worker_type: WorkerScriptKind::Classic,
             name: String::new(),
             credentials_mode: moli_fetch::RequestCredentialsMode::SameOrigin,
+            audio_worklet_module_url: None,
         });
     };
     let worker_type = webidl::optional_member_or::<webidl::EnumValue<WorkerScriptKind>>(
@@ -713,10 +721,13 @@ fn parse_worker_options<'s>(
         "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
     })?;
     let credentials_mode = worker_options_credentials_mode(scope, options)?;
+    let audio_worklet_module_url = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
+        .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok());
     Ok(WorkerOptionsMembers {
         worker_type,
         name,
         credentials_mode,
+        audio_worklet_module_url,
     })
 }
 

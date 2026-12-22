@@ -226,7 +226,7 @@ impl WorkerDynamicModuleResolver {
         fetch_initiator_url: Url,
         attributes: ModuleAttributesKey,
         phase: ModuleImportPhase,
-        audio_worklet_bootstrap: bool,
+        audio_worklet_document_url: Option<Url>,
     ) {
         self.pending_imports
             .push_back(WorkerDynamicModuleImportJob::new(
@@ -237,7 +237,7 @@ impl WorkerDynamicModuleResolver {
                 fetch_initiator_url,
                 attributes,
                 phase,
-                audio_worklet_bootstrap,
+                audio_worklet_document_url,
             ));
     }
 
@@ -285,7 +285,8 @@ struct WorkerDynamicModuleImportJob {
     fetch_initiator_url: Url,
     attributes: ModuleAttributesKey,
     phase: ModuleImportPhase,
-    audio_worklet_bootstrap: bool,
+    /// AudioWorklet 引导导入时为创建它的文档地址，同时用作根模块的 `Referer`；普通导入为 None。
+    audio_worklet_document_url: Option<Url>,
     root_key: Option<WorkerModuleKey>,
     resolved_entry: Option<usize>,
     state: WorkerDynamicModuleImportJobState,
@@ -311,7 +312,7 @@ impl WorkerDynamicModuleImportJob {
         fetch_initiator_url: Url,
         attributes: ModuleAttributesKey,
         phase: ModuleImportPhase,
-        audio_worklet_bootstrap: bool,
+        audio_worklet_document_url: Option<Url>,
     ) -> Self {
         Self {
             context,
@@ -321,7 +322,7 @@ impl WorkerDynamicModuleImportJob {
             fetch_initiator_url,
             attributes,
             phase,
-            audio_worklet_bootstrap,
+            audio_worklet_document_url,
             root_key: None,
             resolved_entry: None,
             state: WorkerDynamicModuleImportJobState::Graph,
@@ -329,10 +330,10 @@ impl WorkerDynamicModuleImportJob {
     }
 
     fn browser_request_metadata(&self) -> BrowserRequestMetadata {
-        if self.audio_worklet_bootstrap {
+        if self.audio_worklet_document_url.is_some() {
             BrowserRequestMetadata::AudioWorklet
         } else {
-            BrowserRequestMetadata::Fetch
+            BrowserRequestMetadata::Script
         }
     }
 }
@@ -390,6 +391,7 @@ fn advance_worker_dynamic_module_import(
                         fetch_id,
                         module_key,
                         job.fetch_initiator_url.clone(),
+                        job.audio_worklet_document_url.as_ref().unwrap_or(&job.base_url).clone(),
                         WorkerModuleGraphFetchCspSource::DynamicImportGraph,
                         None,
                         job.specifier.clone(),
@@ -765,7 +767,7 @@ fn finish_failed_single_worker_dynamic_module_import(
     job: WorkerDynamicModuleImportJob,
     error: WorkerDynamicModuleImportError,
 ) {
-    if job.audio_worklet_bootstrap && error.stage == WorkerDynamicModuleImportErrorStage::Evaluate {
+    if job.audio_worklet_document_url.is_some() && error.stage == WorkerDynamicModuleImportErrorStage::Evaluate {
         resolve_worker_dynamic_module_import(scope, job);
     } else {
         reject_worker_dynamic_module_import(scope, job, error);

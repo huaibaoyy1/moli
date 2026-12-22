@@ -439,6 +439,7 @@ spec = "https://drafts.csswg.org/css-gcpm/#propdef-bookmark-state"
 affects = "layout"
 
 [block-size]
+aliases = ["-webkit-logical-height"]
 type = "Size"
 initial = "computed::Size::auto()"
 struct = "position"
@@ -504,6 +505,7 @@ animation_type = "discrete"
 affects = "layout"
 
 [caption-side]
+aliases = ["-epub-caption-side"]
 type = "table::CaptionSide"
 initial = "computed::table::CaptionSide::Top"
 struct = "inherited_table"
@@ -575,6 +577,7 @@ ignored_when_colors_disabled = true
 affects = "paint"
 
 [column-count]
+extra_prefixes = ["webkit"]
 type = "ColumnCount"
 initial = "computed::ColumnCount::Auto"
 struct = "column"
@@ -584,6 +587,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [column-gap]
+extra_prefixes = ["webkit"]
 type = "length::NonNegativeLengthPercentageOrNormal"
 initial = "computed::length::NonNegativeLengthPercentageOrNormal::normal()"
 struct = "position"
@@ -593,6 +597,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [column-rule-color]
+extra_prefixes = ["webkit"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "column"
@@ -601,6 +606,7 @@ spec = "https://drafts.csswg.org/css-multicol/#propdef-column-rule-color"
 affects = "paint"
 
 [column-rule-style]
+extra_prefixes = ["webkit"]
 type = "BorderStyle"
 initial = "computed::BorderStyle::None"
 struct = "column"
@@ -609,6 +615,7 @@ spec = "https://drafts.csswg.org/css-multicol/#propdef-column-rule-style"
 affects = "paint"
 
 [column-rule-width]
+extra_prefixes = ["webkit"]
 type = "BorderSideWidth"
 initial = "computed::BorderSideWidth::medium()"
 struct = "column"
@@ -617,6 +624,7 @@ spec = "https://drafts.csswg.org/css-multicol/#propdef-column-rule-width"
 affects = "layout"
 
 [column-width]
+extra_prefixes = ["webkit"]
 type = "length::NonNegativeLengthOrAuto"
 initial = "computed::length::NonNegativeLengthOrAuto::auto()"
 struct = "column"
@@ -1130,6 +1138,7 @@ spec = "Nonstandard, intended for interventions"
 affects = "paint"
 
 [inline-size]
+aliases = ["-webkit-logical-width"]
 type = "Size"
 initial = "computed::Size::auto()"
 struct = "position"
@@ -1315,6 +1324,7 @@ spec = "https://mathml-refresh.github.io/mathml-core/#the-math-script-level-prop
 affects = ""
 
 [max-block-size]
+aliases = ["-webkit-max-logical-height"]
 type = "MaxSize"
 initial = "computed::MaxSize::none()"
 struct = "position"
@@ -1337,6 +1347,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [max-inline-size]
+aliases = ["-webkit-max-logical-width"]
 type = "MaxSize"
 initial = "computed::MaxSize::none()"
 struct = "position"
@@ -1359,6 +1370,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [min-block-size]
+aliases = ["-webkit-min-logical-height"]
 type = "Size"
 initial = "computed::Size::auto()"
 struct = "position"
@@ -1381,6 +1393,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [min-inline-size]
+aliases = ["-webkit-min-logical-width"]
 type = "Size"
 initial = "computed::Size::auto()"
 struct = "position"
@@ -1458,6 +1471,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "overflow"
 
 [opacity]
+extra_prefixes = ["webkit"]
 type = "Opacity"
 initial = "1.0"
 struct = "effects"
@@ -1767,10 +1781,10 @@ spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-visibil
 affects = "layout"
 
 [print-color-adjust]
+extra_prefixes = ["webkit"]
 type = "PrintColorAdjust"
 initial = "computed::PrintColorAdjust::Economy"
 struct = "inherited_box"
-aliases = ["color-adjust"]
 spec = "https://drafts.csswg.org/css-color-adjust/#print-color-adjust"
 animation_type = "discrete"
 affects = "paint"
@@ -1908,6 +1922,7 @@ spec = "https://drafts.csswg.org/css-overflow-3/#scrollbar-gutter-property"
 affects = "layout"
 
 [shape-image-threshold]
+extra_prefixes = ["webkit"]
 type = "Opacity"
 initial = "0.0"
 struct = "box"
@@ -1915,6 +1930,7 @@ spec = "https://drafts.csswg.org/css-shapes/#shape-image-threshold-property"
 affects = "layout"
 
 [shape-margin]
+extra_prefixes = ["webkit"]
 type = "NonNegativeLengthPercentage"
 initial = "computed::NonNegativeLengthPercentage::zero()"
 struct = "box"
@@ -1922,6 +1938,7 @@ spec = "https://drafts.csswg.org/css-shapes/#shape-margin-property"
 affects = "layout"
 
 [shape-outside]
+extra_prefixes = ["webkit"]
 type = "basic_shape::ShapeOutside"
 initial = "generics::basic_shape::ShapeOutside::None"
 struct = "box"
@@ -2038,6 +2055,7 @@ servo_restyle_damage = "repaint"
 affects = "overflow"
 
 [text-size-adjust]
+extra_prefixes = ["webkit"]
 type = "TextSizeAdjust"
 initial = "computed::TextSizeAdjust::auto()"
 struct = "inherited_text"
@@ -2046,6 +2064,7 @@ spec = "https://drafts.csswg.org/css-size-adjust/#adjustment-control"
 affects = "layout"
 
 [text-transform]
+aliases = ["-epub-text-transform"]
 type = "TextTransform"
 initial = "computed::TextTransform::none()"
 struct = "inherited_text"
@@ -2175,6 +2194,7 @@ servo_restyle_damage = "recalculate_overflow"
 affects = "overflow"
 
 [user-select]
+extra_prefixes = ["webkit"]
 type = "UserSelect"
 initial = "computed::UserSelect::Auto"
 struct = "ui"
@@ -2447,6 +2467,7 @@ spec = "https://drafts.csswg.org/css-will-change/#will-change"
 affects = "layout"
 
 [word-break]
+aliases = ["-epub-word-break"]
 type = "WordBreak"
 initial = "computed::WordBreak::Normal"
 struct = "inherited_text"
@@ -2517,6 +2538,7 @@ spec = "https://drafts.csswg.org/css-color-adjust-1/#forced-color-adjust-prop"
 affects = "paint"
 
 [hyphenate-character]
+extra_prefixes = ["webkit"]
 type = "HyphenateCharacter"
 initial = "computed::HyphenateCharacter::Auto"
 struct = "inherited_text"
@@ -2596,6 +2618,8 @@ spec = "https://drafts.csswg.org/css-text-decor-4/#text-decoration-skip-ink-prop
 affects = "overflow"
 
 [text-emphasis-color]
+aliases = ["-epub-text-emphasis-color"]
+extra_prefixes = ["webkit"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "inherited_text"
@@ -2604,6 +2628,7 @@ spec = "https://drafts.csswg.org/css-text-decor/#propdef-text-emphasis-color"
 affects = "paint"
 
 [text-emphasis-position]
+extra_prefixes = ["webkit"]
 type = "TextEmphasisPosition"
 initial = "computed::TextEmphasisPosition::AUTO"
 struct = "inherited_text"
@@ -2612,6 +2637,8 @@ spec = "https://drafts.csswg.org/css-text-decor/#propdef-text-emphasis-position"
 affects = "layout"
 
 [text-emphasis-style]
+aliases = ["-epub-text-emphasis-style"]
+extra_prefixes = ["webkit"]
 type = "TextEmphasisStyle"
 initial = "computed::TextEmphasisStyle::None"
 struct = "inherited_text"
@@ -2842,6 +2869,7 @@ ignored_when_colors_disabled = true
 affects = "paint"
 
 [border-block-start-color]
+aliases = ["-webkit-border-before-color"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "border"
@@ -2852,6 +2880,7 @@ ignored_when_colors_disabled = true
 affects = "paint"
 
 [border-block-end-color]
+aliases = ["-webkit-border-after-color"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "border"
@@ -2862,6 +2891,7 @@ ignored_when_colors_disabled = true
 affects = "paint"
 
 [border-inline-start-color]
+aliases = ["-webkit-border-start-color"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "border"
@@ -2873,6 +2903,7 @@ ignored_when_colors_disabled = true
 affects = "paint"
 
 [border-inline-end-color]
+aliases = ["-webkit-border-end-color"]
 type = "Color"
 initial = "computed_value::T::currentcolor()"
 struct = "border"
@@ -2924,6 +2955,7 @@ logical_group = "border-style"
 affects = "layout"
 
 [border-block-start-style]
+aliases = ["-webkit-border-before-style"]
 type = "BorderStyle"
 initial = "specified::BorderStyle::None"
 struct = "border"
@@ -2935,6 +2967,7 @@ logical_group = "border-style"
 affects = "layout"
 
 [border-block-end-style]
+aliases = ["-webkit-border-after-style"]
 type = "BorderStyle"
 initial = "specified::BorderStyle::None"
 struct = "border"
@@ -2946,6 +2979,7 @@ logical_group = "border-style"
 affects = "layout"
 
 [border-inline-start-style]
+aliases = ["-webkit-border-start-style"]
 type = "BorderStyle"
 initial = "specified::BorderStyle::None"
 struct = "border"
@@ -2958,6 +2992,7 @@ logical_group = "border-style"
 affects = "layout"
 
 [border-inline-end-style]
+aliases = ["-webkit-border-end-style"]
 type = "BorderStyle"
 initial = "specified::BorderStyle::None"
 struct = "border"
@@ -3014,6 +3049,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [border-block-start-width]
+aliases = ["-webkit-border-before-width"]
 type = "BorderSideWidth"
 initial = "computed::BorderSideWidth::medium()"
 struct = "border"
@@ -3025,6 +3061,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [border-block-end-width]
+aliases = ["-webkit-border-after-width"]
 type = "BorderSideWidth"
 initial = "computed::BorderSideWidth::medium()"
 struct = "border"
@@ -3036,6 +3073,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [border-inline-start-width]
+aliases = ["-webkit-border-start-width"]
 type = "BorderSideWidth"
 initial = "computed::BorderSideWidth::medium()"
 struct = "border"
@@ -3048,6 +3086,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [border-inline-end-width]
+aliases = ["-webkit-border-end-width"]
 type = "BorderSideWidth"
 initial = "computed::BorderSideWidth::medium()"
 struct = "border"
@@ -3296,6 +3335,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [margin-block-start]
+aliases = ["-webkit-margin-before"]
 type = "Margin"
 initial = "computed::Margin::zero()"
 struct = "margin"
@@ -3308,6 +3348,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [margin-block-end]
+aliases = ["-webkit-margin-after"]
 type = "Margin"
 initial = "computed::Margin::zero()"
 struct = "margin"
@@ -3320,6 +3361,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [margin-inline-start]
+aliases = ["-webkit-margin-start"]
 type = "Margin"
 initial = "computed::Margin::zero()"
 struct = "margin"
@@ -3333,6 +3375,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [margin-inline-end]
+aliases = ["-webkit-margin-end"]
 type = "Margin"
 initial = "computed::Margin::zero()"
 struct = "margin"
@@ -3466,6 +3509,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [padding-block-start]
+aliases = ["-webkit-padding-before"]
 type = "NonNegativeLengthPercentage"
 initial = "computed::NonNegativeLengthPercentage::zero()"
 struct = "padding"
@@ -3477,6 +3521,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [padding-block-end]
+aliases = ["-webkit-padding-after"]
 type = "NonNegativeLengthPercentage"
 initial = "computed::NonNegativeLengthPercentage::zero()"
 struct = "padding"
@@ -3488,6 +3533,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [padding-inline-start]
+aliases = ["-webkit-padding-start"]
 type = "NonNegativeLengthPercentage"
 initial = "computed::NonNegativeLengthPercentage::zero()"
 struct = "padding"
@@ -3500,6 +3546,7 @@ servo_restyle_damage = "rebuild_box"
 affects = "layout"
 
 [padding-inline-end]
+aliases = ["-webkit-padding-end"]
 type = "NonNegativeLengthPercentage"
 initial = "computed::NonNegativeLengthPercentage::zero()"
 struct = "padding"
@@ -3712,6 +3759,7 @@ affects = "layout"
 keyword = { values = ["balance", "auto"] }
 
 [column-span]
+extra_prefixes = ["webkit"]
 struct = "column"
 spec = "https://drafts.csswg.org/css-multicol/#propdef-column-span"
 animation_type = "discrete"

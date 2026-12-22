@@ -4662,49 +4662,6 @@ async fn module_dynamic_wasm_import_uses_original_instance_constructor() -> Resu
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn module_wasm_namespace_instance_returns_cached_instance() -> Result<()> {
-    let server = FixtureServer::spawn().await?;
-    let browser = Browser::new(AppConfig::default())?;
-
-    let page = browser
-        .fetch_with_wait_until(
-            &server.url("/compat/module-wasm-namespace-instance"),
-            RenderedDomWaitUntil::NetworkIdle,
-            Duration::from_secs(5),
-        )
-        .await?;
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceDone"),
-        Some(&JsValueSnapshot::Bool(true)),
-        "namespaceInstance error: {:?}",
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceError")
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceStatic"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceShared"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceFuncType"),
-        Some(&JsValueSnapshot::String("function".to_owned()))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceRejectsPlainObject"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceRejectsJsNamespace"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-
-    server.shutdown().await;
-    Ok(())
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn module_static_wasm_import_chain_links_wasm_and_js_dependencies() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;

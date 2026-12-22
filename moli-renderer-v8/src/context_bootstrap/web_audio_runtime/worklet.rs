@@ -402,7 +402,7 @@ fn create_audio_worklet_module_worker<'s>(
     let worker_source = audio_worklet_worker_bootstrap_source(module_url);
     let blob = create_text_javascript_blob(scope, &worker_source)?;
     let object_url = create_object_url(scope, blob)?;
-    let worker = construct_module_worker(scope, object_url, credentials);
+    let worker = construct_module_worker(scope, object_url, module_url, credentials);
     revoke_object_url(scope, object_url);
     worker
 }
@@ -451,6 +451,7 @@ fn revoke_object_url<'s>(scope: &mut v8::PinScope<'s, '_>, object_url: v8::Local
 fn construct_module_worker<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     script_url: v8::Local<'s, v8::Value>,
+    module_url: &str,
     credentials: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
@@ -460,6 +461,8 @@ fn construct_module_worker<'s>(
     let options = AudioWorkletWorkerOptionsDeclaration::new("module", credentials)
         .bind(scope)
         .expect("AudioWorklet Worker options declaration should bind");
+    let module_url = v8_string(scope, module_url)?;
+    crate::util::set_private_value(scope, options, crate::context_bootstrap::worker_host::WORKER_OPTIONS_AUDIO_WORKLET_SLOT, module_url.into());
     worker_constructor.new_instance(scope, &[script_url, options.into()])
 }
 

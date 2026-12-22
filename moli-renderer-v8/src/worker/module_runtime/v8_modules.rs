@@ -555,16 +555,6 @@ pub(super) unsafe extern "C" fn worker_initialize_import_meta_object_callback(
     let _ = WorkerImportMetaDeclaration::new(value).initialize(scope, meta);
 }
 
-pub(crate) fn worker_wasm_instance_for_namespace<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    namespace: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let graph = scope
-        .get_current_context()
-        .get_slot::<RefCell<WorkerModuleGraph>>()?;
-    graph.borrow().wasm_instance_for_namespace(scope, namespace)
-}
-
 fn worker_import_meta_resolve_callback(
     scope: &mut v8::PinScope<'_, '_>,
     args: v8::FunctionCallbackArguments<'_>,
@@ -871,7 +861,7 @@ fn queue_worker_dynamic_import<'s>(
         fetch_initiator_url,
         attributes,
         phase,
-        audio_worklet_import == AudioWorkletDynamicImport::Bootstrap,
+        match audio_worklet_import { AudioWorkletDynamicImport::Bootstrap(document_url) => Some(document_url), _ => None },
     );
     Some(promise)
 }
@@ -923,10 +913,11 @@ fn reject_worker_dynamic_import_resolver(
     let _ = resolver.reject(scope, exception);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 enum AudioWorkletDynamicImport {
     None,
-    Bootstrap,
+    /// 加载 `addModule` 指定的模块；值为创建 worklet 的文档地址。
+    Bootstrap(Url),
     Forbidden,
 }
 
@@ -935,7 +926,7 @@ fn audio_worklet_dynamic_import(
     resource_url: Option<&Url>,
     specifier: &str,
 ) -> AudioWorkletDynamicImport {
-    let Some(bootstrap_url) = audio_worklet_bootstrap_module_url(scope) else {
+    let Some((bootstrap_url, document_url)) = super::global_scope::get_worker_state(scope).and_then(|state| state.borrow().audio_worklet.clone()) else {
         return AudioWorkletDynamicImport::None;
     };
     let Some(resource_url) = resource_url else {
@@ -946,21 +937,10 @@ fn audio_worklet_dynamic_import(
         .is_some_and(|current_url| resource_url == current_url)
         && resource_url.join(specifier).ok().as_ref() == Some(&bootstrap_url);
     if is_bootstrap_import {
-        AudioWorkletDynamicImport::Bootstrap
+        AudioWorkletDynamicImport::Bootstrap(document_url)
     } else {
         AudioWorkletDynamicImport::Forbidden
     }
-}
-
-fn audio_worklet_bootstrap_module_url(scope: &mut v8::PinScope<'_, '_>) -> Option<Url> {
-    let global = scope.get_current_context().global(scope);
-    global
-        .get(
-            scope,
-            v8str(scope, "__moliAudioWorkletBootstrapModuleUrl").into(),
-        )
-        .and_then(|value| value.to_string(scope))
-        .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok())
 }
 
 fn reject_audio_worklet_dynamic_import<'s>(

@@ -35,7 +35,7 @@ impl WorkerModuleBootstrapJob {
             root_entry,
             &self.static_import_initiator_url,
             WorkerModuleGraphFetchCspSource::StaticModuleGraph,
-            BrowserRequestMetadata::Fetch,
+            worker_static_import_metadata(scope),
         ) {
             Ok(WorkerModuleGraphBuild::Ready) => {
                 WorkerModuleAdvance::ReadyToInstantiate { root_entry }
@@ -104,7 +104,7 @@ impl WorkerModuleBootstrapJob {
             root_entry,
             &self.static_import_initiator_url,
             WorkerModuleGraphFetchCspSource::StaticModuleGraph,
-            BrowserRequestMetadata::Fetch,
+            worker_static_import_metadata(scope),
             pending_keys,
         ) {
             Ok(WorkerModuleGraphBuild::Ready) => {
@@ -129,6 +129,8 @@ pub(super) struct WorkerModuleGraphFetchRequest {
     fetch_id: WorkerModuleGraphFetchId,
     key: WorkerModuleKey,
     initiator_url: Url,
+    /// 导入者模块的地址，用作 `Referer`；与决定来源和 CSP 的 `initiator_url` 分开。
+    referrer_url: Url,
     csp_source: WorkerModuleGraphFetchCspSource,
     parent_entry: Option<usize>,
     specifier: String,
@@ -214,6 +216,7 @@ impl WorkerModuleGraphFetchRequest {
         fetch_id: WorkerModuleGraphFetchId,
         key: WorkerModuleKey,
         initiator_url: Url,
+        referrer_url: Url,
         csp_source: WorkerModuleGraphFetchCspSource,
         parent_entry: Option<usize>,
         specifier: String,
@@ -226,6 +229,7 @@ impl WorkerModuleGraphFetchRequest {
             fetch_id,
             key,
             initiator_url,
+            referrer_url,
             csp_source,
             parent_entry,
             specifier,
@@ -247,6 +251,9 @@ impl WorkerModuleGraphFetchRequest {
     pub(super) fn initiator_url(&self) -> &Url {
         &self.initiator_url
     }
+
+    /// 导入者模块的地址；非 http(s) 时不产生 `Referer`。
+    pub(super) fn referrer_url(&self) -> &Url { &self.referrer_url }
 
     pub(super) fn csp_source(&self) -> WorkerModuleGraphFetchCspSource {
         self.csp_source
@@ -283,6 +290,16 @@ impl WorkerModuleGraphFetchRequest {
             metadata: std::mem::discriminant(&self.browser_request_metadata()),
         }
     }
+}
+
+/// 返回当前 Worker 静态导入的请求类别；Chrome 对它们沿用主脚本的 `Sec-Fetch-Dest`。
+fn worker_static_import_metadata(scope: &mut v8::PinScope<'_, '_>) -> BrowserRequestMetadata {
+    use crate::worker::WorkerGlobalKind;
+    super::global_scope::get_worker_state(scope).map_or(BrowserRequestMetadata::Worker, |state| match state.borrow().global_kind {
+        WorkerGlobalKind::Dedicated { .. } => BrowserRequestMetadata::Worker,
+        WorkerGlobalKind::Shared { .. } => BrowserRequestMetadata::SharedWorker,
+        WorkerGlobalKind::Service { .. } => BrowserRequestMetadata::ServiceWorker,
+    })
 }
 
 fn worker_module_browser_request_metadata(
@@ -552,32 +569,6 @@ impl WorkerModuleGraph {
     fn module_url_for(&self, module: v8::Local<'_, v8::Module>) -> Option<Url> {
         let entry = self.entry_for_module(module)?;
         Some(self.records[entry].source_url.clone())
-    }
-
-    fn wasm_instance_for_namespace<'s>(
-        &self,
-        scope: &mut v8::PinScope<'s, '_>,
-        namespace: v8::Local<'s, v8::Object>,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        for record in &self.records {
-            let Some(wasm_record) = record.wasm_module.as_ref() else {
-                continue;
-            };
-            let module = v8::Local::new(scope, &record.module);
-            if !matches!(
-                module.get_status(),
-                v8::ModuleStatus::Instantiated
-                    | v8::ModuleStatus::Evaluating
-                    | v8::ModuleStatus::Evaluated
-            ) {
-                continue;
-            }
-            let candidate = module.get_module_namespace();
-            if namespace.strict_equals(candidate) {
-                return wasm_record.instance(scope);
-            }
-        }
-        None
     }
 
     fn synthetic_module_record_for(
@@ -909,6 +900,7 @@ fn resolve_worker_module_dependency(
                         fetch_id,
                         dependency_key,
                         fetch_initiator_url.clone(),
+                        url.clone(),
                         csp_source,
                         Some(entry),
                         request.specifier.clone(),

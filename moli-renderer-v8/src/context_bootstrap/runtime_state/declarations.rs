@@ -316,13 +316,6 @@ struct WindowEvalGlobalDeclaration<'scope> {
     intrinsic_eval: v8::Local<'scope, v8::Value>,
 }
 
-#[derive(Default, WebApiObject)]
-#[webapi(plain)]
-struct WebAssemblyNamespaceDeclaration {
-    #[webapi(method, length = 1, callback = webassembly_namespace_instance_callback)]
-    namespace_instance: (),
-}
-
 #[cfg(feature = "wpt-extensions")]
 #[derive(WebApiObject)]
 #[webapi(plain, prototype = "WebDriver", require_prototype)]

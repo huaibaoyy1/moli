@@ -2197,6 +2197,7 @@ fn connected_link_readiness_request(
     }
     if let Some(resource_type) = options.request_resource_type {
         request = request.with_resource_type(resource_type);
+        if resource_type == RequestResourceType::LinkPrefetch { request = request.with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Prefetch); }
     }
     if let Some(metadata) = options.script_fetch_metadata.as_ref() {
         request = request.with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Script);

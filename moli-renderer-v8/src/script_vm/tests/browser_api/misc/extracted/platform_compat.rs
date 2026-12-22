@@ -790,108 +790,28 @@ fn webassembly_streaming_apis_use_response_internal_slots() {
         .expect("WebAssembly streaming internal slot results should evaluate");
     assert_eq!(result, "compile:true|instantiate:true:true");
 }
+/// WebAssembly 只露出 Chrome 154 自带的成员：没有提案阶段的接口，也没有宿主标记；流式函数不能 `new`。
 #[test]
-fn webassembly_runtime_exposes_type_reflection_surface() {
-    let mut vm = new_storage_test_vm("https://wasm-type-reflection.test/");
-
+fn webassembly_namespace_matches_chrome_surface() {
+    let mut vm = new_storage_test_vm("https://wasm-surface.test/");
     let result = vm
         .eval(
             r#"
             (() => {
-              const throwsName = callback => {
-                try {
-                  callback();
-                  return "none";
-                } catch (error) {
-                  return error && error.name;
-                }
-              };
-
-              const memory = new WebAssembly.Memory({ minimum: 2, maximum: 4 });
-              const memoryType = memory.type();
-              const table = new WebAssembly.Table({ element: "funcref", minimum: 1, maximum: 3 });
-              const tableType = table.type();
-              const global = new WebAssembly.Global({ value: "funcref", mutable: false });
-              const globalType = global.type();
-              const mutableGlobal = new WebAssembly.Global({ value: "i32", mutable: true });
-              const globalValueSetter = Object.getOwnPropertyDescriptor(WebAssembly.Global.prototype, "value").set;
-              const missingSetterResult = globalValueSetter.call(mutableGlobal);
-              const globalConstructorOrder = [];
-              new WebAssembly.Global({
-                get value() {
-                  globalConstructorOrder.push("descriptor value");
-                  return {
-                    toString() {
-                      globalConstructorOrder.push("descriptor value toString");
-                      return "f64";
-                    }
-                  };
-                },
-                get mutable() {
-                  globalConstructorOrder.push("descriptor mutable");
-                  return false;
-                }
-              }, {
-                valueOf() {
-                  globalConstructorOrder.push("value valueOf()");
-                }
-              });
-              const arrayFrom = Array.from;
-              Array.from = () => { throw new Error("WebAssembly descriptor reflection must not use Array.from"); };
-              const tag = new WebAssembly.Tag({
-                parameters: { 0: "i32", 1: "i64", length: 2 }
-              });
-              Array.from = arrayFrom;
-              const tagType = tag.type();
-              const exception = new WebAssembly.Exception(tag, [7, 9n]);
-              const fakeMemory = { buffer: { byteLength: 65536 } };
-              Object.setPrototypeOf(fakeMemory, WebAssembly.Memory.prototype);
-              const fakeTable = { length: 1 };
-              Object.setPrototypeOf(fakeTable, WebAssembly.Table.prototype);
-              const namespaceInstanceDescriptor =
-                Object.getOwnPropertyDescriptor(WebAssembly, "namespaceInstance");
-
+              const name = callback => { try { callback(); return "none"; } catch (error) { return error.name; } };
               return JSON.stringify({
-                memoryTypeMinimum: memoryType.minimum,
-                memoryTypeMaximum: memoryType.maximum,
-                memoryBothBounds: throwsName(() => new WebAssembly.Memory({ initial: 1, minimum: 1 })),
-                memoryPlainReceiver: throwsName(() => WebAssembly.Memory.prototype.type.call({ buffer: { byteLength: 65536 } })),
-                memorySpoofedReceiver: throwsName(() => WebAssembly.Memory.prototype.type.call(fakeMemory)),
-                tableTypeMinimum: tableType.minimum,
-                tableTypeMaximum: tableType.maximum,
-                tableTypeElement: tableType.element,
-                tableBothBounds: throwsName(() => new WebAssembly.Table({ element: "anyfunc", initial: 0, minimum: 0 })),
-                tablePlainReceiver: throwsName(() => WebAssembly.Table.prototype.type.call({ length: 1 })),
-                tableSpoofedReceiver: throwsName(() => WebAssembly.Table.prototype.type.call(fakeTable)),
-                globalTypeMutable: globalType.mutable,
-                globalTypeValue: globalType.value,
-                globalTypeKeys: Object.getOwnPropertyNames(globalType),
-                globalValueSetterName: globalValueSetter.name,
-                globalValueSetterLength: globalValueSetter.length,
-                missingSetterResult,
-                missingSetterValue: mutableGlobal.value,
-                globalConstructorOrder: globalConstructorOrder.join("|"),
-                wasmFunction: typeof WebAssembly.Function,
-                tagType,
-                exceptionLength: WebAssembly.Exception.length,
-                exceptionOutOfRange: throwsName(() => exception.getArg(tag, 2)),
-                exceptionValue: String(exception.getArg(tag, 1)),
-                namespaceInstanceName: WebAssembly.namespaceInstance.name,
-                namespaceInstanceLength: WebAssembly.namespaceInstance.length,
-                namespaceInstanceEnumerable: namespaceInstanceDescriptor.enumerable,
-                namespaceInstanceWritable: namespaceInstanceDescriptor.writable,
-                namespaceInstanceConfigurable: namespaceInstanceDescriptor.configurable,
-                namespaceInstancePlainObject: throwsName(() => WebAssembly.namespaceInstance({})),
-                namespaceInstanceMissing: throwsName(() => WebAssembly.namespaceInstance())
+                names: Object.getOwnPropertyNames(WebAssembly).sort().join(),
+                types: ["Memory", "Table", "Global", "Tag"].filter(key => "type" in WebAssembly[key].prototype),
+                streaming: ["compileStreaming", "instantiateStreaming"].map(key => [Object.hasOwn(WebAssembly[key], "prototype"), WebAssembly[key].length, name(() => new WebAssembly[key]())]),
+                minimum: name(() => new WebAssembly.Memory({ minimum: 1 })),
               });
             })()
             "#,
         )
-        .expect("WebAssembly type reflection probe should evaluate");
-
+        .expect("WebAssembly surface probe should evaluate");
     assert_eq!(
         result,
-        r#"{"memoryTypeMinimum":2,"memoryTypeMaximum":4,"memoryBothBounds":"TypeError","memoryPlainReceiver":"TypeError","memorySpoofedReceiver":"TypeError","tableTypeMinimum":1,"tableTypeMaximum":3,"tableTypeElement":"funcref","tableBothBounds":"TypeError","tablePlainReceiver":"TypeError","tableSpoofedReceiver":"TypeError","globalTypeMutable":false,"globalTypeValue":"funcref","globalTypeKeys":["mutable","value"],"globalValueSetterName":"set value","globalValueSetterLength":1,"missingSetterValue":0,"globalConstructorOrder":"descriptor mutable|descriptor value|descriptor value toString|value valueOf()","wasmFunction":"undefined","tagType":{"parameters":["i32","i64"]},"exceptionLength":2,"exceptionOutOfRange":"RangeError","exceptionValue":"9","namespaceInstanceName":"namespaceInstance","namespaceInstanceLength":1,"namespaceInstanceEnumerable":false,"namespaceInstanceWritable":true,"namespaceInstanceConfigurable":true,"namespaceInstancePlainObject":"TypeError","namespaceInstanceMissing":"TypeError"}"#
+        r#"{"names":"CompileError,Exception,Global,Instance,JSTag,LinkError,Memory,Module,RuntimeError,SuspendError,Suspending,Table,Tag,compile,compileStreaming,instantiate,instantiateStreaming,promising,validate","types":[],"streaming":[[false,1,"TypeError"],[false,1,"TypeError"]],"minimum":"TypeError"}"#
     );
 }
 #[test]

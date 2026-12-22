@@ -35,6 +35,7 @@ async fn run_blob_constructor_fixture(fixture: &'static str, expected_checks: us
                 .await;
             for selector in [
                 PageSelectedTaskTestSelector::ResourceCompletion,
+                PageSelectedTaskTestSelector::FileReading,
                 PageSelectedTaskTestSelector::WorkerHostBridge,
                 PageSelectedTaskTestSelector::DedicatedWorkerClientEvent,
             ] {

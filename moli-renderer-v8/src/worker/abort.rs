@@ -439,6 +439,11 @@ pub(crate) fn worker_abort_controller_constructor_callback<'s>(
     rv.set(args.this().into());
 }
 
+/// Worker 控制器持有的信号；对象不是已初始化的 AbortController 时返回 None。
+pub(crate) fn worker_controller_signal<'s>(scope: &mut v8::PinScope<'s, '_>, controller: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    get_private_value(scope, controller, WORKER_ABORT_CONTROLLER_SIGNAL_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+}
+
 pub(crate) fn worker_abort_controller_signal_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

@@ -34,7 +34,8 @@ impl ServiceWorkerScriptLoadParams {
             scope_url: params.scope_url.clone(),
             document_url: params.document_url.clone(),
             request_client: params.request_client.clone(),
-            cache_mode: RequestCacheMode::Default,
+            // Chrome 154 实测：首次注册也要求重新验证主脚本。
+            cache_mode: RequestCacheMode::Validate,
         }
     }
 }
@@ -197,6 +198,8 @@ pub(super) fn load_service_worker_script_source_for_params(
         .with_cache_mode(params.cache_mode)
         .with_page_network_policy()
         .with_redirect_mode(moli_fetch::RequestRedirectMode::Manual)
+        .with_request_mode(moli_fetch::RequestMode::SameOrigin)
+        .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::ServiceWorker)
         .with_initiator_url(&params.document_url)
         .with_request_origin(moli_url::WebOrigin::from_url(&params.document_url))
         .with_script_fetch_metadata(ScriptFetchRequestMetadata {
@@ -332,7 +335,8 @@ fn load_imported_script_resource_for_update_check(
         .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))
         .with_script_fetch_metadata(ScriptFetchRequestMetadata {
             ..ScriptFetchRequestMetadata::default()
-        });
+        })
+        .with_browser_request_metadata(if kind == WorkerScriptResourceKind::JsonModule { moli_fetch::BrowserRequestMetadata::JsonModule } else { moli_fetch::BrowserRequestMetadata::Script });
     let response_started_at = Instant::now();
     let response = request_client
         .fetch_text_for_worker_blocking_boundary_with_cancel(request, FetchCancelHandle::new())

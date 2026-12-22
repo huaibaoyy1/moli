@@ -23,7 +23,7 @@ mod dispatch;
 mod methods;
 pub(crate) use constructor::worker_id;
 
-pub(in crate::context_bootstrap) use constructor::{
+pub(in crate::context_bootstrap) use constructor::{WORKER_OPTIONS_AUDIO_WORKLET_SLOT,
     install_worker_constructor_template_bindings, document_query_encoding_override, ensure_worker_script_origin,
     resolve_worker_script_url, throw_worker_dom_exception,
     trusted_worker_script_url_string_or_throw, worker_constructor_base_url,

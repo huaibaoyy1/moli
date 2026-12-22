@@ -315,7 +315,7 @@ fn append_browser_navigation_headers(
     append_encoded_header_if_missing(
         outgoing,
         "Accept",
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7".to_owned(),
+        NAVIGATION_ACCEPT.to_owned(),
     );
     append_encoded_header_if_missing(
         outgoing,
@@ -357,6 +357,9 @@ fn append_browser_navigation_headers(
     append_browser_client_hints(outgoing, request.browser_identity(config));
 }
 
+/// Chrome 154 导航请求的 `Accept`；`<link rel=prefetch>` 也用它。
+const NAVIGATION_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
+
 fn append_browser_subresource_headers(
     outgoing: &mut crate::RequestHeaders,
     config: &FetchConfig,
@@ -373,6 +376,8 @@ fn append_browser_subresource_headers(
     if matches!(request.cache_mode(), crate::RequestCacheMode::Bypass | crate::RequestCacheMode::NoStore) {
         append_encoded_header_if_missing(outgoing, "Pragma", "no-cache".to_owned());
         append_encoded_header_if_missing(outgoing, "Cache-Control", "no-cache".to_owned());
+    } else if request.cache_mode() == crate::RequestCacheMode::Validate {
+        append_encoded_header_if_missing(outgoing, "Cache-Control", "max-age=0".to_owned());
     }
 
     match metadata {
@@ -386,7 +391,9 @@ fn append_browser_subresource_headers(
         | BrowserRequestMetadata::JsonModule
         | BrowserRequestMetadata::Manifest
         | BrowserRequestMetadata::Ping
+        | BrowserRequestMetadata::Prefetch
         | BrowserRequestMetadata::Script
+        | BrowserRequestMetadata::ServiceWorker
         | BrowserRequestMetadata::SharedWorker
         | BrowserRequestMetadata::Style
         | BrowserRequestMetadata::StyleModule
@@ -401,6 +408,7 @@ fn append_browser_subresource_headers(
                 BrowserRequestMetadata::EventSource => "text/event-stream",
                 BrowserRequestMetadata::Style | BrowserRequestMetadata::StyleModule => "text/css,*/*;q=0.1",
                 BrowserRequestMetadata::JsonModule => "application/json,*/*;q=0.5",
+                BrowserRequestMetadata::Prefetch => NAVIGATION_ACCEPT,
                 BrowserRequestMetadata::Manifest => "*/*",
                 BrowserRequestMetadata::TextTrack => "text/vtt,*/*;q=0.1",
                 _ => "*/*",
@@ -433,6 +441,7 @@ fn append_browser_subresource_headers(
                 BrowserRequestMetadata::JsonModule => "json",
                 BrowserRequestMetadata::Manifest => "manifest",
                 BrowserRequestMetadata::Script => "script",
+                BrowserRequestMetadata::ServiceWorker => "serviceworker",
                 BrowserRequestMetadata::SharedWorker => "sharedworker",
                 BrowserRequestMetadata::Worker => "worker",
                 BrowserRequestMetadata::Style | BrowserRequestMetadata::StyleModule => "style",
@@ -442,14 +451,17 @@ fn append_browser_subresource_headers(
                 | BrowserRequestMetadata::EventSource
                 | BrowserRequestMetadata::Fetch
                 | BrowserRequestMetadata::Ping
+                | BrowserRequestMetadata::Prefetch
                 | BrowserRequestMetadata::Xhr => "empty",
             };
             append_encoded_header_if_missing(outgoing, "Sec-Fetch-Dest", destination.to_owned());
             if let Some(value) = priority::subresource_priority_header(request, metadata) {
                 append_encoded_header_if_missing(outgoing, "Priority", value.to_owned());
             }
-            // Chrome 的 CORS 预检与 Worker 主脚本请求不带 Client Hints。
-            if !is_cors_preflight(request) && !matches!(metadata, BrowserRequestMetadata::Worker | BrowserRequestMetadata::SharedWorker) {
+            if metadata == BrowserRequestMetadata::Prefetch { append_encoded_header_if_missing(outgoing, "Sec-Purpose", "prefetch".to_owned()); }
+            if metadata == BrowserRequestMetadata::ServiceWorker && request.is_worker_main_script() { append_encoded_header_if_missing(outgoing, "Service-Worker", "script".to_owned()); }
+            // Chrome 154 实测：CORS 预检、Worker 主脚本以及 Worker 内部发出的一切请求都不带 Client Hints。
+            if !is_cors_preflight(request) && !request.is_worker_main_script() && !request.is_from_worker() {
                 append_browser_client_hints(outgoing, request.browser_identity(config));
             }
         }
@@ -464,7 +476,7 @@ fn request_origin_header_value(request: &Request, request_url: &Url) -> Option<S
     let safe_method =
         request.method.eq_ignore_ascii_case("GET") || request.method.eq_ignore_ascii_case("HEAD");
     // Chrome 154 实测：`crossorigin` 标签、模块与字体的 CORS 请求即使同源也带 Origin；fetch/XHR 同源 GET 不带。
-    let element_cors = matches!(request.browser_request_metadata(), Some(BrowserRequestMetadata::Style | BrowserRequestMetadata::Script | BrowserRequestMetadata::Image | BrowserRequestMetadata::Font | BrowserRequestMetadata::JsonModule | BrowserRequestMetadata::StyleModule));
+    let element_cors = matches!(request.browser_request_metadata(), Some(BrowserRequestMetadata::Style | BrowserRequestMetadata::Script | BrowserRequestMetadata::Image | BrowserRequestMetadata::Font | BrowserRequestMetadata::JsonModule | BrowserRequestMetadata::StyleModule | BrowserRequestMetadata::AudioWorklet | BrowserRequestMetadata::Worker | BrowserRequestMetadata::SharedWorker | BrowserRequestMetadata::ServiceWorker));
     if safe_method
         && (request.request_mode != crate::RequestMode::Cors
             || !(element_cors || request.has_cross_origin_url(request_url)))
@@ -1198,7 +1210,11 @@ mod tests {
         }
         let preflight = headers(request("OPTIONS", vec![("Access-Control-Request-Method".into(), "PUT".into())]).with_browser_request_metadata(BrowserRequestMetadata::Fetch));
         assert_eq!(header_value(&preflight, "sec-ch-ua"), None);
-        assert_eq!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Worker)), "sec-ch-ua"), None);
+        assert_eq!(header_value(&headers(request("GET", Vec::new()).with_request_mode(crate::RequestMode::SameOrigin).with_browser_request_metadata(BrowserRequestMetadata::Worker)), "sec-ch-ua"), None);
+        assert_eq!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Fetch).with_worker_client(true)), "sec-ch-ua"), None);
+        let service_worker = headers(request("GET", Vec::new()).with_request_mode(crate::RequestMode::SameOrigin).with_cache_mode(crate::RequestCacheMode::Validate).with_browser_request_metadata(BrowserRequestMetadata::ServiceWorker));
+        for (name, value) in [("service-worker", "script"), ("cache-control", "max-age=0"), ("sec-fetch-dest", "serviceworker"), ("sec-fetch-mode", "same-origin"), ("priority", "u=4, i")] { assert_eq!(header_value(&service_worker, name).as_deref(), Some(value), "{name}"); }
+        assert_eq!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Prefetch)), "sec-purpose").as_deref(), Some("prefetch"));
         assert!(header_value(&headers(request("GET", Vec::new()).with_browser_request_metadata(BrowserRequestMetadata::Fetch)), "sec-ch-ua").is_some());
     }
 

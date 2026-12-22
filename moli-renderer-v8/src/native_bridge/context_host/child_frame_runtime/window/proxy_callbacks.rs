@@ -407,12 +407,10 @@ fn throw_cross_origin_security_error(scope: &mut v8::PinScope<'_, '_>, prefix: &
         })
         .unwrap_or_else(|| "null".to_owned());
     let message = format!("{prefix}Blocked a frame with origin \"{origin}\" from accessing a cross-origin frame.");
-    if accessing_context == scope.get_current_context() {
-        crate::context_bootstrap::throw_dom_exception_value(scope, &message, "SecurityError");
-        return;
-    }
-    let accessing_scope = &mut v8::ContextScope::new(scope, accessing_context);
-    crate::context_bootstrap::throw_dom_exception_value(accessing_scope, &message, "SecurityError");
+    // 访问检查的报错在 Chrome 中不带 “Failed to execute” 前缀，直接抛出而不登记待补前缀。
+    let scope = &mut v8::ContextScope::new(scope, accessing_context);
+    let exception = crate::context_bootstrap::new_dom_exception_value(scope, &message, "SecurityError");
+    scope.throw_exception(exception);
 }
 
 fn is_cross_origin_location_href_key_value<'s>(

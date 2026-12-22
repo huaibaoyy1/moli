@@ -1,7 +1,7 @@
 use super::{
     CHILD_BROWSING_CONTEXT_HANDLE_SLOT, MessagePortRealmBinding,
     ensure_message_port_wrapper_for_id_in_realm,
-    events::{clear_event_dispatch_fields, construct_original_event, set_event_dispatch_fields},
+    events::{clear_event_dispatch_fields, construct_worker_load_error_event, set_event_dispatch_fields},
     invoke_simple_event_listener,
     navigation_serialize::{
         current_document_content_security_policies, current_document_referrer_policy,
@@ -670,10 +670,7 @@ fn dispatch_shared_worker_error_event<'s>(
     event_kind: crate::worker::WorkerParentErrorEventKind,
 ) -> bool {
     let event = match event_kind {
-        // Fetch/parse failures fire a plain Event with the default flags.
-        crate::worker::WorkerParentErrorEventKind::Event => {
-            construct_original_event(scope, "error")
-        }
+        crate::worker::WorkerParentErrorEventKind::Event => construct_worker_load_error_event(scope),
         crate::worker::WorkerParentErrorEventKind::ErrorEvent => Some(new_error_event(
             scope, message, filename, lineno, colno, error,
         )),

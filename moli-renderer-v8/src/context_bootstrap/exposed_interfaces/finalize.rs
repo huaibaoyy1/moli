@@ -16,6 +16,8 @@ enum RealmDependentFinalizer {
     XmlHttpRequestEventTargetState,
     PointerEventSecureContextSurface,
     PerformanceObserverSupportedEntryTypes,
+    /// Chrome 桌面版没有的 `type`、`downlinkMax`：画像配置了才保留。
+    NetworkInformationProfileMembers,
     /// 页面拿得到对象、但全局没有该接口：原型不带 `constructor`，标签换成 Chrome 的内部名。
     HiddenInterface(&'static str),
 }
@@ -59,6 +61,7 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
         "PerformanceObserver",
         RealmDependentFinalizer::PerformanceObserverSupportedEntryTypes,
     ),
+    ("NetworkInformation", RealmDependentFinalizer::NetworkInformationProfileMembers),
     ("FileSystem", RealmDependentFinalizer::HiddenInterface("DOMFileSystem")),
     ("FileSystemDirectoryEntry", RealmDependentFinalizer::HiddenInterface("DirectoryEntry")),
     ("FileSystemDirectoryReader", RealmDependentFinalizer::HiddenInterface("DirectoryReader")),
@@ -135,6 +138,14 @@ pub(super) fn finalize_materialized_interface<'s>(
         }
         RealmDependentFinalizer::PerformanceObserverSupportedEntryTypes => {
             finalize_performance_observer_realm_bindings(scope, constructor.into())
+        }
+        RealmDependentFinalizer::NetworkInformationProfileMembers => {
+            let profile = crate::fingerprint_profile::profile(scope);
+            let section = profile.as_ref().and_then(|profile| profile.section("connection"));
+            for name in ["type", "downlinkMax"] {
+                if section.is_none_or(|section| section.get(name).is_none()) { let _ = prototype.delete(scope, v8str(scope, name).into()); }
+            }
+            Ok(())
         }
         RealmDependentFinalizer::HiddenInterface(tag) => finalize_hidden_interface(scope, prototype, tag),
     }

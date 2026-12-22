@@ -50,6 +50,8 @@ pub struct Request {
     navigation_referrer_policy: Option<String>,
     context: RequestContext,
     pub use_page_network_policy: bool,
+    /// 由 Worker 全局发出；Chrome 对这类请求不附加任何 Client Hints。
+    from_worker: bool,
     pub follow_redirects: bool,
     pub request_mode: RequestMode,
     pub redirect_mode: RequestRedirectMode,
@@ -118,14 +120,18 @@ pub enum BrowserRequestMetadata {
     JsonModule,
     Manifest,
     Ping,
+    /// `<link rel=prefetch>`：`Sec-Purpose: prefetch`，`Accept` 与导航相同。
+    Prefetch,
     Script,
-    /// SharedWorker 主脚本：`Sec-Fetch-Dest: sharedworker`。
+    /// Service Worker 主脚本（same-origin 模式）及其静态导入（cors 模式）：`Sec-Fetch-Dest: serviceworker`。
+    ServiceWorker,
+    /// SharedWorker 主脚本（same-origin 模式）及其静态导入（cors 模式）：`Sec-Fetch-Dest: sharedworker`。
     SharedWorker,
     Style,
     StyleModule,
     TextTrack,
     Video,
-    /// Dedicated Worker（含嵌套 Worker）主脚本：`Sec-Fetch-Dest: worker`。
+    /// Dedicated Worker（含嵌套 Worker）主脚本（same-origin 模式）及其静态导入（cors 模式）：`Sec-Fetch-Dest: worker`。
     Worker,
     Xhr,
 }
@@ -460,6 +466,7 @@ impl Request {
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
+            from_worker: false,
             follow_redirects: true,
             request_mode: RequestMode::Navigate,
             redirect_mode: RequestRedirectMode::Follow,
@@ -500,6 +507,7 @@ impl Request {
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
+            from_worker: false,
             follow_redirects: true,
             request_mode: RequestMode::Navigate,
             redirect_mode: RequestRedirectMode::Follow,
@@ -573,6 +581,7 @@ impl Request {
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
+            from_worker: false,
             follow_redirects: true,
             request_mode: RequestMode::Cors,
             redirect_mode: RequestRedirectMode::Follow,
@@ -748,6 +757,17 @@ impl Request {
 
     pub fn infers_referrer_from_initiator(&self) -> bool {
         self.infer_referrer_from_initiator
+    }
+
+    /// 标记请求是否由 Worker 全局（含 AudioWorklet）发出，决定 Client Hints、`Origin` 位置与 `Priority`。
+    pub fn with_worker_client(mut self, from_worker: bool) -> Self { self.from_worker = from_worker; self }
+
+    /// 请求是否由 Worker 全局发出。
+    pub(crate) fn is_from_worker(&self) -> bool { self.from_worker }
+
+    /// 是否为 Worker 主脚本请求：由创建者发出、same-origin 模式；同类别的静态导入用 cors 模式。
+    pub(crate) fn is_worker_main_script(&self) -> bool {
+        matches!(self.browser_request_metadata, Some(BrowserRequestMetadata::Worker | BrowserRequestMetadata::SharedWorker | BrowserRequestMetadata::ServiceWorker)) && self.request_mode == RequestMode::SameOrigin
     }
 
     pub fn with_page_network_policy(mut self) -> Self {
@@ -1150,6 +1170,9 @@ impl Request {
             .with_initiator_url(&self.url, initiator_url);
         self
     }
+
+    /// 只替换 `Referer` 的来源地址，不改动 Cookie 站点判定；须在 `with_initiator_url` 之后调用。
+    pub fn with_referrer_url(mut self, referrer_url: &Url) -> Self { self.cookie_context.initiator_url = Some(referrer_url.clone()); self }
 
     pub fn with_site_for_cookies_url(mut self, site_for_cookies_url: &Url) -> Self {
         self.cookie_context = self

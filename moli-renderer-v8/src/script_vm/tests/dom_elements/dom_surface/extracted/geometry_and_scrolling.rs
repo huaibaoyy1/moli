@@ -476,8 +476,7 @@ fn cold_geometry_entries_share_one_layout_and_do_not_rebuild_for_missing_boxes()
                 .unwrap(),
             "[200,0,50]"
         );
-        assert_eq!(vm.layout_pass_observability_for_test().1, before + 1);
-        publish_layout_for_test(&mut vm);
+        assert_eq!(vm.layout_pass_observability_for_test().1, before + 2);
         assert_eq!(
             vm.eval("JSON.stringify([target.clientWidth,hidden.clientWidth,added.clientWidth])")
                 .unwrap(),
@@ -487,7 +486,7 @@ fn cold_geometry_entries_share_one_layout_and_do_not_rebuild_for_missing_boxes()
     }
 }
 #[test]
-fn document_client_size_initializes_layout_once_and_reuses_it_until_capture() {
+fn document_client_size_initializes_layout_once_and_follows_viewport_changes() {
     let mut vm = new_parsed_test_vm(
         "https://document-client-viewport.test/",
         "<!doctype html><style>html,body{margin:0}main{width:80px;height:900px}</style><main></main>",
@@ -516,20 +515,16 @@ fn document_client_size_initializes_layout_once_and_reuses_it_until_capture() {
     assert_eq!(published_metrics[1], 360);
     assert_eq!(published_metrics[3], 900);
     assert_eq!(published_metrics[6], 80);
-    let published_passes = vm.layout_pass_observability_for_test().1;
-
     vm.set_viewport_surface(Some(crate::protocol_types::ViewportSurface {
         inner_width: 640,
         inner_height: 480,
         ..Default::default()
     }))
     .unwrap();
-    assert_eq!(vm.eval(query).unwrap(), published);
-    assert_eq!(vm.layout_pass_observability_for_test().1, published_passes);
+    assert_eq!(vm.eval(query).unwrap(), "[625,480,625,900,625,900,80]");
 
     vm.eval("document.documentElement.style.display = 'none'")
         .unwrap();
-    publish_layout_for_test(&mut vm);
     assert_eq!(vm.eval(query).unwrap(), "[0,0,0,0,0,0,0]");
 }
 #[test]

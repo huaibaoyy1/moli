@@ -406,7 +406,7 @@ fn iframe_scrolling_attribute_suppresses_only_viewport_scrollbars() {
 }
 
 #[test]
-fn iframe_scrolling_changes_apply_at_the_next_layout_publication() {
+fn iframe_scrolling_changes_apply_to_the_next_geometry_read() {
     let mut vm = new_parsed_test_vm(
         "https://iframe-scrollbar-update.test/",
         "<!doctype html><iframe id=frame scrolling=no style='width:100px;height:100px;border:0'></iframe>",
@@ -423,12 +423,8 @@ fn iframe_scrolling_changes_apply_at_the_next_layout_publication() {
     let query = "child.documentElement.getBoundingClientRect().width";
     assert_eq!(vm.eval(query).unwrap(), "100");
     vm.eval("frame.scrolling='auto'").unwrap();
-    assert_eq!(vm.eval(query).unwrap(), "100");
-    publish_layout_for_test(&mut vm);
     assert_eq!(vm.eval(query).unwrap(), "85");
     vm.eval("frame.scrolling='no'").unwrap();
-    assert_eq!(vm.eval(query).unwrap(), "85");
-    publish_layout_for_test(&mut vm);
     assert_eq!(vm.eval(query).unwrap(), "100");
 }
 
@@ -509,34 +505,29 @@ fn iframe_scrolling_policy_distinguishes_wheel_input_from_scrollbar_appearance()
 }
 
 #[test]
-fn iframe_scrolling_policy_changes_input_permissions_at_next_publication() {
+fn iframe_scrolling_policy_changes_input_permissions_immediately() {
     let mut vm = iframe_scrolling_policy_test_vm("auto", "none");
     let positions = "JSON.stringify([child.scrollX,child.scrollY])";
     publish_layout_for_test(&mut vm);
     for (scrolling, publish, expected) in [
-        ("no", false, "[40,120]"),
+        ("no", false, "[0,0]"),
         ("no", true, "[0,0]"),
-        ("auto", false, "[0,0]"),
+        ("auto", false, "[40,120]"),
         ("auto", true, "[40,120]"),
     ] {
         vm.eval(&format!(
             "scrollTo(0,0);child.scrollTo(0,0);frame.scrolling={scrolling:?}"
         ))
         .unwrap();
-        let before = vm.layout_pass_observability_for_test().1;
         if publish {
             publish_layout_for_test(&mut vm);
         }
         vm.dispatch_mouse_event_at_point(150.0, 100.0, "wheel", -1, Some(0), 40.0, 120.0)
-            .expect("wheel consumes the published viewport policy");
+            .expect("wheel consumes the current viewport policy");
         assert_eq!(
             vm.eval(positions).unwrap(),
             expected,
             "{scrolling} / publish={publish}"
-        );
-        assert_eq!(
-            vm.layout_pass_observability_for_test().1,
-            before + u64::from(publish)
         );
     }
 }
@@ -584,9 +575,10 @@ fn iframe_input_reuses_one_top_level_snapshot_without_parent_child_ping_pong() {
     let passes_before = vm.layout_pass_observability_for_test().1;
     vm.dispatch_mouse_event_at_point(140.0, 130.0, "mousemove", -1, Some(0), 0.0, 0.0)
         .expect("cold input should publish the parent and iframe together");
-    let prepared = vm.layout_pass_observability_for_test().1;
-    assert_eq!(prepared, passes_before + 1);
+    assert_eq!(vm.layout_pass_observability_for_test().1, passes_before + 1);
     assert_eq!(vm.eval("document.body.offsetWidth > 0").unwrap(), "true");
+    // 首次悬停会改变 :hover 状态并多布局一次，此后保持稳定。
+    let prepared = vm.layout_pass_observability_for_test().1;
     for _ in 0..3 {
         vm.dispatch_mouse_event_at_point(140.0, 130.0, "mousemove", -1, Some(0), 0.0, 0.0)
             .expect("child hover should consume the published composite snapshot");

@@ -79,9 +79,9 @@ impl V8ForegroundTaskWake {
 pub(crate) fn initialization_flags() -> &'static str {
     if cfg!(debug_assertions) {
         // 渲染与 Worker owner 均预留 8 MiB 原生栈，避免 V8 超出栈预算前触及系统保护页。
-        "--stack-size=4096 --harmony-import-attributes --js-source-phase-imports --js-joint-iteration --enable-sharedarraybuffer-per-context"
+        "--stack-size=4096 --harmony-import-attributes --js-source-phase-imports --js-joint-iteration --js-iterator-includes --js-iterator-join --enable-sharedarraybuffer-per-context"
     } else {
-        "--harmony-import-attributes --js-source-phase-imports --js-joint-iteration --enable-sharedarraybuffer-per-context"
+        "--harmony-import-attributes --js-source-phase-imports --js-joint-iteration --js-iterator-includes --js-iterator-join --enable-sharedarraybuffer-per-context"
     }
 }
 

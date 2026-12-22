@@ -171,35 +171,15 @@ pub(crate) struct RendererStoragePartitionIdentity {
     profile_partition_id: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, moli_webidl::WebIdlEnum)]
-#[webidl(name = "PresentationStyle", rename_all = "kebab-case")]
-pub(crate) enum ClipboardPresentationStyle {
-    #[default]
-    Unspecified,
-    Inline,
-    Attachment,
-}
-
-impl ClipboardPresentationStyle {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Unspecified => "unspecified",
-            Self::Inline => "inline",
-            Self::Attachment => "attachment",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ClipboardSnapshot {
-    pub(crate) presentation_style: ClipboardPresentationStyle,
     pub(crate) representations: Vec<(String, Vec<u8>)>,
 }
 
 #[derive(Debug)]
 struct RendererBrowserContextRuntimeInner {
     id: super::RendererBrowserContextRuntimeId,
-    // Commit style and representations together, independently of any page's
+    // Commit all representations together, independently of any page's
     // V8 objects, so other pages can read a coherent snapshot in their own realm.
     clipboard_snapshot: Mutex<ClipboardSnapshot>,
     window_names: Mutex<HashMap<String, RendererBrowsingContextName>>,
@@ -1031,7 +1011,6 @@ mod tests {
                 ("image/png".to_owned(), vec![0; 1024]),
                 ("text/plain".to_owned(), b"hello".to_vec()),
             ],
-            ..ClipboardSnapshot::default()
         });
 
         let mut text = runtime.clipboard_data_for_type("text/plain").unwrap();

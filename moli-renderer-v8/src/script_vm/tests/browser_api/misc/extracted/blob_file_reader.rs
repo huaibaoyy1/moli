@@ -208,8 +208,10 @@ fn file_reader_listeners_use_event_listener_callback_interface_semantics() {
     )
     .expect("first FileReader callback-interface read should start");
 
+    vm.drain_file_reading_tasks_for_test();
     vm.eval("__fileReaderCallbackTarget.readAsText(new Blob(['second']));")
         .expect("second FileReader callback-interface read should start");
+    vm.drain_file_reading_tasks_for_test();
 
     assert_eq!(
         vm.eval(
@@ -269,6 +271,7 @@ fn file_reader_listener_uses_callback_realm_and_exact_window_lifetime() {
 "#,
     )
     .expect("cross-Realm FileReader listener should register");
+    vm.drain_file_reading_tasks_for_test();
 
     vm.eval(
         r#"
@@ -277,6 +280,7 @@ __fileReaderRealmTarget.readAsText(new Blob(["after-retirement"]));
 "#,
     )
     .expect("FileReader should remain reusable after callback Window retirement");
+    vm.drain_file_reading_tasks_for_test();
 
     assert_eq!(
         vm.eval(
@@ -409,8 +413,7 @@ fn blob_internal_builders_survive_global_blob_override() {
     )
     .expect("Blob global override probe should evaluate");
 
-    vm.eval("0")
-        .expect("Blob global override promise microtasks should drain");
+    vm.drain_file_reading_tasks_for_test();
 
     let result = vm
         .eval("JSON.stringify(globalThis.__blobSliceProbe)")
@@ -474,8 +477,7 @@ fn blob_slice_uses_receiver_realm_after_method_realm_is_detached() {
     )
     .expect("detached-Realm Blob slice probe should evaluate");
 
-    vm.eval("0")
-        .expect("detached-Realm Blob slice promise microtasks should drain");
+    vm.drain_file_reading_tasks_for_test();
 
     let result = vm
         .eval("JSON.stringify(globalThis.__blobSliceRealmProbe)")

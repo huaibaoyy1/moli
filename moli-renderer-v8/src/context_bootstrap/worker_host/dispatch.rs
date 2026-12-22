@@ -4,7 +4,7 @@ use std::pin::pin;
 use super::{WORKER_LISTENERS_SLOT, WORKER_ONERROR_SLOT};
 use crate::context_bootstrap::{
     dispatch_simple_event_target_event,
-    events::{clear_event_dispatch_fields, construct_original_event, set_event_dispatch_fields},
+    events::{clear_event_dispatch_fields, construct_worker_load_error_event, set_event_dispatch_fields},
     invoke_simple_event_listener, simple_object_event_listeners_snapshot,
 };
 use crate::structured_clone::V8StructuredClonePayload;
@@ -194,8 +194,7 @@ pub(crate) fn dispatch_worker_error_event_with_kind<'s>(
     event_kind: WorkerParentErrorEventKind,
 ) -> bool {
     let event = match event_kind {
-        // Fetch/parse failures fire a plain Event with the default flags.
-        WorkerParentErrorEventKind::Event => construct_original_event(scope, "error"),
+        WorkerParentErrorEventKind::Event => construct_worker_load_error_event(scope),
         WorkerParentErrorEventKind::ErrorEvent => Some(new_error_event(
             scope, message, filename, lineno, colno, error,
         )),

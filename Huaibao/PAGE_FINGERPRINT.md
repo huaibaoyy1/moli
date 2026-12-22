@@ -64,7 +64,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `navigator.doNotTrack`、`navigator.maxTouchPoints` | `doNotTrack` 接受字符串或显式 `null`，值为 `"1"` 时请求同时带 `DNT: 1`；`maxTouchPoints` 接受非负 `uint32`。`emulation-only` 的触点数为 `0..16`。 | 缺失或非法内层值走原生回退。这两项不用于 WorkerNavigator。 |
 | `screen.innerWidth`、`screen.innerHeight`、`screen.outerWidth`、`screen.outerHeight`、`screen.devicePixelRatio` | 供 Window getter 使用，输入为有限非负数字。 | iframe 的内部宽高由 frame 视口提供。`full` 模式下布局视口与 `innerWidth`、`innerHeight` 取同一组值；`emulation-only` 用一对正的内部宽高创建基础视口，并读取基础屏幕尺寸及 DPR。 |
 | `screen.width`、`screen.height`、`screen.availWidth`、`screen.availHeight`、`screen.availLeft`、`screen.availTop`、`screen.colorDepth`、`screen.pixelDepth`、`screen.orientationAngle` | `Screen` 的尺寸、可用区域、颜色深度、像素深度及 `orientation.angle`，写数值。 | 省略时从视口或默认屏幕读取。`orientation.type` 由原生实现提供。 |
-| `connection.type`、`connection.effectiveType`、`connection.downlinkMax`、`connection.downlink`、`connection.rtt` | `navigator.connection` 的两个字符串和三个数值字段。下行速率单位为 Mbps，往返时间单位为毫秒。当前读取点直接转换 JSON 值，应使用属性原本的类型。 | 默认依次为 `"unknown"`、`"4g"`、`Infinity`、`10`、`50`。显式 `null` 会进入对应槽。`saveData` 由独立 Navigator 覆盖或默认值决定。 |
+| `connection.type`、`connection.effectiveType`、`connection.downlinkMax`、`connection.downlink`、`connection.rtt` | `navigator.connection` 的两个字符串和三个数值字段。下行速率单位为 Mbps，往返时间单位为毫秒。当前读取点直接转换 JSON 值，应使用属性原本的类型。 | `effectiveType`、`downlink`、`rtt` 默认为 `"4g"`、`10`、`50`；`type` 与 `downlinkMax` 在 Chrome 桌面版不存在，只有配置了才会出现在 `NetworkInformation.prototype` 上，模拟移动端时再填。显式 `null` 会进入对应槽。`saveData` 由独立 Navigator 覆盖或默认值决定。 |
 | `speechSynthesis.voices[]` | `speechSynthesis.getVoices()`，每项为对象。`voiceURI`、`name`、`lang` 是字符串，`localService`、`default` 是布尔值。 | 无有效数组配置时默认Huihui/Kangkang/Yaoyao三条中文voice，见下方；显式数组覆盖，空数组仍为空。成员缺失或类型不符仍用空字符串/false，非对象项跳过。 |
 | `performance.serverTiming` | `PerformanceResourceTiming.serverTiming` 的一条可见记录。`name`、`description` 为字符串，`duration` 为数值。 | 无对象时返回空数组。对象成员的实现缺省为 `"timings"`、空字符串和 `0`。真实 HTTP 响应头与导航响应时序不经过这条读取点。 |
 | `matchMedia` | 查询字符串到布尔值的映射，供 `MediaQueryList.matches` 和状态比较读取。 | 先查原查询，再查规范化查询。缺失或非布尔值由视口和媒体设置计算。 |
@@ -90,7 +90,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 {
   "navigator": { "language": "zh-CN", "languages": ["zh-CN"], "platform": "Win32", "hardwareConcurrency": 6, "deviceMemory": 4, "doNotTrack": null, "maxTouchPoints": 0 },
   "screen": { "innerWidth": 800, "innerHeight": 600, "width": 1600, "height": 900, "devicePixelRatio": 1 },
-  "connection": { "type": "wifi", "effectiveType": "4g", "downlinkMax": 12, "downlink": 10, "rtt": 50 },
+  "connection": { "effectiveType": "4g", "downlink": 10, "rtt": 50 },
   "performance": { "serverTiming": { "name": "fixture", "description": "local demo", "duration": 3 } },
   "matchMedia": { "(prefers-reduced-motion: reduce)": true },
   "video": { "canPlay": { "application/x-moli-fixture": "maybe" } },

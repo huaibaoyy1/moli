@@ -972,7 +972,7 @@ fn detached_css_style_exposes_common_feature_detection_properties() {
     'filter' in style,
     'userSelect' in style,
     'appearance' in style,
-    'colorAdjust' in style,
+    'printColorAdjust' in style,
     'WebkitTransition' in style,
     'WebkitTransform' in style,
     'WebkitUserSelect' in style
@@ -980,7 +980,7 @@ fn detached_css_style_exposes_common_feature_detection_properties() {
   style.WebkitTransition = 'opacity 1s';
   style.userSelect = 'none';
   style.appearance = 'auto';
-  style.colorAdjust = 'exact';
+  style.webkitPrintColorAdjust = 'exact';
   return [
     probes,
     style.getPropertyValue('transition'),
@@ -989,7 +989,7 @@ fn detached_css_style_exposes_common_feature_detection_properties() {
     style.WebkitTransition,
     style.getPropertyValue('user-select'),
     style.getPropertyValue('appearance'),
-    style.getPropertyValue('color-adjust'),
+    style.getPropertyValue('-webkit-print-color-adjust'),
     style.getPropertyValue('print-color-adjust'),
     style.cssText
   ].join('|');

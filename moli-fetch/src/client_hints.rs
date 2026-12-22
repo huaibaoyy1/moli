@@ -199,7 +199,7 @@ pub(crate) fn prepare_client_hint_request(
 ) -> PreparedClientHintRequest {
     let identity = request.browser_identity(config);
     let browser_request =
-        request.is_navigation_request() || request.browser_request_metadata().is_some();
+        request.is_navigation_request() || (request.browser_request_metadata().is_some() && !request.is_from_worker() && !request.is_worker_main_script());
     let mut effective_request = request.clone();
     let mut sent_hints = configured_client_hint_names(config, request);
 

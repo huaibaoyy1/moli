@@ -4,7 +4,7 @@ use crate::runtime::{
 };
 
 #[tokio::test(flavor = "current_thread")]
-async fn print_capture_preserves_published_geometry_frame_viewports_and_mouse_targets() {
+async fn print_capture_preserves_screen_geometry_frame_viewports_and_mouse_targets() {
     run_page_vm_async_test(async move {
         let loader =
             crate::network::ResourceRequestClient::new(&FetchConfig::default()).expect("loader");
@@ -44,11 +44,8 @@ target.onclick = () => clicks++;
         page_vm.capture_screenshot(RendererCaptureScreenshotRequest::viewport_png())?;
         let geometry = "JSON.stringify([target.getBoundingClientRect().width,frame.getBoundingClientRect().width,frame.contentDocument.body.getBoundingClientRect().width,frame.contentWindow.innerWidth])";
         assert_eq!(page_vm.vm_mut().eval(geometry)?, "[40,40,40,40]");
-        let before = page_vm.vm().layout_pass_observability_for_test();
-        let published_before = page_vm.vm().layout_snapshot_cache_observability_for_test().2;
 
-        // Restoring the screen media after printing must not rebuild the live
-        // DOM either: geometry continues to describe the earlier screenshot.
+        // 打印样式只作用于打印画面，恢复后几何仍按屏幕样式计算。
         page_vm.vm_mut().eval("document.body.classList.add('changed')")?;
         let RendererCaptureScreenshotReply::Captured(print) = page_vm.capture_screenshot(
             RendererCaptureScreenshotRequest {
@@ -67,11 +64,7 @@ target.onclick = () => clicks++;
         assert_eq!(pixel(230, 20), [0, 255, 0, 255]);
         assert_eq!(pixel(230, 70), [0, 0, 255, 255]);
         assert_eq!(page_vm.vm_mut().eval("matchMedia('print').matches")?, "false");
-        assert_eq!(page_vm.vm_mut().eval(geometry)?, "[40,40,40,40]");
-        let after = page_vm.vm().layout_pass_observability_for_test();
-        assert_eq!(after.1, before.1 + 1, "printing must perform exactly one layout");
-        assert_eq!(after.3, before.3, "geometry keeps its published pass metrics");
-        assert_eq!(page_vm.vm().layout_snapshot_cache_observability_for_test().2, published_before);
+        assert_eq!(page_vm.vm_mut().eval(geometry)?, "[60,60,60,60]");
 
         for x in [20.0, 180.0] {
             for (event, buttons) in [("mousedown", 1), ("mouseup", 0)] {
@@ -81,11 +74,9 @@ target.onclick = () => clicks++;
             }
         }
         assert_eq!(page_vm.vm_mut().eval("String(clicks)")?, "1");
-        assert_eq!(page_vm.vm().layout_pass_observability_for_test().1, after.1);
 
         page_vm.capture_screenshot(RendererCaptureScreenshotRequest::viewport_png())?;
         assert_eq!(page_vm.vm_mut().eval(geometry)?, "[60,60,60,60]");
-        assert_eq!(page_vm.vm().layout_snapshot_cache_observability_for_test().2, published_before + 1);
         Ok::<_, anyhow::Error>(())
     })
     .await

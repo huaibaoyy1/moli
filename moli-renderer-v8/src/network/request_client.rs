@@ -36,6 +36,8 @@ pub struct ResourceRequestClient {
     pub(super) resource_runtime: BrowserResourceRuntime,
     pub(super) page_network_policy: PageNetworkPolicy,
     pub(super) browser_site_context: Option<Arc<BrowserCookieFacadeContext>>,
+    /// 该客户端属于某个 Worker 全局；它发出的请求不带 Client Hints。
+    from_worker: bool,
 }
 
 /// Thread-affine lifetime root for a standalone resource request client.
@@ -120,6 +122,7 @@ impl ResourceRequestClient {
             resource_runtime,
             page_network_policy,
             browser_site_context: None,
+            from_worker: false,
         }
     }
 
@@ -164,6 +167,7 @@ impl ResourceRequestClient {
             self.page_network_policy.frozen_request_view(),
         );
         client.browser_site_context = self.browser_site_context.clone();
+        client.from_worker = self.from_worker;
         client
     }
 
@@ -201,6 +205,7 @@ impl ResourceRequestClient {
             self.page_network_policy.isolated_same_page_copy(),
         );
         client.browser_site_context = self.browser_site_context.clone();
+        client.from_worker = true;
         client
     }
 
@@ -1317,6 +1322,7 @@ impl ResourceRequestClient {
         let broker = self.page_network_policy.request_broker();
         if request.timing_capture().is_none() { request = request.with_timing_capture(broker.timing_capture()); }
         request.interception = Some(broker);
+        request = request.with_worker_client(self.from_worker);
         request.browser_origin()?;
         if let Some(browser_site_context) = self.browser_site_context.as_deref() {
             request = request.with_browser_site_context(browser_site_context.clone());

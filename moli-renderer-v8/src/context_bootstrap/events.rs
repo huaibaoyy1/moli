@@ -103,6 +103,14 @@ struct SecurePointerEventPrototypeRuntimeDeclaration {
     get_coalesced_events: (),
 }
 
+/// 构造 Worker 脚本加载或编译失败时派发的 `error` 事件：普通 `Event`，可取消、不冒泡；构造失败返回 None。
+pub(in crate::context_bootstrap) fn construct_worker_load_error_event<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let event = construct_original_event(scope, "error")?;
+    let state = event_backing(scope, event);
+    define_event_property(scope, state, "cancelable", v8::Boolean::new(scope, true).into());
+    Some(event)
+}
+
 pub(crate) fn construct_original_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,

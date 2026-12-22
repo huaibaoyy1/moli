@@ -101,13 +101,15 @@ fn load_worker_import_source(
             })
         }
         "http" | "https" => {
-            let (loader, initiator_url, referrer_policy, network_partition_key) = {
+            let (loader, initiator_url, referrer_policy, network_partition_key, cache_mode) = {
                 let state = state.borrow();
                 (
                     state.loader.clone(),
                     state.current_script_url.clone(),
                     state.referrer_policy.clone(),
                     state.network_partition_key.clone(),
+                    // Chrome 154 实测：Service Worker 导入脚本时要求重新验证，其他 Worker 不要求。
+                    if matches!(state.global_kind, crate::worker::WorkerGlobalKind::Service { .. }) { moli_fetch::RequestCacheMode::Validate } else { moli_fetch::RequestCacheMode::Default },
                 )
             };
             fetch_worker_import_source_blocking(
@@ -116,6 +118,7 @@ fn load_worker_import_source(
                 initiator_url,
                 referrer_policy,
                 network_partition_key,
+                cache_mode,
             )
             .inspect(|source| {
                 if let Some(resource) = source.resource.clone() {
@@ -130,13 +133,14 @@ fn load_worker_import_source(
     }
 }
 
-/// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
+/// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区与缓存模式；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
 pub(super) fn fetch_worker_import_source_blocking(
     loader: crate::network::context::WorkerResourceLoader,
     script_url: Url,
     initiator_url: Option<Url>,
     referrer_policy: Option<String>,
     network_partition_key: Option<String>,
+    cache_mode: moli_fetch::RequestCacheMode,
 ) -> Result<WorkerImportScriptSource, String> {
     let request_url = script_url.clone();
     let mut request = moli_fetch::Request::new("GET", script_url.as_str(), None, vec![])
@@ -145,6 +149,7 @@ pub(super) fn fetch_worker_import_source_blocking(
         // HTML 标准：importScripts 以 no-cors 取脚本，跨源时不要求对方开放 CORS，也不带 Origin。
         .with_request_mode(moli_fetch::RequestMode::NoCors)
         .with_resource_type(moli_fetch::RequestResourceType::Script)
+        .with_cache_mode(cache_mode)
         .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Script)
         .with_network_partition_key(network_partition_key);
     let request_initiator_url = initiator_url.clone();

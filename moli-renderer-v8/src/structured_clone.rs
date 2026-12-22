@@ -118,7 +118,6 @@ pub(crate) fn deserialize_history_state<'s>(
 struct ClonedWasmModule {
     clone_id: u32,
     compiled_module: Arc<v8::CompiledWasmModule>,
-    instantiation_exceeds_v8_limit: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -260,10 +259,6 @@ impl fmt::Debug for ClonedWasmModule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClonedWasmModule")
             .field("clone_id", &self.clone_id)
-            .field(
-                "instantiation_exceeds_v8_limit",
-                &self.instantiation_exceeds_v8_limit,
-            )
             .finish_non_exhaustive()
     }
 }
@@ -566,11 +561,6 @@ impl v8::ValueSerializerImpl for WireSerializer {
         store.modules.push(ClonedWasmModule {
             clone_id,
             compiled_module: Arc::new(module.get_compiled_module()),
-            instantiation_exceeds_v8_limit:
-                crate::context_bootstrap::module_instantiation_exceeds_v8_limit(
-                    scope,
-                    module.into(),
-                ),
         });
         Some(clone_id)
     }
@@ -779,12 +769,6 @@ impl v8::ValueDeserializerImpl for WireDeserializer {
             scope,
             cloned_module.compiled_module.as_ref(),
         )?;
-        if cloned_module.instantiation_exceeds_v8_limit {
-            crate::context_bootstrap::mark_module_instantiation_exceeds_v8_limit(
-                scope,
-                module.into(),
-            );
-        }
         rehome_deserialized_wasm_module_for_active_child_window(scope, module);
         Some(module)
     }

@@ -388,10 +388,6 @@ struct NavigatorConnectionDeclaration {
     event_target_slot: (),
     #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
     ordered_handlers: (),
-    #[webapi(slot = "__moliNetworkInformationType", value = DEFAULT_CONNECTION_TYPE)]
-    connection_type: (),
-    #[webapi(slot = "__moliNetworkInformationDownlinkMax", value = DEFAULT_CONNECTION_DOWNLINK_MAX)]
-    downlink_max: (),
     #[webapi(slot = "__moliNetworkInformationEffectiveType", value = DEFAULT_CONNECTION_EFFECTIVE_TYPE)]
     effective_type: (),
     #[webapi(slot = "__moliNetworkInformationDownlink", value = DEFAULT_CONNECTION_DOWNLINK)]

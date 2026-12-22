@@ -6,11 +6,12 @@ use crate::{BrowserRequestMetadata as Kind, Request, RequestResourceType as Type
 /// 参数 `request` 为已分类请求，`kind` 为其浏览器资源类别。返回头值；Chrome 的默认级别（`u=3`）且非增量时
 /// 不发该头，返回 `None`。无错误。与 `runtime::request_fetch_load_priority` 分开：后者是内部调度级别，
 /// 会压低子框架资源并把解析阻塞脚本提到最高，线上头值没有这两项调整。
-///
-/// shortcut: Worker 内 `importScripts` 实测为 `u=0, i`，但请求不带 Worker 标记，这里按普通脚本给 `u=1`；请求能区分 Worker 时再改。
 pub(super) fn subresource_priority_header(request: &Request, kind: Kind) -> Option<&'static str> {
     let base = match (kind, request.resource_type) {
-        (Kind::Worker | Kind::SharedWorker, _) => return Some("u=4, i"),
+        _ if request.is_worker_main_script() => return Some("u=4, i"),
+        // `importScripts` 阻塞 Worker，级别最高；静态与动态导入按普通模块。
+        (Kind::Script, _) if request.is_from_worker() && request.request_mode == crate::RequestMode::NoCors => return Some("u=0, i"),
+        (Kind::Prefetch, _) => Load::VeryLow,
         (_, Type::Beacon | Type::Ping | Type::CspReport | Type::LinkPrefetch | Type::SpeculationRules | Type::Dictionary) => Load::VeryLow,
         (Kind::Beacon | Kind::Ping, _) => Load::VeryLow,
         (Kind::Style, Type::LatePreloadCssStyleSheet) | (Kind::Script, Type::LatePreloadScript) | (Kind::Manifest, _) => Load::Medium,
@@ -23,7 +24,7 @@ pub(super) fn subresource_priority_header(request: &Request, kind: Kind) -> Opti
     let load = crate::runtime::apply_fetch_priority_hint(base, request.resource_type, hint);
     let load = crate::runtime::apply_in_document_image_priority_boost(load, request.resource_type, hint, request.priority_hints.in_document_image_priority_boost);
     // 整体消费后才可用的资源不声明增量传输。
-    let incremental = !matches!(kind, Kind::Style | Kind::StyleModule | Kind::Script | Kind::JsonModule | Kind::AudioWorklet | Kind::Font | Kind::Manifest);
+    let incremental = !matches!(kind, Kind::Style | Kind::StyleModule | Kind::Script | Kind::JsonModule | Kind::AudioWorklet | Kind::Font | Kind::Manifest | Kind::Worker | Kind::SharedWorker | Kind::ServiceWorker);
     match (load, incremental) {
         (Load::VeryHigh, true) => Some("u=0, i"),
         (Load::VeryHigh, false) => Some("u=0"),
@@ -64,11 +65,17 @@ mod tests {
             (Kind::Xhr, Type::Raw, Some("u=1, i")),
             (Kind::EventSource, Type::Raw, Some("u=1, i")),
             (Kind::Beacon, Type::Beacon, Some("u=4, i")),
-            (Kind::Worker, Type::Script, Some("u=4, i")),
-            (Kind::SharedWorker, Type::Script, Some("u=4, i")),
+            (Kind::Worker, Type::Script, Some("u=1")),
+            (Kind::SharedWorker, Type::Script, Some("u=1")),
+            (Kind::ServiceWorker, Type::Script, Some("u=1")),
+            (Kind::Prefetch, Type::LinkPrefetch, Some("u=4, i")),
         ] {
             assert_eq!(subresource_priority_header(&request(resource_type), kind), expected, "{kind:?} {resource_type:?}");
         }
+        for kind in [Kind::Worker, Kind::SharedWorker, Kind::ServiceWorker] {
+            assert_eq!(subresource_priority_header(&request(Type::Script).with_request_mode(crate::RequestMode::SameOrigin).with_browser_request_metadata(kind), kind), Some("u=4, i"), "{kind:?} 主脚本");
+        }
+        assert_eq!(subresource_priority_header(&request(Type::Script).with_request_mode(crate::RequestMode::NoCors).with_worker_client(true), Kind::Script), Some("u=0, i"));
         let image = request(Type::Image);
         assert_eq!(subresource_priority_header(&image.clone().with_in_document_image_priority_boost(true), Kind::Image), Some("u=2, i"));
         assert_eq!(subresource_priority_header(&image.with_fetch_priority_hint(Some(FetchPriorityHint::High)), Kind::Image), Some("u=1, i"));
