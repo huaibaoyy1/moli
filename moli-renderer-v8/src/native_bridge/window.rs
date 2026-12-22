@@ -16,7 +16,7 @@ pub(super) fn build_window_wrapper_template<'s, 'i>(
     // popup shell) are concrete Window objects too. They cannot inherit the
     // global interface surface from Window.prototype because [Global]
     // interface members are own properties in Blink and Web IDL.
-    crate::context_bootstrap::install_window_own_template_bindings(scope, template, false);
+    crate::context_bootstrap::install_window_own_template_bindings(scope, template);
     template
 }
 

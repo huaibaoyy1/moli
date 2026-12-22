@@ -15,8 +15,6 @@ use syn::{DeriveInput, parse_macro_input};
 /// Iterator prototypes can additionally declare `readonly_prototype` and
 /// `prototype_to_string_tag = "..."` to match the WebIDL iterator template
 /// shape.
-/// `selectable` additionally generates `initialize_prototype_template_member`,
-/// which installs one named member so callers can control the property order.
 /// `#[webapi(constant)]` fields are installed as WebIDL constants on both the
 /// constructor template and prototype template.
 /// This is the template path for constructor-backed Web API surfaces that are

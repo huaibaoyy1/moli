@@ -175,26 +175,7 @@ pub(crate) fn expand_webapi_function_template(
     let FunctionTemplateFieldExpansions {
         template_methods,
         prototype_methods,
-        prototype_member_names,
     } = template_fields;
-    // 只为声明了 `selectable` 的类型生成，避免几百个接口各多一份安装代码。
-    let initialize_member = attrs.selectable.then(|| {
-        let members = prototype_member_names.iter().zip(&prototype_methods).filter_map(|(name, install)| name.as_ref().map(|name| quote!(#name => { #install })));
-        quote! {
-            /// 只安装名为 `member` 的成员并返回 `true`；没有这个成员时返回 `false`。
-            pub fn initialize_prototype_template_member<'s>(
-                scope: &mut ::moli_webapi_declare::v8::PinScope<'s, '_, ()>,
-                prototype: ::moli_webapi_declare::v8::Local<'s, ::moli_webapi_declare::v8::ObjectTemplate>,
-                member: &str,
-            ) -> bool {
-                match member {
-                    #(#members)*
-                    _ => return false,
-                }
-                true
-            }
-        }
-    });
 
     Ok(quote! {
         impl #impl_generics #struct_name #ty_generics #where_clause {
@@ -232,8 +213,6 @@ pub(crate) fn expand_webapi_function_template(
                 #initialize_prototype_to_string_tag
                 #(#prototype_methods)*
             }
-
-            #initialize_member
         }
 
         impl #impl_generics ::moli_webapi_declare::WebApiFunctionTemplateDeclaration for #struct_name #ty_generics #where_clause {

@@ -142,9 +142,7 @@ pub(crate) fn finish_context_bootstrap(
     )?;
     install_window_named_properties_object(scope)?;
     let global = scope.get_current_context().global(scope);
-    let secure_context = moli_url::is_potentially_trustworthy_url(secure_context_url);
-    super::exposed_interfaces::install_late_window_globals(scope, global, secure_context)?;
-    super::global_surface::install_on_global(scope, global, secure_context);
+    super::global_surface::install_on_global(scope, global, moli_url::is_potentially_trustworthy_url(secure_context_url));
     // V8 creates its inspector-aware console as an own global property after
     // applying the embedder ObjectTemplate. Preserve it for forwarding, then
     // replace it with Moli's observable console object. This property

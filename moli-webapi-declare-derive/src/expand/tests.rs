@@ -272,30 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn selectable_function_template_installs_members_by_name() {
-        let expand = |selectable: bool| {
-            let flag = selectable.then(|| quote::quote!(, selectable));
-            let input = syn::parse_quote! {
-                #[webapi(name = "Example" #flag)]
-                struct Template {
-                    #[webapi(static_method, callback = sample_callback)]
-                    skipped: (),
-                    #[webapi(accessor_property, getter = sample_getter)]
-                    first_member: (),
-                    #[webapi(method, callback = sample_callback)]
-                    second: (),
-                }
-            };
-            expand_webapi_function_template(input).expect("function template should expand").to_string()
-        };
-        let output = expand(true);
-        assert!(output.contains("initialize_prototype_template_member"));
-        assert!(output.contains("\"firstMember\" => {") && output.contains("\"second\" => {"));
-        assert!(!output.contains("\"skipped\" => {"));
-        assert!(!expand(false).contains("initialize_prototype_template_member"));
-    }
-
-    #[test]
     fn object_intrinsic_data_properties_are_rejected() {
         let input = syn::parse_quote! {
             #[webapi(plain)]

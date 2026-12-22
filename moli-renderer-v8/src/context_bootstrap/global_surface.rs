@@ -37,13 +37,13 @@ const SPECS: &[&[GlobalSpec]] = &[
 /// # 参数
 /// - `scope`：当前 V8 作用域。
 /// - `global`：已经创建的 Window global object。
-/// - `secure_context`：文档是否处于安全上下文；否则删去仅安全上下文可见的成员及其占位。
+/// - `secure_context`：文档是否处于安全上下文；否则删去仅安全上下文可见的成员。
 /// # 返回
 /// 无返回值；单项 descriptor 安装失败时跳过该成员。
 /// # 错误
 /// 不主动抛出；V8 单项定义失败不会阻断其他成员安装。
 /// # 调用注意事项
-/// 必须在 realm bootstrap 最先调用；专用实现随后覆盖同名成员，枚举次序由全局模板决定。
+/// 必须在 realm bootstrap 期间调用，且不能覆盖已经存在的专用实现。
 pub(super) fn install_on_global<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
@@ -57,7 +57,9 @@ pub(super) fn install_on_global<'s>(
             let Some(key) = v8::String::new(scope, spec.name) else {
                 continue;
             };
-            if !secure_context && SECURE_CONTEXT_MEMBERS.contains(&spec.name) { continue; }
+            if global.has_own_property(scope, key.into()).unwrap_or(false) || !secure_context && SECURE_CONTEXT_MEMBERS.contains(&spec.name) {
+                continue;
+            }
             let attributes = global_attributes(*spec);
             match spec.kind {
                 GlobalKind::Accessor if spec.name.starts_with("on") => {

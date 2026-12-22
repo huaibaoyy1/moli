@@ -25,7 +25,7 @@ use anyhow::{Result, anyhow};
 use moli_webapi_declare::WebApiFunctionTemplate;
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowEarlyTemplateMethodsDeclaration {
     #[webapi(method, length = 1, callback = window_host::window_set_timeout_callback)]
     set_timeout: (),
@@ -82,7 +82,7 @@ struct WindowEarlyTemplateMethodsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowObsoleteTemplateMethodsDeclaration {
     #[webapi(method, length = 0, callback = window_obsolete_noop_callback)]
     capture_events: (),
@@ -92,7 +92,7 @@ struct WindowObsoleteTemplateMethodsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowPostNetworkTemplateMethodsDeclaration {
     #[webapi(
         method = "createImageBitmap",
@@ -156,21 +156,21 @@ struct WindowPostNetworkTemplateMethodsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowSelectionTemplateMethodsDeclaration {
     #[webapi(method, length = 0, callback = window_get_selection_callback)]
     get_selection: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowMediaTemplateMethodsDeclaration {
     #[webapi(method, length = 1, callback = window_match_media_callback)]
     match_media: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowIdentityAccessorsDeclaration {
     #[webapi(accessor_property, getter = window_closed_getter)]
     closed: (),
@@ -233,7 +233,7 @@ struct WindowIdentityAccessorsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowPostRuntimeAccessorsDeclaration {
     #[webapi(accessor_property, getter = window_opener_getter, setter = window_opener_setter)]
     opener: (),
@@ -307,7 +307,7 @@ struct WindowPostRuntimeAccessorsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Window, enumerable, selectable)]
+#[webapi(interface = web_api_interfaces::Window, enumerable)]
 struct WindowStorageAccessorsDeclaration {
     #[webapi(accessor_property, getter = window_local_storage_getter)]
     local_storage: (),
@@ -328,14 +328,9 @@ struct WindowStorageAccessorsDeclaration {
     length: (),
 }
 
-/// 按 Chrome 的枚举顺序把 Window 自有成员装到 `window_template`。
-///
-/// `reserve_realm_members` 为 `true` 时，建页阶段才安装的成员先放一个 `undefined` 占住次序，
-/// 之后必须由 `finish_context_bootstrap` 全部覆盖或删除；不走该流程的合成 Window 传 `false`。
 pub(crate) fn install_window_own_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     window_template: v8::Local<'s, v8::ObjectTemplate>,
-    reserve_realm_members: bool,
 ) {
     window_template.set_indexed_property_handler(
         v8::IndexedPropertyHandlerConfiguration::new()
@@ -348,44 +343,31 @@ pub(crate) fn install_window_own_template_bindings<'s>(
     // concrete global template; Window.prototype only carries constructor
     // metadata. Installing on this aggregate template also gives accessor
     // functions the actual WindowProxy as `this`.
-    let mut reserve = reserve_realm_members;
-    for name in WINDOW_MEMBER_ORDER.lines() {
-        // 从这里起的成员在 Chrome 中排在一部分接口之后，由 `install_late_window_globals` 排位。
-        reserve &= name != FIRST_LATE_WINDOW_MEMBER;
-        let installed = install_window_template_member(scope, window_template, name);
-        // V8 重新定义已有属性时保留原来的次序，所以建页时才安装的成员先占位。
-        if !installed && reserve {
-            window_template.set(v8str(scope, name).into(), v8::undefined(scope).into());
-        }
-    }
-    WindowIdentityAccessorsDeclaration::initialize_prototype_template_member(scope, window_template, "console");
-}
-
-/// 正式版 Chrome 154 的 `Object.keys(window)`，每行一个；决定 Window 成员的枚举顺序。
-pub(super) const WINDOW_MEMBER_ORDER: &str = include_str!("window_member_order.txt");
-const FIRST_LATE_WINDOW_MEMBER: &str = "fetchLater";
-
-/// 安装一个由模板实现的 Window 成员；`name` 不由模板实现时返回 `false`。
-fn install_window_template_member<'s>(scope: &mut v8::PinScope<'s, '_, ()>, template: v8::Local<'s, v8::ObjectTemplate>, name: &str) -> bool {
-    match name {
-        // Synthetic Window wrappers need the same protected getter as globals.
-        // Their Document is resolved by the callback rather than a global cache.
-        "document" => {
-            let getter = window_document_getter_template(scope, None);
-            template.set_accessor_property(v8str(scope, "document").into(), Some(getter), None, v8::PropertyAttribute::NONE);
-            true
-        }
-        "fetch" => { network_host::install_window_network_bindings(scope, template); true }
-        "prompt" => { install_prompt_template(scope, template); true }
-        _ => WindowIdentityAccessorsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowEarlyTemplateMethodsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowObsoleteTemplateMethodsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowPostNetworkTemplateMethodsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowPostRuntimeAccessorsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowSelectionTemplateMethodsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowStorageAccessorsDeclaration::initialize_prototype_template_member(scope, template, name)
-            || WindowMediaTemplateMethodsDeclaration::initialize_prototype_template_member(scope, template, name),
-    }
+    WindowIdentityAccessorsDeclaration::initialize_prototype_template(scope, window_template);
+    // Synthetic Window wrappers need the same protected getter as globals.
+    // Their Document is resolved by the callback rather than a global cache.
+    let document_getter = window_document_getter_template(scope, None);
+    window_template.set_accessor_property(
+        v8str(scope, "document").into(),
+        Some(document_getter),
+        None,
+        v8::PropertyAttribute::NONE,
+    );
+    WindowEarlyTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
+    WindowObsoleteTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
+    network_host::install_window_network_bindings(scope, window_template);
+    WindowPostNetworkTemplateMethodsDeclaration::initialize_prototype_template(
+        scope,
+        window_template,
+    );
+    WindowPostRuntimeAccessorsDeclaration::initialize_prototype_template(scope, window_template);
+    WindowSelectionTemplateMethodsDeclaration::initialize_prototype_template(
+        scope,
+        window_template,
+    );
+    WindowStorageAccessorsDeclaration::initialize_prototype_template(scope, window_template);
+    WindowMediaTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
+    install_prompt_template(scope, window_template);
 }
 
 /// 安装 Window 的 `prompt`；参数为模板作用域与 Window 模板，无返回值。它与其他 WebIDL 方法一样不可构造、没有自有 `prototype`。

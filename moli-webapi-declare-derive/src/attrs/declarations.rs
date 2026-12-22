@@ -153,10 +153,6 @@ pub(crate) fn parse_function_template_attrs(
                 parsed.readonly_prototype = true;
                 return Ok(());
             }
-            if meta.path.is_ident("selectable") {
-                parsed.selectable = true;
-                return Ok(());
-            }
             if meta.path.is_ident("rename_all") {
                 let value: LitStr = meta.value()?.parse()?;
                 parsed.rename_all = parse_rename_rule(&value)?;
