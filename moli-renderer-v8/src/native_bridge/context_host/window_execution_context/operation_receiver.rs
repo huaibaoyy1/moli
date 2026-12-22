@@ -75,6 +75,10 @@ impl WindowOperationReceiver {
                 binding_at_capture: None,
             });
         };
+        // 调用方自己的 Realm 已退役时，来源比较没有意义；按已关闭的全局作用域处理，不当作跨源。
+        if !host.window_execution_context_identity_is_current(accessing_identity) {
+            return Ok(Self { binding_at_capture: None });
+        }
         if !host
             .window_execution_context_can_access_dispatch_scope(accessing_identity, target_scope)
         {

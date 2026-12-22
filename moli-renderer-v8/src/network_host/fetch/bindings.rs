@@ -107,11 +107,9 @@ pub(crate) fn window_fetch_callback<'s>(
         v8::tc_scope!(let scope, scope);
         crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr })
     };
-    // 已退役 Realm 自己的全局对象会被判成跨源；它不是跨源调用，按非法接收者返回拒绝。
-    let is_current_global = args.this().strict_equals(scope.get_current_context().global(scope).into());
     let receiver = match captured {
         Ok(receiver) => receiver,
-        Err(error) if is_current_global || error == crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation => {
+        Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation) => {
             // Promise-returning WebIDL operations convert callback-time
             // TypeErrors into rejected promises in the current realm. Blink
             // installs ExceptionToRejectPromiseScope before the brand check.
@@ -124,7 +122,7 @@ pub(crate) fn window_fetch_callback<'s>(
             );
             return;
         }
-        Err(_) => {
+        Err(crate::native_bridge::WindowOperationReceiverCaptureError::CrossOrigin) => {
             // V8's WindowProxy access check rejects a cross-origin receiver
             // before the operation can switch to its relevant realm.
             crate::native_bridge::throw_cross_origin_location_security_error(scope);

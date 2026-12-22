@@ -429,7 +429,7 @@ async fn child_navigation_aborts_fetch_and_detaches_keepalive() {
     assert_eq!(
         vm.eval("__retiredChildFetchResult")
             .expect("stale Fetch result"),
-        r#"[true,"Failed to execute 'fetch' on 'Window': Illegal invocation"]"#
+        r#"[true,"Failed to execute 'fetch' on 'Window': The global scope is shutting down."]"#
     );
     assert_eq!(
         vm._context_host
