@@ -412,12 +412,33 @@
 
 ## S387 滚动没有动画过程
 
-- 【位置】：`moli-renderer-v8/src/window_host/geometry.rs`、`metrics.rs`。
+- 【位置】：`moli-renderer-v8/src/window_host/geometry.rs`、`moli-renderer-v8/src/native_bridge/element/geometry/metrics.rs`。
 - 【负债类型】：`behavior: "smooth"` 也立即到位，返回的 Promise 立即完成且 `interrupted` 恒为 false。
 - 【确认状态】：已确认。
 - 【发现时间】：20261222。
 - 【清理代价】：中，需要逐帧滚动。
 - 【下次跟进】：页面检查平滑滚动过程时。
+
+## S387 SVG 成员与占位方法未完整实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/svg_runtime/`、`moli-renderer-v8/src/context_bootstrap/bulk_surface.rs`。
+- 【负债类型】：
+  - `SVGSVGElement` 的 `checkIntersection`、`checkEnclosure`、`getIntersectionList`、`getEnclosureList` 返回 undefined，`getCurrentTime()` 恒为 0，动画元素 `targetElement` 为 null，`dur` 不认 `hh:mm:ss`。
+  - `SVGLengthList`、`SVGNumberList`、`SVGTransformList` 没有下标访问；`appendItem(p)` 返回同一对象；`setStdDeviation()` 会写回 attribute。
+  - 静态占位方法（`VideoDecoder.isConfigSupported`、`ImageDecoder.isTypeSupported`、`PublicKeyCredential.*` 等）带参调用抛 `Illegal invocation`；`CSS.px()` 等 60 余个数值工厂函数不存在；`navigator.locks.request()` 等占位方法返回 undefined；`MIDIInputMap`、`MIDIOutputMap` 没有迭代器。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项实现。
+- 【下次跟进】：用户决定是否纳入后续批次。
+
+## S387 剩余报错文案差异
+
+- 【位置】：`moli-renderer-v8/src/native_bridge/element/attributes/attr_nodes.rs`、`moli-renderer-v8/src/network_host/fetch.rs` 及各接口的缺参检查。
+- 【负债类型】：少数报错正文或前缀与 Chrome 154 不同：`setAttributeNodeNS` 前缀写成 `setAttributeNode`；XML 文档 `createElement`、`Response.json()`、`mediaCapabilities.decodingInfo()`、WebAssembly 流式接口缺前缀；`ReadableStream` 非法 `type` 应为 RangeError；`XMLDocument`、`HTMLDocument` 直接构造的前缀写成 `Document`；`fetch` 的非法 URL、网络失败与 RequestInit 校验文案不同。
+- 【确认状态】：已确认，对照脚本为 `scripts/gc-bench/missing-probe/error-*.js`。
+- 【发现时间】：20261222。
+- 【清理代价】：小，逐条修正。
+- 【下次跟进】：处理第二份差异清单时一并修正。
 
 ## 约百余个接口的构造函数未实现
 

@@ -1,10 +1,6 @@
 use crate::{native_bridge::node_runtime_and_handle_from_object_or_detached, web_api_interfaces, webidl};
 use moli_webapi_declare::{WebApiFunctionTemplate, implements_interface};
 
-const SVG_FILTER_STD_DEVIATION_X_SLOT: &str = "__moliSvgFilterStdDeviationX";
-const SVG_FILTER_STD_DEVIATION_Y_SLOT: &str = "__moliSvgFilterStdDeviationY";
-const SVG_FILTER_STD_DEVIATION_INDEX_SLOT: &str = "__moliSvgFilterStdDeviationIndex";
-const SVG_FILTER_NUMBER_SLOT_PREFIX: &str = "__moliSvgFilterNumber:";
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "setStdDeviation")]
@@ -13,56 +9,6 @@ struct SetStdDeviationArgs {
     x: webidl::Float,
     #[webidl(required, converter = "raw")]
     y: webidl::Float,
-}
-
-/// 读取单值SVG滤镜属性并返回绑定到原生attribute的SVGAnimatedNumber对象。
-///
-/// # 参数
-/// - `scope`：当前V8作用域。
-/// - `args`：包含合法SVG滤镜receiver和`接口名::attribute`元数据。
-/// - `rv`：接收稳定的animated-number对象。
-///
-/// # 返回
-/// 返回与receiver和attribute绑定的`SVGAnimatedNumber`；同一属性重复读取保持对象身份。
-///
-/// # 错误
-/// receiver不是声明接口时抛出`TypeError: Illegal invocation`；元数据缺失时返回`undefined`。
-///
-/// # 调用注意事项
-/// 该回调只用于单一数值attribute；列表、枚举和颜色属性必须使用各自的typed实现。
-pub(super) fn svg_filter_animated_number_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let metadata = args.data().to_rust_string_lossy(scope);
-    let Some((interface, attribute)) = metadata.split_once("::") else {
-        rv.set_undefined();
-        return;
-    };
-    if !implements_interface(scope, args.this(), interface) {
-        webidl::throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    let slot = format!("{SVG_FILTER_NUMBER_SLOT_PREFIX}{interface}::{attribute}");
-    let animated = crate::util::get_private_value(scope, args.this(), &slot)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .unwrap_or_else(|| {
-            let animated = super::builders::build_svg_animated_number_for_attribute(
-                scope,
-                args.this(),
-                attribute,
-            );
-            crate::util::set_private_value(scope, args.this(), &slot, animated.into());
-            animated
-        });
-    super::builders::sync_svg_animated_number_from_owner_attribute(
-        scope,
-        animated,
-        args.this(),
-        attribute,
-    );
-    rv.set(animated.into());
 }
 
 /// 更新 SVG 滤镜的 stdDeviation 属性，并保留现有原型绑定。
@@ -100,120 +46,7 @@ pub(super) fn svg_filter_set_std_deviation<'s>(
     };
     let runtime = unsafe { &mut *runtime_ptr };
     let _ = runtime.set_attribute(scope, runtime_ptr, handle, "stdDeviation", &value);
-    sync_std_deviation_objects(scope, args.this());
 }
-
-fn std_deviation_value(raw: Option<String>, index: usize) -> f64 {
-    let values = raw
-        .as_deref()
-        .unwrap_or_default()
-        .split(|value: char| value.is_ascii_whitespace() || value == ',')
-        .filter(|value| !value.is_empty())
-        .filter_map(super::builders::parse_svg_number_value)
-        .collect::<Vec<_>>();
-    values.get(index).copied().or_else(|| values.first().copied()).unwrap_or(0.0)
-}
-
-/// 读取元素的 `stdDeviation` 文本；`feDropShadow` 缺省为 2，其余缺省为 0。
-fn std_deviation_text<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> Option<String> {
-    super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation").or_else(|| implements_interface(scope, owner, "SVGFEDropShadowElement").then(|| "2".to_owned()))
-}
-
-fn sync_std_deviation_objects<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    owner: v8::Local<'s, v8::Object>,
-) {
-    let raw = std_deviation_text(scope, owner);
-    let x = std_deviation_value(raw.clone(), 0);
-    let y = std_deviation_value(raw, 1);
-    for (slot, value) in [
-        (SVG_FILTER_STD_DEVIATION_X_SLOT, x),
-        (SVG_FILTER_STD_DEVIATION_Y_SLOT, y),
-    ] {
-        if let Some(animated) = crate::util::get_private_value(scope, owner, slot)
-            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        {
-            crate::util::set_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_BASE_VAL_SLOT, v8::Number::new(scope, value).into());
-            crate::util::set_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_ANIM_VAL_SLOT, v8::Number::new(scope, value).into());
-        }
-    }
-}
-
-pub(super) fn sync_filter_std_deviation_number<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    animated: v8::Local<'s, v8::Object>,
-) -> Option<f64> {
-    let index = crate::util::get_private_value(scope, animated, SVG_FILTER_STD_DEVIATION_INDEX_SLOT)
-        .and_then(|value| value.to_uint32(scope))
-        .map(|value| value.value() as usize)?;
-    let owner = crate::util::get_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_OWNER_ELEMENT_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let raw = std_deviation_text(scope, owner);
-    let value = std_deviation_value(raw, index);
-    let number = v8::Number::new(scope, value).into();
-    crate::util::set_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_BASE_VAL_SLOT, number);
-    crate::util::set_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_ANIM_VAL_SLOT, number);
-    Some(value)
-}
-
-pub(super) fn reflect_filter_std_deviation_number<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    animated: v8::Local<'s, v8::Object>,
-    value: f64,
-) -> bool {
-    let Some(index) = crate::util::get_private_value(scope, animated, SVG_FILTER_STD_DEVIATION_INDEX_SLOT)
-        .and_then(|value| value.to_uint32(scope))
-        .map(|value| value.value() as usize)
-    else { return false; };
-    let Some(owner) = crate::util::get_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_OWNER_ELEMENT_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else { return false; };
-    let raw = std_deviation_text(scope, owner);
-    let mut values = [std_deviation_value(raw.clone(), 0), std_deviation_value(raw, 1)];
-    values[index.min(1)] = value;
-    let text = format!("{} {}", values[0], values[1]);
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, owner) else { return false; };
-    let runtime = unsafe { &mut *runtime_ptr };
-    let _ = runtime.set_attribute(scope, runtime_ptr, handle, "stdDeviation", &text);
-    sync_std_deviation_objects(scope, owner);
-    true
-}
-
-fn std_deviation_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-    slot: &str,
-    index: usize,
-) {
-    if !implements_interface(scope, args.this(), "SVGFEGaussianBlurElement")
-        && !implements_interface(scope, args.this(), "SVGFEDropShadowElement")
-    {
-        webidl::throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    let owner = args.this();
-    let animated = crate::util::get_private_value(scope, owner, slot)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .unwrap_or_else(|| {
-            let raw = std_deviation_text(scope, owner);
-            let value = std_deviation_value(raw, index);
-            let animated = super::builders::build_svg_animated_number(scope, value);
-            super::builders::set_svg_animated_number_owner_attribute(scope, animated, owner, "stdDeviation");
-            crate::util::set_private_value(scope, animated, SVG_FILTER_STD_DEVIATION_INDEX_SLOT, v8::Integer::new_from_unsigned(scope, index as u32).into());
-            crate::util::set_private_value(scope, owner, slot, animated.into());
-            animated
-        });
-    rv.set(animated.into());
-}
-
-pub(super) fn svg_filter_std_deviation_x_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>,
-) { std_deviation_getter(scope, args, rv, SVG_FILTER_STD_DEVIATION_X_SLOT, 0); }
-
-pub(super) fn svg_filter_std_deviation_y_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>,
-) { std_deviation_getter(scope, args, rv, SVG_FILTER_STD_DEVIATION_Y_SLOT, 1); }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SVGFEBlendElement, enumerable)]
@@ -310,13 +143,13 @@ struct SvgFeCompositeElementPrototypeDeclaration {
     in1: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     operator: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFECompositeElement::k1"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     k1: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFECompositeElement::k2"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     k2: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFECompositeElement::k3"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     k3: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFECompositeElement::k4"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     k4: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFECompositeElement"))]
     x: (),
@@ -355,13 +188,13 @@ struct SvgFeConvolveMatrixElementPrototypeDeclaration {
     order_y: (),
     #[webapi(accessor_property = "kernelMatrix", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     kernel_matrix: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement::divisor"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     divisor: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement::bias"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     bias: (),
-    #[webapi(accessor_property = "targetX", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement::targetX"))]
+    #[webapi(accessor_property = "targetX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     target_x: (),
-    #[webapi(accessor_property = "targetY", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement::targetY"))]
+    #[webapi(accessor_property = "targetY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     target_y: (),
     #[webapi(accessor_property = "edgeMode", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEConvolveMatrixElement"))]
     edge_mode: (),
@@ -396,9 +229,9 @@ struct SvgFeConvolveMatrixElementPrototypeDeclaration {
 struct SvgFeGaussianBlurElementPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEGaussianBlurElement"))]
     in1: (),
-    #[webapi(accessor_property = "stdDeviationX", getter = super::filter_elements::svg_filter_std_deviation_x_getter)]
+    #[webapi(accessor_property = "stdDeviationX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEGaussianBlurElement"))]
     std_deviation_x: (),
-    #[webapi(accessor_property = "stdDeviationY", getter = super::filter_elements::svg_filter_std_deviation_y_getter)]
+    #[webapi(accessor_property = "stdDeviationY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEGaussianBlurElement"))]
     std_deviation_y: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEGaussianBlurElement"))]
     x: (),
@@ -419,9 +252,9 @@ struct SvgFeGaussianBlurElementPrototypeDeclaration {
 struct SvgFeOffsetElementPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEOffsetElement"))]
     in1: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEOffsetElement::dx"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEOffsetElement"))]
     dx: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEOffsetElement::dy"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEOffsetElement"))]
     dy: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEOffsetElement"))]
     x: (),

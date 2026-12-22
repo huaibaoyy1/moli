@@ -71,7 +71,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `video.canPlay` | MIME 类型字符串到返回值字符串的映射，用于视频元素 `canPlayType()`。正常返回值使用 `""`、`"maybe"` 或 `"probably"`。 | MIME 键按传入文本查找，无配置行时走原生能力判断。 |
 | `featurePolicy.features`、`featurePolicy.allowedFeatures` | 支持字符串数组或逗号分隔字符串，供 `document.featurePolicy` 的列表、允许性及来源查询读取。 | 缺省为空列表。它影响查询返回值，真实权限判定另有入口。 |
 | `fonts.installed` | 字体族名字符串数组，供 `FontFace` 的 `local()` 来源判断是否已安装。 | 省略时为 Windows 11 自带字体；提供数组则整体替换，空数组表示一个都没有。 |
-| `media.types` | 以完整类型文本为键的对象，值可含 `canPlayType`、`mediaSource`、`mediaRecorder`、`decoding: {supported, smooth, powerEfficient}`。 | 省略的类型或字段按 Chrome 154 默认规则回答；`video.canPlay` 仍可用且只影响 `canPlayType`。 |
+| `media.types` | 以完整类型文本为键的对象，值可含 `canPlayType`、`mediaSource`、`mediaRecorder`、`decoding: {supported, smooth, powerEfficient}`。 | 省略的类型或字段按 Chrome 154 默认规则回答。默认规则取自 Linux 版实测：没有 HEVC，`MediaRecorder` 不支持 `mp4a`；目标机器有硬件解码时在此覆盖。`video.canPlay` 仍可用且只影响 `canPlayType`。 |
 | `permissions` | 权限名到 `granted`、`denied`、`prompt` 的映射，供 Window 与 Worker 的 `navigator.permissions.query()`。 | 省略时为 Chrome 154 新用户目录的默认状态；页面内运行期明确授权优先于本配置，Worker 内只看本配置与默认值。 |
 | `storage.quota` | `navigator.storage.estimate()` 报告的字节数。 | 省略时为“已用量 + 10 GiB”；只改报告值，不改真实写入限制。 |
 | `keyboard.layout` | 物理键名到字符的映射，供 `navigator.keyboard.getLayoutMap()`。 | 省略时为 48 键美式布局；提供后整体替换。 |

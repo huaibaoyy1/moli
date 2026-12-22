@@ -62,7 +62,7 @@ struct SvgAnimationElementPrototypeDeclaration {
 struct SvgClipPathElementPrototypeDeclaration {
     #[webapi(accessor_property = "clipPathUnits", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGClipPathElement"))]
     clip_path_units: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGClipPathElement"))]
+    #[webapi(accessor_property, getter = super::callbacks::svg_graphics_transform_getter, receiver = web_api_interfaces::SVGClipPathElement::is_instance)]
     transform: (),
 }
 
@@ -203,13 +203,13 @@ struct SvgFeDistantLightElementPrototypeDeclaration {
 struct SvgFeDropShadowElementPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     in1: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEDropShadowElement::dx"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     dx: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFEDropShadowElement::dy"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     dy: (),
-    #[webapi(accessor_property = "stdDeviationX", getter = super::filter_elements::svg_filter_std_deviation_x_getter)]
+    #[webapi(accessor_property = "stdDeviationX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     std_deviation_x: (),
-    #[webapi(accessor_property = "stdDeviationY", getter = super::filter_elements::svg_filter_std_deviation_y_getter)]
+    #[webapi(accessor_property = "stdDeviationY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     std_deviation_y: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFEDropShadowElement"))]
     x: (),

@@ -52,12 +52,14 @@ pub(super) struct SvgScriptElementPrototypeDeclaration {
         setter = svg_script_type_setter_function
     )]
     r#type: (),
-    #[webapi(enumerable, accessor_property, getter = anchor_href_getter_function)]
+    #[webapi(enumerable, accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGScriptElement"))]
     href: (),
     #[webapi(enumerable, 
         accessor_property = "async",
-        getter = script_async_getter_function,
-        setter = script_async_setter_function
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "SVGScriptElement"),
+        setter_data = crate::util::v8str(scope, "SVGScriptElement")
     )]
     r#async: (),
 }

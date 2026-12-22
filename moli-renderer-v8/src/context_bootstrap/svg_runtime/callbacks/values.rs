@@ -602,10 +602,6 @@ pub(super) fn svg_animated_number_getter<'s>(
     ) {
         return;
     }
-    if let Some(value) = super::filter_elements::sync_filter_std_deviation_number(scope, args.this()) {
-        rv.set(v8::Number::new(scope, value).into());
-        return;
-    }
     let slot = match name {
         "baseVal" => SVG_ANIMATED_NUMBER_BASE_VAL_SLOT,
         "animVal" => SVG_ANIMATED_NUMBER_ANIM_VAL_SLOT,
@@ -774,9 +770,6 @@ pub(super) fn svg_animated_number_setter<'s>(
     };
     if !(value as f32).is_finite() {
         webidl::throw_type_error(scope, "The provided float value is non-finite.");
-        return;
-    }
-    if super::filter_elements::reflect_filter_std_deviation_number(scope, args.this(), value) {
         return;
     }
     if super::reflected::set_number_value(scope, args.this(), value) { return; }
