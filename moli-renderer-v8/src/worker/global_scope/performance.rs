@@ -22,15 +22,18 @@ struct WorkerPerformanceObjectDeclaration<'s> {
     prototype: v8::Local<'s, v8::Object>,
     #[webapi(slot = WORKER_PERFORMANCE_TIME_ORIGIN_SLOT)]
     time_origin: f64,
-    #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_SLOT, value = "moli.WorkerPerformance.listeners")]
-    listeners: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Performance, receiver, enumerable)]
-struct WorkerPerformancePrototypeDeclaration {
+struct WorkerPerformanceTimeOriginDeclaration {
     #[webapi(accessor_property, getter = worker_performance_time_origin_getter)]
     time_origin: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::Performance, receiver, enumerable)]
+struct WorkerPerformanceNowDeclaration {
     #[webapi(method, callback = worker_performance_now_callback, length = 0)]
     now: (),
 }
@@ -46,6 +49,7 @@ pub(super) fn install_worker_performance<'s>(
     let performance = WorkerPerformanceObjectDeclaration::new(prototype, time_origin)
         .bind(scope)
         .map_err(|error| anyhow!("failed to create worker performance: {error}"))?;
+    crate::context_bootstrap::initialize_worker_performance_timeline(scope, performance);
     crate::context_bootstrap::bind_performance_monotonic_origin(scope, performance, origin);
     crate::context_bootstrap::bind_performance_monotonic_origin(scope, global, origin);
     let isolated = v8::Boolean::new(scope, isolated);
@@ -59,7 +63,10 @@ pub(super) fn install_worker_performance<'s>(
 /// 构建Worker的Performance原型；scope为模板作用域，返回模板；不创建实例，只供Worker registry在继承EventTarget前安装一次。
 pub(crate) fn build_worker_performance_template<'s>(scope: &mut v8::PinScope<'s, '_, ()>) -> v8::Local<'s, v8::FunctionTemplate> {
     let template = v8::FunctionTemplate::new(scope, worker_performance_constructor);
-    WorkerPerformancePrototypeDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
+    let prototype = template.prototype_template(scope);
+    WorkerPerformanceTimeOriginDeclaration::initialize_prototype_template(scope, prototype);
+    crate::context_bootstrap::install_worker_performance_timeline(scope, prototype);
+    WorkerPerformanceNowDeclaration::initialize_prototype_template(scope, prototype);
     template
 }
 

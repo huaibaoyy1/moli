@@ -388,7 +388,7 @@ pub(crate) use self::notification_runtime::{
 pub(crate) use self::performance_runtime::{
     ResourcePerformanceEntry, bind_window_navigation_response_timing,
     bind_window_performance_seed, current_performance_time_origin,
-    increment_performance_event_count, install_memory_heap_size_limit, memory_heap_size_limit_for_object, record_performance_dom_content_loaded_event_end,
+    increment_performance_event_count, initialize_worker_performance_timeline, install_worker_performance_timeline, install_memory_heap_size_limit, memory_heap_size_limit_for_object, record_performance_dom_content_loaded_event_end,
     record_performance_dom_content_loaded_event_start, record_performance_load_event_end,
     record_performance_load_event_start, record_resource_performance_entry,
     run_resource_timing_buffer_full_task,

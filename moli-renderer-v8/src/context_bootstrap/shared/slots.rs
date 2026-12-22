@@ -130,6 +130,8 @@ pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_ACTIVE_SLOT: &str =
     "__moliPerformanceObserverActive";
 pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_SCHEDULED_SLOT: &str =
     "__moliPerformanceObserverScheduled";
+/// Worker 中正在观察的 PerformanceObserver 列表；页面使用宿主登记表，不用此槽。
+pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_WORKER_ACTIVE_SLOT: &str = "__moliPerformanceObserverWorkerActive";
 pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_QUEUE_SLOT: &str =
     "__moliPerformanceObserverQueue";
 pub(in crate::context_bootstrap) const PERFORMANCE_ENTRY_LIST_ENTRIES_SLOT: &str =

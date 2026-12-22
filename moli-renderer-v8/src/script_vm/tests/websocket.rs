@@ -1087,7 +1087,7 @@ fn websocket_wpt_target_constructor_identity_and_string_tags() {
 
     assert_eq!(
         result,
-        "1|WebSocket|true|[object WebSocket]|[object WebSocket]|[object WebSocketPrototype]"
+        "1|WebSocket|true|[object WebSocket]|[object WebSocket]|[object WebSocket]"
     );
 }
 

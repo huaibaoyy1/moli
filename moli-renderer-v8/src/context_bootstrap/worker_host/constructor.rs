@@ -178,7 +178,9 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     return;
                 }
             };
-        if !worker_script_scheme_can_load(&resolved_url) {
+        if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
+        // 同源但已撤销的 blob 地址不在构造时抛错，而是像加载失败一样异步派发 error。
+        if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -212,7 +214,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             let started = host.start_failed_worker_script_load(
                 worker_id,
                 resolved_url,
-                "Failed to load worker script: unsupported worker script URL scheme.",
+                "Failed to load worker script: blob URL is unavailable.",
             );
             if !started {
                 host.forget_worker(worker_id);
@@ -336,24 +338,15 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             );
             worker_id
         } else {
-            let cross_origin_http_worker_script =
-                is_cross_origin_http_worker_script(&base_url, &resolved_url);
-            let reserved_service_worker_client_id = if cross_origin_http_worker_script {
-                None
-            } else {
-                Some(
-                    host.browser_context_runtime()
-                        .register_reserved_service_worker_worker_client(
-                            resolved_url.clone(),
-                            creator_storage_key.serialized_storage_key(),
-                            ServiceWorkerClientType::DedicatedWorker,
-                            worker_secure_context_for_script_url(
-                                &resolved_url,
-                                creator_secure_context,
-                            ),
-                        ),
-                )
-            };
+            let reserved_service_worker_client_id = Some(
+                host.browser_context_runtime()
+                    .register_reserved_service_worker_worker_client(
+                        resolved_url.clone(),
+                        creator_storage_key.serialized_storage_key(),
+                        ServiceWorkerClientType::DedicatedWorker,
+                        worker_secure_context_for_script_url(&resolved_url, creator_secure_context),
+                    ),
+            );
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -384,27 +377,19 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 recorded,
                 "newly registered external DedicatedWorker must publish its target before loading"
             );
-            let started = if cross_origin_http_worker_script {
-                host.start_failed_worker_script_load(
-                    worker_id,
-                    resolved_url,
-                    "Failed to load worker script: cross-origin worker script blocked.",
-                )
-            } else {
-                host.start_worker_script_load(
-                    worker_id,
-                    resolved_url,
-                    base_url,
-                    network_partition_key,
-                    creator_policy_context,
-                    worker_options.worker_type,
-                    worker_options.credentials_mode,
-                    document_referrer_policy,
-                    document_content_security_policies,
-                    worker_options.name.clone(),
-                    reserved_service_worker_client_id,
-                )
-            };
+            let started = host.start_worker_script_load(
+                worker_id,
+                resolved_url,
+                base_url,
+                network_partition_key,
+                creator_policy_context,
+                worker_options.worker_type,
+                worker_options.credentials_mode,
+                document_referrer_policy,
+                document_content_security_policies,
+                worker_options.name.clone(),
+                reserved_service_worker_client_id,
+            );
             if !started {
                 host.forget_worker(worker_id);
                 throw_type_error(
@@ -442,6 +427,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     return;
                 }
             };
+        if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
         let (script_url, script_source) =
             match materialize_nested_worker_script_source(
                 &resolved_url,
@@ -818,10 +804,6 @@ pub(in crate::context_bootstrap) fn worker_script_resource_url(script_url: &Url)
     url
 }
 
-pub(in crate::context_bootstrap) fn worker_script_scheme_can_load(script_url: &Url) -> bool {
-    matches!(script_url.scheme(), "http" | "https" | "data" | "blob")
-}
-
 fn current_child_context_handle(scope: &mut v8::PinScope<'_, '_>) -> Option<DomHandle> {
     let global = scope.get_current_context().global(scope);
     child_context_handle_from_global(scope, global)
@@ -944,11 +926,14 @@ fn reserve_nested_inherited_service_worker_worker_client_for_local_script(
     )
 }
 
-pub(in crate::context_bootstrap) fn is_cross_origin_http_worker_script(
-    base_url: &Url,
-    script_url: &Url,
-) -> bool {
-    matches!(script_url.scheme(), "http" | "https") && !moli_url::same_origin(base_url, script_url)
+/// 校验 Worker 脚本地址与创建者同源；`interface` 为构造函数名。不同源时抛 SecurityError 并返回 false。
+/// `data:` 不受限制；来源取自创建者文档或 Worker 而非 `<base>`。不透明来源只放行同为不透明来源的 `blob:`，由后续读取判断是否存在。
+pub(in crate::context_bootstrap) fn ensure_worker_script_origin(scope: &mut v8::PinScope<'_, '_>, interface: &str, script_url: &Url) -> bool {
+    if script_url.scheme() == "data" { return true; }
+    let origin = crate::context_bootstrap::current_runtime_message_origin(scope).unwrap_or_else(|| "null".to_owned());
+    if moli_url::origin_ascii_serialization(script_url) == origin && (origin != "null" || script_url.scheme() == "blob") { return true; }
+    throw_worker_dom_exception(scope, "SecurityError", 18, &format!("Failed to construct '{interface}': Script at '{script_url}' cannot be accessed from origin '{origin}'."));
+    false
 }
 
 pub(in crate::context_bootstrap) fn throw_worker_dom_exception(
@@ -960,7 +945,7 @@ pub(in crate::context_bootstrap) fn throw_worker_dom_exception(
     crate::context_bootstrap::throw_dom_exception_value(scope, message, name);
 }
 
-pub(in crate::context_bootstrap) fn materialize_worker_script_source(
+fn materialize_worker_script_source(
     script_url: &Url,
 ) -> Result<Option<String>, String> {
     match script_url.scheme() {
@@ -1094,10 +1079,6 @@ mod tests {
             let resolved = resolve_worker_script_url(&base, input, None)
                 .expect("parseable worker URL should resolve");
             assert_eq!(resolved.as_str(), expected);
-            assert!(
-                !worker_script_scheme_can_load(&resolved),
-                "{resolved} should not be routed to worker script fetch"
-            );
         }
     }
 }

@@ -94,7 +94,7 @@ fn websocket_subprotocol_validation_rejects_invalid_and_case_duplicates() {
     assert!(validate_subprotocols(&["chat".to_owned(), "superchat".to_owned()]).is_ok());
     assert_eq!(
         validate_subprotocols(&["chat".to_owned(), "chat".to_owned()]),
-        Err(WebSocketSubprotocolError::Duplicate("CHAT".to_owned()))
+        Err(WebSocketSubprotocolError::Duplicate("chat".to_owned()))
     );
     assert_eq!(
         validate_subprotocols(&["bad/protocol".to_owned()]),

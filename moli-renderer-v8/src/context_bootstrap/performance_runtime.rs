@@ -92,7 +92,11 @@ pub(super) const PERFORMANCE_LIFECYCLE_TIMESTAMPS_SLOT: &str =
     "__moliPerformanceLifecycleTimestamps";
 pub(super) const PERFORMANCE_PENDING_EVENT_COUNTS_SLOT: &str =
     "__moliPerformancePendingEventCounts";
-pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES: &[&str] =
+/// 当前全局对象支持的观察类型；Worker 没有文档，只有用户计时与资源条目。
+pub(in crate::context_bootstrap) fn performance_observer_supported_entry_types(scope: &mut v8::PinScope<'_, '_>) -> &'static [&'static str] {
+    if context_host_ptr_from_global_bridge(scope).is_some() { PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES } else { &["mark", "measure", "resource"] }
+}
+const PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES: &[&str] =
     &["element", "event", "first-input", "interaction-contentful-paint", "largest-contentful-paint", "layout-shift", "long-animation-frame", "longtask", "mark", "measure", "navigation", "paint", "resource", "soft-navigation", "visibility-state"];
 
 pub(super) use super::performance_observer_runtime::{
@@ -116,7 +120,7 @@ pub(in crate::context_bootstrap) use entries::{
     set_performance_entry_slot_number,
 };
 pub(crate) use install::finalize_performance_observer_realm_bindings;
-pub(crate) use install::increment_performance_event_count;
+pub(crate) use install::{increment_performance_event_count, initialize_worker_performance_timeline, install_worker_performance_timeline};
 pub(super) use install::install_performance_template_bindings;
 pub(crate) use install::{
     record_performance_dom_content_loaded_event_end,

@@ -907,6 +907,33 @@ async fn worker_xmlhttprequest_timeout_cancels_inflight_request_and_ignores_late
     let _ = server.await;
 }
 
+/// Worker 没有页面宿主，`PerformanceObserver` 仍要能构造并收到条目，断开后不再收到，回调抛错走全局错误事件。
+#[tokio::test]
+async fn worker_performance_observer_delivers_entries_without_page_host() {
+    ensure_v8();
+    let mut handle = spawn_worker(
+        r#"
+        const names = [];
+        const errors = [];
+        self.onerror = message => { errors.push(message); return true; };
+        const observer = new PerformanceObserver((list, self) => {
+            names.push(...list.getEntries().map(entry => entry.name), self === observer);
+            observer.disconnect();
+            performance.mark('after');
+            setTimeout(() => { postMessage({ names, errors, pending: observer.takeRecords().length }); close(); }, 10);
+            throw new Error('callback');
+        });
+        observer.observe({ entryTypes: ['mark'] });
+        performance.mark('first');
+        performance.mark('second');
+        "#
+        .into(),
+        "test://worker-performance-observer".into(),
+    );
+    let msg = timeout(TIMEOUT, handle.recv()).await.expect("timed out").expect("channel closed");
+    assert_eq!(expect_post_json(msg), r#"{"names":["first","second",true],"errors":["Uncaught Error: callback"],"pending":0}"#);
+}
+
 #[tokio::test]
 async fn worker_shared_event_targets_honor_abort_signal_options() {
     ensure_v8();

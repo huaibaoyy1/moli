@@ -148,6 +148,8 @@ const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
     "TrustedTypePolicy", "TrustedTypePolicyFactory", "URLPattern", "UserActivation", "WGSLLanguageFeatures", "WebSocketError", "WebSocketStream",
     "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream", "WebTransportError",
 ];
+/// Worker 全局对象上没有、但作为 `CSSSkewX` 等已暴露接口的父接口必须能构建的接口。
+const WORKER_HIDDEN_PARENT_INTERFACE_NAMES: &[&str] = &["CSSTransformComponent"];
 const WORKER_ONLY_INTERFACE_NAMES: &[&str] = &["WorkerNavigator", "WorkerLocation"];
 /// Window 与专用 Worker 暴露，SharedWorker 与 ServiceWorker 没有。
 const WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES: &[&str] = &[
@@ -272,6 +274,8 @@ impl TemplateBuildProfile {
                 STORAGE_INTERFACE_NAMES.contains(&name)
                     || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
                     || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
+                    || WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name)
+                    || WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name)
                     || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
                     || INDEXED_DB_INTERFACE_NAMES.contains(&name)
             }
@@ -342,7 +346,7 @@ impl ExposedInterfaceMetadata {
     }
 
     pub(super) fn is_supported_by(self, profile: TemplateBuildProfile) -> bool {
-        self.exposure.contains(profile.realm_kind()) && profile.supports_name(self.name)
+        WORKER_HIDDEN_PARENT_INTERFACE_NAMES.contains(&self.name) || self.exposure.contains(profile.realm_kind()) && profile.supports_name(self.name)
     }
 }
 

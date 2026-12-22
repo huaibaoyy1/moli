@@ -140,7 +140,7 @@ fn performance_observer_supported_entry_types_getter_callback<'s>(
     _args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let value = serialize_v8_array(scope, PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES)
+    let value = { let types = performance_observer_supported_entry_types(scope); serialize_v8_array(scope, types) }
         .unwrap_or_else(|| v8::Array::new(scope, 0));
     rv.set(value.into());
 }

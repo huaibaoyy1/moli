@@ -231,6 +231,48 @@ struct PerformancePrototypeDeclaration {
     interaction_count: (),
 }
 
+/// Worker 中 `Performance` 原型的用户计时与缓冲区成员，实现与页面共用；`timeOrigin`、`now` 由 Worker 自己安装。
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::Performance, enumerable)]
+struct WorkerPerformanceTimelineDeclaration {
+    #[webapi(accessor_property, getter = super::resource_buffer::on_resource_timing_buffer_full_getter, setter = super::resource_buffer::on_resource_timing_buffer_full_setter)]
+    onresourcetimingbufferfull: (),
+    #[webapi(method, length = 0, callback = performance_clear_marks_callback)]
+    clear_marks: (),
+    #[webapi(method, length = 0, callback = performance_clear_measures_callback)]
+    clear_measures: (),
+    #[webapi(method, length = 0, callback = super::resource_buffer::clear_resource_timings_callback)]
+    clear_resource_timings: (),
+    #[webapi(method, length = 0, callback = performance_get_entries_callback)]
+    get_entries: (),
+    #[webapi(method, length = 1, callback = performance_get_entries_by_name_callback)]
+    get_entries_by_name: (),
+    #[webapi(method, length = 1, callback = performance_get_entries_by_type_callback)]
+    get_entries_by_type: (),
+    #[webapi(method, length = 1, callback = performance_mark_callback)]
+    mark: (),
+    #[webapi(method, length = 1, callback = performance_measure_callback)]
+    measure: (),
+    #[webapi(method, length = 1, callback = super::resource_buffer::set_resource_timing_buffer_size_callback)]
+    set_resource_timing_buffer_size: (),
+    #[webapi(method, name = "toJSON", length = 0, callback = performance_to_json_callback)]
+    to_json: (),
+}
+
+/// 在 Worker 的 `Performance` 原型模板上安装用户计时与缓冲区成员；参数为模板作用域与原型模板，无返回值，每个模板只调用一次。
+pub(crate) fn install_worker_performance_timeline<'s>(scope: &mut v8::PinScope<'s, '_, ()>, prototype: v8::Local<'s, v8::ObjectTemplate>) {
+    WorkerPerformanceTimelineDeclaration::initialize_prototype_template(scope, prototype);
+}
+
+/// 给 Worker 的 `performance` 对象建立条目列表与事件监听槽；参数为作用域与新建对象，无返回值，须在暴露给脚本前调用。
+/// shortcut: Worker 内的网络请求不产生 resource 条目；需要时在 Worker 的 fetch 完成处登记。
+pub(crate) fn initialize_worker_performance_timeline<'s>(scope: &mut v8::PinScope<'s, '_>, performance: v8::Local<'s, v8::Object>) {
+    let entries = v8::Array::new(scope, 0);
+    set_performance_slot_value(scope, performance, PERFORMANCE_ENTRIES_SLOT, entries.into());
+    mark_simple_event_target_slot(scope, performance, PERFORMANCE_EVENT_LISTENERS_SLOT);
+    install_simple_event_target_ordered_handlers(scope, performance);
+}
+
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PerformanceNavigation, enumerable)]
 struct PerformanceNavigationPrototypeDeclaration {
