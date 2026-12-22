@@ -2,19 +2,14 @@ use super::*;
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(name = "Object")]
-struct HtmlSelectElementIndexedPropertiesDeclaration {
+struct IndexedElementDeclaration {
     #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
-/// 参数为当前作用域与 select 模板；返回无值，不抛异常；仅补齐原生 indexed collection 的迭代器。
-pub(crate) fn install_html_select_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
-    HtmlSelectElementIndexedPropertiesDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
-}
-
-/// 参数为当前作用域与 input 模板；返回无值，不抛异常；沿用已有索引属性绑定入口。
-pub(crate) fn install_html_input_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
-    HtmlSelectElementIndexedPropertiesDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
+/// 为可按下标访问的 select、form 元素补上迭代器（即 `Array.prototype.values`）；`template` 为接口模板，不抛异常。
+pub(crate) fn install_indexed_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
+    IndexedElementDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
 }
 
 pub(in crate::native_bridge) const BODY_LEGACY_PROTOTYPE_ACCESSORS: &[&str] = &["onload", "onmessageerror", "text", "link", "vLink", "aLink", "background"];

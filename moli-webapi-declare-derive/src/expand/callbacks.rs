@@ -58,8 +58,7 @@ fn expand_accessor_callbacks(
 fn debug_member(callback: &syn::Path, attrs: &FieldAttrs, is_setter: bool) -> Option<proc_macro2::TokenStream> {
     let interface = attrs.interface.as_ref()?;
     let name = webapi_field_name_literal(attrs.name.as_ref())?;
-    let bulk = callback.segments.iter().any(|segment| segment.ident == "bulk_surface")
-        && callback.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "bulk_getter_callback" | "bulk_setter_callback" | "bulk_method_callback"));
+    let bulk = is_bulk_callback(callback);
     if attrs.receiver.is_none() && !bulk { return None; }
     let kind = if is_setter { 2u8 } else if matches!(attrs.kind, FieldKind::AccessorProperty) { 1u8 } else { 0u8 };
     let callback = callback.to_token_stream().to_string();

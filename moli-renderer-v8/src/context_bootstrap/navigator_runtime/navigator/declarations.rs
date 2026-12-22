@@ -270,7 +270,7 @@ struct NavigatorPrototypeDeclaration {
     storage_buckets: (),
     #[webapi(method = "adAuctionComponents", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     ad_auction_components: (),
-    #[webapi(method = "runAdAuction", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "runAdAuction", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     run_ad_auction: (),
     #[webapi(method = "canLoadAdAuctionFencedFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     can_load_ad_auction_fenced_frame: (),
@@ -286,29 +286,29 @@ struct NavigatorPrototypeDeclaration {
     get_user_media: (),
     #[webapi(method = "requestMIDIAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     request_m_i_d_i_access: (),
-    #[webapi(method = "requestMediaKeySystemAccess", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "requestMediaKeySystemAccess", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     request_media_key_system_access: (),
     #[webapi(method = "setAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     set_app_badge: (),
     #[webapi(method = "webkitGetUserMedia", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     webkit_get_user_media: (),
-    #[webapi(method = "clearOriginJoinedAdInterestGroups", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "clearOriginJoinedAdInterestGroups", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     clear_origin_joined_ad_interest_groups: (),
     #[webapi(method = "createAuctionNonce", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     create_auction_nonce: (),
-    #[webapi(method = "joinAdInterestGroup", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "joinAdInterestGroup", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     join_ad_interest_group: (),
     #[webapi(method = "leaveAdInterestGroup", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     leave_ad_interest_group: (),
     #[webapi(method = "updateAdInterestGroups", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     update_ad_interest_groups: (),
-    #[webapi(method = "deprecatedReplaceInURN", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "deprecatedReplaceInURN", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     deprecated_replace_in_u_r_n: (),
-    #[webapi(method = "deprecatedURNToURL", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "deprecatedURNToURL", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     deprecated_u_r_n_to_u_r_l: (),
     #[webapi(method = "getInstalledRelatedApps", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     get_installed_related_apps: (),
-    #[webapi(method = "getInterestGroupAdAuctionData", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "getInterestGroupAdAuctionData", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     get_interest_group_ad_auction_data: (),
     #[webapi(method = "registerProtocolHandler", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     register_protocol_handler: (),

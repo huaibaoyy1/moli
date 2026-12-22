@@ -112,7 +112,7 @@ struct DataTransferPrototypeAccessorsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DataTransfer, enumerable)]
 struct DataTransferPrototypeMethodsDeclaration {
-    #[webapi(method, length = 1, callback = data_transfer_clear_data_callback)]
+    #[webapi(method, length = 0, callback = data_transfer_clear_data_callback)]
     clear_data: (),
     #[webapi(method, length = 1, callback = data_transfer_get_data_callback)]
     get_data: (),

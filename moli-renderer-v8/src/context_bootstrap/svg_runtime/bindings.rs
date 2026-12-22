@@ -236,7 +236,7 @@ struct SvgLengthListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGLengthList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -284,7 +284,7 @@ struct SvgNumberListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGNumberList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -328,7 +328,7 @@ struct SvgTransformListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGTransformList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -496,7 +496,7 @@ struct SvgTextContentElementTemplateMethodsDeclaration {
 
     #[webapi(
         method = "getCharNumAtPosition",
-        length = 1,
+        length = 0,
         callback = svg_text_content_get_char_num_at_position_callback
     )]
     get_char_num_at_position: (),

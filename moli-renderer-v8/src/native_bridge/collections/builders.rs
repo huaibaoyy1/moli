@@ -136,6 +136,8 @@ struct NodeListPrototypeMembersDeclaration {
 struct FormControlsCollectionPrototypeDeclaration {
     #[webapi(method, length = 1, enumerable, callback = collection_named_item_callback)]
     named_item: (),
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -143,10 +145,12 @@ struct FormControlsCollectionPrototypeDeclaration {
 struct HtmlAllCollectionPrototypeDeclaration {
     #[webapi(accessor_property, getter = html_all_length_getter)]
     length: (),
-    #[webapi(method, length = 1, callback = html_all_item_callback)]
+    #[webapi(method, length = 0, callback = html_all_item_callback)]
     item: (),
     #[webapi(method, length = 1, callback = html_all_named_item_callback)]
     named_item: (),
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(crate::webidl::WebIdlArgs)]

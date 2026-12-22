@@ -83,7 +83,7 @@ struct LockSurfaceDeclaration {
 struct LockManagerSurfaceDeclaration {
     #[webapi(method, name = "query", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LockManager"), enumerable)]
     query: (),
-    #[webapi(method, name = "request", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LockManager"), enumerable)]
+    #[webapi(method, name = "request", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LockManager"), enumerable, returns_promise)]
     request: (),
 }
 
@@ -170,7 +170,7 @@ struct MediaKeyStatusMapSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaKeyStatusMap"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaKeyStatusMap"))]
+    #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
 }
 

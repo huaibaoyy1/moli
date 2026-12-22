@@ -524,7 +524,7 @@ struct DocumentCompositePrototypeDeclaration {
     capture_events: (),
     #[webapi(method = "caretPositionFromPoint", length = 2, callback = crate::native_bridge::document::node_document_caret_position_from_point_callback)]
     caret_position_from_point: (),
-    #[webapi(method = "caretRangeFromPoint", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method = "caretRangeFromPoint", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
     caret_range_from_point: (),
     #[webapi(method, length = 0, callback = crate::native_bridge::document::document_obsolete_noop_callback)]
     clear: (),
@@ -594,7 +594,7 @@ struct DocumentCompositePrototypeDeclaration {
     has_storage_access: (),
     #[webapi(method = "hasUnpartitionedCookieAccess", length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
     has_unpartitioned_cookie_access: (),
-    #[webapi(method = "importNode", length = 2, callback = crate::native_bridge::document::node_import_node_callback)]
+    #[webapi(method = "importNode", length = 1, callback = crate::native_bridge::document::node_import_node_callback)]
     import_node: (),
     #[webapi(method = "moveBefore", length = 2, callback = crate::native_bridge::node::node_move_before_callback)]
     move_before: (),

@@ -307,6 +307,7 @@ pub(in crate::context_bootstrap) fn install_notification_template_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     let getter = v8::FunctionTemplate::builder(notification_permission_getter_callback).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+    getter.set_class_name(v8str(scope, "get permission"));
     template.set_accessor_property(v8str(scope, "permission").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     NotificationConstructorDeclaration::initialize_template(scope, template);
     NotificationPrototypeDeclaration::initialize_prototype_template(scope, prototype);

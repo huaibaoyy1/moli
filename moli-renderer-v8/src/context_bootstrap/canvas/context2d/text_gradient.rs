@@ -63,6 +63,10 @@ pub(crate) fn canvas_context_draw_image_callback<'s>(
     let Some(canvas) = canvas_owner_from_context(scope, args.this()) else {
         return;
     };
+    if super::extended::pattern_source(scope, args.get(0)).is_none() {
+        crate::util::throw_type_error(scope, super::extended::IMAGE_SOURCE_TYPE_ERROR);
+        return;
+    }
     let Ok(source) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         return;
     };

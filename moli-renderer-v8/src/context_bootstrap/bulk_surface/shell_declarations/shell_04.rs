@@ -195,11 +195,11 @@ struct PublicKeyCredentialSurfaceDeclaration {
     parse_creation_options_from_json: (),
     #[webapi(static_method, name = "parseRequestOptionsFromJSON", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
     parse_request_options_from_json: (),
-    #[webapi(static_method, name = "signalAllAcceptedCredentials", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalAllAcceptedCredentials", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable, returns_promise)]
     signal_all_accepted_credentials: (),
-    #[webapi(static_method, name = "signalCurrentUserDetails", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalCurrentUserDetails", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable, returns_promise)]
     signal_current_user_details: (),
-    #[webapi(static_method, name = "signalUnknownCredential", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalUnknownCredential", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable, returns_promise)]
     signal_unknown_credential: (),
 }
 
@@ -431,7 +431,7 @@ struct RTCStatsReportSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCStatsReport"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCStatsReport"))]
+    #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
 }
 
@@ -503,7 +503,7 @@ struct SanitizerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Scheduler)]
 struct SchedulerSurfaceDeclaration {
-    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::window_members::scheduler::post_task_callback, enumerable)]
+    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::window_members::scheduler::post_task_callback, enumerable, returns_promise)]
     post_task: (),
     #[webapi(method, name = "yield", length = 0, callback = crate::context_bootstrap::window_members::scheduler::yield_callback, enumerable)]
     r#yield: (),
@@ -685,7 +685,7 @@ struct SourceBufferListSurfaceDeclaration {
     onaddsourcebuffer: (),
     #[webapi(accessor_property, name = "onremovesourcebuffer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SourceBufferList"), enumerable)]
     onremovesourcebuffer: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SourceBufferList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 

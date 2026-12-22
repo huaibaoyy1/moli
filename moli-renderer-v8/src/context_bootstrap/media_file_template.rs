@@ -178,9 +178,9 @@ struct CanvasRenderingContext2dBaselineDeclaration {
     line_dash_offset: (),
     #[webapi(method = "clip", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "clip"))]
     clip: (),
-    #[webapi(method = "createConicGradient", length = 1, callback = canvas_context_create_conic_gradient_callback)]
+    #[webapi(method = "createConicGradient", length = 3, callback = canvas_context_create_conic_gradient_callback)]
     create_conic_gradient: (),
-    #[webapi(method = "createImageData", length = 2, callback = canvas_context_create_image_data_callback)]
+    #[webapi(method = "createImageData", length = 1, callback = canvas_context_create_image_data_callback)]
     create_image_data: (),
     #[webapi(method = "createLinearGradient", length = 4, callback = canvas_context_create_linear_gradient_callback)]
     create_linear_gradient: (),
@@ -329,9 +329,9 @@ struct OffscreenCanvasRenderingContext2dDeclaration {
     line_dash_offset: (),
     #[webapi(method = "clip", length = 0, callback = canvas_2d_method_callback, data = crate::util::v8str(scope, "clip"))]
     clip: (),
-    #[webapi(method = "createConicGradient", length = 1, callback = canvas_context_create_conic_gradient_callback)]
+    #[webapi(method = "createConicGradient", length = 3, callback = canvas_context_create_conic_gradient_callback)]
     create_conic_gradient: (),
-    #[webapi(method = "createImageData", length = 2, callback = canvas_context_create_image_data_callback)]
+    #[webapi(method = "createImageData", length = 1, callback = canvas_context_create_image_data_callback)]
     create_image_data: (),
     #[webapi(method = "createLinearGradient", length = 4, callback = canvas_context_create_linear_gradient_callback)]
     create_linear_gradient: (),

@@ -165,6 +165,7 @@ fn define_legacy_unforgeable_window_property<'s>(
     let getter = v8::Function::builder(legacy_unforgeable_window_getter)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build window getter"))?;
+    getter.set_name(v8str(scope, "get window"));
     define_get_set_property(
         scope,
         object,

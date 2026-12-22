@@ -39,9 +39,30 @@ fn declared_fields(
                 let name = implicit_field_name(&field, rename)?;
                 attrs.name = Some(syn::parse_quote!(#name));
             }
+            qualify_bulk_data(&mut attrs);
             Ok(DeclaredField { field, attrs })
         })
         .collect()
+}
+
+/// 给共用占位回调的数据补上成员名，把 `"接口"` 变成 `"接口::成员"`。
+///
+/// 占位值按该数据存取；只写接口名时，同一接口的可写占位属性会互相覆盖，按成员提供的默认值也取不到。
+/// 参数 `attrs` 须已确定成员名；非占位回调、已写成员名或成员名不是字面量时不改动。
+fn qualify_bulk_data(attrs: &mut FieldAttrs) {
+    if ![&attrs.callback, &attrs.getter, &attrs.setter].into_iter().flatten().any(is_bulk_callback) { return; }
+    let Some(member) = webapi_field_name_literal(attrs.name.as_ref()) else { return };
+    for data in [&mut attrs.data, &mut attrs.setter_data].into_iter().flatten() {
+        let syn::Expr::Call(call) = data else { continue };
+        if let Some(syn::Expr::Lit(syn::ExprLit { lit: Lit::Str(key), .. })) = call.args.last_mut() && !key.value().contains("::") {
+            *key = LitStr::new(&format!("{}::{}", key.value(), member.value()), key.span());
+        }
+    }
+}
+
+/// 判断回调是否为 `bulk_surface` 的共用占位回调；调用处直接导入函数名时也能识别。
+fn is_bulk_callback(callback: &syn::Path) -> bool {
+    callback.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "bulk_getter_callback" | "bulk_setter_callback" | "bulk_method_callback"))
 }
 
 struct WebApiFieldKey {

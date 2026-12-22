@@ -98,6 +98,7 @@ struct WindowPostNetworkTemplateMethodsDeclaration {
     #[webapi(
         method = "createImageBitmap",
         length = 1,
+        returns_promise,
         callback = window_create_image_bitmap_callback
     )]
     create_image_bitmap: (),

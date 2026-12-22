@@ -327,7 +327,7 @@ struct GPUSupportedFeaturesSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUSupportedFeatures"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUSupportedFeatures"))]
+    #[webapi(alias = "values", symbol = "iterator")]
     iterator: (),
 }
 
@@ -675,7 +675,7 @@ struct ImageDecoderSurfaceDeclaration {
     decode: (),
     #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isTypeSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(static_method, name = "isTypeSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable, returns_promise)]
     is_type_supported: (),
 }
 
@@ -703,7 +703,7 @@ struct ImageTrackListSurfaceDeclaration {
     selected_track: (),
     #[webapi(accessor_property, name = "ready", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageTrackList"), enumerable)]
     ready: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageTrackList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -779,7 +779,7 @@ struct KeyboardLayoutMapSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = keyboard_layout_map_iterator, data = crate::util::v8str(scope, "KeyboardLayoutMap::values"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = keyboard_layout_map_iterator, data = crate::util::v8str(scope, "KeyboardLayoutMap::entries"))]
+    #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
 }
 

@@ -72,6 +72,10 @@ pub(crate) fn request_constructor_callback<'s>(
     };
 
     let init_arg = args.get(1);
+    if !init_arg.is_null_or_undefined() && !init_arg.is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'RequestInit'.");
+        return;
+    }
     if !init_arg.is_null_or_undefined()
         && let Ok(init) = v8::Local::<v8::Object>::try_from(init_arg)
         && let Err(error) = apply_request_init_overrides(scope, init, &mut state)

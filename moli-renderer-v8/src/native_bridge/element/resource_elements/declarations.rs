@@ -892,7 +892,7 @@ pub(super) struct HtmlDialogElementPrototypeDeclaration {
         data = crate::util::v8str(scope, "HTMLDialogElement")
     )]
     closed_by: (),
-    #[webapi(method, length = 1, name = "close", callback = dialog_close_callback)]
+    #[webapi(method, length = 0, name = "close", callback = dialog_close_callback)]
     close: (),
     #[webapi(
         method,

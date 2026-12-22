@@ -34,7 +34,7 @@ struct MediaDevicesPrototypeDeclaration {
     #[webapi(method, length = 0, callback = get_supported_constraints_callback)]
     get_supported_constraints: (),
 
-    #[webapi(method, length = 1, callback = navigator_media_devices_get_user_media_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = navigator_media_devices_get_user_media_callback, returns_promise)]
     get_user_media: (),
 
     #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]

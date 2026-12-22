@@ -21,7 +21,7 @@ use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable, receiver = web_api_interfaces::Storage::is_instance)]
+#[webapi(plain, enumerable, error_context = "Storage", receiver = web_api_interfaces::Storage::is_instance)]
 struct StoragePrototypeMethodsDeclaration {
     #[webapi(accessor_property, getter = storage_length_getter_callback, enumerable)]
     length: (),
@@ -166,6 +166,7 @@ fn install_storage_constructor_runtime_state<'s>(
     global: v8::Local<'s, v8::Object>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let template = StorageConstructorTemplateDeclaration::build(scope);
+    template.set_interface_context(v8str(scope, "Storage"), 1);
     let prototype_template = template.prototype_template(scope);
     // V8 indexed interceptors do not mask numeric properties that already
     // exist on the prototype chain. Keep Storage.prototype numeric descriptors

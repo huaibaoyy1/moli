@@ -262,8 +262,11 @@ fn dom_matrix<'s>(scope: &mut v8::PinScope<'s, '_>, values: [f64; 6]) -> Option<
     constructor.new_instance(scope, &[values.into()]).map(Into::into)
 }
 
+/// 图像来源参数类型不符时的正文；`drawImage` 与 `createPattern` 共用。
+pub(super) const IMAGE_SOURCE_TYPE_ERROR: &str = "The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'.";
+
 /// 图像源的说明与尺寸；仅用于 `createPattern` 的参数校验，不是图像源时返回 None。
-fn pattern_source<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<(&'static str, bool)> {
+pub(super) fn pattern_source<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<(&'static str, bool)> {
     let object = v8::Local::<v8::Object>::try_from(value).ok()?;
     if web_api_interfaces::HTMLCanvasElement::is_instance(scope, object) || web_api_interfaces::OffscreenCanvas::is_instance(scope, object) {
         let label = if web_api_interfaces::OffscreenCanvas::is_instance(scope, object) { "an OffscreenCanvas" } else { "a canvas" };
@@ -278,7 +281,7 @@ fn pattern_source<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8:
 fn create_pattern<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'_, v8::Value>) {
     let interface = interface_name(scope, args.this());
     let Some((label, empty)) = pattern_source(scope, args.get(0)) else {
-        throw_type_error(scope, &format!("Failed to execute 'createPattern' on '{interface}': The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'."));
+        throw_type_error(scope, &format!("Failed to execute 'createPattern' on '{interface}': {IMAGE_SOURCE_TYPE_ERROR}"));
         return;
     };
     let kind = if args.get(1).is_null() { String::new() } else { let Some(text) = args.get(1).to_string(scope) else { return; }; text.to_rust_string_lossy(scope) };

@@ -39,12 +39,17 @@ pub(in crate::native_bridge) fn require_argument_count(
     false
 }
 
-pub(in crate::native_bridge) fn utf16_index_value_or_throw<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-    len: usize,
-    context: webidl::Context,
-) -> Option<usize> {
+/// 把参数转换为字符偏移并检查上限；越界时抛 `IndexSizeError`，返回 None。
+pub(in crate::native_bridge) fn utf16_index_value_or_throw<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, len: usize, context: webidl::Context) -> Option<usize> {
+    utf16_index_or_throw(scope, value, len, context, |start| format!("The offset {start} is greater than the node's length ({len})."))
+}
+
+/// `splitText` 的偏移检查；Chrome 对它使用单独的越界正文。
+pub(in crate::native_bridge) fn split_text_offset_or_throw<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, len: usize) -> Option<usize> {
+    utf16_index_or_throw(scope, value, len, webidl::Context::argument("Text", 1), |start| format!("The offset {start} is larger than the Text node's length."))
+}
+
+fn utf16_index_or_throw<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, len: usize, context: webidl::Context, message: impl Fn(usize) -> String) -> Option<usize> {
     let start = match webidl::convert::<webidl::UnsignedLong>(scope, value, context) {
         Ok(value) => value.0 as usize,
         Err(error) => {
@@ -53,12 +58,7 @@ pub(in crate::native_bridge) fn utf16_index_value_or_throw<'s>(
         }
     };
     if start > len {
-        throw_dom_exception(
-            scope,
-            "IndexSizeError",
-            1,
-            format!("The offset {start} is greater than the node's length ({len})."),
-        );
+        throw_dom_exception(scope, "IndexSizeError", 1, message(start));
         return None;
     }
     Some(start)

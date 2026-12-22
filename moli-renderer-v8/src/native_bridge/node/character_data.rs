@@ -15,7 +15,7 @@ pub(in crate::native_bridge) use edits::{
 };
 pub(in crate::native_bridge) use helpers::{
     dom_string_value_or_throw, require_argument_count, utf16_count_value,
-    utf16_index_value_or_throw,
+    split_text_offset_or_throw, utf16_index_value_or_throw,
 };
 pub(crate) use prototype::install_character_data_template_bindings;
 pub(in crate::native_bridge) use text::{

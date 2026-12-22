@@ -1,4 +1,5 @@
 use moli_webapi_declare::v8;
+use v8::MapFnTo;
 
 use super::window_events::{window_event_handler_getter_function, window_event_handler_setter_function};
 use crate::definitions::define_function_accessor_property;
@@ -74,13 +75,14 @@ pub(super) fn install_on_global<'s>(
                     let _ = global.define_property(scope, key.into(), &descriptor);
                 }
                 GlobalKind::Method => {
-                    let Some(function) = v8::Function::builder(global_method)
-                        .length(spec.length)
-                        .constructor_behavior(v8::ConstructorBehavior::Throw)
-                        .build(scope)
-                    else {
-                        continue;
+                    let callback: v8::FunctionCallback = match spec.name {
+                        "webkitRequestAnimationFrame" => crate::window_host::window_request_animation_frame_callback.map_fn_to(),
+                        "webkitCancelAnimationFrame" => crate::window_host::window_cancel_animation_frame_callback.map_fn_to(),
+                        _ => global_method.map_fn_to(),
                     };
+                    let required = v8::Integer::new(scope, spec.length);
+                    // 2 = V8 ExceptionContext::kOperation：缺参时补“Failed to execute 'x' on 'Window': ”。
+                    let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, callback, spec.length, Some(required.into()), "Window", spec.name, 2) else { continue };
                     let mut descriptor =
                         v8::PropertyDescriptor::new_from_value_writable(function.into(), true);
                     descriptor.set_enumerable(spec.enumerable);
@@ -106,10 +108,16 @@ fn global_attributes(spec: GlobalSpec) -> v8::PropertyAttribute {
     attributes
 }
 
+/// 占位的 Window 方法：回调数据是必填参数个数，参数不足时抛 TypeError，否则返回 undefined。
 fn global_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    let required = args.data().int32_value(scope).unwrap_or(0);
+    if args.length() < required {
+        moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length());
+        return;
+    }
     rv.set(v8::undefined(scope).into());
 }

@@ -929,7 +929,7 @@ pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
     delete_t_foot: (),
     #[webapi(method = "deleteTHead", enumerable, callback = table_delete_t_head_callback)]
     delete_t_head: (),
-    #[webapi(method = "insertRow", enumerable, length = 1, callback = table_insert_row_callback)]
+    #[webapi(method = "insertRow", enumerable, length = 0, callback = table_insert_row_callback)]
     insert_row: (),
 }
 

@@ -24,7 +24,7 @@ struct SpeechGrammarListSurfaceDeclaration {
     add_from_uri: (),
     #[webapi(method, name = "item", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SpeechGrammarList"), enumerable)]
     item: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SpeechGrammarList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -289,19 +289,19 @@ struct TimelineTriggerRangeSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::TimelineTriggerRangeList)]
 struct TimelineTriggerRangeListSurfaceDeclaration {
-    #[webapi(method, name = "entries", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries, name = "entries", enumerable)]
     entries: (),
-    #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoKeys, name = "keys", enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, name = "values", enumerable)]
     values: (),
-    #[webapi(method, name = "forEach", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoForEach, name = "forEach", enumerable)]
     for_each: (),
     #[webapi(accessor_property, name = "length", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
     length: (),
     #[webapi(method, name = "item", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"), enumerable)]
     item: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TimelineTriggerRangeList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -557,7 +557,7 @@ struct VideoDecoderSurfaceDeclaration {
     flush: (),
     #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoDecoder"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoDecoder"), enumerable)]
+    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoDecoder"), enumerable, returns_promise)]
     is_config_supported: (),
 }
 
@@ -580,7 +580,7 @@ struct VideoEncoderSurfaceDeclaration {
     flush: (),
     #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoEncoder"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoEncoder"), enumerable)]
+    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "VideoEncoder"), enumerable, returns_promise)]
     is_config_supported: (),
 }
 
@@ -729,7 +729,7 @@ struct WGSLLanguageFeaturesSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"))]
+    #[webapi(alias = "values", symbol = "iterator")]
     iterator: (),
 }
 

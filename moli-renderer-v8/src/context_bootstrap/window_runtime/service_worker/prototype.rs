@@ -138,6 +138,7 @@ pub(in crate::context_bootstrap) fn install_service_worker_template_bindings<'s>
     }
     if name == "PushManager" {
         let getter = v8::FunctionTemplate::builder(crate::context_bootstrap::bulk_surface::bulk_getter_callback).data(v8str(scope, "PushManager").into()).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+        getter.set_class_name(v8str(scope, "get supportedContentEncodings"));
         template.set_accessor_property(v8str(scope, "supportedContentEncodings").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     }
 }

@@ -66,8 +66,12 @@ fn dom_matrix_argument_components<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Option<DomMatrixComponents> {
-    if index >= args.length() || args.get(index).is_undefined() {
+    if index >= args.length() || args.get(index).is_null_or_undefined() {
         return Some(DomMatrixComponents::identity());
+    }
+    if !args.get(index).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'DOMMatrixInit'.");
+        return None;
     }
     let matrix = build_dom_matrix_identity_object(scope);
     if !apply_dom_matrix_init(scope, matrix, args.get(index)) {

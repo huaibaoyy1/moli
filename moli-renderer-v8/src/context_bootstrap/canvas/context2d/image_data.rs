@@ -5,6 +5,10 @@ pub(crate) fn canvas_context_create_image_data_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 1 && !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|object| crate::web_api_interfaces::ImageData::is_instance(scope, object)) {
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'ImageData'.");
+        return;
+    }
     let dimensions = if let Ok(object) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         image_data_dimensions_from_object(scope, object)
             .or_else(|| image_data_width_height_from_webidl_args(scope, &args))

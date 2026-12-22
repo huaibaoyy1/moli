@@ -189,7 +189,7 @@ struct RtcPeerConnectionPrototypeDeclaration {
     #[webapi(accessor_property = "onremovestream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
     onremovestream: (),
 
-    #[webapi(method = "addIceCandidate", length = 1, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "addIceCandidate", length = 0, callback = rtc_unimplemented_method, returns_promise)]
     add_ice_candidate: (),
     #[webapi(method = "addStream", length = 1, callback = rtc_unimplemented_method)]
     add_stream: (),
@@ -227,11 +227,11 @@ struct RtcPeerConnectionPrototypeDeclaration {
     remove_track: (),
     #[webapi(method = "restartIce", length = 0, callback = rtc_unimplemented_method)]
     restart_ice: (),
-    #[webapi(method = "setConfiguration", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "setConfiguration", length = 0, callback = rtc_unimplemented_method)]
     set_configuration: (),
     #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback, returns_promise)]
     set_local_description: (),
-    #[webapi(method = "setRemoteDescription", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "setRemoteDescription", length = 1, callback = rtc_unimplemented_method, returns_promise)]
     set_remote_description: (),
 }
 

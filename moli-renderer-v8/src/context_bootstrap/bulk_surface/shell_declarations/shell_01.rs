@@ -179,13 +179,13 @@ use crate::context_bootstrap::feature_policy_profile::{allowed_features as featu
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSTransformValue)]
 struct CSSTransformValueSurfaceDeclaration {
-    #[webapi(method, name = "entries", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries, name = "entries", enumerable)]
     entries: (),
-    #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoKeys, name = "keys", enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, name = "values", enumerable)]
     values: (),
-    #[webapi(method, name = "forEach", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoForEach, name = "forEach", enumerable)]
     for_each: (),
     #[webapi(accessor_property, name = "length", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
     length: (),
@@ -193,7 +193,7 @@ struct CSSTransformValueSurfaceDeclaration {
     is2_d: (),
     #[webapi(method, name = "toMatrix", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"), enumerable)]
     to_matrix: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSTransformValue"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -218,17 +218,17 @@ struct CSSTranslateSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSUnparsedValue)]
 struct CSSUnparsedValueSurfaceDeclaration {
-    #[webapi(method, name = "entries", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoEntries, name = "entries", enumerable)]
     entries: (),
-    #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoKeys, name = "keys", enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, name = "values", enumerable)]
     values: (),
-    #[webapi(method, name = "forEach", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"), enumerable)]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoForEach, name = "forEach", enumerable)]
     for_each: (),
     #[webapi(accessor_property, name = "length", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"), enumerable)]
     length: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSUnparsedValue"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -343,13 +343,13 @@ struct CookieChangeEventSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CookieStore)]
 struct CookieStoreSurfaceDeclaration {
-    #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::delete_callback, enumerable)]
+    #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::delete_callback, enumerable, returns_promise)]
     delete: (),
-    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_callback, enumerable)]
+    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_callback, enumerable, returns_promise)]
     get: (),
-    #[webapi(method, name = "getAll", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_all_callback, enumerable)]
+    #[webapi(method, name = "getAll", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_all_callback, enumerable, returns_promise)]
     get_all: (),
-    #[webapi(method, name = "set", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::set_callback, enumerable)]
+    #[webapi(method, name = "set", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::set_callback, enumerable, returns_promise)]
     set: (),
     #[webapi(accessor_property, name = "onchange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
     onchange: (),
@@ -404,7 +404,7 @@ struct CredentialsContainerSurfaceDeclaration {
     get: (),
     #[webapi(method, name = "preventSilentAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable)]
     prevent_silent_access: (),
-    #[webapi(method, name = "store", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable)]
+    #[webapi(method, name = "store", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable, returns_promise)]
     store: (),
 }
 

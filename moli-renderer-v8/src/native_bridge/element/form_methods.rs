@@ -79,7 +79,7 @@ pub(super) struct HtmlFormElementPrototypeDeclaration {
     check_validity: (),
     #[webapi(method = "reportValidity", length = 0, callback = form_report_validity_callback)]
     report_validity: (),
-    #[webapi(method = "requestSubmit", length = 1, callback = form_request_submit_callback)]
+    #[webapi(method = "requestSubmit", length = 0, callback = form_request_submit_callback)]
     request_submit: (),
     #[webapi(method, length = 0, callback = form_reset_callback)]
     reset: (),

@@ -638,12 +638,9 @@ pub(crate) fn install_remaining_surface_bindings<'s>(scope: &mut v8::PinScope<'s
         _ => {}
     }
     if interface == "PressureObserver" {
-        template.set_accessor_property(
-            v8str(scope, "knownSources").into(),
-            Some(v8::FunctionTemplate::builder(remaining_surface_static_getter).build(scope)),
-            None,
-            v8::PropertyAttribute::NONE,
-        );
+        let getter = v8::FunctionTemplate::builder(remaining_surface_static_getter).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+        getter.set_class_name(v8str(scope, "get knownSources"));
+        template.set_accessor_property(v8str(scope, "knownSources").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     }
 }
 
