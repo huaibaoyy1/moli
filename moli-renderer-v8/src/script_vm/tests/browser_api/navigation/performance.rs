@@ -925,7 +925,7 @@ fn performance_to_json_returns_declared_snapshot_objects() {
 
     assert_eq!(
         result,
-        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":false,"navigationOwn":false,"toJsonDescriptors":["toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
+        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":false,"navigationOwn":false,"toJsonDescriptors":["toJSON:function:toJSON:0:true:true:true:true","toJSON:function:toJSON:0:true:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
     );
 }
 

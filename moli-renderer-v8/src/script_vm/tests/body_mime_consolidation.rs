@@ -16,7 +16,7 @@ async fn body_methods_share_mime_extraction_in_windows_and_workers() {
         const form=await create(headers).formData();
         if(form.get('a')!=='1')throw Error('duplicate MIME extraction '+C.name);
         const blob=await create(headers).blob();
-        if(blob.type!=='application/x-www-form-urlencoded;charset=UTF-8')throw Error('shared Blob extraction '+blob.type);
+        if(blob.type!=='text/plain, application/x-www-form-urlencoded; charset=utf-8')throw Error('shared Blob extraction '+blob.type);
         const multipart=[['Content-Type','text/plain'],['Content-Type','multipart/form-data; boundary=AaB']];
         const bytes='--AaB\r\nContent-Disposition: form-data; name="field"\r\n\r\nvalue\r\n--AaB--\r\n';
         if((await create(multipart,bytes).formData()).get('field')!=='value')throw Error('multipart boundary case');

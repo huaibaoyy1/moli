@@ -652,14 +652,14 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_navigation_cu
     let Some(init) = init else {
         throw_type_error(
             scope,
-            "Failed to construct 'NavigationCurrentEntryChangeEvent': NavigationCurrentEntryChangeEventInit.from is required.",
+            "Failed to construct 'NavigationCurrentEntryChangeEvent': Failed to read the 'from' property from 'NavigationCurrentEntryChangeEventInit': Required member is undefined.",
         );
         return false;
     };
     let Some(from) = init_value_property(scope, Some(init), "from") else {
         throw_type_error(
             scope,
-            "Failed to construct 'NavigationCurrentEntryChangeEvent': NavigationCurrentEntryChangeEventInit.from is required.",
+            "Failed to construct 'NavigationCurrentEntryChangeEvent': Failed to read the 'from' property from 'NavigationCurrentEntryChangeEventInit': Required member is undefined.",
         );
         return false;
     };
@@ -679,21 +679,21 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_navigate_even
     let Some(init) = init else {
         throw_type_error(
             scope,
-            "Failed to construct 'NavigateEvent': NavigateEventInit.destination is required.",
+            "Failed to construct 'NavigateEvent': Failed to read the 'destination' property from 'NavigateEventInit': Required member is undefined.",
         );
         return false;
     };
     let Some(destination) = init_value_property(scope, Some(init), "destination") else {
         throw_type_error(
             scope,
-            "Failed to construct 'NavigateEvent': NavigateEventInit.destination is required.",
+            "Failed to construct 'NavigateEvent': Failed to read the 'destination' property from 'NavigateEventInit': Required member is undefined.",
         );
         return false;
     };
     let Some(signal) = init_value_property(scope, Some(init), "signal") else {
         throw_type_error(
             scope,
-            "Failed to construct 'NavigateEvent': NavigateEventInit.signal is required.",
+            "Failed to construct 'NavigateEvent': Failed to read the 'signal' property from 'NavigateEventInit': Required member is undefined.",
         );
         return false;
     };
@@ -1355,14 +1355,14 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_form_data_eve
     let Some(init) = init else {
         throw_type_error(
             scope,
-            "Failed to construct 'FormDataEvent': FormDataEventInit.formData is required.",
+            "Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Required member is undefined.",
         );
         return false;
     };
     let Some(form_data) = init_value_property(scope, Some(init), "formData") else {
         throw_type_error(
             scope,
-            "Failed to construct 'FormDataEvent': FormDataEventInit.formData is required.",
+            "Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Required member is undefined.",
         );
         return false;
     };

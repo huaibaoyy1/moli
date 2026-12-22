@@ -15,10 +15,10 @@ fn css_highlights_declared_property_preserves_descriptor() {
   return [
     !!descriptor,
     descriptor && descriptor.enumerable,
-    descriptor && descriptor.writable,
+    descriptor && descriptor.set === undefined && !("writable" in descriptor),
     descriptor && descriptor.configurable,
-    descriptor && typeof descriptor.value,
-    descriptor && descriptor.value === before,
+    descriptor && `${descriptor.get.name}:${descriptor.get.length}`,
+    descriptor && descriptor.get.call({}) === before,
     CSS.highlights === before,
     reflectSet,
     Object.keys(CSS).join(","),
@@ -34,7 +34,7 @@ fn css_highlights_declared_property_preserves_descriptor() {
 
     assert_eq!(
         result,
-        "true|false|false|true|object|true|true|false|Hz,Q,cap,ch,cm,cqb,cqh,cqi,cqmax,cqmin,cqw,deg,dpcm,dpi,dppx,dvb,dvh,dvi,dvmax,dvmin,dvw,em,escape,ex,fr,grad,ic,in,kHz,lh,lvb,lvh,lvi,lvmax,lvmin,lvw,mm,ms,number,pc,percent,pt,px,rad,rcap,rch,registerProperty,rem,rex,ric,rlh,s,supports,svb,svh,svi,svmax,svmin,svw,turn,vb,vh,vi,vmax,vmin,vw,x,paintWorklet|function|function|true|true"
+        "true|true|true|true|get highlights:0|true|true|false|highlights,Hz,Q,cap,ch,cm,cqb,cqh,cqi,cqmax,cqmin,cqw,deg,dpcm,dpi,dppx,dvb,dvh,dvi,dvmax,dvmin,dvw,em,escape,ex,fr,grad,ic,in,kHz,lh,lvb,lvh,lvi,lvmax,lvmin,lvw,mm,ms,number,pc,percent,pt,px,rad,rcap,rch,registerProperty,rem,rex,ric,rlh,s,supports,svb,svh,svi,svmax,svmin,svw,turn,vb,vh,vi,vmax,vmin,vw,x,paintWorklet|function|function|true|true"
     );
 }
 #[test]

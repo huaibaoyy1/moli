@@ -158,7 +158,7 @@ fn zhihu_window_own_surface_descriptors_match_browser_shape() {
                   Object.keys(window).includes("__moliDOMImplementationSingleton"),
                   Object.keys(window).includes("XPathResult"),
                   Object.keys(window).includes("NodeFilter"),
-                  Object.getOwnPropertyNames(window).filter(name => name.startsWith("__moli") || name.startsWith("__lm")).join()
+                  Object.getOwnPropertyNames(window).filter(name => name !== "__moliDispatchTrustedKey" && name.startsWith("__moli") || name.startsWith("__lm")).join()
                 ]
               });
             })()

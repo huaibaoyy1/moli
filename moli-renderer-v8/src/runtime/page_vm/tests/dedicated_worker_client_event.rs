@@ -296,7 +296,7 @@ __dedicatedWorkerErrorPhaseWorker.onerror = event => {
             page_vm
                 .vm_mut()
                 .eval("__dedicatedWorkerErrorPhases.join('|')")?,
-            "worker:Event:undefined:false|worker:ErrorEvent:runtime boom:true|window:ErrorEvent:runtime boom",
+            "worker:Event:undefined:true|worker:ErrorEvent:runtime boom:true|window:ErrorEvent:runtime boom",
             "uncanceled runtime errors must retain their owning Window propagation"
         );
 
@@ -334,7 +334,7 @@ globalThis.__bootstrapEventWorker = new Worker("data:text/javascript,onmessage =
       if (event.type !== 'error' || event.isTrusted !== true) failures.push('wrong type or trust');
       if (event.target !== __bootstrapEventWorker || event.currentTarget !== this || this !== __bootstrapEventWorker) failures.push('wrong dispatch target');
       if (arguments.length !== 1) failures.push('wrong callback arguments');
-      for (const name of flags) if (event[name] !== false) failures.push(name);
+      for (const name of flags) if (event[name] !== (name === 'cancelable')) failures.push(name);
       for (const name of ['message', 'filename', 'lineno', 'colno', 'error']) {
         if (name in event) failures.push('unexpected ' + name);
       }

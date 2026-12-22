@@ -139,6 +139,10 @@ pub(crate) struct FieldAttrs {
     pub(crate) interface: Option<Path>,
     pub(crate) receiver: Option<ReceiverAttr>,
     pub(crate) returns_promise: bool,
+    /// 不把非 Promise 结果包成 Promise；用于框架脱离后 Chrome 返回 `undefined` 的成员。
+    pub(crate) raw_promise: bool,
+    /// 接收者与参数个数由回调自行检查，声明层不提前抛错。
+    pub(crate) self_checked: bool,
     pub(crate) kind: FieldKind,
     pub(crate) enumerable: bool,
     pub(crate) readonly: bool,

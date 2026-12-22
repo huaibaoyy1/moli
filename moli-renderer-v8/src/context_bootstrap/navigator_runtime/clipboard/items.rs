@@ -31,16 +31,16 @@ struct ClipboardPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Clipboard"))]
     onclipboardchange: (),
 
-    #[webapi(method, length = 0, callback = clipboard_read_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = clipboard_read_callback, returns_promise = raw)]
     read: (),
 
-    #[webapi(method, length = 0, callback = clipboard_read_text_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = clipboard_read_text_callback, returns_promise = raw)]
     read_text: (),
 
-    #[webapi(method, length = 1, callback = clipboard_write_callback, returns_promise)]
+    #[webapi(method, length = 1, callback = clipboard_write_callback, returns_promise = raw)]
     write: (),
 
-    #[webapi(method, length = 1, callback = clipboard_write_text_callback, returns_promise)]
+    #[webapi(method, length = 1, callback = clipboard_write_text_callback, returns_promise = raw)]
     write_text: (),
 }
 

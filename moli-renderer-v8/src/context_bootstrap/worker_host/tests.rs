@@ -460,9 +460,9 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
                 throw new Error(`Worker internals should not be reflected: ${reflected.join(",")}`);
             }
             const expectedMethods = {
-                addEventListener: "true:true:true:true:function:0:addEventListener",
-                removeEventListener: "true:true:true:true:function:0:removeEventListener",
-                dispatchEvent: "true:true:true:true:function:0:dispatchEvent"
+                addEventListener: "true:true:true:true:function:2:addEventListener",
+                removeEventListener: "true:true:true:true:function:2:removeEventListener",
+                dispatchEvent: "true:true:true:true:function:1:dispatchEvent"
             };
             for (const [name, shape] of Object.entries(expectedMethods)) {
                 const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
@@ -484,9 +484,9 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
                 onerror: "true:true:true:function:get onerror:0:function:set onerror:1:false"
             };
             for (const [name, shape] of Object.entries(expectedAccessors)) {
-                const descriptor = Object.getOwnPropertyDescriptor(w, name);
+                const descriptor = Object.getOwnPropertyDescriptor(Worker.prototype, name);
                 const actual = [
-                    !!descriptor,
+                    !!descriptor && !Object.hasOwn(w, name),
                     descriptor && descriptor.enumerable,
                     descriptor && descriptor.configurable,
                     descriptor && typeof descriptor.get,

@@ -89,10 +89,12 @@ fn form_wrappers_share_reset_events_and_keep_inert_submissions_inert() {
     assert_eq!(vm.eval(r#"(() => {
       const frame = document.body.appendChild(document.createElement('iframe'));
       const child = frame.contentWindow;
-      const docs = [document.implementation.createHTMLDocument('forms'),
+      // 没有浏览上下文的文档里 reset() 不派发事件也不改值；主文档与子框架文档正常重置。
+      const docs = [document, child.document, document.implementation.createHTMLDocument('forms'),
         new DOMParser().parseFromString('<body></body>', 'text/html'),
         child.document.implementation.createHTMLDocument('forms')];
       for (const [mode, doc] of docs.entries()) {
+        const active = mode < 2;
         const form = doc.body.appendChild(doc.createElement('form'));
         form.innerHTML = '<input name="field" value="initial">';
         const input = form.field;
@@ -104,9 +106,10 @@ fn form_wrappers_share_reset_events_and_keep_inert_submissions_inert() {
         });
         input.value = 'edited';
         HTMLFormElement.prototype.reset.call(form);
-        if (input.value !== 'edited' || resets !== 1) throw Error('reset cancellation');
+        if (input.value !== 'edited' || resets !== (active ? 1 : 0)) throw Error('reset cancellation');
         child.HTMLFormElement.prototype.reset.call(form);
-        if (input.value !== 'initial' || resets !== 2) throw Error('shared reset default action');
+        if (input.value !== (active ? 'initial' : 'edited') || resets !== (active ? 2 : 0)) throw Error('shared reset default action');
+        if (active) continue;
         form.action = '/should-not-navigate';
         for (const method of ['get', 'post']) {
           form.method = method;

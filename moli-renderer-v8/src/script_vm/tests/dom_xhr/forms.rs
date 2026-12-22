@@ -1256,7 +1256,7 @@ fn detached_form_submit_and_reset_methods_use_local_events() {
 
     assert_eq!(
         result,
-        "function:function:function|function:function:function:function:function|0|4:true|text:TypeError|buttonReset:TypeError|buttonButton:TypeError|other:NotFoundError|empty-form-owner:true|empty-form:NotFoundError|reset-event:true:true|reset:1:b:1|reset-event:true:true|prevented-reset:a:0"
+        "function:function:function|function:function:function:function:function|0|4:true|text:TypeError|buttonReset:TypeError|buttonButton:TypeError|other:NotFoundError|empty-form-owner:true|empty-form:NotFoundError|reset:0:a:0|prevented-reset:a:0"
     );
 }
 

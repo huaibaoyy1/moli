@@ -41,7 +41,7 @@ pub(super) fn configuration<'s>(scope: &mut v8::PinScope<'s, '_>, access: v8::Lo
 
 /// 按 EME 规则过滤一个候选配置；不支持时返回 `None`，否则返回对页面公开的结果。
 fn negotiate(candidate: &Configuration, widevine: bool) -> Option<serde_json::Value> {
-    let init_data_types = candidate.init_data_types.iter().filter(|kind| matches!(kind.as_str(), "cenc" | "keyids" | "webm")).collect::<Vec<_>>();
+    let init_data_types = candidate.init_data_types.iter().filter(|kind| matches!(kind.as_str(), "cenc" | "webm") || (kind.as_str() == "keyids" && !widevine)).collect::<Vec<_>>();
     if init_data_types.is_empty() && !candidate.init_data_types.is_empty() { return None; }
     if candidate.distinctive_identifier == "required" || (candidate.persistent_state == "required" && !widevine) { return None; }
     let session_types = candidate.session_types.clone().unwrap_or_else(|| vec!["temporary".to_owned()]);
@@ -64,7 +64,7 @@ fn negotiate(candidate: &Configuration, widevine: bool) -> Option<serde_json::Va
 /// 单项能力是否受支持；软件级 Widevine 不提供 `HW_*` 强度，Clear Key 只接受空强度。
 fn supports(capability: &Capability, prefix: &str, widevine: bool) -> bool {
     let robustness = capability.robustness.is_empty() || (widevine && matches!(capability.robustness.as_str(), "SW_SECURE_CRYPTO" | "SW_SECURE_DECODE"));
-    robustness && capability.encryption_scheme.as_deref().is_none_or(|scheme| matches!(scheme, "cenc" | "cbcs" | "cbcs-1-9")) && capability.content_type.starts_with(prefix) && moli_web_mime::media_decoding_support(&capability.content_type, false).0
+    robustness && capability.encryption_scheme.as_deref().is_none_or(|scheme| matches!(scheme, "cenc" | "cbcs" | "cbcs-1-9")) && capability.content_type.starts_with(prefix) && moli_web_mime::is_encrypted_media_type_supported(&capability.content_type)
 }
 
 /// 按 WebIDL 字典顺序转换一个候选配置。

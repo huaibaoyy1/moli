@@ -12,6 +12,7 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
         });
         const reader = new FileReader();
         reader.onload = event => {
+          globalThis.readEventType = event.type;
           Object.setPrototypeOf(event, null);
           globalThis.readEvent = event;
         };
@@ -22,7 +23,7 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
     assert_eq!(
         {
             vm.drain_file_reading_tasks_for_test();
-            vm.eval("readEvent.type").unwrap()
+            vm.eval("readEventType").unwrap()
         },
         "load"
     );

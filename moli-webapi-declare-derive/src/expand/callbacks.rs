@@ -99,6 +99,18 @@ fn expand_callback(
     };
     let receiver_check = attrs.receiver.as_ref().map(|receiver| {
         let check = quote!(#receiver(scope, args.this()));
+        if attrs.self_checked {
+            // 非法接收者直接交给回调处理，不进入调试分派。
+            return quote! {
+                if !#check {
+                    #callback(scope, args, rv);
+                    let __webidl_result = rv.get(scope);
+                    ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", __webidl_result);
+                    if scope.has_caught() { scope.rethrow(); }
+                    return;
+                }
+            };
+        }
         quote! {
             if !#check {
                 #receiver_error
@@ -111,7 +123,7 @@ fn expand_callback(
         }
     });
     // WebIDL 规定函数 length 等于必填参数个数；receiver 先于参数检查，无法确认 receiver 的成员由回调自行处理。
-    let required = attrs.length.filter(|length| *length > 0 && (attrs.receiver.is_some() || attrs.checks_arguments || matches!(attrs.kind, FieldKind::StaticMethod)) && matches!(attrs.kind, FieldKind::Method | FieldKind::StaticMethod));
+    let required = attrs.length.filter(|length| *length > 0 && !attrs.self_checked && (attrs.receiver.is_some() || attrs.checks_arguments || matches!(attrs.kind, FieldKind::StaticMethod)) && matches!(attrs.kind, FieldKind::Method | FieldKind::StaticMethod));
     let argument_check = required.map(|required| quote! {
         if args.length() < #required {
             ::moli_webapi_declare::__private::throw_missing_arguments(scope, #required, args.length());
@@ -133,6 +145,7 @@ fn expand_callback(
         quote!(#callback(scope, args, rv);)
     };
     let is_getter = matches!(attrs.kind, FieldKind::AccessorProperty);
+    let wraps_result = !attrs.raw_promise;
     let adapter = if returns_promise {
         quote! {
             fn __webapi_promise_callback<'s>(
@@ -141,7 +154,7 @@ fn expand_callback(
                 rv: ::moli_webapi_declare::v8::ReturnValue<'s>,
             ) {
                 ::moli_webapi_declare::__private::invoke_promise_callback(
-                    scope, args, rv, __webapi_callback, #interface, #operation, #is_getter,
+                    scope, args, rv, __webapi_callback, #interface, #operation, #is_getter, #wraps_result,
                 );
             }
             __webapi_promise_callback

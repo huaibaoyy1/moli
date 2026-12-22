@@ -44,7 +44,12 @@ fn construct_event_subclass<'s>(
             throw_type_error(scope, &format!("The provided value is not of type '{}Init'.", kind.constructor_name()));
             return;
         }
-        if init_arg.is_null_or_undefined() || !init_arg.is_object() {
+        if init_arg.is_null_or_undefined() {
+            // 含必填成员的字典不接受空值；缺少整个参数时前面已按参数个数抛错。
+            if matches!(kind, EventSubclassKind::PromiseRejectionEvent | EventSubclassKind::NavigationCurrentEntryChangeEvent | EventSubclassKind::NavigateEvent | EventSubclassKind::FormDataEvent) {
+                throw_type_error(scope, &format!("The provided value is not of type '{}Init'.", kind.constructor_name()));
+                return;
+            }
             None
         } else {
             init_arg.to_object(scope)

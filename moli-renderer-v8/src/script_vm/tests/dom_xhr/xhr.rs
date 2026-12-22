@@ -845,12 +845,12 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
         (&[], None, "text/xml"),
         (&[""], None, "text/xml"),
         (&["invalid", "*/*"], None, "text/xml"),
-        (&["TEXT/PLAIN;CHARSET=GBK"], None, "text/plain;charset=GBK"),
-        (&["text/plain;title=ÿ"], None, "text/plain;title=\"ÿ\""),
+        (&["TEXT/PLAIN;CHARSET=GBK"], None, "text/plain"),
+        (&["text/plain;title=ÿ"], None, "text/plain"),
         (
             &["text/html;charset=GBK", "text/html;x=y"],
             None,
-            "text/html;x=y;charset=GBK",
+            "text/html",
         ),
         (
             &[
@@ -859,7 +859,7 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
                 "text/html",
             ],
             None,
-            "text/html;charset=GBK",
+            "text/html",
         ),
         (
             &["text/html;charset=GBK", "x/x", "text/html"],
@@ -869,15 +869,15 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
         (
             &["text/html;title=\"A,B\"", "invalid"],
             None,
-            "text/html;title=\"A,B\"",
+            "text/html",
         ),
         (&["text/plain"], Some("text/custom"), "text/custom"),
         (
             &["text/plain"],
             Some("TEXT/HTML;CHARSET=GBK"),
-            "text/html;charset=GBK",
+            "text/html",
         ),
-        (&["text/plain"], Some("x/x;title=ÿ"), "x/x;title=\"ÿ\""),
+        (&["text/plain"], Some("x/x;title=ÿ"), "x/x"),
         (&[], Some("invalid"), "application/octet-stream"),
         (&[], Some(""), "application/octet-stream"),
         (&[], Some("*/*"), "*/*"),

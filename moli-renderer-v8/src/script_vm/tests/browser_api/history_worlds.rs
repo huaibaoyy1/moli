@@ -49,7 +49,7 @@ fn event_field_getters_are_shared_within_a_realm_without_capturing_instances() {
     optional: withoutError.error === undefined && nullError.error === null && withError.error === first &&
       [withoutError, nullError, withError].every(event => !Object.hasOwn(event, 'error')) &&
       own(ErrorEvent.prototype, 'error').get.call(withError) === first,
-    toggle: !source.enumerable && !source.configurable,
+    toggle: source.enumerable && source.configurable,
     original: derived === derived.original && derived instanceof DerivedEvent,
     illegal
   });

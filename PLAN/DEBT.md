@@ -624,3 +624,13 @@
 - 【发现时间】：20261222。
 - 【清理代价】：中，涉及模块图与上游同步。
 - 【下次跟进】：Chrome 正式版开启该语法，或确认不再需要时整体删除。
+
+## S388 弹窗窗口对象是简化实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_runtime/`（`install_lightweight_popup_legacy_objects` 等），`window.open()` 返回的窗口对象。
+- 【负债类型】：
+  - 弹窗与打开者共用一个 V8 上下文，窗口对象只有 86 个自有名字，Chrome 154 有 1226 个；页面读 `popup.Array`、`popup.HTMLElement`、`popup.crypto`、`popup.origin`、`popup.eval` 都得到 `undefined`，`popup.isSecureContext` 始终为 `false`。
+- 【确认状态】：已确认，与 Chrome 154 实测对照；属于原有设计，不是 S388 引入。
+- 【发现时间】：20261222。
+- 【清理代价】：大，需要让每个弹窗拥有独立的 Realm，涉及打开者关系、导航与生命周期。
+- 【下次跟进】：页面依赖弹窗内的全局对象，或检测脚本检查弹窗窗口时。

@@ -417,7 +417,7 @@ fn zhihu_bot_detection_harness_fixture_matches_stable_moli_baseline() {
     assert_eq!(value["mediaSource"]["name"], "MediaSource");
     assert_eq!(value["mediaSource"]["staticName"], "isTypeSupported");
     assert_eq!(value["mediaSource"]["avc1"], true);
-    assert_eq!(value["mediaSource"]["vp09"], false);
+    assert_eq!(value["mediaSource"]["vp09"], true);
     assert_eq!(value["mediaSource"]["instanceOf"], true);
     assert_eq!(value["mediaSource"]["prototypeMatches"], true);
     assert_eq!(value["mediaSource"]["ownKeys"], serde_json::json!([]));
@@ -771,10 +771,6 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   return error && error.name;
                 }
               };
-              const presentationStyleGetter = Object.getOwnPropertyDescriptor(
-                ClipboardItem.prototype,
-                "presentationStyle"
-              ).get;
               const typesGetter = Object.getOwnPropertyDescriptor(
                 ClipboardItem.prototype,
                 "types"
@@ -864,13 +860,12 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   Object.getPrototypeOf(item) === ClipboardItem.prototype,
                   Object.prototype.toString.call(item),
                   Object.keys(item).join(","),
-                  item.presentationStyle,
+                  "presentationStyle" in item,
                   item.types.join(","),
                   Object.isFrozen(item.types),
                   Object.keys(ClipboardItem.prototype).join(",")
                 ],
                 itemMembers: [
-                  accessor(ClipboardItem.prototype, "presentationStyle"),
                   accessor(ClipboardItem.prototype, "types"),
                   method(ClipboardItem.prototype, "getType"),
                   method(ClipboardItem, "supports")
@@ -887,7 +882,6 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   errorName(() => new ClipboardItem()),
                   errorName(() => new ClipboardItem(null)),
                   errorName(() => new ClipboardItem({})),
-                  errorName(() => presentationStyleGetter.call({})),
                   errorName(() => typesGetter.call({}))
                 ]
               });
@@ -898,7 +892,7 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
 
     assert_eq!(
         shape,
-        r#"{"constructors":["function","Clipboard",0,"function","ClipboardItem",1],"clipboard":[true,true,true,true,"[object Clipboard]","","onclipboardchange,read,readText,write,writeText"],"methods":["function:read:0:true:true:true","function:readText:0:true:true:true","function:write:1:true:true:true","function:writeText:1:true:true:true"],"item":[true,true,"[object ClipboardItem]","","inline","text/plain,not a/real type",true,"types,getType"],"itemMembers":["function:get presentationStyle:0:undefined:false:true","function:get types:0:undefined:true:true","function:getType:1:true:true:true","function:supports:1:true:true:true"],"supports":[true,true,false],"syncErrors":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"]}"#
+        r#"{"constructors":["function","Clipboard",0,"function","ClipboardItem",1],"clipboard":[true,true,true,true,"[object Clipboard]","","onclipboardchange,read,readText,write,writeText"],"methods":["function:read:0:true:true:true","function:readText:0:true:true:true","function:write:1:true:true:true","function:writeText:1:true:true:true"],"item":[true,true,"[object ClipboardItem]","",false,"text/plain,not a/real type",true,"types,getType"],"itemMembers":["function:get types:0:undefined:true:true","function:getType:1:true:true:true","function:supports:1:true:true:true"],"supports":[true,true,false],"syncErrors":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"]}"#
     );
 
     vm.eval("0")

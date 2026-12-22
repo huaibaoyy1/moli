@@ -550,13 +550,15 @@ fn response_body_consumers_use_shared_content_type_helpers() {
     )
     .expect("Response body MIME probe should evaluate");
 
+    vm.eval("0").expect("body promises should drain");
+    vm.drain_file_reading_tasks_for_test();
     let result = vm
         .eval("JSON.stringify(globalThis.__responseBodyMimeProbe)")
         .expect("Response body MIME promise chain should settle");
 
     assert_eq!(
         result,
-        r#"["a,1|b,two","value|true|blob|application/json|{\"ok\":true}","application/json","text/plain;charset=UTF-8","application/json"]"#
+        r#"["a,1|b,two","value|true|blob|application/json|{\"ok\":true}","application/json","text/plain; charset=utf-8","text/plain, application/json"]"#
     );
 }
 

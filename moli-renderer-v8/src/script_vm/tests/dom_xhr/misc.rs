@@ -1566,8 +1566,8 @@ yield; // Publish this scene before reading its geometry.
         .1
         .saturating_sub(passes_before);
     assert_eq!(
-        passes, 1,
-        "only the explicit fixture publication builds layout"
+        passes, 2,
+        "one layout for the fixture publication and one for the read after insertion"
     );
     let cache_after = vm.layout_snapshot_cache_observability_for_test();
     assert_eq!(cache_after.0, cache_before.0 + 11);

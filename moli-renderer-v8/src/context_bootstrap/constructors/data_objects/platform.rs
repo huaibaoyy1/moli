@@ -110,6 +110,7 @@ fn request_credential<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
     let options = dictionary_object(scope, value, dictionary)?;
     let mut read = |name: &'static str| match options { Some(options) => member(scope, options, name), None => Some(None) };
     let (federated, identity, password, public_key) = (read("federated")?, read("identity")?, read("password")?, read("publicKey")?);
+    if crate::context_bootstrap::window_members::locks::document_is_inactive(scope) { throw_dom_exception_value(scope, "Context is detached", "InvalidStateError"); return None; }
     if let Some(public_key) = public_key {
         let Ok(public_key) = v8::Local::<v8::Object>::try_from(public_key) else {
             throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': The provided value is not of type '{public_key_dictionary}'."));

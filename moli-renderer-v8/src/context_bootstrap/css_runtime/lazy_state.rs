@@ -74,28 +74,12 @@ fn css_global_lazy_getter<'s>(
     }
 }
 
-fn css_highlights_lazy_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _name: v8::Local<'s, v8::Name>,
-    args: v8::PropertyCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(relevant_context) = args.holder().get_creation_context(scope) else {
-        throw_error(scope, "CSS.highlights holder has no creation context.");
-        return;
-    };
-    let css = v8::Global::new(scope, args.holder());
-    let result = {
-        let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
-        let css = v8::Local::new(target_scope, &css);
-        ensure_highlight_registry(target_scope, css).map(|registry| v8::Global::new(target_scope, registry))
-    };
-    match result {
-        Ok(registry) => rv.set(v8::Local::new(scope, &registry).into()),
-        Err(error) => throw_error(
-            scope,
-            &format!("Failed to materialize CSS Highlights: {error}"),
-        ),
+/// `CSS.highlights` 读取器：与 Chrome 一致不检查接收者，注册表在首次读取时创建；创建失败时抛错。
+fn css_highlights_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(css) = v8::Local::<v8::Object>::try_from(args.data()) else { return; };
+    match ensure_highlight_registry(scope, css) {
+        Ok(registry) => rv.set(registry.into()),
+        Err(error) => throw_error(scope, &format!("Failed to materialize CSS Highlights: {error}")),
     }
 }
 
@@ -125,14 +109,12 @@ fn build_css_namespace_with_state<'s>(
     if let Some(owner_document) = owner_document_seed(scope, owner) {
         set_css_owner_document_handle(scope, css, owner_document);
     }
-    css.set_lazy_data_property_with_configuration(
-        scope,
-        v8str(scope, "highlights").into(),
-        v8::LazyDataPropertyConfiguration::new(css_highlights_lazy_getter).property_attribute(v8::PropertyAttribute::READ_ONLY),
-    )
-    .unwrap_or(false)
-    .then_some(())
-    .ok_or_else(|| anyhow!("failed to install lazy CSS.highlights"))?;
+    let getter = v8::Function::builder(css_highlights_getter).data(css.into()).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope).ok_or_else(|| anyhow!("failed to build CSS.highlights getter"))?;
+    getter.set_name(v8str(scope, "get highlights"));
+    let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), v8::undefined(scope).into());
+    descriptor.set_enumerable(true);
+    descriptor.set_configurable(true);
+    css.define_property(scope, v8str(scope, "highlights").into(), &descriptor).unwrap_or(false).then_some(()).ok_or_else(|| anyhow!("failed to install CSS.highlights"))?;
     let secure_context = get_private_value(scope, owner, GLOBAL_SECURE_CONTEXT_SLOT).is_some_and(|value| value.is_true());
     super::typed_om::math::install_unit_factories(scope, css, secure_context);
     set_private_value(scope, owner, CSS_NAMESPACE_SLOT, css.into());

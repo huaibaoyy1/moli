@@ -52,6 +52,18 @@ fn locks(scope: &mut v8::PinScope<'_, '_>) -> Rc<RefCell<Locks>> {
     locks
 }
 
+/// 当前 Realm 的文档是否已失效（例如所属框架已移除）；Worker 没有文档，始终返回 `false`。
+pub(in crate::context_bootstrap) fn document_is_inactive(scope: &mut v8::PinScope<'_, '_>) -> bool {
+    context_host_ptr_from_global_bridge(scope).is_some_and(|host| unsafe { &*host }.current_runtime_window_execution_context_identity(scope).is_none())
+}
+
+/// 文档已失效时抛出 `InvalidStateError` 并返回 `true`。
+fn reject_inactive_document(scope: &mut v8::PinScope<'_, '_>) -> bool {
+    let inactive = document_is_inactive(scope);
+    if inactive { crate::context_bootstrap::throw_dom_exception_value(scope, "The document is not active.", "InvalidStateError"); }
+    inactive
+}
+
 /// 安排一次授予检查；与 Chrome 一致，锁回调总在新任务中执行，不会与 `request()` 同步。
 fn schedule(scope: &mut v8::PinScope<'_, '_>) {
     let Some(callback) = v8::Function::builder(grant_callback).build(scope) else { return; };
@@ -204,6 +216,7 @@ pub(in crate::context_bootstrap) fn request_callback<'s>(scope: &mut v8::PinScop
     let callback_index = if args.length() == 2 { 1 } else { 2 };
     let options = if callback_index == 2 { let Some(options) = read_options(scope, args.get(1)) else { return; }; options } else { Options::default() };
     let Ok(callback) = v8::Local::<v8::Function>::try_from(args.get(callback_index)) else { throw_type_error(scope, &format!("parameter {} is not of type 'Function'.", callback_index + 1)); return; };
+    if reject_inactive_document(scope) { return; }
     let unsupported = if name.starts_with('-') { Some("Names cannot start with '-'.") }
         else if options.steal && options.if_available { Some("The 'steal' and 'ifAvailable' options cannot be used together.") }
         else if options.steal && options.shared { Some("The 'steal' option may only be used with 'exclusive' locks.") }
@@ -248,6 +261,7 @@ pub(in crate::context_bootstrap) fn request_callback<'s>(scope: &mut v8::PinScop
 /// `LockManager.query()`：返回已持有与等待中的锁。
 pub(in crate::context_bootstrap) fn query_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !web_api_interfaces::LockManager::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if reject_inactive_document(scope) { return; }
     let locks = locks(scope);
     let locks = locks.borrow();
     let result = v8::Object::new(scope);

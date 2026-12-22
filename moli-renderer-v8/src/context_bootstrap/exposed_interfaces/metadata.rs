@@ -194,6 +194,7 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
         .chain(WORKER_PLATFORM_INTERFACE_NAMES.iter().copied())
         .chain(crate::context_bootstrap::streams::stream_interface_names())
         .chain(INDEXED_DB_INTERFACE_NAMES.iter().copied())
+        .filter(|name| !NON_EXPOSED_INTERFACE_NAMES.contains(name))
         .collect()
 }
 

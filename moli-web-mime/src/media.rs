@@ -131,6 +131,14 @@ pub fn is_media_recorder_type_supported(input: &str) -> bool {
     list.split(',').map(str::trim).filter(|item| !item.is_empty()).all(|item| codec(item).is_some_and(|codec| codec.family == "opus" || (codec.exact && !codec.high_bit_depth && video.contains(&codec.family))))
 }
 
+/// EME 能力协商是否接受该类型：只认 MP4 与 WebM，编码必须写明、无歧义，并且与容器的音视频类别一致。
+pub fn is_encrypted_media_type_supported(input: &str) -> bool {
+    parse(input).is_some_and(|(essence, codecs)| {
+        let video = essence.starts_with("video/");
+        matches!(essence.as_str(), "video/mp4" | "audio/mp4" | "video/webm" | "audio/webm") && !codecs.is_empty() && codecs.iter().all(|codec| codec.exact && codec.video == video)
+    })
+}
+
 /// `mediaCapabilities.decodingInfo` 的默认结果，依次为支持、流畅、省电；要求恰好一个无歧义的编码。
 ///
 /// `media_source` 为真时还须通过 MSE 判断。视频按软件解码回答，不宣称省电；有硬解机型的画像用配置覆盖。

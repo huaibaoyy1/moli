@@ -264,16 +264,17 @@ fn real_intersection_entry_metrics(
     let observable = target_is_intersection_observable(dom_host, target, options)
         && geometry
             .is_some_and(|geometry| geometry.target_has_layout && geometry.root_is_layout_ancestor);
+    // 与 Chrome 一致：目标没有布局框或不在 root 之下时，条目里的矩形（含 rootBounds）全部为零。
+    if !observable {
+        let empty = super::IntersectionRectData::default();
+        return IntersectionEntryMetrics { is_intersecting: false, ratio: 0.0, target_rect: empty, root_rect: empty, intersection_rect: empty };
+    }
     // Layout rectangles come from the latest completed snapshot, while tree
     // connectedness is cheap owner state and must be observed live. A removed
     // target may therefore still have sampled geometry, but it no longer has
     // an intersection with the current document.
-    let intersection_rect = if observable {
-        target_rect.intersection(clip_bounds)
-    } else {
-        Default::default()
-    };
-    let raw_is_intersecting = observable && target_rect.intersects_or_touches(clip_bounds);
+    let intersection_rect = target_rect.intersection(clip_bounds);
+    let raw_is_intersecting = target_rect.intersects_or_touches(clip_bounds);
     let ratio = if target_rect.area() > 0.0 {
         (intersection_rect.area() / target_rect.area()).clamp(0.0, 1.0)
     } else if raw_is_intersecting {
