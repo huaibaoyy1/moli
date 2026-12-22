@@ -1155,7 +1155,7 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 ## S387 补齐差异清单（20261221 开始）
 
-- 【状态】进行中。
+- 【状态】已完成，A–G 全部实现并在 arm64 SDK 上验收；未合并 main，未编译 Windows 与 linux-x64。
 - 【前置】用户 2026-12-21 决定：渲染结果用配置返回，不做真实渲染；乙类既可配置，又要有符合 Chrome 154 的默认值；乙、丙两类全部做。
 - 【依据】[S386-missing-triage.md](S386-missing-triage.md)。
 - 【批次】均由主线程串行完成，每批单独提交，只编 arm64 验收：
@@ -1170,3 +1170,6 @@ F 缺的接口与标签（E16 E27 E34 E35 E40 E43 E55 G4 V2 V3 V5 W2 W3）
 G 乙类默认值与配置入口（F5 V1 E14 E15 E18 E19 E22 E38 E52）
 ```
 
+- 【提交】74f09217e9 至 5f2f7f6b6e，分支 `claude/webidl-template-leak`。
+- 【证据】Actions 50983228616（只编 linux-arm64）；结果见 [MOLI_IMPROVEMENTS S387](../doc/references/MOLI_IMPROVEMENTS.md)，剩余差异见 [DEBT.md](DEBT.md) 的 S387 各条。
+- 【后续】第二份清单只核对未开工，见 [S388-missing-batch2-triage.md](S388-missing-batch2-triage.md)，等用户决定范围。

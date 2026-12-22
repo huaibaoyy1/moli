@@ -1,5 +1,37 @@
 # Moli 更新与维护记录
 
+## 2026-12-22 / S387 补齐差异清单：报错、WebGL、画布、SVG、计时与默认值（arm64 SDK 已验收）
+
+- 问题与原因：对照 Google Chrome 154.0.8037.92 正式版逐项核对用户提供的差异清单（[S386-missing-triage.md](../../PLAN/S386-missing-triage.md)），确认存在以下偏差：
+  - 报错缺少 `Failed to execute 'x' on 'Y':` 一类前缀，缺参时不抛错或抛错方式不同。
+  - WebGL 不记录状态，`getError()`、着色器编译结果、`getContextAttributes()` 与参数查询失真。
+  - 画布颜色、字体、合成参数不按 CSS 规则规范化；SVG 反射属性大多返回 null 或互相覆盖。
+  - 主文档的导航计时没有协议、状态码和正文大小；窗口坐标默认为 0。
+- 新行为：
+  - 报错：DOM、WebIDL、画布、Storage、URL 等接口的文案、错误类型、`stack` 首行与 `message` 可枚举性同 Chrome；返回 Promise 的方法缺参时返回拒绝。
+  - WebGL：记录程序、缓冲、纹理、帧缓冲、清屏颜色等状态。不做真实渲染：绘制结果由 `canvas.dataurl`、`canvas.webglData`、`canvas.webgl2Data` 等配置返回；未配置时 `readPixels` 按当前清屏颜色返回。
+  - 画布与字体：颜色、`font`、`filter` 等属性规范化；系统颜色、`FontFace` 本机字体判断、SVG 文字度量按 Chrome 规则回答。
+  - SVG：反射属性返回对应的 `SVGAnimated*` 对象并双向同步 attribute；`className` 返回 `SVGAnimatedString`。
+  - 计时：导航条目带协议、状态码、内容类型、编码与正文大小；`navigationId`、`confidence`、`activationStart` 等成员有值，`toJSON()` 的成员和顺序同 Chrome。
+  - WebRTC、音频、定时器、Worker 与 Window 补齐缺失成员；函数 `length`、迭代器身份与 Chrome 一致。
+  - 新增可配置项：`fonts.installed`、`media.types`、`permissions`、`storage.quota`、`keyboard.layout`、`mediaDevices.supportedConstraints`、`document.pictureInPictureEnabled`、`navigator.cpuPerformance`、`screen.screenX/screenY`、`canvas.webglData`。省略时使用 Chrome 154 的默认值。
+- 影响范围与迁移：无接口删除。依赖旧报错文案、旧的 `null` 返回值或窗口坐标为 0 的脚本需要调整；需要 0 坐标时配置 `screen.screenX`、`screen.screenY`。
+- 使用章节：[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md)、[GITHUB_BUILD.md](../../Huaibao/GITHUB_BUILD.md)。
+- 提交与构建：74f09217e9 至 5f2f7f6b6e；最终 arm64 包为 Actions 50983228616。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 063cb765…e3da，2026-12-22）：
+  - `scripts/gc-bench/missing-probe/` 与真 Chrome 154 对比，一致项/总项：报错 501/512、WebGL 849/1036、2D 画布与字体 206/219、SVG 反射 425/435、构造函数 888/982、缺参调用 803/893、系统颜色 84/84。WebGL 的差异主要来自显卡参数和着色器语法检查。
+  - 函数 `length` 与 `name` 共 10177 项，7 项不同；主文档导航条目的成员、类型与 `toJSON()` 顺序全部一致。
+  - 回归：时钟 17/17、Worker 时钟屏障、Temporal、隔离、s373、s376、s378、s381、s385 与输入全部通过。请求头完全一致的数量与 S385 相同（HTTP/2 74/91，HTTP/1.1 75/91，在 4c9ae8a446 的包上测得，之后未改请求头）。
+  - 性能：新建 Page 10.6 毫秒、`goto` 11.3 毫秒、iframe Realm 7.0 毫秒，与 S385 持平。
+  - 单测：`moli-time` 37/37、`moli-webapi-declare-derive` 61/61。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未编译本批提交。renderer 内的 Rust 测试只做了类型检查，没有执行。
+  - 默认值取自 Linux 版 Chrome 154。系统颜色、`caption`/`menu` 系统字体与媒体编解码在 Windows 版上可能不同，未核对。
+  - 压缩过的主文档，`contentEncoding` 为空，`encodedBodySize` 按解码后大小计算。
+  - 着色器只识别必然出错的源码；`measureText()` 未配置时仍返回 0。
+  - 其余简化实现、未实现的构造函数与剩余文案差异见 [PLAN/DEBT.md](../../PLAN/DEBT.md) 的 S387 各条。
+- 构建流程：全平台构建时额外产出 `huaibao-dev-win32-x64`，含同一提交的 `moli.exe` 与 `huaibao.dll`；手动触发默认的 arm64 构建不产出。
+
 ## 2026-12-19 / S385 修默认 Chrome 身份 C1–C6 与 SameSite Cookie 漏发（arm64 SDK 已验收）
 
 - 问题与原因：

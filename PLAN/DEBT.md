@@ -401,6 +401,15 @@
 - 【清理代价】：中，计时需传输层提供分段时间。
 - 【下次跟进】：接入传输层分段计时或媒体采集时。
 
+## 压缩响应丢失 `Content-Encoding` 与传输大小
+
+- 【位置】：`moli-fetch/src/wreq_transport.rs`，由 `wreq` 自动解压；读取方为 `moli-renderer-v8/src/runtime/page_surface/inspector_messages.rs` 的 `navigation_response`。
+- 【负债类型】：依赖库解压时删除 `Content-Encoding`、`Content-Length`。压缩响应的计时条目 `contentEncoding` 为空，`encodedBodySize`、`transferSize` 按解码后大小计算；真 Chrome 154 分别为 `gzip` 与压缩后大小。
+- 【确认状态】：已确认，gzip 主文档实测：Chrome 为 439/139/18072，Moli 为 18372/18072/18072。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需关闭自动解压，由传输层自行解压并统计字节。
+- 【下次跟进】：页面核对压缩大小，或维护传输层时。
+
 ## S387 窗口成员未完整实现
 
 - 【位置】：`moli-renderer-v8/src/context_bootstrap/window_members.rs`、`moli-renderer-v8/src/context_bootstrap/window_members/{cookie_store.rs,task_signal.rs}`、`moli-renderer-v8/src/context_bootstrap/window_runtime/navigator/declarations.rs`。
