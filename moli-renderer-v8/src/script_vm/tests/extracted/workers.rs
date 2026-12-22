@@ -353,7 +353,7 @@ async fn service_worker_window_requests_bind_and_retire_exact_document_owners() 
             "#,
         )
         .expect("child register result should evaluate"),
-        "TypeError:forced owner completion"
+        "TypeError:Failed to register a ServiceWorker for scope ('https://service-worker-owner.test/') with script ('https://service-worker-owner.test/worker.js'): forced owner completion"
     );
     assert_eq!(
         vm.eval("typeof globalThis.__serviceWorkerOwnerRegisterResult")

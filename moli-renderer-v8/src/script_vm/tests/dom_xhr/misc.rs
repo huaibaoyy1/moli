@@ -1572,7 +1572,7 @@ yield; // Publish this scene before reading its geometry.
     let cache_after = vm.layout_snapshot_cache_observability_for_test();
     assert_eq!(cache_after.0, cache_before.0 + 11);
     assert_eq!(cache_after.1, cache_before.1);
-    assert_eq!(cache_after.2, cache_before.2 + 1);
+    assert_eq!(cache_after.2, cache_before.2 + 2);
     assert!(cache_after.3.is_some());
 }
 

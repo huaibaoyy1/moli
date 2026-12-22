@@ -897,6 +897,7 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
 
     vm.eval("0")
         .expect("Async Clipboard promise operations should drain");
+    vm.drain_file_reading_tasks_for_test();
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__asyncClipboardProbe)")
             .expect("Async Clipboard promise result should evaluate"),

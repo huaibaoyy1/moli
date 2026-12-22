@@ -944,7 +944,7 @@ fn htmlelement_standard_accessors_live_on_owner_prototypes() {
               math.focusGroup = "tablist inline";
               math.focusGroupStart = true;
               assert(
-                math.focusGroup === "tablist inline" && math.focusGroupStart === true,
+                math.focusGroup instanceof DOMTokenList && String(math.focusGroup) === "tablist inline" && math.focusGroupStart === true,
                 "MathML focusgroup behavior"
               );
               return "ok";

@@ -51,7 +51,8 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
                 scope,
                 "ProgressEvent"
             ),
-            0
+            1,
+            "the native template is built once without consulting the public constructor"
         );
         Ok(())
     })

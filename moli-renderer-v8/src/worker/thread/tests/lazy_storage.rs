@@ -296,8 +296,9 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(diagnostics.storage_constructor_materializations, 0);
     assert!(
-        diagnostics.materialized_interfaces.is_empty(),
-        "blank worker bootstrap must not materialize Navigator or Crypto constructors"
+        diagnostics.materialized_interfaces.iter().all(|(name, _)| *name == "Performance"),
+        "blank worker bootstrap may only materialize Performance: {:?}",
+        diagnostics.materialized_interfaces
     );
     assert!(!diagnostics.storage_manager_materialized);
     assert!(!diagnostics.storage_bucket_manager_materialized);

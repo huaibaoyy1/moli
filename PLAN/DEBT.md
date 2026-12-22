@@ -566,6 +566,7 @@
 - 【位置】：`moli-fetch/src/`、`moli-renderer-v8/src/network_host/`。
 - 【负债类型】：
   - 页面外链脚本中 `import()` 的 `Referer`、样式表内字体与图片的 `Referer` 不同；媒体请求缺 `Range: bytes=0-`。
+  - `link rel=prefetch` 的 `Sec-Fetch-Mode` 为 `cors`（Chrome 为 `no-cors`）；ServiceWorker 脚本请求多带 `Cookie`；不请求页面图标与 `manifest`；自定义请求头与内置头的先后次序不同。
   - 默认没有 HTTP 缓存目录，因此不发 `If-None-Match`。
   - Worker 的网络请求不产生 `resource` 计时条目；导航后旧框架中的 `fetch()` 会一直挂起，Chrome 会完成。
   - 网络观察记录（供调试协议使用）只有交给传输层的头，明文 HTTP/1.1 请求缺 `Host`；实际发出的请求有。
