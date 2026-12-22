@@ -59,14 +59,6 @@ pub fn parse_font_face_rule_view_with_stylo(css_text: &str) -> Option<CssFontFac
     style::moli_rule_tree::parse_font_face_rule_view(css_text)
 }
 
-pub fn font_face_descriptor_property_names_with_stylo() -> &'static [&'static str] {
-    style::moli_rule_tree::font_face_descriptor_names()
-}
-
-pub fn page_descriptor_property_names_with_stylo() -> &'static [&'static str] {
-    style::moli_rule_tree::page_descriptor_names()
-}
-
 /// Stylo single-descriptor adapter for `CSSFontFaceRule.style` writes.
 ///
 /// Renderer owns CSSOM receiver checks and priority storage, while Stylo owns
@@ -448,7 +440,7 @@ pub fn keyframe_selector_texts_match_with_stylo(
 mod tests {
     use super::{
         CssRuleInsertError, delete_detached_keyframe_rule_with_stylo,
-        delete_detached_nested_rule_with_stylo, font_face_descriptor_property_names_with_stylo,
+        delete_detached_nested_rule_with_stylo,
         insert_detached_keyframe_rule_with_stylo, insert_detached_nested_rule_with_stylo,
         keyframe_selector_texts_match_with_stylo,
         native_stylesheet_counter_style_rule_read_with_stylo,
@@ -459,7 +451,7 @@ mod tests {
         native_stylesheet_namespace_rule_read_with_stylo,
         native_stylesheet_property_rule_read_with_stylo,
         normalize_keyframe_selector_text_with_stylo, normalize_page_selector_text_with_stylo,
-        page_descriptor_property_names_with_stylo, parse_condition_rule_view_with_stylo,
+        parse_condition_rule_view_with_stylo,
         parse_constructed_stylesheet_rule_snapshots_with_stylo,
         parse_counter_style_rule_view_with_stylo, parse_font_face_descriptor_block_with_stylo,
         parse_font_face_descriptor_entry_with_stylo, parse_font_face_rule_view_with_stylo,
@@ -702,20 +694,6 @@ mod tests {
             r#"font-family: Foo; src: url("http://foo/bar/font.ttf"); font-weight: bold;"#
         );
         assert!(parse_font_face_rule_view_with_stylo(".foo { color: red; }").is_none());
-    }
-
-    #[test]
-    fn descriptor_property_names_are_exported_from_stylo_metadata() {
-        let font_face = font_face_descriptor_property_names_with_stylo();
-        assert!(font_face.contains(&"font-display"));
-        assert!(font_face.contains(&"ascent-override"));
-        assert!(font_face.contains(&"size-adjust"));
-
-        let page = page_descriptor_property_names_with_stylo();
-        assert!(page.contains(&"margin-top"));
-        assert!(page.contains(&"page-orientation"));
-        assert!(page.contains(&"marks"));
-        assert!(page.contains(&"bleed"));
     }
 
     #[test]

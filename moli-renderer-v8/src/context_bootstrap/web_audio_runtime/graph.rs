@@ -12,6 +12,7 @@ const DESTINATION: &str = "__moliAudioContextDestination";
 const INPUTS: &str = "__moliAudioNodeInputs";
 const OUTPUTS: &str = "__moliAudioNodeOutputs";
 const START_TIME: &str = "__moliAudioSourceStartTime";
+const STOP_TIME: &str = "__moliAudioSourceStopTime";
 const RENDERED_INPUT: &str = "__moliAudioNodeRenderedInput";
 
 #[derive(WebApiFunctionTemplate)]
@@ -330,41 +331,34 @@ pub(super) fn disconnect<'s>(
     }
 }
 
-pub(super) fn start_source<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-) {
+/// 转换 `start`/`stop` 的时间参数；省略时为 0，非有限数抛 TypeError，负数抛 RangeError，出错返回 None。
+pub(super) fn scheduled_time<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, method: &str, interface: &str) -> Option<f64> {
+    if value.is_undefined() { return Some(0.0); }
+    let when = value.number_value(scope)?;
+    if !when.is_finite() { throw_type_error(scope, &format!("Failed to execute '{method}' on '{interface}': The provided double value is non-finite.")); return None; }
+    if when < 0.0 { throw_range_error(scope, &format!("Failed to execute '{method}' on '{interface}': The {method} time provided ({when}) is less than the minimum bound (0).")); return None; }
+    Some(when)
+}
+
+/// 判断 oscillator 是否已启动；未启动时开始时间为无穷大。
+pub(super) fn source_started<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> bool {
+    web_audio_number_slot(scope, node, START_TIME).is_some_and(f64::is_finite)
+}
+
+/// 启动 oscillator；重复启动抛 InvalidStateError。
+pub(super) fn start_source<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) {
     let node = args.this();
-    let Some(start) = web_audio_number_slot(scope, node, START_TIME) else {
-        throw_type_error(scope, "Illegal invocation: expected an OscillatorNode.");
-        return;
-    };
-    let when = if args.get(0).is_undefined() {
-        0.0
-    } else {
-        let Some(when) = args.get(0).number_value(scope) else {
-            return;
-        };
-        when
-    };
-    if !when.is_finite() {
-        throw_type_error(scope, "Audio source start time must be finite.");
+    if source_started(scope, node) {
+        throw_dom_exception(scope, "InvalidStateError", 11, "Failed to execute 'start' on 'AudioScheduledSourceNode': cannot call start more than once.");
         return;
     }
-    if when < 0.0 {
-        throw_range_error(scope, "Audio source start time must not be negative.");
-        return;
-    }
-    if start.is_finite() {
-        throw_dom_exception(
-            scope,
-            "InvalidStateError",
-            11,
-            "The audio source has already been started.",
-        );
-        return;
-    }
+    let Some(when) = scheduled_time(scope, args.get(0), "start", "AudioScheduledSourceNode") else { return; };
     set_web_audio_number_slot(scope, node, START_TIME, when);
+}
+
+/// 记录停止时间；调用方已确认节点启动过，再次调用以最后一次为准。
+pub(super) fn stop_source<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) {
+    if let Some(when) = scheduled_time(scope, args.get(0), "stop", "AudioScheduledSourceNode") { set_web_audio_number_slot(scope, args.this(), STOP_TIME, when); }
 }
 
 fn has_started_source<'s>(
@@ -379,7 +373,8 @@ fn has_started_source<'s>(
             continue;
         }
         visited.push(node);
-        if web_audio_number_slot(scope, node, START_TIME).is_some_and(|start| start < end_time) {
+        let stop = web_audio_number_slot(scope, node, STOP_TIME).unwrap_or(f64::INFINITY);
+        if web_audio_number_slot(scope, node, START_TIME).is_some_and(|start| start < end_time && start < stop) {
             return true;
         }
         pending.extend(objects(scope, node, INPUTS));

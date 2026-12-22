@@ -39,7 +39,7 @@ pub(crate) use global_scope::{
     ensure_worker_opfs_directory_iterator_registry, ensure_worker_opfs_handle_registry,
     forget_nested_worker_context, forget_worker_broadcast_channel_wrapper,
     forget_worker_message_port_wrapper, get_worker_state, park_worker_message_port_task,
-    register_worker_broadcast_channel_wrapper, register_worker_message_port_wrapper,
+    queue_worker_internal_task_after, register_worker_broadcast_channel_wrapper, register_worker_message_port_wrapper,
     register_worker_opfs_iterator_task, register_worker_opfs_move_task, register_worker_opfs_task,
     register_worker_webcrypto_task, register_worker_websocket, reserve_nested_worker_context,
     send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity, start_worker_message_port_tasks,

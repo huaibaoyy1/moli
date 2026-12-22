@@ -41,7 +41,7 @@ struct LegacyStorageQuotaObjectDeclaration {}
 struct LegacyStorageQuotaPrototypeDeclaration {
     #[webapi(method, length = 1, callback = legacy_storage_quota_query_usage_and_quota_callback)]
     query_usage_and_quota: (),
-    #[webapi(method, length = 2, callback = legacy_storage_quota_request_quota_callback)]
+    #[webapi(method, length = 1, callback = legacy_storage_quota_request_quota_callback)]
     request_quota: (),
 }
 

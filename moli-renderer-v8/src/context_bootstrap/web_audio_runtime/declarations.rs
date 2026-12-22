@@ -672,13 +672,6 @@ struct AudioBufferSourceNodePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AudioScheduledSourceNode, enumerable)]
-struct AudioScheduledSourceNodePrototypeDeclaration {
-    #[webapi(method, length = 0, callback = audio_scheduled_source_start_callback)]
-    start: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioListener, enumerable)]
 struct AudioListenerPrototypeDeclaration {
     #[webapi(accessor_property = "positionX", getter = audio_listener_position_x_getter)]
@@ -756,12 +749,6 @@ pub(in crate::context_bootstrap) fn install_web_audio_template_bindings<'s>(
         }
         "AudioBufferSourceNode" => {
             AudioBufferSourceNodePrototypeDeclaration::initialize_prototype_template(
-                scope,
-                template.prototype_template(scope),
-            );
-        }
-        "AudioScheduledSourceNode" => {
-            AudioScheduledSourceNodePrototypeDeclaration::initialize_prototype_template(
                 scope,
                 template.prototype_template(scope),
             );
@@ -971,7 +958,8 @@ fn audio_listener<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Obj
 
 pub(in crate::context_bootstrap) fn audio_buffer_source_start_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).map(|value| value.boolean_value(scope)).unwrap_or(false) { throw_dom_exception(scope, "InvalidStateError", 11, "The AudioBufferSourceNode has already been started."); return; }
+    if get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).map(|value| value.boolean_value(scope)).unwrap_or(false) { throw_dom_exception(scope, "InvalidStateError", 11, "Failed to execute 'start' on 'AudioBufferSourceNode': cannot call start more than once."); return; }
+    if graph::scheduled_time(scope, args.get(0), "start", "AudioBufferSourceNode").is_none() { return; }
     set_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT, v8::Boolean::new(scope, true).into());
     rv.set_undefined();
 }
@@ -983,6 +971,16 @@ pub(in crate::context_bootstrap) fn audio_scheduled_source_start_callback<'s>(sc
     else { throw_type_error(scope, "Illegal invocation"); }
 }
 
+/// 停止 oscillator 或 buffer source；尚未启动抛 InvalidStateError，时间非法抛 TypeError 或 RangeError。
+/// shortcut: 只记录停止时间并让它参与“是否有声音”的判断，不在停止后派发 `ended`；页面依赖该事件时再接入音频时钟。
+pub(in crate::context_bootstrap) fn audio_scheduled_source_stop_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let buffer_source = web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this());
+    if !buffer_source && !web_api_interfaces::OscillatorNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let started = if buffer_source { get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).is_some_and(|value| value.boolean_value(scope)) } else { graph::source_started(scope, args.this()) };
+    if !started { throw_dom_exception(scope, "InvalidStateError", 11, "Failed to execute 'stop' on 'AudioScheduledSourceNode': cannot call stop without calling start first."); return; }
+    graph::stop_source(scope, &args);
+}
+
 /// 映射固定属性到对应私有槽；参数为编译期 WebIDL 属性名；返回槽名；未知名触发不可达分支；调用方仅传已声明键。
 fn audio_source_property_slot(key: &'static str) -> &'static str { match key { "buffer" => AUDIO_SOURCE_BUFFER_SLOT, "playbackRate" => AUDIO_SOURCE_PLAYBACK_RATE_SLOT, "detune" => AUDIO_SOURCE_DETUNE_SLOT, "loop" => AUDIO_SOURCE_LOOP_SLOT, "loopStart" => AUDIO_SOURCE_LOOP_START_SLOT, "loopEnd" => AUDIO_SOURCE_LOOP_END_SLOT, _ => unreachable!("known AudioBufferSourceNode property") } }
 /// 读取 AudioBufferSourceNode 私有属性；参数为 Realm、receiver、返回槽和固定属性名；返回属性原值；非法 receiver 抛 TypeError；不克隆AudioParam/Buffer。
@@ -990,9 +988,9 @@ fn audio_source_property_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 /// 更新 AudioBufferSourceNode 私有属性；参数为 Realm、receiver、固定属性名和值；无返回值；非法 receiver 抛 TypeError；只由原型setter调用。
 fn audio_source_property_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, key: &'static str) { if !web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; } set_private_value(scope, args.this(), audio_source_property_slot(key), args.get(0)); }
 /// 读取 buffer 引用；参数为 Realm、receiver 与返回槽；返回原 AudioBuffer 或 null；非法 receiver 抛 TypeError；保持对象 identity。
-fn audio_buffer_source_buffer_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "buffer"); }
+pub(in crate::context_bootstrap) fn audio_buffer_source_buffer_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "buffer"); }
 /// 保存 buffer 引用；参数为 Realm、receiver 和待存值；无返回值；非法 receiver 抛 TypeError；保留原对象而不包装。
-fn audio_buffer_source_buffer_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_setter(scope, args, "buffer"); }
+pub(in crate::context_bootstrap) fn audio_buffer_source_buffer_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_setter(scope, args, "buffer"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_playback_rate_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "playbackRate"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_detune_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "detune"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_loop_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "loop"); }

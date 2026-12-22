@@ -137,7 +137,8 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         );
         return;
     };
-    let options = args.get(1).to_object(scope);
+    // 省略、undefined 与 null 都等于空字典；`to_object` 会为它们留下待抛异常。
+    let options = v8::Local::<v8::Object>::try_from(args.get(1)).ok();
     let Some(navigate_history_kind) = parse_navigation_navigate_history_kind(scope, options) else {
         return;
     };

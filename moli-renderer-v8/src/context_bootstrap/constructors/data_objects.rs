@@ -314,10 +314,10 @@ fn construct_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
             if let Some(value) = member(scope, options, "url")? { url = value.to_string(scope)?.to_rust_string_lossy(scope); }
         }
         super::dom_exception::initialize_dom_exception_subclass(scope, this, &message, interface);
-        let (error, url, code) = (text_value(scope, &error), text_value(scope, &url), v8::Integer::new(scope, 0));
+        let (error, url, code) = (text_value(scope, &error), text_value(scope, &url), text_value(scope, ""));
         set_bulk_value(scope, this, "IdentityCredentialError::error", error);
         set_bulk_value(scope, this, "IdentityCredentialError::url", url);
-        set_bulk_value(scope, this, "IdentityCredentialError::code", code.into());
+        set_bulk_value(scope, this, "IdentityCredentialError::code", code);
     }
     Some(())
 }

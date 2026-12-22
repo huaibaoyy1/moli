@@ -28,7 +28,7 @@ struct AnimationTriggerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioBufferSourceNode)]
 struct AudioBufferSourceNodeSurfaceDeclaration {
-    #[webapi(accessor_property, name = "buffer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode::buffer"), enumerable)]
+    #[webapi(accessor_property, name = "buffer", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_buffer_getter, setter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_buffer_setter, enumerable)]
     buffer: (),
     #[webapi(accessor_property, name = "playbackRate", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_playback_rate_getter, enumerable)]
     playback_rate: (),
@@ -189,9 +189,9 @@ struct AudioPlaybackStatsSurfaceDeclaration {
 struct AudioScheduledSourceNodeSurfaceDeclaration {
     #[webapi(accessor_property, name = "onended", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioScheduledSourceNode"), enumerable)]
     onended: (),
-    #[webapi(method, name = "start", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioScheduledSourceNode"), enumerable)]
+    #[webapi(method, name = "start", length = 0, callback = crate::context_bootstrap::web_audio_runtime::audio_scheduled_source_start_callback, enumerable)]
     start: (),
-    #[webapi(method, name = "stop", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioScheduledSourceNode"), enumerable)]
+    #[webapi(method, name = "stop", length = 0, callback = crate::context_bootstrap::web_audio_runtime::audio_scheduled_source_stop_callback, enumerable)]
     stop: (),
 }
 

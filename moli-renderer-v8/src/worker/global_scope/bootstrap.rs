@@ -34,8 +34,10 @@ struct WorkerGlobalStatePrototypeDeclaration {
     navigator: (),
     #[webapi(accessor_property = "indexedDB", getter = worker_global_state_getter, data = v8str(scope, "indexedDB"))]
     indexed_db: (),
-    #[webapi(accessor_property, getter = worker_global_state_getter, setter = worker_global_performance_setter, data = v8str(scope, "performance"))]
+    #[webapi(accessor_property, getter = worker_global_state_getter, setter = worker_global_replaceable_setter, data = v8str(scope, "performance"))]
     performance: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, setter = worker_global_replaceable_setter, data = v8str(scope, "scheduler"))]
+    scheduler: (),
 }
 
 /// `WorkerGlobalScope.prototype` 在 Chrome 154 中的属性顺序；安装分散在多处，最后统一按此排列。
@@ -45,12 +47,16 @@ const WORKER_GLOBAL_SCOPE_ORDER: &[&str] = &[
     "atob", "btoa", "queueMicrotask", "reportError", "structuredClone", "clearInterval", "clearTimeout", "setInterval", "setTimeout",
 ];
 
-/// 给可替换的 `performance` 赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象。
-fn worker_global_performance_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+/// 给可替换的成员（`performance`、`scheduler`）赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象；`data` 为属性名。
+fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
     if !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let _ = global.define_own_property(scope, v8str(scope, "performance").into(), args.get(0), v8::PropertyAttribute::NONE);
+    let Ok(name) = v8::Local::<v8::Name>::try_from(args.data()) else { return };
+    let _ = global.define_own_property(scope, name, args.get(0), v8::PropertyAttribute::NONE);
 }
+
+/// `WorkerGlobalScope.scheduler` 的缓存槽，首次读取时创建。
+const WORKER_SCHEDULER_SLOT: &str = "__moliWorkerScheduler";
 
 /// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 不是当前全局对象时抛 TypeError。
 fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
@@ -67,6 +73,14 @@ fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
             match crate::context_bootstrap::ensure_worker_navigator_in_current_realm(scope) {
                 Ok(navigator) => rv.set(navigator.into()),
                 Err(error) => moli_v8_util::throw_error(scope, &format!("Failed to materialize WorkerNavigator: {error}")),
+            }
+            return;
+        }
+        "scheduler" => {
+            if let Some(scheduler) = get_private_value(scope, global, WORKER_SCHEDULER_SLOT) { rv.set(scheduler); return; }
+            match crate::context_bootstrap::build_worker_scheduler(scope) {
+                Ok(scheduler) => { set_private_value(scope, global, WORKER_SCHEDULER_SLOT, scheduler.into()); rv.set(scheduler.into()); }
+                Err(error) => moli_v8_util::throw_error(scope, &error.to_string()),
             }
             return;
         }
@@ -117,8 +131,21 @@ struct WorkerGlobalCommonOperationsDeclaration {
     structured_clone: (),
     #[webapi(method, callback = worker_fetch_callback, length = 1)]
     fetch: (),
+    #[webapi(method = "reportError", callback = worker_report_error_callback, length = 1)]
+    report_error: (),
     #[webapi(method = "importScripts", callback = worker_import_scripts_callback, length = 0)]
     import_scripts: (),
+}
+
+/// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；缺参数或 receiver 不对时抛 TypeError。
+fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let global = scope.get_current_context().global(scope);
+    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if args.length() == 0 { throw_type_error(scope, "Failed to execute 'reportError' on 'WorkerGlobalScope': 1 argument required, but only 0 present."); return; }
+    let message = v8::Exception::create_message(scope, args.get(0));
+    let mut report = crate::exception_reporting::build_exception_report_without_stack(scope, Some(args.get(0)), Some(message));
+    report.exception.get_or_insert_with(|| v8::Global::new(scope, args.get(0)));
+    let _ = crate::worker::dispatch_current_worker_callback_exception(scope, report);
 }
 
 /// 每个 Worker 全局的字体集合，首次读取时创建。
@@ -243,6 +270,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         realm_kind,
         secure_context,
     )?;
+    if secure_context { crate::context_bootstrap::install_worker_gpu_constants(scope, global); }
     install_worker_performance(scope, global)?;
     crate::context_bootstrap::install_trusted_types_runtime_state(scope, global)?;
     let require_trusted_types_for_script =

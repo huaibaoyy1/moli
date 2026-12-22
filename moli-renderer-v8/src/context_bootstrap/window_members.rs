@@ -105,6 +105,16 @@ pub(super) fn gpu_constants_getter<'s>(scope: &mut v8::PinScope<'s, '_>, name: v
     rv.set(object.into());
 }
 
+/// 在 Worker 全局对象上安装 WebGPU 常量组；只应在安全上下文调用。
+pub(crate) fn install_worker_gpu_constants<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>) {
+    for (group, _) in GPU_CONSTANTS {
+        let _ = global.set_lazy_data_property_with_configuration(scope, v8str(scope, group).into(), v8::LazyDataPropertyConfiguration::new(gpu_constants_getter).property_attribute(v8::PropertyAttribute::DONT_ENUM));
+    }
+}
+
+/// 为 Worker 全局创建 `scheduler`；缓存由调用方负责，接口原型创建失败时返回错误。
+pub(crate) fn build_worker_scheduler<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { build_member(scope, "scheduler") }
+
 fn style_media_type_getter<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     rv.set(v8str(scope, "screen").into());
 }

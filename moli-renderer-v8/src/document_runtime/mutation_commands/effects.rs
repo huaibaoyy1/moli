@@ -289,6 +289,9 @@ fn start_connected_child_document_script(
     }
 }
 
+/// 在当前调用栈同步执行刚插入主文档的内联经典脚本。
+///
+/// 编译或运行抛错时在 `document.currentScript` 仍指向该脚本期间向 `window` 派发 `error`，不会把异常传给执行插入操作的代码。
 fn execute_committed_inline_classic_script(
     runtime: &mut DocumentRuntime,
     scope: &mut v8::PinScope<'_, '_>,
@@ -308,16 +311,10 @@ fn execute_committed_inline_classic_script(
     ) else {
         return;
     };
-    let Some(source) = v8::String::new(scope, &source) else {
-        return;
-    };
-    let Some(script) = v8::Script::compile(scope, source, None) else {
-        return;
-    };
     unsafe { &mut *host_ptr }.push_current_inline_script(node);
-    let run_result = crate::script_execution::execute_compiled_script(scope, script);
+    let result = crate::script_vm::execute_source_text_on_current_stack(scope, &source, None, None, 0, None, false);
     unsafe { &mut *host_ptr }.pop_current_inline_script(node);
-    if run_result.is_some() {
+    if result.is_ok() {
         let _ = runtime.enqueue_script_event_lifecycle_work(
             crate::host::ScriptEventKind::Load,
             &host_script_handle,

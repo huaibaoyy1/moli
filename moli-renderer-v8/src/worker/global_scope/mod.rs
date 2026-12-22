@@ -150,6 +150,7 @@ pub(in crate::worker) use content_security_policy::{
     fulfill_pending_worker_csp_report,
 };
 pub(crate) use fetch::*;
+pub(crate) use timers::queue_worker_internal_task_after;
 use import_scripts::*;
 use timers::*;
 pub(crate) use xhr::*;

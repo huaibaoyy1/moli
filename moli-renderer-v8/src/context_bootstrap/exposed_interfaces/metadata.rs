@@ -134,20 +134,37 @@ const SECURE_CONTEXT_ONLY_INTERFACE_NAMES: &[&str] = &[
 ];
 /// Window 与各类 Worker 都暴露的平台接口。
 const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
-    "Permissions", "PermissionStatus", "FontFace", "FontFaceSet", "NetworkInformation", "LockManager", "Lock", "HID",
-    "USB", "Serial", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
+    "Permissions", "PermissionStatus", "FontFace", "FontFaceSet", "NetworkInformation", "LockManager", "Lock", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
     "GPUCanvasContext", "GPUCommandBuffer", "GPUCommandEncoder", "GPUCompilationInfo", "GPUCompilationMessage", "GPUComputePassEncoder", "GPUComputePipeline", "GPUDevice",
     "GPUDeviceLostInfo", "GPUError", "GPUExternalTexture", "GPUInternalError", "GPUOutOfMemoryError", "GPUPipelineError", "GPUPipelineLayout", "GPUQuerySet",
     "GPUQueue", "GPURenderBundle", "GPURenderBundleEncoder", "GPURenderPassEncoder", "GPURenderPipeline", "GPUSampler", "GPUShaderModule", "GPUSupportedFeatures",
     "GPUSupportedLimits", "GPUTexture", "GPUTextureView", "GPUUncapturedErrorEvent", "GPUValidationError",
+    "BackgroundFetchManager", "BackgroundFetchRecord", "BackgroundFetchRegistration", "CSSKeywordValue", "CSSMathClamp", "CSSMathInvert",
+    "CSSMathMax", "CSSMathMin", "CSSMathNegate", "CSSMathProduct", "CSSMathSum", "CSSMathValue", "CSSNumericArray", "CSSNumericValue", "CSSSkewX",
+    "CSSSkewY", "CSSStyleValue", "CSSUnitValue", "CSSUnparsedValue", "CreateMonitor", "CropTarget", "DOMMatrix", "DOMMatrixReadOnly", "DOMPoint",
+    "DOMPointReadOnly", "DOMQuad", "IDBRecord", "ImageBitmapRenderingContext", "Observable", "Origin", "PerformanceEntry", "PerformanceMark",
+    "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming", "PerformanceServerTiming", "ReportBody",
+    "ReportingObserver", "RestrictionTarget", "Scheduler", "Subscriber", "TaskController", "TaskPriorityChangeEvent", "TaskSignal",
+    "TrustedTypePolicy", "TrustedTypePolicyFactory", "URLPattern", "UserActivation", "WGSLLanguageFeatures", "WebSocketError", "WebSocketStream",
+    "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream", "WebTransportError",
 ];
 const WORKER_ONLY_INTERFACE_NAMES: &[&str] = &["WorkerNavigator", "WorkerLocation"];
+/// Window 与专用 Worker 暴露，SharedWorker 与 ServiceWorker 没有。
+const WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES: &[&str] = &[
+    "AudioData", "AudioDecoder", "AudioEncoder", "EncodedAudioChunk", "EncodedVideoChunk", "HID", "HIDConnectionEvent", "HIDDevice",
+    "HIDInputReportEvent", "IdleDetector", "ImageDecoder", "ImageTrack", "ImageTrackList", "MediaSource", "MediaSourceHandle", "RTCDataChannel",
+    "RTCEncodedAudioFrame", "RTCEncodedVideoFrame", "Serial", "SerialPort", "SourceBuffer", "SourceBufferList", "USB", "USBAlternateInterface",
+    "USBConfiguration", "USBConnectionEvent", "USBDevice", "USBEndpoint", "USBInTransferResult", "USBInterface", "USBIsochronousInTransferPacket",
+    "USBIsochronousInTransferResult", "USBIsochronousOutTransferPacket", "USBIsochronousOutTransferResult", "USBOutTransferResult", "VideoColorSpace",
+    "VideoDecoder", "VideoEncoder", "VideoFrame", "Worker",
+];
 const WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES: &[&str] = &[
-    "Worker",
     "ProgressEvent",
     "XMLHttpRequestEventTarget",
     "XMLHttpRequestUpload",
     "XMLHttpRequest",
+    "FileSystemObserver", "NavigationPreloadManager", "PeriodicSyncManager", "PressureObserver", "PressureRecord", "PushManager", "PushSubscription",
+    "PushSubscriptionOptions", "ServiceWorkerRegistration", "SyncManager",
 ];
 const DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES: &[&str] = &["FileReaderSync"];
 
@@ -185,7 +202,7 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
 const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
 /// 对象会返回给页面、但 Chrome 不在全局对象上公开的接口（IDL 中的 `[LegacyNoInterfaceObject]` 与未上线接口）。
 const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[
-    "CSSFontFaceDescriptors", "CSSFontFeatureValuesMap", "CSSPageDescriptors", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
+    "CSSFontFeatureValuesMap", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
     "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageAccessHandle", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
     "WEBGL_lose_context", "WebMCPEvent",
 ];
@@ -431,7 +448,7 @@ pub(super) fn installation_for_spec(spec: ConstructorSpec) -> GlobalInstallation
 fn exposure_for_name(name: &str) -> ExposureSet {
     match name {
         "FileSystemSyncAccessHandle" => ExposureSet::DEDICATED_WORKER_ONLY,
-        "EncodedVideoChunk" => ExposureSet::WINDOW_AND_DEDICATED_WORKER,
+        _ if WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name) => ExposureSet::WINDOW_AND_DEDICATED_WORKER,
         _ if WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name) => {
             ExposureSet::WINDOW_DEDICATED_AND_SHARED_WORKER
         }
@@ -686,7 +703,7 @@ mod tests {
         let worker = table.metadata_by_name("Worker").expect("Worker metadata");
         assert!(worker.is_exposed(RealmKind::Window, true));
         assert!(worker.is_exposed(RealmKind::DedicatedWorker, true));
-        assert!(worker.is_exposed(RealmKind::SharedWorker, true));
+        assert!(!worker.is_exposed(RealmKind::SharedWorker, true));
         assert!(!worker.is_exposed(RealmKind::ServiceWorker, true));
 
         for name in [

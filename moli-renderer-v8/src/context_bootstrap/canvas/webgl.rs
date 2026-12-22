@@ -14,7 +14,8 @@ const WEBGL_ERROR_SLOT: &str = "__moliWebGlError";
 const WEBGL_VIEWPORT: u32 = 0x0BA2;
 const WEBGL_INVALID_VALUE: u32 = 0x0501;
 const WEBGL_INVALID_ENUM: u32 = 0x0500;
-const WEBGL_MAX_VIEWPORT_DIMS: [i32; 2] = [8192, 8192];
+/// 与 `MAX_VIEWPORT_DIMS` 公布的上限一致。
+const WEBGL_MAX_VIEWPORT_DIMS: [i32; 2] = [32767, 32767];
 const WEBGL2_DRAWING_BUFFER_COLOR_SPACE_SLOT: &str = "__moliWebGl2DrawingBufferColorSpace";
 const WEBGL2_UNPACK_COLOR_SPACE_SLOT: &str = "__moliWebGl2UnpackColorSpace";
 const WEBGL_ANISOTROPY_PROTOTYPE_SLOT: &str = "__moliWebGlAnisotropyPrototype";

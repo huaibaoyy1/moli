@@ -259,69 +259,6 @@ const LIGHTWEIGHT_STYLE_PROPERTIES: &[&str] = &[
     "word-spacing",
     "writing-mode",
 ];
-const CSS_STYLE_DECLARATION_PROPERTY_ALIASES: &[&str] = &["color-adjust"];
-const CSS_STYLE_DECLARATION_WEBKIT_ALIASES: &[&str] = &[
-    "webkitAlignContent",
-    "webkitAlignItems",
-    "webkitAlignSelf",
-    "webkitAnimation",
-    "webkitAnimationDelay",
-    "webkitAnimationDirection",
-    "webkitAnimationDuration",
-    "webkitAnimationFillMode",
-    "webkitAnimationIterationCount",
-    "webkitAnimationName",
-    "webkitAnimationPlayState",
-    "webkitAnimationTimingFunction",
-    "webkitAppearance",
-    "webkitBackfaceVisibility",
-    "WebKitBackgroundClip",
-    "webkitBackgroundOrigin",
-    "webkitBackgroundSize",
-    "webkitBorderBottomLeftRadius",
-    "webkitBorderBottomRightRadius",
-    "webkitBorderRadius",
-    "webkitBorderTopLeftRadius",
-    "webkitBorderTopRightRadius",
-    "webkitBoxShadow",
-    "webkitBoxSizing",
-    "webkitFilter",
-    "webkitFlex",
-    "webkitFlexBasis",
-    "webkitFlexDirection",
-    "webkitFlexFlow",
-    "webkitFlexGrow",
-    "webkitFlexShrink",
-    "webkitFlexWrap",
-    "webkitJustifyContent",
-    "webkitMask",
-    "webkitMaskBoxImage",
-    "webkitMaskBoxImageOutset",
-    "webkitMaskBoxImageRepeat",
-    "webkitMaskBoxImageSlice",
-    "webkitMaskBoxImageSource",
-    "webkitMaskBoxImageWidth",
-    "webkitMaskClip",
-    "webkitMaskComposite",
-    "webkitMaskImage",
-    "webkitMaskOrigin",
-    "webkitMaskPosition",
-    "webkitMaskRepeat",
-    "webkitMaskSize",
-    "webkitOrder",
-    "webkitPerspective",
-    "webkitPerspectiveOrigin",
-    "webkitTransform",
-    "webkitTransformOrigin",
-    "webkitTransformStyle",
-    "webkitTransition",
-    "webkitTransitionDelay",
-    "webkitTransitionDuration",
-    "webkitTransitionProperty",
-    "webkitTransitionTimingFunction",
-    "webkitUserSelect",
-];
-
 static CSS_STYLE_DECLARATION_EXPOSED_PROPERTY_NAMES: LazyLock<HashSet<String>> =
     LazyLock::new(|| {
         let mut names = HashSet::new();
@@ -359,60 +296,7 @@ pub(crate) fn css_style_declaration_standard_property_names() -> &'static [&'sta
     &CSS_STYLE_DECLARATION_STANDARD_PROPERTY_NAMES
 }
 
-fn for_each_css_style_declaration_exposed_property_name(visit: &mut impl FnMut(&str)) {
-    let mut seen = HashSet::new();
-    for name in css_style_declaration_standard_property_names() {
-        for_each_css_property_accessor_name(name, &mut |name| {
-            if seen.insert(name.to_owned()) {
-                visit(name);
-            }
-        });
-    }
-    for_each_css_style_declaration_compat_alias_name_with_seen(&mut seen, visit);
-}
-
-fn for_each_css_style_declaration_compat_alias_name(visit: &mut impl FnMut(&str)) {
-    let mut seen = HashSet::new();
-    for_each_css_style_declaration_compat_alias_name_with_seen(&mut seen, visit);
-}
-
-fn for_each_css_style_declaration_compat_alias_name_with_seen(
-    seen: &mut HashSet<String>,
-    visit: &mut impl FnMut(&str),
-) {
-    for name in CSS_STYLE_DECLARATION_PROPERTY_ALIASES {
-        for_each_css_property_accessor_name(name, &mut |name| {
-            if seen.insert(name.to_owned()) {
-                visit(name);
-            }
-        });
-    }
-    for alias in CSS_STYLE_DECLARATION_WEBKIT_ALIASES {
-        if seen.insert((*alias).to_owned()) {
-            visit(alias);
-        }
-        if let Some(property_name) = webkit_css_property_name_for_alias(alias) {
-            for_each_css_property_accessor_name(&property_name, &mut |name| {
-                if seen.insert(name.to_owned()) {
-                    visit(name);
-                }
-            });
-        }
-    }
-}
-
-fn for_each_css_property_accessor_name(css_property_name: &str, visit: &mut impl FnMut(&str)) {
-    visit(css_property_name);
-    if let Some(camel_name) = camel_case_style_property_name(css_property_name)
-        && camel_name != css_property_name
-    {
-        visit(&camel_name);
-    }
-    if let Some(webkit_name) = webkit_cased_style_property_name(css_property_name) {
-        visit(&webkit_name);
-    }
-}
-
+#[cfg(test)]
 fn webkit_cased_style_property_name(property: &str) -> Option<String> {
     let suffix = property.strip_prefix("-webkit-")?;
     let camel = camel_case_style_property_name(suffix)?;
@@ -438,6 +322,7 @@ fn webkit_css_property_name_for_alias(alias: &str) -> Option<String> {
     None
 }
 
+#[cfg(test)]
 fn uppercase_ascii_head(input: &str) -> String {
     let mut chars = input.chars();
     let Some(first) = chars.next() else {

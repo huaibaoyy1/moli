@@ -837,20 +837,6 @@ pub(super) struct HtmlMarqueeElementCompositePrototypeDeclaration {
     stop: (),
 }
 
-/// 为 HTMLTableElement 尚未实现业务语义的 legacy 属性提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLTableElement 时由 receiver helper 抛出 TypeError。
-fn table_legacy_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLTableElement", "legacy", "table").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn table_legacy_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLTableElement", "legacy", "table");
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLTableElement, enumerable, receiver)]
 pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
@@ -881,21 +867,21 @@ pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
     rows: (),
     #[webapi(accessor_property, enumerable, getter = html_align_getter_function, setter = html_align_setter_function, data = ElementReflectionInterface::HtmlTableElement)]
     align: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableBorder)]
     border: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableFrame)]
     frame: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableRules)]
     rules: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableSummary)]
     summary: (),
     #[webapi(accessor_property, enumerable, getter = html_width_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::TableWidth)]
     width: (),
     #[webapi(accessor_property = "bgColor", enumerable, getter = html_bg_color_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, setter_data = NullToEmptyDomStringReflection::TableBgColor)]
     bg_color: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property = "cellPadding", enumerable, getter = dom_string_reflection_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, data = DomStringReflection::TableCellPadding, setter_data = NullToEmptyDomStringReflection::TableCellPadding)]
     cell_padding: (),
-    #[webapi(accessor_property = "cellSpacing", enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property = "cellSpacing", enumerable, getter = dom_string_reflection_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, data = DomStringReflection::TableCellSpacing, setter_data = NullToEmptyDomStringReflection::TableCellSpacing)]
     cell_spacing: (),
     #[webapi(method = "createCaption", enumerable, callback = table_create_caption_callback)]
     create_caption: (),

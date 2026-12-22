@@ -185,14 +185,6 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
         kind: ConstructorKind::CssUnitValue,
     },
     ConstructorSpec {
-        interface: web_api_interfaces::CSSFontFaceDescriptors::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
-    },
-    ConstructorSpec {
-        interface: web_api_interfaces::CSSPageDescriptors::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
-    },
-    ConstructorSpec {
         interface: web_api_interfaces::CSSFontFeatureValuesMap::DESCRIPTOR,
         kind: ConstructorKind::Illegal,
     },

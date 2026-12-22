@@ -43,12 +43,14 @@ fn queue(scope: &mut v8::PinScope<'_, '_>) -> SharedQueue {
     queue
 }
 
-/// 向页面任务队列提交一次取任务动作；`task` 为延迟到期后需要转为就绪的任务编号。
+/// 向页面或 Worker 的任务队列提交一次取任务动作；`task` 为延迟到期后需要转为就绪的任务编号。
 fn schedule(scope: &mut v8::PinScope<'_, '_>, task: Option<u64>, delay_ms: u64) -> bool {
-    let Some(host) = context_host_ptr_from_global_bridge(scope) else { return false; };
     let data = v8::BigInt::new_from_u64(scope, task.unwrap_or(u64::MAX));
     let Some(callback) = v8::Function::builder(run_callback).data(data.into()).build(scope) else { return false; };
-    unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay_ms)
+    match context_host_ptr_from_global_bridge(scope) {
+        Some(host) => unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay_ms),
+        None => crate::worker::queue_worker_internal_task_after(scope, callback, delay_ms),
+    }
 }
 
 /// 信号的优先级改变后，更新仍在排队且跟随该信号的任务；下次取任务时按新优先级竞争。

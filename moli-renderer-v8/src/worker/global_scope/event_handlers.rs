@@ -31,6 +31,7 @@ const WORKER_GLOBAL_ONNOTIFICATIONCLOSE_SLOT: &str = "__moliWorkerGlobalOnNotifi
 const WORKER_GLOBAL_ONUNHANDLEDREJECTION_SLOT: &str = "__moliWorkerGlobalOnUnhandledRejection";
 
 const WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT: &str = "__moliWorkerGlobalOnRejectionHandled";
+const WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT: &str = "__moliWorkerGlobalOnLanguageChange";
 
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
@@ -53,6 +54,8 @@ struct WorkerGlobalCommonEventHandlersDeclaration {
         setter = worker_global_onrejectionhandled_setter
     )]
     onrejectionhandled: (),
+    #[webapi(accessor_property = "onlanguagechange", getter = worker_global_onlanguagechange_getter, setter = worker_global_onlanguagechange_setter)]
+    onlanguagechange: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -92,6 +95,8 @@ struct WorkerGlobalCommonEventHandlerStateDeclaration {
     onunhandledrejection: (),
     #[webapi(slot = WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT, init = "null")]
     onrejectionhandled: (),
+    #[webapi(slot = WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT, init = "null")]
+    onlanguagechange: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -628,6 +633,16 @@ fn worker_global_onrejectionhandled_setter<'s>(
         WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT,
         Some("rejectionhandled"),
     );
+}
+
+/// 读取 `onlanguagechange`；未设置时为 null。
+fn worker_global_onlanguagechange_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    rv.set(worker_global_event_handler_value(scope, args.this(), WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT));
+}
+
+/// 设置 `onlanguagechange`；非对象值按 null 处理。
+fn worker_global_onlanguagechange_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    set_worker_global_event_handler(scope, args.this(), args.get(0), WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT, Some("languagechange"));
 }
 
 pub(in crate::worker) fn service_worker_fetch_handler_type<'s>(

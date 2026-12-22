@@ -228,6 +228,7 @@ pub(crate) use event_handlers::{
     EventAttributeHandlerScope, compile_event_attribute_handler_for_owner,
     initialize_parser_inserted_body_window_event_handlers,
 };
+use event_handlers::{event_handler_property_value_for_target, set_event_handler_property_for_target};
 use event_handlers::{
     body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
     body_onload_setter_function, body_onmessageerror_getter_function,

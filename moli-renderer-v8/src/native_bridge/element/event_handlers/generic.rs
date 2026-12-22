@@ -383,7 +383,7 @@ fn install_event_handler_properties<'s>(
     }
 }
 
-fn event_handler_property_value_for_target<'s>(
+pub(in crate::native_bridge::element) fn event_handler_property_value_for_target<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut super::super::super::JsContextHost,
     target: EventTargetHandle,
@@ -400,7 +400,7 @@ fn event_handler_property_value_for_target<'s>(
         .unwrap_or_else(|| v8::null(scope).into())
 }
 
-fn set_event_handler_property_for_target<'s>(
+pub(in crate::native_bridge::element) fn set_event_handler_property_for_target<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut super::super::super::JsContextHost,
     target: EventTargetHandle,

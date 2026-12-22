@@ -16,8 +16,8 @@ enum RealmDependentFinalizer {
     XmlHttpRequestEventTargetState,
     PointerEventSecureContextSurface,
     PerformanceObserverSupportedEntryTypes,
-    /// 页面拿得到对象、但全局没有该接口：原型不带 `constructor`，标签换成 Chrome 的内部名，`None` 表示沿用父接口的标签。
-    HiddenInterface(Option<&'static str>),
+    /// 页面拿得到对象、但全局没有该接口：原型不带 `constructor`，标签换成 Chrome 的内部名。
+    HiddenInterface(&'static str),
 }
 
 const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = &[
@@ -59,13 +59,11 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
         "PerformanceObserver",
         RealmDependentFinalizer::PerformanceObserverSupportedEntryTypes,
     ),
-    ("CSSFontFaceDescriptors", RealmDependentFinalizer::HiddenInterface(None)),
-    ("CSSPageDescriptors", RealmDependentFinalizer::HiddenInterface(None)),
-    ("FileSystem", RealmDependentFinalizer::HiddenInterface(Some("DOMFileSystem"))),
-    ("FileSystemDirectoryEntry", RealmDependentFinalizer::HiddenInterface(Some("DirectoryEntry"))),
-    ("FileSystemDirectoryReader", RealmDependentFinalizer::HiddenInterface(Some("DirectoryReader"))),
-    ("FileSystemEntry", RealmDependentFinalizer::HiddenInterface(Some("Entry"))),
-    ("FileSystemFileEntry", RealmDependentFinalizer::HiddenInterface(Some("FileEntry"))),
+    ("FileSystem", RealmDependentFinalizer::HiddenInterface("DOMFileSystem")),
+    ("FileSystemDirectoryEntry", RealmDependentFinalizer::HiddenInterface("DirectoryEntry")),
+    ("FileSystemDirectoryReader", RealmDependentFinalizer::HiddenInterface("DirectoryReader")),
+    ("FileSystemEntry", RealmDependentFinalizer::HiddenInterface("Entry")),
+    ("FileSystemFileEntry", RealmDependentFinalizer::HiddenInterface("FileEntry")),
 ];
 
 /// Chrome 在接口建好后才补装部分成员，因此它们排在 `constructor` 之后；值为第一个这样的成员。
@@ -144,10 +142,9 @@ pub(super) fn finalize_materialized_interface<'s>(
 }
 
 /// 去掉隐藏接口原型上的 `constructor` 并替换标签；两者都由模板装成可配置属性。
-fn finalize_hidden_interface(scope: &mut v8::PinScope<'_, '_>, prototype: v8::Local<'_, v8::Object>, tag: Option<&'static str>) -> Result<()> {
+fn finalize_hidden_interface(scope: &mut v8::PinScope<'_, '_>, prototype: v8::Local<'_, v8::Object>, tag: &'static str) -> Result<()> {
     let tag_key = v8::Symbol::get_to_string_tag(scope);
     for key in [v8str(scope, "constructor").into(), tag_key.into()] { anyhow::ensure!(prototype.delete(scope, key) == Some(true), "隐藏接口的原型属性不可删除"); }
-    let Some(tag) = tag else { return Ok(()) };
     let installed = prototype.define_own_property(scope, tag_key.into(), v8str(scope, tag).into(), v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY);
     anyhow::ensure!(installed == Some(true), "隐藏接口的标签安装失败");
     Ok(())
@@ -192,8 +189,6 @@ mod tests {
                 "XMLHttpRequestEventTarget",
                 "PointerEvent",
                 "PerformanceObserver",
-                "CSSFontFaceDescriptors",
-                "CSSPageDescriptors",
                 "FileSystem",
                 "FileSystemDirectoryEntry",
                 "FileSystemDirectoryReader",

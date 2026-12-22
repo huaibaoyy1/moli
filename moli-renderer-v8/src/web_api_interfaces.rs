@@ -51,7 +51,6 @@ interfaces! {
     CSSConditionRule: CSSGroupingRule;
     CSSContainerRule: CSSConditionRule;
     CSSCounterStyleRule: CSSRule;
-    CSSFontFaceDescriptors: CSSStyleDeclaration;
     CSSFontFaceRule: CSSRule;
     CSSFontFeatureValuesMap;
     CSSFontFeatureValuesMapIterator = "CSSFontFeatureValuesMap Iterator";
@@ -69,7 +68,6 @@ interfaces! {
     CSSNamespaceRule: CSSRule;
     CSSNestedDeclarations: CSSRule;
     CSSNumericValue: CSSStyleValue;
-    CSSPageDescriptors: CSSStyleDeclaration;
     CSSPageRule: CSSGroupingRule;
     CSSPropertyRule: CSSRule;
     CSSRule;
@@ -77,7 +75,6 @@ interfaces! {
     CSSScopeRule: CSSGroupingRule;
     CSSStartingStyleRule: CSSGroupingRule;
     CSSStyleDeclaration;
-    CSSStyleProperties: CSSStyleDeclaration;
     CSSStyleRule: CSSRule;
     CSSStyleSheet: StyleSheet;
     CSSStyleValue;

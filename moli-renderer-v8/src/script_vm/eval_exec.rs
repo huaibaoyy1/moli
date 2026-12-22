@@ -135,6 +135,7 @@ fn script_exception_error(
     }
 }
 
+/// 向当前 Realm 的 `window` 派发未捕获异常的 `error` 事件；主文档里没有来源名的脚本以文档地址作为 `filename`。
 fn report_script_exception_to_current_window(
     scope: &mut v8::PinScope<'_, '_>,
     report: &V8ExceptionReport,
@@ -146,11 +147,13 @@ fn report_script_exception_to_current_window(
         .exception
         .as_ref()
         .map(|exception| v8::Local::new(scope, exception));
+    let main_document = report.source.is_none() && crate::context_bootstrap::child_browsing_context_handle_for_current_realm_scope(scope).is_none();
+    let fallback = if main_document { unsafe { &*host_ptr }.document_url().to_string() } else { String::new() };
     let _ = dispatch_window_error_event_with_details(
         scope,
         host_ptr,
         &report.summary,
-        report.source.as_deref().unwrap_or(""),
+        report.source.as_deref().unwrap_or(&fallback),
         report.line.unwrap_or(0) as u32,
         report.column.unwrap_or(0) as u32,
         error_value,

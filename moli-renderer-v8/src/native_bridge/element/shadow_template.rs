@@ -7,7 +7,7 @@ pub(super) struct ShadowRootPrototypeReflectionDeclaration {
     mode: (),
     #[webapi(accessor_property, enumerable, getter = shadow_root_host_getter_function)]
     host: (),
-    #[webapi(accessor_property, enumerable, getter = shadow_root_onslotchange_getter, setter = shadow_root_onslotchange_setter)]
+    #[webapi(accessor_property, enumerable, getter = shadow_root_onslotchange_getter, setter = shadow_root_onslotchange_setter, data = v8str(scope, "onslotchange"))]
     onslotchange: (),
     #[webapi(
         accessor_property = "innerHTML",
@@ -133,30 +133,16 @@ fn shadow_root_receiver<'s>(
     Some((runtime_ptr, handle))
 }
 
-/// 为暂未接入 ShadowRoot 事件存储的 onslotchange 提供 receiver-safe 占位 getter。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 返回 `null`，非法 receiver 不返回值。
-/// 异常：非法 receiver 抛出 WebIDL TypeError。
-fn shadow_root_onslotchange_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if shadow_root_receiver(scope, args.this(), "onslotchange").is_some() {
-        rv.set_null();
-    }
+/// 读取 `ShadowRoot.onslotchange`；未设置时返回 null，非法 receiver 抛 TypeError。
+fn shadow_root_onslotchange_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = shadow_root_receiver(scope, args.this(), "onslotchange") else { return };
+    rv.set(event_handler_property_value_for_target(scope, runtime_ptr, crate::document_runtime::EventTargetHandle::Node(handle), args.data()));
 }
 
-/// 为暂未接入 ShadowRoot 事件存储的 onslotchange 提供 receiver-safe 占位 setter。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 不产生返回值。
-/// 异常：非法 receiver 抛出 WebIDL TypeError。
-fn shadow_root_onslotchange_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let _ = shadow_root_receiver(scope, args.this(), "onslotchange");
+/// 设置 `ShadowRoot.onslotchange`，与 `addEventListener` 按登记顺序一起触发；非法 receiver 抛 TypeError。
+fn shadow_root_onslotchange_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = shadow_root_receiver(scope, args.this(), "onslotchange") else { return };
+    set_event_handler_property_for_target(scope, runtime_ptr, crate::document_runtime::EventTargetHandle::Node(handle), args.data(), args.get(0));
 }
 
 /// 为 ShadowRoot 的 pointerLockElement 提供 receiver-safe 空 getter。

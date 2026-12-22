@@ -1976,6 +1976,7 @@ pub(crate) fn css_font_face_rule_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_font_face_descriptors(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = css_font_face_rule_style_text_from_object(scope, rule).unwrap_or_default();
     set_style_object_css_text(scope, style, &style_text);
     if let Some(callback) = v8::Function::builder(css_font_face_rule_style_changed_callback)
@@ -1996,6 +1997,7 @@ pub(crate) fn css_page_rule_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_page_descriptors(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = css_page_rule_read_from_object(scope, rule)
         .map(|read| read.declaration_text)
         .unwrap_or_default();
@@ -2032,6 +2034,7 @@ pub(crate) fn css_margin_rule_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_style_declaration(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = if let Some(view) = css_page_margin_rule_view_from_object(scope, rule) {
         sync_css_margin_rule_slots_from_stylo_view(scope, rule, &view);
         view.style_text
@@ -2247,6 +2250,7 @@ pub(crate) fn css_keyframe_rule_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_keyframe_style_declaration(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = private_string(scope, rule, CSS_KEYFRAME_RULE_STYLE_TEXT_SLOT);
     attach_css_rule_stylo_declaration_block_to_style(scope, rule, style);
     set_style_object_css_text(scope, style, &style_text);
@@ -2356,6 +2360,7 @@ pub(crate) fn css_style_rule_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_rule_style_declaration(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = private_string(scope, rule, CSS_STYLE_RULE_STYLE_TEXT_SLOT);
     attach_css_rule_stylo_declaration_block_to_style(scope, rule, style);
     set_style_object_css_text(scope, style, &style_text);
@@ -2512,6 +2517,7 @@ pub(crate) fn css_nested_declarations_style_object<'s>(
         return style;
     }
     let style = build_lightweight_css_rule_style_declaration(scope);
+    set_lightweight_css_style_parent_rule(scope, style, rule);
     let style_text = private_string(scope, rule, CSS_NESTED_DECLARATIONS_STYLE_TEXT_SLOT);
     attach_css_rule_stylo_declaration_block_to_style(scope, rule, style);
     set_style_object_css_text(scope, style, &style_text);
