@@ -1379,7 +1379,7 @@ export interface Page {
    * 登记初始化脚本；target包含页面时立即在当前主页面和已加载的iframe执行一次。
    * @param source 完整JavaScript源码字符串；函数须自行调用，闭包不能从Node捕获。
    * @param options.target 执行范围，默认`page`：
-   * - `page`：主页面、iframe、window.open弹窗；
+   * - `page`：主页面和iframe；window.open弹窗共用打开者的原型，原型hook直接有效，不重复执行；
    * - `worker`：Dedicated（含blob、module、嵌套）和首次启动的Shared Worker，登记时只检查语法；
    * - `all`：以上全部。Worker中没有window/document，共用脚本请用self并自行判断。
    * @returns 登记和当前文档执行完成后resolve(undefined)。

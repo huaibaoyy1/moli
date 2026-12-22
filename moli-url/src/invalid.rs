@@ -90,16 +90,18 @@ mod tests {
             ("http://1 2/", "http://1%202/"),
             ("http://a*b/", "http://a%2Ab/"),
             ("http://\u{fc} b.com/", "http://xn--%20b-zra.com/"),
+            ("http://\u{fc}*b.com/", "http://xn--%2Ab-zra.com/"),
+            ("http://XN--a b/", "http://xn--a%20b/"),
+            ("http://xn--zzzzzz99999/", "http://xn--zzzzzz99999/"),
+            ("http://xn--/", "http://xn--/"),
             ("file://a b/x", "file://a%20b/x"),
         ] {
             let url = Url::parse(input).unwrap();
             assert_eq!(url.as_str(), expected, "{input}");
-            // punycode 里的转义空格无法再次解析，只检查纯 ASCII 主机。
-            if input.is_ascii() || !expected.contains("xn--") {
-                assert_eq!(Url::parse(url.as_str()).unwrap(), url, "{input}");
-            }
+            // 序列化结果必须能再次解析，否则按地址重建请求时会失败。
+            assert_eq!(Url::parse(url.as_str()).unwrap(), url, "{input}");
         }
-        for input in ["http://a%b/", "http://a<b/", "http://a%00b/", "http://a\u{7f}b/"] {
+        for input in ["http://xn--%3Cb-zra/", "http://\u{fc}.xn--a%20b/", "http://a%b/", "http://a<b/", "http://a%00b/", "http://a\u{7f}b/"] {
             assert!(Url::parse(input).is_err(), "{input}");
         }
     }

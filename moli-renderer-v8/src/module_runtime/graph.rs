@@ -349,8 +349,7 @@ impl NativeModuleGraphFetchRequest {
     }
 
     fn request(&self, request_origin: &moli_url::WebOrigin) -> anyhow::Result<Request> {
-        let request = Request::new("GET", self.source_url.as_str(), None, vec![])
-            .expect("module graph URL should already be parsed")
+        let request = Request::new("GET", self.source_url.as_str(), None, vec![])?
             .with_page_network_policy()
             .with_initiator_url(&self.initiator_url)
             .with_request_origin(request_origin.clone())

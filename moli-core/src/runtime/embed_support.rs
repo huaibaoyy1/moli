@@ -88,7 +88,7 @@ impl EmbeddedPage {
 
     /// 登记初始化源码；`script` 为源码，`target` 选择文档、Worker 或两者。成功返回空，登记或执行失败时报错并撤销本次登记，已发生的 JS 副作用不能回滚。
     ///
-    /// 文档范围：当前主页面和已加载的 iframe 立即执行一次，之后的导航、iframe、弹窗在页面脚本前执行同步部分。
+    /// 文档范围：当前主页面和已加载的 iframe 立即执行一次，之后的导航、iframe 在页面脚本前执行同步部分；弹窗与打开者共用原型，不重复执行。
     /// Worker 范围：之后创建的 Dedicated（含嵌套）和首次启动的 Shared Worker 在原脚本前执行，登记时只检查语法；Service Worker 不执行。
     pub async fn add_init_script(&mut self, script: &str, target: moli_page_types::InitScriptTarget) -> Result<()> {
         ensure!(!self.paused, "Page is paused");

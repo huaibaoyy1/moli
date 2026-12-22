@@ -35,7 +35,7 @@ const server = http.createServer((q, r) => { const u = q.url.split('?')[0]; r.se
   r.end(main()); });
 server.listen(0, '127.0.0.1', async () => {
   port = server.address().port; const browser = await require(sdk).createBrowser(); let bad = 0;
-  const page = await browser.newPage(process.env.OPT ? JSON.parse(process.env.OPT) : undefined); await page.addInitScript('self.L=1;self.INIT=(self.INIT||0)+1'); await page.goto(`http://localhost:${port}/`); await new Promise(f => setTimeout(f, 1500));
+  const page = await browser.newPage(process.env.OPT ? JSON.parse(process.env.OPT) : undefined); await page.addInitScript('self.L=1;self.INIT=(self.INIT||0)+1', process.env.TARGET ? {target: process.env.TARGET} : undefined); await page.goto(`http://localhost:${port}/`); await new Promise(f => setTimeout(f, 1500));
   const {R, T, F, main: m} = JSON.parse(await page.evaluate(`JSON.stringify({main:MAIN,R,T,F:[...document.querySelectorAll('iframe,object')].map(e=>{try{return [e.name||'object元素',typeof e.contentWindow.L,e.contentWindow.INIT]}catch(x){return [e.name,'跨域']}})})`));
   console.log('主文档', m === 'number' ? '早' : '无');
   const late = new Map(F.map(([n, l, c]) => [n, [l, c]])), names = new Set([...F.map(f => f[0]), ...Object.keys(R)]);

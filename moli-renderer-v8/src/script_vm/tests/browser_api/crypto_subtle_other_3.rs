@@ -125,15 +125,6 @@ fn crypto_subtle_non_container_resource_limits_reject_large_inputs() {
                 { name: "RSA-OAEP", label: tooLargeLabel },
                 hmacKey,
                 new Uint8Array()
-              )),
-              String(SubtleCrypto.supports(
-                "deriveBits",
-                { name: "HKDF", hash: "SHA-256", salt: tooLargeRaw, info: new Uint8Array() },
-                128
-              )),
-              String(SubtleCrypto.supports(
-                "encrypt",
-                { name: "RSA-OAEP", label: tooLargeLabel }
               ))
             ];
           })();
@@ -148,7 +139,7 @@ fn crypto_subtle_non_container_resource_limits_reject_large_inputs() {
 
     assert_eq!(
         result,
-        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError","false","false"]"#
+        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError"]"#
     );
 }
 #[test]

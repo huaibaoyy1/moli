@@ -640,10 +640,6 @@ fn finish_worker_module_bootstrap(
         )));
     };
     let evaluation_promise = v8::Local::<v8::Promise>::try_from(value).ok();
-    if let Some(promise) = evaluation_promise {
-        // 启动失败由宿主交付，避免同一次求值又触发 unhandledrejection。
-        promise.mark_as_handled();
-    }
     scope.perform_microtask_checkpoint();
     crate::context_bootstrap::run_end_of_microtask_checkpoint_tasks(scope);
     if root_module.get_status() == v8::ModuleStatus::Errored {

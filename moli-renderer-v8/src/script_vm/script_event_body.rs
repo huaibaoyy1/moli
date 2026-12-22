@@ -81,7 +81,9 @@ impl ScriptVm {
                 let host_ptr: *mut JsContextHost = (*context_host).as_ptr();
                 if let Some(stored) = crate::script_exception::stored_script_exception(scope, error_constructor) {
                     let error = v8::Local::new(scope, &stored.value);
-                    return dispatch_window_error_event_with_details(scope, host_ptr, &stored.message, &stored.filename, stored.line, stored.column, Some(error)).map_err(anyhow::Error::msg);
+                    // 没有脚本位置的异常（如抛出数字）按 Chrome 报告文档地址。SAFETY: 只读当前文档地址。
+                    let filename = if stored.filename.is_empty() { unsafe { &*host_ptr }.document_url().to_string() } else { stored.filename.clone() };
+                    return dispatch_window_error_event_with_details(scope, host_ptr, &stored.message, &filename, stored.line, stored.column, Some(error)).map_err(anyhow::Error::msg);
                 }
                 let error_constructor = error_constructor.or_else(|| crate::script_exception::import_map_error_constructor(message));
                 let global = scope.get_current_context().global(scope);

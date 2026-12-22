@@ -272,13 +272,13 @@ class Page {
   /**
    * 登记初始化脚本，须在 goto 前 await；reset 后需重新登记。
    * @param {string} source 完整 JS 源码；不接受函数和闭包。
-   * @param {{target?: 'page'|'worker'|'all'}} [options] 执行范围，默认 page（主页面、iframe、弹窗）；worker 只在 Dedicated/Shared Worker 中执行。
+   * @param {{target?: 'page'|'worker'|'all'}} [options] 执行范围，默认 page（主页面、iframe；弹窗共用打开者的原型，不重复执行）；worker 只在 Dedicated/Shared Worker 中执行。
    * @returns {Promise<void>} 登记完成且当前文档执行结束后 resolve；参数、语法、执行或关闭错误时 reject。
    */
   addInitScript(source, options = {}) {
     if (typeof source !== 'string') return Promise.reject(new TypeError('addInitScript expects a JavaScript source string'));
     if (arguments.length > 2 || !options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => key !== 'target') || (options.target !== undefined && !['page', 'worker', 'all'].includes(options.target))) return Promise.reject(new TypeError("addInitScript options accept only target: 'page', 'worker' or 'all'"));
-    return this._call({ op: 'addInitScript', page: this._id, script: source, target: options.target }).then(() => undefined);
+    return this._call({ op: 'addInitScript', page: this._id, script: source, target: options.target ?? 'page' }).then(() => undefined);
   }
   /** 导航到 URL，可显式抑制 Referer；返回 Core 结果，关闭、拒绝审查或原生错误拒绝。 */
   goto(url, options = {}) {

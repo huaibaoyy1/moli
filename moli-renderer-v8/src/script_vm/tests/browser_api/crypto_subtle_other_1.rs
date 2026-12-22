@@ -161,15 +161,14 @@ fn crypto_subtle_operation_lengths_match_webcrypto_idl() {
                 prototype.importKey.length,
                 prototype.exportKey.length,
                 prototype.wrapKey.length,
-                prototype.unwrapKey.length,
-                SubtleCrypto.supports.length
+                prototype.unwrapKey.length
               ].join(",");
             })()
             "#,
         )
         .expect("crypto subtle operation length probe should evaluate");
 
-    assert_eq!(result, "2,3,3,3,3,4,2,5,5,2,4,7,2");
+    assert_eq!(result, "2,3,3,3,3,4,2,5,5,2,4,7");
 }
 #[test]
 fn crypto_subtle_generated_key_algorithm_objects_keep_expected_shape() {

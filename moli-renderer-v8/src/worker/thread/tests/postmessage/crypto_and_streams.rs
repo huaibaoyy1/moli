@@ -194,7 +194,7 @@ async fn worker_crypto_subtle_hmac_surface_matches_webcrypto_any_tests() {
             if (typeof CryptoKey !== "function") {
                 failures.push("cryptokey-interface");
             }
-            if (typeof SubtleCrypto.supports !== "function") {
+            if ("supports" in SubtleCrypto) {
                 failures.push("supports-static");
             }
             const workerCryptoDescriptor = Object.getOwnPropertyDescriptor(

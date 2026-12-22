@@ -569,10 +569,6 @@ fn finish_worker_dynamic_module_import_evaluation(
         ));
     };
     let evaluation_promise = v8::Local::<v8::Promise>::try_from(value).ok();
-    if let Some(promise) = evaluation_promise {
-        // 只标记 V8 内部求值 Promise，导入方仍可观察公开 Promise 的拒绝。
-        promise.mark_as_handled();
-    }
     scope.perform_microtask_checkpoint();
     crate::context_bootstrap::run_end_of_microtask_checkpoint_tasks(scope);
     if root_module.get_status() == v8::ModuleStatus::Errored {

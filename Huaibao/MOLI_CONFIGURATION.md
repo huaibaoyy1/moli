@@ -375,12 +375,13 @@ Node/DLL支持`await page.addInitScript(source, { target })`，`createConfigured
 
 | target | 登记时 | 之后 |
 | --- | --- | --- |
-| `page` | 当前主页面和已加载的iframe各执行一次 | 导航、新iframe、`window.open()`弹窗，在页面脚本之前执行 |
+| `page` | 当前主页面和已加载的iframe各执行一次 | 导航、新iframe，在页面脚本之前执行 |
 | `worker` | 只检查语法 | Dedicated Worker（含blob、module、嵌套）和首次启动的Shared Worker，在Worker脚本之前执行 |
 | `all` | 同`page` | 以上全部 |
 
 - Worker里没有`window`和`document`。`all`共用一份脚本时用`self`，并先判断`typeof document`。
 - Service Worker不执行。已经在运行的Dedicated/Shared Worker不补跑。
+- `window.open()`弹窗不重复执行：弹窗与打开它的页面共用同一套内置原型和函数，对原型的hook（如`Navigator.prototype`、`HTMLCanvasElement.prototype`）在弹窗里直接有效；但脚本写在`window`上的自定义变量不会出现在弹窗的`window`上。
 - `page.reset()`会清空全部登记，之后需重新登记。
 - Worker里的脚本出错只写警告日志，Worker照常启动。
 

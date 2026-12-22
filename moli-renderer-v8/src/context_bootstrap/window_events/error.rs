@@ -76,6 +76,7 @@ fn reported_exception_details<'s>(
     let message = exception_message.get(scope).to_rust_string_lossy(scope);
     let filename = exception_message
         .get_script_resource_name(scope)
+        .filter(|value| value.is_string())
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();

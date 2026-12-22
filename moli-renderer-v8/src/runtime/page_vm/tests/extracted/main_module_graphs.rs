@@ -231,7 +231,7 @@ async fn main_parser_module_tla_rejection_reports_without_duplicate_completion()
         page_vm
             .vm_mut()
             .eval(
-                "globalThis.__mainParserTlaErrors = []; addEventListener('error', event => { __mainParserTlaErrors.push((event.error?.constructor?.name ?? 'none') + ':' + event.message); event.preventDefault(); });",
+                "globalThis.__mainParserTlaErrors = []; addEventListener('error', event => { __mainParserTlaErrors.push((event.error?.constructor?.name ?? 'none') + ':' + event.message); if (event.filename === 'undefined') __mainParserTlaErrors.push('filename'); event.preventDefault(); }); addEventListener('unhandledrejection', () => __mainParserTlaErrors.push('unhandledrejection'));",
             )
             .expect("install main TLA error observer");
         let module_url = Url::parse("https://example.com/main-parser-tla-rejection.mjs")
@@ -293,6 +293,10 @@ async fn main_parser_module_tla_rejection_reports_without_duplicate_completion()
         assert!(
             error.contains("TypeError:") && error.contains("main TLA rejected"),
             "TLA rejection must retain typed window-error metadata: {error}"
+        );
+        assert!(
+            !error.contains('|'),
+            "TLA rejection must fire exactly one error event and no unhandledrejection: {error}"
         );
         assert_eq!(
             page_vm

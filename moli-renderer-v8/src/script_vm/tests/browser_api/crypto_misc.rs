@@ -138,17 +138,15 @@ fn crypto_operations_keep_declared_method_descriptors() {
                 subtle: subtleMethods.map(([name, length]) =>
                   methodDescriptor(SubtleCrypto.prototype, name, length)
                 ),
-                static: methodDescriptor(SubtleCrypto, "supports", 2),
+                static: Object.hasOwn(SubtleCrypto, "supports"),
                 keys: [
                   Object.keys(Crypto.prototype).includes("getRandomValues"),
                   Object.keys(Crypto.prototype).includes("randomUUID"),
-                  Object.keys(SubtleCrypto.prototype).includes("digest"),
-                  Object.keys(SubtleCrypto).includes("supports")
+                  Object.keys(SubtleCrypto.prototype).includes("digest")
                 ],
                 basicBehavior: [
                   crypto.getRandomValues(new Uint8Array(1)).length,
-                  typeof crypto.randomUUID(),
-                  SubtleCrypto.supports("digest", "SHA-256")
+                  typeof crypto.randomUUID()
                 ]
               });
             })()
@@ -158,7 +156,7 @@ fn crypto_operations_keep_declared_method_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"crypto":["getRandomValues:true:function:getRandomValues:1:true:true:true:true","randomUUID:true:function:randomUUID:0:true:true:true:true"],"subtle":["digest:true:function:digest:2:true:true:true:true","generateKey:true:function:generateKey:3:true:true:true:true","encrypt:true:function:encrypt:3:true:true:true:true","decrypt:true:function:decrypt:3:true:true:true:true","sign:true:function:sign:3:true:true:true:true","verify:true:function:verify:4:true:true:true:true","deriveBits:true:function:deriveBits:2:true:true:true:true","deriveKey:true:function:deriveKey:5:true:true:true:true","getPublicKey:true:function:getPublicKey:2:true:true:true:true","importKey:true:function:importKey:5:true:true:true:true","exportKey:true:function:exportKey:2:true:true:true:true","wrapKey:true:function:wrapKey:4:true:true:true:true","unwrapKey:true:function:unwrapKey:7:true:true:true:true"],"static":"supports:true:function:supports:2:true:true:true:true","keys":[true,true,true,true],"basicBehavior":[1,"string",true]}"#
+        r#"{"crypto":["getRandomValues:true:function:getRandomValues:1:true:true:true:true","randomUUID:true:function:randomUUID:0:true:true:true:true"],"subtle":["digest:true:function:digest:2:true:true:true:true","generateKey:true:function:generateKey:3:true:true:true:true","encrypt:true:function:encrypt:3:true:true:true:true","decrypt:true:function:decrypt:3:true:true:true:true","sign:true:function:sign:3:true:true:true:true","verify:true:function:verify:4:true:true:true:true","deriveBits:true:function:deriveBits:2:true:true:true:true","deriveKey:true:function:deriveKey:5:true:true:true:true","getPublicKey:true:function:getPublicKey:2:true:true:true:true","importKey:true:function:importKey:5:true:true:true:true","exportKey:true:function:exportKey:2:true:true:true:true","wrapKey:true:function:wrapKey:4:true:true:true:true","unwrapKey:true:function:unwrapKey:7:true:true:true:true"],"static":false,"keys":[true,true,true],"basicBehavior":[1,"string"]}"#
     );
 }
 

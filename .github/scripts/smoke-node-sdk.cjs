@@ -13,7 +13,7 @@ async function main(){
   assert.equal(require(resolve(sdk,'package.json')).name,'@huaibao/node');delete process.env.MOLI_EMBED_LIBRARY;
   mark('require');const {createBrowser}=require(sdk);mark('createBrowser');const browser=await createBrowser();
   mark('browser-ready');try{assert.equal(typeof browser.runtimeStats,'undefined');mark('newPage');const page=await browser.newPage();
-    mark('page-ready');try{mark('evaluate');assert.equal(await page.evaluate('21 * 2'),42);mark('evaluate-ok');}finally{mark('page-close');await page.close();mark('page-closed');}
+    mark('page-ready');try{await page.addInitScript('self.moliSmoke = 1');mark('evaluate');assert.equal(await page.evaluate('21 * 2 * moliSmoke'),42);mark('evaluate-ok');}finally{mark('page-close');await page.close();mark('page-closed');}
   }finally{mark('browser-close');await browser.close();mark('browser-closed');}mark('done');
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -108,8 +108,24 @@ impl<'a> Host<Cow<'a, str>> {
 
         // Moli：Chrome 接受主机名中的空格和星号并编码为 %20、%2A，其余禁用字符仍判为非法。
         const DENY: idna::AsciiDenyList = idna::AsciiDenyList::new(false, "%#/:<>?@[\\]^|\u{0}\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{9}\u{a}\u{b}\u{c}\u{d}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}\u{1a}\u{1b}\u{1c}\u{1d}\u{1e}\u{1f}\u{7f}");
-        let mut domain = idna::domain_to_ascii_from_cow(domain, DENY)?;
-        if domain.contains([' ', '*']) {
+        // Chrome 对纯 ASCII 主机名不做 IDNA 校验（无效的 `xn--` 也接受），这也保证序列化结果总能再次解析。
+        let ascii = domain.is_ascii();
+        let mut domain: Cow<'a, str> = if ascii {
+            const FORBIDDEN: &[u8] = b"%#/:<>?@[\\]^|\x7f";
+            if domain.iter().any(|byte| *byte < 0x20 || FORBIDDEN.contains(byte)) {
+                return Err(ParseError::IdnaError);
+            }
+            // 域名解析极频繁：无需改写时保持借用，不分配内存。
+            let rewrite = domain.iter().any(|byte| byte.is_ascii_uppercase() || matches!(byte, b' ' | b'*'));
+            let text = match domain {
+                Cow::Borrowed(bytes) => Cow::Borrowed(core::str::from_utf8(bytes).map_err(|_| ParseError::IdnaError)?),
+                Cow::Owned(bytes) => Cow::Owned(String::from_utf8(bytes).map_err(|_| ParseError::IdnaError)?),
+            };
+            if rewrite { Cow::Owned(text.to_ascii_lowercase().replace(' ', "%20").replace('*', "%2A")) } else { text }
+        } else {
+            idna::domain_to_ascii_from_cow(domain, DENY)?
+        };
+        if !ascii && domain.contains([' ', '*']) {
             // 先还原成 Unicode 再转义，使转义字符参与 punycode 编码，与 Chrome 的结果相同。
             let (unicode, _) = idna::domain_to_unicode(&domain);
             let escaped = unicode.replace(' ', "%20").replace('*', "%2A");
