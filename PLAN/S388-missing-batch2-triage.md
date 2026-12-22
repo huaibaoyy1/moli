@@ -52,7 +52,7 @@
 
 | 编号 | 项 | 说明 |
 | --- | --- | --- |
-| C8 | `window` 属性顺序 | 与 Chrome 不同 |
+| C8 | `window` 属性顺序 | 与 Chrome 不同；维护者 2026-12-22 确认不对齐 |
 | C11 | `window` 比 Linux 版 Chrome 154 多 34 个名字 | 含 `clearImmediate`、`webkitStorageInfo`、`webkitAudioContext`、`WebMCPEvent`、`FileSystem*`。其中 `Bluetooth*` 以及 `navigator.bluetooth`、`canShare`、`share` 在 Windows 版上本来就有，不能照 Linux 删 |
 | — | `window.huaibao` | 用户 2026-12-19 已决定保留 |
 
