@@ -95,33 +95,42 @@ pub(in crate::context_bootstrap) const WORKER_SHARED_INTERFACE_NAMES: &[&str] = 
     "CacheStorage",
 ];
 
+/// 只在安全上下文暴露的接口；按字节序排列，供二分查找。
 const SECURE_CONTEXT_ONLY_INTERFACE_NAMES: &[&str] = &[
-    "MIDIPort",
-    "MIDIAccess",
-    "MIDIInput",
-    "MIDIOutput",
-    "MIDIInputMap",
-    "MIDIOutputMap",
-    "ModelContext",
-    "ToolActivatedEvent",
-    "ToolCancelEvent",
-    "MediaDeviceInfo",
-    "InputDeviceInfo",
-    "DeviceMotionEvent",
-    "DeviceMotionEventAcceleration",
-    "DeviceMotionEventRotationRate",
-    "DeviceOrientationEvent",
-    "MediaDevices",
-    "SubtleCrypto",
-    "CryptoKey",
-    "PaymentResponse",
-    "IdleDetector",
-    "Worklet",
-    "AudioWorklet",
-    "Clipboard",
-    "ClipboardItem",
-    "Cache",
-    "CacheStorage",
+    "AbsoluteOrientationSensor", "Accelerometer", "AudioDecoder", "AudioEncoder", "AudioPlaybackStats", "AudioWorklet",
+    "AuthenticatorAssertionResponse", "AuthenticatorAttestationResponse", "AuthenticatorResponse", "BatteryManager", "Bluetooth",
+    "BluetoothCharacteristicProperties", "BluetoothDevice", "BluetoothRemoteGATTCharacteristic", "BluetoothRemoteGATTDescriptor",
+    "BluetoothRemoteGATTServer", "BluetoothRemoteGATTService", "BluetoothUUID", "Cache", "CacheStorage", "CaptureController", "Clipboard",
+    "ClipboardChangeEvent", "ClipboardItem", "CookieChangeEvent", "CookieStore", "CookieStoreManager", "CreateMonitor", "Credential",
+    "CredentialsContainer", "CryptoKey", "DeviceMotionEvent", "DeviceMotionEventAcceleration", "DeviceMotionEventRotationRate",
+    "DeviceOrientationEvent", "DevicePosture", "DigitalCredential", "DocumentPictureInPicture", "EyeDropper", "FederatedCredential",
+    "FetchLaterResult", "FileSystemObserver", "FontData", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
+    "GPUCanvasContext", "GPUCommandBuffer", "GPUCommandEncoder", "GPUCompilationInfo", "GPUCompilationMessage", "GPUComputePassEncoder",
+    "GPUComputePipeline", "GPUDevice", "GPUDeviceLostInfo", "GPUError", "GPUExternalTexture", "GPUInternalError", "GPUOutOfMemoryError",
+    "GPUPipelineError", "GPUPipelineLayout", "GPUQuerySet", "GPUQueue", "GPURenderBundle", "GPURenderBundleEncoder", "GPURenderPassEncoder",
+    "GPURenderPipeline", "GPUSampler", "GPUShaderModule", "GPUSupportedFeatures", "GPUSupportedLimits", "GPUTexture", "GPUTextureView",
+    "GPUUncapturedErrorEvent", "GPUValidationError", "GravitySensor", "Gyroscope", "HID", "HIDConnectionEvent", "HIDDevice", "HIDInputReportEvent",
+    "IdentityCredential", "IdentityCredentialError", "IdentityProvider", "IdleDetector", "ImageCapture", "ImageDecoder", "ImageTrack",
+    "ImageTrackList", "Keyboard", "KeyboardLayoutMap", "LanguageDetector", "LanguageModel", "LinearAccelerationSensor", "Lock", "LockManager",
+    "MIDIAccess", "MIDIConnectionEvent", "MIDIInput", "MIDIInputMap", "MIDIMessageEvent", "MIDIOutput", "MIDIOutputMap", "MIDIPort",
+    "MediaDeviceInfo", "MediaDevices", "MediaKeyMessageEvent", "MediaKeySession", "MediaKeyStatusMap", "MediaKeySystemAccess", "MediaKeys",
+    "ModelContext", "NavigationPreloadManager", "NavigatorLogin", "NavigatorManagedData", "OTPCredential", "OrientationSensor", "PasswordCredential",
+    "PaymentAddress", "PaymentManager", "PaymentMethodChangeEvent", "PaymentRequest", "PaymentRequestUpdateEvent", "PaymentResponse", "Presentation",
+    "PresentationAvailability", "PresentationConnection", "PresentationConnectionAvailableEvent", "PresentationConnectionCloseEvent",
+    "PresentationConnectionList", "PresentationReceiver", "PresentationRequest", "PressureObserver", "PressureRecord", "ProtectedAudience",
+    "PublicKeyCredential", "RelativeOrientationSensor", "ScreenDetailed", "ScreenDetails", "Sensor", "SensorErrorEvent", "Serial", "SerialPort",
+    "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration", "SpeechRecognitionPhrase", "SubtleCrypto", "Summarizer",
+    "ToolActivatedEvent", "ToolCancelEvent", "Translator", "USB", "USBAlternateInterface", "USBConfiguration", "USBConnectionEvent", "USBDevice",
+    "USBEndpoint", "USBInTransferResult", "USBInterface", "USBIsochronousInTransferPacket", "USBIsochronousInTransferResult",
+    "USBIsochronousOutTransferPacket", "USBIsochronousOutTransferResult", "USBOutTransferResult", "VideoDecoder", "VideoEncoder", "VirtualKeyboard",
+    "WGSLLanguageFeatures", "WakeLock", "WakeLockSentinel", "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream",
+    "WebTransportError", "Worklet", "XRAnchor", "XRAnchorSet", "XRBoundedReferenceSpace", "XRCPUDepthInformation", "XRCamera", "XRCompositionLayer",
+    "XRCubeLayer", "XRCylinderLayer", "XRDOMOverlayState", "XRDepthInformation", "XREquirectLayer", "XRFrame", "XRHand", "XRHitTestResult",
+    "XRHitTestSource", "XRInputSource", "XRInputSourceArray", "XRInputSourceEvent", "XRInputSourcesChangeEvent", "XRJointPose", "XRJointSpace",
+    "XRLayer", "XRLayerEvent", "XRLightEstimate", "XRLightProbe", "XRPlane", "XRPlaneSet", "XRPose", "XRProjectionLayer", "XRQuadLayer", "XRRay",
+    "XRReferenceSpace", "XRReferenceSpaceEvent", "XRRenderState", "XRRigidTransform", "XRSession", "XRSessionEvent", "XRSpace", "XRSubImage",
+    "XRSystem", "XRTransientInputHitTestResult", "XRTransientInputHitTestSource", "XRView", "XRViewerPose", "XRViewport",
+    "XRVisibilityMaskChangeEvent", "XRWebGLBinding", "XRWebGLDepthInformation", "XRWebGLLayer", "XRWebGLSubImage",
 ];
 /// Window 与各类 Worker 都暴露的平台接口。
 const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
@@ -377,7 +386,7 @@ impl ExposedInterfaceMetadataTable {
                 parent,
                 exposure,
                 secure_context_only: is_storage
-                    || SECURE_CONTEXT_ONLY_INTERFACE_NAMES.contains(&spec.interface.name()),
+                    || SECURE_CONTEXT_ONLY_INTERFACE_NAMES.binary_search(&spec.interface.name()).is_ok(),
                 installation: installation_for_spec(*spec),
                 prototype_property,
             });
@@ -485,6 +494,12 @@ fn validate_materialization_cycles(entries: &[ExposedInterfaceMetadata]) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 名单用二分查找，乱序或重复会让接口悄悄露出。
+    #[test]
+    fn secure_context_only_names_are_sorted() {
+        assert!(SECURE_CONTEXT_ONLY_INTERFACE_NAMES.windows(2).all(|pair| pair[0] < pair[1]));
+    }
     use crate::context_bootstrap::specs::ConstructorKind;
     use crate::web_api_interfaces;
     use moli_webapi_declare::WebApiInterfaceDescriptor;

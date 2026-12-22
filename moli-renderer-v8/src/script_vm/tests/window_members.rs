@@ -13,6 +13,23 @@ fn insecure_window_hides_secure_context_members() {
     assert_eq!(hidden, "false,false,false,false,false,false,false,true");
 }
 
+/// 普通 `http://` 页面不露出仅安全上下文的接口，且不必先读 `navigator` 才隐藏原型成员；`InputDeviceInfo` 在 Chrome 中仍可见。
+#[test]
+fn insecure_window_hides_secure_context_interfaces() {
+    let probe = "[...['GPU', 'GPUBufferUsage', 'XRSystem', 'ServiceWorker', 'CookieStore', 'Bluetooth', 'WebTransport', 'VideoDecoder', 'LockManager'].map(name => name in window), Object.getOwnPropertyNames(Navigator.prototype).includes('serviceWorker'), 'InputDeviceInfo' in window].join()";
+    let mut vm = new_storage_test_vm("https://window-interfaces.test/");
+    assert_eq!(vm.eval(probe).expect("secure interfaces should be readable"), "true,true,true,true,true,true,true,true,true,true,true");
+    let mut vm = new_storage_test_vm("http://window-interfaces.test/");
+    assert_eq!(vm.eval(probe).expect("insecure interfaces should be readable"), "false,false,false,false,false,false,false,false,false,false,true");
+}
+
+#[test]
+fn node_range_owns_boundary_containers() {
+    let mut vm = new_storage_test_vm("https://node-range.test/");
+    let result = vm.eval("(() => { const range = document.createRange(); range.selectNodeContents(document.body); let error = ''; try { Object.getOwnPropertyDescriptor(NodeRange.prototype, 'startContainer').get.call({}); } catch (e) { error = e.name + ': ' + e.message; } return [range.startContainer === document.body, range.endContainer === document.body, Object.getOwnPropertyNames(AbstractRange.prototype).join(), Object.getOwnPropertyNames(NodeRange.prototype).join(), error].join('|'); })()").expect("range probe should evaluate");
+    assert_eq!(result, "true|true|startOffset,endOffset,collapsed,constructor|startContainer,endContainer,constructor|TypeError: Illegal invocation");
+}
+
 #[test]
 fn window_replaceable_metrics_accept_assignment() {
     let mut vm = new_storage_test_vm("https://window-replaceable.test/");

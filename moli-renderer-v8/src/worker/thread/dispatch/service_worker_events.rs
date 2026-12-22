@@ -1251,6 +1251,13 @@ fn set_service_worker_periodic_sync_event_id<'s>(
     );
 }
 
+/// 读取浏览器派发的任意一类 Service Worker 事件的编号；脚本构造的事件返回 `None`。
+fn service_worker_event_id<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> Option<ServiceWorkerEventId> {
+    let slots = [SERVICE_WORKER_LIFECYCLE_EVENT_ID_SLOT, SERVICE_WORKER_FETCH_EVENT_ID_SLOT, SERVICE_WORKER_MESSAGE_EVENT_ID_SLOT, SERVICE_WORKER_NOTIFICATION_EVENT_ID_SLOT, SERVICE_WORKER_PUSH_EVENT_ID_SLOT, SERVICE_WORKER_SYNC_EVENT_ID_SLOT, SERVICE_WORKER_PERIODIC_SYNC_EVENT_ID_SLOT];
+    let value = slots.into_iter().find_map(|slot| crate::context_bootstrap::event_private_value(scope, event, slot))?;
+    service_worker_event_id_value(scope, value).map(ServiceWorkerEventId::from_u64_for_worker)
+}
+
 fn service_worker_event_id_value(
     _scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,

@@ -336,15 +336,6 @@ struct NavigatorManagedDataSurfaceDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::NodeRange)]
-struct NodeRangeSurfaceDeclaration {
-    #[webapi(accessor_property, name = "startContainer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "NodeRange"), enumerable)]
-    start_container: (),
-    #[webapi(accessor_property, name = "endContainer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "NodeRange"), enumerable)]
-    end_container: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::NotRestoredReasonDetails)]
 struct NotRestoredReasonDetailsSurfaceDeclaration {
     #[webapi(accessor_property, name = "reason", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "NotRestoredReasonDetails"), enumerable)]
@@ -854,10 +845,6 @@ pub(super) fn install<'s>(
         "NavigatorManagedData" => {
             NavigatorManagedDataSurfaceDeclaration::initialize_template(scope, template);
             NavigatorManagedDataSurfaceDeclaration::initialize_prototype_template(scope, prototype);
-        }
-        "NodeRange" => {
-            NodeRangeSurfaceDeclaration::initialize_template(scope, template);
-            NodeRangeSurfaceDeclaration::initialize_prototype_template(scope, prototype);
         }
         "NotRestoredReasonDetails" => {
             NotRestoredReasonDetailsSurfaceDeclaration::initialize_template(scope, template);

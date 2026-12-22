@@ -41,7 +41,7 @@ pub(crate) fn remember_script_exception<'s>(scope: &mut v8::PinScope<'s, '_>, ex
         message: details.get(scope).to_rust_string_lossy(scope),
         filename: details.get_script_resource_name(scope).filter(|name| name.is_string()).and_then(|name| name.to_string(scope)).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default(),
         line: details.get_line_number(scope).and_then(|line| u32::try_from(line).ok()).unwrap_or(0),
-        column: u32::try_from(details.get_start_column() + 1).unwrap_or(0),
+        column: details.get_start_column().checked_add(1).and_then(|column| u32::try_from(column).ok()).unwrap_or(0),
     });
     if scope.get_slot::<ScriptExceptionStore>().is_none() {
         scope.set_slot(ScriptExceptionStore::default());

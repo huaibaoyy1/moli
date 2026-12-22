@@ -97,8 +97,6 @@ const NAVIGATOR_RUNTIME_DATA_KEYS: &[&str] = &[
     "protectedAudience",
 ];
 const WORKER_NAVIGATOR_MATERIALIZING_SLOT: &str = "__moliWorkerNavigatorMaterializing";
-const WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT: &str =
-    "__moliWorkerNavigatorStorageApisAvailable";
 const WORKER_NAVIGATOR_USER_AGENT_SEED_SLOT: &str = "__moliWorkerNavigatorUserAgentSeed";
 const WORKER_NAVIGATOR_ACCEPT_LANGUAGE_SEED_SLOT: &str = "__moliWorkerNavigatorAcceptLanguageSeed";
 const WORKER_NAVIGATOR_BACKING_SLOT: &str = "__moliWorkerNavigatorBacking";

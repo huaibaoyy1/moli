@@ -17,7 +17,7 @@ const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPor
     constructor_length = 1
 )]
 struct ExtendableEventTemplateDeclaration {
-    #[webapi(method = "waitUntil", callback = extendable_event_wait_until_callback, length = 1)]
+    #[webapi(method = "waitUntil", callback = crate::worker::thread::service_worker_wait_until_callback, length = 1, receiver = web_api_interfaces::ExtendableEvent::is_instance)]
     wait_until: (),
     #[webapi(accessor_property = "composed", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableEvent::is_instance, data = v8str(scope, EXTENDABLE_EVENT_COMPOSED_SLOT))]
     composed: (),
@@ -583,17 +583,4 @@ fn frozen_empty_worker_array<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<
     let array = v8::Array::new(scope, 0);
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
-}
-
-fn extendable_event_wait_until_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let exception = worker_dom_exception_value(
-        scope,
-        "ExtendableEvent.waitUntil() was called outside an active event dispatch.",
-        "InvalidStateError",
-    );
-    scope.throw_exception(exception);
 }

@@ -71,10 +71,14 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
 /// Chrome 在接口建好后才补装部分成员，因此它们排在 `constructor` 之后；值为第一个这样的成员。
 const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirective"), ("Navigator", "cpuPerformance"), ("Screen", "onchange"), ("WorkerNavigator", "hid")];
 
-/// Chrome 只在安全上下文提供的原型成员；`Navigator` 的名单在 navigator 模块中处理。
+/// Chrome 只在安全上下文提供的原型成员；`Navigator` 的 `bluetooth`、`canShare`、`share` 按规范补入（Linux 版没有）。
 const SECURE_CONTEXT_MEMBERS: &[(&str, &[&str])] = &[
     ("Document", &["onpointerrawupdate", "browsingTopics", "hasPrivateToken", "hasRedemptionRecord"]),
+    ("Navigator", &[
+        "cpuPerformance", "deprecatedRunAdAuctionEnforcesKAnonymity", "protectedAudience", "clipboard", "credentials", "keyboard", "managed", "mediaDevices", "serviceWorker", "virtualKeyboard", "wakeLock", "deviceMemory", "userAgentData", "locks", "storage", "gpu", "login", "devicePosture", "hid", "presentation", "serial", "usb", "xr", "storageBuckets", "adAuctionComponents", "runAdAuction", "canLoadAdAuctionFencedFrame", "clearAppBadge", "getBattery", "getUserMedia", "requestMIDIAccess", "requestMediaKeySystemAccess", "setAppBadge", "webkitGetUserMedia", "clearOriginJoinedAdInterestGroups", "createAuctionNonce", "joinAdInterestGroup", "leaveAdInterestGroup", "updateAdInterestGroups", "deprecatedReplaceInURN", "deprecatedURNToURL", "getInstalledRelatedApps", "getInterestGroupAdAuctionData", "registerProtocolHandler", "unregisterProtocolHandler", "bluetooth", "canShare", "share",
+    ]),
     ("Screen", &["onchange", "isExtended"]),
+    ("WorkerNavigator", &["storage", "storageBuckets", "userAgentData", "gpu", "hid", "usb", "serial", "locks", "deviceMemory"]),
 ];
 
 /// 把 `first` 到 `constructor` 之前的成员按原顺序移到末尾；没有 `first` 时不改动。
@@ -108,7 +112,7 @@ pub(super) fn finalize_materialized_interface<'s>(
     if let Some((_, first)) = MEMBERS_AFTER_CONSTRUCTOR.iter().find(|(name, _)| *name == interface_name) { move_members_after_constructor(scope, prototype, first); }
     if let Some((_, members)) = SECURE_CONTEXT_MEMBERS.iter().find(|(name, _)| *name == interface_name) {
         let global = scope.get_current_context().global(scope);
-        if !crate::context_bootstrap::runtime_state::window_realm_secure_context_available(scope, global) {
+        if !crate::context_bootstrap::runtime_state::window_realm_secure_context_available(scope, global) && !crate::worker::worker_realm_secure_context_available(scope) {
             for name in *members { let _ = prototype.delete(scope, crate::util::v8str(scope, name).into()); }
         }
     }

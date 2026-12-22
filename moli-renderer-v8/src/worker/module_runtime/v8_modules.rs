@@ -419,7 +419,7 @@ fn worker_bootstrap_value_error(
         summary: details.get(scope).to_rust_string_lossy(scope),
         source: Some(source.unwrap_or_else(|| script_url.to_owned())),
         line: details.get_line_number(scope),
-        column: Some(details.get_start_column() + 1),
+        column: details.get_start_column().checked_add(1),
         source_line: None,
         stack: None,
         callback_context: None,

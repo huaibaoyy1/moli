@@ -95,10 +95,12 @@ fn install_factory_accessor<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Lo
     global.define_property(scope, v8str(scope, "trustedTypes").into(), &descriptor).unwrap_or(false).then_some(()).ok_or_else(|| anyhow!("failed to install trustedTypes accessor"))
 }
 
-/// 读取 receiver 所属 Window 的工厂对象；非 Window receiver 抛 TypeError。
+/// 读取 receiver 所属全局对象的工厂对象；receiver 既不是 Window 也不是当前 Worker 全局对象时抛 TypeError。
 fn factory_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let window = args.this();
-    let context = window.get_creation_context(scope).filter(|_| crate::context_bootstrap::window_receiver::is_window_receiver(scope, window));
+    let global = scope.get_current_context().global(scope);
+    let accepted = window.strict_equals(global.into()) || crate::context_bootstrap::window_receiver::is_window_receiver(scope, window);
+    let context = window.get_creation_context(scope).filter(|_| accepted);
     let Some(context) = context else { throw_type_error(scope, "Illegal invocation"); return; };
     let scope = &mut v8::ContextScope::new(scope, context);
     match ensure_trusted_types_state(scope).and_then(|()| cached_public_value(scope, TrustedTypesGlobalProperty::Factory)) {

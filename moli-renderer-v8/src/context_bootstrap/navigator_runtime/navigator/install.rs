@@ -52,47 +52,6 @@ pub(in crate::context_bootstrap) fn install_navigator_template_bindings<'s>(
     }
 }
 
-/// Chrome 只在安全上下文提供的 `Navigator.prototype` 成员；`bluetooth`、`canShare`、`share` 按规范补入（Linux 版没有）。
-const SECURE_CONTEXT_NAVIGATOR_MEMBERS: &[&str] = &[
-    "cpuPerformance", "deprecatedRunAdAuctionEnforcesKAnonymity", "protectedAudience", "clipboard", "credentials", "keyboard", "managed", "mediaDevices", "serviceWorker", "virtualKeyboard", "wakeLock", "deviceMemory", "userAgentData", "locks", "storage", "gpu", "login", "devicePosture", "hid", "presentation", "serial", "usb", "xr", "storageBuckets", "adAuctionComponents", "runAdAuction", "canLoadAdAuctionFencedFrame", "clearAppBadge", "getBattery", "getUserMedia", "requestMIDIAccess", "requestMediaKeySystemAccess", "setAppBadge", "webkitGetUserMedia", "clearOriginJoinedAdInterestGroups", "createAuctionNonce", "joinAdInterestGroup", "leaveAdInterestGroup", "updateAdInterestGroups", "deprecatedReplaceInURN", "deprecatedURNToURL", "getInstalledRelatedApps", "getInterestGroupAdAuctionData", "registerProtocolHandler", "unregisterProtocolHandler", "bluetooth", "canShare", "share",
-];
-
-fn filter_navigator_secure_context_exposure<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    prototype: v8::Local<'s, v8::Object>,
-    secure_context: bool,
-) -> Result<()> {
-    if !secure_context {
-        for name in SECURE_CONTEXT_NAVIGATOR_MEMBERS { delete_object_property(scope, prototype, name)?; }
-    }
-    Ok(())
-}
-
-fn filter_worker_navigator_secure_context_exposure<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    prototype: v8::Local<'s, v8::Object>,
-    secure_context: bool,
-) -> Result<()> {
-    if !secure_context {
-        delete_object_property(scope, prototype, "storage")?;
-        delete_object_property(scope, prototype, "storageBuckets")?;
-        for name in ["userAgentData", "gpu", "hid", "usb", "serial", "locks", "deviceMemory"] { delete_object_property(scope, prototype, name)?; }
-    }
-    Ok(())
-}
-
-fn delete_object_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-) -> Result<()> {
-    object
-        .delete(scope, v8str(scope, name).into())
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to remove unavailable Navigator.{name} property"))
-}
-
 fn build_languages_array<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     languages: &[String],
@@ -493,15 +452,11 @@ pub(super) fn build_window_navigator_object_for_owner<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner_child: Option<DomHandle>,
     identity: Option<&BrowserIdentityProfile>,
-    storage_apis_available: bool,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let backing = build_window_navigator_backing_for_owner(scope, owner_child, None, identity)?;
     let navigator = NavigatorObjectDeclaration::new(backing)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind Navigator object: {error}"))?;
-    if let Some(prototype) = global_constructor_prototype(scope, "Navigator") {
-        filter_navigator_secure_context_exposure(scope, prototype, storage_apis_available)?;
-    }
     Ok(navigator)
 }
 
@@ -698,7 +653,6 @@ fn build_storage_manager<'s>(
 pub(crate) fn install_worker_navigator_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
-    storage_apis_available: bool,
     identity: &BrowserIdentityProfile,
 ) -> Result<()> {
     let user_agent = v8_string(scope, identity.user_agent())
@@ -718,12 +672,6 @@ pub(crate) fn install_worker_navigator_runtime_state<'s>(
         accept_language.into(),
     );
     set_navigator_identity_profile(scope, global, identity);
-    set_private_value(
-        scope,
-        global,
-        WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT,
-        v8::Boolean::new(scope, storage_apis_available).into(),
-    );
     Ok(())
 }
 
@@ -769,15 +717,9 @@ fn build_worker_navigator_in_current_realm<'s>(
             .and_then(|value| value.to_string(scope))
             .map(|value| value.to_rust_string_lossy(scope))
             .ok_or_else(|| anyhow!("WorkerNavigator Accept-Language seed is missing"))?;
-    let storage_apis_available =
-        get_private_value(scope, global, WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT)
-            .is_some_and(|value| value.boolean_value(scope));
     let identity = navigator_identity_profile(scope, global)
         .unwrap_or_else(|| BrowserIdentityProfile::new(user_agent, accept_language));
     let backing = build_worker_navigator_backing(scope, &identity)?;
-    if let Some(prototype) = global_constructor_prototype(scope, "WorkerNavigator") {
-        filter_worker_navigator_secure_context_exposure(scope, prototype, storage_apis_available)?;
-    }
     let navigator = WorkerNavigatorObjectDeclaration::new(backing)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind WorkerNavigator object: {error}"))?;

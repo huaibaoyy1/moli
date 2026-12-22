@@ -25,7 +25,7 @@ struct GlobalSpec {
 }
 
 /// Chrome 只在安全上下文提供的可枚举 Window 成员。
-const SECURE_CONTEXT_MEMBERS: &[&str] = &["cookieStore", "ondevicemotion", "ondeviceorientation", "ondeviceorientationabsolute", "onpointerrawupdate", "caches", "documentPictureInPicture", "fetchLater", "getScreenDetails", "queryLocalFonts", "showDirectoryPicker", "showOpenFilePicker", "showSaveFilePicker"];
+const SECURE_CONTEXT_MEMBERS: &[&str] = &["cookieStore", "ondevicemotion", "ondeviceorientation", "ondeviceorientationabsolute", "onpointerrawupdate", "caches", "documentPictureInPicture", "fetchLater", "getScreenDetails", "queryLocalFonts", "showDirectoryPicker", "showOpenFilePicker", "showSaveFilePicker", "GPUBufferUsage", "GPUColorWrite", "GPUMapMode", "GPUShaderStage", "GPUTextureUsage"];
 
 const SPECS: &[&[GlobalSpec]] = &[
     global_surface_data_00::SPECS,
