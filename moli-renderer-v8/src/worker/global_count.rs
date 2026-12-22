@@ -21,7 +21,7 @@ pub(crate) fn apply(scope: &mut v8::PinScope<'_, '_>, count: Option<u32>) -> Res
     let guard = std::pin::pin!(v8::TryCatch::new(scope));
     let scope = &mut guard.init();
     let source = v8::String::new(scope, include_str!("global_count.js")).context("cannot allocate Worker count initializer")?;
-    let result = v8::Script::compile(scope, source, None).and_then(|script| script.run(scope));
+    let result = v8::Script::compile(scope, source, None).and_then(|script| crate::script_execution::execute_compiled_script(scope, script));
     let initialized = if let Some(value) = result {
         if let Ok(function) = v8::Local::<v8::Function>::try_from(value) {
             let receiver = v8::undefined(scope).into();

@@ -34,3 +34,17 @@ fn window_replaceable_metrics_accept_assignment() {
     let result = vm.eval("['innerWidth', 'innerHeight', 'outerWidth', 'outerHeight', 'devicePixelRatio', 'scrollX', 'scrollY', 'pageXOffset', 'pageYOffset'].map(name => { const setter = typeof Object.getOwnPropertyDescriptor(window, name).set; window[name] = 'own'; return setter + ':' + window[name]; }).join()").expect("replaceable metrics should accept assignment");
     assert_eq!(result, ["function:own"; 9].join(","));
 }
+
+/// 全局模板属性超过 V8 上限时，所有惰性接口会静默变成 `undefined`，因此逐个读取。
+#[test]
+fn window_interfaces_are_all_readable_and_late_ones_follow_chrome_order() {
+    const INTERFACE_ORDER: &str = include_str!("../../context_bootstrap/exposed_interfaces/window_order.txt");
+    let mut vm = new_storage_test_vm("https://window-interfaces.test/");
+    let missing = vm.eval("Object.getOwnPropertyNames(window).filter(name => /^[A-Z]/.test(name) && !['Infinity', 'NaN'].includes(name) && !['function', 'object'].includes(typeof window[name])).join()").expect("Window interfaces should be readable");
+    assert_eq!(missing, "");
+    let names = vm.eval("Object.getOwnPropertyNames(window).join('\n')").expect("Window names should be readable");
+    let expected = INTERFACE_ORDER.lines().skip_while(|name| *name != "AbsoluteOrientationSensor").collect::<Vec<_>>();
+    let actual = names.lines().filter(|name| expected.contains(name)).collect::<Vec<_>>();
+    assert_eq!(actual, expected.into_iter().filter(|name| actual.contains(name)).collect::<Vec<_>>());
+    assert!(actual.len() > 200, "晚段接口只装了 {} 个", actual.len());
+}

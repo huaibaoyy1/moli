@@ -88,7 +88,7 @@ pub(crate) fn begin(
         let error = scope.exception();
         return Ok(ExecutionOutcome::Complete(exception(scope, error)));
     };
-    let Some(result) = script.run(scope) else {
+    let Some(result) = crate::script_execution::execute_compiled_script(scope, script) else {
         let error = scope.exception();
         return Ok(ExecutionOutcome::Complete(exception(scope, error)));
     };

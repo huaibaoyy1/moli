@@ -466,6 +466,7 @@ self.addEventListener("notificationclick", event => {
             | WorkerToParentMessage::ServiceWorkerClientsOpenWindow(_)
             | WorkerToParentMessage::ServiceWorkerSkipWaiting { .. }
             | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
+            | WorkerToParentMessage::NativeResult { .. }
             | WorkerToParentMessage::SubresourceNetwork(_)
             | WorkerToParentMessage::PendingSubresourceFetch(_)
             | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
@@ -626,6 +627,7 @@ self.addEventListener("notificationclose", event => {
             | WorkerToParentMessage::ServiceWorkerClientsOpenWindow(_)
             | WorkerToParentMessage::ServiceWorkerSkipWaiting { .. }
             | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
+            | WorkerToParentMessage::NativeResult { .. }
             | WorkerToParentMessage::SubresourceNetwork(_)
             | WorkerToParentMessage::PendingSubresourceFetch(_)
             | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }

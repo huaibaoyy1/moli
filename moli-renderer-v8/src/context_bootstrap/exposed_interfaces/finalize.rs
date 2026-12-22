@@ -186,7 +186,6 @@ mod tests {
                 "BaseAudioContext",
                 "Crypto",
                 "XMLHttpRequestEventTarget",
-                "Notification",
                 "PointerEvent",
                 "PerformanceObserver",
                 "CSSFontFaceDescriptors",

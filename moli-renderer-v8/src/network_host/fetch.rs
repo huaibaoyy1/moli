@@ -3,7 +3,7 @@ mod promise;
 
 use super::*;
 
-pub(crate) use self::bindings::window_fetch_callback;
+pub(crate) use self::bindings::{fetch_cache_mode, window_fetch_callback};
 pub(crate) use self::promise::FAILED_TO_FETCH;
 
 #[derive(Debug)]

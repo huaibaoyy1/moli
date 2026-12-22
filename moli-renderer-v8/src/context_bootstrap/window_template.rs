@@ -1,5 +1,6 @@
 use super::{
     canvas::window_create_image_bitmap_callback,
+    ensure_intrinsic_interface_prototype,
     indexed_db::window_indexed_db_getter,
     location_runtime::{window_location_setter, window_navigation_setter},
     media_queries::window_match_media_callback,
@@ -17,7 +18,7 @@ use crate::web_api_interfaces;
 use crate::{
     network_host,
     queue_microtask::window_queue_microtask_callback,
-    util::{global_constructor_object, global_constructor_prototype, v8str},
+    util::{global_constructor_object, v8str},
     window_host,
 };
 use anyhow::{Result, anyhow};
@@ -347,10 +348,13 @@ pub(crate) fn install_window_own_template_bindings<'s>(
     // concrete global template; Window.prototype only carries constructor
     // metadata. Installing on this aggregate template also gives accessor
     // functions the actual WindowProxy as `this`.
+    let mut reserve = reserve_realm_members;
     for name in WINDOW_MEMBER_ORDER.lines() {
+        // 从这里起的成员在 Chrome 中排在一部分接口之后，由 `install_late_window_globals` 排位。
+        reserve &= name != FIRST_LATE_WINDOW_MEMBER;
         let installed = install_window_template_member(scope, window_template, name);
         // V8 重新定义已有属性时保留原来的次序，所以建页时才安装的成员先占位。
-        if !installed && reserve_realm_members {
+        if !installed && reserve {
             window_template.set(v8str(scope, name).into(), v8::undefined(scope).into());
         }
     }
@@ -358,7 +362,8 @@ pub(crate) fn install_window_own_template_bindings<'s>(
 }
 
 /// 正式版 Chrome 154 的 `Object.keys(window)`，每行一个；决定 Window 成员的枚举顺序。
-const WINDOW_MEMBER_ORDER: &str = include_str!("window_member_order.txt");
+pub(super) const WINDOW_MEMBER_ORDER: &str = include_str!("window_member_order.txt");
+const FIRST_LATE_WINDOW_MEMBER: &str = "fetchLater";
 
 /// 安装一个由模板实现的 Window 成员；`name` 不由模板实现时返回 `false`。
 fn install_window_template_member<'s>(scope: &mut v8::PinScope<'s, '_, ()>, template: v8::Local<'s, v8::ObjectTemplate>, name: &str) -> bool {
@@ -413,10 +418,8 @@ fn install_prompt_template<'s>(
 pub(super) fn install_window_named_properties_object(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Result<()> {
-    let window_prototype = global_constructor_prototype(scope, "Window")
-        .ok_or_else(|| anyhow!("missing Window.prototype for named properties object"))?;
-    let event_target_prototype = global_constructor_prototype(scope, "EventTarget")
-        .ok_or_else(|| anyhow!("missing EventTarget.prototype for named properties object"))?;
+    let window_prototype = ensure_intrinsic_interface_prototype(scope, "Window")?;
+    let event_target_prototype = ensure_intrinsic_interface_prototype(scope, "EventTarget")?;
 
     // Blink installs Window's named getter on an otherwise anonymous
     // WindowProperties object between Window.prototype and

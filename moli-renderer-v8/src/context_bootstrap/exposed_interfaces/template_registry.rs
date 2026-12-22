@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use anyhow::{Result, anyhow};
@@ -50,6 +50,8 @@ pub(in crate::context_bootstrap) struct ExposedInterfaceTemplateRegistry {
     specs: Vec<ConstructorSpec>,
     profile: TemplateBuildProfile,
     templates: Vec<ExposedInterfaceTemplateEntry>,
+    /// 建页时才装到 Window 的全局名，按 Chrome 顺序；`None` 表示普通成员。
+    pub(super) late_window_globals: OnceCell<Vec<(&'static str, Option<InterfaceId>)>>,
 }
 
 impl ExposedInterfaceTemplateRegistry {
@@ -74,6 +76,7 @@ impl ExposedInterfaceTemplateRegistry {
             specs,
             profile,
             templates,
+            late_window_globals: OnceCell::new(),
         });
         scope
             .as_mut()

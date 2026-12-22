@@ -2,6 +2,7 @@ mod paths;
 mod request;
 mod service_worker;
 
+pub(crate) use self::paths::fetch_cache_mode;
 use self::paths::{
     record_intercepted_fetch, reject_bad_port_fetch, reject_blocked_fetch,
     reject_csp_fetch, reject_offline_fetch, reject_url_policy_fetch, resolve_local_fetch,

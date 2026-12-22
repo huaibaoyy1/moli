@@ -881,7 +881,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
         None,
         moli_storage_key::StoragePartitionRelation::FirstParty,
     );
-    let dedicated = super::super::WorkerGlobalKind::Dedicated {
+    let dedicated = crate::worker::WorkerGlobalKind::Dedicated {
         name: String::new(),
     };
     let cases = [
@@ -897,7 +897,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
             "https://origin.test",
         ),
         (
-            super::super::WorkerGlobalKind::Shared {
+            crate::worker::WorkerGlobalKind::Shared {
                 name: "origin".to_owned(),
                 storage_key,
             },
@@ -905,7 +905,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
             "https://origin.test",
         ),
         (
-            super::super::WorkerGlobalKind::Service {
+            crate::worker::WorkerGlobalKind::Service {
                 registration_id: ServiceWorkerRegistrationId::from_u64_for_test(1),
                 version_id: ServiceWorkerVersionId::from_u64_for_test(1),
                 scope_url: url::Url::parse("https://origin.test/").unwrap(),

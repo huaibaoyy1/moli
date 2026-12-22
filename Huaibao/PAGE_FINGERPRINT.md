@@ -76,6 +76,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `storage.quota` | `navigator.storage.estimate()` 报告的字节数。 | 省略时为“已用量 + 10 GiB”；只改报告值，不改真实写入限制。 |
 | `keyboard.layout` | 物理键名到字符的映射，供 `navigator.keyboard.getLayoutMap()`。 | 省略时为 48 键美式布局；提供后整体替换。 |
 | `mediaDevices.supportedConstraints` | 约束名数组，供 `getSupportedConstraints()`。 | 省略时为 Chrome 154 桌面版的 36 项；提供后整体替换。 |
+| `mediaDevices.devices` | 对象数组，每项含 `kind`（`audioinput`、`videoinput`、`audiooutput`）、`deviceId`、`groupId`、`label` 字符串，供 `enumerateDevices()`。 | 省略时返回空数组，与没有音视频设备的 Chrome 相同。`kind` 无效的项被忽略，缺少的字符串为空串。只影响列表，不提供真实音视频流。 |
 | `document.pictureInPictureEnabled`、`navigator.cpuPerformance` | 布尔值；1 到 4 的整数。 | 默认分别为 `true`、`2`。 |
 | `screen.screenX`、`screen.screenY` | 窗口坐标整数，同时作用于 `screenLeft`、`screenTop`。 | 默认均为 `10`。 |
 | `canvas.webglData` | WebGL1 `readPixels` 的像素数据。 | 省略时按当前清屏颜色返回。 |

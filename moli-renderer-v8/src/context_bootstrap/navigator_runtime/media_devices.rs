@@ -125,8 +125,8 @@ fn enumerate_devices_callback<'s>(
         return;
     }
 
-    // The headless media backend currently has no input or output devices.
-    let devices = v8::Array::new(scope, 0);
+    // 没有真实音视频设备，未配置时与无设备的 Chrome 一样返回空数组。
+    let devices = info::configured_devices(scope, args.this());
     let _ = resolver.resolve(scope, devices.into());
 }
 

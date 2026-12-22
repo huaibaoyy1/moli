@@ -1,5 +1,5 @@
-//! Device info interface shims. The current media backend enumerates no devices;
-//! exposing these types does not manufacture a camera, microphone or permission.
+//! 设备信息接口。没有真实音视频后端，列表只来自配置 `mediaDevices.devices`；
+//! 列出设备不等于能打开它，也不代表已授权。
 
 use super::*;
 use moli_webapi_declare::ObjectLiteralDeclaration;
@@ -44,6 +44,33 @@ pub(super) fn install<'s>(
         }
         _ => {}
     }
+}
+
+/// 按配置 `mediaDevices.devices` 生成设备列表；每次调用都是新对象，与 Chrome 一致。
+///
+/// `receiver` 是所属的 `MediaDevices`。`kind` 不是三种规范值之一的项被忽略，缺少的字符串按空串处理。
+pub(super) fn configured_devices<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> v8::Local<'s, v8::Array> {
+    let entries = crate::fingerprint_profile::for_object(scope, receiver)
+        .and_then(|profile| profile.section("mediaDevices")?.get("devices")?.as_array().cloned())
+        .unwrap_or_default();
+    let devices = v8::Array::new(scope, 0);
+    for entry in &entries {
+        let text = |key: &str| entry.get(key).and_then(serde_json::Value::as_str).unwrap_or_default();
+        let descriptor = match text("kind") {
+            "audioinput" | "videoinput" => web_api_interfaces::InputDeviceInfo::DESCRIPTOR,
+            "audiooutput" => web_api_interfaces::MediaDeviceInfo::DESCRIPTOR,
+            _ => continue,
+        };
+        let Ok(prototype) = crate::context_bootstrap::ensure_intrinsic_interface_prototype(scope, descriptor.name()) else { continue };
+        let device = v8::Object::new(scope);
+        if device.set_prototype(scope, prototype.into()) != Some(true) || descriptor.initialize(scope, device).is_err() { continue; }
+        for (slot, key) in [(DEVICE_ID, "deviceId"), (KIND, "kind"), (LABEL, "label"), (GROUP_ID, "groupId")] {
+            if let Some(value) = v8_string(scope, text(key)) { set_private_value(scope, device, slot, value.into()); }
+        }
+        let index = devices.length();
+        let _ = devices.set_index(scope, index, device.into());
+    }
+    devices
 }
 
 fn info_getter<'s>(

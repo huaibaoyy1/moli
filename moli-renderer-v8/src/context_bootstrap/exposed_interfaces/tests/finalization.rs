@@ -144,27 +144,6 @@ fn missing_unscopables_finalization_is_terminal() {
 }
 
 #[test]
-fn failed_notification_finalization_is_terminal() {
-    with_unpublished_interface("Notification", |scope, interface| {
-        // Freeze after constructor inheritance is linked so the failure still
-        // exercises the permission finalizer, rather than an earlier step.
-        let parent = ensure_intrinsic_interface_constructor(scope, "EventTarget")
-            .expect("Notification parent constructor");
-        assert_eq!(
-            interface.constructor.set_prototype(scope, parent.into()),
-            Some(true)
-        );
-        assert_eq!(
-            interface
-                .constructor
-                .set_integrity_level(scope, v8::IntegrityLevel::Frozen),
-            Some(true)
-        );
-        interface.assert_failed(scope, "failed to define `permission` accessor");
-    });
-}
-
-#[test]
 fn failed_performance_observer_finalization_is_terminal() {
     with_unpublished_interface("PerformanceObserver", |scope, interface| {
         assert_eq!(
@@ -173,7 +152,7 @@ fn failed_performance_observer_finalization_is_terminal() {
                 .set_integrity_level(scope, v8::IntegrityLevel::Frozen),
             Some(true)
         );
-        interface.assert_failed(scope, "failed to define `supportedEntryTypes` value");
+        interface.assert_failed(scope, "failed to define `supportedEntryTypes` accessor");
     });
 }
 

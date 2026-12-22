@@ -708,6 +708,7 @@ mod tests {
             spec("Event", None),
             spec("Window", None),
             spec("DOMError", None),
+            spec("StorageEstimate", None),
             ConstructorSpec {
                 interface: web_api_interfaces::Audio::DESCRIPTOR,
                 kind: ConstructorKind::Audio,
@@ -740,8 +741,11 @@ mod tests {
         let dom_error = table
             .metadata_by_name("DOMError")
             .expect("DOMError metadata");
-        assert_eq!(dom_error.installation, GlobalInstallation::NotExposed);
-        assert!(!dom_error.is_exposed(RealmKind::Window, true));
+        assert_eq!(dom_error.installation, GlobalInstallation::Lazy);
+        assert!(dom_error.is_exposed(RealmKind::Window, true));
+        let hidden = table.metadata_by_name("StorageEstimate").expect("StorageEstimate metadata");
+        assert_eq!(hidden.installation, GlobalInstallation::NotExposed);
+        assert!(!hidden.is_exposed(RealmKind::Window, true));
         assert!(dom_error.is_supported_by(TemplateBuildProfile::Window));
     }
 

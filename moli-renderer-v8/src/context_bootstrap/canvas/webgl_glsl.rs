@@ -313,7 +313,7 @@ mod tests {
             (false, "uniform lowp float la;uniform highp float ha;uniform mediump float ma;uniform lowp vec4 lv;uniform highp vec4 hv;uniform highp int hi;", "la ma lv ha hv hi"),
             (false, "struct S{float i;};uniform bool b;uniform highp mat4 m;uniform S t[2];uniform highp float f;", "b t[0].i t[1].i m f"),
         ] {
-            let names = declarations.split(';').filter_map(|line| line.split(' ').next_back()).map(|name| name.split('[').next().unwrap_or(name)).collect::<Vec<_>>().join(";");
+            let names = declarations.split(';').filter(|line| line.starts_with("uniform")).filter_map(|line| line.split(' ').next_back()).map(|name| name.split('[').next().unwrap_or(name)).collect::<Vec<_>>().join(";");
             let source = format!("precision mediump float;{}{declarations}void main(){{{names}}}", if vertex { "precision highp float;" } else { "" });
             let source = if vertex { source.replacen("precision mediump float;", "", 1) } else { source };
             let found = compile(&source, vertex, false).unwrap();

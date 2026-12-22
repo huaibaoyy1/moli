@@ -24,7 +24,7 @@ pub(crate) fn run(scope: &mut v8::PinScope<'_, '_>, scripts: WorkerInitScripts) 
         let scope = &mut guard.init();
         let completed = v8::String::new(scope, &script.source)
             .and_then(|source| v8::Script::compile(scope, source, None))
-            .and_then(|script| script.run(scope))
+            .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
             .is_some();
         if !completed {
             let error = scope.exception().and_then(|error| error.to_string(scope)).map(|error| error.to_rust_string_lossy(scope)).unwrap_or_default();

@@ -3662,7 +3662,6 @@ fn base_fallback_routes_structured_pdb_properties_through_pdb() {
         ("gap", "10px 10px"),
         ("grid-column", "1 / 3"),
         ("justify-self", "safe center"),
-        ("link-parameters", "param(--a"),
         ("list-style", "inside disc"),
         ("orphans", "2"),
         ("overscroll-behavior", "chain chain"),

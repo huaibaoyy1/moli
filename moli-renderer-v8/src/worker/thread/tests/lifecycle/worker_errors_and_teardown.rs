@@ -1170,7 +1170,8 @@ async fn worker_error_report_ignores_throwing_accessors() {
             assert_eq!(filename, "test://throwing_error_accessors");
         }
         WorkerToParentMessage::Post(_) => panic!("expected worker error"),
-        WorkerToParentMessage::SubresourceNetwork(_)
+        WorkerToParentMessage::NativeResult { .. }
+        | WorkerToParentMessage::SubresourceNetwork(_)
         | WorkerToParentMessage::PendingSubresourceFetch(_)
         | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
         | WorkerToParentMessage::SubresourceContinue(_)

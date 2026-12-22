@@ -144,7 +144,9 @@ mod tests {
         let start = std::time::Instant::now();
         let ms = std::time::Duration::from_millis;
         assert_eq!(next_interval_deadline(start, start + ms(3), 10, 10), start + ms(10));
-        assert_eq!(next_interval_deadline(start, start + ms(9), 10, 10), start + ms(20));
+        assert_eq!(next_interval_deadline(start, start + ms(9), 10, 10), start + ms(10));
+        // 离下一拍不足周期的 5% 时跳过那一拍。
+        assert_eq!(next_interval_deadline(start, start + std::time::Duration::from_micros(9_600), 10, 10), start + ms(20));
         assert_eq!(next_interval_deadline(start, start + ms(25), 10, 10), start + ms(30));
         assert_eq!(next_interval_deadline(start, start + ms(3), 1, 4), start + ms(7));
     }

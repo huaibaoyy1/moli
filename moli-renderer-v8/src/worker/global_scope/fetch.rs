@@ -1,5 +1,5 @@
 use super::*;
-use crate::network_host::{FAILED_TO_FETCH, convert_fetch_arguments, convert_request_arguments, resolve_fetch_url};
+use crate::network_host::{FAILED_TO_FETCH, convert_fetch_arguments, convert_request_arguments, fetch_cache_mode, resolve_fetch_url};
 use crate::service_worker_runtime::{
     ServiceWorkerClientId, ServiceWorkerDirectFetchResult, ServiceWorkerFetchDispatch,
     ServiceWorkerFetchRequest, ServiceWorkerFetchRequestMetadata, ServiceWorkerRequestDestination,
@@ -192,7 +192,7 @@ pub(in crate::worker) fn spawn_worker_fetch_network(
                         .with_request_mode(request_mode)
                         .with_credentials_mode(credentials_mode)
                         .with_redirect_mode(redirect_mode)
-                        .with_cache_mode(worker_fetch_cache_mode(&request_metadata.cache))
+                        .with_cache_mode(fetch_cache_mode(&request_metadata.cache))
                         .with_fetch_priority_hint(priority)
                         .with_network_partition_key(network_partition_key.clone())
                         .with_browser_request_metadata(BrowserRequestMetadata::Fetch);
@@ -337,13 +337,6 @@ pub(in crate::worker) fn spawn_worker_fetch_network(
             },
         )));
     });
-}
-
-fn worker_fetch_cache_mode(cache: &str) -> moli_fetch::RequestCacheMode {
-    match cache {
-        "no-cache" | "no-store" | "reload" => moli_fetch::RequestCacheMode::Validate,
-        _ => moli_fetch::RequestCacheMode::Default,
-    }
 }
 
 fn worker_fetch_script_metadata(

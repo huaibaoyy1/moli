@@ -6,17 +6,17 @@ use moli_v8_util::install_web_api_intrinsic_resolver;
 use super::materialize::{exposed_interface_lazy_getter, resolve_web_api_intrinsic};
 #[cfg(test)]
 use super::metadata::STORAGE_INTERFACE_NAMES;
-use super::metadata::{GlobalInstallation, RealmKind, TemplateBuildProfile};
+use super::metadata::{GlobalInstallation, InterfaceId, RealmKind, TemplateBuildProfile};
 use super::realm_registry::{IntrinsicInterfaceRegistry, RealmInterfaceEntry};
 use super::template_registry::ExposedInterfaceTemplateRegistry;
-use crate::context_bootstrap::specs::ConstructorSpec;
+use crate::context_bootstrap::{specs::ConstructorSpec, window_template::WINDOW_MEMBER_ORDER};
 use crate::util::{
     constructor_object, constructor_prototype_object, initialize_ecmascript_intrinsic_registry,
     register_ecmascript_intrinsic, registered_ecmascript_constructor,
     registered_ecmascript_prototype, v8str,
 };
 
-/// 正式版 Chrome 154 的 `Object.getOwnPropertyNames(window)` 中接口名的先后顺序，每行一个；`Bluetooth*` 按字母序插入（Linux 版没有）。
+/// 正式版 Chrome 154 的 `Object.getOwnPropertyNames(window)` 中接口名的先后顺序，每行一个，另含夹在接口之间的普通成员；`Bluetooth*` 按字母序插入（Linux 版没有）。
 const WINDOW_INTERFACE_ORDER: &str = include_str!("window_order.txt");
 
 const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
@@ -27,25 +27,79 @@ const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("WebKitMutationObserver", "MutationObserver"),
 ];
 
+/// `WINDOW_INTERFACE_ORDER` 中从这个名字起的接口与成员排在普通成员之后，由 [`install_late_window_globals`] 在建页时安装。
+const FIRST_LATE_WINDOW_GLOBAL: &str = "AbsoluteOrientationSensor";
+
+/// V8 每个对象最多 1020 个描述符（`kMaxNumberOfDescriptors`）。全局模板超过它会转成字典模式，
+/// 而 `Genesis::TransferNamedProperties` 把字典里的访问器当普通数据拷贝，所有惰性接口都会失效。
+const MAX_GLOBAL_TEMPLATE_PROPERTIES: usize = 1000;
+
+/// 把排在普通成员之前的惰性接口装到全局模板，并记下其余需要在建页时安装的全局名。
+///
+/// # 错误
+/// 模板属性总数接近 V8 上限时返回错误。
+/// # 调用注意事项
+/// 每个 isolate 只调用一次；对应的每个 Window Realm 都必须再调用 [`install_late_window_globals`]。
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     global_template: v8::Local<'s, v8::ObjectTemplate>,
     registry: &Rc<ExposedInterfaceTemplateRegistry>,
 ) -> Result<()> {
-    let aliases = LEGACY_WINDOW_INTERFACE_ALIASES.iter().filter_map(|&(alias, interface)| Some((alias, registry.id_by_name(interface)?)));
-    let mut entries = registry.metadata_entries().iter().filter(|metadata| metadata.installation == GlobalInstallation::Lazy && metadata.exposure.contains(RealmKind::Window)).map(|metadata| (metadata.name, metadata.id)).chain(aliases).collect::<Vec<_>>();
-    // V8 从后往前登记模板的惰性属性，因此按 Chrome 的顺序倒着安装；名单外的接口排在最后。
     let ranks = WINDOW_INTERFACE_ORDER.lines().enumerate().map(|(rank, name)| (name, rank)).collect::<HashMap<_, _>>();
-    entries.sort_by_key(|(name, _)| std::cmp::Reverse(ranks.get(name).copied().unwrap_or(usize::MAX)));
-    for (name, id) in entries {
-        let data = v8::Integer::new_from_unsigned(scope, id.callback_data());
-        global_template.set_lazy_data_property_with_configuration(
-            v8str(scope, name).into(),
-            v8::LazyDataPropertyConfiguration::new(exposed_interface_lazy_getter)
-                .data(data.into())
-                .property_attribute(v8::PropertyAttribute::DONT_ENUM)
-                .getter_side_effect_type(v8::SideEffectType::HasNoSideEffect),
-        );
+    let rank = |name: &str| ranks.get(name).copied().unwrap_or(usize::MAX);
+    let aliases = LEGACY_WINDOW_INTERFACE_ALIASES.iter().filter_map(|&(alias, interface)| Some((alias, Some(registry.id_by_name(interface)?))));
+    let interfaces = registry.metadata_entries().iter().filter(|metadata| metadata.installation == GlobalInstallation::Lazy && metadata.exposure.contains(RealmKind::Window)).map(|metadata| (metadata.name, Some(metadata.id)));
+    let members = WINDOW_MEMBER_ORDER.lines().filter(|name| ranks.contains_key(name)).map(|name| (name, None));
+    let mut entries = interfaces.chain(aliases).chain(members).collect::<Vec<_>>();
+    entries.sort_by_key(|(name, _)| rank(name));
+    let late = entries.split_off(entries.partition_point(|(name, _)| rank(name) < rank(FIRST_LATE_WINDOW_GLOBAL)));
+    let total = entries.len() + WINDOW_MEMBER_ORDER.lines().count();
+    anyhow::ensure!(total <= MAX_GLOBAL_TEMPLATE_PROPERTIES, "Window 全局模板有 {total} 个属性，超过 {MAX_GLOBAL_TEMPLATE_PROPERTIES} 会使 V8 丢失全部惰性接口");
+    // V8 从后往前登记模板的惰性属性，因此按 Chrome 的顺序倒着安装。
+    for (name, id) in entries.into_iter().rev().filter_map(|(name, id)| Some((name, id?))) {
+        let configuration = lazy_interface_configuration(scope, id);
+        global_template.set_lazy_data_property_with_configuration(v8str(scope, name).into(), configuration);
+    }
+    registry.late_window_globals.set(late).map_err(|_| anyhow!("Window 全局模板重复安装"))
+}
+
+/// 惰性接口属性的公共配置：首次读取时才创建接口，不可枚举。
+fn lazy_interface_configuration<'s>(scope: &v8::PinScope<'s, '_, ()>, id: InterfaceId) -> v8::LazyDataPropertyConfiguration<'s> {
+    let data = v8::Integer::new_from_unsigned(scope, id.callback_data());
+    v8::LazyDataPropertyConfiguration::new(exposed_interface_lazy_getter)
+        .data(data.into())
+        .property_attribute(v8::PropertyAttribute::DONT_ENUM)
+        .getter_side_effect_type(v8::SideEffectType::HasNoSideEffect)
+}
+
+/// 按 Chrome 的顺序安装排在普通成员之后的接口，并把夹在其中的成员移到或占住对应位置。
+///
+/// # 参数
+/// - `global`：当前 Window Realm 的全局对象。
+/// - `secure_context`：为 `false` 时跳过只在安全上下文公开的接口。
+/// # 错误
+/// 登记表不可用或 V8 拒绝定义属性时返回错误。
+/// # 调用注意事项
+/// 必须在页面脚本运行前、`global_surface::install_on_global` 之前调用；成员占位由后者覆盖或删除。
+pub(in crate::context_bootstrap) fn install_late_window_globals<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    global: v8::Local<'s, v8::Object>,
+    secure_context: bool,
+) -> Result<()> {
+    let registry = ExposedInterfaceTemplateRegistry::current(scope).ok_or_else(|| anyhow!("exposed interface template registry is unavailable"))?;
+    let entries = registry.late_window_globals.get().ok_or_else(|| anyhow!("Window 全局模板尚未安装"))?;
+    for &(name, id) in entries {
+        let key = v8str(scope, name);
+        let installed = match id {
+            Some(id) => {
+                if !registry.metadata(id).is_some_and(|metadata| metadata.is_exposed(RealmKind::Window, secure_context)) { continue; }
+                let configuration = lazy_interface_configuration(scope, id);
+                global.set_lazy_data_property_with_configuration(scope, key.into(), configuration)
+            }
+            None if global.has_own_property(scope, key.into()) == Some(true) => { crate::util::move_own_property(scope, global, global, key.into()); Some(true) }
+            None => { let undefined = v8::undefined(scope).into(); global.create_data_property(scope, key.into(), undefined) }
+        };
+        anyhow::ensure!(installed == Some(true), "failed to install Window global `{name}`");
     }
     Ok(())
 }
