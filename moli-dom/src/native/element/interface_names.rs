@@ -12,7 +12,8 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         | "big" | "center" | "cite" | "code" | "dd" | "dfn" | "dt" | "em" | "figcaption"
         | "figure" | "footer" | "header" | "hgroup" | "i" | "kbd" | "main" | "mark" | "nav"
         | "nobr" | "noembed" | "noframes" | "noscript" | "plaintext" | "rb" | "rp" | "rt"
-        | "rtc" | "ruby" | "s" | "samp" | "section" | "small" | "strike" | "strong" | "sub"
+        | "rtc" | "ruby" | "s" | "samp" | "search"
+        | "section" | "small" | "strike" | "strong" | "sub"
         | "summary" | "sup" | "tt" | "u" | "var" | "wbr" => "HTMLElement",
         "applet" | "bgsound" | "blink" | "content" | "decorator" | "element" | "image"
         | "isindex" | "keygen" | "menuitem" | "shadow" | "spacer" => "HTMLUnknownElement",

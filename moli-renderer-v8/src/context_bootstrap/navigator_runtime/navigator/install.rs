@@ -78,7 +78,7 @@ fn filter_worker_navigator_secure_context_exposure<'s>(
         delete_object_property(scope, prototype, "storage")?;
         delete_object_property(scope, prototype, "storageBuckets")?;
         delete_object_property(scope, prototype, "serviceWorker")?;
-        delete_object_property(scope, prototype, "userAgentData")?;
+        for name in ["userAgentData", "gpu", "hid", "usb", "serial", "locks"] { delete_object_property(scope, prototype, name)?; }
     }
     Ok(())
 }
@@ -591,6 +591,12 @@ fn build_worker_navigator_backing<'s>(
         storage_buckets: v8::undefined(scope).into(),
         service_worker: v8::undefined(scope).into(),
         media_capabilities: v8::undefined(scope).into(),
+        permissions: v8::undefined(scope).into(),
+        gpu: v8::undefined(scope).into(),
+        hid: v8::undefined(scope).into(),
+        usb: v8::undefined(scope).into(),
+        serial: v8::undefined(scope).into(),
+        locks: v8::undefined(scope).into(),
     }
     .bind(scope)
     .map_err(|error| anyhow!("failed to bind WorkerNavigator backing object: {error}"))?;

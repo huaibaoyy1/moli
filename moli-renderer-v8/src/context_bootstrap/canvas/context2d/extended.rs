@@ -325,7 +325,8 @@ pub(crate) fn canvas_2d_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, ar
     }
 }
 
-fn enough_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, name: &str, required: i32) -> bool {
+/// 检查参数个数；不足时抛出与 Chrome 相同的 TypeError 并返回 false。
+pub(super) fn enough_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, name: &str, required: i32) -> bool {
     if args.length() >= required { return true; }
     let interface = interface_name(scope, args.this());
     let plural = if required == 1 { "" } else { "s" };
@@ -336,7 +337,7 @@ fn enough_arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCal
 /// 组装 2D 上下文选项的规范对象；颜色空间只可能是已校验过的值。
 fn context_attributes<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Object>> {
     let source = v8::Local::<v8::Object>::try_from(options).ok();
-    let mut member = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| source.and_then(|source| source.get(scope, v8str(scope, name).into())).filter(|value| !value.is_undefined());
+    let member = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| source.and_then(|source| source.get(scope, v8str(scope, name).into())).filter(|value| !value.is_undefined());
     let result = v8::Object::new(scope);
     let alpha = member(scope, "alpha").is_none_or(|value| value.boolean_value(scope));
     let color_space = member(scope, "colorSpace").map(|value| value.to_rust_string_lossy(scope)).unwrap_or_else(|| "srgb".to_owned());
@@ -454,7 +455,7 @@ fn corner_radii<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::V
     let mut radii = Vec::with_capacity(items.len());
     for item in items {
         let radius = if let Ok(point) = v8::Local::<v8::Object>::try_from(item) {
-            let mut axis = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| point.get(scope, v8str(scope, name).into()).filter(|value| !value.is_undefined()).map_or(Some(0.0), |value| value.number_value(scope));
+            let axis = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| point.get(scope, v8str(scope, name).into()).filter(|value| !value.is_undefined()).map_or(Some(0.0), |value| value.number_value(scope));
             (axis(scope, "x")?, axis(scope, "y")?)
         } else { let radius = item.number_value(scope)?; (radius, radius) };
         if let Some(bad) = [radius.0, radius.1].into_iter().find(|radius| *radius < 0.0) {

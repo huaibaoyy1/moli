@@ -375,17 +375,17 @@ struct RTCRtpSenderSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCRtpTransceiver)]
 struct RTCRtpTransceiverSurfaceDeclaration {
-    #[webapi(accessor_property, name = "mid", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "mid", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "mid"), enumerable)]
     mid: (),
-    #[webapi(accessor_property, name = "sender", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "sender", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "sender"), enumerable)]
     sender: (),
-    #[webapi(accessor_property, name = "receiver", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "receiver", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "receiver"), enumerable)]
     receiver: (),
-    #[webapi(accessor_property, name = "stopped", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "stopped", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "stopped"), enumerable)]
     stopped: (),
-    #[webapi(accessor_property, name = "direction", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "direction", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, setter = crate::context_bootstrap::webrtc::rtc_transceiver_direction_setter, data = crate::util::v8str(scope, "direction"), enumerable)]
     direction: (),
-    #[webapi(accessor_property, name = "currentDirection", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "currentDirection", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "currentDirection"), enumerable)]
     current_direction: (),
     #[webapi(method, name = "getHeaderExtensionsToNegotiate", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
     get_header_extensions_to_negotiate: (),
@@ -503,9 +503,9 @@ struct SanitizerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Scheduler)]
 struct SchedulerSurfaceDeclaration {
-    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduler"), enumerable)]
+    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::window_members::scheduler::post_task_callback, enumerable)]
     post_task: (),
-    #[webapi(method, name = "yield", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduler"), enumerable)]
+    #[webapi(method, name = "yield", length = 0, callback = crate::context_bootstrap::window_members::scheduler::yield_callback, enumerable)]
     r#yield: (),
 }
 

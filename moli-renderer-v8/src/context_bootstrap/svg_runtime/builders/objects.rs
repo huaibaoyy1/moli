@@ -363,9 +363,3 @@ pub(super) fn build_dom_rect_like<'s>(
     build_dom_rect_object(scope, x, y, width, height)
 }
 
-pub(super) fn build_zero_dom_rect_like<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> v8::Local<'s, v8::Object> {
-    build_dom_rect_like(scope, 0.0, 0.0, 0.0, 0.0)
-}
-

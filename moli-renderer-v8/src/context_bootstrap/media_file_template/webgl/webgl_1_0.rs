@@ -6,13 +6,13 @@ use super::*;
 pub(super) struct WebGl1Part0 {
     #[webapi(accessor_property = "canvas", getter = crate::context_bootstrap::canvas::webgl_canvas_getter_callback)]
     member_0: (),
-    #[webapi(accessor_property = "drawingBufferWidth", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(accessor_property = "drawingBufferWidth", getter = crate::context_bootstrap::canvas::webgl_drawing_buffer_size_getter_callback, data = v8::Boolean::new(scope, false))]
     member_1: (),
-    #[webapi(accessor_property = "drawingBufferHeight", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(accessor_property = "drawingBufferHeight", getter = crate::context_bootstrap::canvas::webgl_drawing_buffer_size_getter_callback, data = v8::Boolean::new(scope, true))]
     member_2: (),
-    #[webapi(accessor_property = "drawingBufferColorSpace", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(accessor_property = "drawingBufferColorSpace", getter = webgl2_color_space_getter_callback, setter = webgl2_color_space_setter_callback, data = callback_data_index_value(scope, 0))]
     member_3: (),
-    #[webapi(accessor_property = "unpackColorSpace", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(accessor_property = "unpackColorSpace", getter = webgl2_color_space_getter_callback, setter = webgl2_color_space_setter_callback, data = callback_data_index_value(scope, 1))]
     member_4: (),
     #[webapi(constant = "DEPTH_BUFFER_BIT", value = 0x0100u32, dont_delete)]
     member_5: (),

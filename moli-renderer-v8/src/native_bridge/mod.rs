@@ -7,6 +7,7 @@ mod collections;
 mod context_host;
 mod current_input;
 pub(crate) use context_host::{
+    default_permission_state,
     JsContextHost, JsContextHostPageTaskCapabilities, PendingScrollObservableEffects,
     PostParseAutofocusAdmission, ServiceWorkerWindowOwner,
 };

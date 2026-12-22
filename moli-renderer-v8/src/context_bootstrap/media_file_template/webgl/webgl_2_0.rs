@@ -6,9 +6,9 @@ use super::*;
 pub(super) struct WebGl2Part0 {
     #[webapi(accessor_property = "canvas", getter = crate::context_bootstrap::canvas::webgl_canvas_getter_callback)]
     member_0: (),
-    #[webapi(accessor_property = "drawingBufferWidth", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
+    #[webapi(accessor_property = "drawingBufferWidth", getter = crate::context_bootstrap::canvas::webgl_drawing_buffer_size_getter_callback, data = v8::Boolean::new(scope, false))]
     member_1: (),
-    #[webapi(accessor_property = "drawingBufferHeight", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
+    #[webapi(accessor_property = "drawingBufferHeight", getter = crate::context_bootstrap::canvas::webgl_drawing_buffer_size_getter_callback, data = v8::Boolean::new(scope, true))]
     member_2: (),
     #[webapi(accessor_property = "drawingBufferColorSpace", enumerable, getter = webgl2_color_space_getter_callback, setter = webgl2_color_space_setter_callback, data = callback_data_index_value(scope, 0))]
     member_3: (),

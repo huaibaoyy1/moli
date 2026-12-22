@@ -1033,7 +1033,7 @@ fn storage_bucket_quota_is_bucket_metadata() {
 
     assert_eq!(
         result,
-        r#"{"defaultQuota":1073741824,"quotaInitial":4096,"quotaReopened":4096,"recreatedQuota":1073741824,"fractionalQuota":42,"negative":"TypeError:true","zero":"TypeError:true","aboveMax":"TypeError:true","infinity":"TypeError:true"}"#
+        r#"{"defaultQuota":10737418240,"quotaInitial":4096,"quotaReopened":4096,"recreatedQuota":10737418240,"fractionalQuota":42,"negative":"TypeError:true","zero":"TypeError:true","aboveMax":"TypeError:true","infinity":"TypeError:true"}"#
     );
 }
 #[test]

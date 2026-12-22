@@ -23,6 +23,7 @@ mod css_fontface_runtime;
 mod css_runtime;
 pub(crate) mod css_stylesheet_runtime;
 mod dom_rect;
+mod window_members;
 mod event_document;
 mod event_legacy;
 pub(crate) mod event_target_dispatch;
@@ -244,7 +245,7 @@ pub(crate) use self::broadcast_channel::{
 };
 pub(crate) use self::canvas::{
     CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
-    build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
+    build_bitmap_renderer_context_object, build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
     canvas_like_to_data_url, initialize_2d_context_attributes, initialize_webgl_context_attributes, reset_html_canvas_backing_store_for_dimension_assignment,
 };
 use self::constructors::illegal_constructor_callback;

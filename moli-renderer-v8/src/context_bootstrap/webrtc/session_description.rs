@@ -160,3 +160,18 @@ fn description_to_json_callback<'s>(
         rv.set(json.into());
     }
 }
+
+/// 按 `{type, sdp}` 字典创建新的 RTCSessionDescription；成员读取抛错或原型不可用时返回 None。
+pub(super) fn copy_description<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let [sdp, kind] = ["sdp", "type"].map(|name| { let key = v8str(scope, name); source.get(scope, key.into()).and_then(|value| value.to_string(scope)) });
+    let prototype = crate::context_bootstrap::ensure_intrinsic_interface_prototype(scope, "RTCSessionDescription").ok()?;
+    let object = v8::Object::new(scope);
+    object.set_prototype(scope, prototype.into())?;
+    SessionDescriptionObjectDeclaration::new(kind?, sdp?).initialize(scope, object).ok()?;
+    Some(object)
+}
+
+/// 读取描述对象保存的 SDP 文本，不经过页面可改写的属性。
+pub(super) fn description_sdp<'s>(scope: &mut v8::PinScope<'s, '_>, description: v8::Local<'s, v8::Object>) -> String {
+    get_private_value(scope, description, DESCRIPTION_SDP_SLOT).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default()
+}

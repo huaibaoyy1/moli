@@ -62,7 +62,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `navigator.language`、`navigator.languages`、`navigator.platform` | 字符串、字符串数组、字符串。用于 Navigator，语言偏好也能参与默认请求语言。 | 非空语言数组优先用于请求语言偏好，缺失时使用语言单值或基础环境。顶层 `acceptLanguage` 可独立显式设置。 |
 | `navigator.hardwareConcurrency`、`navigator.deviceMemory` | 非负有限数字，分别表示核数和设备内存。`emulation-only` 要求核数为正 `uint32`，裁掉 `deviceMemory`。 | 省略时走运行时默认。Window 和 Dedicated Worker 的 Navigator 都有读取点。 |
 | `navigator.doNotTrack`、`navigator.maxTouchPoints` | `doNotTrack` 接受字符串或显式 `null`，值为 `"1"` 时请求同时带 `DNT: 1`；`maxTouchPoints` 接受非负 `uint32`。`emulation-only` 的触点数为 `0..16`。 | 缺失或非法内层值走原生回退。这两项不用于 WorkerNavigator。 |
-| `screen.innerWidth`、`screen.innerHeight`、`screen.outerWidth`、`screen.outerHeight`、`screen.devicePixelRatio` | 供 Window getter 使用，输入为有限非负数字。 | iframe 的内部宽高由 frame 视口提供。`full` 的 Window getter 覆盖与布局视口分开；`emulation-only` 用一对正的内部宽高创建基础视口，并读取基础屏幕尺寸及 DPR。 |
+| `screen.innerWidth`、`screen.innerHeight`、`screen.outerWidth`、`screen.outerHeight`、`screen.devicePixelRatio` | 供 Window getter 使用，输入为有限非负数字。 | iframe 的内部宽高由 frame 视口提供。`full` 模式下布局视口与 `innerWidth`、`innerHeight` 取同一组值；`emulation-only` 用一对正的内部宽高创建基础视口，并读取基础屏幕尺寸及 DPR。 |
 | `screen.width`、`screen.height`、`screen.availWidth`、`screen.availHeight`、`screen.availLeft`、`screen.availTop`、`screen.colorDepth`、`screen.pixelDepth`、`screen.orientationAngle` | `Screen` 的尺寸、可用区域、颜色深度、像素深度及 `orientation.angle`，写数值。 | 省略时从视口或默认屏幕读取。`orientation.type` 由原生实现提供。 |
 | `connection.type`、`connection.effectiveType`、`connection.downlinkMax`、`connection.downlink`、`connection.rtt` | `navigator.connection` 的两个字符串和三个数值字段。下行速率单位为 Mbps，往返时间单位为毫秒。当前读取点直接转换 JSON 值，应使用属性原本的类型。 | 默认依次为 `"unknown"`、`"4g"`、`Infinity`、`10`、`50`。显式 `null` 会进入对应槽。`saveData` 由独立 Navigator 覆盖或默认值决定。 |
 | `speechSynthesis.voices[]` | `speechSynthesis.getVoices()`，每项为对象。`voiceURI`、`name`、`lang` 是字符串，`localService`、`default` 是布尔值。 | 无有效数组配置时默认Huihui/Kangkang/Yaoyao三条中文voice，见下方；显式数组覆盖，空数组仍为空。成员缺失或类型不符仍用空字符串/false，非对象项跳过。 |
@@ -72,7 +72,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `featurePolicy.features`、`featurePolicy.allowedFeatures` | 支持字符串数组或逗号分隔字符串，供 `document.featurePolicy` 的列表、允许性及来源查询读取。 | 缺省为空列表。它影响查询返回值，真实权限判定另有入口。 |
 | `fonts.installed` | 字体族名字符串数组，供 `FontFace` 的 `local()` 来源判断是否已安装。 | 省略时为 Windows 11 自带字体；提供数组则整体替换，空数组表示一个都没有。 |
 | `media.types` | 以完整类型文本为键的对象，值可含 `canPlayType`、`mediaSource`、`mediaRecorder`、`decoding: {supported, smooth, powerEfficient}`。 | 省略的类型或字段按 Chrome 154 默认规则回答；`video.canPlay` 仍可用且只影响 `canPlayType`。 |
-| `permissions` | 权限名到 `granted`、`denied`、`prompt` 的映射，供 `navigator.permissions.query()`。 | 省略时为 Chrome 154 新用户目录的默认状态；运行期明确授权优先于本配置。 |
+| `permissions` | 权限名到 `granted`、`denied`、`prompt` 的映射，供 Window 与 Worker 的 `navigator.permissions.query()`。 | 省略时为 Chrome 154 新用户目录的默认状态；页面内运行期明确授权优先于本配置，Worker 内只看本配置与默认值。 |
 | `storage.quota` | `navigator.storage.estimate()` 报告的字节数。 | 省略时为“已用量 + 10 GiB”；只改报告值，不改真实写入限制。 |
 | `keyboard.layout` | 物理键名到字符的映射，供 `navigator.keyboard.getLayoutMap()`。 | 省略时为 48 键美式布局；提供后整体替换。 |
 | `mediaDevices.supportedConstraints` | 约束名数组，供 `getSupportedConstraints()`。 | 省略时为 Chrome 154 桌面版的 36 项；提供后整体替换。 |

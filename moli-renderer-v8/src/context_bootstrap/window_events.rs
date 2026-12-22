@@ -87,7 +87,8 @@ pub(crate) use accessors::{
     window_body_onerror_handler_is_compiled,
 };
 pub(super) use accessors::{
-    window_console_getter, window_event_getter, window_event_setter,
+    window_console_getter, window_event_getter, window_event_handler_getter_function,
+    window_event_handler_setter_function, window_event_setter,
     window_onerror_getter_function, window_onerror_setter_function,
     window_onrejectionhandled_getter_function, window_onrejectionhandled_setter_function,
     window_onunhandledrejection_getter_function, window_onunhandledrejection_setter_function,

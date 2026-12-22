@@ -28,14 +28,6 @@ pub(super) fn throw_named_error(
     scope.throw_exception(exception);
 }
 
-pub(in crate::native_bridge) fn throw_native_selector_error(
-    scope: &mut v8::PinScope<'_, '_>,
-    error: &SelectorError,
-) {
-    let exception = dom_exception_value(scope, error.message(), "SyntaxError");
-    scope.throw_exception(exception);
-}
-
 pub(in crate::native_bridge) fn throw_native_selector_error_for_selector(
     scope: &mut v8::PinScope<'_, '_>,
     selector: &str,

@@ -1,4 +1,14 @@
 use super::*;
+use super::super::canvas::{
+    webgl_get_context_attributes_callback, webgl_get_error_callback,
+    webgl_get_extension_callback, webgl_get_parameter_callback,
+    webgl_get_shader_precision_format_callback, webgl2_get_shader_precision_format_callback,
+    webgl_get_supported_extensions_callback, webgl_is_context_lost_callback,
+    webgl_viewport_callback, webgl2_color_space_getter_callback,
+    webgl2_color_space_setter_callback, webgl2_get_extension_callback,
+    webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
+    webgl2_get_supported_extensions_callback,
+};
 
 mod webgl_1_0;
 mod webgl_1_1;

@@ -667,7 +667,7 @@ fn navigator_plain_object_promises_preserve_expected_shapes() {
 
     assert_eq!(
         result,
-        r#"{"battery":"charging,chargingTime,dischargingTime,level,onchargingchange,onchargingtimechange,ondischargingtimechange,onlevelchange|true|0|Infinity|1|function|function|function|false|true|true|true|true","permission":"|prompt|true","storage":"quota,usage,usageDetails|1073741824|0|object|"}"#
+        r#"{"battery":"charging,chargingTime,dischargingTime,level,onchargingchange,onchargingtimechange,ondischargingtimechange,onlevelchange|true|0|Infinity|1|function|function|function|false|true|true|true|true","permission":"|prompt|true","storage":"quota,usage,usageDetails|10737418240|0|object|"}"#
     );
 }
 #[test]

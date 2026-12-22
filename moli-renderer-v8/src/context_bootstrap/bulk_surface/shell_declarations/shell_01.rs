@@ -343,13 +343,13 @@ struct CookieChangeEventSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CookieStore)]
 struct CookieStoreSurfaceDeclaration {
-    #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
+    #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::delete_callback, enumerable)]
     delete: (),
-    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
+    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_callback, enumerable)]
     get: (),
-    #[webapi(method, name = "getAll", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
+    #[webapi(method, name = "getAll", length = 0, callback = crate::context_bootstrap::window_members::cookie_store::get_all_callback, enumerable)]
     get_all: (),
-    #[webapi(method, name = "set", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
+    #[webapi(method, name = "set", length = 1, callback = crate::context_bootstrap::window_members::cookie_store::set_callback, enumerable)]
     set: (),
     #[webapi(accessor_property, name = "onchange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CookieStore"), enumerable)]
     onchange: (),
@@ -371,7 +371,7 @@ struct CookieStoreManagerSurfaceDeclaration {
 struct CrashReportContextSurfaceDeclaration {
     #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     delete: (),
-    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
+    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::window_members::crash_report_initialize_callback, enumerable)]
     initialize: (),
     #[webapi(method, name = "set", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     set: (),
@@ -484,7 +484,7 @@ struct DocumentPictureInPictureSurfaceDeclaration {
     window: (),
     #[webapi(accessor_property, name = "onenter", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "DocumentPictureInPicture"), enumerable)]
     onenter: (),
-    #[webapi(method, name = "requestWindow", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DocumentPictureInPicture"), enumerable)]
+    #[webapi(method, name = "requestWindow", length = 0, callback = crate::context_bootstrap::window_members::request_picture_in_picture_window_callback, enumerable)]
     request_window: (),
 }
 

@@ -40,7 +40,6 @@ const ANALYSER_FFT_SIZE_SLOT: &str = "__moliAnalyserFftSize";
 const AUDIO_SOURCE_LOOP_SLOT: &str = "__moliAudioSourceLoop";
 const AUDIO_SOURCE_LOOP_START_SLOT: &str = "__moliAudioSourceLoopStart";
 const AUDIO_SOURCE_LOOP_END_SLOT: &str = "__moliAudioSourceLoopEnd";
-const AUDIO_DESTINATION_MAX_CHANNELS_SLOT: &str = "__moliAudioDestinationMaxChannels";
 const SCRIPT_PROCESSOR_BUFFER_SIZE_SLOT: &str = "__moliScriptProcessorBufferSize";
 const AUDIO_SOURCE_STARTED_SLOT: &str = "__moliAudioSourceStarted";
 const AUDIO_SOURCE_BUFFER_SLOT: &str = "__moliAudioSourceBuffer";
@@ -341,12 +340,16 @@ struct AudioBufferObjectDeclaration<'scope> {
 struct AudioBufferPrototypeDeclaration {
     #[webapi(accessor_property, getter = audio_buffer_length_getter)]
     length: (),
-    #[webapi(accessor_property = "sampleRate", getter = audio_buffer_sample_rate_getter)]
-    sample_rate: (),
     #[webapi(accessor_property, getter = audio_buffer_duration_getter)]
     duration: (),
+    #[webapi(accessor_property = "sampleRate", getter = audio_buffer_sample_rate_getter)]
+    sample_rate: (),
     #[webapi(accessor_property = "numberOfChannels", getter = audio_buffer_number_of_channels_getter)]
     number_of_channels: (),
+    #[webapi(method = "copyFromChannel", length = 2, callback = audio_buffer_copy_channel_callback, data = v8::Boolean::new(scope, false))]
+    copy_from_channel: (),
+    #[webapi(method = "copyToChannel", length = 2, callback = audio_buffer_copy_channel_callback, data = v8::Boolean::new(scope, true))]
+    copy_to_channel: (),
     #[webapi(method = "getChannelData", length = 1, callback = audio_buffer_get_channel_data_callback)]
     get_channel_data: (),
 }
@@ -427,10 +430,28 @@ const SYNTHETIC_ANALYSER_FREQUENCY_BINS: &[f64] = &[
 #[webidl(prefix = "OfflineAudioContext")]
 struct OfflineAudioContextConstructorArgs {
     #[webidl(required)]
-    channel_count: f64,
+    channel_count: u32,
     #[webidl(required)]
-    length: f64,
+    length: u32,
     #[webidl(required)]
+    sample_rate: f32,
+}
+
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "OfflineAudioContext")]
+struct OfflineAudioContextOptionsArgs {
+    #[webidl(required, dictionary)]
+    options: OfflineAudioContextOptions,
+}
+
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "OfflineAudioContextOptions")]
+struct OfflineAudioContextOptions {
+    #[webidl(required)]
+    length: u32,
+    #[webidl(name = "numberOfChannels", default = 1)]
+    number_of_channels: u32,
+    #[webidl(required, name = "sampleRate")]
     sample_rate: f32,
 }
 
@@ -455,7 +476,7 @@ struct AudioBufferOptions {
     length: u32,
     #[webidl(name = "numberOfChannels", default = 1)]
     number_of_channels: u32,
-    #[webidl(name = "sampleRate", default = 44_100.0)]
+    #[webidl(required, name = "sampleRate")]
     sample_rate: f32,
 }
 
@@ -797,6 +818,27 @@ pub(in crate::context_bootstrap) fn install_web_audio_template_bindings<'s>(
     }
 }
 
+/// 解析 `AudioContextOptions` 并返回采样率，缺省 44100；不合法时抛出 Chrome 同文异常并返回 None。
+fn audio_context_requested_sample_rate<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<f64> {
+    const PREFIX: &str = "Failed to construct 'AudioContext':";
+    if value.is_null_or_undefined() { return Some(44_100.0); }
+    let Ok(options) = v8::Local::<v8::Object>::try_from(value) else { throw_type_error(scope, &format!("{PREFIX} The provided value is not of type 'AudioContextOptions'.")); return None; };
+    let hint = options.get(scope, v8str(scope, "latencyHint").into())?;
+    if !hint.is_undefined() && !hint.is_number() {
+        let hint = hint.to_string(scope)?.to_rust_string_lossy(scope);
+        if !matches!(hint.as_str(), "balanced" | "interactive" | "playback") {
+            throw_type_error(scope, &format!("{PREFIX} Failed to read the 'latencyHint' property from 'AudioContextOptions': The provided value '{hint}' is not a valid enum value of type AudioContextLatencyCategory."));
+            return None;
+        }
+    }
+    let rate = options.get(scope, v8str(scope, "sampleRate").into())?;
+    if rate.is_undefined() { return Some(44_100.0); }
+    let rate = f64::from(rate.number_value(scope)? as f32);
+    if !rate.is_finite() { throw_type_error(scope, &format!("{PREFIX} Failed to read the 'sampleRate' property from 'AudioContextOptions': The provided float value is non-finite.")); return None; }
+    if !AUDIO_SAMPLE_RATES.contains(&rate) { throw_dom_exception(scope, "NotSupportedError", 9, &format!("{PREFIX} The hardware sample rate provided ({rate}) is outside the range [3000, 768000].")); return None; }
+    Some(rate)
+}
+
 fn audio_context_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -810,6 +852,7 @@ fn audio_context_constructor_callback<'s>(
         return;
     }
 
+    let Some(sample_rate) = audio_context_requested_sample_rate(scope, args.get(0)) else { return; };
     let context = args.this();
     let destination = audio_destination_node(scope, context);
     let modules = new_web_audio_map_object(scope);
@@ -819,7 +862,7 @@ fn audio_context_constructor_callback<'s>(
 
     AudioContextObjectDeclaration::new(
         0.0,
-        44_100.0,
+        sample_rate,
         "running",
         destination,
         listener,
@@ -902,7 +945,7 @@ fn audio_context_create_buffer_callback<'s>(scope: &mut v8::PinScope<'s, '_>, ar
     if !require_base_audio_context(scope, args.this()) { return; }
     let Some(realm)=args.this().get_creation_context(scope) else { return; };let scope=&mut v8::ContextScope::new(scope,realm);
     let Some(parsed) = webidl::parse_args::<AudioContextCreateBufferArgs>(scope, &args) else { return; };
-    if !audio_buffer_dimensions_supported(parsed.number_of_channels, parsed.length, f64::from(parsed.sample_rate)) { throw_range_error(scope, "Invalid AudioBuffer dimensions."); return; }
+    if let Some(error) = audio_buffer_dimension_error(parsed.number_of_channels, parsed.length, f64::from(parsed.sample_rate)) { throw_dom_exception(scope, "NotSupportedError", 9, &format!("Failed to execute 'createBuffer' on 'BaseAudioContext': {error}")); return; }
     rv.set(build_audio_buffer(scope, parsed.number_of_channels as usize, parsed.length as usize, f64::from(parsed.sample_rate), false).into());
 }
 

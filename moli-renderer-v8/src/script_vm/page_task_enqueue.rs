@@ -55,7 +55,9 @@ impl ScriptVm {
                 // to the entered isolate for the full checkpoint scope.
                 let context = unsafe { v8::Local::new(scope, &*context_ptr) };
                 let scope = &mut v8::ContextScope::new(scope, context);
-                Self::perform_microtask_checkpoints(scope, None)?;
+                let result = Self::perform_microtask_checkpoints(scope, None);
+                crate::html_timer::finish_html_timer_checkpoint(scope);
+                result?;
                 Ok(())
             })
             .context("owner-lane microtask checkpoint failed")

@@ -21,29 +21,25 @@ pub(in crate::context_bootstrap) fn offline_audio_context_constructor_callback<'
         return;
     }
 
-    let Some(parsed) = webidl::parse_args::<OfflineAudioContextConstructorArgs>(scope, &args)
-    else {
-        return;
+    const PREFIX: &str = "Failed to construct 'OfflineAudioContext':";
+    let (channel_count, length, sample_rate) = match args.length() {
+        0 => { throw_type_error(scope, &format!("{PREFIX} 1 argument required, but only 0 present.")); return; }
+        1 => {
+            let Some(parsed) = webidl::parse_args::<OfflineAudioContextOptionsArgs>(scope, &args) else { return; };
+            (parsed.options.number_of_channels, parsed.options.length, f64::from(parsed.options.sample_rate))
+        }
+        2 => { throw_type_error(scope, &format!("{PREFIX} Overload resolution failed.")); return; }
+        _ => {
+            let Some(parsed) = webidl::parse_args::<OfflineAudioContextConstructorArgs>(scope, &args) else { return; };
+            (parsed.channel_count, parsed.length, f64::from(parsed.sample_rate))
+        }
     };
-
-    let channel_count = parsed.channel_count.trunc();
-    let length = parsed.length.trunc();
-    let sample_rate = f64::from(parsed.sample_rate);
-    if !channel_count.is_finite()
-        || !length.is_finite()
-        || !sample_rate.is_finite()
-        || channel_count <= 0.0
-        || channel_count > 32.0
-        || length <= 0.0
-        || length > u32::MAX as f64
-        || !(3_000.0..=192_000.0).contains(&sample_rate)
-    {
-        throw_type_error(
-            scope,
-            "Failed to construct 'OfflineAudioContext': invalid channel count, length, or sample rate.",
-        );
-        return;
-    }
+    let error = if !(1..=32).contains(&channel_count) { Some(format!("The number of channels provided ({channel_count}) is outside the range [1, 32].")) }
+        else if length == 0 { Some("The number of frames provided (0) is less than the minimum bound (1).".to_owned()) }
+        else if !AUDIO_SAMPLE_RATES.contains(&sample_rate) { Some(format!("The sampleRate provided ({sample_rate}) is outside the range [3000, 768000].")) }
+        else { None };
+    if let Some(error) = error { throw_dom_exception(scope, "NotSupportedError", 9, &format!("{PREFIX} {error}")); return; }
+    let (channel_count, length) = (f64::from(channel_count), f64::from(length));
 
     let context = args.this();
     let destination = audio_destination_node(scope, context);
@@ -98,7 +94,7 @@ pub(in crate::context_bootstrap) fn audio_buffer_get_channel_data_callback<'s>(
             scope,
             "IndexSizeError",
             1,
-            "Failed to execute 'getChannelData' on 'AudioBuffer': channel index is out of range.",
+            &format!("Failed to execute 'getChannelData' on 'AudioBuffer': channel index ({requested_channel}) exceeds number of channels ({})", channels.length()),
         );
         return;
     }
@@ -677,8 +673,8 @@ pub(in crate::context_bootstrap) fn audio_buffer_constructor_callback<'s>(
     if !args.is_construct_call() { throw_type_error(scope, "Failed to construct 'AudioBuffer': Please use the 'new' operator."); return; }
     let Some(parsed) = webidl::parse_args::<AudioBufferConstructorArgs>(scope, &args) else { return; };
     let options = parsed.options;
-    if !audio_buffer_dimensions_supported(options.number_of_channels, options.length, f64::from(options.sample_rate)) {
-        throw_dom_exception(scope, "NotSupportedError", 9, "AudioBuffer dimensions are not supported.");
+    if let Some(error) = audio_buffer_dimension_error(options.number_of_channels, options.length, f64::from(options.sample_rate)) {
+        throw_dom_exception(scope, "NotSupportedError", 9, &format!("Failed to construct 'AudioBuffer': {error}"));
         return;
     }
     let buffer = build_audio_buffer(scope, options.number_of_channels as usize, options.length as usize, f64::from(options.sample_rate), false);
@@ -687,8 +683,38 @@ pub(in crate::context_bootstrap) fn audio_buffer_constructor_callback<'s>(
     rv.set(buffer.into());
 }
 
-fn audio_buffer_dimensions_supported(number_of_channels: u32, length: u32, sample_rate: f64) -> bool {
-    (1..=32).contains(&number_of_channels) && length > 0 && sample_rate.is_finite() && (3_000.0..=192_000.0).contains(&sample_rate)
+/// 音频接口接受的采样率范围，与 Chrome 154 一致。
+const AUDIO_SAMPLE_RATES: std::ops::RangeInclusive<f64> = 3_000.0..=768_000.0;
+
+/// 检查 AudioBuffer 尺寸；不合法时返回与 Chrome 相同的说明，调用方补上接口前缀。
+fn audio_buffer_dimension_error(number_of_channels: u32, length: u32, sample_rate: f64) -> Option<String> {
+    if !(1..=32).contains(&number_of_channels) { return Some(format!("The number of channels provided ({number_of_channels}) is outside the range [1, 32].")); }
+    if !AUDIO_SAMPLE_RATES.contains(&sample_rate) { return Some(format!("The sample rate provided ({sample_rate}) is outside the range [3000, 768000].")); }
+    (length == 0).then(|| "The number of frames provided (0) is less than or equal to the minimum bound (0).".to_owned())
+}
+
+/// `copyFromChannel` / `copyToChannel`：在声道数据与目标数组之间复制重叠部分；回调数据为真表示写入声道。
+fn audio_buffer_copy_channel_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let to_channel = args.data().is_true();
+    let prefix = format!("Failed to execute '{}' on 'AudioBuffer':", if to_channel { "copyToChannel" } else { "copyFromChannel" });
+    let Some(channels) = web_audio_array_slot(scope, args.this(), OFFLINE_AUDIO_BUFFER_SLOT) else { throw_type_error(scope, "Illegal invocation"); return; };
+    if args.length() < 2 { throw_type_error(scope, &format!("{prefix} 2 arguments required, but only {} present.", args.length())); return; }
+    let Ok(array) = v8::Local::<v8::Float32Array>::try_from(args.get(0)) else { throw_type_error(scope, &format!("{prefix} parameter 1 is not of type 'Float32Array'.")); return; };
+    let (Some(channel), Some(start)) = (args.get(1).int32_value(scope), args.get(2).uint32_value(scope)) else { return; };
+    let data = u32::try_from(channel).ok().filter(|channel| *channel < channels.length()).and_then(|channel| channels.get_index(scope, channel)).and_then(|data| v8::Local::<v8::Float32Array>::try_from(data).ok());
+    let Some(data) = data else {
+        throw_dom_exception(scope, "IndexSizeError", 1, &format!("{prefix} The channelNumber provided ({channel}) is outside the range [0, {}].", channels.length().saturating_sub(1)));
+        return;
+    };
+    let offset = (start as usize).saturating_mul(4).min(data.byte_length());
+    let (source, target, from, to) = if to_channel { (array, data, 0, offset) } else { (data, array, offset, 0) };
+    let mut bytes = vec![0; source.byte_length()];
+    source.copy_contents(&mut bytes);
+    let length = (bytes.len() - from).min(target.byte_length() - to);
+    let pointer = target.data();
+    if length == 0 || pointer.is_null() { return; }
+    // SAFETY: `pointer` 指向目标视图起始处，`to + length` 不超过其字节长度；源数据已先复制到独立缓冲，不存在重叠。
+    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr().add(from), pointer.cast::<u8>().add(to), length); }
 }
 
 fn build_channel_data_view<'s>(

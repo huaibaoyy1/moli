@@ -364,23 +364,17 @@ pub(crate) fn install_window_own_template_bindings<'s>(
     );
     WindowStorageAccessorsDeclaration::initialize_prototype_template(scope, window_template);
     WindowMediaTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
-    install_constructable_prompt_template(scope, window_template);
+    install_prompt_template(scope, window_template);
 }
 
-/// 将 Window.prompt 替换为浏览器可观察的可构造 Function 形状。
-///
-/// @param scope 当前 V8 作用域。
-/// @param window_template Window 全局对象模板。
-/// @return 无返回值；保留现有 prompt callback 的对话行为。
-/// @throws 无；FunctionTemplate 分配失败时保持 V8 默认空模板行为。
-/// @remarks 浏览器的 prompt 函数带有 own prototype，不能使用通用 WebIDL
-/// method 的 ConstructorBehavior::Throw 形状。
-fn install_constructable_prompt_template<'s>(
+/// 安装 Window 的 `prompt`；参数为模板作用域与 Window 模板，无返回值。它与其他 WebIDL 方法一样不可构造、没有自有 `prototype`。
+fn install_prompt_template<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     window_template: v8::Local<'s, v8::ObjectTemplate>,
 ) {
     let prompt = v8::FunctionTemplate::builder(window_prompt_callback)
         .length(0)
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
         .build(scope);
     window_template.set_with_attr(
         v8str(scope, "prompt").into(),

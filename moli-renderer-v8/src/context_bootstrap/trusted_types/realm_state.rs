@@ -62,6 +62,7 @@ pub(super) fn install_lazy_trusted_types_runtime_state<'s>(
     }
     install_trusted_script_code_like_constructor(scope, global)?;
     for (property, name) in TrustedTypesGlobalProperty::ALL {
+        if matches!(property, TrustedTypesGlobalProperty::Factory) { install_factory_accessor(scope, global)?; continue; }
         let data = v8::Integer::new_from_unsigned(scope, property.callback_data());
         global
             .set_lazy_data_property_with_configuration(
@@ -82,6 +83,28 @@ pub(super) fn install_lazy_trusted_types_runtime_state<'s>(
         v8::Boolean::new(scope, true).into(),
     );
     Ok(())
+}
+
+/// 以只读访问器安装 `trustedTypes`，工厂对象仍在首次读取时创建。
+fn install_factory_accessor<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>) -> Result<()> {
+    let getter = v8::Function::builder(factory_getter).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope).ok_or_else(|| anyhow!("failed to create trustedTypes getter"))?;
+    getter.set_name(v8str(scope, "get trustedTypes"));
+    let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), v8::undefined(scope).into());
+    descriptor.set_enumerable(true);
+    descriptor.set_configurable(true);
+    global.define_property(scope, v8str(scope, "trustedTypes").into(), &descriptor).unwrap_or(false).then_some(()).ok_or_else(|| anyhow!("failed to install trustedTypes accessor"))
+}
+
+/// 读取 receiver 所属 Window 的工厂对象；非 Window receiver 抛 TypeError。
+fn factory_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let window = args.this();
+    let context = window.get_creation_context(scope).filter(|_| crate::context_bootstrap::window_receiver::is_window_receiver(scope, window));
+    let Some(context) = context else { throw_type_error(scope, "Illegal invocation"); return; };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    match ensure_trusted_types_state(scope).and_then(|()| cached_public_value(scope, TrustedTypesGlobalProperty::Factory)) {
+        Ok(value) => rv.set(value),
+        Err(error) => throw_error(scope, &format!("Failed to materialize Trusted Types: {error}")),
+    }
 }
 
 fn trusted_types_global_lazy_getter<'s>(

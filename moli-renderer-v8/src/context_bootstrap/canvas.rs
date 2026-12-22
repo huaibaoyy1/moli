@@ -67,7 +67,6 @@ pub(crate) const VALID_GLOBAL_COMPOSITE_OPERATIONS: &[&str] = &[
     "color",
     "luminosity",
     "plus-darker",
-    "plus-lighter",
 ];
 
 pub(crate) fn canvas_composite_operation_canonical(value: &str) -> Option<&'static str> {
@@ -144,6 +143,7 @@ pub(crate) enum CanvasContextKind {
     WebGl,
     #[strum(serialize = "webgl2")]
     WebGl2,
+    BitmapRenderer,
 }
 
 impl CanvasContextKind {
@@ -175,11 +175,15 @@ mod canvas_context_kind_tests {
             Some(CanvasContextKind::WebGl2)
         );
         assert_eq!(CanvasContextKind::parse("WebGL"), None);
-        assert_eq!(CanvasContextKind::parse("bitmaprenderer"), None);
+        assert_eq!(
+            CanvasContextKind::parse("bitmaprenderer"),
+            Some(CanvasContextKind::BitmapRenderer)
+        );
     }
 }
 
 mod backing_store;
+mod bitmap_renderer;
 mod blob_output;
 mod constructors;
 mod context2d;
@@ -196,16 +200,6 @@ mod webgl_glsl;
 mod webgl_state;
 mod webgl_tables;
 
-/// Reads one value from the current Realm's immutable Huaibao Canvas/WebGL section.
-/// Missing profiles, sections, or keys return `None`, preserving native defaults.
-pub(super) fn huaibao_profile_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    section: &str,
-    key: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    profile::field(scope, section, key)
-}
-
 pub(crate) use backing_store::{
     attach_canvas_like_context_object, canvas_like_to_data_url,
     reset_html_canvas_backing_store_for_dimension_assignment,
@@ -216,7 +210,7 @@ pub(crate) use context2d::{
     canvas_context_canvas_getter_callback,
     canvas_context_begin_path_callback, canvas_context_bezier_curve_to_callback,
     canvas_context_clear_rect_callback, canvas_context_close_path_callback,
-    canvas_context_create_conic_gradient_callback, canvas_context_create_image_data_callback,
+    canvas_context_create_conic_gradient_callback, canvas_context_create_radial_gradient_callback, canvas_context_create_image_data_callback,
     canvas_context_create_linear_gradient_callback,
     canvas_context_draw_image_callback, canvas_context_ellipse_callback,
     canvas_context_fill_callback, canvas_context_fill_rect_callback,
@@ -262,6 +256,10 @@ pub(crate) use webgl::{
     webgl2_get_extension_callback, webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
     webgl2_get_shader_precision_format_callback, webgl2_get_supported_extensions_callback,
 };
+pub(crate) use bitmap_renderer::{
+    bitmap_renderer_canvas_getter_callback, bitmap_renderer_transfer_callback, build_bitmap_renderer_context_object,
+};
+pub(crate) use webgl::{record_webgl_error, webgl_drawing_buffer_size_getter_callback};
 pub(crate) use webgl_state::{
     initialize_webgl_context_attributes, webgl_get_context_attributes_callback, webgl_known_clear_color,
     webgl_lose_context_callback, webgl_method_data, webgl_state_method_callback,

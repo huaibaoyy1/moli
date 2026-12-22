@@ -353,7 +353,7 @@ pub(super) fn format_css_px(value: f64) -> String {
 
 /// Matches Blink's `CSSNumericLiteralValue` serialization, which uses `%g`
 /// with six significant digits for finite non-integer dimensions.
-fn format_css_numeric_literal(value: f64) -> String {
+pub(super) fn format_css_numeric_literal(value: f64) -> String {
     if value == 0.0 {
         return "0".to_owned();
     }
@@ -399,10 +399,8 @@ fn format_non_negative_used_css_px(value: f64) -> String {
     if value.is_nan() || value.is_sign_negative() {
         return "0px".to_owned();
     }
-    if value == f64::INFINITY {
-        return format!("{}px", i64::MAX);
-    }
-    format_css_px(value)
+    // 使用值来自布局，最大为 LayoutUnit 的上限。
+    format_css_px(value.min(33_554_428.0))
 }
 
 fn resolve_computed_background_image(
@@ -441,8 +439,8 @@ pub(super) fn compress_box_components(values: &[String]) -> Option<String> {
 
 fn normalize_computed_color(value: &str) -> String {
     let value = value.trim();
-    if let Some((red, green, blue)) = system_color_rgb(value) {
-        return format!("rgb({red}, {green}, {blue})");
+    if let Some(color) = system_color_css_text(value) {
+        return color;
     }
     if let Some((red, green, blue)) = css_named_color_rgb(value) {
         return format!("rgb({red}, {green}, {blue})");
@@ -496,11 +494,8 @@ fn normalize_computed_color_function_layer(value: &str, current_color: Option<&s
         .into_iter()
         .enumerate()
         .map(|(index, component)| {
-            system_color_rgb(&component)
-                .map(|(red, green, blue)| {
-                    color_component_index.get_or_insert(index);
-                    format!("rgb({red}, {green}, {blue})")
-                })
+            system_color_css_text(&component)
+                .inspect(|_| { color_component_index.get_or_insert(index); })
                 .or_else(|| {
                     component.eq_ignore_ascii_case("currentcolor").then(|| {
                         color_component_index.get_or_insert(index);

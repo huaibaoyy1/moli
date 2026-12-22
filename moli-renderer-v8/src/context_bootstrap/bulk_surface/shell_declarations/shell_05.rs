@@ -637,7 +637,7 @@ struct ViewTimelineSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Viewport)]
 struct ViewportSurfaceDeclaration {
-    #[webapi(accessor_property, name = "segments", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Viewport"), enumerable)]
+    #[webapi(accessor_property, name = "segments", getter = crate::context_bootstrap::window_members::viewport_segments_getter, enumerable)]
     segments: (),
 }
 

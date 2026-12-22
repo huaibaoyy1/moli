@@ -56,7 +56,7 @@ const IMAGE_BITMAP_PIXELS_SLOT: &str = "__moliImageBitmapPixels";
 const SOURCE_TYPES: &str = "(Blob or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas or SVGImageElement or VideoFrame)";
 
 /// 图像源的像素（可能没有）与尺寸。
-type Source = (Option<Vec<u8>>, u32, u32);
+pub(super) type Source = (Option<Vec<u8>>, u32, u32);
 /// 失败时的异常名与正文；名称为 `TypeError`、`RangeError` 或 DOMException 名称。
 type SourceError = (&'static str, String);
 
@@ -162,6 +162,16 @@ pub(super) fn image_bitmap_pixels<'s>(scope: &mut v8::PinScope<'s, '_>, bitmap: 
     let mut bytes = vec![0; view.byte_length()];
     view.copy_contents(&mut bytes);
     Some(bytes)
+}
+
+/// 取走位图的像素与尺寸并把它标记为已分离（尺寸归零）；位图已经分离或关闭时返回 None。
+pub(super) fn detach_image_bitmap<'s>(scope: &mut v8::PinScope<'s, '_>, bitmap: v8::Local<'s, v8::Object>) -> Option<Source> {
+    let [width, height] = [IMAGE_BITMAP_WIDTH_SLOT, IMAGE_BITMAP_HEIGHT_SLOT].map(|slot| get_private_value(scope, bitmap, slot).and_then(|value| value.uint32_value(scope)).unwrap_or(0));
+    if width == 0 || height == 0 { return None; }
+    let pixels = image_bitmap_pixels(scope, bitmap);
+    for slot in IMAGE_BITMAP_DIMENSION_SLOTS { set_private_value(scope, bitmap, slot, v8::Number::new(scope, 0.0).into()); }
+    set_private_value(scope, bitmap, IMAGE_BITMAP_PIXELS_SLOT, v8::undefined(scope).into());
+    Some((pixels, width, height))
 }
 
 /// `drawImage` 使用的位图数据：像素与尺寸；不是位图或没有像素时返回 None。

@@ -242,7 +242,7 @@ pub(crate) fn canvas_context_create_radial_gradient_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_canvas_context_receiver(scope, args.this(), "createRadialGradient") { return; }
+    if !require_canvas_context_receiver(scope, args.this(), "createRadialGradient") || !super::extended::enough_arguments(scope, &args, "createRadialGradient", 6) { return; }
     let prefix = "CanvasRenderingContext2D.createRadialGradient";
     let mut values = [0.0; 6];
     for (index, value) in values.iter_mut().enumerate() {
@@ -276,7 +276,7 @@ pub(crate) fn canvas_context_create_conic_gradient_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_canvas_context_receiver(scope, args.this(), "createConicGradient") { return; }
+    if !require_canvas_context_receiver(scope, args.this(), "createConicGradient") || !super::extended::enough_arguments(scope, &args, "createConicGradient", 3) { return; }
     let prefix = "CanvasRenderingContext2D.createConicGradient";
     let mut values = [0.0; 3];
     for (index, value) in values.iter_mut().enumerate() {

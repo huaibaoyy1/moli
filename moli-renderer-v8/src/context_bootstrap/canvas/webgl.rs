@@ -24,6 +24,22 @@ const WEBGL2_COLOR_SPACE_SLOTS: &[&str] = &[
     WEBGL2_UNPACK_COLOR_SPACE_SLOT,
 ];
 
+/// 判断对象是否为 WebGL1 或 WebGL2 上下文。
+fn is_webgl_context<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> bool {
+    web_api_interfaces::WebGLRenderingContext::is_instance(scope, object) || web_api_interfaces::WebGL2RenderingContext::is_instance(scope, object)
+}
+
+/// `drawingBufferWidth` / `drawingBufferHeight`：与画布同尺寸且至少为 1，上下文丢失后为 0。
+///
+/// 回调数据为真表示高度；非法 receiver 抛 TypeError。
+pub(crate) fn webgl_drawing_buffer_size_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !is_webgl_context(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if webgl_state::is_lost(scope, args.this()) { rv.set_uint32(0); return; }
+    let size = super::backing_store::canvas_owner_from_context(scope, args.this()).and_then(|canvas| super::backing_store::canvas_like_dimensions(scope, canvas));
+    let (width, height) = size.unwrap_or((300, 150));
+    rv.set_uint32(if args.data().is_true() { height } else { width }.max(1));
+}
+
 /// 从context私有owner slot读取WebGL的canvas属性。
 ///
 /// 参数为当前V8作用域、getter回调参数和返回槽；合法context返回其HTMLCanvasElement或OffscreenCanvas owner，缺失时返回`null`。非WebGL1/2 receiver抛`TypeError`；调用注意事项：所有权留在原生私有槽，不写入实例字段。
@@ -533,7 +549,7 @@ pub(crate) fn webgl_get_error_callback<'s>(
 }
 
 /// 合并原生GL错误类型；参数为合法context和GL错误枚举，无返回值/异常；私有位图保持O(1)且不会覆盖其他待消费错误，只供已校验receiver的回调调用。
-pub(super) fn record_webgl_error<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, error: u32) {
+pub(crate) fn record_webgl_error<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>, error: u32) {
     let pending = get_private_value(scope, context, WEBGL_ERROR_SLOT).and_then(|value| value.uint32_value(scope)).unwrap_or(0);
     set_private_value(scope, context, WEBGL_ERROR_SLOT, v8::Integer::new_from_unsigned(scope, pending | (1 << (error - WEBGL_INVALID_ENUM))).into());
 }
@@ -642,11 +658,11 @@ pub(super) struct WebGlContextAttributes {
     pub(super) depth: bool,
     desynchronized: bool,
     fail_if_major_performance_caveat: bool,
+    power_preference: &'static str,
     premultiplied_alpha: bool,
     preserve_drawing_buffer: bool,
     pub(super) stencil: bool,
     xr_compatible: bool,
-    power_preference: &'static str,
 }
 
 impl WebGlContextAttributes {
@@ -772,7 +788,7 @@ pub(crate) fn webgl2_color_space_getter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !web_api_interfaces::WebGL2RenderingContext::is_instance(scope, args.this()) {
+    if !is_webgl_context(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
@@ -801,7 +817,7 @@ pub(crate) fn webgl2_color_space_setter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !web_api_interfaces::WebGL2RenderingContext::is_instance(scope, args.this()) {
+    if !is_webgl_context(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
@@ -825,13 +841,8 @@ pub(crate) fn webgl2_color_space_setter_callback<'s>(
             return;
         }
     };
-    if !matches!(value.as_str(), "srgb" | "display-p3") {
-        throw_type_error(
-            scope,
-            &format!("'{value}' is not a valid enum value of type PredefinedColorSpace."),
-        );
-        return;
-    }
+    // WebIDL 属性 setter 忽略非法枚举值。
+    if !matches!(value.as_str(), "srgb" | "display-p3") { return; }
     if let Some(value) = v8_string(scope, &value) {
         set_private_value(scope, args.this(), slot, value.into());
     }

@@ -178,6 +178,7 @@ fn interface(source: &str, tokens: &[Token<'_>], vertex: bool, es300: bool) -> I
     let used = |name: &str| words.iter().filter(|word| word.split('.').next() == Some(name)).count() + source.lines().filter(|line| line.trim_start().starts_with('#') && line.contains(name)).count() > 1;
     let mut structs: Vec<(&str, Vec<Field<'_>>)> = Vec::new();
     let mut found = Interface::default();
+    let mut uniforms: Vec<(u32, Variable)> = Vec::new();
     let mut start = 0;
     let mut index = 0;
     while index < words.len() {
@@ -214,8 +215,11 @@ fn interface(source: &str, tokens: &[Token<'_>], vertex: bool, es300: bool) -> I
                 if is_attribute || statement.contains(&"uniform") {
                     for (kind, name, size) in declarators(statement, &constant) {
                         if !used(name) { continue; }
-                        let target = if is_attribute { &mut found.attributes } else { &mut found.uniforms };
-                        expand(target, name, kind, size, &structs);
+                        if is_attribute { expand(&mut found.attributes, name, kind, size, &structs); continue; }
+                        let mut expanded = Vec::new();
+                        expand(&mut expanded, name, kind, size, &structs);
+                        let rank = uniform_rank(statement, &words, kind, size, vertex);
+                        uniforms.extend(expanded.into_iter().map(|variable| (rank, variable)));
                     }
                 }
                 start = index + 1;
@@ -224,7 +228,31 @@ fn interface(source: &str, tokens: &[Token<'_>], vertex: bool, es300: bool) -> I
         }
         index += 1;
     }
+    uniforms.sort_by_key(|(rank, _)| *rank);
+    found.uniforms = uniforms.into_iter().map(|(_, variable)| variable).collect();
     found
+}
+
+/// 判断类型枚举是否为采样器；链接后的列表总是把采样器放在最后。
+pub(super) fn is_sampler(kind: u32) -> bool {
+    matches!(kind, 35678..=35682 | 36289 | 36292 | 36293 | 36298..=36311)
+}
+
+/// uniform 在列表里的次序，规则由真 Chrome 154 实测得到。
+///
+/// 低于 highp 的变量先按标量、向量、矩阵排列，其数组随后；highp 变量与结构体保持声明顺序；采样器最后。
+fn uniform_rank(statement: &[&str], words: &[&str], kind: &str, size: u32, vertex: bool) -> u32 {
+    const DECLARED_ORDER: u32 = 100;
+    let Some(code) = gl_type(kind) else { return DECLARED_ORDER; };
+    if is_sampler(code) { return DECLARED_ORDER + 1; }
+    let is_bool = kind == "bool" || kind.starts_with("bvec");
+    let base = if is_float_type(kind) { "float" } else { "int" };
+    let precision = statement.iter().copied().find(|word| matches!(*word, "highp" | "mediump" | "lowp"))
+        .or_else(|| words.windows(3).find(|part| part[0] == "precision" && part[2] == base).map(|part| part[1]))
+        .unwrap_or(if vertex { "highp" } else { "mediump" });
+    if !is_bool && precision == "highp" { return DECLARED_ORDER; }
+    let digit = kind.chars().find(char::is_ascii_digit).and_then(|digit| digit.to_digit(10)).unwrap_or(1);
+    digit + if kind.starts_with("mat") { 4 } else { 0 } + if size > 0 { 10 } else { 0 }
 }
 
 /// 把一个声明展开成 GL 可见的变量；结构体按成员展开，数组名带 `[0]`。
@@ -271,9 +299,25 @@ mod tests {
         let vertex = compile(VERTEX, true, false).unwrap();
         assert_eq!(vertex.attributes, [Variable { name: "a".into(), kind: 35664, size: 1 }]);
         let names = |list: &[Variable]| list.iter().map(|item| format!("{},{},{}", item.name, item.kind, item.size)).collect::<Vec<_>>();
-        assert_eq!(names(&vertex.uniforms), ["m,35676,1", "f[0],5126,3", "b,35670,1"]);
+        assert_eq!(names(&vertex.uniforms), ["b,35670,1", "m,35676,1", "f[0],5126,3"]);
         let fragment = compile(FRAGMENT, false, false).unwrap();
-        assert_eq!(names(&fragment.uniforms), ["s,35678,1", "c,35665,1", "l[0].d,35665,1", "l[0].i,5126,1", "l[1].d,35665,1", "l[1].i,5126,1"]);
+        assert_eq!(names(&fragment.uniforms), ["c,35665,1", "l[0].d,35665,1", "l[0].i,5126,1", "l[1].d,35665,1", "l[1].i,5126,1", "s,35678,1"]);
+    }
+
+    /// 列表次序与真 Chrome 154 实测一致：低精度按类型、高精度按声明、采样器最后。
+    #[test]
+    fn orders_uniforms_like_chrome() {
+        for (vertex, declarations, expected) in [
+            (true, "uniform float a[2];uniform float b;uniform float c[5];uniform vec4 f;uniform bool g[2];uniform bool h;", "h g[0] a[0] b c[0] f"),
+            (false, "uniform float a[2];uniform float b;uniform float c[5];uniform float d;uniform vec4 e[2];uniform vec4 f;uniform bool g[2];uniform bool h;", "b d h f a[0] c[0] g[0] e[0]"),
+            (false, "uniform lowp float la;uniform highp float ha;uniform mediump float ma;uniform lowp vec4 lv;uniform highp vec4 hv;uniform highp int hi;", "la ma lv ha hv hi"),
+        ] {
+            let names = declarations.split(';').filter_map(|line| line.split(' ').next_back()).map(|name| name.split('[').next().unwrap_or(name)).collect::<Vec<_>>().join(";");
+            let source = format!("precision mediump float;{}{declarations}void main(){{{names}}}", if vertex { "precision highp float;" } else { "" });
+            let source = if vertex { source.replacen("precision mediump float;", "", 1) } else { source };
+            let found = compile(&source, vertex, false).unwrap();
+            assert_eq!(found.uniforms.iter().map(|item| item.name.as_str()).collect::<Vec<_>>().join(" "), expected);
+        }
     }
 
     /// WebGL2 的 `in`、`layout`、uniform 块与 `#define` 数组长度。

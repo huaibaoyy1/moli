@@ -123,6 +123,15 @@ const SECURE_CONTEXT_ONLY_INTERFACE_NAMES: &[&str] = &[
     "Cache",
     "CacheStorage",
 ];
+/// Window 与各类 Worker 都暴露的平台接口。
+const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
+    "Permissions", "PermissionStatus", "FontFace", "FontFaceSet", "NetworkInformation", "LockManager", "Lock", "HID",
+    "USB", "Serial", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
+    "GPUCanvasContext", "GPUCommandBuffer", "GPUCommandEncoder", "GPUCompilationInfo", "GPUCompilationMessage", "GPUComputePassEncoder", "GPUComputePipeline", "GPUDevice",
+    "GPUDeviceLostInfo", "GPUError", "GPUExternalTexture", "GPUInternalError", "GPUOutOfMemoryError", "GPUPipelineError", "GPUPipelineLayout", "GPUQuerySet",
+    "GPUQueue", "GPURenderBundle", "GPURenderBundleEncoder", "GPURenderPassEncoder", "GPURenderPipeline", "GPUSampler", "GPUShaderModule", "GPUSupportedFeatures",
+    "GPUSupportedLimits", "GPUTexture", "GPUTextureView", "GPUUncapturedErrorEvent", "GPUValidationError",
+];
 const WORKER_ONLY_INTERFACE_NAMES: &[&str] = &["WorkerNavigator", "WorkerLocation"];
 const WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES: &[&str] = &[
     "Worker",
@@ -154,6 +163,7 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
         .iter()
         .copied()
         .chain(WORKER_SHARED_INTERFACE_NAMES.iter().copied())
+        .chain(WORKER_PLATFORM_INTERFACE_NAMES.iter().copied())
         .chain(crate::context_bootstrap::streams::stream_interface_names())
         .chain(INDEXED_DB_INTERFACE_NAMES.iter().copied())
         .collect()
@@ -230,6 +240,7 @@ impl TemplateBuildProfile {
             Self::DedicatedWorker | Self::SharedWorker | Self::ServiceWorker => {
                 STORAGE_INTERFACE_NAMES.contains(&name)
                     || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
+                    || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
                     || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
                     || INDEXED_DB_INTERFACE_NAMES.contains(&name)
             }
@@ -416,6 +427,7 @@ fn exposure_for_name(name: &str) -> ExposureSet {
         _ if WORKER_ONLY_INTERFACE_NAMES.contains(&name) => ExposureSet::WORKERS,
         _ if STORAGE_INTERFACE_NAMES.contains(&name)
             || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
+            || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
             || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
             || INDEXED_DB_INTERFACE_NAMES.contains(&name) =>
         {

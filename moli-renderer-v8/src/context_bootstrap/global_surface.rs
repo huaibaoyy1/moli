@@ -1,5 +1,8 @@
 use moli_webapi_declare::v8;
 
+use super::window_events::{window_event_handler_getter_function, window_event_handler_setter_function};
+use crate::definitions::define_function_accessor_property;
+
 mod global_surface_data_00;
 mod global_surface_data_01;
 
@@ -50,20 +53,25 @@ pub(super) fn install_on_global<'s>(
             }
             let attributes = global_attributes(*spec);
             match spec.kind {
+                GlobalKind::Accessor if spec.name.starts_with("on") => {
+                    let data = Some(key.into());
+                    let _ = define_function_accessor_property(scope, global, spec.name, window_event_handler_getter_function, data, window_event_handler_setter_function, data, attributes);
+                }
                 GlobalKind::Accessor => {
-                    let configuration =
-                        v8::NativeDataPropertyConfiguration::new(global_value_getter)
-                            .property_attribute(attributes);
-                    let configuration = if spec.setter {
-                        configuration.setter(global_value_setter)
-                    } else {
-                        configuration
-                    };
-                    let _ = global.set_native_data_property_with_configuration(
-                        scope,
-                        key.into(),
-                        configuration,
-                    );
+                    let data: v8::Local<'s, v8::Value> = key.into();
+                    let Some(getter) = v8::Function::builder(super::window_members::member_getter).data(data).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope) else { continue; };
+                    let getter_name = crate::util::v8_string(scope, &format!("get {}", spec.name)).unwrap_or(key);
+                    getter.set_name(getter_name);
+                    let setter: v8::Local<'s, v8::Value> = if spec.setter {
+                        let Some(setter) = v8::Function::builder(super::window_members::member_setter).data(data).length(1).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope) else { continue; };
+                        let setter_name = crate::util::v8_string(scope, &format!("set {}", spec.name)).unwrap_or(key);
+                        setter.set_name(setter_name);
+                        setter.into()
+                    } else { v8::undefined(scope).into() };
+                    let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), setter);
+                    descriptor.set_enumerable(spec.enumerable);
+                    descriptor.set_configurable(spec.configurable);
+                    let _ = global.define_property(scope, key.into(), &descriptor);
                 }
                 GlobalKind::Method => {
                     let Some(function) = v8::Function::builder(global_method)
@@ -80,11 +88,7 @@ pub(super) fn install_on_global<'s>(
                     let _ = global.define_property(scope, key.into(), &descriptor);
                 }
                 GlobalKind::Data => {
-                    let mut descriptor =
-                        v8::PropertyDescriptor::new_from_value_writable(v8::null(scope).into(), true);
-                    descriptor.set_enumerable(spec.enumerable);
-                    descriptor.set_configurable(spec.configurable);
-                    let _ = global.define_property(scope, key.into(), &descriptor);
+                    let _ = global.set_lazy_data_property_with_configuration(scope, key.into(), v8::LazyDataPropertyConfiguration::new(super::window_members::gpu_constants_getter).property_attribute(attributes));
                 }
             }
         }
@@ -100,47 +104,6 @@ fn global_attributes(spec: GlobalSpec) -> v8::PropertyAttribute {
         attributes = attributes | v8::PropertyAttribute::DONT_DELETE;
     }
     attributes
-}
-
-fn global_value_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    name: v8::Local<'s, v8::Name>,
-    _args: v8::PropertyCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if name
-        .to_string(scope)
-        .is_some_and(|value| value.to_rust_string_lossy(scope) == "styleMedia")
-    {
-        let style_media = v8::Object::new(scope);
-        let type_key = v8::String::new(scope, "type").expect("styleMedia.type key");
-        let type_value = v8::String::new(scope, "screen").expect("styleMedia.type value");
-        let _ = style_media.define_own_property(
-            scope,
-            type_key.into(),
-            type_value.into(),
-            v8::PropertyAttribute::NONE,
-        );
-        rv.set(style_media.into());
-        return;
-    }
-    if name
-        .to_string(scope)
-        .is_some_and(|value| value.to_rust_string_lossy(scope) == "cookieStore")
-    {
-        rv.set(v8::Object::new(scope).into());
-        return;
-    }
-    rv.set(v8::undefined(scope).into());
-}
-
-fn global_value_setter<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    _name: v8::Local<'s, v8::Name>,
-    _value: v8::Local<'s, v8::Value>,
-    _args: v8::PropertyCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, ()>,
-) {
 }
 
 fn global_method<'s>(

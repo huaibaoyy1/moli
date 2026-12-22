@@ -333,8 +333,10 @@ struct WorkerNavigatorObjectDeclaration<'scope> {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WorkerNavigator, enumerable)]
 struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 0))]
-    user_agent: (),
+    // 顺序与真 Chrome 154 的专用 Worker 一致；vendor、vendorSub、productSub 只在 Window 暴露。
+    // `serviceWorker` 是 Worker 客户端已有能力，Chrome 154 未在专用 Worker 暴露，放在最后。
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]
+    hardware_concurrency: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 1))]
     app_code_name: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 2))]
@@ -343,32 +345,42 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     app_version: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 4))]
     platform: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 5))]
-    language: (),
-    // vendor、vendorSub、productSub 在规范中是 [Exposed=Window]，WorkerNavigator 不暴露（上游 `d8073b72a2`）。
-    // 后端数据下标 6/7/9 保留不动，避免改动其余字段的下标。
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 8))]
     product: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 10))]
-    on_line: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]
-    hardware_concurrency: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 0))]
+    user_agent: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 5))]
+    language: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 14))]
     languages: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 18))]
-    device_memory: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 10))]
+    on_line: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 20))]
     connection: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 21))]
-    user_agent_data: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 23))]
-    storage: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 27))]
-    service_worker: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
-    storage_buckets: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 44))]
+    hid: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 32))]
     media_capabilities: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 22))]
+    permissions: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 46))]
+    serial: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 45))]
+    usb: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 18))]
+    device_memory: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 21))]
+    user_agent_data: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 35))]
+    locks: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 23))]
+    storage: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 33))]
+    gpu: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
+    storage_buckets: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 27))]
+    service_worker: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -717,5 +729,23 @@ struct WorkerNavigatorBackingDeclaration<'scope, 'profile> {
 
     #[webapi(data_property, enumerable)]
     media_capabilities: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    permissions: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    gpu: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    hid: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    usb: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    serial: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    locks: v8::Local<'scope, v8::Value>,
 }
 

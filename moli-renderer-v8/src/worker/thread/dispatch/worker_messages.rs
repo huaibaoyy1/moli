@@ -377,6 +377,7 @@ pub(super) fn fire_timer_callback(
         );
     }
     perform_worker_microtask_checkpoint_and_report_pending_promise_rejections(scope);
+    crate::html_timer::finish_html_timer_checkpoint(scope);
 }
 
 /// Create a V8 ScriptOrigin for error reporting.

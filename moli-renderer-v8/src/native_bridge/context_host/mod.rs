@@ -100,6 +100,7 @@ mod focus;
 mod frame_document_ready_routes;
 mod hash_changes;
 mod host_environment;
+pub(crate) use host_environment::default_permission_state;
 mod host_loads;
 mod image_decodes;
 mod image_loads;

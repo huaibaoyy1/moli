@@ -62,6 +62,28 @@ struct WorkerGlobalCommonOperationsDeclaration {
     import_scripts: (),
 }
 
+/// 每个 Worker 全局的字体集合，首次读取时创建。
+const WORKER_FONTS_SLOT: &str = "__moliWorkerFonts";
+
+#[derive(Default, WebApiObject)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+struct WorkerGlobalFontsDeclaration {
+    #[webapi(accessor_property, getter = worker_fonts_getter_callback)]
+    fonts: (),
+}
+
+/// `WorkerGlobalScope.fonts`：返回当前 Worker 唯一的 FontFaceSet；receiver 不是 Worker 全局时抛 TypeError。
+fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let global = scope.get_current_context().global(scope);
+    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
+    let fonts = get_private_value(scope, global, WORKER_FONTS_SLOT).or_else(|| {
+        let fonts = crate::context_bootstrap::new_font_face_set(scope)?;
+        set_private_value(scope, global, WORKER_FONTS_SLOT, fonts.into());
+        Some(fonts.into())
+    });
+    if let Some(fonts) = fonts { rv.set(fonts); }
+}
+
 #[derive(Default, WebApiObject)]
 #[webapi(plain)]
 struct WorkerGlobalCreateImageBitmapDeclaration {
@@ -265,6 +287,9 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         }
     }
 
+    WorkerGlobalFontsDeclaration::default()
+        .initialize(scope, worker_prototype)
+        .map_err(|error| anyhow!("failed to initialize WorkerGlobalScope.fonts: {error}"))?;
     WorkerGlobalCommonOperationsDeclaration::default()
         .initialize(scope, worker_prototype)
         .map_err(|error| anyhow!("failed to initialize worker global operations: {error}"))?;

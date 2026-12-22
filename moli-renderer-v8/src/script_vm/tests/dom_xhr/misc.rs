@@ -1154,9 +1154,10 @@ fn webgl_extension_and_parameter_methods_parse_webidl_arguments() {
   };
 
   return JSON.stringify({
-    extensionObject: debugInfo instanceof WEBGL_debug_renderer_info,
-    vendorConstantOwn: descriptor(debugInfo, 'UNMASKED_VENDOR_WEBGL'),
-    rendererConstantOwn: descriptor(debugInfo, 'UNMASKED_RENDERER_WEBGL'),
+    extensionObject: Object.prototype.toString.call(debugInfo),
+    // 常量在原型上，与 Chrome 相同。
+    vendorConstant: descriptor(Object.getPrototypeOf(debugInfo), 'UNMASKED_VENDOR_WEBGL'),
+    rendererConstant: descriptor(Object.getPrototypeOf(debugInfo), 'UNMASKED_RENDERER_WEBGL'),
     extensionMissing: probe(() => gl.getExtension()),
     extensionSymbol: probe(() => gl.getExtension(Symbol('extension'))),
     extensionNull: probe(() => gl.getExtension(null)),
@@ -1175,7 +1176,7 @@ fn webgl_extension_and_parameter_methods_parse_webidl_arguments() {
 
     assert_eq!(
         result,
-        r#"{"extensionObject":true,"vendorConstantOwn":"37445:false","rendererConstantOwn":"37446:false","extensionMissing":"TypeError","extensionSymbol":"TypeError","extensionNull":"null","extensionThrow":"RangeError","parameterObject":"","parameterMissing":"TypeError","parameterSymbol":"TypeError","parameterNegative":"null","parameterWrap":"null","parameterFraction":""}"#
+        r#"{"extensionObject":"[object WebGLDebugRendererInfo]","vendorConstant":"37445:true","rendererConstant":"37446:true","extensionMissing":"TypeError","extensionSymbol":"TypeError","extensionNull":"null","extensionThrow":"RangeError","parameterObject":"","parameterMissing":"TypeError","parameterSymbol":"TypeError","parameterNegative":"null","parameterWrap":"null","parameterFraction":""}"#
     );
 }
 #[test]

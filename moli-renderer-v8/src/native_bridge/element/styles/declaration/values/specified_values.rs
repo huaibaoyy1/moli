@@ -1241,7 +1241,52 @@ fn normalize_specified_cssom_value(property: &str, value: String) -> String {
     } else {
         value
     };
-    normalize_touch_action_serialization(property, &value)
+    let value = normalize_touch_action_serialization(property, &value);
+    if property.starts_with("--") { value } else { normalize_numeric_tokens(&value) }
+}
+
+/// 把带单位、小数或指数的数字改写为 Blink 的 `%.6g` 形式（如 `1.23457e+08px`）。
+///
+/// 纯整数不改写，因为整数属性（如 `z-index`）按完整数字输出；字符串、`url()` 与标识符里的数字保持原样。
+fn normalize_numeric_tokens(value: &str) -> String {
+    // 六位以内且不含指数的数字本来就一致，绝大多数取值在这里直接返回。
+    let digits = value.bytes().fold((0_usize, 0_usize), |(run, longest), byte| { let run = if byte.is_ascii_digit() || byte == b'.' { run + 1 } else { 0 }; (run, longest.max(run)) }).1;
+    let exponent = value.as_bytes().windows(3).any(|window| window[0].is_ascii_digit() && window[1].eq_ignore_ascii_case(&b'e') && (window[2].is_ascii_digit() || matches!(window[2], b'+' | b'-')));
+    if digits < 7 && !exponent { return value.to_owned(); }
+    let bytes = value.as_bytes();
+    let mut output = String::with_capacity(value.len());
+    let (mut index, mut copied) = (0, 0);
+    let mut quote = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(open) = quote { if byte == b'\\' { index += 1; } else if byte == open { quote = None; } index += 1; continue; }
+        if matches!(byte, b'"' | b'\'') { quote = Some(byte); index += 1; continue; }
+        if value[index..].len() >= 4 && value.is_char_boundary(index + 4) && value[index..index + 4].eq_ignore_ascii_case("url(") { index = value[index..].find(')').map_or(bytes.len(), |end| index + end); continue; }
+        // 标识符与十六进制颜色整体跳过。
+        if byte.is_ascii_alphabetic() || matches!(byte, b'_' | b'#') || byte >= 0x80 {
+            while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || matches!(bytes[index], b'_' | b'-' | b'#') || bytes[index] >= 0x80) { index += 1; }
+            continue;
+        }
+        let start = index;
+        if matches!(byte, b'+' | b'-') { index += 1; }
+        let body = index;
+        while index < bytes.len() && (bytes[index].is_ascii_digit() || bytes[index] == b'.') { index += 1; }
+        if index == body || !bytes[body..index].iter().any(u8::is_ascii_digit) { index = start + 1; continue; }
+        if index + 1 < bytes.len() && bytes[index].eq_ignore_ascii_case(&b'e') {
+            let mut end = index + 1;
+            if matches!(bytes[end], b'+' | b'-') { end += 1; }
+            if end < bytes.len() && bytes[end].is_ascii_digit() { while end < bytes.len() && bytes[end].is_ascii_digit() { end += 1; } index = end; }
+        }
+        let integer = bytes[body..index].iter().all(u8::is_ascii_digit) && !bytes.get(index).is_some_and(|next| next.is_ascii_alphabetic() || *next == b'%');
+        if integer { continue; }
+        if let Ok(number) = value[start..index].parse::<f64>() {
+            output.push_str(&value[copied..start]);
+            output.push_str(&super::computed_values::format_css_numeric_literal(number));
+            copied = index;
+        }
+    }
+    output.push_str(&value[copied..]);
+    output
 }
 
 pub(in crate::native_bridge::element::styles) fn style_property_value_with_viewport_width(

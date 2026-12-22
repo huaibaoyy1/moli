@@ -1,7 +1,7 @@
 use super::*;
 
 mod escape;
-mod highlights;
+pub(in crate::context_bootstrap) mod highlights;
 mod install;
 mod lazy_state;
 mod promise;

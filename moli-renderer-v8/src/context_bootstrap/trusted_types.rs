@@ -796,28 +796,23 @@ fn trusted_types_policy_name_allowed(scope: &mut v8::PinScope<'_, '_>, name: &st
     unsafe { &*host_ptr }.allows_trusted_type_policy_name(scope, name)
 }
 
-/// 返回 TrustedTypePolicyFactory.emptyHTML 的占位值。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：当前实现返回 `undefined`。
-/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
-fn trusted_types_empty_html_getter<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    rv.set_undefined();
+/// 读取或创建缓存在 Realm 全局私有槽里的空可信值。
+fn trusted_types_empty_value<'s>(scope: &mut v8::PinScope<'s, '_>, kind: TrustedTypeKind, slot: &str, rv: &mut v8::ReturnValue<'s, v8::Value>) {
+    let global = scope.get_current_context().global(scope);
+    if let Some(value) = get_private_value(scope, global, slot) { rv.set(value); return; }
+    let Some(value) = build_trusted_type_object(scope, kind, String::new()) else { return; };
+    set_private_value(scope, global, slot, value.into());
+    rv.set(value.into());
 }
 
-/// 返回 TrustedTypePolicyFactory.emptyScript 的占位值。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：当前实现返回 `undefined`。
-/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
-fn trusted_types_empty_script_getter<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    rv.set_undefined();
+/// 返回 `emptyHTML`：内容为空的可信值，每个 Realm 只创建一次；非法 receiver 由声明级检查抛出 TypeError。
+fn trusted_types_empty_html_getter<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    trusted_types_empty_value(scope, TrustedTypeKind::Html, "__moliTrustedTypes:emptyHTML", &mut rv);
+}
+
+/// 返回 `emptyScript`：内容为空的可信值，每个 Realm 只创建一次；非法 receiver 由声明级检查抛出 TypeError。
+fn trusted_types_empty_script_getter<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    trusted_types_empty_value(scope, TrustedTypeKind::Script, "__moliTrustedTypes:emptyScript", &mut rv);
 }
 
 /// 返回 TrustedTypePolicyFactory.defaultPolicy 的当前缓存值。

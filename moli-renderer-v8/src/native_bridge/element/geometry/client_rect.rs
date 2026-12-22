@@ -36,15 +36,21 @@ pub(super) fn quad_from_client_rect(rect: ClientRect) -> LayoutQuad {
     }
 }
 
+/// 布局坐标与尺寸对外可见的最小、最大值（CSS 像素）。
+pub(super) const LAYOUT_UNIT_MIN: f32 = -33_554_430.0;
+pub(super) const LAYOUT_UNIT_MAX: f32 = 33_554_428.0;
+
 pub(super) fn client_rect_from_quad(quad: LayoutQuad) -> ClientRect {
     let rect = quad.bounding_rect();
+    // Blink 的 LayoutUnit 为 26.6 定点数，超出范围的坐标与尺寸会饱和到这两个边界。
+    let clamp = |value: f32| f64::from(value.clamp(LAYOUT_UNIT_MIN, LAYOUT_UNIT_MAX));
     ClientRect {
-        left: f64::from(rect.x),
-        top: f64::from(rect.y),
-        right: f64::from(rect.right()),
-        bottom: f64::from(rect.bottom()),
-        width: f64::from(rect.width),
-        height: f64::from(rect.height),
+        left: clamp(rect.x),
+        top: clamp(rect.y),
+        right: clamp(rect.x) + clamp(rect.width),
+        bottom: clamp(rect.y) + clamp(rect.height),
+        width: clamp(rect.width),
+        height: clamp(rect.height),
     }
 }
 

@@ -51,22 +51,27 @@ pub(crate) fn next_interval_deadline(
     previous_deadline + std::time::Duration::from_nanos(u64::try_from(next_tick).unwrap_or(u64::MAX))
 }
 
-/// isolate 槽：当前正在执行回调的定时器任务。Window 与同 agent 的子 Realm 共用同一个正在运行的任务。
-struct RunningHtmlTimerTask(Option<HtmlTimerTask>);
+/// isolate 槽：当前正在执行回调的定时器任务，以及回调已返回、其微任务检查点尚未结束的任务。
+/// Window 与同 agent 的子 Realm 共用同一个正在运行的任务。
+#[derive(Default)]
+struct RunningHtmlTimerTask { running: Option<HtmlTimerTask>, checkpoint: Option<HtmlTimerTask> }
+
+/// 结束定时器任务的微任务检查点；分发方在每个任务的检查点完成后调用，避免层级泄漏到后续任务。
+pub(crate) fn finish_html_timer_checkpoint(isolate: &mut v8::Isolate) {
+    if let Some(current) = isolate.get_slot_mut::<RunningHtmlTimerTask>() { current.checkpoint = None; }
+}
 
 /// 为页面调用的 setTimeout/setInterval 计算嵌套任务与实际延迟。
 ///
 /// 参数：`scope` 为调用所在作用域，`delay_ms` 为已按 WebIDL 转换的延迟，`repeating` 表示 setInterval。
-/// 返回任务与钳制后的延迟。正在执行微任务时（例如原生入口内部做了嵌套 checkpoint）从第 0 层开始，与上游及 Chromium 一致。
+/// 返回任务与钳制后的延迟。定时器回调触发的微任务继承同一层级：真 Chrome 154 里 `await` 链同样从第 7 次起受 4ms 限制。
 /// 不抛异常、不执行页面 JavaScript。
 pub(crate) fn schedule_html_timer(
     scope: &mut v8::PinScope<'_, '_>,
     delay_ms: u64,
     repeating: bool,
 ) -> (HtmlTimerTask, u64) {
-    let parent = scope.get_slot::<RunningHtmlTimerTask>().and_then(|current| current.0).filter(|_| {
-        scope.get_current_context().get_microtask_queue().is_none_or(|queue| !queue.is_running_microtasks())
-    });
+    let parent = scope.get_slot::<RunningHtmlTimerTask>().and_then(|current| current.running.or(current.checkpoint));
     HtmlTimerTask::schedule(parent, delay_ms, repeating)
 }
 
@@ -80,9 +85,9 @@ pub(crate) fn with_html_timer_task<'s, R>(
     operation: impl FnOnce(&mut v8::PinScope<'s, '_>) -> R,
 ) -> R {
     let previous = if let Some(current) = scope.get_slot_mut::<RunningHtmlTimerTask>() {
-        std::mem::replace(&mut current.0, task)
+        std::mem::replace(&mut current.running, task)
     } else if task.is_some() {
-        scope.set_slot(RunningHtmlTimerTask(task));
+        scope.set_slot(RunningHtmlTimerTask { running: task, checkpoint: None });
         None
     } else {
         return operation(scope);
@@ -99,10 +104,9 @@ struct RestoreHtmlTimerTask<'a, 's, 'i> {
 
 impl Drop for RestoreHtmlTimerTask<'_, '_, '_> {
     fn drop(&mut self) {
-        self.scope
-            .get_slot_mut::<RunningHtmlTimerTask>()
-            .expect("an HTML timer task scope owns its isolate slot")
-            .0 = self.previous;
+        let current = self.scope.get_slot_mut::<RunningHtmlTimerTask>().expect("an HTML timer task scope owns its isolate slot");
+        current.checkpoint = current.running;
+        current.running = self.previous;
     }
 }
 
@@ -146,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn html_timer_microtasks_start_with_fresh_nesting() {
+    fn html_timer_microtasks_inherit_nesting_until_checkpoint_ends() {
         struct MicrotaskDelay(u64);
 
         fn record_delay<'s>(
@@ -175,9 +179,11 @@ mod tests {
             assert_eq!(schedule_html_timer(scope, 0, false).1, 4);
             scope.enqueue_microtask(microtask);
             scope.perform_microtask_checkpoint();
-            assert_eq!(scope.get_slot::<MicrotaskDelay>().map(|delay| delay.0), Some(0));
+            assert_eq!(scope.get_slot::<MicrotaskDelay>().map(|delay| delay.0), Some(4));
             assert_eq!(schedule_html_timer(scope, 0, false).1, 4);
         });
+        assert_eq!(schedule_html_timer(scope, 0, false).1, 4);
+        finish_html_timer_checkpoint(scope);
         assert_eq!(schedule_html_timer(scope, 0, false).1, 0);
     }
 }

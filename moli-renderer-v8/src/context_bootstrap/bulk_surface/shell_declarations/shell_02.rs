@@ -637,9 +637,9 @@ struct IdentityProviderSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ImageBitmapRenderingContext)]
 struct ImageBitmapRenderingContextSurfaceDeclaration {
-    #[webapi(accessor_property, name = "canvas", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageBitmapRenderingContext"), enumerable)]
+    #[webapi(accessor_property, name = "canvas", getter = crate::context_bootstrap::canvas::bitmap_renderer_canvas_getter_callback, enumerable)]
     canvas: (),
-    #[webapi(method, name = "transferFromImageBitmap", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageBitmapRenderingContext"), enumerable)]
+    #[webapi(method, name = "transferFromImageBitmap", length = 1, callback = crate::context_bootstrap::canvas::bitmap_renderer_transfer_callback, enumerable)]
     transfer_from_image_bitmap: (),
 }
 

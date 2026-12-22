@@ -1,0 +1,12 @@
+(async()=>{const g=document.createElement('canvas').getContext('webgl2');const T=['float','vec2','vec3','vec4','mat2','mat3','mat4','int','ivec2','ivec3','ivec4','bool','bvec2','bvec3','bvec4','sampler2D','samplerCube'];
+const use=(t,n)=>t.startsWith('sampler')?(t==='samplerCube'?`textureCube(${n},vec3(0.)).x`:`texture2D(${n},vec2(0.)).x`):t==='float'?n:t.startsWith('mat')?`${n}[0][0]`:/^(int|bool)$/.test(t)?`float(${n})`:`float(${n}.x)`;
+const go=(decl,uses,fs)=>{const sh=(k,s)=>{const x=g.createShader(k);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,35713))throw Error(g.getShaderInfoLog(x)+s);return x};const p=g.createProgram();const body=decl+`void main(){float z=0.;${uses.map(u=>`z+=${u};`).join('')}`;
+g.attachShader(p,sh(35633,fs?'void main(){gl_Position=vec4(0.);}':body+'gl_Position=vec4(z);}'));g.attachShader(p,sh(35632,'precision mediump float;'+(fs?body+'gl_FragColor=vec4(z);}':'void main(){gl_FragColor=vec4(1.);}')));g.linkProgram(p);if(!g.getProgramParameter(p,35714))return g.getProgramInfoLog(p);const r=[];for(let i=0;i<g.getProgramParameter(p,35718);i++)r.push(g.getActiveUniform(p,i).name);return r.join(' ')};
+const o={};const E=(k,f)=>{try{o[k]=f()}catch(e){o[k]=e.message}};
+const D=T.map((t,i)=>`uniform ${t} u_${t};`);const U=T.map(t=>use(t,'u_'+t));
+for(const fs of [0,1]){E('all'+fs,()=>go(D.join(''),U,fs));E('declRev'+fs,()=>go([...D].reverse().join(''),U,fs));E('useRev'+fs,()=>go(D.join(''),[...U].reverse(),fs));
+E('prec'+fs,()=>go('uniform lowp float la;uniform highp float ha;uniform mediump float ma;uniform lowp vec4 lv;uniform highp vec4 hv;uniform mediump vec4 mv;uniform highp int hi;uniform lowp int li;',['la','ha','ma','lv.x','hv.x','mv.x','float(hi)','float(li)'],fs));
+E('arr'+fs,()=>go('uniform float a[2];uniform float b;uniform float c[5];uniform float d;uniform vec4 e[2];uniform vec4 f;uniform bool g[2];uniform bool h;',['a[0]','b','c[0]','d','e[0].x','f.x','float(g[0])','float(h)'],fs));
+E('st'+fs,()=>go('struct S{vec3 d;float i;};uniform S s;uniform bool b;uniform mat4 m;uniform S t[2];uniform float f;uniform vec4 v;uniform sampler2D x;',['s.d.x','s.i','float(b)','m[0][0]','t[0].i','t[1].d.x','f','v.x','texture2D(x,vec2(0.)).x'],fs));
+E('same'+fs,()=>go('uniform float z1;uniform float a1;uniform float m1;uniform vec3 q;uniform vec3 p;',['m1','z1','a1','p.x','q.x'],fs))}
+await fetch('/report',{method:'POST',body:JSON.stringify(o)})})()

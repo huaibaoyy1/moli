@@ -587,9 +587,6 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        return;
-    };
     let Some(resolver) = v8::PromiseResolver::new(scope) else {
         return;
     };
@@ -612,12 +609,14 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
         rv.set(resolver.get_promise(scope).into());
         return;
     }
-    let host = unsafe { &*host_ptr };
+    // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读；Worker 没有页面宿主。
+    let host = context_host_ptr_from_global_bridge(scope).map(|host| unsafe { &*host });
     // 运行期明确授权优先于画像配置，画像配置优先于 Chrome 默认值。
-    let configured = (!host.has_permission_override(&permission_name)).then(|| crate::fingerprint_profile::profile(scope)).flatten()
+    // shortcut: 运行期授权不传给 Worker；页面在 Worker 内核对动态授权时再随 Worker 启动参数传入。
+    let configured = (!host.is_some_and(|host| host.has_permission_override(&permission_name))).then(|| crate::fingerprint_profile::profile(scope)).flatten()
         .and_then(|profile| profile.section("permissions")?.get(&permission_name)?.as_str().map(str::to_owned))
         .filter(|state| matches!(state.as_str(), "granted" | "denied" | "prompt"));
-    let state = configured.unwrap_or_else(|| host.permission_state(&permission_name).to_owned());
+    let state = configured.unwrap_or_else(|| host.map_or_else(|| crate::native_bridge::default_permission_state(&permission_name), |host| host.permission_state(&permission_name)).to_owned());
     let status = build_permission_status_object(scope, &permission_name, &state).into();
     let _ = resolver.resolve(scope, status);
     rv.set(resolver.get_promise(scope).into());

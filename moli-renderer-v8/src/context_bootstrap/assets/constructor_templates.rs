@@ -95,6 +95,9 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         ConstructorKind::Shell { length } if spec.interface.name() == "InputDeviceCapabilities" => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::InputDeviceCapabilities, input_device_capabilities_constructor)).length(i32::from(length)).build(scope)
         }
+        ConstructorKind::Shell { length } if spec.interface.name() == "Highlight" => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::Highlight, crate::context_bootstrap::css_runtime::highlights::highlight_constructor_callback)).length(i32::from(length)).build(scope)
+        }
         ConstructorKind::Shell { length } => {
             v8::FunctionTemplate::builder(shell_constructor_callback)
                 .length(i32::from(length))

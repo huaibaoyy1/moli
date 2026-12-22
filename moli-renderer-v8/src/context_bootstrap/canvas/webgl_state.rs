@@ -8,7 +8,7 @@ use super::webgl_tables::{DEFAULTS, DEFAULTS_2, EXTENSIONS, P, SUPPORTED_1, SUPP
 use super::*;
 use crate::util::{get_private_value, new_null_prototype_object, set_private_value, v8_string, v8str};
 use crate::web_api_interfaces as api;
-use moli_webapi_declare::{WebApiInterfaceDescriptor, WebApiObjectDeclaration};
+use moli_webapi_declare::WebApiInterfaceDescriptor;
 
 const STATE_SLOT: &str = "__moliWebGlState";
 const OWNER_SLOT: &str = "__moliWebGlOwner";
@@ -873,6 +873,7 @@ impl<'s> Call<'_, 's, '_> {
         let fragment = parts.pop().unwrap_or_default();
         let mut merged = parts.pop().unwrap_or_default();
         for uniform in fragment.uniforms { if !merged.uniforms.iter().any(|known| known.name == uniform.name) { merged.uniforms.push(uniform); } }
+        merged.uniforms.sort_by_key(|uniform| webgl_glsl::is_sampler(uniform.kind));
         for block in fragment.blocks { if !merged.blocks.contains(&block) { merged.blocks.push(block); } }
         let requested = serde_json::from_str::<Vec<(String, u32)>>(&self.text(scope, info, "locations")).unwrap_or_default();
         let mut locations = merged.attributes.iter().map(|attribute| requested.iter().rev().find(|(name, _)| *name == attribute.name).map(|(_, location)| *location)).collect::<Vec<_>>();
@@ -1426,9 +1427,7 @@ pub(super) fn extension_object<'s>(scope: &mut v8::PinScope<'s, '_>, context: Ob
     };
     if let Some(value) = text_key(scope, cache, name).and_then(|value| Object::try_from(value).ok()) { return Some(value); }
     let object = match name.as_str() {
-        "WEBGL_debug_renderer_info" => super::objects::build_webgl_debug_renderer_info_object(scope)?,
         "EXT_texture_filter_anisotropic" => super::webgl::build_webgl_anisotropy_extension(scope, context)?,
-        "WEBGL_lose_context" if let Some(object) = super::objects::build_webgl_lose_context_object(scope) => object,
         name => build_extension(scope, name)?,
     };
     set_private_value(scope, object, OWNER_SLOT, context.into());

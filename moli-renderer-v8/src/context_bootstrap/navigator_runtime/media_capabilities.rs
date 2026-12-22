@@ -63,30 +63,11 @@ enum MediaDecodingType {
     Webrtc,
 }
 
-impl MediaDecodingType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::File => "file",
-            Self::MediaSource => "media-source",
-            Self::Webrtc => "webrtc",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, webidl::WebIdlEnum)]
 #[webidl(name = "MediaEncodingType")]
 enum MediaEncodingType {
     Record,
     Webrtc,
-}
-
-impl MediaEncodingType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Record => "record",
-            Self::Webrtc => "webrtc",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
@@ -100,32 +81,12 @@ enum HdrMetadataType {
     SmpteSt2094_40,
 }
 
-impl HdrMetadataType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::SmpteSt2086 => "smpteSt2086",
-            Self::SmpteSt2094_10 => "smpteSt2094-10",
-            Self::SmpteSt2094_40 => "smpteSt2094-40",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
 #[webidl(name = "ColorGamut")]
 enum ColorGamut {
     Srgb,
     P3,
     Rec2020,
-}
-
-impl ColorGamut {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Srgb => "srgb",
-            Self::P3 => "p3",
-            Self::Rec2020 => "rec2020",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
@@ -136,16 +97,6 @@ enum TransferFunction {
     Hlg,
 }
 
-impl TransferFunction {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Srgb => "srgb",
-            Self::Pq => "pq",
-            Self::Hlg => "hlg",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
 #[webidl(name = "MediaKeysRequirement", rename_all = "kebab-case")]
 enum MediaKeysRequirement {
@@ -154,18 +105,9 @@ enum MediaKeysRequirement {
     NotAllowed,
 }
 
-impl MediaKeysRequirement {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Required => "required",
-            Self::Optional => "optional",
-            Self::NotAllowed => "not-allowed",
-        }
-    }
-}
-
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "AudioConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct AudioConfiguration {
     #[webidl(required)]
     content_type: String,
@@ -177,6 +119,7 @@ struct AudioConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "VideoConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct VideoConfiguration {
     #[webidl(required)]
     content_type: String,
@@ -201,6 +144,7 @@ struct VideoConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "KeySystemTrackConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct KeySystemTrackConfiguration {
     #[webidl(default = "")]
     robustness: String,
@@ -210,6 +154,7 @@ struct KeySystemTrackConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaCapabilitiesKeySystemConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct MediaCapabilitiesKeySystemConfiguration {
     #[webidl(required)]
     key_system: String,
@@ -596,181 +541,4 @@ fn configuration_info(scope: &mut v8::PinScope<'_, '_>, audio: Option<&AudioConf
         let read = |key: &str, fallback: bool| configured.as_ref().and_then(|value| value.get(key)).and_then(|value| value.as_bool()).unwrap_or(fallback);
         (total.0 && read("supported", base.0), total.1 && read("smooth", base.1), total.2 && read("powerEfficient", base.2))
     })
-}
-
-fn media_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    audio: Option<&AudioConfiguration>,
-    video: Option<&VideoConfiguration>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    if let Some(audio) = audio {
-        let audio = audio_configuration_object(scope, audio)?;
-        set_object_property(scope, object, "audio", audio)?;
-    }
-    if let Some(video) = video {
-        let video = video_configuration_object(scope, video)?;
-        set_object_property(scope, object, "video", video)?;
-    }
-    Some(object)
-}
-
-fn audio_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &AudioConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "contentType", &configuration.content_type)?;
-    if let Some(value) = configuration.channels.as_deref() {
-        set_string_property(scope, object, "channels", value)?;
-    }
-    if let Some(value) = configuration.bitrate {
-        set_number_property(scope, object, "bitrate", value as f64)?;
-    }
-    if let Some(value) = configuration.samplerate {
-        set_number_property(scope, object, "samplerate", f64::from(value))?;
-    }
-    if let Some(value) = configuration.spatial_rendering {
-        set_bool_property(scope, object, "spatialRendering", value)?;
-    }
-    Some(object)
-}
-
-fn video_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &VideoConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "contentType", &configuration.content_type)?;
-    set_number_property(scope, object, "width", f64::from(configuration.width))?;
-    set_number_property(scope, object, "height", f64::from(configuration.height))?;
-    set_number_property(scope, object, "bitrate", configuration.bitrate as f64)?;
-    set_number_property(scope, object, "framerate", configuration.framerate)?;
-    if let Some(value) = configuration.has_alpha_channel {
-        set_bool_property(scope, object, "hasAlphaChannel", value)?;
-    }
-    if let Some(value) = configuration.hdr_metadata_type {
-        set_string_property(scope, object, "hdrMetadataType", value.as_str())?;
-    }
-    if let Some(value) = configuration.color_gamut {
-        set_string_property(scope, object, "colorGamut", value.as_str())?;
-    }
-    if let Some(value) = configuration.transfer_function {
-        set_string_property(scope, object, "transferFunction", value.as_str())?;
-    }
-    if let Some(value) = configuration.scalability_mode.as_deref() {
-        set_string_property(scope, object, "scalabilityMode", value)?;
-    }
-    if let Some(value) = configuration.spatial_scalability {
-        set_bool_property(scope, object, "spatialScalability", value)?;
-    }
-    Some(object)
-}
-
-fn key_system_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaCapabilitiesKeySystemConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "keySystem", &configuration.key_system)?;
-    set_string_property(scope, object, "initDataType", &configuration.init_data_type)?;
-    set_string_property(
-        scope,
-        object,
-        "distinctiveIdentifier",
-        configuration.distinctive_identifier.as_str(),
-    )?;
-    set_string_property(
-        scope,
-        object,
-        "persistentState",
-        configuration.persistent_state.as_str(),
-    )?;
-    if let Some(session_types) = configuration.session_types.as_ref() {
-        let values = session_types
-            .iter()
-            .map(|value| v8_string(scope, value).map(v8::Local::into))
-            .collect::<Option<Vec<v8::Local<'s, v8::Value>>>>()?;
-        let array = v8::Array::new(scope, values.len() as i32);
-        for (index, value) in values.into_iter().enumerate() {
-            array.set_index(scope, index as u32, value)?;
-        }
-        set_value_property(scope, object, "sessionTypes", array.into())?;
-    }
-    if let Some(audio) = configuration.audio.as_ref() {
-        let value = key_system_track_configuration_object(scope, audio)?;
-        set_object_property(scope, object, "audio", value)?;
-    }
-    if let Some(video) = configuration.video.as_ref() {
-        let value = key_system_track_configuration_object(scope, video)?;
-        set_object_property(scope, object, "video", value)?;
-    }
-    Some(object)
-}
-
-fn key_system_track_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &KeySystemTrackConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "robustness", &configuration.robustness)?;
-    if let Some(value) = configuration.encryption_scheme.as_ref() {
-        let value = value
-            .as_deref()
-            .and_then(|value| v8_string(scope, value).map(v8::Local::into))
-            .unwrap_or_else(|| v8::null(scope).into());
-        set_value_property(scope, object, "encryptionScheme", value)?;
-    }
-    Some(object)
-}
-
-fn set_string_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: &str,
-) -> Option<()> {
-    let value = v8_string(scope, value)?;
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_number_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: f64,
-) -> Option<()> {
-    let value = v8::Number::new(scope, value);
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_bool_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: bool,
-) -> Option<()> {
-    let value = v8::Boolean::new(scope, value);
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_object_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: v8::Local<'_, v8::Object>,
-) -> Option<()> {
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_value_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: v8::Local<'_, v8::Value>,
-) -> Option<()> {
-    object
-        .set(scope, v8_string(scope, name)?.into(), value)
-        .filter(|set| *set)
-        .map(|_| ())
 }

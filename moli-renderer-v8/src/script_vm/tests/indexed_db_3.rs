@@ -174,7 +174,7 @@ fn navigator_storage_estimate_usage_tracks_current_origin_storage() {
 
     assert_eq!(
         result,
-        "0||7||true|number|true|true|true|true|true|true|indexedDB,caches,fileSystem|1073741824"
+        "0||7||true|number|true|true|true|true|true|true|indexedDB,caches,fileSystem|10737418240"
     );
 
     let other_page_url = format!("https://storage-estimate-other-{nonce}.test/");
@@ -302,7 +302,7 @@ globalThis.__defaultAggregateQuotaResult = "pending";
         .expect("default aggregate quota probe should settle");
     assert_eq!(
         result,
-        r#"{"quota":1073741824,"cacheUsageReserved":true,"opfs":"QuotaExceededError","indexedDB":"QuotaExceededError","caches":"QuotaExceededError","rejectedWritesDidNotGrowUsage":true,"opfsUsageDidNotGrow":true}"#
+        r#"{"quota":10737418240,"cacheUsageReserved":true,"opfs":"QuotaExceededError","indexedDB":"QuotaExceededError","caches":"QuotaExceededError","rejectedWritesDidNotGrowUsage":true,"opfsUsageDidNotGrow":true}"#
     );
 }
 

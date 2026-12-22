@@ -693,17 +693,10 @@ fn canvas_context_image_smoothing_quality_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<ImageSmoothingQuality> {
-    match webidl::convert::<webidl::EnumValue<ImageSmoothingQuality>>(
-        scope,
-        value,
-        webidl::Context::member("CanvasRenderingContext2D", "imageSmoothingQuality"),
-    ) {
-        Ok(value) => Some(value.0),
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            None
-        }
-    }
+    // WebIDL 属性 setter 忽略非法枚举值；只有字符串转换本身的异常会抛给页面。
+    let text = value.to_string(scope)?;
+    let context = webidl::Context::member("CanvasRenderingContext2D", "imageSmoothingQuality");
+    webidl::convert::<webidl::EnumValue<ImageSmoothingQuality>>(scope, text.into(), context).ok().map(|value| value.0)
 }
 
 pub(crate) fn canvas_context_global_alpha_getter_callback<'s>(
@@ -889,5 +882,5 @@ mod text_gradient;
 pub(crate) use drawing::*;
 pub(crate) use extended::{canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback};
 pub(crate) use image_data::{canvas_context_create_image_data_callback, canvas_context_get_image_data_callback, canvas_context_put_image_data_callback};
-pub(crate) use text_gradient::{canvas_context_create_conic_gradient_callback, canvas_context_draw_image_callback, canvas_context_fill_text_callback, canvas_context_measure_text_callback, canvas_context_noop_callback, canvas_context_set_line_dash_callback, canvas_context_get_line_dash_callback, canvas_context_stroke_text_callback, canvas_gradient_add_color_stop_callback, canvas_context_create_linear_gradient_callback};
+pub(crate) use text_gradient::{canvas_context_create_conic_gradient_callback, canvas_context_create_radial_gradient_callback, canvas_context_draw_image_callback, canvas_context_fill_text_callback, canvas_context_measure_text_callback, canvas_context_noop_callback, canvas_context_set_line_dash_callback, canvas_context_get_line_dash_callback, canvas_context_stroke_text_callback, canvas_gradient_add_color_stop_callback, canvas_context_create_linear_gradient_callback};
 use image_data::{normalized_draw_image_args, normalized_rect};
