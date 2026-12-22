@@ -30,10 +30,14 @@ pub(crate) fn is_window_receiver<'s>(
 /// fallback after V8 detaches the old global proxy. Treating the retained
 /// current global as live would make `navigator`, `performance`, and similar
 /// surfaces incorrectly become `undefined` after child navigation.
+///
+/// 读取已脱离代理的私有标记会触发 V8 访问检查异常；这里只回答是否有效，异常在内部丢弃，
+/// 否则会盖过调用方随后返回的备用值。
 fn is_live_window_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
 ) -> bool {
+    v8::tc_scope!(let scope, scope);
     if context_host_ptr_from_window_object(scope, receiver).is_some() {
         return true;
     }

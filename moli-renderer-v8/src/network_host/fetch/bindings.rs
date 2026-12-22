@@ -92,7 +92,24 @@ fn error_name_message_snapshot<'s>(
     Some(snapshot.into_value())
 }
 
+/// `window.fetch` 的原生入口；`args` 为调用参数，`rv` 返回 Promise。
+/// 异常：只有跨源接收者会同步抛 `SecurityError`，其余错误都体现为被拒绝的 Promise。
+/// 注意事项：读取已退役 Window 会留下 V8 访问检查异常；已给出 Promise 时丢弃它，避免盖过返回值。
 pub(crate) fn window_fetch_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    v8::tc_scope!(let scope, scope);
+    start_window_fetch(scope, args, rv);
+    let returned_promise = rv.get(scope).is_promise();
+    #[cfg(test)]
+    eprintln!("fetch 诊断 caught={} promise={returned_promise}", scope.has_caught());
+    if scope.has_caught() && !returned_promise { scope.rethrow(); }
+}
+
+/// 检查接收者、转换参数并发起请求；结果写入 `rv`，跨源接收者同步抛错。
+fn start_window_fetch<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -102,12 +119,7 @@ pub(crate) fn window_fetch_callback<'s>(
         return;
     };
 
-    // 读取已退役 Window 的私有标记会留下 V8 访问检查异常；结果已由返回值表达，在此作用域内丢弃异常。
-    let captured = {
-        v8::tc_scope!(let scope, scope);
-        crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr })
-    };
-    let receiver = match captured {
+    let receiver = match crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr }) {
         Ok(receiver) => receiver,
         Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation) => {
             // Promise-returning WebIDL operations convert callback-time

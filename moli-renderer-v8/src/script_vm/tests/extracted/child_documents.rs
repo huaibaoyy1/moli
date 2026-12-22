@@ -605,13 +605,13 @@ async fn child_navigation_keeps_accepted_beacon_network_only_and_rejects_stale_s
     );
     assert_eq!(
         vm.eval(
-            r#"(() => { try { return String(__retiredChildBeacon(
+            r#"String(__retiredChildBeacon(
               "https://beacon-execution-context.test/stale",
               "stale"
-            )); } catch (error) { return String(error); } })()"#,
+            ))"#,
         )
         .expect("retained old-child Beacon sender should fail closed"),
-        "TypeError: no access"
+        "false"
     );
     assert_eq!(
         vm._context_host

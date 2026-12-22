@@ -127,6 +127,8 @@ fn marked_window_dispatch_scope(
     scope: &mut v8::PinScope<'_, '_>,
     receiver: v8::Local<'_, v8::Object>,
 ) -> Option<OwnerDispatchScope> {
+    // 已脱离代理的私有读取会留下 V8 访问检查异常；没有标记与读不到等价，异常在此丢弃。
+    v8::tc_scope!(let scope, scope);
     // Re-localize the receiver into this handle scope before private lookup;
     // borrowed Window methods commonly receive an object created in another
     // context of the same isolate.
