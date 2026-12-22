@@ -542,9 +542,12 @@ pub(crate) fn current_child_browsing_context_handle_for_runtime_scope(
     child_browsing_context_handle_for_current_realm_scope(scope)
 }
 
+/// 返回当前 Realm 所属子框架的元素句柄；顶层窗口或 Realm 已脱离时返回 `None`。
+/// 注意事项：读取已脱离全局对象会留下 V8 访问检查异常，这里丢弃，不影响调用方的返回值。
 pub(crate) fn child_browsing_context_handle_for_current_realm_scope(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<crate::document_runtime::DomHandle> {
+    v8::tc_scope!(let scope, scope);
     let global = scope.get_current_context().global(scope);
     if let Some(handle) = get_private_value(scope, global, CHILD_BROWSING_CONTEXT_HANDLE_SLOT)
         .and_then(|value| self::navigation_window::dom_handle_from_marker_value(scope, value))

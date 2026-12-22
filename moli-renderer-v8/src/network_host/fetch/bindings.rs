@@ -103,8 +103,6 @@ pub(crate) fn window_fetch_callback<'s>(
     v8::tc_scope!(let scope, scope);
     start_window_fetch(scope, args, rv);
     let returned_promise = rv.get(scope).is_promise();
-    #[cfg(test)]
-    eprintln!("fetch 诊断 caught={} promise={returned_promise}", scope.has_caught());
     if scope.has_caught() && !returned_promise { scope.rethrow(); }
 }
 

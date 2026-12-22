@@ -6,7 +6,10 @@ pub(crate) fn lightweight_popup_id_from_window<'s>(
     lightweight_popup_id_from_value(scope, value)
 }
 
+/// 返回当前 Realm 正在代表的轻量弹窗编号；不是弹窗或 Realm 已脱离时返回 `None`。
+/// 注意事项：读取已脱离全局对象会留下 V8 访问检查异常，这里丢弃，不影响调用方的返回值。
 pub(crate) fn active_lightweight_popup_id(scope: &mut v8::PinScope<'_, '_>) -> Option<u64> {
+    v8::tc_scope!(let scope, scope);
     let global = scope.get_current_context().global(scope);
     let value = get_private_value(scope, global, ACTIVE_LIGHTWEIGHT_POPUP_ID_SLOT)?;
     lightweight_popup_id_from_value(scope, value)
