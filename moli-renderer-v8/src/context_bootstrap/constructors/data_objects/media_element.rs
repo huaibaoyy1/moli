@@ -32,7 +32,7 @@ fn next_id<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Objec
 }
 
 /// 抛出正文不带“Failed to execute …”前缀的 DOMException。
-fn throw_plain(scope: &mut v8::PinScope<'_, '_>, message: &str, name: &str) {
+pub(super) fn throw_plain(scope: &mut v8::PinScope<'_, '_>, message: &str, name: &str) {
     let error = crate::context_bootstrap::new_dom_exception_value(scope, message, name);
     scope.throw_exception(error);
 }

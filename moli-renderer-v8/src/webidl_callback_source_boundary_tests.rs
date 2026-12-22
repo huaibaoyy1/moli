@@ -35,6 +35,9 @@ const RAW_GLOBAL_FUNCTION_ALLOWLIST: &[(&str, usize)] = &[
     // WebMCP retains native registration/invocation abort algorithms here.
     // Page-supplied execute functions use WindowWebIdlCallbackFunction instead.
     ("context_bootstrap/web_mcp/state.rs", 1),
+    // navigator.locks holds one page callback per queued or held lock, plus the
+    // native signal abort algorithm; both retire with the request.
+    ("context_bootstrap/window_members/locks.rs", 2),
     // scheduler.postTask holds one page callback per queued task, plus the native
     // signal abort algorithm; both retire with the Realm queue.
     ("context_bootstrap/window_members/scheduler.rs", 2),
@@ -198,6 +201,11 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
+        "context_bootstrap/css_runtime/typed_om/mutable_map.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
         "context_bootstrap/runtime_state/window_bindings.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
@@ -205,11 +213,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     allowed(
         "context_bootstrap/web_storage/interceptors.rs",
         1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/webassembly_runtime.rs",
-        11,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
@@ -391,7 +394,8 @@ fn direct_v8_call_inventory_is_frozen() {
 
 #[test]
 fn script_and_module_execution_use_the_shared_entry_points() {
-    let expected = BTreeMap::from([
+    let shared = BTreeMap::from([("script_execution.rs".to_owned(), 1)]);
+    let script_runs = BTreeMap::from([
         // `Call::run` 是 WebGL 方法的原生分派，不执行脚本。
         ("context_bootstrap/canvas/webgl_state.rs".to_owned(), 2),
         // 只在单元测试模块里验证终止请求。
@@ -400,12 +404,12 @@ fn script_and_module_execution_use_the_shared_entry_points() {
     ]);
     assert_eq!(
         renderer_source_inventory(count_script_runs),
-        expected,
+        script_runs,
         "execute compiled scripts through script_execution::execute_compiled_script"
     );
     assert_eq!(
         renderer_source_inventory(count_module_evaluations),
-        expected,
+        shared,
         "evaluate modules through script_execution::evaluate_module"
     );
     assert!(
@@ -414,7 +418,7 @@ fn script_and_module_execution_use_the_shared_entry_points() {
     );
     assert_eq!(
         renderer_source_inventory(count_shared_microtask_boundaries),
-        expected,
+        shared,
         "the shared script entry point must own the renderer microtask boundary"
     );
 }

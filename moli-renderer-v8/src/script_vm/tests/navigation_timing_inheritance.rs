@@ -90,8 +90,8 @@ fn navigation_timing_json_reads_native_inherited_state_after_freezing_and_lifecy
                   && json.loadEventStart >= json.domComplete
                   && json.loadEventEnd >= json.loadEventStart
                   && json.duration === json.loadEventEnd,
-                snapshotsAgree: Object.keys(base).every(key => base[key] === json[key])
-                  && Object.keys(resource).every(key => resource[key] === json[key]),
+                snapshotsAgree: Object.keys(base).every(key => JSON.stringify(base[key]) === JSON.stringify(json[key]))
+                  && Object.keys(resource).every(key => JSON.stringify(resource[key]) === JSON.stringify(json[key])),
                 authorReads: navigationAuthorReads,
                 frozen: Object.isFrozen(navigationEntry)
               });

@@ -17,7 +17,7 @@ struct ServiceWorkerRegistrationPrototypeDeclaration {
     onupdatefound: (),
     #[webapi(method = "unregister", callback = navigator_service_worker_unregister_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerRegistration::is_instance, returns_promise)]
     unregister: (),
-    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, data = crate::util::v8str(scope, "ServiceWorkerRegistration"))]
+    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, data = crate::util::v8str(scope, "ServiceWorkerRegistration"), returns_promise)]
     update: (),
     #[webapi(accessor_property = "paymentManager", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ServiceWorkerRegistration"))]
     payment_manager: (),

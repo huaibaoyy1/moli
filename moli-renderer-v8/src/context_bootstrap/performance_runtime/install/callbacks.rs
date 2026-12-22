@@ -404,13 +404,9 @@ pub(in crate::context_bootstrap) fn performance_to_json_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let timing = object_property_as_object(scope, args.this(), "timing").map(|timing| {
-        object_json_snapshot(scope, timing, PERFORMANCE_TIMING_ATTRIBUTE_NAMES).into()
-    });
-    let navigation =
-        object_property_as_object(scope, args.this(), "navigation").map(|navigation| {
-            object_json_snapshot(scope, navigation, PERFORMANCE_NAVIGATION_JSON_KEYS).into()
-        });
+    // Chrome 直接放入 PerformanceTiming/PerformanceNavigation 对象，序列化时再各自走 toJSON。
+    let timing = object_property_as_object(scope, args.this(), "timing").map(Into::into);
+    let navigation = object_property_as_object(scope, args.this(), "navigation").map(Into::into);
     let output = PerformanceJsonSnapshotDeclaration {
         time_origin: args.this().get(scope, v8str(scope, "timeOrigin").into()),
         timing,

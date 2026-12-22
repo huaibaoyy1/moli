@@ -814,7 +814,7 @@ async fn worker_fetch_auth_required_then_fail_rejects_without_exposing_challenge
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"ok":false,"error":"TypeError: worker fetch auth aborted"}"#
+        r#"{"ok":false,"error":"TypeError: Failed to fetch"}"#
     );
     server
         .await
@@ -1139,7 +1139,7 @@ async fn worker_network_offline_fetch_rejects_and_reports_subresource_failure() 
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#""TypeError: Network emulation offline""#
+        r#""TypeError: Failed to fetch""#
     );
 }
 
@@ -1190,7 +1190,7 @@ async fn worker_fetch_blocked_url_rejects_and_reports_subresource_failure() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#""TypeError: net::ERR_BLOCKED_BY_CLIENT""#
+        r#""TypeError: Failed to fetch""#
     );
 }
 
@@ -2162,6 +2162,6 @@ async fn worker_blocked_url_pattern_update_reaches_running_worker() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#""TypeError: net::ERR_BLOCKED_BY_CLIENT""#
+        r#""TypeError: Failed to fetch""#
     );
 }

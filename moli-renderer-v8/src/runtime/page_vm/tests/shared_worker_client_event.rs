@@ -220,7 +220,7 @@ globalThis.__bootstrapEventWorker = new SharedWorker(url, {
       }
       if (event.defaultPrevented) failures.push('initially canceled');
       event.preventDefault();
-      if (event.defaultPrevented) failures.push('cancelable bootstrap event');
+      if (!event.defaultPrevented) failures.push('uncancelable bootstrap event');
       if (reads !== 0) failures.push('called author event hooks');
       globalThis.__bootstrapEventFailures = JSON.stringify(failures);
     } finally {

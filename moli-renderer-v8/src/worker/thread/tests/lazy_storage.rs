@@ -112,15 +112,14 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "mediaCapabilities") {
               const capabilities = navigator.mediaCapabilities;
               const info = await capabilities.encodingInfo({
-                type: "record",
-                audio: { contentType: 'audio/webm; codecs="opus"' }
+                type: "webrtc",
+                audio: { contentType: "audio/opus" }
               });
               postMessage({
                 phase: "mediaCapabilities",
                 same: capabilities === navigator.mediaCapabilities,
                 instance: capabilities instanceof MediaCapabilities,
-                supportedType: typeof info.supported,
-                configurationType: info.configuration.type
+                supported: info.supported
               });
               return;
             }
@@ -326,7 +325,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("mediaCapabilities"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"mediaCapabilities","same":true,"instance":true,"supportedType":"boolean","configurationType":"record"}"#
+        r#"{"phase":"mediaCapabilities","same":true,"instance":true,"supported":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(

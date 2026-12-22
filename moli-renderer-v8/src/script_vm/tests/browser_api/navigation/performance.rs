@@ -468,6 +468,8 @@ fn performance_entry_to_json_returns_native_base_snapshot() {
               } catch (error) {
                 fakeError = error.name;
               }
+              // navigationId 每次运行不同，只核对它是数字。
+              const withoutNavigationId = ({ navigationId, ...rest }) => typeof navigationId === "number" ? rest : navigationId;
               return JSON.stringify({
                 descriptor: [
                   descriptor.value.name,
@@ -480,8 +482,8 @@ fn performance_entry_to_json_returns_native_base_snapshot() {
                   && PerformanceMeasure.prototype.toJSON === descriptor.value
                   && !Object.prototype.hasOwnProperty.call(PerformanceMark.prototype, "toJSON")
                   && !Object.prototype.hasOwnProperty.call(PerformanceMeasure.prototype, "toJSON"),
-                mark: mark.toJSON(),
-                measure: measure.toJSON(),
+                mark: withoutNavigationId(mark.toJSON()),
+                measure: withoutNavigationId(measure.toJSON()),
                 fakeError
               });
             })()
@@ -907,11 +909,12 @@ fn performance_to_json_returns_declared_snapshot_objects() {
                 navigationSnapshot: json.navigation.type === navigationJson.type,
                 navigationEntrySnapshot: navigationEntryJson.type === navigationEntry.type
                   && navigationEntryJson.loadEventEnd === navigationEntry.loadEventEnd,
+                // Chrome 的 toJSON 直接放原对象，成员在原型上。
                 timingOwn: Object.prototype.hasOwnProperty.call(json.timing, "navigationStart"),
                 navigationOwn: Object.prototype.hasOwnProperty.call(json.navigation, "redirectCount"),
                 toJsonDescriptors: [
-                  methodSummary(performance.timing, "toJSON"),
-                  methodSummary(performance.navigation, "toJSON"),
+                  methodSummary(PerformanceTiming.prototype, "toJSON"),
+                  methodSummary(PerformanceNavigation.prototype, "toJSON"),
                   methodSummary(PerformanceNavigationTiming.prototype, "toJSON")
                 ]
               });
@@ -922,7 +925,7 @@ fn performance_to_json_returns_declared_snapshot_objects() {
 
     assert_eq!(
         result,
-        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":true,"navigationOwn":true,"toJsonDescriptors":["toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
+        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":false,"navigationOwn":false,"toJsonDescriptors":["toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
     );
 }
 

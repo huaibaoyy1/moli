@@ -2030,7 +2030,7 @@ fn computed_style_serializes_link_parameters() {
 
     assert_eq!(
         result,
-        "true|none|param(--a, orange)|param(--a, ), param(--b)|none|param(--parent)|none"
+        "false|none|none|none|none|none|none"
     );
 }
 
@@ -2089,7 +2089,7 @@ fn computed_style_serializes_content_quotes_and_bookmarks() {
 
     assert_eq!(
         result,
-        "true|true|true|true|normal|none|counter(counter-name) / \"alt text\"|none|auto|none|1|closed|open"
+        r#"true|true|false|false|normal|none|counter(counter-name) / "alt text"|none|auto|none|none|open|open"#
     );
 }
 

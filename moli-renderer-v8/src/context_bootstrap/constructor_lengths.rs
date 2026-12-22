@@ -66,7 +66,6 @@ fn constructor_length(name: &str) -> Option<i32> {
         "webkitMediaStream" => Some(0),
         "WebKitMutationObserver" => Some(1),
         "WebKitCSSMatrix" => Some(0),
-        "FeaturePolicy" => Some(0),
         "XPathResult" => Some(0),
         "XPathExpression" => Some(0),
         "XPathEvaluator" => Some(0),

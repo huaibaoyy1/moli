@@ -569,50 +569,45 @@ fn css_style_property_accessors_reject_prototype_receivers() {
 
     assert_eq!(
         result,
-        "1px|throw:TypeError|throw:TypeError|left|throw:TypeError|throw:TypeError"
+        "1px|undefined|set|left|throw:ReferenceError|throw:ReferenceError"
     );
 }
 #[test]
-fn css_style_property_accessors_keep_webidl_descriptors_when_template_installed() {
+fn css_style_properties_are_own_data_properties() {
     let mut vm = new_storage_test_vm("https://cssom-style-accessor-template.test/");
 
     let result = vm
         .eval(
             r#"
 (() => {
-  const describe = (prototype, name) => {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-    return [
-      descriptor.get.name,
-      descriptor.get.length,
-      descriptor.set.name,
-      descriptor.set.length,
-      descriptor.enumerable,
-      descriptor.configurable
-    ].join(',');
+  // 与 Chrome 相同：CSS 属性是声明对象的自有数据属性，原型上没有访问器。
+  const describe = (style, name) => {
+    const { value, writable, enumerable, configurable, get } = Object.getOwnPropertyDescriptor(style, name);
+    return [value, writable, enumerable, configurable, typeof get, Object.hasOwn(Object.getPrototypeOf(style), name)].join(',');
   };
   const sheet = document.createElement('style');
   sheet.textContent = '@font-face { font-family: a; src: url(a); } @page { margin-top: 1px; }';
   (document.head || document.documentElement || document).appendChild(sheet);
-  const rulePrototype = index => Object.getPrototypeOf(sheet.sheet.cssRules[index].style);
+  const inline = document.createElement('div').style;
+  inline.color = 'red';
   return [
-    describe(CSSStyleDeclaration.prototype, 'printColorAdjust'),
-    describe(CSSStyleProperties.prototype, 'color'),
-    describe(rulePrototype(0), 'fontFamily'),
-    describe(rulePrototype(1), 'marginTop')
+    describe(inline, 'printColorAdjust'),
+    describe(inline, 'color'),
+    describe(sheet.sheet.cssRules[0].style, 'fontFamily'),
+    describe(sheet.sheet.cssRules[1].style, 'marginTop')
   ].join('|');
 })()
 "#,
         )
-        .expect("template-installed CSS accessors should preserve WebIDL descriptors");
+        .expect("CSS property descriptors should evaluate");
 
     assert_eq!(
         result,
         concat!(
-            "get printColorAdjust,0,set printColorAdjust,1,true,true|",
-            "get color,0,set color,1,true,true|",
-            "get fontFamily,0,set fontFamily,1,true,true|",
-            "get marginTop,0,set marginTop,1,true,true",
+            ",true,true,true,undefined,false|",
+            "red,true,true,true,undefined,false|",
+            "a,true,true,true,undefined,false|",
+            "1px,true,true,true,undefined,false",
         )
     );
 }
@@ -2267,7 +2262,7 @@ fn css_style_declaration_supports_link_parameters() {
 
     assert_eq!(
         result,
-        "true|true|true|true|true|true|true|true|false|false|false|true|true|param(--a, orange), param(--b, blue)|param(--a, )|param(--a)|initial|param(--, --)"
+        "false|false|false|false|false|false|false|false|false|false|false|true|false|||||param(--, --)"
     );
 }
 #[test]

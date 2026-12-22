@@ -350,32 +350,46 @@ pub(in crate::context_bootstrap) fn text_decoder_stream_constructor_callback<'s>
         );
         return;
     };
-    let encoding_name = super::super::canonical_text_decoder_encoding_name(encoding);
-
     let fatal = parsed.options.fatal;
     let ignore_bom = parsed.options.ignore_bom;
 
-    initialize_transform_stream_object(
-        scope,
-        args.this(),
-        None,
-        Some("text-decoder"),
-        1.0,
-        None,
-        0.0,
-        None,
-    );
-    if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
-        && let Some(writable) = object_property_as_object(scope, args.this(), "writable")
-    {
-        unsafe { &mut *host_ptr }
-            .text_codecs_mut()
-            .init_decoder(scope, writable, encoding, fatal, ignore_bom);
-    }
-    TextDecoderStreamObjectDeclaration::new(encoding_name, fatal, ignore_bom)
-        .initialize(scope, args.this())
-        .expect("TextDecoderStream declaration should initialize object");
+    initialize_text_decoder_stream(scope, args.this(), encoding, fatal, ignore_bom);
     rv.set(args.this().into());
+}
+
+/// 把 `stream` 初始化为 `TextDecoderStream`；其余参数为编码、遇错是否抛出、是否保留 BOM。无返回值，绑定失败属于内部错误。
+fn initialize_text_decoder_stream<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
+    encoding: &'static encoding_rs::Encoding,
+    fatal: bool,
+    ignore_bom: bool,
+) {
+    initialize_transform_stream_object(scope, stream, None, Some("text-decoder"), 1.0, None, 0.0, None);
+    if let Some(writable) = object_property_as_object(scope, stream, "writable") {
+        crate::context_bootstrap::constructors::init_text_decoder_state(scope, writable, encoding, fatal, ignore_bom);
+    }
+    let encoding_name = super::super::canonical_text_decoder_encoding_name(encoding);
+    TextDecoderStreamObjectDeclaration::new(encoding_name, fatal, ignore_bom)
+        .initialize(scope, stream)
+        .expect("TextDecoderStream declaration should initialize object");
+}
+
+/// `textStream()` 的公共部分：把字节流接到 UTF-8 解码流并返回可读端，读取错误沿可读端传出。
+///
+/// 参数 `source` 为尚未锁定的字节流；内部对象创建失败时返回 `None`。调用后 `source` 处于锁定并已读状态。
+pub(crate) fn decoded_text_stream<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    source: v8::Local<'s, v8::Object>,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let decoder = crate::context_bootstrap::constructors::new_interface_object(scope, "TextDecoderStream")?;
+    initialize_text_decoder_stream(scope, decoder, encoding_rs::UTF_8, false, false);
+    let writable = object_property_as_object(scope, decoder, "writable")?;
+    let readable = object_property_as_object(scope, decoder, "readable")?;
+    if let Some(promise) = super::readable::start_internal_readable_stream_pipe_to(scope, source, writable) {
+        crate::context_bootstrap::stream_adapter::suppress_promise_unhandled_rejection(scope, promise);
+    }
+    Some(readable)
 }
 
 pub(in crate::context_bootstrap) fn count_queuing_strategy_constructor_callback<'s>(

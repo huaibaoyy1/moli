@@ -180,8 +180,7 @@ pub(super) fn build_lazy_navigator_subobject_in_current_realm<'s>(
         NavigatorSubobject::Storage => {
             build_storage_manager(scope, owner_child, owner_popup)?.into()
         }
-        NavigatorSubobject::WebkitTemporaryStorage
-        | NavigatorSubobject::WebkitPersistentStorage => {
+        NavigatorSubobject::WebkitTemporaryStorage => {
             build_legacy_storage_quota_object(scope)?.into()
         }
         NavigatorSubobject::MediaDevices => build_media_devices_object(scope)

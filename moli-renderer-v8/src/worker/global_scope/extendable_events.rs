@@ -95,6 +95,8 @@ pub(in crate::worker) struct PendingServiceWorkerFetchEvent {
     pub(in crate::worker) completion: ServiceWorkerFetchCompletion,
     pub(in crate::worker) handled_resolver: Option<v8::Global<v8::PromiseResolver>>,
     pub(in crate::worker) request_signal_id: Option<u32>,
+    /// 供 `handled` 的拒绝原因引用。
+    pub(in crate::worker) request_url: String,
     pub(in crate::worker) request_mode: RequestMode,
     pub(in crate::worker) request_destination: ServiceWorkerRequestDestination,
     pub(in crate::worker) pending_respond_with_response:
@@ -110,6 +112,7 @@ pub(in crate::worker) struct PendingServiceWorkerFetchEvent {
 impl PendingServiceWorkerFetchEvent {
     pub(in crate::worker) fn fallback(
         completion: ServiceWorkerFetchCompletion,
+        request_url: String,
         request_mode: RequestMode,
         request_destination: ServiceWorkerRequestDestination,
     ) -> Self {
@@ -120,6 +123,7 @@ impl PendingServiceWorkerFetchEvent {
             },
             handled_resolver: None,
             request_signal_id: None,
+            request_url,
             request_mode,
             request_destination,
             pending_respond_with_response: None,

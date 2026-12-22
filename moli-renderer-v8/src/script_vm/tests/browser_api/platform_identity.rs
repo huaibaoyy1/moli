@@ -20,7 +20,10 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
     )
     .expect("start a FileReader read without materializing ProgressEvent");
     assert_eq!(
-        vm.eval_after_selected_page_tasks("readEvent.type").unwrap(),
+        {
+            vm.drain_file_reading_tasks_for_test();
+            vm.eval("readEvent.type").unwrap()
+        },
         "load"
     );
     vm.with_default_context_scope_and_checkpoint_for_test(|scope, _host_ptr| {

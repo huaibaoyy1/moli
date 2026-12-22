@@ -1,11 +1,10 @@
 use crate::parse::find_bytes;
 use crate::types::{MultipartFormDataPart, MultipartFormDataPartValue};
 
-pub fn serialize_multipart_form_data_with_prefix(
-    parts: &[MultipartFormDataPart],
-    boundary_prefix: &str,
-) -> (Vec<u8>, String) {
-    let boundary = multipart_boundary(parts, boundary_prefix);
+/// 序列化表单数据；参数 `parts` 为各字段，返回请求体与带边界的 `Content-Type`，无错误。
+/// 每次调用生成新的随机边界，因此同一 FormData 的两个请求边界不同。
+pub fn serialize_multipart_form_data(parts: &[MultipartFormDataPart]) -> (Vec<u8>, String) {
+    let boundary = multipart_boundary_with_candidate(parts, |_| random_multipart_boundary());
     let body = serialize_multipart_form_data_body(parts, &boundary);
     (body, format!("multipart/form-data; boundary={boundary}"))
 }
@@ -53,12 +52,6 @@ pub(crate) fn serialize_multipart_form_data_body(
     body
 }
 
-fn multipart_boundary(parts: &[MultipartFormDataPart], boundary_prefix: &str) -> String {
-    multipart_boundary_with_candidate(parts, |salt| {
-        multipart_boundary_candidate(parts, salt, boundary_prefix)
-    })
-}
-
 pub(crate) fn multipart_boundary_with_candidate(
     parts: &[MultipartFormDataPart],
     mut candidate: impl FnMut(u64) -> String,
@@ -73,42 +66,16 @@ pub(crate) fn multipart_boundary_with_candidate(
     }
 }
 
-fn multipart_boundary_candidate(
-    parts: &[MultipartFormDataPart],
-    salt: u64,
-    boundary_prefix: &str,
-) -> String {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for part in parts {
-        hash_part(&mut hash, part.name.bytes());
-        match &part.value {
-            MultipartFormDataPartValue::Text(value) => {
-                hash_part(&mut hash, value.bytes());
-            }
-            MultipartFormDataPartValue::Blob {
-                filename,
-                content_type,
-                body,
-            } => {
-                hash_part(&mut hash, filename.bytes());
-                hash_part(&mut hash, content_type.bytes());
-                hash_part(&mut hash, body.iter().copied());
-            }
-        }
-    }
-    if salt > 0 {
-        hash_part(&mut hash, salt.to_le_bytes());
-    }
-    format!("{boundary_prefix}{hash:016x}")
-}
-
-fn hash_part(hash: &mut u64, bytes: impl IntoIterator<Item = u8>) {
-    for byte in bytes {
-        *hash ^= u64::from(byte);
-        *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    *hash ^= 0;
-    *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+/// 生成与 Chrome 同形的边界：`----WebKitFormBoundary` 加 16 个随机字母数字，无参数、无错误。
+fn random_multipart_boundary() -> String {
+    // Blink 的 64 项字符表：62 个字母数字，末尾重复 A、B 以便每 6 位取一个字符。
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789AB";
+    // 标准库哈希种子来自系统随机源，无需为 12 字节随机数引入依赖。
+    let random = || std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0u8);
+    let suffix = [random(), random()]
+        .into_iter()
+        .flat_map(|bits| (0..8).map(move |index| char::from(ALPHABET[(bits >> (index * 6)) as usize & 63])));
+    "----WebKitFormBoundary".chars().chain(suffix).collect()
 }
 
 pub(crate) fn multipart_boundary_collides(parts: &[MultipartFormDataPart], boundary: &str) -> bool {

@@ -311,7 +311,7 @@ struct RtcRtpReceiverPrototypeDeclaration {
     r#get_contributing_sources: (),
     #[webapi(method = "getParameters", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
     r#get_parameters: (),
-    #[webapi(method = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    #[webapi(method = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"), returns_promise)]
     r#get_stats: (),
     #[webapi(method = "getSynchronizationSources", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
     r#get_synchronization_sources: (),

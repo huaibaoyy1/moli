@@ -63,6 +63,7 @@ use dispatch::{
     finish_service_worker_navigation_preload_stream, fire_timer_callback,
     install_worker_promise_rejection_dispatch,
     perform_worker_microtask_checkpoint_and_report_pending_promise_rejections,
+    queue_pending_worker_promise_rejection_task,
     report_exception_to_parent, start_service_worker_navigation_preload_response,
 };
 use isolate::WorkerIsolateState;

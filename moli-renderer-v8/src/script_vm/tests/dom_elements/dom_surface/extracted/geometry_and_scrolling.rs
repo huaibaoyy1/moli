@@ -148,6 +148,7 @@ fn intersection_checks_after_scroll_reuse_geometry_until_fresh_paint() {
         "#,
     )
     .expect("intersection observer should register");
+    vm.run_observer_frame_for_test();
     assert_eq!(
         vm.eval("JSON.stringify(window.__intersectionStates)")
             .expect("initial intersection state should flush"),

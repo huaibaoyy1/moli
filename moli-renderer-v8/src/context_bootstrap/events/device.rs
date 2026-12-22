@@ -207,7 +207,7 @@ fn device_event_request_permission_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let _ = resolver.resolve(scope, v8str(scope, "denied").into());
+    let _ = resolver.resolve(scope, v8str(scope, "granted").into());
     rv.set(resolver.get_promise(scope).into());
 }
 

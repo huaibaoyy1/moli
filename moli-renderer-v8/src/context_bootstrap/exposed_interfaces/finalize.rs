@@ -74,6 +74,7 @@ const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirec
 
 /// Chrome 只在安全上下文提供的原型成员；`Navigator` 的 `bluetooth`、`canShare`、`share` 按规范补入（Linux 版没有）。
 const SECURE_CONTEXT_MEMBERS: &[(&str, &[&str])] = &[
+    ("BaseAudioContext", &["audioWorklet"]),
     ("Document", &["onpointerrawupdate", "browsingTopics", "hasPrivateToken", "hasRedemptionRecord"]),
     ("Navigator", &[
         "cpuPerformance", "deprecatedRunAdAuctionEnforcesKAnonymity", "protectedAudience", "clipboard", "credentials", "keyboard", "managed", "mediaDevices", "serviceWorker", "virtualKeyboard", "wakeLock", "deviceMemory", "userAgentData", "locks", "storage", "gpu", "login", "devicePosture", "hid", "presentation", "serial", "usb", "xr", "storageBuckets", "adAuctionComponents", "runAdAuction", "canLoadAdAuctionFencedFrame", "clearAppBadge", "getBattery", "getUserMedia", "requestMIDIAccess", "requestMediaKeySystemAccess", "setAppBadge", "webkitGetUserMedia", "clearOriginJoinedAdInterestGroups", "createAuctionNonce", "joinAdInterestGroup", "leaveAdInterestGroup", "updateAdInterestGroups", "deprecatedReplaceInURN", "deprecatedURNToURL", "getInstalledRelatedApps", "getInterestGroupAdAuctionData", "registerProtocolHandler", "unregisterProtocolHandler", "bluetooth", "canShare", "share",
@@ -200,6 +201,7 @@ mod tests {
                 "XMLHttpRequestEventTarget",
                 "PointerEvent",
                 "PerformanceObserver",
+                "NetworkInformation",
                 "FileSystem",
                 "FileSystemDirectoryEntry",
                 "FileSystemDirectoryReader",

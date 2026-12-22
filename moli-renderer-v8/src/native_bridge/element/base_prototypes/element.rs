@@ -263,7 +263,7 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     replace_children: (),
     #[webapi(method = "replaceWith", length = 0, callback = crate::native_bridge::node::node_replace_with_callback)]
     replace_with: (),
-    #[webapi(method = "requestFullscreen", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element"))]
+    #[webapi(method = "requestFullscreen", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element::requestFullscreen"), returns_promise)]
     request_fullscreen: (),
     #[webapi(method = "requestPointerLock", length = 0, returns_promise, callback = crate::native_bridge::pointer_lock::element_request_pointer_lock_callback)]
     request_pointer_lock: (),

@@ -86,11 +86,12 @@ pub(super) fn install_on_global<'s>(
                     let callback: v8::FunctionCallback = match spec.name {
                         "webkitRequestAnimationFrame" => crate::window_host::window_request_animation_frame_callback.map_fn_to(),
                         "webkitCancelAnimationFrame" => crate::window_host::window_cancel_animation_frame_callback.map_fn_to(),
+                        "queryLocalFonts" | "getScreenDetails" | "showOpenFilePicker" | "showSaveFilePicker" | "showDirectoryPicker" => gesture_gated_method.map_fn_to(),
                         _ => global_method.map_fn_to(),
                     };
-                    let required = v8::Integer::new(scope, spec.length);
+                    let required: v8::Local<'_, v8::Value> = if spec.length == 0 { key.into() } else { v8::Integer::new(scope, spec.length).into() };
                     // 2 = V8 ExceptionContext::kOperation：缺参时补“Failed to execute 'x' on 'Window': ”。
-                    let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, callback, spec.length, Some(required.into()), "Window", spec.name, 2) else { continue };
+                    let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, callback, spec.length, Some(required), "Window", spec.name, 2) else { continue };
                     let mut descriptor =
                         v8::PropertyDescriptor::new_from_value_writable(function.into(), true);
                     descriptor.set_enumerable(spec.enumerable);
@@ -116,13 +117,25 @@ fn global_attributes(spec: GlobalSpec) -> v8::PropertyAttribute {
     attributes
 }
 
-/// 占位的 Window 方法：回调数据是必填参数个数，参数不足时抛 TypeError，否则返回 undefined。
+/// 需要用户手势的 Window 方法：脚本调用没有手势，返回以 Chrome 原文拒绝的 Promise；回调数据是方法名。
+fn gesture_gated_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let method = args.data().to_rust_string_lossy(scope);
+    let (name, message) = match method.as_str() {
+        "queryLocalFonts" => ("SecurityError", "User activation is required.".to_owned()),
+        "getScreenDetails" => ("NotAllowedError", "Transient activation is required to request permission.".to_owned()),
+        _ => ("SecurityError", format!("Failed to execute '{method}' on 'Window': Must be handling a user gesture to show a file picker.")),
+    };
+    let error = super::new_dom_exception_value(scope, &message, name);
+    if let Some(promise) = super::stream_adapter::rejected_promise_value(scope, error) { rv.set(promise); }
+}
+
+/// 占位的 Window 方法：回调数据是必填参数个数（没有必填参数时是方法名），参数不足时抛 TypeError，否则返回 undefined。
 fn global_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let required = args.data().int32_value(scope).unwrap_or(0);
+    let required = v8::Local::<v8::Int32>::try_from(args.data()).map_or(0, |count| count.value());
     if args.length() < required {
         moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length());
         return;

@@ -984,7 +984,7 @@ async fn service_worker_fetch_event_request_body_used_guards_inherited_body() {
                     }
                 };
                 const cloneBefore = request.clone();
-                const inheritedBefore = new Request(request);
+                const inheritedBefore = new Request(request.clone());
                 const locked = request.clone();
                 locked.body.getReader();
 

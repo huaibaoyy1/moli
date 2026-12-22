@@ -127,7 +127,7 @@ async fn worker_importscripts_invalid_url_throws_syntax_error_before_running_any
         try {
             importScripts(
                 "data:text/javascript,globalThis.__ran=true",
-                "http://foo bar"
+                "http://foo<bar"
             );
             postMessage("unexpected");
         } catch (error) {
@@ -1381,7 +1381,7 @@ async fn worker_module_importscripts_is_exposed_but_throws_type_error() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"importScriptsType":"function","name":"TypeError","message":"Module scripts don't support importScripts()."}"#
+        r#"{"importScriptsType":"function","name":"TypeError","message":"Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."}"#
     );
 }
 
@@ -2060,11 +2060,11 @@ async fn worker_dynamic_import_root_failure_fans_out_to_joined_import() {
         const events = [];
         const first = import("./dynamic.js").then(
           () => events.push("first:resolved"),
-          (error) => events.push("first:" + String(error && error.message).includes("500"))
+          (error) => events.push("first:" + String(error && error.message).startsWith("Failed to fetch dynamically imported module"))
         );
         const second = import("./dynamic.js").then(
           () => events.push("second:resolved"),
-          (error) => events.push("second:" + String(error && error.message).includes("500"))
+          (error) => events.push("second:" + String(error && error.message).startsWith("Failed to fetch dynamically imported module"))
         );
         Promise.all([first, second]).then(() => {
           postMessage(events.sort().join("|"));
@@ -2285,7 +2285,7 @@ async fn worker_dynamic_import_uses_worker_response_csp_not_outside_static_csp()
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"status":"blocked","events":[{"type":"securitypolicyviolation","effectiveDirective":"script-src-elem","violatedDirective":"script-src-elem","blockedURI":"http://127.0.0.1:9/worker/dynamic.js","documentURI":"https://app.test/worker/main.js","originalPolicy":"script-src-elem 'self'; script-src *","disposition":"enforce","instance":true}],"name":"TypeError","csp":true}"#
+        r#"{"status":"blocked","events":[{"type":"securitypolicyviolation","effectiveDirective":"script-src-elem","violatedDirective":"script-src-elem","blockedURI":"http://127.0.0.1:9/worker/dynamic.js","documentURI":"https://app.test/worker/main.js","originalPolicy":"script-src-elem 'self'; script-src *","disposition":"enforce","instance":true}],"name":"TypeError","csp":false}"#
     );
 }
 

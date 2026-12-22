@@ -16,6 +16,9 @@ const EXTENSIONS_SLOT: &str = "__moliWebGlExtensions";
 const LOST_SLOT: &str = "__moliWebGlLost";
 const ATTRIBUTES_SLOT: &str = "__moliWebGlContextAttributes";
 const DELETED: &str = "deleted";
+const DELETE_STATUS: u32 = 35712;
+/// 着色器被几个程序附着、程序是否为当前程序的引用计数，存于对象状态表；与 GL 枚举不冲突。
+const REFERENCES: u32 = 3;
 const BOUND: &str = "bound";
 
 const INVALID_ENUM: u32 = 0x0500;
@@ -407,9 +410,15 @@ impl<'s> Call<'_, 's, '_> {
     fn delete(&mut self, scope: Scope<'_, 's, '_>, interface: WebApiInterfaceDescriptor) -> Result<(), ()> {
         let Some(object) = self.handle(scope, 0, interface, true)? else { return Ok(()); };
         if flag(scope, object, DELETED) { return Ok(()); }
+        if matches!(interface.name(), "WebGLProgram" | "WebGLShader") {
+            // 仍被附着的着色器和当前程序只标记待删除，最后一个引用释放时才失效。
+            let info = state(scope, object);
+            write_bool(scope, info, DELETE_STATUS, true);
+            self.adjust_references(scope, object, 0.0);
+            return Ok(());
+        }
         set_flag(scope, object, DELETED);
-        // 删除时解除当前上下文里的绑定；正在使用的程序按规范保留到换用为止。
-        if interface.name() == "WebGLProgram" { return Ok(()); }
+        // 删除时解除当前上下文里的绑定。
         let tables = [state(scope, self.context), self.vertex_state(scope)];
         for table in tables {
             let names = table.get_own_property_names(scope, Default::default());
@@ -422,6 +431,18 @@ impl<'s> Call<'_, 's, '_> {
             }
         }
         Ok(())
+    }
+
+    /// 调整程序或着色器的引用计数；计数归零且已请求删除时对象失效，程序失效会一并释放它附着的着色器。
+    fn adjust_references(&self, scope: Scope<'_, 's, '_>, object: Object<'s>, delta: f64) {
+        let info = state(scope, object);
+        let references = read_number(scope, info, REFERENCES).unwrap_or(0.0) + delta;
+        write_number(scope, info, REFERENCES, references);
+        if references > 0.0 || !read(scope, info, DELETE_STATUS).is_some_and(|value| value.is_true()) { return; }
+        set_flag(scope, object, DELETED);
+        if api::WebGLProgram::DESCRIPTOR.is_instance(scope, object) {
+            for shader in self.attached(scope, info).into_iter().flatten() { self.adjust_references(scope, shader, -1.0); }
+        }
     }
 
     /// `is*` 查询；`needs_bind` 表示对象要绑定过一次才算存在。
@@ -821,8 +842,7 @@ impl<'s> Call<'_, 's, '_> {
             _ => {
                 let pname = self.u32(scope, 1);
                 let value: Value<'s> = match pname {
-                    35712 => v8::Boolean::new(scope, false).into(),
-                    35713 => read(scope, info, pname).unwrap_or_else(|| v8::Boolean::new(scope, false).into()),
+                    DELETE_STATUS | 35713 => read(scope, info, pname).unwrap_or_else(|| v8::Boolean::new(scope, false).into()),
                     35663 => read(scope, info, pname).unwrap_or_else(|| v8::null(scope).into()),
                     37297 => v8::Boolean::new(scope, true).into(),
                     _ => { self.error(scope, INVALID_ENUM); return Err(()); }
@@ -852,9 +872,11 @@ impl<'s> Call<'_, 's, '_> {
         if method == Method::AttachShader {
             if current.is_some() { self.error(scope, INVALID_OPERATION); return Err(()); }
             write(scope, info, slot, shader.into());
+            self.adjust_references(scope, shader, 1.0);
         } else if current.is_some_and(|current| current.strict_equals(shader.into())) {
             let null = v8::null(scope).into();
             write(scope, info, slot, null);
+            self.adjust_references(scope, shader, -1.0);
         } else { self.error(scope, INVALID_OPERATION); return Err(()); }
         Ok(())
     }
@@ -894,11 +916,15 @@ impl<'s> Call<'_, 's, '_> {
             let program = self.handle(scope, 0, api::WebGLProgram::DESCRIPTOR, true)?;
             if let Some(program) = program {
                 let info = state(scope, program);
-                if self.linked(scope, info).is_none() { self.error(scope, INVALID_OPERATION); return Err(()); }
+                if read(scope, info, DELETE_STATUS).is_some_and(|value| value.is_true()) || self.linked(scope, info).is_none() { self.error(scope, INVALID_OPERATION); return Err(()); }
             }
             let table = state(scope, self.context);
+            let previous = read_object(scope, table, 35725);
             let value = program.map_or_else(|| v8::null(scope).into(), Into::into);
             write(scope, table, 35725, value);
+            // 先增后减，重复设置同一程序时计数不变。
+            if let Some(program) = program { self.adjust_references(scope, program, 1.0); }
+            if let Some(previous) = previous { self.adjust_references(scope, previous, -1.0); }
             return Ok(());
         }
         let program = self.live(scope, 0, api::WebGLProgram::DESCRIPTOR)?;
@@ -920,8 +946,7 @@ impl<'s> Call<'_, 's, '_> {
                 let interface = linked.map(|linked| linked.interface).unwrap_or_default();
                 let shaders = self.attached(scope, info).iter().flatten().count();
                 let value: Value<'s> = match self.u32(scope, 1) {
-                    35712 => v8::Boolean::new(scope, false).into(),
-                    pname @ (35714 | 35715) => read(scope, info, pname).unwrap_or_else(|| v8::Boolean::new(scope, false).into()),
+                    pname @ (DELETE_STATUS | 35714 | 35715) => read(scope, info, pname).unwrap_or_else(|| v8::Boolean::new(scope, false).into()),
                     35717 => v8::Integer::new(scope, shaders as i32).into(),
                     35721 => v8::Integer::new(scope, interface.attributes.len() as i32).into(),
                     35718 => v8::Integer::new(scope, interface.uniforms.len() as i32).into(),

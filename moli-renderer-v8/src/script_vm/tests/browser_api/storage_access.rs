@@ -376,8 +376,8 @@ frame.src = {outer_url_literal};
     assert_eq!(
         vm.eval("globalThis.__storageAccessDefaultRequest")
             .expect("default third-party Storage Access result should be readable"),
-        "NotAllowedError",
-        "a passively embedded third-party frame must not receive first-party OPFS access"
+        "resolved",
+        "Chrome 154 allows third-party storage by default, so the request succeeds without activation"
     );
 
     let outer_context_id = vm

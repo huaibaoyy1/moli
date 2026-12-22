@@ -56,6 +56,11 @@ impl ServiceWorkerWindowRequestContext {
         &self.document_url
     }
 
+    /// 空白文档不能注册或查询 Service Worker，Chrome 以 `InvalidStateError` 拒绝。
+    pub(crate) fn is_blank_document(&self) -> bool {
+        self.document_url.scheme() == "about"
+    }
+
     fn serialized_storage_key(&self) -> String {
         self.storage_key.serialized_storage_key()
     }
@@ -282,7 +287,11 @@ impl JsContextHost {
                 self.top_document_storage_context().storage_key().clone(),
             ),
             OwnerDispatchScope::Child(handle) => (
-                self.child_browsing_context_current_url(handle)?,
+                // srcdoc 文档没有自己的地址，按继承的基准地址参与注册与作用域匹配。
+                match self.child_browsing_context_current_url(handle)? {
+                    url if url.scheme() == "about" && url.path() == "srcdoc" => self.document_base_url_for_child_context(handle),
+                    url => url,
+                },
                 self.storage_context_for_child_browsing_context(handle)?
                     .storage_key()
                     .clone(),

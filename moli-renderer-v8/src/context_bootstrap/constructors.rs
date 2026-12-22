@@ -52,6 +52,7 @@ pub(in crate::context_bootstrap) use input_device::{input_device_capabilities_co
 pub(super) use elements::{
     audio_constructor_callback, image_constructor_callback, option_constructor_callback,
 };
+pub(in crate::context_bootstrap) use text_codecs::{decode_text_decoder_state, init_text_decoder_state};
 pub(super) use text_codecs::{
     install_text_codec_template_bindings, text_decoder_constructor_callback,
     text_encoder_constructor_callback,

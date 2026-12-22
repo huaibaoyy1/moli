@@ -158,7 +158,7 @@ fn zhihu_window_own_surface_descriptors_match_browser_shape() {
                   Object.keys(window).includes("__moliDOMImplementationSingleton"),
                   Object.keys(window).includes("XPathResult"),
                   Object.keys(window).includes("NodeFilter"),
-                  Object.getOwnPropertyNames(window).some(name => name.startsWith("__moli") || name.startsWith("__lm"))
+                  Object.getOwnPropertyNames(window).filter(name => name.startsWith("__moli") || name.startsWith("__lm")).join()
                 ]
               });
             })()
@@ -168,7 +168,7 @@ fn zhihu_window_own_surface_descriptors_match_browser_shape() {
 
     assert_eq!(
         result,
-        r#"{"location":{"present":true,"enumerable":true,"configurable":false,"hasGetter":true,"hasSetter":true},"history":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"navigation":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"navigator":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"screen":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"customElements":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"crypto":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"performance":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"visualViewport":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"localStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"sessionStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"indexedDB":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"name":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"keysInclude":[true,true,true,true,true,true,true],"helperLeak":[false,false,false,false,false,false,false]}"#
+        r#"{"location":{"present":true,"enumerable":true,"configurable":false,"hasGetter":true,"hasSetter":true},"history":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"navigation":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"navigator":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"screen":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"customElements":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"crypto":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"performance":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"visualViewport":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"localStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"sessionStorage":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"indexedDB":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"name":{"present":true,"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"keysInclude":[true,true,true,true,true,true,true],"helperLeak":[false,false,false,false,false,false,""]}"#
     );
 }
 #[test]
@@ -370,7 +370,7 @@ fn window_viewport_surface_exposes_outer_dimensions() {
 
     assert_eq!(
         result,
-        r#"{"innerWidth":1920,"innerHeight":1080,"outerWidth":1920,"outerHeight":1080,"screenX":0,"screenY":0,"hasOuterWidth":true,"hasOuterHeight":true,"outerWidthType":"number","outerHeightType":"number"}"#
+        r#"{"innerWidth":1920,"innerHeight":1080,"outerWidth":1920,"outerHeight":1080,"screenX":10,"screenY":10,"hasOuterWidth":true,"hasOuterHeight":true,"outerWidthType":"number","outerHeightType":"number"}"#
     );
 }
 #[test]

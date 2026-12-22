@@ -12,7 +12,7 @@ mod intersection_geometry;
 pub(crate) use callback::ObserverCallbackId;
 #[cfg(test)]
 pub(crate) use dom_access::callback_binding_count_for_test;
-pub(crate) use dom_access::{ObserverCallbackResidence, ObserverStoreAccessToken, activate_performance_observer_callback, active_performance_observer_callbacks, callback_is_current, coalesce_child_list_replacement_records, deactivate_performance_observer_callback, flush_slotchange_microtask, prepare_callback, queue_intersection_checks, queue_mutation_records, register_callback, retire_context_token, retire_execution_context_owner};
+pub(crate) use dom_access::{ObserverCallbackResidence, ObserverStoreAccessToken, activate_performance_observer_callback, active_performance_observer_callbacks, callback_is_current, coalesce_child_list_replacement_records, deactivate_performance_observer_callback, flush_slotchange_microtask, prepare_callback, queue_intersection_checks, queue_mutation_records, register_callback, request_intersection_frame, retire_context_token, retire_execution_context_owner};
 
 use crate::web_api_interfaces;
 use std::{cmp::Ordering, collections::{HashMap, HashSet}, mem, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
@@ -21,6 +21,8 @@ use indexmap::IndexSet;
 use moli_css_parse::{normalize_root_margin, root_margin_components};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use super::{context_bootstrap::build_dom_rect_object, host::report_event_callback_exception, native_bridge::document::{DETACHED_STATE_SLOT, detached_native_handle_for_runtime}, native_bridge::{JsContextHost, build_static_handle_node_list_wrapper, callback_value_dom_handle, wrapped_handle_value, compute_mock_intersection_client_rect, compute_mock_intersection_scrollport_client_rect}, util::{callback_data_index_value, callback_data_item, context_host_ptr_from_global_bridge, get_private_object, get_private_value, serialize_v8_array, serialize_v8_iter_array, set_private_value, throw_range_error, throw_type_error, v8_string, v8str}, window_webidl_callback::WindowWebIdlCallbackFunctionOutcome};
+
+pub(crate) use schedule::OBSERVER_FRAME_DELAY_MS;
 
 use store::*;
 use mutation::*;

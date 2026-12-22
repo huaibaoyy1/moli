@@ -713,12 +713,12 @@ impl ResourceRequestClient {
         if let Some(response) = self.local_response(&request) {
             return response;
         }
-        if request.auth_requires_buffered_transport() || !request.follow_redirects {
+        if request.auth_requires_buffered_transport() || (!request.follow_redirects && request.redirect_mode != moli_fetch::RequestRedirectMode::Manual) {
             // Challenge-response schemes still need libcurl's buffered auth
             // retry behavior until the streaming collector models
-            // intermediate authentication challenges explicitly. Manual
-            // redirect callers need the intermediate 3xx response before raw
-            // streaming starts.
+            // intermediate authentication challenges explicitly.
+            // 手动重定向在流式通道里直接返回 3xx 响应；走缓冲通道会绕过 HTTP 缓存，
+            // 使 updateViaCache: 'all' 的 Service Worker 脚本每次都重新下载。
             return self
                 .resource_runtime
                 .client()

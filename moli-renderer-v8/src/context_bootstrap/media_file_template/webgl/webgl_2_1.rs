@@ -888,6 +888,6 @@ pub(super) struct WebGl2Part1 {
     member_788: (),
     #[webapi(method = "drawingBufferStorage", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
     member_789: (),
-    #[webapi(method = "makeXRCompatible", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"))]
+    #[webapi(method = "makeXRCompatible", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGL2RenderingContext"), returns_promise)]
     member_790: (),
 }

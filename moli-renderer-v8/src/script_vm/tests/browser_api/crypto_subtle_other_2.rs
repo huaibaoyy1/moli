@@ -494,7 +494,7 @@ fn crypto_subtle_scalar_and_sequence_arguments_use_webidl_conversion() {
 
     assert_eq!(
         result,
-        r#"["false:sign,verify","TypeError","TypeError","TypeError","64:TypeError:TypeError"]"#
+        r#"["false:sign,verify","Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 1 present.","TypeError","TypeError","64:TypeError:TypeError"]"#
     );
 }
 #[test]

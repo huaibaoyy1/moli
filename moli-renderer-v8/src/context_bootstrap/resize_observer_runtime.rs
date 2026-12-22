@@ -60,8 +60,6 @@ struct ResizeObserverObjectDeclaration<'s> {
     callback_incumbent_global: v8::Local<'s, v8::Object>,
     #[webapi(slot = RESIZE_OBSERVER_TARGETS_SLOT, init = "array")]
     targets: (),
-    #[webapi(slot = RESIZE_OBSERVER_PENDING_TARGETS_SLOT, init = "array")]
-    pending_targets: (),
     #[webapi(slot = RESIZE_OBSERVER_SCHEDULED_SLOT, init = false)]
     scheduled: (),
 }
@@ -230,30 +228,9 @@ pub(super) fn resize_observer_observe_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let record = if let Some(existing_index) =
-        observed_record_index(scope, targets, parsed.target.into())
-    {
-        let record = targets
-            .get_index(scope, existing_index)
-            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
-        if let Some(record) = record {
-            set_observed_record_box(scope, record, parsed.options.observed_box);
-            record
-        } else {
-            let record = build_observed_record(scope, parsed.target, parsed.options.observed_box);
-            let _ = targets.set_index(scope, existing_index, record.into());
-            record
-        }
-    } else {
-        let record = build_observed_record(scope, parsed.target, parsed.options.observed_box);
-        let _ = targets.set_index(scope, targets.length(), record.into());
-        record
-    };
-    if let Some(pending_targets) = resize_observer_pending_targets(scope, args.this())
-        && observed_record_index(scope, pending_targets, parsed.target.into()).is_none()
-    {
-        let _ = pending_targets.set_index(scope, pending_targets.length(), record.into());
-    }
+    let record = build_observed_record(scope, parsed.target, parsed.options.observed_box);
+    let index = observed_record_index(scope, targets, parsed.target.into()).unwrap_or_else(|| targets.length());
+    let _ = targets.set_index(scope, index, record.into());
     push_object_to_global_registry(scope, RESIZE_OBSERVER_REGISTRY_SLOT, args.this());
     queue_resize_observer_delivery(scope, args.this());
     rv.set_undefined();
@@ -283,19 +260,6 @@ pub(super) fn resize_observer_unobserve_callback<'s>(
         let _ = next.set_index(scope, next.length(), candidate);
     }
     set_resize_observer_targets(scope, args.this(), next);
-    let next_pending = v8::Array::new(scope, 0);
-    if let Some(pending_targets) = resize_observer_pending_targets(scope, args.this()) {
-        for index in 0..pending_targets.length() {
-            let Some(candidate) = pending_targets.get_index(scope, index) else {
-                continue;
-            };
-            if observed_record_matches_target(scope, candidate, target) {
-                continue;
-            }
-            let _ = next_pending.set_index(scope, next_pending.length(), candidate);
-        }
-    }
-    set_resize_observer_pending_targets(scope, args.this(), next_pending);
     if next.length() == 0 {
         remove_resize_observer_from_registry(scope, args.this());
     }
@@ -309,49 +273,26 @@ pub(super) fn resize_observer_disconnect_callback<'s>(
 ) {
     let targets = v8::Array::new(scope, 0);
     set_resize_observer_targets(scope, args.this(), targets);
-    let pending_targets = v8::Array::new(scope, 0);
-    set_resize_observer_pending_targets(scope, args.this(), pending_targets);
     remove_resize_observer_from_registry(scope, args.this());
     rv.set_undefined();
 }
 
-pub(super) fn resize_observer_take_records_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(pending_targets) = resize_observer_pending_targets(scope, args.this()) else {
-        rv.set(v8::Array::new(scope, 0).into());
-        return;
-    };
-    let entries = match build_resize_observer_entries(scope, pending_targets) {
-        Ok(entries) => entries,
-        Err(error) => {
-            throw_resize_observer_layout_error(scope, error);
-            v8::Array::new(scope, 0)
-        }
-    };
-    let pending_targets = v8::Array::new(scope, 0);
-    set_resize_observer_pending_targets(scope, args.this(), pending_targets);
-    rv.set(entries.into());
-}
-
+/// 一帧末尾的投递：按最新布局比较全部目标，把尺寸有变化的一次交给回调。
+///
+/// 观察者经函数 `data` 传入；目标已清空、回调所属 Realm 已失效或没有变化时不调用回调。
+/// 回调内再次改变尺寸由变动检查排到下一帧，因此每帧最多触发一次布局。
 fn resize_observer_flush_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
+    args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(observer) = pop_first_object_from_global_queue(scope, RESIZE_OBSERVER_QUEUE_SLOT)
-    else {
+    let Ok(observer) = v8::Local::<v8::Object>::try_from(args.data()) else {
         return;
     };
     set_resize_observer_scheduled(scope, observer, false);
-    let Some(pending_targets) = resize_observer_pending_targets(scope, observer) else {
+    let Some(targets) = resize_observer_targets(scope, observer).filter(|targets| targets.length() > 0) else {
         return;
     };
-    if pending_targets.length() == 0 {
-        return;
-    }
     let Some(callback_residence) = resize_observer_callback_residence(scope, observer) else {
         return;
     };
@@ -361,21 +302,15 @@ fn resize_observer_flush_callback<'s>(
     let Some(callback) =
         crate::observer_runtime::prepare_callback(scope, host_ptr, callback_residence)
     else {
-        let pending_targets = v8::Array::new(scope, 0);
-        set_resize_observer_pending_targets(scope, observer, pending_targets);
         return;
     };
-    let entries = match build_resize_observer_entries(scope, pending_targets) {
+    let entries = match build_resize_observer_entries(scope, targets) {
         Ok(entries) => entries,
         Err(error) => {
-            let pending_targets = v8::Array::new(scope, 0);
-            set_resize_observer_pending_targets(scope, observer, pending_targets);
             throw_resize_observer_layout_error(scope, error);
             return;
         }
     };
-    let pending_targets = v8::Array::new(scope, 0);
-    set_resize_observer_pending_targets(scope, observer, pending_targets);
     if entries.length() == 0 {
         return;
     }
@@ -465,7 +400,7 @@ fn build_resize_observer_entries<'s>(
                 .copied()
                 .map(|source| moli_layout::LayoutQuery::ElementMetrics { source }),
         );
-        let answers = match crate::native_bridge::element::published_geometry_batch(
+        let answers = match crate::native_bridge::element::observable_geometry_batch(
             runtime,
             document,
             &moli_layout::LayoutQueryBatch::new(queries),
@@ -555,6 +490,11 @@ fn build_resize_observer_entries<'s>(
         }
         .bind(scope)
         .expect("ResizeObserverEntry declaration should bind");
+        for slot in [RESIZE_OBSERVER_ENTRY_CONTENT_BOX_SIZE_SLOT, RESIZE_OBSERVER_ENTRY_BORDER_BOX_SIZE_SLOT, RESIZE_OBSERVER_ENTRY_DEVICE_PIXEL_CONTENT_BOX_SIZE_SLOT] {
+            if let Some(sizes) = get_private_value(scope, entry, slot).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) {
+                let _ = sizes.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+            }
+        }
         entries.push(entry);
     }
     Ok(serialize_v8_iter_array(scope, entries).unwrap_or_else(|| v8::Array::new(scope, 0)))
@@ -573,16 +513,6 @@ fn build_observed_record<'s>(
     .expect("ResizeObserver observed record declaration should bind");
     reset_resize_observer_last_reported_size(scope, record);
     record
-}
-
-fn set_observed_record_box<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    record: v8::Local<'s, v8::Object>,
-    observed_box: ResizeObserverBoxOptions,
-) {
-    let value = v8str(scope, observed_box.as_str());
-    set_private_value(scope, record, RESIZE_OBSERVER_RECORD_BOX_SLOT, value.into());
-    reset_resize_observer_last_reported_size(scope, record);
 }
 
 fn observed_record_box<'s>(
@@ -716,27 +646,6 @@ fn set_resize_observer_targets(
     );
 }
 
-fn resize_observer_pending_targets<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    observer: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Array>> {
-    resize_observer_slot_value(scope, observer, RESIZE_OBSERVER_PENDING_TARGETS_SLOT)
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-}
-
-fn set_resize_observer_pending_targets(
-    scope: &mut v8::PinScope<'_, '_>,
-    observer: v8::Local<'_, v8::Object>,
-    pending_targets: v8::Local<'_, v8::Array>,
-) {
-    set_resize_observer_slot_value(
-        scope,
-        observer,
-        RESIZE_OBSERVER_PENDING_TARGETS_SLOT,
-        pending_targets.into(),
-    );
-}
-
 fn resize_observer_callback_id<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     observer: v8::Local<'s, v8::Object>,
@@ -796,6 +705,7 @@ fn set_resize_observer_scheduled(
     );
 }
 
+/// 为观察者登记下一帧的投递；`observer` 已登记过或回调所属 Realm 已失效时不重复登记。
 fn queue_resize_observer_delivery<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     observer: v8::Local<'s, v8::Object>,
@@ -810,14 +720,13 @@ fn queue_resize_observer_delivery<'s>(
         return;
     };
     if !crate::observer_runtime::callback_is_current(host_ptr, callback_id) {
-        let pending_targets = v8::Array::new(scope, 0);
-        set_resize_observer_pending_targets(scope, observer, pending_targets);
         return;
     }
-    set_resize_observer_scheduled(scope, observer, true);
-    push_object_to_global_queue(scope, RESIZE_OBSERVER_QUEUE_SLOT, observer);
-    let host = unsafe { &mut *host_ptr };
-    schedule_host_callback(scope, host, resize_observer_flush_callback);
+    let Some(callback) = v8::Function::builder(resize_observer_flush_callback).data(observer.into()).build(scope) else {
+        return;
+    };
+    let scheduled = unsafe { &mut *host_ptr }.queue_internal_task_after(scope, callback, crate::observer_runtime::OBSERVER_FRAME_DELAY_MS);
+    set_resize_observer_scheduled(scope, observer, scheduled);
 }
 
 pub(crate) fn queue_resize_observer_checks(scope: &mut v8::PinScope<'_, '_>) {
@@ -829,26 +738,9 @@ pub(crate) fn queue_resize_observer_checks(scope: &mut v8::PinScope<'_, '_>) {
         .filter_map(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .collect::<Vec<_>>();
     for observer in observers {
-        let Some(targets) = resize_observer_targets(scope, observer) else {
-            continue;
-        };
-        if targets.length() == 0 {
+        if resize_observer_targets(scope, observer).is_none_or(|targets| targets.length() == 0) {
             continue;
         }
-        let pending = resize_observer_pending_targets(scope, observer)
-            .unwrap_or_else(|| v8::Array::new(scope, 0));
-        for index in 0..targets.length() {
-            let Some(record) = targets.get_index(scope, index) else {
-                continue;
-            };
-            let Some(target) = observed_record_target(scope, record) else {
-                continue;
-            };
-            if observed_record_index(scope, pending, target).is_none() {
-                let _ = pending.set_index(scope, pending.length(), record);
-            }
-        }
-        set_resize_observer_pending_targets(scope, observer, pending);
         queue_resize_observer_delivery(scope, observer);
     }
 }

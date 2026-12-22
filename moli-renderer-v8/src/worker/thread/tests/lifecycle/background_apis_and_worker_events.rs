@@ -25,9 +25,9 @@ self.addEventListener("message", event => {
     const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true });
     const options = sub.options;
     const userVisibleOnlyDescriptor =
-      Object.getOwnPropertyDescriptor(options, "userVisibleOnly");
+      Object.getOwnPropertyDescriptor(PushSubscriptionOptions.prototype, "userVisibleOnly");
     const applicationServerKeyDescriptor =
-      Object.getOwnPropertyDescriptor(options, "applicationServerKey");
+      Object.getOwnPropertyDescriptor(PushSubscriptionOptions.prototype, "applicationServerKey");
     const readonlyWriteErrors = [];
     for (const [key, value] of [
       ["userVisibleOnly", false],
@@ -63,9 +63,9 @@ self.addEventListener("message", event => {
         sub.options.userVisibleOnly !== true ||
         sub.options.applicationServerKey !== null ||
         !userVisibleOnlyDescriptor ||
-        userVisibleOnlyDescriptor.writable !== false ||
+        userVisibleOnlyDescriptor.set !== undefined ||
         !applicationServerKeyDescriptor ||
-        applicationServerKeyDescriptor.writable !== false ||
+        applicationServerKeyDescriptor.set !== undefined ||
         readonlyWriteErrors.join(",") !==
           "userVisibleOnly:TypeError,applicationServerKey:TypeError" ||
         typeof sub.unsubscribe !== "function" ||
@@ -679,7 +679,7 @@ async fn worker_fetch_rejects_preaborted_signal_with_dom_exception() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"AbortError","message":"The operation was aborted.","isDomException":true}"#
+        r#"{"name":"AbortError","message":"signal is aborted without reason","isDomException":true}"#
     );
 }
 
@@ -721,7 +721,7 @@ async fn worker_fetch_rejects_inflight_abort_signal_and_ignores_late_completion(
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"["error:AbortError:true:The operation was aborted."]"#
+        r#"["error:AbortError:true:signal is aborted without reason"]"#
     );
     server.abort();
     let _ = server.await;
@@ -783,7 +783,7 @@ async fn worker_fetch_body_consumption_after_stream_abort_preserves_abort_reason
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"name":"AbortError","message":"The operation was aborted.","isDomException":true}"#
+        r#"{"name":"AbortError","message":"signal is aborted without reason","isDomException":true}"#
     );
     let _ = release_body_tx.send(());
     server
@@ -1105,7 +1105,7 @@ async fn worker_abort_controller_default_reason_is_dom_exception_on_live_prototy
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"aborted":true,"ownAborted":false,"ownReason":false,"ownOnabort":false,"ownSignal":false,"protoAbortedGetter":"function","protoReasonGetter":"function","protoOnabortGetter":"function","protoOnabortSetter":"function","protoSignalGetter":"get signal:0","protoSignalSetter":"undefined","borrowedSignal":true,"forgedSignal":"TypeError","reasonName":"AbortError","reasonMessage":"The operation was aborted.","reasonIsDomException":true,"thrownName":"AbortError","thrownMessage":"The operation was aborted.","thrownIsDomException":true}"#
+        r#"{"aborted":true,"ownAborted":false,"ownReason":false,"ownOnabort":false,"ownSignal":false,"protoAbortedGetter":"function","protoReasonGetter":"function","protoOnabortGetter":"function","protoOnabortSetter":"function","protoSignalGetter":"get signal:0","protoSignalSetter":"undefined","borrowedSignal":true,"forgedSignal":"TypeError","reasonName":"AbortError","reasonMessage":"signal is aborted without reason","reasonIsDomException":true,"thrownName":"AbortError","thrownMessage":"signal is aborted without reason","thrownIsDomException":true}"#
     );
 }
 

@@ -1130,9 +1130,9 @@ async fn navigator_service_worker_response_body_reader_closed_rejects_after_abor
         "String(globalThis.__serviceWorkerReaderClosedAbortProbe)",
         concat!(
             "212|false|A|",
-            "read:AbortError:true:The operation was aborted.|",
+            "read:AbortError:true:signal is aborted without reason|",
             "closed-same:true|",
-            "closed:AbortError:true:The operation was aborted."
+            "closed:AbortError:true:signal is aborted without reason"
         ),
     )
     .await;
@@ -1224,12 +1224,12 @@ async fn navigator_service_worker_response_body_methods_reject_after_abort() {
         &loader,
         "String(globalThis.__serviceWorkerBodyMethodsAbortProbe)",
         concat!(
-            "arrayBuffer:AbortError:true:The operation was aborted.>next-microtask|",
-            "blob:AbortError:true:The operation was aborted.>next-microtask|",
-            "bytes:AbortError:true:The operation was aborted.>next-microtask|",
-            "formData:AbortError:true:The operation was aborted.>next-microtask|",
-            "json:AbortError:true:The operation was aborted.>next-microtask|",
-            "text:AbortError:true:The operation was aborted.>next-microtask"
+            "arrayBuffer:AbortError:true:signal is aborted without reason>next-microtask|",
+            "blob:AbortError:true:signal is aborted without reason>next-microtask|",
+            "bytes:AbortError:true:signal is aborted without reason>next-microtask|",
+            "formData:AbortError:true:signal is aborted without reason>next-microtask|",
+            "json:AbortError:true:signal is aborted without reason>next-microtask|",
+            "text:AbortError:true:signal is aborted without reason>next-microtask"
         ),
     )
     .await;
@@ -2029,6 +2029,13 @@ async fn navigator_service_worker_periodic_sync_uses_owner_store() {
             &format!("{base_url}/app/page.html"),
             &loader,
         );
+    // 真 Chrome 默认拒绝周期同步，读写标签需先授权。
+    vm.set_permission_overrides(&[crate::protocol_types::PermissionOverrideRegistration {
+        permission: serde_json::Value::String("periodic-background-sync".to_owned()),
+        setting: "granted".to_owned(),
+        origin: None,
+        embedded_origin: None,
+    }]);
 
     vm.eval(
         r#"
@@ -2669,7 +2676,7 @@ async fn navigator_service_worker_url_arguments_follow_webidl_and_origin_rules()
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__serviceWorkerUrlArgumentProbe)")
             .expect("service worker URL argument result should evaluate"),
-        r#"{"state":"done","nullClientMatches":true,"crossOrigin":"SecurityError","invalidClientUrl":"TypeError","nullScope":"SecurityError","nullType":"TypeError","nullUpdateViaCache":"TypeError","primitiveOptions":"TypeError","symbolClient":"TypeError","unregistered":true}"#
+        r#"{"state":"done","nullClientMatches":true,"crossOrigin":"SecurityError","invalidClientUrl":"SecurityError","nullScope":"SecurityError","nullType":"TypeError","nullUpdateViaCache":"TypeError","primitiveOptions":"TypeError","symbolClient":"TypeError","unregistered":true}"#
     );
     server
         .await

@@ -7,9 +7,11 @@ use crate::context_bootstrap::bulk_surface::{bulk_value, set_bulk_value};
 use crate::{web_api_interfaces, webidl};
 
 mod css_values;
+mod encrypted_media;
 mod media;
 mod media_element;
 mod origin;
+mod platform;
 mod sanitizer;
 mod timeline;
 mod xr;
@@ -328,6 +330,7 @@ fn construct_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, key: &str) -> bool {
     let Some((interface, method)) = key.split_once("::") else { return false };
     let result = match interface {
+        _ if platform::handles(interface) => platform::call(scope, args, interface, method),
         "MediaStream" => media::call_stream(scope, args, method),
         "SpeechGrammarList" => media::call_grammar_list(scope, args, method),
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),

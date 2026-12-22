@@ -3,7 +3,7 @@ use super::super::events::{
 };
 use super::super::*;
 use moli_web_mime::{
-    effective_response_mime_essence, extract_response_mime_type, is_dom_parser_xml_mime,
+    effective_response_mime_essence, is_dom_parser_xml_mime,
     is_html_document_mime,
 };
 
@@ -633,11 +633,9 @@ fn xhr_response_blob_mime_type(
     xhr: v8::Local<'_, v8::Object>,
     headers: &[(String, Vec<u8>)],
 ) -> String {
-    // overrideMimeType already stores a parsed and serialized MIME record.
-    // Native response Blobs use that record, not Blob constructor normalization.
-    xhr_state_string_property(scope, xhr, XHR_OVERRIDE_MIME_TYPE_SLOT)
-        .filter(|mime| !mime.is_empty())
-        .or_else(|| extract_response_mime_type(headers).map(|mime| mime.to_string()))
+    // Chrome 的 XHR Blob 只保留 MIME 主体，不带 charset 等参数；overrideMimeType 优先。
+    let override_mime = xhr_state_string_property(scope, xhr, XHR_OVERRIDE_MIME_TYPE_SLOT);
+    effective_response_mime_essence(headers, override_mime.as_deref().filter(|mime| !mime.is_empty()))
         .unwrap_or_else(|| "text/xml".to_owned())
 }
 

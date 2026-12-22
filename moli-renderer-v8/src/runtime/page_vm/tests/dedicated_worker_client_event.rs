@@ -266,7 +266,7 @@ __dedicatedWorkerErrorPhaseWorker.onerror = event => {
             page_vm
                 .vm_mut()
                 .eval("__dedicatedWorkerErrorPhases.join('|')")?,
-            "worker:Event:undefined:false",
+            "worker:Event:undefined:true",
             "initial script errors must stop after the Worker error event"
         );
 
@@ -340,7 +340,7 @@ globalThis.__bootstrapEventWorker = new Worker("data:text/javascript,onmessage =
       }
       if (event.defaultPrevented) failures.push('initially canceled');
       event.preventDefault();
-      if (event.defaultPrevented) failures.push('cancelable bootstrap event');
+      if (!event.defaultPrevented) failures.push('uncancelable bootstrap event');
       if (reads !== 0) failures.push('called author event hooks');
       globalThis.__bootstrapEventFailures = JSON.stringify(failures);
     } finally {

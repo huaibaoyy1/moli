@@ -122,7 +122,7 @@ fn abort_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallba
 }
 
 /// 读取中止原因；信号没有原因时使用标准 AbortError。
-fn abort_reason<'s>(scope: &mut v8::PinScope<'s, '_>, signal: v8::Local<'s, v8::Object>) -> v8::Local<'s, v8::Value> {
+pub(super) fn abort_reason<'s>(scope: &mut v8::PinScope<'s, '_>, signal: v8::Local<'s, v8::Object>) -> v8::Local<'s, v8::Value> {
     ResolvedAbortSignal::resolve(scope, signal).and_then(|signal| signal.reason(scope)).unwrap_or_else(|| crate::native_bridge::abort::abort_error_value(scope))
 }
 

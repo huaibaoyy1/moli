@@ -4412,6 +4412,7 @@ async fn module_dynamic_import_with_static_concat_executes() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_dynamic_import_source_rejects_without_hanging() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -4947,6 +4948,7 @@ async fn module_v128_wasm_global_export_throws_reference_error_on_namespace_acce
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_wasm_import_returns_compiled_module_sources() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5015,6 +5017,7 @@ async fn module_source_phase_wasm_import_returns_compiled_module_sources() -> Re
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn audio_worklet_module_imports_wasm_source_phase() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5055,6 +5058,7 @@ async fn audio_worklet_module_imports_wasm_source_phase() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_imports_share_resolved_module_identity() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5086,6 +5090,7 @@ async fn module_source_phase_imports_share_resolved_module_identity() -> Result<
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_wasm_import_reuses_modulepreload_resource() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5129,6 +5134,7 @@ async fn module_source_phase_wasm_import_reuses_modulepreload_resource() -> Resu
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_dynamic_script_reuses_modulepreload_resource() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;

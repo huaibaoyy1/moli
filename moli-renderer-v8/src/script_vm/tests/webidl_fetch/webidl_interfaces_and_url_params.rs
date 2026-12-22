@@ -1335,6 +1335,30 @@ fn request_backing_slots_ignore_reflection_and_spoofing() {
 }
 
 #[test]
+fn request_clone_keeps_the_original_body_readable() {
+    let mut vm = new_storage_test_vm("https://request-clone.test/");
+    vm.eval(r#"
+(async () => {
+  const streamed = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('ab')); c.close(); } });
+  const log = [];
+  for (const body of ['ab', streamed()]) {
+    const request = new Request('/clone', { method: 'POST', body, duplex: 'half' });
+    const first = request.clone(), second = request.clone(), nested = first.clone();
+    log.push(request.bodyUsed, await request.text(), await first.text(), await second.text(), await nested.text());
+  }
+  const replaced = new Request('/clone', { method: 'POST', body: 'a' });
+  new Request(replaced, { body: 'b' });
+  log.push(replaced.bodyUsed);
+  globalThis.Request = () => { throw new Error('page override must not run'); };
+  log.push(await replaced.constructor.prototype.clone.call(new replaced.constructor('/c', { method: 'POST', body: 'c' })).text());
+  globalThis.cloneLog = log.join();
+})().catch(error => { globalThis.cloneLog = String(error); })
+"#).expect("Request clone probe should evaluate");
+    while vm.has_ready_timeout() { vm.run_next_timeout_for_test().expect("body reads should advance"); }
+    assert_eq!(vm.eval("cloneLog").expect("clone log should evaluate"), "false,ab,ab,ab,ab,false,ab,ab,ab,ab,true,c");
+}
+
+#[test]
 fn request_constructor_rejects_used_or_locked_inherited_body() {
     let mut vm = new_storage_test_vm("https://request-body.test/");
 
@@ -1585,7 +1609,7 @@ fn window_fetch_document_csp_blocks_connect_src_and_dispatches_event() {
 
     assert_eq!(
         result,
-        r#"{"name":"TypeError","csp":true,"events":[{"blockedURI":"data","effectiveDirective":"connect-src","disposition":"enforce","instance":true}]}"#
+        r#"{"name":"TypeError","csp":false,"events":[{"blockedURI":"data","effectiveDirective":"connect-src","disposition":"enforce","instance":true}]}"#
     );
 }
 

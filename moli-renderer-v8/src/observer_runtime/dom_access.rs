@@ -7,13 +7,13 @@ use crate::{
 use moli_webidl_callback::WebIdlCallbackFunction;
 
 use super::{
-    IntersectionMutationPlan, IntersectionObserverOptions, MutationObserverOptions,
+    IntersectionObserverOptions, MutationObserverOptions,
     ObserverMutationPlan, ObserverStore, build_intersection_entries_array,
     build_mutation_records_array,
     callback::{
         ObserverCallback, ObserverCallbackBinding, ObserverCallbackId, PreparedObserverCallback,
     },
-    intersection::{self, IntersectionCheckBatch},
+    intersection,
     invoke_intersection_deliveries, invoke_mutation_deliveries, node_is_intersection_root,
     node_is_intersection_target,
     schedule::{self, ObserverTask},
@@ -270,20 +270,14 @@ pub(crate) fn queue_mutation_records(
     let mut access = ObserverHostAccess::new(host_ptr);
     let ObserverMutationPlan {
         queue_mutation_delivery,
-        intersection,
+        check_intersections,
     } = access.store(|store| store.queue_mutation_records(dom_host, effects));
 
     if queue_mutation_delivery {
         request_task_with_access(&mut access, scope, ObserverTask::MutationDelivery);
     }
-    match intersection {
-        IntersectionMutationPlan::None => {}
-        IntersectionMutationPlan::CheckNow => {
-            queue_intersection_checks_with_dom(&mut access, scope, dom_host)
-        }
-        IntersectionMutationPlan::ScheduleCheck => {
-            request_task_with_access(&mut access, scope, ObserverTask::IntersectionCheck)
-        }
+    if check_intersections {
+        request_task_with_access(&mut access, scope, ObserverTask::IntersectionCheck);
     }
     crate::context_bootstrap::queue_resize_observer_checks(scope);
 }
@@ -391,6 +385,8 @@ pub(crate) fn retire_execution_context_owner(
     let (retired, mutation_records_enabled) = {
         let store = host.observers_mut(&OBSERVER_STORE_ACCESS);
         let retired = store.retire_execution_context_owner(owner);
+        // 已登记的帧任务可能随该执行上下文失效；清掉标记，下次变动重新登记。
+        store.cancel_task(ObserverTask::IntersectionCheck);
         (retired, store.has_active_mutation_observation())
     };
     host.dom_host()
@@ -405,6 +401,8 @@ pub(crate) fn retire_context_token(
     let (retired, mutation_records_enabled) = {
         let store = host.observers_mut(&OBSERVER_STORE_ACCESS);
         let retired = store.retire_context_token(context_token);
+        // 已登记的帧任务可能随该执行上下文失效；清掉标记，下次变动重新登记。
+        store.cancel_task(ObserverTask::IntersectionCheck);
         (retired, store.has_active_mutation_observation())
     };
     host.dom_host()
@@ -423,10 +421,8 @@ pub(super) fn observe_intersection_target(
         return false;
     }
     let options = access.store(|store| store.intersection_observe_target(scope, observer, target));
-    let should_check = options.as_ref().is_some_and(|options| {
-        access.read(|host| target_is_intersection_observable(host.dom_host(), target, options))
-    });
-    if should_check {
+    // 首次观察总会通知一次，目标未连接或没有布局盒时报告不相交。
+    if options.is_some() {
         request_task_with_access(&mut access, scope, ObserverTask::IntersectionCheck);
     }
     true
@@ -470,6 +466,15 @@ pub(super) fn take_intersection_records<'s>(
     ))
 }
 
+/// 滚动等不经过 DOM 变动的几何变化之后，登记下一帧的相交检查；没有相交观察者时不做事。
+pub(crate) fn request_intersection_frame(scope: &mut v8::PinScope<'_, '_>, host_ptr: *mut JsContextHost) {
+    let mut access = ObserverHostAccess::new(host_ptr);
+    if access.store(|store| !store.intersection_observers.is_empty()) {
+        request_task_with_access(&mut access, scope, ObserverTask::IntersectionCheck);
+    }
+}
+
+/// 用当前已发布的布局快照立即比较全部相交观察者，有变化时登记投递。
 pub(crate) fn queue_intersection_checks(
     scope: &mut v8::PinScope<'_, '_>,
     host_ptr: *mut JsContextHost,
@@ -489,33 +494,15 @@ pub(crate) fn queue_intersection_checks(
     }
 }
 
-fn queue_intersection_checks_with_dom(
-    access: &mut ObserverHostAccess,
-    scope: &mut v8::PinScope<'_, '_>,
-    dom_host: &DomHost,
-) {
-    let Some(batch): Option<IntersectionCheckBatch> =
-        access.store(ObserverStore::take_intersection_check_batch)
-    else {
-        return;
-    };
-    let Ok(completed) = access
-        .read(|runtime| intersection::compute_intersection_check_batch(runtime, dom_host, batch))
-    else {
-        return;
-    };
-    let queued_any = access.store(|store| store.apply_intersection_check_batch(completed));
-    if queued_any {
-        request_task_with_access(access, scope, ObserverTask::IntersectionDelivery);
-    }
-}
-
+/// 一帧末尾的相交检查：先按最新输入刷新布局再比较；没有布局根或布局失败时沿用已有快照。
 pub(super) fn flush_intersection_checks(
     scope: &mut v8::PinScope<'_, '_>,
     host_ptr: *mut JsContextHost,
 ) {
     let mut access = ObserverHostAccess::new(host_ptr);
     access.store(|store| store.begin_task(ObserverTask::IntersectionCheck));
+    if access.store(|store| store.intersection_observers.is_empty()) { return; }
+    let _ = access.read(JsContextHost::ensure_current_geometry);
     queue_intersection_checks(scope, host_ptr);
 }
 

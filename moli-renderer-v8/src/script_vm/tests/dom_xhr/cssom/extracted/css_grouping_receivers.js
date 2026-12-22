@@ -14,11 +14,14 @@
   const index = {valueOf() { conversions++; return 0; }};
   const handler = {get() { traps++; throw new Error('author trap'); }};
   const revoked = Proxy.revocable(media, handler); revoked.revoke();
-  const invalid = [{}, namespace, Object.create(media), Object.create(CSSGroupingRule.prototype), new Proxy(media, handler), revoked.proxy];
+  const invalid = [{}, namespace, style, Object.create(media), Object.create(CSSGroupingRule.prototype), new Proxy(media, handler), revoked.proxy];
   for (const realm of [globalThis, other]) {
-    const get = Object.getOwnPropertyDescriptor(realm.CSSGroupingRule.prototype, 'cssRules').get;
-    const insert = realm.CSSGroupingRule.prototype.insertRule;
-    const remove = realm.CSSGroupingRule.prototype.deleteRule;
+    // CSSStyleRule 直接继承 CSSRule，自带同名成员，不接受分组规则的方法。
+    const members = name => {
+      const prototype = realm[name].prototype;
+      return [Object.getOwnPropertyDescriptor(prototype, 'cssRules').get, prototype.insertRule, prototype.deleteRule];
+    };
+    const [get, insert, remove] = members('CSSGroupingRule');
     for (const receiver of invalid) {
       for (const invoke of [() => get.call(receiver), () => insert.call(receiver, text, index), () => remove.call(receiver, index)]) {
         let thrown = false;
@@ -31,7 +34,7 @@
     }
     equal(conversions, 0, 'brand checks precede argument conversion');
     equal(traps, 0, 'brand checks do not invoke author proxy traps');
-    for (const rule of [media, style, foreign]) {
+    for (const [rule, [get, insert, remove]] of [[media, members('CSSGroupingRule')], [style, members('CSSStyleRule')], [foreign, members('CSSGroupingRule')]]) {
       const list = rule.cssRules;
       equal(get.call(rule), list, 'inherited getter shares list');
       const oldLength = list.length;

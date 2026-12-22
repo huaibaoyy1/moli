@@ -58,6 +58,12 @@ pub(crate) fn bulk_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
     rv.set(v8::undefined(scope).into());
 }
 
+/// 占位静态方法：静态方法没有接收者检查，已有行为的成员按键执行，其余返回 undefined。
+pub(crate) fn bulk_static_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
+    let key = callback_key(scope, &args);
+    if !super::constructors::data_objects::call_method(scope, &args, &mut rv, &key) { rv.set_undefined(); }
+}
+
 /// `navigator.scheduling.isInputPending()`：没有真实输入队列，恒为 `false`；参数不是字典时抛 TypeError。
 pub(crate) fn is_input_pending_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
     if !bulk_receiver_ok(scope, &args) { throw_type_error(scope, "Illegal invocation"); return; }

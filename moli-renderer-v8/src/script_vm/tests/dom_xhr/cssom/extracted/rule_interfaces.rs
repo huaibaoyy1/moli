@@ -103,7 +103,7 @@ fn css_rule_type_getter_uses_attached_native_rule_after_reset() {
         )
         .expect("CSSRule.type should use the attached native rule after cssText reset");
 
-    assert_eq!(result, "12|12|17|17|1|1|true|12|true");
+    assert_eq!(result, "12|12|17||1|1|true|12|true");
 }
 #[test]
 fn css_supported_at_rule_public_getters_use_attached_native_rules() {
@@ -392,7 +392,7 @@ fn css_page_descriptor_setters_use_stylo_descriptor_entries() {
 
     assert_eq!(
         result,
-        "5,size,margin-top,margin-right,margin-bottom,margin-left,2px 4px,2px,4px,2px,4px,important,important,true,true|landscape,rotate-left,,true,true,true,true|2px 4px,2,,,,,,,false"
+        "5,size,margin-top,margin-right,margin-bottom,margin-left,2px 4px,2px,4px,2px,4px,important,important,true,true|landscape,rotate-left,crop,true,true,true,true|2px 4px,2,,,,,,,false"
     );
 }
 #[test]

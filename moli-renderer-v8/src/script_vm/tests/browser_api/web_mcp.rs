@@ -66,7 +66,7 @@ fn web_mcp_interface_descriptors_inheritance_and_receivers_match_idl() {
         }
         for (const name of ['ontoolchange','ontoolactivated','ontoolcancel']) {
             const property=Object.getOwnPropertyDescriptor(prototype,name);
-            check(property.enumerable && property.configurable && typeof property.get==='function' && typeof property.set==='function',name+' descriptor');
+            check(property.enumerable===(name==='ontoolchange') && property.configurable && typeof property.get==='function' && typeof property.set==='function',name+' descriptor');
             check(model[name]===null,name+' default');
             typeError(()=>property.get.call({}),name+' receiver');
         }

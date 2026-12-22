@@ -57,9 +57,9 @@ struct CssStyleValuePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSStyleValue, enumerable)]
 struct CssStyleValueConstructorDeclaration {
-    #[webapi(static_method = "parse", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    #[webapi(static_method = "parse", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "CSSStyleValue::parse"))]
     parse: (),
-    #[webapi(static_method = "parseAll", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    #[webapi(static_method = "parseAll", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "CSSStyleValue::parseAll"))]
     parse_all: (),
 }
 

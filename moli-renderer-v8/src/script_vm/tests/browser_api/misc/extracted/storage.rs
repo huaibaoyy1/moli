@@ -189,7 +189,7 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
 
     assert_eq!(
         result,
-        r#"{"temporary":"true|[object Object]|function|1|function|2","persistent":"true|[object Object]|function|1|function|2","window":"false|false","calls":[]}"#
+        r#"{"temporary":"true|[object DeprecatedStorageQuota]|function|1|function|1","persistent":"true|[object DeprecatedStorageQuota]|function|1|function|1","window":"false|false","calls":[]}"#
     );
 }
 #[test]
@@ -224,7 +224,7 @@ fn navigator_storage_persist_does_not_grant_persistent_storage_by_default() {
         .eval("String(globalThis.__storagePersistGrantProbe)")
         .expect("StorageManager persist grant promise should settle");
 
-    assert_eq!(result, "false|false|true|persistent-storage|granted");
+    assert_eq!(result, "false|false|true|durable_storage|prompt");
 }
 #[tokio::test]
 async fn navigator_storage_methods_reject_in_opaque_origin_frame() {

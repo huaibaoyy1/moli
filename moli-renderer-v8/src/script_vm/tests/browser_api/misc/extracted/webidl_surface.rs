@@ -559,7 +559,7 @@ fn navigator_prototype_declared_methods_keep_descriptors_and_behavior() {
 
     assert_eq!(
         result,
-        r#"{"descriptors":"true:function:javaEnabled:0:true:true:true|true:function:sendBeacon:1:true:true:true|true:function:getBattery:0:true:true:true|true:function:vibrate:1:true:true:true","prototypeKeys":"javaEnabled,sendBeacon,getBattery,vibrate","navigatorOwnMethods":"false,false,false,false","javaEnabledResult":false,"sendBeaconMissingArg":"TypeError","vibrateMissingArg":"TypeError","vibrateInvalidValues":"ok,ok,ok,ok,ok,ok,ok","vibrateIteratorReads":1,"vibrateWithoutActivation":false,"fakeJavaEnabled":"TypeError","fakeSendBeacon":"TypeError","fakeVibrate":"TypeError","fakeCookieEnabled":"TypeError","batteryPromiseTag":"[object Promise]","batteryThenType":"function","fakeBatteryPromiseTag":"[object Promise]"}"#
+        r#"{"descriptors":"true:function:javaEnabled:0:true:true:true|true:function:sendBeacon:1:true:true:true|true:function:getBattery:0:true:true:true|true:function:vibrate:1:true:true:true","prototypeKeys":"javaEnabled,sendBeacon,vibrate,getBattery","navigatorOwnMethods":"false,false,false,false","javaEnabledResult":false,"sendBeaconMissingArg":"TypeError","vibrateMissingArg":"TypeError","vibrateInvalidValues":"ok,ok,ok,ok,ok,ok,ok","vibrateIteratorReads":1,"vibrateWithoutActivation":false,"fakeJavaEnabled":"TypeError","fakeSendBeacon":"TypeError","fakeVibrate":"TypeError","fakeCookieEnabled":"TypeError","batteryPromiseTag":"[object Promise]","batteryThenType":"function","fakeBatteryPromiseTag":"[object Promise]"}"#
     );
 
     let activated_vibration = vm
@@ -696,7 +696,7 @@ fn navigator_declared_objects_keep_brand_and_enumerable_members() {
 
     assert_eq!(
         result,
-        r#"{"ua":"true|[object NavigatorUAData]|brands,mobile,platform|true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Not:A-Brand:99.0.0.0,Google Chrome:154.0.0.0,Chromium:154.0.0.0|x86|154.0.0.0|Desktop|false|false","storage":"true|[object StorageEstimate]|quota,usage,usageDetails|10737418240|0|[object Object]|"}"#
+        r#"{"ua":"true|[object NavigatorUAData]||true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Chromium:154.0.0.0,Google Chrome:154.0.0.0,Not A(Brand:99.0.0.0|x86|154.0.0.0|Desktop|false|false","storage":"true|[object Object]|quota,usage,usageDetails|10737418240|0|[object Object]|"}"#
     );
 }
 #[test]
@@ -881,7 +881,7 @@ fn navigator_runtime_subobjects_keep_declared_brand_and_methods() {
 
     assert_eq!(
         result,
-        r#"{"permissions":"true|[object Permissions]|false|function|1","storage":"true|[object StorageManager]|false|false|false|false||true|true|true|true|persisted|0|persist|0|estimate|0|false:undefined:::::|[object Promise]|[object Promise]","connection":"[object Object]|string|unknown|Infinity|string|4g|10|50|false|true|type,downlinkMax,effectiveType,downlink,rtt,saveData,onchange,addEventListener,removeEventListener||true:function:addEventListener:2:true:true:true|true:function:removeEventListener:2:true:true:true|undefined|undefined|throw:TypeError|throw:TypeError","mediaDevices":"true|[object MediaDevices]|false|false||enumerateDevices|0|getUserMedia|1|true:function:enumerateDevices:0:true:true:true|true:function:getUserMedia:1:true:true:true","clipboard":"true|true|[object Clipboard]|false|false||true|true|true|true|readText|0|writeText|1|true:function:readText:0:true:true:true|true:function:writeText:1:true:true:true|[object Promise]|[object Promise]","userActivation":"undefined|[object Object]|boolean|false|false|isActive,hasBeenActive|true|throw:TypeError|throw:TypeError"}"#
+        r#"{"permissions":"true|[object Permissions]|false|function|1","storage":"true|[object StorageManager]|false|false|false|false||true|true|true|true|persisted|0|persist|0|estimate|0|false:undefined:::::|[object Promise]|[object Promise]","connection":"[object NetworkInformation]|undefined|||string|4g|10|50|false|true|||false:undefined:::::|false:undefined:::::|undefined|undefined|throw:TypeError|throw:TypeError","mediaDevices":"true|[object MediaDevices]|false|false||enumerateDevices|0|getUserMedia|0|true:function:enumerateDevices:0:true:true:true|true:function:getUserMedia:0:true:true:true","clipboard":"true|true|[object Clipboard]|false|false||true|true|true|true|readText|0|writeText|1|true:function:readText:0:true:true:true|true:function:writeText:1:true:true:true|[object Promise]|[object Promise]","userActivation":"function|[object UserActivation]|boolean|false|false||true|throw:TypeError|throw:TypeError"}"#
     );
     let receiver_errors = vm
         .eval(
@@ -1013,7 +1013,7 @@ fn navigator_runtime_subobject_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        r#"{"descriptors":["query:function:query:1:1:true:true:true","toJSON:function:toJSON:0:0:true:true:true","getHighEntropyValues:function:getHighEntropyValues:1:1:true:true:true","persisted:function:persisted:0:0:true:true:true","persist:function:persist:0:0:true:true:true","estimate:function:estimate:0:0:true:true:true","getDirectory:function:getDirectory:0:0:true:true:true"],"own":"false:false:false:false:false:false:false","enumerable":"query|toJSON,getHighEntropyValues|persisted,persist,estimate,getDirectory","permissionsIllegal":"TypeError","uaIllegal":"toJSON:TypeError|high:TypeError","permission":"true:geolocation:prompt","ua":"brands,mobile,platform:architecture,brands,mobile,platform:x86:false:false","storage":"true:10737418240:0"}"#
+        r#"{"descriptors":["query:function:query:1:1:true:true:true","toJSON:function:toJSON:0:0:true:true:true","getHighEntropyValues:function:getHighEntropyValues:1:1:true:true:true","persisted:function:persisted:0:0:true:true:true","persist:function:persist:0:0:true:true:true","estimate:function:estimate:0:0:true:true:true","getDirectory:function:getDirectory:0:0:true:true:true"],"own":"false:false:false:false:false:false:false","enumerable":"query|brands,mobile,platform,getHighEntropyValues,toJSON|estimate,persisted,getDirectory,persist","permissionsIllegal":"TypeError","uaIllegal":"toJSON:TypeError|high:TypeError","permission":"true:geolocation:prompt","ua":"brands,mobile,platform:architecture,brands,mobile,platform:x86:false:false","storage":"true:10737418240:0"}"#
     );
 }
 #[test]

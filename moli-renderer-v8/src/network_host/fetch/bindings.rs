@@ -154,7 +154,7 @@ pub(crate) fn window_fetch_callback<'s>(
         );
         return;
     };
-    if parsed.body_from_input && let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+    if let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         mark_request_input_body_used_for_fetch(scope, request);
     }
     let fetch_context = crate::native_bridge::WindowFetchContext::from_realm(binding);

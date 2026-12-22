@@ -380,6 +380,9 @@ where
         context: Context,
         _options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
+        if T::HAS_REQUIRED && value.is_null_or_undefined() {
+            return Err(WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)));
+        }
         let object = dictionary_value(value, context)
             .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)))?
             .unwrap_or_else(|| moli_v8_util::new_null_prototype_object(scope));

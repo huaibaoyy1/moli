@@ -35,9 +35,9 @@ fn features(
     }
 }
 
-/// 校验 FeaturePolicy 的原生实例；参数为作用域和 receiver，返回合法性，非法时抛 TypeError；公开原型和作者伪造对象没有权限。
+/// 校验 PermissionsPolicy（别名 `FeaturePolicy`）的原生实例；参数为作用域和 receiver，返回合法性，非法时抛 TypeError；公开原型和作者伪造对象没有权限。
 fn receiver<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> bool {
-    if web_api_interfaces::FeaturePolicy::is_instance(scope, object) {
+    if web_api_interfaces::PermissionsPolicy::is_instance(scope, object) {
         true
     } else {
         throw_type_error(scope, "Illegal invocation");

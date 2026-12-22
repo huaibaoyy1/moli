@@ -313,7 +313,7 @@ fn common_element_reflected_setters_apply_webidl_conversion() {
 
     assert_eq!(
         result,
-        "throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|https://common-reflected-setters-webidl.test/undefined|throw:TypeError|null|throw:TypeError|captions/CAPTIONS"
+        "throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|auto|throw:RangeError|https://common-reflected-setters-webidl.test/undefined|throw:TypeError|null|throw:TypeError|captions/CAPTIONS"
     );
 }
 #[test]
@@ -2558,7 +2558,7 @@ async fn child_click_uses_pre_dispatch_button_activation_target_after_dom_remova
     );
     assert_eq!(
         server.finish_targets().await,
-        vec!["/path/does_not_exist.html"]
+        vec!["/path/does_not_exist.html?"]
     );
 }
 
@@ -2817,7 +2817,7 @@ async fn programmatic_form_submit_keeps_successive_distinct_child_targets() {
     assert!(
         requests
             .iter()
-            .all(|request| request == "GET /path/formaction.html HTTP/1.1"),
+            .all(|request| request == "GET /path/formaction.html? HTTP/1.1"),
         "unexpected multi-target form requests: {requests:?}"
     );
 }
@@ -4259,7 +4259,7 @@ fn keyboard_activation_click_preserves_modifiers() {
 
     assert_eq!(
         result,
-        "true|box:1:true:true:false:false|button:1:true:true:false:false"
+        "true|box:0:true:true:false:false|button:0:true:true:false:false"
     );
 }
 

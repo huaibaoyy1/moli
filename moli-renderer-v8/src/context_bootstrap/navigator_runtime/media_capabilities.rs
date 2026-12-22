@@ -288,8 +288,10 @@ fn media_capabilities_decoding_info_callback<'s>(
         return;
     }
 
-    let media_source = configuration.decoding_type == MediaDecodingType::MediaSource;
-    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| moli_web_mime::media_decoding_support(media_type, media_source));
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| match configuration.decoding_type {
+        MediaDecodingType::Webrtc => webrtc_support(media_type),
+        kind => moli_web_mime::media_decoding_support(media_type, kind == MediaDecodingType::MediaSource),
+    });
     let Ok(info) = MediaCapabilitiesDecodingInfoDeclaration::new(
         info.2,
         info.1,
@@ -326,11 +328,7 @@ fn media_capabilities_encoding_info_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    // 编码能力按录制器支持的格式回答；软件编码不宣称省电。
-    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| {
-        let supported = moli_web_mime::is_media_recorder_type_supported(media_type);
-        (supported, supported, supported && media_type.starts_with("audio/"))
-    });
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), webrtc_support);
     let Ok(info) = MediaCapabilitiesEncodingInfoDeclaration::new(
         info.2,
         info.1,
@@ -471,10 +469,10 @@ fn validate_decoding_configuration(
             return Err("keySystemConfiguration is not valid for WebRTC decoding");
         }
         if key_system.audio.is_some() && configuration.audio.is_none() {
-            return Err("keySystemConfiguration.audio requires an audio configuration");
+            return Err("The keySystemConfiguration object contains an audio property but the root configuration has no audio configuration.");
         }
         if key_system.video.is_some() && configuration.video.is_none() {
-            return Err("keySystemConfiguration.video requires a video configuration");
+            return Err("The keySystemConfiguration object contains a video property but the root configuration has no video configuration.");
         }
         if key_system.session_types.as_ref().is_some_and(|types| {
             types
@@ -490,12 +488,24 @@ fn validate_decoding_configuration(
 fn validate_encoding_configuration(
     configuration: &MediaEncodingConfiguration,
 ) -> std::result::Result<(), &'static str> {
+    // Chrome 默认只开放 webrtc 编码查询，record 在字典转换成功后按无效枚举值拒绝。
+    if configuration.encoding_type == MediaEncodingType::Record {
+        return Err("The provided value 'record' is not a valid enum value of type MediaEncodingType.");
+    }
     validate_media_configuration(
         configuration.audio.as_ref(),
         configuration.video.as_ref(),
-        configuration.encoding_type == MediaEncodingType::Webrtc,
+        true,
         false,
     )
+}
+
+/// WebRTC 软件编解码的（支持、流畅、省电）；类型形如 `audio/opus`、`video/H264;profile-level-id=42e01f`，不区分大小写。
+fn webrtc_support(media_type: &str) -> (bool, bool, bool) {
+    let essence = media_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let audio = matches!(essence.as_str(), "audio/opus" | "audio/pcmu" | "audio/pcma" | "audio/g722");
+    let supported = audio || matches!(essence.as_str(), "video/vp8" | "video/vp9" | "video/h264" | "video/av1");
+    (supported, supported, audio)
 }
 
 fn validate_media_configuration(

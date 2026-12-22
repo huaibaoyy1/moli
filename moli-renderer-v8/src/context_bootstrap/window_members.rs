@@ -10,6 +10,7 @@ use crate::util::{get_private_value, set_private_value, throw_type_error, v8_str
 use crate::web_api_interfaces;
 
 pub(super) mod cookie_store;
+pub(super) mod locks;
 pub(super) mod scheduler;
 pub(super) mod task_signal;
 

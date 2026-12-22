@@ -109,6 +109,7 @@ fn observer_callbacks_use_webidl_callback_function_realm_receiver_and_proxy_sema
         )
         .expect("observer callback-function semantics should queue");
     assert_eq!(queued, "queued");
+    vm.run_observer_frame_for_test();
 
     let result = vm
         .eval(
@@ -174,6 +175,7 @@ fn observer_callback_exceptions_are_reported_to_the_callback_relevant_window() {
 "#,
     )
     .expect("observer exception projection should queue");
+    vm.run_observer_frame_for_test();
 
     let result = vm
         .eval(
@@ -257,6 +259,7 @@ fn observer_deliveries_retire_with_the_exact_observer_or_callback_realm() {
         )
         .expect("observer retirement should queue");
     assert_eq!(queued, "true");
+    vm.run_observer_frame_for_test();
 
     let result = vm
         .eval("JSON.stringify(globalThis.__retiredObserverCallbacks)")

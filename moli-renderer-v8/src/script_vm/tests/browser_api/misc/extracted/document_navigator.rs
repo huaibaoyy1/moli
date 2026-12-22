@@ -289,7 +289,7 @@ fn navigator_permissions_background_sync_defaults_granted_and_tracks_overrides()
     let result = vm
         .eval("String(globalThis.__backgroundSyncPermissionProbe)")
         .expect("background-sync permission default promise should settle");
-    assert_eq!(result, "true|background-sync|granted");
+    assert_eq!(result, "true|background_sync|granted");
 
     vm.set_permission_overrides(&[crate::protocol_types::PermissionOverrideRegistration {
         permission: serde_json::Value::String("background-sync".to_owned()),
@@ -318,7 +318,7 @@ fn navigator_permissions_background_sync_defaults_granted_and_tracks_overrides()
     let result = vm
         .eval("String(globalThis.__backgroundSyncPermissionDeniedProbe)")
         .expect("background-sync permission denied promise should settle");
-    assert_eq!(result, "true|background-sync|denied");
+    assert_eq!(result, "true|background_sync|denied");
 }
 
 #[test]

@@ -60,8 +60,8 @@ pub(crate) fn observable_geometry_batch(
     published_geometry_batch(runtime, document, batch)
 }
 
-/// Style and observer sampling never initializes layout as a side effect.
-pub(crate) fn published_geometry_batch(
+/// 用已发布的布局快照回答查询；调用方须先确认快照是最新的。
+fn published_geometry_batch(
     runtime: &JsContextHost,
     document: DomHandle,
     batch: &LayoutQueryBatch<DomHandle>,

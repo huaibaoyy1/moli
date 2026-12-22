@@ -106,7 +106,7 @@ fn computed_style_serializes_text_decoration_longhands() {
 
     assert_eq!(
         result,
-        "true|true|true|true|true|true|true|true|true|true|true|true|true|true|true|true|underline from-font rgb(255, 0, 0)|dotted rgba(10, 20, 30, 0.4)|none|from-font|underline from-font rgb(255, 0, 0)|underline|underline overline|underline overline|10px|all|all|start end|wavy|wavy|40px|40px|under right|under right|spelling-error|spelling-error|auto|wavy|under right"
+        "true|true|false|false|true|true|false|false|true|true|true|true|true|true|true|true|underline from-font rgb(255, 0, 0)|dotted rgba(10, 20, 30, 0.4)|none|from-font|underline from-font rgb(255, 0, 0)|underline|underline overline|underline overline|0px|all|all|start end|wavy|wavy|40px|40px|under right|under right|spelling-error|spelling-error|auto|wavy|under right"
     );
 }
 
@@ -163,7 +163,7 @@ fn computed_style_serializes_text_decoration_paint_and_webkit_text_stroke() {
 
     assert_eq!(
         result,
-        "true|true|true|true|true|true|match-text|match-text|red|rgb(12, 34, 56)|context-stroke|0px rgb(0, 128, 0)|3px rgb(0, 255, 0)|1px rgb(255, 0, 0)|1px|rgb(255, 0, 0)"
+        "false|false|false|false|true|true|match-text|match-text|match-text|match-text|match-text|0px rgb(0, 128, 0)|3px rgb(0, 255, 0)|1px rgb(255, 0, 0)|1px|rgb(255, 0, 0)"
     );
 }
 

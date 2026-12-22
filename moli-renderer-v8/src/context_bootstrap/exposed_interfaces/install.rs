@@ -22,6 +22,7 @@ const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitMediaStream", "MediaStream"),
     ("webkitRTCPeerConnection", "RTCPeerConnection"),
     ("WebKitMutationObserver", "MutationObserver"),
+    ("FeaturePolicy", "PermissionsPolicy"),
 ];
 
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(

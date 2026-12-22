@@ -623,6 +623,8 @@ async fn terminating_echo_worker_does_not_error_retransferred_readable_stream() 
             .run_one_oldest_ready_page_task_executor_turn(&loader)
             .await
             .expect("wait driver should advance worker and stream tasks");
+        // 嵌套计时器按真实时间最少 4 毫秒到期，空转轮次须让出时间。
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     }
     assert_eq!(
         vm.eval("__terminatedWorkerStreamResult")

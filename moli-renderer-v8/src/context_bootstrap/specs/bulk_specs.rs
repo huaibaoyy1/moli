@@ -95,7 +95,6 @@ const BULK: &[ConstructorSpecData] = &[
     ConstructorSpecData { name: "EditContext", length: 0 },
     ConstructorSpecData { name: "EncodedAudioChunk", length: 1 },
     ConstructorSpecData { name: "EyeDropper", length: 0 },
-    ConstructorSpecData { name: "FeaturePolicy", length: 0 },
     ConstructorSpecData { name: "FederatedCredential", length: 1 },
     ConstructorSpecData { name: "Fence", length: 0 },
     ConstructorSpecData { name: "FencedFrameConfig", length: 0 },

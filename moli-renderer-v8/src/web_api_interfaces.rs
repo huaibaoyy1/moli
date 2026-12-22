@@ -834,7 +834,6 @@ interfaces! {
     DocumentPictureInPictureEvent: Event;
     EditContext: EventTarget;
     EncodedAudioChunk;
-    FeaturePolicy;
     Fence;
     FencedFrameConfig;
     FragmentDirective;

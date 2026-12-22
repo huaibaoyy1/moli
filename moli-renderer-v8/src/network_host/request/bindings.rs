@@ -92,7 +92,8 @@ pub(crate) fn request_constructor_callback<'s>(
             .and_then(|buffer| new_readable_stream_from_array_buffer(scope, buffer, buffer.byte_length()))
             .map_or_else(|| v8::null(scope).into(), Into::into),
     };
-    if state.body_from_input && let Ok(input) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+    // Chrome 即使用 init.body 换掉正文，也把输入请求标为已使用。
+    if let Ok(input) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         mark_request_input_body_used_for_fetch(scope, input);
     }
     let signal_source = state

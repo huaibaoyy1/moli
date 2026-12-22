@@ -984,9 +984,7 @@ fn finalize_constructor_template<'s>(
     })?;
     template.set_class_name(class_name);
     // 1 = V8 ExceptionContext::kConstructor：构造失败时补“Failed to construct 'X': ”。
-    // Chrome 中 `FeaturePolicy` 的内部接口名是 PermissionsPolicy，只有报错文案会露出来。
-    let context = if spec.interface.name() == "FeaturePolicy" { crate::util::v8str(scope, "PermissionsPolicy") } else { class_name };
-    template.set_interface_context(context, 1);
+    template.set_interface_context(class_name, 1);
     // WebIDL interface objects expose a non-writable `prototype` property.
     // V8 FunctionTemplate defaults to writable, so make the binding-level
     // descriptor explicit unless the interface metadata says a runtime pass

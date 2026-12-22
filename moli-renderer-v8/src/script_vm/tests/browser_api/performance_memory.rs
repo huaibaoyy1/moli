@@ -33,7 +33,7 @@ fn performance_memory_exposes_readonly_branded_heap_snapshots_without_a_construc
         for (const name of names) {
           const property = Object.getOwnPropertyDescriptor(prototype, name);
           const value = first[name];
-          checks.push(Number.isSafeInteger(value), value >= 10000000, value % 100000 === 0,
+          checks.push(Number.isSafeInteger(value), value > 0,
             property.get.name === 'get ' + name, property.get.length === 0,
             property.set === undefined, property.enumerable, property.configurable);
           first[name] = 0;

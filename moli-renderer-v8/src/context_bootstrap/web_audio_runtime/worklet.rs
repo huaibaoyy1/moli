@@ -468,7 +468,7 @@ fn construct_module_worker<'s>(
 
 /// 生成加载 `module_url` 的 Worker 启动脚本。
 ///
-/// 只有取不到脚本、说明符无法解析和语法错误会让 `addModule` 失败；模块顶层抛错仍算加载成功。
+/// 只有取不到脚本、说明符无法解析、模块类型无效和语法错误会让 `addModule` 失败；模块顶层抛错仍算加载成功。
 /// shortcut: 顶层主动抛出 `SyntaxError` 会被当成语法错误，等 `import()` 能区分编译与执行阶段时再改。
 fn audio_worklet_worker_bootstrap_source(module_url: &str) -> String {
     let module_url_literal =
@@ -484,6 +484,7 @@ const AudioWorkletTypeError = TypeError;
 const AudioWorkletSyntaxError = SyntaxError;
 const stringifyAudioWorkletError = String;
 const startsWith = Function.prototype.call.bind(String.prototype.startsWith);
+const endsWith = Function.prototype.call.bind(String.prototype.endsWith);
 let currentAudioWorkletPort = null;
 class AudioWorkletProcessor {{
   constructor() {{
@@ -552,7 +553,7 @@ try {{
     audioWorkletModuleFailure = {{ kind: "module-failed", name: "SyntaxError", message }};
   }} else if (error instanceof AudioWorkletTypeError && startsWith(message, "Failed to fetch dynamically imported module")) {{
     audioWorkletModuleFailure = {{ kind: "module-failed", name: "AbortError", message: {module_url_literal} }};
-  }} else if (error instanceof AudioWorkletTypeError && startsWith(message, "Failed to resolve module specifier")) {{
+  }} else if (error instanceof AudioWorkletTypeError && (startsWith(message, "Failed to resolve module specifier") || endsWith(message, "is not a valid module type."))) {{
     audioWorkletModuleFailure = {{ kind: "module-failed", name: "TypeError", message }};
   }}
 }}

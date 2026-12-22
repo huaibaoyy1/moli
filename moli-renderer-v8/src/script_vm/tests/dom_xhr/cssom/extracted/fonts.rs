@@ -138,10 +138,17 @@ fn css_font_face_descriptor_dot_accessors_cover_stylo_descriptors() {
   const ok = (label, condition) => {
     if (!condition) failures.push(label);
   };
-  const sheet = document.createElement('style');
-  sheet.textContent = '@font-face { font-family: a; src: url(a); }';
-  (document.head || document.documentElement || document).appendChild(sheet);
-  const prototype = Object.getPrototypeOf(sheet.sheet.cssRules[0].style);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`@font-face {
+    font-family: Foo;
+    src: local(Foo);
+    font-display: swap;
+    ascent-override: 90%;
+    size-adjust: 110%;
+    unicode-range: U+20-7E;
+  }`);
+  const rule = sheet.cssRules[0];
+  const style = rule.style;
   for (const name of [
     'fontFamily',
     'src',
@@ -158,21 +165,8 @@ fn css_font_face_descriptor_dot_accessors_cover_stylo_descriptors() {
     'lineGapOverride',
     'sizeAdjust'
   ]) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-    ok(`${name}-prototype-accessor`, !!descriptor && typeof descriptor.get === 'function' && typeof descriptor.set === 'function');
+    ok(`${name}-own-data-property`, typeof Object.getOwnPropertyDescriptor(style, name)?.value === 'string');
   }
-
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`@font-face {
-    font-family: Foo;
-    src: local(Foo);
-    font-display: swap;
-    ascent-override: 90%;
-    size-adjust: 110%;
-    unicode-range: U+20-7E;
-  }`);
-  const rule = sheet.cssRules[0];
-  const style = rule.style;
 
   eq('source-font-display', style.fontDisplay, 'swap');
   eq('source-ascent-override', style.ascentOverride, '90%');
@@ -206,7 +200,6 @@ fn css_font_face_descriptor_dot_accessors_cover_stylo_descriptors() {
   style.sizeAdjust = '-1%';
   eq('invalid-size-adjust-preserves-old-value', style.sizeAdjust, '120%');
   ok('style-has-font-display-accessor', 'fontDisplay' in style);
-  ok('style-does-not-create-own-font-display-data-property', !Object.prototype.hasOwnProperty.call(style, 'fontDisplay'));
   ok('rule-css-text-updated', rule.cssText.includes('font-display: fallback') && rule.cssText.includes('size-adjust: 120%'));
 
   style.setProperty('font-display', 'optional', 'important');

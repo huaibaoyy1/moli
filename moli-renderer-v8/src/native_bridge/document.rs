@@ -308,7 +308,7 @@ pub(crate) const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable)]
 struct DocumentLegacyStaticMethodsDeclaration {
-    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "Document::parseHTML"))]
     parse_html: (),
 }
 

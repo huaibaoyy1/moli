@@ -10,15 +10,15 @@ struct WebTransportSurfaceDeclaration {
     incoming_bidirectional_streams: (),
     #[webapi(accessor_property, name = "datagrams", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
     datagrams: (),
-    #[webapi(accessor_property, name = "ready", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
+    #[webapi(accessor_property, name = "ready", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable, returns_promise)]
     ready: (),
-    #[webapi(accessor_property, name = "closed", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
+    #[webapi(accessor_property, name = "closed", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable, returns_promise)]
     closed: (),
     #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
     close: (),
-    #[webapi(method, name = "createBidirectionalStream", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
+    #[webapi(method, name = "createBidirectionalStream", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable, returns_promise)]
     create_bidirectional_stream: (),
-    #[webapi(method, name = "createUnidirectionalStream", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
+    #[webapi(method, name = "createUnidirectionalStream", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable, returns_promise)]
     create_unidirectional_stream: (),
     #[webapi(accessor_property, name = "protocol", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "WebTransport"), enumerable)]
     protocol: (),
@@ -72,7 +72,7 @@ struct WindowControlsOverlaySurfaceDeclaration {
     visible: (),
     #[webapi(accessor_property, name = "ongeometrychange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WindowControlsOverlay::ongeometrychange"), enumerable)]
     ongeometrychange: (),
-    #[webapi(method, name = "getTitlebarAreaRect", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WindowControlsOverlay"), enumerable)]
+    #[webapi(method, name = "getTitlebarAreaRect", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WindowControlsOverlay::getTitlebarAreaRect"), enumerable)]
     get_titlebar_area_rect: (),
 }
 
@@ -251,7 +251,7 @@ struct XRFrameSurfaceDeclaration {
     get_viewer_pose: (),
     #[webapi(accessor_property, name = "trackedAnchors", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "XRFrame"), enumerable)]
     tracked_anchors: (),
-    #[webapi(method, name = "createAnchor", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRFrame"), enumerable)]
+    #[webapi(method, name = "createAnchor", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRFrame"), enumerable, returns_promise)]
     create_anchor: (),
     #[webapi(method, name = "fillJointRadii", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRFrame"), enumerable)]
     fill_joint_radii: (),
@@ -295,7 +295,7 @@ struct XRHandSurfaceDeclaration {
 struct XRHitTestResultSurfaceDeclaration {
     #[webapi(method, name = "getPose", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRHitTestResult"), enumerable)]
     get_pose: (),
-    #[webapi(method, name = "createAnchor", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRHitTestResult"), enumerable)]
+    #[webapi(method, name = "createAnchor", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRHitTestResult"), enumerable, returns_promise)]
     create_anchor: (),
 }
 
@@ -580,19 +580,19 @@ struct XRSessionSurfaceDeclaration {
     depth_active: (),
     #[webapi(method, name = "cancelAnimationFrame", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
     cancel_animation_frame: (),
-    #[webapi(method, name = "end", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "end", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     end: (),
     #[webapi(method, name = "pauseDepthSensing", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
     pause_depth_sensing: (),
     #[webapi(method, name = "requestAnimationFrame", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
     request_animation_frame: (),
-    #[webapi(method, name = "requestHitTestSource", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "requestHitTestSource", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     request_hit_test_source: (),
-    #[webapi(method, name = "requestHitTestSourceForTransientInput", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "requestHitTestSourceForTransientInput", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     request_hit_test_source_for_transient_input: (),
-    #[webapi(method, name = "requestLightProbe", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "requestLightProbe", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     request_light_probe: (),
-    #[webapi(method, name = "requestReferenceSpace", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "requestReferenceSpace", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     request_reference_space: (),
     #[webapi(method, name = "resumeDepthSensing", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
     resume_depth_sensing: (),
@@ -604,7 +604,7 @@ struct XRSessionSurfaceDeclaration {
     max_render_layers: (),
     #[webapi(accessor_property, name = "onvisibilitymaskchange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
     onvisibilitymaskchange: (),
-    #[webapi(method, name = "initiateRoomCapture", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable)]
+    #[webapi(method, name = "initiateRoomCapture", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSession"), enumerable, returns_promise)]
     initiate_room_capture: (),
 }
 
@@ -625,11 +625,11 @@ struct XRSubImageSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::XRSystem)]
 struct XRSystemSurfaceDeclaration {
-    #[webapi(accessor_property, name = "ondevicechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "XRSystem"), enumerable)]
+    #[webapi(accessor_property, name = "ondevicechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "XRSystem::ondevicechange"), enumerable)]
     ondevicechange: (),
-    #[webapi(method, name = "isSessionSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSystem"), enumerable)]
+    #[webapi(method, name = "isSessionSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSystem::isSessionSupported"), enumerable, returns_promise)]
     is_session_supported: (),
-    #[webapi(method, name = "requestSession", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSystem"), enumerable)]
+    #[webapi(method, name = "requestSession", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRSystem::requestSession"), enumerable, returns_promise)]
     request_session: (),
 }
 

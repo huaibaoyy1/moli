@@ -465,9 +465,9 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
                 dispatchEvent: "true:true:true:true:function:0:dispatchEvent"
             };
             for (const [name, shape] of Object.entries(expectedMethods)) {
-                const descriptor = Object.getOwnPropertyDescriptor(w, name);
+                const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
                 const actual = [
-                    !!descriptor,
+                    !!descriptor && !Object.hasOwn(w, name),
                     descriptor && descriptor.enumerable,
                     descriptor && descriptor.configurable,
                     descriptor && descriptor.writable,

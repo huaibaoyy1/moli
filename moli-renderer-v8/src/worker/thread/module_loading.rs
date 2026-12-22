@@ -406,6 +406,8 @@ fn drain_worker_dynamic_module_imports(
         };
         handle_worker_dynamic_module_import_advance(scope, advance, state, module_graph_fetch_tx);
     }
+    // 上面各步自行跑过微任务；没有其他任务唤醒循环时，也要派发导入失败产生的 `unhandledrejection`。
+    queue_pending_worker_promise_rejection_task(scope);
 }
 
 fn drain_worker_dynamic_module_imports_for_context(

@@ -83,7 +83,7 @@ pub(super) struct SvgImageElementPrototypeDeclaration {
     cross_origin: (),
     #[webapi(accessor_property, enumerable, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "SVGImageElement"))]
     href: (),
-    #[webapi(method, enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "SVGImageElement"))]
+    #[webapi(method, enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "SVGImageElement"), returns_promise)]
     decode: (),
     #[webapi(accessor_property = "fetchPriority", getter = svg_image_fetch_priority_getter_function, setter = svg_image_fetch_priority_setter_function)]
     fetch_priority: (),

@@ -204,6 +204,10 @@ async fn service_worker_window_requests_bind_and_retire_exact_document_owners() 
         "service worker container setup",
     )
     .await;
+    // 空白文档按 Chrome 规则不能注册，换成继承来源的 srcdoc 文档。
+    vm.eval("globalThis.__serviceWorkerOwnerFrame.srcdoc = '<p>owner</p>'; 'queued'")
+        .expect("service worker owner document should queue");
+    run_child_navigation_commit_and_host_load_for_test(&mut vm, "service worker owner document").await;
     vm.eval(
         "void globalThis.__serviceWorkerOwnerFrame.contentWindow.navigator.serviceWorker.ready",
     )

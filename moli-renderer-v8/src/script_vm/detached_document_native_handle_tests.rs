@@ -3595,11 +3595,8 @@ fn detached_node_name_bridge_uses_native_metadata_after_property_tamper() {
                     configurable: true
                 });
             }
-            return [
-                globalThis.__moliNativeBridge.__detachedNodeName(element),
-                globalThis.__moliNativeBridge.__detachedNodeName(text),
-                globalThis.__moliNativeBridge.__detachedNodeName(comment)
-            ].join('|');
+            const nodeName = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeName').get;
+            return [element, text, comment].map(node => nodeName.call(node)).join('|');
         })()
         "#,
     );
@@ -3625,13 +3622,8 @@ fn detached_misc_node_metadata_bridge_uses_native_values_after_property_tamper()
                     });
                 }
             }
-            const bridge = globalThis.__moliNativeBridge;
-            return [
-                bridge.__detachedDoctypeName(doctype),
-                bridge.__detachedDoctypePublicId(doctype),
-                bridge.__detachedDoctypeSystemId(doctype),
-                bridge.__detachedProcessingInstructionTarget(pi)
-            ].join('|');
+            const read = (node, name) => Object.getOwnPropertyDescriptor(node.constructor.prototype, name).get.call(node);
+            return [read(doctype, 'name'), read(doctype, 'publicId'), read(doctype, 'systemId'), read(pi, 'target')].join('|');
         })()
         "#,
     );

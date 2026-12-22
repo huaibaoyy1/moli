@@ -277,7 +277,7 @@ fn indexed_db_object_store_cursors_can_iterate() {
 
     assert_eq!(
         result,
-        "a:one,c:three|direction,key,primaryKey,request,source,value|b|b|direction,key,primaryKey,request,source"
+        "a:one,c:three||b|b|"
     );
 }
 

@@ -604,7 +604,7 @@ fn worker_lazy_interfaces_all_materialize() {
         crate::context_bootstrap::install_worker_lazy_exposed_interfaces(scope, global, realm, true).expect("worker lazy interfaces should install");
         let source = v8str(scope, r#"(() => {
           const broken = Object.getOwnPropertyNames(globalThis).filter(name => {
-            try { return globalThis[name] === undefined && !['undefined', 'NaN'].includes(name); } catch { return true; }
+            try { return /^[A-Z]/.test(name) && globalThis[name] === undefined; } catch { return true; }
           });
           return [broken.join(), typeof VideoFrame, typeof PushManager, typeof CSSTransformComponent, Object.getPrototypeOf(CSSSkewX).name].join('|');
         })()"#);

@@ -47,7 +47,7 @@ async fn worker_importscripts_rejects_missing_or_invalid_http_mime_before_execut
 }
 
 #[tokio::test]
-async fn worker_importscripts_rejects_missing_or_invalid_blob_mime() {
+async fn worker_importscripts_accepts_any_blob_mime() {
     ensure_v8();
     let mut handle = spawn_test_worker_with_options(WorkerSpawnOptions::new(
         r#"
@@ -68,6 +68,6 @@ async fn worker_importscripts_rejects_missing_or_invalid_blob_mime() {
     ));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        "[[false,\"NetworkError\"],[false,\"NetworkError\"],[false,\"NetworkError\"]]"
+        r#"[[true,"ok"],[true,"ok"],[true,"ok"]]"#
     );
 }

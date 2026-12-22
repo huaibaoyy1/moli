@@ -771,6 +771,7 @@ fn observer_and_webgl_factory_results_have_native_identity() {
         )
         .expect("factory results must be identified before structured clone");
     assert_eq!(result, "scheduled");
+    vm.run_observer_frame_for_test();
     let result = vm.eval("globalThis.cloneOutcomes").expect("resize delivery result should evaluate");
     assert_eq!(
         result,

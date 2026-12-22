@@ -185,6 +185,7 @@ fn dom_receiver_templates_allow_registered_native_proxy_event_targets() {
     vm.eval(
         r#"
 globalThis.nativeReceiver = document.implementation.createHTMLDocument('').createElement('select');
+'ready'
 "#,
     )
     .unwrap();

@@ -209,10 +209,10 @@ mod tests {
     }
 
     #[test]
-    fn rgba8_byte_len_matches_servo_allocation_guard() {
+    fn rgba8_byte_len_matches_chrome_allocation_limit() {
         assert_eq!(byte_len(1, 1), Some(4));
-        assert_eq!(byte_len(23_170, 23_170), Some(2_147_395_600));
-        assert_eq!(byte_len(23_171, 23_171), None);
+        assert_eq!(byte_len(23_159, 23_159), Some(2_145_357_124));
+        assert_eq!(byte_len(23_160, 23_160), None);
         assert_eq!(byte_len(u32::MAX, u32::MAX), None);
     }
 

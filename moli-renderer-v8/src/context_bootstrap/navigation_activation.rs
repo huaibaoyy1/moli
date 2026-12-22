@@ -82,9 +82,9 @@ struct NavigationTransitionPrototypeDeclaration {
     from: (),
     #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_TO_SLOT))]
     to: (),
-    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_COMMITTED_SLOT))]
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_COMMITTED_SLOT), returns_promise)]
     committed: (),
-    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FINISHED_SLOT))]
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FINISHED_SLOT), returns_promise)]
     finished: (),
 }
 

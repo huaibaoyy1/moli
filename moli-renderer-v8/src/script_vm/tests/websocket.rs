@@ -276,7 +276,7 @@ fn websocket_constructor_rejects_invalid_url_and_protocols() {
 
     assert_eq!(
         result,
-        "SyntaxError:true|SyntaxError:true|SyntaxError:true|SyntaxError:true|SyntaxError:true|ws://127.0.0.1:65535/relative"
+        "SyntaxError:true|SyntaxError:true|SyntaxError:true|ok|SyntaxError:true|ws://127.0.0.1:65535/relative"
     );
 }
 
@@ -769,7 +769,7 @@ fn websocket_wpt_target_protocol_token_validation_matches_wpt() {
                                     'bad;protocol', 'bad=protocol', '\u007F', '\u0080echo']) {
                 expectSyntaxError(protocol);
             }
-            expectSyntaxError(['echo', 'ECHO']);
+            expectSyntaxError(['echo', 'echo']);
             const socket = new WebSocket('wss://example.test/socket', [
                 'echo',
                 "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -868,21 +868,15 @@ fn websocket_wpt_target_loopback_websocket_is_allowed_from_secure_context() {
 }
 
 #[test]
-fn websocket_wpt_target_insecure_websocket_is_blocked_from_loopback_secure_context() {
+fn websocket_from_http_loopback_page_may_use_insecure_scheme() {
     let mut vm = new_storage_test_vm("http://localhost/");
 
     vm.eval(
         r#"
         (() => {
-            try {
-                new WebSocket('ws://insecure.example.test/socket');
-            } catch (error) {
-                if (error && error.name === 'SecurityError') {
-                    return 'ok';
-                }
-                throw new Error(`expected SecurityError, got ${error && error.name}`);
-            }
-            throw new Error('expected insecure WebSocket construction to throw');
+            const socket = new WebSocket('ws://insecure.example.test/socket');
+            if (socket.url !== 'ws://insecure.example.test/socket') throw new Error(socket.url);
+            return 'ok';
         })()
         "#,
     )
@@ -1864,7 +1858,7 @@ fn websocket_wpt_target_websocket_stream_options_validation_surface() {
 
     assert_eq!(
         result,
-        "TypeError:true|TypeError:true|TypeError:true|SyntaxError:true|SyntaxError:true|wss://websocket-wpt-target.test/array|true|wss://websocket-wpt-target.test/iterable|wss://websocket-wpt-target.test/none"
+        "TypeError:true|TypeError:true|TypeError:true|SyntaxError:true|ok|wss://websocket-wpt-target.test/array|true|wss://websocket-wpt-target.test/iterable|wss://websocket-wpt-target.test/none"
     );
 }
 

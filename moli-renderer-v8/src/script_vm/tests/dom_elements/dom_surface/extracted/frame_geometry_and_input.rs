@@ -993,7 +993,8 @@ fn nested_transformed_iframe_input_composes_scroll_border_padding_and_exit_coord
         .find(|event| event["type"] == "mouseout")
         .unwrap_or_else(|| panic!("missing nested mouseout: {events:?}"));
     assert_eq!(mouseout["target"], "nested-target");
-    assert!((mouseout["clientX"].as_f64().unwrap() + 318.333).abs() < 0.2);
+    // MouseEvent 坐标与 Chrome 一样取整，理论值为 -318.333。
+    assert!((mouseout["clientX"].as_f64().unwrap() + 318.333).abs() < 1.0, "{mouseout}");
     assert!((mouseout["clientY"].as_f64().unwrap() + 245.0).abs() < 0.2);
 }
 #[test]

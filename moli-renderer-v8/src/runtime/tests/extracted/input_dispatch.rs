@@ -343,6 +343,8 @@ addEventListener("scroll", () => fetch("/action-window-scroll-applied"), { once:
         renderer_json_value(observer_installed),
         Some(serde_json::json!("installed"))
     );
+    // 相交检查在下一帧投递。
+    tokio::time::sleep(Duration::from_millis(100)).await;
     let (initial_intersection, _) = page
         .run_async_command(RendererPageCommand::EvaluateExpression {
             expression: "JSON.stringify(__lmActionWindowIoLog)".to_owned(),
@@ -375,6 +377,7 @@ addEventListener("scroll", () => fetch("/action-window-scroll-applied"), { once:
     effect_server
         .await
         .expect("scroll effect server should finish");
+    tokio::time::sleep(Duration::from_millis(100)).await;
 
     let (state, _) = page
         .run_async_command(RendererPageCommand::EvaluateExpression {
@@ -391,7 +394,7 @@ addEventListener("scroll", () => fetch("/action-window-scroll-applied"), { once:
     assert_eq!(
         renderer_json_value(state),
         Some(serde_json::json!(
-            r#"{"scrollY":100,"wheelLog":["event:100","event:-100","event:100","microtask:100","microtask:-100","microtask:100"],"ioLog":[false]}"#
+            r#"{"scrollY":100,"wheelLog":["event:100","event:-100","event:100","microtask:100","microtask:-100","microtask:100"],"ioLog":[false,true]}"#
         ))
     );
 

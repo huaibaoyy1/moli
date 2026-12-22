@@ -429,7 +429,7 @@ async fn child_navigation_aborts_fetch_and_detaches_keepalive() {
     assert_eq!(
         vm.eval("__retiredChildFetchResult")
             .expect("stale Fetch result"),
-        r#"[true,"Failed to execute 'fetch' on 'Window': The global scope is shutting down."]"#
+        r#"[true,"Failed to execute 'fetch' on 'Window': Illegal invocation"]"#
     );
     assert_eq!(
         vm._context_host
@@ -605,13 +605,13 @@ async fn child_navigation_keeps_accepted_beacon_network_only_and_rejects_stale_s
     );
     assert_eq!(
         vm.eval(
-            r#"String(__retiredChildBeacon(
+            r#"(() => { try { return String(__retiredChildBeacon(
               "https://beacon-execution-context.test/stale",
               "stale"
-            ))"#,
+            )); } catch (error) { return String(error); } })()"#,
         )
         .expect("retained old-child Beacon sender should fail closed"),
-        "false"
+        "TypeError: no access"
     );
     assert_eq!(
         vm._context_host

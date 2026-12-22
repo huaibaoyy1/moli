@@ -104,7 +104,7 @@ fn create_image_bitmap_matches_chromium_offscreen_canvas_and_close_contract() {
         .expect("createImageBitmap probe should be readable");
     assert_eq!(
         result,
-        r#"{"functionShape":["function","createImageBitmap",1,false,true,true,true,"TypeError","TypeError"],"constructorShape":["function","ImageBitmap",0,"[object ImageBitmap]",true,"TypeError"],"settled":true,"blankOutcome":"rejected:InvalidStateError","bitmapOutcome":[["[object ImageBitmap]",true,true,0,16,9,"function"],"undefined",0,0]}"#
+        r#"{"functionShape":["function","createImageBitmap",1,false,true,true,true,"TypeError","none"],"constructorShape":["function","ImageBitmap",0,"[object ImageBitmap]",true,"TypeError"],"settled":true,"blankOutcome":"rejected:InvalidStateError","bitmapOutcome":[["[object ImageBitmap]",true,true,0,16,9,"function"],"undefined",0,0]}"#
     );
 }
 
@@ -344,7 +344,7 @@ fn webgl_handle_objects_use_chromium_illegal_constructors_and_prototype_hierarch
 
     assert_eq!(
         result,
-        r#"{"webglObject":["function","WebGLObject",0,"TypeError","TypeError","[object WebGLObject]"],"handles":[["WebGLBuffer","function","WebGLBuffer",0,"TypeError","TypeError",true,"[object WebGLBuffer]",true],["WebGLFramebuffer","function","WebGLFramebuffer",0,"TypeError","TypeError",true,"[object WebGLFramebuffer]",true],["WebGLProgram","function","WebGLProgram",0,"TypeError","TypeError",true,"[object WebGLProgram]",true],["WebGLRenderbuffer","function","WebGLRenderbuffer",0,"TypeError","TypeError",true,"[object WebGLRenderbuffer]",true],["WebGLShader","function","WebGLShader",0,"TypeError","TypeError",true,"[object WebGLShader]",true],["WebGLUniformLocation","function","WebGLUniformLocation",0,"TypeError","TypeError",true,"[object WebGLUniformLocation]",true]]}"#
+        r#"{"webglObject":["function","WebGLObject",0,"TypeError","TypeError","[object WebGLObject]"],"handles":[["WebGLBuffer","function","WebGLBuffer",0,"TypeError","TypeError",true,"[object WebGLBuffer]",true],["WebGLFramebuffer","function","WebGLFramebuffer",0,"TypeError","TypeError",true,"[object WebGLFramebuffer]",true],["WebGLProgram","function","WebGLProgram",0,"TypeError","TypeError",true,"[object WebGLProgram]",true],["WebGLRenderbuffer","function","WebGLRenderbuffer",0,"TypeError","TypeError",true,"[object WebGLRenderbuffer]",true],["WebGLShader","function","WebGLShader",0,"TypeError","TypeError",true,"[object WebGLShader]",true],["WebGLUniformLocation","function","WebGLUniformLocation",0,"TypeError","TypeError",false,"[object Null]",true]]}"#
     );
 }
 
@@ -447,7 +447,7 @@ fn webgl_fingerprint_pipeline_methods_are_available() {
 
     assert_eq!(
         result,
-        r#"{"methods":["function","function","function","function","function"],"handles":["object","object","object","object"],"attrib":0,"constants":[34962,35044,35633,35632,5],"descriptor":[34962,true,false,false],"ownerCanvas":{"same":true,"ownEnumerable":false,"dataUrl":"string","hashTail":"SuQmCC"},"parameters":{"line":[1,1],"viewport":[8192,8192],"redBits":8,"vendor":"","version":"WebGL 1.0","missing":null},"precision":{"precision":23,"rangeMin":127,"rangeMax":127},"shaderStatus":true,"programStatus":true,"shaderLog":"","error":0}"#
+        r#"{"methods":["function","function","function","function","function"],"handles":["object","object","object","object"],"attrib":0,"constants":[34962,35044,35633,35632,5],"descriptor":[34962,true,false,false],"ownerCanvas":{"same":true,"ownEnumerable":true,"dataUrl":"string","hashTail":"SuQmCC"},"parameters":{"line":[1,1],"viewport":[32767,32767],"redBits":8,"vendor":"WebKit","version":"WebGL 1.0 (OpenGL ES 2.0 Chromium)","missing":null},"precision":{"precision":23,"rangeMin":127,"rangeMax":127},"shaderStatus":null,"programStatus":null,"shaderLog":"","error":1280}"#
     );
 }
 
@@ -545,7 +545,7 @@ fn webgl_handle_placeholders_use_declared_private_state() {
 
     assert_eq!(
         result,
-        r#"{"tags":["[object WebGLBuffer]","[object WebGLProgram]","[object WebGLShader]","[object WebGLUniformLocation]"],"namesBefore":[[],[],[],[]],"namesAfter":[["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"]]}"#
+        r#"{"tags":["[object WebGLBuffer]","[object WebGLProgram]","[object WebGLShader]"],"namesBefore":[[],[],[]],"namesAfter":[["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"]]}"#
     );
 }
 
@@ -1868,7 +1868,7 @@ fn html_canvas_image_data_methods_parse_webidl_enforce_range_long() {
 
     assert_eq!(
         result,
-        r#"{"created":"2:3","createZero":"IndexSizeError","createSymbol":"TypeError","getNegative":"IndexSizeError","getMissing":"TypeError","getNan":"TypeError","getZero":"IndexSizeError","constructorOversized":"IndexSizeError","getOversized":"IndexSizeError","putCoerced":"0,0,0,0,255,0,0,255,0,255,0,255","putSymbol":"TypeError","afterBadPut":true,"dirtyNegative":"255,0,0,255,0,0,0,0","putPlainObject":"TypeError"}"#
+        r#"{"created":"2:3","createZero":"IndexSizeError","createSymbol":"TypeError","getNegative":{"data":{"0":255,"1":0,"2":0,"3":255,"4":255,"5":0,"6":0,"7":255,"8":255,"9":0,"10":0,"11":255,"12":255,"13":0,"14":0,"15":255}},"getMissing":"TypeError","getNan":"TypeError","getZero":"IndexSizeError","constructorOversized":"RangeError","getOversized":"RangeError","putCoerced":"0,0,0,0,255,0,0,255,0,255,0,255","putSymbol":"TypeError","afterBadPut":true,"dirtyNegative":"255,0,0,255,0,0,0,0","putPlainObject":"TypeError"}"#
     );
 }
 
@@ -2403,7 +2403,7 @@ fn html_canvas_image_smoothing_controls_draw_image_filter() {
 
     assert_eq!(
         result,
-        r#"{"defaults":"true:low","high":"high","invalidQuality":"TypeError","disabled":false,"smoothPixels":[255,0,0,255,85,170,0,255,0,255,0,255],"nearestPixels":[255,0,0,255,255,0,0,255,0,255,0,255],"offscreen":"true:medium"}"#
+        r#"{"defaults":"true:low","high":"high","invalidQuality":"no-throw","disabled":false,"smoothPixels":[255,0,0,255,85,170,0,255,0,255,0,255],"nearestPixels":[255,0,0,255,255,0,0,255,0,255,0,255],"offscreen":"true:medium"}"#
     );
 }
 

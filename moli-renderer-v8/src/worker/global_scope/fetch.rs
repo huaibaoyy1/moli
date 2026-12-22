@@ -1815,7 +1815,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             return;
         }
     };
-    if parsed.body_from_input && let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+    if let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         crate::network_host::mark_request_input_body_used_for_fetch(scope, request);
     }
     let (request_mode, credentials_mode, priority) = (parsed.request_mode(), parsed.credentials_mode(), parsed.priority_hint());

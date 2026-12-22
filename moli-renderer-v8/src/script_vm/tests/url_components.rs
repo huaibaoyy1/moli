@@ -159,7 +159,8 @@ for (const suffix of ['/discard', '?discard:99', '#discard', '\\discard']) {
 checkSetter(base, 'host', '[2001:db8::2]:123tail', 'https://[2001:db8::2]:123/path?q=value#frag');
 checkSetter(base, 'host', '[::1]', 'https://[::1]:8443/path?q=value#frag');
 checkSetter(base, 'host', 'new\t.\r\ntest', 'https://new.test:8443/path?q=value#frag');
-for (const value of ['', 'bad host', 'user@new.test', '[::invalid]']) {
+checkSetter(base, 'host', 'new host', 'https://new%20host:8443/path?q=value#frag');
+for (const value of ['', 'bad<host', 'user@new.test', '[::invalid]']) {
   checkSetter(base, 'host', value, base);
 }
 checkSetter('file://old.test/path', 'host', '', 'file:///path');
@@ -183,7 +184,7 @@ const base = 'https://old.test:8443/path?q=value#frag';
 for (const value of ['new.test', 'new.test/discard', 'new.test?discard', 'new.test#discard']) {
   checkSetter(base, 'hostname', value, 'https://new.test:8443/path?q=value#frag');
 }
-for (const value of ['new.test:443', 'new.test:', '[::1]:443', 'user@new.test', 'bad host']) {
+for (const value of ['new.test:443', 'new.test:', '[::1]:443', 'user@new.test', 'bad<host']) {
   checkSetter(base, 'hostname', value, base);
 }
 checkSetter(base, 'hostname', '[2001:db8::2]', 'https://[2001:db8::2]:8443/path?q=value#frag');
@@ -296,7 +297,7 @@ for (const tag of ['a', 'area']) {
   const object = document.body.appendChild(document.createElement(tag));
   const observer = new MutationObserver(() => {});
   for (const [property, value] of [
-    ['protocol', '1invalid'], ['host', 'bad host'], ['hostname', 'bad host'], ['port', 'invalid']
+    ['protocol', '1invalid'], ['host', 'bad<host'], ['hostname', 'bad<host'], ['port', 'invalid']
   ]) {
     object.setAttribute('href', '../path');
     observer.observe(object, {attributes: true, attributeOldValue: true});

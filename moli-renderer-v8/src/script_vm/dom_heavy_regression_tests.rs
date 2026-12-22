@@ -268,16 +268,8 @@ fn intersection_observer_callback_fires_after_dom_mutation_without_mutation_obse
     // record allocation, which used to mask the "DOM mutated" signal that
     // queue_mutation_records relied on to schedule intersection checks.
     //
-    // The test runs in three phases so we can drain microtasks between
-    // observer setup, DOM mutation, and the assertion read:
-    //   1. Register the IntersectionObserver; the initial-intersection
-    //      microtask fires at eval-end and bumps the counter to 1.
-    //   2. Detach/reattach the target. Intersection checks must run
-    //      synchronously inside the mutation pipeline, queue entries, and
-    //      schedule a delivery microtask that drains at eval-end.
-    //   3. Read the counter. Pre-fix the counter stays at 1 because step 2
-    //      never queued any mutation-driven entries; post-fix the counter
-    //      is strictly greater than 1.
+    // Removal and reinsertion happen in separate frames; a pair inside one
+    // frame produces no notification, matching browsers.
     let mut vm = new_dom_regression_vm();
     eval_with_body(
         &mut vm,
@@ -297,19 +289,16 @@ fn intersection_observer_callback_fires_after_dom_mutation_without_mutation_obse
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
     let after_initial = eval_with_body(&mut vm, "String(window.__lmIoCallbacks)");
     assert_eq!(
         after_initial, "1",
         "initial-intersection delivery should bring callback count to 1",
     );
-    eval_with_body(
-        &mut vm,
-        r#"(() => {
-            window.__lmIoTarget.remove();
-            document.body.appendChild(window.__lmIoTarget);
-            return 'mutated';
-        })()"#,
-    );
+    eval_with_body(&mut vm, "window.__lmIoTarget.remove(); 'removed'");
+    vm.run_observer_frame_for_test();
+    eval_with_body(&mut vm, "document.body.appendChild(window.__lmIoTarget); 'inserted'");
+    vm.run_observer_frame_for_test();
     let after_mutation = eval_with_body(&mut vm, "String(window.__lmIoCallbacks)");
     let after_mutation: i64 = after_mutation
         .parse()
@@ -350,6 +339,8 @@ fn intersection_observer_callback_can_replace_its_observation_reentrantly() {
             return 'observed';
         })()"#,
     );
+    vm.run_observer_frame_for_test();
+    vm.run_observer_frame_for_test();
 
     assert_eq!(
         eval_with_body(
@@ -466,6 +457,7 @@ fn rootless_intersection_observer_keeps_plain_deep_spa_targets_viewport_visible(
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
 
     let result = eval_with_body(
         &mut vm,
@@ -520,6 +512,7 @@ fn rootless_intersection_observer_does_not_promote_display_none_targets() {
             return 'observed';
         })()"#,
     );
+    vm.run_observer_frame_for_test();
 
     let result = eval_with_body(&mut vm, "JSON.stringify(window.__lmIoEntries)");
     let entries: serde_json::Value =
@@ -568,6 +561,7 @@ fn rootless_intersection_observer_keeps_inline_sized_deep_targets_outside_viewpo
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
 
     let result = eval_with_body(&mut vm, "JSON.stringify(window.__lmIoEntries)");
     let entries: serde_json::Value =
@@ -616,6 +610,7 @@ fn rootless_intersection_observer_counts_text_content_flow_units() {
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
 
     let result = eval_with_body(&mut vm, "JSON.stringify(window.__lmIoEntries)");
     let entries: serde_json::Value =
@@ -661,15 +656,12 @@ fn intersection_observer_and_mutation_observer_coexist_during_dom_mutations() {
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
     eval_with_body(&mut vm, "String(window.__lmIoCount)");
-    eval_with_body(
-        &mut vm,
-        r#"(() => {
-            window.__lmIoTarget.remove();
-            document.body.appendChild(window.__lmIoTarget);
-            return 'mutated';
-        })()"#,
-    );
+    eval_with_body(&mut vm, "window.__lmIoTarget.remove(); 'removed'");
+    vm.run_observer_frame_for_test();
+    eval_with_body(&mut vm, "document.body.appendChild(window.__lmIoTarget); 'inserted'");
+    vm.run_observer_frame_for_test();
     let io_count: i64 = eval_with_body(&mut vm, "String(window.__lmIoCount)")
         .parse()
         .expect("IO callback counter must parse");
@@ -717,15 +709,12 @@ fn mutation_observer_disconnect_does_not_starve_intersection_observer() {
     vm.publish_layout_for_test()
         .expect("publish observer fixture");
     eval_with_body(&mut vm, "window.__startPreparedObserver()");
+    vm.run_observer_frame_for_test();
     eval_with_body(&mut vm, "String(window.__lmIoCount)");
-    eval_with_body(
-        &mut vm,
-        r#"(() => {
-            window.__lmIoTarget.remove();
-            document.body.appendChild(window.__lmIoTarget);
-            return 'mutated';
-        })()"#,
-    );
+    eval_with_body(&mut vm, "window.__lmIoTarget.remove(); 'removed'");
+    vm.run_observer_frame_for_test();
+    eval_with_body(&mut vm, "document.body.appendChild(window.__lmIoTarget); 'inserted'");
+    vm.run_observer_frame_for_test();
     let count: i64 = eval_with_body(&mut vm, "String(window.__lmIoCount)")
         .parse()
         .expect("IO callback counter must parse");

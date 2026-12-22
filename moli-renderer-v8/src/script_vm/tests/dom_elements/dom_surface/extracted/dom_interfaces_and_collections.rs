@@ -512,8 +512,9 @@ fn element_prototype_members_brand_check_live_and_detached_receivers() {
     assert_eq!(result["closestDetached"], "ok:detached");
     assert_eq!(result["tagCollectionLive"], "ok:1");
     assert_eq!(result["tagCollectionDocument"], "ok:0");
-    assert_eq!(result["tagCollectionFragment"], "ok:1");
-    assert_eq!(result["tagCollectionShadowRoot"], "ok:1");
+    // Chrome 的 DocumentFragment 与 ShadowRoot 没有 getElementsByTagName。
+    assert_eq!(result["tagCollectionFragment"], "throw:TypeError");
+    assert_eq!(result["tagCollectionShadowRoot"], "throw:TypeError");
     assert_eq!(result["setHTMLUnsafeLive"], "ok:undefined");
     assert_eq!(result["getHTMLLive"], "ok:<em></em>");
     assert_eq!(

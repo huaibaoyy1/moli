@@ -122,8 +122,8 @@ pub(in crate::native_bridge) fn iframe_feature_policy_getter<'s>(scope: &mut v8:
     if let Some(policy) = crate::util::get_private_value(scope, this, SLOT) { return rv.set(policy); }
     let Ok((runtime, handle)) = node_runtime_and_handle_from_object_or_detached(scope, this) else { return };
     let policy = v8::Object::new(scope);
-    if let Some(prototype) = global_constructor_prototype(scope, "FeaturePolicy") { let _ = policy.set_prototype(scope, prototype.into()); }
-    if let Err(error) = web_api_interfaces::initialize(scope, policy, "FeaturePolicy") { return throw_type_error(scope, &format!("Failed to create FeaturePolicy: {error}")); }
+    if let Some(prototype) = global_constructor_prototype(scope, "PermissionsPolicy") { let _ = policy.set_prototype(scope, prototype.into()); }
+    if let Err(error) = web_api_interfaces::initialize(scope, policy, "PermissionsPolicy") { return throw_type_error(scope, &format!("Failed to create FeaturePolicy: {error}")); }
     let document = unsafe { &*runtime }.dom_host().node(handle).and_then(crate::dom::native::Node::owner_document).unwrap_or(handle);
     bind_feature_policy_origin(scope, policy, runtime, document);
     set_private_value(scope, this, SLOT, policy.into());
@@ -145,7 +145,7 @@ fn document_object_getter<'s>(
         return;
     }
     let interface = match key.as_str() {
-        "featurePolicy" => "FeaturePolicy",
+        "featurePolicy" => "PermissionsPolicy",
         "timeline" => "DocumentTimeline",
         "fragmentDirective" => "FragmentDirective",
         _ => {
@@ -588,9 +588,9 @@ struct DocumentCompositePrototypeDeclaration {
     evaluate: (),
     #[webapi(method = "execCommand", length = 1, callback = crate::native_bridge::document::node_document_exec_command_callback)]
     exec_command: (),
-    #[webapi(method, length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method, length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document::exitFullscreen"))]
     exit_fullscreen: (),
-    #[webapi(method = "exitPictureInPicture", length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method = "exitPictureInPicture", length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document::exitPictureInPicture"))]
     exit_picture_in_picture: (),
     #[webapi(method = "exitPointerLock", length = 0, callback = crate::native_bridge::pointer_lock::document_exit_pointer_lock_callback)]
     exit_pointer_lock: (),

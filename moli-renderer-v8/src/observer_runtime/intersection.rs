@@ -174,7 +174,7 @@ pub(super) fn compute_intersection_check_batch(
                 },
                 &check.options.thresholds,
             ),
-            None => target_is_intersection_observable(dom_host, check.target, &check.options),
+            None => true,
         };
         results.push(IntersectionCheckResult {
             observer_id: check.observer_id,
@@ -213,9 +213,7 @@ fn compute_mock_intersection_check_batch(
                     },
                     &observer.options.thresholds,
                 ),
-                None => {
-                    target_is_intersection_observable(dom_host, target.target, &observer.options)
-                }
+                None => true,
             };
             results.push(IntersectionCheckResult {
                 observer_id: observer.observer_id,

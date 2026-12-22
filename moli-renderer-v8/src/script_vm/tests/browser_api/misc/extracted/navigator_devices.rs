@@ -14,14 +14,14 @@ fn media_capabilities_nested_dictionaries_validate_null_before_later_getters() {
             const call = config => capabilities[method](config);
             const config = {
               audio: null,
-              get type() {laterReads++; return method === 'decodingInfo' ? 'file' : 'record';},
+              get type() {laterReads++; return 'webrtc';},
               get video() {laterReads++; return undefined;}
             };
             const promise = call(config);
             assert(promise instanceof Promise, 'conversion failure returns a Promise');
             let error;
             try {await promise;} catch (caught) {error = caught;}
-            assert(error instanceof TypeError && error.message.includes('contentType'), 'null child still validates required contentType');
+            assert(error instanceof TypeError && error.message.includes("not of type 'AudioConfiguration'"), 'null child is not a dictionary');
             assert(laterReads === 0, 'invalid child stops before later fields');
             try {await call({audio: {get contentType() {throw marker;}}});} catch (caught) {error = caught;}
             assert(error === marker, 'child getter exception identity');
@@ -33,14 +33,14 @@ fn media_capabilities_nested_dictionaries_validate_null_before_later_getters() {
               get type() {laterReads++; return 'file';}
             });
           } catch (caught) {error = caught;}
-          assert(error instanceof TypeError && error.message.includes('keySystem'), 'null key system requires keySystem');
+          assert(error instanceof TypeError && error.message.includes("not of type 'MediaCapabilitiesKeySystemConfiguration'"), 'null key system is not a dictionary');
           assert(laterReads === 0, 'invalid key system stops before type');
           const result = await capabilities.encodingInfo({
-            type: 'record',
-            audio: {contentType: 'audio/webm; codecs="opus"'},
+            type: 'webrtc',
+            audio: {contentType: 'audio/opus'},
             video: undefined
           });
-          assert(result.configuration.audio.contentType.includes('audio/webm'), 'present child and absent sibling');
+          assert(result.supported, 'present child and absent sibling');
           return 'ok';
         })().then(
           result => globalThis.__nestedMediaResult = result,
@@ -538,33 +538,15 @@ fn navigator_media_capabilities_resolves_normalized_headless_results() {
             }
           };
           const encodingConfiguration = {
-            type: "record",
-            audio: { contentType: 'audio/webm; codecs="opus"' }
+            type: "webrtc",
+            audio: { contentType: "audio/opus" }
           };
           globalThis.__mediaCapabilitiesResults = "pending";
           Promise.all([
             navigator.mediaCapabilities.decodingInfo(decodingConfiguration),
             navigator.mediaCapabilities.encodingInfo(encodingConfiguration)
           ]).then(([decoding, encoding]) => {
-            globalThis.__mediaCapabilitiesResults = JSON.stringify({
-              decoding: [
-                typeof decoding.supported,
-                decoding.smooth,
-                decoding.powerEfficient,
-                decoding.keySystemAccess,
-                decoding.configuration === decodingConfiguration,
-                decoding.configuration.type,
-                decoding.configuration.video.framerate
-              ],
-              encoding: [
-                typeof encoding.supported,
-                encoding.smooth,
-                encoding.powerEfficient,
-                encoding.configuration === encodingConfiguration,
-                encoding.configuration.type,
-                encoding.configuration.audio.contentType
-              ]
-            });
+            globalThis.__mediaCapabilitiesResults = JSON.stringify({ decoding, encoding });
           });
         })()
         "#,
@@ -574,6 +556,6 @@ fn navigator_media_capabilities_resolves_normalized_headless_results() {
     assert_eq!(
         vm.eval("String(globalThis.__mediaCapabilitiesResults)")
             .expect("MediaCapabilities results should settle"),
-        r#"{"decoding":["boolean",false,false,null,false,"file",24],"encoding":["boolean",false,false,false,"record","audio/webm; codecs=\"opus\""]}"#
+        r#"{"decoding":{"powerEfficient":false,"smooth":true,"supported":true,"keySystemAccess":null},"encoding":{"powerEfficient":true,"smooth":true,"supported":true}}"#
     );
 }

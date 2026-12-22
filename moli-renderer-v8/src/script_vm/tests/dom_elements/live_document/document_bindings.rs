@@ -917,7 +917,7 @@ fn htmlelement_standard_accessors_live_on_owner_prototypes() {
               assert(div.innerText === "hello text" && div.outerText === "hello text", "innerText/outerText behavior");
               assert(div.popover === "hint", "popover behavior");
               assert(
-                div.focusGroup === "toolbar" &&
+                String(div.focusGroup) === "toolbar" &&
                   div.getAttribute("focusgroup") === "toolbar" &&
                   div.focusGroupStart === true &&
                   div.hasAttribute("focusgroupstart") &&

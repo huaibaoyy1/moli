@@ -232,7 +232,7 @@ fn cssom_text_decoration_longhands_reject_invalid_values_and_normalize_valid_one
 
     assert_eq!(
         result,
-        "true|true|true|true|true|true|true|true|true|false|true|true|false|true|false|true|false|true|true|false|true|false|underline overline|underline overline|spelling-error|underline overline|all|all|start end|start end|0px|calc(0.25em) calc(-1ch)|wavy|wavy||calc(40% - 20px)|from-font||calc(45% - 0.3em)|under right|under right|overline from-font dotted green|overline|from-font|dotted|green|overline from-font dotted green|grammar-error|dashed|dashed|none|all|from-font right"
+        "true|false|true|false|true|true|true|true|true|false|false|true|false|false|false|true|false|true|true|false|true|false|underline overline|underline overline|spelling-error|underline overline|all|all|||||wavy|wavy||calc(40% - 20px)|from-font||calc(45% - 0.3em)|under right|under right|overline from-font dotted green|overline|from-font|dotted|green|overline from-font dotted green|grammar-error|dashed|dashed|none|all|from-font right"
     );
 }
 #[test]
@@ -309,7 +309,7 @@ fn cssom_text_decoration_paint_and_webkit_text_stroke_parse() {
 
     assert_eq!(
         result,
-        "true,true,true,true,true,true,true,true,true,true|true|false|true|true|false|match-text|rgb(12, 34, 56)|rgb(12, 34, 56)|context-fill|context-fill|0px green,0px,green|3px currentcolor,3px,currentcolor|1px red"
+        "false,false,false,false,true,true,true,true,true,true|false|false|false|true|false||||||0px green,0px,green|3px currentcolor,3px,currentcolor|1px red"
     );
 }
 #[test]

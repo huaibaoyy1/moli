@@ -63,6 +63,7 @@ pub(super) fn install_worker_performance<'s>(
 /// 构建Worker的Performance原型；scope为模板作用域，返回模板；不创建实例，只供Worker registry在继承EventTarget前安装一次。
 pub(crate) fn build_worker_performance_template<'s>(scope: &mut v8::PinScope<'s, '_, ()>) -> v8::Local<'s, v8::FunctionTemplate> {
     let template = v8::FunctionTemplate::new(scope, worker_performance_constructor);
+    template.set_class_name(v8str(scope, "Performance"));
     let prototype = template.prototype_template(scope);
     WorkerPerformanceTimeOriginDeclaration::initialize_prototype_template(scope, prototype);
     crate::context_bootstrap::install_worker_performance_timeline(scope, prototype);

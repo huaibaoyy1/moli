@@ -796,14 +796,15 @@ impl JsContextHost {
         {
             return parent_top;
         }
+        self.page_top_window(scope).unwrap_or(fallback)
+    }
+
+    /// 页面自身的顶层窗口，与访问者是否位于弹窗内无关；顶层执行上下文尚未建立时返回 `None`。
+    pub(crate) fn page_top_window<'s>(&mut self, scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
         let top_scope = super::super::OwnerDispatchScope::Top;
-        if let Some(top_owner) = self.current_window_execution_context_owner(top_scope)
-            && let Some((_, top_context)) =
-                self.window_execution_context(scope, top_owner, top_scope)
-        {
-            return top_context.global(scope);
-        }
-        fallback
+        let top_owner = self.current_window_execution_context_owner(top_scope)?;
+        let (_, top_context) = self.window_execution_context(scope, top_owner, top_scope)?;
+        Some(top_context.global(scope))
     }
 
     fn child_browsing_context_popup_owner_window_for_realm<'s>(
@@ -835,10 +836,8 @@ impl JsContextHost {
             return Some(projection);
         }
         match endpoint {
-            PendingWindowMessageEndpoint::TopWindow => {
-                let fallback = scope.get_current_context().global(scope);
-                Some(self.child_browsing_context_root_window(scope, accessing_handle, fallback))
-            }
+            // 弹窗内的子框架也可能访问打开者，此处必须是页面顶层窗口而不是子框架所在的弹窗。
+            PendingWindowMessageEndpoint::TopWindow => self.page_top_window(scope),
             PendingWindowMessageEndpoint::ChildWindow(handle) => {
                 self.child_browsing_context_cross_origin_window_proxy(scope, handle)
             }

@@ -37,6 +37,7 @@ fn blank_window_only_materializes_bootstrap_required_interface_objects() {
         ("NavigationHistoryEntry", 1),
         ("NavigationActivation", 1),
         ("EventTarget", 1),
+        ("Window", 1),
         ("CharacterData", 1),
         ("Node", 1),
         ("Document", 1),
@@ -46,8 +47,6 @@ fn blank_window_only_materializes_bootstrap_required_interface_objects() {
         ("DocumentType", 1),
         ("ShadowRoot", 1),
         ("Element", 1),
-        ("HTMLElement", 1),
-        ("HTMLScriptElement", 1),
         ("Text", 1),
         ("Comment", 1),
         ("ProcessingInstruction", 1),
@@ -71,7 +70,6 @@ fn blank_window_only_materializes_bootstrap_required_interface_objects() {
     let mut expected_ready_templates = materialized
         .iter()
         .map(|(name, _)| *name)
-        .chain(["Window"])
         .collect::<Vec<_>>();
     expected_ready_templates.sort_unstable();
     let mut ready_templates = ready_templates;

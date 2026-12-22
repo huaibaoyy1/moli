@@ -764,7 +764,8 @@ pub(in crate::context_bootstrap) fn storage_bucket_estimate_callback<'s>(
     });
     let quota = match quota {
         Some(Some(quota)) => {
-            quota.unwrap_or(crate::context_bootstrap::DEFAULT_ORIGIN_STORAGE_QUOTA_BYTES)
+            // 未自定配额的桶与 `navigator.storage.estimate()` 一样只报告“已用量 + 10 GiB”。
+            quota.unwrap_or_else(|| usage.saturating_add(10 * 1024 * 1024 * 1024))
         }
         Some(None) => {
             reject_storage_bucket_unknown_error(scope, resolver, "estimate");

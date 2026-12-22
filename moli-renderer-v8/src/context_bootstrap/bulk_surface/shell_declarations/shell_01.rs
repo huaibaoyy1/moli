@@ -175,7 +175,6 @@ fn gpu_encoder_undefined_method<'s>(
     rv.set(v8::undefined(scope).into());
 }
 
-use crate::context_bootstrap::feature_policy_profile::{allowed_features as feature_policy_allowed_features_callback, all_features as feature_policy_features_callback, allows_feature as feature_policy_allows_callback, get_allowlist as feature_policy_get_allowlist_callback};
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSTransformValue)]
 struct CSSTransformValueSurfaceDeclaration {
@@ -259,15 +258,15 @@ struct CaptureControllerSurfaceDeclaration {
     zoom_level: (),
     #[webapi(accessor_property, name = "onzoomlevelchange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
     onzoomlevelchange: (),
-    #[webapi(method, name = "decreaseZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
+    #[webapi(method, name = "decreaseZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable, returns_promise)]
     decrease_zoom_level: (),
-    #[webapi(method, name = "forwardWheel", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
+    #[webapi(method, name = "forwardWheel", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable, returns_promise)]
     forward_wheel: (),
     #[webapi(method, name = "getSupportedZoomLevels", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
     get_supported_zoom_levels: (),
-    #[webapi(method, name = "increaseZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
+    #[webapi(method, name = "increaseZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable, returns_promise)]
     increase_zoom_level: (),
-    #[webapi(method, name = "resetZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable)]
+    #[webapi(method, name = "resetZoomLevel", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CaptureController"), enumerable, returns_promise)]
     reset_zoom_level: (),
 }
 
@@ -358,11 +357,11 @@ struct CookieStoreSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CookieStoreManager)]
 struct CookieStoreManagerSurfaceDeclaration {
-    #[webapi(method, name = "getSubscriptions", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable)]
+    #[webapi(method, name = "getSubscriptions", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable, returns_promise)]
     get_subscriptions: (),
-    #[webapi(method, name = "subscribe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable)]
+    #[webapi(method, name = "subscribe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable, returns_promise)]
     subscribe: (),
-    #[webapi(method, name = "unsubscribe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable)]
+    #[webapi(method, name = "unsubscribe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CookieStoreManager"), enumerable, returns_promise)]
     unsubscribe: (),
 }
 
@@ -371,7 +370,7 @@ struct CookieStoreManagerSurfaceDeclaration {
 struct CrashReportContextSurfaceDeclaration {
     #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     delete: (),
-    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::window_members::crash_report_initialize_callback, enumerable)]
+    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::window_members::crash_report_initialize_callback, enumerable, returns_promise)]
     initialize: (),
     #[webapi(method, name = "set", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     set: (),
@@ -387,31 +386,31 @@ struct CreateMonitorSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Credential)]
 struct CredentialSurfaceDeclaration {
-    #[webapi(accessor_property, name = "id", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Credential"), enumerable)]
+    #[webapi(accessor_property, name = "id", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Credential::id"), enumerable)]
     id: (),
-    #[webapi(accessor_property, name = "type", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Credential"), enumerable)]
+    #[webapi(accessor_property, name = "type", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Credential::type"), enumerable)]
     type_: (),
-    #[webapi(static_method, name = "isConditionalMediationAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Credential"), enumerable)]
+    #[webapi(static_method, name = "isConditionalMediationAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "Credential::isConditionalMediationAvailable"), enumerable, returns_promise)]
     is_conditional_mediation_available: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CredentialsContainer)]
 struct CredentialsContainerSurfaceDeclaration {
-    #[webapi(method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable)]
+    #[webapi(method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer::create"), enumerable, returns_promise)]
     create: (),
-    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable)]
+    #[webapi(method, name = "get", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer::get"), enumerable, returns_promise)]
     get: (),
-    #[webapi(method, name = "preventSilentAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable)]
+    #[webapi(method, name = "preventSilentAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer::preventSilentAccess"), enumerable, returns_promise)]
     prevent_silent_access: (),
-    #[webapi(method, name = "store", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer"), enumerable, returns_promise)]
+    #[webapi(method, name = "store", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CredentialsContainer::store"), enumerable, returns_promise)]
     store: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CropTarget)]
 struct CropTargetSurfaceDeclaration {
-    #[webapi(static_method, name = "fromElement", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CropTarget"), enumerable)]
+    #[webapi(static_method, name = "fromElement", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "CropTarget::fromElement"), enumerable, returns_promise)]
     from_element: (),
 }
 
@@ -437,9 +436,9 @@ struct DelayNodeSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DelegatedInkTrailPresenter)]
 struct DelegatedInkTrailPresenterSurfaceDeclaration {
-    #[webapi(accessor_property, name = "presentationArea", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "DelegatedInkTrailPresenter"), enumerable)]
+    #[webapi(accessor_property, name = "presentationArea", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "DelegatedInkTrailPresenter::presentationArea"), enumerable)]
     presentation_area: (),
-    #[webapi(method, name = "updateInkTrailStartPoint", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DelegatedInkTrailPresenter"), enumerable)]
+    #[webapi(method, name = "updateInkTrailStartPoint", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DelegatedInkTrailPresenter::updateInkTrailStartPoint"), enumerable)]
     update_ink_trail_start_point: (),
 }
 
@@ -473,7 +472,7 @@ struct DigitalCredentialSurfaceDeclaration {
     data: (),
     #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DigitalCredential"), enumerable)]
     to_json: (),
-    #[webapi(static_method, name = "userAgentAllowsProtocol", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DigitalCredential"), enumerable)]
+    #[webapi(static_method, name = "userAgentAllowsProtocol", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "DigitalCredential::userAgentAllowsProtocol"), enumerable)]
     user_agent_allows_protocol: (),
 }
 
@@ -484,7 +483,7 @@ struct DocumentPictureInPictureSurfaceDeclaration {
     window: (),
     #[webapi(accessor_property, name = "onenter", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "DocumentPictureInPicture"), enumerable)]
     onenter: (),
-    #[webapi(method, name = "requestWindow", length = 0, callback = crate::context_bootstrap::window_members::request_picture_in_picture_window_callback, enumerable)]
+    #[webapi(method, name = "requestWindow", length = 0, callback = crate::context_bootstrap::window_members::request_picture_in_picture_window_callback, enumerable, returns_promise)]
     request_window: (),
 }
 
@@ -550,21 +549,8 @@ struct EncodedAudioChunkSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::EyeDropper)]
 struct EyeDropperSurfaceDeclaration {
-    #[webapi(method, name = "open", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "EyeDropper"), enumerable)]
+    #[webapi(method, name = "open", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "EyeDropper::open"), enumerable, returns_promise)]
     open: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::FeaturePolicy)]
-struct FeaturePolicySurfaceDeclaration {
-    #[webapi(method, name = "allowedFeatures", length = 0, callback = feature_policy_allowed_features_callback, enumerable)]
-    allowed_features: (),
-    #[webapi(method, name = "allowsFeature", length = 1, callback = feature_policy_allows_callback, enumerable)]
-    allows_feature: (),
-    #[webapi(method, name = "features", length = 0, callback = feature_policy_features_callback, enumerable)]
-    features: (),
-    #[webapi(method, name = "getAllowlistForFeature", length = 1, callback = feature_policy_get_allowlist_callback, enumerable)]
-    get_allowlist_for_feature: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -603,7 +589,7 @@ struct FetchLaterResultSurfaceDeclaration {
 struct FileSystemObserverSurfaceDeclaration {
     #[webapi(method, name = "disconnect", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "FileSystemObserver"), enumerable)]
     disconnect: (),
-    #[webapi(method, name = "observe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "FileSystemObserver"), enumerable)]
+    #[webapi(method, name = "observe", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "FileSystemObserver"), enumerable, returns_promise)]
     observe: (),
 }
 
@@ -618,7 +604,7 @@ struct FontDataSurfaceDeclaration {
     family: (),
     #[webapi(accessor_property, name = "style", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "FontData"), enumerable)]
     style: (),
-    #[webapi(method, name = "blob", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "FontData"), enumerable)]
+    #[webapi(method, name = "blob", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "FontData"), enumerable, returns_promise)]
     blob: (),
 }
 
@@ -627,9 +613,9 @@ struct FontDataSurfaceDeclaration {
 struct GPUSurfaceDeclaration {
     #[webapi(accessor_property, name = "wgslLanguageFeatures", getter = gpu_empty_set_getter, data = crate::util::v8str(scope, "GPU"), enumerable)]
     wgsl_language_features: (),
-    #[webapi(method, name = "getPreferredCanvasFormat", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPU"), enumerable)]
+    #[webapi(method, name = "getPreferredCanvasFormat", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPU::getPreferredCanvasFormat"), enumerable)]
     get_preferred_canvas_format: (),
-    #[webapi(method, name = "requestAdapter", length = 0, callback = gpu_null_promise_callback, data = crate::util::v8str(scope, "GPU"), enumerable)]
+    #[webapi(method, name = "requestAdapter", length = 0, callback = gpu_null_promise_callback, data = crate::util::v8str(scope, "GPU"), enumerable, returns_promise)]
     request_adapter: (),
 }
 
@@ -642,7 +628,7 @@ struct GPUAdapterSurfaceDeclaration {
     limits: (),
     #[webapi(accessor_property, name = "info", getter = gpu_adapter_undefined_getter, data = crate::util::v8str(scope, "GPUAdapter"), enumerable)]
     info: (),
-    #[webapi(method, name = "requestDevice", length = 0, callback = gpu_adapter_promise_callback, data = crate::util::v8str(scope, "GPUAdapter"), enumerable)]
+    #[webapi(method, name = "requestDevice", length = 0, callback = gpu_adapter_promise_callback, data = crate::util::v8str(scope, "GPUAdapter"), enumerable, returns_promise)]
     request_device: (),
 }
 
@@ -694,7 +680,7 @@ struct GPUBufferSurfaceDeclaration {
     destroy: (),
     #[webapi(method, name = "getMappedRange", length = 0, callback = gpu_empty_buffer_callback, data = crate::util::v8str(scope, "GPUBuffer"), enumerable)]
     get_mapped_range: (),
-    #[webapi(method, name = "mapAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUBuffer"), enumerable)]
+    #[webapi(method, name = "mapAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUBuffer"), enumerable, returns_promise)]
     map_async: (),
     #[webapi(method, name = "unmap", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUBuffer"), enumerable)]
     unmap: (),
@@ -822,7 +808,7 @@ struct GPUDeviceSurfaceDeclaration {
     limits: (),
     #[webapi(accessor_property, name = "adapterInfo", getter = gpu_device_undefined_getter, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     adapter_info: (),
-    #[webapi(accessor_property, name = "lost", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
+    #[webapi(accessor_property, name = "lost", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable, returns_promise)]
     lost: (),
     #[webapi(accessor_property, name = "queue", getter = gpu_device_undefined_getter, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     queue: (),
@@ -840,7 +826,7 @@ struct GPUDeviceSurfaceDeclaration {
     create_command_encoder: (),
     #[webapi(method, name = "createComputePipeline", length = 1, callback = gpu_undefined_method, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     create_compute_pipeline: (),
-    #[webapi(method, name = "createComputePipelineAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
+    #[webapi(method, name = "createComputePipelineAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable, returns_promise)]
     create_compute_pipeline_async: (),
     #[webapi(method, name = "createPipelineLayout", length = 1, callback = gpu_undefined_method, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     create_pipeline_layout: (),
@@ -850,7 +836,7 @@ struct GPUDeviceSurfaceDeclaration {
     create_render_bundle_encoder: (),
     #[webapi(method, name = "createRenderPipeline", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     create_render_pipeline: (),
-    #[webapi(method, name = "createRenderPipelineAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
+    #[webapi(method, name = "createRenderPipelineAsync", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable, returns_promise)]
     create_render_pipeline_async: (),
     #[webapi(method, name = "createSampler", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     create_sampler: (),
@@ -862,7 +848,7 @@ struct GPUDeviceSurfaceDeclaration {
     destroy: (),
     #[webapi(method, name = "importExternalTexture", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     import_external_texture: (),
-    #[webapi(method, name = "popErrorScope", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
+    #[webapi(method, name = "popErrorScope", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable, returns_promise)]
     pop_error_scope: (),
     #[webapi(method, name = "pushErrorScope", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUDevice"), enumerable)]
     push_error_scope: (),
@@ -1020,10 +1006,6 @@ pub(super) fn install<'s>(
         "EyeDropper" => {
             EyeDropperSurfaceDeclaration::initialize_template(scope, template);
             EyeDropperSurfaceDeclaration::initialize_prototype_template(scope, prototype);
-        }
-        "FeaturePolicy" => {
-            FeaturePolicySurfaceDeclaration::initialize_template(scope, template);
-            FeaturePolicySurfaceDeclaration::initialize_prototype_template(scope, prototype);
         }
         "FederatedCredential" => {
             FederatedCredentialSurfaceDeclaration::initialize_template(scope, template);

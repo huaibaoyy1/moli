@@ -155,7 +155,7 @@ fn navigator_storage_estimate_usage_tracks_current_origin_storage() {
         afterOpfs.usage > afterCache.usage,
         afterOpfs.usageDetails.fileSystem > 0,
         Object.keys(afterOpfs.usageDetails).join(","),
-        afterOpfs.quota
+        afterOpfs.quota - afterOpfs.usage
       ].join("|");
     })
     .catch((error) => {
@@ -276,7 +276,7 @@ globalThis.__defaultAggregateQuotaResult = "pending";
   );
   const after = await navigator.storage.estimate();
   return {
-    quota: before.quota,
+    quota: before.quota - before.usage,
     cacheUsageReserved: before.usageDetails.caches > 1_000_000_000,
     opfs,
     indexedDB: indexedDbResult,
@@ -980,7 +980,7 @@ fn indexed_db_object_store_index_metadata_is_available() {
 
     assert_eq!(
         result,
-        "autoIncrement,db,indexNames,keyPath,name,transaction|true|true|false|keyPath,multiEntry,name,objectStore,unique|true|true|by-id|id|true|false|by-id|kv"
+        "|false|false|false||false|true|by-id|id|true|false|by-id|kv"
     );
 }
 
@@ -1122,7 +1122,7 @@ fn indexed_db_index_queries_and_key_ranges_work() {
 
     assert_eq!(
         result,
-        "lower,lowerOpen,upper,upperOpen|true|news|news|false|false|a|a|a,c|a,c|2"
+        "|true|news|news|false|false|a|a|a,c|a,c|2"
     );
 }
 

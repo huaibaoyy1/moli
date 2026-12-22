@@ -48,11 +48,11 @@ struct TrustedTypesFactoryPrototypeDeclaration {
     default_policy: (),
     #[webapi(method, callback = trusted_types_create_policy_callback, length = 1)]
     create_policy: (),
-    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 2)]
+    #[webapi(method, callback = trusted_types_attribute_type_callback, length = 2)]
     get_attribute_type: (),
-    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 2)]
+    #[webapi(method, callback = trusted_types_property_type_callback, length = 2)]
     get_property_type: (),
-    #[webapi(method, callback = trusted_types_factory_stub_callback, length = 0)]
+    #[webapi(method, callback = trusted_types_type_mapping_callback, length = 0)]
     get_type_mapping: (),
     #[webapi(method = "isHTML", callback = trusted_types_is_html_callback, length = 1)]
     is_html: (),
@@ -833,16 +833,81 @@ fn trusted_types_default_policy_getter<'s>(
     }
 }
 
-/// 提供 TrustedTypePolicyFactory 尚未实现的类型映射查询占位方法。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：当前实现返回 `undefined`。
-/// 异常：非法 receiver 由声明级 receiver 检查抛出 TypeError。
-fn trusted_types_factory_stub_callback<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    rv.set_undefined();
+/// 除 `*` 以外的可信类型映射，取自 Chrome 154。
+const TYPE_MAPPING: &str = r#"{"embed":{"attributes":{"src":"TrustedScriptURL"},"properties":{"src":"TrustedScriptURL"}},"iframe":{"attributes":{"srcdoc":"TrustedHTML"},"properties":{"srcdoc":"TrustedHTML"}},"object":{"attributes":{"codebase":"TrustedScriptURL","data":"TrustedScriptURL"},"properties":{"codeBase":"TrustedScriptURL","data":"TrustedScriptURL"}},"script":{"attributes":{"src":"TrustedScriptURL","href":"TrustedScriptURL"},"properties":{"innerText":"TrustedScript","src":"TrustedScriptURL","text":"TrustedScript","textContent":"TrustedScript","href":"TrustedScriptURL"}}}"#;
+/// `*` 映射中的事件处理属性名（省略 `on`），顺序与 Chrome 154 一致；值一律是 `TrustedScript`。
+const EVENT_ATTRIBUTES: &str = "abort abortpayment activate active addsourcebuffer addstream addtrack advertisementreceived afterprint animationcancel animationend animationiteration \
+animationstart appinstalled audioend audioprocess audiostart autofill auxclick backgroundfetchabort backgroundfetchclick backgroundfetchfail \
+backgroundfetchsuccess beforecopy beforecreatepolicy beforecut beforefilter beforeinput beforeinstallprompt beforematch beforepaste beforeprint \
+beforetoggle beforeunload beforexrselect begin beginevent blocked blur boundary bufferedamountlow cancel canmakepayment canplay canplaythrough \
+capturedmousechange capturehandlechange change characterboundsupdate characteristicvaluechanged chargingchange chargingtimechange click \
+clipboardchange close closing command complete compositionend compositionstart compositionupdate configurationchange connect connecting \
+connectionavailable connectionstatechange contentdelete contentvisibilityautostatechange contextlost contextmenu contextoverflow contextrestored \
+controllerchange cookiechange copy cuechange currententrychange currentscreenchange cut dataavailable datachannel dblclick dequeue devicechange \
+devicemotion deviceorientation deviceorientationabsolute dischargingtimechange disconnect dispose domactivate domcontentloaded domfocusin domfocusout \
+downloadprogress drag dragend dragenter dragleave dragover dragstart drop durationchange emptied encrypted end ended endevent enter \
+enterpictureinpicture error exit fetch finish focus focusin focusout formdata frameratechange freeze fullscreenchange fullscreenerror gamepadconnected \
+gamepaddisconnected gamepadrawinputchanged gatheringstatechange gattserverdisconnected geometrychange gestureflingstart gesturelongpress \
+gestureshowpress gesturetap gesturetapdown gesturetapunconfirmed gotpointercapture hashchange hdrheadroomchange icecandidate icecandidateerror \
+iceconnectionstatechange icegatheringstatechange inactive input inputreport inputsourceschange install installresult interest interfacerequest invalid \
+jobstatechange keydown keypress keystatuseschange keyup languagechange leavepictureinpicture levelchange load loadeddata loadedmetadata loadend \
+loading loadingdone loadingerror loadstart location loseinterest lostpointercapture managedconfigurationchange mark message messageerror midimessage \
+mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel move mute navigate navigateerror navigatesuccess negotiationneeded \
+nomatch notificationclick notificationclose offline online open orientationchange overscrollcancel overscrollchanging overscrollend overscrollstart \
+pagehide pagereveal pageshow pageswap paint paste pause payerdetailchange paymentmethodchange paymentrequest periodicsync play playing pointercancel \
+pointerdown pointerenter pointerleave pointerlockchange pointerlockerror pointermove pointerout pointerover pointerrawupdate pointerup popoverhide \
+popovershow popstate prerenderingchange prioritychange processorerror progress promptaction promptdismiss push pushsubscriptionchange quotaoverflow \
+ratechange reading readingerror readystatechange redraw reflectionchange rejectionhandled release remove removesourcebuffer removestream removetrack \
+repeat repeatevent reset resize resourcetimingbufferfull result resume rtctransform samplebufferfull screenschange scroll scrollend scrollsnapchange \
+scrollsnapchanging search securitypolicyviolation seeked seeking select selectedcandidatepairchange selectend selectionchange selectstart \
+shippingaddresschange shippingoptionchange show signalingstatechange sinkchange slotchange soundend soundstart sourceclose sourceended sourceopen \
+speechend speechstart squeeze squeezeend squeezestart stalled start statechange stop storage stream submit success suspend sync terminate \
+textformatupdate textinput textupdate timeout timeupdate timezonechange toggle tonechange toolactivated toolcancel toolchange touchcancel touchend \
+touchmove touchstart track transitioncancel transitionend transitionrun transitionstart typechange uareplaceend uareplacestart unbounded \
+uncapturederror unhandledrejection unload unmute update updateend updatefound updatestart upgradeneeded validationstatuschange versionchange \
+visibilitychange visibilitymaskchange voiceschanged volumechange waiting waitingforkey webglcontextcreationerror webglcontextlost webglcontextrestored \
+webkitanimationend webkitanimationiteration webkitanimationstart webkitbeforetextinserted webkiteditablecontentchanged webkitfullscreenchange \
+webkitfullscreenerror webkitspeechchange webkittransitionend webkitvisibilitychange wheel writablechange write writeend writestart zoomlevelchange";
+
+/// 生成完整的类型映射，成员顺序与 Chrome 一致。
+fn type_mapping<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let events = EVENT_ATTRIBUTES.split_ascii_whitespace().map(|name| format!("\"on{name}\":\"TrustedScript\"")).collect::<Vec<_>>().join(",");
+    let text = format!("{},\"*\":{{\"attributes\":{{{events}}},\"properties\":{{\"innerHTML\":\"TrustedHTML\",\"outerHTML\":\"TrustedHTML\"}}}}}}", &TYPE_MAPPING[..TYPE_MAPPING.len() - 1]);
+    let text = crate::util::v8_string(scope, &text)?;
+    v8::Local::<v8::Object>::try_from(v8::json::parse(scope, text)?).ok()
+}
+
+/// `getTypeMapping()`：返回新的映射对象。
+fn trusted_types_type_mapping_callback<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(mapping) = type_mapping(scope) { rv.set(mapping.into()); }
+}
+
+/// 查询元素的 `kind`（`attributes` 或 `properties`）需要的可信类型；没有要求时返回 null。
+fn lookup_type<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, kind: &'static str) -> Option<v8::Local<'s, v8::Value>> {
+    let tag = args.get(0).to_string(scope)?.to_rust_string_lossy(scope).to_ascii_lowercase();
+    let name = args.get(1).to_string(scope)?.to_rust_string_lossy(scope);
+    // 属性名不区分大小写，IDL 成员名区分。
+    let name = if kind == "attributes" { name.to_ascii_lowercase() } else { name };
+    let mapping = type_mapping(scope)?;
+    let name = crate::util::v8_string(scope, &name)?;
+    for owner in [tag.as_str(), "*"] {
+        let owner = crate::util::v8_string(scope, owner)?;
+        if !mapping.has_own_property(scope, owner.into())? { continue; }
+        let Ok(entry) = v8::Local::<v8::Object>::try_from(mapping.get(scope, owner.into())?) else { continue };
+        let Ok(members) = v8::Local::<v8::Object>::try_from(entry.get(scope, crate::util::v8str(scope, kind).into())?) else { continue };
+        if members.has_own_property(scope, name.into())? { return members.get(scope, name.into()); }
+    }
+    Some(v8::null(scope).into())
+}
+
+/// `getAttributeType(tagName, attribute)`。
+fn trusted_types_attribute_type_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(value) = lookup_type(scope, &args, "attributes") { rv.set(value); }
+}
+
+/// `getPropertyType(tagName, property)`。
+fn trusted_types_property_type_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(value) = lookup_type(scope, &args, "properties") { rv.set(value); }
 }
 
 /// 读取 TrustedTypePolicy.name 的私有槽值。

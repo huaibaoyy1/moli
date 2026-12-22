@@ -111,13 +111,13 @@ pub(super) fn window_current_dispatch_scope<'s>(
     receiver: v8::Local<'s, v8::Object>,
     host: &JsContextHost,
 ) -> Option<OwnerDispatchScope> {
-    if let Some(handle) = crate::native_bridge::active_child_window_handle(scope) {
-        return Some(OwnerDispatchScope::Child(handle));
-    }
     // The receiver's concrete realm identifies its LocalWindow. An iframe
     // element's marker survives removal and can belong to a replacement Window.
     let context = receiver.get_creation_context(scope)?;
-    let identity = host.window_execution_context_identity_for_access_check(context)?;
+    let Some(identity) = host.window_execution_context_identity_for_access_check(context) else {
+        // 尚未登记身份的 Realm 才看当前派发的子窗口；否则子框架回调期间访问父窗口会查到子文档。
+        return crate::native_bridge::active_child_window_handle(scope).map(OwnerDispatchScope::Child);
+    };
     host.window_execution_context_identity_is_current(identity)
         .then(|| identity.dispatch_scope())
 }

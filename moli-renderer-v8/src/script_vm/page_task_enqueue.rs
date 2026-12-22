@@ -803,6 +803,13 @@ impl ScriptVm {
         })
     }
 
+    /// 等过一帧并执行到期任务，使相交与尺寸观察者的投递发生。
+    #[cfg(test)]
+    pub(crate) fn run_observer_frame_for_test(&mut self) {
+        std::thread::sleep(std::time::Duration::from_millis(crate::observer_runtime::OBSERVER_FRAME_DELAY_MS + 8));
+        while self.has_ready_timeout() { self.run_next_timeout_for_test().expect("observer frame should run"); }
+    }
+
     /// Complete one timer in a low-level ScriptVm fixture without a Page owner
     /// slot.
     ///

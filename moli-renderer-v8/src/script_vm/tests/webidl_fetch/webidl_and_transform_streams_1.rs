@@ -20,7 +20,7 @@ fn webidl_required_nullable_dictionary_rejects_undefined_member() {
             .expect_err("absent required nullable member should be rejected");
             assert_eq!(
                 absent_error.to_string(),
-                "Failed to read the 'value' property from 'NullableRequiredDictionaryProbe': Required member is undefined."
+                "NullableRequiredDictionaryProbe: value: Required member is undefined."
             );
 
             let explicit_undefined = NullableRequiredDictionaryValueProbe {
@@ -34,7 +34,7 @@ fn webidl_required_nullable_dictionary_rejects_undefined_member() {
             .expect_err("undefined required nullable member should be rejected");
             assert_eq!(
                 undefined_error.to_string(),
-                "Failed to read the 'value' property from 'NullableRequiredDictionaryProbe': Required member is undefined."
+                "NullableRequiredDictionaryProbe: value: Required member is undefined."
             );
 
             let explicit_null = NullableRequiredDictionaryValueProbe {

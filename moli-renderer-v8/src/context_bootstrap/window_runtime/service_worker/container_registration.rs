@@ -80,6 +80,11 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_register_callback<'
         return;
     };
     let promise = resolver.get_promise(scope);
+    if request_context.is_blank_document() {
+        reject_service_worker_promise_with_dom_exception(scope, resolver, "Failed to register a ServiceWorker: The document is in an invalid state.", "InvalidStateError");
+        rv.set(promise.into());
+        return;
+    }
     let (script_url, scope_url) = match resolve_service_worker_registration_urls(request_context.document_url(), &script, options.requested_scope.as_deref()) {
         Ok(urls) => urls,
         Err(ServiceWorkerUrlError::Type(message)) => {
@@ -780,6 +785,11 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_get_registration_ca
         rv.set(promise.into());
         return;
     };
+    if request_context.is_blank_document() {
+        reject_service_worker_promise_with_dom_exception(scope, resolver, "Failed to get a ServiceWorkerRegistration: The document is in an invalid state.", "InvalidStateError");
+        rv.set(promise.into());
+        return;
+    }
     let client_url = match service_worker_client_url(request_context.document_url(), &parsed.client_url) {
         Ok(client_url) => client_url,
         Err(message) => {
@@ -814,13 +824,18 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_get_registrations_c
         return;
     };
     let owner = service_worker_container_owner_scope(scope, args.this());
-    let states = context_host_ptr_from_global_bridge(scope)
-        .and_then(|host_ptr| {
-            let host = unsafe { &mut *host_ptr };
-            let request_context = host.service_worker_window_request_context(owner)?;
-            Some(host.service_worker_registrations(&request_context))
-        })
-        .unwrap_or_default();
+    let states = match context_host_ptr_from_global_bridge(scope).and_then(|host_ptr| {
+        let host = unsafe { &mut *host_ptr };
+        let request_context = host.service_worker_window_request_context(owner)?;
+        Some((!request_context.is_blank_document()).then(|| host.service_worker_registrations(&request_context)))
+    }) {
+        Some(None) => {
+            reject_service_worker_promise_with_dom_exception(scope, resolver, "Failed to get ServiceWorkerRegistration objects: The document is in an invalid state.", "InvalidStateError");
+            rv.set(resolver.get_promise(scope).into());
+            return;
+        }
+        states => states.flatten().unwrap_or_default(),
+    };
     let registrations = v8::Array::new(scope, states.len() as i32);
     for (index, state) in states.into_iter().enumerate() {
         let registration = build_service_worker_registration_object_for_container(

@@ -39,7 +39,7 @@ fn event_field_getters_are_shared_within_a_realm_without_capturing_instances() {
   const source = own(toggle, 'source');
   return JSON.stringify({
     getterCount: getters.size,
-    fieldCount: Object.keys(first).length,
+    fieldCount: [...function* () { for (const name in first) if (own(first, name).get) yield name; }()].length,
     base: type.get === own(new Event('base'), 'type').get,
     realm: type.get instanceof Function && childType.get instanceof other.Function &&
       childType.get !== type.get && !(childType.get instanceof Function),

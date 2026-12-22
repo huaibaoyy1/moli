@@ -399,12 +399,26 @@ fn settle_service_worker_fetch_handled_for_pending(
             let _ = resolver.resolve(scope, value.into());
         }
         ServiceWorkerFetchResult::Failure(message) => {
-            let reason =
-                crate::context_bootstrap::new_dom_exception_value(scope, message, "NetworkError");
+            let message = service_worker_fetch_network_error_message(&pending.request_url, message);
+            let reason = crate::context_bootstrap::new_dom_exception_value(scope, &message, "NetworkError");
             let _ = resolver.reject(scope, reason);
         }
     }
     true
+}
+
+/// 把内部失败原因转成 `FetchEvent.handled` 对页面可见的文案（Chrome 154 实测）。
+///
+/// `failure` 是内部诊断文字，主线程按它分类，因此只在这里转换；未单独实测的原因一律按“承诺被拒绝”表述。
+fn service_worker_fetch_network_error_message(request_url: &str, failure: &str) -> String {
+    let reason = match failure {
+        "FetchEvent was canceled without respondWith()." => "preventDefault() was called without calling respondWith().",
+        "FetchEvent.respondWith rejected an error Response." => "the promise was resolved with an error response object.",
+        // Chrome 里已开始读取的正文同样报“已锁定”。
+        "FetchEvent.respondWith rejected a Response whose body is locked." | "FetchEvent.respondWith rejected a Response whose body is already used." => "a Response whose \"body\" is locked cannot be used to respond to a request.",
+        _ => "the promise was rejected.",
+    };
+    format!("The FetchEvent for \"{request_url}\" resulted in a network error response: {reason}")
 }
 
 fn resolve_service_worker_fetch_handled_for_event(

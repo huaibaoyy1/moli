@@ -207,7 +207,7 @@ struct DataTransferItemPrototypeMethodsDeclaration {
     get_as_string: (),
     #[webapi(method = "webkitGetAsEntry", length = 0, callback = data_transfer_item_webkit_get_as_entry_callback)]
     webkit_get_as_entry: (),
-    #[webapi(method = "getAsFileSystemHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransferItem"))]
+    #[webapi(method = "getAsFileSystemHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransferItem"), returns_promise)]
     get_as_file_system_handle: (),
 }
 

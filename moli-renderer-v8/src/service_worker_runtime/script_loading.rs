@@ -224,7 +224,7 @@ pub(super) fn load_service_worker_script_source_for_params(
     }
     crate::worker::ensure_worker_script_mime_acceptable(&response.final_url, &response.headers, response.body_bytes())
         .map_err(|_| match crate::worker::worker_response_content_type(&response.headers) {
-            Some(mime) => format!("The script has an unsupported MIME type ('{mime}')."),
+            Some(mime) => format!("The script has an unsupported MIME type ('{}').", mime.split(';').next().unwrap_or_default()),
             None => "The script does not have a MIME type.".to_owned(),
         })?;
     let service_worker_allowed_header = service_worker_allowed_header_value(&response.headers);

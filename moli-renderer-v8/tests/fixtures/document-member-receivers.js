@@ -54,6 +54,8 @@ async function documentMemberReceiverProbe() {
                   continue;
                 }
                 try { await result; } catch (error) { caught = error; }
+              } else if (!caught && result instanceof realm.Promise) {
+                try { await result; } catch (error) { caught = error; }
               }
               if (lenient) {
                 if (caught || result !== undefined) errors.push([index, caught ? caught.name : 'returned a value']);

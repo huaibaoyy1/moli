@@ -648,11 +648,6 @@ fn navigator_scalar_access_does_not_materialize_unused_same_object_children() {
                   navigator.webkitTemporaryStorage,
                   navigator.webkitTemporaryStorage
                 ],
-                [
-                  "webkitPersistentStorage",
-                  navigator.webkitPersistentStorage,
-                  navigator.webkitPersistentStorage
-                ],
                 ["mediaDevices", navigator.mediaDevices, navigator.mediaDevices],
                 ["serviceWorker", navigator.serviceWorker, navigator.serviceWorker],
                 ["clipboard", navigator.clipboard, navigator.clipboard],
@@ -704,7 +699,6 @@ fn navigator_scalar_access_does_not_materialize_unused_same_object_children() {
             "permissions",
             "storage",
             "webkitTemporaryStorage",
-            "webkitPersistentStorage",
             "mediaDevices",
             "serviceWorker",
             "clipboard",

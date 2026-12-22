@@ -1120,7 +1120,7 @@ fn xml_http_request_send_body_applies_webidl_conversion() {
                 };
             assert_eq!(
                 symbol_error.to_string(),
-                "XMLHttpRequest.send: Argument 1 can not be converted to USVString"
+                "Failed to execute 'send' on 'XMLHttpRequest': Cannot convert a Symbol value to a string"
             );
 
             let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
@@ -2371,7 +2371,7 @@ __swNonStreamFailurePromise.then(
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__swNonStreamFailureProbe)")
             .expect("fetch rejection probe should evaluate"),
-        format!(r#"["TypeError:{rejection_message}"]"#)
+        r#"["TypeError:Failed to fetch"]"#
     );
 
     let records: Vec<_> = vm

@@ -186,7 +186,9 @@ fn image_data_width_height_from_webidl_args<'s>(
     let width = image_data_dimension_from_long(scope, parsed.sw, "The source width is zero or not a number.")?;
     let height = image_data_dimension_from_long(scope, parsed.sh, "The source height is zero or not a number.")?;
     if byte_len(width, height).is_none() {
-        crate::util::throw_range_error(scope, "Out of memory at ImageData creation");
+        // Blink 在长度溢出 32 位与分配失败时用两条只差句点的文案。
+        let overflowed = u128::from(width) * u128::from(height) * 4 > u128::from(u32::MAX);
+        crate::util::throw_range_error(scope, if overflowed { "Out of memory at ImageData creation." } else { "Out of memory at ImageData creation" });
         return None;
     }
     Some((width, height))

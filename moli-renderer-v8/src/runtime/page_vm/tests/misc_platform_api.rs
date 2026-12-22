@@ -440,7 +440,7 @@ JSON.stringify(__legacyQuotaOpaqueEvents)
             page_vm
                 .vm_mut()
                 .eval("__legacyQuotaOpaqueEvents.join('|')")?,
-            "apply:true:1|error:true:1:NotSupportedError:[object DOMError]:false:DOMError:The implementation did not support the requested type of object or operation.:false:undefined|microtask:error"
+            "apply:true:1|error:true:1:NotSupportedError:[object DOMError]:false:DOMError:The implementation did not support the requested type of object or operation.:true:function|microtask:error"
         );
         Ok::<_, anyhow::Error>(())
     })

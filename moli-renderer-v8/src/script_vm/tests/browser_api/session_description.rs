@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn rtc_session_description_requires_a_dictionary_with_a_valid_type() {
+fn rtc_session_description_accepts_missing_type_and_rejects_invalid_values() {
     let mut vm = new_storage_test_vm("http://session-description.test/");
     let result = vm.eval(r#"
       (() => {
@@ -9,13 +9,17 @@ fn rtc_session_description_requires_a_dictionary_with_a_valid_type() {
           try { callback(); return false; } catch (error) { return error instanceof TypeError; }
         };
         const checks = [
-          RTCSessionDescription.length === 1,
+          RTCSessionDescription.length === 0,
           RTCSessionDescription.name === 'RTCSessionDescription',
           rejects(() => RTCSessionDescription({type: 'offer'})),
-          rejects(() => new RTCSessionDescription())
+          new RTCSessionDescription().type === null
         ];
-        for (const value of [undefined, null, {}, true, 3, 'offer', Symbol(), 1n,
-          {type: undefined}, {type: null}, {type: ''}, {type: 'Offer'},
+        // Blink 的 type 成员不是必填，缺省时为 null。
+        for (const value of [undefined, null, {}, {type: undefined}, {sdp: ''}]) {
+          const empty = new RTCSessionDescription(value);
+          checks.push(empty.type === null, empty.sdp === '');
+        }
+        for (const value of [true, 3, 'offer', Symbol(), 1n, {type: null}, {type: ''}, {type: 'Offer'},
           {type: ' offer'}, {type: 'answer\0'}, {type: Symbol()}, {type: 1}]) {
           checks.push(rejects(() => new RTCSessionDescription(value)));
         }
@@ -70,15 +74,13 @@ fn rtc_session_description_converts_members_in_order_and_preserves_exceptions() 
           checks.push(false);
         } catch (caught) { checks.push(caught instanceof TypeError, !typeRead); }
         let sdpRead = false;
-        try { new RTCSessionDescription({get sdp() { sdpRead = true; return ''; }}); checks.push(false); }
-        catch (caught) { checks.push(caught instanceof TypeError, sdpRead); }
+        checks.push(new RTCSessionDescription({get sdp() { sdpRead = true; return ''; }}).type === null, sdpRead);
         Object.defineProperty(Object.prototype, 'type', {
           configurable: true, get() { throw error; }
         });
         try {
           for (const value of [undefined, null]) {
-            try { new RTCSessionDescription(value); checks.push(false); }
-            catch (caught) { checks.push(caught instanceof TypeError); }
+            checks.push(new RTCSessionDescription(value).type === null);
           }
         } finally { delete Object.prototype.type; }
         const clone = new RTCSessionDescription(description);

@@ -144,7 +144,7 @@ struct MediaStreamTrackPrototypeDeclaration {
     stats: (),
     #[webapi(accessor_property, name = "contentHint", getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     content_hint: (),
-    #[webapi(method, name = "applyConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "applyConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable, returns_promise)]
     apply_constraints: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     clone: (),
@@ -395,9 +395,9 @@ struct MIDIPortPrototypeDeclaration {
     version: (),
     #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     onstatechange: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIPort"), enumerable, returns_promise)]
     close: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIPort"), enumerable, returns_promise)]
     open: (),
 }
 
@@ -422,9 +422,9 @@ struct PaymentResponsePrototypeDeclaration {
     payer_phone: (),
     #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     onpayerdetailchange: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable, returns_promise)]
     complete: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable, returns_promise)]
     retry: (),
     #[webapi(method, name = "toJSON", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     to_json: (),
@@ -435,7 +435,7 @@ struct PaymentResponsePrototypeDeclaration {
 struct PressureObserverPrototypeDeclaration {
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     disconnect: (),
-    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable, returns_promise)]
     observe: (),
     #[webapi(method, name = "takeRecords", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     take_records: (),

@@ -134,11 +134,7 @@ pub(super) fn install_blob_template_bindings<'s>(
     }
 }
 
-/// 为暂未实现的 Blob.textStream 保留 WebIDL receiver 校验。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 携带调用 receiver，`rv` 接收返回值。
-/// 返回值为 `undefined`；receiver 非 Blob 时抛出 `TypeError`。
-/// 调用注意事项：该占位方法只保证表面 API 和非法调用语义，不执行实际流式读取。
+/// `Blob.textStream()`：返回 UTF-8 解码后的可读流；接收者不是 Blob 时抛 `TypeError`。
 pub(super) fn blob_text_stream_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -148,7 +144,19 @@ pub(super) fn blob_text_stream_callback<'s>(
         webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set_undefined();
+    if let Some(stream) = blob_byte_stream(scope, args.this())
+        .and_then(|source| crate::context_bootstrap::decoded_text_stream(scope, source))
+    {
+        rv.set(stream.into());
+    }
+}
+
+/// 以 Blob 全部内容创建字节流；不是 Blob 或缓冲区创建失败时返回 `None`。
+fn blob_byte_stream<'s>(scope: &mut v8::PinScope<'s, '_>, blob: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let bytes = blob_bytes_from_object(scope, blob)?;
+    let len = bytes.len();
+    let buffer = array_buffer_from_bytes(scope, bytes)?;
+    crate::context_bootstrap::new_readable_stream_from_array_buffer(scope, buffer, len)
 }
 
 fn blob_size_attribute_getter_callback<'s>(
@@ -204,22 +212,9 @@ pub(super) fn blob_stream_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(bytes) = blob_bytes_from_object(scope, args.this()) else {
-        rv.set(v8::undefined(scope).into());
-        return;
-    };
-    let len = bytes.len();
-    let Some(buffer) = array_buffer_from_bytes(scope, bytes) else {
-        rv.set(v8::undefined(scope).into());
-        return;
-    };
-    let Some(stream) =
-        crate::context_bootstrap::new_readable_stream_from_array_buffer(scope, buffer, len)
-    else {
-        rv.set(v8::undefined(scope).into());
-        return;
-    };
-    rv.set(stream.into());
+    if let Some(stream) = blob_byte_stream(scope, args.this()) {
+        rv.set(stream.into());
+    }
 }
 
 pub(super) fn blob_slice_callback<'s>(

@@ -207,12 +207,12 @@ fn image_data_dimension_arg(
     value: v8::Local<'_, v8::Value>,
     side: &str,
 ) -> Option<u32> {
-    let number = value.number_value(scope)?;
-    if !number.is_finite() || number <= 0.0 || number > i32::MAX as f64 {
+    let dimension = value.uint32_value(scope)?;
+    if dimension == 0 {
         throw_image_data_size_error(scope, &format!("The source {side} is zero or not a number."));
         return None;
     }
-    Some(number as u32)
+    Some(dimension)
 }
 
 fn image_data_color_space_arg<'s>(
@@ -256,8 +256,12 @@ fn image_data_expected_len(
     width: u32,
     height: u32,
 ) -> Option<usize> {
-    rgba8_byte_len(width, height).or_else(|| {
+    if u128::from(width) * u128::from(height) * 4 > u128::from(u32::MAX) {
         throw_image_data_size_error(scope, "The requested image size exceeds the supported range.");
+        return None;
+    }
+    rgba8_byte_len(width, height).or_else(|| {
+        crate::util::throw_range_error(scope, "Out of memory at ImageData creation");
         None
     })
 }

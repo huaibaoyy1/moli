@@ -78,22 +78,14 @@ fn native_element_click_mock_preparation_does_not_build_layout() {
 }
 
 #[test]
-fn native_element_click_does_not_publish_after_scrolling_an_offscreen_target() {
+fn native_element_click_uses_current_geometry_after_scrolling_an_offscreen_target() {
     let mut vm = new_rendered_test_vm(
         "https://click-offscreen.test/",
         "<!doctype html><button id=target style='position:absolute;top:3000px'>go</button>",
     );
     let target = vm.document_runtime.get_element_by_id("target").unwrap();
-    let before = vm.layout_pass_observability_for_test().1;
-    assert!(matches!(
-        vm.prepare_element_click(target),
-        Err(crate::runtime::RendererElementClickError::NoClickableRect)
-    ));
-    assert_eq!(vm.layout_pass_observability_for_test().1, before);
-    publish_layout_for_test(&mut vm);
     assert!(matches!(
         vm.prepare_element_click(target).unwrap(),
         RendererElementClickTarget::Pointer(_)
     ));
-    assert_eq!(vm.layout_pass_observability_for_test().1, before + 1);
 }

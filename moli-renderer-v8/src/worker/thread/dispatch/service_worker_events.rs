@@ -298,6 +298,7 @@ fn dispatch_service_worker_fetch_event_in_context<'s>(
                 owner: event.owner.clone(),
                 result: ServiceWorkerFetchResult::Fallback,
             },
+            event.request.url.to_string(),
             event.request.request_mode,
             event.request.destination,
         );

@@ -86,6 +86,6 @@ pub(super) struct WebGl1Part1 {
     member_439: (),
     #[webapi(method = "drawingBufferStorage", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
     member_440: (),
-    #[webapi(method = "makeXRCompatible", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"))]
+    #[webapi(method = "makeXRCompatible", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WebGLRenderingContext"), returns_promise)]
     member_441: (),
 }

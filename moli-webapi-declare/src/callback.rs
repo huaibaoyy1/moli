@@ -123,7 +123,7 @@ pub fn throw_promise_illegal_invocation(scope: &mut v8::PinScope<'_, '_>, interf
 /// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调；`interface`/`member`/`getter` 用于补全拒绝原因的前缀，因为异常不会再经过 V8 传播回调。
 /// 返回值：无，通过 `rv` 返回原结果或拒绝的 Promise。
 /// 异常：普通异常转为拒绝；V8 执行终止保持原样，不转换。
-/// 注意事项：成功时不额外包装结果，从而保留缓存的 Promise 身份并避免重复分配。
+/// 注意事项：结果已是 Promise 时原样返回，从而保留缓存的 Promise 身份；其他结果包成已兑现的 Promise。
 pub fn invoke_promise_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -140,6 +140,11 @@ pub fn invoke_promise_callback<'s>(
         return;
     }
     let Some(exception) = scope.exception() else {
+        // WebIDL 规定这类成员必定返回 Promise；同步得到结果的回调在这里统一包装。
+        let result = rv.get(scope);
+        if !result.is_promise() && let Some(resolver) = v8::PromiseResolver::new(scope) && resolver.resolve(scope, result).is_some() {
+            rv.set(resolver.get_promise(scope).into());
+        }
         return;
     };
     scope.reset();
