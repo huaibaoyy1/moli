@@ -190,11 +190,8 @@ fn dispatch_one_message_port_event_in_current_context<'s>(
         }
         MessagePortPoll::Idle => return Some(MessagePortDeliveryRunResult::Idle),
         MessagePortPoll::Message(payload) => payload,
-        MessagePortPoll::Close => {
-            return Some(MessagePortDeliveryRunResult::Consumed {
-                callback_dispatched: dispatch_message_port_close_event(scope, port_id, target, callback_errors),
-            });
-        }
+        // Chrome 154 不向对端派发 `close` 事件，只消费这一项通知。
+        MessagePortPoll::Close => return Some(MessagePortDeliveryRunResult::Consumed { callback_dispatched: false }),
     };
 
     let target_origin = crate::context_bootstrap::current_runtime_message_origin(scope);
@@ -335,27 +332,6 @@ fn dispatch_message_port_event<'s>(
     dispatched
 }
 
-fn dispatch_message_port_close_event<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _port_id: MessagePortId,
-    target: v8::Local<'s, v8::Object>,
-    callback_errors: Option<&mut Vec<V8ExceptionReport>>,
-) -> bool {
-    let Some(event) = new_simple_event(scope, "close") else {
-        return false;
-    };
-    mark_event_trusted(scope, event);
-    dispatch_simple_event_target_event_collecting_errors(
-        scope,
-        target,
-        MESSAGE_PORT_EVENT_LISTENERS_SLOT,
-        "close",
-        event,
-        callback_errors,
-    )
-    .dispatched
-}
-
 fn new_message_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event_type: &str,
@@ -372,16 +348,4 @@ fn new_message_event<'s>(
         source,
         ports,
     )
-}
-
-fn new_simple_event<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event_type: &str,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let event_ctor = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let event_type = v8_string(scope, event_type)?;
-    event_ctor.new_instance(scope, &[event_type.into()])
 }

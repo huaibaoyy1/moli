@@ -16,7 +16,6 @@ const WORKER_HANDLE_SLOT: &str = "__moliWorkerHandle";
 const WORKER_ID_SLOT: &str = "__moliWorkerId";
 const WORKER_LISTENERS_SLOT: &str = "__moliWorkerListeners";
 const WORKER_ONMESSAGE_SLOT: &str = "__moliWorkerOnMessage";
-const WORKER_ONMESSAGEERROR_SLOT: &str = "__moliWorkerOnMessageError";
 const WORKER_ONERROR_SLOT: &str = "__moliWorkerOnError";
 
 mod constructor;

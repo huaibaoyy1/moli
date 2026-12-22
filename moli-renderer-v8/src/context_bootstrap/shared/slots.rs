@@ -79,8 +79,6 @@ pub(in crate::context_bootstrap) const MESSAGE_PORT_ONMESSAGE_HANDLER_SLOT: &str
     "__lmMessagePortOnmessageHandler";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_ONMESSAGEERROR_HANDLER_SLOT: &str =
     "__lmMessagePortOnmessageerrorHandler";
-pub(in crate::context_bootstrap) const MESSAGE_PORT_ONCLOSE_HANDLER_SLOT: &str =
-    "__lmMessagePortOncloseHandler";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_STARTED_SLOT: &str = "__moliMessagePortStarted";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_CLOSED_SLOT: &str = "__moliMessagePortClosed";
 pub(in crate::context_bootstrap) const FILE_READER_LISTENERS_SLOT: &str =

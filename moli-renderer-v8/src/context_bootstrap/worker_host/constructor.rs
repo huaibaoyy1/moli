@@ -36,10 +36,6 @@ const WORKER_EVENT_HANDLERS: &[WorkerEventHandler] = &[
         event_type: "message",
     },
     WorkerEventHandler {
-        slot_name: WORKER_ONMESSAGEERROR_SLOT,
-        event_type: "messageerror",
-    },
-    WorkerEventHandler {
         slot_name: WORKER_ONERROR_SLOT,
         event_type: "error",
     },
@@ -57,14 +53,8 @@ struct WorkerObjectDeclaration {
     #[webapi(slot = WORKER_ONMESSAGE_SLOT, init = "null")]
     onmessage_slot: (),
 
-    #[webapi(slot = WORKER_ONMESSAGEERROR_SLOT, init = "null")]
-    onmessageerror_slot: (),
-
     #[webapi(slot = WORKER_ONERROR_SLOT, init = "null")]
     onerror_slot: (),
-
-    #[webapi(accessor_property, enumerable, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 1))]
-    onmessageerror: (),
 }
 
 /// 创建所属Realm的Dedicated Worker；参数为V8构造调用及返回槽，无Rust返回值；参数/URL/权限错误抛对应JS异常，配置只传原生快照，含本地、网络及嵌套路径。
@@ -1092,7 +1082,7 @@ struct WorkerPrototypeDeclaration {
     post_message: (),
     #[webapi(method, length = 0, callback = super::worker_terminate_callback)]
     terminate: (),
-    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 2))]
+    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 1))]
     onerror: (),
 }
 

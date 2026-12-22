@@ -133,9 +133,6 @@ struct MessagePortObjectDeclaration<'scope> {
     #[webapi(slot = MESSAGE_PORT_ONMESSAGEERROR_HANDLER_SLOT, init = "null")]
     onmessageerror_handler: (),
 
-    #[webapi(slot = MESSAGE_PORT_ONCLOSE_HANDLER_SLOT, init = "null")]
-    onclose_handler: (),
-
     #[webapi(slot = MESSAGE_PORT_STARTED_SLOT, init = false)]
     started: (),
     #[webapi(slot = MESSAGE_PORT_CLOSED_SLOT, init = false)]
@@ -165,11 +162,6 @@ struct MessagePortPrototypeDeclaration {
     post_message: (),
     #[webapi(enumerable, method, length = 0, callback = message_port_start_callback)]
     start: (),
-    #[webapi(
-        accessor_property,
-        getter = message_port_onclose_getter_callback,
-        setter = message_port_onclose_setter_callback)]
-    onclose: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -459,16 +451,6 @@ fn message_port_onmessage_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn message_port_onclose_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let value =
-        message_port_event_handler_value(scope, args.this(), MESSAGE_PORT_ONCLOSE_HANDLER_SLOT);
-    rv.set(value);
-}
-
 fn message_port_onmessageerror_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -493,21 +475,6 @@ fn message_port_onmessageerror_setter_callback<'s>(
         args.get(0),
         MESSAGE_PORT_ONMESSAGEERROR_HANDLER_SLOT,
         "messageerror",
-    );
-    rv.set_undefined();
-}
-
-fn message_port_onclose_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_message_port_event_handler(
-        scope,
-        args.this(),
-        args.get(0),
-        MESSAGE_PORT_ONCLOSE_HANDLER_SLOT,
-        "close",
     );
     rv.set_undefined();
 }

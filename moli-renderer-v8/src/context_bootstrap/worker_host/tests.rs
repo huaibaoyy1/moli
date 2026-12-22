@@ -491,7 +491,6 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
             }
             const expectedAccessors = {
                 onmessage: "true:true:true:function:get onmessage:0:function:set onmessage:1:false",
-                onmessageerror: "true:true:true:function:get onmessageerror:0:function:set onmessageerror:1:false",
                 onerror: "true:true:true:function:get onerror:0:function:set onerror:1:false"
             };
             for (const [name, shape] of Object.entries(expectedAccessors)) {
