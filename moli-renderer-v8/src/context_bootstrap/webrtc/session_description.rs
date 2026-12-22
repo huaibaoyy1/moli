@@ -1,11 +1,7 @@
-use super::RtcSessionDescriptionInitDeclaration;
 use crate::web_api_interfaces;
-use crate::{
-    util::{
-        apply_webidl_constructor_prototype_fallback, callback_data_index_value, callback_data_item,
-        get_private_value, throw_type_error, v8str,
-    },
-    webidl,
+use crate::util::{
+    apply_webidl_constructor_prototype_fallback, callback_data_index_value, callback_data_item,
+    get_private_value, throw_type_error, v8str,
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
@@ -17,9 +13,17 @@ const DESCRIPTION_SLOTS: &[&str] = &[DESCRIPTION_TYPE_SLOT, DESCRIPTION_SDP_SLOT
 #[webapi(interface = web_api_interfaces::RTCSessionDescription)]
 struct SessionDescriptionObjectDeclaration<'scope> {
     #[webapi(slot = DESCRIPTION_TYPE_SLOT)]
-    r#type: v8::Local<'scope, v8::String>,
+    r#type: v8::Local<'scope, v8::Value>,
     #[webapi(slot = DESCRIPTION_SDP_SLOT)]
-    sdp: v8::Local<'scope, v8::String>,
+    sdp: v8::Local<'scope, v8::Value>,
+}
+
+/// `toJSON()` 的返回值；成员顺序与 Chrome 一致，先 `type` 后 `sdp`。
+#[derive(WebApiObject)]
+#[webapi(plain, data_properties, enumerable)]
+struct SessionDescriptionJsonDeclaration<'scope> {
+    r#type: v8::Local<'scope, v8::Value>,
+    sdp: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -48,59 +52,21 @@ pub(in crate::context_bootstrap) fn rtc_session_description_constructor_callback
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let dictionary = match webidl::dictionary_value(
-        args.get(0),
-        webidl::Context::argument("RTCSessionDescription", 1),
-    ) {
-        Ok(Some(dictionary)) => dictionary,
-        Ok(None) => {
-            throw_type_error(scope, "RTCSessionDescriptionInit requires type.");
-            return;
-        }
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
-    // WebIDL converts dictionary members in lexical order, including defaults.
-    // SDP is a DOMString: retain the V8 string, including lone UTF-16 surrogates.
-    // Its contents are not validated by this legacy data-model constructor.
-    let Some(raw_sdp) = dictionary.get(scope, v8str(scope, "sdp").into()) else {
-        return;
-    };
-    let sdp = if raw_sdp.is_undefined() {
-        v8str(scope, "")
-    } else {
-        if raw_sdp.is_symbol() {
-            throw_type_error(scope, "Cannot convert a Symbol to a DOMString.");
-            return;
-        }
-        let Some(sdp) = raw_sdp.to_string(scope) else {
-            return;
-        };
-        sdp
-    };
-    let Some(raw_type) = dictionary.get(scope, v8str(scope, "type").into()) else {
-        return;
-    };
-    if raw_type.is_undefined() {
-        throw_type_error(scope, "RTCSessionDescriptionInit requires type.");
+    let value = args.get(0);
+    if !value.is_null_or_undefined() && !value.is_object() {
+        throw_type_error(scope, "The provided value is not of type 'RTCSessionDescriptionInit'.");
         return;
     }
-    if raw_type.is_symbol() {
-        throw_type_error(scope, "Cannot convert a Symbol to an RTCSdpType.");
+    let dictionary = v8::Local::<v8::Object>::try_from(value).ok();
+    // WebIDL 按字母序读取成员；SDP 保留 V8 原字符串（含孤立代理项），内容不在构造时校验。
+    let Some(sdp) = description_init_member(scope, dictionary, "sdp") else { return };
+    let sdp = sdp.unwrap_or_else(|| v8str(scope, "").into());
+    let Some(kind) = description_init_member(scope, dictionary, "type") else { return };
+    if let Some(kind) = kind.map(|kind| kind.to_rust_string_lossy(scope)).filter(|kind| !matches!(kind.as_str(), "offer" | "pranswer" | "answer" | "rollback")) {
+        throw_type_error(scope, &format!("Failed to read the 'type' property from 'RTCSessionDescriptionInit': The provided value '{kind}' is not a valid enum value of type RTCSdpType."));
         return;
     }
-    let Some(kind) = raw_type.to_string(scope) else {
-        return;
-    };
-    if !matches!(
-        kind.to_rust_string_lossy(scope).as_str(),
-        "offer" | "pranswer" | "answer" | "rollback"
-    ) {
-        throw_type_error(scope, "Invalid RTCSdpType.");
-        return;
-    }
+    let kind = kind.unwrap_or_else(|| v8::null(scope).into());
     if SessionDescriptionObjectDeclaration::new(kind, sdp)
         .initialize(scope, args.this())
         .is_err()
@@ -141,20 +107,23 @@ fn description_to_json_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Some(kind) = get_private_value(scope, args.this(), DESCRIPTION_TYPE_SLOT)
-        .and_then(|value| v8::Local::<v8::String>::try_from(value).ok())
-    else {
+    let (Some(kind), Some(sdp)) = (get_private_value(scope, args.this(), DESCRIPTION_TYPE_SLOT), get_private_value(scope, args.this(), DESCRIPTION_SDP_SLOT)) else {
         throw_type_error(scope, "Illegal invocation");
         return;
     };
-    let Some(sdp) = get_private_value(scope, args.this(), DESCRIPTION_SDP_SLOT)
-        .and_then(|value| v8::Local::<v8::String>::try_from(value).ok())
-    else {
-        return;
-    };
-    if let Ok(json) = RtcSessionDescriptionInitDeclaration::new(kind, sdp).bind(scope) {
-        rv.set(json.into());
+    if let Ok(json) = SessionDescriptionJsonDeclaration::new(kind, sdp).bind(scope) { rv.set(json.into()); }
+}
+
+/// 读取 `RTCSessionDescriptionInit` 的字符串成员：缺省返回 `Some(None)`；取值抛错或传入 Symbol 时异常已抛出，返回 None。
+fn description_init_member<'s>(scope: &mut v8::PinScope<'s, '_>, dictionary: Option<v8::Local<'s, v8::Object>>, name: &'static str) -> Option<Option<v8::Local<'s, v8::Value>>> {
+    let Some(dictionary) = dictionary else { return Some(None) };
+    let value = dictionary.get(scope, v8str(scope, name).into())?;
+    if value.is_undefined() { return Some(None); }
+    if value.is_symbol() {
+        throw_type_error(scope, &format!("Failed to read the '{name}' property from 'RTCSessionDescriptionInit': Cannot convert a Symbol value to a string"));
+        return None;
     }
+    Some(Some(value.to_string(scope)?.into()))
 }
 
 /// 按 `{type, sdp}` 字典创建新的 RTCSessionDescription；成员读取抛错或原型不可用时返回 None。
@@ -163,7 +132,7 @@ pub(super) fn copy_description<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8:
     let prototype = crate::context_bootstrap::ensure_intrinsic_interface_prototype(scope, "RTCSessionDescription").ok()?;
     let object = v8::Object::new(scope);
     object.set_prototype(scope, prototype.into())?;
-    SessionDescriptionObjectDeclaration::new(kind?, sdp?).initialize(scope, object).ok()?;
+    SessionDescriptionObjectDeclaration::new(kind?.into(), sdp?.into()).initialize(scope, object).ok()?;
     Some(object)
 }
 

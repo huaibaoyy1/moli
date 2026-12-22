@@ -546,13 +546,13 @@ fn throw_post_message_type_error(
 ) {
     let formatted = format!("Failed to execute 'postMessage' on '{interface_name}': {message}");
     let message = v8_string(scope, &formatted).unwrap_or_else(|| v8::String::empty(scope));
-    scope.throw_exception(v8::Exception::type_error(scope, message));
+    scope.throw_exception(moli_v8_util::type_error(scope, message));
 }
 
 fn throw_data_clone_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let exception =
         crate::context_bootstrap::new_dom_exception_value(scope, message, "DataCloneError");
-    scope.throw_exception(exception);
+    moli_v8_util::throw_with_pending_context(scope, exception, message);
 }
 
 fn throw_post_message_data_clone_error(

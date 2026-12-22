@@ -72,7 +72,7 @@ impl ScriptVm {
                 let resolver = v8::Local::new(scope, request.resolver());
                 let Some(source) = wasm_record.source_module(scope) else {
                     let exception = v8_string(scope, "failed to materialize WebAssembly source")
-                        .map(|message| v8::Exception::type_error(scope, message))
+                        .map(|message| moli_v8_util::type_error(scope, message))
                         .unwrap_or_else(|| v8::undefined(scope).into());
                     let _ = resolver.reject(scope, exception);
                     return Ok(NativeDynamicModuleSourceImportResolution::Rejected);
@@ -104,7 +104,7 @@ impl ScriptVm {
                     .and_then(|message| {
                         error_constructor
                             .and_then(|kind| script_error_value(scope, kind, message))
-                            .or_else(|| Some(v8::Exception::type_error(scope, message)))
+                            .or_else(|| Some(moli_v8_util::type_error(scope, message)))
                     })
                     .unwrap_or_else(|| v8::undefined(scope).into());
                 let _ = resolver.reject(scope, exception);

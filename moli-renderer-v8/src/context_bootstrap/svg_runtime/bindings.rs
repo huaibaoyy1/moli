@@ -120,17 +120,20 @@ fn svg_animated_string_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: 
 
 fn svg_animated_string_base_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "baseVal getter") { return; }
+    if let Some(text) = super::reflected::text_value(scope, args.this()) { if let Some(text) = v8::String::new(scope, &text) { rv.set(text.into()); } return; }
     rv.set(crate::util::get_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "").into()));
 }
 
 fn svg_animated_string_anim_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "animVal getter") { return; }
+    if let Some(text) = super::reflected::text_value(scope, args.this()) { if let Some(text) = v8::String::new(scope, &text) { rv.set(text.into()); } return; }
     rv.set(crate::util::get_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "").into()));
 }
 
 fn svg_animated_string_base_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "baseVal setter") { return; }
     let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_default();
+    if super::reflected::set_text_value(scope, args.this(), &value) { return; }
     let string = v8::String::new(scope, &value).unwrap_or_else(|| crate::util::v8str(scope, ""));
     crate::util::set_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT, string.into());
 }
@@ -680,7 +683,7 @@ struct SvgSvgElementTemplateMethodsDeclaration {
     force_redraw: (),
     #[webapi(method = "getCurrentTime", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     get_current_time: (),
-    #[webapi(method = "getElementById", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
+    #[webapi(method = "getElementById", length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
     #[webapi(method = "getEnclosureList", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     get_enclosure_list: (),

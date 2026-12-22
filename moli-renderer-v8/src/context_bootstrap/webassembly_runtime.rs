@@ -555,7 +555,7 @@ fn type_error_value<'s>(
     message: &'static str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let message = v8_string(scope, message)?;
-    Some(v8::Exception::type_error(scope, message))
+    Some(moli_v8_util::type_error(scope, message))
 }
 
 fn promise_constructor<'s>(
@@ -700,7 +700,7 @@ fn reject_instantiation_exceeding_v8_limit<'s>(
     ) else {
         return;
     };
-    let error = v8::Exception::range_error(scope, message);
+    let error = moli_v8_util::range_error(scope, message);
     let Some(resolver) = v8::PromiseResolver::new(scope) else {
         return;
     };

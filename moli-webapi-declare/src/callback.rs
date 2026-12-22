@@ -16,7 +16,14 @@ pub fn invoke_web_api_constructor<'s>(
     callback: MemberCallback,
     _callback_name: &'static str,
 ) {
-    if crate::throw_constructor_misuse(scope, &args, interface.name()) { return; }
+    // 命名构造器与元素接口共用实例类型，报错时要用页面实际调用的名字。
+    let name = match _callback_name {
+        name if name.ends_with("image_constructor_callback") => "Image",
+        name if name.ends_with("audio_constructor_callback") => "Audio",
+        name if name.ends_with("option_constructor_callback") => "Option",
+        _ => interface.name(),
+    };
+    if crate::throw_constructor_misuse(scope, &args, name) { return; }
     let receiver = args.this();
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
@@ -29,7 +36,7 @@ pub fn invoke_web_api_constructor<'s>(
     {
         let message =
             v8::String::new(scope, &error.to_string()).expect("constructor identity error");
-        let exception = v8::Exception::type_error(scope, message);
+        let exception = moli_v8_util::type_error(scope, message);
         scope.throw_exception(exception);
     }
     #[cfg(debug_assertions)]
@@ -83,6 +90,11 @@ pub fn throw_illegal_invocation(scope: &mut v8::PinScope<'_, '_>) {
     throw_illegal_invocation_with_context(scope, "Illegal invocation");
 }
 
+/// 抛出缺少必填参数的 `TypeError`；`required` 为必填个数，`present` 为实际个数，前缀由传播回调或 Promise 适配器补全。
+pub fn throw_missing_arguments(scope: &mut v8::PinScope<'_, '_>, required: i32, present: i32) {
+    moli_v8_util::throw_type_error(scope, &format!("{required} argument{} required, but only {present} present.", if required == 1 { "" } else { "s" }));
+}
+
 /// 在当前 callback realm 构造具有成员上下文的非法 receiver 异常。
 ///
 /// 参数：`scope` 为当前 V8 作用域；`message` 是声明生成的浏览器错误文本。
@@ -90,7 +102,7 @@ pub fn throw_illegal_invocation(scope: &mut v8::PinScope<'_, '_>) {
 /// 注意事项：仅在 receiver 失败后调用，不读取 JS 接口名或原型，也不分配正常调用的 Promise。
 fn throw_illegal_invocation_with_context(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let message = v8::String::new(scope, message).expect("illegal invocation message");
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     scope.throw_exception(exception);
 }
 

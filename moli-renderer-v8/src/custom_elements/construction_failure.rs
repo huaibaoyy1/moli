@@ -33,7 +33,7 @@ pub(super) fn report_custom_element_construction_failure<'s>(
                 v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
             (
                 message.to_owned(),
-                v8::Exception::type_error(scope, message_value),
+                moli_v8_util::type_error(scope, message_value),
             )
         }
         ConstructionFailure::NotSupported(message) => (
@@ -99,7 +99,7 @@ pub(crate) fn throw_already_constructed_custom_element_error(
 ) {
     let message = v8_string(scope, CUSTOM_ELEMENT_ALREADY_CONSTRUCTED_MESSAGE)
         .unwrap_or_else(|| v8::String::empty(scope));
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     if let Ok(object) = v8::Local::<v8::Object>::try_from(exception) {
         let handle_value = v8::BigInt::new_from_u64(scope, handle.index() as u64);
         set_private_value(

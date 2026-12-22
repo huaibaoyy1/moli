@@ -745,7 +745,7 @@ pub(crate) fn rejected_type_error_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let reason = v8_string(scope, message)?;
-    let exception = v8::Exception::type_error(scope, reason);
+    let exception = moli_v8_util::type_error(scope, reason);
     let _ = resolver.reject(scope, exception);
     Some(promise.into())
 }

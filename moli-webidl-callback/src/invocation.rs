@@ -208,7 +208,7 @@ fn resolve_callback_operation<'s, 'a, E>(
             &format!("The provided callback has no callable {operation_name} property."),
         )
         .expect("short callback TypeError message should allocate");
-        let exception = v8::Exception::type_error(&scope, message);
+        let exception = moli_v8_util::type_error(&scope, message);
         scope.throw_exception(exception);
     }
     let failure = WebIdlCallbackResolutionFailure {
@@ -235,7 +235,7 @@ fn capture_not_callable<'s, 'a, E>(
     let mut scope = try_catch.init();
     let message =
         v8::String::new(&scope, message).expect("short callback TypeError should allocate");
-    let exception = v8::Exception::type_error(&scope, message);
+    let exception = moli_v8_util::type_error(&scope, message);
     scope.throw_exception(exception);
     let failure = WebIdlCallbackResolutionFailure {
         callback: callback_object,

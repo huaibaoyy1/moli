@@ -39,6 +39,10 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_key_range_bound_callback<'s>
         crate::context_bootstrap::throw_dom_exception_value(scope, "The lower key is greater than the upper key.", "DataError");
         return;
     }
+    if (parsed.lower_open || parsed.upper_open) && compare_idb_keys(&lower, &upper) == 0 {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The lower key and upper key are equal and one of the bounds is open.", "DataError");
+        return;
+    }
     let range = IdbKeyRangeQuery {
         lower: Some(lower),
         upper: Some(upper),

@@ -145,5 +145,5 @@ pub(super) fn type_error<'s>(
     message: &str,
 ) -> v8::Local<'s, v8::Value> {
     let message = v8::String::new(scope, message).expect("transfer TypeError message");
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }

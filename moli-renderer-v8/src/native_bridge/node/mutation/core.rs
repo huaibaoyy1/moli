@@ -372,7 +372,7 @@ pub(in crate::native_bridge) fn node_move_before_callback(
     if args.length() < 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'moveBefore' on 'Node': 2 arguments required.",
+            &format!("2 arguments required, but only {} present.", args.length()),
         );
         return;
     }

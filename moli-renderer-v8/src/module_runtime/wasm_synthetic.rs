@@ -430,7 +430,7 @@ pub(crate) fn throw_wasm_synthetic_module_error<'s>(
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let message = v8_string(scope, message)?;
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     scope.throw_exception(exception);
     None
 }
@@ -448,7 +448,7 @@ pub(crate) fn throw_wasm_link_error<'s>(
     .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
     .and_then(|ctor| ctor.new_instance(scope, &[message.into()]))
     .map(v8::Local::<v8::Value>::from)
-    .unwrap_or_else(|| v8::Exception::type_error(scope, message));
+    .unwrap_or_else(|| moli_v8_util::type_error(scope, message));
     scope.throw_exception(exception);
     None
 }

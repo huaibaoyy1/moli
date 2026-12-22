@@ -557,7 +557,7 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
         return;
     }
     let Ok(description) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        let reason = v8::Exception::type_error(
+        let reason = moli_v8_util::type_error(
             scope,
             v8str(
                 scope,

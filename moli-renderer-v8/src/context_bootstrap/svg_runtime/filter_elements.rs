@@ -114,11 +114,16 @@ fn std_deviation_value(raw: Option<String>, index: usize) -> f64 {
     values.get(index).copied().or_else(|| values.first().copied()).unwrap_or(0.0)
 }
 
+/// 读取元素的 `stdDeviation` 文本；`feDropShadow` 缺省为 2，其余缺省为 0。
+fn std_deviation_text<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> Option<String> {
+    super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation").or_else(|| implements_interface(scope, owner, "SVGFEDropShadowElement").then(|| "2".to_owned()))
+}
+
 fn sync_std_deviation_objects<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) {
-    let raw = super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation");
+    let raw = std_deviation_text(scope, owner);
     let x = std_deviation_value(raw.clone(), 0);
     let y = std_deviation_value(raw, 1);
     for (slot, value) in [
@@ -143,7 +148,7 @@ pub(super) fn sync_filter_std_deviation_number<'s>(
         .map(|value| value.value() as usize)?;
     let owner = crate::util::get_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_OWNER_ELEMENT_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let raw = super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation");
+    let raw = std_deviation_text(scope, owner);
     let value = std_deviation_value(raw, index);
     let number = v8::Number::new(scope, value).into();
     crate::util::set_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_BASE_VAL_SLOT, number);
@@ -163,7 +168,7 @@ pub(super) fn reflect_filter_std_deviation_number<'s>(
     let Some(owner) = crate::util::get_private_value(scope, animated, super::SVG_ANIMATED_NUMBER_OWNER_ELEMENT_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else { return false; };
-    let raw = super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation");
+    let raw = std_deviation_text(scope, owner);
     let mut values = [std_deviation_value(raw.clone(), 0), std_deviation_value(raw, 1)];
     values[index.min(1)] = value;
     let text = format!("{} {}", values[0], values[1]);
@@ -191,7 +196,7 @@ fn std_deviation_getter<'s>(
     let animated = crate::util::get_private_value(scope, owner, slot)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .unwrap_or_else(|| {
-            let raw = super::builders::svg_owner_attribute_value(scope, owner, "stdDeviation");
+            let raw = std_deviation_text(scope, owner);
             let value = std_deviation_value(raw, index);
             let animated = super::builders::build_svg_animated_number(scope, value);
             super::builders::set_svg_animated_number_owner_attribute(scope, animated, owner, "stdDeviation");

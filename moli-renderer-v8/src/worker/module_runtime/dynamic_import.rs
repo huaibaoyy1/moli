@@ -732,7 +732,7 @@ fn reject_worker_dynamic_module_import(
         None => v8::String::new(scope, &error.message)
             .map(|message| match error.kind {
                 WorkerDynamicModuleImportErrorKind::Type => {
-                    v8::Exception::type_error(scope, message)
+                    moli_v8_util::type_error(scope, message)
                 }
                 WorkerDynamicModuleImportErrorKind::Syntax => {
                     v8::Exception::syntax_error(scope, message)

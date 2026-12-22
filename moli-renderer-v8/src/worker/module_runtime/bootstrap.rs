@@ -591,7 +591,7 @@ fn finish_worker_module_bootstrap(
         .has_top_level_await(scope, root_entry)
     {
         let message = v8str(scope, "Top-level await is not allowed in service workers.");
-        let exception = v8::Exception::type_error(scope, message);
+        let exception = moli_v8_util::type_error(scope, message);
         return Err(Box::new(worker_bootstrap_value_error(
             scope,
             script_url,

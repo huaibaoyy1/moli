@@ -78,7 +78,7 @@ fn reject_worker_type_error(
         let _ = resolver.reject(scope, v8::undefined(scope).into());
         return;
     };
-    let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+    let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
 }
 
 pub(super) fn service_worker_push_manager_subscribe_callback<'s>(
@@ -110,7 +110,7 @@ pub(super) fn service_worker_push_manager_subscribe_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let Some(state) = get_worker_state(scope) else {
@@ -121,7 +121,7 @@ pub(super) fn service_worker_push_manager_subscribe_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let user_visible_only = service_worker_push_subscribe_user_visible_only(scope, args.get(0));
@@ -159,7 +159,7 @@ pub(super) fn service_worker_push_manager_get_subscription_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let Some(state) = get_worker_state(scope) else {
@@ -170,7 +170,7 @@ pub(super) fn service_worker_push_manager_get_subscription_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let request_id = {
@@ -270,7 +270,7 @@ pub(super) fn service_worker_push_subscription_unsubscribe_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let Some(state) = get_worker_state(scope) else {
@@ -281,7 +281,7 @@ pub(super) fn service_worker_push_subscription_unsubscribe_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let request_id = {
@@ -440,7 +440,7 @@ pub(super) fn service_worker_clients_open_window_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let base_url = {
@@ -456,7 +456,7 @@ pub(super) fn service_worker_clients_open_window_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     if !service_worker_clients_open_window_scheme_can_display(&parsed_url) {
@@ -467,7 +467,7 @@ pub(super) fn service_worker_clients_open_window_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     }
     if !state
@@ -489,7 +489,7 @@ pub(super) fn service_worker_clients_open_window_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let request_id = {

@@ -1308,6 +1308,10 @@ pub(super) fn property_string_value(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
 ) -> Option<String> {
+    if value.is_symbol() {
+        crate::util::throw_type_error(scope, "Cannot convert a Symbol value to a string");
+        return None;
+    }
     Some(value.to_string(scope)?.to_rust_string_lossy(scope))
 }
 

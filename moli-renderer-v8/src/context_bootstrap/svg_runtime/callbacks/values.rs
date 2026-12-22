@@ -312,19 +312,7 @@ pub(super) fn svg_text_content_length_adjust_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let holder = args.this();
-    if let Some(value) = get_private_value(scope, holder, SVG_TEXT_CONTENT_LENGTH_ADJUST_SLOT) {
-        rv.set(value);
-        return;
-    }
-    let value = build_svg_animated_enumeration(scope, SVG_LENGTH_ADJUST_SPACING);
-    set_private_value(
-        scope,
-        holder,
-        SVG_TEXT_CONTENT_LENGTH_ADJUST_SLOT,
-        value.into(),
-    );
-    rv.set(value.into());
+    if let Some(value) = super::reflected::element_value(scope, args.this(), "SVGTextContentElement::lengthAdjust") { rv.set(value); }
 }
 
 pub(super) fn svg_text_positioning_list_getter<'s>(
@@ -626,8 +614,9 @@ pub(super) fn svg_animated_number_getter<'s>(
             return;
         }
     };
-    let value = svg_number_slot(scope, args.this(), slot).unwrap_or(0.0);
-    rv.set(v8::Number::new(scope, value).into());
+    let value = super::reflected::number_value(scope, args.this()).or_else(|| svg_number_slot(scope, args.this(), slot)).unwrap_or(0.0);
+    // WebIDL 类型为 float：和 Chrome 一样只保留单精度。
+    rv.set(v8::Number::new(scope, f64::from(value as f32)).into());
 }
 
 pub(super) fn svg_animated_number_list_getter<'s>(
@@ -695,7 +684,8 @@ pub(super) fn svg_animated_enumeration_getter<'s>(
             return;
         }
     };
-    let value = svg_length_number_slot(scope, args.this(), slot)
+    let value = super::reflected::number_value(scope, args.this())
+        .or_else(|| svg_length_number_slot(scope, args.this(), slot))
         .unwrap_or(SVG_LENGTH_ADJUST_SPACING as f64);
     rv.set(v8::Integer::new_from_unsigned(scope, value as u32).into());
 }
@@ -733,6 +723,7 @@ pub(super) fn svg_animated_enumeration_setter<'s>(
             return;
         }
     };
+    if super::reflected::set_enumeration(scope, args.this(), u32::from(value)) { return; }
     let value = v8::Integer::new_from_unsigned(scope, value.into());
     set_private_value(
         scope,
@@ -781,9 +772,14 @@ pub(super) fn svg_animated_number_setter<'s>(
             return;
         }
     };
+    if !(value as f32).is_finite() {
+        webidl::throw_type_error(scope, "The provided float value is non-finite.");
+        return;
+    }
     if super::filter_elements::reflect_filter_std_deviation_number(scope, args.this(), value) {
         return;
     }
+    if super::reflected::set_number_value(scope, args.this(), value) { return; }
     set_private_value(
         scope,
         args.this(),

@@ -97,20 +97,10 @@ fn construct_event<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
     is_data_channel_event: bool,
 ) {
-    let (name, required_arguments, member) = if is_data_channel_event {
-        ("RTCDataChannelEvent", 2, "channel")
-    } else {
-        ("RTCPeerConnectionIceEvent", 1, "candidate")
-    };
-    if !args.is_construct_call() || args.length() < required_arguments {
-        throw_type_error(
-            scope,
-            &format!("{name} requires 'new' and {required_arguments} argument(s)."),
-        );
-        return;
-    }
+    let (name, member) = if is_data_channel_event { ("RTCDataChannelEvent", "channel") } else { ("RTCPeerConnectionIceEvent", "candidate") };
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, name) { return; }
     if args.get(0).is_symbol() {
-        throw_type_error(scope, "Cannot convert a Symbol to a DOMString.");
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
         return;
     }
     // Retain the DOMString in V8 instead of replacing lone UTF-16 surrogates.

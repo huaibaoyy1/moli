@@ -34,7 +34,7 @@ pub(super) fn service_worker_registration_show_notification_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -47,7 +47,7 @@ pub(super) fn service_worker_registration_show_notification_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -64,7 +64,7 @@ pub(super) fn service_worker_registration_show_notification_callback<'s>(
     if permission_state != "granted" {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -101,7 +101,7 @@ pub(super) fn service_worker_registration_show_notification_callback<'s>(
             let resolver = v8::Local::new(scope, &pending.resolver);
             let _ = resolver.reject(
                 scope,
-                v8::Exception::type_error(
+                moli_v8_util::type_error(
                     scope,
                     v8str(
                         scope,
@@ -132,7 +132,7 @@ pub(super) fn service_worker_registration_get_notifications_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -145,7 +145,7 @@ pub(super) fn service_worker_registration_get_notifications_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -193,7 +193,7 @@ pub(super) fn service_worker_sync_manager_register_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -206,7 +206,7 @@ pub(super) fn service_worker_sync_manager_register_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -258,7 +258,7 @@ pub(super) fn service_worker_sync_manager_get_tags_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -271,7 +271,7 @@ pub(super) fn service_worker_sync_manager_get_tags_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -321,7 +321,7 @@ pub(super) fn service_worker_periodic_sync_manager_register_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -334,7 +334,7 @@ pub(super) fn service_worker_periodic_sync_manager_register_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -391,7 +391,7 @@ pub(super) fn service_worker_periodic_sync_manager_get_tags_callback<'s>(
     else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -404,7 +404,7 @@ pub(super) fn service_worker_periodic_sync_manager_get_tags_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         let _ = resolver.reject(
             scope,
-            v8::Exception::type_error(
+            moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,

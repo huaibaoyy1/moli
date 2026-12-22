@@ -13,7 +13,7 @@ pub(crate) fn parse_field_attrs_with_defaults(
     field: &Field,
     defaults: FieldDefaults<'_>,
 ) -> Result<FieldAttrs, Error> {
-    let mut parsed = FieldAttrs { interface: defaults.interface.cloned(), ..FieldAttrs::default() };
+    let mut parsed = FieldAttrs { interface: defaults.interface.cloned(), error_context: defaults.error_context.cloned(), checks_arguments: defaults.checks_arguments, ..FieldAttrs::default() };
     for attr in field
         .attrs
         .iter()

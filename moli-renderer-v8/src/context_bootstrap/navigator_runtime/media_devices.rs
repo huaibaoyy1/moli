@@ -101,7 +101,7 @@ fn enumerate_devices_callback<'s>(
     rv.set(resolver.get_promise(scope).into());
     if !receiver_is_media_devices(scope, args.this()) {
         let message = v8str(scope, "Illegal invocation");
-        let error = v8::Exception::type_error(scope, message);
+        let error = moli_v8_util::type_error(scope, message);
         let _ = resolver.reject(scope, error);
         return;
     }

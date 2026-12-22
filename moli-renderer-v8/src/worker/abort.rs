@@ -447,7 +447,7 @@ pub(crate) fn worker_abort_controller_signal_getter<'s>(
     match get_private_value(scope, args.this(), WORKER_ABORT_CONTROLLER_SIGNAL_SLOT) {
         Some(value) => rv.set(value),
         None => {
-            scope.throw_exception(v8::Exception::type_error(
+            scope.throw_exception(moli_v8_util::type_error(
                 scope,
                 v8str(scope, "Illegal invocation"),
             ));

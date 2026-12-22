@@ -188,7 +188,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_read_callback<'s
     };
     if v8::Local::<v8::ArrayBufferView>::try_from(args.get(0)).is_err() {
         let reason =
-            v8::Exception::type_error(scope, v8str(scope, "BYOB read requires an ArrayBufferView"));
+            moli_v8_util::type_error(scope, v8str(scope, "BYOB read requires an ArrayBufferView"));
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
@@ -251,11 +251,11 @@ fn readable_stream_byob_read_minimum<'s>(
             let message = error.to_string();
             let message = v8::String::new(&scope, &message)
                 .unwrap_or_else(|| v8str(&scope, "Invalid BYOB read minimum"));
-            return Err(v8::Exception::type_error(&scope, message));
+            return Err(moli_v8_util::type_error(&scope, message));
         }
     };
     usize::try_from(u64::from(converted)).map_err(|_| {
-        v8::Exception::range_error(
+        moli_v8_util::range_error(
             &scope,
             v8str(&scope, "BYOB read minimum is too large for this platform"),
         )
@@ -368,7 +368,7 @@ fn replace_released_reader_closed_promise<'s>(
 fn reader_lock_released_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, READER_LOCK_RELEASED_MESSAGE))
+    moli_v8_util::type_error(scope, v8str(scope, READER_LOCK_RELEASED_MESSAGE))
 }
 
 pub(in crate::context_bootstrap) fn readable_stream_reader_cancel_callback<'s>(
@@ -415,7 +415,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_closed_getter<'s>(
             scope,
             "ReadableStream reader closed called on incompatible receiver",
         );
-        let reason = v8::Exception::type_error(scope, message);
+        let reason = moli_v8_util::type_error(scope, message);
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }

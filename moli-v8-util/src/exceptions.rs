@@ -6,12 +6,46 @@ use crate::strings::{v8_string, v8str};
 /// 待补上下文的错误正文；异常离开原生函数时由传播回调拼上准确的接口与成员名后清除。
 const CONTEXT_PENDING_SLOT: &str = "__moliExceptionContextPending";
 
+/// 已经写明操作对象的开头；`Failed to parse …`、`Failed to read the 'x' property from …` 等仍是正文，需要再补外层。
+const COMPLETE_PREFIXES: [&str; 9] = ["Failed to execute '", "Failed to construct '", "Failed to set the '", "Failed to read a", "Failed to set a", "Failed to enumerate", "Failed to delete", "Failed to register", "Failed to fetch"];
+
+/// 去掉各层“Failed to execute 'x' on 'Y': ”之类的位置前缀，返回最内层原文。
+///
+/// Chrome 在补上下文之前就已构造错误对象，因此 `stack` 首行只有这段原文；没有位置前缀时原样返回。
+fn innermost_reason(message: &str) -> &str {
+    let mut rest = message;
+    while ["Failed to execute '", "Failed to construct '", "Failed to read the '", "Failed to set the '"].iter().any(|prefix| rest.starts_with(prefix)) {
+        let Some((_, detail)) = rest.split_once("': ") else { break };
+        rest = detail;
+    }
+    rest
+}
+
+/// 用完整文本构造原生错误：带位置前缀时，`stack` 首行为最内层原文，`message` 为可枚举的完整文本。
+///
+/// `create` 为 V8 的错误构造函数，`text` 为完整文本；返回错误值。没有位置前缀时与直接构造完全相同。
+fn error_with_context<'s>(scope: &PinScope<'s, '_>, text: Local<'_, v8::String>, create: fn(&PinScope<'s, '_>, Local<v8::String>) -> Local<'s, v8::Value>) -> Local<'s, v8::Value> {
+    let message = text.to_rust_string_lossy(scope);
+    let reason = innermost_reason(&message);
+    if reason.len() == message.len() { return create(scope, text); }
+    let Some(reason) = v8_string(scope, reason) else { return create(scope, text) };
+    let error = create(scope, reason);
+    if let Ok(object) = Local::<v8::Object>::try_from(error) { let _ = object.define_own_property(scope, v8str(scope, "message").into(), text.into(), v8::PropertyAttribute::NONE); }
+    error
+}
+
+/// 构造 `TypeError`；`text` 的位置前缀处理见 [`error_with_context`]。返回错误值，不抛出。
+pub fn type_error<'s>(scope: &PinScope<'s, '_>, text: Local<'_, v8::String>) -> Local<'s, v8::Value> { error_with_context(scope, text, Exception::type_error) }
+
+/// 构造 `RangeError`；`text` 的位置前缀处理见 [`error_with_context`]。返回错误值，不抛出。
+pub fn range_error<'s>(scope: &PinScope<'s, '_>, text: Local<'_, v8::String>) -> Local<'s, v8::Value> { error_with_context(scope, text, Exception::range_error) }
+
 /// 抛出异常，并在正文没有前缀时登记“待补上下文”。
 ///
 /// 参数为作用域、异常值与正文。跨域拦截、页面自建异常等已有完整文本的情况不要经过这里。无返回值。
 pub fn throw_with_pending_context(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::Value>, message: &str) {
     // `Illegal invocation` 等由 V8 自身抛出的文本没有前缀，不能补。
-    if !message.starts_with("Failed to ") && !message.starts_with("Illegal ") { mark_pending_context(scope, exception, message); }
+    if !message.starts_with("Illegal ") && !COMPLETE_PREFIXES.iter().any(|prefix| message.starts_with(prefix)) { mark_pending_context(scope, exception, message); }
     scope.throw_exception(exception);
 }
 
@@ -31,7 +65,7 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
     if interface.is_empty() || interface.starts_with("NativeBridge") || member.contains("__") { return None; }
     let detail = crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT).filter(|detail| detail.is_string())?.to_rust_string_lossy(scope);
     // DocumentFragment 与 CharacterData 的混入成员由共享声明安装，报错要写实际接口。
-    let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", interface => interface };
+    let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", "HTMLDocument" | "XMLDocument" => "Document", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
     let prefix = match context {
         1 => format!("Failed to construct '{interface}': "),
@@ -40,6 +74,8 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
         4 => format!("Failed to set the '{member}' property on '{interface}': "),
         _ => return None,
     };
+    // 读写属性的正文可能已写明同一属性，不重复补。
+    if detail.starts_with(&prefix) { return None; }
     let done = v8::undefined(scope);
     crate::set_private_value(scope, exception, CONTEXT_PENDING_SLOT, done.into());
     Some(prefix + &detail)
@@ -54,15 +90,15 @@ pub fn apply_exception_context<'s>(scope: &mut PinScope<'s, '_>, exception: Loca
     if crate::get_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT).is_some_and(|message| message.is_string()) {
         crate::set_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT, message.into());
     } else {
-        // 原生错误的 message 是不可枚举的自有属性，保持描述符不变。
-        let _ = exception.define_own_property(scope, v8str(scope, "message").into(), message.into(), v8::PropertyAttribute::DONT_ENUM);
+        // Chrome 改写后的 message 是可枚举的自有属性。
+        let _ = exception.define_own_property(scope, v8str(scope, "message").into(), message.into(), v8::PropertyAttribute::NONE);
     }
 }
 
 /// 抛出 `TypeError`；正文没有前缀时由传播回调补上接口与成员名。参数为作用域与正文，无返回值。
 pub fn throw_type_error(scope: &mut PinScope<'_, '_>, message: &str) {
     let Some(text) = v8_string(scope, message) else { return };
-    let exception = Exception::type_error(scope, text);
+    let exception = type_error(scope, text);
     throw_with_pending_context(scope, exception, message);
 }
 
@@ -71,7 +107,7 @@ pub fn throw_type_error(scope: &mut PinScope<'_, '_>, message: &str) {
 /// 传播回调能取得真实接口名时用 `detail` 重写，取不到（内部安装的函数）时保留 `message`。无返回值。
 pub fn throw_type_error_with_detail(scope: &mut PinScope<'_, '_>, message: &str, detail: &str) {
     let Some(text) = v8_string(scope, message) else { return };
-    let exception = Exception::type_error(scope, text);
+    let exception = type_error(scope, text);
     mark_pending_context(scope, exception, detail);
     scope.throw_exception(exception);
 }
@@ -79,7 +115,7 @@ pub fn throw_type_error_with_detail(scope: &mut PinScope<'_, '_>, message: &str,
 /// 抛出 `RangeError`；前缀规则同 [`throw_type_error`]。
 pub fn throw_range_error(scope: &mut PinScope<'_, '_>, message: &str) {
     let Some(text) = v8_string(scope, message) else { return };
-    let exception = Exception::range_error(scope, text);
+    let exception = range_error(scope, text);
     throw_with_pending_context(scope, exception, message);
 }
 
@@ -127,4 +163,22 @@ pub fn throw_index_size_error(scope: &mut PinScope<'_, '_>) {
         "IndexSizeError",
         "Index or size is negative or greater than the allowed amount.",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::innermost_reason;
+
+    #[test]
+    fn stack_header_keeps_only_the_innermost_reason() {
+        for (message, reason) in [
+            ("Failed to execute 'query' on 'Permissions': Failed to read the 'name' property from 'PermissionDescriptor': The provided value 'zz' is not a valid enum value of type PermissionName.", "The provided value 'zz' is not a valid enum value of type PermissionName."),
+            ("Failed to construct 'Blob': The provided value cannot be converted to a sequence.", "The provided value cannot be converted to a sequence."),
+            ("Failed to fetch", "Failed to fetch"),
+            ("Failed to register a ServiceWorker: The URL protocol of the script ('http://[/') is not supported.", "Failed to register a ServiceWorker: The URL protocol of the script ('http://[/') is not supported."),
+            ("mine", "mine"),
+        ] {
+            assert_eq!(innermost_reason(message), reason);
+        }
+    }
 }

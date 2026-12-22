@@ -299,7 +299,7 @@ struct CanvasContextGetImageDataArgs {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "CanvasRenderingContext2D.putImageData")]
 struct CanvasContextPutImageDataArgs<'s> {
-    #[webidl(required)]
+    #[webidl(required, interface = web_api_interfaces::ImageData)]
     image_data: v8::Local<'s, v8::Object>,
     #[webidl(required, converter = "enforce_range_long")]
     dx: i32,
@@ -310,7 +310,7 @@ struct CanvasContextPutImageDataArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "CanvasRenderingContext2D.putImageData")]
 struct CanvasContextPutImageDataDirtyArgs<'s> {
-    #[webidl(required)]
+    #[webidl(required, interface = web_api_interfaces::ImageData)]
     image_data: v8::Local<'s, v8::Object>,
     #[webidl(required, converter = "enforce_range_long")]
     dx: i32,

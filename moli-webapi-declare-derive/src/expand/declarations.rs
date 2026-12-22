@@ -294,6 +294,8 @@ pub(crate) fn expand_webapi_object(input: DeriveInput) -> Result<proc_macro2::To
         FieldDefaults {
             interface: role.interface(),
             receiver: attrs.receiver.as_ref(),
+            checks_arguments: attrs.error_context.is_some(),
+            error_context: attrs.error_context.as_ref().or_else(|| attrs.prototype.as_ref().filter(|_| matches!(role, crate::attrs::ObjectRole::Fragment))),
             data_properties: attrs.default_data_properties,
             enumerable: attrs.default_enumerable,
         },

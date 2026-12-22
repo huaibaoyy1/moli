@@ -70,7 +70,8 @@ struct CustomElementsGetNameArgs<'s> {
 #[webidl(prefix = "CustomElementRegistry.upgrade")]
 struct CustomElementsUpgradeArgs<'s> {
     #[webidl(
-        required
+        required,
+        interface = web_api_interfaces::Node
     )]
     root: v8::Local<'s, v8::Object>,
 }

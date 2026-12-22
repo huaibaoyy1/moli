@@ -916,7 +916,7 @@ fn apply_byte_tee_read_failure<'s>(
         ByteReadFailure::MissingChunk => "Byte tee chunk is missing",
         ByteReadFailure::ChunkIsNotBytes => "Byte tee chunk is not bytes",
     };
-    let error = v8::Exception::type_error(scope, v8str(scope, message));
+    let error = moli_v8_util::type_error(scope, v8str(scope, message));
     error_readable_byte_stream_tee(scope, tee_state, error);
 }
 

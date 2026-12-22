@@ -308,7 +308,7 @@ fn legacy_rect_metric(rect: ClientRect, metric: &str) -> i32 {
 }
 
 fn rounded_layout_value(value: f32) -> i32 {
-    value.round().clamp(i32::MIN as f32, i32::MAX as f32) as i32
+    value.round().clamp(super::client_rect::LAYOUT_UNIT_MIN, super::client_rect::LAYOUT_UNIT_MAX) as i32
 }
 
 fn set_box_metric_return_value<'s>(

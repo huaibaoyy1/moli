@@ -162,8 +162,8 @@ fn begin_body_consumption_promise<'s>(
         return None;
     };
     if !begin_body_consumption(scope, object, receiver) {
-        reject_body_already_used(scope, resolver);
-        rv.set(promise.into());
+        // 由 Promise 适配器转成拒绝并补上所属接口与成员名。
+        throw_type_error(scope, "body stream already read");
         return None;
     }
     Some(BodyConsumptionPromise {
@@ -196,17 +196,6 @@ fn finish_body_consumption<'s>(
         }
     }
     rv.set(consumption.promise.into());
-}
-
-fn reject_body_already_used<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) {
-    reject_body_type_error(
-        scope,
-        resolver,
-        "Failed to execute body consumption: body stream already used",
-    );
 }
 
 fn reject_body_form_data<'s>(
@@ -304,7 +293,7 @@ fn reject_body_type_error<'s>(
     message: &str,
 ) {
     let error = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }

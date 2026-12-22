@@ -31,8 +31,9 @@ pub(in crate::native_bridge) use detached_selectors::{
     bridge_detached_query_selector_all_callback, bridge_detached_query_selector_callback,
 };
 pub(in crate::native_bridge) use live::{
-    bridge_document_getter, bridge_get_element_by_id_callback, node_get_element_by_id_callback,
+    bridge_document_getter, bridge_get_element_by_id_callback,
 };
+pub(crate) use live::node_get_element_by_id_callback;
 pub(in crate::native_bridge) use traversal_factories::{
     node_create_node_iterator_callback, node_create_tree_walker_callback,
 };

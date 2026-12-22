@@ -40,6 +40,10 @@ fn construct_event_subclass<'s>(
     };
     let init = {
         let init_arg = args.get(1);
+        if !init_arg.is_null_or_undefined() && !init_arg.is_object() {
+            throw_type_error(scope, &format!("The provided value is not of type '{}Init'.", kind.constructor_name()));
+            return;
+        }
         if init_arg.is_null_or_undefined() || !init_arg.is_object() {
             None
         } else {

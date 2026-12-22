@@ -34,7 +34,7 @@ impl Context {
 
     /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”。
     fn member_prefix(&self) -> String {
-        const DICTIONARY_SUFFIXES: [&str; 9] = ["Init", "Options", "Descriptor", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag"];
+        const DICTIONARY_SUFFIXES: [&str; 21] = ["Init", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
         if self.prefix.is_empty() { return String::new(); }
         if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
         else if DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix)) { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
@@ -149,10 +149,13 @@ impl WebIdlError {
             WebIdlErrorKind::CannotConvert("callback function" | "function") => not_of_type("Function"),
             WebIdlErrorKind::CannotConvert("callback interface") => not_of_type("Object"),
             WebIdlErrorKind::CannotConvert("object") => not_of_type("object"),
+            WebIdlErrorKind::CannotConvert("BufferSource") if self.context.prefix == "TextDecoder.decode" => not_of_type("ArrayBuffer"),
             WebIdlErrorKind::CannotConvert("BufferSource") => "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.".to_owned(),
+            // 字符串转换只会被 Symbol 拒绝；ByteString 的字符范围错误另有种类。
+            WebIdlErrorKind::CannotConvert(kind) if kind.ends_with("String") => "Cannot convert a Symbol value to a string".to_owned(),
             WebIdlErrorKind::CannotConvert(kind) => match kind.strip_prefix("[EnforceRange] ") {
                 Some(kind) => format!("Value is outside the '{kind}' value range."),
-                None if kind.starts_with(|ch: char| ch.is_ascii_uppercase()) && !kind.ends_with("String") => not_of_type(kind),
+                None if kind.starts_with(|ch: char| ch.is_ascii_uppercase()) => not_of_type(kind),
                 None => format!("The provided value cannot be converted to {kind}."),
             },
             WebIdlErrorKind::NotDictionary(kind) => format!("The provided value is not of type '{kind}'."),
@@ -191,7 +194,7 @@ mod tests {
         );
         assert_eq!(
             error.to_string(),
-            "Failed to read the 'method' property from 'RequestInit': The provided value cannot be converted to DOMString."
+            "Failed to read the 'method' property from 'RequestInit': Cannot convert a Symbol value to a string"
         );
     }
 

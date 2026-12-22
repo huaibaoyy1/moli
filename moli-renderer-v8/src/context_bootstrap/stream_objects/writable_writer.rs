@@ -178,7 +178,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback
 fn writer_lock_released_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, WRITER_LOCK_RELEASED_MESSAGE))
+    moli_v8_util::type_error(scope, v8str(scope, WRITER_LOCK_RELEASED_MESSAGE))
 }
 
 fn set_rejected_writer_lock_released_promise<'s>(

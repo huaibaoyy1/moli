@@ -308,7 +308,7 @@ fn window_fetch_callback_in_relevant_realm<'s>(
         Err(error) => {
             let message = local_fetch_error_text(&error);
             let exception = v8_string(scope, &message)
-                .map(|message| v8::Exception::type_error(scope, message))
+                .map(|message| moli_v8_util::type_error(scope, message))
                 .unwrap_or_else(|| v8::undefined(scope).into());
             resolver.reject(scope, exception);
             rv.set(promise.into());

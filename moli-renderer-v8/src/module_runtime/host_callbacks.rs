@@ -275,7 +275,7 @@ fn reject_dynamic_import<'s>(
     message: &str,
 ) {
     let exception = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, exception);
 }

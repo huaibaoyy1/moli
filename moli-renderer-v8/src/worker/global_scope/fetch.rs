@@ -1751,7 +1751,7 @@ pub(in crate::worker) fn make_rejected_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope).expect("worker fetch resolver");
     let promise = resolver.get_promise(scope);
     if let Some(message) = v8_string(scope, message) {
-        resolver.reject(scope, v8::Exception::type_error(scope, message));
+        resolver.reject(scope, moli_v8_util::type_error(scope, message));
     } else {
         resolver.reject(scope, v8::undefined(scope).into());
     }
@@ -2635,7 +2635,7 @@ pub(in crate::worker) fn start_worker_streaming_fetch(
         }
         if let Some(message) = v8_string(scope, &message) {
             let resolver = v8::Local::new(scope, &resolver);
-            let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+            let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         }
         return;
     }
@@ -2697,7 +2697,7 @@ pub(in crate::worker) fn finish_worker_streaming_fetch(
         }
         Err(error_text) => {
             let reason = v8_string(scope, &error_text)
-                .map(|message| v8::Exception::type_error(scope, message))
+                .map(|message| moli_v8_util::type_error(scope, message))
                 .unwrap_or_else(|| v8::undefined(scope).into());
             error_pending_network_body_stream_with_reason(
                 scope,
@@ -2835,7 +2835,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
             let resolver = v8::Local::new(scope, &pending.resolver);
             record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
             if let Some(message) = v8_string(scope, &message) {
-                let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+                let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
             } else {
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
             }
@@ -2973,7 +2973,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
                     let message = violation.into_message();
                     record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
                     if let Some(message) = v8_string(scope, &message) {
-                        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+                        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
                     } else {
                         let _ = resolver.reject(scope, v8::undefined(scope).into());
                     }
@@ -3056,7 +3056,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
         Err(message) => {
             record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
             if let Some(message) = v8_string(scope, &message) {
-                let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+                let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
             } else {
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
             }

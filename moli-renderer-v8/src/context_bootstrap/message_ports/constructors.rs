@@ -83,14 +83,3 @@ fn message_channel_context_is_destroyed(scope: &mut v8::PinScope<'_, '_>) -> boo
     host.window_execution_context_identity_for_v8_context(scope, context)
         .is_none_or(|identity| !host.window_execution_context_identity_is_current(identity))
 }
-
-pub(in crate::context_bootstrap) fn message_port_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    throw_type_error(
-        scope,
-        "Failed to construct 'MessagePort': Illegal constructor.",
-    );
-}

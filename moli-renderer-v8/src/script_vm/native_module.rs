@@ -1031,7 +1031,7 @@ fn throw_synthetic_module_error<'s>(
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let message = v8_string(scope, message)?;
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     scope.throw_exception(exception);
     None
 }
@@ -1128,7 +1128,7 @@ fn script_error_value<'s>(
         ScriptErrorConstructorKind::SyntaxError => {
             Some(v8::Exception::syntax_error(scope, message))
         }
-        ScriptErrorConstructorKind::TypeError => Some(v8::Exception::type_error(scope, message)),
+        ScriptErrorConstructorKind::TypeError => Some(moli_v8_util::type_error(scope, message)),
         ScriptErrorConstructorKind::WebAssemblyCompileError => {
             captured_webassembly_error_constructor(
                 scope,
@@ -1156,7 +1156,7 @@ fn script_error_prototype<'s>(
     let error = match constructor_kind {
         ScriptErrorConstructorKind::Error => v8::Exception::error(scope, empty),
         ScriptErrorConstructorKind::SyntaxError => v8::Exception::syntax_error(scope, empty),
-        ScriptErrorConstructorKind::TypeError => v8::Exception::type_error(scope, empty),
+        ScriptErrorConstructorKind::TypeError => moli_v8_util::type_error(scope, empty),
         ScriptErrorConstructorKind::WebAssemblyCompileError => {
             let constructor = captured_webassembly_error_constructor(
                 scope,

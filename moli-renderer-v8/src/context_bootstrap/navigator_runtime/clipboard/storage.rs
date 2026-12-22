@@ -156,7 +156,7 @@ fn type_error_value<'s>(
     message: &str,
 ) -> v8::Local<'s, v8::Value> {
     let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }
 
 fn resolved_promise<'s>(

@@ -199,7 +199,7 @@ fn expand_accessor_property_field(
     }
     let (getter, setter) = expand_accessor_callbacks(attrs, false, |callback, is_setter, data| {
         let accessor_name = if is_setter { "setter" } else { "getter" };
-        let function = expand_function_builder(callback, i32::from(is_setter), data, &name);
+        let function = expand_function_builder(callback, i32::from(is_setter), data, &name, attrs.error_context.as_ref().map(|context| (context, 3 + u32::from(is_setter))));
         quote! {
             #function.ok_or_else(|| {
                 ::moli_webapi_declare::BindError::new(
@@ -289,7 +289,7 @@ fn expand_object_method_field(
     let writable = !attrs.readonly;
     let configurable = !attrs.dont_delete;
     let callback = expand_callback(callback, attrs, false, false);
-    let build_function = expand_function_builder(&callback, length, attrs.data.as_ref(), &name);
+    let build_function = expand_function_builder(&callback, length, attrs.data.as_ref(), &name, attrs.error_context.as_ref().map(|context| (context, 2)));
     let install_method = quote! {
         let function = #build_function.ok_or_else(|| {
             ::moli_webapi_declare::BindError::new(

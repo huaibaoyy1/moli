@@ -111,6 +111,17 @@ fn expand_callback(
             }
         }
     });
+    // WebIDL 规定函数 length 等于必填参数个数；receiver 先于参数检查，无法确认 receiver 的成员由回调自行处理。
+    let required = attrs.length.filter(|length| *length > 0 && (attrs.receiver.is_some() || attrs.checks_arguments || matches!(attrs.kind, FieldKind::StaticMethod)) && matches!(attrs.kind, FieldKind::Method | FieldKind::StaticMethod));
+    let argument_check = required.map(|required| quote! {
+        if args.length() < #required {
+            ::moli_webapi_declare::__private::throw_missing_arguments(scope, #required, args.length());
+            let __webidl_result = rv.get(scope);
+            ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "threw", __webidl_result);
+            scope.rethrow();
+            return;
+        }
+    });
     let call_body = if let Some(member) = template_debug.then(|| debug_member(callback, attrs, is_setter)).flatten() {
         quote! {
             let __patched = {
@@ -148,6 +159,7 @@ fn expand_callback(
             ::moli_webapi_declare::v8::tc_scope!(let scope, scope);
             let __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name);
             #receiver_check
+            #argument_check
             #call_body
             let __webidl_status = if scope.has_caught() { "threw" } else if scope.can_continue() { "returned" } else { "terminated" };
             let __webidl_result = rv.get(scope);
@@ -158,11 +170,16 @@ fn expand_callback(
     }}
 }
 
+/// 生成对象成员的函数构建代码。
+///
+/// `error_context` 为 `(接口名, V8 ExceptionContext 取值)`：给出时经函数模板创建并登记，
+/// 使原生异常带上“Failed to execute …”；模板实例由 realm 缓存，因此只用于每个 realm 安装一次的声明。
 fn expand_function_builder(
     callback: &proc_macro2::TokenStream,
     length: i32,
     data: Option<&syn::Expr>,
     display_name: &proc_macro2::TokenStream,
+    error_context: Option<(&syn::Expr, u32)>,
 ) -> proc_macro2::TokenStream {
     // Evaluate callback state during installation, where both `scope` and
     // `self` exist. Merely carrying Rust state does not expose a JS property.
@@ -177,6 +194,21 @@ fn expand_function_builder(
                 )
             })?;
     });
+    if let Some((interface, context)) = error_context {
+        let data = if data.is_some() { quote!(::std::option::Option::Some(__webapi_callback_data)) } else { quote!(::std::option::Option::None) };
+        return quote! {{
+            #convert_data
+            ::moli_webapi_declare::__private::build_contextual_function(
+                scope,
+                ::moli_webapi_declare::v8::MapFnTo::<::moli_webapi_declare::v8::FunctionCallback>::map_fn_to(#callback),
+                #length,
+                #data,
+                #interface,
+                &#display_name,
+                #context,
+            )
+        }};
+    }
     let attach_data = data.map(|_| quote!(.data(__webapi_callback_data)));
     quote! {{
         #convert_data

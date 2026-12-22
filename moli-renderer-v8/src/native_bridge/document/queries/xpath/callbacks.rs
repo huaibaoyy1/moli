@@ -6,6 +6,7 @@ use super::evaluation::{evaluate_xpath_over_live_dom, evaluate_xpath_over_object
 use super::expression::{expression_for_receiver, new_xpath_expression};
 use super::resolver::V8XPathNamespaceResolver;
 use super::result::is_supported_xpath_result_type;
+use super::types::XPATH_ANY_TYPE;
 use crate::native_bridge::{
     document::detached_tree_root_object, node_runtime_and_handle_from_object,
 };
@@ -180,15 +181,8 @@ fn evaluate_xpath<'a>(
     requested_result_type: u32,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !is_supported_xpath_result_type(requested_result_type) {
-        throw_dom_exception(
-            scope,
-            "NotSupportedError",
-            9,
-            "Unsupported XPath result type",
-        );
-        return;
-    }
+    // Blink 不拒绝未知类型，按 ANY_TYPE 返回表达式的自然结果。
+    let requested_result_type = if is_supported_xpath_result_type(requested_result_type) { requested_result_type } else { XPATH_ANY_TYPE };
 
     let Some(context) = receiver.get_creation_context(scope) else {
         rv.set_null();

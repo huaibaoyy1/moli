@@ -107,3 +107,7 @@ regex = {version = "1.0", optional = true, default-features = false, features = 
 walkdir = "2.1.4"
 toml = {version = "0.5", optional = true, default-features = false}
 mozbuild = {version = "0.1", optional = true}
+
+[lints.rust]
+# 本地路径依赖不再享有 cargo 对外部依赖的警告屏蔽，这里恢复同样效果。
+warnings = "allow"

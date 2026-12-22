@@ -100,6 +100,10 @@ pub(in crate::native_bridge) fn bridge_clone_node_into_document_callback<'a>(
         return;
     };
     let deep = options.deep;
+    if detached_node_type(scope, node) == Some(9) {
+        throw_dom_exception(scope, "NotSupportedError", 9, "The node provided is a document, which may not be imported.");
+        return;
+    }
     if object_is_shadow_root(scope, node) {
         throw_dom_exception(
             scope,

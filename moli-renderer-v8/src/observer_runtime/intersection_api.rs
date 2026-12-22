@@ -352,14 +352,14 @@ pub(super) fn intersection_observer_root_member<'s>(
     )
     .ok_or_else(|| {
         webidl::WebIdlError::custom_message(
-            "Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
+            "Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
         )
     })?;
     let valid = context_host_ptr_from_global_bridge(scope)
         .is_some_and(|host_ptr| dom_access::is_intersection_root(host_ptr, root));
     if !valid {
         return Err(webidl::WebIdlError::custom_message(
-            "Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
+            "Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
         ));
     }
     Ok(Some(root))

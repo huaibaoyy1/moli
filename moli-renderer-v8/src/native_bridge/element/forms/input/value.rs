@@ -288,7 +288,7 @@ fn input_value_as_number_setter_on_object<'s>(
         let Some(message) = v8::String::new(scope, "valueAsNumber must be a finite number.") else {
             return;
         };
-        scope.throw_exception(v8::Exception::type_error(scope, message));
+        scope.throw_exception(moli_v8_util::type_error(scope, message));
         return;
     }
     let runtime = unsafe { &mut *runtime_ptr };

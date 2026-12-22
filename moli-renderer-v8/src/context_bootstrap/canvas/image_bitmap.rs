@@ -89,8 +89,8 @@ fn prefixed(message: &str) -> String { format!("Failed to execute 'createImageBi
 fn image_error_value<'s>(scope: &mut v8::PinScope<'s, '_>, name: &'static str, message: &str) -> v8::Local<'s, v8::Value> {
     let text = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
     match name {
-        "TypeError" => v8::Exception::type_error(scope, text),
-        "RangeError" => v8::Exception::range_error(scope, text),
+        "TypeError" => moli_v8_util::type_error(scope, text),
+        "RangeError" => moli_v8_util::range_error(scope, text),
         _ => new_dom_exception_value(scope, message, name),
     }
 }

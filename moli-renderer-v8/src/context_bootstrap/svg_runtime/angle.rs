@@ -21,19 +21,36 @@ struct SvgAngleObjectDeclaration {
 
 /// `SVGSVGElement.createSVGAngle()`：返回未挂到元素上的 0 度角。
 pub(super) fn create_svg_angle<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    let angle = SvgAngleObjectDeclaration::new(SVG_ANGLE_TYPE_UNSPECIFIED, 0.0).bind(scope).expect("SVGAngle declaration should bind");
-    rv.set(angle.into());
+    rv.set(new_angle(scope).into());
+}
+
+/// 创建 0 度角；调用方可再挂上所属元素使其反映 `orient`。
+pub(super) fn new_angle<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Object> {
+    SvgAngleObjectDeclaration::new(SVG_ANGLE_TYPE_UNSPECIFIED, 0.0).bind(scope).expect("SVGAngle declaration should bind")
+}
+
+/// 角度的 `valueAsString`。
+pub(super) fn text<'s>(scope: &mut v8::PinScope<'s, '_>, angle: v8::Local<'s, v8::Object>) -> String {
+    let (unit, value) = angle_state(scope, angle);
+    serialize_angle(unit, value)
+}
+
+fn serialize_angle(unit: u32, value: f32) -> String {
+    format!("{}{}", format_svg_number(value), unit_suffix(unit))
 }
 
 /// 读取单位与该单位下的数值；没有状态时视为 0。
 fn angle_state(scope: &mut v8::PinScope<'_, '_>, angle: v8::Local<'_, v8::Object>) -> (u32, f32) {
     let angle = v8::Local::new(scope, angle);
+    if let Some(text) = super::reflected::angle_text(scope, angle) { return parse_angle(&text).unwrap_or((SVG_ANGLE_TYPE_UNSPECIFIED, 0.0)); }
     let mut slot = |name| get_private_value(scope, angle, name).and_then(|value| value.number_value(scope));
     (slot(ANGLE_UNIT_SLOT).unwrap_or(1.0) as u32, slot(ANGLE_VALUE_SLOT).unwrap_or(0.0) as f32)
 }
 
 /// 写入单位与数值。
 fn set_angle_state(scope: &mut v8::PinScope<'_, '_>, angle: v8::Local<'_, v8::Object>, unit: u32, value: f32) {
+    let angle = v8::Local::new(scope, angle);
+    if super::reflected::set_angle_text(scope, angle, &serialize_angle(unit, value)) { return; }
     let (unit, value) = (v8::Integer::new_from_unsigned(scope, unit), v8::Number::new(scope, f64::from(value)));
     set_private_value(scope, angle, ANGLE_UNIT_SLOT, unit.into());
     set_private_value(scope, angle, ANGLE_VALUE_SLOT, value.into());
@@ -70,7 +87,7 @@ pub(super) fn angle_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Funct
         "unitType" => rv.set_uint32(unit),
         "value" => rv.set_double(f64::from(to_degrees(unit, value))),
         "valueInSpecifiedUnits" => rv.set_double(f64::from(value)),
-        _ => { let text = v8_string(scope, &format!("{}{}", format_svg_number(value), unit_suffix(unit))).unwrap_or_else(|| v8::String::empty(scope)); rv.set(text.into()); }
+        _ => { let text = v8_string(scope, &serialize_angle(unit, value)).unwrap_or_else(|| v8::String::empty(scope)); rv.set(text.into()); }
     }
 }
 
@@ -98,6 +115,7 @@ pub(super) fn angle_new_value<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     let Some(parsed) = webidl::parse_args::<SvgLengthNewValueSpecifiedUnitsArgs>(scope, &args) else { return };
     let unit = u32::from(parsed.unit_type);
     if !(SVG_ANGLE_TYPE_UNSPECIFIED..=SVG_ANGLE_TYPE_GRAD).contains(&unit) { return throw_unknown_unit(scope, "set value with", unit); }
+    if !(parsed.value as f32).is_finite() { return webidl::throw_type_error(scope, "The provided float value is non-finite."); }
     set_angle_state(scope, args.this(), unit, parsed.value as f32);
 }
 

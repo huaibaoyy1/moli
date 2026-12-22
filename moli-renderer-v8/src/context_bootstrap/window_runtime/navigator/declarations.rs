@@ -604,7 +604,7 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
     };
     if let Some(message) = permission_unavailable_message(&permission_name) {
         let message = format!("Failed to execute 'query' on 'Permissions': {message}");
-        let error = v8_string(scope, &message).map(|message| v8::Exception::type_error(scope, message)).unwrap_or_else(|| v8::undefined(scope).into());
+        let error = v8_string(scope, &message).map(|message| moli_v8_util::type_error(scope, message)).unwrap_or_else(|| v8::undefined(scope).into());
         let _ = resolver.reject(scope, error);
         rv.set(resolver.get_promise(scope).into());
         return;

@@ -508,7 +508,7 @@ fn reject_service_worker_promise_with_type_error(
     message: &str,
 ) {
     let message = v8_string(scope, message).unwrap_or_else(|| v8_string(scope, "").unwrap());
-    let error = v8::Exception::type_error(scope, message);
+    let error = moli_v8_util::type_error(scope, message);
     let _ = resolver.reject(scope, error);
 }
 

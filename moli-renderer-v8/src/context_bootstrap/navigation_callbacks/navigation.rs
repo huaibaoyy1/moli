@@ -656,7 +656,7 @@ fn throw_navigation_type_error(scope: &mut v8::PinScope<'_, '_>, message: &str) 
     let Some(message) = v8_string(scope, message) else {
         return;
     };
-    scope.throw_exception(v8::Exception::type_error(scope, message));
+    scope.throw_exception(moli_v8_util::type_error(scope, message));
 }
 
 fn navigation_canceled_after_dispatch_result<'s>(

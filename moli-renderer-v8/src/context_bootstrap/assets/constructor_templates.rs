@@ -24,11 +24,10 @@ offscreen_canvas_constructor_callback,
     image_data::image_data_constructor_callback,
     location_runtime::build_location_constructor_template,
     media_cues::{
-        text_track_cue_constructor_callback,
         vtt_cue_constructor_callback,
     },
     media_source::media_source_constructor_callback,
-    message_ports::{message_channel_constructor_callback, message_port_constructor_callback},
+    message_ports::message_channel_constructor_callback,
     navigator_runtime::clipboard_item_constructor_callback,
     notification_runtime::notification_constructor_callback,
     performance_runtime::{
@@ -521,6 +520,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         }
         ConstructorKind::DomMatrix => {
             v8::FunctionTemplate::builder(moli_webapi_declare::trace_web_api_callback!("DOMMatrix", "constructor", dom_matrix_constructor_callback))
+                .data(crate::util::v8str(scope, spec.interface.name()).into())
                 .length(0)
                 .build(scope)
         }
@@ -549,10 +549,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             .build(scope)
         }
         ConstructorKind::MessagePort => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::MessagePort,
-                message_port_constructor_callback
-            ))
+            v8::FunctionTemplate::builder(illegal_constructor_callback)
             .length(0)
             .build(scope)
         }
@@ -694,12 +691,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             build_event_subclass_template(scope, EventSubclassKind::TrackEvent)
         }
         ConstructorKind::TextTrackCue => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::TextTrackCue,
-                text_track_cue_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
+            v8::FunctionTemplate::builder(illegal_constructor_callback).length(0).build(scope)
         }
         ConstructorKind::VTTCue => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
@@ -992,7 +984,9 @@ fn finalize_constructor_template<'s>(
     })?;
     template.set_class_name(class_name);
     // 1 = V8 ExceptionContext::kConstructor：构造失败时补“Failed to construct 'X': ”。
-    template.set_interface_context(class_name, 1);
+    // Chrome 中 `FeaturePolicy` 的内部接口名是 PermissionsPolicy，只有报错文案会露出来。
+    let context = if spec.interface.name() == "FeaturePolicy" { crate::util::v8str(scope, "PermissionsPolicy") } else { class_name };
+    template.set_interface_context(context, 1);
     // WebIDL interface objects expose a non-writable `prototype` property.
     // V8 FunctionTemplate defaults to writable, so make the binding-level
     // descriptor explicit unless the interface metadata says a runtime pass

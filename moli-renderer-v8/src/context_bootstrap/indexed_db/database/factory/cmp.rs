@@ -45,12 +45,7 @@ fn comparison_key_or_throw<'s>(
     match parsed {
         Ok(Some(key)) => Some(key),
         Ok(None) | Err(_) => {
-            let exception = dom_exception_value(
-                &mut scope,
-                "The parameter is not a valid key.",
-                "DataError",
-            );
-            scope.throw_exception(exception);
+            crate::context_bootstrap::throw_dom_exception_value(&mut scope, "The parameter is not a valid key.", "DataError");
             scope.rethrow();
             None
         }

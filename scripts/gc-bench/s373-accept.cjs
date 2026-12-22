@@ -57,8 +57,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const factory = await evalJson(`(() => { const x = document.createElement('canvas').getContext('2d'); const g = document.createElement('canvas').getContext('webgl'); const o = new OffscreenCanvas(8, 8).getContext('2d');
       const dbg = g && g.getExtension('WEBGL_debug_renderer_info'); const lose = g && g.getExtension('WEBGL_lose_context'); const grad = x.createLinearGradient(0, 0, 1, 1); grad.addColorStop(0, 'red'); x.fillStyle = grad; x.fillRect(0, 0, 1, 1);
       return { ctx2d: Object.getPrototypeOf(x) === CanvasRenderingContext2D.prototype, off: o instanceof OffscreenCanvasRenderingContext2D && typeof o.fillRect === 'function', gl: g ? g instanceof WebGLRenderingContext && typeof g.getParameter(g.VERSION) === 'string' : 'no-webgl',
-        dbg: dbg ? dbg instanceof WEBGL_debug_renderer_info && dbg.UNMASKED_VENDOR_WEBGL === 0x9245 && dbg.UNMASKED_RENDERER_WEBGL === 0x9246 && !Object.prototype.hasOwnProperty.call(dbg, 'constructor') : 'no-ext',
-        lose: lose ? lose instanceof WEBGL_lose_context && typeof lose.loseContext === 'function' : 'no-ext' }; })()`);
+        dbg: dbg ? Object.prototype.toString.call(dbg) === '[object WebGLDebugRendererInfo]' && dbg.UNMASKED_VENDOR_WEBGL === 0x9245 && dbg.UNMASKED_RENDERER_WEBGL === 0x9246 && !Object.prototype.hasOwnProperty.call(dbg, 'constructor') : 'no-ext',
+        lose: lose ? Object.prototype.toString.call(lose) === '[object WebGLLoseContext]' && typeof lose.loseContext === 'function' : 'no-ext' }; })()`);
     check('A3 工厂实例原型/方法/常量正常', Object.values(factory).every(v => v === true), factory);
 
     // A2

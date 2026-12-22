@@ -110,7 +110,7 @@ pub(super) fn finish_service_worker_navigation_preload_stream(
         }
         Err(message) => {
             let reason = v8_string(scope, &message)
-                .map(|message| v8::Exception::type_error(scope, message))
+                .map(|message| moli_v8_util::type_error(scope, message))
                 .unwrap_or_else(|| v8::undefined(scope).into());
             error_pending_network_body_stream_with_reason(
                 scope,

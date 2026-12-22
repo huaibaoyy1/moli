@@ -661,7 +661,7 @@ impl ScriptVm {
                             .expect("detached keepalive stream is handled before V8 entry");
                         let resolver = v8::Local::new(scope, resolver);
                         let exception = v8_string(scope, &error_text)
-                            .map(|message| v8::Exception::type_error(scope, message))
+                            .map(|message| moli_v8_util::type_error(scope, message))
                             .unwrap_or_else(|| v8::undefined(scope).into());
                         resolver.reject(scope, exception);
                     }

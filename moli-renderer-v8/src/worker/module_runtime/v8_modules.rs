@@ -590,7 +590,7 @@ fn worker_import_meta_resolve_callback(
 
 fn throw_worker_import_meta_resolve_type_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let exception = v8::String::new(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     scope.throw_exception(exception);
 }
@@ -739,7 +739,7 @@ fn throw_worker_synthetic_module_error<'s>(
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let exception = v8::String::new(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     scope.throw_exception(exception);
     None
@@ -907,7 +907,7 @@ fn reject_worker_dynamic_import_resolver(
     message: &str,
 ) {
     let exception = v8::String::new(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, exception);
 }
@@ -958,7 +958,7 @@ fn reject_audio_worklet_dynamic_import<'s>(
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let exception = v8::String::new(scope, "import() is disallowed on WorkletGlobalScope.")
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, exception);
     Some(promise)

@@ -6,7 +6,7 @@ struct HtmlScriptElementSupportsArgs {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(plain, error_context = "Window")]
 struct WindowComputedStyleMethodDeclaration {
     #[webapi(
         method,

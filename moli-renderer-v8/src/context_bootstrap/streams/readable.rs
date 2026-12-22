@@ -170,7 +170,7 @@ fn readable_stream_get_reader_mode(
     } else {
         throw_type_error(
             scope,
-            "ReadableStream.getReader mode must be undefined or 'byob'",
+            &format!("Failed to read the 'mode' property from 'ReadableStreamGetReaderOptions': The provided value '{mode}' is not a valid enum value of type ReadableStreamReaderMode."),
         );
         None
     }
@@ -182,7 +182,7 @@ pub(in crate::context_bootstrap) fn readable_stream_cancel_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !is_readable_stream_object(scope, args.this()) {
-        let error = v8::Exception::type_error(
+        let error = moli_v8_util::type_error(
             scope,
             v8str(
                 scope,
@@ -200,7 +200,7 @@ pub(in crate::context_bootstrap) fn readable_stream_cancel_callback<'s>(
     match readable_stream_access_snapshot(scope, args.this()).plan_cancel_entry() {
         CancelEntryPlan::RejectLocked => {
             let error =
-                v8::Exception::type_error(scope, v8str(scope, "Cannot cancel a locked stream"));
+                moli_v8_util::type_error(scope, v8str(scope, "Cannot cancel a locked stream"));
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
             } else {
@@ -321,7 +321,7 @@ fn parse_stream_pipe_options<'s>(
         return Ok(StreamPipeOptions::default());
     }
     let Ok(options) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(v8::Exception::type_error(
+        return Err(moli_v8_util::type_error(
             scope,
             v8str(scope, "StreamPipeOptions must be an object"),
         ));
@@ -356,13 +356,13 @@ fn stream_pipe_signal<'s>(
         return Ok(None);
     }
     let Ok(signal) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(v8::Exception::type_error(
+        return Err(moli_v8_util::type_error(
             scope,
             v8str(scope, "StreamPipeOptions.signal must be an AbortSignal"),
         ));
     };
     if !stream_pipe_signal_is_abort_signal(scope, signal) {
-        return Err(v8::Exception::type_error(
+        return Err(moli_v8_util::type_error(
             scope,
             v8str(scope, "StreamPipeOptions.signal must be an AbortSignal"),
         ));
@@ -517,7 +517,7 @@ fn set_rejected_pipe_to_type_error(
     message: &str,
 ) {
     let message = v8::String::new(scope, message).expect("pipeTo TypeError message");
-    let error = v8::Exception::type_error(scope, message);
+    let error = moli_v8_util::type_error(scope, message);
     set_rejected_pipe_to_error(scope, rv, error);
 }
 

@@ -622,7 +622,7 @@ fn opfs_error_value<'s>(
     let message = error.to_string();
     match error {
         OpfsError::InvalidName(_) => v8::String::new(scope, &message)
-            .map(|message| v8::Exception::type_error(scope, message))
+            .map(|message| moli_v8_util::type_error(scope, message))
             .unwrap_or_else(|| v8::undefined(scope).into()),
         OpfsError::NotFound(_) => {
             crate::context_bootstrap::new_dom_exception_value(scope, &message, "NotFoundError")
@@ -665,7 +665,7 @@ fn reject_type_error<'s>(
     message: &str,
 ) {
     let exception = v8::String::new(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, exception);
 }

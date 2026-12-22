@@ -239,7 +239,7 @@ impl QueuingStrategyMembers {
         if moli_streams::numeric::validate_high_water_mark(high_water_mark).is_err() {
             crate::util::throw_range_error(
                 scope,
-                "A queuing strategy's highWaterMark must be a nonnegative, non-NaN number",
+                "A queuing strategy's highWaterMark property must be a nonnegative, non-NaN number",
             );
             return Err(webidl::WebIdlError::pending_exception(context));
         }
@@ -422,7 +422,7 @@ pub(in crate::context_bootstrap) fn invoke_stored_stream_size_algorithm<'s>(
 fn stream_callback_no_longer_runnable<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(
+    moli_v8_util::type_error(
         scope,
         v8str(
             scope,

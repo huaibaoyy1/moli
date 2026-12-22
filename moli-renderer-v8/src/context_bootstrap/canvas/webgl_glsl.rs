@@ -240,10 +240,10 @@ pub(super) fn is_sampler(kind: u32) -> bool {
 
 /// uniform 在列表里的次序，规则由真 Chrome 154 实测得到。
 ///
-/// 低于 highp 的变量先按标量、向量、矩阵排列，其数组随后；highp 变量与结构体保持声明顺序；采样器最后。
+/// 低于 highp 的变量先按标量、向量、矩阵排列，其数组随后；接着是结构体；highp 变量保持声明顺序；采样器最后。
 fn uniform_rank(statement: &[&str], words: &[&str], kind: &str, size: u32, vertex: bool) -> u32 {
     const DECLARED_ORDER: u32 = 100;
-    let Some(code) = gl_type(kind) else { return DECLARED_ORDER; };
+    let Some(code) = gl_type(kind) else { return DECLARED_ORDER - 1; };
     if is_sampler(code) { return DECLARED_ORDER + 1; }
     let is_bool = kind == "bool" || kind.starts_with("bvec");
     let base = if is_float_type(kind) { "float" } else { "int" };
@@ -311,6 +311,7 @@ mod tests {
             (true, "uniform float a[2];uniform float b;uniform float c[5];uniform vec4 f;uniform bool g[2];uniform bool h;", "h g[0] a[0] b c[0] f"),
             (false, "uniform float a[2];uniform float b;uniform float c[5];uniform float d;uniform vec4 e[2];uniform vec4 f;uniform bool g[2];uniform bool h;", "b d h f a[0] c[0] g[0] e[0]"),
             (false, "uniform lowp float la;uniform highp float ha;uniform mediump float ma;uniform lowp vec4 lv;uniform highp vec4 hv;uniform highp int hi;", "la ma lv ha hv hi"),
+            (false, "struct S{float i;};uniform bool b;uniform highp mat4 m;uniform S t[2];uniform highp float f;", "b t[0].i t[1].i m f"),
         ] {
             let names = declarations.split(';').filter_map(|line| line.split(' ').next_back()).map(|name| name.split('[').next().unwrap_or(name)).collect::<Vec<_>>().join(";");
             let source = format!("precision mediump float;{}{declarations}void main(){{{names}}}", if vertex { "precision highp float;" } else { "" });

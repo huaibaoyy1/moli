@@ -113,6 +113,15 @@ fn range_insert_target(
 /// 抛出 `insertNode` 的层级错误；`parent`/`child` 已知时按真实原因给正文，否则用通用正文。
 fn throw_range_insert_hierarchy_error(scope: &mut v8::PinScope<'_, '_>, parent: Option<DomHandle>, child: Option<DomHandle>) {
     if let (Some(host_ptr), Some(parent)) = (context_host_ptr_from_global_bridge(scope), parent) {
+        // Range 在插入前先检查容器类型，正文与节点自身的插入方法不同。
+        let dom = unsafe { &*host_ptr }.dom_host();
+        if let (Some(container), Some(node)) = (dom.node(parent), child.and_then(|child| dom.node(child)))
+            && !matches!(container.node_type(), NodeType::Document | NodeType::DocumentFragment | NodeType::Element)
+        {
+            let message = format!("Nodes of type '{}' may not be inserted inside nodes of type '{}'.", node.node_name(), container.node_name());
+            throw_dom_exception(scope, "HierarchyRequestError", 3, &message);
+            return;
+        }
         crate::native_bridge::throw_hierarchy_error(scope, unsafe { &*host_ptr }, parent, child);
         return;
     }

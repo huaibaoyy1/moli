@@ -75,7 +75,7 @@ fn hierarchy_error_message(runtime: &JsContextHost, parent: DomHandle, child: Op
     let inserted = types(&candidates);
     let count = |list: &[NodeType], kind: NodeType| list.iter().filter(|item| **item == kind).count();
     if inserted.contains(&NodeType::DocumentType) {
-        return if existing.contains(&NodeType::DocumentType) { "Only one doctype on document allowed." } else { "Can't insert a doctype after the root element." }.to_owned();
+        return if existing.contains(&NodeType::Element) { "Can't insert a doctype after the root element." } else { "Only one doctype on document allowed." }.to_owned();
     }
     if count(&existing, NodeType::Element) + count(&inserted, NodeType::Element) > 1 {
         return "Only one element on document allowed.".to_owned();

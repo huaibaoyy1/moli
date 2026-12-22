@@ -7,7 +7,8 @@ and must be upgraded together with this directory.
 
 Local changes:
 
-- `Cargo.toml`: workspace dependencies are spelled out as git dependencies.
+- `Cargo.toml`: workspace dependencies are spelled out as git dependencies, and
+  warnings are silenced as Cargo does for external crates.
 - `device/servo.rs`: system colors use the values measured in Chrome 154 for
   the light and dark color schemes (`chrome_system_color`). The table is
   hard-coded upstream and has no configuration hook.

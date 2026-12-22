@@ -145,7 +145,7 @@ fn crypto_error_value<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     if name == "TypeError" {
         let name_value = v8_string(scope, name)?;
-        return Some(v8::Exception::type_error(scope, name_value));
+        return Some(moli_v8_util::type_error(scope, name_value));
     }
 
     Some(crate::context_bootstrap::new_dom_exception_value(

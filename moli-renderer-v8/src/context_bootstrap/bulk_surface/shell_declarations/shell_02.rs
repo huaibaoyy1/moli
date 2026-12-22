@@ -36,7 +36,7 @@ fn keyboard_layout_map_promise<'s>(
     rv.set(resolver.get_promise(scope).into());
     if !web_api_interfaces::Keyboard::is_instance(scope, args.this()) {
         let message = crate::util::v8str(scope, "Failed to execute 'getLayoutMap' on 'Keyboard': Illegal invocation");
-        let error = v8::Exception::type_error(scope, message);
+        let error = moli_v8_util::type_error(scope, message);
         let _ = resolver.reject(scope, error);
         return;
     }

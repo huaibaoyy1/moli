@@ -118,7 +118,7 @@ fn audio_worklet_add_module_callback<'s>(
         return;
     };
     let Some(modules) = web_audio_object_slot(scope, context, AUDIO_CONTEXT_MODULES_SLOT) else {
-        let error = v8::Exception::type_error(
+        let error = moli_v8_util::type_error(
             scope,
             v8str(scope, "AudioWorklet context state is unavailable."),
         );
@@ -327,7 +327,7 @@ fn type_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    Some(v8::Exception::type_error(scope, v8_string(scope, message)?))
+    Some(moli_v8_util::type_error(scope, v8_string(scope, message)?))
 }
 
 fn error_value<'s>(

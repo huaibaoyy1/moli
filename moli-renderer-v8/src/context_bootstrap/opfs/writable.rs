@@ -138,7 +138,7 @@ fn set_rejected_type_error<'s>(
     message: &str,
 ) {
     let exception = v8::String::new(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     if let Some(promise) = rejected_promise_value(scope, exception) {
         rv.set(promise);
@@ -522,17 +522,17 @@ fn writable_error_value<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     match error {
         WritableSinkError::Type(message) => v8::String::new(scope, &message)
-            .map(|message| v8::Exception::type_error(scope, message)),
+            .map(|message| moli_v8_util::type_error(scope, message)),
         WritableSinkError::Dom { name, message } => Some(
             crate::context_bootstrap::new_dom_exception_value(scope, &message, name),
         ),
         WritableSinkError::WebIdl(error) if error.is_pending_exception() => None,
         WritableSinkError::WebIdl(error) => v8::String::new(scope, &error.to_string())
-            .map(|message| v8::Exception::type_error(scope, message)),
+            .map(|message| moli_v8_util::type_error(scope, message)),
         WritableSinkError::Access(error) => Some(handle_access_error_value(scope, error)),
         WritableSinkError::Backend(OpfsError::InvalidState) => {
             v8::String::new(scope, "The writable stream is closed or errored.")
-                .map(|message| v8::Exception::type_error(scope, message))
+                .map(|message| moli_v8_util::type_error(scope, message))
         }
         WritableSinkError::Backend(error) => Some(opfs_error_value(scope, error)),
     }

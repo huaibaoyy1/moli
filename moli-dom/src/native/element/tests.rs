@@ -264,6 +264,9 @@ fn svg_element_interface_name_specializes_standard_elements() {
     assert_eq!(svg_element_interface_name("tspan"), "SVGTSpanElement");
     assert_eq!(svg_element_interface_name("use"), "SVGUseElement");
     assert_eq!(svg_element_interface_name("style"), "SVGStyleElement");
+    for (tag, interface) in [("mask", "SVGMaskElement"), ("textPath", "SVGTextPathElement"), ("feFuncR", "SVGFEFuncRElement"), ("clipPath", "SVGClipPathElement")] {
+        assert_eq!(svg_element_interface_name(tag), interface);
+    }
     assert_eq!(svg_element_interface_name("custom"), "SVGElement");
 }
 

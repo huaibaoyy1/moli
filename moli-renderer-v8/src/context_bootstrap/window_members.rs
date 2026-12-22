@@ -147,7 +147,7 @@ pub(super) fn request_picture_in_picture_window_callback<'s>(scope: &mut v8::Pin
 /// 构造 TypeError 值但不抛出。
 fn type_error<'s>(scope: &mut v8::PinScope<'s, '_>, message: &str) -> v8::Local<'s, v8::Value> {
     let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }
 
 /// 返回已完成（undefined）或已拒绝的 Promise。

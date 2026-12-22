@@ -244,6 +244,11 @@ pub(crate) fn html_element_constructor_callback<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_else(|| "HTMLElement".to_owned());
     if !args.is_construct_call() {
+        // 这两个接口在 IDL 中没有 HTMLConstructor，直接调用也只报不可构造。
+        if matches!(active_constructor_name.as_str(), "HTMLUnknownElement" | "HTMLMediaElement") {
+            super::core::illegal_constructor_callback(scope, args, rv);
+            return;
+        }
         throw_type_error(
             scope,
             &format!(

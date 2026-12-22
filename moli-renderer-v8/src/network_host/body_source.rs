@@ -767,7 +767,7 @@ pub(crate) fn error_pending_network_body_stream<'s>(
     error_text: String,
 ) {
     let reason = v8_string(scope, &error_text)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     error_pending_network_body_stream_with_reason(scope, id, error_text, reason);
 }
@@ -1853,7 +1853,7 @@ fn reject_body_materialization<'s>(
     error_text: &str,
 ) {
     let error = v8_string(scope, error_text)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }
@@ -1921,20 +1921,20 @@ fn body_materialization_value<'s>(
                 )
                 .ok_or_else(|| {
                     v8_string(scope, "Failed to materialize response body")
-                        .map(|message| v8::Exception::type_error(scope, message))
+                        .map(|message| moli_v8_util::type_error(scope, message))
                         .unwrap_or_else(|| v8::undefined(scope).into())
                 })
             } else if is_form_urlencoded_mime(&content_type) {
                 crate::context_bootstrap::form_data_object_from_urlencoded_bytes(scope, bytes)
                     .ok_or_else(|| {
                         v8_string(scope, "Failed to materialize response body")
-                            .map(|message| v8::Exception::type_error(scope, message))
+                            .map(|message| moli_v8_util::type_error(scope, message))
                             .unwrap_or_else(|| v8::undefined(scope).into())
                     })
             } else {
                 Err(
                     v8_string(scope, BODY_FORM_DATA_UNSUPPORTED_CONTENT_TYPE_ERROR_TEXT)
-                        .map(|message| v8::Exception::type_error(scope, message))
+                        .map(|message| moli_v8_util::type_error(scope, message))
                         .unwrap_or_else(|| v8::undefined(scope).into()),
                 )
             }
@@ -1971,7 +1971,7 @@ fn registry_body_source_pull_callback<'s>(
             Ok(bytes) => bytes.unwrap_or_default(),
             Err(error_text) => {
                 let reason = v8_string(scope, &error_text)
-                    .map(|message| v8::Exception::type_error(scope, message))
+                    .map(|message| moli_v8_util::type_error(scope, message))
                     .unwrap_or_else(|| v8::undefined(scope).into());
                 let _ = call_controller_method(scope, controller, "error", &[reason]);
                 rv.set_undefined();

@@ -382,3 +382,57 @@
 - 【发现时间】：20261219。
 - 【清理代价】：小到中；自定义头的散列穿插需实现 Blink 的头名散列顺序。
 - 【下次跟进】：用户决定继续处理默认身份差异时。
+
+## S387 画布、字体与 SVG 的简化实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/canvas/{bitmap_renderer.rs,webgl_glsl.rs}`、`moli-renderer-v8/src/context_bootstrap/css_fontface_runtime/font_face/loading.rs`、`moli-renderer-v8/src/context_bootstrap/svg_runtime/{angle.rs,text_metrics.rs,builders/geometry.rs,callbacks/values.rs}`。
+- 【负债类型】：有意的捷径（代码内均有 `shortcut:` 注释）：着色器只识别必错源码；带裁剪的清屏不记录；`url()` 字体不发请求即视为成功；位图画布按左上角裁剪；SVG 文字不处理 `dx`/`dy`、曲线、字距；挂在元素上的相对长度不换算；极大/极小数不输出指数形式。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中到大，着色器与 SVG 文字需要完整解析器或排版引擎。
+- 【下次跟进】：页面依赖其中任一行为时。
+
+## S387 计时与 WebRTC 的估算值
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/performance_runtime.rs`、`moli-renderer-v8/src/context_bootstrap/webrtc/{configuration.rs,transceiver.rs}`。
+- 【负债类型】：网络层只有起止时间，`connectStart` 等中间阶段是插值；自备证书不写入指纹；收发器没有轨道，`addTransceiver` 不收 `MediaStreamTrack`。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，计时需传输层提供分段时间。
+- 【下次跟进】：接入传输层分段计时或媒体采集时。
+
+## S387 窗口成员未完整实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_members.rs`、`moli-renderer-v8/src/context_bootstrap/window_members/{cookie_store.rs,task_signal.rs}`、`moli-renderer-v8/src/context_bootstrap/window_runtime/navigator/declarations.rs`。
+- 【负债类型】：`cookieStore` 不派发 `change`；`documentPictureInPicture` 始终按缺少用户激活拒绝；`styleMedia` 只认类型名；`TaskSignal.any` 的派生信号被强引用；运行期授权不传给 Worker；Worker 没有 `scheduler` 与 `GPU*` 常量，却保留真 Chrome 154 没有的 `navigator.serviceWorker`。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小到中。
+- 【下次跟进】：页面依赖或用户确认时；Worker 的 `serviceWorker` 需用户决定。
+
+## S387 滚动没有动画过程
+
+- 【位置】：`moli-renderer-v8/src/window_host/geometry.rs`、`metrics.rs`。
+- 【负债类型】：`behavior: "smooth"` 也立即到位，返回的 Promise 立即完成且 `interrupted` 恒为 false。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需要逐帧滚动。
+- 【下次跟进】：页面检查平滑滚动过程时。
+
+## 约百余个接口的构造函数未实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/constructors/core.rs` 的 `unsupported_constructor_callback`。
+- 【负债类型】：`new X()` 在 Chrome 能成功，Moli 抛 `NotSupportedError`；误用时的报错已与 Chrome 一致。名单用 `scripts/gc-bench/missing-probe/ctor.js` 对比两端得到。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：大，按接口逐个实现。
+- 【下次跟进】：用户决定是否纳入后续批次。
+
+## vendor/stylo-0.20.0 需随上游手动更新
+
+- 【位置】：`vendor/stylo-0.20.0/`。
+- 【负债类型】：为替换写死的系统颜色表而引入整个 `style` 包；颜色为 Linux 版 Chrome 154 实测，Windows 未核对。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，升级 stylo 时重放 `MOLI_VENDORING.md` 所列两处改动。
+- 【下次跟进】：升级 stylo，或拿到 Windows 实测颜色时。

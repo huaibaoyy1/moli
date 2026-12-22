@@ -110,21 +110,11 @@ pub(in crate::native_bridge::document) fn live_set_attribute_node<'s>(
     value: v8::Local<'s, v8::Value>,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let Ok(attr) = v8::Local::<v8::Object>::try_from(value) else {
-        throw_dom_exception(
-            scope,
-            "InUseAttributeError",
-            10,
-            "The provided attribute is invalid.",
-        );
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'.");
         return Some(v8::undefined(scope).into());
     };
     let Some(state) = attr_state_object(scope, attr) else {
-        throw_dom_exception(
-            scope,
-            "InUseAttributeError",
-            10,
-            "The provided attribute is invalid.",
-        );
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'.");
         return Some(v8::undefined(scope).into());
     };
     let Some(mut metadata) = detached_attr_node_metadata(scope, state) else {
@@ -334,21 +324,11 @@ pub(in crate::native_bridge::document) fn detached_native_set_attribute_node<'s>
 ) -> Option<v8::Local<'s, v8::Value>> {
     read_detached_native_attribute_snapshot(scope, element)?;
     let Ok(attr) = v8::Local::<v8::Object>::try_from(value) else {
-        throw_dom_exception(
-            scope,
-            "InUseAttributeError",
-            10,
-            "The provided attribute is invalid.",
-        );
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'.");
         return Some(v8::undefined(scope).into());
     };
     let Some(state) = attr_state_object(scope, attr) else {
-        throw_dom_exception(
-            scope,
-            "InUseAttributeError",
-            10,
-            "The provided attribute is invalid.",
-        );
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'.");
         return Some(v8::undefined(scope).into());
     };
     let Some(mut metadata) = detached_attr_node_metadata(scope, state) else {

@@ -54,7 +54,7 @@ fn websocket_url_normalization_matches_constructor_scheme_rules() {
 
     assert_eq!(
         normalize_websocket_url(&base, "ws://[::1"),
-        Err(WebSocketUrlError::Invalid)
+        Err(WebSocketUrlError::Invalid("ws://[::1".to_owned()))
     );
     assert_eq!(
         normalize_websocket_url(&base, "/socket").unwrap().as_str(),
@@ -78,7 +78,7 @@ fn websocket_url_normalization_matches_constructor_scheme_rules() {
     );
     assert_eq!(
         normalize_websocket_url(&base, "ws://example.test/socket#frag"),
-        Err(WebSocketUrlError::Fragment)
+        Err(WebSocketUrlError::Fragment("frag".to_owned()))
     );
 }
 
@@ -193,7 +193,7 @@ fn websocket_request_preparation_rejects_invalid_subprotocol_defensively() {
     )
     .expect_err("duplicate subprotocol should fail");
 
-    assert!(error.contains("subprotocol `CHAT` is duplicated"));
+    assert!(error.contains("The subprotocol 'CHAT' is duplicated."));
 }
 
 #[test]

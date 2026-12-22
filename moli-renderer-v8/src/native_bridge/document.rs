@@ -294,8 +294,8 @@ pub(super) use queries::{
     bridge_document_getter, bridge_get_element_by_id_callback, node_create_node_iterator_callback,
     node_create_tree_walker_callback, node_document_create_expression_callback,
     node_document_create_ns_resolver_callback, node_document_evaluate_callback,
-    node_get_element_by_id_callback,
 };
+pub(crate) use queries::node_get_element_by_id_callback;
 pub(super) use state::{
     node_document_active_element_getter_function, throw_document_domain_security_error,
 };
@@ -1270,7 +1270,7 @@ fn reject_document_storage_access_receiver<'s>(
 ) {
     let message = format!("Failed to execute '{method}' on 'Document': Illegal invocation.");
     let error = v8_string(scope, &message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }

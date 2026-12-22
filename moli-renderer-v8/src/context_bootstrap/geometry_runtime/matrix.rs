@@ -3,7 +3,9 @@ pub(super) fn dom_matrix_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "DOMMatrix") { return; }
+    // DOMMatrix 与 DOMMatrixReadOnly 共用本回调，函数 data 为实际接口名。
+    let interface = args.data().to_rust_string_lossy(scope);
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, &interface) { return; }
     initialize_dom_matrix_identity_object(scope, args.this());
     if args.length() > 0
         && !args.get(0).is_undefined()

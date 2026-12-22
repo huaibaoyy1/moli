@@ -191,7 +191,7 @@ pub(crate) fn reject_webcrypto_task<'s>(
     let name = rejection.name();
     let exception = if name == "TypeError" {
         let name = v8_string(scope, name).unwrap_or_else(|| v8str(scope, "TypeError"));
-        v8::Exception::type_error(scope, name)
+        moli_v8_util::type_error(scope, name)
     } else {
         crate::context_bootstrap::new_dom_exception_value(scope, name, name)
     };

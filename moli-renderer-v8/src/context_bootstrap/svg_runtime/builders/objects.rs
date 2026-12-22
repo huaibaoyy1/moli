@@ -22,17 +22,6 @@ struct SvgNumberObjectDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::SVGAnimatedEnumeration,
-)]
-struct SvgAnimatedEnumerationObjectDeclaration {
-    #[webapi(slot = SVG_ANIMATED_ENUMERATION_BASE_VAL_SLOT)]
-    base_val: u32,
-    #[webapi(slot = SVG_ANIMATED_ENUMERATION_ANIM_VAL_SLOT)]
-    anim_val: u32,
-}
-
-#[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::SVGMatrix)]
 struct SvgMatrixObjectDeclaration {
     #[webapi(slot = SVG_MATRIX_A_SLOT)]
@@ -224,15 +213,6 @@ pub(super) fn build_svg_number<'s>(
     SvgNumberObjectDeclaration::new(value)
         .bind(scope)
         .expect("SVGNumber declaration should bind")
-}
-
-pub(super) fn build_svg_animated_enumeration<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: u32,
-) -> v8::Local<'s, v8::Object> {
-    SvgAnimatedEnumerationObjectDeclaration::new(value, value)
-        .bind(scope)
-        .expect("SVGAnimatedEnumeration declaration should bind")
 }
 
 pub(super) fn build_svg_length_list<'s>(

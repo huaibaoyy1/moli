@@ -7,7 +7,7 @@ pub(super) fn make_rejected_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope).expect("resolver");
     let promise = resolver.get_promise(scope);
     if let Some(message) = v8_string(scope, message) {
-        let exception = v8::Exception::type_error(scope, message);
+        let exception = moli_v8_util::type_error(scope, message);
         resolver.reject(scope, exception);
     } else {
         resolver.reject(scope, v8::undefined(scope).into());

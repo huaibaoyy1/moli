@@ -35,12 +35,14 @@ fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s
     }
 }
 
-/// 合法占位调用返回 undefined，无效 receiver 抛 TypeError。
+/// 合法占位调用返回 undefined，有实际行为的 SVG 成员除外；无效 receiver 抛 TypeError。
 pub(crate) fn bulk_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
     if !bulk_receiver_ok(scope, &args) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
+    let key = callback_key(scope, &args);
+    if super::svg_runtime::call_reflected(scope, &args, &mut rv, &key) { return; }
     rv.set(v8::undefined(scope).into());
 }
 
@@ -51,7 +53,7 @@ pub(crate) fn bulk_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
         return;
     }
     let key = callback_key(scope, &args);
-    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).unwrap_or_else(|| bulk_default(scope, &key));
+    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).or_else(|| super::svg_runtime::get_reflected(scope, args.this(), &key)).unwrap_or_else(|| bulk_default(scope, &key));
     rv.set(value);
 }
 
@@ -62,5 +64,6 @@ pub(crate) fn bulk_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
         return;
     }
     let key = callback_key(scope, &args);
+    if super::svg_runtime::set_reflected(scope, args.this(), &key, args.get(0)) { return; }
     set_private_value(scope, args.this(), &bulk_value_slot(&key), args.get(0));
 }
