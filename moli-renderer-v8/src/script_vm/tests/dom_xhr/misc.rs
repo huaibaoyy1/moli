@@ -1743,12 +1743,8 @@ fn geometry_rect_objects_expose_domrect_to_json() {
   range.selectNodeContents(node);
   const rangeRect = range.getBoundingClientRect();
   const rangeRects = range.getClientRects();
-  const observer = new ResizeObserver(() => {});
-  observer.observe(node);
-  const entries = observer.takeRecords();
-  const contentRect = entries[0].contentRect;
   const json = rect.toJSON();
-  return [
+  new ResizeObserver(([{ contentRect }]) => globalThis.rectShapes = [
     rect instanceof DOMRect,
     rect instanceof DOMRectReadOnly,
     Object.keys(rect).join(','),
@@ -1769,12 +1765,15 @@ fn geometry_rect_objects_expose_domrect_to_json() {
     typeof contentRect.toJSON,
     Object.hasOwn(DOMRectReadOnly.prototype, 'toJSON'),
     Object.hasOwn(DOMRect.prototype, 'toJSON')
-  ].join('|');
+  ].join('|')).observe(node);
+  return 'scheduled';
 })()
 "#,
         )
         .expect("geometry rect objects should expose DOMRect-compatible shapes");
 
+    assert_eq!(result, "scheduled");
+    let result = vm.eval("globalThis.rectShapes").expect("resize delivery result should evaluate");
     assert_eq!(
         result,
         "true|true||function|x,y,width,height,top,right,bottom,left|true|[object DOMRectList]|false|1|true|function|true|function|true|true|function|true|false"

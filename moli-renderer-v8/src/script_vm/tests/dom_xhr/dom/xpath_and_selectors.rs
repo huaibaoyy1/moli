@@ -717,7 +717,7 @@ fn document_xpath_result_slots_ignore_reflection_and_spoofing() {
     snapshotLength: snapshot.snapshotLength,
     snapshotFirst: snapshot.snapshotItem(0).id,
     numberValue: number.numberValue,
-    fakeResultType: Object.getOwnPropertyDescriptor(proto, "resultType").get.call(fake),
+    fakeResultType: probe(() => Object.getOwnPropertyDescriptor(proto, "resultType").get.call(fake)),
     fakeStringValue: probe(() => Object.getOwnPropertyDescriptor(proto, "stringValue").get.call(fake)),
     fakeSnapshotItem: probe(() => proto.snapshotItem.call(fake, 0))
   });
@@ -728,7 +728,7 @@ fn document_xpath_result_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"internalNamesBefore":{"iterator":[],"snapshot":[],"number":[]},"iteratorType":5,"iteratorInvalid":false,"iteratorNext":"first","snapshotLength":2,"snapshotFirst":"first","numberValue":2,"fakeResultType":0,"fakeStringValue":"throw:TypeError","fakeSnapshotItem":"throw:TypeError"}"#
+        r#"{"internalNamesBefore":{"iterator":[],"snapshot":[],"number":[]},"iteratorType":5,"iteratorInvalid":false,"iteratorNext":"first","snapshotLength":2,"snapshotFirst":"first","numberValue":2,"fakeResultType":"throw:TypeError","fakeStringValue":"throw:TypeError","fakeSnapshotItem":"throw:TypeError"}"#
     );
 }
 

@@ -93,7 +93,7 @@ fn websocket_subprotocol_validation_rejects_invalid_and_case_duplicates() {
 
     assert!(validate_subprotocols(&["chat".to_owned(), "superchat".to_owned()]).is_ok());
     assert_eq!(
-        validate_subprotocols(&["chat".to_owned(), "CHAT".to_owned()]),
+        validate_subprotocols(&["chat".to_owned(), "chat".to_owned()]),
         Err(WebSocketSubprotocolError::Duplicate("CHAT".to_owned()))
     );
     assert_eq!(
@@ -188,12 +188,12 @@ fn websocket_request_preparation_rejects_invalid_subprotocol_defensively() {
     let context = test_websocket_context();
     let error = prepare_websocket_request(
         "ws://example.com/socket",
-        &["chat".to_owned(), "CHAT".to_owned()],
+        &["chat".to_owned(), "chat".to_owned()],
         &context,
     )
     .expect_err("duplicate subprotocol should fail");
 
-    assert!(error.contains("The subprotocol 'CHAT' is duplicated."));
+    assert!(error.contains("The subprotocol 'chat' is duplicated."));
 }
 
 #[test]

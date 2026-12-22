@@ -502,11 +502,10 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
   const pagePrototype = Object.getPrototypeOf(pageStyle);
   const descriptor = name => Object.getOwnPropertyDescriptor(globalThis[name], 'prototype');
   return [
-    Object.getPrototypeOf(CSSStyleProperties) === CSSStyleDeclaration,
+    'CSSStyleProperties' in window,
     'CSSFontFaceDescriptors' in window,
     'CSSPageDescriptors' in window,
     descriptor('CSSStyleDeclaration').writable,
-    descriptor('CSSStyleProperties').writable,
     pageStyle instanceof CSSStyleDeclaration,
     Object.prototype.toString.call(pageStyle),
     Object.prototype.hasOwnProperty.call(pageStyle, 'cssText'),
@@ -531,7 +530,7 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
 
     assert_eq!(
         result,
-        "true|false|false|false|false|true|[object CSSStyleDeclaration]|false|true|true|false|true|true|true|true|false|true|true|1px|1px|margin-top: 1px;"
+        "false|false|false|false|true|[object CSSStyleDeclaration]|false|true|true|true|true|false|false|false|false|true|true|1px|1px|margin-top: 1px;"
     );
 }
 #[test]

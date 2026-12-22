@@ -728,7 +728,7 @@ fn navigator_runtime_subobjects_keep_declared_brand_and_methods() {
                 ].join(":");
               };
               const getterOutcome = (object, receiver, name) => {
-                const getter = Object.getOwnPropertyDescriptor(object, name).get;
+                const getter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(object), name).get;
                 try {
                   return String(getter.call(receiver));
                 } catch (error) {
@@ -1134,12 +1134,12 @@ fn navigator_plugin_collections_declared_fixed_members_keep_descriptors() {
                 ].join(',');
               }
               function valueDescriptor(object, name) {
-                const descriptor = Object.getOwnPropertyDescriptor(object, name);
+                const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(object), name);
                 return [
                   descriptor.enumerable,
-                  descriptor.writable,
+                  descriptor.set === undefined,
                   descriptor.configurable,
-                  String(descriptor.value)
+                  String(object[name])
                 ].join(',');
               }
               function outcome(callback) {
@@ -1213,7 +1213,7 @@ fn navigator_plugin_collections_declared_fixed_members_keep_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"pluginsPrototype":true,"pluginPrototype":true,"mimeTypesPrototype":true,"pluginsItem":"true,true,true,item,1","pluginsNamedItem":"true,true,true,namedItem,1","pluginsRefresh":"true,true,true,refresh,0","pluginsIterator":"false,true,true,values,0","pluginItem":"true,true,true,item,1","pluginNamedItem":"true,true,true,namedItem,1","pluginIterator":"false,true,true,values,0","mimeTypesItem":"true,true,true,item,1","mimeTypesNamedItem":"true,true,true,namedItem,1","mimeTypesIterator":"false,true,true,values,0","iteratorIdentity":true,"mimeTypesRefresh":false,"pluginName":"false,true,true,PDF Viewer","pluginFilename":"false,true,true,internal-pdf-viewer","pluginDescription":"false,true,true,Portable Document Format","pluginFixedNames":["description","filename","name"],"pluginArrayFixedNames":[],"privateSlotNames":"||","realRefresh":"undefined","fakeReceivers":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError","crossReceivers":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError"}"#
+        r#"{"pluginsPrototype":true,"pluginPrototype":true,"mimeTypesPrototype":true,"pluginsItem":"true,true,true,item,1","pluginsNamedItem":"true,true,true,namedItem,1","pluginsRefresh":"true,true,true,refresh,0","pluginsIterator":"false,true,true,values,0","pluginItem":"true,true,true,item,1","pluginNamedItem":"true,true,true,namedItem,1","pluginIterator":"false,true,true,values,0","mimeTypesItem":"true,true,true,item,1","mimeTypesNamedItem":"true,true,true,namedItem,1","mimeTypesIterator":"false,true,true,values,0","iteratorIdentity":true,"mimeTypesRefresh":false,"pluginName":"true,true,true,PDF Viewer","pluginFilename":"true,true,true,internal-pdf-viewer","pluginDescription":"true,true,true,Portable Document Format","pluginFixedNames":[],"pluginArrayFixedNames":[],"privateSlotNames":"||","realRefresh":"undefined","fakeReceivers":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError","crossReceivers":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError"}"#
     );
 }
 #[test]
@@ -1344,7 +1344,7 @@ fn touch_constructor_and_list_item_parse_webidl_args() {
     internalNamesBefore,
     publicInternalNames,
     lengthAfterPublicSpoof: list.length,
-    fakeLength: lengthDescriptor.get.call({ __lmTouchListLength: 9 }),
+    fakeLength: probe(() => lengthDescriptor.get.call({ __lmTouchListLength: 9 })),
     itemMissing: probe(() => list.item()),
     itemSymbol: probe(() => list.item(Symbol())),
     itemFraction: list.item("0.9") === first,
@@ -1358,7 +1358,7 @@ fn touch_constructor_and_list_item_parse_webidl_args() {
 
     assert_eq!(
         result,
-        r#"{"missingInit":"throw:TypeError","nonObjectInit":"throw:TypeError","missingIdentifier":"throw:TypeError","missingTarget":"throw:TypeError","nullTarget":"throw:TypeError","locationTarget":"throw:TypeError","forgedTarget":"throw:TypeError","forgedAbortSignalTarget":"throw:TypeError","constructedEventTarget":true,"platformEventTargets":["window:true","document:true","abortSignal:true","xhr:true","performance:true","screenOrientation:true","messagePort:true"],"symbolCoordinate":"throw:TypeError","infiniteCoordinate":"throw:TypeError","converted":"2|3.5|0|DIV","nullIdentifier":0,"itemDescriptor":"function|item|1|true|true|true","lengthDescriptor":"function|get length|0|undefined|true|true","internalNamesBefore":[],"publicInternalNames":["__lmTouchListLength"],"lengthAfterPublicSpoof":2,"fakeLength":0,"itemMissing":"throw:TypeError","itemSymbol":"throw:TypeError","itemFraction":true,"itemNegativeNull":true,"itemWrap":true}"#
+        r#"{"missingInit":"throw:TypeError","nonObjectInit":"throw:TypeError","missingIdentifier":"throw:TypeError","missingTarget":"throw:TypeError","nullTarget":"throw:TypeError","locationTarget":"throw:TypeError","forgedTarget":"throw:TypeError","forgedAbortSignalTarget":"throw:TypeError","constructedEventTarget":true,"platformEventTargets":["window:true","document:true","abortSignal:true","xhr:true","performance:true","screenOrientation:true","messagePort:true"],"symbolCoordinate":"throw:TypeError","infiniteCoordinate":"throw:TypeError","converted":"2|3.5|0|DIV","nullIdentifier":0,"itemDescriptor":"function|item|1|true|true|true","lengthDescriptor":"function|get length|0|undefined|true|true","internalNamesBefore":[],"publicInternalNames":["__lmTouchListLength"],"lengthAfterPublicSpoof":2,"fakeLength":"throw:TypeError","itemMissing":"throw:TypeError","itemSymbol":"throw:TypeError","itemFraction":true,"itemNegativeNull":true,"itemWrap":true}"#
     );
 }
 #[test]

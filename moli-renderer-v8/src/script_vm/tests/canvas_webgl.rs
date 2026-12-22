@@ -418,7 +418,7 @@ fn webgl_fingerprint_pipeline_methods_are_available() {
     descriptor: [desc.value, desc.enumerable, desc.writable, desc.configurable],
     ownerCanvas: {
       same: gl.canvas === canvas,
-      ownEnumerable: Object.getOwnPropertyDescriptor(gl, 'canvas').enumerable,
+      ownEnumerable: Object.getOwnPropertyDescriptor(WebGLRenderingContext.prototype, 'canvas').enumerable,
       dataUrl: typeof ownerDataUrl,
       hashTail: ownerDataUrl.substr(ownerDataUrl.length - 6, 6)
     },
@@ -523,8 +523,7 @@ fn webgl_handle_placeholders_use_declared_private_state() {
   const buffer = gl.createBuffer();
   const program = gl.createProgram();
   const shader = gl.createShader(gl.VERTEX_SHADER);
-  const uniform = gl.getUniformLocation(program, 'uniformOffset');
-  const handles = [buffer, program, shader, uniform];
+  const handles = [buffer, program, shader];
 
   const internalNames = value => Object.getOwnPropertyNames(value)
     .filter(name => name.startsWith('__moli'))
@@ -1347,7 +1346,7 @@ fn canvas_owner_and_backing_store_use_private_slots_for_reflection_and_spoofing(
 
   const initialContextSlots = internalNames(ctx);
   const initialCanvasSlots = internalNames(canvas);
-  const canvasDescriptor = Object.getOwnPropertyDescriptor(ctx, 'canvas');
+  const canvasDescriptor = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'canvas');
 
   CanvasRenderingContext2D.prototype.__moliCanvasOwner = other;
   HTMLCanvasElement.prototype.__moliCanvasBackingStore =
@@ -1390,7 +1389,7 @@ fn canvas_owner_and_backing_store_use_private_slots_for_reflection_and_spoofing(
 
     assert_eq!(
         result,
-        r#"{"initialContextSlots":"","initialCanvasSlots":"","canvasProperty":"true:false","afterPrototypeSpoof":"255,0,0,255|0,0,0,0||","afterOwnSpoof":"255,0,0,255,0,255,0,255|0,0,0,0,0,0,0,0|__moliCanvasOwner|__moliCanvasBackingStore"}"#
+        r#"{"initialContextSlots":"","initialCanvasSlots":"","canvasProperty":"true:true","afterPrototypeSpoof":"255,0,0,255|0,0,0,0||","afterOwnSpoof":"255,0,0,255,0,255,0,255|0,0,0,0,0,0,0,0|__moliCanvasOwner|__moliCanvasBackingStore"}"#
     );
 }
 

@@ -672,7 +672,7 @@ fn worker_realm_lazy_properties_follow_chromium_exposure_sets() {
     );
     assert_eq!(
         own_properties(super::RealmKind::SharedWorker),
-        vec![true, true, true, false, false, true, false, false]
+        vec![false, true, true, false, false, true, false, false]
     );
     assert_eq!(
         own_properties(super::RealmKind::ServiceWorker),

@@ -667,6 +667,7 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
               };
               const firstEntry = eventCounts.entries().next().value;
               const json = performance.toJSON();
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
               return JSON.stringify({
                 initialPerformanceNames,
                 initialNavigationNames,
@@ -687,11 +688,11 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
                 eventCountsFirstEntry: `${firstEntry[0]}:${firstEntry[1]}`,
                 jsonTimeOriginStable: json.timeOrigin === timeOrigin,
                 jsonNavigationType: json.navigation.type,
-                fakeTimeOrigin: String(timeOriginGetter.call(fakePerformance)),
-                fakeTiming: String(timingGetter.call(fakePerformance)),
-                fakeNavigationType: String(navigationTypeGetter.call(fakeNavigation)),
-                fakeEventCountsGet: String(eventCountsPrototype.get.call(fakeEventCounts, "click")),
-                fakeEventCountsValue: String(eventCountsPrototype.values.call(fakeEventCounts).next().value)
+                fakeTimeOrigin: attempt(() => String(timeOriginGetter.call(fakePerformance))),
+                fakeTiming: attempt(() => String(timingGetter.call(fakePerformance))),
+                fakeNavigationType: attempt(() => String(navigationTypeGetter.call(fakeNavigation))),
+                fakeEventCountsGet: attempt(() => String(eventCountsPrototype.get.call(fakeEventCounts, "click"))),
+                fakeEventCountsValue: attempt(() => String(eventCountsPrototype.values.call(fakeEventCounts).next().value))
               });
             })()
             "#,
@@ -700,7 +701,7 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialPerformanceNames":[],"initialNavigationNames":[],"initialEventCountsNames":[],"timeOriginSpoofIgnored":true,"timingStable":true,"navigationStable":true,"eventCountsStable":true,"performanceDescriptorsStable":true,"entriesSpoofIgnored":1,"navigationType":0,"navigationRedirectCount":0,"navigationDescriptorsStable":true,"eventCountsClick":0,"eventCountsFirstValue":0,"eventCountsFirstEntry":"auxclick:0","jsonTimeOriginStable":true,"jsonNavigationType":0,"fakeTimeOrigin":"undefined","fakeTiming":"undefined","fakeNavigationType":"undefined","fakeEventCountsGet":"0","fakeEventCountsValue":"0"}"#
+        r#"{"initialPerformanceNames":[],"initialNavigationNames":[],"initialEventCountsNames":[],"timeOriginSpoofIgnored":true,"timingStable":true,"navigationStable":true,"eventCountsStable":true,"performanceDescriptorsStable":true,"entriesSpoofIgnored":1,"navigationType":0,"navigationRedirectCount":0,"navigationDescriptorsStable":true,"eventCountsClick":0,"eventCountsFirstValue":0,"eventCountsFirstEntry":"pointerdown:0","jsonTimeOriginStable":true,"jsonNavigationType":0,"fakeTimeOrigin":"TypeError","fakeTiming":"TypeError","fakeNavigationType":"TypeError","fakeEventCountsGet":"TypeError","fakeEventCountsValue":"TypeError"}"#
     );
 }
 
@@ -774,6 +775,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
                 duration: 1,
                 detail: { declared: true }
               });
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
               return JSON.stringify({
                 performanceDescriptors,
                 eventCountsDescriptors,
@@ -784,7 +786,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
                   iteratorDescriptor?.configurable
                 ].join(":"),
                 sizeDescriptor: accessorSummary(EventCounts.prototype, "size"),
-                sizeGetterFake: sizeDescriptor.get.call({ spoofed: true }),
+                sizeGetterFake: attempt(() => sizeDescriptor.get.call({ spoofed: true })),
                 performanceOwnMethods: Object.getOwnPropertyNames(performance)
                   .filter(name => name === "now" || name === "mark" || name === "getEntries")
                   .join(","),
@@ -813,7 +815,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        r#"{"performanceDescriptors":["now:function:now:0:true:true:true","toJSON:function:toJSON:0:true:true:true","mark:function:mark:1:true:true:true","clearMarks:function:clearMarks:0:true:true:true","measure:function:measure:1:true:true:true","clearMeasures:function:clearMeasures:0:true:true:true","getEntries:function:getEntries:0:true:true:true","getEntriesByType:function:getEntriesByType:1:true:true:true","getEntriesByName:function:getEntriesByName:1:true:true:true"],"eventCountsDescriptors":["get:function:get:1:true:true:true","has:function:has:1:true:true:true","keys:function:keys:0:true:true:true","values:function:values:0:true:true:true","entries:function:entries:0:true:true:true","forEach:function:forEach:1:true:true:true"],"iteratorAlias":true,"iteratorDescriptor":"false:true:true","sizeDescriptor":"size:function:get size:0:true:true:true","sizeGetterFake":36,"performanceOwnMethods":"","eventCountsOwnMethods":"","eventCountsOwnSizeAfterSet":false,"nowNumber":true,"markCount":1,"measureDetail":true,"typeCount":1,"allCount":1,"eventCountsSize":36,"hasClick":true,"getClick":0,"firstKey":"auxclick","firstValue":0,"firstEntry":"auxclick:0","forEachSeen":"ctx:auxclick:0:true|ctx:click:0:true","jsonHasTimeOrigin":true}"#
+        r#"{"performanceDescriptors":["now:function:now:0:true:true:true","toJSON:function:toJSON:0:true:true:true","mark:function:mark:1:true:true:true","clearMarks:function:clearMarks:0:true:true:true","measure:function:measure:1:true:true:true","clearMeasures:function:clearMeasures:0:true:true:true","getEntries:function:getEntries:0:true:true:true","getEntriesByType:function:getEntriesByType:1:true:true:true","getEntriesByName:function:getEntriesByName:1:true:true:true"],"eventCountsDescriptors":["get:function:get:1:true:true:true","has:function:has:1:true:true:true","keys:function:keys:0:true:true:true","values:function:values:0:true:true:true","entries:function:entries:0:true:true:true","forEach:function:forEach:1:true:true:true"],"iteratorAlias":true,"iteratorDescriptor":"false:true:true","sizeDescriptor":"size:function:get size:0:true:true:true","sizeGetterFake":"TypeError","performanceOwnMethods":"","eventCountsOwnMethods":"","eventCountsOwnSizeAfterSet":false,"nowNumber":true,"markCount":1,"measureDetail":true,"typeCount":1,"allCount":1,"eventCountsSize":36,"hasClick":true,"getClick":0,"firstKey":"pointerdown","firstValue":0,"firstEntry":"pointerdown:0","forEachSeen":"ctx:pointerdown:0:true|ctx:touchend:0:true","jsonHasTimeOrigin":true}"#
     );
 }
 

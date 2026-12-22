@@ -2128,40 +2128,6 @@ pub(in crate::native_bridge) fn node_access_key_setter_function<'s>(
     rv.set_undefined();
 }
 
-pub(in crate::native_bridge) fn node_access_key_label_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        throw_incompatible_getter_receiver(scope, "HTMLElement", "accessKeyLabel");
-        return;
-    };
-    let runtime = unsafe { &*runtime_ptr };
-    let is_html_element = runtime
-        .dom_host()
-        .node(handle)
-        .and_then(Node::as_element)
-        .is_some_and(|element| element.namespace() == "http://www.w3.org/1999/xhtml");
-    if !is_html_element {
-        throw_incompatible_getter_receiver(scope, "HTMLElement", "accessKeyLabel");
-        return;
-    }
-
-    let access_key = element_attribute(runtime, handle, "accesskey").unwrap_or_default();
-    if access_key.is_empty() || access_key.encode_utf16().count() != 1 {
-        rv.set_empty_string();
-        return;
-    }
-    let Some(label) = v8_string(scope, &format!("Alt+{access_key}")) else {
-        rv.set_empty_string();
-        return;
-    };
-    rv.set(label.into());
-}
-
 pub(in crate::native_bridge) fn node_draggable_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

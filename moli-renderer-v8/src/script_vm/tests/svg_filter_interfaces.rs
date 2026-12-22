@@ -94,7 +94,7 @@ fn svg_filter_scalar_attributes_use_live_animated_numbers() {
 
   const composite = create('feComposite');
   for (const [name, value] of [['k1', '0.1'], ['k2', '0.2'], ['k3', '0.3'], ['k4', '0.4']]) composite.setAttribute(name, value);
-  assert(composite.k1.baseVal === 0.1 && composite.k4.animVal === 0.4, 'composite coefficients');
+  assert(composite.k1.baseVal === Math.fround(0.1) && composite.k4.animVal === Math.fround(0.4), 'composite coefficients');
 
   const convolve = create('feConvolveMatrix');
   for (const [name, value] of [['divisor', '2'], ['bias', '-0.5'], ['targetX', '3'], ['targetY', '4']]) convolve.setAttribute(name, value);
@@ -105,7 +105,7 @@ fn svg_filter_scalar_attributes_use_live_animated_numbers() {
   lighting.setAttribute('surfaceScale', '7');
   lighting.setAttribute('specularConstant', '0.6');
   lighting.setAttribute('specularExponent', '12');
-  assert(lighting.surfaceScale.baseVal === 7 && lighting.specularConstant.baseVal === 0.6 && lighting.specularExponent.baseVal === 12, 'lighting values');
+  assert(lighting.surfaceScale.baseVal === 7 && lighting.specularConstant.baseVal === Math.fround(0.6) && lighting.specularExponent.baseVal === 12, 'lighting values');
 
   const spot = create('feSpotLight');
   spot.setAttribute('specularExponent', '9');

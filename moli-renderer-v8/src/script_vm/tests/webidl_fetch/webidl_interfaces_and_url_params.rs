@@ -1231,8 +1231,8 @@ fn request_backing_slots_ignore_reflection_and_spoofing() {
     });
   }
 
-  const inherited = new Request(request);
   const clone = request.clone();
+  const inherited = new Request(request.clone());
   const inheritedSurface = [
     inherited.method,
     inherited.url,
@@ -1354,7 +1354,7 @@ fn request_constructor_rejects_used_or_locked_inherited_body() {
     duplex: "half"
   });
   const cloneBefore = request.clone();
-  const inheritedBefore = new Request(request);
+  const inheritedBefore = new Request(request.clone());
   const locked = request.clone();
   locked.body.getReader();
 

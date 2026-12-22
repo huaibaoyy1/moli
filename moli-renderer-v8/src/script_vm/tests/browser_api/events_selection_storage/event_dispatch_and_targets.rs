@@ -558,7 +558,7 @@ fn element_prototype_accessors_are_hookable() {
                 otherNull: other.onclick === null,
                 formHandler: form.onsubmit === handler,
                 prototypeError: outcome(() => HTMLElement.prototype.onsubmit),
-                iframePrototypeSrc: HTMLIFrameElement.prototype.src,
+                iframePrototypeSrc: outcome(() => HTMLIFrameElement.prototype.src),
                 iframeSrcValue: originalIframeSrcGet.apply(iframe, []),
                 iframeSrcAttribute: iframe.getAttribute("src"),
                 copiedIframeSrcValue: copiedIframe.src,
@@ -571,7 +571,7 @@ fn element_prototype_accessors_are_hookable() {
 
     assert_eq!(
         result,
-        r#"{"clickGet":"function","clickSet":"function","clickConfigurable":true,"submitGet":"function","submitSet":"function","iframeSrcGet":"function","iframeSrcSet":"function","iframeSrcConfigurable":true,"divHandler":true,"otherNull":true,"formHandler":true,"prototypeError":"TypeError","iframePrototypeSrc":"","iframeSrcValue":"https://element-prototype-accessors.test/child.html","iframeSrcAttribute":"/child.html","copiedIframeSrcValue":"https://element-prototype-accessors.test/copied.html","copiedIframeSrcAttribute":"/copied.html"}"#
+        r#"{"clickGet":"function","clickSet":"function","clickConfigurable":true,"submitGet":"function","submitSet":"function","iframeSrcGet":"function","iframeSrcSet":"function","iframeSrcConfigurable":true,"divHandler":true,"otherNull":true,"formHandler":true,"prototypeError":"TypeError","iframePrototypeSrc":"TypeError","iframeSrcValue":"https://element-prototype-accessors.test/child.html","iframeSrcAttribute":"/child.html","copiedIframeSrcValue":"https://element-prototype-accessors.test/copied.html","copiedIframeSrcAttribute":"/copied.html"}"#
     );
 }
 

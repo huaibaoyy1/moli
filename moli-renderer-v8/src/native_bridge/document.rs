@@ -1127,33 +1127,9 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
 struct DocumentFragmentCollectionQueryPrototypeDeclaration {
     #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_tag_name_callback
-    )]
-    get_elements_by_tag_name: (),
-    #[webapi(
-        method = "getElementsByTagNameNS",
-        length = 2,
-        callback = crate::native_bridge::element::node_get_elements_by_tag_name_ns_callback
-    )]
-    get_elements_by_tag_name_ns: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_class_name_callback
-    )]
-    get_elements_by_class_name: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_name_callback
-    )]
-    get_elements_by_name: (),
 }
 
-/// 参数为接口名、作用域与模板；返回无值，不抛异常；完整 Document 原型与 Fragment/ShadowRoot 集合各自绑定，避免跨接口误删。
+/// 参数为接口名、作用域与模板；返回无值，不抛异常；ShadowRoot 从 DocumentFragment 继承 getElementById，不重复安装。
 pub(crate) fn install_document_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -1164,7 +1140,7 @@ pub(crate) fn install_document_template_bindings<'s>(
         DocumentLegacyStaticMethodsDeclaration::initialize_template(scope, template);
         DocumentCompositePrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
-    if matches!(interface_name, "DocumentFragment" | "ShadowRoot") {
+    if interface_name == "DocumentFragment" {
         DocumentFragmentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
             scope, prototype,
         );

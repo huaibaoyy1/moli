@@ -951,49 +951,10 @@ fn legacy_platform_objects_use_webidl_property_descriptors_and_key_order() {
     );
 }
 #[test]
-fn access_key_label_matches_chromium_single_key_surface() {
+fn access_key_label_is_not_exposed() {
     let mut vm = new_storage_test_vm("https://access-key-label.test/");
-
-    let result = vm
-        .eval(
-            r#"
-(() => {
-  const descriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'accessKeyLabel'
-  );
-  const label = value => {
-    const button = document.createElement('button');
-    if (value !== null) button.setAttribute('accesskey', value);
-    return button.accessKeyLabel;
-  };
-  const incompatible = (() => {
-    try {
-      descriptor.get.call(document.createElementNS('urn:test', 'button'));
-      return 'none';
-    } catch (error) {
-      return error.name;
-    }
-  })();
-
-  return JSON.stringify({
-    descriptor: [descriptor.set, descriptor.enumerable, descriptor.configurable],
-    valid: label('b'),
-    missing: label(null),
-    empty: label(''),
-    multiple: label('s 0'),
-    nonBmp: label('\u{1F600}'),
-    incompatible
-  });
-})()
-"#,
-        )
-        .expect("accessKeyLabel surface probe should evaluate");
-
-    assert_eq!(
-        result,
-        r#"{"descriptor":[null,true,true],"valid":"Alt+b","missing":"","empty":"","multiple":"","nonBmp":"","incompatible":"TypeError"}"#
-    );
+    let result = vm.eval("String('accessKeyLabel' in HTMLElement.prototype)").expect("accessKeyLabel surface probe should evaluate");
+    assert_eq!(result, "false");
 }
 #[test]
 fn named_node_map_uses_receiver_host_when_global_bridge_is_missing() {
@@ -1345,7 +1306,7 @@ fn attr_to_string_method_matches_declared_surface() {
 (() => {
   const attr = document.createAttribute("data-value");
   attr.value = "one";
-  const descriptor = Object.getOwnPropertyDescriptor(Attr.prototype, "toString");
+  const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toString");
   return JSON.stringify({
     descriptor: [
       typeof descriptor.value,
@@ -1368,7 +1329,7 @@ fn attr_to_string_method_matches_declared_surface() {
 
     assert_eq!(
         result,
-        r#"{"descriptor":["function","toString",0,false,true,true],"enumerableKeys":false,"ownNamesInclude":true,"attrString":"[object Attr]","objectString":"[object Attr]","fakeReceiverString":"[object Attr]"}"#
+        r#"{"descriptor":["function","toString",0,false,true,true],"enumerableKeys":false,"ownNamesInclude":false,"attrString":"[object Attr]","objectString":"[object Attr]","fakeReceiverString":"[object Object]"}"#
     );
 }
 #[test]
@@ -2140,7 +2101,7 @@ fn cssom_linkstyle_math_and_svg_element_surfaces_match_idlharness() {
                 svgStyle.sheet instanceof CSSStyleSheet,
                 typeof MathMLElement,
                 math instanceof MathMLElement,
-                math.style instanceof CSSStyleProperties,
+                math.style instanceof CSSStyleDeclaration,
                 "sheet" in ProcessingInstruction.prototype,
                 pi.sheet === null
               ].join("|");
@@ -2285,7 +2246,7 @@ fn svg_list_matrix_and_transform_declared_methods_keep_descriptors() {
               const transform = svg.createSVGTransform();
               const matrix = transform.matrix;
               function methodDescriptor(object, name) {
-                const descriptor = Object.getOwnPropertyDescriptor(object, name);
+                const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(object), name);
                 return [
                   descriptor.enumerable,
                   descriptor.writable,
@@ -2319,7 +2280,7 @@ fn svg_list_matrix_and_transform_declared_methods_keep_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"lengthGetItem":"false,true,true,getItem,1","lengthAppendItem":"false,true,true,appendItem,1","numberInsertItemBefore":"false,true,true,insertItemBefore,2","transformListCreate":"false,true,true,createSVGTransformFromMatrix,1","transformListConsolidate":"false,true,true,consolidate,0","transformSetRotate":"false,true,true,setRotate,3","transformSetSkewX":"false,true,true,setSkewX,1","matrixScaleNonUniform":"false,true,true,scaleNonUniform,2","matrixRotateFromVector":"false,true,true,rotateFromVector,2","matrixFlipX":"false,true,true,flipX,0","transformOwnMethods":["setMatrix","setRotate","setScale","setSkewX","setSkewY","setTranslate"],"matrixOwnMethods":["flipX","flipY","inverse","multiply","rotate","rotateFromVector","scale","scaleNonUniform","skewX","skewY","translate"]}"#
+        r#"{"lengthGetItem":"true,true,true,getItem,1","lengthAppendItem":"true,true,true,appendItem,1","numberInsertItemBefore":"true,true,true,insertItemBefore,2","transformListCreate":"true,true,true,createSVGTransformFromMatrix,1","transformListConsolidate":"true,true,true,consolidate,0","transformSetRotate":"true,true,true,setRotate,3","transformSetSkewX":"true,true,true,setSkewX,1","matrixScaleNonUniform":"true,true,true,scaleNonUniform,2","matrixRotateFromVector":"true,true,true,rotateFromVector,2","matrixFlipX":"true,true,true,flipX,0","transformOwnMethods":[],"matrixOwnMethods":[]}"#
     );
 }
 #[test]

@@ -43,6 +43,7 @@ fn file_constructor_preserves_declared_metadata_slots() {
     __lmFileLastModified: 99
   };
   const fakeFileList = { __lmFileListLength: 99 };
+  const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
   return JSON.stringify({
     fileDescriptors: [
       descriptorReport(File.prototype, "name"),
@@ -64,9 +65,9 @@ fn file_constructor_preserves_declared_metadata_slots() {
     tag: Object.prototype.toString.call(explicitFile),
     ctor: explicitFile instanceof File,
     weirdLastModifiedFinite: Number.isFinite(weirdFile.lastModified),
-    fakeName: nameDescriptor.get.call(fakeFile),
-    fakeLastModifiedFinite: Number.isFinite(lastModifiedDescriptor.get.call(fakeFile)),
-    fakeLength: lengthDescriptor.get.call(fakeFileList)
+    fakeName: attempt(() => nameDescriptor.get.call(fakeFile)),
+    fakeLastModifiedFinite: attempt(() => Number.isFinite(lastModifiedDescriptor.get.call(fakeFile))),
+    fakeLength: attempt(() => lengthDescriptor.get.call(fakeFileList))
   });
 })()
 "#,
@@ -75,7 +76,7 @@ fn file_constructor_preserves_declared_metadata_slots() {
 
     assert_eq!(
         result,
-        r#"{"fileDescriptors":["name:function:get name:0:undefined:true:true","lastModified:function:get lastModified:0:undefined:true:true"],"fileListDescriptors":["length:function:get length:0:undefined:true:true"],"fileInternalNames":[],"fileListInternalNames":[],"defaultName":"default.txt","defaultLastModifiedFinite":true,"explicitName":"note.txt","explicitLastModified":7,"explicitType":"text/plain","roundTripName":"note.txt","roundTripLastModified":7,"roundTripType":"text/plain","tag":"[object File]","ctor":true,"weirdLastModifiedFinite":true,"fakeName":"","fakeLastModifiedFinite":true,"fakeLength":0}"#
+        r#"{"fileDescriptors":["name:function:get name:0:undefined:true:true","lastModified:function:get lastModified:0:undefined:true:true"],"fileListDescriptors":["length:function:get length:0:undefined:true:true"],"fileInternalNames":[],"fileListInternalNames":[],"defaultName":"default.txt","defaultLastModifiedFinite":true,"explicitName":"note.txt","explicitLastModified":7,"explicitType":"text/plain","roundTripName":"note.txt","roundTripLastModified":7,"roundTripType":"text/plain","tag":"[object File]","ctor":true,"weirdLastModifiedFinite":true,"fakeName":"TypeError","fakeLastModifiedFinite":"TypeError","fakeLength":"TypeError"}"#
     );
 }
 
@@ -494,6 +495,7 @@ fn data_transfer_declared_slots_ignore_prototype_spoofing() {
   entry.__lmFileSystemEntryIsFile = false;
   entry.__lmFileSystemEntryIsDirectory = true;
 
+  const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
   return JSON.stringify({
     ownNamesBefore,
     descriptors,
@@ -512,17 +514,17 @@ fn data_transfer_declared_slots_ignore_prototype_spoofing() {
       entry.isDirectory
     ].join('|'),
     fake: [
-      DataTransfer.prototype.getData.call(fakeDataTransfer, 'text/plain'),
-      fakeDataTransfer.types === undefined ? 'undefined' : fakeDataTransfer.types.join(','),
-      fakeDataTransfer.dropEffect,
-      fakeDataTransfer.effectAllowed,
-      fakeList.length,
-      fakeItem.kind,
-      fakeItem.type,
-      fakeItem.getAsFile(),
-      entryNameGetter.call(fakeEntry),
-      entryPathGetter.call(fakeEntry)
-    ].map(value => value === null ? 'null' : String(value)).join('|')
+      () => DataTransfer.prototype.getData.call(fakeDataTransfer, 'text/plain'),
+      () => fakeDataTransfer.types,
+      () => fakeDataTransfer.dropEffect,
+      () => fakeDataTransfer.effectAllowed,
+      () => fakeList.length,
+      () => fakeItem.kind,
+      () => fakeItem.type,
+      () => fakeItem.getAsFile(),
+      () => entryNameGetter.call(fakeEntry),
+      () => entryPathGetter.call(fakeEntry)
+    ].map(attempt).map(String).join('|')
   });
 })()
 "#,

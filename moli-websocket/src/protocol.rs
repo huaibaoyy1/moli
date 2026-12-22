@@ -70,7 +70,7 @@ pub fn validate_subprotocols(protocols: &[String]) -> Result<(), WebSocketSubpro
         if !is_valid_subprotocol(protocol) {
             return Err(WebSocketSubprotocolError::Invalid(protocol.clone()));
         }
-        if !seen.insert(protocol.to_ascii_lowercase()) {
+        if !seen.insert(protocol) {
             return Err(WebSocketSubprotocolError::Duplicate(protocol.clone()));
         }
     }

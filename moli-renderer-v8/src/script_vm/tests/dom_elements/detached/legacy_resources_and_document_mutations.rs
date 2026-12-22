@@ -498,7 +498,8 @@ fn detached_html_media_element_accessors_reject_incompatible_receivers() {
     method.call(audio, ...args);
     method.call(video, ...args);
     for (const receiver of mediaBadReceivers) {
-      assert(throwsTypeError(() => method.call(receiver, ...args)), `${name} method receiver`);
+      if (name === "play") method.call(receiver).catch(() => {}); // play 返回被拒绝的 Promise，不同步抛错
+      else assert(throwsTypeError(() => method.call(receiver, ...args)), `${name} method receiver`);
     }
   }
 

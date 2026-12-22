@@ -1143,6 +1143,7 @@ fn attr_state_slot_ignores_reflection_and_spoofing() {
       localName: "fake"
     }
   };
+  const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
   return JSON.stringify({
     internalNamesBefore,
     liveName: live.name,
@@ -1154,8 +1155,8 @@ fn attr_state_slot_ignores_reflection_and_spoofing() {
     detachedPrefix: detached.prefix,
     detachedNamespace: detached.namespaceURI,
     detachedValue: detached.value,
-    fakeClone: live.cloneNode.call(fake),
-    fakeLookupNamespace: live.lookupNamespaceURI.call(fake, "xml"),
+    fakeClone: attempt(() => live.cloneNode.call(fake)),
+    fakeLookupNamespace: attempt(() => live.lookupNamespaceURI.call(fake, "xml")),
     fakeStateValue: fake.__moliAttrState.value
   });
 })()
@@ -1165,7 +1166,7 @@ fn attr_state_slot_ignores_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"internalNamesBefore":{"live":[],"detached":[]},"liveName":"data-real","liveValue":"after","elementValue":"after","spoofedOwnerValue":null,"detachedName":"lm:flag","detachedLocalName":"flag","detachedPrefix":"lm","detachedNamespace":"urn:moli:test","detachedValue":"real","fakeClone":null,"fakeLookupNamespace":null,"fakeStateValue":"fake"}"#
+        r#"{"internalNamesBefore":{"live":[],"detached":[]},"liveName":"data-real","liveValue":"after","elementValue":"after","spoofedOwnerValue":null,"detachedName":"lm:flag","detachedLocalName":"flag","detachedPrefix":"lm","detachedNamespace":"urn:moli:test","detachedValue":"real","fakeClone":"TypeError","fakeLookupNamespace":"TypeError","fakeStateValue":"fake"}"#
     );
 }
 #[test]

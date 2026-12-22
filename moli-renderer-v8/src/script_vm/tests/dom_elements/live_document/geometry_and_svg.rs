@@ -494,27 +494,20 @@ fn element_methods_and_dataset_live_on_owner_prototypes() {
               fragmentChild.setAttribute("name", "fragment-name");
               fragmentChild.id = "fragment-id";
               fragment.appendChild(fragmentChild);
-              method(Document.prototype, "getElementById", 1, false);
-              method(DocumentFragment.prototype, "getElementById", 1, false);
+              method(Document.prototype, "getElementById", 1, true);
+              method(DocumentFragment.prototype, "getElementById", 1, true);
               assert(!own(document, "getElementById"), "getElementById should not be own on document");
               assert(!own(fragment, "getElementById"), "getElementById should not be own on fragment");
-              method(DocumentFragment.prototype, "getElementsByTagName", 1, false);
-              method(ShadowRoot.prototype, "getElementsByTagName", 1, false);
-              assert(!own(fragment, "getElementsByTagName"), "getElementsByTagName should not be own on fragment");
+              for (const name of ["getElementsByTagName", "getElementsByClassName", "getElementsByName"]) {
+                assert(!(name in ShadowRoot.prototype), `${name} is not a DocumentFragment method`);
+              }
               assert(fragment.getElementById("fragment-id") === fragmentChild, "fragment getElementById behavior");
-              assert(fragment.getElementsByTagName("a").length === 1, "fragment getElementsByTagName behavior");
-              assert(fragment.getElementsByClassName("fragment-link").length === 1, "fragment getElementsByClassName behavior");
-              assert(fragment.getElementsByName("fragment-name").length === 1, "fragment getElementsByName behavior");
 
               const shadowHost = document.createElement("div");
               const shadowRoot = shadowHost.attachShadow({ mode: "open" });
               shadowRoot.innerHTML = '<a id="shadow-id" class="shadow-link" name="shadow-name"></a>';
               assert(!own(shadowRoot, "getElementById"), "getElementById should not be own on shadow root");
-              assert(!own(shadowRoot, "getElementsByTagName"), "getElementsByTagName should not be own on shadow root");
               assert(shadowRoot.getElementById("shadow-id")?.localName === "a", "shadow getElementById behavior");
-              assert(shadowRoot.getElementsByTagName("a").length === 1, "shadow getElementsByTagName behavior");
-              assert(shadowRoot.getElementsByClassName("shadow-link").length === 1, "shadow getElementsByClassName behavior");
-              assert(shadowRoot.getElementsByName("shadow-name").length === 1, "shadow getElementsByName behavior");
 
               return "ok";
             })()

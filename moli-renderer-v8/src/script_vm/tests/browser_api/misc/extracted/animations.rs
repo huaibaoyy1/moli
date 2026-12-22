@@ -310,15 +310,16 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
 
               const fakeAnimation = Object.create(Animation.prototype);
               const fakeEffect = Object.create(KeyframeEffect.prototype);
-              KeyframeEffect.prototype.setKeyframes.call(fakeEffect, [
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
+              const fakeSetKeyframes = attempt(() => KeyframeEffect.prototype.setKeyframes.call(fakeEffect, [
                 { backgroundImage: "url(fake-own.png)" }
-              ]);
+              ]));
               const fakeEffectOwnSlots = Object.getOwnPropertyNames(fakeEffect)
                 .filter(name => name.startsWith("__moliKeyframeEffect"))
                 .sort();
 
               const before = target.style.backgroundImage || "";
-              Animation.prototype.play.call(fakeAnimation);
+              const fakePlay = attempt(() => Animation.prototype.play.call(fakeAnimation));
               const afterPlay = target.style.backgroundImage || "";
               const fakeAnimationOwnSlotsAfterPlay = Object.getOwnPropertyNames(fakeAnimation)
                 .filter(name => name.startsWith("__moliAnimation"))
@@ -350,6 +351,8 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
                   realAfterSetKeyframes
                 ].join("|"),
                 fake: [
+                  fakeSetKeyframes,
+                  fakePlay,
                   before,
                   afterPlay,
                   afterFinish
@@ -362,6 +365,6 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"animationOwnSlots":[],"keyframeOwnSlots":[],"pollutedAnimationOwnSlots":["__moliAnimationEffect","__moliAnimationFinishedResolve","__moliAnimationOnfinish","__moliAnimationPlayState"],"pollutedKeyframeOwnSlots":["__moliKeyframeEffectKeyframes"],"fakeEffectOwnSlots":[],"fakeAnimationOwnSlotsAfterPlay":[],"finish":"ok","real":"running|url(\"https://animations-declared-slots.test/real.png\")|ok|finished|1|none|url(\"https://animations-declared-slots.test/updated.png\")","fake":"||"}"#
+        r#"{"animationOwnSlots":[],"keyframeOwnSlots":[],"pollutedAnimationOwnSlots":["__moliAnimationEffect","__moliAnimationFinishedResolve","__moliAnimationOnfinish","__moliAnimationPlayState"],"pollutedKeyframeOwnSlots":["__moliKeyframeEffectKeyframes"],"fakeEffectOwnSlots":[],"fakeAnimationOwnSlotsAfterPlay":[],"finish":"throw:Illegal invocation","real":"running|url(\"https://animations-declared-slots.test/real.png\")|ok|finished|1|none|url(\"https://animations-declared-slots.test/updated.png\")","fake":"TypeError|TypeError|||"}"#
     );
 }

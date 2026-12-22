@@ -124,7 +124,6 @@ fn font_face_declared_slots_ignore_prototype_spoofing() {
       'variant',
       'featureSettings',
       'display',
-      'source',
       'status',
       'loaded'
     ].map(name => descriptorShape(FontFace.prototype, face, name)),

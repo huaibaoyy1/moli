@@ -354,7 +354,7 @@ fn web_mcp_rejects_argument_exceptions_without_a_synchronous_throw() {
       const reason = new Error('getter failed');
       document.modelContext.registerTool({ get description() { throw reason; } })
         .catch(e => probe.push(e === reason));
-      document.modelContext.getTools.call({}).catch(e => probe.push(e instanceof TypeError));
+      try { document.modelContext.getTools.call({}); } catch (e) { probe.push(e instanceof TypeError); }
       document.modelContext.getTools({fromOrigins: ['http://untrusted.test']})
         .catch(e => probe.push(e.name === 'SecurityError'));
       document.modelContext.getTools({fromOrigins: ['not a URL']})

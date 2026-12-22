@@ -1810,7 +1810,6 @@ fn detached_template_shadow_root_reflection_setters_update_native_attributes() {
 
               template.shadowRootMode = "closed";
               template.shadowRootSlotAssignment = "manual";
-              template.shadowRootAdoptedStyleSheets = "sheet-1";
               template.shadowRootDelegatesFocus = true;
               template.shadowRootClonable = true;
               template.shadowRootSerializable = true;
@@ -1820,8 +1819,6 @@ fn detached_template_shadow_root_reflection_setters_update_native_attributes() {
                 template.getAttribute("shadowrootmode"),
                 template.shadowRootSlotAssignment,
                 template.getAttribute("shadowrootslotassignment"),
-                template.shadowRootAdoptedStyleSheets,
-                template.getAttribute("shadowrootadoptedstylesheets"),
                 template.shadowRootDelegatesFocus,
                 template.hasAttribute("shadowrootdelegatesfocus"),
                 template.shadowRootClonable,
@@ -1834,7 +1831,6 @@ fn detached_template_shadow_root_reflection_setters_update_native_attributes() {
 
               prototypeSetter("shadowRootMode", "open");
               prototypeSetter("shadowRootSlotAssignment", "named");
-              prototypeSetter("shadowRootAdoptedStyleSheets", "sheet-2");
               prototypeSetter("shadowRootDelegatesFocus", false);
               prototypeSetter("shadowRootClonable", false);
               prototypeSetter("shadowRootSerializable", false);
@@ -1844,8 +1840,6 @@ fn detached_template_shadow_root_reflection_setters_update_native_attributes() {
                 template.getAttribute("shadowrootmode"),
                 template.shadowRootSlotAssignment,
                 template.getAttribute("shadowrootslotassignment"),
-                template.shadowRootAdoptedStyleSheets,
-                template.getAttribute("shadowrootadoptedstylesheets"),
                 template.shadowRootDelegatesFocus,
                 template.hasAttribute("shadowrootdelegatesfocus"),
                 template.shadowRootClonable,
@@ -1864,7 +1858,7 @@ fn detached_template_shadow_root_reflection_setters_update_native_attributes() {
 
     assert_eq!(
         result,
-        "closed:closed:manual:manual:sheet-1:sheet-1:true:true:true:true:true:true:first:first|open:open:named:named:sheet-2:sheet-2:false:false:false:false:false:false:second:second"
+        "closed:closed:manual:manual:true:true:true:true:true:true:first:first|open:open:named:named:false:false:false:false:false:false:second:second"
     );
 }
 

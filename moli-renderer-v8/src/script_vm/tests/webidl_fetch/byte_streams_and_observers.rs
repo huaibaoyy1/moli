@@ -1451,9 +1451,7 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
   const root = document.documentElement || document.appendChild(document.createElement('html'));
   const body = document.body || root.appendChild(document.createElement('body'));
   body.appendChild(target);
-  const resizeObserver = new ResizeObserver(() => {});
-  resizeObserver.observe(target);
-  const resizeRecords = resizeObserver.takeRecords();
+  new ResizeObserver(records => globalThis.resizeDelivery = `${records.length}|${records[0].target === target}`).observe(target);
 
   const reader = new FileReader();
   reader.readAsText(new Blob(['abc']));
@@ -1462,10 +1460,6 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
     before,
     afterSpoof: reflectedQueues(),
     performanceRecords,
-    resizeRecords: [
-      resizeRecords.length,
-      resizeRecords[0] && resizeRecords[0].target === target
-    ].join('|'),
     fileReaderStarted: [
       reader.readyState === FileReader.LOADING,
       reader.result === null,
@@ -1479,9 +1473,10 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
         )
         .expect("global runtime queue slots should ignore public spoofing");
 
+    assert_eq!(vm.eval("globalThis.resizeDelivery").expect("resize delivery should evaluate"), "1|true");
     assert_eq!(
         result,
-        r#"{"before":[],"afterSpoof":["__moliFileReaderQueue","__moliPerformanceObserverQueue","__moliResizeObserverQueue"],"performanceRecords":"mark:global-queue-mark","resizeRecords":"1|true","fileReaderStarted":"true|true|"}"#
+        r#"{"before":[],"afterSpoof":["__moliFileReaderQueue","__moliPerformanceObserverQueue","__moliResizeObserverQueue"],"performanceRecords":"mark:global-queue-mark","fileReaderStarted":"true|true|"}"#
     );
 }
 
@@ -1717,9 +1712,9 @@ fn resize_observer_declared_slots_ignore_prototype_spoofing() {
   const target = document.createElement('div');
   target.style.cssText = 'width: 10px; height: 20px';
   body.appendChild(target);
-  const observer = new ResizeObserver(() => {});
+  globalThis.resizeDeliveries = [];
+  const observer = new ResizeObserver(records => resizeDeliveries.push([records.length, records[0].target === target, records[0].borderBoxSize.length].join('|')));
   observer.observe(target, { box: 'border-box' });
-  const records = observer.takeRecords();
   const ownSlots = Object.getOwnPropertyNames(observer)
     .filter(name => name.startsWith('__moliResizeObserver'))
     .sort();
@@ -1730,20 +1725,10 @@ fn resize_observer_declared_slots_ignore_prototype_spoofing() {
   ResizeObserver.prototype.__moliResizeObserverScheduled = true;
 
   const fake = Object.create(ResizeObserver.prototype);
-  const fakeRecords = probe(() => ResizeObserver.prototype.takeRecords.call(fake));
   const fakeObserve = probe(() => ResizeObserver.prototype.observe.call(fake, target));
-  const fakeAfterObserve = probe(() => fake.takeRecords());
   return JSON.stringify({
-    real: [
-      records.length,
-      records[0] && records[0].target === target,
-      records[0] && records[0].borderBoxSize.length,
-      observer.takeRecords().length
-    ].join('|'),
     fake: [
-      fakeRecords,
       fakeObserve,
-      fakeAfterObserve,
       probe(() => fake.unobserve(target)),
       probe(() => fake.disconnect())
     ].map(stringify).join('|'),
@@ -1754,9 +1739,10 @@ fn resize_observer_declared_slots_ignore_prototype_spoofing() {
         )
         .expect("ResizeObserver declared slots should ignore prototype spoofing");
 
+    assert_eq!(vm.eval("resizeDeliveries.join(',')").expect("resize delivery should evaluate"), "1|true|1");
     assert_eq!(
         result,
-        r#"{"real":"1|true|1|0","fake":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError","ownSlots":[]}"#
+        r#"{"fake":"throw:TypeError|throw:TypeError|throw:TypeError","ownSlots":[]}"#
     );
 }
 
