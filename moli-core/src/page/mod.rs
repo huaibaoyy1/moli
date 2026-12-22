@@ -101,7 +101,7 @@ pub use moli_renderer_v8::{
     RendererDocumentLifecycleWaitOutcome, RendererDocumentLifecycleWaiter,
     RendererDocumentNodeGeometry, RendererDocumentSourcedSameDocumentNavigation,
     RendererDocumentSourcedTopLevelLocationNavigation, RendererDocumentTerminationReason,
-    RendererDocumentBodyBytes, RendererNavigationResponseTiming,
+    RendererNavigationResponseTiming, navigation_response,
     RendererDocumentToken, RendererDomAttributeMutation, RendererDomAttributeMutationOutcome,
     RendererDomDebuggerEventListener, RendererDomEdit, RendererDomEditOutcome,
     RendererDomFocusOutcome,

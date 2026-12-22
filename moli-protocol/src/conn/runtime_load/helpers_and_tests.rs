@@ -113,7 +113,7 @@ async fn prepare_captured_document_response_with_engine_async(
         .main_document_commit_for_final_url(&final_url, network_error_page.as_ref())
         .map(|mut commit| {
             let navigation_start_millis = commit.timestamp * 1_000.0;
-            commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::from_response(navigation_start_millis, response_start_millis, response_status, &response_headers, negotiated_http_version, body_bytes));
+            commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::new(navigation_start_millis, response_start_millis, moli_core::page::navigation_response(response_status, &response_headers, negotiated_http_version, body_bytes)));
             Arc::new(commit)
         });
     let prepared_future = engine

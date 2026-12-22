@@ -1,0 +1,1 @@
+addEventListener('load',async()=>{const n=performance.getEntriesByType('navigation')[0];await fetch('/x');const r=performance.getEntriesByType('resource').map(e=>[e.name.slice(-6),e.nextHopProtocol,e.transferSize]);await fetch('/report',{method:'POST',body:JSON.stringify({p:[screenX,screenY,screenLeft,innerWidth,innerHeight,outerWidth,outerHeight],nav:JSON.stringify(n),r})})});

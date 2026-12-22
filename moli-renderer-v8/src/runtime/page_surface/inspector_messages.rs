@@ -24,22 +24,6 @@ pub struct RendererMainDocumentCommit {
     pub browsing_context_group: Option<super::RendererBrowsingContextGroup>,
 }
 
-/// 主文档正文已收到的字节数；接收端边收边累加，供导航计时条目读取。
-#[derive(Clone, Debug, Default)]
-pub struct RendererDocumentBodyBytes(std::sync::Arc<std::sync::atomic::AtomicU64>);
-
-impl RendererDocumentBodyBytes {
-    /// 累加本次收到的字节数 `count`。
-    pub fn add(&self, count: usize) { self.0.fetch_add(count as u64, std::sync::atomic::Ordering::Relaxed); }
-
-    /// 返回目前收到的总字节数。
-    pub fn total(&self) -> u64 { self.0.load(std::sync::atomic::Ordering::Relaxed) }
-}
-
-impl PartialEq for RendererDocumentBodyBytes {
-    fn eq(&self, other: &Self) -> bool { std::sync::Arc::ptr_eq(&self.0, &other.0) }
-}
-
 /// 主文档网络响应的时间边界与响应信息，时间为相对导航起点的毫秒。
 ///
 /// 仅用于同一导航的 Performance 初始化，不能跨导航复用或写入页面可变状态。
@@ -47,35 +31,31 @@ impl PartialEq for RendererDocumentBodyBytes {
 pub struct RendererNavigationResponseTiming {
     pub response_start_millis: f64,
     pub response_end_millis: f64,
-    pub status: u16,
-    /// 协商到的协议；未知时为空串。
-    pub protocol: &'static str,
-    pub content_type: String,
-    pub content_encoding: String,
-    /// 压缩响应的传输字节数，取自 `Content-Length`；未压缩或未知时为 None。
-    pub encoded_length: Option<u64>,
-    pub body_bytes: RendererDocumentBodyBytes,
+    pub response: moli_time::NavigationResponse,
 }
 
 impl RendererNavigationResponseTiming {
-    /// 由响应头信息构造，响应结束时间取当前时刻。
-    ///
-    /// `navigation_start_millis`、`response_start_millis` 为同一单调纪元下的毫秒；`body_bytes` 为正文字节计数。
-    pub fn from_response(navigation_start_millis: f64, response_start_millis: f64, status: u16, headers: &[(String, Vec<u8>)], version: Option<moli_fetch::NegotiatedHttpVersion>, body_bytes: RendererDocumentBodyBytes) -> Self {
-        let header = |name: &str| headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| String::from_utf8_lossy(value).trim().to_owned());
-        let content_encoding = header("content-encoding").unwrap_or_default();
-        // 与 performance.now() 的 0.1 毫秒精度一致。
-        let relative = |millis: f64| ((millis - navigation_start_millis).max(0.0) * 10.0).round() / 10.0;
+    /// 构造计时，响应结束时间取当前时刻；两个时间参数为同一单调纪元下的毫秒。
+    pub fn new(navigation_start_millis: f64, response_start_millis: f64, response: moli_time::NavigationResponse) -> Self {
         Self {
-            response_start_millis: relative(response_start_millis),
-            response_end_millis: relative(moli_time::monotonic_timestamp_seconds() * 1_000.0),
-            status,
-            protocol: version.map_or("", moli_fetch::NegotiatedHttpVersion::protocol_name),
-            content_type: moli_web_mime::response_content_type(headers).and_then(|value| moli_web_mime::mime_essence(&value)).unwrap_or_default(),
-            encoded_length: header("content-length").filter(|_| !content_encoding.is_empty()).and_then(|value| value.parse().ok()),
-            content_encoding,
-            body_bytes,
+            response_start_millis: (response_start_millis - navigation_start_millis).max(0.0),
+            response_end_millis: (moli_time::monotonic_timestamp_seconds() * 1_000.0 - navigation_start_millis).max(0.0),
+            response,
         }
+    }
+}
+
+/// 从响应头整理导航计时所需的信息；`body_bytes` 为正文接收端持有的字节计数。
+pub fn navigation_response(status: u16, headers: &[(String, Vec<u8>)], version: Option<moli_fetch::NegotiatedHttpVersion>, body_bytes: std::sync::Arc<std::sync::atomic::AtomicU64>) -> moli_time::NavigationResponse {
+    let header = |name: &str| headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| String::from_utf8_lossy(value).trim().to_owned());
+    let content_encoding = header("content-encoding").unwrap_or_default();
+    moli_time::NavigationResponse {
+        status,
+        protocol: version.map_or("", moli_fetch::NegotiatedHttpVersion::protocol_name),
+        content_type: moli_web_mime::response_content_type(headers).and_then(|value| moli_web_mime::mime_essence(&value)).unwrap_or_default(),
+        encoded_length: header("content-length").filter(|_| !content_encoding.is_empty()).and_then(|value| value.parse().ok()),
+        content_encoding,
+        body_bytes,
     }
 }
 

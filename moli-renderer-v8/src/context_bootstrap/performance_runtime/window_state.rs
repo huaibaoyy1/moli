@@ -58,23 +58,25 @@ pub(crate) fn bind_window_performance_seed<'s>(
 ///
 /// 参数为当前 Realm 的 Window 和可选响应边界；无返回值、无异常。
 /// 该函数只写入原生私有槽，不能作为页面脚本公开状态或跨 Realm 共享入口。
-pub(crate) fn bind_window_navigation_response_timing(
-    scope: &mut v8::PinScope<'_, '_>,
-    window: v8::Local<'_, v8::Object>,
+pub(crate) fn bind_window_navigation_response_timing<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    window: v8::Local<'s, v8::Object>,
     timing: Option<crate::runtime::RendererNavigationResponseTiming>,
 ) {
     let clock_timing = moli_v8_platform::current_clock().and_then(|clock| clock.take_navigation_timing());
-    let timing = timing.or_else(|| clock_timing.map(|timing| crate::runtime::RendererNavigationResponseTiming { response_start_millis: timing.response_start_millis, response_end_millis: timing.response_end_millis, ..Default::default() }));
+    let timing = timing.or_else(|| clock_timing.map(|timing| crate::runtime::RendererNavigationResponseTiming { response_start_millis: timing.response_start_millis, response_end_millis: timing.response_end_millis, response: timing.response }));
     let (start, end): (v8::Local<'_, v8::Value>, v8::Local<'_, v8::Value>) = match &timing {
-        Some(timing) => (
-            v8::Number::new(scope, timing.response_start_millis).into(),
-            v8::Number::new(scope, timing.response_end_millis).into(),
-        ),
+        // 与 performance.now() 用同一算法收敛精度。
+        Some(timing) => {
+            let start = crate::context_bootstrap::dom_time_at_offset_millis(scope, window, timing.response_start_millis);
+            let end = crate::context_bootstrap::dom_time_at_offset_millis(scope, window, timing.response_end_millis);
+            (v8::Number::new(scope, start).into(), v8::Number::new(scope, end).into())
+        }
         None => (v8::undefined(scope).into(), v8::undefined(scope).into()),
     };
     set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT, start);
     set_private_value(scope, window, WINDOW_PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT, end);
-    if let Some(timing) = timing { let _ = scope.get_current_context().set_slot(std::rc::Rc::new(timing)); }
+    if let Some(timing) = timing { let _ = scope.get_current_context().set_slot(std::rc::Rc::new(timing.response)); }
 }
 
 /// 读取当前 Window 的导航响应时间种子。

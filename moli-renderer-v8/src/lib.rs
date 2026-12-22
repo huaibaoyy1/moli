@@ -280,7 +280,7 @@ pub use runtime::{
     RendererJavaScriptDialogSource, RendererLayoutMetrics, RendererLifecycleDecider,
     RendererLifecycleDecision, RendererLifecycleEpoch, RendererLifecycleEventStamp,
     RendererLifecycleSnapshot, RendererLifecycleStartReason, RendererLifecycleTerminationStamp,
-    RendererMainDocumentCommit, RendererMainDocumentResource, RendererDocumentBodyBytes, RendererNavigationResponseTiming,
+    RendererMainDocumentCommit, RendererMainDocumentResource, RendererNavigationResponseTiming, navigation_response,
     RendererMoliDomMemoryDiagnostics,
     RendererMoliMemoryDiagnostics, RendererMoliMemoryScopeDiagnostics,
     RendererMoliRuntimeMemoryDiagnostics, RendererNativeCommandReadyResponse,

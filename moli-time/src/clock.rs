@@ -45,8 +45,28 @@ impl ClockParticipant {
 struct State { anchor: Instant, epoch: f64, elapsed: Duration, running_since: Option<Instant>, host_paused: Option<bool>, advance: Option<ClockAdvance>, shifting: bool, auto_advance: bool, timezone: Option<Arc<str>>, locale: Option<Arc<str>>, navigation: Option<NavigationTiming> }
 
 /// 主文档导航的时间边界；各值取自同一页面时钟，响应时间为相对起点的毫秒。
-#[derive(Clone, Copy, Debug)]
-pub struct NavigationTiming { pub origin: crate::PerformanceTimeOrigin, pub response_start_millis: f64, pub response_end_millis: f64 }
+#[derive(Clone, Debug)]
+pub struct NavigationTiming { pub origin: crate::PerformanceTimeOrigin, pub response_start_millis: f64, pub response_end_millis: f64, pub response: NavigationResponse }
+
+/// 主文档响应信息，供页面的导航计时条目读取；`status` 为 0 表示没有网络响应。
+#[derive(Clone, Debug, Default)]
+pub struct NavigationResponse {
+    pub status: u16,
+    /// 协商到的协议；未知时为空串。
+    pub protocol: &'static str,
+    pub content_type: String,
+    pub content_encoding: String,
+    /// 压缩响应的传输字节数；未压缩或未知时为 None。
+    pub encoded_length: Option<u64>,
+    /// 解码后已收到的正文字节数，接收端边收边累加。
+    pub body_bytes: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl PartialEq for NavigationResponse {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.body_bytes, &other.body_bytes) && (self.status, self.protocol, &self.content_type, &self.content_encoding, self.encoded_length) == (other.status, other.protocol, &other.content_type, &other.content_encoding, other.encoded_length)
+    }
+}
 
 /// 活跃推进事务的归属和真实截止时间，显式推进由调用方的 Promise 结算。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,13 +99,13 @@ impl PageClock {
         let elapsed = state.elapsed + state.running_since.map(|start| start.elapsed()).unwrap_or_default();
         crate::PerformanceTimeOrigin::new(state.epoch + elapsed.as_secs_f64() * 1000.0, crate::monotonic_micros_at(state.anchor + elapsed))
     }
-    /// 记录即将提交的主文档导航；`origin` 为发起请求时的出生坐标，响应头刚到达时调用。
-    pub fn set_navigation_response_start(&self, origin: crate::PerformanceTimeOrigin) {
+    /// 记录即将提交的主文档导航；`origin` 为发起请求时的出生坐标，`response` 为响应信息，响应头刚到达时调用。
+    pub fn set_navigation_response_start(&self, origin: crate::PerformanceTimeOrigin, response: NavigationResponse) {
         let elapsed = (self.now_monotonic_micros() - origin.monotonic_micros()).max(0) as f64 / 1000.0;
-        self.0.lock().unwrap_or_else(|error| error.into_inner()).navigation = Some(NavigationTiming { origin, response_start_millis: elapsed, response_end_millis: elapsed });
+        self.0.lock().unwrap_or_else(|error| error.into_inner()).navigation = Some(NavigationTiming { origin, response_start_millis: elapsed, response_end_millis: elapsed, response });
     }
     /// 读取待提交导航的时间边界，不取走；没有网络导航时返回 None。
-    pub fn navigation_timing(&self) -> Option<NavigationTiming> { self.0.lock().unwrap_or_else(|error| error.into_inner()).navigation }
+    pub fn navigation_timing(&self) -> Option<NavigationTiming> { self.0.lock().unwrap_or_else(|error| error.into_inner()).navigation.clone() }
     /// 取走导航时间边界并以当前时刻作为响应结束，避免后续同页文档误用。
     pub fn take_navigation_timing(&self) -> Option<NavigationTiming> {
         let now = self.now_monotonic_micros();

@@ -357,6 +357,8 @@ fn apply_load_end<'s>(
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_END_SLOT, timestamp);
         // PerformanceNavigationTiming.duration is loadEventEnd relative to timeOrigin.
         set_performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_DURATION_SLOT, timestamp);
+        // 条目可能在正文收完前就被读取过，加载结束时补上最终大小。
+        apply_response_to_navigation_entry(scope, entry);
         if notify_observers {
             queue_matching_performance_observers(scope, entry, "navigation");
         }
@@ -433,8 +435,8 @@ pub(super) fn ensure_navigation_performance_entry<'s>(
 
 /// 把主文档响应的协议、状态码、类型与已收到的大小写入导航条目；没有网络响应的文档保持缺省值。
 fn apply_response_to_navigation_entry<'s>(scope: &mut v8::PinScope<'s, '_>, entry: v8::Local<'s, v8::Object>) {
-    let Some(response) = scope.get_current_context().get_slot::<crate::runtime::RendererNavigationResponseTiming>().filter(|response| response.status != 0) else { return };
-    let decoded = response.body_bytes.total() as f64;
+    let Some(response) = scope.get_current_context().get_slot::<moli_time::NavigationResponse>().filter(|response| response.status != 0) else { return };
+    let decoded = response.body_bytes.load(std::sync::atomic::Ordering::Relaxed) as f64;
     let encoded = response.encoded_length.map_or(decoded, |length| length as f64);
     // 标准规定同源响应的头部大小按固定 300 字节计。
     for (slot, value) in [(PERFORMANCE_RESOURCE_TRANSFER_SIZE_SLOT, encoded + 300.0), (PERFORMANCE_RESOURCE_ENCODED_BODY_SIZE_SLOT, encoded), (PERFORMANCE_RESOURCE_DECODED_BODY_SIZE_SLOT, decoded), (PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT, f64::from(response.status))] {

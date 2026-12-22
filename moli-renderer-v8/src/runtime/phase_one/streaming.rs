@@ -487,7 +487,7 @@ pub struct ExternalRawDocumentBodyStream {
     body_chunks: mpsc::Receiver<Vec<u8>>,
     completion: Option<oneshot::Receiver<Result<()>>>,
     page_creation_progress: Option<crate::runtime::RendererPageCreationProgress>,
-    received: crate::runtime::RendererDocumentBodyBytes,
+    received: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl ExternalRawDocumentBodyStream {
@@ -541,7 +541,7 @@ impl ExternalRawDocumentBodyStream {
     }
 
     /// 返回与本流共享的已接收字节计数。
-    pub fn received_bytes(&self) -> crate::runtime::RendererDocumentBodyBytes { self.received.clone() }
+    pub fn received_bytes(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> { self.received.clone() }
 
     fn body_chunk_stream_is_exhausted(&self) -> bool {
         self.body_chunks.is_closed() && self.body_chunks.is_empty()
@@ -565,7 +565,7 @@ impl RawDocumentBodySource {
     pub(super) async fn next_chunk(&mut self) -> Option<Vec<u8>> {
         match self {
             Self::FetchResponse(response) => response.next_chunk().await,
-            Self::External(source) => source.body_chunks.recv().await.inspect(|chunk| source.received.add(chunk.len())),
+            Self::External(source) => source.body_chunks.recv().await.inspect(|chunk| { source.received.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed); }),
         }
     }
 
@@ -575,7 +575,7 @@ impl RawDocumentBodySource {
         // from the response source into the parser loop.
         match self {
             Self::FetchResponse(response) => response.try_next_chunk(),
-            Self::External(source) => source.body_chunks.try_recv().ok().inspect(|chunk| source.received.add(chunk.len())),
+            Self::External(source) => source.body_chunks.try_recv().ok().inspect(|chunk| { source.received.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed); }),
         }
     }
 

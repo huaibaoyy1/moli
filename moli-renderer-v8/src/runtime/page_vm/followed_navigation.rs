@@ -892,7 +892,7 @@ impl PageVm {
         .await
         {
             Ok(loaded) => {
-                if matches!(loaded, LoadedFollowedLocationNavigation::StreamingDocument { .. }) { page_clock.set_navigation_response_start(navigation_origin); }
+                if let LoadedFollowedLocationNavigation::StreamingDocument { response, .. } = &loaded { page_clock.set_navigation_response_start(navigation_origin, crate::runtime::navigation_response(response.status, &response.headers, response.negotiated_http_version, response.received_bytes())); }
                 loaded
             }
             Err(error) => {

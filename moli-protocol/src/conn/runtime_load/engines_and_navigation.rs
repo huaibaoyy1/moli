@@ -360,13 +360,12 @@ impl CdpConnection {
             load_inputs.fetch_subresource_interception;
         let page_storage = load_inputs.page_storage_handles();
         let response_start_millis = moli_time::monotonic_timestamp_seconds() * 1_000.0;
-        let body_bytes = moli_core::page::RendererDocumentBodyBytes::default();
-        body_bytes.add(response_body.len());
+        let body_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(response_body.len() as u64));
         let main_document_commit = load_inputs
             .main_document_commit_for_final_url(&requested_url, None)
             .map(|mut commit| {
                 let navigation_start_millis = commit.timestamp * 1_000.0;
-                commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::from_response(navigation_start_millis, response_start_millis, response_status, &response_headers, None, body_bytes));
+                commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::new(navigation_start_millis, response_start_millis, moli_core::page::navigation_response(response_status, &response_headers, None, body_bytes)));
                 Arc::new(commit)
             });
         let built = self
@@ -624,13 +623,12 @@ impl CdpConnection {
             .collect();
         let page_storage = load_inputs.page_storage_handles();
         let response_start_millis = moli_time::monotonic_timestamp_seconds() * 1_000.0;
-        let body_bytes = moli_core::page::RendererDocumentBodyBytes::default();
-        body_bytes.add(response_body.len());
+        let body_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(response_body.len() as u64));
         let main_document_commit = load_inputs
             .main_document_commit_for_final_url(&final_url, None)
             .map(|mut commit| {
                 let navigation_start_millis = commit.timestamp * 1_000.0;
-                commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::from_response(navigation_start_millis, response_start_millis, response_status, &response_headers, negotiated_http_version, body_bytes));
+                commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::new(navigation_start_millis, response_start_millis, moli_core::page::navigation_response(response_status, &response_headers, negotiated_http_version, body_bytes)));
                 Arc::new(commit)
             });
         let built = self
