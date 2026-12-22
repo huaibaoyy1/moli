@@ -255,6 +255,8 @@ jobs:
 
       - name: Run renderer unit tests
         shell: bash
+        env:
+          RUST_MIN_STACK: "8388608" # 与渲染线程的 8 MiB 栈一致
         run: bash .github/scripts/run-unit-tests.sh "$TEST_BIN" "$RUNNER_TEMP/unit-tests"
 
       - name: Upload unit test results

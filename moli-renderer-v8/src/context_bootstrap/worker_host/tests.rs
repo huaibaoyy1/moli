@@ -30,11 +30,7 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
             global,
             crate::context_bootstrap::exposed_interfaces::RealmKind::DedicatedWorker,
             false,
-            vec![
-                crate::context_bootstrap::find_constructor_spec("Event").expect("Event spec"),
-                crate::context_bootstrap::find_constructor_spec("MessageEvent")
-                    .expect("MessageEvent spec"),
-            ],
+            ["EventTarget", "Event", "MessageEvent", "ErrorEvent", "Worker"].map(|name| crate::context_bootstrap::find_constructor_spec(name).expect(name)).to_vec(),
         )
         .expect("standalone Worker tests need intrinsic event constructors");
         install_dom_exception(ctx_scope, global);
@@ -50,12 +46,6 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
             form_data.into(),
             v8::PropertyAttribute::DONT_ENUM,
         );
-
-        // Install Worker constructor on global.
-        let worker_tmpl = crate::context_bootstrap::build_named_constructor_template(ctx_scope, "Worker").expect("Worker template");
-        let worker_fn = worker_tmpl.get_function(ctx_scope).unwrap();
-        let worker_key = v8::String::new(ctx_scope, "Worker").unwrap();
-        let _ = global.set(ctx_scope, worker_key.into(), worker_fn.into());
 
         // Install __drainWorkerMessages helper (calls dispatch_worker_messages)
         let drain_fn = v8::Function::new(ctx_scope, drain_worker_messages_callback).unwrap();

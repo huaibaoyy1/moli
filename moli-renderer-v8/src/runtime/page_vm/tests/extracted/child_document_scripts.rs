@@ -432,7 +432,7 @@ async fn page_vm_child_parser_blocking_classic_waits_for_preceding_stylesheet() 
                     page_vm
                         .vm_mut()
                         .eval("__childParserStylesheetEvents.join('|')")?,
-                    "script:stylesheet-ready:complete",
+                    "script:stylesheet-ready:loading",
                     "stylesheet source must be installed before the parser-blocking script executes"
                 );
                 followup_sources.push(
@@ -510,7 +510,7 @@ async fn page_vm_child_parser_blocking_classic_waits_for_preceding_stylesheet() 
                 ChildFrameSemanticTurnKind::HostLoad,
             ]
         );
-        assert_eq!(final_events, "script:stylesheet-ready:complete|load");
+        assert_eq!(final_events, "script:stylesheet-ready:loading|load");
         server.await.expect("child parser stylesheet server should finish");
     })
     .await;

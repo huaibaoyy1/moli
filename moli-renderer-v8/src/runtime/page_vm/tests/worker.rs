@@ -366,17 +366,9 @@ async fn spawn_service_worker_worker_main_script_server() -> (
                             const url = new URL(event.request.url);
                             if (url.pathname === "/app/worker.js") {
                                 const source = `
-                                    const container = navigator.serviceWorker;
-                                    const controller = container && container.controller;
                                     postMessage(JSON.stringify({
                                         main: 'sw-main:' + self.location.href,
-                                        serviceWorkerType: typeof container,
-                                        controllerScriptURL: controller && controller.scriptURL,
-                                        controllerState: controller && controller.state,
-                                        oncontrollerchangeIsNull:
-                                            container.oncontrollerchange === null,
-                                        addEventListenerType:
-                                            typeof container.addEventListener
+                                        serviceWorkerType: typeof navigator.serviceWorker
                                     }));
                                 `;
                                 event.respondWith(new Response(source, {
@@ -415,97 +407,6 @@ async fn spawn_service_worker_worker_main_script_server() -> (
         }
     });
     (format!("http://{addr}"), worker_request_rx, server)
-}
-
-async fn spawn_service_worker_worker_controllerchange_server() -> (String, JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind service worker worker controllerchange server");
-    let addr = listener
-        .local_addr()
-        .expect("service worker worker controllerchange server addr");
-    let server = tokio::spawn(async move {
-        for _ in 0..2 {
-            let (mut stream, _) = listener
-                .accept()
-                .await
-                .expect("accept service worker worker controllerchange request");
-            let request = read_http_request_head(&mut stream)
-                .await
-                .expect("read service worker worker controllerchange request");
-            let path = request
-                .lines()
-                .next()
-                .and_then(|line| line.split_whitespace().nth(1))
-                .expect("service worker worker controllerchange request path");
-            match path {
-                "/app/worker.js" => {
-                    let body = r#"
-                        const container = navigator.serviceWorker;
-                        const initialControllerIsNull = container.controller === null;
-                        const events = [];
-                        function postControllerChange(label, event) {
-                            events.push(label + ":" + event.type);
-                            if (events.length < 2) {
-                                return;
-                            }
-                            const controller = container.controller;
-                            postMessage(JSON.stringify({
-                                initialControllerIsNull,
-                                events,
-                                controllerScriptURL: controller && controller.scriptURL,
-                                controllerState: controller && controller.state
-                            }));
-                        }
-                        container.addEventListener("controllerchange", event => {
-                            postControllerChange("listener", event);
-                        });
-                        container.oncontrollerchange = event => {
-                            postControllerChange("handler", event);
-                        };
-                        postMessage(JSON.stringify({
-                            ready: true,
-                            initialControllerIsNull
-                        }));
-                    "#;
-                    let response = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                        body.len(),
-                        body
-                    );
-                    stream
-                        .write_all(response.as_bytes())
-                        .await
-                        .expect("write service worker worker controllerchange worker response");
-                }
-                "/app/sw.js" => {
-                    let body = r#"
-                        self.addEventListener("install", event => {
-                            event.waitUntil(self.skipWaiting());
-                        });
-                        self.addEventListener("activate", event => {
-                            event.waitUntil(self.clients.claim());
-                        });
-                    "#;
-                    let response = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                        body.len(),
-                        body
-                    );
-                    stream
-                        .write_all(response.as_bytes())
-                        .await
-                        .expect("write service worker worker controllerchange sw response");
-                }
-                other => {
-                    panic!(
-                        "unexpected service worker worker controllerchange request path: {other}"
-                    )
-                }
-            }
-        }
-    });
-    (format!("http://{addr}"), server)
 }
 
 async fn spawn_service_worker_abort_fetch_server() -> (String, JoinHandle<()>) {

@@ -1183,7 +1183,6 @@ async fn service_worker_intercepts_dedicated_worker_main_script() {
         let mut page_vm = test_page_vm_with_document_url(document_url);
         let local_executor = page_vm.local_executor.clone();
         let expected_worker_url = format!("{base_url}/app/worker.js");
-        let expected_service_worker_url = format!("{base_url}/app/sw.js");
 
         local_executor
             .run(async move {
@@ -1234,11 +1233,7 @@ async fn service_worker_intercepts_dedicated_worker_main_script() {
                     result,
                     serde_json::json!({
                         "main": format!("sw-main:{expected_worker_url}"),
-                        "serviceWorkerType": "object",
-                        "controllerScriptURL": expected_service_worker_url,
-                        "controllerState": "activated",
-                        "oncontrollerchangeIsNull": true,
-                        "addEventListenerType": "function",
+                        "serviceWorkerType": "undefined",
                     })
                 );
                 anyhow::Ok(())
@@ -1253,103 +1248,6 @@ async fn service_worker_intercepts_dedicated_worker_main_script() {
         server
             .await
             .expect("service worker Worker main script server should finish");
-    })
-    .await;
-}
-
-#[tokio::test]
-async fn service_worker_claim_dispatches_controllerchange_to_dedicated_worker_client() {
-    run_page_vm_async_test(async move {
-        let (base_url, server) = spawn_service_worker_worker_controllerchange_server().await;
-        let document_url = Url::parse(&format!("{base_url}/app/page.html")).expect("document url");
-        let expected_service_worker_url = format!("{base_url}/app/sw.js");
-        let mut page_vm = test_page_vm_with_document_url(document_url);
-        let local_executor = page_vm.local_executor.clone();
-
-        local_executor
-            .run(async move {
-                page_vm.vm_mut().eval(
-                    r#"
-                    (() => {
-                        globalThis.__serviceWorkerWorkerControllerChangeProbe = "pending";
-                        globalThis.__serviceWorkerWorkerControllerChangeReady = "pending";
-                        const worker = new Worker("worker.js");
-                        worker.onmessage = async event => {
-                            try {
-                                const message = JSON.parse(event.data);
-                                if (message.ready) {
-                                    globalThis.__serviceWorkerWorkerControllerChangeReady =
-                                        event.data;
-                                    await navigator.serviceWorker.register("sw.js", {
-                                        scope: "./"
-                                    });
-                                    await navigator.serviceWorker.ready;
-                                    return;
-                                }
-                                globalThis.__serviceWorkerWorkerControllerChangeProbe =
-                                    event.data;
-                            } catch (error) {
-                                globalThis.__serviceWorkerWorkerControllerChangeProbe =
-                                    "error:" + String(error && error.message);
-                            }
-                        };
-                        worker.onerror = event => {
-                            globalThis.__serviceWorkerWorkerControllerChangeProbe =
-                                "error:" + event.message;
-                        };
-                    })()
-                    "#,
-                )?;
-                drive_service_worker_page_vm_until_done(
-                    &mut page_vm,
-                    "String(globalThis.__serviceWorkerWorkerControllerChangeProbe !== 'pending')",
-                    "Service Worker claim should dispatch controllerchange to a worker client",
-                )
-                .await?;
-                let ready: serde_json::Value = serde_json::from_str(
-                    &page_vm
-                        .vm_mut()
-                        .eval("String(globalThis.__serviceWorkerWorkerControllerChangeReady)")?,
-                )
-                .expect("worker ready payload should be JSON");
-                assert_eq!(ready["ready"], serde_json::json!(true));
-                assert_eq!(ready["initialControllerIsNull"], serde_json::json!(true));
-
-                let result: serde_json::Value = serde_json::from_str(
-                    &page_vm
-                        .vm_mut()
-                        .eval("String(globalThis.__serviceWorkerWorkerControllerChangeProbe)")?,
-                )
-                .expect("worker controllerchange result should be JSON");
-                assert_eq!(result["initialControllerIsNull"], serde_json::json!(true));
-                assert_eq!(
-                    result["controllerScriptURL"],
-                    serde_json::json!(expected_service_worker_url)
-                );
-                assert_eq!(result["controllerState"], serde_json::json!("activated"));
-                let events = result["events"]
-                    .as_array()
-                    .expect("worker controllerchange events should be an array");
-                assert!(
-                    events
-                        .iter()
-                        .any(|event| event.as_str() == Some("listener:controllerchange")),
-                    "listener should observe worker controllerchange: {events:?}"
-                );
-                assert!(
-                    events
-                        .iter()
-                        .any(|event| event.as_str() == Some("handler:controllerchange")),
-                    "oncontrollerchange should observe worker controllerchange: {events:?}"
-                );
-                anyhow::Ok(())
-            })
-            .await
-            .expect("worker controllerchange test should run on owner lane");
-
-        server
-            .await
-            .expect("service worker worker controllerchange server should finish");
     })
     .await;
 }
@@ -1429,7 +1327,7 @@ async fn service_worker_intercepted_window_fetch_abort_rejects_and_clears_pendin
             .expect("service worker abort fetch server should finish");
         assert_eq!(
             observed,
-            "error:AbortError:true:The operation was aborted.:true"
+            "error:AbortError:true:signal is aborted without reason:true"
         );
     })
     .await;

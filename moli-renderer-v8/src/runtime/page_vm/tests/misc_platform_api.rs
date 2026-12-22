@@ -381,8 +381,8 @@ async fn deprecated_storage_quota_reports_opaque_origin_errors_asynchronously() 
 }
 "#,
             )?,
-            "false|undefined",
-            "the removed DOMError interface must not remain globally exposed"
+            "true|function",
+            "DOMError remains exposed in Chrome 154"
         );
         assert_eq!(
             page_vm.vm_mut().eval(

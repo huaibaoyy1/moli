@@ -263,7 +263,7 @@ setTimeout(() => {
         )?;
         let actual_deadline = page_vm
             .vm()
-            .next_timeout_deadline()
+            .logical_next_timeout_deadline()
             .expect("zero-delay timer must retain a heap deadline");
         let stale_deadline = actual_deadline
             .checked_add(Duration::from_nanos(1))

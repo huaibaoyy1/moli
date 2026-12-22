@@ -1280,8 +1280,8 @@ async fn script_text_fetch_respects_configured_request_timeout() -> Result<()> {
     assert!(
         error
             .chain()
-            .any(|cause| cause.to_string().contains("Timeout was reached")),
-        "expected configured curl request timeout, got: {error:#}"
+            .any(|cause| cause.to_string().contains("operation timed out")),
+        "expected configured request timeout, got: {error:#}"
     );
     server.await?;
     Ok(())

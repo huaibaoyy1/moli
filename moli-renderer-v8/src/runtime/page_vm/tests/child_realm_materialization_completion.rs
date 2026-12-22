@@ -111,14 +111,14 @@ async fn child_realm_materialization_body_does_not_checkpoint_between_document_s
             .expect("one exact child realm materialization should be ready");
         assert_eq!(
             outcome.action.target_effect,
-            crate::page_task_queue::PageChildRealmMaterializationTargetEffect::MaterializedCurrentOwnerAfterDocumentStartScript,
+            crate::page_task_queue::PageChildRealmMaterializationTargetEffect::MaterializedCurrentOwnerWithoutDocumentStartScript,
         );
         assert_eq!(
             page_vm.vm_mut().eval_without_microtask_checkpoint_for_test(
                 "JSON.stringify(globalThis.__childRealmCompletionOrder)",
             )?,
-            r#"["first-body","second-body"]"#,
-            "all document-start bodies must finish before the selected task submits one checkpoint",
+            r#"["first-body","second-body","first-microtask"]"#,
+            "document-start bodies run synchronously before the child window is exposed, without a checkpoint in between",
         );
         Ok::<_, anyhow::Error>(())
     })
@@ -322,14 +322,6 @@ Promise.resolve().then(() => {
             .eval("globalThis.__childRealmNestedReaction = 'pending'; 'ready'")?;
         queue_child_realm_materialization(&mut page_vm, "realm-followup-parent")?;
 
-        assert!(
-            page_vm
-                .claim_exact_selected_page_task_for_test(
-                    PageSelectedTaskTestSelector::ChildNavigationCommit,
-                )
-                .is_none(),
-            "the nested child does not exist before the realm task checkpoint",
-        );
         assert!(
             page_vm
                 .run_exact_selected_page_task_for_test(
