@@ -296,8 +296,8 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(diagnostics.storage_constructor_materializations, 0);
     assert!(
-        diagnostics.materialized_interfaces.iter().all(|(name, _)| *name == "Performance"),
-        "blank worker bootstrap may only materialize Performance: {:?}",
+        diagnostics.materialized_interfaces.iter().all(|(name, _)| matches!(*name, "Performance" | "EventTarget")),
+        "blank worker bootstrap may only materialize Performance and its parent: {:?}",
         diagnostics.materialized_interfaces
     );
     assert!(!diagnostics.storage_manager_materialized);

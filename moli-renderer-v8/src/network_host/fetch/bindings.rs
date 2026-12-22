@@ -102,13 +102,11 @@ pub(crate) fn window_fetch_callback<'s>(
         return;
     };
 
-    // 先确认品牌：已退役 Realm 的全局代理不再是有效 Window，继续读取它会触发 V8 的访问检查错误。
-    let receiver = if crate::web_api_interfaces::Window::is_instance(scope, args.this()) {
-        crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr })
-    } else {
-        Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation)
-    };
-    let receiver = match receiver {
+    let receiver = match crate::native_bridge::WindowOperationReceiver::capture_and_authorize(
+        scope,
+        args.this(),
+        unsafe { &*host_ptr },
+    ) {
         Ok(receiver) => receiver,
         Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation) => {
             // Promise-returning WebIDL operations convert callback-time

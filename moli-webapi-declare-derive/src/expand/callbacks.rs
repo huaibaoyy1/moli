@@ -103,6 +103,8 @@ fn expand_callback(
             // 非法接收者直接交给回调处理，不进入调试分派。
             return quote! {
                 if !#check {
+                    // 检查已退役 Window 的代理会留下 V8 访问检查异常，不清除会盖过回调自己的结果。
+                    scope.reset();
                     #callback(scope, args, rv);
                     let __webidl_result = rv.get(scope);
                     ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", __webidl_result);
