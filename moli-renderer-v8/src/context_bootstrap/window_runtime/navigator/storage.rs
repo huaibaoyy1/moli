@@ -598,6 +598,11 @@ pub(in crate::context_bootstrap) fn global_caches_getter_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let global = scope.get_current_context().global(scope);
+    if !args.this().strict_equals(global.into()) && !crate::context_bootstrap::window_receiver::is_window_receiver(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
     if let Some(value) = get_private_value(scope, args.this(), GLOBAL_CACHE_STORAGE_SLOT) {
         rv.set(value);
         return;

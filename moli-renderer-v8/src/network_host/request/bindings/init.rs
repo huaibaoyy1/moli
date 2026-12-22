@@ -1,181 +1,157 @@
-use super::super::init::RequestInitMembers;
+use super::super::init::{RequestInitMembers, request_credentials_mode_label};
 use super::super::input::{
     normalize_request_method, normalize_request_referrer, request_body_already_used_error,
-    request_headers_guard_for_mode, request_input_snapshot_for_constructor, request_input_url,
-    request_method_allows_body, request_signal_snapshot_from_value,
-    try_resolve_request_constructor_url_for_scope,
+    request_body_stream_locked, request_headers_guard_for_mode, request_input_snapshot,
+    request_method_allows_body,
 };
 use super::super::*;
-use crate::web_api_interfaces;
-use crate::webidl;
+use crate::{web_api_interfaces, webidl};
 use moli_fetch::{RequestMode, RequestRedirectMode};
 
-pub(super) struct RequestConstructionState {
-    pub(super) url_resolved: String,
-    pub(super) method: String,
-    pub(super) mode: String,
-    pub(super) cache: String,
-    pub(super) credentials: String,
-    pub(super) redirect_mode: RequestRedirectMode,
-    pub(super) referrer: String,
-    pub(super) referrer_policy: String,
-    pub(super) integrity: String,
-    pub(super) keepalive: bool,
-    pub(super) priority: moli_fetch::FetchPriorityHint,
-    pub(super) duplex: String,
-    pub(super) body: Option<Vec<u8>>,
-    pub(super) inherited_body_unusable: bool,
-    pub(super) body_content_type: Option<String>,
-    pub(super) headers: Vec<(String, String)>,
-    pub(super) signal: Option<v8::Global<v8::Object>>,
+/// `fetch()` 与 `new Request()` 转换、校验完成后的请求。
+pub(crate) struct RequestConstructionState {
+    pub(crate) url: String,
+    pub(crate) method: String,
+    pub(crate) mode: String,
+    pub(crate) cache: String,
+    pub(crate) credentials: String,
+    pub(crate) redirect_mode: RequestRedirectMode,
+    pub(crate) referrer: String,
+    pub(crate) referrer_policy: String,
+    pub(crate) integrity: String,
+    pub(crate) keepalive: bool,
+    pub(crate) priority: moli_fetch::FetchPriorityHint,
+    pub(crate) duplex: String,
+    pub(crate) body: Option<Vec<u8>>,
+    /// 正文来自输入的 `Request`（未被 init 覆盖）；`fetch()` 据此把原对象标记为已读。
+    pub(crate) body_from_input: bool,
+    /// 页面提供的流式正文；此时 `body` 为空，内容只能从流中读取。
+    pub(crate) body_stream: Option<v8::Global<v8::Object>>,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) signal: Option<v8::Global<v8::Object>>,
 }
 
-pub(super) fn request_initial_state<'s>(
+impl RequestConstructionState {
+    /// 请求模式；保存的文本均来自枚举，无法识别时按 `cors` 处理。
+    pub(crate) fn request_mode(&self) -> RequestMode {
+        self.mode.parse().unwrap_or(RequestMode::Cors)
+    }
+
+    /// 凭据模式；保存的文本均来自枚举，无法识别时按 `same-origin` 处理。
+    pub(crate) fn credentials_mode(&self) -> moli_fetch::RequestCredentialsMode {
+        self.credentials.parse().unwrap_or(moli_fetch::RequestCredentialsMode::SameOrigin)
+    }
+
+    /// 页面指定的优先级；`auto` 等同于未指定，返回 `None`。
+    pub(crate) fn priority_hint(&self) -> Option<moli_fetch::FetchPriorityHint> {
+        (self.priority != moli_fetch::FetchPriorityHint::Auto).then_some(self.priority)
+    }
+}
+
+/// 解析 `fetch()` 的地址；`base` 为所属环境的基准地址，`input` 为原文，非法或含凭据时返回错误。
+pub(crate) fn resolve_fetch_url(base: &url::Url, input: &str) -> Result<url::Url, webidl::WebIdlError> {
+    let url = resolve_context_url(base, input, None).map_err(|_| webidl::WebIdlError::custom(format!("Failed to parse URL from {input}")))?;
+    super::reject_url_credentials(url.as_str()).map_err(webidl::WebIdlError::custom)?;
+    Ok(url)
+}
+
+/// 转换并校验 `(RequestInfo input, optional RequestInit init)`，供 `fetch()` 与 `new Request()` 共用。
+///
+/// `operation` 为 `fetch` 或 `Request`，只用于缺参报错；`resolve_url` 在字典转换之后解析字符串地址，
+/// 窗口 `fetch()` 须等 receiver 所属文档确定后再解析，因此传入原样返回的闭包。
+/// 返回规范化后的请求；任一参数非法时返回错误，此时没有任何网络或正文副作用。
+pub(crate) fn convert_request_arguments<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    child_handle: Option<crate::document_runtime::DomHandle>,
-    base_url: Option<url::Url>,
+    operation: &'static str,
+    resolve_url: impl FnOnce(&mut v8::PinScope<'s, '_>, String) -> Result<String, webidl::WebIdlError>,
 ) -> Result<RequestConstructionState, webidl::WebIdlError> {
     if args.length() < 1 {
-        return Err(webidl::WebIdlError::missing_required(
-            webidl::Context::argument("Request", 1),
-        ));
+        return Err(webidl::WebIdlError::missing_required(webidl::Context::argument(operation, 1)));
     }
-    let inherited = request_input_snapshot_for_constructor(scope, args.get(0))?;
-    let url_str = match inherited.as_ref() {
-        Some(snapshot) => snapshot.url.clone(),
-        None => request_input_url(scope, args.get(0))?,
+    let inherited = request_input_snapshot(scope, args.get(0))?;
+    let input_url = match &inherited {
+        Some(_) => None,
+        None => Some(webidl::convert::<webidl::UsvString>(scope, args.get(0), webidl::Context::argument(operation, 1))?.into()),
     };
-    let url_resolved =
-        try_resolve_request_constructor_url_for_scope(scope, &url_str, child_handle, base_url)
-            .map_err(|_| {
-                webidl::WebIdlError::custom_message("Failed to construct 'Request': invalid URL")
-            })?;
-    let method = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.method.clone())
-        .unwrap_or_else(|| "GET".to_owned());
-    let mode = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.mode.clone())
-        .unwrap_or_else(|| "cors".to_owned());
-    let cache = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.cache.clone())
-        .unwrap_or_else(|| "default".to_owned());
-    let credentials = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.credentials.clone())
-        .unwrap_or_else(|| "same-origin".to_owned());
-    let redirect_mode = inherited
-        .as_ref()
-        .and_then(|snapshot| parse_request_redirect_mode_label(&snapshot.redirect))
-        .unwrap_or(RequestRedirectMode::Follow);
-    let referrer = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.referrer.clone())
-        .unwrap_or_else(|| "about:client".to_owned());
-    let referrer_policy = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.referrer_policy.clone())
-        .unwrap_or_default();
-    let integrity = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.integrity.clone())
-        .unwrap_or_default();
-    let keepalive = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.keepalive)
-        .unwrap_or(false);
-    let priority = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.priority)
-        .unwrap_or_default();
-    let duplex = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.duplex.clone())
-        .unwrap_or_else(|| "half".to_owned());
-    let body = inherited
-        .as_ref()
-        .and_then(|snapshot| snapshot.body.clone());
-    let inherited_body_unusable = inherited
-        .as_ref()
-        .is_some_and(|snapshot| snapshot.body_unusable);
-    let headers = inherited
-        .as_ref()
-        .map(|snapshot| snapshot.headers.clone())
-        .unwrap_or_default();
-    let signal = inherited.and_then(|snapshot| snapshot.signal);
-
-    Ok(RequestConstructionState {
-        url_resolved,
-        method,
-        mode,
-        cache,
-        credentials,
-        redirect_mode,
-        referrer,
-        referrer_policy,
-        integrity,
-        keepalive,
-        priority,
-        duplex,
-        body,
-        inherited_body_unusable,
-        body_content_type: None,
-        headers,
-        signal,
-    })
+    let init_arg = args.get(1);
+    let init = if init_arg.is_null_or_undefined() {
+        None
+    } else {
+        let object = v8::Local::<v8::Object>::try_from(init_arg)
+            .map_err(|_| webidl::WebIdlError::new(webidl::Context::argument(operation, 2), webidl::WebIdlErrorKind::NotDictionary("RequestInit")))?;
+        Some(webidl::parse_dictionary_object::<RequestInitMembers<'s>>(scope, object)?)
+    };
+    let (mut state, input_body_unusable) = match inherited {
+        Some(input) => {
+            let state = RequestConstructionState {
+                url: input.url,
+                method: input.method,
+                mode: input.mode,
+                cache: input.cache,
+                credentials: input.credentials,
+                redirect_mode: parse_request_redirect_mode_label(&input.redirect).unwrap_or(RequestRedirectMode::Follow),
+                referrer: input.referrer,
+                referrer_policy: input.referrer_policy,
+                integrity: input.integrity,
+                keepalive: input.keepalive,
+                priority: input.priority,
+                duplex: input.duplex,
+                body_from_input: input.body.is_some() || input.body_stream.is_some(),
+                body: input.body,
+                body_stream: input.body_stream,
+                headers: input.headers,
+                signal: input.signal,
+            };
+            (state, input.body_unusable)
+        }
+        None => {
+            let url = resolve_url(scope, input_url.expect("string request input"))?;
+            let state = RequestConstructionState {
+                url,
+                method: "GET".to_owned(),
+                mode: "cors".to_owned(),
+                cache: "default".to_owned(),
+                credentials: "same-origin".to_owned(),
+                redirect_mode: RequestRedirectMode::Follow,
+                referrer: "about:client".to_owned(),
+                referrer_policy: String::new(),
+                integrity: String::new(),
+                keepalive: false,
+                priority: Default::default(),
+                duplex: "half".to_owned(),
+                body: None,
+                body_from_input: false,
+                body_stream: None,
+                headers: Vec::new(),
+                signal: None,
+            };
+            (state, false)
+        }
+    };
+    let mut body_replaced = false;
+    if let Some(init) = init {
+        body_replaced = apply_request_init(scope, init, &mut state)?;
+    }
+    if input_body_unusable && !body_replaced {
+        return Err(request_body_already_used_error());
+    }
+    Ok(state)
 }
 
-pub(super) fn apply_request_init_overrides<'s>(
+/// 把已转换的 `RequestInit` 写入 `state` 并检查成员间约束，检查顺序与浏览器一致；返回 init 是否提供了正文。
+fn apply_request_init<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    init: v8::Local<'s, v8::Object>,
+    init: RequestInitMembers<'s>,
     state: &mut RequestConstructionState,
-) -> Result<(), webidl::WebIdlError> {
-    let parsed = webidl::parse_dictionary_object::<RequestInitMembers>(scope, init)?;
-
-    let method_overridden = parsed.method.is_some();
-    if let Some(method) = parsed.method {
-        state.method = normalize_request_method(&method)?;
+) -> Result<bool, webidl::WebIdlError> {
+    if let Some(referrer) = init.referrer {
+        state.referrer = normalize_request_referrer(scope, &referrer)?;
     }
-    let init_body_value = webidl::property_result(
-        scope,
-        init,
-        "body",
-        webidl::Context::member("RequestInit", "body"),
-    )?;
-    let init_body_is_readable_stream = init_body_value
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .is_some_and(|object| web_api_interfaces::ReadableStream::is_instance(scope, object));
-    let body_from_init = init_body_value
-        .map(|value| body_init(scope, value, webidl::Context::member("RequestInit", "body")))
-        .transpose()?
-        .flatten();
-    if let Some(init_body) = body_from_init.as_ref() {
-        state.body_content_type = init_body.content_type.clone();
-        state.body = Some(init_body.bytes.clone());
-        state.inherited_body_unusable = false;
+    if let Some(policy) = init.referrer_policy {
+        state.referrer_policy = policy.0.to_owned();
     }
-    if state.body.as_ref().is_some_and(|body| !body.is_empty())
-        && (body_from_init.is_some() || method_overridden)
-        && !request_method_allows_body(&state.method)
-    {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request with GET/HEAD method cannot have body.",
-        ));
-    }
-    if let Some(headers) = parsed.headers {
-        state.headers = headers;
-    }
-    let signal_key = v8str(scope, "signal");
-    if init.has(scope, signal_key.into()).unwrap_or(false) {
-        let signal = init
-            .get(scope, signal_key.into())
-            .unwrap_or_else(|| v8::undefined(scope).into());
-        state.signal = request_signal_snapshot_from_value(scope, signal)?;
-    }
-    if let Some(mode) = parsed.mode.map(|value| value.0) {
+    if let Some(mode) = init.mode.map(|mode| mode.0) {
         if mode == RequestMode::Navigate {
             return Err(webidl::WebIdlError::custom_message(
                 "Cannot construct a Request with a RequestInit whose mode member is set as 'navigate'.",
@@ -183,53 +159,70 @@ pub(super) fn apply_request_init_overrides<'s>(
         }
         state.mode = mode.as_ref().to_owned();
     }
-    if state.mode == "no-cors" && !moli_fetch::is_cors_safelisted_method(&state.method) {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request method is unsupported in no-cors mode.",
-        ));
+    if let Some(credentials) = init.credentials {
+        state.credentials = request_credentials_mode_label(credentials.0).to_owned();
     }
-    if let Some(credentials_mode) = parsed.credentials_mode.map(|value| value.0) {
-        state.credentials = request_credentials_mode_label(credentials_mode).to_owned();
+    if let Some(cache) = init.cache {
+        state.cache = cache.0.to_owned();
     }
-    if let Some(cache) = parsed.cache {
-        state.cache = cache;
+    if state.cache == "only-if-cached" && state.mode != "same-origin" {
+        return Err(webidl::WebIdlError::custom_message("'only-if-cached' can be set only with 'same-origin' mode"));
     }
-    if let Some(redirect) = parsed.redirect {
+    if let Some(redirect) = init.redirect {
         state.redirect_mode = redirect.0;
     }
-    if let Some(referrer) = parsed.referrer {
-        state.referrer = normalize_request_referrer(scope, &referrer);
-    }
-    if let Some(referrer_policy) = parsed.referrer_policy {
-        state.referrer_policy = referrer_policy;
-    }
-    if let Some(integrity) = parsed.integrity {
+    if let Some(integrity) = init.integrity {
         state.integrity = integrity;
     }
-    if let Some(priority) = parsed.priority {
+    if let Some(priority) = init.priority {
         state.priority = priority.0;
     }
-    if let Some(duplex) = parsed.duplex {
-        state.duplex = duplex;
-    }
-    if parsed.keepalive == Some(true) && init_body_is_readable_stream {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request with keepalive cannot have a ReadableStream body",
-        ));
-    }
-    if let Some(keepalive) = parsed.keepalive {
+    if let Some(keepalive) = init.keepalive {
         state.keepalive = keepalive;
     }
-    let guard = request_headers_guard_for_mode(&state.mode);
-    state.headers = filter_headers_for_guard(&state.headers, guard);
-    Ok(())
-}
-
-pub(super) fn validate_request_body_is_usable(
-    state: &RequestConstructionState,
-) -> Result<(), webidl::WebIdlError> {
-    if state.inherited_body_unusable {
-        return Err(request_body_already_used_error());
+    if let Some(method) = init.method {
+        state.method = normalize_request_method(&method)?;
     }
-    Ok(())
+    if let Some(signal) = init.signal {
+        state.signal = signal.0;
+    }
+    if state.mode == "no-cors" && !moli_fetch::is_cors_safelisted_method(&state.method) {
+        return Err(webidl::WebIdlError::custom(format!("'{}' is unsupported in no-cors mode.", state.method)));
+    }
+    if let Some(headers) = init.headers {
+        state.headers = headers;
+    }
+    state.headers = filter_headers_for_guard(&state.headers, request_headers_guard_for_mode(&state.mode));
+    // null 正文等同于没有传，输入 Request 的正文仍然有效。
+    let body = init.body.filter(|body| !body.is_null_or_undefined());
+    if (body.is_some() || state.body_from_input) && !request_method_allows_body(&state.method) {
+        return Err(webidl::WebIdlError::custom_message("Request with GET/HEAD method cannot have body."));
+    }
+    let Some(body) = body else { return Ok(false) };
+    let stream = v8::Local::<v8::Object>::try_from(body).ok().filter(|body| web_api_interfaces::ReadableStream::is_instance(scope, *body));
+    state.body_from_input = false;
+    if let Some(stream) = stream {
+        if init.duplex.is_none() {
+            return Err(webidl::WebIdlError::custom_message("The `duplex` member must be specified for a request with a streaming body"));
+        }
+        if state.keepalive {
+            return Err(webidl::WebIdlError::custom_message("Keepalive request cannot have a ReadableStream body."));
+        }
+        if !matches!(state.mode.as_str(), "same-origin" | "cors") {
+            // 浏览器原文在 be 与引号之间没有空格。
+            return Err(webidl::WebIdlError::custom_message("If request is made from ReadableStream, mode should be\"same-origin\" or \"cors\""));
+        }
+        if request_body_stream_locked(scope, body) {
+            return Err(webidl::WebIdlError::custom_message("The provided ReadableStream is locked"));
+        }
+        state.body = None;
+        state.body_stream = Some(v8::Global::new(scope, stream));
+        return Ok(true);
+    }
+    if let Some(body) = body_init(scope, body, webidl::Context::member("RequestInit", "body"))? {
+        state.body = Some(body.bytes);
+        state.body_stream = None;
+        append_default_body_content_type(&mut state.headers, body.content_type.as_deref());
+    }
+    Ok(true)
 }

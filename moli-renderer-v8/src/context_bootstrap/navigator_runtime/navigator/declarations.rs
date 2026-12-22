@@ -96,7 +96,6 @@ const NAVIGATOR_RUNTIME_DATA_KEYS: &[&str] = &[
     "login",
     "protectedAudience",
 ];
-const WORKER_NAVIGATOR_INSTALLED_SLOT: &str = "__moliWorkerNavigatorInstalled";
 const WORKER_NAVIGATOR_MATERIALIZING_SLOT: &str = "__moliWorkerNavigatorMaterializing";
 const WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT: &str =
     "__moliWorkerNavigatorStorageApisAvailable";
@@ -316,13 +315,6 @@ struct NavigatorPrototypeDeclaration {
     unregister_protocol_handler: (),
 }
 
-#[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Navigator)]
-struct NavigatorExtraMethodsDeclaration {
-    #[webapi(method = "getAutoplayPolicy", length = 1, callback = navigator_get_autoplay_policy_callback)]
-    get_autoplay_policy: (),
-}
-
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::WorkerNavigator)]
 struct WorkerNavigatorObjectDeclaration<'scope> {
@@ -334,7 +326,6 @@ struct WorkerNavigatorObjectDeclaration<'scope> {
 #[webapi(interface = web_api_interfaces::WorkerNavigator, enumerable)]
 struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     // 顺序与真 Chrome 154 的专用 Worker 一致；vendor、vendorSub、productSub 只在 Window 暴露。
-    // `serviceWorker` 是 Worker 客户端已有能力，Chrome 154 未在专用 Worker 暴露，放在最后。
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]
     hardware_concurrency: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 1))]
@@ -379,8 +370,6 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     gpu: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
     storage_buckets: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 27))]
-    service_worker: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]

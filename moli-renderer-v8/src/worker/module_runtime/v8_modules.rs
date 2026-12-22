@@ -89,6 +89,7 @@ fn compile_worker_module_record(
     let mut compiler_source = v8::script_compiler::Source::new(source_str, Some(&origin));
     let Some(module) = v8::script_compiler::compile_module(&scope, &mut compiler_source) else {
         let exception = scope.exception();
+        mark_original_module_error(&mut scope, exception);
         let message = scope.message();
         let stack_trace = scope.stack_trace();
         let report =
@@ -110,6 +111,14 @@ fn compile_worker_module_record(
     ))
 }
 
+/// 标记由编译或解析产生的原始异常，动态导入会把同一个对象交给页面。
+fn mark_original_module_error<'s>(scope: &mut v8::PinScope<'s, '_>, exception: Option<v8::Local<'s, v8::Value>>) {
+    if let Some(object) = exception.and_then(|exception| v8::Local::<v8::Object>::try_from(exception).ok()) {
+        let marker = v8::Boolean::new(scope, true);
+        set_private_value(scope, object, WORKER_ORIGINAL_MODULE_ERROR_SLOT, marker.into());
+    }
+}
+
 /// 在当前 Worker `scope` 中解析 `source` 并创建 JSON 模块，失败保留原始异常和 `source_url` 诊断。
 fn compile_worker_synthetic_module_record(
     scope: &mut v8::PinScope<'_, '_>,
@@ -128,10 +137,7 @@ fn compile_worker_synthetic_module_record(
     };
     let Some(value) = v8::json::parse(&mut scope, text) else {
         let exception = scope.exception();
-        if let Some(object) = exception.and_then(|exception| v8::Local::<v8::Object>::try_from(exception).ok()) {
-            let marker = v8::Boolean::new(&scope, true);
-            set_private_value(&mut scope, object, WORKER_JSON_PARSE_ERROR_SLOT, marker.into());
-        }
+        mark_original_module_error(&mut scope, exception);
         let message = scope.message();
         let mut report = build_exception_report_without_stack(&mut scope, exception, message);
         report.source = Some(source_url.as_str().to_owned());
@@ -307,9 +313,12 @@ fn worker_module_import_phase(phase: v8::ModuleImportPhase) -> ModuleImportPhase
 
 fn resolve_worker_module_specifier(specifier: &str, base_url: &Url) -> Result<Url, String> {
     moli_import_map::resolve_url_like_module_specifier(specifier, base_url).ok_or_else(|| {
-        format!("Failed to resolve module specifier `{specifier}` from `{base_url}`")
+        format!("Failed to resolve module specifier \"{specifier}\". Relative references must start with either \"/\", \"./\", or \"../\".")
     })
 }
+
+/// 模块依赖取不到时内部诊断文字的开头；动态导入据此换成 Chrome 的统一文字。
+const WORKER_MODULE_LOAD_FAILED: &str = "Failed to load module worker dependency:";
 
 fn load_worker_static_module_dependency(
     dependency_url: Url,
@@ -318,7 +327,7 @@ fn load_worker_static_module_dependency(
     match dependency_url.scheme() {
         "data" => {
             let (bytes, mime) = moli_web_mime::data_url_body_and_mime_type(dependency_url.as_str())
-                .ok_or_else(|| format!("Failed to load module worker dependency: invalid data URL `{dependency_url}`"))?;
+                .ok_or_else(|| format!("{WORKER_MODULE_LOAD_FAILED} invalid data URL `{dependency_url}`"))?;
             let source = WorkerModuleSource::from_response_parts(
                 module_type,
                 &dependency_url,
@@ -330,10 +339,15 @@ fn load_worker_static_module_dependency(
                 source,
             })
         }
+        "blob" => {
+            let (bytes, mime) = crate::blob::object_url_bytes_and_type(dependency_url.as_str())
+                .ok_or_else(|| format!("{WORKER_MODULE_LOAD_FAILED} blob URL `{dependency_url}` is unavailable"))?;
+            let headers = [("content-type".to_owned(), mime.into_bytes())];
+            let source = WorkerModuleSource::from_response_parts(module_type, &dependency_url, &headers, bytes)?;
+            Ok(WorkerModuleDependencyLoad::Source { url: dependency_url, source })
+        }
         "http" | "https" => Ok(WorkerModuleDependencyLoad::NeedFetch(dependency_url)),
-        scheme => Err(format!(
-            "Module worker dependency scheme `{scheme}` is not allowed"
-        )),
+        scheme => Err(format!("{WORKER_MODULE_LOAD_FAILED} scheme `{scheme}` is not allowed")),
     }
 }
 
@@ -346,7 +360,7 @@ fn worker_module_key_for_attributes(
     };
     match module_type {
         "json" => Ok(WorkerModuleKey::json(url.clone(), attributes.clone())),
-        other => Err(format!("module type `{other}` is not a valid module type")),
+        other => Err(format!("\"{other}\" is not a valid module type.")),
     }
 }
 
@@ -391,30 +405,27 @@ fn worker_bootstrap_error(
     )
 }
 
+/// 把模块求值抛出的 `value` 转成启动错误；文字带 `Uncaught ` 前缀，行列号取自 V8 的异常记录。
 fn worker_bootstrap_value_error(
     scope: &mut v8::PinScope<'_, '_>,
     script_url: &str,
     value: v8::Local<'_, v8::Value>,
     event_kind: WorkerParentErrorEventKind,
 ) -> WorkerBootstrapError {
-    let summary = value
-        .to_string(scope)
-        .map(|message| message.to_rust_string_lossy(scope))
-        .unwrap_or_else(|| "module worker evaluation failed".to_owned());
-    (
-        V8ExceptionReport {
-            summary,
-            source: Some(script_url.to_owned()),
-            line: Some(1),
-            column: Some(1),
-            source_line: None,
-            stack: None,
-            callback_context: None,
-            exception: None,
-        },
-        Some(v8::Global::new(scope, value)),
-        event_kind,
-    )
+    let value = v8::Local::new(scope, value);
+    let details = v8::Exception::create_message(scope, value);
+    let source = details.get_script_resource_name(scope).and_then(|name| name.to_string(scope)).map(|name| name.to_rust_string_lossy(scope)).filter(|name| !name.is_empty());
+    let report = V8ExceptionReport {
+        summary: details.get(scope).to_rust_string_lossy(scope),
+        source: Some(source.unwrap_or_else(|| script_url.to_owned())),
+        line: details.get_line_number(scope),
+        column: Some(details.get_start_column() + 1),
+        source_line: None,
+        stack: None,
+        callback_context: None,
+        exception: None,
+    };
+    (report, Some(v8::Global::new(scope, value)), event_kind)
 }
 
 fn worker_resolve_static_module_callback<'s>(
@@ -582,8 +593,8 @@ fn worker_import_meta_resolve_callback(
             };
             rv.set(value.into());
         }
-        Err(message) => {
-            throw_worker_import_meta_resolve_type_error(scope, &message);
+        Err(_) => {
+            throw_worker_import_meta_resolve_type_error(scope, &crate::script_exception::import_meta_resolve_message(&specifier));
         }
     }
 }

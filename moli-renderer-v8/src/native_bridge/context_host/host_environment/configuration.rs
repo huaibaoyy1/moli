@@ -54,9 +54,14 @@ impl JsContextHost {
     pub(crate) fn stored_default_document_start_scripts(&self) -> Vec<std::sync::Arc<crate::DocumentStartScript>> {
         self.stored_document_start_scripts
             .iter()
-            .filter(|script| script.world_name.is_none())
+            .filter(|script| script.world_name.is_none() && script.runs_in_documents())
             .cloned()
             .collect()
+    }
+
+    /// 需要传给新建 Dedicated/Shared Worker 的宿主脚本；无参数，返回共享引用列表，无错误。
+    pub(crate) fn stored_worker_init_scripts(&self) -> crate::worker::init_scripts::WorkerInitScripts {
+        self.stored_document_start_scripts.iter().filter(|script| script.runs_in_workers()).cloned().collect()
     }
 
     pub(crate) fn stored_document_start_scripts(&self) -> Vec<std::sync::Arc<crate::DocumentStartScript>> {

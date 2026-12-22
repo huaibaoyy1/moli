@@ -689,5 +689,5 @@ struct DependencyCandidate {
 }
 
 fn is_parse_error(error: &ModuleLoadError) -> bool {
-    error.error_constructor == Some(ModuleErrorConstructorKind::SyntaxError)
+    matches!(error.error_constructor, Some(ModuleErrorConstructorKind::SyntaxError | ModuleErrorConstructorKind::Original { syntax: true, .. }))
 }

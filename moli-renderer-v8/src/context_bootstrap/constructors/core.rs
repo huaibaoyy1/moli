@@ -30,8 +30,8 @@ pub(in crate::context_bootstrap) fn illegal_constructor_callback(scope: &mut v8:
     }
 }
 
-/// 尚未实现构造行为的接口：误用时按 Chrome 报错，用法正确时抛 NotSupportedError；函数 data 必须是接口名。
-pub(in crate::context_bootstrap) fn unsupported_constructor_callback(scope: &mut v8::PinScope<'_, '_>, args: v8::FunctionCallbackArguments<'_>, rv: v8::ReturnValue<'_, v8::Value>) {
+/// 数据类与音频节点接口的构造入口：误用时按 Chrome 报错，由 `data_objects` 构造；仍未实现的抛 NotSupportedError；函数 data 必须是接口名。
+pub(in crate::context_bootstrap) fn unsupported_constructor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let interface = args.data().to_rust_string_lossy(scope);
     // 这三个是 HTML 元素构造器：不能 new 出实例，但直接调用时按可构造接口报错。
     if !args.is_construct_call() && matches!(interface.as_str(), "HTMLFencedFrameElement" | "HTMLGeolocationElement" | "HTMLSelectedContentElement") {
@@ -40,5 +40,6 @@ pub(in crate::context_bootstrap) fn unsupported_constructor_callback(scope: &mut
     }
     if moli_webapi_declare::required_constructor_arguments(&interface).is_none() { return illegal_constructor_callback(scope, args, rv); }
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, &interface) { return; }
+    if super::data_objects::construct(scope, &args, &mut rv, &interface) { return; }
     crate::context_bootstrap::throw_dom_exception_value(scope, "This constructor is not implemented yet.", "NotSupportedError");
 }

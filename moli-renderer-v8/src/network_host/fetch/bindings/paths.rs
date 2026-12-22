@@ -50,7 +50,7 @@ pub(super) fn record_intercepted_fetch(
 pub(super) fn reject_offline_fetch(
     host: &mut JsContextHost,
     prepared: PreparedWindowFetchRequest,
-) -> String {
+) {
     let message = "Network emulation offline".to_owned();
     host.record_subresource_network(SubresourceNetworkRecord::failure(
         prepared.frame_id,
@@ -60,15 +60,14 @@ pub(super) fn reject_offline_fetch(
         prepared.request_headers,
         request_body_text(&prepared.body),
         SubresourceResourceType::Fetch,
-        message.clone(),
+        message,
     ));
-    message
 }
 
 pub(super) fn reject_blocked_fetch(
     host: &mut JsContextHost,
     prepared: PreparedWindowFetchRequest,
-) -> String {
+) {
     let message = BLOCKED_BY_CLIENT_ERROR_TEXT.to_owned();
     host.record_subresource_network(SubresourceNetworkRecord::failure(
         prepared.frame_id,
@@ -78,16 +77,15 @@ pub(super) fn reject_blocked_fetch(
         prepared.request_headers,
         request_body_text(&prepared.body),
         SubresourceResourceType::Fetch,
-        message.clone(),
+        message,
     ));
-    message
 }
 
 pub(super) fn reject_csp_fetch(
     host: &mut JsContextHost,
     prepared: PreparedWindowFetchRequest,
     message: String,
-) -> String {
+) {
     host.record_subresource_network(SubresourceNetworkRecord::failure(
         prepared.frame_id,
         prepared.document_url,
@@ -96,16 +94,15 @@ pub(super) fn reject_csp_fetch(
         prepared.request_headers,
         request_body_text(&prepared.body),
         SubresourceResourceType::Fetch,
-        message.clone(),
+        message,
     ));
-    message
 }
 
 pub(super) fn reject_url_policy_fetch(
     host: &mut JsContextHost,
     prepared: PreparedWindowFetchRequest,
     message: String,
-) -> String {
+) {
     host.record_subresource_network(SubresourceNetworkRecord::failure(
         prepared.frame_id,
         prepared.document_url,
@@ -114,15 +111,14 @@ pub(super) fn reject_url_policy_fetch(
         prepared.request_headers,
         request_body_text(&prepared.body),
         SubresourceResourceType::Fetch,
-        message.clone(),
+        message,
     ));
-    message
 }
 
 pub(super) fn reject_bad_port_fetch(
     host: &mut JsContextHost,
     prepared: PreparedWindowFetchRequest,
-) -> String {
+) {
     debug_assert!(should_request_be_blocked_due_to_bad_port(
         &prepared.resolved_url
     ));
@@ -135,12 +131,11 @@ pub(super) fn reject_bad_port_fetch(
         prepared.request_headers,
         request_body_text(&prepared.body),
         SubresourceResourceType::Fetch,
-        message.clone(),
+        message,
     ));
-    message
 }
 
-pub(super) fn local_fetch_error_text(error: &LocalUrlError) -> String {
+fn local_fetch_error_text(error: &LocalUrlError) -> String {
     match error {
         LocalUrlError::BlobUnavailable { .. } => FILE_NOT_FOUND_ERROR_TEXT.to_owned(),
         _ => error.to_string(),
@@ -151,7 +146,7 @@ pub(super) fn resolve_local_fetch(
     host: &mut JsContextHost,
     prepared: &PreparedWindowFetchRequest,
 ) -> Result<Option<Response>, LocalUrlError> {
-    let Some(result) = local_url_response_result(&prepared.resolved_url, &prepared.method) else {
+    let Some(result) = local_url_response_with_integrity(&prepared.resolved_url, &prepared.method, &prepared.integrity) else {
         return Ok(None);
     };
     let response = result.inspect_err(|error| {

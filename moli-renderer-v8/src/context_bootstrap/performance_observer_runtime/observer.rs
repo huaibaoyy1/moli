@@ -174,7 +174,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
         observed_entry_types
             .get_index(scope, index)
             .and_then(|value| value.to_string(scope))
-            .is_some_and(|value| value.to_rust_string_lossy(scope) == "navigation")
+            .is_some_and(|value| matches!(value.to_rust_string_lossy(scope).as_str(), "navigation" | "visibility-state"))
     });
     if observes_navigation && let Some(performance) = performance {
         super::super::performance_runtime::ensure_navigation_performance_entry_for_api(

@@ -444,17 +444,18 @@ fn data_transfer_declared_slots_ignore_prototype_spoofing() {
   DataTransferItem.prototype.__lmDataTransferItemKind = 'string';
   DataTransferItem.prototype.__lmDataTransferItemType = 'prototype/type';
   DataTransferItem.prototype.__lmDataTransferItemFile = new File(['bad'], 'bad.txt');
-  FileSystemEntry.prototype.__lmFileSystemEntryName = 'prototype.txt';
-  FileSystemEntry.prototype.__lmFileSystemEntryFullPath = '/prototype.txt';
-  FileSystemEntry.prototype.__lmFileSystemEntryIsFile = false;
-  FileSystemEntry.prototype.__lmFileSystemEntryIsDirectory = true;
+  const entryPrototype = Object.getPrototypeOf(Object.getPrototypeOf(entry));
+  entryPrototype.__lmFileSystemEntryName = 'prototype.txt';
+  entryPrototype.__lmFileSystemEntryFullPath = '/prototype.txt';
+  entryPrototype.__lmFileSystemEntryIsFile = false;
+  entryPrototype.__lmFileSystemEntryIsDirectory = true;
 
   const fakeDataTransfer = Object.create(DataTransfer.prototype);
   const fakeList = Object.create(DataTransferItemList.prototype);
   const fakeItem = Object.create(DataTransferItem.prototype);
-  const fakeEntry = Object.create(FileSystemEntry.prototype);
-  const entryNameGetter = Object.getOwnPropertyDescriptor(FileSystemEntry.prototype, 'name').get;
-  const entryPathGetter = Object.getOwnPropertyDescriptor(FileSystemEntry.prototype, 'fullPath').get;
+  const fakeEntry = Object.create(entryPrototype);
+  const entryNameGetter = Object.getOwnPropertyDescriptor(entryPrototype, 'name').get;
+  const entryPathGetter = Object.getOwnPropertyDescriptor(entryPrototype, 'fullPath').get;
   const descriptors = {
     dataTransfer: [
       accessorDescriptor(DataTransfer.prototype, 'files'),
@@ -471,11 +472,11 @@ fn data_transfer_declared_slots_ignore_prototype_spoofing() {
       accessorDescriptor(DataTransferItem.prototype, 'type')
     ],
     entry: [
-      accessorDescriptor(FileSystemEntry.prototype, 'filesystem'),
-      accessorDescriptor(FileSystemEntry.prototype, 'fullPath'),
-      accessorDescriptor(FileSystemEntry.prototype, 'isDirectory'),
-      accessorDescriptor(FileSystemEntry.prototype, 'isFile'),
-      accessorDescriptor(FileSystemEntry.prototype, 'name')
+      accessorDescriptor(entryPrototype, 'filesystem'),
+      accessorDescriptor(entryPrototype, 'fullPath'),
+      accessorDescriptor(entryPrototype, 'isDirectory'),
+      accessorDescriptor(entryPrototype, 'isFile'),
+      accessorDescriptor(entryPrototype, 'name')
     ]
   };
 

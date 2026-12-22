@@ -21,22 +21,26 @@ fn resolve_import_script_url(
         })
         .map_err(|_| {
             WorkerImportScriptError::syntax(format!(
-                "Failed to execute 'importScripts': invalid URL `{input}`."
+                "Failed to execute 'importScripts' on 'WorkerGlobalScope': The URL '{input}' is invalid."
             ))
         })?;
-    match url.scheme() {
-        "http" | "https" | "data" | "blob" => {}
-        scheme => {
-            return Err(WorkerImportScriptError::network(format!(
-                "Failed to execute 'importScripts': URL scheme `{scheme}` is not allowed."
-            )));
-        }
-    }
     url.set_fragment(None);
     Ok(url)
 }
 
+/// 取得 `importScripts` 的脚本正文；任何加载失败都换成 Chrome 的统一 NetworkError，具体原因只写诊断日志。
 fn materialize_worker_import_source(
+    scope: &mut v8::PinScope<'_, '_>,
+    state: &Rc<RefCell<WorkerGlobalState>>,
+    script_url: &Url,
+) -> Result<WorkerImportScriptSource, WorkerImportScriptError> {
+    load_worker_import_source(scope, state, script_url).map_err(|error| {
+        tracing::debug!(%script_url, ?error, "importScripts load failed");
+        WorkerImportScriptError::network(format!("Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '{script_url}' failed to load."))
+    })
+}
+
+fn load_worker_import_source(
     scope: &mut v8::PinScope<'_, '_>,
     state: &Rc<RefCell<WorkerGlobalState>>,
     script_url: &Url,
@@ -74,13 +78,6 @@ fn materialize_worker_import_source(
             let source =
                 decode_data_url_script_source(script_url, "Failed to execute 'importScripts'")
                     .map_err(WorkerImportScriptError::network)?;
-            let mime_type =
-                moli_web_mime::data_url_mime_type(script_url.as_str()).ok_or_else(|| {
-                    WorkerImportScriptError::network(format!(
-                        "Failed to execute 'importScripts': invalid data URL `{script_url}`."
-                    ))
-                })?;
-            ensure_worker_import_script_mime_acceptable(script_url, &mime_type, source.as_bytes())?;
             Ok(WorkerImportScriptSource {
                 final_url: script_url.clone(),
                 source,
@@ -89,14 +86,13 @@ fn materialize_worker_import_source(
             })
         }
         "blob" => {
-            let (body, mime_type) = crate::blob::object_url_body_and_type(script_url.as_str())
+            let (body, _) = crate::blob::object_url_body_and_type(script_url.as_str())
                 .ok_or_else(|| {
                     WorkerImportScriptError::network(format!(
                         "Failed to execute 'importScripts': blob URL `{}` is unavailable.",
                         script_url
                     ))
                 })?;
-            ensure_worker_import_script_mime_acceptable(script_url, &mime_type, body.as_bytes())?;
             Ok(WorkerImportScriptSource {
                 final_url: script_url.clone(),
                 source: body,
@@ -132,20 +128,6 @@ fn materialize_worker_import_source(
             "Failed to execute 'importScripts': URL scheme `{scheme}` is not allowed."
         ))),
     }
-}
-
-fn ensure_worker_import_script_mime_acceptable(
-    script_url: &Url,
-    mime_type: &str,
-    body: &[u8],
-) -> Result<(), WorkerImportScriptError> {
-    let headers = [(
-        "Content-Type".to_owned(),
-        moli_fetch::header_value_from_byte_string(mime_type)
-            .expect("serialized MIME types contain ByteStrings"),
-    )];
-    crate::worker::ensure_worker_script_mime_acceptable(script_url, &headers, body)
-        .map_err(WorkerImportScriptError::network)
 }
 
 /// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
@@ -277,6 +259,7 @@ fn evaluate_worker_script(
                 .map(|value| {
                     let message = scope.message();
                     annotate_worker_exception_location(&mut scope, value, message);
+                    moli_v8_util::mark_error_context_pending(&mut scope, value);
                     WorkerImportScriptError::Exception(v8::Global::new(&scope, value))
                 })
                 .unwrap_or_else(|| {
@@ -325,6 +308,7 @@ pub(in crate::worker) const WORKER_EXCEPTION_LINE_SLOT: &str = "__moliWorkerExce
 
 pub(in crate::worker) const WORKER_EXCEPTION_COLUMN_SLOT: &str = "__moliWorkerExceptionColumn";
 
+#[derive(Debug)]
 enum WorkerImportScriptError {
     DomException { name: &'static str, message: String },
     Exception(v8::Global<v8::Value>),

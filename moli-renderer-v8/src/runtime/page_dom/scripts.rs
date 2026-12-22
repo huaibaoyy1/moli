@@ -77,11 +77,22 @@ impl PageVm {
         if !run_immediately {
             return Ok(None);
         }
-        self.run_document_start_script_now_with_runtime_state(
+        if !script.runs_in_documents() {
+            return self.vm_mut().check_script_syntax(&script.source).map(|()| None);
+        }
+        // 先记下已有子框架：主文档执行期间新建的 iframe 会自行执行已登记的脚本，不能重复。
+        let children = if script.host_target.is_some() { self.vm().materialized_child_execution_context_ids() } else { Vec::new() };
+        let result = self.run_document_start_script_now_with_runtime_state(
             #[cfg(feature = "devtools-protocol")]
             inspector_session_id,
             script,
-        )
+        )?;
+        for id in children {
+            if let Err(error) = self.run_document_start_script_in_execution_context(id, script) {
+                tracing::warn!(%error, execution_context_id = id, "init script failed in existing child frame");
+            }
+        }
+        Ok(result)
     }
 
     pub(crate) fn run_document_start_script_in_execution_context(

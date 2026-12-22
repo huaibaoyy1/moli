@@ -98,6 +98,10 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         ConstructorKind::Shell { length } if spec.interface.name() == "Highlight" => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::Highlight, crate::context_bootstrap::css_runtime::highlights::highlight_constructor_callback)).length(i32::from(length)).build(scope)
         }
+        ConstructorKind::OscillatorNode | ConstructorKind::DynamicsCompressorNode | ConstructorKind::AnalyserNode | ConstructorKind::BiquadFilterNode => {
+            let name = crate::util::v8str(scope, spec.interface.name());
+            v8::FunctionTemplate::builder(unsupported_constructor_callback).data(name.into()).length(1).build(scope)
+        }
         ConstructorKind::Shell { length } => {
             let name = crate::util::v8str(scope, spec.interface.name());
             v8::FunctionTemplate::builder(unsupported_constructor_callback)
@@ -872,10 +876,6 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         }
         ConstructorKind::BaseAudioContext
         | ConstructorKind::AudioDestinationNode
-        | ConstructorKind::OscillatorNode
-        | ConstructorKind::DynamicsCompressorNode
-        | ConstructorKind::AnalyserNode
-        | ConstructorKind::BiquadFilterNode
         | ConstructorKind::AudioParam => {
             v8::FunctionTemplate::builder(illegal_constructor_callback)
                 .length(0)

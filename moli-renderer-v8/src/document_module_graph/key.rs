@@ -112,7 +112,7 @@ impl ModuleMapKey {
         match module_type {
             "json" => Ok(Self::json_with_attributes(url.clone(), attributes.clone())),
             "css" => Ok(Self::css_with_attributes(url.clone(), attributes.clone())),
-            other => Err(format!("module type `{other}` is not a valid module type")),
+            other => Err(format!("\"{other}\" is not a valid module type.")),
         }
     }
 

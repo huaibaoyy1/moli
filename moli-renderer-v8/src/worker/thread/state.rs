@@ -67,6 +67,7 @@ pub(crate) struct WorkerSpawnOptions {
     pub(crate) page_clock: Option<moli_time::PageClock>,
     pub(crate) fingerprint_profile: Option<Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
     pub(crate) global_count: Option<u32>,
+    pub(crate) init_scripts: crate::worker::init_scripts::WorkerInitScripts,
     pub(crate) canvas_backend: Option<moli_browser_profile::CanvasBackend>,
     pub(crate) rendering: moli_browser_profile::PageRenderingOptions,
     pub(crate) script_source: WorkerScriptSource,
@@ -204,6 +205,7 @@ impl WorkerSpawnOptions {
             page_clock: moli_v8_platform::current_clock(),
             fingerprint_profile: None,
             global_count: None,
+            init_scripts: Vec::new(),
             canvas_backend: None,
             rendering: Default::default(),
             script_source,
@@ -268,6 +270,9 @@ impl WorkerSpawnOptions {
 
     /// 捕获创建者的计数目标；count为可选初始化数量，返回启动参数，无错误；不向Shared/Service隐式继承。
     pub(crate) fn with_global_count(mut self, count: Option<u32>) -> Self { self.global_count = count; self }
+
+    /// 附带在 Worker 原脚本之前执行的宿主脚本；参数为共享文本列表，返回启动参数，无错误。
+    pub(crate) fn with_init_scripts(mut self, scripts: crate::worker::init_scripts::WorkerInitScripts) -> Self { self.init_scripts = scripts; self }
 
     /// 继承创建者后端；backend为已解析值，返回更新参数，无错误；只传纯Rust值，不传Realm句柄。
     /// 继承创建者计算开关；value为纯Rust配置，返回自身，无错误；须在用户Worker脚本前安装。

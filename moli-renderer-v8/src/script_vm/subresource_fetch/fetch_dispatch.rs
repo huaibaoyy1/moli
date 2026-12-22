@@ -858,9 +858,7 @@ impl ScriptVm {
                                 .into_resolver()
                                 .expect("detached keepalive failure is handled before V8 entry");
                             let resolver = v8::Local::new(scope, &resolver);
-                            let exception = v8_string(scope, &error_text)
-                                .map(|message| moli_v8_util::type_error(scope, message))
-                                .unwrap_or_else(|| v8::undefined(scope).into());
+                            let exception = moli_v8_util::type_error(scope, crate::util::v8str(scope, crate::network_host::FAILED_TO_FETCH));
                             resolver.reject(scope, exception);
                         }
                         PendingSubresourceContinuation::Xhr(xhr) => {

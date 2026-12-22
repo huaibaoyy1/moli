@@ -20,7 +20,6 @@ pub(in crate::context_bootstrap) fn install_navigator_template_bindings<'s>(
         }
         "Navigator" => {
             NavigatorPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-            NavigatorExtraMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "WorkerNavigator" => {
             WorkerNavigatorRuntimeDataPrototypeDeclaration::initialize_prototype_template(
@@ -53,18 +52,18 @@ pub(in crate::context_bootstrap) fn install_navigator_template_bindings<'s>(
     }
 }
 
+/// Chrome 只在安全上下文提供的 `Navigator.prototype` 成员；`bluetooth`、`canShare`、`share` 按规范补入（Linux 版没有）。
+const SECURE_CONTEXT_NAVIGATOR_MEMBERS: &[&str] = &[
+    "cpuPerformance", "deprecatedRunAdAuctionEnforcesKAnonymity", "protectedAudience", "clipboard", "credentials", "keyboard", "managed", "mediaDevices", "serviceWorker", "virtualKeyboard", "wakeLock", "deviceMemory", "userAgentData", "locks", "storage", "gpu", "login", "devicePosture", "hid", "presentation", "serial", "usb", "xr", "storageBuckets", "adAuctionComponents", "runAdAuction", "canLoadAdAuctionFencedFrame", "clearAppBadge", "getBattery", "getUserMedia", "requestMIDIAccess", "requestMediaKeySystemAccess", "setAppBadge", "webkitGetUserMedia", "clearOriginJoinedAdInterestGroups", "createAuctionNonce", "joinAdInterestGroup", "leaveAdInterestGroup", "updateAdInterestGroups", "deprecatedReplaceInURN", "deprecatedURNToURL", "getInstalledRelatedApps", "getInterestGroupAdAuctionData", "registerProtocolHandler", "unregisterProtocolHandler", "bluetooth", "canShare", "share",
+];
+
 fn filter_navigator_secure_context_exposure<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     prototype: v8::Local<'s, v8::Object>,
     secure_context: bool,
 ) -> Result<()> {
     if !secure_context {
-        delete_object_property(scope, prototype, "clipboard")?;
-        delete_object_property(scope, prototype, "mediaDevices")?;
-        delete_object_property(scope, prototype, "storage")?;
-        delete_object_property(scope, prototype, "storageBuckets")?;
-        delete_object_property(scope, prototype, "serviceWorker")?;
-        delete_object_property(scope, prototype, "userAgentData")?;
+        for name in SECURE_CONTEXT_NAVIGATOR_MEMBERS { delete_object_property(scope, prototype, name)?; }
     }
     Ok(())
 }
@@ -77,8 +76,7 @@ fn filter_worker_navigator_secure_context_exposure<'s>(
     if !secure_context {
         delete_object_property(scope, prototype, "storage")?;
         delete_object_property(scope, prototype, "storageBuckets")?;
-        delete_object_property(scope, prototype, "serviceWorker")?;
-        for name in ["userAgentData", "gpu", "hid", "usb", "serial", "locks"] { delete_object_property(scope, prototype, name)?; }
+        for name in ["userAgentData", "gpu", "hid", "usb", "serial", "locks", "deviceMemory"] { delete_object_property(scope, prototype, name)?; }
     }
     Ok(())
 }
@@ -726,49 +724,11 @@ pub(crate) fn install_worker_navigator_runtime_state<'s>(
         WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT,
         v8::Boolean::new(scope, storage_apis_available).into(),
     );
-    if get_private_value(scope, global, WORKER_NAVIGATOR_INSTALLED_SLOT).is_some() {
-        return Ok(());
-    }
-    global
-        .set_lazy_data_property_with_configuration(
-            scope,
-            v8str(scope, "navigator").into(),
-            v8::LazyDataPropertyConfiguration::new(worker_navigator_lazy_getter)
-                .property_attribute(v8::PropertyAttribute::DONT_ENUM),
-        )
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to install lazy worker navigator"))?;
-    set_private_value(
-        scope,
-        global,
-        WORKER_NAVIGATOR_INSTALLED_SLOT,
-        v8::Boolean::new(scope, true).into(),
-    );
     Ok(())
 }
 
-fn worker_navigator_lazy_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _name: v8::Local<'s, v8::Name>,
-    args: v8::PropertyCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(relevant_context) = args.holder().get_creation_context(scope) else {
-        throw_error(scope, "Worker navigator holder has no creation context.");
-        return;
-    };
-    let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
-    match ensure_worker_navigator_in_current_realm(target_scope) {
-        Ok(navigator) => rv.set(navigator.into()),
-        Err(error) => throw_error(
-            target_scope,
-            &format!("Failed to materialize WorkerNavigator: {error}"),
-        ),
-    }
-}
-
-fn ensure_worker_navigator_in_current_realm<'s>(
+/// 取得当前 Worker 唯一的 `WorkerNavigator`，首次读取时创建；创建失败时返回错误。
+pub(crate) fn ensure_worker_navigator_in_current_realm<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);

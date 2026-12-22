@@ -768,7 +768,6 @@ fn insecure_context_exposure_filter_does_not_invoke_lazy_constructors() {
               const child = frame.contentWindow;
               const names = [
                 "StorageManager",
-                "StorageEstimate",
                 "StorageBucketManager",
                 "StorageBucket",
                 "FileSystemHandle",

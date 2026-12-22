@@ -8,40 +8,37 @@ use v8::{Local, Object, PinScope, Private, PropertyAttribute, Symbol};
 
 use crate::strings::{v8_string, v8str};
 
-/// FNV-1a 哈希，供进程内固定短字符串表（私有槽名、接口名）使用。
+/// 进程内固定短字符串表（私有槽名、接口名）使用的哈希。
 ///
-/// 这些键由 Rust 声明决定、数量有限且不来自网页输入，不需要 SipHash 的抗碰撞能力；
-/// 原生回调热路径每次调用都会查表，FNV 对二三十字节的键明显更快。
-#[derive(Clone, Copy)]
-pub struct FnvHasher(u64);
+/// 这些键由 Rust 声明决定、数量有限且不来自网页输入，不需要 SipHash 的抗碰撞能力。
+/// 原生回调每次都会查表，因此按 8 字节一组混合；逐字节计算曾占 `performance.now()` 四分之一的时间。
+#[derive(Clone, Copy, Default)]
+pub struct ShortKeyHasher(u64);
 
-impl Default for FnvHasher {
-    fn default() -> Self {
-        Self(0xcbf2_9ce4_8422_2325)
-    }
-}
-
-impl Hasher for FnvHasher {
+impl Hasher for ShortKeyHasher {
+    /// 折叠高位后返回；`HashMap` 用低位选桶，而乘法只向高位扩散。
     fn finish(&self) -> u64 {
-        self.0
+        self.0 ^ (self.0 >> 32)
     }
 
     fn write(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        for chunk in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(0x517c_c1b7_2722_0a95);
         }
     }
 }
 
-/// 使用 [`FnvHasher`] 的 `HashMap` 构造器。
-pub type FnvBuildHasher = BuildHasherDefault<FnvHasher>;
+/// 使用 [`ShortKeyHasher`] 的 `HashMap` 构造器。
+pub type ShortKeyBuildHasher = BuildHasherDefault<ShortKeyHasher>;
 
 /// 每个 isolate 的私有槽键缓存：槽名 -> `Private::for_api` 结果。
 ///
 /// `Private::for_api` 在 isolate 内对同名返回同一符号，缓存不改变语义；它省掉每次调用的
 /// 键名内部化与注册表查找。条目随 isolate slot 一起释放。
 #[derive(Default)]
-struct PrivateKeyCache(RefCell<HashMap<Box<str>, v8::Global<Private>, FnvBuildHasher>>);
+struct PrivateKeyCache(RefCell<HashMap<Box<str>, v8::Global<Private>, ShortKeyBuildHasher>>);
 
 /// 缓存条目上限。槽名应来自有限的静态集合；超过上限的新名字不再缓存，避免拼接出的动态名无限增长。
 const PRIVATE_KEY_CACHE_LIMIT: usize = 4096;

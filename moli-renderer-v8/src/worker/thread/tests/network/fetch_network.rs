@@ -998,7 +998,7 @@ async fn worker_fetch_bad_port_rejects_before_transport() {
             } catch (error) {
                 postMessage({
                     name: error && error.name,
-                    hasBadPortMessage: String(error && error.message).includes("blocked bad port")
+                    message: error && error.message
                 });
             }
             close();
@@ -1031,7 +1031,7 @@ async fn worker_fetch_bad_port_rejects_before_transport() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"TypeError","hasBadPortMessage":true}"#
+        r#"{"name":"TypeError","message":"Failed to fetch"}"#
     );
 }
 
@@ -1085,7 +1085,7 @@ async fn worker_fetch_file_url_rejects_before_interception_or_transport() {
     );
     assert_eq!(
         post.expect("worker file fetch should expose a TypeError"),
-        r#"{"name":"TypeError","message":"URL scheme \"file\" is not supported.","isTypeError":true}"#
+        r#"{"name":"TypeError","message":"Failed to fetch","isTypeError":true}"#
     );
 }
 
@@ -1353,7 +1353,7 @@ async fn worker_fetch_redirect_error_rejects_before_following_redirect() {
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasRedirectModeMessage: String(error && error.message).includes("redirect mode error"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -1396,7 +1396,7 @@ async fn worker_fetch_redirect_error_rejects_before_following_redirect() {
     ));
     assert_eq!(
         post.expect("worker fetch redirect error should post rejection surface"),
-        r#"{"name":"TypeError","isTypeError":true,"hasRedirectModeMessage":true}"#
+        r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
     );
 }
 
@@ -1583,7 +1583,7 @@ async fn worker_fetch_no_cors_opaque_response_blocking_returns_empty_opaque_resp
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasOrbMessage: String(error && error.message).includes("OpaqueResponseBlocking"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -1673,7 +1673,7 @@ async fn worker_fetch_no_cors_image_rejects_when_worker_policy_requires_coep_cor
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasCoepMessage: String(error && error.message).includes("Cross-Origin-Embedder-Policy"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -1716,7 +1716,7 @@ async fn worker_fetch_no_cors_image_rejects_when_worker_policy_requires_coep_cor
     assert!(request.contains("Sec-Fetch-Mode: no-cors\r\n"));
     assert_eq!(
         post.expect("worker no-cors COEP should post rejection"),
-        r#"{"name":"TypeError","isTypeError":true,"hasCoepMessage":true}"#
+        r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
     );
     let record = network.expect("worker no-cors COEP should record network failure");
     assert_eq!(record.url().as_str(), fetch_url);
@@ -1839,7 +1839,7 @@ async fn worker_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasCorpMessage: String(error && error.message).includes("Cross-Origin-Resource-Policy"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -1876,7 +1876,7 @@ async fn worker_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
     assert!(request.contains("Sec-Fetch-Mode: no-cors\r\n"));
     assert_eq!(
         post.expect("worker no-cors CORP should post rejection"),
-        r#"{"name":"TypeError","isTypeError":true,"hasCorpMessage":true}"#
+        r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
     );
     let record = network.expect("worker no-cors CORP should record network failure");
     assert_eq!(record.url().as_str(), fetch_url);
@@ -1906,7 +1906,7 @@ async fn worker_fetch_redirect_loop_rejects_and_reports_subresource_failure() {
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasRedirectLimitMessage: String(error && error.message).includes("redirect limit exceeded"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -1949,7 +1949,7 @@ async fn worker_fetch_redirect_loop_rejects_and_reports_subresource_failure() {
     ));
     assert_eq!(
         post.expect("worker fetch redirect loop should post rejection surface"),
-        r#"{"name":"TypeError","isTypeError":true,"hasRedirectLimitMessage":true}"#
+        r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
     );
 }
 
@@ -1976,7 +1976,7 @@ async fn worker_fetch_cross_origin_redirect_without_cors_rejects_and_reports_fai
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasCorsMessage: String(error && error.message).includes("CORS check failed"),
+                    message: error && error.message,
                 }});
             }}
             close();
@@ -2021,7 +2021,7 @@ async fn worker_fetch_cross_origin_redirect_without_cors_rejects_and_reports_fai
     assert_eq!(error_text, crate::network_host::FAILED_ERROR_TEXT);
     assert_eq!(
         post.expect("worker fetch CORS redirect should post rejection surface"),
-        r#"{"name":"TypeError","isTypeError":true,"hasCorsMessage":true}"#
+        r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
     );
 }
 
@@ -2058,7 +2058,7 @@ async fn worker_fetch_cross_origin_redirect_final_url_obeys_connect_src() {
                 postMessage({{
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
-                    hasCspMessage: String(error && error.message).includes("Content Security Policy"),
+                    message: error && error.message,
                     events,
                 }});
             }}
@@ -2108,7 +2108,7 @@ async fn worker_fetch_cross_origin_redirect_final_url_obeys_connect_src() {
     assert_eq!(
         post.expect("worker fetch CSP redirect should post rejection surface"),
         format!(
-            r#"{{"name":"TypeError","isTypeError":true,"hasCspMessage":true,"events":[{{"blockedURI":"{url}","effectiveDirective":"connect-src","disposition":"enforce"}}]}}"#
+            r#"{{"name":"TypeError","isTypeError":true,"message":"Failed to fetch","events":[{{"blockedURI":"{url}","effectiveDirective":"connect-src","disposition":"enforce"}}]}}"#
         )
     );
 }

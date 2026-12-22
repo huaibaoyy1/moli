@@ -56,6 +56,15 @@ fn mark_pending_context(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::V
     }
 }
 
+/// 把 V8 刚生成的错误对象（如编译得到的 SyntaxError）登记为待补前缀，正文取它自己的 `message`。
+///
+/// 只能用于页面脚本还没接触过的对象，否则读取 `message` 可能触发页面代码。
+pub fn mark_error_context_pending(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::Value>) {
+    let key = v8str(scope, "message");
+    let detail = Local::<v8::Object>::try_from(exception).ok().and_then(|object| object.get(scope, key.into())).filter(|detail| detail.is_string());
+    if let Some(detail) = detail { let detail = detail.to_rust_string_lossy(scope); mark_pending_context(scope, exception, &detail); }
+}
+
 /// 取走异常的待补正文，并按接口、成员与种类拼出 Chrome 的完整文本。
 ///
 /// `context` 为 V8 `ExceptionContext` 数值，`member` 可带 `get `/`set ` 前缀。

@@ -140,3 +140,46 @@ pub fn media_decoding_support(input: &str, media_source: bool) -> (bool, bool, b
     let supported = known && (!media_source || is_media_source_type_supported(input));
     (supported, supported, supported && codecs.first().is_none_or(|codec| !codec.video))
 }
+
+/// WebCodecs 视频编码是否受支持。`codec` 必须写全档次与级别（`vp8` 除外）；
+/// `encode_size` 为编码尺寸，解码时传 `None`。H.264 编码要求宽高为偶数且不超过级别允许的帧大小。
+pub fn webcodecs_video_support(codec_name: &str, encode_size: Option<(u32, u32)>) -> bool {
+    let Some(found) = codec(codec_name) else { return false; };
+    if !found.video || !found.exact || !matches!(found.family, "vp8" | "vp09" | "av01" | "avc") || codec_name == "vp8.0" { return false; }
+    let (Some((width, height)), "avc") = (encode_size, found.family) else { return true; };
+    let blocks = u64::from(width.div_ceil(16)) * u64::from(height.div_ceil(16));
+    width % 2 == 0 && height % 2 == 0 && u8::from_str_radix(&codec_name[9..11], 16).is_ok_and(|level| blocks <= avc_max_frame_blocks(level))
+}
+
+/// H.264 各级别允许的最大帧大小（单位为 16×16 宏块），取自标准附录 A 的级别表。
+fn avc_max_frame_blocks(level: u8) -> u64 {
+    match level {
+        0..=10 => 99,
+        11..=20 => 396,
+        21 => 792,
+        22..=30 => 1620,
+        31 => 3600,
+        32 => 5120,
+        40 | 41 => 8192,
+        42 => 8704,
+        50 => 22080,
+        51 | 52 => 36864,
+        _ => 139_264,
+    }
+}
+
+/// `AudioDecoder` 是否支持该编码；`vorbis`、`flac` 须另附 `description`，由调用方检查。
+pub fn webcodecs_audio_decoder_support(codec_name: &str) -> bool {
+    matches!(codec_name, "ulaw" | "alaw" | "pcm-u8" | "pcm-s16" | "pcm-s24" | "pcm-s32" | "pcm-f32") || (codec_name != "1" && codec(codec_name).is_some_and(|codec| !codec.video && codec.exact))
+}
+
+/// `AudioEncoder` 是否支持该配置；参数依次为编码、采样率、声道数和可选码率。
+///
+/// Opus 在所有平台可用。AAC-LC 只在 Windows 与 macOS 可用，默认画像是 Windows，按系统编码器公布的取值范围回答。
+pub fn webcodecs_audio_encoder_support(codec_name: &str, sample_rate: u32, channels: u32, bitrate: Option<u64>) -> bool {
+    match codec_name {
+        "opus" => true,
+        "mp4a.40.2" | "mp4a.40.02" => matches!(sample_rate, 44_100 | 48_000) && matches!(channels, 1 | 2 | 6) && bitrate.is_none_or(|rate| matches!(rate, 96_000 | 128_000 | 160_000 | 192_000)),
+        _ => false,
+    }
+}

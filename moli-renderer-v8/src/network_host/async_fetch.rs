@@ -73,6 +73,33 @@ async fn fetch_browser_subresource_with_preflight_headers_and_observer(
     preflight_request_headers: Vec<(String, String)>,
     preflight_observer: Option<&CorsPreflightNetworkObserver>,
 ) -> Result<NetworkFetchResult<Response>, String> {
+    let integrity = fetch_integrity(&request).map(str::to_owned);
+    let (no_cors, origin) = (request.request_mode == RequestMode::NoCors, request.request_origin().cloned());
+    let result = fetch_browser_subresource_unchecked(loader, request, cancel_handle, preflight_request_headers, preflight_observer).await?;
+    let Some(integrity) = integrity else { return Ok(result) };
+    let (response, request_observation) = result.into_parts();
+    let opaque = no_cors && origin.is_none_or(|origin| !moli_url::WebOrigin::from_url(&response.final_url).same_origin(&origin));
+    if !crate::subresource_integrity::response_matches_subresource_integrity_metadata(response.body_bytes(), Some(&integrity), !opaque) {
+        return Err(format!("request `{}` failed its integrity check", response.final_url));
+    }
+    Ok(NetworkFetchResult::new(response, request_observation))
+}
+
+/// 页面为 `fetch()` 指定的 `integrity`；其他资源类型由各自的加载代码校验，返回 `None`。
+/// 有值时响应必须先完整缓冲并校验，不能走流式路径。
+pub(crate) fn fetch_integrity(request: &Request) -> Option<&str> {
+    if !matches!(request.browser_request_metadata(), Some(BrowserRequestMetadata::Fetch)) { return None; }
+    request.subresource_request_metadata()?.integrity.as_deref().filter(|integrity| !integrity.trim().is_empty())
+}
+
+/// 发送请求并缓冲完整响应；参数同 [`fetch_browser_subresource_with_preflight_headers_and_observer`]，不校验 `integrity`。
+async fn fetch_browser_subresource_unchecked(
+    loader: ResourceRequestClient,
+    request: Request,
+    cancel_handle: Option<FetchCancelHandle>,
+    preflight_request_headers: Vec<(String, String)>,
+    preflight_observer: Option<&CorsPreflightNetworkObserver>,
+) -> Result<NetworkFetchResult<Response>, String> {
     let (request, local) = loader.prepare_browser_resource(request.with_page_network_policy()).await.map_err(format_network_error)?;
     if let Some(response) = local { return Ok(NetworkFetchResult::without_request_observation(response)); }
     if browser_request_needs_manual_preflight_redirects(&request, &preflight_request_headers) {
@@ -516,7 +543,8 @@ pub(crate) fn spawn_async_subresource_fetch(
                     | BrowserRequestMetadata::Xhr,
             )
         ) && request.follow_redirects
-            && request.request_mode != RequestMode::NoCors;
+            && request.request_mode != RequestMode::NoCors
+            && fetch_integrity(&request).is_none();
         let can_collect_image_body = parkable_image_manager.is_some() && request.follow_redirects;
         if moli_trace::cdp_runtime_trace_enabled() {
             tracing::info!(

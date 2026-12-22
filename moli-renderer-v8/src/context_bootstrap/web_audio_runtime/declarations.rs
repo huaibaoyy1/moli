@@ -954,9 +954,7 @@ fn audio_context_create_buffer_source_callback<'s>(scope: &mut v8::PinScope<'s, 
 
 fn audio_context_create_gain_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !require_base_audio_context(scope, args.this()) { return; }
-    let Some(realm)=args.this().get_creation_context(scope) else { return; };let scope=&mut v8::ContextScope::new(scope,realm);
-    let gain = audio_param(scope, 1.0, -f64::MAX, f64::MAX);
-    let node = GainNodeObjectDeclaration::new(gain).bind(scope).expect("GainNode declaration should bind"); graph::initialize_node(scope, node, args.this()); rv.set(node.into());
+    if let Some(node) = construct::create_audio_node(scope, args.this(), "GainNode") { rv.set(node.into()); }
 }
 
 fn audio_context_create_script_processor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {

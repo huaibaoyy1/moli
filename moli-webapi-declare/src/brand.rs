@@ -1,6 +1,6 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use moli_v8_util::{FnvBuildHasher, v8str};
+use moli_v8_util::{ShortKeyBuildHasher, v8str};
 
 use crate::{BindError, v8};
 
@@ -32,7 +32,7 @@ struct TypeRegistry {
     proxy_key: v8::Global<v8::Private>,
     entries: Vec<TypeEntry>,
     // 只在注册/初始化时按名字查表（receiver 检查沿继承链直接比较名字，不再哈希）；名字来自 Rust 声明，FNV 比默认 SipHash 快。
-    names: HashMap<&'static str, usize, FnvBuildHasher>,
+    names: HashMap<&'static str, usize, ShortKeyBuildHasher>,
 }
 
 impl TypeRegistry {

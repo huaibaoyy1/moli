@@ -7,7 +7,7 @@ mod lazy_state;
 mod promise;
 mod registered_properties;
 mod supports;
-mod typed_om;
+pub(in crate::context_bootstrap) mod typed_om;
 pub(crate) use typed_om::element_computed_style_map_callback;
 
 pub(super) use install::install_css_runtime_state;

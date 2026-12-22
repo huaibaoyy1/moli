@@ -14,6 +14,7 @@ use crate::{
 
 mod core;
 mod custom_elements_registry;
+pub(in crate::context_bootstrap) mod data_objects;
 mod document_nodes;
 mod dom_exception;
 mod dom_implementation;
@@ -42,6 +43,8 @@ pub(crate) use dom_exception::{
     quota_exceeded_error_constructor_callback, throw_dom_exception_value,
     websocket_error_close_info,
 };
+pub(crate) use data_objects::remember_animation_frame_time;
+pub(in crate::context_bootstrap) use data_objects::new_interface_object;
 pub(crate) use dom_implementation::ensure_dom_implementation_singleton;
 pub(super) use dom_implementation::install_dom_implementation_template_bindings;
 pub(crate) use elements::html_element_constructor_callback;

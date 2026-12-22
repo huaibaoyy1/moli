@@ -170,7 +170,6 @@ fn window_storage_constructor_globals_materialize_on_first_value_read() {
 
     for name in [
         "StorageManager",
-        "StorageEstimate",
         "StorageBucketManager",
         "StorageBucket",
         "FileSystemHandle",
@@ -279,10 +278,10 @@ fn assigning_lazy_storage_constructor_before_read_skips_materialization() {
     assert_eq!(
         vm.eval(
             r#"
-            globalThis.StorageEstimate = 17;
+            globalThis.StorageBucketManager = 17;
             [
-              globalThis.StorageEstimate,
-              Object.getOwnPropertyDescriptor(globalThis, "StorageEstimate").value
+              globalThis.StorageBucketManager,
+              Object.getOwnPropertyDescriptor(globalThis, "StorageBucketManager").value
             ].join("|")
             "#
         )
@@ -294,7 +293,7 @@ fn assigning_lazy_storage_constructor_before_read_skips_materialization() {
             Ok(
                 crate::context_bootstrap::lazy_constructor_materialization_count(
                     scope,
-                    "StorageEstimate",
+                    "StorageBucketManager",
                 ),
             )
         })

@@ -86,9 +86,9 @@ pub(crate) use self::core::{
     indexed_db_manager_context_slot_present_for_test,
     indexed_db_manager_isolate_slot_present_for_test,
 };
-pub(crate) use self::install::install_worker_indexed_db_runtime_state;
+pub(crate) use self::install::ensure_indexed_db_runtime_state;
 pub(super) use self::install::{
-    ensure_indexed_db_runtime_state, install_indexed_db_template_bindings, window_indexed_db_getter,
+    install_indexed_db_template_bindings, window_indexed_db_getter,
 };
 pub use self::state::{
     SharedIndexedDbManager, WeakIndexedDbManager, clear_indexed_db_origin,

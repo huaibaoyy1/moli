@@ -35,11 +35,7 @@ pub(in crate::network_host) fn headers_entries_from_init<'s>(
                 )
             })?;
             let entry = normalized_header_entry_or_throw(scope, key.into(), value.into())
-                .ok_or_else(|| {
-                    webidl::WebIdlError::custom_message(
-                        "Invalid name",
-                    )
-                })?;
+                .ok_or_else(|| webidl::WebIdlError::pending_exception(webidl::Context::argument("Headers", 1)))?;
             entries.push(entry);
         }
         return Ok(entries);
@@ -53,9 +49,7 @@ pub(in crate::network_host) fn headers_entries_from_init<'s>(
     let mut entries = Vec::with_capacity(record.0.len());
     for (key, value) in record.0 {
         let Some(entry) = normalized_header_entry_or_throw(scope, key.into(), value.into()) else {
-            return Err(webidl::WebIdlError::custom_message(
-                "Invalid name",
-            ));
+            return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("Headers", 1)));
         };
         entries.push(entry);
     }

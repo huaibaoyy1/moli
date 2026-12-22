@@ -722,7 +722,7 @@ pub(in crate::context_bootstrap) fn performance_get_entries_by_type_callback<'s>
     let Some(parsed) = webidl::parse_args::<PerformanceGetEntriesByTypeArgs>(scope, &args) else {
         return;
     };
-    if parsed.entry_type == "navigation" {
+    if matches!(parsed.entry_type.as_str(), "navigation" | "visibility-state") {
         super::install::ensure_navigation_performance_entry(scope, args.this());
     }
     rv.set(filtered_performance_entries(scope, args.this(), Some(&parsed.entry_type), None).into());
@@ -739,7 +739,7 @@ pub(in crate::context_bootstrap) fn performance_get_entries_by_name_callback<'s>
     if parsed
         .entry_type
         .as_deref()
-        .is_none_or(|value| value == "navigation")
+        .is_none_or(|value| matches!(value, "navigation" | "visibility-state"))
     {
         super::install::ensure_navigation_performance_entry(scope, args.this());
     }
@@ -810,6 +810,7 @@ pub(super) fn create_performance_entry<'s>(
         "mark" => "PerformanceMark",
         "measure" => "PerformanceMeasure",
         "resource" => "PerformanceResourceTiming",
+        "visibility-state" => "VisibilityStateEntry",
         _ => "PerformanceEntry",
     };
     web_api_interfaces::initialize(scope, entry, prototype_name)

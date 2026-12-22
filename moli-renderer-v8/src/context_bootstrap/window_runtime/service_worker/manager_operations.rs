@@ -563,10 +563,43 @@ fn reject_service_worker_navigation_preload_state_error(
     }
 }
 
-fn resolve_service_worker_script_url(document_url: &url::Url, script: &str) -> Option<url::Url> {
-    let mut script_url = document_url.join(script).ok()?;
-    script_url.set_fragment(None);
-    Some(script_url)
+/// 注册参数中的地址错误，正文已含 Chrome 的 `Failed to register a ServiceWorker: ` 前缀。
+enum ServiceWorkerUrlError {
+    Type(String),
+    Security(String),
+}
+
+/// 解析并校验注册用的脚本地址与作用域，返回去掉片段后的 `(脚本, 作用域)`。
+///
+/// 依次检查脚本协议、脚本来源、作用域协议、作用域来源、路径中的转义斜杠，顺序与 Chrome 相同。
+fn resolve_service_worker_registration_urls(document_url: &url::Url, script: &str, requested_scope: Option<&str>) -> Result<(url::Url, url::Url), ServiceWorkerUrlError> {
+    let check = |input: &str, kind: &str, label: &str| {
+        let resolved = document_url.join(input).map(|mut url| {
+            url.set_fragment(None);
+            url
+        });
+        let url = match resolved {
+            Ok(url) if matches!(url.scheme(), "http" | "https") => url,
+            resolved => {
+                let display = resolved.map_or_else(|_| moli_url::invalid_url_display(input.split('#').next().unwrap_or_default(), document_url), String::from);
+                return Err(ServiceWorkerUrlError::Type(format!("Failed to register a ServiceWorker: The URL protocol of the {kind} ('{display}') is not supported.")));
+            }
+        };
+        if !moli_url::same_origin(document_url, &url) {
+            let (origin, current) = (moli_url::origin_ascii_serialization(&url), moli_url::origin_ascii_serialization(document_url));
+            return Err(ServiceWorkerUrlError::Security(format!("Failed to register a ServiceWorker: The origin of the provided {label} ('{origin}') does not match the current origin ('{current}').")));
+        }
+        Ok(url)
+    };
+    let script_url = check(script, "script", "scriptURL")?;
+    let scope_url = match requested_scope {
+        Some(requested) => check(requested, "scope", "scope")?,
+        None => default_service_worker_scope_url(&script_url),
+    };
+    if crate::service_worker_runtime::scope_or_script_contains_disallowed_escape(&scope_url, &script_url) {
+        return Err(ServiceWorkerUrlError::Type(format!("Failed to register a ServiceWorker: The provided scope ('{scope_url}') or scriptURL ('{script_url}') includes a disallowed escape character.")));
+    }
+    Ok((script_url, scope_url))
 }
 
 fn service_worker_registration_options<'s>(
@@ -594,37 +627,22 @@ fn service_worker_registration_options<'s>(
     }
 }
 
-fn service_worker_scope_url(
-    document_url: &url::Url,
-    script_url: &url::Url,
-    requested_scope: Option<&str>,
-) -> Option<url::Url> {
-    let Some(requested_scope) = requested_scope else {
-        return Some(default_service_worker_scope_url(script_url));
-    };
-    let mut scope_url = document_url.join(requested_scope).ok()?;
-    scope_url.set_fragment(None);
-    Some(scope_url)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ServiceWorkerClientUrlError {
-    Invalid,
-    CrossOrigin,
-}
-
-fn service_worker_client_url(
-    document_url: &url::Url,
-    client: &str,
-) -> Result<url::Url, ServiceWorkerClientUrlError> {
-    let mut client_url = document_url
-        .join(client)
-        .map_err(|_| ServiceWorkerClientUrlError::Invalid)?;
-    if !moli_url::same_origin(document_url, &client_url) {
-        return Err(ServiceWorkerClientUrlError::CrossOrigin);
+/// 解析 `getRegistration()` 的地址；无法解析或跨源时返回 Chrome 的 SecurityError 正文，无法解析的来源显示为 `null`。
+fn service_worker_client_url(document_url: &url::Url, client: &str) -> Result<url::Url, String> {
+    match document_url.join(client) {
+        Ok(mut url) if moli_url::same_origin(document_url, &url) => {
+            url.set_fragment(None);
+            Ok(url)
+        }
+        other => {
+            let origin = match &other {
+                Ok(url) if url.scheme() == "file" => "file://".to_owned(),
+                Ok(url) => moli_url::origin_ascii_serialization(url),
+                Err(_) => "null".to_owned(),
+            };
+            Err(format!("Failed to get a ServiceWorkerRegistration: The origin of the provided documentURL ('{origin}') does not match the current origin ('{}').", moli_url::origin_ascii_serialization(document_url)))
+        }
     }
-    client_url.set_fragment(None);
-    Ok(client_url)
 }
 
 fn default_service_worker_scope_url(script_url: &url::Url) -> url::Url {

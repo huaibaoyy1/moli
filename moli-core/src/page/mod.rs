@@ -173,7 +173,7 @@ pub use protocol_support::{
     ChildFrameDocumentNetworkActivitySnapshot, ChildFrameDocumentNetworkSnapshot,
     ChildFrameDocumentOpenedSnapshot, ChildFrameNavigationSnapshot, ChildFrameTreeEventSnapshot,
     ChildFrameTreeSnapshot, ContentSecurityPolicyIssueSnapshot, ContentSecurityPolicyViolationType,
-    DocumentActivity, DocumentStartScript, EmulatedIdleOverride, EmulatedMediaOverrides,
+    DocumentActivity, DocumentStartScript, InitScriptTarget, EmulatedIdleOverride, EmulatedMediaOverrides,
     InspectorIssueSnapshot, InspectorSourceCodeLocationSnapshot, PendingRuntimeBindingCall,
     PendingSubresourceAuthInfo, PendingSubresourceContinueEvent, PendingSubresourceContinueOutcome,
     PendingSubresourceFetchInfo, PendingSubresourceResponseInfo, PermissionOverrideRegistration,

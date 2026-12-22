@@ -280,7 +280,7 @@ struct DocumentCompositePrototypeDeclaration {
     webkit_is_full_screen: (),
     #[webapi(accessor_property = "webkitCurrentFullScreenElement", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "Document"))]
     webkit_current_full_screen_element: (),
-    #[webapi(accessor_property = "webkitFullscreenEnabled", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "Document"))]
+    #[webapi(accessor_property = "webkitFullscreenEnabled", getter = crate::context_bootstrap::document_fullscreen_enabled_getter)]
     webkit_fullscreen_enabled: (),
     #[webapi(accessor_property = "webkitFullscreenElement", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "Document"))]
     webkit_fullscreen_element: (),

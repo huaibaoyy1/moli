@@ -32,7 +32,7 @@ pub(crate) use self::async_fetch::{
     fetch_browser_subresource_raw_stream_with_preflight_headers_and_network_metadata,
     fetch_browser_subresource_with_preflight_and_network_metadata,
     fetch_browser_subresource_with_preflight_headers,
-    fetch_browser_subresource_with_preflight_headers_and_network_metadata,
+    fetch_browser_subresource_with_preflight_headers_and_network_metadata, fetch_integrity,
     spawn_async_subresource_fetch,
 };
 pub(crate) use self::beacon::{navigator_send_beacon_callback, send_link_audit_ping};
@@ -67,7 +67,7 @@ pub(crate) use self::body_source::{
 };
 pub(in crate::network_host) use self::browser_response::http_status_text;
 pub(crate) use self::browser_response::{
-    LocalUrlError, local_url_response, local_url_response_result,
+    LocalUrlError, local_url_response, local_url_response_result, local_url_response_with_integrity,
 };
 pub(crate) use self::csp_reports::{
     WindowCspReportRequestContext, capture_window_csp_report_request_context,
@@ -82,7 +82,7 @@ pub(crate) use self::event_source::{
     fail_event_source_connection, install_event_source_bindings, open_event_source_connection,
     update_event_source_stream_state,
 };
-pub(crate) use self::fetch::validate_no_cors_http_redirect_mode;
+pub(crate) use self::fetch::{FAILED_TO_FETCH, validate_no_cors_http_redirect_mode};
 pub(crate) use self::fetch_surface::set_response_slot_string;
 pub(in crate::network_host) use self::fetch_surface::{
     REQUEST_BODY_SLOT, REQUEST_BODY_USED_SLOT, REQUEST_CACHE_SLOT, REQUEST_CREDENTIALS_SLOT,
@@ -121,7 +121,7 @@ pub(crate) use self::image::{
     image_response_descriptor_from_parkable, start_image_element_resource_fetch,
     start_scanned_image_preload,
 };
-pub(in crate::network_host) use self::js_values::{defined_object_string_property, v8_json_parse};
+pub(in crate::network_host) use self::js_values::v8_json_parse;
 pub(crate) use self::media::{
     MediaElementResourceFetchStart, media_response_status_is_successful,
     start_media_element_resource_fetch,
@@ -129,14 +129,11 @@ pub(crate) use self::media::{
 pub(in crate::network_host) use self::preflight_events::CorsPreflightNetworkObserver;
 pub(in crate::network_host) use self::request::normalize_request_method;
 pub(crate) use self::request::request_constructor_callback;
-pub(crate) use self::request::{FetchArgumentError, RequestUrlError, convert_fetch_arguments};
+pub(crate) use self::request::{RequestConstructionState, RequestUrlError, convert_fetch_arguments, convert_request_arguments, resolve_fetch_url};
 pub(crate) use self::request::{
-    mark_request_input_body_used_for_fetch, request_input_snapshot,
+    mark_request_input_body_used_for_fetch,
     try_resolve_request_constructor_url, try_resolve_request_constructor_url_for_base,
     try_resolve_request_constructor_url_for_child,
-};
-pub(crate) use self::request::{
-    parse_fetch_init, parse_request_redirect_mode_label, request_object_credentials_mode,
 };
 pub(in crate::network_host) use self::request_scope::{
     XHR_CHILD_CONTEXT_HANDLE_SLOT, active_subresource_network_partition_key,

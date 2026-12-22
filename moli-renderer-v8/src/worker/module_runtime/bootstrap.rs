@@ -35,7 +35,7 @@ pub(super) type WorkerModuleGraphFetchId = u64;
 pub(super) type WorkerModuleEvaluationId = u64;
 
 const WORKER_MODULE_EVALUATION_REACTION_ID_SLOT: &str = "workerModuleEvaluationReactionId";
-const WORKER_JSON_PARSE_ERROR_SLOT: &str = "workerJsonModuleParseError";
+const WORKER_ORIGINAL_MODULE_ERROR_SLOT: &str = "workerOriginalModuleError";
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
@@ -174,14 +174,14 @@ impl WorkerDynamicModuleImportError {
         }
     }
 
-    /// 将 `error` 作为当前 Worker `scope` 的图加载拒绝。JSON 解析错误携带原对象，其余图错误沿既有类型交付。
+    /// 将 `error` 作为当前 Worker `scope` 的图加载拒绝。编译与 JSON 解析错误携带原对象，其余图错误沿既有类型交付。
     fn from_graph(scope: &mut v8::PinScope<'_, '_>, error: Box<WorkerBootstrapError>) -> Self {
         let (report, exception, _) = *error;
         let mut error = Self::type_error(report.summary);
         error.rejection = exception.filter(|exception| {
             let value = v8::Local::new(scope, exception);
             v8::Local::<v8::Object>::try_from(value).ok().is_some_and(|object| {
-                get_private_value(scope, object, WORKER_JSON_PARSE_ERROR_SLOT).is_some()
+                get_private_value(scope, object, WORKER_ORIGINAL_MODULE_ERROR_SLOT).is_some()
             })
         });
         error

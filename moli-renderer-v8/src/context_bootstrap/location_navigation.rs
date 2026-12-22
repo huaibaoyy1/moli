@@ -260,9 +260,10 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
             // resolves its target before entering this boundary and silently aborts
             // if an unresolved target nevertheless reaches it.
             if source_element.is_none() && !matches!(kind, LocationNavigationKind::Reload) {
+                let requested = current_url.as_ref().map_or_else(|| requested.clone(), |base| moli_url::invalid_url_display(&requested, base));
                 crate::context_bootstrap::throw_dom_exception_value(
                     scope,
-                    &format!("'{}' is not a valid URL.", super::history_mutation::display_url(&requested)),
+                    &format!("'{}' is not a valid URL.", requested),
                     "SyntaxError",
                 );
             }

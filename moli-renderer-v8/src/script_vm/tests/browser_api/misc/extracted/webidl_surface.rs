@@ -676,7 +676,7 @@ fn navigator_declared_objects_keep_brand_and_enumerable_members() {
               });
               navigator.storage.estimate().then((estimate) => {
                 globalThis.__navigatorDeclaredObjectProbe.storage = [
-                  estimate instanceof StorageEstimate,
+                  Object.prototype.toString.call(estimate) === '[object Object]',
                   Object.prototype.toString.call(estimate),
                   Object.keys(estimate).join(","),
                   estimate.quota,
@@ -997,7 +997,7 @@ fn navigator_runtime_subobject_prototype_methods_are_declared_operations() {
               );
               StorageManager.prototype.estimate.call(storage).then((estimate) => {
                 globalThis.__navigatorRuntimePrototypeProbe.storage = [
-                  estimate instanceof StorageEstimate,
+                  Object.prototype.toString.call(estimate) === '[object Object]',
                   estimate.quota,
                   estimate.usage
                 ].join(":");

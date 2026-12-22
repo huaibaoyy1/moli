@@ -34,6 +34,7 @@ pub(super) async fn worker_main(
     page_clock: Option<moli_time::PageClock>,
     fingerprint_profile: Option<Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
     global_count: Option<u32>,
+    init_scripts: crate::worker::init_scripts::WorkerInitScripts,
     canvas_backend: Option<moli_browser_profile::CanvasBackend>,
     rendering: moli_browser_profile::PageRenderingOptions,
     script_source: WorkerScriptSource,
@@ -403,7 +404,10 @@ pub(super) async fn worker_main(
 
         // 初始化错误必须走现有脚本错误派发；安装失败通道不会向即时Blob Worker交付onerror。
         let start = match crate::worker::global_count::apply(scope, global_count) {
-            Ok(()) => evaluate_worker_bootstrap_script(scope, &script_source, &script_url, script_kind, module_static_import_initiator_url, module_credentials_mode, referrer_policy, module_evaluation_tx.clone()),
+            Ok(()) => {
+                crate::worker::init_scripts::run(scope, init_scripts);
+                evaluate_worker_bootstrap_script(scope, &script_source, &script_url, script_kind, module_static_import_initiator_url, module_credentials_mode, referrer_policy, module_evaluation_tx.clone())
+            }
             Err(error) => {
                 let summary = error.to_string();
                 let exception = v8::String::new(scope, &summary).map(|message| v8::Exception::error(scope, message));
@@ -450,7 +454,7 @@ pub(super) async fn worker_main(
                 );
                 bootstrap_failed = phase == WorkerErrorPhase::Bootstrap
                     && !handled
-                    && parent_event_kind == WorkerParentErrorEventKind::Event;
+                    && (parent_event_kind == WorkerParentErrorEventKind::Event || script_kind == WorkerScriptKind::Classic);
             }
         }
 
@@ -755,7 +759,8 @@ pub(super) fn evaluate_classic_worker_bootstrap_script(
                 (
                     report,
                     exception.map(|value| v8::Global::new(&scope, value)),
-                    WorkerParentErrorEventKind::Event,
+                    // 经典脚本的语法错误与运行错误一样，以带位置的 ErrorEvent 通知父级。
+                    WorkerParentErrorEventKind::ErrorEvent,
                 ),
                 WorkerErrorPhase::Bootstrap,
             ))

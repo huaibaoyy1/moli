@@ -7,6 +7,8 @@ pub(crate) enum LocalUrlError {
     BlobMethod { method: String },
     BlobUnavailable { url: url::Url },
     InvalidData { url: url::Url },
+    /// 内容与 `fetch()` 指定的 `integrity` 不符。
+    IntegrityMismatch { url: url::Url },
 }
 
 impl fmt::Display for LocalUrlError {
@@ -15,6 +17,7 @@ impl fmt::Display for LocalUrlError {
             Self::BlobMethod { method } => write!(f, "blob URL fetch requires GET, got `{method}`"),
             Self::BlobUnavailable { url } => write!(f, "blob URL `{url}` is unavailable"),
             Self::InvalidData { url } => write!(f, "data URL `{url}` is invalid"),
+            Self::IntegrityMismatch { url } => write!(f, "request `{url}` failed its integrity check"),
         }
     }
 }
@@ -115,6 +118,14 @@ pub(crate) fn local_url_response_result(
         ),
         _ => None,
     }
+}
+
+/// 同 [`local_url_response_result`]，并按 `integrity`（空文本表示不校验）检查内容，不符时返回 `IntegrityMismatch`。
+pub(crate) fn local_url_response_with_integrity(url: &url::Url, method: &str, integrity: &str) -> Option<Result<Response, LocalUrlError>> {
+    Some(local_url_response_result(url, method)?.and_then(|response| {
+        let matches = crate::subresource_integrity::response_matches_subresource_integrity_metadata(response.body_bytes(), Some(integrity), true);
+        if matches { Ok(response) } else { Err(LocalUrlError::IntegrityMismatch { url: url.clone() }) }
+    }))
 }
 
 #[cfg(test)]

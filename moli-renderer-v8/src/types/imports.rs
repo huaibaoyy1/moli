@@ -35,6 +35,8 @@ pub(crate) enum ScriptErrorConstructorKind {
     TypeError,
     WebAssemblyCompileError,
     WebAssemblyLinkError,
+    /// 保存在当前 isolate 中的原始异常；`syntax` 表示编译或链接错误，见 `crate::script_exception`。
+    Original { id: u32, syntax: bool },
 }
 
 pub use moli_script::{

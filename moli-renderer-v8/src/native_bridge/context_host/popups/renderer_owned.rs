@@ -210,7 +210,8 @@ impl JsContextHost {
                 self.web_storage_store(),
                 session_storage.clone(),
             ),
-            document_start_scripts: Vec::new(),
+            // 嵌入宿主拿不到弹窗的 Page 句柄，只能由打开者传入；CDP 登记的脚本由弹窗自己的会话负责。
+            document_start_scripts: self.stored_document_start_scripts().iter().filter(|script| script.host_target.is_some()).map(|script| script.as_ref().clone()).collect(),
             #[cfg(feature = "devtools-protocol")]
             runtime_bindings: Vec::new(),
             #[cfg(feature = "devtools-protocol")]

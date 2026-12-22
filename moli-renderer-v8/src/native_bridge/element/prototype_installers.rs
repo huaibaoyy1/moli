@@ -77,10 +77,7 @@ pub(crate) fn install_element_template_bindings<'s>(
             SvgElementGlobalAttributesPrototypeDeclaration,
             ElementStylePrototypeDeclaration,
         ),
-        "MathMLElement" => install!(
-            MathMLElementCompositePrototypeDeclaration,
-            MathMLElementExtraEventHandlersPrototypeDeclaration,
-        ),
+        "MathMLElement" => install!(MathMLElementCompositePrototypeDeclaration),
         _ => {}
     }
 

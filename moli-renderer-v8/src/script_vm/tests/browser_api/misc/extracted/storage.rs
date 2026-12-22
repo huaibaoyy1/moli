@@ -162,12 +162,6 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
               persistent.requestQuota(4096, granted => {
                 calls.push(`persistent:${granted}`);
               });
-              webkitStorageInfo.queryUsageAndQuota(TEMPORARY, (usage, quota) => {
-                calls.push(`info:${usage}:${quota}`);
-              });
-              webkitStorageInfo.requestQuota(PERSISTENT, 8192, granted => {
-                calls.push(`info-request:${granted}`);
-              });
               return JSON.stringify({
                 temporary: [
                   temporary instanceof Object,
@@ -185,17 +179,7 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
                   typeof persistent.requestQuota,
                   persistent.requestQuota.length
                 ].join("|"),
-                window: [
-                  TEMPORARY,
-                  PERSISTENT,
-                  Object.prototype.toString.call(webkitStorageInfo),
-                  typeof webkitStorageInfo.queryUsageAndQuota,
-                  webkitStorageInfo.queryUsageAndQuota.length,
-                  typeof webkitStorageInfo.requestQuota,
-                  webkitStorageInfo.requestQuota.length,
-                  webkitStorageInfo.TEMPORARY,
-                  webkitStorageInfo.PERSISTENT
-                ].join("|"),
+                window: ["TEMPORARY", "webkitStorageInfo"].map(name => Object.hasOwn(window, name)).join("|"),
                 calls
               });
             })()
@@ -205,7 +189,7 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
 
     assert_eq!(
         result,
-        r#"{"temporary":"true|[object Object]|function|1|function|2","persistent":"true|[object Object]|function|1|function|2","window":"0|1|[object Object]|function|2|function|3|0|1","calls":[]}"#
+        r#"{"temporary":"true|[object Object]|function|1|function|2","persistent":"true|[object Object]|function|1|function|2","window":"false|false","calls":[]}"#
     );
 }
 #[test]

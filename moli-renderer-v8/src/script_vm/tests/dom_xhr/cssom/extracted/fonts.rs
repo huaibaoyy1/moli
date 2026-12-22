@@ -138,7 +138,10 @@ fn css_font_face_descriptor_dot_accessors_cover_stylo_descriptors() {
   const ok = (label, condition) => {
     if (!condition) failures.push(label);
   };
-  const prototype = CSSFontFaceDescriptors.prototype;
+  const sheet = document.createElement('style');
+  sheet.textContent = '@font-face { font-family: a; src: url(a); }';
+  (document.head || document.documentElement || document).appendChild(sheet);
+  const prototype = Object.getPrototypeOf(sheet.sheet.cssRules[0].style);
   for (const name of [
     'fontFamily',
     'src',
@@ -301,14 +304,8 @@ fn css_font_feature_values_map_uses_declared_maplike_surface_and_intrinsics() {
   const failures = [];
   try {
     const map = rule.annotation;
-    if (!(map instanceof CSSFontFeatureValuesMap) || map instanceof MapConstructor) {
+    if (Object.prototype.toString.call(map) !== "[object CSSFontFeatureValuesMap]" || map instanceof MapConstructor || "CSSFontFeatureValuesMap" in window) {
       failures.push("brand");
-    }
-    try {
-      new CSSFontFeatureValuesMap();
-      failures.push("constructor");
-    } catch (error) {
-      if (!(error instanceof TypeError)) failures.push("constructor-error");
     }
     if (map.set("second", 7) !== undefined || map.set(3, [8]) !== undefined) {
       failures.push("set-return");
@@ -361,8 +358,7 @@ fn css_font_feature_values_map_uses_declared_maplike_surface_and_intrinsics() {
       failures.push("forEach");
     }
     if (
-      CSSFontFeatureValuesMap.prototype[Symbol.iterator] !==
-      CSSFontFeatureValuesMap.prototype.entries
+      map[Symbol.iterator] !== map.entries
     ) {
       failures.push("alias");
     }

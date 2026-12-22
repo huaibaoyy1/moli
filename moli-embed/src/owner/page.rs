@@ -106,7 +106,7 @@ async fn execute(command: Command, id: u64, slot: &mut Option<PageSession>, cont
             value::decode(entry.page.huaibao_control(&format!("huaibao.{group}.{method}({args})"), timeout).await?)
         }
         Command::WebIdl { source, .. } => { entry.page.configure_webidl(source).await?; Ok(Value::Null) }
-        Command::AddInitScript { script, .. } => { entry.page.add_init_script(&script).await?; Ok(Value::Null) }
+        Command::AddInitScript { script, target, .. } => { entry.page.add_init_script(&script, target).await?; Ok(Value::Null) }
         _ => bail!("global command reached a Page queue"),
     }
 }

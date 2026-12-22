@@ -1477,6 +1477,7 @@ async fn stored_document_start_script_remove_uses_registry_key_namespace() {
                 world_name: Some("registry-key-world".to_owned()),
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             },
             crate::DocumentStartScript {
                 registry_key: Some("target:TID-1:1".to_owned()),
@@ -1485,6 +1486,7 @@ async fn stored_document_start_script_remove_uses_registry_key_namespace() {
                 world_name: Some("registry-key-world".to_owned()),
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             },
         ],
     )

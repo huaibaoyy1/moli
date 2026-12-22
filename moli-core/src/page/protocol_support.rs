@@ -5,7 +5,7 @@ pub use crate::protocol_types::{
     ChildFrameDocumentNetworkActivitySnapshot, ChildFrameDocumentNetworkSnapshot,
     ChildFrameDocumentOpenedSnapshot, ChildFrameNavigationSnapshot, ChildFrameTreeEventSnapshot,
     ChildFrameTreeSnapshot, ContentSecurityPolicyIssueSnapshot, ContentSecurityPolicyViolationType,
-    DocumentActivity, DocumentStartScript, EmulatedIdleOverride, EmulatedMediaOverrides,
+    DocumentActivity, DocumentStartScript, InitScriptTarget, EmulatedIdleOverride, EmulatedMediaOverrides,
     InspectorIssueSnapshot, InspectorSourceCodeLocationSnapshot, PendingRuntimeBindingCall,
     PendingSubresourceAuthInfo, PendingSubresourceContinueEvent, PendingSubresourceContinueOutcome,
     PendingSubresourceFetchInfo, PendingSubresourceResponseInfo, PermissionOverrideRegistration,

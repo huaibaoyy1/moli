@@ -182,7 +182,8 @@ pub(crate) fn window_open_callback<'s>(
                 webidl::throw_dom_exception(
                     scope,
                     "SyntaxError",
-                    "Unable to open a window with an invalid URL.",
+                    // 末尾换行是 Chrome 原文的一部分。
+                    &format!("Unable to open a window with invalid URL '{}'.\n", moli_url::invalid_url_display(&parsed.raw_url, &entered_base_url)),
                 );
                 return;
             }

@@ -33,6 +33,7 @@ pub(super) enum WorkerExecutionState {
         outside_settings_load: crate::network::loads::ResourceLoadLease,
         fingerprint_profile: Option<std::sync::Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
         global_count: Option<u32>,
+        init_scripts: crate::worker::init_scripts::WorkerInitScripts,
         canvas_backend: moli_browser_profile::CanvasBackend,
         rendering: moli_browser_profile::PageRenderingOptions,
         name: String,

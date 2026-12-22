@@ -301,14 +301,8 @@ struct WindowBootstrapGlobalSlotsDeclaration<'scope> {
     top: v8::Local<'scope, v8::Object>,
     #[webapi(slot = WINDOW_FRAMES_SLOT)]
     frames: v8::Local<'scope, v8::Object>,
-    #[webapi(data_property = "isSecureContext", readonly)]
+    #[webapi(slot = GLOBAL_SECURE_CONTEXT_SLOT)]
     is_secure_context: bool,
-    #[webapi(data_property = "TEMPORARY")]
-    temporary: u32,
-    #[webapi(data_property = "PERSISTENT")]
-    persistent: u32,
-    #[webapi(data_property = "webkitStorageInfo")]
-    webkit_storage_info: v8::Local<'scope, v8::Object>,
     #[webapi(slot = WINDOW_NAME_SLOT)]
     window_name: &'static str,
     #[webapi(data_property = "console")]

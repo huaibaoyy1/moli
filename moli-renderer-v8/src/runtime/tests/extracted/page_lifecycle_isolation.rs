@@ -2663,6 +2663,7 @@ async fn per_page_isolate_policy_scopes_document_start_scripts_to_page_worlds() 
         world_name: Some("shared-preload-world".to_owned()),
         has_bidi_channel_argument: false,
         bidi_channel_handoffs: Vec::new(),
+        host_target: None,
     };
     let first_preload_result = first_page
         .run_async_command(RendererPageCommand::AddDocumentStartScriptRuntimeActivity {
@@ -2786,6 +2787,7 @@ async fn per_page_isolate_policy_keeps_stored_document_start_scripts_page_local(
         world_name: Some("shared-stored-preload-world".to_owned()),
         has_bidi_channel_argument: false,
         bidi_channel_handoffs: Vec::new(),
+        host_target: None,
     };
     set_stored_document_start_scripts_for_test(&first_page, vec![stored_script])
         .await

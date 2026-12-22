@@ -108,6 +108,7 @@ mod resource_ready;
 mod runtime;
 #[cfg(feature = "devtools-protocol")]
 mod runtime_binding_data;
+mod script_exception;
 mod script_execution;
 mod script_execution_control;
 mod script_provenance;

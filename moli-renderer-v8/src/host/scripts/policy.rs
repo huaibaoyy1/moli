@@ -131,21 +131,13 @@ impl ScriptFailurePageTaskPolicy {
                     report_window_failure: false,
                     load_event_after_window_failure: false,
                 },
-                ModuleFailurePolicy::GraphFailure => Self {
+                ModuleFailurePolicy::GraphFailure | ModuleFailurePolicy::EvaluationFailure => Self {
                     load_event: event_policy.dispatch_policy(ScriptEventKind::Load),
                     error_event: ScriptEventDispatchPolicy::Skip(
                         ScriptEventSkipReason::ModuleGraphFailure,
                     ),
                     report_window_failure: true,
                     load_event_after_window_failure: true,
-                },
-                ModuleFailurePolicy::EvaluationFailure => Self {
-                    load_event: event_policy.dispatch_policy(ScriptEventKind::Load),
-                    error_event: ScriptEventDispatchPolicy::Skip(
-                        ScriptEventSkipReason::ModuleGraphFailure,
-                    ),
-                    report_window_failure: true,
-                    load_event_after_window_failure: false,
                 },
             };
         }

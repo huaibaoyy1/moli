@@ -5,10 +5,13 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 
 const WORKER_PERFORMANCE_TIME_ORIGIN_SLOT: &str = crate::context_bootstrap::PERFORMANCE_TIME_ORIGIN_SLOT;
 
+/// Worker 全局对象上保存 `performance` 的私有槽，由原型访问器读取。
+pub(super) const WORKER_GLOBAL_PERFORMANCE_SLOT: &str = "__moliWorkerGlobalPerformance";
+
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct WorkerGlobalPerformanceDeclaration<'scope> {
-    #[webapi(data_property)]
+    #[webapi(slot = WORKER_GLOBAL_PERFORMANCE_SLOT)]
     performance: v8::Local<'scope, v8::Object>,
 }
 
@@ -68,15 +71,8 @@ fn worker_performance_now_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if crate::util::get_private_value(scope, args.this(), WORKER_PERFORMANCE_TIME_ORIGIN_SLOT).is_none() { throw_type_error(scope, "Illegal invocation"); return; }
-    let now = crate::context_bootstrap::dom_time_since_origin_millis(scope, args.this());
-    rv.set(
-        v8::Number::new(
-            scope,
-            now,
-        )
-        .into(),
-    );
+    let Some(now) = crate::context_bootstrap::bound_dom_time_millis(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return; };
+    rv.set_double(now);
 }
 
 /// 读取Worker所属时间原点；参数为原生getter回调，返回原点毫秒；无私有时钟状态的receiver抛TypeError。

@@ -1376,13 +1376,17 @@ export interface Page {
    */
   readonly huaibao: HuaibaoControls;
   /**
-   * 登记初始化脚本，并立即在当前主世界执行。
+   * 登记初始化脚本；target包含页面时立即在当前主页面和已加载的iframe执行一次。
    * @param source 完整JavaScript源码字符串；函数须自行调用，闭包不能从Node捕获。
-   * @returns 注册和当前主世界执行完成后resolve(undefined)。
-   * @throws 参数或原生执行错误使Promise拒绝；关闭/暂停/重置状态可能拒绝。
-   * @remarks 须在goto前await；未来主Window/iframe在页面脚本前执行同步部分，不继承到Worker；异步脚本后续不构成页面解析屏障。
+   * @param options.target 执行范围，默认`page`：
+   * - `page`：主页面、iframe、window.open弹窗；
+   * - `worker`：Dedicated（含blob、module、嵌套）和首次启动的Shared Worker，登记时只检查语法；
+   * - `all`：以上全部。Worker中没有window/document，共用脚本请用self并自行判断。
+   * @returns 登记和当前文档执行完成后resolve(undefined)。
+   * @throws 参数、语法或当前主页面执行错误使Promise拒绝；关闭/暂停/重置状态可能拒绝。
+   * @remarks 须在goto前await；之后在页面或Worker自己的脚本之前执行同步部分，异步后续不构成屏障。Service Worker不执行；reset后需重新登记。
    */
-  addInitScript(source: string): Promise<void>;
+  addInitScript(source: string, options?: { target?: 'page' | 'worker' | 'all' }): Promise<void>;
   /**
    * 以浏览器身份导航当前Page，等同在地址栏输入网址。
    * @param url 目标URL字符串，只接受HTTP/HTTPS或about:blank；本地响应请用resources.local等配置。

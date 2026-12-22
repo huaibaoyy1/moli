@@ -962,6 +962,7 @@ mod tests {
                     has_bidi_channel_argument: false,
                     #[cfg(feature = "devtools-protocol")]
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 });
                 let (mut state, mut decoder) = response_document_parser(
                     Url::parse("https://example.test/data").unwrap(),

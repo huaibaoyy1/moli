@@ -34,7 +34,7 @@ impl Context {
 
     /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”。
     fn member_prefix(&self) -> String {
-        const DICTIONARY_SUFFIXES: [&str; 21] = ["Init", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
+        const DICTIONARY_SUFFIXES: [&str; 22] = ["Init", "Config", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
         if self.prefix.is_empty() { return String::new(); }
         if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
         else if DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix)) { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }

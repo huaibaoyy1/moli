@@ -1,77 +1,35 @@
-use super::input::{normalize_request_method, normalize_request_referrer};
 use super::*;
 use crate::webidl;
 use moli_fetch::{FetchPriorityHint, RequestCredentialsMode, RequestMode, RequestRedirectMode};
 use std::str::FromStr;
 
-/// Fetch rejects with the original conversion exception, including primitive
-/// values. Keep the catch boundary around argument conversion, before a body
-/// is consumed or any request is dispatched.
+/// 执行 `fetch()` 的参数转换，失败时返回用于拒绝 Promise 的异常值。
+///
+/// `interface` 为报错中的接口名（`Window` 或 `WorkerGlobalScope`），`convert` 做转换与校验。
+/// 页面 getter 抛出的异常（含原始值）原样返回；本运行时产生的错误在这里补上调用前缀，
+/// 因为异常被转成拒绝后不会再经过传播回调。必须在消耗正文或发出请求之前调用。
 pub(crate) fn convert_fetch_arguments<'s, T>(
     scope: &mut v8::PinScope<'s, '_>,
-    convert: impl FnOnce(&mut v8::PinScope<'s, '_>) -> Result<T, FetchArgumentError>,
+    interface: &str,
+    convert: impl FnOnce(&mut v8::PinScope<'s, '_>) -> Result<T, webidl::WebIdlError>,
 ) -> Result<T, v8::Local<'s, v8::Value>> {
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let mut conversion_scope = try_catch.init();
-    let result = convert(&mut conversion_scope);
-    if !conversion_scope.has_caught()
-        && let Err(error) = &result
-    {
-        // WebIDL's PendingException already carries an exception through V8;
-        // only ordinary validation failures need a new TypeError here.
-        error.throw(&mut conversion_scope);
-    }
-    if conversion_scope.has_caught() {
-        let exception = conversion_scope
-            .exception()
-            .unwrap_or_else(|| v8::undefined(&conversion_scope).into());
+    let result = {
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let mut conversion_scope = try_catch.init();
+        let result = convert(&mut conversion_scope);
+        if !conversion_scope.has_caught() && let Err(error) = &result { webidl::throw_error(&mut conversion_scope, error); }
+        let exception = conversion_scope.has_caught().then(|| conversion_scope.exception()).flatten();
         conversion_scope.reset();
-        return Err(exception);
-    }
-    result.map_err(|_| v8::undefined(&conversion_scope).into())
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct ParsedFetchInit {
-    pub(crate) method: String,
-    pub(crate) method_present: bool,
-    pub(crate) body: Option<Vec<u8>>,
-    pub(crate) body_present: bool,
-    pub(crate) body_content_type: Option<String>,
-    pub(crate) headers: Vec<(String, String)>,
-    pub(crate) headers_present: bool,
-    pub(crate) request_mode: Option<RequestMode>,
-    pub(crate) credentials_mode: Option<RequestCredentialsMode>,
-    pub(crate) redirect_mode: Option<RequestRedirectMode>,
-    pub(crate) priority: Option<FetchPriorityHint>,
-    pub(crate) cache: Option<String>,
-    pub(crate) referrer: Option<String>,
-    pub(crate) referrer_policy: Option<String>,
-    pub(crate) integrity: Option<String>,
-    pub(crate) keepalive: Option<bool>,
-}
-
-impl Default for ParsedFetchInit {
-    fn default() -> Self {
-        Self {
-            method: "GET".to_owned(),
-            method_present: false,
-            body: None,
-            body_present: false,
-            body_content_type: None,
-            headers: Vec::new(),
-            headers_present: false,
-            request_mode: None,
-            credentials_mode: None,
-            redirect_mode: None,
-            priority: None,
-            cache: None,
-            referrer: None,
-            referrer_policy: None,
-            integrity: None,
-            keepalive: None,
+        match (result, exception) {
+            (Ok(value), None) => return Ok(value),
+            (_, exception) => exception,
         }
+    };
+    let Some(exception) = result else { return Err(v8::undefined(scope).into()) };
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception) {
+        moli_v8_util::apply_exception_context(scope, object, interface, "fetch", 2);
     }
+    Err(exception)
 }
 
 #[derive(Clone, Copy, webidl::WebIdlEnum)]
@@ -87,153 +45,111 @@ pub(super) struct RequestModeWebIdl(pub(super) RequestMode);
 pub(super) struct RequestRedirectModeWebIdl(pub(super) RequestRedirectMode);
 
 #[derive(Clone, Copy, webidl::WebIdlEnum)]
-#[webidl(name = "RequestPriority", parse_with = parse_request_priority_webidl)]
+#[webidl(name = "FetchPriority", parse_with = parse_request_priority_webidl)]
 pub(super) struct RequestPriorityWebIdl(pub(super) FetchPriorityHint);
 
+/// 声明取值固定、只需保留原文的字符串枚举。
+macro_rules! token_enum {
+    ($type:ident, $parse:ident, $name:literal, [$($token:literal),+]) => {
+        #[derive(Clone, Copy, webidl::WebIdlEnum)]
+        #[webidl(name = $name, parse_with = $parse)]
+        pub(super) struct $type(pub(super) &'static str);
+
+        /// 解析枚举原文；区分大小写，未知值返回 `None`。
+        fn $parse(value: &str) -> Option<$type> {
+            [$($token),+].into_iter().find(|token| *token == value).map($type)
+        }
+    };
+}
+
+token_enum!(RequestCacheWebIdl, parse_request_cache, "RequestCache", ["default", "no-store", "reload", "no-cache", "force-cache", "only-if-cached"]);
+token_enum!(RequestDuplexWebIdl, parse_request_duplex, "RequestDuplex", ["half"]);
+token_enum!(ReferrerPolicyWebIdl, parse_referrer_policy, "ReferrerPolicy", ["", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"]);
+token_enum!(AddressSpaceWebIdl, parse_address_space, "IPAddressSpace", ["local", "private", "public", "loopback", "unknown"]);
+
+/// `fetch()` 与 `new Request()` 共用的 `RequestInit`；字段按属性名排序，与浏览器读取顺序一致。
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "RequestInit")]
-pub(super) struct RequestInitMembers {
-    #[webidl(legacy_nullish)]
+pub(super) struct RequestInitMembers<'s> {
+    #[webidl(with = ad_auction_headers_member)]
+    _ad_auction_headers: Option<bool>,
+    #[webidl(converter = "raw")]
+    pub(super) body: Option<v8::Local<'s, v8::Value>>,
+    #[webidl(converter = "enum")]
+    pub(super) cache: Option<RequestCacheWebIdl>,
+    #[webidl(converter = "enum")]
+    pub(super) credentials: Option<RequestCredentialsModeWebIdl>,
+    #[webidl(converter = "enum")]
+    pub(super) duplex: Option<RequestDuplexWebIdl>,
+    #[webidl(with = headers_member)]
+    pub(super) headers: Option<Vec<(String, String)>>,
+    pub(super) integrity: Option<String>,
+    pub(super) keepalive: Option<bool>,
     pub(super) method: Option<String>,
-    #[webidl(legacy_nullish)]
-    pub(super) cache: Option<String>,
     #[webidl(converter = "enum")]
     pub(super) mode: Option<RequestModeWebIdl>,
-    #[webidl(legacy_nullish, converter = "enum")]
-    pub(super) redirect: Option<RequestRedirectModeWebIdl>,
-    #[webidl(legacy_nullish)]
-    pub(super) referrer: Option<String>,
-    #[webidl(legacy_nullish)]
-    pub(super) referrer_policy: Option<String>,
-    #[webidl(legacy_nullish)]
-    pub(super) integrity: Option<String>,
-    #[webidl(legacy_nullish)]
-    pub(super) duplex: Option<String>,
-    #[webidl(with = request_init_headers_member)]
-    pub(super) headers: Option<Vec<(String, String)>>,
-    #[webidl(name = "credentials", converter = "enum")]
-    pub(super) credentials_mode: Option<RequestCredentialsModeWebIdl>,
     #[webidl(converter = "enum")]
     pub(super) priority: Option<RequestPriorityWebIdl>,
-    pub(super) keepalive: Option<bool>,
+    #[webidl(with = private_token_member)]
+    _private_token: Option<()>,
+    #[webidl(converter = "enum")]
+    pub(super) redirect: Option<RequestRedirectModeWebIdl>,
+    pub(super) referrer: Option<String>,
+    #[webidl(converter = "enum")]
+    pub(super) referrer_policy: Option<ReferrerPolicyWebIdl>,
+    #[webidl(with = signal_member)]
+    pub(super) signal: Option<RequestSignal>,
+    #[webidl(converter = "enum")]
+    _target_address_space: Option<AddressSpaceWebIdl>,
 }
 
-fn request_init_headers_member<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    _key: &str,
-) -> Result<Option<Vec<(String, String)>>, webidl::WebIdlError> {
-    webidl::property_result(
-        scope,
-        object,
-        "headers",
-        webidl::Context::member("RequestInit", "headers"),
-    )?
-    .filter(|value| !value.is_null_or_undefined())
-    .map(|headers| headers_entries_from_init(scope, headers).map(Some))
-    .unwrap_or(Ok(None))
+/// `RequestInit.signal` 的有效值：`None` 表示显式传入 `null`。
+pub(super) struct RequestSignal(pub(super) Option<v8::Global<v8::Object>>);
+
+/// 读取 `RequestInit` 的一个成员；参数为作用域、字典与成员名，缺省返回 `None`，getter 抛出的异常原样传播。
+fn member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, key: &'static str) -> Result<Option<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    Ok(webidl::property_result(scope, object, key, webidl::Context::member("RequestInit", key))?.filter(|value| !value.is_undefined()))
 }
 
-pub(crate) fn parse_fetch_init<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<ParsedFetchInit, webidl::WebIdlError> {
-    if args.length() <= index {
-        return Ok(ParsedFetchInit::default());
-    }
+/// 按浏览器文案生成成员读取失败；`key` 为成员名，`reason` 为不带位置的原因。
+fn member_error(key: &str, reason: &str) -> webidl::WebIdlError {
+    webidl::WebIdlError::custom(format!("Failed to read the '{key}' property from 'RequestInit': {reason}"))
+}
 
-    let Some(init_object) = webidl::optional_object_arg(args, index) else {
-        return Ok(ParsedFetchInit::default());
-    };
+/// `adAuctionHeaders` 只在窗口中存在，Worker 不读取；值不影响请求，仅保留可观察的读取。
+fn ad_auction_headers_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _key: &str) -> Result<Option<bool>, webidl::WebIdlError> {
+    if context_host_ptr_from_global_bridge(scope).is_none() { return Ok(None); }
+    Ok(member(scope, object, "adAuctionHeaders")?.map(|value| value.boolean_value(scope)))
+}
 
-    let init = webidl::parse_dictionary_object::<RequestInitMembers>(scope, init_object)?;
-    let priority = init.priority.map(|value| value.0);
-    let method_present = init_object
-        .has(scope, v8str(scope, "method").into())
-        .ok_or_else(|| {
-            webidl::WebIdlError::pending_exception(webidl::Context::member("RequestInit", "method"))
-        })?;
-    let method = init
-        .method
-        .map(|s| normalize_request_method(&s))
-        .transpose()?
-        .unwrap_or_else(|| "GET".to_owned());
-
-    let body_present = init_object
-        .has(scope, v8str(scope, "body").into())
-        .ok_or_else(|| {
-            webidl::WebIdlError::pending_exception(webidl::Context::member("RequestInit", "body"))
-        })?;
-    let prepared_body = webidl::property_result(
-        scope,
-        init_object,
-        "body",
-        webidl::Context::member("RequestInit", "body"),
-    )?
-    .map(|value| body_init(scope, value, webidl::Context::member("RequestInit", "body")))
-    .transpose()?
-    .flatten();
-    let body = prepared_body.as_ref().map(|body| body.bytes.clone());
-    let body_content_type = prepared_body
-        .as_ref()
-        .and_then(|body| body.content_type.clone());
-    if body.as_ref().is_some_and(|body| !body.is_empty())
-        && matches!(method.as_str(), "GET" | "HEAD")
-    {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request with GET/HEAD method cannot have body.",
-        ));
-    }
-
-    let headers_present = init_object
-        .has(scope, v8str(scope, "headers").into())
-        .ok_or_else(|| {
-            webidl::WebIdlError::pending_exception(webidl::Context::member(
-                "RequestInit",
-                "headers",
-            ))
-        })?;
-    let mut extra_headers = init.headers.unwrap_or_default();
-    append_default_body_content_type(&mut extra_headers, body_content_type.as_deref());
-
-    let request_mode = init.mode.map(|value| value.0);
-    let credentials_mode = init.credentials_mode.map(|value| value.0);
-    let redirect_mode = init.redirect.map(|value| value.0);
-    let referrer = init
-        .referrer
-        .map(|referrer| normalize_request_referrer(scope, &referrer));
-
-    Ok(ParsedFetchInit {
-        method,
-        method_present,
-        body,
-        body_present,
-        body_content_type,
-        headers: extra_headers,
-        headers_present,
-        request_mode,
-        credentials_mode,
-        redirect_mode,
-        priority,
-        cache: init.cache,
-        referrer,
-        referrer_policy: init.referrer_policy,
-        integrity: init.integrity,
-        keepalive: init.keepalive,
+/// 转换 `headers`；类型与编码错误带成员前缀，名称或值本身非法时保持 `Invalid name`、`Invalid value`。
+fn headers_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _key: &str) -> Result<Option<Vec<(String, String)>>, webidl::WebIdlError> {
+    let Some(headers) = member(scope, object, "headers")? else { return Ok(None) };
+    headers_entries_from_init(scope, headers).map(Some).map_err(|error| {
+        let detail = error.detail();
+        if error.is_pending_exception() || detail.starts_with("Invalid ") { error } else { member_error("headers", &detail) }
     })
 }
 
-pub(crate) fn request_object_credentials_mode<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-) -> Result<Option<moli_fetch::RequestCredentialsMode>, webidl::WebIdlError> {
-    if is_branded_request_object(scope, object) {
-        return Ok(request_slot_string(scope, object, REQUEST_CREDENTIALS_SLOT)
-            .and_then(|value| RequestCredentialsMode::from_str(&value).ok()));
+/// 校验 `privateToken` 的形状；本运行时不签发令牌，合法字典只读取不生效。
+fn private_token_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _key: &str) -> Result<Option<()>, webidl::WebIdlError> {
+    let Some(value) = member(scope, object, "privateToken")? else { return Ok(None) };
+    let Ok(token) = v8::Local::<v8::Object>::try_from(value) else { return Err(member_error("privateToken", "The provided value is not of type 'PrivateToken'.")) };
+    let operation = webidl::property_result(scope, token, "operation", webidl::Context::member("RequestInit", "privateToken"))?;
+    if operation.is_none_or(|value| value.is_undefined()) {
+        return Err(member_error("privateToken", "Failed to read the 'operation' property from 'PrivateToken': Required member is undefined."));
     }
-    webidl::parse_dictionary_object::<RequestInitMembers>(scope, object)
-        .map(|parsed| parsed.credentials_mode.map(|value| value.0))
+    Ok(Some(()))
+}
+
+/// 转换 `signal`；`null` 表示不继承信号，其他非 `AbortSignal` 值报错。
+fn signal_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _key: &str) -> Result<Option<RequestSignal>, webidl::WebIdlError> {
+    let Some(value) = member(scope, object, "signal")? else { return Ok(None) };
+    if value.is_null() { return Ok(Some(RequestSignal(None))); }
+    match v8::Local::<v8::Object>::try_from(value) {
+        Ok(signal) if crate::web_api_interfaces::AbortSignal::is_instance(scope, signal) => Ok(Some(RequestSignal(Some(v8::Global::new(scope, signal))))),
+        _ => Err(member_error("signal", "Failed to convert value to 'AbortSignal'.")),
+    }
 }
 
 pub(in crate::network_host) fn request_credentials_mode_label(

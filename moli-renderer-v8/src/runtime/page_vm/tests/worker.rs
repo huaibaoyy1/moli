@@ -2163,7 +2163,7 @@ async fn run_audio_worklet_static_invalid_module_type_import_test(
         .expect("AudioWorklet invalid static module type server should finish");
     assert!(
         result.contains(&format!(
-            "module type `{module_type}` is not a valid module type"
+            "\"{module_type}\" is not a valid module type."
         )),
         "unexpected AudioWorklet invalid static module type result: {result}"
     );

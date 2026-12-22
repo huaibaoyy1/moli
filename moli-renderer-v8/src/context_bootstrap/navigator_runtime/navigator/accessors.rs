@@ -211,59 +211,6 @@ fn navigator_connection_event_target_noop_callback<'s>(
     }
 }
 
-fn navigator_get_autoplay_policy_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !navigator_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    if args.length() == 0 {
-        throw_type_error(
-            scope,
-            "Failed to execute 'getAutoplayPolicy': 1 argument required",
-        );
-        return;
-    }
-
-    let argument = args.get(0);
-    let supported = if let Ok(object) = v8::Local::<v8::Object>::try_from(argument) {
-        let is_media_element =
-            crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, object)
-                .ok()
-                .is_some_and(|(runtime_ptr, handle)| {
-                    unsafe { &*runtime_ptr }
-                        .dom_host()
-                        .node(handle)
-                        .and_then(crate::dom::native::Node::as_element)
-                        .is_some_and(|element| {
-                            element.is_html_element("audio") || element.is_html_element("video")
-                        })
-                });
-        is_media_element || super::super::web_audio_runtime::is_audio_context_object(scope, object)
-    } else {
-        argument.to_string(scope).is_some_and(|value| {
-            matches!(
-                value.to_rust_string_lossy(scope).as_str(),
-                "mediaelement" | "audiocontext"
-            )
-        })
-    };
-
-    if !supported {
-        throw_type_error(
-            scope,
-            "Failed to execute 'getAutoplayPolicy': unsupported argument",
-        );
-        return;
-    }
-    if let Some(policy) = v8_string(scope, "allowed") {
-        rv.set(policy.into());
-    }
-}
-
 fn navigator_connection_receiver_branded<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,

@@ -840,10 +840,7 @@ fn resolve_worker_module_dependency(
             Box::new(worker_bootstrap_error(
                 scope,
                 url.as_str(),
-                &format!(
-                    "Failed to resolve module worker dependency `{}`: {error}",
-                    request.specifier
-                ),
+                &error,
                 WorkerParentErrorEventKind::Event,
             ))
         })?;
@@ -852,7 +849,7 @@ fn resolve_worker_module_dependency(
             Box::new(worker_bootstrap_error(
                 scope,
                 url.as_str(),
-                &format!("{message} for import `{}`", request.specifier),
+                &message,
                 WorkerParentErrorEventKind::Event,
             ))
         })?;
@@ -875,7 +872,7 @@ fn resolve_worker_module_dependency(
                         Box::new(worker_bootstrap_error(
                             scope,
                             url.as_str(),
-                            &format!("{message} for import `{}`", request.specifier),
+                            &message,
                             WorkerParentErrorEventKind::Event,
                         ))
                     })?;
@@ -888,7 +885,7 @@ fn resolve_worker_module_dependency(
                             Box::new(worker_bootstrap_error(
                                 scope,
                                 url.as_str(),
-                                &format!("{message} for import `{}`", request.specifier),
+                                &message,
                                 WorkerParentErrorEventKind::Event,
                             ))
                         })?;

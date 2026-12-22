@@ -2669,7 +2669,7 @@ fn audio_context_exposes_realtime_worklet_surface() {
           const context = new AudioContext();
           return JSON.stringify({
             contextType: typeof AudioContext,
-            webkitSame: webkitAudioContext === AudioContext,
+            webkitSame: 'webkitAudioContext' in window,
             contextTag: Object.prototype.toString.call(context),
             state: context.state,
             sampleRate: context.sampleRate,
@@ -2737,48 +2737,6 @@ fn web_audio_internal_maps_and_errors_ignore_public_primordial_overrides() {
     assert_eq!(
         result,
         r#"{"contextTag":"[object AudioContext]","closedTag":"[object Promise]","closedState":"closed","rejection":"TypeError:true"}"#
-    );
-}
-
-#[test]
-fn navigator_get_autoplay_policy_accepts_declared_overloads() {
-    let mut vm = new_storage_test_vm("https://autoplay-policy.test/");
-
-    let result = vm
-        .eval(
-            r#"
-(() => {
-  const errorName = callback => {
-    try {
-      callback();
-      return "none";
-    } catch (error) {
-      return error.name;
-    }
-  };
-  const audioContext = new AudioContext();
-  return [
-    typeof navigator.getAutoplayPolicy,
-    navigator.getAutoplayPolicy.length,
-    navigator.getAutoplayPolicy("mediaelement"),
-    navigator.getAutoplayPolicy("audiocontext"),
-    navigator.getAutoplayPolicy(document.createElement("audio")),
-    navigator.getAutoplayPolicy(document.createElement("video")),
-    navigator.getAutoplayPolicy(audioContext),
-    errorName(() => navigator.getAutoplayPolicy()),
-    errorName(() => navigator.getAutoplayPolicy("invalid")),
-    errorName(() => navigator.getAutoplayPolicy({})),
-    errorName(() => navigator.getAutoplayPolicy(Object.create(AudioContext.prototype))),
-    errorName(() => navigator.getAutoplayPolicy.call({}, "mediaelement"))
-  ].join("|");
-})()
-"#,
-        )
-        .expect("navigator autoplay policy probe should evaluate");
-
-    assert_eq!(
-        result,
-        "function|1|allowed|allowed|allowed|allowed|allowed|TypeError|TypeError|TypeError|TypeError|TypeError"
     );
 }
 

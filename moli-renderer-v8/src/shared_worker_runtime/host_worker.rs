@@ -34,6 +34,7 @@ impl RendererSharedWorkerHost {
             launch_context.request_client,
         )
         .with_script_kind(execution_policy.script_kind)
+        .with_init_scripts(execution_policy.init_scripts)
         .with_module_static_import_initiator_url(
             execution_policy.module_static_import_initiator_url,
         )

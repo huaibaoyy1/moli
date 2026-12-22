@@ -34,7 +34,7 @@ node Huaibao/examples/sdk-basic.cjs /path/to/huaibao-sdk
 
 Node宿主调用`page.huaibao.*`提供的宿主接口；页面内的完整原生扩展由`page.evaluate()`中的`huaibao.*`使用。两者参数和可用对象不同：真实DOM节点、页面事件和WebIDL函数引用留在所属Realm，不能把V8对象跨Node/Core直接传递。各分册标明宿主/页面、Window/iframe/Worker及dev/release边界。
 
-配置和初始化顺序为Browser→newPage(options)→await addInitScript→goto→evaluate。不同Page的DOM、JS、cookie、配置和请求策略独立；同Page操作保序，跨Page使用独立通道。`reset`、暂停、时钟和订阅会改变运行状态，按对应章节处理旧对象、取消和关闭顺序。
+配置和初始化顺序为Browser→newPage(options)→await addInitScript→goto→evaluate。`addInitScript(source, {target})`默认只在主页面、iframe和弹窗执行；要注入Worker时传`'worker'`或`'all'`，见[初始化脚本](../../Huaibao/MOLI_CONFIGURATION.md)。不同Page的DOM、JS、cookie、配置和请求策略独立；同Page操作保序，跨Page使用独立通道。`reset`、暂停、时钟和订阅会改变运行状态，按对应章节处理旧对象、取消和关闭顺序。
 
 `refreshAssets()`用于切换后续会话使用的共享文件资产代际；已有Page不因此重新绑定。是否读取文件、缓存上限和规则优先级看资源手册，不能把配置输出等同于完全没有内存开销。
 

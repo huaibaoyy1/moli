@@ -770,8 +770,7 @@ pub(super) fn context_host_ptr_from_window_object(
     scope: &mut v8::PinScope<'_, '_>,
     object: v8::Local<'_, v8::Object>,
 ) -> Option<*mut JsContextHost> {
-    let retained = v8::Global::new(scope, object);
-    let object = v8::Local::new(scope, retained);
+    let object = v8::Local::new(scope, object);
     if page_context_is_disconnected(scope.get_current_context())
         || object
             .get_creation_context(scope)
@@ -1007,6 +1006,20 @@ pub(crate) fn utf16_units_contain_unpaired_surrogate(units: &[u16]) -> bool {
         index += 1;
     }
     false
+}
+
+/// 把 `from` 的自有属性 `key` 原样移到 `to` 的末尾；两者相同时只改变枚举顺序，没有该属性时不做事。
+///
+/// 只能在页面脚本运行前调用，且属性必须可配置。
+pub(crate) fn move_own_property<'s>(scope: &mut v8::PinScope<'s, '_>, from: v8::Local<'s, v8::Object>, to: v8::Local<'s, v8::Object>, key: v8::Local<'s, v8::Name>) {
+    let Some(source) = from.get_own_property_descriptor(scope, key).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { return };
+    let mut field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
+    let (getter, setter, value, writable, enumerable) = (field("get"), field("set"), field("value"), field("writable").is_true(), field("enumerable").is_true());
+    let mut descriptor = if getter.is_function() || setter.is_function() { v8::PropertyDescriptor::new_from_get_set(getter, setter) } else { v8::PropertyDescriptor::new_from_value_writable(value, writable) };
+    descriptor.set_enumerable(enumerable);
+    descriptor.set_configurable(true);
+    let _ = from.delete(scope, key.into());
+    let _ = to.define_property(scope, key, &descriptor);
 }
 
 #[cfg(test)]

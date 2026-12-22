@@ -1,5 +1,5 @@
 use super::*;
-use crate::network_host::{FetchArgumentError, convert_fetch_arguments};
+use crate::network_host::{FAILED_TO_FETCH, convert_fetch_arguments, convert_request_arguments, resolve_fetch_url};
 use crate::service_worker_runtime::{
     ServiceWorkerClientId, ServiceWorkerDirectFetchResult, ServiceWorkerFetchDispatch,
     ServiceWorkerFetchRequest, ServiceWorkerFetchRequestMetadata, ServiceWorkerRequestDestination,
@@ -168,7 +168,7 @@ pub(in crate::worker) fn spawn_worker_fetch_network(
                 .validate_request_mode(request_mode, &moli_url::WebOrigin::from_url(&document_url))
         {
             (Err(message), None)
-        } else if let Some(result) = local_url_response_result(&resolved_url, &method) {
+        } else if let Some(result) = crate::network_host::local_url_response_with_integrity(&resolved_url, &method, &request_metadata.integrity) {
             (
                 result
                     .map(|response| WorkerFetchResponse::Materialized(Box::new(response)))
@@ -210,6 +210,7 @@ pub(in crate::worker) fn spawn_worker_fetch_network(
                     if request.auth_requires_buffered_transport()
                         || request.request_mode == RequestMode::NoCors
                         || !request.follow_redirects
+                        || crate::network_host::fetch_integrity(&request).is_some()
                         || browser_request_needs_manual_preflight_redirects(
                             &request,
                             &cors_preflight_request_headers,
@@ -1768,245 +1769,13 @@ pub(in crate::worker) fn make_rejected_promise_with_value<'s>(
     promise
 }
 
-pub(in crate::worker) fn validate_worker_fetch_signal<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<v8::Local<'s, v8::Object>>, webidl::WebIdlError> {
-    if value.is_null_or_undefined() {
-        return Ok(None);
-    }
-    let Ok(signal) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(webidl::WebIdlError::custom_message(
-            "Failed to execute 'fetch' on 'DedicatedWorkerGlobalScope': signal must be an AbortSignal.",
-        ));
-    };
-    if worker_abort_signal_id(scope, signal).is_none() {
-        return Err(webidl::WebIdlError::custom_message(
-            "Failed to execute 'fetch' on 'DedicatedWorkerGlobalScope': signal must be an AbortSignal.",
-        ));
-    }
-    Ok(Some(signal))
-}
-
-pub(in crate::worker) fn worker_fetch_signal_option<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    request_like: Option<v8::Local<'s, v8::Object>>,
-) -> Result<Option<v8::Local<'s, v8::Object>>, webidl::WebIdlError> {
-    let signal_key = v8str(scope, "signal");
-    if args.length() > 1 {
-        let init_arg = args.get(1);
-        if !init_arg.is_null_or_undefined()
-            && let Ok(init) = v8::Local::<v8::Object>::try_from(init_arg)
-            && init.has(scope, signal_key.into()).ok_or_else(|| {
-                webidl::WebIdlError::pending_exception(webidl::Context::member(
-                    "RequestInit",
-                    "signal",
-                ))
-            })?
-        {
-            let signal = webidl::property_result(
-                scope,
-                init,
-                "signal",
-                webidl::Context::member("RequestInit", "signal"),
-            )?
-            .unwrap_or_else(|| v8::undefined(scope).into());
-            return validate_worker_fetch_signal(scope, signal);
-        }
-    }
-    if let Some(request_like) = request_like
-        && let Some(signal) = webidl::property_result(
-            scope,
-            request_like,
-            "signal",
-            webidl::Context::member("Request", "signal"),
-        )?
-    {
-        return validate_worker_fetch_signal(scope, signal);
-    }
-    Ok(None)
-}
-
-pub(in crate::worker) struct ResolvedWorkerFetchInput<'s> {
-    resolved_url: Url,
-    method: String,
-    body: Option<Vec<u8>>,
-    headers: Vec<(String, String)>,
-    request_mode: moli_fetch::RequestMode,
-    credentials_mode: RequestCredentialsMode,
-    redirect_mode: RequestRedirectMode,
-    priority: Option<moli_fetch::FetchPriorityHint>,
-    metadata: ServiceWorkerFetchRequestMetadata,
-    signal: Option<v8::Local<'s, v8::Object>>,
-}
-
-pub(in crate::worker) fn resolve_worker_fetch_input<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    base_url: &Url,
-) -> Result<ResolvedWorkerFetchInput<'s>, FetchArgumentError> {
-    if args.length() < 1 {
-        return Err(
-            webidl::WebIdlError::missing_required(webidl::Context::argument("fetch", 1)).into(),
-        );
-    }
-    let arg0 = args.get(0);
-    let mut request_like = None;
-    let mut consumes_request_body = false;
-    let inherited = request_input_snapshot(scope, arg0)?;
-    let (
-        url_input,
-        method,
-        body,
-        headers,
-        request_mode,
-        credentials_mode,
-        redirect_mode,
-        priority,
-        metadata,
-    ) = if let Some(inherited) = inherited {
-        let req_obj = v8::Local::<v8::Object>::try_from(arg0).expect("request-like object");
-        request_like = Some(req_obj);
-        let url = inherited.url.clone();
-        let init = parse_fetch_init(scope, args, 1)?;
-        consumes_request_body = !init.body_present && inherited.body.is_some();
-        let method = if init.method_present {
-            init.method.clone()
-        } else {
-            inherited.method.clone()
-        };
-        let body = if init.body_present {
-            init.body.clone()
-        } else {
-            inherited.body.clone()
-        };
-        let mut headers = if init.headers_present {
-            init.headers.clone()
-        } else {
-            inherited.headers.clone()
-        };
-        if init.body_present && !init.headers_present {
-            append_default_body_content_type(&mut headers, init.body_content_type.as_deref());
-        }
-        let inherited_credentials = request_object_credentials_mode(scope, req_obj)?;
-        let request_mode = init
-            .request_mode
-            .or_else(|| moli_fetch::RequestMode::from_str(&inherited.mode).ok())
-            .unwrap_or(moli_fetch::RequestMode::Cors);
-        validate_worker_no_cors_method(request_mode, &method)?;
-        let headers = if request_mode == moli_fetch::RequestMode::NoCors {
-            filter_headers_for_guard(&headers, HeadersGuard::RequestNoCors)
-        } else {
-            headers
-        };
-        let credentials_mode = init
-            .credentials_mode
-            .or(inherited_credentials)
-            .unwrap_or(RequestCredentialsMode::SameOrigin);
-        let redirect_mode = init
-            .redirect_mode
-            .or_else(|| crate::network_host::parse_request_redirect_mode_label(&inherited.redirect))
-            .unwrap_or(RequestRedirectMode::Follow);
-        let priority = init.priority.or_else(|| {
-            (inherited.priority != moli_fetch::FetchPriorityHint::Auto)
-                .then_some(inherited.priority)
-        });
-        let metadata = ServiceWorkerFetchRequestMetadata {
-            cache: init.cache.unwrap_or(inherited.cache),
-            referrer: init.referrer.unwrap_or(inherited.referrer),
-            referrer_policy: init.referrer_policy.unwrap_or(inherited.referrer_policy),
-            integrity: init.integrity.unwrap_or(inherited.integrity),
-            keepalive: init.keepalive.unwrap_or(inherited.keepalive),
-        };
-        (
-            url,
-            method,
-            body,
-            headers,
-            request_mode,
-            credentials_mode,
-            redirect_mode,
-            priority,
-            metadata,
-        )
-    } else {
-        let url = webidl::convert::<webidl::UsvString>(
-            scope,
-            arg0,
-            webidl::Context::argument("fetch", 1),
-        )
-        .map(String::from)?;
-        let init = parse_fetch_init(scope, args, 1)?;
-        let request_mode = init.request_mode.unwrap_or(moli_fetch::RequestMode::Cors);
-        validate_worker_no_cors_method(request_mode, &init.method)?;
-        let headers = if request_mode == moli_fetch::RequestMode::NoCors {
-            filter_headers_for_guard(&init.headers, HeadersGuard::RequestNoCors)
-        } else {
-            init.headers
-        };
-        let credentials_mode = init
-            .credentials_mode
-            .unwrap_or(RequestCredentialsMode::SameOrigin);
-        let redirect_mode = init.redirect_mode.unwrap_or(RequestRedirectMode::Follow);
-        let metadata = ServiceWorkerFetchRequestMetadata {
-            cache: init.cache.unwrap_or_else(|| "default".to_owned()),
-            referrer: init.referrer.unwrap_or_else(|| "about:client".to_owned()),
-            referrer_policy: init.referrer_policy.unwrap_or_default(),
-            integrity: init.integrity.unwrap_or_default(),
-            keepalive: init.keepalive.unwrap_or(false),
-        };
-        (
-            url,
-            init.method,
-            init.body,
-            headers,
-            request_mode,
-            credentials_mode,
-            redirect_mode,
-            init.priority,
-            metadata,
-        )
-    };
-    let resolved_url = resolve_context_url(base_url, &url_input, None)?;
-    let signal = worker_fetch_signal_option(scope, args, request_like)?;
-    if consumes_request_body && let Some(request_like) = request_like {
-        crate::network_host::mark_request_input_body_used_for_fetch(scope, request_like);
-    }
-    Ok(ResolvedWorkerFetchInput {
-        resolved_url,
-        method,
-        body,
-        headers,
-        request_mode,
-        credentials_mode,
-        redirect_mode,
-        priority,
-        metadata,
-        signal,
-    })
-}
-
-pub(in crate::worker) fn validate_worker_no_cors_method(
-    request_mode: RequestMode,
-    method: &str,
-) -> Result<(), FetchArgumentError> {
-    if request_mode == RequestMode::NoCors && !moli_fetch::is_cors_safelisted_method(method) {
-        return Err(FetchArgumentError::UnsupportedNoCorsMethod {
-            method: method.to_owned(),
-            interface: Some("DedicatedWorkerGlobalScope"),
-        });
-    }
-    Ok(())
-}
-
 pub(in crate::worker) fn worker_fetch_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let Some(state) = get_worker_state(scope) else {
-        rv.set(make_rejected_promise(scope, "fetch: worker runtime state is unavailable").into());
+        rv.set(make_rejected_promise(scope, "Failed to execute 'fetch' on 'WorkerGlobalScope': The global scope is shutting down.").into());
         return;
     };
 
@@ -2022,7 +1791,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
     ) = {
         let state = state.borrow();
         let Some(document_url) = state.current_script_url.clone() else {
-            rv.set(make_rejected_promise(scope, "fetch: worker script url is unavailable").into());
+            rv.set(make_rejected_promise(scope, "Failed to execute 'fetch' on 'WorkerGlobalScope': The global scope is shutting down.").into());
             return;
         };
         (
@@ -2037,19 +1806,15 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
         )
     };
 
-    let ResolvedWorkerFetchInput {
-        resolved_url,
-        method,
-        body,
-        headers: request_headers,
-        request_mode,
-        credentials_mode,
-        redirect_mode,
-        priority,
-        metadata: request_metadata,
-        signal,
-    } = match convert_fetch_arguments(scope, |scope| {
-        resolve_worker_fetch_input(scope, &args, &document_url)
+    let (parsed, resolved_url) = match convert_fetch_arguments(scope, "WorkerGlobalScope", |scope| {
+        let mut resolved = None;
+        let parsed = convert_request_arguments(scope, &args, "fetch", |_, input| {
+            // blob: Worker 的地址不能作为相对地址的基准。
+            let url = resolve_fetch_url(&document_url, &input)?;
+            Ok(resolved.insert(url).to_string())
+        })?;
+        let url = match resolved { Some(url) => url, None => resolve_fetch_url(&document_url, &parsed.url)? };
+        Ok((parsed, url))
     }) {
         Ok(resolved) => resolved,
         Err(exception) => {
@@ -2057,6 +1822,13 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             return;
         }
     };
+    if parsed.body_from_input && let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+        crate::network_host::mark_request_input_body_used_for_fetch(scope, request);
+    }
+    let (request_mode, credentials_mode, priority) = (parsed.request_mode(), parsed.credentials_mode(), parsed.priority_hint());
+    let crate::network_host::RequestConstructionState { method, body, body_stream, headers: request_headers, redirect_mode, cache, referrer, referrer_policy, integrity, keepalive, signal, .. } = parsed;
+    let request_metadata = ServiceWorkerFetchRequestMetadata { cache, referrer, referrer_policy, integrity, keepalive };
+    let signal = signal.map(|signal| v8::Local::new(scope, signal));
     let headers = merge_worker_request_headers(
         &extra_http_headers,
         &moli_fetch::RequestHeaders::from_byte_strings(&request_headers)
@@ -2102,7 +1874,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2118,7 +1890,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2134,14 +1906,15 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
-    if let Err(message) = moli_fetch::FetchUrlList::new(&resolved_url, &[])
+    if moli_fetch::FetchUrlList::new(&resolved_url, &[])
         .validate_request_mode(request_mode, &moli_url::WebOrigin::from_url(&document_url))
+        .is_err()
     {
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2157,7 +1930,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2178,7 +1951,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2206,7 +1979,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             disposition,
             Some(cancel_handle.clone()),
         ) else {
-            rv.set(make_rejected_promise(scope, "fetch: worker global is shutting down").into());
+            rv.set(make_rejected_promise(scope, "Failed to execute 'fetch' on 'WorkerGlobalScope': The global scope is shutting down.").into());
             return;
         };
         let request_body = request_body_text(&body);
@@ -2269,8 +2042,9 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
         return;
     }
 
-    if network_offline {
-        let message = "Network emulation offline".to_owned();
+    // shortcut: 流式正文需要 HTTP/2 双工上传，这里按 HTTP/1.1 上的浏览器行为拒绝；接入流式上传后移除。
+    if network_offline || body_stream.is_some() {
+        let message = if network_offline { "Network emulation offline" } else { "streaming request bodies require HTTP/2" }.to_owned();
         record_worker_subresource_failure(
             &state.borrow(),
             document_url,
@@ -2281,7 +2055,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             SubresourceResourceType::Fetch,
             message.clone(),
         );
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -2303,7 +2077,7 @@ pub(in crate::worker) fn worker_fetch_callback<'s>(
             disposition,
             Some(cancel_handle.clone()),
         ) else {
-            rv.set(make_rejected_promise(scope, "fetch: worker global is shutting down").into());
+            rv.set(make_rejected_promise(scope, "Failed to execute 'fetch' on 'WorkerGlobalScope': The global scope is shutting down.").into());
             return;
         };
         let request_body = request_body_text(&body);
@@ -2633,10 +2407,8 @@ pub(in crate::worker) fn start_worker_streaming_fetch(
         if let Some(pending) = pending {
             record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
         }
-        if let Some(message) = v8_string(scope, &message) {
-            let resolver = v8::Local::new(scope, &resolver);
-            let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
-        }
+        let resolver = v8::Local::new(scope, &resolver);
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, v8str(scope, FAILED_TO_FETCH)));
         return;
     }
     if let Some((resolver, document_url, request_mode, request_method, observable_head)) =
@@ -2834,11 +2606,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
             pending.load.finish();
             let resolver = v8::Local::new(scope, &pending.resolver);
             record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
-            if let Some(message) = v8_string(scope, &message) {
-                let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
-            } else {
-                let _ = resolver.reject(scope, v8::undefined(scope).into());
-            }
+            let _ = resolver.reject(scope, moli_v8_util::type_error(scope, v8str(scope, FAILED_TO_FETCH)));
             return;
         }
         let auth_required = {
@@ -2972,11 +2740,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
                 Err(violation) => {
                     let message = violation.into_message();
                     record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
-                    if let Some(message) = v8_string(scope, &message) {
-                        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
-                    } else {
-                        let _ = resolver.reject(scope, v8::undefined(scope).into());
-                    }
+                    let _ = resolver.reject(scope, moli_v8_util::type_error(scope, v8str(scope, FAILED_TO_FETCH)));
                     return;
                 }
             };
@@ -3055,11 +2819,7 @@ pub(in crate::worker) fn drain_worker_fetch_completion_result(
         }
         Err(message) => {
             record_worker_fetch_failure(&state.borrow(), &pending, message.clone());
-            if let Some(message) = v8_string(scope, &message) {
-                let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
-            } else {
-                let _ = resolver.reject(scope, v8::undefined(scope).into());
-            }
+            let _ = resolver.reject(scope, moli_v8_util::type_error(scope, v8str(scope, FAILED_TO_FETCH)));
         }
     }
 }

@@ -52,32 +52,23 @@ fn web_mcp_interface_descriptors_inheritance_and_receivers_match_idl() {
         }
         const model=document.modelContext;
         check(model===document.modelContext,'SameObject');
-        check(model instanceof ModelContext && model instanceof EventTarget,'ModelContext inheritance');
-        check(Object.getPrototypeOf(ModelContext.prototype)===EventTarget.prototype,'prototype parent');
-        check(Object.getPrototypeOf(ModelContext)===EventTarget,'constructor parent');
+        const prototype=Object.getPrototypeOf(model);
+        check(!('ModelContext' in window) && model instanceof EventTarget,'ModelContext inheritance');
+        check(Object.getPrototypeOf(prototype)===EventTarget.prototype,'prototype parent');
         check(Object.prototype.toString.call(model)==='[object ModelContext]','object brand');
-        typeError(()=>new ModelContext(),'illegal constructor');
         const documentAttribute=Object.getOwnPropertyDescriptor(Document.prototype,'modelContext');
         check(documentAttribute.enumerable && documentAttribute.configurable && !documentAttribute.set,'document attribute');
         typeError(()=>documentAttribute.get.call({}),'document attribute receiver');
         for (const [name,length] of [['registerTool',1],['getTools',0],['executeTool',1]]) {
-            const property=Object.getOwnPropertyDescriptor(ModelContext.prototype,name);
+            const property=Object.getOwnPropertyDescriptor(prototype,name);
             check(property.enumerable && property.configurable && property.writable,name+' descriptor');
             check(property.value.length===length,name+' length');
         }
         for (const name of ['ontoolchange','ontoolactivated','ontoolcancel']) {
-            const property=Object.getOwnPropertyDescriptor(ModelContext.prototype,name);
+            const property=Object.getOwnPropertyDescriptor(prototype,name);
             check(property.enumerable && property.configurable && typeof property.get==='function' && typeof property.set==='function',name+' descriptor');
             check(model[name]===null,name+' default');
             typeError(()=>property.get.call({}),name+' receiver');
-        }
-        for (const constructor of [ToolActivatedEvent,ToolCancelEvent]) {
-            const event=new constructor('test',{toolName:'echo'});
-            check(event instanceof Event && event.toolName==='echo',constructor.name+' event');
-            check(Object.getPrototypeOf(constructor.prototype)===Event.prototype,constructor.name+' prototype parent');
-            const property=Object.getOwnPropertyDescriptor(constructor.prototype,'toolName');
-            check(property.enumerable && property.configurable && !property.set,constructor.name+' readonly attribute');
-            typeError(()=>property.get.call({}),constructor.name+' receiver');
         }
         JSON.stringify(failures);
     "#).unwrap();
@@ -350,7 +341,7 @@ fn web_mcp_is_exposed_only_in_secure_window_contexts() {
         ("http://localhost/", "true"),
     ] {
         let mut vm = new_storage_test_vm(url);
-        assert_eq!(vm.eval("'modelContext' in Document.prototype && typeof ModelContext === 'function' && typeof ToolActivatedEvent === 'function' && typeof ToolCancelEvent === 'function'").unwrap(), expected);
+        assert_eq!(vm.eval("'modelContext' in Document.prototype && !['ModelContext','ToolActivatedEvent','ToolCancelEvent'].some(name => name in window)").unwrap(), expected);
     }
 }
 
@@ -363,7 +354,7 @@ fn web_mcp_rejects_argument_exceptions_without_a_synchronous_throw() {
       const reason = new Error('getter failed');
       document.modelContext.registerTool({ get description() { throw reason; } })
         .catch(e => probe.push(e === reason));
-      ModelContext.prototype.getTools.call({}).catch(e => probe.push(e instanceof TypeError));
+      document.modelContext.getTools.call({}).catch(e => probe.push(e instanceof TypeError));
       document.modelContext.getTools({fromOrigins: ['http://untrusted.test']})
         .catch(e => probe.push(e.name === 'SecurityError'));
       document.modelContext.getTools({fromOrigins: ['not a URL']})

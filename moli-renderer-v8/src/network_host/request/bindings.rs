@@ -1,9 +1,7 @@
 mod init;
 
-use self::init::{
-    apply_request_init_overrides, request_initial_state, validate_request_body_is_usable,
-};
-use super::input::request_headers_guard_for_mode;
+pub(crate) use self::init::{RequestConstructionState, convert_request_arguments, resolve_fetch_url};
+use super::input::{mark_request_input_body_used_for_fetch, request_headers_guard_for_mode, try_resolve_request_constructor_url_for_scope};
 use super::*;
 use crate::web_api_interfaces;
 use crate::webidl;
@@ -63,7 +61,12 @@ pub(crate) fn request_constructor_callback<'s>(
     let data = args.data();
     let child_handle = callback_child_handle(scope, data);
     let base_url = callback_base_url(scope, data);
-    let mut state = match request_initial_state(scope, &args, child_handle, base_url) {
+    let mut state = match convert_request_arguments(scope, &args, "Request", |scope, input| {
+        let url = try_resolve_request_constructor_url_for_scope(scope, &input, child_handle, base_url)
+            .map_err(|_| webidl::WebIdlError::custom(format!("Failed to parse URL from {input}")))?;
+        reject_url_credentials(&url).map_err(webidl::WebIdlError::custom)?;
+        Ok(url)
+    }) {
         Ok(state) => state,
         Err(error) => {
             webidl::throw_error(scope, &error);
@@ -71,24 +74,6 @@ pub(crate) fn request_constructor_callback<'s>(
         }
     };
 
-    let init_arg = args.get(1);
-    if !init_arg.is_null_or_undefined() && !init_arg.is_object() {
-        crate::util::throw_type_error(scope, "The provided value is not of type 'RequestInit'.");
-        return;
-    }
-    if !init_arg.is_null_or_undefined()
-        && let Ok(init) = v8::Local::<v8::Object>::try_from(init_arg)
-        && let Err(error) = apply_request_init_overrides(scope, init, &mut state)
-    {
-        webidl::throw_error(scope, &error);
-        return;
-    }
-    if let Err(error) = validate_request_body_is_usable(&state) {
-        webidl::throw_error(scope, &error);
-        return;
-    }
-
-    append_default_body_content_type(&mut state.headers, state.body_content_type.as_deref());
     let body_buffer = state
         .body
         .take()
@@ -101,12 +86,15 @@ pub(crate) fn request_constructor_callback<'s>(
         false,
     );
 
-    let body_value = body_buffer
-        .and_then(|buffer| {
-            new_readable_stream_from_array_buffer(scope, buffer, buffer.byte_length())
-        })
-        .map(|stream| stream.into())
-        .unwrap_or_else(|| v8::null(scope).into());
+    let body_value = match &state.body_stream {
+        Some(stream) => v8::Local::new(scope, stream).into(),
+        None => body_buffer
+            .and_then(|buffer| new_readable_stream_from_array_buffer(scope, buffer, buffer.byte_length()))
+            .map_or_else(|| v8::null(scope).into(), Into::into),
+    };
+    if state.body_from_input && let Ok(input) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+        mark_request_input_body_used_for_fetch(scope, input);
+    }
     let signal_source = state
         .signal
         .as_ref()
@@ -118,7 +106,7 @@ pub(crate) fn request_constructor_callback<'s>(
     };
     RequestInstanceDeclaration::new(
         state.method,
-        state.url_resolved,
+        state.url,
         headers_obj,
         state.referrer,
         state.referrer_policy,
@@ -138,6 +126,12 @@ pub(crate) fn request_constructor_callback<'s>(
     mark_request_object(scope, obj);
 
     rv.set(obj.into());
+}
+
+/// 拒绝带用户名或密码的请求地址；`url` 为已解析的地址，合法时返回空，否则返回不带调用前缀的报错正文。
+fn reject_url_credentials(url: &str) -> Result<(), String> {
+    let has_credentials = url::Url::parse(url).is_ok_and(|url| !url.username().is_empty() || url.password().is_some());
+    if has_credentials { Err(format!("Request cannot be constructed from a URL that includes credentials: {url}")) } else { Ok(()) }
 }
 
 fn callback_base_url(

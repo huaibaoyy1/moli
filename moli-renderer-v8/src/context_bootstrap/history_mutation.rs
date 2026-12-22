@@ -385,19 +385,10 @@ fn history_url_inherits_origin<'s>(
         && matches!(current_href, "about:blank" | "about:srcdoc")
 }
 
-/// 按 Chrome 的写法显示无法解析的地址：主机里的空格转义，缺少路径时补 `/`；能解析的地址原样返回。
-pub(super) fn display_url(target: &str) -> String {
-    if url::Url::parse(target).is_ok() { return target.to_owned(); }
-    let Some((scheme, rest)) = target.split_once("://") else { return target.to_owned(); };
-    let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (host, tail) = rest.split_at(split);
-    let slash = if tail.starts_with('/') { "" } else { "/" };
-    format!("{scheme}://{}{slash}{tail}", host.replace(' ', "%20"))
-}
-
 /// 抛出 `pushState`/`replaceState` 的跨源错误；参数为目标地址与当前文档地址，正文与 Chrome 相同，前缀由异常传播回调补全。
 fn throw_history_origin_error(scope: &mut v8::PinScope<'_, '_>, target: &str, current: &url::Url) {
-    let (target, origin) = (display_url(target), moli_url::origin_ascii_serialization(current));
+    let target = if url::Url::parse(target).is_ok() { target.to_owned() } else { moli_url::invalid_url_display(target, current) };
+    let origin = moli_url::origin_ascii_serialization(current);
     let message = format!("A history state object with URL '{target}' cannot be created in a document with origin '{origin}' and URL '{current}'.");
     throw_history_security_error(scope, &message);
 }

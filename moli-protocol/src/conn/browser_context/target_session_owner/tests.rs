@@ -691,6 +691,7 @@ mod tests {
                     world_name: Some("utility".to_owned()),
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             ));
         background

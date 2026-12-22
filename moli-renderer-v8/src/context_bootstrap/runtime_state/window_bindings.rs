@@ -19,13 +19,13 @@ fn legacy_unforgeable_window_slot_value<'s>(
         .unwrap_or_else(|| scope.get_current_context().global(scope).into())
 }
 
-/// 对 Document receiver 返回 fullscreen 能力占位值。
+/// `document.fullscreenEnabled` 与 `webkitFullscreenEnabled`：文档有浏览上下文且权限策略允许时为 `true`。
 ///
 /// # 参数
 /// - `scope`、`args`、`rv`：V8 getter 回调上下文、参数和返回槽。
 ///
 /// # 返回
-/// 合法 Document receiver 写入 `false`。
+/// 合法 Document receiver 写入布尔值。
 ///
 /// # 错误
 /// 非 Document receiver 抛出 TypeError。
@@ -37,23 +37,21 @@ pub(crate) fn document_fullscreen_enabled_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let valid_receiver =
-        native_bridge::node_runtime_and_handle_from_object_or_detached(scope, args.this())
-            .ok()
-            .is_some_and(|(runtime_ptr, handle)| {
-                unsafe { &*runtime_ptr }
-                    .dom_host()
-                    .node(handle)
-                    .is_some_and(crate::dom::native::Node::is_document)
-            });
-    if !valid_receiver {
-        throw_type_error(
-            scope,
-            "Document.fullscreenEnabled getter called on incompatible receiver.",
-        );
+    let document = native_bridge::node_runtime_and_handle_from_object_or_detached(scope, args.this())
+        .ok()
+        // SAFETY: 运行时指针属于 receiver 的文档，在本次回调内有效且只读。
+        .map(|(runtime_ptr, handle)| (unsafe { &*runtime_ptr }, handle))
+        .filter(|(runtime, handle)| runtime.dom_host().node(*handle).is_some_and(crate::dom::native::Node::is_document));
+    let Some((runtime, handle)) = document else {
+        throw_type_error(scope, "Illegal invocation");
         return;
-    }
-    rv.set_bool(false);
+    };
+    // 没有浏览上下文的文档（如 `new Document()`）不能全屏；其余取决于权限策略。
+    let enabled = runtime.document_has_browsing_context(handle)
+        && context_host_ptr_from_global_bridge(scope)
+            .and_then(|host| unsafe { &*host }.document_permissions_policy_for_document_handle(handle))
+            .is_none_or(|policy| policy.fullscreen_enabled());
+    rv.set_bool(enabled);
 }
 
 /// 接受 `fullscreenEnabled` 的宽容 setter 调用且不改变只读能力值。
@@ -354,7 +352,7 @@ fn window_surface_slot_getter<'s>(
     }
 }
 
-fn window_surface_replaceable_setter<'s>(
+pub(in crate::context_bootstrap) fn window_surface_replaceable_setter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'s, v8::Value>,
@@ -687,6 +685,11 @@ fn window_surface_slot_index(slot: &str) -> Option<usize> {
         .position(|candidate| *candidate == slot)
 }
 
+/// 生成 `window_surface_replaceable_setter` 的回调数据；`name` 必须已登记在 `WINDOW_SURFACE_REPLACEABLE_NAMES`。
+pub(in crate::context_bootstrap) fn window_surface_replaceable_data<'s>(scope: &mut v8::PinScope<'s, '_, ()>, name: &str) -> v8::Local<'s, v8::Value> {
+    callback_data_index_value(scope, window_surface_replaceable_name_index(name).expect("Window replaceable name should be registered"))
+}
+
 fn window_surface_replaceable_name_index(name: &str) -> Option<usize> {
     WINDOW_SURFACE_REPLACEABLE_NAMES
         .iter()
@@ -722,6 +725,12 @@ const WINDOW_SURFACE_REPLACEABLE_NAMES: &[&str] = &[
     "event",
     "outerHeight",
     "scrollX",
+    "innerHeight",
+    "outerWidth",
+    "devicePixelRatio",
+    "scrollY",
+    "pageXOffset",
+    "pageYOffset",
     "screenLeft",
     "screenTop",
     "screenX",
@@ -1055,7 +1064,6 @@ fn install_window_runtime_state<'s>(
     set_window_origin_runtime_state(scope, global, &origin)?;
 
     let console = build_window_console_object(scope)?;
-    let webkit_storage_info = build_legacy_storage_info_object(scope)?;
     WindowBootstrapGlobalSlotsDeclaration::new(
         console,
         global,
@@ -1063,9 +1071,6 @@ fn install_window_runtime_state<'s>(
         global,
         global,
         secure_context_available,
-        0,
-        1,
-        webkit_storage_info,
         "",
         console,
     )

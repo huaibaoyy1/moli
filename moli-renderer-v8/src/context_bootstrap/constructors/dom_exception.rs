@@ -466,6 +466,12 @@ fn initialize_dom_exception<'s>(
     capture_dom_exception_stack(scope, exception);
 }
 
+/// 初始化 DOMException 的派生实例，名称即接口名；不记录调用栈，与 Chrome 的这类实例一致。
+pub(super) fn initialize_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Object>, message: &str, interface: &str) {
+    dom_exception_declaration(scope, message, interface).initialize(scope, exception).expect("DOMException declaration should initialize");
+    let _ = crate::web_api_interfaces::initialize(scope, exception, interface);
+}
+
 pub(super) fn capture_dom_exception_stack(
     scope: &mut v8::PinScope<'_, '_>,
     exception: v8::Local<'_, v8::Object>,

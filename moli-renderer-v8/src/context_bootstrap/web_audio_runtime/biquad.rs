@@ -68,27 +68,19 @@ pub(super) fn install<'s>(
     );
 }
 
-pub(super) fn create_biquad_filter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !require_base_audio_context(scope, args.this()) {
-        return;
-    }
-    // Match Blink's BiquadFilterNode parameter defaults and float bounds.
-    let nyquist = audio_context_sample_rate(scope, args.this()) / 2.0;
+pub(super) fn create_biquad_filter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_base_audio_context(scope, args.this()) { return; }
+    if let Some(node) = super::construct::create_audio_node(scope, args.this(), "BiquadFilterNode") { rv.set(node.into()); }
+}
+
+/// 按 Chrome 的默认值与参数范围创建滤波器节点，尚未连到任何图。
+pub(super) fn new_biquad_filter<'s>(scope: &mut v8::PinScope<'s, '_>, nyquist: f64) -> v8::Local<'s, v8::Object> {
     let frequency = audio_param(scope, 350.0, 0.0, nyquist);
     let detune = detune_param(scope);
     let q = audio_param(scope, 1.0, f32::MIN as f64, f32::MAX as f64);
     let gain_max = (40.0_f32 * f32::MAX.log10()) as f64;
     let gain = audio_param(scope, 0.0, f32::MIN as f64, gain_max);
-    let node =
-        BiquadFilterNodeObjectDeclaration::new("lowpass", frequency, detune, q, gain)
-            .bind(scope)
-            .expect("BiquadFilterNode declaration should bind");
-    graph::initialize_node(scope, node, args.this());
-    rv.set(node.into());
+    BiquadFilterNodeObjectDeclaration::new("lowpass", frequency, detune, q, gain).bind(scope).expect("BiquadFilterNode declaration should bind")
 }
 
 fn get_frequency_response<'s>(

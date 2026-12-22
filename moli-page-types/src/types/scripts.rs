@@ -488,9 +488,24 @@ pub struct BidiPreloadChannelHandoff {
     pub serialization_options: Option<Value>,
 }
 
+/// 宿主 `addInitScript` 的执行范围。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InitScriptTarget {
+    /// 主页面、iframe 与弹窗。
+    #[default]
+    Page,
+    /// 仅 Dedicated（含嵌套）与 Shared Worker；登记时只检查语法。
+    Worker,
+    /// 以上全部。
+    All,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentStartScript {
     pub registry_key: Option<String>,
+    /// 宿主 `addInitScript` 登记的范围；CDP 与启动参数登记的脚本为 `None`，只在文档中执行且不传给弹窗。
+    pub host_target: Option<InitScriptTarget>,
     /// DevTools session whose Page agent owns a named-world script.
     ///
     /// Blink keeps `InspectorPageAgent` state per DevTools session, so equal
@@ -511,6 +526,7 @@ impl Default for DocumentStartScript {
     fn default() -> Self {
         Self {
             registry_key: None,
+            host_target: None,
             #[cfg(feature = "devtools-protocol")]
             devtools_session: None,
             source: String::new(),
@@ -524,6 +540,16 @@ impl Default for DocumentStartScript {
 }
 
 impl DocumentStartScript {
+    /// 是否在文档（主页面、iframe、弹窗）中执行；无参数，返回布尔，无错误。
+    pub fn runs_in_documents(&self) -> bool {
+        self.host_target != Some(InitScriptTarget::Worker)
+    }
+
+    /// 是否传给 Worker 执行；无参数，返回布尔，无错误。
+    pub fn runs_in_workers(&self) -> bool {
+        matches!(self.host_target, Some(InitScriptTarget::Worker | InitScriptTarget::All))
+    }
+
     pub fn with_registry_key(&self, registry_key: impl Into<String>) -> Self {
         let mut script = self.clone();
         script.registry_key = Some(registry_key.into());

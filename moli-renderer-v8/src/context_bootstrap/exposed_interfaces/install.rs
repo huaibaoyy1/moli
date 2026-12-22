@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use anyhow::{Result, anyhow};
 use moli_v8_util::install_web_api_intrinsic_resolver;
@@ -16,9 +16,11 @@ use crate::util::{
     registered_ecmascript_prototype, v8str,
 };
 
+/// 正式版 Chrome 154 的 `Object.getOwnPropertyNames(window)` 中接口名的先后顺序，每行一个；`Bluetooth*` 按字母序插入（Linux 版没有）。
+const WINDOW_INTERFACE_ORDER: &str = include_str!("window_order.txt");
+
 const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitURL", "URL"),
-    ("webkitAudioContext", "AudioContext"),
     ("WebKitCSSMatrix", "DOMMatrix"),
     ("webkitMediaStream", "MediaStream"),
     ("webkitRTCPeerConnection", "RTCPeerConnection"),
@@ -30,28 +32,15 @@ pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(
     global_template: v8::Local<'s, v8::ObjectTemplate>,
     registry: &Rc<ExposedInterfaceTemplateRegistry>,
 ) -> Result<()> {
-    for metadata in registry.metadata_entries() {
-        if metadata.installation != GlobalInstallation::Lazy
-            || !metadata.exposure.contains(RealmKind::Window)
-        {
-            continue;
-        }
-        let data = v8::Integer::new_from_unsigned(scope, metadata.id.callback_data());
+    let aliases = LEGACY_WINDOW_INTERFACE_ALIASES.iter().filter_map(|&(alias, interface)| Some((alias, registry.id_by_name(interface)?)));
+    let mut entries = registry.metadata_entries().iter().filter(|metadata| metadata.installation == GlobalInstallation::Lazy && metadata.exposure.contains(RealmKind::Window)).map(|metadata| (metadata.name, metadata.id)).chain(aliases).collect::<Vec<_>>();
+    // V8 从后往前登记模板的惰性属性，因此按 Chrome 的顺序倒着安装；名单外的接口排在最后。
+    let ranks = WINDOW_INTERFACE_ORDER.lines().enumerate().map(|(rank, name)| (name, rank)).collect::<HashMap<_, _>>();
+    entries.sort_by_key(|(name, _)| std::cmp::Reverse(ranks.get(name).copied().unwrap_or(usize::MAX)));
+    for (name, id) in entries {
+        let data = v8::Integer::new_from_unsigned(scope, id.callback_data());
         global_template.set_lazy_data_property_with_configuration(
-            v8str(scope, metadata.name).into(),
-            v8::LazyDataPropertyConfiguration::new(exposed_interface_lazy_getter)
-                .data(data.into())
-                .property_attribute(v8::PropertyAttribute::DONT_ENUM)
-                .getter_side_effect_type(v8::SideEffectType::HasNoSideEffect),
-        );
-    }
-    for &(alias, interface) in LEGACY_WINDOW_INTERFACE_ALIASES {
-        let Some(interface_id) = registry.id_by_name(interface) else {
-            continue;
-        };
-        let data = v8::Integer::new_from_unsigned(scope, interface_id.callback_data());
-        global_template.set_lazy_data_property_with_configuration(
-            v8str(scope, alias).into(),
+            v8str(scope, name).into(),
             v8::LazyDataPropertyConfiguration::new(exposed_interface_lazy_getter)
                 .data(data.into())
                 .property_attribute(v8::PropertyAttribute::DONT_ENUM)

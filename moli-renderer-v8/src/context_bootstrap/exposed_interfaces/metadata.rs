@@ -174,7 +174,12 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
 /// `Window` owns the concrete global template and its prototype is needed
 /// while the realm's named-properties chain is assembled.
 const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
-const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[];
+/// 对象会返回给页面、但 Chrome 不在全局对象上公开的接口（IDL 中的 `[LegacyNoInterfaceObject]` 与未上线接口）。
+const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[
+    "CSSFontFaceDescriptors", "CSSFontFeatureValuesMap", "CSSPageDescriptors", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
+    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageAccessHandle", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
+    "WEBGL_lose_context", "WebMCPEvent",
+];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct InterfaceId(u32);

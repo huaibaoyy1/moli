@@ -176,7 +176,7 @@ enum Command {
     #[serde(rename = "huaibaoWebIdl")]
     WebIdl { page: u64, source: String },
     #[serde(rename = "addInitScript")]
-    AddInitScript { page: u64, script: String },
+    AddInitScript { page: u64, script: String, #[serde(default)] target: moli_core::page::InitScriptTarget },
     #[serde(rename = "closePage")]
     ClosePage { page: u64 },
     #[serde(rename = "closeEngine")]

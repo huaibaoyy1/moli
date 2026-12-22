@@ -512,7 +512,7 @@ struct SchedulerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Scheduling)]
 struct SchedulingSurfaceDeclaration {
-    #[webapi(method, name = "isInputPending", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduling"), enumerable)]
+    #[webapi(method, name = "isInputPending", length = 0, callback = crate::context_bootstrap::bulk_surface::is_input_pending_callback, data = crate::util::v8str(scope, "Scheduling"), enumerable)]
     is_input_pending: (),
 }
 

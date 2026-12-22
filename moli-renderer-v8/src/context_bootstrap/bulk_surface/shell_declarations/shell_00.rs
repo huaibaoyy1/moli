@@ -88,7 +88,7 @@ struct AudioDecoderSurfaceDeclaration {
     flush: (),
     #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioDecoder"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioDecoder"), enumerable, returns_promise)]
+    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::webcodecs_support::is_config_supported_callback, data = crate::util::v8str(scope, "AudioDecoder"), enumerable, returns_promise)]
     is_config_supported: (),
 }
 
@@ -111,7 +111,7 @@ struct AudioEncoderSurfaceDeclaration {
     flush: (),
     #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioEncoder"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioEncoder"), enumerable, returns_promise)]
+    #[webapi(static_method, name = "isConfigSupported", length = 1, callback = crate::context_bootstrap::webcodecs_support::is_config_supported_callback, data = crate::util::v8str(scope, "AudioEncoder"), enumerable, returns_promise)]
     is_config_supported: (),
 }
 

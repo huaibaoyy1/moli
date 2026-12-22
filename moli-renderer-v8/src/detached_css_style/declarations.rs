@@ -157,8 +157,7 @@ struct LightweightCssStylePropertiesDeclaration<'scope> {
 
 #[derive(WebApiObject)]
 #[webapi(
-    interface = web_api_interfaces::CSSFontFaceDescriptors,
-    own_to_string_tag = "CSSFontFaceDescriptors"
+    interface = web_api_interfaces::CSSFontFaceDescriptors
 )]
 struct LightweightCssFontFaceDescriptorsDeclaration<'scope> {
     #[webapi(slot = STYLE_INTERFACE_SLOT)]
@@ -169,8 +168,7 @@ struct LightweightCssFontFaceDescriptorsDeclaration<'scope> {
 
 #[derive(WebApiObject)]
 #[webapi(
-    interface = web_api_interfaces::CSSPageDescriptors,
-    own_to_string_tag = "CSSPageDescriptors"
+    interface = web_api_interfaces::CSSPageDescriptors
 )]
 struct LightweightCssPageDescriptorsDeclaration<'scope> {
     #[webapi(slot = STYLE_INTERFACE_SLOT)]

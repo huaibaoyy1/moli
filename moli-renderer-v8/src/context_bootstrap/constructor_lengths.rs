@@ -304,7 +304,7 @@ fn constructor_length(name: &str) -> Option<i32> {
         "RTCEncodedAudioFrame" => Some(1),
         "RTCDtlsTransport" => Some(0),
         "RTCDataChannelEvent" => Some(2),
-        "RTCDTMFToneChangeEvent" => Some(1),
+        "RTCDTMFToneChangeEvent" => Some(2),
         "RTCDTMFSender" => Some(0),
         "RTCCertificate" => Some(0),
         "PromiseRejectionEvent" => Some(2),

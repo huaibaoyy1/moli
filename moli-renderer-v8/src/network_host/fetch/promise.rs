@@ -1,5 +1,8 @@
 use super::*;
 
+/// 网络失败时页面看到的统一文案；具体原因只写入网络记录与日志，与浏览器一致。
+pub(crate) const FAILED_TO_FETCH: &str = "Failed to fetch";
+
 pub(super) fn make_rejected_promise<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &str,

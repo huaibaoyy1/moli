@@ -106,66 +106,19 @@ fn require_base_audio_context<'s>(
     false
 }
 
-fn audio_context_create_oscillator_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !require_base_audio_context(scope, args.this()) {
-        return;
-    }
-    let Some(realm) = args.this().get_creation_context(scope) else { return; };
-    let scope = &mut v8::ContextScope::new(scope, realm);
-    let nyquist = audio_context_sample_rate(scope, args.this()) / 2.0;
-    let frequency = audio_param(scope, 440.0, -nyquist, nyquist);
-    let detune = detune_param(scope);
-    let node = OscillatorNodeObjectDeclaration::new("sine", frequency, detune)
-        .bind(scope)
-        .expect("OscillatorNode declaration should bind");
-    graph::initialize_node(scope, node, args.this());
-    graph::initialize_source(scope, node);
-    rv.set(node.into());
+fn audio_context_create_oscillator_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_base_audio_context(scope, args.this()) { return; }
+    if let Some(node) = construct::create_audio_node(scope, args.this(), "OscillatorNode") { rv.set(node.into()); }
 }
 
-fn audio_context_create_dynamics_compressor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !require_base_audio_context(scope, args.this()) {
-        return;
-    }
-    let Some(realm) = args.this().get_creation_context(scope) else { return; };
-    let scope = &mut v8::ContextScope::new(scope, realm);
-    let threshold = audio_param(scope, -24.0, -100.0, 0.0);
-    let knee = audio_param(scope, 30.0, 0.0, 40.0);
-    let ratio = audio_param(scope, 12.0, 1.0, 20.0);
-    let attack = audio_param(scope, 0.003, 0.0, 1.0);
-    let release = audio_param(scope, 0.25, 0.0, 1.0);
-    let node =
-        DynamicsCompressorNodeObjectDeclaration::new(threshold, knee, ratio, attack, release, 0.0)
-            .bind(scope)
-            .expect("DynamicsCompressorNode declaration should bind");
-    graph::initialize_node(scope, node, args.this());
-    remember_context_compressor(scope, args.this(), node);
-    rv.set(node.into());
+fn audio_context_create_dynamics_compressor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_base_audio_context(scope, args.this()) { return; }
+    if let Some(node) = construct::create_audio_node(scope, args.this(), "DynamicsCompressorNode") { rv.set(node.into()); }
 }
 
-fn audio_context_create_analyser_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !require_base_audio_context(scope, args.this()) {
-        return;
-    }
-    let Some(realm) = args.this().get_creation_context(scope) else { return; };
-    let scope = &mut v8::ContextScope::new(scope, realm);
-    let node = AnalyserNodeObjectDeclaration::new(2048.0, -100.0, -30.0, 0.8)
-        .bind(scope)
-        .expect("AnalyserNode declaration should bind");
-    graph::initialize_node(scope, node, args.this());
-    rv.set(node.into());
+fn audio_context_create_analyser_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_base_audio_context(scope, args.this()) { return; }
+    if let Some(node) = construct::create_audio_node(scope, args.this(), "AnalyserNode") { rv.set(node.into()); }
 }
 
 fn offline_audio_context_start_rendering_callback<'s>(

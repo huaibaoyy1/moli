@@ -22,7 +22,7 @@ const WINDOW_FRAME_ELEMENT_SLOT: &str = "__moliWindowFrameElement";
 pub(crate) use child_context::window_length_getter;
 pub(in crate::context_bootstrap) use bar_props::{bar_prop_visible_getter, install_window_bar_props};
 pub(super) use child_context::{
-    window_credentialless_getter, window_cross_origin_isolated_getter, window_frame_element_getter,
+    window_credentialless_getter, window_cross_origin_isolated_getter, window_is_secure_context_getter, window_frame_element_getter,
 };
 pub(crate) use cross_origin_cache::cached_cross_origin_window_surface;
 pub(super) use cross_origin_cache::initialize_cross_origin_window_cache;

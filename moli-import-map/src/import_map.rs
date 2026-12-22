@@ -16,11 +16,11 @@ impl ImportMap {
         base_url: &Url,
         resolved_modules: &[ResolvedModuleRecord],
     ) -> std::result::Result<(), String> {
-        let source_value: Value = serde_json::from_str(source)
-            .map_err(|error| format!("failed to parse import map: {error}"))?;
+        let source_value: Value = serde_json::from_str(source).map_err(|_| "Failed to parse import map: invalid JSON".to_owned())?;
+        validate_import_map_shape(&source_value).map_err(|message| format!("Failed to parse import map: {message}"))?;
         let integrity = parse_integrity_map(&source_value, base_url)?;
         let parsed = ::import_map::parse_from_value(base_url.clone(), source_value)
-            .map_err(|error| format!("failed to parse import map: {error}"))?;
+            .map_err(|error| format!("Failed to parse import map: {error}"))?;
 
         let mut merged = self.to_json_object();
         self.merge_existing_and_new_import_map(&mut merged, &parsed.import_map, resolved_modules);
@@ -133,6 +133,22 @@ impl ImportMap {
     }
 }
 
+/// 检查顶层结构，返回 Chrome 的错误正文；单个条目的问题只忽略该条目，不在这里报错。
+fn validate_import_map_shape(source: &Value) -> std::result::Result<(), String> {
+    let Value::Object(root) = source else { return Err("not an object".to_owned()) };
+    for key in ["imports", "scopes", "integrity"] {
+        if root.get(key).is_some_and(|value| !value.is_object()) {
+            return Err(format!("\"{key}\" top-level key must be a JSON object."));
+        }
+    }
+    if let Some(Value::Object(scopes)) = root.get("scopes")
+        && let Some((prefix, _)) = scopes.iter().find(|(_, value)| !value.is_object())
+    {
+        return Err(format!("the value of the scope with prefix \"{prefix}\" must be a JSON object."));
+    }
+    Ok(())
+}
+
 fn parse_integrity_map(
     parsed: &Value,
     base_url: &Url,
@@ -140,12 +156,7 @@ fn parse_integrity_map(
     let Some(integrity) = parsed.get("integrity") else {
         return Ok(HashMap::new());
     };
-    let Value::Object(integrity) = integrity else {
-        return Err(
-            "failed to parse import map: \"integrity\" top-level key must be a JSON object"
-                .to_owned(),
-        );
-    };
+    let Value::Object(integrity) = integrity else { return Ok(HashMap::new()) };
     let mut normalized = HashMap::new();
     for (raw_key, value) in integrity {
         let Some(url) = resolve_url_like_module_specifier(raw_key, base_url) else {

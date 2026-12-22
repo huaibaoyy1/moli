@@ -28,7 +28,6 @@ use crate::network::ResourceRequestClient;
 use crate::script_vm::{ScriptVm, ScriptVmDefaultWorldBootstrap, StandaloneScriptVmHarness};
 use crate::types::{
     ModuleGraphFetchCompletion, ModuleGraphFetchOrdering, ModuleGraphFetchRequester,
-    ScriptErrorConstructorKind,
 };
 use crate::util::v8str;
 use moli_fetch::FetchConfig;
@@ -1663,7 +1662,7 @@ fn wasm_compile_with_options_does_not_use_page_webassembly_constructor() {
 }
 
 #[test]
-fn native_module_errors_classify_caught_v8_type_errors() {
+fn native_module_errors_keep_the_original_exception_and_location() {
     ensure_v8();
     let mut isolate = v8::Isolate::new(v8::CreateParams::default());
     let scope = pin!(v8::HandleScope::new(&mut isolate));
@@ -1676,9 +1675,10 @@ fn native_module_errors_classify_caught_v8_type_errors() {
     let script = v8::Script::compile(&scope, source, None).expect("valid script");
     assert!(crate::script_execution::execute_compiled_script(&mut scope, script).is_none());
     let exception = scope.exception().expect("V8 should throw a TypeError");
-    let caught_constructor = super::script_error_constructor_kind_from_value(&mut scope, exception);
-    assert_eq!(
-        caught_constructor,
-        Some(ScriptErrorConstructorKind::TypeError)
-    );
+    let error = super::native_module_evaluation_exception_error(&mut scope, exception, "evaluate");
+    let stored = crate::script_exception::stored_script_exception(&mut scope, error.error_constructor()).expect("exception should be stored");
+    assert_eq!((stored.line, stored.column), (1, 6));
+    assert!(stored.message.starts_with("Uncaught TypeError: "), "{}", stored.message);
+    let value = v8::Local::new(&scope, &stored.value);
+    assert!(value.strict_equals(exception));
 }

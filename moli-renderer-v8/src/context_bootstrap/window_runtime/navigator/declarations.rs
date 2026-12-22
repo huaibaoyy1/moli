@@ -26,7 +26,7 @@ pub(crate) use legacy_storage_quota::{
     LegacyStorageQuotaCallbackTaskEffect,
 };
 pub(in crate::context_bootstrap) use legacy_storage_quota::{
-    build_legacy_storage_info_object, build_legacy_storage_quota_object,
+    build_legacy_storage_quota_object,
 };
 
 const PERMISSION_STATUS_NAME_SLOT: &str = "__moliPermissionStatusName";
@@ -256,7 +256,7 @@ struct NavigatorUaDataHighEntropySnapshotDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(fragment, prototype = "StorageEstimate")]
+#[webapi(plain)]
 struct StorageEstimateObjectDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     quota: f64,
@@ -602,6 +602,12 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
             return;
         }
     };
+    if permission_name == PUSH_WITHOUT_USER_VISIBLE {
+        let error = moli_v8_util::dom_exception_value(scope, "NotSupportedError", "Failed to execute 'query' on 'Permissions': Push Permission without userVisibleOnly:true isn't supported yet.");
+        let _ = resolver.reject(scope, error);
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
     if let Some(message) = permission_unavailable_message(&permission_name) {
         let message = format!("Failed to execute 'query' on 'Permissions': {message}");
         let error = v8_string(scope, &message).map(|message| moli_v8_util::type_error(scope, message)).unwrap_or_else(|| v8::undefined(scope).into());
@@ -638,6 +644,9 @@ fn permission_unavailable_message(name: &str) -> Option<&'static str> {
 /// Chrome 154 的 `PermissionName` 枚举；不在表中的名称按 WebIDL 枚举错误拒绝。
 const PERMISSION_NAMES: &[&str] = &["accelerometer", "ambient-light-sensor", "background-fetch", "background-sync", "camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation", "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network-access", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation", "window-management"];
 
+/// `push` 查询缺少 `userVisibleOnly: true` 时的内部标记；不是合法权限名，不会与页面输入冲突。
+const PUSH_WITHOUT_USER_VISIBLE: &str = "push:not-user-visible";
+
 fn permission_query_name<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -665,6 +674,11 @@ fn permission_query_name<'s>(
             descriptor_object,
         )?;
         let _ = (midi.name, midi.sysex);
+    }
+
+    if descriptor.name == "push" {
+        let visible = webidl::property_result(scope, descriptor_object, "userVisibleOnly", webidl::Context::member("PushPermissionDescriptor", "userVisibleOnly"))?;
+        if !visible.is_some_and(|visible| visible.boolean_value(scope)) { return Ok(PUSH_WITHOUT_USER_VISIBLE.to_owned()); }
     }
 
     Ok(descriptor.name)

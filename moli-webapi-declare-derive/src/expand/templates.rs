@@ -1,6 +1,7 @@
 struct FunctionTemplateFieldExpansions {
     template_methods: Vec<proc_macro2::TokenStream>,
     prototype_methods: Vec<proc_macro2::TokenStream>,
+    prototype_member_names: Vec<Option<LitStr>>,
 }
 
 fn expand_function_template_fields(
@@ -9,8 +10,11 @@ fn expand_function_template_fields(
 ) -> Result<FunctionTemplateFieldExpansions, Error> {
     let mut template_methods = Vec::new();
     let mut prototype_methods = Vec::new();
+    let mut prototype_member_names = Vec::new();
     let mut method_bindings = HashMap::new();
     for (index, DeclaredField { field, attrs }) in fields.iter().enumerate() {
+        prototype_member_names.resize(prototype_methods.len(), None);
+        prototype_member_names.push(webapi_field_name_literal(attrs.name.as_ref()));
         if matches!(attrs.kind, FieldKind::Constant) {
             template_methods.push(expand_function_template_constant_field(
                 field,
@@ -84,9 +88,11 @@ fn expand_function_template_fields(
             ));
         }
     }
+    prototype_member_names.truncate(prototype_methods.len());
     Ok(FunctionTemplateFieldExpansions {
         template_methods,
         prototype_methods,
+        prototype_member_names,
     })
 }
 

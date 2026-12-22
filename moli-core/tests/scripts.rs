@@ -3026,10 +3026,9 @@ async fn dynamic_module_pending_star_final_missing_reports_link_failure_instead_
     );
     assert_eq!(
         diagnostic_global(&page, "dynamicPendingStarFinalMissingWindowError"),
-        Some(&JsValueSnapshot::String(format!(
-            "ModuleLinkFailed: module `{}` does not export `missingValue`",
-            server.url("/assets/module_pending_star_cycle_b.mjs")
-        )))
+        Some(&JsValueSnapshot::String(
+            "The requested module './module_pending_star_cycle_b.mjs' does not provide an export named 'missingValue'".to_owned()
+        ))
     );
 
     server.shutdown().await;
@@ -3574,10 +3573,9 @@ async fn parser_owned_module_pending_star_final_missing_reports_link_failure_ins
     );
     assert_eq!(
         diagnostic_global(&page, "parserOwnedPendingStarFinalMissingWindowError"),
-        Some(&JsValueSnapshot::String(format!(
-            "ModuleLinkFailed: module `{}` does not export `missingValue`",
-            server.url("/assets/module_pending_star_cycle_b.mjs")
-        )))
+        Some(&JsValueSnapshot::String(
+            "The requested module './module_pending_star_cycle_b.mjs' does not provide an export named 'missingValue'".to_owned()
+        ))
     );
 
     server.shutdown().await;

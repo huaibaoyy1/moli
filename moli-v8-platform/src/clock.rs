@@ -23,6 +23,9 @@ pub fn clock_for_isolate(isolate: &mut v8::Isolate) -> PageClock {
     clock
 }
 
+/// 借用 isolate 已安装的时钟；参数为所属 isolate，未安装返回 None，无错误。只读 isolate 槽，不锁全局表也不克隆，供取时热路径使用。
+pub fn isolate_clock(isolate: &v8::Isolate) -> Option<&PageClock> { isolate.get_slot::<ClockRegistration>().map(|slot| &slot.clock) }
+
 /// 读取当前进入isolate的时钟；无参数，未进入返回None，无错误，不用于后台任务单调计时。
 pub fn current_clock() -> Option<PageClock> { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&v8::Platform::current_isolate_address()).cloned() }
 

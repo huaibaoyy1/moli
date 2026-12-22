@@ -1137,8 +1137,7 @@ async fn opener_calling_popup_fetch_uses_popup_response_csp() {
                                         globalThis.__popupFetchCspObserved = JSON.stringify({
                                             name: error && error.name,
                                             isTypeError: error instanceof TypeError,
-                                            hasCspMessage: String(error && error.message)
-                                                .includes("Content Security Policy"),
+                                            message: error && error.message,
                                             events: globalThis.__popupFetchCspEvents,
                                         });
                                     }
@@ -1172,7 +1171,7 @@ async fn opener_calling_popup_fetch_uses_popup_response_csp() {
             json!({
                 "name": "TypeError",
                 "isTypeError": true,
-                "hasCspMessage": true,
+                "message": "Failed to fetch",
                 "events": [{
                     "blockedURI": "data",
                     "effectiveDirective": "connect-src",
@@ -1649,7 +1648,7 @@ async fn window_fetch_redirect_error_rejects_before_following_redirect() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasRedirectModeMessage: String(error && error.message).includes("redirect mode error"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -1677,7 +1676,7 @@ async fn window_fetch_redirect_error_rejects_before_following_redirect() {
             server.await.expect("redirect-error fetch server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasRedirectModeMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -1922,7 +1921,7 @@ async fn window_fetch_no_cors_opaque_response_blocking_returns_empty_opaque_resp
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasOrbMessage: String(error && error.message).includes("OpaqueResponseBlocking"),
+                                        message: error && error.message,
                                     }});
                                 }}
                             ).finally(() => {{
@@ -2107,7 +2106,7 @@ async fn window_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCorpMessage: String(error && error.message).includes("Cross-Origin-Resource-Policy"),
+                                        message: error && error.message,
                                     }});
                                 }}
                             ).finally(() => {{
@@ -2139,7 +2138,7 @@ async fn window_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
                 .contains("sec-fetch-mode: no-cors\r\n"));
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasCorpMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2180,7 +2179,7 @@ async fn window_fetch_redirect_loop_rejects_and_records_network_failure() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasRedirectLimitMessage: String(error && error.message).includes("redirect limit exceeded"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -2208,7 +2207,7 @@ async fn window_fetch_redirect_loop_rejects_and_records_network_failure() {
             server.await.expect("redirect-loop fetch server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasRedirectLimitMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2255,7 +2254,7 @@ async fn window_fetch_cross_origin_redirect_without_cors_rejects_and_records_fai
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCorsMessage: String(error && error.message).includes("CORS check failed"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -2288,7 +2287,7 @@ async fn window_fetch_cross_origin_redirect_without_cors_rejects_and_records_fai
                 .expect("CORS redirect target server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasCorsMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2353,7 +2352,7 @@ async fn window_fetch_document_csp_blocks_cross_origin_redirect_final_url() {
                                     globalThis.__fetchObserved = {{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCspMessage: String(error && error.message).includes("Content Security Policy"),
+                                        message: error && error.message,
                                         events: globalThis.__fetchCspEvents,
                                     }};
                                 }},
@@ -2400,7 +2399,7 @@ async fn window_fetch_document_csp_blocks_cross_origin_redirect_final_url() {
                 json!({
                     "name": "TypeError",
                     "isTypeError": true,
-                    "hasCspMessage": true,
+                    "message": "Failed to fetch",
                     "events": [{
                         "blockedURI": target_url,
                         "effectiveDirective": "connect-src",

@@ -4342,7 +4342,7 @@ async fn worker_module_dynamic_css_import_rejects_invalid_module_type() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"TypeError","type":true,"message":"module type `css` is not a valid module type for dynamic import `data:text/css,.answer{}`"}"#
+        r#"{"name":"TypeError","type":true,"message":"\"css\" is not a valid module type."}"#
     );
 }
 
@@ -4375,7 +4375,7 @@ async fn worker_module_dynamic_text_import_rejects_invalid_module_type() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"TypeError","type":true,"message":"module type `text` is not a valid module type for dynamic import `data:text/plain,hello`"}"#
+        r#"{"name":"TypeError","type":true,"message":"\"text\" is not a valid module type."}"#
     );
 }
 
@@ -4400,7 +4400,7 @@ async fn worker_module_static_text_import_rejects_invalid_module_type() {
     match msg {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `text` is not a valid module type"),
+                message.contains("\"text\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -4429,7 +4429,7 @@ async fn worker_module_static_css_import_rejects_invalid_module_type() {
     match msg {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `css` is not a valid module type"),
+                message.contains("\"css\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -5642,7 +5642,7 @@ async fn service_worker_module_static_css_import_rejects_invalid_module_type() {
     match message {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `css` is not a valid module type"),
+                message.contains("\"css\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -5678,7 +5678,7 @@ async fn service_worker_module_static_text_import_rejects_invalid_module_type() 
     match message {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `text` is not a valid module type"),
+                message.contains("\"text\" is not a valid module type."),
                 "{message}"
             );
         }

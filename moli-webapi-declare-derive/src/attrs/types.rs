@@ -97,6 +97,7 @@ pub(crate) struct FunctionTemplateAttrs {
     pub(crate) intrinsic_prototype_parent: Option<Expr>,
     pub(crate) prototype_to_string_tag: Option<LitStr>,
     pub(crate) readonly_prototype: bool,
+    pub(crate) selectable: bool,
     pub(crate) rename_all: RenameRule,
     pub(crate) default_enumerable: bool,
 }

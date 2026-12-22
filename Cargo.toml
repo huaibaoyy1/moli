@@ -96,7 +96,7 @@ members = [
     "moli-http-cache",
     "moli-wpt-compat"
 ]
-exclude = ["vendor/stylo-0.20.0", "vendor/xml5ever-0.39.0"]
+exclude = ["vendor/url-2.5.8", "vendor/stylo-0.20.0", "vendor/xml5ever-0.39.0"]
 
 [workspace.package]
 license = "MIT OR Apache-2.0"
@@ -110,6 +110,8 @@ tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a
 parley = { git = "https://github.com/lexmount/parley", rev = "d0f5452487b872562102fde2c133d445272bcccc" }
 fontique = { git = "https://github.com/lexmount/parley", rev = "d0f5452487b872562102fde2c133d445272bcccc" }
 xml5ever = { path = "vendor/xml5ever-0.39.0" }
+# 主机名空格按 Chrome 编码为 %20，见该目录的 MOLI_VENDORING.md。
+url = { path = "vendor/url-2.5.8" }
 curl = { git = "https://github.com/lexmount/curl-rust", rev = "a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758" }
 curl-sys = { git = "https://github.com/lexmount/curl-rust", rev = "a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758" }
 cookie = { git = "https://github.com/ldm0/cookie-rs", branch = "priority" }

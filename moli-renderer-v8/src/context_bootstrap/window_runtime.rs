@@ -24,7 +24,7 @@ pub(crate) use navigator::{
 pub(super) use navigator::{
     install_navigator_subobject_template_bindings, navigator_subobject_value_getter_callback,
     navigator_subobject_handler_getter_callback, navigator_subobject_handler_setter_callback,
-    build_legacy_storage_info_object, build_legacy_storage_quota_object,
+    build_legacy_storage_quota_object,
     build_navigator_ua_data_object, global_caches_getter_callback, install_cache_template_bindings,
     navigator_get_battery_callback, navigator_java_enabled_callback,
     navigator_media_devices_get_user_media_callback, navigator_permissions_query_callback,

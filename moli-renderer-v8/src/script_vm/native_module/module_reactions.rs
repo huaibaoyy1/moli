@@ -285,7 +285,7 @@ impl ScriptVm {
         request: PendingDynamicModuleImport,
         message: &str,
     ) -> std::result::Result<(), ModuleLoadError> {
-        self.reject_native_dynamic_module_import_with_constructor(request, message, None)
+        self.reject_native_dynamic_module_import_with_constructor(request, ModuleLoadStage::Evaluate, message, None)
     }
     #[cfg(test)]
     pub(crate) fn reject_native_dynamic_module_import_with_error(
@@ -295,6 +295,7 @@ impl ScriptVm {
     ) -> std::result::Result<(), ModuleLoadError> {
         self.reject_native_dynamic_module_import_with_constructor(
             request,
+            error.stage(),
             error.message(),
             error.error_constructor(),
         )
@@ -302,6 +303,7 @@ impl ScriptVm {
     pub(super) fn reject_native_dynamic_module_import_with_constructor(
         &mut self,
         request: PendingDynamicModuleImport,
+        stage: ModuleLoadStage,
         message: &str,
         error_constructor: Option<ScriptErrorConstructorKind>,
     ) -> std::result::Result<(), ModuleLoadError> {
@@ -312,14 +314,7 @@ impl ScriptVm {
                 let context = v8::Local::new(scope, request.context());
                 let scope = &mut v8::ContextScope::new(scope, context);
                 let resolver = v8::Local::new(scope, request.resolver());
-                let message = v8_string(scope, message);
-                let exception = message
-                    .and_then(|message| {
-                        error_constructor
-                            .and_then(|kind| script_error_value(scope, kind, message))
-                            .or_else(|| Some(moli_v8_util::type_error(scope, message)))
-                    })
-                    .unwrap_or_else(|| v8::undefined(scope).into());
+                let exception = crate::script_exception::dynamic_import_rejection(scope, &request, stage, message, error_constructor);
                 let _ = resolver.reject(scope, exception);
                 Self::perform_microtask_checkpoints(scope, None)?;
                 Ok(())

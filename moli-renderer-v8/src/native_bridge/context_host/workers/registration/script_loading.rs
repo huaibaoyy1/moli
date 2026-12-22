@@ -133,11 +133,11 @@ fn loaded_worker_script_from_navigation_response(
             network_response: response,
         });
     }
-    if let Err(error) = crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    ) {
+    let check_mime = match script_kind {
+        WorkerScriptKind::Classic => crate::worker::ensure_classic_worker_main_script_mime,
+        WorkerScriptKind::Module => crate::worker::ensure_worker_script_mime_acceptable,
+    };
+    if let Err(error) = check_mime(&response.final_url, &response.headers, response.body_bytes()) {
         return Err(WorkerScriptLoadFailure::with_response(error, response));
     }
 

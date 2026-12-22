@@ -430,7 +430,17 @@ pub(super) fn ensure_navigation_performance_entry<'s>(
     );
     apply_lifecycle_to_navigation_entry(scope, performance, entry);
     append_performance_entry(scope, performance, entry);
+    append_initial_visibility_entry(scope, performance);
     entry
+}
+
+/// 在导航条目之后写入文档的初始可见性条目，起点与时长都是 0；Worker 没有文档，不写。
+fn append_initial_visibility_entry<'s>(scope: &mut v8::PinScope<'s, '_>, performance: v8::Local<'s, v8::Object>) {
+    let Some(host) = context_host_ptr_from_global_bridge(scope) else { return };
+    // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读。
+    let name = if unsafe { &*host }.document_activity().visible { "visible" } else { "hidden" };
+    let entry = create_performance_entry(scope, "visibility-state", name, 0.0, 0.0, None);
+    append_performance_entry(scope, performance, entry);
 }
 
 /// 把主文档响应的协议、状态码、类型与已收到的大小写入导航条目；没有网络响应的文档保持缺省值。

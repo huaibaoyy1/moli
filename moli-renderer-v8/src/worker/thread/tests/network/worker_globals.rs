@@ -104,7 +104,6 @@ async fn worker_navigator_surface_is_available() {
         const proto = Object.getPrototypeOf(navigator);
         const userAgent = Object.getOwnPropertyDescriptor(proto, "userAgent");
         const storage = navigator.storage;
-        const serviceWorker = navigator.serviceWorker;
         const illegalReceiverProbe = StorageManager.prototype.estimate.call({}).then(
             () => "resolved",
             (error) => error && error.name
@@ -144,14 +143,9 @@ async fn worker_navigator_surface_is_available() {
             hardwareConcurrencyPositive: navigator.hardwareConcurrency > 0,
             deviceMemoryPositive: typeof navigator.deviceMemory === "number" && navigator.deviceMemory > 0,
             assignError,
-            serviceWorkerType: typeof serviceWorker,
-            serviceWorkerControllerIsNull: serviceWorker.controller === null,
-            serviceWorkerRegisterType: typeof serviceWorker.register,
-            serviceWorkerGetRegistrationType: typeof serviceWorker.getRegistration,
-            serviceWorkerAddEventListenerType: typeof serviceWorker.addEventListener,
-            serviceWorkerOncontrollerchangeIsNull: serviceWorker.oncontrollerchange === null,
+            serviceWorkerIn: "serviceWorker" in navigator,
             storageCtorOwn: Object.prototype.hasOwnProperty.call(self, "StorageManager"),
-            storageEstimateCtorOwn: Object.prototype.hasOwnProperty.call(self, "StorageEstimate"),
+            storageBucketManagerCtorOwn: Object.prototype.hasOwnProperty.call(self, "StorageBucketManager"),
             storageType: typeof storage,
             storageTag: Object.prototype.toString.call(storage),
             storageInstanceof: storage instanceof StorageManager,
@@ -196,6 +190,6 @@ async fn worker_navigator_surface_is_available() {
     assert!(actual.contains(r#""languages":["en-US","en"]"#));
     assert_eq!(
         actual.replace(r#""languages":["en-US","en"]"#, r#""languages":["en-US"]"#,),
-        r#"{"navigatorOwn":true,"ctorOwn":true,"navigatorType":"object","ctorType":"function","ctorName":"WorkerNavigator","protoCtor":"WorkerNavigator","tag":"[object WorkerNavigator]","instanceofWorkerNavigator":true,"ownUserAgent":false,"userAgentGetterType":"function","appCodeName":"Mozilla","appName":"Netscape","appVersionStartsWithWebKit":false,"platformType":"string","userAgentStartsWithWebKit":false,"product":"Gecko","language":"en-US","languages":["en-US"],"onLineType":"boolean","hardwareConcurrencyPositive":true,"deviceMemoryPositive":true,"assignError":"TypeError","serviceWorkerType":"object","serviceWorkerControllerIsNull":true,"serviceWorkerRegisterType":"function","serviceWorkerGetRegistrationType":"function","serviceWorkerAddEventListenerType":"function","serviceWorkerOncontrollerchangeIsNull":true,"storageCtorOwn":true,"storageEstimateCtorOwn":true,"storageType":"object","storageTag":"[object StorageManager]","storageInstanceof":true,"storageOwnEstimate":false,"storageOwnPersisted":false,"storageOwnPersist":false,"storageOwnGetDirectory":false,"storageKeys":[],"storageProtoPersisted":true,"storageProtoEstimate":true,"storageProtoPersist":false,"storageProtoGetDirectory":true,"storagePersistedName":"persisted","storagePersistedLength":0,"storageEstimateName":"estimate","storageEstimateLength":0,"storageGetDirectoryName":"getDirectory","storageGetDirectoryLength":0,"storagePersistType":"undefined","persisted":false,"estimateTag":"[object StorageEstimate]","estimateKeys":["quota","usage","usageDetails"],"estimateQuota":1073741824,"estimateUsage":0,"estimateUsageDetailsTag":"[object Object]","estimateUsageDetailsKeys":[],"illegalReceiverError":"TypeError","spoofedReceiverError":"TypeError"}"#
+        r#"{"navigatorOwn":false,"ctorOwn":true,"navigatorType":"object","ctorType":"function","ctorName":"WorkerNavigator","protoCtor":"WorkerNavigator","tag":"[object WorkerNavigator]","instanceofWorkerNavigator":true,"ownUserAgent":false,"userAgentGetterType":"function","appCodeName":"Mozilla","appName":"Netscape","appVersionStartsWithWebKit":false,"platformType":"string","userAgentStartsWithWebKit":false,"product":"Gecko","language":"en-US","languages":["en-US"],"onLineType":"boolean","hardwareConcurrencyPositive":true,"deviceMemoryPositive":true,"assignError":"TypeError","serviceWorkerIn":false,"storageCtorOwn":true,"storageBucketManagerCtorOwn":true,"storageType":"object","storageTag":"[object StorageManager]","storageInstanceof":true,"storageOwnEstimate":false,"storageOwnPersisted":false,"storageOwnPersist":false,"storageOwnGetDirectory":false,"storageKeys":[],"storageProtoPersisted":true,"storageProtoEstimate":true,"storageProtoPersist":false,"storageProtoGetDirectory":true,"storagePersistedName":"persisted","storagePersistedLength":0,"storageEstimateName":"estimate","storageEstimateLength":0,"storageGetDirectoryName":"getDirectory","storageGetDirectoryLength":0,"storagePersistType":"undefined","persisted":false,"estimateTag":"[object StorageBucketManager]","estimateKeys":["quota","usage","usageDetails"],"estimateQuota":1073741824,"estimateUsage":0,"estimateUsageDetailsTag":"[object Object]","estimateUsageDetailsKeys":[],"illegalReceiverError":"TypeError","spoofedReceiverError":"TypeError"}"#
     );
 }

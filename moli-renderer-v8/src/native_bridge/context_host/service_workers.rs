@@ -69,6 +69,8 @@ pub(crate) struct PendingServiceWorkerRegister {
     pub(crate) owner: ServiceWorkerWindowOwner,
     pub(crate) context: v8::Global<v8::Context>,
     pub(crate) resolver: v8::Global<v8::PromiseResolver>,
+    /// 注册失败时放在错误正文前的说明，含作用域与脚本地址。
+    pub(crate) error_prefix: String,
 }
 
 pub(crate) struct PendingServiceWorkerReady {
@@ -504,6 +506,8 @@ impl JsContextHost {
         scope: &mut v8::PinScope<'_, '_>,
         resolver: v8::Local<'_, v8::PromiseResolver>,
         owner: ServiceWorkerWindowOwner,
+        scope_url: &url::Url,
+        script_url: &url::Url,
     ) -> (
         u64,
         WindowDocumentOwner,
@@ -516,6 +520,7 @@ impl JsContextHost {
                 owner,
                 context: v8::Global::new(scope, scope.get_current_context()),
                 resolver: v8::Global::new(scope, resolver),
+                error_prefix: format!("Failed to register a ServiceWorker for scope ('{scope_url}') with script ('{script_url}')"),
             },
         );
         tracing::debug!(

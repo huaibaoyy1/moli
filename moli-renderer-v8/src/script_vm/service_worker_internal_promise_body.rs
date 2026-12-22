@@ -44,6 +44,7 @@ impl ScriptVm {
 
         let context = pending.context;
         let resolver = pending.resolver;
+        let error_prefix = pending.error_prefix;
         let context_ptr: *const v8::Global<v8::Context> = &context;
         self.with_context_scope_by_ptr(context_ptr, move |scope, _host_ptr| {
             let resolver = v8::Local::new(scope, &resolver);
@@ -52,6 +53,7 @@ impl ScriptVm {
                 resolver,
                 owner.dispatch_scope(),
                 completion.result,
+                &error_prefix,
             );
             Ok(())
         })?;

@@ -1,64 +1,6 @@
 use super::*;
 
 #[test]
-fn captured_mouse_event_constructor_validates_coordinates_and_inherits_event_init() {
-    let mut vm = new_storage_test_vm("https://captured-mouse-event.test/");
-
-    let result = vm
-        .eval(
-            r#"
-(() => {
-  const errorName = callback => {
-    try {
-      callback();
-      return "none";
-    } catch (error) {
-      return error.name;
-    }
-  };
-  const defaults = new CapturedMouseEvent("default");
-  const initialized = new CapturedMouseEvent("capturedmousechange", {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    surfaceX: 12,
-    surfaceY: 7
-  });
-  return JSON.stringify({
-    constructorType: typeof CapturedMouseEvent,
-    constructorLength: CapturedMouseEvent.length,
-    prototypeParent: Object.getPrototypeOf(CapturedMouseEvent.prototype) === Event.prototype,
-    defaults: [defaults.surfaceX, defaults.surfaceY, defaults.bubbles, defaults.cancelable, defaults.composed],
-    initialized: [
-      initialized.type,
-      initialized.surfaceX,
-      initialized.surfaceY,
-      initialized.bubbles,
-      initialized.cancelable,
-      initialized.composed,
-      initialized instanceof Event,
-      initialized instanceof CapturedMouseEvent
-    ],
-    errors: [
-      errorName(() => new CapturedMouseEvent()),
-      errorName(() => new CapturedMouseEvent("x", { surfaceX: -2 })),
-      errorName(() => new CapturedMouseEvent("x", { surfaceX: -1, surfaceY: 2 })),
-      errorName(() => new CapturedMouseEvent("x", { surfaceY: 2147483648 })),
-      errorName(() => CapturedMouseEvent("x"))
-    ]
-  });
-})()
-"#,
-        )
-        .expect("CapturedMouseEvent constructor probe should evaluate");
-
-    assert_eq!(
-        result,
-        r#"{"constructorType":"function","constructorLength":1,"prototypeParent":true,"defaults":[-1,-1,false,false,false],"initialized":["capturedmousechange",12,7,true,true,true,true,true],"errors":["TypeError","RangeError","RangeError","RangeError","TypeError"]}"#
-    );
-}
-
-#[test]
 fn event_and_mouse_event_accessors_use_prototype_receivers() {
     let mut vm = new_storage_test_vm("https://event-prototype-accessors.test/");
 

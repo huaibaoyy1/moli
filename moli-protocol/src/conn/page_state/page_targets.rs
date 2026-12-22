@@ -1557,6 +1557,7 @@ mod tests {
                     world_name: None,
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             ));
         context

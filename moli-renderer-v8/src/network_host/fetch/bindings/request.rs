@@ -1,52 +1,20 @@
-use super::super::input::ParsedWindowFetchInput;
 use super::super::*;
-use crate::network_host::url_helpers::ResolveContextUrlError;
-use std::fmt;
+use crate::webidl;
 
-#[derive(Debug)]
+/// 窗口 `fetch()` 发送前的失败原因。
 pub(super) enum FetchPrepareError {
-    DocumentExecutionContextUnavailable,
-    ResourceLoaderUnavailable,
-    ExecutionContextRetired,
-    PolicyContextUnavailable,
-    ReportContextUnavailable,
-    Url(ResolveContextUrlError),
+    /// 所属文档、资源加载器或策略上下文已经销毁。
+    ContextUnavailable,
+    /// 地址无法解析或包含凭据。
+    Url(webidl::WebIdlError),
 }
 
-impl From<ResolveContextUrlError> for FetchPrepareError {
-    fn from(error: ResolveContextUrlError) -> Self {
-        Self::Url(error)
-    }
-}
-
-impl fmt::Display for FetchPrepareError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl FetchPrepareError {
+    /// 转换为抛给页面的错误；上下文销毁与浏览器一致，提示全局环境正在关闭。
+    pub(super) fn into_webidl_error(self) -> webidl::WebIdlError {
         match self {
-            Self::DocumentExecutionContextUnavailable => {
-                f.write_str("fetch: Document execution context is unavailable")
-            }
-            Self::ResourceLoaderUnavailable => {
-                f.write_str("fetch: Document resource loader is unavailable")
-            }
-            Self::ExecutionContextRetired => {
-                f.write_str("fetch: Window execution context owner is retired")
-            }
-            Self::PolicyContextUnavailable => {
-                f.write_str("fetch: document policy context is unavailable")
-            }
-            Self::ReportContextUnavailable => {
-                f.write_str("fetch: document report context is unavailable")
-            }
-            Self::Url(error) => error.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for FetchPrepareError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Url(error) => Some(error),
-            _ => None,
+            Self::ContextUnavailable => webidl::WebIdlError::custom_message("The global scope is shutting down."),
+            Self::Url(error) => error,
         }
     }
 }
@@ -86,10 +54,11 @@ impl PreparedWindowFetchRequest {
 
 pub(super) fn prepare_window_fetch_request<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    parsed: ParsedWindowFetchInput,
+    parsed: RequestConstructionState,
     fetch_context: crate::native_bridge::WindowFetchContext,
     host: &JsContextHost,
 ) -> Result<PreparedWindowFetchRequest, FetchPrepareError> {
+    let (request_mode, credentials_mode, priority) = (parsed.request_mode(), parsed.credentials_mode(), parsed.priority_hint());
     let request_headers = parsed.headers;
     // Receiver capture and WebIDL conversion are complete before this pure
     // preparation stage. Never inspect `args.this()` here: doing so could bind
@@ -98,13 +67,13 @@ pub(super) fn prepare_window_fetch_request<'s>(
     let request_scope = fetch_context.request_target().dispatch_scope();
     let document_target = host
         .current_window_document_task_target_for_dispatch_scope(request_scope)
-        .ok_or(FetchPrepareError::DocumentExecutionContextUnavailable)?;
+        .ok_or(FetchPrepareError::ContextUnavailable)?;
     let resource_loader = host
         .document_resource_loader_for_window_owner(document_target.owner())
-        .ok_or(FetchPrepareError::ResourceLoaderUnavailable)?;
+        .ok_or(FetchPrepareError::ContextUnavailable)?;
     let environment = host
         .subresource_request_environment(&resource_loader, request_scope)
-        .ok_or(FetchPrepareError::ExecutionContextRetired)?;
+        .ok_or(FetchPrepareError::ContextUnavailable)?;
     let crate::network::context::SubresourceRequestEnvironment {
         document_url,
         base_url,
@@ -113,10 +82,10 @@ pub(super) fn prepare_window_fetch_request<'s>(
     } = environment;
     let connect_policy = host
         .document_connect_policy_snapshot_for_owner(request_scope)
-        .ok_or(FetchPrepareError::PolicyContextUnavailable)?;
+        .ok_or(FetchPrepareError::ContextUnavailable)?;
     let csp_report_context =
         crate::network_host::capture_window_csp_report_request_context(scope, host, request_scope)
-            .ok_or(FetchPrepareError::ReportContextUnavailable)?;
+            .ok_or(FetchPrepareError::ContextUnavailable)?;
     let document_referrer_policy =
         effective_subresource_referrer_policy(scope, host, request_scope);
     let policy_context = effective_subresource_policy_context(scope, host, request_scope);
@@ -124,7 +93,7 @@ pub(super) fn prepare_window_fetch_request<'s>(
     let cors_preflight_request_headers = request_headers.clone();
     let request_headers =
         merge_byte_string_request_headers(host.extra_http_headers(), &request_headers);
-    let resolved_url = resolve_context_url(&base_url, &parsed.url, None)?;
+    let resolved_url = resolve_fetch_url(&base_url, &parsed.url).map_err(FetchPrepareError::Url)?;
 
     Ok(PreparedWindowFetchRequest {
         frame_id,
@@ -142,10 +111,10 @@ pub(super) fn prepare_window_fetch_request<'s>(
         request_headers,
         cors_preflight_request_headers,
         body: parsed.body,
-        request_mode: parsed.request_mode,
-        credentials_mode: parsed.credentials_mode,
+        request_mode,
+        credentials_mode,
         redirect_mode: parsed.redirect_mode,
-        priority: parsed.priority,
+        priority,
         cache: parsed.cache,
         referrer: parsed.referrer,
         referrer_policy: parsed.referrer_policy,

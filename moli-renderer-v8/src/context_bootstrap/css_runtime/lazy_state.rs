@@ -135,6 +135,8 @@ fn build_css_namespace_with_state<'s>(
     .unwrap_or(false)
     .then_some(())
     .ok_or_else(|| anyhow!("failed to install lazy CSS.highlights"))?;
+    let secure_context = get_private_value(scope, owner, GLOBAL_SECURE_CONTEXT_SLOT).is_some_and(|value| value.is_true());
+    super::typed_om::math::install_unit_factories(scope, css, secure_context);
     set_private_value(scope, owner, CSS_NAMESPACE_SLOT, css.into());
     Ok(css)
 }

@@ -499,29 +499,27 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
   style.textContent = '@page { margin-top: 1px; }';
   (document.head || document.documentElement || document).appendChild(style);
   const pageStyle = style.sheet.cssRules[0].style;
+  const pagePrototype = Object.getPrototypeOf(pageStyle);
   const descriptor = name => Object.getOwnPropertyDescriptor(globalThis[name], 'prototype');
   return [
     Object.getPrototypeOf(CSSStyleProperties) === CSSStyleDeclaration,
-    Object.getPrototypeOf(CSSFontFaceDescriptors) === CSSStyleDeclaration,
-    Object.getPrototypeOf(CSSPageDescriptors) === CSSStyleDeclaration,
+    'CSSFontFaceDescriptors' in window,
+    'CSSPageDescriptors' in window,
     descriptor('CSSStyleDeclaration').writable,
     descriptor('CSSStyleProperties').writable,
-    descriptor('CSSFontFaceDescriptors').writable,
-    descriptor('CSSPageDescriptors').writable,
-    pageStyle instanceof CSSPageDescriptors,
     pageStyle instanceof CSSStyleDeclaration,
-    Object.getPrototypeOf(pageStyle) === CSSPageDescriptors.prototype,
+    Object.prototype.toString.call(pageStyle),
     Object.prototype.hasOwnProperty.call(pageStyle, 'cssText'),
     'cssText' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'cssText'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'cssText'),
     Object.prototype.hasOwnProperty.call(pageStyle, 'marginTop'),
     'marginTop' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'marginTop'),
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'marks'),
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'bleed'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'marginTop'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'marks'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'bleed'),
     Object.prototype.hasOwnProperty.call(pageStyle, 'getPropertyValue'),
     'getPropertyValue' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'getPropertyValue'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'getPropertyValue'),
     pageStyle.getPropertyValue('margin-top'),
     pageStyle.marginTop,
     pageStyle.cssText
@@ -533,7 +531,7 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
 
     assert_eq!(
         result,
-        "true|true|true|false|false|false|false|true|true|true|false|true|true|false|true|true|true|true|false|true|true|1px|1px|margin-top: 1px;"
+        "true|false|false|false|false|true|[object CSSStyleDeclaration]|false|true|true|false|true|true|true|true|false|true|true|1px|1px|margin-top: 1px;"
     );
 }
 #[test]
@@ -559,8 +557,8 @@ fn css_style_property_accessors_reject_prototype_receivers() {
   inlineStyle.cssFloat = 'left';
   return [
     pageStyle.marginTop,
-    probe(() => CSSPageDescriptors.prototype.marginTop),
-    probe(() => { CSSPageDescriptors.prototype.marginTop = '2px'; return 'set'; }),
+    probe(() => Object.getPrototypeOf(pageStyle).marginTop),
+    probe(() => { Object.getPrototypeOf(pageStyle).marginTop = '2px'; return 'set'; }),
     inlineStyle.cssFloat,
     probe(() => CSSStyleProperties.prototype.cssFloat),
     probe(() => { CSSStyleProperties.prototype.cssFloat = 'right'; return 'set'; })
@@ -594,11 +592,15 @@ fn css_style_property_accessors_keep_webidl_descriptors_when_template_installed(
       descriptor.configurable
     ].join(',');
   };
+  const sheet = document.createElement('style');
+  sheet.textContent = '@font-face { font-family: a; src: url(a); } @page { margin-top: 1px; }';
+  (document.head || document.documentElement || document).appendChild(sheet);
+  const rulePrototype = index => Object.getPrototypeOf(sheet.sheet.cssRules[index].style);
   return [
     describe(CSSStyleDeclaration.prototype, 'colorAdjust'),
     describe(CSSStyleProperties.prototype, 'color'),
-    describe(CSSFontFaceDescriptors.prototype, 'fontFamily'),
-    describe(CSSPageDescriptors.prototype, 'marginTop')
+    describe(rulePrototype(0), 'fontFamily'),
+    describe(rulePrototype(1), 'marginTop')
   ].join('|');
 })()
 "#,

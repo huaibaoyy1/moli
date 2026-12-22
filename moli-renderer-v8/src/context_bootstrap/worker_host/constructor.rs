@@ -278,6 +278,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             )
             .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
             .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
             .with_module_credentials_mode(worker_options.credentials_mode)
@@ -497,6 +498,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
         )
         .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
         .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
         .with_module_credentials_mode(worker_options.credentials_mode)
@@ -607,6 +609,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 )
                 .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
                 .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
                 .with_script_kind(worker_options.worker_type),
             );
@@ -888,11 +891,11 @@ fn materialize_nested_worker_script_source(
     .map_err(|message| format!("Failed to construct 'Worker': {message}"))?;
     moli_fetch::ensure_http_status_success(response.final_url.as_str(), response.status, false)
         .map_err(|error| error.to_string())?;
-    crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    )?;
+    let check_mime = match script_kind {
+        WorkerScriptKind::Classic => crate::worker::ensure_classic_worker_main_script_mime,
+        WorkerScriptKind::Module => crate::worker::ensure_worker_script_mime_acceptable,
+    };
+    check_mime(&response.final_url, &response.headers, response.body_bytes())?;
     let (head, body) = response.into_text_parts();
     let mut final_url = head.final_url;
     final_url.set_fragment(script_url.fragment());

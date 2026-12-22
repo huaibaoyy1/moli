@@ -7,14 +7,73 @@ use super::*;
 struct WorkerGlobalBootstrapPropertiesDeclaration<'scope> {
     #[webapi(slot = WORKER_STATE_SLOT)]
     worker_state: v8::Local<'scope, v8::External>,
-    #[webapi(data_property = "self", readonly)]
-    self_value: v8::Local<'scope, v8::Object>,
-    #[webapi(data_property = "crossOriginIsolated")]
+    #[webapi(slot = WORKER_CROSS_ORIGIN_ISOLATED_SLOT)]
     cross_origin_isolated: bool,
-    #[webapi(data_property = "isSecureContext", readonly)]
+    #[webapi(slot = GLOBAL_SECURE_CONTEXT_SLOT)]
     is_secure_context: bool,
     #[webapi(data_property = "globalThis")]
     global_this: v8::Local<'scope, v8::Object>,
+}
+
+/// Worker 全局对象的跨源隔离标志，由 `crossOriginIsolated` 访问器读取。
+const WORKER_CROSS_ORIGIN_ISOLATED_SLOT: &str = "__moliWorkerCrossOriginIsolated";
+
+/// `WorkerGlobalScope.prototype` 上的只读访问器；`self` 须排在最前，与浏览器的属性顺序一致。
+#[derive(Default, WebApiObject)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+struct WorkerGlobalStatePrototypeDeclaration {
+    #[webapi(accessor_property = "self", getter = worker_global_state_getter, data = v8str(scope, "self"))]
+    self_value: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, data = v8str(scope, "isSecureContext"))]
+    is_secure_context: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, data = v8str(scope, "crossOriginIsolated"))]
+    cross_origin_isolated: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, data = v8str(scope, "location"))]
+    location: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, data = v8str(scope, "navigator"))]
+    navigator: (),
+    #[webapi(accessor_property = "indexedDB", getter = worker_global_state_getter, data = v8str(scope, "indexedDB"))]
+    indexed_db: (),
+    #[webapi(accessor_property, getter = worker_global_state_getter, setter = worker_global_performance_setter, data = v8str(scope, "performance"))]
+    performance: (),
+}
+
+/// `WorkerGlobalScope.prototype` 在 Chrome 154 中的属性顺序；安装分散在多处，最后统一按此排列。
+const WORKER_GLOBAL_SCOPE_ORDER: &[&str] = &[
+    "self", "location", "onerror", "onlanguagechange", "navigator", "onrejectionhandled", "onunhandledrejection", "origin", "performance", "trustedTypes",
+    "crypto", "indexedDB", "fonts", "createImageBitmap", "fetch", "importScripts", "constructor", "isSecureContext", "crossOriginIsolated", "scheduler", "caches",
+    "atob", "btoa", "queueMicrotask", "reportError", "structuredClone", "clearInterval", "clearTimeout", "setInterval", "setTimeout",
+];
+
+/// 给可替换的 `performance` 赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象。
+fn worker_global_performance_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let global = scope.get_current_context().global(scope);
+    if !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let _ = global.define_own_property(scope, v8str(scope, "performance").into(), args.get(0), v8::PropertyAttribute::NONE);
+}
+
+/// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 不是当前全局对象时抛 TypeError。
+fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let global = scope.get_current_context().global(scope);
+    let this = args.this();
+    // 直接写变量名读取时 receiver 可能是 undefined 对应的全局代理，二者严格相等。
+    if !this.strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let slot = match args.data().to_rust_string_lossy(scope).as_str() {
+        "self" => { rv.set(global.into()); return; }
+        "location" => return rv.set(get_private_value(scope, global, crate::context_bootstrap::WORKER_GLOBAL_LOCATION_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
+        "performance" => return rv.set(get_private_value(scope, global, performance::WORKER_GLOBAL_PERFORMANCE_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
+        "indexedDB" => { if let Some(factory) = crate::context_bootstrap::ensure_indexed_db_runtime_state(scope) { rv.set(factory.into()); } return; }
+        "navigator" => {
+            match crate::context_bootstrap::ensure_worker_navigator_in_current_realm(scope) {
+                Ok(navigator) => rv.set(navigator.into()),
+                Err(error) => moli_v8_util::throw_error(scope, &format!("Failed to materialize WorkerNavigator: {error}")),
+            }
+            return;
+        }
+        "isSecureContext" => GLOBAL_SECURE_CONTEXT_SLOT,
+        _ => WORKER_CROSS_ORIGIN_ISOLATED_SLOT,
+    };
+    rv.set_bool(get_private_value(scope, global, slot).is_some_and(|value| value.is_true()));
 }
 
 #[derive(WebApiObject)]
@@ -85,7 +144,7 @@ fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 struct WorkerGlobalCreateImageBitmapDeclaration {
     #[webapi(
         method = "createImageBitmap",
@@ -167,7 +226,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     scope.get_current_context().install_shared_array_buffer(cross_origin_isolated);
     WorkerGlobalBootstrapPropertiesDeclaration::new(
         external,
-        global,
         cross_origin_isolated,
         secure_context,
         global,
@@ -175,6 +233,9 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     .initialize(scope, global)
     .map_err(|error| anyhow!("failed to initialize worker global bootstrap properties: {error}"))?;
     install_worker_global_scope_constructors(scope, global, &global_kind, worker_templates)?;
+    let worker_prototype = global_constructor_prototype(scope, "WorkerGlobalScope")
+        .ok_or_else(|| anyhow!("WorkerGlobalScope prototype missing"))?;
+    WorkerGlobalStatePrototypeDeclaration::default().initialize(scope, worker_prototype)?;
     let (_, realm_kind) = worker_global_scope_interface(&global_kind);
     crate::context_bootstrap::install_worker_lazy_exposed_interfaces(
         scope,
@@ -217,7 +278,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         subtle_crypto_available,
     )?;
     crate::context_bootstrap::initialize_worker_file_realm_state(scope, global)?;
-    install_worker_create_image_bitmap(scope, global)?;
+    install_worker_create_image_bitmap(scope, worker_prototype)?;
     let identity = state
         .borrow()
         .loader
@@ -230,8 +291,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         secure_context,
         &identity,
     )?;
-    crate::context_bootstrap::install_worker_indexed_db_runtime_state(scope, global)?;
-    crate::context_bootstrap::install_worker_base64_runtime_state(scope, global)?;
+    crate::context_bootstrap::install_worker_base64_runtime_state(scope, worker_prototype)?;
     install_simple_event_target_methods(scope, global, WORKER_GLOBAL_LISTENERS_SLOT, false);
     install_simple_event_target_ordered_handlers(scope, global);
     let script_url = state.borrow().current_script_url.clone();
@@ -242,8 +302,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     WorkerGlobalOriginDeclaration::new(origin)
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize worker global origin: {error}"))?;
-    let worker_prototype = global_constructor_prototype(scope, "WorkerGlobalScope")
-        .ok_or_else(|| anyhow!("WorkerGlobalScope prototype missing"))?;
     WorkerGlobalOriginPrototypeDeclaration::default()
         .initialize(scope, worker_prototype)
         .map_err(|error| anyhow!("failed to initialize WorkerGlobalScope origin: {error}"))?;
@@ -294,14 +352,22 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         .initialize(scope, worker_prototype)
         .map_err(|error| anyhow!("failed to initialize worker global operations: {error}"))?;
 
-    install_worker_global_event_handler_accessors(scope, global, &global_kind)?;
+    install_worker_global_event_handler_accessors(scope, global, worker_prototype, &global_kind)?;
 
     // console
     install_console(scope, global)?;
 
     WorkerGlobalTimerOperationsDeclaration::default()
-        .initialize(scope, global)
+        .initialize(scope, worker_prototype)
         .map_err(|error| anyhow!("failed to initialize worker timers: {error}"))?;
+    if matches!(global_kind, crate::worker::thread::WorkerGlobalKind::Dedicated { .. }) {
+        DedicatedWorkerAnimationFrameDeclaration::default().initialize(scope, global)?;
+    }
+    // trustedTypes 由与 Window 共用的安装代码放在全局对象上，先移到原型。
+    crate::util::move_own_property(scope, global, worker_prototype, v8str(scope, "trustedTypes").into());
+    for name in WORKER_GLOBAL_SCOPE_ORDER {
+        crate::util::move_own_property(scope, worker_prototype, worker_prototype, v8str(scope, name).into());
+    }
 
     crate::context_bootstrap::exposed_interfaces::capture_eager_intrinsic_interfaces(
         scope, global, realm_kind,
@@ -324,10 +390,10 @@ fn set_worker_global_name_prop<'s>(
 
 fn install_worker_create_image_bitmap<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    global: v8::Local<'s, v8::Object>,
+    prototype: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     WorkerGlobalCreateImageBitmapDeclaration::default()
-        .initialize(scope, global)
+        .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize createImageBitmap: {error}"))
 }
 

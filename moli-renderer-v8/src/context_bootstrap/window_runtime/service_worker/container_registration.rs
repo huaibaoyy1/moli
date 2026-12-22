@@ -80,29 +80,15 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_register_callback<'
         return;
     };
     let promise = resolver.get_promise(scope);
-    let Some(script_url) =
-        resolve_service_worker_script_url(request_context.document_url(), &script)
-    else {
-        reject_service_worker_promise_with_type_error(
-            scope,
-            resolver,
-            "failed to resolve service worker script URL",
-        );
-        rv.set(promise.into());
-        return;
-    };
-    let scope_url = match service_worker_scope_url(
-        request_context.document_url(),
-        &script_url,
-        options.requested_scope.as_deref(),
-    ) {
-        Some(scope_url) => scope_url,
-        None => {
-            reject_service_worker_promise_with_type_error(
-                scope,
-                resolver,
-                "failed to resolve service worker scope URL",
-            );
+    let (script_url, scope_url) = match resolve_service_worker_registration_urls(request_context.document_url(), &script, options.requested_scope.as_deref()) {
+        Ok(urls) => urls,
+        Err(ServiceWorkerUrlError::Type(message)) => {
+            reject_service_worker_promise_with_type_error(scope, resolver, &message);
+            rv.set(promise.into());
+            return;
+        }
+        Err(ServiceWorkerUrlError::Security(message)) => {
+            reject_service_worker_promise_with_dom_exception(scope, resolver, &message, "SecurityError");
             rv.set(promise.into());
             return;
         }
@@ -121,7 +107,7 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_register_callback<'
         return;
     };
     let (request_id, document_owner, completion_tx) =
-        host.register_pending_service_worker_register(scope, resolver, request_context.owner());
+        host.register_pending_service_worker_register(scope, resolver, request_context.owner(), &scope_url, &script_url);
     host.start_service_worker_runtime(
         script_url,
         scope_url,
@@ -144,6 +130,7 @@ pub(crate) fn settle_service_worker_register_completion<'s>(
         crate::service_worker_runtime::ServiceWorkerRegistrationSnapshot,
         ServiceWorkerRegistrationError,
     >,
+    error_prefix: &str,
 ) {
     match result {
         Ok(state) => {
@@ -173,7 +160,10 @@ pub(crate) fn settle_service_worker_register_completion<'s>(
                 };
             let _ = resolver.resolve(scope, registration.into());
         }
-        Err(error) => {
+        Err(mut error) => {
+            if let Some(message) = error.page_message() {
+                error.message = format!("{error_prefix}: {message}");
+            }
             reject_service_worker_registration_promise(scope, resolver, error);
         }
     }
@@ -790,29 +780,14 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_get_registration_ca
         rv.set(promise.into());
         return;
     };
-    let client_url =
-        match service_worker_client_url(request_context.document_url(), &parsed.client_url) {
-            Ok(client_url) => client_url,
-            Err(ServiceWorkerClientUrlError::Invalid) => {
-                reject_service_worker_promise_with_type_error(
-                    scope,
-                    resolver,
-                    "Failed to parse the client URL.",
-                );
-                rv.set(promise.into());
-                return;
-            }
-            Err(ServiceWorkerClientUrlError::CrossOrigin) => {
-                reject_service_worker_promise_with_dom_exception(
-                    scope,
-                    resolver,
-                    "The client URL must have the same origin as the document.",
-                    "SecurityError",
-                );
-                rv.set(promise.into());
-                return;
-            }
-        };
+    let client_url = match service_worker_client_url(request_context.document_url(), &parsed.client_url) {
+        Ok(client_url) => client_url,
+        Err(message) => {
+            reject_service_worker_promise_with_dom_exception(scope, resolver, &message, "SecurityError");
+            rv.set(promise.into());
+            return;
+        }
+    };
     let value: v8::Local<'_, v8::Value> = host
         .service_worker_registration_for_client(&request_context, &client_url)
         .map(|state| {

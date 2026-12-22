@@ -684,6 +684,7 @@ impl PageVm {
         }
         for script in document_start_scripts {
             let script = script.borrow();
+            if !script.runs_in_documents() { continue; }
             let script_started = Instant::now();
             match script.world_name.as_deref() {
                 Some(_) => {

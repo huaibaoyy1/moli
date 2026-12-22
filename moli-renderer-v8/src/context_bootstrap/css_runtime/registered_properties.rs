@@ -39,7 +39,7 @@ pub(super) fn css_register_property_callback<'s>(
         Ok(None) => {
             webidl::throw_type_error(
                 scope,
-                "CSS.registerProperty requires a PropertyDefinition dictionary.",
+                "Failed to execute 'registerProperty' on 'CSS': The provided value is not of type 'PropertyDefinition'.",
             );
             return;
         }

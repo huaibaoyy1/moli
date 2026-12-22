@@ -128,7 +128,6 @@ interfaces! {
     DataTransferItemList;
     DecompressionStream;
     DedicatedWorkerGlobalScope: WorkerGlobalScope;
-    DeprecatedStorageInfo;
     DeprecatedStorageQuota;
     DeviceMotionEvent: Event;
     DeviceMotionEventAcceleration;

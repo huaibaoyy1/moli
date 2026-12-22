@@ -76,15 +76,15 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "navigatorScalar") {
               const workerNavigator = navigator;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "navigator");
+                Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, "navigator");
               postMessage({
                 phase: "navigatorScalar",
                 same: workerNavigator === navigator,
                 instance: workerNavigator instanceof WorkerNavigator,
                 userAgent: typeof workerNavigator.userAgent === "string",
-                dataDescriptor:
-                  descriptor.value === workerNavigator &&
-                  typeof descriptor.get === "undefined"
+                prototypeAccessor:
+                  typeof descriptor.get === "function" &&
+                  !Object.hasOwn(self, "navigator")
               });
               return;
             }
@@ -219,25 +219,25 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "indexedDB") {
               const factory = indexedDB;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "indexedDB");
+                Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, "indexedDB");
               postMessage({
                 phase: "indexedDB",
                 same: factory === indexedDB,
                 instance: factory instanceof IDBFactory,
-                dataDescriptor:
-                  descriptor.value === factory &&
-                  typeof descriptor.get === "undefined"
+                prototypeAccessor:
+                  typeof descriptor.get === "function" &&
+                  !Object.hasOwn(self, "indexedDB")
               });
               return;
             }
 
             if (event.data === "override") {
-              self.StorageEstimate = 17;
+              self.StorageBucketManager = 17;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "StorageEstimate");
+                Object.getOwnPropertyDescriptor(self, "StorageBucketManager");
               postMessage({
                 phase: "override",
-                value: StorageEstimate,
+                value: StorageBucketManager,
                 descriptorValue: descriptor.value
               });
               return;
@@ -307,7 +307,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("navigatorScalar"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"navigatorScalar","same":true,"instance":true,"userAgent":true,"dataDescriptor":true}"#
+        r#"{"phase":"navigatorScalar","same":true,"instance":true,"userAgent":true,"prototypeAccessor":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(
@@ -421,7 +421,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("indexedDB"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"indexedDB","same":true,"instance":true,"dataDescriptor":true}"#
+        r#"{"phase":"indexedDB","same":true,"instance":true,"prototypeAccessor":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(materialization_count(&diagnostics, "IDBFactory"), 1);
@@ -471,7 +471,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(
         diagnostics.storage_constructor_materializations, 1,
-        "assignment before first read must bypass StorageEstimate materialization"
+        "assignment before first read must bypass StorageBucketManager materialization"
     );
     assert!(!diagnostics.opfs_owner_state_materialized);
 

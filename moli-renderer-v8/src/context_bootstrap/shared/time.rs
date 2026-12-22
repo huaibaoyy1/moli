@@ -60,11 +60,23 @@ pub(crate) fn dom_time_at_offset_millis<'s>(scope: &mut v8::PinScope<'s, '_>, ow
     moli_time::dom_time_from_monotonic_micros(origin.saturating_add((offset_millis * 1000.0).round() as i64), origin, isolated_capability(scope, owner))
 }
 
-/// 按原生owner的精确出生坐标计算DOM时间；参数为作用域和Window/Performance，返回非负毫秒，缺少原点返回0，不回退epoch差值。
+/// 读取当前 isolate 所属时钟的单调微秒；参数为作用域，返回逻辑时间，未安装时钟时用真实单调钟，无错误。
+fn current_monotonic_micros(scope: &v8::PinScope<'_, '_>) -> i64 {
+    moli_v8_platform::isolate_clock(scope).map_or_else(moli_time::monotonic_clock_micros, |clock| clock.now_monotonic_micros())
+}
+
+/// 按原生owner的精确出生坐标计算DOM时间；参数为作用域和Window/Performance，返回非负毫秒，未绑定原点时返回None，不回退epoch差值。
+///
+/// 只有真实 Window/Performance 绑定过原点，`performance.now()` 以 None 判定非法 receiver，不必另查一次品牌槽。
+pub(crate) fn bound_dom_time_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> Option<f64> {
+    let origin = monotonic_origin_micros(scope, owner)?;
+    let now = current_monotonic_micros(scope);
+    Some(moli_time::dom_time_from_monotonic_micros(now, origin, isolated_capability(scope, owner)))
+}
+
+/// 同 [`bound_dom_time_millis`]，缺少原点时返回 0；供内部计时使用。
 pub(crate) fn dom_time_since_origin_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> f64 {
-    let Some(origin) = monotonic_origin_micros(scope, owner) else { return 0.0; };
-    let now = moli_v8_platform::current_clock().map_or_else(moli_time::monotonic_clock_micros, |clock| clock.now_monotonic_micros());
-    moli_time::dom_time_from_monotonic_micros(now, origin, isolated_capability(scope, owner))
+    bound_dom_time_millis(scope, owner).unwrap_or_default()
 }
 
 /// 无其他参数；读取当前Realm的原生DOM时间，无JS全局属性读取，原点缺失返回0。
@@ -75,6 +87,6 @@ pub(crate) fn current_dom_time_millis(scope: &mut v8::PinScope<'_, '_>) -> f64 {
 
 /// 按owner原生能力计算剩余预算；参数为作用域、原生deadline对象及绝对单调µs期限，返回非负毫秒，无调度副作用。
 pub(crate) fn dom_time_remaining_millis<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>, deadline: i64) -> f64 {
-    let now = moli_v8_platform::current_clock().map_or_else(moli_time::monotonic_clock_micros, |clock| clock.now_monotonic_micros());
+    let now = current_monotonic_micros(scope);
     moli_time::coarsened_monotonic_millis(deadline.saturating_sub(now).max(0), isolated_capability(scope, owner))
 }

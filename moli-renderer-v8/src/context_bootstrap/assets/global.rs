@@ -63,7 +63,7 @@ impl ContextBootstrapAssets {
         );
         let global_template = v8::ObjectTemplate::new_from_template(scope, window_template);
         crate::native_bridge::install_child_window_proxy_access_check_handlers(global_template);
-        install_window_own_template_bindings(scope, global_template);
+        install_window_own_template_bindings(scope, global_template, true);
 
         install_window_exposed_interfaces(scope, global_template, &registry)?;
         for spec in &constructor_specs {

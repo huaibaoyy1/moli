@@ -369,7 +369,20 @@ CDP连接和helper初始化沿用本页前面的完整CDP例子，同一份optio
 
 ## Page初始化脚本 addInitScript
 
-Node/DLL和`createConfiguredPage`返回的CDP helper均支持`await page.addInitScript(source)`。source只接收JS源码字符串，不是路径/函数/带闭包参数；成功返回undefined。它立即执行当前主世界同步部分，并为该Page未来导航及新iframe主世界登记同一源码。脚本由原生文档初始化执行，不通过包装DOM方法或导航后evaluate模拟。
+Node/DLL支持`await page.addInitScript(source, { target })`，`createConfiguredPage`返回的CDP helper支持`await page.addInitScript(source)`（没有target，范围固定为该Page的文档）。source只接收JS源码字符串，不是路径/函数/带闭包参数；成功返回undefined。脚本由原生初始化流程执行，不通过包装DOM方法或导航后evaluate模拟。
+
+`target`决定在哪里执行，默认`page`：
+
+| target | 登记时 | 之后 |
+| --- | --- | --- |
+| `page` | 当前主页面和已加载的iframe各执行一次 | 导航、新iframe、`window.open()`弹窗，在页面脚本之前执行 |
+| `worker` | 只检查语法 | Dedicated Worker（含blob、module、嵌套）和首次启动的Shared Worker，在Worker脚本之前执行 |
+| `all` | 同`page` | 以上全部 |
+
+- Worker里没有`window`和`document`。`all`共用一份脚本时用`self`，并先判断`typeof document`。
+- Service Worker不执行。已经在运行的Dedicated/Shared Worker不补跑。
+- `page.reset()`会清空全部登记，之后需重新登记。
+- Worker里的脚本出错只写警告日志，Worker照常启动。
 
 以下在`D:/moli`的Node入口运行，使用默认SDK已同步的新Core；测试随机数固定为0.125，正式使用替换源码。
 
@@ -393,14 +406,16 @@ CDP沿本手册前面完整连接示例，使用**同一个源码字符串**：`
 其他语言通过ABI2既有`moli_engine_submit`提交：
 
 ```json
-{"op":"addInitScript","page":1,"script":"(()=>{ Math.random = () => 0.125; })();"}
+{"op":"addInitScript","page":1,"script":"(()=>{ Math.random = () => 0.125; })();","target":"all"}
 ```
+
+`target`可省略，默认`page`。
 
 page使用newPage返回的句柄，成功回调JSON为null；等提交完成后再发goto。没有新增C导出符号或依赖CDP，仍按[头文件](../moli-embed/include/moli.h)的异步回调、缓冲区释放及同engine串行规则。未知/关闭页、非字符串、当前执行语法/运行错误拒绝；当前执行失败会移除本次未来注册，已发生的JS副作用不回滚。未来某文档的初始化异常由正常页面异常/日志报告，已完成的注册Promise不追溯拒绝。
 
 “最早”是Realm基础API、owner和Window/Document就绪后、首个业务脚本前，不保证早于HTML下载/解析或DOM为空。新Core已验证普通空iframe及两层嵌套的首次同步Window读取、HTTP/srcdoc/嵌套JSURL、跨域和sandbox allow-scripts、主inline/defer/module及导航；初始化同步主体先于业务，Promise异步工作不保证先完成。源码应使用闭包避免配置自身新增全局键。
 
-须在业务、goto和业务创建iframe之前await登记；已执行脚本不能倒退，既有子Window不承诺补跑后来登记的源码。多个登记保持顺序，每个新Realm执行一次；注册后修改磁盘文件不会自动更新源码。Worker不属于Window，维持现有独立逻辑；新弹窗是独立Page，不能据此推断继承。脚本禁用策略不被绕过。当前DLL/EXE及边界见入口验收（内部历史记录：`doc/reports/PAGE_INIT_SCRIPTS_20261020.md`），旧release DLL不会因JS文件更新就获得此能力。
+须在业务、goto和业务创建iframe之前await登记；已执行的页面脚本不能倒退：登记时已加载的iframe会补跑一次，但它自己的脚本已经先跑过。多个登记保持顺序，每个新Realm执行一次；注册后修改磁盘文件不会自动更新源码。CDP的`Page.addScriptToEvaluateOnNewDocument`登记的脚本不传给弹窗和Worker。没有`allow-scripts`的sandbox iframe不执行。脚本禁用策略不被绕过。当前DLL/EXE及边界见入口验收（内部历史记录：`doc/reports/PAGE_INIT_SCRIPTS_20261020.md`），旧release DLL不会因JS文件更新就获得此能力。
 
 ### 自定义初始化逻辑
 

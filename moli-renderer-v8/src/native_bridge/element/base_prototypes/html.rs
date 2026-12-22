@@ -519,22 +519,6 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onpointerrawupdate: (),
 }
 
-/// 保留旧校正器降为不可枚举的五个扩展事件，避免源码迁移删除现有回调。
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::MathMLElement)]
-pub(super) struct MathMLElementExtraEventHandlersPrototypeDeclaration {
-    #[webapi(accessor_property = "ontouchstart", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchstart"))]
-    ontouchstart: (),
-    #[webapi(accessor_property = "ontouchend", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchend"))]
-    ontouchend: (),
-    #[webapi(accessor_property = "ontouchmove", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchmove"))]
-    ontouchmove: (),
-    #[webapi(accessor_property = "ontouchcancel", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchcancel"))]
-    ontouchcancel: (),
-    #[webapi(accessor_property = "onstorage", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onstorage"))]
-    onstorage: (),
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(name = "SVGElementGlobalAttributes")]
 pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {

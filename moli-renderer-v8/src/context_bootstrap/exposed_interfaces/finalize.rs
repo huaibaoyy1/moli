@@ -5,6 +5,7 @@ use crate::context_bootstrap::{
     performance_runtime::finalize_performance_observer_realm_bindings,
     web_audio_runtime::finalize_base_audio_context_realm_bindings,
 };
+use crate::util::v8str;
 use crate::network_host::finalize_xml_http_request_event_target_realm_bindings;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,6 +16,8 @@ enum RealmDependentFinalizer {
     XmlHttpRequestEventTargetState,
     PointerEventSecureContextSurface,
     PerformanceObserverSupportedEntryTypes,
+    /// 页面拿得到对象、但全局没有该接口：原型不带 `constructor`，标签换成 Chrome 的内部名，`None` 表示沿用父接口的标签。
+    HiddenInterface(Option<&'static str>),
 }
 
 const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = &[
@@ -56,7 +59,32 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
         "PerformanceObserver",
         RealmDependentFinalizer::PerformanceObserverSupportedEntryTypes,
     ),
+    ("CSSFontFaceDescriptors", RealmDependentFinalizer::HiddenInterface(None)),
+    ("CSSPageDescriptors", RealmDependentFinalizer::HiddenInterface(None)),
+    ("FileSystem", RealmDependentFinalizer::HiddenInterface(Some("DOMFileSystem"))),
+    ("FileSystemDirectoryEntry", RealmDependentFinalizer::HiddenInterface(Some("DirectoryEntry"))),
+    ("FileSystemDirectoryReader", RealmDependentFinalizer::HiddenInterface(Some("DirectoryReader"))),
+    ("FileSystemEntry", RealmDependentFinalizer::HiddenInterface(Some("Entry"))),
+    ("FileSystemFileEntry", RealmDependentFinalizer::HiddenInterface(Some("FileEntry"))),
 ];
+
+/// Chrome 在接口建好后才补装部分成员，因此它们排在 `constructor` 之后；值为第一个这样的成员。
+const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirective"), ("Navigator", "cpuPerformance"), ("Screen", "onchange"), ("WorkerNavigator", "hid")];
+
+/// Chrome 只在安全上下文提供的原型成员；`Navigator` 的名单在 navigator 模块中处理。
+const SECURE_CONTEXT_MEMBERS: &[(&str, &[&str])] = &[
+    ("Document", &["onpointerrawupdate", "browsingTopics", "hasPrivateToken", "hasRedemptionRecord"]),
+    ("Screen", &["onchange", "isExtended"]),
+];
+
+/// 把 `first` 到 `constructor` 之前的成员按原顺序移到末尾；没有 `first` 时不改动。
+fn move_members_after_constructor<'s>(scope: &mut v8::PinScope<'s, '_>, prototype: v8::Local<'s, v8::Object>, first: &str) {
+    let arguments = v8::GetPropertyNamesArgsBuilder::new().mode(v8::KeyCollectionMode::OwnOnly).property_filter(v8::PropertyFilter::SKIP_SYMBOLS).index_filter(v8::IndexFilter::SkipIndices).build();
+    let Some(names) = prototype.get_own_property_names(scope, arguments) else { return };
+    let names = (0..names.length()).filter_map(|index| names.get_index(scope, index)).filter_map(|name| v8::Local::<v8::Name>::try_from(name).ok()).collect::<Vec<_>>();
+    let members = names.into_iter().skip_while(|name| name.to_rust_string_lossy(scope) != first).take_while(|name| name.to_rust_string_lossy(scope) != "constructor").collect::<Vec<_>>();
+    for name in members { crate::util::move_own_property(scope, prototype, prototype, name); }
+}
 
 fn realm_dependent_finalizer(interface_name: &str) -> Option<RealmDependentFinalizer> {
     REALM_DEPENDENT_FINALIZER_ALLOWLIST
@@ -77,6 +105,13 @@ pub(super) fn finalize_materialized_interface<'s>(
     constructor: v8::Local<'s, v8::Function>,
     prototype: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
+    if let Some((_, first)) = MEMBERS_AFTER_CONSTRUCTOR.iter().find(|(name, _)| *name == interface_name) { move_members_after_constructor(scope, prototype, first); }
+    if let Some((_, members)) = SECURE_CONTEXT_MEMBERS.iter().find(|(name, _)| *name == interface_name) {
+        let global = scope.get_current_context().global(scope);
+        if !crate::context_bootstrap::runtime_state::window_realm_secure_context_available(scope, global) {
+            for name in *members { let _ = prototype.delete(scope, crate::util::v8str(scope, name).into()); }
+        }
+    }
     let Some(finalizer) = realm_dependent_finalizer(interface_name) else {
         return Ok(());
     };
@@ -99,8 +134,19 @@ pub(super) fn finalize_materialized_interface<'s>(
         RealmDependentFinalizer::PerformanceObserverSupportedEntryTypes => {
             finalize_performance_observer_realm_bindings(scope, constructor.into())
         }
+        RealmDependentFinalizer::HiddenInterface(tag) => finalize_hidden_interface(scope, prototype, tag),
     }
     .with_context(|| format!("failed to finalize intrinsic interface `{interface_name}`"))
+}
+
+/// 去掉隐藏接口原型上的 `constructor` 并替换标签；两者都由模板装成可配置属性。
+fn finalize_hidden_interface(scope: &mut v8::PinScope<'_, '_>, prototype: v8::Local<'_, v8::Object>, tag: Option<&'static str>) -> Result<()> {
+    let tag_key = v8::Symbol::get_to_string_tag(scope);
+    for key in [v8str(scope, "constructor").into(), tag_key.into()] { anyhow::ensure!(prototype.delete(scope, key) == Some(true), "隐藏接口的原型属性不可删除"); }
+    let Some(tag) = tag else { return Ok(()) };
+    let installed = prototype.define_own_property(scope, tag_key.into(), v8str(scope, tag).into(), v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY);
+    anyhow::ensure!(installed == Some(true), "隐藏接口的标签安装失败");
+    Ok(())
 }
 
 fn finalize_node_mixin_unscopables(
@@ -143,6 +189,13 @@ mod tests {
                 "Notification",
                 "PointerEvent",
                 "PerformanceObserver",
+                "CSSFontFaceDescriptors",
+                "CSSPageDescriptors",
+                "FileSystem",
+                "FileSystemDirectoryEntry",
+                "FileSystemDirectoryReader",
+                "FileSystemEntry",
+                "FileSystemFileEntry",
             ]
         );
         for static_owner in [

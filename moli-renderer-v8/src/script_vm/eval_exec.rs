@@ -333,6 +333,18 @@ impl ScriptVm {
         pending.finish_with_style_drain(self, StyleInvalidationTurnExitBoundary::RuntimeEvaluate)
     }
 
+    /// 只编译不执行，供仅在 Worker 中运行的初始化脚本登记时尽早报错；`source` 为源码，语法错误返回其文字说明。
+    pub(crate) fn check_script_syntax(&mut self, source: &str) -> Result<()> {
+        self.with_default_context_scope(|scope, _| {
+            let guard = pin!(v8::TryCatch::new(scope));
+            let scope = &mut guard.init();
+            let source = v8::String::new(scope, source).ok_or_else(|| anyhow!("init script source is too large"))?;
+            if v8::Script::compile(scope, source, None).is_some() { return Ok(()); }
+            let error = scope.exception().and_then(|error| error.to_string(scope)).map(|error| error.to_rust_string_lossy(scope));
+            Err(anyhow!("{}", error.unwrap_or_else(|| "init script failed to compile".to_owned())))
+        })
+    }
+
     /// Runs one main-world document-start script as its own runtime turn.
     ///
     /// An uncaught exception is reported like a classic script exception and

@@ -61,7 +61,7 @@ fn copied_dom_matrix<'s>(
     matrix
 }
 
-fn dom_matrix_argument_components<'s>(
+pub(in crate::context_bootstrap) fn dom_matrix_argument_components<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,

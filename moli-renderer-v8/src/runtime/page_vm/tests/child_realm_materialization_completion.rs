@@ -21,6 +21,7 @@ Promise.resolve().then(() => {
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         },
         crate::DocumentStartScript {
             registry_key: Some("realm-completion-second".to_owned()),
@@ -32,6 +33,7 @@ parent.__childRealmCompletionOrder.push("second-body");
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         },
     ]);
 }
@@ -141,6 +143,7 @@ async fn child_realm_materialization_creates_named_preload_world_in_the_selected
             world_name: Some("child-utility".to_owned()),
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         }]);
         page_vm.set_stored_runtime_bindings(&[
             crate::protocol_types::RuntimeBindingRegistration {
@@ -312,6 +315,7 @@ Promise.resolve().then(() => {
                 world_name: None,
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             }]);
         page_vm
             .vm_mut()

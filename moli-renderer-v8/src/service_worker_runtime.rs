@@ -10,6 +10,7 @@ mod jobs;
 mod matching;
 mod owner_wake;
 mod path_restriction;
+pub(crate) use path_restriction::scope_or_script_contains_disallowed_escape;
 mod pending_clear;
 mod registration;
 mod resource_store;

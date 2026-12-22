@@ -559,6 +559,8 @@ pub enum ModuleErrorConstructorKind {
     TypeError,
     WebAssemblyCompileError,
     WebAssemblyLinkError,
+    /// 宿主保存的原始异常编号；`syntax` 表示编译或链接错误。
+    Original { id: u32, syntax: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

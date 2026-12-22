@@ -15,6 +15,7 @@ mod data_url;
 mod file_reading_tasks;
 mod global_scope;
 pub(crate) mod global_count;
+pub(crate) mod init_scripts;
 pub(crate) use global_scope::build_worker_performance_template;
 mod handle;
 #[cfg(feature = "devtools-protocol")]
@@ -76,7 +77,7 @@ pub(crate) use module_mime::{
 pub(crate) use module_runtime::worker_wasm_instance_for_namespace;
 pub(crate) use script_loading::ensure_worker_script_redirect_chain_same_origin;
 pub(crate) use script_mime::{
-    ensure_worker_script_mime_acceptable, worker_response_has_webassembly_mime,
+    ensure_classic_worker_main_script_mime, ensure_worker_script_mime_acceptable, worker_response_content_type, worker_response_has_webassembly_mime,
 };
 pub(crate) use thread::{
     WorkerGlobalKind, WorkerScriptKind, WorkerScriptSource, WorkerSpawnOptions,

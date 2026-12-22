@@ -466,3 +466,93 @@
 - 【发现时间】：20261222。
 - 【清理代价】：小，升级 stylo 时重放 `MOLI_VENDORING.md` 所列两处改动。
 - 【下次跟进】：升级 stylo，或拿到 Windows 实测颜色时。
+
+## S388 `new Event()`、`createElement`、`hasFocus()`、`nodeType` 单次调用慢
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/events/`、`native_bridge/document/`、`native_bridge/node/`。
+- 【负债类型】：性能：同机单次耗时为 Chrome 的数倍到二十余倍（`document.nodeType` 0.67 对 0.028 微秒）。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需逐个把回调改成少查私有槽的快路径。
+- 【下次跟进】：页面脚本耗时成为瓶颈时。
+
+## S388 流式正文上传未实现
+
+- 【位置】：`moli-renderer-v8/src/network_host/fetch/`。
+- 【负债类型】：`fetch()` 只校验 `duplex`，流式正文仍整体读完再发送。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点依赖边读边发时。
+
+## S388 `cache` 模式只区分是否存储
+
+- 【位置】：`moli-renderer-v8/src/network_host/fetch/`、`worker/global_scope/fetch.rs`。
+- 【负债类型】：`only-if-cached`、`force-cache` 校验已对齐，命中策略未按规范实现。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点依赖缓存命中语义时。
+
+## S388 `isConfigSupported()` 的 `prefer-hardware` 恒为不支持
+
+- 【位置】：`context_bootstrap/webcodecs_support.rs`。
+- 【负债类型】：没有硬件编解码能力，按无显卡的 Chrome 返回。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，可加配置入口。
+- 【下次跟进】：需要按机器返回时。
+
+## S388 模块原始异常最多保存 32 个
+
+- 【位置】：`moli-renderer-v8/src/script_exception.rs`。
+- 【负债类型】：同一 isolate 未派发的异常超过 32 个时，较早的只剩文字。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小。
+- 【下次跟进】：出现大量并发模块失败时。
+
+## S388 Worker 全局缺约 90 个接口
+
+- 【位置】：`moli-renderer-v8/src/worker/global_scope/`。
+- 【负债类型】：缺 `scheduler`、`reportError`、`onlanguagechange`、`WebSocketStream`、`RTCDataChannel` 等。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：大。
+- 【下次跟进】：用户决定补 Worker 接口时。
+
+## S388 `CSSNumericValue` 的 `add/sub/mul/div/min/max/to/toSum/equals` 与 `parse` 仍占位
+
+- 【位置】：`context_bootstrap/css_runtime/typed_om/`。
+- 【负债类型】：构造、`type()`、序列化已实现，运算未实现。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点使用 Typed OM 运算时。
+
+## S388 `Sanitizer` 修改方法未实现
+
+- 【位置】：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
+- 【负债类型】：构造与 `get()` 可用，`allowElement()` 等修改方法多为占位。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：`setHTML()` 类需求出现时。
+
+## S388 `CapturedMouseEvent` 构造代码不可达
+
+- 【位置】：`context_bootstrap/events/`。
+- 【负债类型】：接口按 Chrome 不再暴露，事件构造代码保留未删。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，删除对应分支与规格。
+- 【下次跟进】：下次改事件子类时。
+
+## S388 `TimelineTrigger`、`MediaMetadata.chapterInfo`、音频节点部分选项只做表面
+
+- 【位置】：`context_bootstrap/constructors/data_objects/`、`web_audio_runtime/construct.rs`。
+- 【负债类型】：`TimelineTrigger` 只存个数；`chapterInfo` 恒空；部分音频选项不逐项校验。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点读取这些值时。

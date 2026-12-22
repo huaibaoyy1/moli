@@ -268,7 +268,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     #[webapi(method = "setTimeout", callback = worker_set_timeout_callback, length = 1)]
     set_timeout: (),
@@ -278,6 +278,18 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     set_interval: (),
     #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 1)]
     clear_interval: (),
+    #[webapi(
+        method = "queueMicrotask",
+        callback = worker_queue_microtask_callback,
+        length = 1
+    )]
+    queue_microtask: (),
+}
+
+/// 只有专用 Worker 有动画帧回调，且是全局对象自身的成员。
+#[derive(Default, WebApiObject)]
+#[webapi(plain, enumerable)]
+pub(super) struct DedicatedWorkerAnimationFrameDeclaration {
     #[webapi(
         method = "requestAnimationFrame",
         callback = worker_request_animation_frame_callback,
@@ -290,12 +302,6 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
         length = 1
     )]
     cancel_animation_frame: (),
-    #[webapi(
-        method = "queueMicrotask",
-        callback = worker_queue_microtask_callback,
-        length = 1
-    )]
-    queue_microtask: (),
 }
 
 #[derive(Clone, Default)]

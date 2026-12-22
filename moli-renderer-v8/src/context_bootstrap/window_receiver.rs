@@ -69,13 +69,13 @@ pub(in crate::context_bootstrap) fn bound_callback_data_item<'s>(
         .and_then(|data| data.get_index(scope, 0))
         .and_then(|value| value.uint32_value(scope))
         .and_then(|index| usize::try_from(index).ok());
-    let expected_receiver = data
-        .and_then(|data| data.get_index(scope, 1))
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
     let live_receiver = is_live_window_receiver(scope, args.this());
-    let expected_receiver =
-        expected_receiver.is_some_and(|expected| args.this().strict_equals(expected.into()));
-    if !live_receiver && !expected_receiver {
+    // 绝大多数读取来自活动 Window；只有已断开的 receiver 才需要与绑定时的对象比较。
+    let accepted = live_receiver
+        || data
+            .and_then(|data| data.get_index(scope, 1))
+            .is_some_and(|expected| expected.is_object() && args.this().strict_equals(expected));
+    if !accepted {
         throw_type_error(scope, "Window getter called on incompatible receiver.");
         return None;
     }
