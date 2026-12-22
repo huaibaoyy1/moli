@@ -434,7 +434,7 @@
 - 【负债类型】：
   - `SVGSVGElement` 的 `checkIntersection`、`checkEnclosure`、`getIntersectionList`、`getEnclosureList` 返回 undefined，`getCurrentTime()` 恒为 0，动画元素 `targetElement` 为 null，`dur` 不认 `hh:mm:ss`。
   - `SVGLengthList`、`SVGNumberList`、`SVGTransformList` 没有下标访问；`appendItem(p)` 返回同一对象；`setStdDeviation()` 会写回 attribute。
-  - 静态占位方法（`VideoDecoder.isConfigSupported`、`ImageDecoder.isTypeSupported`、`PublicKeyCredential.*` 等）带参调用抛 `Illegal invocation`；`CSS.px()` 等 60 余个数值工厂函数不存在；`navigator.locks.request()` 等占位方法返回 undefined；`MIDIInputMap`、`MIDIOutputMap` 没有迭代器。
+  - `MIDIInputMap`、`MIDIOutputMap` 没有迭代器。
 - 【确认状态】：已确认。
 - 【发现时间】：20261222。
 - 【清理代价】：中，逐项实现。
@@ -449,10 +449,10 @@
 - 【清理代价】：小，逐条修正。
 - 【下次跟进】：处理第二份差异清单时一并修正。
 
-## 约百余个接口的构造函数未实现
+## 部分接口的构造函数未实现
 
 - 【位置】：`moli-renderer-v8/src/context_bootstrap/constructors/core.rs` 的 `unsupported_constructor_callback`。
-- 【负债类型】：`new X()` 在 Chrome 能成功，Moli 抛 `NotSupportedError`；误用时的报错已与 Chrome 一致。名单用 `scripts/gc-bench/missing-probe/ctor.js` 对比两端得到。
+- 【负债类型】：`new X()` 在 Chrome 能成功，Moli 抛 `NotSupportedError`；误用时的报错已与 Chrome 一致。S388 已补约 35 个，剩余主要是 `EncodedVideoChunk`、`EncodedAudioChunk`、`MediaRecorder`、`VideoDecoder`、`VideoFrame`、`AudioData`、`ImageDecoder`、`MediaStreamTrackEvent`，它们的参数校验也未做；Worker 内缺 `RTC*`、`EventSource` 构造与 `webkitRequestFileSystem*`。名单用 `scripts/gc-bench/missing-probe/ctor.js` 对比两端得到。
 - 【确认状态】：已确认。
 - 【发现时间】：20261222。
 - 【清理代价】：大，按接口逐个实现。
@@ -512,15 +512,6 @@
 - 【清理代价】：小。
 - 【下次跟进】：出现大量并发模块失败时。
 
-## S388 Worker 全局缺约 90 个接口
-
-- 【位置】：`moli-renderer-v8/src/worker/global_scope/`。
-- 【负债类型】：缺 `scheduler`、`reportError`、`onlanguagechange`、`WebSocketStream`、`RTCDataChannel` 等。
-- 【确认状态】：已确认。
-- 【发现时间】：20261222。
-- 【清理代价】：大。
-- 【下次跟进】：用户决定补 Worker 接口时。
-
 ## S388 `CSSNumericValue` 的 `add/sub/mul/div/min/max/to/toSum/equals` 与 `parse` 仍占位
 
 - 【位置】：`context_bootstrap/css_runtime/typed_om/`。
@@ -556,3 +547,80 @@
 - 【发现时间】：20261222。
 - 【清理代价】：中。
 - 【下次跟进】：有站点读取这些值时。
+
+## S388 没有渲染帧概念带来的差异
+
+- 【位置】：`moli-renderer-v8/src/observer_runtime/`、`context_bootstrap/resize_observer_runtime.rs`、图片加载路径。
+- 【负债类型】：
+  - `loading=lazy` 的图片即使可见、或滚动到可见后也不加载；补上会增加流量，须用户决定。
+  - 样式表或图片加载等非 DOM 变动引起的尺寸变化不触发观察者检查；父页修改子框架 DOM 时只检查当前上下文登记的 `ResizeObserver`。
+  - `ResizeObserver loop completed with undelivered notifications.` 错误事件未派发。
+  - 观察者用 17 毫秒的延后任务模拟一帧，使用它们的页面每帧最多做一次布局。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：大，需要引入页面渲染帧。
+- 【下次跟进】：有站点依赖懒加载图片或上述通知时。
+
+## S388 请求头与缓存的剩余差异
+
+- 【位置】：`moli-fetch/src/`、`moli-renderer-v8/src/network_host/`。
+- 【负债类型】：
+  - 页面外链脚本中 `import()` 的 `Referer`、样式表内字体与图片的 `Referer` 不同；媒体请求缺 `Range: bytes=0-`。
+  - 默认没有 HTTP 缓存目录，因此不发 `If-None-Match`。
+  - Worker 的网络请求不产生 `resource` 计时条目；导航后旧框架中的 `fetch()` 会一直挂起，Chrome 会完成。
+  - 网络观察记录（供调试协议使用）只有交给传输层的头，明文 HTTP/1.1 请求缺 `Host`；实际发出的请求有。
+  - `URLPattern` 是空实现；XHR 的 blob 对 `*/*` 类型处理不同；JSON 模块解析失败的文件名不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项修正。
+- 【下次跟进】：有站点读取这些值时。
+
+## S388 平台接口只做表面
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_members/`、`constructors/data_objects/`。
+- 【负债类型】：
+  - `navigator.locks` 只在同一 Realm 内互斥，跨框架与 Worker 不互斥。
+  - `credentials.create({password})` 返回 null，公钥请求一直不结束；XR 的 inline 会话不支持；`registerProtocolHandler()` 不校验协议名。
+  - `AudioContext.state` 在没有用户手势时应为 `suspended`；`OfflineAudioContext` 不做真实渲染。
+  - `PerformanceObserver.observe(null)`、`MutationObserver.observe(document, null)`、`crypto.subtle.deriveBits(null, …)` 的报错不同；`permissions.query({name: "top-level-storage-access"})` 的非法来源应抛 TypeError。
+  - SVG、`AudioNode` 若干成员对错误接收者的处理或文案不同；其他返回 Promise 的 `Window` 方法未核对跨源接收者。
+  - AI 相关接口在 Chrome 中的真实错误未知，目前按不可用处理。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：大，按接口逐个实现。
+- 【下次跟进】：有站点使用对应接口时。
+
+## S388 CSS 序列化与计算样式的剩余差异
+
+- 【位置】：`moli-css-parse/`、`moli-renderer-v8/src/context_bootstrap/css_runtime/`、`vendor/stylo-0.20.0/`。
+- 【负债类型】：
+  - 约 70 个较新的 CSS 属性不支持；`-webkit-border-image`、`-webkit-mask-position-x/-y` 缺失或名字不同，`-webkit-line-break`、`-webkit-text-decorations-in-effect` 多支持；不支持的属性 `getPropertyValue()` 仍返回所设的值。
+  - `-webkit-border-radius: 6px 7px`、`-webkit-mask*`、`-webkit-transform-origin`、`transform-origin`、`text-decoration`、`-webkit-text-stroke`、`src: local(Bar)` 的序列化不同；计算样式的简写未对齐。
+  - `CSSRule.cssText` 可写（约 20 个上游测试依赖）；`@page` 的描述符顺序与 `removeProperty("margin")` 不同；系统颜色 `accentcolor` 等取值不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项修正。
+- 【下次跟进】：有站点比较这些序列化结果时。
+
+## S388 接口形状的零星差异
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/`、`moli-renderer-v8/src/worker/`。
+- 【负债类型】：
+  - `on*` 属性赋非函数对象、`Worker.prototype.onerror` 与 `constructor` 的顺序、IndexedDB 原型自有的 `addEventListener`、Trusted Types 多出的 `valueOf`、Worker 的 `DOMMatrix` 多出成员。
+  - Worker 若干接口构造失败时缺 `Failed to construct` 前缀；WebAssembly 流式接口、`RTCDataChannelEvent`、`ReadableStreamBYOBReader` 的文案不同。
+  - `a.host`、`a.hostname` 设非法值时 Chrome 不改写 `href`，Moli 会先规范化；上游测试依赖现状。
+  - WebGL 默认扩展名单、默认视口与画布缩小的采样算法不同；加载期间的导航替换规则不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：小，逐条修正。
+- 【下次跟进】：修改对应接口时。
+
+## S388 源阶段导入的实现只供单测使用
+
+- 【位置】：`moli-renderer-v8/src/v8_platform.rs`、`module_runtime/`、`worker/module_runtime/`。
+- 【负债类型】：
+  - Chrome 154 没有开启 `import source` 与 `import.source()`，正式构建已关闭对应的 V8 标志；模块图里的实现和单测仍保留，`moli-core/tests/scripts.rs` 中 6 个集成测试因此标为忽略。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，涉及模块图与上游同步。
+- 【下次跟进】：Chrome 正式版开启该语法，或确认不再需要时整体删除。

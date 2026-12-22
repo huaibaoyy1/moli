@@ -1,7 +1,7 @@
 # S388 第二份差异清单复核（20261222）
 
 - 【来源】用户 2026-12-21 23:44 更新的 `MISSING.md`，要求“把下一批的总结一下告诉我”。
-- 【状态】只核对，未改代码，等用户决定。
+- 【状态】用户同意后已实现，结果见 [EXECUTION_PLAN.md](EXECUTION_PLAN.md) 的 S388；下表“Moli 现状”是实现前的采集值。
 - 【方法】同一脚本 `scripts/gc-bench/missing-probe/batch2.js` 在 Google Chrome 154.0.8037.92 正式版（Linux arm64，有界面）和 S387 的 arm64 SDK 上各跑一次。清单以 Chrome 109/159 为准，Moli 的目标版本是 154，两者冲突时以 154 实测为准。
 - 【限制】没有 Windows 版 Chrome 154 可对照。与系统、显卡、字体有关的项只能说明 Linux 上的结果。
 

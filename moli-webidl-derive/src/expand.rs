@@ -84,7 +84,7 @@ pub(crate) fn expand_webidl_dictionary(
         .map(field_ident)
         .collect::<Result<Vec<_>, _>>()?;
     let mut has_required = false;
-    for field in fields { has_required |= parse_field_attrs(field)?.required; }
+    for field in &fields { has_required |= parse_field_attrs(field)?.required; }
 
     Ok(quote! {
         impl #impl_generics ::moli_webidl::WebIdlDictionary<#scope_lifetime> for #struct_name #ty_generics #where_clause {

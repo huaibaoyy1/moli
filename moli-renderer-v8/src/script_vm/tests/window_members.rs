@@ -16,11 +16,11 @@ fn insecure_window_hides_secure_context_members() {
 /// 普通 `http://` 页面不露出仅安全上下文的接口，且不必先读 `navigator` 才隐藏原型成员；`InputDeviceInfo` 在 Chrome 中仍可见。
 #[test]
 fn insecure_window_hides_secure_context_interfaces() {
-    let probe = "[...['GPU', 'GPUBufferUsage', 'XRSystem', 'ServiceWorker', 'CookieStore', 'Bluetooth', 'WebTransport', 'VideoDecoder', 'LockManager'].map(name => name in window), Object.getOwnPropertyNames(Navigator.prototype).includes('serviceWorker'), 'InputDeviceInfo' in window].join()";
+    let probe = "[...['GPU', 'GPUBufferUsage', 'XRSystem', 'ServiceWorker', 'CookieStore', 'Bluetooth', 'WebTransport', 'VideoDecoder', 'LockManager'].map(name => name in window), Object.getOwnPropertyNames(Navigator.prototype).includes('serviceWorker'), 'InputDeviceInfo' in window, 'audioWorklet' in BaseAudioContext.prototype].join()";
     let mut vm = new_storage_test_vm("https://window-interfaces.test/");
-    assert_eq!(vm.eval(probe).expect("secure interfaces should be readable"), "true,true,true,true,true,true,true,true,true,true,true");
+    assert_eq!(vm.eval(probe).expect("secure interfaces should be readable"), "true,true,true,true,true,true,true,true,true,true,true,true");
     let mut vm = new_storage_test_vm("http://window-interfaces.test/");
-    assert_eq!(vm.eval(probe).expect("insecure interfaces should be readable"), "false,false,false,false,false,false,false,false,false,false,true");
+    assert_eq!(vm.eval(probe).expect("insecure interfaces should be readable"), "false,false,false,false,false,false,false,false,false,false,true,false");
 }
 
 #[test]
@@ -114,4 +114,11 @@ fn detached_select_proxy_accepts_symbol_keys() {
 fn trusted_types_mapping_matches_chrome() {
     let mut vm = new_storage_test_vm("https://trusted-types-mapping.test/");
     assert_eq!(vm.eval("[Object.keys(trustedTypes.getTypeMapping()).join(), trustedTypes.getAttributeType('SCRIPT', 'SRC'), trustedTypes.getAttributeType('div', 'onclick'), trustedTypes.getAttributeType('div', 'id'), trustedTypes.getPropertyType('div', 'innerHTML'), trustedTypes.getPropertyType('script', 'text')].join('|')").expect("type mapping should be readable"), "embed,iframe,object,script,*|TrustedScriptURL|TrustedScript||TrustedHTML|TrustedScript");
+}
+
+/// 期望值取自 Chrome 154：接口别名、前缀样式名归并、着色器延迟删除与已读正文的克隆报错。
+#[test]
+fn window_surface_matches_chrome() {
+    let mut vm = new_storage_html_test_vm("https://surface.test/");
+    assert_eq!(vm.eval(include_str!("chrome_surface.js")).expect("surface probe should evaluate"), r#"{"policy":[true,"PermissionsPolicy","[object PermissionsPolicy]",true],"style":["box-shadow","animation-name"],"shader":[true,true,false,0],"clone":"TypeError: Failed to execute 'clone' on 'Request': Request body is already used","observer":false,"mathml":false}"#);
 }

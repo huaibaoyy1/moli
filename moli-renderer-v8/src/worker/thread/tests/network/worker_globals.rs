@@ -193,3 +193,14 @@ async fn worker_navigator_surface_is_available() {
         r#"{"navigatorOwn":false,"ctorOwn":true,"navigatorType":"object","ctorType":"function","ctorName":"WorkerNavigator","protoCtor":"WorkerNavigator","tag":"[object WorkerNavigator]","instanceofWorkerNavigator":true,"ownUserAgent":false,"userAgentGetterType":"function","appCodeName":"Mozilla","appName":"Netscape","appVersionStartsWithWebKit":false,"platformType":"string","userAgentStartsWithWebKit":false,"product":"Gecko","language":"en-US","languages":["en-US"],"onLineType":"boolean","hardwareConcurrencyPositive":true,"deviceMemoryPositive":true,"assignError":"TypeError","serviceWorkerIn":false,"storageCtorOwn":true,"storageBucketManagerCtorOwn":true,"storageType":"object","storageTag":"[object StorageManager]","storageInstanceof":true,"storageOwnEstimate":false,"storageOwnPersisted":false,"storageOwnPersist":false,"storageOwnGetDirectory":false,"storageKeys":[],"storageProtoPersisted":true,"storageProtoEstimate":true,"storageProtoPersist":false,"storageProtoGetDirectory":true,"storagePersistedName":"persisted","storagePersistedLength":0,"storageEstimateName":"estimate","storageEstimateLength":0,"storageGetDirectoryName":"getDirectory","storageGetDirectoryLength":0,"storagePersistType":"undefined","persisted":false,"estimateTag":"[object Object]","estimateKeys":["quota","usage","usageDetails"],"estimateQuota":10737418240,"estimateUsage":0,"estimateUsageDetailsTag":"[object Object]","estimateUsageDetailsKeys":[],"illegalReceiverError":"TypeError","spoofedReceiverError":"TypeError"}"#
     );
 }
+
+/// 期望值取自 Chrome 154：Worker 内的解码流、正文类型、任务优先级、接口名与报错文案。
+#[tokio::test]
+async fn worker_surface_matches_chrome() {
+    ensure_v8();
+    let mut handle = spawn_worker(
+        format!("({})().then(postMessage, error => postMessage(String(error)));", include_str!("../chrome_surface.js").trim_end()),
+        "https://surface.test/worker.js".into(),
+    );
+    assert_eq!(recv_post_json(&mut handle).await, r#"{"decoder":"你!","textStream":"stream","blobType":"text/plain;charset=utf-8","names":["Performance",true,"[object Performance]"],"priority":["background",true],"order":["blocking","background"],"readonly":"TypeError: Cannot set property timeOrigin of #<Performance> which has only a getter","dictionary":"TypeError: Failed to construct 'PromiseRejectionEvent': The provided value is not of type 'PromiseRejectionEventInit'.","clone":"TypeError: Failed to execute 'clone' on 'Response': Response body is already used"}"#);
+}
