@@ -1,5 +1,45 @@
 # Moli 更新与维护记录
 
+## 2026-12-22 / S388 第二批 Chrome 154 差异、`addInitScript` 范围与单元测试
+
+- 问题与原因：第二份差异清单（[S388-missing-batch2-triage.md](../../PLAN/S388-missing-batch2-triage.md)）的甲类各项，以及跑通 renderer 单元测试后新发现的偏差。单测此前没有执行过，上游测试的不少期望值也不是 Chrome 154 的行为。
+- 新行为：
+  - `page.addInitScript(source, { target })`：`page`（默认）覆盖当前页面、已加载的 iframe 与之后的导航；`worker` 覆盖 Dedicated Worker 与首次启动的 Shared Worker；`all` 两者都执行。
+  - `performance.now()`：裸 `performance` 读取与调用不再走原型链查找，单次开销明显下降；对比脚本为 `scripts/gc-bench/now-compare.cjs`。
+  - `fetch()`、`Request`、`import()`、`serviceWorker.register()`、`WebSocket` 等的参数校验、错误类型与文案同 Chrome；含空格的主机名编码为 `%20`。
+  - 普通 `http://` 页面与 Worker 不再露出只属于安全上下文的接口与成员。
+  - `ResizeObserver`、`IntersectionObserver` 改为下一帧投递并读取最新布局，布局很慢的大页面按耗时自动拉开检查间隔；以前可见元素可能报不相交，首次尺寸可能是 0×0。
+  - `navigator.locks` 真正执行回调；此前返回 `undefined` 的占位方法改为返回 Promise。
+  - Worker 内请求不再带 `sec-ch-ua*`；模块、预取与 Service Worker 脚本的请求头同 Chrome。
+  - `iframe.sandbox`、`link.sizes`、`output.htmlFor` 等改为 `DOMTokenList`；`-webkit-` 前缀样式名归并到标准名。
+  - 新增配置 `mediaDevices.devices`。
+- 修复的缺陷：
+  - Worker 中 `TextDecoderStream` 与 `textStream()` 读不出内容；`multipart` 边界带宿主标记；WebAssembly 露出提案接口。
+  - Service Worker 的 `fetch` 事件不能取消；跨源 iframe 中的 `opener` 错误；着色器删除后立即失效。
+  - iframe 有 `srcdoc` 时修改 `src` 会错误导航；导航后旧框架的 `navigator` 等取值器与 `fetch()`、`sendBeacon()` 会抛 V8 的 `no access`。
+  - Worker 内动态 `import()` 失败且没有其他任务时，不派发 `unhandledrejection`。
+- 影响范围与迁移（以下行为变化可能影响现有脚本）：
+  - `fetch()` 的非法参数由放行改为拒绝；依赖旧报错文字的判断需要调整。
+  - 不再存在：`webkitStorageInfo`、`webkitAudioContext`、`clearImmediate`、`ontouch*`、`navigator.getAutoplayPolicy`、Worker 的 `navigator.serviceWorker`、`MessagePort.onclose` 与端口 `close` 事件、Worker 实例的 `onmessageerror`、`DocumentFragment` 与 `ShadowRoot` 的 `getElementsBy*`。
+  - `navigator.connection` 的 `type`、`downlinkMax` 只在配置后出现。
+  - `new Request(request, { body })` 会把 `request` 标为已使用；克隆已读正文的文案改变。
+  - 跨源的 `new Worker()`、`new SharedWorker()` 同步抛 `SecurityError`；空白框架注册 Service Worker 得到 `InvalidStateError`。
+  - iframe 需先移除 `srcdoc`，修改 `src` 才会导航。
+  - `encodingInfo()` 不再接受 `type: "record"`；`img.loading`、`iframe.loading` 缺省值为 `auto`。
+  - `import source` 与 `import.source()` 在 Chrome 154 中是语法错误，正式构建已关闭。
+  - `window.huaibao` 与 `window` 的名字顺序没有改动。
+- 使用章节：[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md) 的 `addInitScript`、[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md) 的 `connection` 与 `mediaDevices`。
+- 提交与构建：776de78a18 至 e75a978206；arm64 包为 Actions 51178576912。
+- 验收：
+  - renderer 单元测试 9049 条全部通过（Actions 51178582444，首轮 1 条偶发失败、单独重跑通过）；第一轮为 559 条失败。
+  - 与 Chrome 154 实测对照的 101 个探针：12633 项一致，389 项不同；不同项为随机值、时间、环境差异与已记录的负债，与上一版相比没有退步。
+  - 10 组回归脚本全部通过；在 Worker 内乱调全部接口 17282 次没有崩溃；普通 `http://` 页面的暴露面与 Chrome 一致。
+  - `addInitScript`：`target: "all"` 时 iframe、普通/模块/嵌套 Worker 与 SharedWorker 都早于自身脚本执行；弹窗不注入。
+  - 性能（arm64，每次）：`performance.now()` 约 1.6–1.8 微秒，缓存对象后的 `p.now()` 约 0.59 微秒；此前约 2.25 微秒。建页加关闭约 12 毫秒，Worker 启动约 5.3 毫秒，与上一版持平。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未编译本批提交，`performance.now()` 在 Windows 上的开销未测。
+  - 画布、字体度量的默认值与 `requestAdapter` 配置未做；懒加载图片不会加载。剩余差异见 [DEBT.md](../../PLAN/DEBT.md) 的 S388 各条。
+
 ## 2026-12-22 / S387 补齐差异清单：报错、WebGL、画布、SVG、计时与默认值（arm64 SDK 已验收）
 
 - 问题与原因：对照 Google Chrome 154.0.8037.92 正式版逐项核对用户提供的差异清单（[S386-missing-triage.md](../../PLAN/S386-missing-triage.md)），确认存在以下偏差：

@@ -1172,4 +1172,22 @@ G 乙类默认值与配置入口（F5 V1 E14 E15 E18 E19 E22 E38 E52）
 
 - 【提交】74f09217e9 至 5f2f7f6b6e，分支 `claude/webidl-template-leak`。
 - 【证据】Actions 50983228616（只编 linux-arm64）；结果见 [MOLI_IMPROVEMENTS S387](../doc/references/MOLI_IMPROVEMENTS.md)，剩余差异见 [DEBT.md](DEBT.md) 的 S387 各条。
-- 【后续】第二份清单只核对未开工，见 [S388-missing-batch2-triage.md](S388-missing-batch2-triage.md)，等用户决定范围。
+- 【后续】第二份清单见下方 S388。
+
+## S388 第二批差异、注入范围与单元测试（20261222 开始）
+
+- 【状态】已完成（arm64 已验收；未合并 main，未构建其他平台）
+- 【前置】用户 2026-12-22 同意清单全部项目；画布与字体度量默认值、`window` 名字顺序不做；不在本机编译。
+- 【依据】[S388-missing-batch2-triage.md](S388-missing-batch2-triage.md)。
+- 【批次】均由主线程串行完成：
+
+```
+A performance.now() 开销与 Windows 对比脚本
+B addInitScript 覆盖 Worker、已加载 iframe
+C 清单甲类 A1–A22、window 多余名字、不能 new 的接口、mediaDevices.devices
+D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理失败用例
+```
+
+- 【提交】776de78a18 至 e75a978206，分支 `claude/webidl-template-leak`。
+- 【证据】单测 Actions 51178582444（9049 条全部通过）；arm64 构建 Actions 51178576912；探针 101 个、回归 10 组结果见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S388。
+- 【后续】合并 main 前需用户同意触发全平台与 dev EXE 构建；懒加载图片是否加载待用户决定；剩余差异见 [DEBT.md](DEBT.md) 的 S388 各条。

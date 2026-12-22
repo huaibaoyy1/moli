@@ -568,7 +568,7 @@
   - 页面外链脚本中 `import()` 的 `Referer`、样式表内字体与图片的 `Referer` 不同；媒体请求缺 `Range: bytes=0-`。
   - `link rel=prefetch` 的 `Sec-Fetch-Mode` 为 `cors`（Chrome 为 `no-cors`）；ServiceWorker 脚本请求多带 `Cookie`；不请求页面图标与 `manifest`；自定义请求头与内置头的先后次序不同。
   - 默认没有 HTTP 缓存目录，因此不发 `If-None-Match`。
-  - Worker 的网络请求不产生 `resource` 计时条目；导航后旧框架中的 `fetch()` 会一直挂起，Chrome 同源时会完成；旧框架导航到跨源地址后，Chrome 对其中的 `fetch`、`sendBeacon`、`setTimeout` 同步抛 `SecurityError`，我们不抛。
+  - Worker 的网络请求不产生 `resource` 计时条目；导航后旧框架中的 `fetch()` 以 `The global scope is shutting down.` 拒绝，在 `pagehide`、`unload` 中调用则不落定，Chrome 同源时会完成；旧框架导航到跨源地址后，Chrome 对其中的 `fetch`、`sendBeacon`、`setTimeout` 同步抛 `SecurityError`，我们不抛。
   - 网络观察记录（供调试协议使用）只有交给传输层的头，明文 HTTP/1.1 请求缺 `Host`；实际发出的请求有。
   - `URLPattern` 是空实现；XHR 的 blob 对 `*/*` 类型处理不同；JSON 模块解析失败的文件名不同。
 - 【确认状态】：已确认，均与 Chrome 154 实测对照。
@@ -635,3 +635,12 @@
 - 【发现时间】：20261222。
 - 【清理代价】：大，需要让每个弹窗拥有独立的 Realm，涉及打开者关系、导航与生命周期。
 - 【下次跟进】：页面依赖弹窗内的全局对象，或检测脚本检查弹窗窗口时。
+
+## S388 输入公平性单测偶发失败
+
+- 【位置】：`moli-renderer-v8/src/runtime/tests/extracted/input_dispatch.rs` 的 `page_producer_wake_is_admitted_during_sustained_command_input`。
+- 【负债类型】：断言消息送达前最多执行 1 条已排队命令，结果取决于线程抢占；满核并行时偶尔不成立，构建流程对失败用例单独重跑后每次都通过。
+- 【确认状态】：待确认，S388 前后的单测都出现过。
+- 【发现时间】：20261222。
+- 【清理代价】：小，改为由测试控制送达时机。
+- 【下次跟进】：修改命令队列调度，或单独重跑也失败时。
