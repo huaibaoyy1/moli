@@ -29,13 +29,14 @@ impl WorkerModuleBootstrapJob {
             Ok(root_entry) => root_entry,
             Err(error) => return WorkerModuleAdvance::Failed(error),
         };
+        let metadata = worker_static_import_metadata(scope);
         match continue_worker_module_graph(
             scope,
             &self.runtime.graph,
             root_entry,
             &self.static_import_initiator_url,
             WorkerModuleGraphFetchCspSource::StaticModuleGraph,
-            worker_static_import_metadata(scope),
+            metadata,
         ) {
             Ok(WorkerModuleGraphBuild::Ready) => {
                 WorkerModuleAdvance::ReadyToInstantiate { root_entry }
@@ -98,13 +99,14 @@ impl WorkerModuleBootstrapJob {
                 )));
             }
         };
+        let metadata = worker_static_import_metadata(scope);
         match continue_worker_module_graph_with_pending_keys(
             scope,
             &self.runtime.graph,
             root_entry,
             &self.static_import_initiator_url,
             WorkerModuleGraphFetchCspSource::StaticModuleGraph,
-            worker_static_import_metadata(scope),
+            metadata,
             pending_keys,
         ) {
             Ok(WorkerModuleGraphBuild::Ready) => {
