@@ -74,6 +74,8 @@ impl JsContextHost {
             || attribute_name.eq_ignore_ascii_case("id");
         match kind {
             ChildFrameOwnerElementKind::Iframe | ChildFrameOwnerElementKind::Frame => {
+                // srcdoc 优先于 src：存在 srcdoc 时改 src 只更新属性，不导航。
+                if attribute_name.eq_ignore_ascii_case("src") && self.dom_host().get_attribute(handle, "srcdoc").is_some() { return false; }
                 common_identity
                     || ["src", "srcdoc", "credentialless"]
                         .into_iter()
