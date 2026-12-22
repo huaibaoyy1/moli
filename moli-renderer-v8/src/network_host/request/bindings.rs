@@ -57,13 +57,7 @@ pub(crate) fn request_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Request': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "Request") { return; }
 
     let obj = args.this();
     let data = args.data();

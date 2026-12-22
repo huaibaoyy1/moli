@@ -157,8 +157,7 @@ struct TouchEventPrototypeDeclaration {
 #[webidl(prefix = "Touch")]
 struct TouchConstructorArgs<'s> {
     #[webidl(
-        required,
-        missing_message = "Failed to construct 'Touch': 1 argument required, but only 0 present."
+        required
     )]
     init: v8::Local<'s, v8::Object>,
 }
@@ -319,13 +318,6 @@ pub(in crate::context_bootstrap) fn touch_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Touch': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
-        );
-        return;
-    }
     let touch = args.this();
     let Some(parsed_args) = webidl::parse_args::<TouchConstructorArgs>(scope, &args) else {
         return;

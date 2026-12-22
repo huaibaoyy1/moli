@@ -90,8 +90,7 @@ struct IdleDeadlineDeclaration {
 struct WindowRequestAnimationFrameArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to execute 'requestAnimationFrame' on 'Window': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
 }
@@ -101,8 +100,7 @@ struct WindowRequestAnimationFrameArgs {
 struct WindowRequestIdleCallbackArgs<'s> {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to execute 'requestIdleCallback' on 'Window': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
     #[webidl(index = 1, converter = "raw")]

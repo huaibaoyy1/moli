@@ -296,10 +296,6 @@ pub(in crate::context_bootstrap) fn font_face_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<FontFaceConstructorArgs>(scope, &args) else {
         return;
     };

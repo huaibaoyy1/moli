@@ -18,23 +18,13 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_get_key_callback<'s>(
     let index = args.this();
     let Some((request, transaction, store_name, index_info)) = create_index_request(scope, index)
     else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let query = match parse_key_or_range(scope, parsed.query) {
         Ok(Some(query)) => query,
         _ => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'getKey': the query is not a valid key or key range.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
     };
@@ -53,12 +43,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_get_key_callback<'s>(
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     match scan_index_entries(scope, handle, &store_name, &index_info, Some(&query)) {

@@ -7,6 +7,7 @@ use crate::util::{
     call_script_visible_function, get_private_object, get_private_value, set_private_value,
 };
 
+mod effect_input;
 mod element_registry;
 
 const ANIMATION_PLAY_STATE_SLOT: &str = "__moliAnimationPlayState";
@@ -318,13 +319,6 @@ pub(super) fn animation_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Animation': Please use the 'new' operator.",
-        );
-        return;
-    }
     let effect = if args.get(0).is_null_or_undefined() {
         v8::null(scope).into()
     } else {
@@ -345,14 +339,8 @@ pub(super) fn keyframe_effect_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'KeyframeEffect': Please use the 'new' operator.",
-        );
-        return;
-    }
-    KeyframeEffectObjectDeclaration::new(args.get(0), args.get(1))
+    let Some(keyframes) = effect_input::convert_effect_input(scope, args.get(1), args.get(2)) else { return };
+    KeyframeEffectObjectDeclaration::new(args.get(0), keyframes)
         .initialize(scope, args.this())
         .expect("KeyframeEffect declaration should initialize object");
     set_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT, v8str(scope, "replace").into());
@@ -666,6 +654,11 @@ pub(crate) fn element_animate_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
+    let Some(keyframes) = effect_input::convert_effect_input(scope, args.get(0), args.get(1)) else { return };
     let Some(constructor) = global_constructor_object(scope, "Animation")
         .and_then(|constructor| v8::Local::<v8::Function>::try_from(constructor).ok())
     else {
@@ -675,7 +668,7 @@ pub(crate) fn element_animate_callback<'s>(
     let effect = if args.get(0).is_null_or_undefined() && args.get(1).is_null_or_undefined() {
         v8::null(scope).into()
     } else {
-        new_keyframe_effect_for_target(scope, args.this(), args.get(0))
+        new_keyframe_effect_for_target(scope, args.this(), keyframes)
             .map(v8::Local::<v8::Value>::from)
             .unwrap_or_else(|| v8::null(scope).into())
     };

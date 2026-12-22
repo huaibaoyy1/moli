@@ -251,6 +251,7 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
     let raw_target_is_fragment_only = raw_target
         .as_deref()
         .is_some_and(|target| target.starts_with('#'));
+    let requested = raw_target.clone().unwrap_or_default();
     let resolved = match resolve_location_navigation_target(scope, &current_href, kind, raw_target)
     {
         Some(url) => url,
@@ -261,7 +262,7 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
             if source_element.is_none() && !matches!(kind, LocationNavigationKind::Reload) {
                 crate::context_bootstrap::throw_dom_exception_value(
                     scope,
-                    "The provided value is not a valid URL.",
+                    &format!("'{}' is not a valid URL.", super::history_mutation::display_url(&requested)),
                     "SyntaxError",
                 );
             }

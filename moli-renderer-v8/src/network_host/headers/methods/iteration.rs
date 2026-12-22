@@ -21,8 +21,7 @@ const HEADERS_ITERATOR_PROTOTYPE_SLOT: &str = "__lmHeadersIteratorPrototype";
 struct HeadersForEachArgs<'s> {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Headers.forEach requires a callback"
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
     this_arg: Option<v8::Local<'s, v8::Value>>,

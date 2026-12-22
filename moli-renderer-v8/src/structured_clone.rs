@@ -343,8 +343,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
         message: v8::Local<'s, v8::String>,
     ) {
         let message = message.to_rust_string_lossy(scope);
-        let exception = new_dom_exception_value(scope, &message, "DataCloneError");
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, &message, "DataCloneError");
     }
 
     fn has_custom_host_object(&self, _isolate: &v8::Isolate) -> bool {
@@ -529,7 +528,8 @@ impl v8::ValueSerializerImpl for WireSerializer {
             }
             _ => {}
         }
-        throw_data_clone_exception(scope, "Unsupported host object during structured clone.");
+        let kind = object.get_constructor_name().to_rust_string_lossy(scope);
+        throw_data_clone_exception(scope, &format!("{kind} object could not be cloned."));
         None
     }
 
@@ -1212,7 +1212,7 @@ fn serialize_for_wire_with_policy<'s>(
             WireTransfer::ArrayBuffer(buffer) => {
                 array_buffer_index += 1;
                 if buffer.was_detached() {
-                    throw_data_clone_exception(scope, "A transferred ArrayBuffer is detached.");
+                    throw_data_clone_exception(scope, &format!("ArrayBuffer at index {} is already detached.", array_buffer_index - 1));
                     return None;
                 }
                 // 消息中的getter可能已经改变底层字节，必须在此重新读取。
@@ -1223,7 +1223,7 @@ fn serialize_for_wire_with_policy<'s>(
                     });
                 }
                 if buffer.detach(None) != Some(true) {
-                    throw_data_clone_exception(scope, "Failed to transfer ArrayBuffer.");
+                    throw_data_clone_exception(scope, "Data cannot be transferred.");
                     return None;
                 }
             }

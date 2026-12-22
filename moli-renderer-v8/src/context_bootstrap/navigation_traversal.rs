@@ -47,8 +47,7 @@ use crate::webidl;
 struct NavigationTraverseToArgs {
     #[webidl(
         required,
-        name = "key",
-        missing_message = "Failed to execute 'traverseTo' on 'Navigation': 1 argument required, but only 0 present."
+        name = "key"
     )]
     key: String,
 }

@@ -42,7 +42,7 @@ pub(in crate::native_bridge) fn throw_native_selector_error_for_selector(
 ///
 /// 参数：`runtime` 为所属文档运行时；`parent` 为目标父节点；`child` 为要插入的节点，未知时传 None。
 /// 前缀由异常传播回调补全。无返回值。
-pub(in crate::native_bridge) fn throw_hierarchy_error(scope: &mut v8::PinScope<'_, '_>, runtime: &JsContextHost, parent: DomHandle, child: Option<DomHandle>) {
+pub(crate) fn throw_hierarchy_error(scope: &mut v8::PinScope<'_, '_>, runtime: &JsContextHost, parent: DomHandle, child: Option<DomHandle>) {
     let message = hierarchy_error_message(runtime, parent, child);
     throw_dom_exception(scope, "HierarchyRequestError", 3, message);
 }

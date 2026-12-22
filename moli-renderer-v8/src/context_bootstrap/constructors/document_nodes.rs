@@ -20,13 +20,7 @@ pub(in crate::context_bootstrap) fn document_constructor_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Document': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "Document") { return; }
     match call_global_bridge_method(scope, "__createDetachedDocument", &[]) {
         Some(value) => rv.set(value),
         None => rv.set_undefined(),
@@ -38,13 +32,7 @@ pub(in crate::context_bootstrap) fn document_fragment_constructor_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DocumentFragment': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "DocumentFragment") { return; }
     if let Some(value) = call_current_document_method(scope, "createDocumentFragment", &[]) {
         rv.set(value);
         return;
@@ -60,13 +48,7 @@ pub(in crate::context_bootstrap) fn text_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Text': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "Text") { return; }
     let Some(parsed) = webidl::parse_args::<TextConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -90,13 +72,7 @@ pub(in crate::context_bootstrap) fn comment_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Comment': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "Comment") { return; }
     let Some(parsed) = webidl::parse_args::<CommentConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;

@@ -261,13 +261,7 @@ fn audio_worklet_node_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'AudioWorkletNode': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AudioWorkletNode") { return; }
     let Ok(context) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         throw_type_error(scope, "AudioWorkletNode requires an AudioContext.");
         return;
@@ -283,21 +277,11 @@ fn audio_worklet_node_constructor_callback<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();
     let Some(module_state) = map_get_object(scope, processors, &name) else {
-        let error = new_dom_exception_value(
-            scope,
-            "The processor name is not registered.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
         return;
     };
     if !audio_worklet_module_bool_slot(scope, module_state, AUDIO_WORKLET_MODULE_LOADED_SLOT) {
-        let error = new_dom_exception_value(
-            scope,
-            "The processor name is not registered.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
         return;
     }
     let Some((port1, port2)) = new_message_channel_ports(scope) else {

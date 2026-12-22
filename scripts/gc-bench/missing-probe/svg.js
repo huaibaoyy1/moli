@@ -1,0 +1,16 @@
+const E=f=>{try{const v=f();return v===undefined?'undefined':String(v)}catch(e){return e.name+': '+e.message}};
+addEventListener("unhandledrejection",e=>e.preventDefault());
+const D=document,ce=t=>D.createElement(t);const X=()=>D.implementation.createDocument(null,'r');const H=()=>D.implementation.createHTMLDocument('x');
+const S=css=>{const s=ce('style');s.textContent=css||'';D.head.append(s);return s};
+addEventListener('load',async()=>{const o={};const s=D.createElementNS('http://www.w3.org/2000/svg','svg');D.body.append(s);
+const d=x=>[x.unitType,x.value,x.valueInSpecifiedUnits,x.valueAsString].join('|');
+o.L0=E(()=>d(s.createSVGLength()));o.N0=E(()=>{const n=s.createSVGNumber();const a=n.value;n.value=1.1;return a+'|'+n.value});o.A0=E(()=>d(s.createSVGAngle()));o.tag=E(()=>[s.createSVGAngle(),s.createSVGLength(),s.createSVGNumber()].join());
+for(const u of [1,2,3,4,0,5])o['A'+u]=E(()=>{const a=s.createSVGAngle();a.newValueSpecifiedUnits(u,45.5);const r=d(a);return r+' >> '+[1,2,3,4].map(v=>{a.convertToSpecifiedUnits(v);return d(a)}).join(' > ')});
+for(const t of ['90','90deg','1.5rad','100grad','0.25turn','',' 5deg ','x','5DEG','1e2deg','90 deg'])o['S'+t]=E(()=>{const a=s.createSVGAngle();a.valueAsString=t;return d(a)});
+o.Av=E(()=>{const a=s.createSVGAngle();a.newValueSpecifiedUnits(3,1);a.value=90;const r=d(a);a.valueInSpecifiedUnits=2;return r+' > '+d(a)});
+o.Ac=E(()=>{const a=s.createSVGAngle();a.convertToSpecifiedUnits(0)});o.Ac9=E(()=>{const a=s.createSVGAngle();a.convertToSpecifiedUnits(99)});o.An=E(()=>s.createSVGAngle().newValueSpecifiedUnits(2));o.Ainf=E(()=>s.createSVGAngle().newValueSpecifiedUnits(2,NaN));
+for(const u of [1,2,3,4,5,6,7,8,9,10,0,11])o['Ln'+u]=E(()=>{const a=s.createSVGLength();a.newValueSpecifiedUnits(u,2.5);const r=d(a);a.convertToSpecifiedUnits(6);return r+' > '+d(a)});
+o.Lv=E(()=>{const a=s.createSVGLength();a.newValueSpecifiedUnits(6,1);a.value=100;const r=d(a);a.valueInSpecifiedUnits=2;return r+' > '+d(a)});
+o.base=E(()=>{const r=D.createElementNS('http://www.w3.org/2000/svg','rect');s.append(r);r.setAttribute('width','1cm');return d(r.width.baseVal)});
+o.Lbad=E(()=>{s.createSVGLength().valueAsString='zz'});
+await fetch('/report',{method:'POST',body:JSON.stringify(o)})});

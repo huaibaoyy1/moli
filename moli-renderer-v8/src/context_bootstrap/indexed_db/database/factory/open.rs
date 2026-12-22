@@ -29,21 +29,11 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_factory_open_callback<'s>(
         return;
     }
     let Some(owner) = idb_factory_effective_execution_owner(scope, args.this()) else {
-        let exception = dom_exception_value(
-            scope,
-            "Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
-            "SecurityError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is denied in this context.", "SecurityError");
         return;
     };
     let Some(storage_scope) = idb_factory_effective_storage_scope(scope, args.this(), owner) else {
-        let exception = dom_exception_value(
-            scope,
-            "Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
-            "SecurityError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is denied in this context.", "SecurityError");
         return;
     };
     let origin = storage_scope.storage_key().to_owned();

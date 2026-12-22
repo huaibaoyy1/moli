@@ -23,8 +23,7 @@ struct EventSourceConstructorArgs<'s> {
     #[webidl(
         required,
         name = "url",
-        converter = "usv_string",
-        missing_message = "Failed to construct 'EventSource': 1 argument required, but only 0 present."
+        converter = "usv_string"
     )]
     url: String,
     #[webidl(index = 1, converter = "raw")]
@@ -59,13 +58,6 @@ pub(crate) fn event_source_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'EventSource': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<EventSourceConstructorArgs<'s>>(scope, &args) else {
         return;
     };
@@ -107,7 +99,7 @@ pub(crate) fn event_source_constructor_callback<'s>(
                 scope,
                 "SyntaxError",
                 12,
-                "Failed to construct 'EventSource': The URL is invalid.",
+                format!("Failed to construct 'EventSource': Cannot open an EventSource to '{}'. The URL is invalid.", parsed.url),
             );
             return;
         }

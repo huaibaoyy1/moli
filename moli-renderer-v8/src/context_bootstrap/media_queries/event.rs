@@ -65,10 +65,6 @@ fn constructor<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "MediaQueryListEvent requires 'new'.");
-        return;
-    }
     if args.length() == 0 {
         throw_type_error(scope, "MediaQueryListEvent requires an event type.");
         return;

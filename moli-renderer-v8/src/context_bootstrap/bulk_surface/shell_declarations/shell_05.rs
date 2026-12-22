@@ -207,25 +207,25 @@ struct TaskAttributionTimingSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::TaskController)]
 struct TaskControllerSurfaceDeclaration {
-    #[webapi(method, name = "setPriority", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TaskController"), enumerable)]
+    #[webapi(method, name = "setPriority", length = 1, callback = crate::context_bootstrap::window_members::task_signal::set_priority_callback, enumerable)]
     set_priority: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::TaskPriorityChangeEvent)]
 struct TaskPriorityChangeEventSurfaceDeclaration {
-    #[webapi(accessor_property, name = "previousPriority", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "TaskPriorityChangeEvent"), enumerable)]
+    #[webapi(accessor_property, name = "previousPriority", getter = crate::context_bootstrap::window_members::task_signal::previous_priority_getter, enumerable)]
     previous_priority: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::TaskSignal)]
 struct TaskSignalSurfaceDeclaration {
-    #[webapi(accessor_property, name = "priority", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "TaskSignal"), enumerable)]
+    #[webapi(accessor_property, name = "priority", getter = crate::context_bootstrap::window_members::task_signal::priority_getter, enumerable)]
     priority: (),
-    #[webapi(accessor_property, name = "onprioritychange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "TaskSignal"), enumerable)]
+    #[webapi(accessor_property, name = "onprioritychange", getter = crate::context_bootstrap::abort_signal_events::onprioritychange_getter, setter = crate::context_bootstrap::abort_signal_events::onprioritychange_setter, enumerable)]
     onprioritychange: (),
-    #[webapi(static_method, name = "any", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "TaskSignal"), enumerable)]
+    #[webapi(static_method, name = "any", length = 1, callback = crate::context_bootstrap::window_members::task_signal::any_callback, enumerable)]
     any: (),
 }
 

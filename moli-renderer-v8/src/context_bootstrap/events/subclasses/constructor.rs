@@ -31,16 +31,7 @@ fn construct_event_subclass<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
     kind: EventSubclassKind,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            &format!(
-                "Failed to construct '{}': Please use the 'new' operator.",
-                kind.constructor_name()
-            ),
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.constructor_name()) { return; }
 
     let wrapper = args.this();
     let event = new_event_state(scope);

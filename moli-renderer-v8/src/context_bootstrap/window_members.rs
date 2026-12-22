@@ -11,6 +11,7 @@ use crate::web_api_interfaces;
 
 pub(super) mod cookie_store;
 pub(super) mod scheduler;
+pub(super) mod task_signal;
 
 /// 需要品牌对象的成员：属性名与接口名。
 const MEMBERS: &[(&str, &str)] = &[

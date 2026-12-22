@@ -117,13 +117,6 @@ pub(in crate::context_bootstrap) fn css_keyword_value_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'CSSKeywordValue': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<CssKeywordValueConstructorArgs>(scope, &args) else {
         return;
     };
@@ -142,13 +135,6 @@ pub(in crate::context_bootstrap) fn css_unit_value_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'CSSUnitValue': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<CssUnitValueConstructorArgs>(scope, &args) else {
         return;
     };

@@ -4,7 +4,7 @@ use crate::webidl;
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.comparePoint")]
 struct RangeComparePointArgs<'s> {
-    #[webidl(with = range_compare_point_node_arg)]
+    #[webidl(required, with = range_compare_point_node_arg)]
     node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     offset: u32,
@@ -13,7 +13,7 @@ struct RangeComparePointArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.isPointInRange")]
 struct RangeIsPointInRangeArgs<'s> {
-    #[webidl(with = range_is_point_in_range_node_arg)]
+    #[webidl(required, with = range_is_point_in_range_node_arg)]
     node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     offset: u32,
@@ -31,7 +31,7 @@ struct RangeCompareBoundaryPointsArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.intersectsNode")]
 struct RangeIntersectsNodeArgs<'s> {
-    #[webidl(with = range_intersects_node_arg)]
+    #[webidl(required, with = range_intersects_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
@@ -44,7 +44,7 @@ fn range_compare_point_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range.comparePoint requires a Node")
+    webidl_node_arg(scope, args, index, "Range.comparePoint")
 }
 
 fn range_is_point_in_range_node_arg<'s>(
@@ -78,7 +78,7 @@ fn range_intersects_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range.intersectsNode requires a Node")
+    webidl_node_arg(scope, args, index, "Range.intersectsNode")
 }
 
 pub(super) fn range_compare_point_callback<'s>(

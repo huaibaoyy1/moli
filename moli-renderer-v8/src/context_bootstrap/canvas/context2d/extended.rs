@@ -372,10 +372,6 @@ pub(crate) fn initialize_2d_context_attributes<'s>(scope: &mut v8::PinScope<'s, 
 
 /// `new Path2D(path?)`；参数可为 `Path2D` 或 SVG 路径文本，文本有误时保留出错前的部分。
 pub(crate) fn path_2d_constructor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Failed to construct 'Path2D': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
-        return;
-    }
     let source = args.get(0);
     let mut state = Canvas2dPathState::default();
     if let Some(path) = path_argument(scope, source) {

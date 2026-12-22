@@ -207,7 +207,7 @@ pub(in crate::network_host::headers) fn normalized_header_name_or_throw(
     match normalized_header_name(name) {
         Some(name) => Some(name),
         None => {
-            throw_type_error(scope, "Invalid header name");
+            throw_type_error(scope, "Invalid name");
             None
         }
     }
@@ -221,7 +221,7 @@ pub(in crate::network_host::headers) fn normalized_header_value_or_throw(
     if is_valid_header_value(&value) {
         Some(value)
     } else {
-        throw_type_error(scope, "Invalid header value");
+        throw_type_error(scope, "Invalid value");
         None
     }
 }

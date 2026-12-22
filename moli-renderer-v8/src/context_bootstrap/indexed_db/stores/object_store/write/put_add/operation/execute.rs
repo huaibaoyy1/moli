@@ -35,12 +35,7 @@ pub(super) fn execute_started_object_store_write<'s>(
         return false;
     };
     let Some(primary_key) = prepared.key.clone() else {
-        let error = dom_exception_value(
-            scope,
-            "Failed to execute the operation: a key is required for stores without autoIncrement.",
-            "DataError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to execute the operation: a key is required for stores without autoIncrement.", "DataError");
         return false;
     };
     if let Err(error) = enforce_object_store_unique_constraints(

@@ -598,6 +598,16 @@ pub(super) fn svg_svg_element_deselect_all_callback<'s>(
     }
 }
 
+/// `createSVGLength()`：返回未挂到元素上的 0 长度。
+pub(super) fn svg_svg_element_create_length_callback<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    rv.set(build_svg_length(scope, 0.0).into());
+}
+
+/// `createSVGNumber()`：返回未挂到列表上的 0。
+pub(super) fn svg_svg_element_create_number_callback<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    rv.set(build_svg_number(scope, 0.0).into());
+}
+
 pub(super) fn svg_svg_element_create_transform_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     _args: v8::FunctionCallbackArguments<'s>,
@@ -910,7 +920,9 @@ pub(super) fn svg_length_new_value_specified_units_callback<'s>(
     else {
         return;
     };
-    set_svg_length_numeric_value(scope, args.this(), parsed.value, parsed.unit_type as u32);
+    let unit = u32::from(parsed.unit_type);
+    if !(SVG_LENGTH_TYPE_NUMBER..=SVG_LENGTH_TYPE_PC).contains(&unit) { return super::angle::throw_unknown_unit(scope, "set value with", unit); }
+    set_svg_length_numeric_value(scope, args.this(), parsed.value, unit);
     reflect_svg_length_to_owner_attribute(scope, args.this());
     rv.set_undefined();
 }
@@ -924,8 +936,11 @@ pub(super) fn svg_length_convert_to_specified_units_callback<'s>(
     else {
         return;
     };
-    let value = svg_length_number_slot(scope, args.this(), SVG_LENGTH_VALUE_SLOT).unwrap_or(0.0);
-    set_svg_length_numeric_value(scope, args.this(), value, parsed.unit_type as u32);
+    let unit = u32::from(parsed.unit_type);
+    if !(SVG_LENGTH_TYPE_NUMBER..=SVG_LENGTH_TYPE_PC).contains(&unit) { return super::angle::throw_unknown_unit(scope, "convert to", unit); }
+    let Some(value) = svg_length_user_value(scope, args.this()) else { return };
+    // 相对单位没有可用系数时保留原数值，只替换单位。
+    set_svg_length_numeric_value(scope, args.this(), f64::from((value / svg_length_unit_factor(unit).unwrap_or(1.0)) as f32), unit);
     reflect_svg_length_to_owner_attribute(scope, args.this());
     rv.set_undefined();
 }

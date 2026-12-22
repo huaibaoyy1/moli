@@ -34,13 +34,7 @@ pub(crate) fn response_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Response': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "Response") { return; }
 
     let obj = args.this();
     let body_arg = args.get(0);
@@ -84,14 +78,14 @@ pub(crate) fn response_constructor_callback<'s>(
     if !(200..=599).contains(&status) {
         throw_range_error(
             scope,
-            "Failed to construct 'Response': The status provided is outside the range [200, 599].",
+            &format!("Failed to construct 'Response': The status provided ({status}) is outside the range [200, 599]."),
         );
         return;
     }
     if has_body && matches!(status, 204 | 205 | 304) {
         throw_type_error(
             scope,
-            "Failed to construct 'Response': Response with null body status cannot have body.",
+            "Failed to construct 'Response': Response with null body status cannot have body",
         );
         return;
     }
@@ -100,7 +94,7 @@ pub(crate) fn response_constructor_callback<'s>(
     if !is_valid_response_status_text(&status_text) {
         throw_type_error(
             scope,
-            "Failed to construct 'Response': The statusText provided is not a valid reason phrase.",
+            "Failed to construct 'Response': Invalid statusText",
         );
         return;
     }

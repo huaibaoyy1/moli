@@ -63,29 +63,6 @@ struct IntersectionObserverEntryPrototypeAccessorsDeclaration {
     target: (),
 }
 
-pub(crate) fn intersection_observer_entry_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'IntersectionObserverEntry': Please use the 'new' operator.",
-        );
-        return;
-    }
-    let Some(init) = args.get(0).to_object(scope) else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'IntersectionObserverEntry': 1 argument required.",
-        );
-        return;
-    };
-    initialize_intersection_observer_entry_from_init(scope, args.this(), init);
-    rv.set(args.this().into());
-}
-
 pub(crate) fn install_intersection_observer_template_accessors<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -151,13 +128,6 @@ pub(crate) fn intersection_observer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'IntersectionObserver': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<IntersectionObserverConstructorArgs>(scope, &args)
     else {
         return;
@@ -172,6 +142,10 @@ pub(crate) fn intersection_observer_constructor_callback<'s>(
         Ok(options) => options,
         Err(IntersectionObserverOptionsError::Range(message)) => {
             throw_range_error(scope, message);
+            return;
+        }
+        Err(IntersectionObserverOptionsError::Syntax(message)) => {
+            crate::context_bootstrap::throw_dom_exception_value(scope, message, "SyntaxError");
             return;
         }
         Err(IntersectionObserverOptionsError::Type(message)) => {
@@ -329,39 +303,6 @@ fn build_intersection_entry_object<'s>(
     .ok()
 }
 
-fn initialize_intersection_observer_entry_from_init<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    init: v8::Local<'s, v8::Object>,
-) {
-    let value = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| {
-        init.get(scope, v8str(scope, name).into())
-            .unwrap_or_else(|| v8::undefined(scope).into())
-    };
-    let time = value(scope, "time").number_value(scope).unwrap_or(0.0);
-    let root_bounds = value(scope, "rootBounds");
-    let bounding_client_rect = value(scope, "boundingClientRect");
-    let intersection_rect = value(scope, "intersectionRect");
-    let target = value(scope, "target");
-    let is_intersecting = value(scope, "isIntersecting").boolean_value(scope);
-    let is_visible = value(scope, "isVisible").boolean_value(scope);
-    let ratio = value(scope, "intersectionRatio")
-        .number_value(scope)
-        .unwrap_or(0.0);
-
-    let _ = IntersectionObserverEntryDeclaration {
-        time,
-        root_bounds,
-        bounding_client_rect,
-        intersection_rect,
-        target,
-        is_intersecting,
-        is_visible,
-        intersection_ratio: ratio,
-    }
-    .initialize(scope, object);
-}
-
 pub(super) fn create_rect_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     x: f64,
@@ -386,6 +327,8 @@ enum IntersectionObserverOptionsError {
     Type(String),
     WebIdl(webidl::WebIdlError),
     Range(&'static str),
+    /// 边距文本无法解析，对应 `SyntaxError` DOMException。
+    Syntax(&'static str),
 }
 
 pub(super) fn intersection_observer_root_member<'s>(
@@ -409,14 +352,14 @@ pub(super) fn intersection_observer_root_member<'s>(
     )
     .ok_or_else(|| {
         webidl::WebIdlError::custom_message(
-            "Failed to construct 'IntersectionObserver': root is not a Node.",
+            "Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
         )
     })?;
     let valid = context_host_ptr_from_global_bridge(scope)
         .is_some_and(|host_ptr| dom_access::is_intersection_root(host_ptr, root));
     if !valid {
         return Err(webidl::WebIdlError::custom_message(
-            "Failed to construct 'IntersectionObserver': root must be an Element or Document.",
+            "Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.",
         ));
     }
     Ok(Some(root))
@@ -444,7 +387,7 @@ fn parse_intersection_observer_options<'s>(
     if let Some(root) = init.root {
         if !root_is_valid(root) {
             return Err(IntersectionObserverOptionsError::Type(
-                "Failed to construct 'IntersectionObserver': root must be an Element or Document."
+                "Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'."
                     .to_owned(),
             ));
         }
@@ -452,14 +395,10 @@ fn parse_intersection_observer_options<'s>(
     }
 
     options.root_margin = normalize_root_margin(&init.root_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Type(
-            "Failed to construct 'IntersectionObserver': rootMargin must be specified in pixels or percent.".to_owned(),
-        )
+        IntersectionObserverOptionsError::Syntax("rootMargin must be specified in pixels or percent.")
     })?;
     options.scroll_margin = normalize_root_margin(&init.scroll_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Type(
-            "Failed to construct 'IntersectionObserver': scrollMargin must contain 1 to 4 px or percentage values.".to_owned(),
-        )
+        IntersectionObserverOptionsError::Syntax("scrollMargin must be specified in pixels or percent.")
     })?;
 
     if let Some(thresholds) = threshold_option(scope, init.threshold)? {
@@ -527,7 +466,10 @@ fn threshold_number<'s>(
 }
 
 fn validate_intersection_threshold(number: f64) -> Result<f64, IntersectionObserverOptionsError> {
-    if !number.is_finite() || !(0.0..=1.0).contains(&number) {
+    if !number.is_finite() {
+        return Err(IntersectionObserverOptionsError::Type("Failed to construct 'IntersectionObserver': Failed to read the 'threshold' property from 'IntersectionObserverInit': The provided double value is non-finite.".to_owned()));
+    }
+    if !(0.0..=1.0).contains(&number) {
         return Err(IntersectionObserverOptionsError::Range(
             "Failed to construct 'IntersectionObserver': Threshold values must be numbers between 0 and 1",
         ));

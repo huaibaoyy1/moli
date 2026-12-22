@@ -35,24 +35,14 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_create_index_ca
     let unique = parsed.options.unique;
     let multi_entry = parsed.options.multi_entry;
     if let Err(error) = validate_index_options(&key_path, multi_entry) {
-        let error = dom_exception_value(
-            scope,
-            create_index_options_error_message(error),
-            "InvalidAccessError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, create_index_options_error_message(error), "InvalidAccessError");
         return;
     }
     let store = args.this();
     let Some((_transaction, database, handle, store_name)) =
         object_store_versionchange_common(scope, store)
     else {
-        let error = dom_exception_value(
-            scope,
-            "The object store is not running in a version change transaction.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The object store is not running in a version change transaction.", "InvalidStateError");
         return;
     };
     match with_indexed_db_manager(scope, |manager| {

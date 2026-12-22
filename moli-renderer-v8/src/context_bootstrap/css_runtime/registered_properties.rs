@@ -14,13 +14,14 @@ const CSS_OWNER_DOCUMENT_HANDLE_SLOT: &str = "__moliCssOwnerDocumentHandle";
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "PropertyDefinition")]
 struct PropertyDefinition {
+    // 成员按 WebIDL 规定的字母序读取，缺多个必填项时先报 inherits。
+    #[webidl(required)]
+    inherits: bool,
+    initial_value: Option<String>,
     #[webidl(required)]
     name: String,
     #[webidl(default = "*")]
     syntax: String,
-    #[webidl(required)]
-    inherits: bool,
-    initial_value: Option<String>,
 }
 
 pub(super) fn css_register_property_callback<'s>(
@@ -125,7 +126,7 @@ fn throw_css_property_registration_error(
 ) {
     let message = match error {
         RegisterCustomPropertyResult::InvalidName => {
-            "CSS.registerProperty name must be a custom property name."
+            "Custom property names must start with '--'."
         }
         RegisterCustomPropertyResult::InvalidSyntax => {
             "CSS.registerProperty syntax is invalid or unsupported."

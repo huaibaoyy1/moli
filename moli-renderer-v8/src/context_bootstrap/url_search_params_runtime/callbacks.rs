@@ -40,8 +40,7 @@ struct UrlSearchParamsNameOptionalValueArgs {
 struct UrlSearchParamsForEachArgs<'s> {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "URLSearchParams.forEach requires a callback"
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
     this_arg: Option<v8::Local<'s, v8::Value>>,
@@ -189,13 +188,7 @@ pub(super) fn url_search_params_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'URLSearchParams': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "URLSearchParams") { return; }
 
     let Some(pairs) = url_search_params_pairs_from_constructor(scope, args.get(0)) else {
         return;

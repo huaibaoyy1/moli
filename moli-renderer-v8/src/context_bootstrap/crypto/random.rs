@@ -23,7 +23,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
     let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(target) else {
         throw_type_error(
             scope,
-            "crypto.getRandomValues requires an integer TypedArray argument",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'ArrayBufferView'." },
         );
         return;
     };

@@ -43,13 +43,7 @@ pub(in crate::context_bootstrap) fn readable_stream_default_reader_constructor_c
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ReadableStreamDefaultReader': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ReadableStreamDefaultReader") { return; }
     let Some(parsed) = webidl::parse_args::<ReadableStreamReaderConstructorArgs<'s>>(scope, &args)
     else {
         return;
@@ -96,13 +90,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_constructor_call
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ReadableStreamBYOBReader': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ReadableStreamBYOBReader") { return; }
     let Some(parsed) = webidl::parse_args::<ReadableStreamReaderConstructorArgs<'s>>(scope, &args)
     else {
         return;

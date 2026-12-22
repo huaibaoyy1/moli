@@ -102,8 +102,7 @@ struct WebSocketConstructorArgs<'s> {
     #[webidl(
         required,
         name = "url",
-        converter = "usv_string",
-        missing_message = "Failed to construct 'WebSocket': 1 argument required, but only 0 present."
+        converter = "usv_string"
     )]
     url: String,
     #[webidl(index = 1, converter = "raw")]
@@ -116,8 +115,7 @@ struct WebSocketStreamConstructorArgs<'s> {
     #[webidl(
         required,
         name = "url",
-        converter = "usv_string",
-        missing_message = "Failed to construct 'WebSocketStream': 1 argument required, but only 0 present."
+        converter = "usv_string"
     )]
     url: String,
     #[webidl(index = 1, converter = "raw")]
@@ -174,13 +172,6 @@ pub(in crate::context_bootstrap) fn websocket_error_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'WebSocketError': Please use the 'new' operator.",
-        );
-        return;
-    }
     let message = if args.length() > 0 && !args.get(0).is_undefined() {
         args.get(0)
             .to_string(scope)
@@ -258,13 +249,7 @@ fn websocket_constructor_callback_inner<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'WebSocket': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "WebSocket") { return; }
 
     let Some(parsed) = webidl::parse_args::<WebSocketConstructorArgs<'s>>(scope, &args) else {
         return;
@@ -403,13 +388,7 @@ fn websocket_stream_constructor_callback_inner<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'WebSocketStream': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "WebSocketStream") { return; }
 
     let Some(parsed) = webidl::parse_args::<WebSocketStreamConstructorArgs<'s>>(scope, &args)
     else {

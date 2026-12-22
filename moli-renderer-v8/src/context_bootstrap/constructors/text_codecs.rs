@@ -98,8 +98,7 @@ struct TextEncoderEncodeIntoArgs<'s> {
     #[webidl(default = "")]
     input: String,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'encodeInto' on 'TextEncoder': parameter 2 is not of type 'Uint8Array'."
+        required
     )]
     dest: v8::Local<'s, v8::Uint8Array>,
 }
@@ -210,10 +209,6 @@ pub(in crate::context_bootstrap) fn text_encoder_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "TextEncoder constructor must be called with new");
-        return;
-    }
     TextEncoderObjectDeclaration::new("utf-8")
         .initialize(scope, args.this())
         .expect("TextEncoder declaration should initialize object");
@@ -345,10 +340,6 @@ pub(in crate::context_bootstrap) fn text_decoder_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "TextDecoder constructor must be called with new");
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<TextDecoderConstructorArgs>(scope, &args) else {
         rv.set_undefined();

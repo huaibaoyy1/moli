@@ -162,7 +162,7 @@ pub(super) fn apply_request_init_overrides<'s>(
         && !request_method_allows_body(&state.method)
     {
         return Err(webidl::WebIdlError::custom_message(
-            "Request with GET/HEAD method cannot have body",
+            "Request with GET/HEAD method cannot have body.",
         ));
     }
     if let Some(headers) = parsed.headers {
@@ -178,7 +178,7 @@ pub(super) fn apply_request_init_overrides<'s>(
     if let Some(mode) = parsed.mode.map(|value| value.0) {
         if mode == RequestMode::Navigate {
             return Err(webidl::WebIdlError::custom_message(
-                "Cannot construct a Request with a RequestInit whose mode member is \"navigate\".",
+                "Cannot construct a Request with a RequestInit whose mode member is set as 'navigate'.",
             ));
         }
         state.mode = mode.as_ref().to_owned();

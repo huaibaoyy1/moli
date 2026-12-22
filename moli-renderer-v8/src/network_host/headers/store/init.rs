@@ -10,13 +10,13 @@ pub(in crate::network_host) fn headers_entries_from_init<'s>(
     }
     if init_arg.is_null() {
         return Err(webidl::WebIdlError::custom_message(
-            "Headers initializer must be an object",
+            "The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'.",
         ));
     }
 
     let Ok(init_obj) = v8::Local::<v8::Object>::try_from(init_arg) else {
         return Err(webidl::WebIdlError::custom_message(
-            "Headers initializer must be an object",
+            "The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'.",
         ));
     };
 
@@ -31,13 +31,13 @@ pub(in crate::network_host) fn headers_entries_from_init<'s>(
         for pair in sequence.0 {
             let [key, value] = <[_; 2]>::try_from(pair.0).map_err(|_| {
                 webidl::WebIdlError::custom_message(
-                    "Headers sequence initializer pairs must have length 2",
+                    "Invalid value",
                 )
             })?;
             let entry = normalized_header_entry_or_throw(scope, key.into(), value.into())
                 .ok_or_else(|| {
                     webidl::WebIdlError::custom_message(
-                        "Headers initializer contains an invalid header",
+                        "Invalid name",
                     )
                 })?;
             entries.push(entry);
@@ -54,7 +54,7 @@ pub(in crate::network_host) fn headers_entries_from_init<'s>(
     for (key, value) in record.0 {
         let Some(entry) = normalized_header_entry_or_throw(scope, key.into(), value.into()) else {
             return Err(webidl::WebIdlError::custom_message(
-                "Headers initializer contains an invalid header",
+                "Invalid name",
             ));
         };
         entries.push(entry);

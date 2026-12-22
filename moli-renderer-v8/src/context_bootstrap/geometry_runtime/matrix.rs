@@ -3,13 +3,7 @@ pub(super) fn dom_matrix_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DOMMatrix': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "DOMMatrix") { return; }
     initialize_dom_matrix_identity_object(scope, args.this());
     if args.length() > 0
         && !args.get(0).is_undefined()
@@ -711,7 +705,7 @@ fn dom_matrix_set_matrix_value_callback<'s>(
         &args,
         0,
         webidl::Context::argument("DOMMatrix.setMatrixValue", 1),
-        "Failed to execute 'setMatrixValue' on 'DOMMatrix': 1 argument required.",
+        "Failed to execute 'setMatrixValue' on 'DOMMatrix': 1 argument required, but only 0 present.",
     ) else {
         return;
     };

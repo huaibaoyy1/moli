@@ -86,13 +86,6 @@ pub(in crate::context_bootstrap) fn idle_detector_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'IdleDetector': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let detector = args.this();
     if IdleDetectorObjectDeclaration::new(false, true, true)

@@ -24,8 +24,7 @@ pub(crate) fn stylo_property_is_chromium_exposed(name: &str) -> bool {
 #[webidl(prefix = "CSSStyleDeclaration.item")]
 pub(crate) struct CssStyleDeclarationItemArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'item' on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) index: u32,
 }
@@ -34,13 +33,11 @@ pub(crate) struct CssStyleDeclarationItemArgs {
 #[webidl(prefix = "CSSStyleDeclaration.setProperty")]
 pub(crate) struct CssStyleDeclarationSetPropertyArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'setProperty' on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) property: String,
     #[webidl(
         required,
-        missing_message = "Failed to execute 'setProperty' on 'CSSStyleDeclaration'",
         treat_null_as_empty_string
     )]
     pub(crate) value: String,
@@ -52,8 +49,7 @@ pub(crate) struct CssStyleDeclarationSetPropertyArgs {
 #[webidl(prefix = "CSSStyleDeclaration property")]
 pub(crate) struct CssStyleDeclarationPropertyArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute CSS property method on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) property: String,
 }

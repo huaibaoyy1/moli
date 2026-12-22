@@ -12,9 +12,12 @@ fn required_tree_insertion_node_arg_handle(
     document_handle: Option<DomHandle>,
     value: v8::Local<'_, v8::Value>,
     invalid_type_message: &'static str,
+    parent: DomHandle,
 ) -> Option<DomHandle> {
     if is_attr_node_value(scope, value) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
+        let name = v8::Local::<v8::Object>::try_from(value).ok().and_then(|attr| attr.get(scope, v8str(scope, "nodeName").into())).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+        let parent = unsafe { &*runtime_ptr }.dom_host().node(parent).map(|node| node.node_name().to_string()).unwrap_or_default();
+        throw_dom_exception(scope, "HierarchyRequestError", 3, format!("Nodes of type '{name}' may not be inserted inside nodes of type '{parent}'."));
         return None;
     }
     let Some(handle) =
@@ -85,6 +88,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "appendChild", 1) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -97,6 +101,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
         document_handle,
         args.get(0),
         "Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };
@@ -131,6 +136,7 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "insertBefore", 2) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -143,16 +149,10 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
         document_handle,
         args.get(0),
         "Failed to execute 'insertBefore' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };
-    if args.length() < 2 {
-        throw_type_error(
-            scope,
-            "Failed to execute 'insertBefore' on 'Node': 2 arguments required.",
-        );
-        return;
-    }
     let reference_child = if args.get(1).is_null_or_undefined() {
         None
     } else {
@@ -557,7 +557,7 @@ pub(in crate::native_bridge) fn node_remove_child_callback<'s>(
             scope,
             "NotFoundError",
             8,
-            "The node to be removed is not a child of this node.",
+            if node_can_contain_children(unsafe { &*runtime_ptr }, parent) { "The node to be removed is not a child of this node." } else { "This node type does not support this method." },
         );
         return;
     }
@@ -590,6 +590,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "replaceChild", 2) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -603,6 +604,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
         document_handle,
         new_child_value,
         "Failed to execute 'replaceChild' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };

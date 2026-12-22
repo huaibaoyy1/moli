@@ -37,8 +37,7 @@ struct PerformanceObserverObjectDeclaration<'s> {
 struct PerformanceObserverConstructorArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'PerformanceObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
 }
@@ -66,13 +65,6 @@ pub(in crate::context_bootstrap) fn performance_observer_constructor_callback<'s
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'PerformanceObserver': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<PerformanceObserverConstructorArgs>(scope, &args)
     else {
         return;
@@ -122,7 +114,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
     if !has_entry_types_member && !has_type_member {
         throw_type_error(
             scope,
-            "PerformanceObserver.observe options must include either type or entryTypes.",
+            "An observe() call must include either entryTypes or type arguments.",
         );
         return;
     }

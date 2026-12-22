@@ -366,7 +366,7 @@ use self::computed_values::*;
 mod cssom_accessors;
 pub(in crate::native_bridge::element::styles) use self::computed_properties::style_property_value_with_context;
 pub(crate) use self::computed_properties::{
-    normalize_transition_behavior_list, normalize_transition_property_list,
+    is_valid_timing_function, normalize_transition_behavior_list, normalize_transition_property_list,
     normalize_transition_timing_function_list, parse_transition_shorthand_entries,
 };
 pub(crate) use self::computed_properties::{

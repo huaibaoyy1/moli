@@ -1,10 +1,5 @@
 fn throw_service_worker_wait_until_invalid_state(scope: &mut v8::PinScope<'_, '_>) {
-    let exception = crate::context_bootstrap::new_dom_exception_value(
-        scope,
-        "The event handler is already finished and no extend lifetime promises are outstanding.",
-        "InvalidStateError",
-    );
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, "The event handler is already finished and no extend lifetime promises are outstanding.", "InvalidStateError");
 }
 
 fn promise_resolve_then2<'s>(

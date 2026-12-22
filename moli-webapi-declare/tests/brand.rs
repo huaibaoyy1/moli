@@ -212,7 +212,6 @@ fn native_constructors_brand_successful_receivers_and_replacement_objects() {
         "new NativeConstructor()",
         "new (class Derived extends NativeConstructor {})()",
         "new NativeConstructor({replacement: true})",
-        "NativeConstructor({replacement: true})",
     ] {
         let object = v8::Local::<v8::Object>::try_from(eval(scope, source)).unwrap();
         assert!(
@@ -220,6 +219,8 @@ fn native_constructors_brand_successful_receivers_and_replacement_objects() {
             "{source}"
         );
     }
+    let called = eval(scope, "try { NativeConstructor({replacement: true}); } catch (e) { new String(e.message) }");
+    assert_eq!(called.to_rust_string_lossy(scope), "Failed to construct 'NativeConstructor': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
     let failed = eval(
         scope,
         "try { new NativeConstructor(true); } catch (e) { if (e.message !== 'construction failed') throw e; } capturedReceiver",

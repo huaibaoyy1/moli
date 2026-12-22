@@ -94,22 +94,9 @@ pub(crate) fn parse_specified_color(value: &str) -> Option<Color> {
         .ok()
 }
 
-/// 系统颜色的浅色主题值，取自 Google Chrome 154 实测；`Highlight` 带透明度。
+/// 系统颜色的浅色主题值，与计算样式共用同一张 Chrome 实测表。
 pub(crate) fn system_color_absolute(system: SystemColor) -> AbsoluteColor {
-    let (red, green, blue, alpha) = match system {
-        SystemColor::Accentcolor => (0, 117, 255, 1.0),
-        SystemColor::Accentcolortext | SystemColor::Activecaption | SystemColor::Appworkspace | SystemColor::Background | SystemColor::Canvas | SystemColor::Field | SystemColor::Highlighttext | SystemColor::Inactivecaption | SystemColor::Infobackground | SystemColor::Menu | SystemColor::Scrollbar | SystemColor::Selecteditemtext | SystemColor::Window => (255, 255, 255, 1.0),
-        SystemColor::Activetext => (255, 0, 0, 1.0),
-        SystemColor::Activeborder | SystemColor::Buttonborder | SystemColor::Buttontext | SystemColor::Canvastext | SystemColor::Captiontext | SystemColor::Fieldtext | SystemColor::Inactiveborder | SystemColor::Infotext | SystemColor::Marktext | SystemColor::Menutext | SystemColor::Threeddarkshadow | SystemColor::Threedhighlight | SystemColor::Threedlightshadow | SystemColor::Threedshadow | SystemColor::Windowframe | SystemColor::Windowtext => (0, 0, 0, 1.0),
-        SystemColor::Buttonface | SystemColor::Buttonhighlight | SystemColor::Buttonshadow | SystemColor::Threedface => (239, 239, 239, 1.0),
-        SystemColor::Graytext | SystemColor::Inactivecaptiontext => (128, 128, 128, 1.0),
-        SystemColor::Highlight => (0, 65, 198, 0.8),
-        SystemColor::Linktext => (0, 0, 238, 1.0),
-        SystemColor::Mark => (255, 255, 0, 1.0),
-        SystemColor::Selecteditem => (25, 103, 210, 1.0),
-        SystemColor::Visitedtext => (85, 26, 139, 1.0),
-    };
-    AbsoluteColor::srgb_legacy(red, green, blue, alpha)
+    style::device::servo::chrome_system_color(system, false)
 }
 
 #[cfg(test)]

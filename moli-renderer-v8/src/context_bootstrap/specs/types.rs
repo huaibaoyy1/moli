@@ -156,7 +156,6 @@ pub(in crate::context_bootstrap) enum ConstructorKind {
     MutationObserver,
     MutationRecord,
     IntersectionObserver,
-    IntersectionObserverEntry,
     Audio,
     Image,
     StyleSheet,

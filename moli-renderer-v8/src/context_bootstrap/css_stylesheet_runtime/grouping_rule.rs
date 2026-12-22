@@ -289,7 +289,7 @@ pub(crate) fn css_grouping_rule_insert_rule_callback<'s>(
                 style_rule_context,
                 containing_rule_type_bits,
             ) {
-                throw_insert_rule_error(scope, error);
+                throw_insert_rule_error(scope, error, &parsed.rule, true);
                 return;
             }
             rv.set(v8::Integer::new(scope, parsed.index as i32).into());
@@ -307,7 +307,7 @@ pub(crate) fn css_grouping_rule_insert_rule_callback<'s>(
             style_rule_context,
             containing_rule_type_bits,
         ) {
-            throw_insert_rule_error(scope, error);
+            throw_insert_rule_error(scope, error, &parsed.rule, true);
             return;
         }
         if is_style_rule {
@@ -388,7 +388,8 @@ pub(crate) fn css_grouping_rule_delete_rule_callback<'s>(
         css_grouping_rule_rules_array(scope, this)
     };
     if parsed.index >= css_rule_list_length(scope, rules) {
-        webidl::throw_index_size_error(scope);
+        // “greated”是 Chrome 原文的拼写，照抄。
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("the index {} is greated than the length of the rule list.", parsed.index));
         return;
     }
     let parent_style_sheet = get_private_value(scope, this, CSS_RULE_PARENT_STYLE_SHEET_SLOT)
@@ -473,7 +474,7 @@ pub(crate) fn css_keyframes_rule_append_rule_callback<'s>(
             sheet,
             &path,
         ) {
-            throw_insert_rule_error(scope, error);
+            throw_insert_rule_error(scope, error, &parsed.rule, true);
             return;
         }
         rv.set_undefined();
@@ -488,7 +489,7 @@ pub(crate) fn css_keyframes_rule_append_rule_callback<'s>(
         index,
         parent_style_sheet,
     ) {
-        throw_insert_rule_error(scope, error);
+        throw_insert_rule_error(scope, error, &parsed.rule, true);
         return;
     }
     sync_css_keyframes_rule_css_text_from_rules(scope, this, rules);

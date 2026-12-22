@@ -38,8 +38,7 @@ struct NavigationNavigateArgs {
     #[webidl(
         required,
         name = "url",
-        converter = "usv_string",
-        missing_message = "Failed to execute 'navigate' on 'Navigation': 1 argument required, but only 0 present."
+        converter = "usv_string"
     )]
     url: String,
 }

@@ -55,6 +55,9 @@ pub trait WebIdlArguments<'s>: Sized {
 /// inherited dictionary members, and thrown exceptions are observed at the
 /// WebIDL boundary.
 pub trait WebIdlDictionary<'s>: Sized {
+    /// 字典在 WebIDL 中的名称，用于类型不符时的错误文本。
+    const NAME: &'static str = "object";
+
     fn parse_dictionary(
         scope: &mut v8::PinScope<'s, '_>,
         object: v8::Local<'s, v8::Object>,

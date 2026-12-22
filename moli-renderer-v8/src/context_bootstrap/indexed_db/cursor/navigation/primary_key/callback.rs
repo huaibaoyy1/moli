@@ -23,14 +23,12 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_primary_key_
     };
     let cursor = args.this();
     if !cursor_source_is_index(scope, cursor) {
-        let error = dom_exception_value(scope, "The source is not an index.", "InvalidAccessError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The source is not an index.", "InvalidAccessError");
         return;
     }
     let current = cursor_position(scope, cursor);
     if current < 0 {
-        let error = dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     }
     let key = match parse_continue_primary_key_key(scope, parsed.key, "key") {
@@ -44,12 +42,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_primary_key_
     };
     let direction = cursor_direction_from_cursor(scope, cursor);
     if direction.is_unique() {
-        let error = dom_exception_value(
-            scope,
-            "continuePrimaryKey is not valid for unique cursors.",
-            "InvalidAccessError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "continuePrimaryKey is not valid for unique cursors.", "InvalidAccessError");
         return;
     }
     if !target_is_after_current_cursor(

@@ -249,6 +249,7 @@ mod brand;
 pub mod debug;
 mod callback;
 mod trace;
+mod constructor_rules;
 mod declaration;
 mod error;
 mod interface;
@@ -258,6 +259,7 @@ mod value;
 
 pub mod __private;
 
+pub use constructor_rules::{required_constructor_arguments, throw_constructor_misuse};
 pub use interface::WebApiInterfaceDescriptor;
 pub use moli_webapi_declare_derive::{WebApiFunctionTemplate, WebApiObject};
 pub use v8;

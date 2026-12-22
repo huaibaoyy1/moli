@@ -4,21 +4,21 @@ use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WebSocketUrlError {
-    Invalid,
-    SchemeNormalizationFailed,
+    /// 无法解析；参数为页面传入的原文。
+    Invalid(String),
     DisallowedScheme(String),
-    Fragment,
+    /// 含片段标识；参数为片段文本。
+    Fragment(String),
 }
 
 impl fmt::Display for WebSocketUrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid => write!(f, "The URL is invalid."),
-            Self::SchemeNormalizationFailed => write!(f, "The URL is invalid."),
+            Self::Invalid(url) => write!(f, "The URL '{url}' is invalid."),
             Self::DisallowedScheme(scheme) => {
                 write!(f, "The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. '{scheme}' is not allowed.")
             }
-            Self::Fragment => write!(f, "The URL contains a fragment identifier. Fragment identifiers are not allowed in WebSocket URLs."),
+            Self::Fragment(fragment) => write!(f, "The URL contains a fragment identifier ('{fragment}'). Fragment identifiers are not allowed in WebSocket URLs."),
         }
     }
 }
@@ -45,21 +45,21 @@ impl std::error::Error for WebSocketSubprotocolError {}
 pub fn normalize_websocket_url(base_url: &Url, input: &str) -> Result<Url, WebSocketUrlError> {
     let mut url = Url::parse(input)
         .or_else(|_| base_url.join(input))
-        .map_err(|_| WebSocketUrlError::Invalid)?;
+        .map_err(|_| WebSocketUrlError::Invalid(input.to_owned()))?;
     match url.scheme() {
         "http" => {
             url.set_scheme("ws")
-                .map_err(|_| WebSocketUrlError::SchemeNormalizationFailed)?;
+                .map_err(|_| WebSocketUrlError::Invalid(input.to_owned()))?;
         }
         "https" => {
             url.set_scheme("wss")
-                .map_err(|_| WebSocketUrlError::SchemeNormalizationFailed)?;
+                .map_err(|_| WebSocketUrlError::Invalid(input.to_owned()))?;
         }
         "ws" | "wss" => {}
         scheme => return Err(WebSocketUrlError::DisallowedScheme(scheme.to_owned())),
     }
-    if url.fragment().is_some() {
-        return Err(WebSocketUrlError::Fragment);
+    if let Some(fragment) = url.fragment() {
+        return Err(WebSocketUrlError::Fragment(fragment.to_owned()));
     }
     Ok(url)
 }

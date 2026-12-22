@@ -19,23 +19,13 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_count_callback<
     let store = args.this();
     let Some((request, transaction, store_name)) = object_store_operation_common(scope, store)
     else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let query_value = parsed.query.unwrap_or_else(|| v8::undefined(scope).into());
     let query = match parse_key_or_range(scope, query_value) {
         Err(_) => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'count': the query is not a valid key or key range.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
         Ok(query) => query,
@@ -55,12 +45,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_count_callback<
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     match scan_object_store_entries(scope, handle, &store_name, query.as_ref()) {

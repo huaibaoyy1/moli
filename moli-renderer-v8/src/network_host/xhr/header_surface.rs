@@ -54,7 +54,7 @@ pub(super) fn xhr_set_request_header_callback<'s>(
             scope,
             "SyntaxError",
             12,
-            "Invalid XMLHttpRequest request header.",
+            if HeaderName::from_bytes(parsed.name.as_bytes()).is_err() { format!("'{}' is not a valid HTTP header field name.", parsed.name) } else { format!("'{value}' is not a valid HTTP header field value.") },
         );
         return;
     }

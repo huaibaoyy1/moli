@@ -182,7 +182,7 @@ pub(crate) fn parse_fetch_init<'s>(
         && matches!(method.as_str(), "GET" | "HEAD")
     {
         return Err(webidl::WebIdlError::custom_message(
-            "Request with GET/HEAD method cannot have body",
+            "Request with GET/HEAD method cannot have body.",
         ));
     }
 

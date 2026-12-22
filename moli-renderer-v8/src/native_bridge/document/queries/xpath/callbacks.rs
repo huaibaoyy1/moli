@@ -123,20 +123,12 @@ struct XPathEvaluatorCreateNsResolverArgs<'s> {
     node_resolver: v8::Local<'s, v8::Object>,
 }
 
-fn throw_xpath_evaluation_error(scope: &mut v8::PinScope<'_, '_>, error: XPathEvaluationError) {
+/// 抛出 XPath 编译错误；`source` 为页面传入的表达式原文，已编译表达式求值时为 None。
+fn throw_xpath_evaluation_error(scope: &mut v8::PinScope<'_, '_>, error: XPathEvaluationError, source: Option<&str>) {
+    let source = source.unwrap_or_default();
     match error {
-        XPathEvaluationError::Namespace => throw_dom_exception(
-            scope,
-            "NamespaceError",
-            14,
-            "The XPath expression contains an unresolvable namespace prefix",
-        ),
-        XPathEvaluationError::InvalidExpression => throw_dom_exception(
-            scope,
-            "SyntaxError",
-            12,
-            "Failed to evaluate XPath expression",
-        ),
+        XPathEvaluationError::Namespace => throw_dom_exception(scope, "NamespaceError", 14, format!("The string '{source}' contains unresolvable namespaces.")),
+        XPathEvaluationError::InvalidExpression => throw_dom_exception(scope, "SyntaxError", 12, format!("The string '{source}' is not a valid XPath expression.")),
     }
 }
 
@@ -202,6 +194,7 @@ fn evaluate_xpath<'a>(
         rv.set_null();
         return;
     };
+    let source = match &input { XPathInput::Source(source, _) => Some(source.to_string()), XPathInput::Compiled(_) => None };
     let result = {
         let scope = &mut v8::ContextScope::new(scope, context);
         // Resolver callbacks may adopt or mutate the context node. Select its
@@ -225,7 +218,7 @@ fn evaluate_xpath<'a>(
     match result {
         Ok(Some(result)) => rv.set(result.into()),
         Ok(None) => rv.set_null(),
-        Err(error) => throw_xpath_evaluation_error(scope, error),
+        Err(error) => throw_xpath_evaluation_error(scope, error, source.as_deref()),
     }
 }
 
@@ -357,7 +350,7 @@ fn create_xpath_expression<'s>(
     match result {
         Ok(Some(expression)) => rv.set(expression.into()),
         Ok(None) => {}
-        Err(error) => throw_xpath_evaluation_error(scope, error),
+        Err(error) => throw_xpath_evaluation_error(scope, error, Some(expression)),
     }
 }
 

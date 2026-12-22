@@ -424,16 +424,7 @@ pub(crate) fn worker_abort_controller_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        scope.throw_exception(v8::Exception::type_error(
-            scope,
-            v8str(
-                scope,
-                "Failed to construct 'AbortController': Please use the 'new' operator.",
-            ),
-        ));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AbortController") { return; }
     let Some(store) = worker_abort_store(scope) else {
         rv.set_undefined();
         return;

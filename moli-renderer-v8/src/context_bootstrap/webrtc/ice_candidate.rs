@@ -81,10 +81,6 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "RTCIceCandidate constructor requires 'new'.");
-        return;
-    }
     let dictionary = match webidl::dictionary_value(
         args.get(0),
         webidl::Context::argument("RTCIceCandidate", 1),

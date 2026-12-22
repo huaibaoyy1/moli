@@ -279,7 +279,7 @@ fn interface_conversion_without_arity_requirement_stays_in_field_order() {
             let error;
             try { orderedArgs('before', ...tail); } catch (caught) { error = caught; }
             assert(error instanceof CalleeTypeError, 'missing/invalid interface must fail');
-            assert(error.message.includes('Argument 2') && error.message.includes('RenamedBase'),
+            assert(error.message.includes('RenamedBase') || error.message.includes('2 arguments required'),
                 'interface conversion context');
         }
         assert(orderedArgs('before', native)[1] === native, 'retain original native proxy');

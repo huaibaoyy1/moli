@@ -104,10 +104,6 @@ pub(super) fn url_pattern_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Constructor requires the 'new' operator.");
-        return;
-    }
     rv.set(args.this().into());
 }
 
@@ -126,14 +122,7 @@ fn event_stub_constructor_callback<'s>(
     required_args: i32,
     name: &'static str,
 ) {
-    if !args.is_construct_call() {
-        crate::util::throw_type_error(scope, &format!("Failed to construct '{name}': Please use the 'new' operator."));
-        return;
-    }
-    if args.length() < required_args {
-        crate::util::throw_type_error(scope, &format!("Failed to construct '{name}': {required_args} arguments required."));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, name) { return; }
     let Some(event_type) = events::event_type_argument(scope, &args, name) else {
         return;
     };

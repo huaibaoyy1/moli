@@ -2737,9 +2737,9 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                 const interfaceName = typeof document === 'undefined' ? 'DedicatedWorkerGlobalScope' : 'Window';
                 const noCorsInterface = typeof document === 'undefined' ? " on 'DedicatedWorkerGlobalScope'" : '';
                 for (const [init, message] of [
-                    [{method: 'TRACE'}, 'Request method is forbidden'],
+                    [{method: 'TRACE'}, `Failed to execute 'fetch' on '${interfaceName}': 'TRACE' HTTP method is unsupported.`],
                     [{method: 'GET', body: 'invalid'}, 'Request with GET/HEAD method cannot have body'],
-                    [{mode: 'invalid'}, 'RequestInit: mode is not a valid enum value of type RequestMode'],
+                    [{mode: 'invalid'}, `Failed to execute 'fetch' on '${interfaceName}': Failed to read the 'mode' property from 'RequestInit': The provided value 'invalid' is not a valid enum value of type RequestMode.`],
                     [{signal: false}, `Failed to execute 'fetch' on '${interfaceName}': signal must be an AbortSignal.`],
                     [{signal: {}}, `Failed to execute 'fetch' on '${interfaceName}': signal must be an AbortSignal.`],
                     [{mode: 'no-cors', method: 'PATCH'}, `Failed to execute 'fetch'${noCorsInterface}: method \`PATCH\` is unsupported in no-cors mode.`],
@@ -2751,7 +2751,7 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                     check(!input.bodyUsed, 'validation failure consumed input body');
                 }
                 const missing = await rejection(fetch());
-                check(missing instanceof TypeError && missing.message === 'fetch: Argument 1 is required', 'missing argument validation');
+                check(missing instanceof TypeError && missing.message === `Failed to execute 'fetch' on '${interfaceName}': 1 argument required, but only 0 present.`, 'missing argument validation');
                 const badUrl = await rejection(fetch('http://['));
                 check(badUrl instanceof TypeError && badUrl.message.startsWith('failed to resolve url `http://[`:'), 'invalid URL validation');
                 if (typeof document !== 'undefined') {

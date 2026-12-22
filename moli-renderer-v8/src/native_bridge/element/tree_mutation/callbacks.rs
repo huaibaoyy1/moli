@@ -5,7 +5,7 @@ use crate::webidl;
 
 use super::super::super::{
     node::{
-        node_is_element, node_or_foreign_arg_handle_allow_detached,
+        node_is_document, node_is_element, node_or_foreign_arg_handle_allow_detached,
         node_runtime_and_handle_from_args_or_detached,
     },
     throw_dom_exception,
@@ -235,14 +235,8 @@ pub(in crate::native_bridge) fn node_insert_adjacent_html_callback<'s>(
         position,
         InsertAdjacentPosition::BeforeBegin | InsertAdjacentPosition::AfterEnd
     );
-    if needs_parent
-        && unsafe { &*runtime_ptr }
-            .dom_host()
-            .node(target)
-            .and_then(Node::parent_node)
-            .is_none()
-    {
-        rv.set_undefined();
+    if needs_parent && unsafe { &*runtime_ptr }.dom_host().parent_node(target).is_none_or(|parent| node_is_document(unsafe { &*runtime_ptr }, parent)) {
+        throw_dom_exception(scope, "NoModificationAllowedError", 7, "The element has no parent.");
         return;
     }
     let Some(document_handle) =

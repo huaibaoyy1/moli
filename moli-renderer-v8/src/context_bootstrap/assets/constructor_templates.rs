@@ -24,7 +24,7 @@ offscreen_canvas_constructor_callback,
     image_data::image_data_constructor_callback,
     location_runtime::build_location_constructor_template,
     media_cues::{
-        media_error_constructor_callback, text_track_cue_constructor_callback,
+        text_track_cue_constructor_callback,
         vtt_cue_constructor_callback,
     },
     media_source::media_source_constructor_callback,
@@ -84,14 +84,15 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
     spec: ConstructorSpec,
 ) -> Result<v8::Local<'s, v8::FunctionTemplate>> {
     let template = match spec.kind {
-        ConstructorKind::Illegal => v8::FunctionTemplate::builder(illegal_constructor_callback)
-            .length(0)
-            .build(scope),
-        ConstructorKind::Unsupported => {
-            v8::FunctionTemplate::builder(unsupported_constructor_callback)
-                .length(0)
-                .build(scope)
+        // 名单中可构造但还没有实现的接口也从这里进入，因此必须带上接口名。
+        ConstructorKind::Illegal | ConstructorKind::Unsupported => {
+            let name = crate::util::v8str(scope, spec.interface.name());
+            v8::FunctionTemplate::builder(unsupported_constructor_callback).data(name.into()).length(0).build(scope)
         }
+        ConstructorKind::Shell { length } if spec.interface.name() == "TaskController" => {
+            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::TaskController, crate::context_bootstrap::window_members::task_signal::task_controller_constructor)).length(i32::from(length)).build(scope)
+        }
+        ConstructorKind::Shell { .. } if spec.interface.name() == "TaskPriorityChangeEvent" => build_value_event_template(scope, ValueEventKind::TaskPriorityChange),
         ConstructorKind::Shell { length } if spec.interface.name() == "InputDeviceCapabilities" => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::InputDeviceCapabilities, input_device_capabilities_constructor)).length(i32::from(length)).build(scope)
         }
@@ -99,7 +100,9 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(web_api_interfaces::Highlight, crate::context_bootstrap::css_runtime::highlights::highlight_constructor_callback)).length(i32::from(length)).build(scope)
         }
         ConstructorKind::Shell { length } => {
-            v8::FunctionTemplate::builder(shell_constructor_callback)
+            let name = crate::util::v8str(scope, spec.interface.name());
+            v8::FunctionTemplate::builder(unsupported_constructor_callback)
+                .data(name.into())
                 .length(i32::from(length))
                 .build(scope)
         }
@@ -685,12 +688,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         | ConstructorKind::TextTrack
         | ConstructorKind::TextTrackList
         | ConstructorKind::TextTrackCueList => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::TextTrackCueList,
-                media_error_constructor_callback
-            ))
-            .length(0)
-            .build(scope)
+            v8::FunctionTemplate::builder(illegal_constructor_callback).length(0).build(scope)
         }
         ConstructorKind::TrackEvent => {
             build_event_subclass_template(scope, EventSubclassKind::TrackEvent)
@@ -795,14 +793,6 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
                 web_api_interfaces::IntersectionObserver,
                 observer_runtime::intersection_observer_constructor_callback
-            ))
-            .length(1)
-            .build(scope)
-        }
-        ConstructorKind::IntersectionObserverEntry => {
-            v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
-                web_api_interfaces::IntersectionObserverEntry,
-                observer_runtime::intersection_observer_entry_constructor_callback
             ))
             .length(1)
             .build(scope)
@@ -1001,6 +991,8 @@ fn finalize_constructor_template<'s>(
         )
     })?;
     template.set_class_name(class_name);
+    // 1 = V8 ExceptionContext::kConstructor：构造失败时补“Failed to construct 'X': ”。
+    template.set_interface_context(class_name, 1);
     // WebIDL interface objects expose a non-writable `prototype` property.
     // V8 FunctionTemplate defaults to writable, so make the binding-level
     // descriptor explicit unless the interface metadata says a runtime pass

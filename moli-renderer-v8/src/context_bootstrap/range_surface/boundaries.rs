@@ -8,7 +8,7 @@ use crate::webidl;
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.setStart")]
 struct RangeSetStartArgs<'s> {
-    #[webidl(with = range_set_start_node_arg)]
+    #[webidl(required, with = range_set_start_node_arg)]
     container: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     offset: u32,
@@ -17,7 +17,7 @@ struct RangeSetStartArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.setEnd")]
 struct RangeSetEndArgs<'s> {
-    #[webidl(with = range_set_end_node_arg)]
+    #[webidl(required, with = range_set_end_node_arg)]
     container: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     offset: u32,
@@ -26,14 +26,14 @@ struct RangeSetEndArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.selectNodeContents")]
 struct RangeSelectNodeContentsArgs<'s> {
-    #[webidl(with = range_select_node_contents_node_arg)]
+    #[webidl(required, with = range_select_node_contents_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range.selectNode")]
 struct RangeSelectNodeArgs<'s> {
-    #[webidl(with = range_select_node_node_arg)]
+    #[webidl(required, with = range_select_node_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
@@ -49,7 +49,7 @@ fn range_set_start_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range.setStart requires a Node")
+    webidl_node_arg(scope, args, index, "Range.setStart")
 }
 
 fn range_set_end_node_arg<'s>(
@@ -57,7 +57,7 @@ fn range_set_end_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range.setEnd requires a Node")
+    webidl_node_arg(scope, args, index, "Range.setEnd")
 }
 
 fn range_select_node_contents_node_arg<'s>(
@@ -69,7 +69,7 @@ fn range_select_node_contents_node_arg<'s>(
         scope,
         args,
         index,
-        "Range.selectNodeContents requires a Node",
+        "Range.selectNodeContents",
     )
 }
 
@@ -78,7 +78,7 @@ fn range_select_node_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range.selectNode requires a Node")
+    webidl_node_arg(scope, args, index, "Range.selectNode")
 }
 
 pub(super) fn range_set_start_callback<'s>(
@@ -95,19 +95,11 @@ pub(super) fn range_set_start_callback<'s>(
     //   1. If node is a doctype, throw InvalidNodeTypeError.
     //   2. If offset > node.length, throw IndexSizeError.
     if node_is_doctype(scope, container) {
-        throw_named_dom_exception(
-            scope,
-            "InvalidNodeTypeError",
-            "Range.setStart cannot target a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, container);
         return;
     }
     if !range_validate_boundary_point(scope, container, offset) {
-        throw_named_dom_exception(
-            scope,
-            "IndexSizeError",
-            "Index or size is negative or greater than the allowed amount.",
-        );
+        throw_boundary_offset_error(scope, container, offset);
         return;
     }
     range_set_boundary_and_sync_selection(
@@ -131,19 +123,11 @@ pub(super) fn range_set_end_callback<'s>(
     let container = parsed.container;
     let offset = parsed.offset;
     if node_is_doctype(scope, container) {
-        throw_named_dom_exception(
-            scope,
-            "InvalidNodeTypeError",
-            "Range.setEnd cannot target a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, container);
         return;
     }
     if !range_validate_boundary_point(scope, container, offset) {
-        throw_named_dom_exception(
-            scope,
-            "IndexSizeError",
-            "Index or size is negative or greater than the allowed amount.",
-        );
+        throw_boundary_offset_error(scope, container, offset);
         return;
     }
     range_set_boundary_and_sync_selection(
@@ -166,11 +150,7 @@ pub(super) fn range_select_node_contents_callback<'s>(
     };
     let node = parsed.node;
     if node_is_doctype(scope, node) {
-        throw_named_dom_exception(
-            scope,
-            "InvalidNodeTypeError",
-            "Range.selectNodeContents cannot target a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, node);
         return;
     }
     let selection_update = selection_range_update_state(scope, args.this());
@@ -233,7 +213,7 @@ pub(super) fn range_select_node_callback<'s>(
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",
-            "Range.selectNode requires a node with a parent.",
+            "the given Node has no parent.",
         );
         return;
     };
@@ -323,7 +303,7 @@ fn node_is_doctype<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8:
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Range boundary method")]
 struct RangeRelativeBoundaryArgs<'s> {
-    #[webidl(with = range_relative_boundary_node_arg)]
+    #[webidl(required, with = range_relative_boundary_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
@@ -332,7 +312,7 @@ fn range_relative_boundary_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    webidl_node_arg(scope, args, index, "Range boundary method requires a Node")
+    webidl_node_arg(scope, args, index, "Range boundary method")
 }
 
 fn range_set_boundary_relative<'s>(
@@ -354,7 +334,7 @@ fn range_set_boundary_relative<'s>(
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",
-            "Range boundary method requires a node with a parent.",
+            "the given Node has no parent.",
         );
         return;
     };

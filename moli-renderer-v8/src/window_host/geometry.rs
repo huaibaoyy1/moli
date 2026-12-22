@@ -1,4 +1,36 @@
 
+/// `ScrollOptions.behavior` 的取值；滚动总是立即完成，因此只校验不区分。
+#[derive(Clone, Copy, crate::webidl::WebIdlEnum)]
+#[webidl(name = "ScrollBehavior", rename_all = "kebab-case")]
+enum ScrollBehavior { Auto, Instant, Smooth }
+
+/// 校验滚动选项里的 `behavior`；非法时抛出 TypeError 并返回 false。
+pub(crate) fn validate_scroll_behavior(scope: &mut v8::PinScope<'_, '_>, options: v8::Local<'_, v8::Object>) -> bool {
+    let options = v8::Local::new(scope, options);
+    let result = crate::webidl::optional_member::<crate::webidl::EnumValue<ScrollBehavior>>(scope, options, "behavior", crate::webidl::Context::member("ScrollOptions", "behavior"));
+    result.map_err(|error| crate::webidl::throw_error(scope, &error)).is_ok()
+}
+
+/// 校验 `scroll`/`scrollTo`/`scrollBy` 的单参数形式；两个及以上参数按坐标处理。非法时抛出 TypeError 并返回 false。
+pub(crate) fn validate_scroll_to_options(scope: &mut v8::PinScope<'_, '_>, args: &v8::FunctionCallbackArguments<'_>) -> bool {
+    if args.length() != 1 || args.get(0).is_null_or_undefined() { return true; }
+    let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
+        throw_type_error(scope, "The provided value is not of type 'ScrollToOptions'.");
+        return false;
+    };
+    validate_scroll_behavior(scope, options)
+}
+
+/// 返回已完成的滚动 Promise，结果为 Chrome 154 的 `{interrupted: false}`；滚动同步生效，不存在被打断的情况。
+pub(crate) fn set_scroll_completion(scope: &mut v8::PinScope<'_, '_>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(resolver) = v8::PromiseResolver::new(scope) else { return };
+    let result = v8::Object::new(scope);
+    let interrupted = v8::Boolean::new(scope, false);
+    let _ = result.create_data_property(scope, v8str(scope, "interrupted").into(), interrupted.into());
+    let _ = resolver.resolve(scope, result.into());
+    rv.set(resolver.get_promise(scope).into());
+}
+
 pub(super) fn window_scroll_to_callback(
     scope: &mut v8::PinScope<'_, '_>,
     args: v8::FunctionCallbackArguments<'_>,
@@ -11,9 +43,10 @@ pub(super) fn window_scroll_to_callback(
     let global = scope.get_current_context().global(scope);
     let current_x = scroll_x(scope, global);
     let current_y = scroll_y(scope, global);
+    if !validate_scroll_to_options(scope, &args) { return; }
     let (x, y) = parse_scroll_coordinates(scope, &args, current_x, current_y);
     scroll_window_to(scope, host_ptr, x, y);
-    rv.set_undefined();
+    set_scroll_completion(scope, rv);
 }
 
 pub(super) fn window_scroll_by_callback(
@@ -28,9 +61,10 @@ pub(super) fn window_scroll_by_callback(
     let global = scope.get_current_context().global(scope);
     let current_x = scroll_x(scope, global);
     let current_y = scroll_y(scope, global);
+    if !validate_scroll_to_options(scope, &args) { return; }
     let (dx, dy) = parse_scroll_coordinates(scope, &args, 0.0, 0.0);
     scroll_window_to(scope, host_ptr, current_x + dx, current_y + dy);
-    rv.set_undefined();
+    set_scroll_completion(scope, rv);
 }
 
 pub(crate) fn scroll_window_to(
@@ -97,7 +131,7 @@ pub(crate) fn window_get_computed_style_callback<'s>(
     };
     let Some(handle) = current_or_live_delegate_node_arg_handle(scope, host_ptr, args.get(0))
     else {
-        rv.set_null();
+        throw_type_error(scope, "parameter 1 is not of type 'Element'.");
         return;
     };
     let pseudo_argument = computed_style_pseudo_argument_from_function_args(scope, &args);

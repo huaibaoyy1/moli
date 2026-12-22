@@ -33,8 +33,7 @@ pub(crate) fn bitmap_renderer_transfer_callback<'s>(scope: &mut v8::PinScope<'s,
     let bitmap = v8::Local::<v8::Object>::try_from(args.get(0)).ok().filter(|value| web_api_interfaces::ImageBitmap::is_instance(scope, *value));
     let Some(bitmap) = bitmap else { throw_type_error(scope, &format!("{PREFIX} parameter 1 is not of type 'ImageBitmap'.")); return; };
     let Some((source, source_width, source_height)) = super::image_bitmap::detach_image_bitmap(scope, bitmap) else {
-        let error = crate::context_bootstrap::new_dom_exception_value(scope, &format!("{PREFIX} The input ImageBitmap has been detached"), "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, &format!("{PREFIX} The input ImageBitmap has been detached"), "InvalidStateError");
         return;
     };
     with_canvas_like_pixels_mut(scope, canvas, |pixels, width, height| {

@@ -152,13 +152,7 @@ fn shared_worker_constructor_callback_inner<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'SharedWorker': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "SharedWorker") { return; }
     if args.length() == 0 {
         throw_type_error(
             scope,

@@ -105,7 +105,7 @@ pub(in crate::native_bridge) fn bridge_clone_node_into_document_callback<'a>(
             scope,
             "NotSupportedError",
             9,
-            "This operation is not supported for ShadowRoot nodes.",
+            "The node provided is a shadow root, which may not be imported.",
         );
         return;
     }
@@ -132,7 +132,7 @@ pub(in crate::native_bridge) fn bridge_clone_node_into_document_callback<'a>(
                 scope,
                 "NotSupportedError",
                 9,
-                "This operation is not supported for ShadowRoot nodes.",
+                "The node provided is a shadow root, which may not be imported.",
             );
             return;
         }
@@ -191,7 +191,7 @@ pub(in crate::native_bridge) fn bridge_adopt_node_into_document_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "ShadowRoot nodes cannot be adopted.",
+            "The node provided is a shadow root, which may not be adopted.",
         );
         return;
     }

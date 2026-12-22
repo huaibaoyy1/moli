@@ -663,7 +663,7 @@ pub(crate) fn css_style_sheet_insert_rule_callback<'s>(
     let index = parsed.index;
     match apply_stylo_top_level_insert_rule_mutation(scope, this, rules, &parsed.rule, index) {
         Ok(()) => rv.set(v8::Integer::new(scope, index as i32).into()),
-        Err(error) => throw_insert_rule_error(scope, error),
+        Err(error) => throw_insert_rule_error(scope, error, &parsed.rule, false),
     }
 }
 
@@ -680,6 +680,12 @@ pub(crate) fn css_rule_list_item_path_in_parent_style_sheet<'s>(
         return Some(path);
     }
     Some(vec![index])
+}
+
+/// 抛出删除规则时的下标错误；空样式表与越界的正文不同，与 Chrome 一致。
+fn throw_delete_rule_index_error(scope: &mut v8::PinScope<'_, '_>, index: u32, rules_len: u32) {
+    let message = if rules_len == 0 { "Style sheet is empty (length 0).".to_owned() } else { format!("The index provided ({index}) is larger than the maximum index ({}).", rules_len - 1) };
+    webidl::throw_dom_exception(scope, "IndexSizeError", &message);
 }
 
 pub(crate) fn css_style_sheet_delete_rule_callback<'s>(
@@ -707,12 +713,8 @@ pub(crate) fn css_style_sheet_delete_rule_callback<'s>(
     let rules_len = rules
         .map(|rules| css_rule_list_length(scope, rules))
         .unwrap_or(0);
-    if index >= rules_len {
-        webidl::throw_index_size_error(scope);
-        return;
-    };
-    let Some(rules) = rules else {
-        webidl::throw_index_size_error(scope);
+    let Some(rules) = rules.filter(|_| index < rules_len) else {
+        throw_delete_rule_index_error(scope, index, rules_len);
         return;
     };
     if let Err(error) = apply_stylo_top_level_delete_rule_mutation(scope, this, rules, index) {
@@ -736,8 +738,9 @@ pub(crate) fn css_style_sheet_remove_rule_callback<'s>(
     };
     let this = args.this();
     let rules = css_style_sheet_rules_array(scope, this);
-    if parsed.index >= css_rule_list_length(scope, rules) {
-        webidl::throw_index_size_error(scope);
+    let rules_len = css_rule_list_length(scope, rules);
+    if parsed.index >= rules_len {
+        throw_delete_rule_index_error(scope, parsed.index, rules_len);
         return;
     }
     if let Err(error) = apply_stylo_top_level_delete_rule_mutation(scope, this, rules, parsed.index)
@@ -794,8 +797,9 @@ pub(crate) fn css_style_sheet_add_rule_callback<'s>(
     } else {
         css_rule_list_length(scope, rules)
     };
-    if index > css_rule_list_length(scope, rules) {
-        webidl::throw_index_size_error(scope);
+    let rules_len = css_rule_list_length(scope, rules);
+    if index > rules_len {
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The index provided ({index}) is larger than the maximum index ({rules_len})."));
         return;
     }
     let rule = if style.is_empty() {
@@ -805,7 +809,7 @@ pub(crate) fn css_style_sheet_add_rule_callback<'s>(
     };
     match apply_stylo_top_level_insert_rule_mutation(scope, this, rules, &rule, index) {
         Ok(()) => rv.set(v8::Integer::new(scope, -1).into()),
-        Err(error) => throw_insert_rule_error(scope, error),
+        Err(error) => throw_insert_rule_error(scope, error, &rule, false),
     }
 }
 

@@ -12,11 +12,12 @@ pub(in crate::network_host) fn normalize_request_method(
     if method.is_empty() {
         return Ok("GET".to_owned());
     }
+    if !method.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)) {
+        return Err(webidl::WebIdlError::custom(format!("'{method}' is not a valid HTTP method.")));
+    }
     let normalized = method.to_ascii_uppercase();
     if matches!(normalized.as_str(), "CONNECT" | "TRACE" | "TRACK") {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request method is forbidden",
-        ));
+        return Err(webidl::WebIdlError::custom(format!("'{method}' HTTP method is unsupported.")));
     }
     if matches!(
         normalized.as_str(),

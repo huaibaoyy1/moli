@@ -360,14 +360,7 @@ fn device_event_constructor<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
     kind: DeviceEventKind,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, &format!("{} requires 'new'.", kind.name()));
-        return;
-    }
-    if args.length() == 0 {
-        throw_type_error(scope, &format!("{} requires a type argument.", kind.name()));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.name()) { return; }
     let Some(event_type) = args.get(0).to_string(scope) else {
         return;
     };

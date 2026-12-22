@@ -13,6 +13,7 @@ use moli_svg::{
     SvgLength, SvgLengthUnit, SvgMatrixComponents, SvgTransform, SvgTransformKind,
 };
 
+mod angle;
 mod bindings;
 mod builders;
 mod callbacks;

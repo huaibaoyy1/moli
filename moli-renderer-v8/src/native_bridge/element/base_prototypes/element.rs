@@ -272,15 +272,15 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     request_fullscreen: (),
     #[webapi(method = "requestPointerLock", length = 0, returns_promise, callback = crate::native_bridge::pointer_lock::element_request_pointer_lock_callback)]
     request_pointer_lock: (),
-    #[webapi(method, callback = crate::native_bridge::element::node_scroll_to_callback)]
+    #[webapi(method, returns_promise, callback = crate::native_bridge::element::node_scroll_to_callback)]
     scroll: (),
-    #[webapi(method = "scrollBy", callback = crate::native_bridge::element::node_scroll_by_callback)]
+    #[webapi(method = "scrollBy", returns_promise, callback = crate::native_bridge::element::node_scroll_by_callback)]
     scroll_by: (),
-    #[webapi(method = "scrollIntoView", callback = crate::native_bridge::element::node_scroll_into_view_callback)]
+    #[webapi(method = "scrollIntoView", returns_promise, callback = crate::native_bridge::element::node_scroll_into_view_callback)]
     scroll_into_view: (),
     #[webapi(method, length = 0, callback = crate::native_bridge::element::node_scroll_into_view_if_needed_callback)]
     scroll_into_view_if_needed: (),
-    #[webapi(method = "scrollTo", callback = crate::native_bridge::element::node_scroll_to_callback)]
+    #[webapi(method = "scrollTo", returns_promise, callback = crate::native_bridge::element::node_scroll_to_callback)]
     scroll_to: (),
     #[webapi(method, length = 2, callback = crate::native_bridge::element::node_set_attribute_callback)]
     set_attribute: (),

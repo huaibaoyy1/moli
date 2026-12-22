@@ -22,12 +22,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_key_range_includes_callback<
     let key = match parse_idb_key(scope, parsed.key) {
         Ok(Some(key)) => key,
         _ => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'includes': the key is not a valid key.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
     };

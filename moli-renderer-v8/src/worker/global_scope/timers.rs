@@ -6,8 +6,7 @@ use super::*;
 struct WorkerRequestAnimationFrameArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to execute 'requestAnimationFrame' on 'DedicatedWorkerGlobalScope': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
 }

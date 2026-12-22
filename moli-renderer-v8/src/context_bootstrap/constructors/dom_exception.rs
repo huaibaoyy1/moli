@@ -4,7 +4,7 @@ use crate::{util::get_private_value, webidl};
 use moli_web_errors::{DOM_EXCEPTION_CONSTANTS, dom_exception_legacy_code};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject, WebApiTemplateValue};
 
-const DOM_EXCEPTION_MESSAGE_SLOT: &str = "__lmDomExceptionMessage";
+use moli_v8_util::{DOM_EXCEPTION_MESSAGE_SLOT, apply_exception_context};
 const DOM_EXCEPTION_NAME_SLOT: &str = "__lmDomExceptionName";
 const DOM_EXCEPTION_CODE_SLOT: &str = "__lmDomExceptionCode";
 const DOM_ERROR_MESSAGE_SLOT: &str = "__lmDomErrorMessage";
@@ -574,7 +574,7 @@ pub(crate) fn throw_dom_exception_value(
     moli_v8_util::throw_with_pending_context(scope, exception, message);
 }
 
-/// V8 异常传播回调：给原生代码抛出、正文尚无前缀的 DOMException 补上“Failed to execute 'x' on 'Y': ”。
+/// V8 异常传播回调：给原生代码抛出、正文尚无前缀的 DOMException、TypeError 与 RangeError 补上“Failed to execute 'x' on 'Y': ”。
 ///
 /// 参数见 [`v8::ExceptionPropagationCallback`]。堆栈文本在首次读取时才格式化，因此会包含补全后的正文。
 /// 页面自己抛出的异常没有标记，不受影响。每个 isolate 创建后安装一次。
@@ -587,15 +587,24 @@ pub(crate) unsafe extern "C" fn add_exception_context_callback(
     let scope = std::pin::pin!(unsafe { v8::CallbackScope::new(exception) });
     let scope = &mut scope.init();
     let (interface, member) = (interface.to_rust_string_lossy(scope), member.to_rust_string_lossy(scope));
-    let Some(prefix) = moli_v8_util::take_exception_context_prefix(scope, exception, &interface, &member, context) else {
-        return;
-    };
-    let message = get_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT)
-        .map(|message| message.to_rust_string_lossy(scope))
-        .unwrap_or_default();
-    if let Some(message) = v8_string(scope, &format!("{prefix}{message}")) {
-        set_private_value(scope, exception, DOM_EXCEPTION_MESSAGE_SLOT, message.into());
+    apply_exception_context(scope, exception, &interface, &member, context);
+}
+
+/// 执行一次内部桥接调用，并把其中抛出的待补异常归到公开成员名下。
+///
+/// `interface`/`member` 为页面可见的方法名；`op` 返回值原样返回，异常补全后重新抛出。
+/// 公开方法经内部函数转发时，V8 只对最内层原生函数通知一次，外层必须显式补。
+pub(crate) fn with_exception_context<'s, R>(scope: &mut v8::PinScope<'s, '_>, interface: &str, member: &str, op: impl FnOnce(&mut v8::PinScope<'s, '_>) -> R) -> R {
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let mut scope = try_catch.init();
+    let result = op(&mut scope);
+    if scope.has_caught() {
+        if let Some(Ok(exception)) = scope.exception().map(v8::Local::<v8::Object>::try_from) {
+            apply_exception_context(&mut scope, exception, interface, member, 2);
+        }
+        scope.rethrow();
     }
+    result
 }
 
 pub(crate) fn new_most_derived_dom_exception_value<'s>(
@@ -615,13 +624,6 @@ pub(crate) fn dom_exception_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DOMException': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<DomExceptionConstructorArgs>(scope, &args) else {
         rv.set_undefined();
@@ -637,13 +639,6 @@ pub(crate) fn dom_error_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DOMError': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<DomErrorConstructorArgs>(scope, &args) else {
         rv.set_undefined();
@@ -678,13 +673,6 @@ pub(crate) fn quota_exceeded_error_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'QuotaExceededError': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<QuotaExceededErrorConstructorArgs>(scope, &args) else {
         rv.set_undefined();

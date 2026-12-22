@@ -22,7 +22,7 @@ mod input_device;
 mod text_codecs;
 
 pub(super) use core::{
-    event_target_constructor_callback, illegal_constructor_callback, shell_constructor_callback,
+    event_target_constructor_callback, illegal_constructor_callback,
     unsupported_constructor_callback, xpath_evaluator_constructor_callback,
 };
 pub(super) use custom_elements_registry::{
@@ -34,7 +34,7 @@ pub(super) use document_nodes::{
     document_fragment_constructor_callback, text_constructor_callback,
 };
 pub(crate) use dom_exception::{
-    add_exception_context_callback,
+    add_exception_context_callback, with_exception_context,
     dom_error_constructor_callback, dom_exception_clone_fields, dom_exception_constructor_callback,
     initialize_websocket_error, install_dom_exception_template_bindings, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,

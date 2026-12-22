@@ -51,8 +51,8 @@ pub(in crate::context_bootstrap::indexed_db::stores) fn parse_open_cursor_args<'
 fn invalid_query_message(operation_name: &str) -> &'static str {
     match operation_name {
         "IDBObjectStore.openKeyCursor" | "IDBIndex.openKeyCursor" => {
-            "Failed to execute 'openKeyCursor': the query is not a valid key or key range."
+            "The parameter is not a valid key."
         }
-        _ => "Failed to execute 'openCursor': the query is not a valid key or key range.",
+        _ => "The parameter is not a valid key.",
     }
 }

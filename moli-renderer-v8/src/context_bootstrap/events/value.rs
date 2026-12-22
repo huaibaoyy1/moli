@@ -26,6 +26,7 @@ pub(in crate::context_bootstrap) enum ValueEventKind {
     WebGlContext,
     ToolActivated,
     ToolCancel,
+    TaskPriorityChange,
 }
 
 impl ValueEventKind {
@@ -37,12 +38,13 @@ impl ValueEventKind {
             Self::WebGlContext => "WebGLContextEvent",
             Self::ToolActivated => "ToolActivatedEvent",
             Self::ToolCancel => "ToolCancelEvent",
+            Self::TaskPriorityChange => "TaskPriorityChangeEvent",
         }
     }
 
     fn length(self) -> i32 {
         match self {
-            Self::Blob => 2,
+            Self::Blob | Self::TaskPriorityChange => 2,
             _ => 1,
         }
     }
@@ -106,6 +108,18 @@ struct ToolActivatedEventPrototypeDeclaration {
 struct ToolCancelEventPrototypeDeclaration {
     #[webapi(accessor_property = "toolName", getter = payload_getter, data = v8str(scope, TOOL_NAME_SLOT))]
     tool_name: (),
+}
+
+/// 只含 Event 基础成员的初始化字典。
+#[derive(webidl::WebIdlDictionary)]
+#[webidl(prefix = "EventInit")]
+struct PlainEventInit {
+    #[webidl(default = false)]
+    bubbles: bool,
+    #[webidl(default = false)]
+    cancelable: bool,
+    #[webidl(default = false)]
+    composed: bool,
 }
 
 #[derive(webidl::WebIdlDictionary)]
@@ -262,17 +276,12 @@ fn value_event_constructor<'s>(
         Some(3) => ValueEventKind::WebGlContext,
         Some(4) => ValueEventKind::ToolActivated,
         Some(5) => ValueEventKind::ToolCancel,
+        Some(6) => ValueEventKind::TaskPriorityChange,
         _ => return,
     };
-    if !args.is_construct_call() {
-        throw_type_error(scope, &format!("{} requires 'new'.", kind.name()));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.name()) { return; }
     if args.length() < kind.length() {
-        throw_type_error(
-            scope,
-            &format!("{} requires {} arguments.", kind.name(), kind.length()),
-        );
+        throw_type_error(scope, &format!("Failed to construct '{}': 1 argument required, but only 0 present.", kind.name()));
         return;
     }
     let Some(event_type) = args.get(0).to_string(scope) else {
@@ -340,6 +349,11 @@ fn value_event_constructor<'s>(
                     TIMECODE_SLOT,
                     v8::Number::new(scope, parsed.timecode.unwrap_or(f64::NAN)).into(),
                 );
+                (parsed.bubbles, parsed.cancelable, parsed.composed)
+            }
+            ValueEventKind::TaskPriorityChange => {
+                let parsed = webidl::parse_dictionary_object::<PlainEventInit>(scope, dictionary)?;
+                crate::context_bootstrap::window_members::task_signal::initialize_priority_change_event(scope, state, dictionary)?;
                 (parsed.bubbles, parsed.cancelable, parsed.composed)
             }
             ValueEventKind::ToolActivated | ValueEventKind::ToolCancel => {

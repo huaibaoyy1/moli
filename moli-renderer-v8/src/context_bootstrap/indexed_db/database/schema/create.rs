@@ -33,12 +33,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_create_object_store
     let key_path = parsed.options.key_path;
     let auto_increment = parsed.options.auto_increment;
     if let Err(error) = validate_object_store_options(key_path.as_ref(), auto_increment) {
-        let error = dom_exception_value(
-            scope,
-            create_object_store_options_error_message(error),
-            "InvalidAccessError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, create_object_store_options_error_message(error), "InvalidAccessError");
         return;
     }
     let database = args.this();

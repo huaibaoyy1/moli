@@ -16,13 +16,6 @@ pub(in crate::context_bootstrap) fn message_channel_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'MessageChannel': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(realm) = MessagePortRealmBinding::current(scope) else {
         if message_channel_context_is_destroyed(scope) {

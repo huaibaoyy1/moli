@@ -2,7 +2,7 @@ use super::events::{clear_event_dispatch_fields, set_event_dispatch_fields};
 use super::{
     EVENT_PASSIVE_SLOT, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT, EVENT_STOP_PROPAGATION_SLOT,
     clear_event_composed_path, event_initialized, event_internal_bool_flag, event_is_dispatching,
-    new_dom_exception_value, set_event_composed_path, set_event_internal_flag, set_event_trusted,
+    set_event_composed_path, set_event_internal_flag, set_event_trusted,
 };
 use crate::util::{throw_type_error, v8str};
 
@@ -18,12 +18,7 @@ pub(crate) fn prepare_script_dispatch<'s>(
         return None;
     };
     if !initialized || event_is_dispatching(scope, event) {
-        let error = new_dom_exception_value(
-            scope,
-            "The event is uninitialized or already being dispatched.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The event is uninitialized or already being dispatched.", "InvalidStateError");
         return None;
     }
     // Retaining a target keeps synthetic dispatch available. Each listener's

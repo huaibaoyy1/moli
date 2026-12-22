@@ -5,8 +5,9 @@ use crate::native_bridge::{callback_value_dom_handle, throw_dom_exception, wrapp
 use crate::webidl;
 use moli_webapi_declare::ObjectLiteralDeclaration;
 
-fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
-    throw_dom_exception(scope, "IndexSizeError", 1, message);
+/// 抛出 `getRangeAt` 的下标错误；`index` 为页面传入的下标。
+fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>, index: u32) {
+    throw_dom_exception(scope, "IndexSizeError", 1, format!("{index} is not a valid index."));
 }
 
 fn throw_not_found_error(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
@@ -37,8 +38,7 @@ fn selection_required_range_arg<'s>(
 struct SelectionGetRangeAtArgs {
     #[webidl(
         required,
-        converter = "unsigned_long",
-        missing_message = "Selection.getRangeAt requires an index"
+        converter = "unsigned_long"
     )]
     index: u32,
 }
@@ -46,7 +46,7 @@ struct SelectionGetRangeAtArgs {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.containsNode")]
 struct SelectionContainsNodeArgs<'s> {
-    #[webidl(with = selection_contains_node_arg)]
+    #[webidl(required, with = selection_contains_node_arg)]
     node: v8::Local<'s, v8::Object>,
     #[webidl(default = false)]
     allow_partial_containment: bool,
@@ -57,19 +57,14 @@ fn selection_contains_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    if args.length() <= index {
-        return Err(webidl::WebIdlError::custom_message(
-            "Selection.containsNode requires a Node",
-        ));
-    }
     let Ok(node) = v8::Local::<v8::Object>::try_from(args.get(index)) else {
         return Err(webidl::WebIdlError::custom_message(
-            "Selection.containsNode requires a Node",
+            "parameter 1 is not of type 'Node'.",
         ));
     };
     if callback_value_dom_handle(scope, node.into()).is_none() {
         return Err(webidl::WebIdlError::custom_message(
-            "Selection.containsNode requires a Node",
+            "parameter 1 is not of type 'Node'.",
         ));
     }
     Ok(node)
@@ -134,28 +129,28 @@ pub(in crate::context_bootstrap) fn selection_get_range_at_callback<'s>(
         return;
     };
     if parsed.index != 0 {
-        throw_index_size_error(scope, "Index or offset is out of range.");
+        throw_index_size_error(scope, parsed.index);
         return;
     }
     if let Some(range) = selection_range(scope, args.this()) {
         let Some(start_node) =
             range_boundary_container_object(scope, range, RangeBoundarySide::Start)
         else {
-            throw_index_size_error(scope, "Index or offset is out of range.");
+            throw_index_size_error(scope, parsed.index);
             return;
         };
         let Some(end_node) = range_boundary_container_object(scope, range, RangeBoundarySide::End)
         else {
-            throw_index_size_error(scope, "Index or offset is out of range.");
+            throw_index_size_error(scope, parsed.index);
             return;
         };
         if !range_belongs_to_current_document(scope, args.this(), start_node, end_node) {
-            throw_index_size_error(scope, "Index or offset is out of range.");
+            throw_index_size_error(scope, parsed.index);
             return;
         }
         rv.set(range.into());
     } else {
-        throw_index_size_error(scope, "Index or offset is out of range.");
+        throw_index_size_error(scope, parsed.index);
     }
 }
 
@@ -405,7 +400,7 @@ pub(in crate::context_bootstrap) fn selection_add_range_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) =
-        selection_required_range_arg(scope, &args, "Selection.addRange requires a Range")
+        selection_required_range_arg(scope, &args, "parameter 1 is not of type 'Range'.")
     else {
         return;
     };
@@ -452,16 +447,16 @@ pub(in crate::context_bootstrap) fn selection_remove_range_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) =
-        selection_required_range_arg(scope, &args, "Selection.removeRange requires a Range")
+        selection_required_range_arg(scope, &args, "parameter 1 is not of type 'Range'.")
     else {
         return;
     };
     let Some(current) = selection_range(scope, args.this()) else {
-        throw_not_found_error(scope, "The specified range was not found.");
+        throw_not_found_error(scope, "Range not found.");
         return;
     };
     if !current.strict_equals(range.into()) {
-        throw_not_found_error(scope, "The specified range was not found.");
+        throw_not_found_error(scope, "Range not found.");
         return;
     }
     selection_clear(scope, args.this());

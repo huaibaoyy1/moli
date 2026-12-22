@@ -11,7 +11,7 @@ struct Arguments {
     nullable: Option<String>,
     #[webidl(default = "default")]
     optional: String,
-    #[webidl(required, index = 5, with = custom_string, missing_message = "sixth argument missing")]
+    #[webidl(required, index = 5, with = custom_string)]
     custom: String,
     #[webidl(variadic, index = 6)]
     rest: Vec<String>,
@@ -80,7 +80,7 @@ fn required_arity_precedes_scalar_nullable_and_custom_argument_conversion() {
             try { parse(...Array(length).fill(poison)); } catch (caught) { error = caught; }
             assert(error instanceof CalleeTypeError, 'missing argument: ' + length);
             assert(!(error instanceof TypeError), 'callee error realm: ' + length);
-            if (length >= 3) assert(error.message === 'sixth argument missing', 'custom message');
+            assert(error.message.includes(` present.`) && error.message.includes(`but only ${length}`), 'arity message: ' + error.message);
           }
           assert(conversions === 0, 'arity must precede all conversions');
           let error;

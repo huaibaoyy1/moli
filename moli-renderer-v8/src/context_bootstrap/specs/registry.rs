@@ -682,7 +682,7 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
     },
     ConstructorSpec {
         interface: web_api_interfaces::IntersectionObserverEntry::DESCRIPTOR,
-        kind: ConstructorKind::IntersectionObserverEntry,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::EventTarget::DESCRIPTOR,

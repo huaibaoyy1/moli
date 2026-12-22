@@ -6,8 +6,7 @@ use crate::webidl;
 #[webidl(prefix = "Storage.key")]
 struct StorageKeyArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'key' on 'Storage': 1 argument required, but only 0 present."
+        required
     )]
     index: u32,
 }
@@ -62,7 +61,7 @@ pub(super) fn storage_set_item_callback<'s>(
         scope,
         &args,
         0,
-        "Failed to execute 'setItem' on 'Storage': 2 arguments required.",
+        "Failed to execute 'setItem' on 'Storage': 2 arguments required, but only 0 present.",
     ) else {
         return;
     };
@@ -70,7 +69,7 @@ pub(super) fn storage_set_item_callback<'s>(
         scope,
         &args,
         1,
-        "Failed to execute 'setItem' on 'Storage': 2 arguments required.",
+        "Failed to execute 'setItem' on 'Storage': 2 arguments required, but only 1 present.",
     ) else {
         return;
     };

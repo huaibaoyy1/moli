@@ -554,7 +554,7 @@ fn worker_global_scope_constructor_callback(
     _args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    throw_type_error(scope, "Illegal constructor.");
+    throw_type_error(scope, "Illegal constructor");
 }
 
 fn set_prop(

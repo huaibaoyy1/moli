@@ -24,36 +24,24 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_callback
                 .unwrap_or(false)
         })
     else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let Some(store_name) = indexed_db_object_store_name(scope, store) else {
         return;
     };
     if indexed_db_transaction_mode(scope, transaction) == Some(TransactionMode::ReadOnly) {
-        let error = dom_exception_value(scope, "The transaction is readonly.", "ReadOnlyError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is readonly.", "ReadOnlyError");
         return;
     }
     let query = match parse_key_or_range(scope, parsed.key) {
         Ok(Some(query)) => query,
         Ok(None) => {
-            let error = dom_exception_value(
-                scope,
-                "The query is not a valid key or key range.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The query is not a valid key or key range.", "DataError");
             return;
         }
         Err(message) => {
-            let error = dom_exception_value(scope, message, "DataError");
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataError");
             return;
         }
     };
@@ -76,12 +64,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_callback
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     execute_object_store_delete_request(scope, request, handle, &store_name, &query);
@@ -95,12 +78,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_clear_callback<
 ) {
     let store = args.this();
     let Some((request, transaction)) = create_store_request(scope, store) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let Some(store_name) = indexed_db_object_store_name(scope, store) else {
@@ -122,12 +100,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_clear_callback<
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     execute_object_store_clear_request(scope, request, handle, &store_name);

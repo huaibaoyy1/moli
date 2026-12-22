@@ -1,34 +1,49 @@
 use std::fmt;
 
-/// User-facing location for a WebIDL conversion error.
+/// WebIDL 转换错误的位置：接口（或字典）名，加实参序号或成员名。
 ///
-/// `prefix` is usually the API name or dictionary name, such as
-/// `RequestInit` or `IDBFactory.open`. `member` is either an argument label
-/// (`Argument 1`) or a dictionary member name. Keeping the context structured
-/// lets generated parsers produce consistent browser-like TypeError text.
+/// 实参的 `prefix` 形如 `IDBFactory.open`（方法）或 `Blob`（构造函数）；其他写法不会出现在文本里，
+/// 由异常传播回调按真实接口补全。
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Context {
     prefix: &'static str,
     member: &'static str,
+    index: usize,
 }
 
 impl Context {
-    /// Builds context for a positional Web API argument.
+    /// 实参位置；`index` 从 1 开始。
     pub const fn argument(prefix: &'static str, index: usize) -> Self {
-        Self {
-            prefix,
-            member: match index {
-                1 => "Argument 1",
-                2 => "Argument 2",
-                3 => "Argument 3",
-                _ => "Argument",
-            },
+        Self { prefix, member: "", index }
+    }
+
+    /// 字典成员或对象属性位置。
+    pub const fn member(prefix: &'static str, member: &'static str) -> Self {
+        Self { prefix, member, index: 0 }
+    }
+
+    /// 实参错误的备用前缀；`prefix` 不是合法的接口或成员写法时返回空文本。
+    fn callable_prefix(&self) -> String {
+        let is_name = |name: &str| !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+        match self.prefix.split_once('.') {
+            Some((interface, member)) if is_name(interface) && is_name(member) => format!("Failed to execute '{member}' on '{interface}': "),
+            None if is_name(self.prefix) && self.prefix.starts_with(|ch: char| ch.is_ascii_uppercase()) => format!("Failed to construct '{}': ", self.prefix),
+            _ => String::new(),
         }
     }
 
-    /// Builds context for a named dictionary member or object property.
-    pub const fn member(prefix: &'static str, member: &'static str) -> Self {
-        Self { prefix, member }
+    /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”。
+    fn member_prefix(&self) -> String {
+        const DICTIONARY_SUFFIXES: [&str; 9] = ["Init", "Options", "Descriptor", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag"];
+        if self.prefix.is_empty() { return String::new(); }
+        if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
+        else if DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix)) { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
+        else { format!("{}: {}: ", self.prefix, self.member) }
+    }
+
+    /// 是否为 DOM 接口的属性写入；字典名不会以这些接口族开头。
+    fn is_setter(&self) -> bool {
+        self.index == 0 && !self.prefix.ends_with("Init") && ["HTML", "SVG", "Canvas", "WebGL", "Offscreen", "DOM", "CSS", "TextTrack"].iter().any(|family| self.prefix.starts_with(family))
     }
 }
 
@@ -36,10 +51,14 @@ impl Context {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum WebIdlErrorKind {
     CannotConvert(&'static str),
-    InvalidEnum(&'static str),
+    /// 值不是所需字典；参数为字典名。
+    NotDictionary(&'static str),
+    /// 枚举值非法；`value` 为页面传入的原文。
+    InvalidEnum { kind: &'static str, value: String },
     InvalidByteString,
     MissingRequired,
-    CustomMessage(&'static str),
+    MissingArguments { required: usize, present: usize },
+    CustomMessage(std::borrow::Cow<'static, str>),
     PendingException,
 }
 
@@ -56,7 +75,8 @@ pub struct WebIdlError {
 }
 
 impl WebIdlError {
-    pub(crate) fn new(context: Context, kind: WebIdlErrorKind) -> Self {
+    /// 以给定的位置和错误种类建立错误，供手写转换器复用标准文案。
+    pub fn new(context: Context, kind: WebIdlErrorKind) -> Self {
         Self { context, kind }
     }
 
@@ -71,12 +91,17 @@ impl WebIdlError {
     pub fn custom_message(message: &'static str) -> Self {
         Self::new(
             Context::argument("", 1),
-            WebIdlErrorKind::CustomMessage(message),
+            WebIdlErrorKind::CustomMessage(message.into()),
         )
     }
 
-    pub fn custom_message_text(&self) -> Option<&'static str> {
-        match self.kind {
+    /// 用运行期拼出的正文构造错误；正文不带 “Failed to …” 前缀时由传播回调补全。
+    pub fn custom(message: String) -> Self {
+        Self::new(Context::argument("", 1), WebIdlErrorKind::CustomMessage(message.into()))
+    }
+
+    pub fn custom_message_text(&self) -> Option<&str> {
+        match &self.kind {
             WebIdlErrorKind::CustomMessage(message) => Some(message),
             _ => None,
         }
@@ -93,58 +118,62 @@ impl WebIdlError {
 
 impl fmt::Debug for Context {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Context")
-            .field("prefix", &self.prefix)
-            .field("member", &self.member)
-            .finish()
+        f.debug_struct("Context").field("prefix", &self.prefix).field("member", &self.member).field("index", &self.index).finish()
+    }
+}
+
+impl WebIdlError {
+    /// 实参个数不足；`required` 为必填个数，`present` 为实际传入个数。
+    pub fn missing_arguments(context: Context, required: usize, present: usize) -> Self {
+        Self::new(context, WebIdlErrorKind::MissingArguments { required, present })
+    }
+
+    /// 不含“Failed to execute/construct”外层前缀的正文，与 Chrome 逐字一致；外层由异常传播回调按真实接口补全。
+    pub fn detail(&self) -> String {
+        let text = self.reason();
+        if self.context.index > 0 || matches!(self.kind, WebIdlErrorKind::CustomMessage(_)) || self.context.is_setter() { text } else { self.context.member_prefix() + &text }
+    }
+
+    /// 错误原因本身，不带任何位置信息。
+    fn reason(&self) -> String {
+        let not_of_type = |kind: &str| match self.context.index {
+            0 => format!("Failed to convert value to '{kind}'."),
+            index => format!("parameter {index} is not of type '{kind}'."),
+        };
+        let missing = |required: usize, present: usize| format!("{required} argument{} required, but only {present} present.", if required == 1 { "" } else { "s" });
+        match &self.kind {
+            // SVG 接口的数值在 IDL 中一律是 float。
+            WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") => "The provided float value is non-finite.".to_owned(),
+            WebIdlErrorKind::CannotConvert(kind @ ("double" | "float")) => format!("The provided {kind} value is non-finite."),
+            WebIdlErrorKind::CannotConvert("sequence" | "Array") => "The provided value cannot be converted to a sequence.".to_owned(),
+            WebIdlErrorKind::CannotConvert("callback function" | "function") => not_of_type("Function"),
+            WebIdlErrorKind::CannotConvert("callback interface") => not_of_type("Object"),
+            WebIdlErrorKind::CannotConvert("object") => not_of_type("object"),
+            WebIdlErrorKind::CannotConvert("BufferSource") => "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.".to_owned(),
+            WebIdlErrorKind::CannotConvert(kind) => match kind.strip_prefix("[EnforceRange] ") {
+                Some(kind) => format!("Value is outside the '{kind}' value range."),
+                None if kind.starts_with(|ch: char| ch.is_ascii_uppercase()) && !kind.ends_with("String") => not_of_type(kind),
+                None => format!("The provided value cannot be converted to {kind}."),
+            },
+            WebIdlErrorKind::NotDictionary(kind) => format!("The provided value is not of type '{kind}'."),
+            WebIdlErrorKind::InvalidEnum { kind, value } => format!("The provided value '{value}' is not a valid enum value of type {kind}."),
+            WebIdlErrorKind::InvalidByteString => "String contains non ISO-8859-1 code point.".to_owned(),
+            WebIdlErrorKind::MissingRequired if self.context.index == 0 => "Required member is undefined.".to_owned(),
+            WebIdlErrorKind::MissingRequired => missing(self.context.index, self.context.index - 1),
+            WebIdlErrorKind::MissingArguments { required, present } => missing(*required, *present),
+            WebIdlErrorKind::CustomMessage(message) => message.to_string(),
+            WebIdlErrorKind::PendingException => String::new(),
+        }
     }
 }
 
 impl fmt::Display for WebIdlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let prefix = if self.context.prefix.is_empty() {
-            String::new()
-        } else {
-            format!("{}: ", self.context.prefix)
-        };
-        match self.kind {
-            // 接口类型的实参错误按 Chrome 格式给出；基本类型的转换细节由各调用方处理。
-            WebIdlErrorKind::CannotConvert(kind)
-                if self.context.member.starts_with("Argument") && !self.context.prefix.is_empty() && kind.starts_with(|ch: char| ch.is_ascii_uppercase()) && !kind.ends_with("String") =>
-            {
-                let index = self.context.member.trim_start_matches("Argument").trim();
-                match self.context.prefix.split_once('.') {
-                    Some((interface, member)) => write!(f, "Failed to execute '{member}' on '{interface}': parameter {index} is not of type '{kind}'."),
-                    None => write!(f, "Failed to construct '{}': parameter {index} is not of type '{kind}'.", self.context.prefix),
-                }
-            }
-            WebIdlErrorKind::CannotConvert(kind) => {
-                write!(
-                    f,
-                    "{prefix}{} can not be converted to {kind}",
-                    self.context.member
-                )
-            }
-            WebIdlErrorKind::InvalidEnum(kind) => {
-                write!(
-                    f,
-                    "{prefix}{} is not a valid enum value of type {kind}",
-                    self.context.member
-                )
-            }
-            WebIdlErrorKind::InvalidByteString => {
-                write!(
-                    f,
-                    "{prefix}{} is not a valid ByteString",
-                    self.context.member
-                )
-            }
-            WebIdlErrorKind::MissingRequired => {
-                write!(f, "{prefix}{} is required", self.context.member)
-            }
-            WebIdlErrorKind::CustomMessage(message) => write!(f, "{message}"),
-            WebIdlErrorKind::PendingException => Ok(()),
-        }
+        let prefix = if matches!(self.kind, WebIdlErrorKind::CustomMessage(_) | WebIdlErrorKind::PendingException) { String::new() }
+            else if self.context.index > 0 { self.context.callable_prefix() }
+            else if self.context.is_setter() { self.context.member_prefix() }
+            else { String::new() };
+        write!(f, "{prefix}{}", self.detail())
     }
 }
 
@@ -162,7 +191,7 @@ mod tests {
         );
         assert_eq!(
             error.to_string(),
-            "RequestInit: method can not be converted to DOMString"
+            "Failed to read the 'method' property from 'RequestInit': The provided value cannot be converted to DOMString."
         );
     }
 
@@ -170,11 +199,23 @@ mod tests {
     fn webidl_error_formats_invalid_enum_context() {
         let error = WebIdlError::new(
             Context::member("WorkerOptions", "type"),
-            WebIdlErrorKind::InvalidEnum("WorkerType"),
+            WebIdlErrorKind::InvalidEnum { kind: "WorkerType", value: "bad".to_owned() },
         );
         assert_eq!(
             error.to_string(),
-            "WorkerOptions: type is not a valid enum value of type WorkerType"
+            "Failed to read the 'type' property from 'WorkerOptions': The provided value 'bad' is not a valid enum value of type WorkerType."
         );
+    }
+
+    #[test]
+    fn webidl_error_formats_arguments_like_chrome() {
+        let error = |context, kind| WebIdlError::new(context, kind).to_string();
+        let open = Context::argument("IDBFactory.open", 2);
+        assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is outside the 'unsigned long long' value range.");
+        assert_eq!(WebIdlError::missing_arguments(open, 1, 0).to_string(), "Failed to execute 'open' on 'IDBFactory': 1 argument required, but only 0 present.");
+        assert_eq!(error(Context::argument("ResizeObserver", 1), WebIdlErrorKind::CannotConvert("callback function")), "Failed to construct 'ResizeObserver': parameter 1 is not of type 'Function'.");
+        assert_eq!(error(Context::argument("SVG matrix", 1), WebIdlErrorKind::CannotConvert("float")), "The provided float value is non-finite.");
+        assert_eq!(error(Context::member("HTMLMeterElement", "value"), WebIdlErrorKind::CannotConvert("double")), "Failed to set the 'value' property on 'HTMLMeterElement': The provided double value is non-finite.");
+        assert_eq!(WebIdlError::new(Context::member("HTMLMeterElement", "value"), WebIdlErrorKind::CannotConvert("double")).detail(), "The provided double value is non-finite.");
     }
 }

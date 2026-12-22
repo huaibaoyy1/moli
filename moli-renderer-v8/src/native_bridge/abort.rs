@@ -12,7 +12,7 @@ mod statics;
 use crate::context_bootstrap::{abort_signal, abort_signal_events};
 pub(crate) use controller::{
     abort_controller_abort_callback, abort_controller_constructor_callback,
-    abort_controller_signal_getter_callback,
+    abort_controller_signal_getter_callback, controller_signal,
 };
 pub(crate) use signal::{
     abort_signal_aborted_getter_callback, abort_signal_reason_getter_callback,

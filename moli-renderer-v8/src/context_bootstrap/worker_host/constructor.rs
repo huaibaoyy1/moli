@@ -21,8 +21,6 @@ use moli_v8_util::v8_string;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
-const WORKER_INVALID_URL_MESSAGE: &str =
-    "Failed to construct 'Worker': the provided URL is invalid.";
 const WORKER_SCRIPT_URL_CONVERSION_SLOT: &str = "__moliWorkerScriptUrlConversion";
 const WORKER_RECURSIVE_CONSTRUCTOR_MESSAGE: &str = "Maximum call stack size exceeded";
 
@@ -75,13 +73,6 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Worker': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     if args.length() == 0 {
         throw_type_error(
@@ -785,17 +776,18 @@ pub(in crate::context_bootstrap) fn resolve_worker_script_url(
     input: &str,
     query_encoding: Option<&'static encoding_rs::Encoding>,
 ) -> Result<Url, String> {
+    let invalid_url = || format!("'{input}' is not a valid URL.");
     if let Some(encoding) = query_encoding {
         let input = encode_url_query_for_legacy_web(input, encoding);
         return Url::options()
             .base_url(Some(base_url))
             .parse(input.as_ref())
-            .map_err(|_| WORKER_INVALID_URL_MESSAGE.to_owned());
+            .map_err(|_| invalid_url());
     }
     Url::options()
         .base_url(Some(base_url))
         .parse(input)
-        .map_err(|_| WORKER_INVALID_URL_MESSAGE.to_owned())
+        .map_err(|_| invalid_url())
 }
 
 pub(in crate::context_bootstrap) fn document_query_encoding_override(
@@ -962,8 +954,7 @@ pub(in crate::context_bootstrap) fn throw_worker_dom_exception(
     _code: i32,
     message: &str,
 ) {
-    let exception = crate::context_bootstrap::new_dom_exception_value(scope, message, name);
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, name);
 }
 
 pub(in crate::context_bootstrap) fn materialize_worker_script_source(

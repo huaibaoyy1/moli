@@ -1,7 +1,7 @@
 use super::range::{
     RangeBoundarySide, child_index, current_document_object, new_range_for_document,
     range_boundary_container_object, range_boundary_offset, range_is_collapsed, range_node_length,
-    range_validate_boundary_point,
+    range_validate_boundary_point, throw_boundary_node_type_error, throw_boundary_offset_error,
 };
 use super::range_algorithms::range_delete_contents;
 use super::selection::{

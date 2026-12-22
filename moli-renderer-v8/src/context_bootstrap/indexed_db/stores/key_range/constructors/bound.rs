@@ -24,34 +24,19 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_key_range_bound_callback<'s>
     let lower = match parse_idb_key(scope, parsed.lower) {
         Ok(Some(key)) => key,
         _ => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'bound': lower is not a valid key.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
     };
     let upper = match parse_idb_key(scope, parsed.upper) {
         Ok(Some(key)) => key,
         _ => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'bound': upper is not a valid key.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
     };
     if compare_idb_keys(&lower, &upper) > 0 {
-        let error = dom_exception_value(
-            scope,
-            "Failed to execute 'bound': lower must not be greater than upper.",
-            "DataError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The lower key is greater than the upper key.", "DataError");
         return;
     }
     let range = IdbKeyRangeQuery {

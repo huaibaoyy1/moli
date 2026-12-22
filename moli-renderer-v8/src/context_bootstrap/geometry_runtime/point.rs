@@ -3,13 +3,6 @@ pub(super) fn dom_point_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DOMPoint': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(x) = geometry_number_arg(scope, &args, 0, 0.0, "DOMPoint") else {
         return;
     };

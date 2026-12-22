@@ -1437,6 +1437,11 @@ pub(crate) fn normalize_transition_timing_function_list(value: &str) -> Option<S
         .map(|layers| layers.join(", "))
 }
 
+/// 文本是否为一个合法的缓动函数；供动画接口校验 `easing`，不接受逗号分隔的列表。
+pub(crate) fn is_valid_timing_function(value: &str) -> bool {
+    normalize_timing_function_value(value).is_some()
+}
+
 fn normalize_timing_function_value(value: &str) -> Option<String> {
     let value = value.trim();
     let lowered = value.to_ascii_lowercase();

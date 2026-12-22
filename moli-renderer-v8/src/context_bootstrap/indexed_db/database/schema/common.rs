@@ -9,12 +9,7 @@ pub(super) fn version_change_transaction<'s>(
         database,
         INDEXED_DB_DATABASE_UPGRADE_TRANSACTION_SLOT,
     ) else {
-        let error = dom_exception_value(
-            scope,
-            "The database is not running a version change transaction.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The database is not running a version change transaction.", "InvalidStateError");
         return None;
     };
     Some(transaction)

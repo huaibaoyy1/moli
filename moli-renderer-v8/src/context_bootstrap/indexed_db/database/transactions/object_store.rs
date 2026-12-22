@@ -22,12 +22,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
     if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_ACTIVE_SLOT)
         .unwrap_or(false)
     {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     }
     let name = parsed.name;
@@ -36,12 +31,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
         return;
     };
     let Some(info) = object_store_info_from_database_metadata(scope, database, &name) else {
-        let error = dom_exception_value(
-            scope,
-            "The requested object store was not found.",
-            "NotFoundError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The requested object store was not found.", "NotFoundError");
         return;
     };
     if let Some(store) = create_object_store_object(scope, database, transaction, &info) {

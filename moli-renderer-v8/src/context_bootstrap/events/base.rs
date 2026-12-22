@@ -91,7 +91,7 @@ pub(in crate::context_bootstrap) fn event_type_argument<'s>(
     if args.length() == 0 {
         throw_type_error(
             scope,
-            &format!("Failed to construct '{constructor_name}': 1 argument required."),
+            &format!("Failed to construct '{constructor_name}': 1 argument required, but only 0 present."),
         );
         return None;
     }
@@ -476,13 +476,6 @@ pub(in crate::context_bootstrap) fn event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Event': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let wrapper = args.this();
     let event = new_event_state(scope);

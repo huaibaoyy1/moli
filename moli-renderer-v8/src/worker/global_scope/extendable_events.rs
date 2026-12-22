@@ -239,13 +239,7 @@ fn extendable_event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ExtendableEvent': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ExtendableEvent") { return; }
     let Some(event_type) = extendable_event_type_argument(scope, &args, "ExtendableEvent") else {
         return;
     };
@@ -272,13 +266,7 @@ fn extendable_message_event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ExtendableMessageEvent': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ExtendableMessageEvent") { return; }
     let Some(event_type) = extendable_event_type_argument(scope, &args, "ExtendableMessageEvent")
     else {
         return;

@@ -10,14 +10,16 @@ use crate::util::{context_host_ptr_from_global_bridge, v8str};
 use crate::web_api_interfaces;
 
 /// 三档优先级；后续（yield）任务排在同档普通任务之前。
-const PRIORITIES: [&str; 3] = ["user-blocking", "user-visible", "background"];
-const DEFAULT_PRIORITY: u8 = 1;
+pub(super) const PRIORITIES: [&str; 3] = ["user-blocking", "user-visible", "background"];
+pub(super) const DEFAULT_PRIORITY: u8 = 1;
 /// 后台任务让出的轮数，使已到期的定时器和消息先执行。
 const BACKGROUND_YIELDS: u8 = 2;
 
 struct Task {
     id: u64,
     priority: u8,
+    /// 优先级来自 TaskSignal，信号变化时要跟着改。
+    follows_signal: bool,
     continuation: bool,
     ready: bool,
     yields: u8,
@@ -47,6 +49,13 @@ fn schedule(scope: &mut v8::PinScope<'_, '_>, task: Option<u64>, delay_ms: u64) 
     let data = v8::BigInt::new_from_u64(scope, task.unwrap_or(u64::MAX));
     let Some(callback) = v8::Function::builder(run_callback).data(data.into()).build(scope) else { return false; };
     unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay_ms)
+}
+
+/// 信号的优先级改变后，更新仍在排队且跟随该信号的任务；下次取任务时按新优先级竞争。
+pub(super) fn reprioritize(scope: &mut v8::PinScope<'_, '_>, signal: v8::Local<'_, v8::Object>, priority: u8) {
+    for task in &mut queue(scope).borrow_mut().tasks {
+        if task.follows_signal && task.signal.as_ref().is_some_and(|(owner, _)| *owner == signal) { task.priority = priority; }
+    }
 }
 
 /// 从回调 data 取回任务编号。
@@ -116,11 +125,11 @@ fn abort_reason<'s>(scope: &mut v8::PinScope<'s, '_>, signal: v8::Local<'s, v8::
 }
 
 /// 已转换的 `postTask` 选项。
-struct Options<'s> { priority: u8, delay_ms: u64, signal: Option<v8::Local<'s, v8::Object>> }
+struct Options<'s> { priority: Option<u8>, delay_ms: u64, signal: Option<v8::Local<'s, v8::Object>> }
 
 /// 按 WebIDL 字典顺序读取选项；返回 Err(None) 表示页面 getter 已抛出异常。
 fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Result<Options<'s>, Option<String>> {
-    let mut options = Options { priority: DEFAULT_PRIORITY, delay_ms: 0, signal: None };
+    let mut options = Options { priority: None, delay_ms: 0, signal: None };
     if value.is_null_or_undefined() { return Ok(options); }
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else { return Err(Some("The provided value is not of type 'SchedulerPostTaskOptions'.".to_owned())); };
     let member = |scope: &mut v8::PinScope<'s, '_>, name: &'static str| { let key = v8str(scope, name); object.get(scope, key.into()).ok_or(None::<String>) };
@@ -135,7 +144,7 @@ fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::V
     if !priority.is_undefined() {
         let name = priority.to_string(scope).ok_or(None)?.to_rust_string_lossy(scope);
         let Some(index) = PRIORITIES.iter().position(|item| *item == name) else { return failed("priority", &format!("The provided value '{name}' is not a valid enum value of type TaskPriority.")); };
-        options.priority = index as u8;
+        options.priority = Some(index as u8);
     }
     let signal = member(scope, "signal")?;
     if !signal.is_undefined() {
@@ -179,20 +188,22 @@ pub(in crate::context_bootstrap) fn yield_callback<'s>(scope: &mut v8::PinScope<
         return;
     }
     let priority = queue(scope).borrow().current.unwrap_or(DEFAULT_PRIORITY);
-    enqueue(scope, resolver, None, Options { priority, delay_ms: 0, signal: None }, true);
+    enqueue(scope, resolver, None, Options { priority: Some(priority), delay_ms: 0, signal: None }, true);
 }
 
 /// 登记任务并安排执行；页面已无宿主时任务不会运行，与已卸载文档一致。
 fn enqueue<'s>(scope: &mut v8::PinScope<'s, '_>, resolver: v8::Local<'s, v8::PromiseResolver>, callback: Option<v8::Local<'s, v8::Function>>, options: Options<'s>, continuation: bool) {
     let queue = queue(scope);
     let id = { let mut queue = queue.borrow_mut(); queue.next_id += 1; queue.next_id };
+    let signal_priority = options.signal.and_then(|signal| super::task_signal::signal_priority(scope, signal));
+    let (follows_signal, priority) = (options.priority.is_none() && signal_priority.is_some(), options.priority.or(signal_priority).unwrap_or(DEFAULT_PRIORITY));
     let signal = options.signal.and_then(|signal| {
         let data = v8::BigInt::new_from_u64(scope, id);
         let algorithm = v8::Function::builder(abort_callback).data(data.into()).build(scope)?;
         ResolvedAbortSignal::resolve(scope, signal)?.register_algorithm(scope, algorithm);
         Some((v8::Global::new(scope, signal), v8::Global::new(scope, algorithm)))
     });
-    let task = Task { id, priority: options.priority, continuation, ready: options.delay_ms == 0, yields: 0, callback: callback.map(|callback| v8::Global::new(scope, callback)), resolver: v8::Global::new(scope, resolver), signal };
+    let task = Task { id, priority, follows_signal, continuation, ready: options.delay_ms == 0, yields: 0, callback: callback.map(|callback| v8::Global::new(scope, callback)), resolver: v8::Global::new(scope, resolver), signal };
     queue.borrow_mut().tasks.push(task);
     schedule(scope, (options.delay_ms > 0).then_some(id), options.delay_ms);
 }

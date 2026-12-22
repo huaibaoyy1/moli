@@ -1,6 +1,6 @@
 use super::*;
 use crate::content_security_policy::TrustedTypesForScriptRequirements;
-use crate::util::{constructor_prototype_object, get_private_value, set_private_value};
+use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
@@ -632,6 +632,7 @@ fn build_trusted_type_constructor<'s>(
 ) -> Result<TrustedTypeConstructorBinding<'s>> {
     let name = kind.constructor_name();
     let constructor = v8::Function::builder(trusted_type_illegal_constructor_callback)
+        .data(v8str(scope, name).into())
         .length(0)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to create {name} constructor"))?;
@@ -704,10 +705,11 @@ fn build_trusted_type_object<'s>(
 
 fn trusted_type_illegal_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
+    args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    throw_type_error(scope, "Illegal constructor.");
+    let name = args.data().to_rust_string_lossy(scope);
+    throw_type_error(scope, &if args.is_construct_call() { format!("Failed to construct '{name}': Illegal constructor") } else { "Illegal constructor".to_owned() });
 }
 
 fn trusted_script_code_like_constructor_callback<'s>(
@@ -740,7 +742,7 @@ fn trusted_types_create_policy_callback<'s>(
         &args,
         0,
         webidl::Context::argument("TrustedTypePolicyFactory.createPolicy", 1),
-        "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': 1 argument required.",
+        "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': 1 argument required, but only 0 present.",
     ) else {
         return;
     };

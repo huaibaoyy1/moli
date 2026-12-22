@@ -46,18 +46,18 @@ pub(in crate::native_bridge) fn shadow_root_init_from_attach_shadow_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<(v8::Local<'s, v8::Object>, ShadowRootInit)> {
-    let Some(init) = value.to_object(scope) else {
-        throw_type_error(scope, "Element.attachShadow requires an init dictionary.");
+    let init = if value.is_null_or_undefined() { v8::Object::new(scope) } else if let Ok(init) = v8::Local::<v8::Object>::try_from(value) { init } else {
+        throw_type_error(scope, "The provided value is not of type 'ShadowRootInit'.");
         return None;
     };
-    let Some(Some(mode)) = dictionary_string(scope, init, "mode") else {
-        throw_type_error(scope, "Element.attachShadow init.mode is required.");
+    let Some(mode) = dictionary_string(scope, init, "mode")? else {
+        throw_type_error(scope, "Failed to read the 'mode' property from 'ShadowRootInit': Required member is undefined.");
         return None;
     };
     if mode != "open" && mode != "closed" {
         throw_type_error(
             scope,
-            "Element.attachShadow init.mode must be 'open' or 'closed'.",
+            &format!("Failed to read the 'mode' property from 'ShadowRootInit': The provided value '{mode}' is not a valid enum value of type ShadowRootMode."),
         );
         return None;
     }
@@ -69,7 +69,7 @@ pub(in crate::native_bridge) fn shadow_root_init_from_attach_shadow_value<'s>(
         if slot_assignment != "named" && slot_assignment != "manual" {
             throw_type_error(
                 scope,
-                "Element.attachShadow init.slotAssignment must be 'named' or 'manual'.",
+                &format!("Failed to read the 'slotAssignment' property from 'ShadowRootInit': The provided value '{slot_assignment}' is not a valid enum value of type SlotAssignmentMode."),
             );
             return None;
         }
@@ -86,6 +86,10 @@ pub(in crate::native_bridge) fn element_attach_shadow_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args(scope, &args) else {
         document::detached_attach_shadow_method_callback(scope, args, rv);
         return;

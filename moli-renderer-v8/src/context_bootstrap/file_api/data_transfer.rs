@@ -821,13 +821,6 @@ pub(in crate::context_bootstrap) fn data_transfer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DataTransfer': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     if initialize_data_transfer_object(scope, args.this()).is_none() {
         rv.set(v8::undefined(scope).into());

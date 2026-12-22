@@ -16,12 +16,12 @@ impl CustomElementDefineError {
     pub(crate) fn message(&self) -> String {
         match self {
             Self::InvalidName(name) => format!("\"{name}\" is not a valid custom element name"),
-            Self::NameAlreadyDefined(name) => format!("Custom element `{name}` is already defined"),
+            Self::NameAlreadyDefined(name) => format!("the name \"{name}\" has already been used with this registry"),
             Self::ConstructorAlreadyRegistered => {
-                "Custom element constructor is already registered".to_owned()
+                "this constructor has already been used with this registry".to_owned()
             }
             Self::InvalidExtendsTarget(name) => {
-                format!("Invalid built-in extends target `{name}`")
+                if name.contains('-') { format!("\"{name}\" is a valid custom element name") } else { format!("\"{name}\" is an HTMLUnknownElement") }
             }
             Self::DefinitionAlreadyRunning => {
                 "Custom element definition is already running".to_owned()

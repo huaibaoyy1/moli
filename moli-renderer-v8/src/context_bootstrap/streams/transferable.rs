@@ -410,6 +410,5 @@ fn discard_prepared_port_pair<'s>(
 }
 
 fn throw_transfer_data_clone_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
-    let exception = new_dom_exception_value(scope, message, "DataCloneError");
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataCloneError");
 }

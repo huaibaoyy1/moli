@@ -266,13 +266,6 @@ pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Notification': Please use the 'new' operator.",
-        );
-        return;
-    }
     if args.length() < 1 {
         throw_type_error(
             scope,

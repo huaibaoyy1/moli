@@ -13,12 +13,7 @@ pub(super) fn object_store_write_callback<'s>(
 ) {
     let store = args.this();
     let Some((request, transaction)) = create_store_request(scope, store) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let Some(store_name) = indexed_db_object_store_name(scope, store) else {
@@ -42,12 +37,7 @@ pub(super) fn object_store_write_callback<'s>(
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     if execute::execute_started_object_store_write(

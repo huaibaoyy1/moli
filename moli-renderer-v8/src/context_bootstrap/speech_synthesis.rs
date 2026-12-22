@@ -3,7 +3,7 @@ use super::{
     simple_object_event_set_ordered_handler,
 };
 use crate::util::{
-    callback_data_index_value, callback_data_item, get_private_value, set_private_value, v8str,
+    callback_data_index_value, callback_data_item, get_private_value, set_private_value,
     throw_type_error,
 };
 use crate::web_api_interfaces;
@@ -411,13 +411,6 @@ pub(in crate::context_bootstrap) fn speech_synthesis_utterance_constructor_callb
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'SpeechSynthesisUtterance': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let text = if args.length() == 0 || args.get(0).is_undefined() {
         v8::String::empty(scope)

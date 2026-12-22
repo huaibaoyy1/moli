@@ -556,6 +556,19 @@ pub(super) fn call_global_bridge_method<'s>(
     crate::script_execution::call_function(scope, method, bridge.into(), args)
 }
 
+/// 与 [`call_global_bridge_method`] 相同，但把内部函数抛出的错误归到公开成员 `interface.member` 名下。
+///
+/// 参数：`name` 为内部桥接方法名，`args` 为实参。返回内部方法结果；抛错或方法缺失时返回 None。
+pub(super) fn call_global_bridge_method_as<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    interface: &str,
+    member: &str,
+    name: &str,
+    args: &[v8::Local<'s, v8::Value>],
+) -> Option<v8::Local<'s, v8::Value>> {
+    crate::context_bootstrap::with_exception_context(scope, interface, member, |scope| call_global_bridge_method(scope, name, args))
+}
+
 /// Obtain a raw `*mut JsContextHost` pointer from the V8 global bridge.
 ///
 /// This is the standard way to access the host inside **V8 callbacks**. It reads

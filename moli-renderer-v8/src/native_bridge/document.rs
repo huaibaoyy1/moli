@@ -8,7 +8,7 @@ use crate::{
 use super::super::{
     document_runtime::DomHandle,
     util::{
-        call_global_bridge_method, context_host_ptr_from_global_bridge, get_private_value,
+        call_global_bridge_method, call_global_bridge_method_as, context_host_ptr_from_global_bridge, get_private_value,
         global_bridge_object, global_constructor_prototype, set_private_value, throw_type_error,
         v8_string, v8str,
     },
@@ -1301,7 +1301,30 @@ fn detached_method_forward<'s>(
     for index in 0..args.length() {
         forwarded.push(args.get(index));
     }
-    call_global_bridge_method(scope, helper_name, &forwarded)
+    let (interface, member) = public_member_for_bridge_helper(scope, args.this(), helper_name);
+    call_global_bridge_method_as(scope, interface, &member, helper_name, &forwarded)
+}
+
+/// 由内部桥接方法名推出页面可见的接口与成员名，仅用于错误文本。
+///
+/// `receiver` 决定混入成员（`append`、`querySelector` 等）归属的接口；未知方法按 `Document` 处理。
+fn public_member_for_bridge_helper<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, helper: &str) -> (&'static str, String) {
+    let name = helper.trim_start_matches("__").trim_start_matches("detached").trim_end_matches("ForLiveElement");
+    let member = match name {
+        "CreateText" => "createTextNode".to_owned(),
+        "cloneNodeIntoDocument" => "importNode".to_owned(),
+        "adoptNodeIntoDocument" => "adoptNode".to_owned(),
+        name => name[..1].to_ascii_lowercase() + &name[1..],
+    };
+    let mixin = match detached_node_type(scope, receiver) { Some(9) => "Document", Some(11) => "DocumentFragment", Some(1) => "Element", Some(10) => "DocumentType", _ => "CharacterData" };
+    let interface = match member.as_str() {
+        "appendChild" | "insertBefore" | "removeChild" | "replaceChild" | "hasChildNodes" | "cloneNode" => "Node",
+        "append" | "prepend" | "replaceChildren" | "moveBefore" | "querySelector" | "querySelectorAll" | "before" | "after" | "replaceWith" | "getElementsByTagName" | "getElementsByTagNameNS" | "getElementsByClassName" => mixin,
+        "matches" => "Element",
+        member if member.contains("Attribute") => "Element",
+        _ => "Document",
+    };
+    (interface, member)
 }
 
 pub(super) fn is_html_document(runtime: &JsContextHost, handle: DomHandle) -> bool {

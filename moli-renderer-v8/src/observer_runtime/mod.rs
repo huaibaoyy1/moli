@@ -34,7 +34,7 @@ pub(crate) use mutation::{
 };
 pub(crate) use intersection_api::{
     intersection_observer_constructor_callback, intersection_observer_disconnect_callback,
-    intersection_observer_entry_constructor_callback, intersection_observer_observe_callback,
+    intersection_observer_observe_callback,
     intersection_observer_take_records_callback, intersection_observer_unobserve_callback,
     install_intersection_observer_template_accessors,
 };

@@ -31,10 +31,6 @@ pub(in crate::context_bootstrap) fn image_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Image constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<ImageConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -84,10 +80,6 @@ pub(in crate::context_bootstrap) fn audio_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Audio constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<AudioConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -153,10 +145,6 @@ pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Option constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<OptionConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;

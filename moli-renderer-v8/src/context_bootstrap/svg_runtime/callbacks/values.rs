@@ -424,6 +424,33 @@ pub(super) fn svg_animated_length_list_getter<'s>(
     );
 }
 
+/// 绝对单位换算到用户单位（CSS 像素）的系数；百分比、em、ex 依赖上下文，返回 None。
+pub(super) fn svg_length_unit_factor(unit: u32) -> Option<f64> {
+    match unit {
+        SVG_LENGTH_TYPE_PERCENTAGE | SVG_LENGTH_TYPE_EMS | SVG_LENGTH_TYPE_EXS => None,
+        SVG_LENGTH_TYPE_CM => Some(96.0 / 2.54),
+        SVG_LENGTH_TYPE_MM => Some(96.0 / 25.4),
+        SVG_LENGTH_TYPE_IN => Some(96.0),
+        SVG_LENGTH_TYPE_PT => Some(96.0 / 72.0),
+        SVG_LENGTH_TYPE_PC => Some(16.0),
+        _ => Some(1.0),
+    }
+}
+
+/// 读取用户单位下的长度，按 Blink 取 f32 精度；游离长度的相对单位无法解析，抛 `NotSupportedError` 并返回 None。
+///
+/// shortcut: 挂在元素上的相对单位暂按原数值返回，接入元素字体与视口后再换算。
+pub(super) fn svg_length_user_value<'s>(scope: &mut v8::PinScope<'s, '_>, length: v8::Local<'s, v8::Object>) -> Option<f64> {
+    let unit = svg_length_number_slot(scope, length, SVG_LENGTH_UNIT_TYPE_SLOT).unwrap_or(1.0) as u32;
+    let value = svg_length_number_slot(scope, length, SVG_LENGTH_VALUE_SLOT).unwrap_or(0.0);
+    let factor = svg_length_unit_factor(unit);
+    if factor.is_none() && get_private_value(scope, length, SVG_LENGTH_OWNER_ELEMENT_SLOT).is_none_or(|owner| !owner.is_object()) {
+        throw_dom_exception(scope, "NotSupportedError", 9, "Could not resolve relative length.");
+        return None;
+    }
+    Some(f64::from((value * factor.unwrap_or(1.0)) as f32))
+}
+
 pub(super) fn svg_length_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -447,10 +474,13 @@ pub(super) fn svg_length_getter<'s>(
                 .unwrap_or(SVG_LENGTH_TYPE_NUMBER as f64);
             rv.set(v8::Integer::new_from_unsigned(scope, value as u32).into());
         }
-        "value" | "valueInSpecifiedUnits" => {
-            let value =
-                svg_length_number_slot(scope, args.this(), SVG_LENGTH_VALUE_SLOT).unwrap_or(0.0);
+        "value" => {
+            let Some(value) = svg_length_user_value(scope, args.this()) else { return };
             rv.set(v8::Number::new(scope, value).into());
+        }
+        "valueInSpecifiedUnits" => {
+            let value = svg_length_number_slot(scope, args.this(), SVG_LENGTH_VALUE_SLOT).unwrap_or(0.0);
+            rv.set(v8::Number::new(scope, f64::from(value as f32)).into());
         }
         "valueAsString" => {
             rv.set(
@@ -480,18 +510,21 @@ pub(super) fn svg_length_setter<'s>(
     }
     match name {
         "value" | "valueInSpecifiedUnits" => {
-            let value = match webidl::convert::<webidl::UnrestrictedDouble>(
+            let value = match webidl::convert::<webidl::Float>(
                 scope,
                 args.get(0),
                 webidl::Context::member("SVGLength", "value"),
             ) {
-                Ok(value) => value.0,
+                Ok(value) => f64::from(value.0),
                 Err(error) => {
                     webidl::throw_error(scope, &error);
                     return;
                 }
             };
-            set_svg_length_numeric_value(scope, args.this(), value, SVG_LENGTH_TYPE_NUMBER);
+            // 两个数值属性都保持当前单位；`value` 是用户单位，需要先换算。
+            let unit = svg_length_number_slot(scope, args.this(), SVG_LENGTH_UNIT_TYPE_SLOT).unwrap_or(1.0) as u32;
+            let value = if name == "value" { f64::from((value / svg_length_unit_factor(unit).unwrap_or(1.0)) as f32) } else { value };
+            set_svg_length_numeric_value(scope, args.this(), value, unit);
             reflect_svg_length_to_owner_attribute(scope, args.this());
             reflect_svg_value_list_item_to_owner_list(scope, args.this(), SvgListKind::Length);
         }
@@ -507,7 +540,10 @@ pub(super) fn svg_length_setter<'s>(
                     return;
                 }
             };
-            let parsed = parse_svg_length_value(&string_value).unwrap_or_default();
+            let Some(parsed) = parse_svg_length_value(&string_value) else {
+                throw_dom_exception(scope, "SyntaxError", 12, format!("The value provided ('{string_value}') is invalid."));
+                return;
+            };
             set_svg_length_parsed_value(scope, args.this(), parsed);
             reflect_svg_length_to_owner_attribute(scope, args.this());
             reflect_svg_value_list_item_to_owner_list(scope, args.this(), SvgListKind::Length);
@@ -525,7 +561,7 @@ pub(super) fn svg_number_getter<'s>(
         return;
     }
     let value = svg_number_slot(scope, args.this(), SVG_NUMBER_VALUE_SLOT).unwrap_or(0.0);
-    rv.set(v8::Number::new(scope, value).into());
+    rv.set(v8::Number::new(scope, f64::from(value as f32)).into());
 }
 
 pub(super) fn svg_number_setter<'s>(

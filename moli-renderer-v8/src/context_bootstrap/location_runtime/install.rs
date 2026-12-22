@@ -167,6 +167,7 @@ pub(in crate::context_bootstrap) fn build_location_constructor_template<'s>(
     let template = v8::FunctionTemplate::builder(illegal_constructor_callback)
         .length(0)
         .build(scope);
+    template.set_interface_context(crate::util::v8str(scope, "Location"), 1);
     let instance = template.instance_template(scope);
     configure_location_instance_template(scope, instance);
     template

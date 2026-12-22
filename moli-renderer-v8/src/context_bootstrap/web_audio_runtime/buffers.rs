@@ -13,13 +13,6 @@ pub(in crate::context_bootstrap) fn offline_audio_context_constructor_callback<'
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'OfflineAudioContext': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     const PREFIX: &str = "Failed to construct 'OfflineAudioContext':";
     let (channel_count, length, sample_rate) = match args.length() {
@@ -670,7 +663,6 @@ pub(in crate::context_bootstrap) fn audio_buffer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() { throw_type_error(scope, "Failed to construct 'AudioBuffer': Please use the 'new' operator."); return; }
     let Some(parsed) = webidl::parse_args::<AudioBufferConstructorArgs>(scope, &args) else { return; };
     let options = parsed.options;
     if let Some(error) = audio_buffer_dimension_error(options.number_of_channels, options.length, f64::from(options.sample_rate)) {

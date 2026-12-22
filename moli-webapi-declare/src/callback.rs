@@ -16,6 +16,7 @@ pub fn invoke_web_api_constructor<'s>(
     callback: MemberCallback,
     _callback_name: &'static str,
 ) {
+    if crate::throw_constructor_misuse(scope, &args, interface.name()) { return; }
     let receiver = args.this();
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
@@ -107,7 +108,7 @@ pub fn throw_promise_illegal_invocation(scope: &mut v8::PinScope<'_, '_>, interf
 
 /// 捕获 Promise 成员的 receiver 或参数转换异常，并在回调 realm 创建拒绝的 Promise。
 ///
-/// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调。
+/// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调；`interface`/`member`/`getter` 用于补全拒绝原因的前缀，因为异常不会再经过 V8 传播回调。
 /// 返回值：无，通过 `rv` 返回原结果或拒绝的 Promise。
 /// 异常：普通异常转为拒绝；V8 执行终止保持原样，不转换。
 /// 注意事项：成功时不额外包装结果，从而保留缓存的 Promise 身份并避免重复分配。
@@ -116,6 +117,9 @@ pub fn invoke_promise_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s>,
     callback: MemberCallback,
+    interface: &str,
+    member: &str,
+    getter: bool,
 ) {
     v8::tc_scope!(let scope, scope);
     callback(scope, args, rv);
@@ -127,6 +131,9 @@ pub fn invoke_promise_callback<'s>(
         return;
     };
     scope.reset();
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception) {
+        moli_v8_util::apply_exception_context(scope, object, interface, member, if getter { 3 } else { 2 });
+    }
     // The callback's current realm supplies both TypeError and Promise, even
     // when its receiver or caller belongs to a different realm.
     let Some(resolver) = v8::PromiseResolver::new(scope) else {

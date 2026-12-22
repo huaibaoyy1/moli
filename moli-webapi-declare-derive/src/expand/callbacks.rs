@@ -122,6 +122,7 @@ fn expand_callback(
     } else {
         quote!(#callback(scope, args, rv);)
     };
+    let is_getter = matches!(attrs.kind, FieldKind::AccessorProperty);
     let adapter = if returns_promise {
         quote! {
             fn __webapi_promise_callback<'s>(
@@ -130,7 +131,7 @@ fn expand_callback(
                 rv: ::moli_webapi_declare::v8::ReturnValue<'s>,
             ) {
                 ::moli_webapi_declare::__private::invoke_promise_callback(
-                    scope, args, rv, __webapi_callback,
+                    scope, args, rv, __webapi_callback, #interface, #operation, #is_getter,
                 );
             }
             __webapi_promise_callback

@@ -5,6 +5,7 @@ use crate::native_bridge::document::{
     object_is_shadow_root, parse_import_node_options, validate_registry_association_for_document,
 };
 use crate::native_bridge::set_wrapped_handle_or_null_for_receiver;
+use crate::web_api_interfaces;
 
 pub(in crate::native_bridge) fn node_import_node_callback<'a>(
     scope: &mut v8::PinScope<'a, '_>,
@@ -27,6 +28,14 @@ pub(in crate::native_bridge) fn node_import_node_callback<'a>(
         return;
     };
     let deep = options.deep;
+    if !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|node| web_api_interfaces::Node::is_instance(scope, node)) {
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Node'.");
+        return;
+    }
+    if v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|node| detached_node_type(scope, node) == Some(9)) {
+        throw_dom_exception(scope, "NotSupportedError", 9, "The node provided is a document, which may not be imported.");
+        return;
+    }
     if !validate_registry_association_for_document(
         scope,
         runtime_ptr,
@@ -42,7 +51,7 @@ pub(in crate::native_bridge) fn node_import_node_callback<'a>(
                     scope,
                     "NotSupportedError",
                     9,
-                    "This operation is not supported for ShadowRoot nodes.",
+                    "The node provided is a shadow root, which may not be imported.",
                 );
                 return;
             }
@@ -96,7 +105,7 @@ pub(in crate::native_bridge) fn node_import_node_callback<'a>(
             scope,
             "NotSupportedError",
             9,
-            "This operation is not supported for ShadowRoot nodes.",
+            "The node provided is a shadow root, which may not be imported.",
         );
         return;
     }
@@ -167,7 +176,7 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
                     scope,
                     "HierarchyRequestError",
                     3,
-                    "ShadowRoot nodes cannot be adopted.",
+                    "The node provided is a shadow root, which may not be adopted.",
                 );
                 return;
             }
@@ -216,7 +225,7 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "ShadowRoot nodes cannot be adopted.",
+            "The node provided is a shadow root, which may not be adopted.",
         );
         return;
     }

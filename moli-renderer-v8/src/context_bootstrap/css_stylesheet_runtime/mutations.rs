@@ -56,10 +56,11 @@ fn sync_css_rule_pdb_style_wrapper_from_snapshot<'s>(
     );
 }
 
-pub(crate) fn throw_insert_rule_error(scope: &mut v8::PinScope<'_, '_>, error: CssRuleInsertError) {
+/// 抛出插入规则失败的异常；`rule` 为页面传入的规则文本，`grouping` 表示目标是分组规则而非样式表。
+pub(crate) fn throw_insert_rule_error(scope: &mut v8::PinScope<'_, '_>, error: CssRuleInsertError, rule: &str, grouping: bool) {
     match error {
         CssRuleInsertError::Syntax => {
-            webidl::throw_dom_exception(scope, "SyntaxError", "Invalid CSS rule.");
+            webidl::throw_dom_exception(scope, "SyntaxError", &format!("Failed to parse the rule '{rule}'."));
         }
         CssRuleInsertError::IndexSize => {
             webidl::throw_index_size_error(scope);
@@ -68,14 +69,14 @@ pub(crate) fn throw_insert_rule_error(scope: &mut v8::PinScope<'_, '_>, error: C
             webidl::throw_dom_exception(
                 scope,
                 "HierarchyRequestError",
-                "CSS rule cannot be inserted at this position.",
+                if grouping && rule.trim_start().to_ascii_lowercase().starts_with("@import") { "'@import' rules cannot be inserted inside a group rule." } else { "Failed to insert the rule." },
             );
         }
         CssRuleInsertError::InvalidState => {
             webidl::throw_dom_exception(
                 scope,
                 "InvalidStateError",
-                "@namespace rules cannot be inserted while style rules remain.",
+                "Failed to insert the rule",
             );
         }
     }

@@ -37,8 +37,7 @@ struct ProgressEventInitArgs {
 #[webidl(prefix = "ProgressEvent")]
 struct ProgressEventConstructorArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to construct 'ProgressEvent': 1 argument required, but only 0 present."
+        required
     )]
     event_type: String,
     #[webidl(dictionary)]
@@ -50,13 +49,6 @@ pub(crate) fn progress_event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ProgressEvent': Please use the 'new' operator.",
-        );
-        return;
-    }
     let wrapper = args.this();
     let obj = crate::context_bootstrap::new_event_state(scope);
     let Some(parsed) = webidl::parse_args::<ProgressEventConstructorArgs>(scope, &args) else {

@@ -142,8 +142,7 @@ pub(super) struct QueuedIntersectionEntry {
 pub(super) struct IntersectionObserverConstructorArgs<'s> {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'IntersectionObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     pub(super) callback: webidl::WebIdlCallbackFunction,
     #[webidl(index = 1, converter = "raw")]
@@ -155,8 +154,7 @@ pub(super) struct IntersectionObserverConstructorArgs<'s> {
 pub(super) struct MutationObserverConstructorArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'MutationObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     pub(super) callback: webidl::WebIdlCallbackFunction,
 }

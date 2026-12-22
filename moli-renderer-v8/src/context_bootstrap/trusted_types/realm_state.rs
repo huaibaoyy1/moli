@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    context_bootstrap::shared::throw_error,
+    context_bootstrap::{exposed_interfaces::ensure_intrinsic_interface_prototype, shared::throw_error},
     util::{get_private_value, set_private_value},
 };
 
@@ -171,8 +171,8 @@ fn build_and_cache_trusted_types_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
-    let factory_prototype = build_trusted_types_factory_prototype(scope)?;
-    let policy_prototype = build_trusted_type_policy_prototype(scope)?;
+    let factory_prototype = ensure_intrinsic_interface_prototype(scope, "TrustedTypePolicyFactory")?;
+    let policy_prototype = ensure_intrinsic_interface_prototype(scope, "TrustedTypePolicy")?;
     let factory = TrustedTypesFactoryDeclaration::new(factory_prototype)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind TrustedTypePolicyFactory: {error}"))?;
@@ -203,28 +203,6 @@ fn build_and_cache_trusted_types_state<'s>(
         );
     }
     Ok(())
-}
-
-fn build_trusted_types_factory_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<v8::Local<'s, v8::Object>> {
-    let template = TrustedTypesFactoryPrototypeDeclaration::build(scope);
-    let constructor = template
-        .get_function(scope)
-        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicyFactory prototype template"))?;
-    constructor_prototype_object(scope, constructor.into())
-        .ok_or_else(|| anyhow!("TrustedTypePolicyFactory prototype template has no object prototype"))
-}
-
-fn build_trusted_type_policy_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<v8::Local<'s, v8::Object>> {
-    let template = TrustedTypePolicyPrototypeDeclaration::build(scope);
-    let constructor = template
-        .get_function(scope)
-        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicy prototype template"))?;
-    constructor_prototype_object(scope, constructor.into())
-        .ok_or_else(|| anyhow!("TrustedTypePolicy prototype template has no object prototype"))
 }
 
 fn cached_public_value<'s>(

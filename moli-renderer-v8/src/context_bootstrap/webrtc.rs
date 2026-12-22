@@ -403,13 +403,6 @@ pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'RTCPeerConnection': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
-        );
-        return;
-    }
     let Some(configuration) = configuration::parse(scope, args.get(0)).and_then(|json| v8_string(scope, &json)) else {
         return;
     };

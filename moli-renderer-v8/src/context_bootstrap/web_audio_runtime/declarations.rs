@@ -844,13 +844,7 @@ fn audio_context_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'AudioContext': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AudioContext") { return; }
 
     let Some(sample_rate) = audio_context_requested_sample_rate(scope, args.get(0)) else { return; };
     let context = args.this();

@@ -34,13 +34,10 @@ struct TextControlSetRangeTextArgs {
     selection_mode: Option<String>,
 }
 
-fn throw_invalid_selection_state(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "InvalidStateError",
-        11,
-        "This input element does not support text selection.",
-    );
+/// 抛出“该类型不支持选区”；`handle` 为触发的 input，类型取自其 `type` 属性。
+fn throw_invalid_selection_state(scope: &mut v8::PinScope<'_, '_>, runtime: &JsContextHost, handle: DomHandle) {
+    let kind = runtime.dom_host().get_attribute(handle, "type").unwrap_or_default().to_ascii_lowercase();
+    throw_dom_exception(scope, "InvalidStateError", 11, format!("The input element's type ('{kind}') does not support selection."));
 }
 
 fn text_control_selection_offset_value<'s>(
@@ -352,7 +349,7 @@ pub(in crate::native_bridge) fn text_control_selection_start_setter_function<'s>
     };
     let runtime = unsafe { &*runtime_ptr };
     if !supports_variable_length_selection(runtime, handle) {
-        throw_invalid_selection_state(scope);
+        throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
         return;
     }
     let owner = text_control_selection_idl_owner(runtime, handle);
@@ -407,7 +404,7 @@ pub(in crate::native_bridge) fn text_control_selection_end_setter_function<'s>(
     };
     let runtime = unsafe { &*runtime_ptr };
     if !supports_variable_length_selection(runtime, handle) {
-        throw_invalid_selection_state(scope);
+        throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
         return;
     }
     let owner = text_control_selection_idl_owner(runtime, handle);
@@ -461,7 +458,7 @@ pub(in crate::native_bridge) fn text_control_selection_direction_setter_function
     };
     let runtime = unsafe { &*runtime_ptr };
     if !supports_variable_length_selection(runtime, handle) {
-        throw_invalid_selection_state(scope);
+        throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
         return;
     }
     let owner = text_control_selection_idl_owner(runtime, handle);
@@ -492,7 +489,7 @@ pub(in crate::native_bridge) fn text_control_set_selection_range_callback<'s>(
         return;
     };
     if !supports_variable_length_selection(unsafe { &*runtime_ptr }, handle) {
-        throw_invalid_selection_state(scope);
+        throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
         return;
     }
     text_control_set_selection_range_with_direction_internal(
@@ -521,7 +518,7 @@ pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
     };
     let runtime = unsafe { &*runtime_ptr };
     if !supports_variable_length_selection(runtime, handle) {
-        throw_invalid_selection_state(scope);
+        throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
         return;
     }
 
@@ -537,7 +534,7 @@ pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
             scope,
             "IndexSizeError",
             1,
-            "The end offset is less than the start offset.",
+            format!("The provided start value ({start}) is larger than the provided end value ({end})."),
         );
         return;
     }

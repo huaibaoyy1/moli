@@ -28,8 +28,7 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
         message: v8::Local<'s, v8::String>,
     ) {
         let message = message.to_rust_string_lossy(scope);
-        let exception = dom_exception_value(scope, &message, "DataCloneError");
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, &message, "DataCloneError");
     }
 
     fn has_custom_host_object(&self, _isolate: &v8::Isolate) -> bool {
@@ -61,12 +60,7 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
                     let mut external_objects = self.external_objects.borrow_mut();
                     let Ok(index) = u32::try_from(external_objects.len()) else {
                         drop(external_objects);
-                        let exception = dom_exception_value(
-                            scope,
-                            "Too many external objects in IndexedDB structured clone.",
-                            "DataCloneError",
-                        );
-                        scope.throw_exception(exception);
+                        crate::context_bootstrap::throw_dom_exception_value(scope, "Too many external objects in IndexedDB structured clone.", "DataCloneError");
                         return None;
                     };
                     external_objects.push(indexed_db_external_object_from_blob_payload(payload));
@@ -86,23 +80,13 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
             {
                 let Some(payload) = file_system_handle_durable_payload_from_object(scope, object)
                 else {
-                    let exception = dom_exception_value(
-                        scope,
-                        "FileSystemHandle is not authorized for this IndexedDB storage scope.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "FileSystemHandle is not authorized for this IndexedDB storage scope.", "DataCloneError");
                     return None;
                 };
                 let mut external_objects = self.external_objects.borrow_mut();
                 let Ok(index) = u32::try_from(external_objects.len()) else {
                     drop(external_objects);
-                    let exception = dom_exception_value(
-                        scope,
-                        "Too many external objects in IndexedDB structured clone.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Too many external objects in IndexedDB structured clone.", "DataCloneError");
                     return None;
                 };
                 external_objects.push(indexed_db_external_object_from_file_system_handle(payload));
@@ -112,12 +96,7 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
             }
             _ => {}
         }
-        let exception = dom_exception_value(
-            scope,
-            "Unsupported host object during IndexedDB structured clone.",
-            "DataCloneError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Unsupported host object during IndexedDB structured clone.", "DataCloneError");
         None
     }
 
@@ -126,12 +105,7 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
         scope: &mut v8::PinScope<'s, '_>,
         _buffer: v8::Local<'s, v8::SharedArrayBuffer>,
     ) -> Option<u32> {
-        let exception = dom_exception_value(
-            scope,
-            "SharedArrayBuffer could not be cloned.",
-            "DataCloneError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "SharedArrayBuffer could not be cloned.", "DataCloneError");
         None
     }
 
@@ -140,12 +114,7 @@ impl v8::ValueSerializerImpl for IndexedDbStructuredCloneSerializer {
         scope: &mut v8::PinScope<'_, '_>,
         _module: v8::Local<v8::WasmModuleObject>,
     ) -> Option<u32> {
-        let exception = dom_exception_value(
-            scope,
-            "A WebAssembly.Module can not be serialized for storage.",
-            "DataCloneError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "A WebAssembly.Module can not be serialized for storage.", "DataCloneError");
         None
     }
 }
@@ -162,36 +131,21 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
     ) -> Option<v8::Local<'s, v8::Object>> {
         let mut tag = 0;
         if !deserializer.read_uint32(&mut tag) {
-            let exception = dom_exception_value(
-                scope,
-                "Failed to deserialize IndexedDB structured clone host object.",
-                "DataCloneError",
-            );
-            scope.throw_exception(exception);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB structured clone host object.", "DataCloneError");
             return None;
         }
         match tag {
             HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer),
             HOST_OBJECT_TAG_CRYPTO_KEY => {
                 read_crypto_key_payload(scope, deserializer).or_else(|| {
-                    let exception = dom_exception_value(
-                        scope,
-                        "Failed to deserialize IndexedDB CryptoKey.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB CryptoKey.", "DataCloneError");
                     None
                 })
             }
             HOST_OBJECT_TAG_BLOB => {
                 let mut index = 0;
                 if !deserializer.read_uint32(&mut index) {
-                    let exception = dom_exception_value(
-                        scope,
-                        "Failed to deserialize IndexedDB Blob index.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB Blob index.", "DataCloneError");
                     return None;
                 }
                 let Some(payload) = self
@@ -199,12 +153,7 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
                     .get(index as usize)
                     .and_then(blob_payload_from_indexed_db_external_object)
                 else {
-                    let exception = dom_exception_value(
-                        scope,
-                        "Missing external Blob during IndexedDB structured clone.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Missing external Blob during IndexedDB structured clone.", "DataCloneError");
                     return None;
                 };
                 build_blob_object_from_clone_payload(scope, &payload)
@@ -212,12 +161,7 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
             HOST_OBJECT_TAG_FILE_SYSTEM_HANDLE => {
                 let mut index = 0;
                 if !deserializer.read_uint32(&mut index) {
-                    let exception = dom_exception_value(
-                        scope,
-                        "Failed to deserialize IndexedDB FileSystemHandle index.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB FileSystemHandle index.", "DataCloneError");
                     return None;
                 }
                 let Some(payload) = self
@@ -225,31 +169,16 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
                     .get(index as usize)
                     .and_then(file_system_handle_payload_from_indexed_db_external_object)
                 else {
-                    let exception = dom_exception_value(
-                        scope,
-                        "Missing external FileSystemHandle during IndexedDB structured clone.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "Missing external FileSystemHandle during IndexedDB structured clone.", "DataCloneError");
                     return None;
                 };
                 build_file_system_handle_from_durable_payload(scope, &payload).or_else(|| {
-                    let exception = dom_exception_value(
-                        scope,
-                        "FileSystemHandle is not authorized for this IndexedDB storage scope.",
-                        "DataCloneError",
-                    );
-                    scope.throw_exception(exception);
+                    crate::context_bootstrap::throw_dom_exception_value(scope, "FileSystemHandle is not authorized for this IndexedDB storage scope.", "DataCloneError");
                     None
                 })
             }
             _ => {
-                let exception = dom_exception_value(
-                    scope,
-                    "Unsupported IndexedDB structured clone host object.",
-                    "DataCloneError",
-                );
-                scope.throw_exception(exception);
+                crate::context_bootstrap::throw_dom_exception_value(scope, "Unsupported IndexedDB structured clone host object.", "DataCloneError");
                 None
             }
         }
@@ -370,12 +299,7 @@ pub(in crate::context_bootstrap::indexed_db) fn serialize_js_value(
         return Some(IndexedDbValue::new(wire_bytes, external_objects));
     }
     if should_throw_data_clone_error {
-        let exception = dom_exception_value(
-            scope,
-            "The value could not be cloned for IndexedDB storage.",
-            "DataCloneError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The value could not be cloned for IndexedDB storage.", "DataCloneError");
     }
     None
 }

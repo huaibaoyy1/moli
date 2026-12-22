@@ -6,13 +6,6 @@ pub(crate) fn xhr_constructor_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'XMLHttpRequest': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let xhr = args.this();
     let execution_context = context_host_ptr_from_global_bridge(scope).and_then(|host_ptr| {

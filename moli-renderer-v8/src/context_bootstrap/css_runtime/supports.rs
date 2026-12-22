@@ -20,8 +20,7 @@ use style_traits::{ParsingMode, ToCss};
 #[webidl(prefix = "CSS.supports")]
 struct CssSupportsConditionArgs {
     #[webidl(
-        required,
-        missing_message = "CSS.supports requires a conditionText or property/value pair"
+        required
     )]
     condition_text: String,
 }
@@ -29,9 +28,9 @@ struct CssSupportsConditionArgs {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "CSS.supports")]
 struct CssSupportsPropertyValueArgs {
-    #[webidl(required, missing_message = "CSS.supports requires a property")]
+    #[webidl(required)]
     property: String,
-    #[webidl(required, missing_message = "CSS.supports requires a value")]
+    #[webidl(required)]
     value: String,
 }
 

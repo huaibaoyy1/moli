@@ -55,43 +55,26 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_update_callback<'s>(
     };
     let cursor = args.this();
     if object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT).unwrap_or(false) {
-        let error = dom_exception_value(
-            scope,
-            "The cursor does not expose values.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor does not expose values.", "InvalidStateError");
         return;
     }
     let Some(position) = cursor_current_position(scope, cursor) else {
-        let error = dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     };
     let Some((request, handle, store_name)) = create_cursor_request(scope, cursor) else {
-        let error = dom_exception_value(
-            scope,
-            "The transaction is not active.",
-            "TransactionInactiveError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
         return;
     };
     let Some(value_bytes) = serialize_js_value(scope, parsed.value) else {
         return;
     };
     let Some(primary_key) = cursor_primary_key_at(scope, cursor, position) else {
-        let error = dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     };
     if !cursor_update_preserves_primary_key(scope, cursor, parsed.value, &primary_key) {
-        let error = dom_exception_value(
-            scope,
-            "Failed to execute 'update': the value changes the effective key.",
-            "DataError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "the value changes the effective key.", "DataError");
         return;
     }
     let quota_check = match cursor_store_object(scope, cursor)

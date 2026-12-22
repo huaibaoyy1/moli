@@ -140,8 +140,7 @@ fn resize_observer_size_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, a
 struct ResizeObserverConstructorArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'ResizeObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
 }
@@ -199,13 +198,6 @@ pub(super) fn resize_observer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ResizeObserver': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<ResizeObserverConstructorArgs>(scope, &args) else {
         return;
     };

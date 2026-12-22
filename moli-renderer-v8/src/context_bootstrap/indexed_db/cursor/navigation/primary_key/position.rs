@@ -19,12 +19,7 @@ pub(super) fn target_is_after_current_cursor<'s>(
         &current_primary_key,
     ) != std::cmp::Ordering::Greater
     {
-        let error = dom_exception_value(
-            scope,
-            "Failed to execute 'continuePrimaryKey': the position is not after the cursor.",
-            "DataError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "the position is not after the cursor.", "DataError");
         return false;
     }
     true

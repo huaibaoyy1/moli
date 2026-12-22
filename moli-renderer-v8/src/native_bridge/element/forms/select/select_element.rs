@@ -144,7 +144,7 @@ pub(in crate::native_bridge) fn select_add_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "HTMLSelectElement.add requires an option or optgroup element",
+            "The provided value is not of type '(HTMLOptGroupElement or HTMLOptionElement)'.",
         );
         return;
     };
@@ -153,7 +153,7 @@ pub(in crate::native_bridge) fn select_add_callback<'s>(
         if !is_select_add_candidate(runtime, node_handle) {
             throw_type_error(
                 scope,
-                "HTMLSelectElement.add requires an option or optgroup element",
+                "The provided value is not of type '(HTMLOptGroupElement or HTMLOptionElement)'.",
             );
             return;
         }
@@ -722,6 +722,11 @@ pub(in crate::native_bridge) fn select_add_insertion_point<'s>(
     }
     if let Some(reference) = callback_value_dom_handle(scope, raw) {
         if reference == added_handle {
+            return None;
+        }
+        // 参照节点必须在本 select 内；不在时 Chrome 抛 NotFoundError，而不是插到别处。
+        if !std::iter::successors(runtime.dom_host().parent_node(reference), |node| runtime.dom_host().parent_node(*node)).any(|node| node == select_handle) {
+            throw_dom_exception(scope, "NotFoundError", 8, "The node before which the new node is to be inserted is not a child of this node.");
             return None;
         }
         if runtime

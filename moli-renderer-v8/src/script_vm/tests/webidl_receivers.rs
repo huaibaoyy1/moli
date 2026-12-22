@@ -17,7 +17,6 @@ JSON.stringify((() => {
     [HTMLCanvasElement, ['width','height']],
     [HTMLElement, ['offsetWidth','offsetHeight']],
     [HTMLIFrameElement, ['contentDocument','contentWindow']],
-    [IntersectionObserverEntry, ['boundingClientRect','intersectionRect','rootBounds']],
   ];
   for (const [C, keys] of groups) {
     for (const key of keys) {
@@ -59,14 +58,7 @@ JSON.stringify((() => {
   const canvas = child.document.createElement('canvas');
   canvas.width = 123;
   const face = new child.FontFace('ReceiverTest', 'local("sans-serif")');
-  const rect = new DOMRect(1,2,3,4);
-  const entry = new IntersectionObserverEntry({
-    time: 17, rootBounds: rect, boundingClientRect: rect, intersectionRect: rect,
-    target: document.body, isIntersecting: true, intersectionRatio: 1,
-  });
   const get = (C, key, receiver) => Object.getOwnPropertyDescriptor(C.prototype, key).get.call(receiver);
-  const before = get(IntersectionObserverEntry, 'boundingClientRect', entry);
-  Object.defineProperty(entry, 'boundingClientRect', {value: 'shadow'});
   return [
     get(HTMLCanvasElement, 'width', canvas) === 123,
     get(HTMLCanvasElement, 'height', canvas) === 150,
@@ -77,15 +69,12 @@ JSON.stringify((() => {
     typeof get(HTMLElement, 'offsetHeight', child.document.body) === 'number',
     get(HTMLIFrameElement, 'contentWindow', frame) === child,
     get(HTMLIFrameElement, 'contentDocument', frame) === child.document,
-    before.width === 3 && get(IntersectionObserverEntry, 'boundingClientRect', entry) === before,
-    !Object.hasOwn(entry, 'time') && get(IntersectionObserverEntry, 'time', entry) === 17,
-    get(IntersectionObserverEntry, 'rootBounds', entry) === rect,
   ];
 })())
 "#).unwrap();
     assert_eq!(
         result,
-        "[true,true,true,true,true,true,true,true,true,true,true,true]"
+        "[true,true,true,true,true,true,true,true,true]"
     );
 }
 

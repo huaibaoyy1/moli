@@ -21,12 +21,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_index_ca
     let Some((_transaction, database, handle, store_name)) =
         object_store_versionchange_common(scope, store)
     else {
-        let error = dom_exception_value(
-            scope,
-            "The object store is not running in a version change transaction.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The object store is not running in a version change transaction.", "InvalidStateError");
         return;
     };
     match with_indexed_db_manager(scope, |manager| {

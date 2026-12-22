@@ -26,20 +26,14 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_callback<'s>
     let cursor = args.this();
     let current = cursor_position(scope, cursor);
     if current < 0 {
-        let error = dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     }
     let key = parsed.key.unwrap_or_else(|| v8::undefined(scope).into());
     let target = match parse_idb_key(scope, key) {
         Ok(key) => key,
         Err(_) => {
-            let error = dom_exception_value(
-                scope,
-                "Failed to execute 'continue': the key is not valid.",
-                "DataError",
-            );
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, "the key is not valid.", "DataError");
             return;
         }
     };
@@ -49,12 +43,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_callback<'s>
         && compare::cursor_direction_cmp(direction, target, &current_key)
             != std::cmp::Ordering::Greater
     {
-        let error = dom_exception_value(
-            scope,
-            "Failed to execute 'continue': the key is not greater than the cursor position.",
-            "DataError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "the key is not greater than the cursor position.", "DataError");
         return;
     }
     let next = next_cursor_position(scope, cursor, current as usize, target.as_ref(), &direction);
@@ -73,8 +62,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_advance_callback<'s>(
     let cursor = args.this();
     let current = cursor_position(scope, cursor);
     if current < 0 {
-        let error = dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     }
     let count = parsed.count;
