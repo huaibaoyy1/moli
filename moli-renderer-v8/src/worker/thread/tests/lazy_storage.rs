@@ -259,7 +259,10 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
               postMessage({
                 phase: "buckets",
                 same: manager === navigator.storageBuckets,
-                instance: manager instanceof StorageBucketManager
+                /* 全局名已在上一阶段被覆盖，只能从实例取得原构造器。 */
+                instance: manager.constructor !== StorageBucketManager &&
+                  manager instanceof manager.constructor &&
+                  manager.constructor.name === "StorageBucketManager"
               });
             }
           }).catch(error => {

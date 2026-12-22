@@ -102,11 +102,12 @@ pub(crate) fn window_fetch_callback<'s>(
         return;
     };
 
-    let receiver = match crate::native_bridge::WindowOperationReceiver::capture_and_authorize(
-        scope,
-        args.this(),
-        unsafe { &*host_ptr },
-    ) {
+    // 读取已退役 Window 的私有标记会留下 V8 访问检查异常；结果已由返回值表达，在此作用域内丢弃异常。
+    let captured = {
+        v8::tc_scope!(let scope, scope);
+        crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr })
+    };
+    let receiver = match captured {
         Ok(receiver) => receiver,
         Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation) => {
             // Promise-returning WebIDL operations convert callback-time
