@@ -1026,14 +1026,6 @@ pub(in crate::native_bridge) fn canonical_cross_origin_value(raw: &str) -> &'sta
     }
 }
 
-pub(in crate::native_bridge) fn canonical_loading_value(raw: &str) -> &'static str {
-    if raw.eq_ignore_ascii_case("lazy") {
-        "lazy"
-    } else {
-        "eager"
-    }
-}
-
 pub(in crate::native_bridge) fn html_bg_color_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -1056,30 +1048,6 @@ pub(in crate::native_bridge) fn html_color_getter_function<'s>(
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     attribute_property_getter_from_object_or_detached(scope, args.this(), "color", rv);
-}
-
-pub(in crate::native_bridge) fn node_sandbox_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    attribute_property_getter_from_object_or_detached(scope, args.this(), "sandbox", rv);
-}
-
-pub(in crate::native_bridge) fn node_sandbox_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    set_dom_string_attribute_property_on_object(
-        scope,
-        args.this(),
-        "sandbox",
-        args.get(0),
-        "HTMLIFrameElement",
-        "sandbox",
-    );
-    rv.set_undefined();
 }
 
 pub(super) fn set_dom_string_treat_null_as_empty_on_object<'s>(
@@ -2411,30 +2379,6 @@ pub(in crate::native_bridge) fn node_autofocus_getter_function<'s>(
     boolean_attribute_property_getter_from_object_or_detached(scope, args.this(), "autofocus", rv);
 }
 
-pub(in crate::native_bridge) fn node_focus_group_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    attribute_property_getter_from_object_or_detached(scope, args.this(), "focusgroup", rv);
-}
-
-pub(in crate::native_bridge) fn node_focus_group_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    set_dom_string_attribute_property_on_object(
-        scope,
-        args.this(),
-        "focusgroup",
-        args.get(0),
-        "HTMLOrSVGOrMathMLElement",
-        "focusGroup",
-    );
-    rv.set_undefined();
-}
-
 pub(in crate::native_bridge) fn node_focus_group_start_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -2746,17 +2690,6 @@ mod tests {
         assert_eq!(canonical_cross_origin_value("anonymous"), "anonymous");
         assert_eq!(canonical_cross_origin_value("ANONYMOUS"), "anonymous");
         assert_eq!(canonical_cross_origin_value("invalid-value"), "anonymous");
-    }
-
-    #[test]
-    fn canonical_loading_value_matches_html_enumeration() {
-        use super::canonical_loading_value;
-        assert_eq!(canonical_loading_value("lazy"), "lazy");
-        assert_eq!(canonical_loading_value("LAZY"), "lazy");
-        // eager and any non-keyword (including empty string) -> "eager".
-        assert_eq!(canonical_loading_value(""), "eager");
-        assert_eq!(canonical_loading_value("eager"), "eager");
-        assert_eq!(canonical_loading_value("xyz"), "eager");
     }
 
     #[test]

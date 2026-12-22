@@ -149,10 +149,20 @@ pub(crate) enum ComputedStyleTargetKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum DomTokenListKind {
+pub(crate) enum DomTokenListKind {
     Class,
     Part,
     Rel,
+    /// link/style/script 的 `blocking`。
+    Blocking,
+    /// 媒体元素的 `controlsList`。
+    ControlsList,
+    FocusGroup,
+    /// output 的 `htmlFor`。
+    HtmlFor,
+    Sandbox,
+    /// link 的 `sizes`。
+    Sizes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

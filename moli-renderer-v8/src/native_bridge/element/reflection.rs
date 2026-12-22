@@ -195,7 +195,6 @@ pub(super) enum DomStringReflection {
     IframeCsp,
     IframeFrameBorder,
     IframeHeight,
-    IframeLoading,
     IframeReferrerPolicy,
     IframeScrolling,
     IframeWidth,
@@ -473,10 +472,6 @@ const DOM_STRING_REFLECTION_DESCRIPTORS: &[(DomStringReflection, DomStringReflec
         (
             DomStringReflection::IframeHeight,
             DomStringReflectionDescriptor::new("HTMLIFrameElement", "height", "height"),
-        ),
-        (
-            DomStringReflection::IframeLoading,
-            DomStringReflectionDescriptor::new("HTMLIFrameElement", "loading", "loading"),
         ),
         (
             DomStringReflection::IframeReferrerPolicy,

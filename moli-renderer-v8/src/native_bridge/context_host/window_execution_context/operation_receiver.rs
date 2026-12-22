@@ -138,3 +138,12 @@ fn marked_window_dispatch_scope(
                 .map(OwnerDispatchScope::LightweightPopup)
         })
 }
+
+/// 接收者是跨源 Window 时抛 `SecurityError` 并返回 `true`；当前全局对象直接放行，其余品牌错误留给调用方处理。
+pub(crate) fn reject_cross_origin_window_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, host: &JsContextHost) -> bool {
+    let global: v8::Local<v8::Value> = scope.get_current_context().global(scope).into();
+    if receiver.strict_equals(global) { return false; }
+    let rejected = matches!(WindowOperationReceiver::capture_and_authorize(scope, receiver, host), Err(WindowOperationReceiverCaptureError::CrossOrigin));
+    if rejected { crate::native_bridge::throw_cross_origin_location_security_error(scope); }
+    rejected
+}

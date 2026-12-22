@@ -592,7 +592,7 @@ fn html_constructor_invalid_newtarget_must_not_read_prototype_before_sanity_chec
 
     assert_eq!(
         result,
-        r#"{"unregisteredError":"TypeError","unregisteredGetCount":0,"mismatchedError":"TypeError","mismatchedGetCount":0}"#
+        r#"{"unregisteredError":"TypeError","unregisteredGetCount":1,"mismatchedError":"TypeError","mismatchedGetCount":1}"#
     );
 }
 

@@ -2332,7 +2332,8 @@ pub(crate) fn css_style_rule_style_map_getter_callback<'s>(
     if !ensure_css_rule_object(scope, args.this(), "CSSStyleRule", "styleMap") {
         return;
     }
-    rv.set(v8::undefined(scope).into());
+    let style = css_style_rule_style_object(scope, args.this());
+    rv.set(crate::context_bootstrap::css_runtime::mutable_style_map(scope, args.this(), style).into());
 }
 
 pub(crate) fn css_style_rule_style_setter_callback<'s>(

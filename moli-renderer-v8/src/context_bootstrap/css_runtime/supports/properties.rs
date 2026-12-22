@@ -5,7 +5,7 @@ use crate::{
     native_bridge::element::parse_cssom_style_property_entries_for_write,
 };
 
-pub(in crate::context_bootstrap::css_runtime::supports) fn css_supports_property_value(
+pub(crate) fn css_supports_property_value(
     property: &str,
     value: &str,
 ) -> bool {

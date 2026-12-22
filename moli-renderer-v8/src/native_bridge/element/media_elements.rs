@@ -1,33 +1,5 @@
 use super::*;
 
-fn media_stub_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if html_media_element_getter_receiver(scope, args.this(), "stub").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn media_stub_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let _ = html_media_element_setter_receiver(scope, args.this(), "stub");
-}
-
-fn media_stub_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if html_media_element_getter_receiver(scope, args.this(), "stub").is_some() {
-        rv.set_undefined();
-    }
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLHtmlElement, enumerable)]
 pub(super) struct HtmlHtmlElementPrototypeDeclaration {
@@ -47,7 +19,7 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     error: (),
     #[webapi(accessor_property, getter = media_src_getter_function, setter = media_src_setter_function)]
     src: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = media_current_src_getter_function)]
     current_src: (),
     #[webapi(
         accessor_property = "crossOrigin",
@@ -93,11 +65,11 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     autoplay: (),
     #[webapi(accessor_property = "loop", getter = media_loop_getter_function, setter = media_loop_setter_function)]
     loop_: (),
-    #[webapi(accessor_property, getter = media_stub_getter, setter = media_stub_setter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "HTMLMediaElement"))]
     preserves_pitch: (),
     #[webapi(accessor_property, getter = media_controls_getter_function, setter = media_controls_setter_function)]
     controls: (),
-    #[webapi(accessor_property, getter = media_stub_getter, setter = media_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLMediaElement.controlsList"))]
     controls_list: (),
     #[webapi(accessor_property, getter = media_volume_getter_function, setter = media_volume_setter_function)]
     volume: (),
@@ -115,15 +87,15 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     default_muted: (),
     #[webapi(accessor_property = "textTracks", getter = media_text_tracks_getter_function)]
     text_tracks: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     webkit_audio_decoded_byte_count: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     webkit_video_decoded_byte_count: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onencrypted: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onwaitingforkey: (),
-    #[webapi(accessor_property, getter = media_stub_getter, setter = media_stub_setter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "HTMLMediaElement"))]
     src_object: (),
     #[webapi(constant = "NETWORK_EMPTY", value = 0u32)]
     _network_empty: (),
@@ -147,7 +119,7 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     add_text_track: (),
     #[webapi(method, length = 1, callback = profile_media_can_play_type_callback)]
     can_play_type: (),
-    #[webapi(method, length = 0, callback = media_stub_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLMediaElement"))]
     capture_stream: (),
     #[webapi(method, length = 0, callback = media_load_callback)]
     load: (),
@@ -155,19 +127,19 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     pause: (),
     #[webapi(method, length = 0, callback = media_play_callback, returns_promise)]
     play: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLMediaElement.loading"))]
     loading: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     sink_id: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     remote: (),
-    #[webapi(accessor_property, getter = media_stub_getter, setter = media_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLMediaElement.disableRemotePlayback"))]
     disable_remote_playback: (),
-    #[webapi(method, length = 1, callback = media_stub_method, returns_promise)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLMediaElement"), returns_promise)]
     set_sink_id: (),
-    #[webapi(accessor_property, getter = media_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     media_keys: (),
-    #[webapi(method, length = 1, callback = media_stub_method, returns_promise)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLMediaElement"), returns_promise)]
     set_media_keys: (),
 }
 
@@ -203,46 +175,6 @@ fn profile_media_can_play_type_callback<'s>(
     }
 }
 
-fn video_stub_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLVideoElement", "stub", "video")
-        .is_some()
-    {
-        rv.set_undefined();
-    }
-}
-
-/// 为视频元素占位属性执行 receiver 校验并忽略写入值。
-/// 参数：scope 为 V8 作用域，args 包含 receiver，rv 未使用。
-/// 返回：无。
-/// 异常：receiver 非 HTMLVideoElement 时抛出 TypeError。
-fn video_stub_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLVideoElement", "stub", "video");
-}
-
-/// 为视频元素占位方法执行 receiver 校验并返回 undefined。
-/// 参数：scope 为 V8 作用域，args 包含 receiver 和调用参数，rv 为返回槽。
-/// 返回：合法 receiver 返回 undefined。
-/// 异常：receiver 非 HTMLVideoElement 时抛出 TypeError。
-fn video_stub_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLVideoElement", "stub", "video")
-        .is_some()
-    {
-        rv.set_undefined();
-    }
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLVideoElement, enumerable, receiver)]
 pub(super) struct HtmlVideoElementPrototypeDeclaration {
@@ -264,9 +196,9 @@ pub(super) struct HtmlVideoElementPrototypeDeclaration {
     video_height: (),
     #[webapi(accessor_property, getter = media_poster_getter_function, setter = media_poster_setter_function)]
     poster: (),
-    #[webapi(accessor_property, getter = video_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLVideoElement"))]
     webkit_decoded_frame_count: (),
-    #[webapi(accessor_property, getter = video_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLVideoElement"))]
     webkit_dropped_frame_count: (),
     #[webapi(accessor_property = "playsInline", getter = media_plays_inline_getter_function, setter = media_plays_inline_setter_function)]
     plays_inline: (),
@@ -274,14 +206,14 @@ pub(super) struct HtmlVideoElementPrototypeDeclaration {
     onenterpictureinpicture: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onleavepictureinpicture: (),
-    #[webapi(accessor_property = "disablePictureInPicture", getter = video_stub_getter, setter = video_stub_setter)]
+    #[webapi(accessor_property = "disablePictureInPicture", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLVideoElement.disablePictureInPicture"))]
     disable_picture_in_picture: (),
-    #[webapi(method = "cancelVideoFrameCallback", length = 1, callback = video_stub_method)]
+    #[webapi(method = "cancelVideoFrameCallback", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLVideoElement"))]
     cancel_video_frame_callback: (),
-    #[webapi(method = "getVideoPlaybackQuality", length = 0, callback = video_stub_method)]
+    #[webapi(method = "getVideoPlaybackQuality", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLVideoElement"))]
     get_video_playback_quality: (),
-    #[webapi(method = "requestPictureInPicture", length = 0, callback = video_stub_method)]
+    #[webapi(method = "requestPictureInPicture", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLVideoElement"), returns_promise)]
     request_picture_in_picture: (),
-    #[webapi(method = "requestVideoFrameCallback", length = 1, callback = video_stub_method)]
+    #[webapi(method = "requestVideoFrameCallback", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "HTMLVideoElement"))]
     request_video_frame_callback: (),
 }

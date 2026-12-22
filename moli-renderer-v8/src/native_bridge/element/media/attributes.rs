@@ -1,6 +1,6 @@
 use super::super::geometry::read_bounding_client_rect;
 use super::super::{
-    canonical_cross_origin_value, canonical_loading_value, canonical_preload_value,
+    canonical_cross_origin_value, canonical_preload_value,
     construct_simple_event, dispatch_public_event,
     html_element_getter_receiver, html_element_setter_receiver, html_media_element_getter_receiver,
     html_media_element_setter_receiver, parsed_url_like_attribute, property_dom_string_value,
@@ -39,6 +39,15 @@ pub(in crate::native_bridge) fn media_src_getter_function<'s>(
         return;
     };
     rv.set(value.into());
+}
+
+/// `currentSrc`：资源选择完成（正在加载或已可用）后为解析后的地址，否则为空串；接收者不是媒体元素时抛 TypeError。
+pub(in crate::native_bridge) fn media_current_src_getter_function<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = html_media_element_getter_receiver(scope, args.this(), "currentSrc") else { return };
+    let runtime = unsafe { &*runtime_ptr };
+    let selected = runtime.dom_host().node(handle).and_then(crate::dom::native::Node::as_element).is_some_and(|element| matches!(element.media_network_state(), 1 | 2));
+    let url = if selected { resolve_url_like_attribute(runtime, handle, "src") } else { String::new() };
+    if let Some(url) = v8_string(scope, &url) { rv.set(url.into()); }
 }
 
 pub(in crate::native_bridge) fn media_src_setter_function<'s>(
@@ -111,48 +120,6 @@ pub(in crate::native_bridge) fn media_cross_origin_setter_function<'s>(
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "crossorigin", &value);
-    rv.set_undefined();
-}
-
-pub(in crate::native_bridge) fn media_loading_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some((runtime_ptr, handle)) =
-        html_media_element_getter_receiver(scope, args.this(), "loading")
-    else {
-        rv.set_null();
-        return;
-    };
-    let value = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "loading").unwrap_or_default();
-    let Some(value) = v8_string(scope, canonical_loading_value(&value)) else {
-        rv.set_null();
-        return;
-    };
-    rv.set(value.into());
-}
-
-pub(in crate::native_bridge) fn media_loading_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some((runtime_ptr, handle)) =
-        html_media_element_setter_receiver(scope, args.this(), "loading")
-    else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "HTMLMediaElement", "loading")
-    else {
-        return;
-    };
-    let previous = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "loading");
-    set_reflected_attribute(scope, runtime_ptr, handle, "loading", &value);
-    if previous.as_deref() == Some(value.as_str()) {
-        queue_media_load_if_source_or_loading_change(scope, runtime_ptr, handle, "loading");
-    }
     rv.set_undefined();
 }
 

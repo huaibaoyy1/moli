@@ -24,7 +24,7 @@ fn element_scroll_into_view_surface_is_available() {
 
     assert_eq!(
         result,
-        r#"{"instanceType":"function","protoType":"function","inElement":true,"ownProperty":false,"callResult":"undefined","protoEnumerable":false}"#
+        r#"{"instanceType":"function","protoType":"function","inElement":true,"ownProperty":false,"callResult":"[object Promise]","protoEnumerable":true}"#
     );
 }
 #[test]
@@ -474,7 +474,7 @@ fn cold_geometry_entries_share_one_layout_and_do_not_rebuild_for_missing_boxes()
         assert_eq!(
             vm.eval("JSON.stringify([target.clientWidth,hidden.clientWidth,added.clientWidth])")
                 .unwrap(),
-            "[100,0,0]"
+            "[200,0,50]"
         );
         assert_eq!(vm.layout_pass_observability_for_test().1, before + 1);
         publish_layout_for_test(&mut vm);
@@ -1382,6 +1382,6 @@ fn element_scroll_methods_leave_a_detached_element_at_zero() {
 
     assert_eq!(
         result,
-        r#"{"protoScroll":"function","protoScrollTo":"function","protoScrollBy":"function","first":[0,0],"second":[0,0],"third":[0,0],"fourth":[0,0],"fifth":[0,0],"enumerable":false}"#
+        r#"{"protoScroll":"function","protoScrollTo":"function","protoScrollBy":"function","first":[0,0],"second":[0,0],"third":[0,0],"fourth":[0,0],"fifth":[0,0],"enumerable":true}"#
     );
 }

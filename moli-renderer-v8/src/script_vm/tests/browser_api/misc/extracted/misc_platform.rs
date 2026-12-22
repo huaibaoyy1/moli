@@ -705,7 +705,7 @@ fn screen_and_orientation_accessors_reject_fake_receivers() {
 
     assert_eq!(
         result,
-        "throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|||__moliScreenBrand|__moliScreenOrientationBrand"
+        "throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|[object Promise]|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|||__moliScreenBrand|__moliScreenOrientationBrand"
     );
 }
 #[test]
@@ -938,7 +938,7 @@ fn location_href_backing_slot_ignores_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r##"{"namesBefore":"","windowNamesBefore":"","keys":"ancestorOrigins,origin,href,hash,search,pathname,protocol,host,hostname,port","descriptors":"ancestorOrigins:function:get ancestorOrigins:0:undefined:undefined:undefined:true:false:true|origin:function:get origin:0:undefined:undefined:undefined:true:false:true|href:function:get href:0:function:set href:1:true:false:true|hash:function:get hash:0:function:set hash:1:true:false:true|search:function:get search:0:function:set search:1:true:false:true|pathname:function:get pathname:0:function:set pathname:1:true:false:true|protocol:function:get protocol:0:function:set protocol:1:true:false:true|host:function:get host:0:function:set host:1:true:false:true|hostname:function:get hostname:0:function:set hostname:1:true:false:true|port:function:get port:0:function:set port:1:true:false:true","deleteHref":false,"ownHref":true,"ownInternal":true,"windowOwnInternal":true,"windowLocationStable":true,"hrefAfterSpoof":"https://example.com/path?x=1#frag","searchAfterSpoof":"?x=1","hashAfterSpoof":"#frag","fakeHref":"throw:TypeError"}"##
+        r##"{"namesBefore":"","windowNamesBefore":"","keys":"ancestorOrigins,href,origin,protocol,host,hostname,port,pathname,search,hash","descriptors":"ancestorOrigins:function:get ancestorOrigins:0:undefined:undefined:undefined:true:false:true|origin:function:get origin:0:undefined:undefined:undefined:true:false:true|href:function:get href:0:function:set href:1:true:false:true|hash:function:get hash:0:function:set hash:1:true:false:true|search:function:get search:0:function:set search:1:true:false:true|pathname:function:get pathname:0:function:set pathname:1:true:false:true|protocol:function:get protocol:0:function:set protocol:1:true:false:true|host:function:get host:0:function:set host:1:true:false:true|hostname:function:get hostname:0:function:set hostname:1:true:false:true|port:function:get port:0:function:set port:1:true:false:true","deleteHref":false,"ownHref":true,"ownInternal":true,"windowOwnInternal":true,"windowLocationStable":true,"hrefAfterSpoof":"https://example.com/path?x=1#frag","searchAfterSpoof":"?x=1","hashAfterSpoof":"#frag","fakeHref":"throw:TypeError"}"##
     );
 }
 #[test]

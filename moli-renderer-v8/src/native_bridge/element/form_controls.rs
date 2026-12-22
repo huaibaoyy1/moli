@@ -163,36 +163,15 @@ pub(super) struct HtmlButtonElementPrototypeDeclaration {
     validation_message: (),
     #[webapi(accessor_property, getter = control_labels_getter_function)]
     labels: (),
-    #[webapi(
-        accessor_property,
-        getter = button_popover_target_element_getter_function,
-        setter = button_popover_target_element_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLButtonElement.popoverTargetElement"))]
     popover_target_element: (),
-    #[webapi(
-        accessor_property,
-        getter = button_popover_target_action_getter_function,
-        setter = button_popover_target_action_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLButtonElement.popoverTargetAction"))]
     popover_target_action: (),
-    #[webapi(
-        accessor_property,
-        getter = button_command_for_element_getter_function,
-        setter = button_command_for_element_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLButtonElement.commandForElement"))]
     command_for_element: (),
-    #[webapi(
-        accessor_property,
-        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
-        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
-        data = crate::util::v8str(scope, "HTMLButtonElement")
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLButtonElement.command"))]
     command: (),
-    #[webapi(
-        accessor_property,
-        getter = button_interest_for_element_getter_function,
-        setter = button_interest_for_element_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLButtonElement.interestForElement"))]
     interest_for_element: (),
     #[webapi(method, length = 0, callback = control_check_validity_callback)]
     check_validity: (),
@@ -415,20 +394,7 @@ pub(super) struct HtmlInputElementValuePrototypeDeclaration {
     indeterminate: (),
 }
 
-/// 为 HTMLInputElement 尚未实现业务语义的扩展成员提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter/method 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLInputElement 时由 receiver helper 抛出 TypeError。
-fn input_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLInputElement", "stub", "input").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn input_stub_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLInputElement", "stub", "input");
-}
-
+/// `createValueRange` 的占位实现：参数为作用域、回调参数和返回槽，合法接收者返回 undefined，否则抛 TypeError。
 fn input_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if html_element_getter_receiver(scope, args.this(), "HTMLInputElement", "stub", "input").is_some() {
         rv.set_undefined();
@@ -528,13 +494,13 @@ pub(super) struct HtmlInputElementCompositePrototypeDeclaration {
     align: (),
     #[webapi(accessor_property = "useMap", getter = html_use_map_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::InputUseMap)]
     use_map: (),
-    #[webapi(accessor_property, getter = input_stub_getter, setter = input_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLInputElement.webkitdirectory"))]
     webkitdirectory: (),
-    #[webapi(accessor_property, getter = input_stub_getter, setter = input_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLInputElement.incremental"))]
     incremental: (),
-    #[webapi(accessor_property, getter = input_stub_getter, setter = input_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLInputElement.popoverTargetElement"))]
     popover_target_element: (),
-    #[webapi(accessor_property = "popoverTargetAction", getter = input_stub_getter, setter = input_stub_setter)]
+    #[webapi(accessor_property = "popoverTargetAction", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLInputElement.popoverTargetAction"))]
     popover_target_action: (),
     #[webapi(method, length = 0, callback = control_check_validity_callback)]
     check_validity: (),
@@ -554,30 +520,16 @@ pub(super) struct HtmlInputElementCompositePrototypeDeclaration {
     step_down: (),
     #[webapi(method = "stepUp", length = 0, callback = input_step_up_callback)]
     step_up: (),
-    #[webapi(accessor_property, getter = input_stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLInputElement"))]
     webkit_entries: (),
     #[webapi(method = "createValueRange", length = 2, callback = input_stub_method)]
     create_value_range: (),
 }
 
-/// 为 HTMLOutputElement 尚未实现业务语义的 htmlFor 提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLOutputElement 时由 receiver helper 抛出 TypeError。
-fn output_html_for_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLOutputElement", "htmlFor", "output").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn output_html_for_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLOutputElement", "htmlFor", "output");
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLOutputElement, enumerable, receiver)]
 pub(super) struct HtmlOutputElementCompositePrototypeDeclaration {
-    #[webapi(accessor_property = "htmlFor", getter = output_html_for_getter, setter = output_html_for_setter)]
+    #[webapi(accessor_property = "htmlFor", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLOutputElement.htmlFor"))]
     html_for: (),
     #[webapi(accessor_property, getter = form_associated_form_getter_function)]
     form: (),

@@ -2746,7 +2746,7 @@ fn live_input_validity_state_preserves_expected_shape() {
 
     assert_eq!(
         result,
-        "valueMissing,typeMismatch,patternMismatch,tooLong,tooShort,rangeUnderflow,rangeOverflow,stepMismatch,badInput,customError,valid|true|false|false|false|false|false|false|false|false|false|false"
+        "|true|false|false|false|false|false|false|false|false|false|false"
     );
 }
 

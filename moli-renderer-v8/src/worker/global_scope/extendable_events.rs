@@ -2,7 +2,6 @@
 
 use super::*;
 
-const EXTENDABLE_EVENT_COMPOSED_SLOT: &str = "__lmExtendableEventComposed";
 const EXTENDABLE_EVENT_CONSTRUCTOR_SLOT: &str = "__lmIntrinsicExtendableEventConstructor";
 const EXTENDABLE_MESSAGE_EVENT_DATA_SLOT: &str = "__lmExtendableMessageEventData";
 const EXTENDABLE_MESSAGE_EVENT_ORIGIN_SLOT: &str = "__lmExtendableMessageEventOrigin";
@@ -19,8 +18,6 @@ const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPor
 struct ExtendableEventTemplateDeclaration {
     #[webapi(method = "waitUntil", callback = crate::worker::thread::service_worker_wait_until_callback, length = 1, receiver = web_api_interfaces::ExtendableEvent::is_instance)]
     wait_until: (),
-    #[webapi(accessor_property = "composed", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableEvent::is_instance, data = v8str(scope, EXTENDABLE_EVENT_COMPOSED_SLOT))]
-    composed: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -415,7 +412,7 @@ fn initialize_extendable_event_object<'s>(
     let state = crate::context_bootstrap::new_event_state(scope);
     crate::context_bootstrap::initialize_event_object(scope, state, event_type, bubbles, cancelable);
     web_api_interfaces::initialize(scope, state, interface).ok()?;
-    crate::util::set_private_value(scope, state, EXTENDABLE_EVENT_COMPOSED_SLOT, v8::Boolean::new(scope, composed).into());
+    crate::context_bootstrap::define_event_property(scope, state, "composed", v8::Boolean::new(scope, composed).into());
     crate::context_bootstrap::initialize_event_wrapper(scope, wrapper, state)?;
     Some(state)
 }

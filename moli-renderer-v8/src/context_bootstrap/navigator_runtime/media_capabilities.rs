@@ -175,24 +175,24 @@ struct MediaCapabilitiesKeySystemConfiguration {
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaDecodingConfiguration")]
 struct MediaDecodingConfiguration {
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     audio: Option<AudioConfiguration>,
     #[webidl(name = "keySystemConfiguration", dictionary)]
     key_system_configuration: Option<MediaCapabilitiesKeySystemConfiguration>,
     #[webidl(name = "type", required, converter = "enum")]
     decoding_type: MediaDecodingType,
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     video: Option<VideoConfiguration>,
 }
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaEncodingConfiguration")]
 struct MediaEncodingConfiguration {
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     audio: Option<AudioConfiguration>,
     #[webidl(name = "type", required, converter = "enum")]
     encoding_type: MediaEncodingType,
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     video: Option<VideoConfiguration>,
 }
 
@@ -244,7 +244,7 @@ fn media_capabilities_decoding_info_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let parsed = match try_parse_promise_args::<DecodingInfoArgs>(scope, &args) {
+    let parsed = match try_parse_promise_args::<DecodingInfoArgs>(scope, &args, "decodingInfo") {
         Ok(parsed) => parsed,
         Err(reason) => {
             set_rejected_promise(scope, &mut rv, reason);
@@ -313,7 +313,7 @@ fn media_capabilities_encoding_info_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let parsed = match try_parse_promise_args::<EncodingInfoArgs>(scope, &args) {
+    let parsed = match try_parse_promise_args::<EncodingInfoArgs>(scope, &args, "encodingInfo") {
         Ok(parsed) => parsed,
         Err(reason) => {
             set_rejected_promise(scope, &mut rv, reason);
@@ -346,6 +346,7 @@ fn media_capabilities_encoding_info_callback<'s>(
 fn try_parse_promise_args<'s, T>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
+    method: &str,
 ) -> std::result::Result<T, v8::Local<'s, v8::Value>>
 where
     T: webidl::WebIdlArguments<'s>,
@@ -357,7 +358,13 @@ where
         Err(error) if error.is_pending_exception() => Err(scope
             .exception()
             .unwrap_or_else(|| v8::undefined(&scope).into())),
-        Err(error) => Err(type_error_value(&mut scope, &error.to_string())),
+        Err(error) => {
+            // 被拒绝的 Promise 不经过异常传播回调，前缀要在这里补上。
+            let message = error.to_string();
+            let prefix = format!("Failed to execute '{method}' on 'MediaCapabilities': ");
+            let message = if message.starts_with(&prefix) { message } else { prefix + &message };
+            Err(type_error_value(&mut scope, &message))
+        },
     }
 }
 
@@ -436,6 +443,18 @@ fn optional_nullable_dom_string_member<'s>(
         return Ok(Some(None));
     }
     webidl::convert::<webidl::DomString>(scope, value, context).map(|value| Some(Some(value.0)))
+}
+
+/// 读取 `MediaConfiguration` 的 `audio`/`video` 成员；undefined 视为缺省，其余非对象值（含 null）报类型错误。
+fn track_configuration<'s, T: webidl::WebIdlDictionary<'s>>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    name: &'static str,
+) -> std::result::Result<Option<T>, webidl::WebIdlError> {
+    let context = webidl::Context::member("MediaConfiguration", name);
+    let Some(value) = webidl::property_result(scope, object, name, context)?.filter(|value| !value.is_undefined()) else { return Ok(None) };
+    let Ok(value) = v8::Local::<v8::Object>::try_from(value) else { return Err(webidl::WebIdlError::cannot_convert(context, T::NAME)) };
+    T::parse_dictionary(scope, value).map(Some)
 }
 
 fn validate_decoding_configuration(

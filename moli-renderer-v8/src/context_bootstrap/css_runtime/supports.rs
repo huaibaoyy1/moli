@@ -3,6 +3,7 @@ mod properties;
 mod values;
 
 pub(crate) use condition::css_supports_condition_text;
+pub(crate) use properties::css_supports_property_value;
 
 use crate::webidl;
 use cssparser::{Parser, ParserInput};

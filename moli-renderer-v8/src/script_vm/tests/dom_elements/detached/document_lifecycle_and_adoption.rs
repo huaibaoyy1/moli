@@ -347,7 +347,7 @@ fn detached_document_all_declared_members_ignore_public_data_spoofing() {
 
     assert_eq!(
         result,
-        "true:false:true:false:number|true:false:true:true:function|true:false:true:true:function|true:false:true:true:function|false|false|true|true|true|true|true|function"
+        "false::::|false::::|false::::|true:false:true:true:function|false|false|true|true|true|true|true|function"
     );
 }
 

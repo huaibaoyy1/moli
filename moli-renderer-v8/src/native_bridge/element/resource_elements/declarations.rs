@@ -27,13 +27,13 @@ pub(super) struct HtmlScriptElementPrototypeDeclaration {
     html_for: (),
     #[webapi(accessor_property, getter = script_integrity_getter_function, setter = script_integrity_setter_function)]
     integrity: (),
-    #[webapi(accessor_property, getter = script_stub_getter, setter = script_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLScriptElement.blocking"))]
     blocking: (),
     #[webapi(accessor_property = "textContent", getter = script_text_content_getter_function, setter = script_text_content_setter_function)]
     text_content: (),
     #[webapi(accessor_property = "innerText", getter = script_inner_text_getter_function, setter = script_inner_text_setter_function)]
     inner_text: (),
-    #[webapi(accessor_property, getter = script_stub_getter, setter = script_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLScriptElement.attributionSrc"))]
     attribution_src: (),
 }
 
@@ -79,7 +79,7 @@ pub(super) struct SvgImageElementPrototypeDeclaration {
     preserve_aspect_ratio: (),
     #[webapi(accessor_property, enumerable, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "SVGImageElement"))]
     decoding: (),
-    #[webapi(accessor_property = "crossOrigin", enumerable, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "SVGImageElement"))]
+    #[webapi(accessor_property = "crossOrigin", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "SVGImageElement.crossOrigin"))]
     cross_origin: (),
     #[webapi(accessor_property, enumerable, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "SVGImageElement"))]
     href: (),
@@ -305,11 +305,7 @@ pub(super) struct HtmlImageElementUrlPrototypeDeclaration {
         setter_data = DomStringReflection::ImageUseMap
     )]
     use_map: (),
-    #[webapi(
-        accessor_property,
-        getter = image_loading_getter_function,
-        setter = image_loading_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = image_loading_setter_function, data = html_reflection::data(scope, "HTMLImageElement.loading"))]
     loading: (),
     #[webapi(
         accessor_property = "referrerPolicy",
@@ -394,7 +390,7 @@ pub(super) struct HtmlImageElementCompositePrototypeDeclaration {
     decoding: (),
     #[webapi(accessor_property = "fetchPriority", getter = html_fetch_priority_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::ImageFetchPriority)]
     fetch_priority: (),
-    #[webapi(accessor_property, getter = image_loading_getter_function, setter = image_loading_setter_function)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = image_loading_setter_function, data = html_reflection::data(scope, "HTMLImageElement.loading"))]
     loading: (),
     #[webapi(accessor_property, getter = html_name_getter_function, setter = html_name_setter_function, data = ElementReflectionInterface::HtmlImageElement)]
     name: (),
@@ -416,9 +412,9 @@ pub(super) struct HtmlImageElementCompositePrototypeDeclaration {
     y: (),
     #[webapi(method, length = 0, callback = image_decode_callback, returns_promise)]
     decode: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLImageElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLImageElement.browsingTopics"))]
     browsing_topics: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLImageElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLImageElement.attributionSrc"))]
     attribution_src: (),
 }
 
@@ -451,12 +447,7 @@ pub(super) struct HtmlIFrameElementPrototypeDeclaration {
         data = DomStringReflection::IframeCsp
     )]
     csp: (),
-    #[webapi(
-        accessor_property,
-        getter = html_loading_getter_function,
-        setter = dom_string_reflection_setter_function,
-        setter_data = DomStringReflection::IframeLoading
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.loading"))]
     loading: (),
     #[webapi(
         accessor_property,
@@ -465,11 +456,7 @@ pub(super) struct HtmlIFrameElementPrototypeDeclaration {
         setter_data = DomStringReflection::IframeReferrerPolicy
     )]
     referrer_policy: (),
-    #[webapi(
-        accessor_property,
-        getter = node_sandbox_getter_function,
-        setter = node_sandbox_setter_function
-    )]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.sandbox"))]
     sandbox: (),
     #[webapi(
         accessor_property = "allowFullscreen",
@@ -562,7 +549,7 @@ pub(super) struct HtmlIFrameElementCompositePrototypeDeclaration {
     srcdoc: (),
     #[webapi(accessor_property, getter = html_name_getter_function, setter = html_name_setter_function, data = ElementReflectionInterface::HtmlIFrameElement)]
     name: (),
-    #[webapi(accessor_property, getter = node_sandbox_getter_function, setter = node_sandbox_setter_function)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.sandbox"))]
     sandbox: (),
     #[webapi(accessor_property = "allowFullscreen", getter = node_allow_fullscreen_getter_function, setter = node_allow_fullscreen_setter_function)]
     allow_fullscreen: (),
@@ -580,9 +567,9 @@ pub(super) struct HtmlIFrameElementCompositePrototypeDeclaration {
     csp: (),
     #[webapi(accessor_property, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::IframeAllow)]
     allow: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLIFrameElement"))]
+    #[webapi(accessor_property, getter = crate::native_bridge::document::iframe_feature_policy_getter)]
     feature_policy: (),
-    #[webapi(accessor_property, getter = html_loading_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::IframeLoading)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.loading"))]
     loading: (),
     #[webapi(accessor_property, getter = html_align_getter_function, setter = html_align_setter_function, data = ElementReflectionInterface::HtmlIFrameElement)]
     align: (),
@@ -600,13 +587,13 @@ pub(super) struct HtmlIFrameElementCompositePrototypeDeclaration {
     get_svg_document: (),
     #[webapi(accessor_property, getter = node_credentialless_getter_function, setter = node_credentialless_setter_function)]
     credentialless: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLIFrameElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.allowPaymentRequest"))]
     allow_payment_request: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLIFrameElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.privateToken"))]
     private_token: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLIFrameElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.browsingTopics"))]
     browsing_topics: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLIFrameElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLIFrameElement.adAuctionHeaders"))]
     ad_auction_headers: (),
 }
 
@@ -731,13 +718,13 @@ pub(super) struct HtmlLinkElementCompositePrototypeDeclaration {
     r#as: (),
     #[webapi(accessor_property = "referrerPolicy", getter = html_referrer_policy_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::LinkReferrerPolicy)]
     referrer_policy: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLLinkElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLLinkElement.sizes"))]
     sizes: (),
     #[webapi(accessor_property = "fetchPriority", getter = html_fetch_priority_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::LinkFetchPriority)]
     fetch_priority: (),
-    #[webapi(accessor_property = "imageSrcset", getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLLinkElement"))]
+    #[webapi(accessor_property = "imageSrcset", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLLinkElement.imageSrcset"))]
     image_srcset: (),
-    #[webapi(accessor_property = "imageSizes", getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLLinkElement"))]
+    #[webapi(accessor_property = "imageSizes", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLLinkElement.imageSizes"))]
     image_sizes: (),
     #[webapi(accessor_property, getter = html_charset_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::LinkCharset)]
     charset: (),
@@ -749,7 +736,7 @@ pub(super) struct HtmlLinkElementCompositePrototypeDeclaration {
     sheet: (),
     #[webapi(accessor_property, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::LinkIntegrity)]
     integrity: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLLinkElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLLinkElement.blocking"))]
     blocking: (),
 }
 
@@ -887,12 +874,7 @@ pub(super) struct HtmlDialogElementPrototypeDeclaration {
         setter = dialog_return_value_setter_function
     )]
     return_value: (),
-    #[webapi(
-        accessor_property = "closedBy",
-        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
-        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
-        data = crate::util::v8str(scope, "HTMLDialogElement")
-    )]
+    #[webapi(accessor_property = "closedBy", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLDialogElement.closedBy"))]
     closed_by: (),
     #[webapi(method, length = 0, name = "close", callback = dialog_close_callback)]
     close: (),
@@ -984,13 +966,13 @@ pub(super) struct HtmlAnchorElementCompositePrototypeDeclaration {
     hreflang: (),
     #[webapi(accessor_property, getter = anchor_type_getter_function, setter = anchor_type_setter_function)]
     r#type: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLAnchorElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLAnchorElement.interestForElement"))]
     interest_for_element: (),
     #[webapi(method = "toString", length = 0, callback = anchor_to_string_callback)]
     to_string: (),
     #[webapi(accessor_property = "hrefTranslate", getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::AnchorHrefTranslate)]
     href_translate: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLAnchorElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLAnchorElement.attributionSrc"))]
     attribution_src: (),
 }
 
@@ -1108,11 +1090,11 @@ pub(super) struct HtmlAreaElementCompositePrototypeDeclaration {
     target: (),
     #[webapi(accessor_property, getter = anchor_href_getter_function, setter = area_href_setter_function)]
     href: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLAreaElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLAreaElement.interestForElement"))]
     interest_for_element: (),
     #[webapi(method = "toString", length = 0, callback = area_to_string_callback)]
     to_string: (),
-    #[webapi(accessor_property, getter = bulk_getter_callback, setter = bulk_setter_callback, data = crate::util::v8str(scope, "HTMLAreaElement"))]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLAreaElement.attributionSrc"))]
     attribution_src: (),
 }
 
@@ -1312,7 +1294,7 @@ pub(super) struct HtmlStyleElementCompositePrototypeDeclaration {
     r#type: (),
     #[webapi(accessor_property, getter = crate::native_bridge::element::style_sheet_getter_function)]
     sheet: (),
-    #[webapi(accessor_property, getter = style_blocking_getter_function, setter = style_blocking_setter_function)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLStyleElement.blocking"))]
     blocking: (),
 }
 

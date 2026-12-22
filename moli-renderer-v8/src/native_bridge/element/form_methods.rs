@@ -120,16 +120,14 @@ pub(super) struct HtmlTextAreaElementPrototypeDeclaration {
     autocomplete: (),
 }
 
-/// 为 HTMLSelectElement 尚未实现业务语义的 type/showPicker 提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter/method 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLSelectElement 时由 receiver helper 抛出 TypeError。
-fn select_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLSelectElement", "stub", "select").is_some() {
-        rv.set_undefined();
-    }
+/// `select.type`：多选为 `select-multiple`，否则为 `select-one`；接收者不是 select 时抛 TypeError。
+fn select_type_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = html_element_getter_receiver(scope, args.this(), "HTMLSelectElement", "type", "select") else { return };
+    let multiple = unsafe { &*runtime_ptr }.dom_host().get_attribute_ns(handle, None, "multiple").is_some();
+    rv.set(v8str(scope, if multiple { "select-multiple" } else { "select-one" }).into());
 }
 
+/// `showPicker` 的占位实现：参数为作用域、回调参数和返回槽，合法接收者返回 undefined，否则抛 TypeError。
 fn select_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if html_element_getter_receiver(scope, args.this(), "HTMLSelectElement", "stub", "select").is_some() {
         rv.set_undefined();
@@ -157,7 +155,7 @@ pub(super) struct HtmlSelectElementCompositePrototypeDeclaration {
     required: (),
     #[webapi(accessor_property, getter = select_size_getter_function, setter = select_size_setter_function)]
     size: (),
-    #[webapi(accessor_property, getter = select_stub_getter)]
+    #[webapi(accessor_property, getter = select_type_getter)]
     type_: (),
     #[webapi(accessor_property, getter = select_options_getter_function)]
     options: (),

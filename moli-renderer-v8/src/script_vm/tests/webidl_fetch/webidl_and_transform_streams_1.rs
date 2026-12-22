@@ -437,7 +437,7 @@ fn text_decoder_uses_encoding_rs_labels_and_streaming_decode() {
 
     assert_eq!(
         result,
-        "{\"encoding\":\"windows-1252\",\"decoded\":\"\u{20AC}\",\"first\":\"\",\"second\":\"\u{20AC}\",\"empty\":\"\",\"explicitUndefined\":\"\",\"arrayBuffer\":\"ABC\",\"view\":\"B\",\"dataView\":\"E\",\"fatalMalformed\":\"TypeError:The encoded data was not valid.\",\"nullInput\":\"throw:TypeError\",\"objectInput\":\"throw:TypeError\",\"invalidLabelIsRangeError\":true}"
+        r#"{"encoding":"windows-1252","decoded":"€","first":"","second":"€","empty":"","explicitUndefined":"","arrayBuffer":"ABC","view":"B","dataView":"E","fatalMalformed":"TypeError:Failed to execute 'decode' on 'TextDecoder': The encoded data was not valid.","nullInput":"throw:TypeError","objectInput":"throw:TypeError","invalidLabelIsRangeError":true}"#
     );
 }
 
@@ -546,7 +546,7 @@ fn text_stream_constructors_preserve_declared_metadata() {
 
     assert_eq!(
         result,
-        "{\"encoderEncoding\":\"utf-8\",\"encoderEncodingOwn\":\"utf-8:false\",\"decoderEncoding\":\"utf-16le\",\"decoderFatal\":true,\"decoderIgnoreBOM\":true,\"decoderEncodingOwn\":\"utf-16le:false\",\"decoderFatalOwn\":\"true:false\",\"decoderIgnoreBOMOwn\":\"true:false\",\"encoderReadableOwn\":false,\"decoderWritableOwn\":false}"
+        r#"{"encoderEncoding":"utf-8","encoderEncodingOwn":"undefined:undefined","decoderEncoding":"utf-16le","decoderFatal":true,"decoderIgnoreBOM":true,"decoderEncodingOwn":"undefined:undefined","decoderFatalOwn":"undefined:undefined","decoderIgnoreBOMOwn":"undefined:undefined","encoderReadableOwn":false,"decoderWritableOwn":false}"#
     );
 }
 

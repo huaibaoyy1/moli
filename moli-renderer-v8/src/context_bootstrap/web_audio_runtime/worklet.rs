@@ -109,11 +109,7 @@ fn audio_worklet_add_module_callback<'s>(
     let promise = resolver.get_promise(scope);
     rv.set(promise.into());
     let Some(module_url) = resolve_audio_worklet_module_url(scope, &parsed.module_url) else {
-        let error = new_dom_exception_value(
-            scope,
-            "AudioWorklet.addModule module URL is invalid.",
-            "SyntaxError",
-        );
+        let error = new_dom_exception_value(scope, &format!("'{}' is not a valid URL.", parsed.module_url), "SyntaxError");
         let _ = resolver.reject(scope, error);
         return;
     };
@@ -223,6 +219,19 @@ fn audio_worklet_worker_message_callback<'s>(
             let _ = map_set_object(scope, processors, &name, module_state);
         }
         "module-loaded" => settle_audio_worklet_module(scope, module_state, Ok(())),
+        "module-failed" => {
+            let name = object_string_property(scope, message, "name").unwrap_or_default();
+            let text = object_string_property(scope, message, "message").unwrap_or_default();
+            let error = if name == "AbortError" {
+                Some(new_dom_exception_value(scope, &format!("Failed to load worklet module script: {text} (a dependency or cross-origin script failed to load)"), "AbortError"))
+            } else if name == "SyntaxError" {
+                v8_string(scope, &text).map(|text| v8::Exception::syntax_error(scope, text))
+            } else {
+                type_error_value(scope, &text)
+            };
+            let error = error.unwrap_or_else(|| v8::undefined(scope).into());
+            settle_audio_worklet_module(scope, module_state, Err(error));
+        }
         "processor-error" => {
             let message = object_string_property(scope, message, "message")
                 .unwrap_or_else(|| "AudioWorklet processor failed.".to_owned());
@@ -454,6 +463,10 @@ fn construct_module_worker<'s>(
     worker_constructor.new_instance(scope, &[script_url, options.into()])
 }
 
+/// 生成加载 `module_url` 的 Worker 启动脚本。
+///
+/// 只有取不到脚本、说明符无法解析和语法错误会让 `addModule` 失败；模块顶层抛错仍算加载成功。
+/// shortcut: 顶层主动抛出 `SyntaxError` 会被当成语法错误，等 `import()` 能区分编译与执行阶段时再改。
 fn audio_worklet_worker_bootstrap_source(module_url: &str) -> String {
     let module_url_literal =
         serde_json::to_string(module_url).unwrap_or_else(|_| "\"about:blank\"".to_owned());
@@ -465,7 +478,9 @@ const registerProcessorEntry = processors.set.bind(processors);
 const lookupProcessorEntry = processors.get.bind(processors);
 const retainLiveProcessor = liveProcessors.push.bind(liveProcessors);
 const AudioWorkletTypeError = TypeError;
+const AudioWorkletSyntaxError = SyntaxError;
 const stringifyAudioWorkletError = String;
+const startsWith = Function.prototype.call.bind(String.prototype.startsWith);
 let currentAudioWorkletPort = null;
 class AudioWorkletProcessor {{
   constructor() {{
@@ -525,8 +540,20 @@ onmessage = (event) => {{
     currentAudioWorkletPort = previousAudioWorkletPort;
   }}
 }};
-await import({module_url_literal});
-postMessage({{ kind: "module-loaded", url: {module_url_literal} }});
+let audioWorkletModuleFailure = null;
+try {{
+  await import({module_url_literal});
+}} catch (error) {{
+  const message = stringifyAudioWorkletError(error && error.message);
+  if (error instanceof AudioWorkletSyntaxError) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "SyntaxError", message }};
+  }} else if (error instanceof AudioWorkletTypeError && startsWith(message, "Failed to fetch dynamically imported module")) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "AbortError", message: {module_url_literal} }};
+  }} else if (error instanceof AudioWorkletTypeError && startsWith(message, "Failed to resolve module specifier")) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "TypeError", message }};
+  }}
+}}
+postMessage(audioWorkletModuleFailure || {{ kind: "module-loaded", url: {module_url_literal} }});
 "#
     )
 }

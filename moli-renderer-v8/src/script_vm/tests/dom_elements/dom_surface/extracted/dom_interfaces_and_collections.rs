@@ -1663,7 +1663,7 @@ fn dom_implementation_prototype_methods_are_declared_with_expected_descriptors()
 
     assert_eq!(
         result,
-        "true;false;hasFeature,createDocumentType,createHTMLDocument,createDocument;function,hasFeature,0,true,true,true|function,createDocumentType,3,true,true,true|function,createHTMLDocument,0,true,true,true|function,createDocument,2,true,true,true;true;html;Title;root"
+        "true;false;createDocument,createDocumentType,createHTMLDocument,hasFeature;function,hasFeature,0,true,true,true|function,createDocumentType,3,true,true,true|function,createHTMLDocument,0,true,true,true|function,createDocument,2,true,true,true;true;html;Title;root"
     );
 }
 #[test]
@@ -2200,7 +2200,7 @@ fn svg_script_element_uses_its_declared_surface_and_shared_async_state() {
 
     assert_eq!(
         result,
-        r#"{"constructorType":"function","declaredPrototype":true,"svgInheritance":true,"scriptBrand":true,"tag":"[object SVGScriptElement]","typeEnumerable":true,"asyncEnumerable":true,"initiallyAsync":true,"explicitlySynchronous":[false,false],"asyncAfterSet":true,"asyncAttributeAfterSet":true,"typeAfterSet":"module","typeAttributeAfterSet":"module"}"#
+        r#"{"constructorType":"function","declaredPrototype":true,"svgInheritance":true,"scriptBrand":true,"tag":"[object SVGScriptElement]","typeEnumerable":true,"asyncEnumerable":true,"initiallyAsync":false,"explicitlySynchronous":[false,false],"asyncAfterSet":true,"asyncAttributeAfterSet":true,"typeAfterSet":"module","typeAttributeAfterSet":"module"}"#
     );
 }
 #[test]

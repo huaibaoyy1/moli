@@ -131,6 +131,17 @@ fn progress_getter_receiver<'s>(
     html_element_getter_receiver(scope, receiver, "HTMLProgressElement", member, "progress")
 }
 
+/// `map.areas`：后代 `area` 的实时集合，同一元素始终返回同一对象；接收者不是 map 时抛 TypeError。
+pub(crate) fn map_areas_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    const SLOT: &str = "__moliMapAreas";
+    let this = args.this();
+    if let Some(areas) = crate::util::get_private_value(scope, this, SLOT) { return rv.set(areas); }
+    let Some((runtime_ptr, handle)) = html_element_getter_receiver(scope, this, "HTMLMapElement", "areas", "map") else { return };
+    let areas = collections::build_live_collection_for_node(scope, runtime_ptr, handle, CollectionKind::HtmlCollection, LiveCollectionQueryKind::TagName, Some("area".to_owned()), false);
+    crate::util::set_private_value(scope, this, SLOT, areas.into());
+    rv.set(areas.into());
+}
+
 pub(in crate::native_bridge) fn datalist_options_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -1021,15 +1032,15 @@ impl<'s> webidl::WebIdlConverter<'s> for ElementReflectionValue<'s> {
         _options: &Self::Options,
     ) -> std::result::Result<Self, webidl::WebIdlError> {
         let object = v8::Local::<v8::Object>::try_from(value).map_err(|_| {
-            webidl::WebIdlError::custom_message("Element reflection values must be Elements.")
+            webidl::WebIdlError::custom_message("Failed to convert value to 'Element'.")
         })?;
         let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, object)
             .map_err(|_| {
-                webidl::WebIdlError::custom_message("Element reflection values must be Elements.")
+                webidl::WebIdlError::custom_message("Failed to convert value to 'Element'.")
             })?;
         if !node_is_element(unsafe { &*runtime_ptr }, handle) {
             return Err(webidl::WebIdlError::custom_message(
-                "Element reflection values must be Elements.",
+                "Failed to convert value to 'Element'.",
             ));
         }
         Ok(Self {
@@ -1050,16 +1061,18 @@ fn element_reflection_handle_for_owner(
         .or_else(|| (reference.runtime_ptr == owner_runtime_ptr).then_some(reference.handle))
 }
 
-fn set_button_element_reflection<'s>(
+/// 写入指向另一个元素的属性：`value` 为 null/undefined 时移除 `owner` 的内容属性 `attribute`，为元素时把它置空并记住目标。
+///
+/// `interface`、`property` 只用于错误文案；`value` 不是元素时抛 TypeError 且不改动属性。
+pub(in crate::native_bridge) fn set_element_reflection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    source: v8::Local<'s, v8::Object>,
+    runtime_ptr: *mut JsContextHost,
+    owner: DomHandle,
     value: v8::Local<'s, v8::Value>,
+    interface: &'static str,
     property: &'static str,
     attribute: &'static str,
 ) {
-    let Some((runtime_ptr, owner)) = button_setter_receiver(scope, source, property) else {
-        return;
-    };
     if value.is_null_or_undefined() {
         custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
             let _ = unsafe { &mut *runtime_ptr }
@@ -1075,7 +1088,7 @@ fn set_button_element_reflection<'s>(
     let reference = match webidl::convert::<ElementReflectionValue<'_>>(
         scope,
         value,
-        webidl::Context::member("HTMLButtonElement", property),
+        webidl::Context::member(interface, property),
     ) {
         Ok(reference) => reference,
         Err(error) => {
@@ -1101,13 +1114,16 @@ fn set_button_element_reflection<'s>(
     });
 }
 
-fn set_wrapped_button_element_or_null<'s>(
+/// 把 `source`（节点 `owner`）的内容属性 `attribute` 指向的元素写入 `rv`，没有有效目标时写入 null。
+pub(in crate::native_bridge) fn set_element_reflection_return_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
     runtime_ptr: *mut JsContextHost,
     source: v8::Local<'s, v8::Object>,
-    target: Option<DomHandle>,
+    owner: DomHandle,
+    attribute: &str,
 ) {
+    let target = reflected_element_attribute_handle(unsafe { &*runtime_ptr }, owner, attribute);
     let Some(target) = target else {
         rv.set_null();
         return;
@@ -1119,145 +1135,4 @@ fn set_wrapped_button_element_or_null<'s>(
         return;
     }
     set_wrapped_handle_or_null_for_receiver(scope, rv, runtime_ptr, source, Some(target));
-}
-
-pub(in crate::native_bridge) fn button_interest_for_element_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let source = args.this();
-    let Some((runtime_ptr, source_handle)) =
-        button_getter_receiver(scope, source, "interestForElement")
-    else {
-        rv.set_null();
-        return;
-    };
-    let runtime = unsafe { &mut *runtime_ptr };
-    let target = reflected_element_attribute_handle(runtime, source_handle, "interestfor");
-    set_wrapped_button_element_or_null(scope, &mut rv, runtime_ptr, source, target);
-}
-
-pub(in crate::native_bridge) fn button_interest_for_element_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_button_element_reflection(
-        scope,
-        args.this(),
-        args.get(0),
-        "interestForElement",
-        "interestfor",
-    );
-    rv.set_undefined();
-}
-
-pub(in crate::native_bridge) fn button_popover_target_element_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let source = args.this();
-    let Some((runtime_ptr, source_handle)) =
-        button_getter_receiver(scope, source, "popoverTargetElement")
-    else {
-        rv.set_null();
-        return;
-    };
-    let runtime = unsafe { &mut *runtime_ptr };
-    let target = reflected_element_attribute_handle(runtime, source_handle, "popovertarget");
-    set_wrapped_button_element_or_null(scope, &mut rv, runtime_ptr, source, target);
-}
-
-pub(in crate::native_bridge) fn button_popover_target_element_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_button_element_reflection(
-        scope,
-        args.this(),
-        args.get(0),
-        "popoverTargetElement",
-        "popovertarget",
-    );
-    rv.set_undefined();
-}
-
-fn canonical_popover_target_action(value: Option<String>) -> &'static str {
-    match value.as_deref() {
-        Some(value) if value.eq_ignore_ascii_case("show") => "show",
-        Some(value) if value.eq_ignore_ascii_case("hide") => "hide",
-        _ => "toggle",
-    }
-}
-
-pub(in crate::native_bridge) fn button_popover_target_action_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
-        return;
-    };
-    let action = canonical_popover_target_action(element_attribute(
-        unsafe { &*runtime_ptr },
-        handle,
-        "popovertargetaction",
-    ));
-    let Some(action) = v8_string(scope, action) else {
-        rv.set_null();
-        return;
-    };
-    rv.set(action.into());
-}
-
-pub(in crate::native_bridge) fn button_popover_target_action_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_attribute_property_on_object_or_detached(
-        scope,
-        args.this(),
-        "popovertargetaction",
-        args.get(0),
-    );
-    rv.set_undefined();
-}
-
-pub(in crate::native_bridge) fn button_command_for_element_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let source = args.this();
-    let Some((runtime_ptr, source_handle)) =
-        button_getter_receiver(scope, source, "commandForElement")
-    else {
-        rv.set_null();
-        return;
-    };
-    let runtime = unsafe { &mut *runtime_ptr };
-    let target = reflected_element_attribute_handle(runtime, source_handle, "commandfor");
-    set_wrapped_button_element_or_null(scope, &mut rv, runtime_ptr, source, target);
-}
-
-pub(in crate::native_bridge) fn button_command_for_element_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_button_element_reflection(
-        scope,
-        args.this(),
-        args.get(0),
-        "commandForElement",
-        "commandfor",
-    );
-    rv.set_undefined();
 }

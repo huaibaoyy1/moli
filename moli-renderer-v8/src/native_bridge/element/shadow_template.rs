@@ -252,20 +252,6 @@ pub(super) struct HtmlSlotElementPrototypeDeclaration {
     assigned_nodes: (),
 }
 
-/// 为 HTMLTemplateElement 尚未实现业务语义的 htmlFor 提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLTemplateElement 时由 receiver helper 抛出 TypeError。
-fn template_html_for_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if super::html_element_getter_receiver(scope, args.this(), "HTMLTemplateElement", "htmlFor", "template").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn template_html_for_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = super::html_element_setter_receiver(scope, args.this(), "HTMLTemplateElement", "htmlFor", "template");
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLTemplateElement, receiver)]
 pub(super) struct HtmlTemplateElementPrototypeDeclaration {
@@ -314,8 +300,8 @@ pub(super) struct HtmlTemplateElementPrototypeDeclaration {
         setter = template_shadow_root_slot_assignment_setter_function
     )]
     shadow_root_slot_assignment: (),
-    #[webapi(accessor_property = "htmlFor", enumerable, getter = template_html_for_getter, setter = template_html_for_setter)]
+    #[webapi(accessor_property = "htmlFor", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLTemplateElement.htmlFor"))]
     html_for: (),
-    #[webapi(accessor_property = "shadowRootReferenceTarget", enumerable, getter = shadow_root_reference_target_getter_function, setter = shadow_root_reference_target_setter_function)]
+    #[webapi(accessor_property = "shadowRootReferenceTarget", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLTemplateElement.shadowRootReferenceTarget"))]
     shadow_root_reference_target: (),
 }

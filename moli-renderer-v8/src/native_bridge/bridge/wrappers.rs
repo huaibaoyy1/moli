@@ -82,43 +82,15 @@ impl NativeDomBridge {
         Some(v8::Local::new(scope, &wrapper))
     }
 
-    pub(crate) fn wrap_class_list<'s, 'i>(
+    /// 返回 `handle` 上 `kind` 对应的 DOMTokenList；同一元素同一种类始终是同一个对象。
+    pub(crate) fn wrap_token_list<'s, 'i>(
         &mut self,
         scope: &mut v8::PinScope<'s, 'i>,
         runtime_ptr: *mut JsContextHost,
         handle: DomHandle,
+        kind: DomTokenListKind,
     ) -> Option<v8::Local<'s, v8::Object>> {
-        self.wrap_bridge_handle(
-            scope,
-            runtime_ptr,
-            BridgeHandle::ClassList(handle, DomTokenListKind::Class),
-        )
-    }
-
-    pub(crate) fn wrap_part_list<'s, 'i>(
-        &mut self,
-        scope: &mut v8::PinScope<'s, 'i>,
-        runtime_ptr: *mut JsContextHost,
-        handle: DomHandle,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        self.wrap_bridge_handle(
-            scope,
-            runtime_ptr,
-            BridgeHandle::ClassList(handle, DomTokenListKind::Part),
-        )
-    }
-
-    pub(crate) fn wrap_rel_list<'s, 'i>(
-        &mut self,
-        scope: &mut v8::PinScope<'s, 'i>,
-        runtime_ptr: *mut JsContextHost,
-        handle: DomHandle,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        self.wrap_bridge_handle(
-            scope,
-            runtime_ptr,
-            BridgeHandle::ClassList(handle, DomTokenListKind::Rel),
-        )
+        self.wrap_bridge_handle(scope, runtime_ptr, BridgeHandle::ClassList(handle, kind))
     }
 
     pub(crate) fn wrap_dataset<'s, 'i>(

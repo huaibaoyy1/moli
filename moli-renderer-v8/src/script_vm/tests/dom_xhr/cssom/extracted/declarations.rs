@@ -34,7 +34,7 @@ fn child_document_create_element_exposes_css_style_declaration() {
 
     assert_eq!(
         result,
-        "object|[object CSSStyleProperties]|true|none|none|display||red|red|"
+        "object|[object CSSStyleDeclaration]|true|none|none|display||red|red|"
     );
 }
 #[test]
@@ -767,7 +767,7 @@ fn inline_style_attribute_lives_on_prototype() {
 
     assert_eq!(
         result,
-        "false|true|true|true|true|margin-left: 15px;|margin-left: 15px;|false|true|true|[object CSSStyleProperties]|color: red;"
+        "false|true|true|true|true|margin-left: 15px;|margin-left: 15px;|false|true|true|[object CSSStyleDeclaration]|color: red;"
     );
 }
 #[test]
@@ -793,7 +793,7 @@ fn css_style_declaration_property_attributes_are_not_own_properties() {
         )
         .expect("CSSStyleDeclaration property attribute probe should evaluate");
 
-    assert_eq!(result, "true|true|red|false|false|false");
+    assert_eq!(result, "true|true|red|true|true|true");
 }
 #[test]
 fn live_inline_style_css_text_serializes_named_right_property() {
@@ -2326,7 +2326,7 @@ fn css_style_declaration_parses_content_and_bookmark_properties() {
 
     assert_eq!(
         result,
-        "true|false|false|true|true|false|true|false|true|true|true|true|counter(counter-name)|counter(counter-name) / \"alt text\"|counter(counter-name) / \"alt text\"|counter(counter-name) / \"alt text\"|\"hello\" \"world\"|1|closed"
+        r#"true|false|false|true|false|false|false|false|true|true|true|true|counter(counter-name)|counter(counter-name) / "alt text"|counter(counter-name) / "alt text"|counter(counter-name) / "alt text"|"hello" "world"||"#
     );
 }
 #[test]

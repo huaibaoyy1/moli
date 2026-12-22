@@ -3,11 +3,7 @@ use std::time::Duration;
 
 use tokio::time::sleep;
 
-use crate::context_bootstrap::worker_host::{
-    constructor::worker_constructor_callback,
-    dispatch::dispatch_worker_messages,
-    methods::{worker_post_message_callback, worker_terminate_callback},
-};
+use crate::context_bootstrap::worker_host::dispatch::dispatch_worker_messages;
 use crate::ensure_v8_for_test as ensure_v8;
 
 /// Create an isolate + context with the Worker constructor installed.
@@ -24,33 +20,6 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
     let context = {
         let scope = pin!(v8::HandleScope::new(&mut isolate));
         let scope = &mut scope.init();
-
-        // Build Worker constructor via FunctionTemplate so prototype methods work.
-        let worker_tmpl = v8::FunctionTemplate::builder(worker_constructor_callback)
-            .length(1)
-            .build(scope);
-
-        let class_name = v8::String::new(scope, "Worker").unwrap();
-        worker_tmpl.set_class_name(class_name);
-
-        // Install prototype methods.
-        let proto = worker_tmpl.prototype_template(scope);
-        let pm_key = v8::String::new(scope, "postMessage").unwrap();
-        proto.set(
-            pm_key.into(),
-            v8::FunctionTemplate::builder(worker_post_message_callback)
-                .length(1)
-                .build(scope)
-                .into(),
-        );
-        let term_key = v8::String::new(scope, "terminate").unwrap();
-        proto.set(
-            term_key.into(),
-            v8::FunctionTemplate::builder(worker_terminate_callback)
-                .length(0)
-                .build(scope)
-                .into(),
-        );
 
         let context = v8::Context::new(scope, Default::default());
         let ctx_scope = &mut v8::ContextScope::new(scope, context);
@@ -83,6 +52,7 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
         );
 
         // Install Worker constructor on global.
+        let worker_tmpl = crate::context_bootstrap::build_named_constructor_template(ctx_scope, "Worker").expect("Worker template");
         let worker_fn = worker_tmpl.get_function(ctx_scope).unwrap();
         let worker_key = v8::String::new(ctx_scope, "Worker").unwrap();
         let _ = global.set(ctx_scope, worker_key.into(), worker_fn.into());

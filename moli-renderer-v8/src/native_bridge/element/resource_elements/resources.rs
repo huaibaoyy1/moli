@@ -826,17 +826,3 @@ pub(super) fn frame_owner_content_window_getter_function<'s>(
     }
 }
 
-/// 为 HTMLScriptElement 尚未实现业务语义的成员提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLScriptElement 时由 receiver helper 抛出 TypeError。
-fn script_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLScriptElement", "stub", "script").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn script_stub_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLScriptElement", "stub", "script");
-}
-

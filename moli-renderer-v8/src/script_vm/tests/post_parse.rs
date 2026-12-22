@@ -1636,7 +1636,7 @@ fn storage_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        "getItem:function:getItem:1:true:true:true:false:false|setItem:function:setItem:2:true:true:true:false:false|removeItem:function:removeItem:1:true:true:true:false:false|clear:function:clear:0:true:true:true:false:false|key:function:key:1:true:true:true:false:false|length:function:get length:0:undefined:true:true:false:false|one:two:alpha:beta::null::0|getItem,setItem,removeItem,clear,key,length"
+        "getItem:function:getItem:1:true:true:true:false:false|setItem:function:setItem:2:true:true:true:false:false|removeItem:function:removeItem:1:true:true:true:false:false|clear:function:clear:0:true:true:true:false:false|key:function:key:1:true:true:true:false:false|length:function:get length:0:undefined:true:true:false:false|one:two:alpha:beta::null::0|length,clear,getItem,key,removeItem,setItem"
     );
 }
 

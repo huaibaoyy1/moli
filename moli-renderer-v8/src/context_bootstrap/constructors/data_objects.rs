@@ -8,12 +8,14 @@ use crate::{web_api_interfaces, webidl};
 
 mod css_values;
 mod media;
+mod media_element;
 mod origin;
 mod sanitizer;
 mod timeline;
 mod xr;
 
 pub(in crate::context_bootstrap) use css_values::unparsed_value_text;
+pub(in crate::context_bootstrap) use media_element::initial_media_value;
 pub(in crate::context_bootstrap) use origin::origin_from_callback;
 pub(in crate::context_bootstrap) use timeline::animation_timeline_getter;
 pub(crate) use timeline::remember_animation_frame_time;
@@ -328,6 +330,7 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
     let result = match interface {
         "MediaStream" => media::call_stream(scope, args, method),
         "SpeechGrammarList" => media::call_grammar_list(scope, args, method),
+        "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
         "DOMPointReadOnly" | "DOMQuad" => xr::call(scope, args, method),
@@ -356,7 +359,7 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
 }
 
 /// 批量属性写入前的转换与校验；返回 `None` 表示不处理（按原值保存），`Some(None)` 表示已处理完毕或已抛错。
-pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str, value: v8::Local<'s, v8::Value>) -> Option<Option<v8::Local<'s, v8::Value>>> {
+pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, key: &str, value: v8::Local<'s, v8::Value>) -> Option<Option<v8::Local<'s, v8::Value>>> {
     Some(match key {
         "MediaMetadata::title" | "MediaMetadata::artist" | "MediaMetadata::album" | "SpeechGrammar::src" | "SpeechRecognition::lang" => value.to_string(scope).map(Into::into),
         "MediaMetadata::artwork" => media::artwork_list(scope, value).map(Into::into),
@@ -372,9 +375,24 @@ pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinSco
             if !number.is_finite() { throw_type_error(scope, "The provided float value is non-finite."); return None; }
             Some(v8::Number::new(scope, f64::from(number as f32)).into())
         }),
+        "HTMLMediaElement::preservesPitch" => Some(v8::Boolean::new(scope, value.boolean_value(scope)).into()),
+        "HTMLMediaElement::srcObject" => media_element::source_object(scope, value),
+        "HTMLElement::editContext" => attach_edit_context(scope, this, value),
         "CSSVariableReferenceValue::variable" => css_values::variable_name(scope, value).map(Into::into),
         _ => return None,
     })
+}
+
+const EDIT_CONTEXT_ELEMENT: &str = "EditContext::element";
+
+/// 写入 `editContext` 前解除旧对象与 `element` 的关联并关联新对象；`value` 既不是 null 也不是 `EditContext` 时抛 TypeError。
+fn attach_edit_context<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::Object>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Value>> {
+    let context = v8::Local::<v8::Object>::try_from(value).ok().filter(|context| web_api_interfaces::EditContext::is_instance(scope, *context));
+    if context.is_none() && !value.is_null_or_undefined() { throw_type_error(scope, "Failed to convert value to 'EditContext'."); return None; }
+    let null: v8::Local<v8::Value> = v8::null(scope).into();
+    if let Some(previous) = bulk_value(scope, element, "HTMLElement::editContext").and_then(|previous| v8::Local::<v8::Object>::try_from(previous).ok()) { set_bulk_value(scope, previous, EDIT_CONTEXT_ELEMENT, null); }
+    if let Some(context) = context { set_bulk_value(scope, context, EDIT_CONTEXT_ELEMENT, element.into()); }
+    Some(context.map_or(null, Into::into))
 }
 
 /// `EditContext` 的文本与选区操作；下标按 UTF-16 计，越界取文本末尾。
@@ -383,7 +401,11 @@ fn call_edit_context<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCa
     let undefined = v8::undefined(scope).into();
     let required = match method { "updateText" => 3, "updateSelection" | "updateCharacterBounds" => 2, "updateControlBounds" | "updateSelectionBounds" => 1, _ => 0 };
     if !require_arguments(scope, args, required) { return None; }
-    if matches!(method, "attachedElements" | "characterBounds") { return Some(v8::Array::new(scope, 0).into()); }
+    if method == "attachedElements" {
+        let element = bulk_value(scope, this, EDIT_CONTEXT_ELEMENT).filter(|element| element.is_object());
+        return Some(v8::Array::new_with_elements(scope, element.as_slice()).into());
+    }
+    if method == "characterBounds" { return Some(v8::Array::new(scope, 0).into()); }
     if !matches!(method, "updateText" | "updateSelection") { return Some(undefined); }
     let text = bulk_value(scope, this, "EditContext::text").map(|text| text.to_rust_string_lossy(scope)).unwrap_or_default();
     let mut units = text.encode_utf16().collect::<Vec<_>>();

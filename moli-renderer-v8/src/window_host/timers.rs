@@ -12,6 +12,7 @@ pub(super) fn window_set_timeout_callback<'s>(
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
+    if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
     let Some(handler) = prepare_window_timer_handler(scope, host_ptr, args.get(0), "setTimeout")
     else {
         return;
@@ -61,6 +62,7 @@ pub(super) fn window_set_interval_callback<'s>(
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
+    if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
     let Some(handler) = prepare_window_timer_handler(scope, host_ptr, args.get(0), "setInterval")
     else {
         return;

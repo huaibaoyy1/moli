@@ -230,7 +230,7 @@ pub(crate) use window_execution_context::{
     DetachedWindowFetchContext, WindowEnvironmentSettings, WindowExecutionContextAccessPolicy,
     WindowExecutionContextBinding, WindowExecutionContextIdentity, WindowExecutionContextOwner,
     WindowFetchContext, WindowOperationReceiver, WindowOperationReceiverCaptureError,
-    WindowTaskTarget,
+    WindowTaskTarget, reject_cross_origin_window_receiver,
 };
 use window_execution_context::{
     WindowExecutionContextRealmRecords, WindowExecutionContextRealmRegistration,

@@ -22,7 +22,7 @@ struct SvgAElementPrototypeDeclaration {
     referrer_policy: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGAElement"))]
     href: (),
-    #[webapi(accessor_property = "interestForElement", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAElement"))]
+    #[webapi(accessor_property = "interestForElement", getter = crate::native_bridge::element::html_reflection::getter, setter = crate::native_bridge::element::html_reflection::setter, data = crate::native_bridge::element::html_reflection::data(scope, "SVGAElement.interestForElement"))]
     interest_for_element: (),
 }
 

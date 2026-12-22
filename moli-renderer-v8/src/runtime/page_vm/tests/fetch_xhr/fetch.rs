@@ -1462,7 +1462,7 @@ async fn window_fetch_file_url_rejects_before_interception_or_transport() {
 
         assert_eq!(
             observed,
-            r#"{"name":"TypeError","message":"URL scheme \"file\" is not supported.","isTypeError":true}"#
+            r#"{"name":"TypeError","message":"Failed to fetch","isTypeError":true}"#
         );
         assert_eq!(pending_count, 0, "unsupported schemes must not reach Fetch interception");
         let (records, _, _) = split_network_output_items(network_output);

@@ -375,6 +375,10 @@ fn input_value_as_date_setter_on_object<'s>(
     else {
         return;
     };
+    if !value.is_null_or_undefined() && !value.is_object() {
+        throw_type_error(scope, "Failed to convert value to 'object'.");
+        return;
+    }
     let input_type = unsafe { &*runtime_ptr }
         .dom_host()
         .node(handle)
@@ -392,13 +396,13 @@ fn input_value_as_date_setter_on_object<'s>(
         return;
     }
 
-    let next_value = if value.is_null() {
+    let next_value = if value.is_null_or_undefined() {
         String::new()
     } else {
         let Ok(date) = v8::Local::<v8::Date>::try_from(value) else {
             throw_type_error(
                 scope,
-                "Failed to set the 'valueAsDate' property on 'HTMLInputElement': The provided value is not a Date.",
+                "The provided value is not a Date.",
             );
             return;
         };

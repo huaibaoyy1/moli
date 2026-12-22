@@ -73,7 +73,7 @@ pub(crate) fn bulk_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
         return;
     }
     let key = callback_key(scope, &args);
-    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).or_else(|| super::svg_runtime::get_reflected(scope, args.this(), &key)).unwrap_or_else(|| bulk_default(scope, &key));
+    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).or_else(|| super::svg_runtime::get_reflected(scope, args.this(), &key)).or_else(|| super::constructors::data_objects::initial_media_value(scope, args.this(), &key)).unwrap_or_else(|| bulk_default(scope, &key));
     rv.set(value);
 }
 
@@ -85,6 +85,6 @@ pub(crate) fn bulk_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
     }
     let key = callback_key(scope, &args);
     if super::svg_runtime::set_reflected(scope, args.this(), &key, args.get(0)) { return; }
-    let value = match super::constructors::data_objects::convert_attribute(scope, &key, args.get(0)) { None => args.get(0), Some(Some(value)) => value, Some(None) => return };
+    let value = match super::constructors::data_objects::convert_attribute(scope, args.this(), &key, args.get(0)) { None => args.get(0), Some(Some(value)) => value, Some(None) => return };
     set_private_value(scope, args.this(), &bulk_value_slot(&key), value);
 }

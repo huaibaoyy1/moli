@@ -35,6 +35,13 @@ fn initialize_stream<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s,
     Some(())
 }
 
+/// 创建不含轨道的 `MediaStream`。
+pub(super) fn new_stream<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let stream = new_interface_object(scope, "MediaStream")?;
+    initialize_stream(scope, stream, &[])?;
+    Some(stream)
+}
+
 fn track_from<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Object>> {
     let track = v8::Local::<v8::Object>::try_from(value).ok()?;
     web_api_interfaces::MediaStreamTrack::is_instance(scope, track).then_some(track)

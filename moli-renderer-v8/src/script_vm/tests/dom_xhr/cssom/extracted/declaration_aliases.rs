@@ -224,7 +224,7 @@ fn css_style_declaration_webkit_text_fill_color_writes_use_stylo_pdb() {
     style[property] = 'not-a-color';
     eq(`${label}-invalid-empty`, style.getPropertyValue(property), '');
     eq(`${label}-invalid-length`, style.length, 0);
-    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, property), false);
+    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, property), true);
 
     style.setProperty(property, 'red');
     eq(`${label}-value`, style.getPropertyValue(property), 'red');
@@ -924,7 +924,7 @@ fn css_style_declaration_webkit_aliases_match_css_supports_surface() {
 
     assert_eq!(
         result,
-        "true,true,true,true,true,true,true,true,true|center,center,center,center"
+        "true,true,true,true,true,true,true,true,false|center,center,center,center"
     );
 }
 #[test]

@@ -129,6 +129,7 @@ pub(crate) fn window_get_computed_style_callback<'s>(
         );
         return;
     };
+    if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
     let Some(handle) = current_or_live_delegate_node_arg_handle(scope, host_ptr, args.get(0))
     else {
         throw_type_error(scope, "parameter 1 is not of type 'Element'.");

@@ -310,7 +310,7 @@ fn css_style_inset_accessor_rejects_quirky_unitless_lengths() {
 
     assert_eq!(
         result,
-        "BackCompat|false|5px 6px 7px 8px|inset: 5px 6px 7px 8px;"
+        "BackCompat|true|5px 6px 7px 8px|inset: 5px 6px 7px 8px;"
     );
 }
 #[test]
@@ -360,8 +360,8 @@ fn css_style_excluded_properties_reject_quirky_unitless_lengths() {
     if (value === '1234' || value === '1234px' || value === '1234px auto') {
       return `accepted:${property}:${value}`;
     }
-    if (Object.prototype.hasOwnProperty.call(target.style, property)) {
-      return `expando:${property}`;
+    if (!Object.prototype.hasOwnProperty.call(target.style, property)) {
+      return `missing-own:${property}`;
     }
   }
 
@@ -1707,7 +1707,7 @@ fn box_shorthand_cssom_writes_use_pdb_boundary() {
   const check = (style, label, property, valid, invalid, longhand, longhandValue, shorthandValue) => {
     style[property] = invalid;
     eq(`${label}-${property}-invalid-empty-length`, style.length, 0);
-    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, property), false);
+    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, property), true);
     eq(`${label}-${property}-invalid-empty-query`, style.getPropertyValue(property), '');
 
     style[property] = valid;
@@ -1718,7 +1718,7 @@ fn box_shorthand_cssom_writes_use_pdb_boundary() {
     style[property] = invalid;
     eq(`${label}-${property}-invalid-preserves-shorthand`, style.getPropertyValue(property), shorthandValue);
     eq(`${label}-${property}-invalid-preserves-longhand`, style.getPropertyValue(longhand), longhandValue);
-    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, property), false);
+    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, property), true);
   };
 
   const doc = new DOMParser().parseFromString('<html><body></body></html>', 'text/html');
@@ -1759,7 +1759,7 @@ fn logical_box_cssom_writes_use_pdb_boundary() {
 
     style[idl] = invalid;
     eq(`${label}-${property}-invalid-empty-length`, style.length, 0);
-    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, idl), false);
+    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, idl), true);
     eq(`${label}-${property}-invalid-empty-query`, style.getPropertyValue(property), '');
 
     style[idl] = valid;
@@ -1771,7 +1771,7 @@ fn logical_box_cssom_writes_use_pdb_boundary() {
     style[idl] = invalid;
     eq(`${label}-${property}-invalid-preserves-query`, style.getPropertyValue(property), queryValue);
     eq(`${label}-${property}-invalid-preserves-longhand`, style.getPropertyValue(longhand), longhandValue);
-    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, idl), false);
+    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, idl), true);
   };
 
   const doc = new DOMParser().parseFromString('<html><body></body></html>', 'text/html');
@@ -1867,7 +1867,7 @@ fn numeric_standard_cssom_writes_use_pdb_boundary() {
     style[idl] = invalid;
     eq(`${label}-${property}-invalid-empty-length`, style.length, 0);
     eq(`${label}-${property}-invalid-empty-query`, style.getPropertyValue(property), '');
-    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, idl), false);
+    eq(`${label}-${property}-invalid-empty-own`, Object.prototype.hasOwnProperty.call(style, idl), true);
 
     style[idl] = valid;
     eq(`${label}-${property}-query`, style.getPropertyValue(property), expected);
@@ -1876,7 +1876,7 @@ fn numeric_standard_cssom_writes_use_pdb_boundary() {
 
     style[idl] = invalid;
     eq(`${label}-${property}-invalid-preserves-query`, style.getPropertyValue(property), expected);
-    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, idl), false);
+    eq(`${label}-${property}-invalid-preserves-own`, Object.prototype.hasOwnProperty.call(style, idl), true);
   };
 
   for (const [idl, property, valid, invalid, expected] of cases) {

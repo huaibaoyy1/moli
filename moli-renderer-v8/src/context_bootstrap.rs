@@ -3,7 +3,7 @@ pub(crate) mod abort_signal_events;
 mod animation_runtime;
 pub(crate) mod feature_policy_profile;
 pub(crate) use animation_runtime::{element_animate_callback, element_get_animations_callback};
-pub(crate) use css_runtime::element_computed_style_map_callback;
+pub(crate) use css_runtime::{attribute_style_map_getter, element_computed_style_map_callback};
 mod assets;
 pub(crate) mod bridge_descriptor;
 pub(crate) mod bulk_surface;
@@ -276,7 +276,7 @@ pub(crate) use self::dom_rect::{
 };
 pub(crate) use self::events::{
     EVENT_DISPATCHING_SLOT, EVENT_PASSIVE_SLOT, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT,
-    EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event,
+    EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event, define_event_property,
     construct_original_message_event, event_attribute, event_backing, event_bool_attribute,
     event_initialized, event_internal_bool_flag, event_is_dispatching, event_is_error_event,
     event_is_mouse_event, event_is_ui_event, event_mouse_coordinates_are_integer, event_private_value, initialize_event_object, initialize_event_wrapper,

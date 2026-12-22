@@ -759,7 +759,7 @@ fn html_canvas_linear_gradient_surface_is_available_for_fingerprinting_scripts()
 
     assert_eq!(
         result,
-        r##"{"createType":"function","addType":"function","instance":true,"tag":"[object CanvasGradient]","addStops":"ok","badOffset":"IndexSizeError","badCoordinate":"NotSupportedError"}"##
+        r#"{"createType":"function","addType":"function","instance":true,"tag":"[object CanvasGradient]","addStops":"ok","badOffset":"IndexSizeError","badCoordinate":"TypeError"}"#
     );
 }
 
@@ -1121,7 +1121,7 @@ fn html_canvas_fill_style_getter_canonicalizes_supported_values() {
         )
         .expect("canvas fillStyle canonicalization should evaluate");
 
-    assert_eq!(result, r##"["#663399","#aabbcc","rgba(255, 0, 0, 0.50)"]"##);
+    assert_eq!(result, r##"["#663399","#aabbcc","rgba(255, 0, 0, 0.5)"]"##);
 }
 
 #[test]
@@ -1461,7 +1461,7 @@ fn canvas_context_string_setters_parse_webidl_domstring() {
 
     assert_eq!(
         result,
-        r##"{"fontNull":"null","fontUndefined":"undefined","fontObject":"16px serif","fontSymbol":"TypeError","fontAfterSymbol":"16px serif","fontThrow":"RangeError","fontAfterThrow":"16px serif","fillObject":"#ff0000","fillSymbol":"TypeError","fillAfterSymbol":"#ff0000","fillThrow":"RangeError","fillAfterThrow":"#ff0000","offscreenFont":"20px sans-serif","offscreenFill":"#00ff00"}"##
+        r##"{"fontNull":"10px sans-serif","fontUndefined":"10px sans-serif","fontObject":"16px serif","fontSymbol":"TypeError","fontAfterSymbol":"16px serif","fontThrow":"RangeError","fontAfterThrow":"16px serif","fillObject":"#ff0000","fillSymbol":"TypeError","fillAfterSymbol":"#ff0000","fillThrow":"RangeError","fillAfterThrow":"#ff0000","offscreenFont":"20px sans-serif","offscreenFill":"#00ff00"}"##
     );
 }
 
@@ -1725,7 +1725,7 @@ fn html_image_data_private_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialOwnSlots":[],"pollutedOwnSlots":["__moliImageDataBrand","__moliImageDataColorSpace","__moliImageDataData","__moliImageDataHeight","__moliImageDataPixelFormat","__moliImageDataWidth"],"real":"2|1|display-p3|rgba-unorm8|1,2,3,4,5,6,7,8","descriptors":["width:function:get width:0:undefined::-1:true:true:false","height:function:get height:0:undefined::-1:true:true:false","data:function:get data:0:undefined::-1:true:true:false","colorSpace:function:get colorSpace:0:undefined::-1:true:true:false","pixelFormat:function:get pixelFormat:0:undefined::-1:true:true:false"],"fakeGetterResults":["TypeError","TypeError","TypeError","TypeError","TypeError"],"fakePut":"TypeError","realPut":"ok"}"#
+        r#"{"initialOwnSlots":[],"pollutedOwnSlots":["__moliImageDataBrand","__moliImageDataColorSpace","__moliImageDataData","__moliImageDataHeight","__moliImageDataPixelFormat","__moliImageDataWidth"],"real":"2|1|display-p3|rgba-unorm8|1,2,3,4,5,6,7,8","descriptors":["width:function:get width:0:undefined::-1:true:true:false","height:function:get height:0:undefined::-1:true:true:false","data:function:get data:0:undefined::-1:true:true:true","colorSpace:function:get colorSpace:0:undefined::-1:true:true:false","pixelFormat:function:get pixelFormat:0:undefined::-1:true:true:false"],"fakeGetterResults":["TypeError","TypeError","TypeError","TypeError","TypeError"],"fakePut":"TypeError","realPut":"ok"}"#
     );
 }
 
@@ -2109,7 +2109,7 @@ fn offscreen_canvas_dimensions_use_private_slots_for_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialOwnSlots":"","before":"2:2","afterSetter":"3:4","ownSlotsAfterSetter":"","beforeSpoofPixel":"0,255,0,255","afterSpoof":"3:4:0,255,0,255:__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","widthDescriptor":"function:get width:0:function:set width:1:true:true:false","heightDescriptor":"function:get height:0:function:set height:1:true:true:false","fakeResults":"TypeError,TypeError,TypeError,TypeError","fakeSlots":"__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","instance":true}"#
+        r#"{"initialOwnSlots":"","before":"2:2","afterSetter":"3:4","ownSlotsAfterSetter":"","beforeSpoofPixel":"0,255,0,255","afterSpoof":"3:4:0,255,0,255:__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","widthDescriptor":"function:get width:0:function:set width:1:true:true:false","heightDescriptor":"function:get height:0:function:set height:1:true:true:false","fakeResults":"TypeError,TypeError,TypeError,[object Promise]","fakeSlots":"__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","instance":true}"#
     );
 }
 

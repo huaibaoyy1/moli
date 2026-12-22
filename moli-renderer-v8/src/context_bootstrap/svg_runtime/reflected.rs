@@ -447,7 +447,7 @@ pub(in crate::context_bootstrap) fn get<'s>(scope: &mut v8::PinScope<'s, '_>, ob
         ("SVGAElement", "download" | "ping" | "rel" | "hreflang" | "type" | "referrerPolicy") => { let text = svg_owner_attribute_value(scope, object, &member.to_ascii_lowercase()).unwrap_or_default(); js_text(scope, &text) }
         ("SVGAElement", "relList") => {
             let (runtime_ptr, handle) = native_node(scope, object).ok()?;
-            unsafe { &mut *runtime_ptr }.native_bridge_mut().wrap_rel_list(scope, runtime_ptr, handle)?.into()
+            unsafe { &mut *runtime_ptr }.native_bridge_mut().wrap_token_list(scope, runtime_ptr, handle, crate::native_bridge::DomTokenListKind::Rel)?.into()
         }
         ("SVGImageElement", "decoding") => { let text = svg_owner_attribute_value(scope, object, member).map(|text| text.to_ascii_lowercase()).filter(|text| matches!(text.as_str(), "sync" | "async")); js_text(scope, text.as_deref().unwrap_or("auto")) }
         ("SVGScriptElement", "async") => { let present = svg_owner_attribute_value(scope, object, member).is_some(); v8::Boolean::new(scope, present).into() }

@@ -1488,7 +1488,7 @@ fn zhihu_probe_location_shape_matches_chromium_branding() {
 
     assert_eq!(
         result,
-        r#"{"ctorType":"function","ctorName":"Location","tag":"[object Location]","protoCtor":"Location","instanceofLocation":true,"ownHref":true,"ownAssign":true,"ownToString":true,"tagValue":"Location","operationKeys":"assign,replace,reload,toString","operations":"assign:function:assign:1:true:false:false:true:false:true|replace:function:replace:1:true:false:false:true:false:true|reload:function:reload:0:true:false:false:true:false:true|toString:function:toString:0:true:false:false:true:false:true","illegal":"Failed to construct 'Location': Illegal constructor"}"#
+        r#"{"ctorType":"function","ctorName":"Location","tag":"[object Location]","protoCtor":"Location","instanceofLocation":true,"ownHref":true,"ownAssign":true,"ownToString":true,"tagValue":"Location","operationKeys":"assign,reload,replace,toString","operations":"assign:function:assign:1:true:false:false:true:false:true|replace:function:replace:1:true:false:false:true:false:true|reload:function:reload:0:true:false:false:true:false:true|toString:function:toString:0:true:false:false:true:false:true","illegal":"Failed to construct 'Location': Illegal constructor"}"#
     );
 }
 #[test]

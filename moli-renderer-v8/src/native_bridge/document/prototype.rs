@@ -107,6 +107,29 @@ fn document_value_setter<'s>(
     set_private_value(scope, receiver, &key, args.get(0));
 }
 
+/// 把 `handle` 所在文档的来源记到功能策略对象 `policy` 上，供白名单查询使用。
+fn bind_feature_policy_origin<'s>(scope: &mut v8::PinScope<'s, '_>, policy: v8::Local<'s, v8::Object>, runtime: *const JsContextHost, handle: DomHandle) {
+    let origin = moli_url::origin_ascii_serialization(&unsafe { &*runtime }.document_url_for_handle(handle));
+    if let Some(origin) = v8_string(scope, &origin) {
+        set_private_value(scope, policy, crate::context_bootstrap::feature_policy_profile::ORIGIN_SLOT, origin.into());
+    }
+}
+
+/// `iframe.featurePolicy`：与所在文档相同来源的功能策略对象，同一元素始终返回同一对象；接收者的品牌由声明层校验。
+pub(in crate::native_bridge) fn iframe_feature_policy_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    const SLOT: &str = "__moliIframeFeaturePolicy";
+    let this = args.this();
+    if let Some(policy) = crate::util::get_private_value(scope, this, SLOT) { return rv.set(policy); }
+    let Ok((runtime, handle)) = node_runtime_and_handle_from_object_or_detached(scope, this) else { return };
+    let policy = v8::Object::new(scope);
+    if let Some(prototype) = global_constructor_prototype(scope, "FeaturePolicy") { let _ = policy.set_prototype(scope, prototype.into()); }
+    if let Err(error) = web_api_interfaces::initialize(scope, policy, "FeaturePolicy") { return throw_type_error(scope, &format!("Failed to create FeaturePolicy: {error}")); }
+    let document = unsafe { &*runtime }.dom_host().node(handle).and_then(crate::dom::native::Node::owner_document).unwrap_or(handle);
+    bind_feature_policy_origin(scope, policy, runtime, document);
+    set_private_value(scope, this, SLOT, policy.into());
+    rv.set(policy.into());
+}
+
 /// 懒创建 Document 的对象型属性并缓存到当前 Document；参数为作用域、回调参数和返回槽，返回带对应原型的对象；非法 receiver 或未知属性抛 TypeError。
 fn document_object_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -139,10 +162,7 @@ fn document_object_getter<'s>(
         return;
     }
     if key == "featurePolicy" && let Some((runtime, handle)) = document_receiver_runtime_and_handle(scope, receiver) {
-        let origin = moli_url::origin_ascii_serialization(&unsafe { &*runtime }.document_url_for_handle(handle));
-        if let Some(origin) = v8_string(scope, &origin) {
-            set_private_value(scope, object, crate::context_bootstrap::feature_policy_profile::ORIGIN_SLOT, origin.into());
-        }
+        bind_feature_policy_origin(scope, object, runtime, handle);
     }
     set_private_value(scope, receiver, &key, object.into());
     rv.set(object.into());

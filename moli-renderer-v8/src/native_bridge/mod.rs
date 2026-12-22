@@ -38,10 +38,10 @@ pub(crate) use history_queue::{
     NavigationAttemptId, PendingHistoryTraversal, PendingHistoryTraversalAction,
     PendingNavigationApiTaskAction, PendingNavigationFinishedResult, PendingNavigationResult,
 };
-use identity::{BridgeHandle, BridgeIdentityStore, DomTokenListKind, ReflectorId};
+use identity::{BridgeHandle, BridgeIdentityStore, ReflectorId};
 use identity::{CollectionKind, LiveCollectionDescriptor, LiveCollectionQueryKind};
 pub(crate) use identity::{
-    ComputedStyleDescriptor, ComputedStylePseudoKey, ComputedStyleTargetKey,
+    ComputedStyleDescriptor, ComputedStylePseudoKey, ComputedStyleTargetKey, DomTokenListKind,
     clear_context_wrapper_cache_for_teardown,
 };
 

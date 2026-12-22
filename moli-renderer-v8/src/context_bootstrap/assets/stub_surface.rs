@@ -50,19 +50,6 @@ struct PictureInPictureEventStubDeclaration {
     picture_in_picture_window: (),
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::StylePropertyMap, enumerable)]
-struct StylePropertyMapStubDeclaration {
-    #[webapi(method, length = 1, callback = stub_method)]
-    append: (),
-    #[webapi(method, length = 0, callback = stub_method)]
-    clear: (),
-    #[webapi(method, length = 1, callback = stub_method)]
-    delete: (),
-    #[webapi(method, length = 1, callback = stub_method)]
-    set: (),
-}
-
 /// 安装当前批次的 shape-only Web API 声明。
 ///
 /// 参数：`scope` 为当前 V8 作用域；`template` 为接口模板；`spec` 为构造器元数据。
@@ -85,9 +72,6 @@ pub(super) fn install_stub_surface_bindings<'s>(
         }
         "PictureInPictureEvent" => {
             PictureInPictureEventStubDeclaration::initialize_prototype_template(scope, prototype)
-        }
-        "StylePropertyMap" => {
-            StylePropertyMapStubDeclaration::initialize_prototype_template(scope, prototype)
         }
         _ => {}
     }
