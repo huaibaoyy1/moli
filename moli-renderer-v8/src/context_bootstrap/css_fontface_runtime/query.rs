@@ -14,7 +14,7 @@ fn font_face_matches_query(
     let Some(query_family) = moli_css_parse::font_load_query_family(query) else {
         return false;
     };
-    object_string_property(scope, face, "family").is_some_and(|family| family == query_family)
+    object_string_property(scope, face, "family").is_some_and(|family| family.trim_matches('"').eq_ignore_ascii_case(&query_family))
 }
 
 pub(super) fn font_face_set_matching_faces_array<'s>(
@@ -46,6 +46,13 @@ pub(super) fn make_rejected_dom_exception_promise<'s>(
 ) -> v8::Local<'s, v8::Promise> {
     let resolver = v8::PromiseResolver::new(scope).expect("resolver");
     let exception = crate::context_bootstrap::new_dom_exception_value(scope, message, name);
+    let promise = resolver.get_promise(scope);
+    promise.mark_as_handled();
     let _ = resolver.reject(scope, exception);
-    resolver.get_promise(scope)
+    promise
+}
+
+/// 字体加载失败的统一异常。
+pub(super) fn network_error_value<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
+    crate::context_bootstrap::new_dom_exception_value(scope, "A network error occurred.", "NetworkError")
 }

@@ -35,6 +35,7 @@ const FONT_FACE_SET_READY_SLOT: &str = "__moliFontFaceSetReady";
 const FONT_FACE_SET_LISTENERS_SLOT: &str = "__moliFontFaceSetListeners";
 
 mod events;
+mod installed;
 mod font_face;
 mod font_face_set;
 mod query;

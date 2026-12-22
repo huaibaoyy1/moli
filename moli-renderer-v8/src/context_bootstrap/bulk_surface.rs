@@ -21,6 +21,13 @@ fn bulk_value_slot(key: &str) -> String {
 }
 
 fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s, v8::Value> {
+    // 同时支持配置覆盖的两项：`document.pictureInPictureEnabled` 与 `navigator.cpuPerformance`。
+    if key == "Document::pictureInPictureEnabled" {
+        return crate::fingerprint_profile::field(scope, "document", "pictureInPictureEnabled").unwrap_or_else(|| v8::Boolean::new(scope, true).into());
+    }
+    if key == "Navigator::cpuPerformance" {
+        return crate::fingerprint_profile::field(scope, "navigator", "cpuPerformance").unwrap_or_else(|| v8::Integer::new(scope, 2).into());
+    }
     if key.ends_with("::label") || key == "PerformanceServerTiming::description" {
         v8::String::empty(scope).into()
     } else {

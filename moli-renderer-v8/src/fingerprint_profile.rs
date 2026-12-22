@@ -53,3 +53,8 @@ pub(crate) fn value<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     serde_v8::to_v8(scope, value).ok()
 }
+
+/// 读取 `media.types[类型]` 中的一个字段；参数为作用域、完整类型文本和字段名，返回配置值，未配置时为 None。
+pub(crate) fn media_type_value(scope: &mut v8::PinScope<'_, '_>, media_type: &str, key: &str) -> Option<serde_json::Value> {
+    profile(scope)?.section("media")?.get("types")?.get(media_type)?.get(key).cloned()
+}

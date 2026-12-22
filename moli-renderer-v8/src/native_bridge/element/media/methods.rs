@@ -115,7 +115,9 @@ pub(in crate::native_bridge) fn media_can_play_type_callback<'s>(
     let Some(parsed) = webidl::parse_args::<MediaCanPlayTypeArgs>(scope, &args) else {
         return;
     };
-    if let Some(result) = v8_string(scope, media_can_play_type_result(&parsed.media_type)) {
+    let configured = crate::fingerprint_profile::media_type_value(scope, &parsed.media_type, "canPlayType").and_then(|value| value.as_str().map(str::to_owned));
+    let result = configured.as_deref().unwrap_or_else(|| media_can_play_type_result(&parsed.media_type));
+    if let Some(result) = v8_string(scope, result) {
         rv.set(result.into());
     } else {
         rv.set_empty_string();

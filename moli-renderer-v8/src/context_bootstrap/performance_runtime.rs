@@ -204,6 +204,8 @@ pub(crate) struct ResourcePerformanceEntry {
     name: String,
     initiator_type: String,
     start_unix_millis: Option<f64>,
+    /// 协商到的协议名，未知为空串。
+    next_hop_protocol: String,
     transfer_size: f64,
     encoded_body_size: f64,
     decoded_body_size: f64,
@@ -256,7 +258,7 @@ impl ResourcePerformanceEntry {
             response.status,
             &response.headers,
             body_size as f64,
-        )
+        ).with_protocol(response.negotiated_http_version)
     }
 
     pub(crate) fn from_streaming_network_response(
@@ -273,7 +275,7 @@ impl ResourcePerformanceEntry {
             response.status,
             &response.headers,
             body_size as f64,
-        )
+        ).with_protocol(response.negotiated_http_version)
     }
 
     pub(crate) fn from_fetch_response(
@@ -289,7 +291,13 @@ impl ResourcePerformanceEntry {
             response.status,
             &response.headers,
             response.body_bytes().len() as f64,
-        )
+        ).with_protocol(response.negotiated_http_version)
+    }
+
+    /// 记录协商到的协议；HTTP/2 与 HTTP/3 使用浏览器公开的 `h2`、`h3`。
+    fn with_protocol(mut self, version: Option<moli_fetch::NegotiatedHttpVersion>) -> Self {
+        self.next_hop_protocol = version.map(|version| version.protocol_name().to_owned()).unwrap_or_default();
+        self
     }
 
     fn from_response_parts(
@@ -300,10 +308,6 @@ impl ResourcePerformanceEntry {
         response_headers: &[(String, Vec<u8>)],
         body_size: f64,
     ) -> Self {
-        let header_size = response_headers
-            .iter()
-            .map(|(name, value)| name.len() + value.len() + 4)
-            .sum::<usize>() as f64;
         let content_type = moli_web_mime::response_content_type(response_headers)
             .and_then(|value| moli_web_mime::mime_essence(&value))
             .unwrap_or_default();
@@ -311,7 +315,9 @@ impl ResourcePerformanceEntry {
             name: name.into(),
             initiator_type: initiator_type.to_owned(),
             start_unix_millis,
-            transfer_size: (body_size + header_size).max(1.0),
+            next_hop_protocol: String::new(),
+            // 标准规定同源响应的头部大小按固定 300 字节计。
+            transfer_size: body_size + 300.0,
             encoded_body_size: body_size,
             decoded_body_size: body_size,
             // The fetch lifecycle does not yet retain render-blocking metadata.
@@ -329,11 +335,6 @@ impl ResourcePerformanceEntry {
         network: &crate::protocol_types::ChildFrameDocumentNetworkSnapshot,
     ) -> Self {
         let body_size = network.encoded_data_length as f64;
-        let header_size = network
-            .response_headers
-            .iter()
-            .map(|(name, value)| name.len() + value.len() + 4)
-            .sum::<usize>() as f64;
         let content_type = moli_web_mime::response_content_type(&network.response_headers)
             .and_then(|value| moli_web_mime::mime_essence(&value))
             .unwrap_or_default();
@@ -341,7 +342,9 @@ impl ResourcePerformanceEntry {
             name: name.into(),
             initiator_type: initiator_type.to_owned(),
             start_unix_millis,
-            transfer_size: (body_size + header_size).max(1.0),
+            next_hop_protocol: String::new(),
+            // 标准规定同源响应的头部大小按固定 300 字节计。
+            transfer_size: body_size + 300.0,
             encoded_body_size: body_size,
             decoded_body_size: body_size,
             render_blocking_status: "non-blocking".to_owned(),
@@ -367,6 +370,7 @@ impl ResourcePerformanceEntry {
             name: name.into(),
             initiator_type: initiator_type.to_owned(),
             start_unix_millis,
+            next_hop_protocol: String::new(),
             transfer_size: 0.0,
             encoded_body_size: 0.0,
             decoded_body_size: 0.0,
@@ -396,12 +400,13 @@ fn append_resource_performance_entry<'s>(
     performance: v8::Local<'s, v8::Object>,
     entry: ResourcePerformanceEntry,
 ) {
+    let now = dom_time_since_origin_millis(scope, performance);
     let start_time = entry.start_unix_millis
         .map(|start| start - performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0))
         .map(|offset| crate::context_bootstrap::dom_time_at_offset_millis(scope, performance, offset))
-        .unwrap_or_else(|| dom_time_since_origin_millis(scope, performance));
-    let resource =
-        entries::create_performance_entry(scope, "resource", &entry.name, start_time, 0.0, None);
+        .unwrap_or(now)
+        .min(now);
+    let resource = entries::create_performance_entry(scope, "resource", &entry.name, start_time, now - start_time, None);
     initialize_resource_timing_slots(
         scope,
         resource,
@@ -413,6 +418,22 @@ fn append_resource_performance_entry<'s>(
         entry.response_status,
         &entry.content_type,
     );
+    if let Some(protocol) = v8_string(scope, &entry.next_hop_protocol) { set_private_value(scope, resource, PERFORMANCE_RESOURCE_NEXT_HOP_PROTOCOL_SLOT, protocol.into()); }
+    let loaded = entry.response_status > 0.0;
+    // shortcut: 网络层只提供起止时间，中间阶段按连接复用估算；接入传输层分段计时后替换。
+    let duration = now - start_time;
+    let request_start = start_time + (duration * 0.05).min(0.8);
+    let response_start = now - (duration * 0.1).min(0.6);
+    let mut stages = vec![(PERFORMANCE_RESOURCE_FETCH_START_SLOT, start_time), (PERFORMANCE_RESOURCE_RESPONSE_END_SLOT, now)];
+    if loaded {
+        for slot in [PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_START_SLOT, PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_END_SLOT, PERFORMANCE_RESOURCE_CONNECT_START_SLOT, PERFORMANCE_RESOURCE_CONNECT_END_SLOT] { stages.push((slot, start_time)); }
+        if entry.name.starts_with("https:") { stages.push((PERFORMANCE_RESOURCE_SECURE_CONNECTION_START_SLOT, start_time)); }
+        for (slot, time) in [(PERFORMANCE_RESOURCE_REQUEST_START_SLOT, request_start), (PERFORMANCE_RESOURCE_RESPONSE_START_SLOT, response_start)] {
+            // 收敛到与 performance.now() 相同的 0.1ms 精度，避免出现浏览器没有的尾数。
+            stages.push((slot, ((time * 10.0).round() / 10.0).clamp(start_time, now)));
+        }
+    }
+    for (slot, time) in stages { set_performance_entry_slot_number(scope, resource, slot, time); }
     push_performance_entry(scope, performance, resource);
 }
 

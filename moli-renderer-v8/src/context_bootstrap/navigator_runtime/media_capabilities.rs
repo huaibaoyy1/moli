@@ -30,35 +30,29 @@ struct MediaCapabilitiesPrototypeDeclaration {
 #[webapi(plain)]
 struct MediaCapabilitiesDecodingInfoDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
-    supported: bool,
+    power_efficient: bool,
 
     #[webapi(data_property, enumerable)]
     smooth: bool,
 
     #[webapi(data_property, enumerable)]
-    power_efficient: bool,
+    supported: bool,
 
     #[webapi(data_property, enumerable)]
     key_system_access: v8::Local<'scope, v8::Value>,
-
-    #[webapi(data_property, enumerable)]
-    configuration: v8::Local<'scope, v8::Object>,
 }
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
-struct MediaCapabilitiesEncodingInfoDeclaration<'scope> {
+struct MediaCapabilitiesEncodingInfoDeclaration {
     #[webapi(data_property, enumerable)]
-    supported: bool,
+    power_efficient: bool,
 
     #[webapi(data_property, enumerable)]
     smooth: bool,
 
     #[webapi(data_property, enumerable)]
-    power_efficient: bool,
-
-    #[webapi(data_property, enumerable)]
-    configuration: v8::Local<'scope, v8::Object>,
+    supported: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, webidl::WebIdlEnum)]
@@ -314,7 +308,7 @@ fn media_capabilities_decoding_info_callback<'s>(
     };
     let configuration = parsed.configuration;
     if let Err(message) = validate_decoding_configuration(&configuration) {
-        let reason = type_error_value(scope, message);
+        let reason = type_error_value(scope, &format!("Failed to execute 'decodingInfo' on 'MediaCapabilities': {message}"));
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
@@ -331,17 +325,11 @@ fn media_capabilities_decoding_info_callback<'s>(
                 "Encrypted media capabilities require a secure context",
             )
         } else {
-            let Some(configuration_object) = decoding_configuration_object(scope, &configuration)
-            else {
-                rv.set_undefined();
-                return;
-            };
             let Ok(info) = MediaCapabilitiesDecodingInfoDeclaration::new(
                 false,
                 false,
                 false,
                 v8::null(scope).into(),
-                configuration_object,
             )
             .bind(scope) else {
                 rv.set_undefined();
@@ -355,18 +343,13 @@ fn media_capabilities_decoding_info_callback<'s>(
         return;
     }
 
-    let Some(configuration_object) = decoding_configuration_object(scope, &configuration) else {
-        rv.set_undefined();
-        return;
-    };
-    let supported =
-        configuration_supported(configuration.audio.as_ref(), configuration.video.as_ref());
+    let media_source = configuration.decoding_type == MediaDecodingType::MediaSource;
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| moli_web_mime::media_decoding_support(media_type, media_source));
     let Ok(info) = MediaCapabilitiesDecodingInfoDeclaration::new(
-        supported,
-        false,
-        false,
+        info.2,
+        info.1,
+        info.0,
         v8::null(scope).into(),
-        configuration_object,
     )
     .bind(scope) else {
         rv.set_undefined();
@@ -394,21 +377,19 @@ fn media_capabilities_encoding_info_callback<'s>(
     };
     let configuration = parsed.configuration;
     if let Err(message) = validate_encoding_configuration(&configuration) {
-        let reason = type_error_value(scope, message);
+        let reason = type_error_value(scope, &format!("Failed to execute 'encodingInfo' on 'MediaCapabilities': {message}"));
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let Some(configuration_object) = encoding_configuration_object(scope, &configuration) else {
-        rv.set_undefined();
-        return;
-    };
-    let supported =
-        configuration_supported(configuration.audio.as_ref(), configuration.video.as_ref());
+    // 编码能力按录制器支持的格式回答；软件编码不宣称省电。
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| {
+        let supported = moli_web_mime::is_media_recorder_type_supported(media_type);
+        (supported, supported, supported && media_type.starts_with("audio/"))
+    });
     let Ok(info) = MediaCapabilitiesEncodingInfoDeclaration::new(
-        supported,
-        false,
-        false,
-        configuration_object,
+        info.2,
+        info.1,
+        info.0,
     )
     .bind(scope) else {
         rv.set_undefined();
@@ -560,19 +541,19 @@ fn validate_media_configuration(
     is_decoding: bool,
 ) -> std::result::Result<(), &'static str> {
     if audio.is_none() && video.is_none() {
-        return Err("The configuration needs at least one audio or video member");
+        return Err("The configuration dictionary has neither |video| nor |audio| specified and needs at least one of them.");
     }
     if let Some(audio) = audio
         && !valid_media_content_type(&audio.content_type, "audio/", is_webrtc)
     {
-        return Err("The audio configuration dictionary is not valid");
+        return Err("The audio configuration dictionary is not valid.");
     }
     if let Some(video) = video {
         if !video.framerate.is_finite() || video.framerate <= 0.0 {
             return Err("The video configuration framerate must be finite and positive");
         }
         if !valid_media_content_type(&video.content_type, "video/", is_webrtc) {
-            return Err("The video configuration dictionary is not valid");
+            return Err("The video configuration dictionary is not valid.");
         }
         if (!is_webrtc || is_decoding) && video.scalability_mode.is_some() {
             return Err("scalabilityMode is only valid for WebRTC encoding");
@@ -594,97 +575,27 @@ fn valid_media_content_type(content_type: &str, prefix: &str, is_webrtc: bool) -
     let Some(essence) = moli_web_mime::mime_essence(content_type) else {
         return false;
     };
-    if !essence.starts_with(prefix) {
+    // Chrome 按原文前缀判断，大写类型视为无效；视频也接受 application/ 形式。
+    if !content_type.starts_with(prefix) && !essence.starts_with("application/") {
         return false;
     }
     if is_webrtc {
         return true;
     }
+    // 只允许一个 codecs 参数；编码是否认识由能力判断回答，不在这里报错。
     let mut parameters = parsed.params();
-    let Some((name, codecs)) = parameters.next() else {
-        return false;
-    };
-    if parameters.next().is_some() || !name.as_str().eq_ignore_ascii_case("codecs") {
-        return false;
-    }
-    let codecs = codecs.as_str();
-    let mut codecs = codecs
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let Some(codec) = codecs.next() else {
-        return false;
-    };
-    if codecs.next().is_some() {
-        return false;
-    }
-    codec_matches_media_kind(codec, prefix)
+    parameters.next().is_none_or(|(name, _)| name.as_str().eq_ignore_ascii_case("codecs")) && parameters.next().is_none()
 }
 
-fn codec_matches_media_kind(codec: &str, prefix: &str) -> bool {
-    let codec = codec.to_ascii_lowercase();
-    let audio = [
-        "aac", "ac-3", "ec-3", "flac", "mp3", "mp4a", "opus", "vorbis",
-    ];
-    let video = [
-        "av01", "avc1", "avc3", "hev1", "hvc1", "theora", "vp8", "vp9", "vp09",
-    ];
-    let matches = |known: &[&str]| {
-        known.iter().any(|value| {
-            codec == *value
-                || codec
-                    .strip_prefix(*value)
-                    .is_some_and(|suffix| suffix.starts_with('.') || suffix.starts_with('-'))
-        })
-    };
-    if prefix == "audio/" {
-        !matches(&video)
-    } else {
-        !matches(&audio)
-    }
-}
-
-fn configuration_supported(
-    audio: Option<&AudioConfiguration>,
-    video: Option<&VideoConfiguration>,
-) -> bool {
-    audio.is_none_or(|audio| {
-        moli_web_mime::media_mime_support(&audio.content_type)
-            != moli_web_mime::MediaMimeSupport::Unsupported
-    }) && video.is_none_or(|video| {
-        moli_web_mime::media_mime_support(&video.content_type)
-            != moli_web_mime::MediaMimeSupport::Unsupported
+/// 汇总音视频的（支持、流畅、省电）；配置 `media.types[类型].decoding` 优先，缺少的字段沿用默认判断。
+fn configuration_info(scope: &mut v8::PinScope<'_, '_>, audio: Option<&AudioConfiguration>, video: Option<&VideoConfiguration>, default: impl Fn(&str) -> (bool, bool, bool)) -> (bool, bool, bool) {
+    let types = audio.map(|audio| audio.content_type.as_str()).into_iter().chain(video.map(|video| video.content_type.as_str()));
+    types.fold((true, true, true), |total, media_type| {
+        let base = default(media_type);
+        let configured = crate::fingerprint_profile::media_type_value(scope, media_type, "decoding");
+        let read = |key: &str, fallback: bool| configured.as_ref().and_then(|value| value.get(key)).and_then(|value| value.as_bool()).unwrap_or(fallback);
+        (total.0 && read("supported", base.0), total.1 && read("smooth", base.1), total.2 && read("powerEfficient", base.2))
     })
-}
-
-fn decoding_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaDecodingConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = media_configuration_object(
-        scope,
-        configuration.audio.as_ref(),
-        configuration.video.as_ref(),
-    )?;
-    set_string_property(scope, object, "type", configuration.decoding_type.as_str())?;
-    if let Some(key_system) = configuration.key_system_configuration.as_ref() {
-        let value = key_system_configuration_object(scope, key_system)?;
-        set_object_property(scope, object, "keySystemConfiguration", value)?;
-    }
-    Some(object)
-}
-
-fn encoding_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaEncodingConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = media_configuration_object(
-        scope,
-        configuration.audio.as_ref(),
-        configuration.video.as_ref(),
-    )?;
-    set_string_property(scope, object, "type", configuration.encoding_type.as_str())?;
-    Some(object)
 }
 
 fn media_configuration_object<'s>(

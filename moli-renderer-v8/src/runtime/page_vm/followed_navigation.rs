@@ -875,6 +875,8 @@ impl PageVm {
                 .map(|outcome| PageVmDocumentCommitPreparation::Uncommitted(Box::new(outcome)));
         }
 
+        let page_clock = self.vm().page_clock();
+        let navigation_origin = page_clock.performance_time_origin();
         let loaded = match load_followed_location_navigation(
             &self.request_client,
             initiator_url.clone(),
@@ -889,7 +891,10 @@ impl PageVm {
         )
         .await
         {
-            Ok(loaded) => loaded,
+            Ok(loaded) => {
+                if matches!(loaded, LoadedFollowedLocationNavigation::StreamingDocument { .. }) { page_clock.set_navigation_response_start(navigation_origin); }
+                loaded
+            }
             Err(error) => {
                 #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {

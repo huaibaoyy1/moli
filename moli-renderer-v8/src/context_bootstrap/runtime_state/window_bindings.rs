@@ -140,6 +140,11 @@ fn window_screen_position_getter<'s>(
         return;
     };
     let receiver = callback_this_object(scope, &args);
+    let vertical = matches!(name, "screenY" | "screenTop");
+    let configured = crate::fingerprint_profile::for_object(scope, receiver)
+        .and_then(|profile| profile.section("screen")?.get(if vertical { "screenY" } else { "screenX" })?.as_i64())
+        .and_then(|value| i32::try_from(value).ok());
+    if let Some(position) = configured { rv.set_int32(position); return; }
     let position = super::window_accessors::window_host_ptr(scope, receiver)
         .and_then(|host| unsafe { &*host }.viewport_surface())
         .map(|surface| {

@@ -1,5 +1,6 @@
 use crate::parse::{mime_essence, mime_parameter};
 
+/// `canPlayType` 的三态结果。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MediaMimeSupport {
     Unsupported,
@@ -17,28 +18,125 @@ impl MediaMimeSupport {
     }
 }
 
-pub fn media_mime_support(input: &str) -> MediaMimeSupport {
-    let Some(mime) = mime_essence(input) else {
-        return MediaMimeSupport::Unsupported;
-    };
-    match mime.as_str() {
-        "audio/mp3" | "audio/mpeg" | "audio/webm" | "audio/ogg" | "audio/wav" => {
-            MediaMimeSupport::Probably
+/// 单个编码在 Chrome 中的识别结果；`exact` 为假表示写法有歧义，只能回答“可能”。
+#[derive(Clone, Copy, PartialEq)]
+struct Codec { family: &'static str, video: bool, exact: bool, high_bit_depth: bool }
+
+/// 识别编码字符串；Chrome 默认构建不支持的编码（HEVC、杜比、Theora、ALAC 等）返回 None。
+fn codec(input: &str) -> Option<Codec> {
+    let audio = |family| Some(Codec { family, video: false, exact: true, high_bit_depth: false });
+    let video = |family, exact, high_bit_depth| Some(Codec { family, video: true, exact, high_bit_depth });
+    match input {
+        "vp8" | "vp8.0" => return video("vp8", true, false),
+        "vp9" | "vp9.0" => return video("vp9", true, false),
+        "avc1" | "avc3" => return video("avc", false, false),
+        "opus" | "Opus" => return audio("opus"),
+        "vorbis" => return audio("vorbis"),
+        "flac" | "fLaC" => return audio("flac"),
+        "mp3" | "mp4a.69" | "mp4a.6B" => return audio("mp3"),
+        "1" => return audio("pcm"),
+        "mp4a.66" | "mp4a.67" | "mp4a.68" | "mp4a.40.2" | "mp4a.40.02" | "mp4a.40.5" | "mp4a.40.05" | "mp4a.40.29" => return audio("aac"),
+        "mp4a.40" => return Some(Codec { family: "aac", video: false, exact: false, high_bit_depth: false }),
+        _ => {}
+    }
+    if let Some(rest) = input.strip_prefix("avc1.").or_else(|| input.strip_prefix("avc3.")) {
+        if rest.len() != 6 || !rest.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
+        return video("avc", matches!(rest[..2].to_ascii_uppercase().as_str(), "42" | "4D" | "58" | "64"), false);
+    }
+    let parts = input.split('.').collect::<Vec<_>>();
+    let number = |index: usize| parts.get(index).and_then(|part| part.parse::<u8>().ok());
+    match parts[0] {
+        "vp09" if parts.len() >= 4 => {
+            let (profile, _, depth) = (number(1)?, number(2)?, number(3)?);
+            (profile <= 3 && matches!(depth, 8 | 10 | 12)).then_some(Codec { family: "vp09", video: true, exact: true, high_bit_depth: depth > 8 })
         }
-        "audio/aac" | "audio/flac" => MediaMimeSupport::Maybe,
-        "video/mp4" | "video/webm" | "video/ogg" => MediaMimeSupport::Probably,
-        _ => MediaMimeSupport::Unsupported,
+        "av01" if parts.len() >= 4 => {
+            let (profile, depth) = (number(1)?, number(3)?);
+            (profile <= 2 && matches!(depth, 8 | 10 | 12) && parts[2].len() == 3 && parts[2].ends_with(['M', 'H'])).then_some(Codec { family: "av01", video: true, exact: true, high_bit_depth: depth > 8 })
+        }
+        _ => None,
     }
 }
 
-pub fn is_media_source_type_supported(input: &str) -> bool {
-    if mime_essence(input).as_deref() != Some("video/mp4") {
-        return false;
-    }
-    mime_parameter(input, "codecs").is_some_and(|codecs| {
-        codecs
-            .split(',')
-            .map(str::trim)
-            .any(|codec| codec.to_ascii_lowercase().starts_with("avc1."))
+/// 容器允许的编码族；None 表示浏览器不认识该容器。
+fn container(essence: &str) -> Option<&'static [&'static str]> {
+    const MP4: &[&str] = &["avc", "vp09", "av01", "aac", "mp3", "flac", "opus"];
+    const WEBM: &[&str] = &["vp8", "vp9", "vp09", "av01", "opus", "vorbis"];
+    const MATROSKA: &[&str] = &["avc", "vp8", "vp9", "vp09", "av01", "aac", "mp3", "flac", "opus", "vorbis", "pcm"];
+    Some(match essence {
+        "video/mp4" | "audio/mp4" | "video/x-m4v" | "audio/x-m4a" => MP4,
+        "video/webm" | "audio/webm" => WEBM,
+        "video/x-matroska" | "audio/x-matroska" => MATROSKA,
+        "video/ogg" | "audio/ogg" | "application/ogg" => &["opus", "vorbis", "flac"],
+        "audio/wav" | "audio/x-wav" => &["pcm"],
+        "audio/mpeg" | "audio/mp3" | "audio/x-mp3" => &["mp3"],
+        "audio/aac" => &["aac"],
+        "audio/flac" => &["flac"],
+        "video/3gpp" => &["avc", "aac"],
+        "application/x-mpegurl" | "application/vnd.apple.mpegurl" | "audio/mpegurl" | "audio/x-mpegurl" => &["avc", "aac", "mp3"],
+        _ => return None,
     })
+}
+
+/// 解析后的类型：容器名与编码列表；任一编码不受支持或与容器不符时返回 None。
+fn parse(input: &str) -> Option<(String, Vec<Codec>)> {
+    let essence = mime_essence(input)?;
+    let allowed = container(&essence)?;
+    let mut codecs = Vec::new();
+    if let Some(list) = mime_parameter(input, "codecs") {
+        for item in list.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+            let found = codec(item)?;
+            if !allowed.contains(&found.family) || (found.video && essence.starts_with("audio/")) { return None; }
+            codecs.push(found);
+        }
+    }
+    Some((essence, codecs))
+}
+
+/// 容器本身就决定唯一编码，不写 `codecs` 也能给出确定答案。
+fn implies_codec(essence: &str) -> bool { matches!(essence, "audio/mpeg" | "audio/mp3" | "audio/x-mp3" | "audio/aac" | "audio/flac") }
+
+/// `HTMLMediaElement.canPlayType` 的默认结果，与 Chrome 154 一致；参数为完整类型文本。
+pub fn media_mime_support(input: &str) -> MediaMimeSupport {
+    match parse(input) {
+        None => MediaMimeSupport::Unsupported,
+        Some((essence, codecs)) if codecs.is_empty() => if implies_codec(&essence) { MediaMimeSupport::Probably } else { MediaMimeSupport::Maybe },
+        Some((_, codecs)) => if codecs.iter().all(|codec| codec.exact) { MediaMimeSupport::Probably } else { MediaMimeSupport::Maybe },
+    }
+}
+
+/// `MediaSource.isTypeSupported` 的默认结果；MP4/WebM 必须写明编码，流式音频容器不需要。
+pub fn is_media_source_type_supported(input: &str) -> bool {
+    if mime_essence(input).as_deref() == Some("video/mp2t") {
+        return mime_parameter(input, "codecs").is_none_or(|list| list.split(',').all(|item| codec(item.trim()).is_some_and(|codec| matches!(codec.family, "avc" | "aac" | "mp3"))));
+    }
+    parse(input).is_some_and(|(essence, codecs)| match essence.as_str() {
+        "video/mp4" | "audio/mp4" | "video/webm" | "audio/webm" => !codecs.is_empty(),
+        "audio/mpeg" | "audio/aac" => true,
+        _ => false,
+    })
+}
+
+/// `MediaRecorder.isTypeSupported` 的默认结果；空串表示由浏览器自选格式，始终支持。
+pub fn is_media_recorder_type_supported(input: &str) -> bool {
+    if input.is_empty() { return true; }
+    // Chrome 在这里按原文比较容器名，大写写法不被接受。
+    let video: &[&str] = match input.split(';').next().unwrap_or_default().trim() {
+        "video/mp4" => &["avc", "vp9", "av01"],
+        "video/webm" | "video/x-matroska" => &["avc", "vp8", "vp9", "av01"],
+        "audio/mp4" | "audio/webm" => &[],
+        _ => return false,
+    };
+    let Some(list) = mime_parameter(input, "codecs") else { return true; };
+    list.split(',').map(str::trim).filter(|item| !item.is_empty()).all(|item| codec(item).is_some_and(|codec| codec.family == "opus" || (codec.exact && !codec.high_bit_depth && video.contains(&codec.family))))
+}
+
+/// `mediaCapabilities.decodingInfo` 的默认结果，依次为支持、流畅、省电；要求恰好一个无歧义的编码。
+///
+/// `media_source` 为真时还须通过 MSE 判断。视频按软件解码回答，不宣称省电；有硬解机型的画像用配置覆盖。
+pub fn media_decoding_support(input: &str, media_source: bool) -> (bool, bool, bool) {
+    let Some((essence, codecs)) = parse(input) else { return (false, false, false); };
+    let known = match codecs.as_slice() { [] => implies_codec(&essence), [codec] => codec.family != "vp9", _ => false };
+    let supported = known && (!media_source || is_media_source_type_supported(input));
+    (supported, supported, supported && codecs.first().is_none_or(|codec| !codec.video))
 }

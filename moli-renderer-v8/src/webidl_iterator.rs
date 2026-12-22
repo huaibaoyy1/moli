@@ -21,6 +21,7 @@ const NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT: &str = "__moliSetIteratorNextIntr
 const NATIVE_REFLECT_APPLY_INTRINSIC_SLOT: &str = "__moliReflectApplyIntrinsic";
 const STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliStylePropertyMapIteratorPrototype";
 const EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT: &str = "__moliEventCountsIteratorPrototype";
+const KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliKeyboardLayoutMapIteratorPrototype";
 const FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliFontFaceSetIteratorPrototype";
 const VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliViewTransitionTypeSetIteratorPrototype";
@@ -32,6 +33,7 @@ const CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT: &str =
 pub(crate) enum SnapshotWebIdlIteratorKind {
     StylePropertyMapReadOnly,
     EventCounts,
+    KeyboardLayoutMap,
     FontFaceSet,
     CssFontFeatureValuesMap,
 }
@@ -41,6 +43,7 @@ impl SnapshotWebIdlIteratorKind {
         match self {
             Self::StylePropertyMapReadOnly => "StylePropertyMapReadOnly Iterator",
             Self::EventCounts => "EventCounts Iterator",
+            Self::KeyboardLayoutMap => "KeyboardLayoutMap Iterator",
             Self::FontFaceSet => "FontFaceSet Iterator",
             Self::CssFontFeatureValuesMap => "CSSFontFeatureValuesMap Iterator",
         }
@@ -50,6 +53,7 @@ impl SnapshotWebIdlIteratorKind {
         match self {
             Self::StylePropertyMapReadOnly => STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT,
             Self::EventCounts => EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT,
+            Self::KeyboardLayoutMap => KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT,
             Self::FontFaceSet => FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT,
             Self::CssFontFeatureValuesMap => CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT,
         }
@@ -64,6 +68,7 @@ impl SnapshotWebIdlIteratorKind {
                 StylePropertyMapReadOnlyIteratorPrototypeDeclaration::build(scope)
             }
             Self::EventCounts => EventCountsIteratorPrototypeDeclaration::build(scope),
+            Self::KeyboardLayoutMap => KeyboardLayoutMapIteratorPrototypeDeclaration::build(scope),
             Self::FontFaceSet => FontFaceSetIteratorPrototypeDeclaration::build(scope),
             Self::CssFontFeatureValuesMap => {
                 CssFontFeatureValuesMapIteratorPrototypeDeclaration::build(scope)
@@ -177,6 +182,19 @@ struct StylePropertyMapReadOnlyIteratorPrototypeDeclaration {
     enumerable
 )]
 struct EventCountsIteratorPrototypeDeclaration {
+    #[webapi(method, length = 0, callback = snapshot_webidl_iterator_next_callback)]
+    next: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(
+    interface = web_api_interfaces::KeyboardLayoutMapIterator,
+    intrinsic_prototype_parent = v8::Intrinsic::MapIteratorPrototype,
+    prototype_to_string_tag = "KeyboardLayoutMap Iterator",
+    readonly_prototype,
+    enumerable
+)]
+struct KeyboardLayoutMapIteratorPrototypeDeclaration {
     #[webapi(method, length = 0, callback = snapshot_webidl_iterator_next_callback)]
     next: (),
 }

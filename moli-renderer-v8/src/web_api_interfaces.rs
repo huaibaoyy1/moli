@@ -147,6 +147,7 @@ interfaces! {
     Event;
     EventCounts;
     EventCountsIterator = "EventCounts Iterator";
+    KeyboardLayoutMapIterator = "KeyboardLayoutMap Iterator";
     EventSource: EventTarget;
     EventTarget;
     External;

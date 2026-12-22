@@ -292,7 +292,7 @@ struct DocumentCompositePrototypeDeclaration {
     root_element: (),
     #[webapi(accessor_property = "activeViewTransition", getter = crate::context_bootstrap::document_active_view_transition_getter)]
     active_view_transition: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Document::pictureInPictureEnabled"))]
     picture_in_picture_enabled: (),
     #[webapi(accessor_property = "onabort", getter = crate::native_bridge::element::document_event_handler_getter_function, setter = crate::native_bridge::element::document_event_handler_setter_function, data = v8str(scope, "onabort"))]
     onabort: (),

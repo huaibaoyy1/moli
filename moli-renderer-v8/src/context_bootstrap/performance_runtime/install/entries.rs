@@ -221,6 +221,14 @@ fn create_navigation_performance_entry<'s>(
         PERFORMANCE_RESOURCE_RESPONSE_END_SLOT,
         response_end,
     );
+    if response_start > 0.0 {
+        // 请求在起点后很快发出；建立连接各阶段未单独计时，均取抓取起点。
+        let fetch_start = (response_start * 0.05).min(0.5);
+        let fetch_start = (fetch_start * 10.0).round() / 10.0;
+        for slot in [PERFORMANCE_RESOURCE_FETCH_START_SLOT, PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_START_SLOT, PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_END_SLOT, PERFORMANCE_RESOURCE_CONNECT_START_SLOT, PERFORMANCE_RESOURCE_CONNECT_END_SLOT, PERFORMANCE_RESOURCE_REQUEST_START_SLOT] {
+            set_performance_entry_slot_number(scope, entry, slot, fetch_start.min(response_start));
+        }
+    }
     PerformanceNavigationTimingSlotDeclaration::new(performance_navigation_timing_type(
         navigation_type,
     ))
@@ -576,6 +584,12 @@ fn performance_timing_snapshot<'s>(
     let time_origin =
         performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0);
     let mut snapshot = PerformanceTimingSnapshot::new(time_origin);
+    if let Some(start) = performance_slot_number(scope, performance, PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT) {
+        let end = performance_slot_number(scope, performance, PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT).unwrap_or(start);
+        snapshot.response_start = legacy_timing_epoch_millis(time_origin + start);
+        snapshot.response_end = legacy_timing_epoch_millis(time_origin + end);
+        snapshot.dom_loading = snapshot.response_start;
+    }
     if let Some(timestamp) =
         performance_lifecycle_timestamp(scope, performance, DOM_CONTENT_LOADED_START_INDEX)
     {

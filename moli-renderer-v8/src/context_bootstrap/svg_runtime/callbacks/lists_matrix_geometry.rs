@@ -1014,96 +1014,71 @@ pub(super) fn svg_geometry_get_point_at_length_callback<'s>(
     rv.set(build_dom_point_like(scope, point.x, point.y).into());
 }
 
-pub(super) fn svg_text_content_get_number_of_chars_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Integer::new(scope, 0).into());
+/// 取得 receiver 的文字布局；不是已知节点或未连接文档时为空布局。
+fn text_layout<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::Object>) -> SvgTextLayout {
+    match crate::native_bridge::node_runtime_and_handle_from_object(scope, element) {
+        Ok((runtime, handle)) if unsafe { &*runtime }.dom_host().is_connected(handle) => svg_text_layout(unsafe { &*runtime }, handle),
+        _ => SvgTextLayout { chars: Vec::new(), ascent: 0.0, descent: 0.0 },
+    }
 }
 
-pub(super) fn svg_text_content_get_computed_text_length_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(v8::Number::new(scope, 0.0).into());
+/// 校验字符下标；越界抛 IndexSizeError 并返回 None。
+fn text_glyph<'a>(scope: &mut v8::PinScope<'_, '_>, layout: &'a SvgTextLayout, index: u32) -> Option<&'a SvgTextGlyph> {
+    let glyph = layout.chars.get(index as usize);
+    if glyph.is_none() { throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is greater than the maximum bound ({}).", layout.chars.len())); }
+    glyph
 }
 
-pub(super) fn svg_text_content_get_substring_length_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(parsed) = webidl::parse_args::<SvgTextSubstringArgs>(scope, &args) else {
-        return;
-    };
-    let _ = (parsed.charnum, parsed.nchars);
-    rv.set(v8::Number::new(scope, 0.0).into());
+pub(super) fn svg_text_content_get_number_of_chars_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let count = text_layout(scope, args.this()).chars.len();
+    rv.set_int32(count as i32);
 }
 
-pub(super) fn svg_text_content_get_start_position_of_char_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else {
-        return;
-    };
-    let _ = parsed.charnum;
-    rv.set(build_dom_point_like(scope, 0.0, 0.0).into());
+pub(super) fn svg_text_content_get_computed_text_length_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let length = text_layout(scope, args.this()).chars.iter().map(|glyph| glyph.width).sum::<f64>();
+    rv.set(v8::Number::new(scope, f64::from(length as f32)).into());
 }
 
-pub(super) fn svg_text_content_get_end_position_of_char_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else {
-        return;
-    };
-    let _ = parsed.charnum;
-    rv.set(build_dom_point_like(scope, 0.0, 0.0).into());
+pub(super) fn svg_text_content_get_substring_length_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<SvgTextSubstringArgs>(scope, &args) else { return; };
+    let layout = text_layout(scope, args.this());
+    if text_glyph(scope, &layout, parsed.charnum).is_none() { return; }
+    let length = layout.chars.iter().skip(parsed.charnum as usize).take(parsed.nchars as usize).map(|glyph| glyph.width).sum::<f64>();
+    rv.set(v8::Number::new(scope, f64::from(length as f32)).into());
 }
 
-pub(super) fn svg_text_content_get_extent_of_char_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else {
-        return;
-    };
-    let _ = parsed.charnum;
-    rv.set(build_zero_dom_rect_like(scope).into());
+pub(super) fn svg_text_content_get_start_position_of_char_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else { return; };
+    let layout = text_layout(scope, args.this());
+    let Some(glyph) = text_glyph(scope, &layout, parsed.charnum) else { return; };
+    rv.set(build_dom_point_like(scope, glyph.x, glyph.y).into());
 }
 
-pub(super) fn svg_text_content_get_rotation_of_char_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else {
-        return;
-    };
-    let _ = parsed.charnum;
-    rv.set(v8::Number::new(scope, 0.0).into());
+pub(super) fn svg_text_content_get_end_position_of_char_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else { return; };
+    let layout = text_layout(scope, args.this());
+    let Some(glyph) = text_glyph(scope, &layout, parsed.charnum) else { return; };
+    rv.set(build_dom_point_like(scope, glyph.x + glyph.width, glyph.y).into());
 }
 
-pub(super) fn svg_text_content_get_char_num_at_position_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(_point) = optional_dom_point_init_arg(
-        scope,
-        &args,
-        0,
-        "SVGTextContentElement.getCharNumAtPosition",
-    ) else {
-        return;
-    };
-    rv.set(v8::Integer::new(scope, -1).into());
+pub(super) fn svg_text_content_get_extent_of_char_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else { return; };
+    let layout = text_layout(scope, args.this());
+    let Some(glyph) = text_glyph(scope, &layout, parsed.charnum) else { return; };
+    rv.set(build_dom_rect_like(scope, glyph.x, glyph.y - layout.ascent, glyph.width, layout.ascent + layout.descent).into());
+}
+
+pub(super) fn svg_text_content_get_rotation_of_char_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<SvgTextCharacterIndexArgs>(scope, &args) else { return; };
+    let layout = text_layout(scope, args.this());
+    if text_glyph(scope, &layout, parsed.charnum).is_some() { rv.set(v8::Number::new(scope, 0.0).into()); }
+}
+
+pub(super) fn svg_text_content_get_char_num_at_position_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(point) = optional_dom_point_init_arg(scope, &args, 0, "SVGTextContentElement.getCharNumAtPosition") else { return; };
+    let layout = text_layout(scope, args.this());
+    let index = layout.chars.iter().position(|glyph| (glyph.x..glyph.x + glyph.width).contains(&point.x) && (glyph.y - layout.ascent..=glyph.y + layout.descent).contains(&point.y));
+    rv.set_int32(index.map_or(-1, |index| index as i32));
 }
 
 pub(super) fn svg_text_content_select_substring_callback<'s>(

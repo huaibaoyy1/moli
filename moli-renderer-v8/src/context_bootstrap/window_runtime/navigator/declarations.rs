@@ -605,11 +605,39 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
             return;
         }
     };
-    let state = unsafe { (&*host_ptr).permission_state(&permission_name) };
-    let status = build_permission_status_object(scope, &permission_name, state).into();
+    if let Some(message) = permission_unavailable_message(&permission_name) {
+        let message = format!("Failed to execute 'query' on 'Permissions': {message}");
+        let error = v8_string(scope, &message).map(|message| v8::Exception::type_error(scope, message)).unwrap_or_else(|| v8::undefined(scope).into());
+        let _ = resolver.reject(scope, error);
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
+    let host = unsafe { &*host_ptr };
+    // 运行期明确授权优先于画像配置，画像配置优先于 Chrome 默认值。
+    let configured = (!host.has_permission_override(&permission_name)).then(|| crate::fingerprint_profile::profile(scope)).flatten()
+        .and_then(|profile| profile.section("permissions")?.get(&permission_name)?.as_str().map(str::to_owned))
+        .filter(|state| matches!(state.as_str(), "granted" | "denied" | "prompt"));
+    let state = configured.unwrap_or_else(|| host.permission_state(&permission_name).to_owned());
+    let status = build_permission_status_object(scope, &permission_name, &state).into();
     let _ = resolver.resolve(scope, status);
     rv.set(resolver.get_promise(scope).into());
 }
+
+/// Chrome 154 认识但默认未开放的权限名对应的报错正文；其余名称返回 None。
+fn permission_unavailable_message(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "ambient-light-sensor" => "GenericSensorExtraClasses flag is not enabled.",
+        "nfc" => "Web NFC is not enabled.",
+        "speaker-selection" => "The Speaker Selection API is not enabled.",
+        "fullscreen" => "Fullscreen Permission only supports allowWithoutGesture:true.",
+        "web-app-installation" => "The Web App Install API is not enabled.",
+        "system-wake-lock" => "System Wake Lock is not enabled.",
+        _ => return None,
+    })
+}
+
+/// Chrome 154 的 `PermissionName` 枚举；不在表中的名称按 WebIDL 枚举错误拒绝。
+const PERMISSION_NAMES: &[&str] = &["accelerometer", "ambient-light-sensor", "background-fetch", "background-sync", "camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation", "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network-access", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation", "window-management"];
 
 fn permission_query_name<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -622,6 +650,12 @@ fn permission_query_name<'s>(
     )?;
     let descriptor =
         webidl::parse_dictionary_object::<PermissionDescriptorMembers>(scope, descriptor_object)?;
+
+    if !PERMISSION_NAMES.contains(&descriptor.name.as_str()) {
+        let message = format!("Failed to execute 'query' on 'Permissions': Failed to read the 'name' property from 'PermissionDescriptor': The provided value '{}' is not a valid enum value of type PermissionName.", descriptor.name);
+        throw_type_error(scope, &message);
+        return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("Permissions.query", 1)));
+    }
 
     if descriptor.name == "midi" {
         // Permissions first converts the raw object to PermissionDescriptor,

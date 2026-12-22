@@ -209,11 +209,14 @@ fn storage_manager_usage_bytes(
                 0,
             )
         });
+    let total = web_storage_usage.saturating_add(indexed_db_usage).saturating_add(cache_storage_usage).saturating_add(opfs_usage);
+    // Chrome 对外只报告“已用量 + 10 GiB”的固定配额，不透露磁盘大小；这里只改报告值，真实写入限制不变。
+    // 站点自己给桶设过配额时如实返回；配置 `storage.quota` 可以指定报告值。
+    let quota = if quota == crate::context_bootstrap::DEFAULT_ORIGIN_STORAGE_QUOTA_BYTES {
+        crate::fingerprint_profile::profile(scope).and_then(|profile| profile.section("storage")?.get("quota")?.as_u64()).unwrap_or_else(|| total.saturating_add(10 * 1024 * 1024 * 1024))
+    } else { quota };
     StorageUsageSnapshot {
-        total: web_storage_usage
-            .saturating_add(indexed_db_usage)
-            .saturating_add(cache_storage_usage)
-            .saturating_add(opfs_usage),
+        total,
         quota,
         indexed_db: indexed_db_usage,
         cache_storage: cache_storage_usage,

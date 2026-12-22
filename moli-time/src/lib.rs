@@ -11,7 +11,7 @@ mod resolution;
 pub mod page_timezone;
 pub use page_timezone::{epoch_millis_for_local_wall_clock, format_date_local_date_string, format_date_local_string, format_date_local_time_string, local_date_fields, local_time_zone_offset_seconds, local_wall_clock_as_utc_millis, time_zone_offset_seconds};
 pub use resolution::{PerformanceTimeOrigin, coarsened_epoch_millis, coarsened_monotonic_millis, dom_time_from_monotonic_micros, monotonic_clock_micros, monotonic_micros_at};
-pub use clock::{ClockAdvance, ClockParticipant, ClockSynchronization, PageClock};
+pub use clock::{ClockAdvance, ClockParticipant, ClockSynchronization, NavigationTiming, PageClock};
 pub use timers::{ReadyTimer, TimerId, TimerScheduler};
 
 pub fn unix_epoch_millis() -> f64 {

@@ -70,6 +70,15 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | `matchMedia` | 查询字符串到布尔值的映射，供 `MediaQueryList.matches` 和状态比较读取。 | 先查原查询，再查规范化查询。缺失或非布尔值由视口和媒体设置计算。 |
 | `video.canPlay` | MIME 类型字符串到返回值字符串的映射，用于视频元素 `canPlayType()`。正常返回值使用 `""`、`"maybe"` 或 `"probably"`。 | MIME 键按传入文本查找，无配置行时走原生能力判断。 |
 | `featurePolicy.features`、`featurePolicy.allowedFeatures` | 支持字符串数组或逗号分隔字符串，供 `document.featurePolicy` 的列表、允许性及来源查询读取。 | 缺省为空列表。它影响查询返回值，真实权限判定另有入口。 |
+| `fonts.installed` | 字体族名字符串数组，供 `FontFace` 的 `local()` 来源判断是否已安装。 | 省略时为 Windows 11 自带字体；提供数组则整体替换，空数组表示一个都没有。 |
+| `media.types` | 以完整类型文本为键的对象，值可含 `canPlayType`、`mediaSource`、`mediaRecorder`、`decoding: {supported, smooth, powerEfficient}`。 | 省略的类型或字段按 Chrome 154 默认规则回答；`video.canPlay` 仍可用且只影响 `canPlayType`。 |
+| `permissions` | 权限名到 `granted`、`denied`、`prompt` 的映射，供 `navigator.permissions.query()`。 | 省略时为 Chrome 154 新用户目录的默认状态；运行期明确授权优先于本配置。 |
+| `storage.quota` | `navigator.storage.estimate()` 报告的字节数。 | 省略时为“已用量 + 10 GiB”；只改报告值，不改真实写入限制。 |
+| `keyboard.layout` | 物理键名到字符的映射，供 `navigator.keyboard.getLayoutMap()`。 | 省略时为 48 键美式布局；提供后整体替换。 |
+| `mediaDevices.supportedConstraints` | 约束名数组，供 `getSupportedConstraints()`。 | 省略时为 Chrome 154 桌面版的 36 项；提供后整体替换。 |
+| `document.pictureInPictureEnabled`、`navigator.cpuPerformance` | 布尔值；1 到 4 的整数。 | 默认分别为 `true`、`2`。 |
+| `screen.screenX`、`screen.screenY` | 窗口坐标整数，同时作用于 `screenLeft`、`screenTop`。 | 默认均为 `10`。 |
+| `canvas.webglData` | WebGL1 `readPixels` 的像素数据。 | 省略时按当前清屏颜色返回。 |
 | `canvas`、`audio` | 分区内的动态映射及采样列表，见下节。 | 键未命中时走对应 API 的原生分支。 |
 
 `userAgent`、`userAgentData`、`memory.jsHeapSizeLimit`、`resources`、`emulation` 和代理仍写在 `PageOptions` 顶层。CSS 支持、系统色、窗口 API 是否存在等由运行时实现决定。CLI 的 `--profile-dir` 表示浏览器持久化数据目录。 [顶层配置表](MOLI_CONFIGURATION.md#pageoptions-参数) · [Navigator](../moli-renderer-v8/src/context_bootstrap/navigator_runtime/navigator/install.rs) · [Screen](../moli-renderer-v8/src/context_bootstrap/navigator_runtime/screen.rs) · [语音默认值](../moli-renderer-v8/src/context_bootstrap/speech_synthesis.rs) · [资源计时](../moli-renderer-v8/src/context_bootstrap/performance_runtime/entries.rs)

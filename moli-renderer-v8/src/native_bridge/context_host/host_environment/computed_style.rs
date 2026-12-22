@@ -1371,6 +1371,11 @@ impl JsContextHost {
         self.permission_state_for_origins(permission_name, &current_origin, &current_origin)
     }
 
+    /// 判断是否已有针对该权限的运行期授权；参数为权限名，不区分来源。
+    pub(crate) fn has_permission_override(&self, permission_name: &str) -> bool {
+        self.permission_overrides.iter().any(|entry| permission_override_name(entry).is_some_and(|name| permission_names_match(name, permission_name)))
+    }
+
     pub(crate) fn permission_state_for_origins(
         &self,
         permission_name: &str,
@@ -1405,7 +1410,9 @@ impl JsContextHost {
         }
 
         default_state.unwrap_or(match permission_name {
-            "background-sync" | "periodic-background-sync" | "persistent-storage" => "granted",
+            // Chrome 154 新用户目录下未经授权时的实测状态。
+            "background-fetch" | "background-sync" | "accelerometer" | "gyroscope" | "magnetometer" | "screen-wake-lock" | "clipboard-write" | "payment-handler" | "storage-access" | "keyboard-lock" | "pointer-lock" => "granted",
+            "periodic-background-sync" => "denied",
             _ => "prompt",
         })
     }

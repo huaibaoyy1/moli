@@ -901,10 +901,14 @@ fn media_recorder_empty_method<'s>(
     }
 }
 
+/// 判断录制类型是否受支持；配置 `media.types[类型].mediaRecorder` 优先，否则按 Chrome 默认规则。
 fn media_recorder_is_type_supported<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(v8::undefined(scope).into());
+    if args.length() == 0 { throw_type_error(scope, "Failed to execute 'isTypeSupported' on 'MediaRecorder': 1 argument required, but only 0 present."); return; }
+    let Some(media_type) = args.get(0).to_string(scope).map(|value| value.to_rust_string_lossy(scope)) else { return; };
+    let configured = crate::fingerprint_profile::media_type_value(scope, &media_type, "mediaRecorder").and_then(|value| value.as_bool());
+    rv.set_bool(configured.unwrap_or_else(|| moli_web_mime::is_media_recorder_type_supported(&media_type)));
 }

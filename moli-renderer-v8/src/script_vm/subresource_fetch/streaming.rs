@@ -1722,6 +1722,19 @@ impl ScriptVm {
                             trace_fields,
                             record_started,
                         );
+                        if matches!(&streaming.pending.continuation, PendingSubresourceContinuation::Fetch(_)) {
+                            crate::context_bootstrap::record_resource_performance_entry(
+                                scope,
+                                crate::context_bootstrap::ResourcePerformanceEntry::from_streaming_network_response(
+                                    streaming.pending.info.url.as_str(),
+                                    "fetch",
+                                    Some(streaming.pending.load.started_unix_millis()),
+                                    &streaming.head,
+                                    response_body_size,
+                                ),
+                            );
+                        }
+                        let started_unix_millis = streaming.pending.load.started_unix_millis();
                         if let PendingSubresourceContinuation::Xhr(xhr) =
                             streaming.pending.continuation
                             && let Some(response_body) = xhr_delivery_body
@@ -1733,7 +1746,7 @@ impl ScriptVm {
                                 crate::context_bootstrap::ResourcePerformanceEntry::from_streaming_network_response(
                                     streaming.pending.info.url.as_str(),
                                     "xmlhttprequest",
-                                    None,
+                                    Some(started_unix_millis),
                                     &streaming.head,
                                     response_body_size,
                                 ),

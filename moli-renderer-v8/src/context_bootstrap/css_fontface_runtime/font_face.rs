@@ -7,6 +7,7 @@ use crate::{
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod descriptors;
+pub(super) mod loading;
 use descriptors::{FONT_FACE_WRITABLE_ATTRIBUTES, parse_font_face_descriptors};
 
 #[derive(WebApiObject)]
@@ -326,17 +327,18 @@ pub(in crate::context_bootstrap) fn font_face_constructor_callback<'s>(
             FontFaceConstructorSource::Css(source) => source,
             FontFaceConstructorSource::Binary(_) => String::new(),
         };
-        let loaded = super::query::make_rejected_dom_exception_promise(
-            scope,
-            "SyntaxError",
-            "Invalid FontFace descriptor.",
-        );
+        let message = format!("Failed to set '{}' as a property value.", invalid_descriptor_text(scope, args.get(2)));
+        let loaded = super::query::make_rejected_dom_exception_promise(scope, "SyntaxError", &message);
         (source, "error", Some(loaded))
     } else {
         match parsed.source {
+            FontFaceConstructorSource::Css(source) if moli_css_parse::normalize_font_face_src(&source).is_some() => {
+                let loaded = loading::pending_loaded_promise(scope, this);
+                (source, "unloaded", loaded)
+            }
             FontFaceConstructorSource::Css(source) => {
-                let loaded = resolved_promise(scope, this.into());
-                (source, "loaded", loaded)
+                let loaded = super::query::make_rejected_dom_exception_promise(scope, "SyntaxError", &format!("The source provided ('{source}') could not be parsed as a value list."));
+                (source, "error", Some(loaded))
             }
             FontFaceConstructorSource::Binary(bytes)
                 if moli_web_mime::sniff_font_mime_type(&bytes).is_some() =>
@@ -355,7 +357,7 @@ pub(in crate::context_bootstrap) fn font_face_constructor_callback<'s>(
         }
     };
     FontFaceObjectDeclaration::new(
-        parsed.family,
+        serialized_family(&parsed.family),
         source,
         style,
         weight,
@@ -375,6 +377,25 @@ pub(in crate::context_bootstrap) fn font_face_constructor_callback<'s>(
     .initialize(scope, this)
     .expect("FontFace declaration should initialize object");
     rv.set(this.into());
+}
+
+/// 字体族按 CSS 标识符规则输出，含空格或特殊字符时加双引号。
+fn serialized_family(family: &str) -> String {
+    let name = family.trim().trim_matches(|ch| matches!(ch, '"' | '\''));
+    let plain = !name.is_empty() && !name.starts_with(|ch: char| ch.is_ascii_digit()) && name.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
+    if plain { name.to_owned() } else { format!("\"{name}\"") }
+}
+
+/// 找出第一个无效描述符的原文，用于报错；读取失败时返回空串。
+fn invalid_descriptor_text<'s>(scope: &mut v8::PinScope<'s, '_>, descriptors: v8::Local<'s, v8::Value>) -> String {
+    let Ok(descriptors) = v8::Local::<v8::Object>::try_from(descriptors) else { return String::new(); };
+    let names = ["style", "weight", "stretch", "variant", "featureSettings", "variationSettings", "display", "unicodeRange", "ascentOverride", "descentOverride", "lineGapOverride", "sizeAdjust"];
+    for (name, attribute) in names.iter().zip(&FONT_FACE_WRITABLE_ATTRIBUTES[1..]) {
+        let Some(value) = descriptors.get(scope, v8str(scope, name).into()).filter(|value| !value.is_undefined()) else { continue; };
+        let text = value.to_rust_string_lossy(scope);
+        if attribute.parse(&text).is_none() { return text; }
+    }
+    String::new()
 }
 
 fn font_face_constructor_source_arg<'s>(
@@ -411,6 +432,7 @@ pub(in crate::context_bootstrap) fn font_face_load_callback<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let this = args.this();
+    loading::start(scope, this);
     super::events::notify_font_face_set_owners_of_load(scope, this);
     if let Some(loaded) = font_face_slot_value(scope, this, FONT_FACE_LOADED_SLOT) {
         rv.set(loaded);

@@ -246,8 +246,9 @@ impl Default for ViewportSurface {
             screen_height: profile.screen_height as u32,
             screen_avail_width: profile.screen_avail_width as u32,
             screen_avail_height: profile.screen_avail_height as u32,
-            window_x: 0,
-            window_y: 0,
+            // Chrome 首个窗口的默认摆放位置。
+            window_x: 10,
+            window_y: 10,
             screen_orientation: Default::default(),
             emulated_view: None,
         }

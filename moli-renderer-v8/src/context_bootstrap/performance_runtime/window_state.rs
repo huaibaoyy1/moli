@@ -63,6 +63,8 @@ pub(crate) fn bind_window_navigation_response_timing(
     window: v8::Local<'_, v8::Object>,
     timing: Option<crate::runtime::RendererNavigationResponseTiming>,
 ) {
+    let clock_timing = moli_v8_platform::current_clock().and_then(|clock| clock.take_navigation_timing());
+    let timing = timing.or_else(|| clock_timing.map(|timing| crate::runtime::RendererNavigationResponseTiming { response_start_millis: timing.response_start_millis, response_end_millis: timing.response_end_millis }));
     let (start, end): (v8::Local<'_, v8::Value>, v8::Local<'_, v8::Value>) = match timing {
         Some(timing) => (
             v8::Number::new(scope, timing.response_start_millis).into(),
@@ -127,7 +129,9 @@ pub(in crate::context_bootstrap) fn install_default_window_performance_seed<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
-    bind_window_performance_seed(scope, window, "navigate", crate::context_bootstrap::performance_time_origin_now())
+    // 主文档的时间原点是导航发起时刻；子文档在建立 Realm 后会写入自己的原点。
+    let origin = moli_v8_platform::current_clock().and_then(|clock| clock.navigation_timing()).map_or_else(crate::context_bootstrap::performance_time_origin_now, |timing| timing.origin);
+    bind_window_performance_seed(scope, window, "navigate", origin)
 }
 
 pub(in crate::context_bootstrap) fn build_window_performance_for_receiver<'s>(

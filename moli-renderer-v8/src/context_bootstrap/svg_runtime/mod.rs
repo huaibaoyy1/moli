@@ -24,6 +24,7 @@ mod simple_elements;
 mod advanced_elements;
 mod remaining_elements;
 mod point;
+mod text_metrics;
 mod element_surface;
 pub(crate) use callbacks::svg_box_animated_length_getter;
 

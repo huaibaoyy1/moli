@@ -210,7 +210,7 @@ struct NavigatorPrototypeDeclaration {
     send_beacon: (),
     #[webapi(method, length = 1, callback = navigator_vibrate_callback)]
     vibrate: (),
-    #[webapi(accessor_property = "cpuPerformance", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(accessor_property = "cpuPerformance", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator::cpuPerformance"))]
     cpu_performance: (),
     #[webapi(accessor_property = "deprecatedRunAdAuctionEnforcesKAnonymity", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator"))]
     deprecated_run_ad_auction_enforces_k_anonymity: (),

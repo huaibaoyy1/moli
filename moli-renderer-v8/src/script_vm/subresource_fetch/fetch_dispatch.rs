@@ -698,7 +698,7 @@ impl ScriptVm {
                                 crate::context_bootstrap::ResourcePerformanceEntry::from_network_response(
                                     pending.info.url.as_str(),
                                     "xmlhttprequest",
-                                    None,
+                                    Some(pending.load.started_unix_millis()),
                                     &observable_response,
                                 ),
                             );
