@@ -205,6 +205,25 @@ const NODE_BRIDGE_DESCRIPTORS: &[BridgeDescriptor] = &[
         web_api_interfaces::SVGFETurbulenceElement::DESCRIPTOR,
         ELEMENT_GROUPS,
     ),
+    descriptor(web_api_interfaces::SVGTextPathElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGMarkerElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGStopElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGClipPathElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGMaskElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFilterElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGViewElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEBlendElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEColorMatrixElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEDiffuseLightingElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEDisplacementMapElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEDistantLightElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEFuncAElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEFuncBElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEFuncGElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEFuncRElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEMorphologyElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGFEPointLightElement::DESCRIPTOR, ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::SVGComponentTransferFunctionElement::DESCRIPTOR, ELEMENT_GROUPS),
     descriptor(
         web_api_interfaces::SVGForeignObjectElement::DESCRIPTOR,
         ELEMENT_GROUPS,
@@ -370,6 +389,12 @@ const NODE_BRIDGE_DESCRIPTORS: &[BridgeDescriptor] = &[
             svg_gradient_transform: false,
         },
     ),
+    descriptor(web_api_interfaces::HTMLCameraElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLFencedFrameElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLGeolocationElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLMicrophoneElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLSelectedContentElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
+    descriptor(web_api_interfaces::HTMLUserMediaElement::DESCRIPTOR, HTML_ELEMENT_GROUPS),
     descriptor(
         web_api_interfaces::HTMLUnknownElement::DESCRIPTOR,
         HTML_ELEMENT_GROUPS,
@@ -787,6 +812,18 @@ pub(crate) fn node_bridge_descriptor(name: &str) -> Option<&'static BridgeDescri
 #[cfg(test)]
 mod tests {
     use super::{SpecializedTemplateInstaller, node_bridge_descriptor};
+
+    /// 标签映射到的接口没有包装模板时，首次访问该元素会使整个进程崩溃。
+    #[test]
+    fn every_html_element_interface_has_a_wrapper_template() {
+        let missing: Vec<_> = crate::context_bootstrap::specs::constructor_specs()
+            .iter()
+            .map(|spec| spec.interface.name())
+            .filter(|name| name.starts_with("HTML") && name.ends_with("Element"))
+            .filter(|name| node_bridge_descriptor(name).is_none())
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 
     #[test]
     fn descriptor_maps_specialized_template_installers() {

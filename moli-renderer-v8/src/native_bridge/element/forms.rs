@@ -5,7 +5,7 @@ use crate::dom::{
 use crate::{
     construct_form_data_entries_for_form, custom_elements,
     document_runtime::DomHandle,
-    form_data_entries_multipart_body_with_prefix, form_data_entries_to_string_pairs,
+    form_data_entries_multipart_body, form_data_entries_to_string_pairs,
     form_data_object_from_entries,
     util::{throw_type_error, v8_string},
     webidl,
@@ -201,17 +201,15 @@ pub(in crate::native_bridge) use self::select::{
     select_size_getter_function, select_size_setter_function, select_value_getter_function,
     select_value_setter_function, set_select_indexed_option,
 };
+pub(crate) use self::simple_controls::map_areas_getter;
 pub(in crate::native_bridge) use self::simple_controls::{
-    button_command_for_element_getter_function, button_command_for_element_setter_function,
+    set_element_reflection, set_element_reflection_return_value,
     button_disabled_getter_function, button_disabled_setter_function,
     button_form_action_getter_function, button_form_action_setter_function,
     button_form_enctype_getter_function, button_form_enctype_setter_function,
     button_form_method_getter_function, button_form_method_setter_function,
     button_form_no_validate_getter_function, button_form_no_validate_setter_function,
     button_form_target_getter_function, button_form_target_setter_function,
-    button_interest_for_element_getter_function, button_interest_for_element_setter_function,
-    button_popover_target_action_getter_function, button_popover_target_action_setter_function,
-    button_popover_target_element_getter_function, button_popover_target_element_setter_function,
     button_type_getter_function, button_type_setter_function, button_value_getter_function,
     button_value_setter_function, datalist_options_getter_function,
     fieldset_disabled_getter_function, fieldset_disabled_setter_function,

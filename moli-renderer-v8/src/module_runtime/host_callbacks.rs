@@ -131,8 +131,8 @@ fn queue_native_dynamic_import<'s>(
     let resolved_url = if child_handle.is_none() {
         match host.resolve_module_specifier_with_base(specifier, &base_url) {
             Ok(url) => Some(url),
-            Err(error) => {
-                reject_dynamic_import(scope, resolver, &error);
+            Err(_) => {
+                reject_dynamic_import(scope, resolver, &crate::script_exception::dynamic_import_resolve_message(specifier));
                 return;
             }
         }
@@ -275,7 +275,7 @@ fn reject_dynamic_import<'s>(
     message: &str,
 ) {
     let exception = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, exception);
 }
@@ -322,6 +322,6 @@ fn import_meta_resolve_callback(
             };
             rv.set(value.into());
         }
-        Err(error) => throw_type_error(scope, &error),
+        Err(_) => throw_type_error(scope, &crate::script_exception::import_meta_resolve_message(&specifier)),
     }
 }

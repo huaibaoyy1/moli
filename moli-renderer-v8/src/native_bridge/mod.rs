@@ -7,6 +7,7 @@ mod collections;
 mod context_host;
 mod current_input;
 pub(crate) use context_host::{
+    default_permission_state,
     JsContextHost, JsContextHostPageTaskCapabilities, PendingScrollObservableEffects,
     PostParseAutofocusAdmission, ServiceWorkerWindowOwner,
 };
@@ -37,10 +38,10 @@ pub(crate) use history_queue::{
     NavigationAttemptId, PendingHistoryTraversal, PendingHistoryTraversalAction,
     PendingNavigationApiTaskAction, PendingNavigationFinishedResult, PendingNavigationResult,
 };
-use identity::{BridgeHandle, BridgeIdentityStore, DomTokenListKind, ReflectorId};
+use identity::{BridgeHandle, BridgeIdentityStore, ReflectorId};
 use identity::{CollectionKind, LiveCollectionDescriptor, LiveCollectionQueryKind};
 pub(crate) use identity::{
-    ComputedStyleDescriptor, ComputedStylePseudoKey, ComputedStyleTargetKey,
+    ComputedStyleDescriptor, ComputedStylePseudoKey, ComputedStyleTargetKey, DomTokenListKind,
     clear_context_wrapper_cache_for_teardown,
 };
 
@@ -81,7 +82,7 @@ pub(crate) use node::branded_node_handle;
 pub(crate) use node::{
     current_or_live_delegate_node_arg_handle, node_or_foreign_arg_handle_allow_detached,
     node_relevant_context, node_runtime_and_handle_from_object,
-    node_runtime_and_handle_from_object_or_detached, validate_pre_insert_handles,
+    node_runtime_and_handle_from_object_or_detached, throw_hierarchy_error, validate_pre_insert_handles,
 };
 pub(crate) use node::{install_character_data_template_bindings, install_node_template_bindings};
 

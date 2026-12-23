@@ -45,6 +45,24 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 - 【证据】见 MOLI_IMPROVEMENTS 2026-12-19 / S380。
 - 【未做】第三至五组：`navigator.language` 默认跟随、界面文案本地化、字体/语音/键盘，待用户决定。
 
+## S381 Node 绑定加固（20261219）
+
+```text
+审查实测(已完成) -> 2 宿主控制防劫持 \
+                 -> 3 超时只关单个 Page  +-> CI 编译 -> arm64 验收 -> 文档/更新记录 -> 合并(用户决定)
+                 -> 4 退出段错误        /
+```
+
+- 【状态】已验收（arm64 SDK）；三平台构建通过，Windows/x64 只构建未运行；待用户决定是否合并。提交 39ac4fc38c、e85b96df3e（首次运行 50447856695 因 `v8str` 需 'static 失败），Actions 50448943318。
+- 【前置】用户 2026-12-19 要求审查 Node 绑定；决定做第 2、3、4 条，第 1 条（隐藏 `window.huaibao`）因破坏现有页面调用不做，第 5 条（`evaluate(fn, ...args)`）暂不做。
+- 【文件】
+  - 2：`moli-renderer-v8/src/context_bootstrap/{huaibao.rs,shared/slots.rs}`、`execution.rs`、`script_vm/{support,runtime_evaluation}.rs`、`runtime/{owner.rs,owner/page_commands.rs,page_surface/commands.rs}`、`moli-core/src/{page/js_evaluation.rs,runtime/embed_support.rs}`、`moli-embed/src/{owner.rs,owner/page.rs}`、`bindings/node/{index.js,index.d.ts}`
+  - 3：同上 moli-embed/moli-core/renderer 文件
+  - 4：`vendor/v8-152.2.0/src/platform_ext.cc`
+  - 文档与示例：`Huaibao/HUAIBAO_PAGE_CONCURRENCY.md`、`Huaibao/examples/host-controls/timeout-node.mjs`、`Huaibao/examples/README.md`、`Huaibao/PUBLIC_FILES.json`、`.gitignore`（仅示例白名单一行）
+- 【证据】审查阶段（旧 SDK `dl-s380b`）：页面替换 `window.huaibao` 后宿主 `clock.state()` 返回 `"REPLACED"`；任一操作超 60 秒作废整个 engine；段错误 3/3 复现，gdb 栈为 `render_runtime` 线程 `OwnedIsolate::drop -> v8__Platform__UnwrapClockPlatform` 访问 exit 已析构的静态表。修复后验收见 MOLI_IMPROVEMENTS / HUAIBAO_UPDATES 2026-12-19 / S381。
+- 【未做】`page-concurrency-regression.mjs`（需 dev 产物）；主文档只有响应头时关闭要等网络超时，已记 PLAN/DEBT.md。
+
 ## S379 按 Chromium 对照修可检测差异（20261217）
 
 - 【状态】已完成（arm64 SDK 验收通过；Windows/x64 只构建未运行）。提交 d3620b696f + d0d52db2c2，Actions 50086262394。
@@ -1096,3 +1114,80 @@ S360 录制工具 -> S361 用户录制(人工) -> S362 分析与基线对比 -> 
 
 详见 [EXECUTION_PLAN_HISTORY_20261209_3.md](EXECUTION_PLAN_HISTORY_20261209_3.md) 中同名阶段，原证据与状态完整保留。
 
+
+## S382 Firefox 身份调研（20261219）
+
+- 【状态】调研完成，待用户决定开发范围；计划书见 [S-firefox-persona.md](S-firefox-persona.md)。
+- 【前置】用户 2026-12-19 要求：通过配置项让 Page 表现为 Firefox，不二开 Gecko/SpiderMonkey；先列出 V8 内部做不到的项、需要改动的模块与精度问题，写成文档再决定开发。Mac/Safari 后续再看。
+- 【文件】`PLAN/S-firefox-persona.md`；对照脚本 `scripts/gc-bench/{firefox-probe.html,firefox-math-probe.html,firefox-oracle.cjs,firefox-diff.cjs,tls-hello-capture.cjs}`。
+- 【证据】Firefox 162.0.1 官方 Linux aarch64 包（SHA512 校验通过）、无头 Chromium 130.0.6723.31、S381 arm64 SDK，2026-12-19 采集，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。
+
+## S383 时钟精度修复（20261219）
+
+- 【状态】已验收（arm64 SDK）；构建 Actions 50495883374，验收与回归见 MOLI_IMPROVEMENTS 2026-12-19 / S383。
+- 【前置】用户 2026-12-19 决定先修 S382 §3.8 的两个时钟问题，再考虑 Math 库替换。
+- 【文件】`moli-time/src/resolution.rs`、`moli-renderer-v8/src/context_bootstrap/{shared/time.rs,performance_runtime.rs,performance_runtime/install/entries.rs,chrome_runtime.rs}`、`moli-renderer-v8/src/worker/global_scope/performance.rs`；验收脚本 `scripts/gc-bench/s383-accept.cjs`。
+- 【证据】`resolution.rs` 单测 7/7（rustc 单独编译，连跑 5 次）；验收脚本在旧 SDK `dl-s381` 上失败 7 项。
+
+## S384 浏览器身份改造交接（20261219）
+
+- 【状态】文档完成，开发未开始，等用户决定先做哪个工作包。
+- 【文件】总入口 [S-persona-handoff.md](S-persona-handoff.md)（Firefox、Safari、Mac 版 Chrome 的工作包、文件落点、验收与复现命令）；Firefox 依据 [S-firefox-persona.md](S-firefox-persona.md)；新增脚本 `scripts/gc-bench/{jsc-oracle.cjs,mac-chrome-check.cjs}`。
+- 【证据】jsc 2.52.6 与 S383 SDK 实测，结果在 `doc/evidence/firefox-oracle-20261219/`（本地）。
+- 【阻塞项】Windows/Mac 真机数据；真机采集入口尚未制作。
+- 【20261219 补充】API 表面全量采集：`doc/references/persona-surface/`（Firefox 实测、Safari 由 MDN 数据推得、Chrome Worker 缺口）；覆盖表与未采集项见交接文档 §2.5。
+- 【20261219 Chrome 154 复核】改用 Google Chrome 正式版 154.0.8037.92 对照：Math、报错、TLS、HTTP/2 设置一致；确认并登记 C1–C16 共 16 项缺陷（§2.6），均未修，等用户定范围。证据 `doc/evidence/chrome154-oracle-20261219/`（本地）。
+
+## S385 默认 Chrome 身份 C1–C6（20261219）
+
+- 【状态】已验收（arm64 SDK）；Windows 与 linux-x64 的最终编译等用户同意。
+- 【前置】用户 2026-12-19 指示“先修 C1-C6”；C7–C16 未授权。
+- 【文件】`moli-fetch/src/{blocking/mod.rs,blocking/priority.rs,wreq_transport.rs,wreq_transport/wire_headers.rs}`、`moli-renderer-v8/src/{runtime/page_vm/followed_navigation.rs,network/request_client.rs,network_host/headers/,network_host/image.rs,worker/global_scope/import_scripts.rs}`、四个 `webgl_*.rs`；验收脚本 `scripts/gc-bench/{s385-accept.cjs,headers-diff.cjs}`。
+- 【证据】Actions 50515065950；验收 30/30、10 套回归通过，详见 MOLI_IMPROVEMENTS 2026-12-19 / S385。
+- 【后续，均待用户决定】窗口初始化提速（跨源外壳与脱离节点方法改为用到才装、全局模板快照小样）；第三方依赖编译缓存；C7–C16。
+
+## S386 差异清单复核（20261221）
+
+- 【状态】复核完成，未改产品代码，等用户定批次。
+- 【前置】用户 2026-12-21 上传 `/opt/claude/补齐/MISSING.md` 要求查看。
+- 【文件】结论见 [S386-missing-triage.md](S386-missing-triage.md)；探针 `scripts/gc-bench/missing-probe/`。
+- 【证据】S385 arm64 SDK 对 Google Chrome 154.0.8037.92 与 159，Linux arm64 有界面，2026-12-21 采集。
+
+## S387 补齐差异清单（20261221 开始）
+
+- 【状态】已完成，A–G 全部实现并在 arm64 SDK 上验收；未合并 main，未编译 Windows 与 linux-x64。
+- 【前置】用户 2026-12-21 决定：渲染结果用配置返回，不做真实渲染；乙类既可配置，又要有符合 Chrome 154 的默认值；乙、丙两类全部做。
+- 【依据】[S386-missing-triage.md](S386-missing-triage.md)。
+- 【批次】均由主线程串行完成，每批单独提交，只编 arm64 验收：
+
+```
+A 跨域窗口（U3 U4 U5 G0 E23）
+B 报错文字（16 项）
+C WebGL 状态（F1 C3 E13 E20 W5，新发现的着色器、getError、getContextAttributes，WebGL1 readPixels 配置键）
+D 2D 画布、字体、SVG 文本（C2 G1 E24 E25 E30 命中判断 E39 E42 F2 F3 E21 F4 E49 W7 G2）
+E 计时、音频、WebRTC（S2 E48 T1 T3 C9 C10 F7）
+F 缺的接口与标签（E16 E27 E34 E35 E40 E43 E55 G4 V2 V3 V5 W2 W3）
+G 乙类默认值与配置入口（F5 V1 E14 E15 E18 E19 E22 E38 E52）
+```
+
+- 【提交】74f09217e9 至 5f2f7f6b6e，分支 `claude/webidl-template-leak`。
+- 【证据】Actions 50983228616（只编 linux-arm64）；结果见 [MOLI_IMPROVEMENTS S387](../doc/references/MOLI_IMPROVEMENTS.md)，剩余差异见 [DEBT.md](DEBT.md) 的 S387 各条。
+- 【后续】第二份清单见下方 S388。
+
+## S388 第二批差异、注入范围与单元测试（20261222 开始）
+
+- 【状态】已完成（arm64 已验收；未合并 main，未构建其他平台）
+- 【前置】用户 2026-12-22 同意清单全部项目；画布与字体度量默认值、`window` 名字顺序不做；不在本机编译。
+- 【依据】[S388-missing-batch2-triage.md](S388-missing-batch2-triage.md)。
+- 【批次】均由主线程串行完成：
+
+```
+A performance.now() 开销与 Windows 对比脚本
+B addInitScript 覆盖 Worker、已加载 iframe
+C 清单甲类 A1–A22、window 多余名字、不能 new 的接口、mediaDevices.devices
+D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理失败用例
+```
+
+- 【提交】776de78a18 至 e75a978206，分支 `claude/webidl-template-leak`。
+- 【证据】单测 Actions 51178582444（9049 条全部通过）；arm64 构建 Actions 51178576912；探针 101 个、回归 10 组结果见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S388。
+- 【后续】合并 main 前需用户同意触发全平台与 dev EXE 构建；懒加载图片是否加载待用户决定；剩余差异见 [DEBT.md](DEBT.md) 的 S388 各条。

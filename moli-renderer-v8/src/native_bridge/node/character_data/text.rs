@@ -1,6 +1,6 @@
 use super::helpers::{
     character_data_string, character_data_utf16_units, require_argument_count,
-    utf16_index_value_or_throw,
+    split_text_offset_or_throw,
 };
 use super::*;
 use crate::{native_bridge::document, util::utf16_len, webidl};
@@ -73,12 +73,7 @@ pub(in crate::native_bridge) fn node_split_text_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let Some(offset) = utf16_index_value_or_throw(
-        scope,
-        args.get(0),
-        utf16_len(&data),
-        webidl::Context::argument("Text", 1),
-    ) else {
+    let Some(offset) = split_text_offset_or_throw(scope, args.get(0), utf16_len(&data)) else {
         return;
     };
     let Some(new_handle) = runtime.split_text(scope, runtime_ptr, handle, offset, &data) else {

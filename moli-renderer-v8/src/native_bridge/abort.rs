@@ -12,7 +12,7 @@ mod statics;
 use crate::context_bootstrap::{abort_signal, abort_signal_events};
 pub(crate) use controller::{
     abort_controller_abort_callback, abort_controller_constructor_callback,
-    abort_controller_signal_getter_callback,
+    abort_controller_signal_getter_callback, controller_signal,
 };
 pub(crate) use signal::{
     abort_signal_aborted_getter_callback, abort_signal_reason_getter_callback,
@@ -503,7 +503,7 @@ pub(crate) fn dom_exception_value<'s>(
 }
 
 pub(crate) fn abort_error_value<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
-    dom_exception_value(scope, "The operation was aborted.", "AbortError")
+    dom_exception_value(scope, "signal is aborted without reason", "AbortError")
 }
 
 pub(super) fn timeout_error_value<'s>(

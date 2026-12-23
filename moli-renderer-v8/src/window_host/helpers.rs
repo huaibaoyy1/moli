@@ -135,6 +135,7 @@ pub(crate) fn finish_animation_frame_callback_batch(
     scope: &mut v8::PinScope<'_, '_>,
     timestamp: f64,
 ) {
+    crate::context_bootstrap::remember_animation_frame_time(scope, timestamp);
     let global = scope.get_current_context().global(scope);
     let pending_timestamp =
         get_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT)

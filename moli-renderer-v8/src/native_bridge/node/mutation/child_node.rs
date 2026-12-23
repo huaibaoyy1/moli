@@ -92,7 +92,7 @@ pub(in crate::native_bridge) fn node_before_callback<'s>(
         return;
     };
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 
@@ -162,7 +162,7 @@ pub(in crate::native_bridge) fn node_after_callback<'s>(
         return;
     };
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 
@@ -283,7 +283,7 @@ pub(in crate::native_bridge) fn node_replace_with_callback<'s>(
         return;
     };
     if !replaced {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
     }
 }
 

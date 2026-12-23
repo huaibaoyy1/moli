@@ -58,8 +58,7 @@ fn expand_accessor_callbacks(
 fn debug_member(callback: &syn::Path, attrs: &FieldAttrs, is_setter: bool) -> Option<proc_macro2::TokenStream> {
     let interface = attrs.interface.as_ref()?;
     let name = webapi_field_name_literal(attrs.name.as_ref())?;
-    let bulk = callback.segments.iter().any(|segment| segment.ident == "bulk_surface")
-        && callback.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "bulk_getter_callback" | "bulk_setter_callback" | "bulk_method_callback"));
+    let bulk = is_bulk_callback(callback);
     if attrs.receiver.is_none() && !bulk { return None; }
     let kind = if is_setter { 2u8 } else if matches!(attrs.kind, FieldKind::AccessorProperty) { 1u8 } else { 0u8 };
     let callback = callback.to_token_stream().to_string();
@@ -100,6 +99,20 @@ fn expand_callback(
     };
     let receiver_check = attrs.receiver.as_ref().map(|receiver| {
         let check = quote!(#receiver(scope, args.this()));
+        if attrs.self_checked {
+            // 非法接收者直接交给回调处理，不进入调试分派。
+            return quote! {
+                if !#check {
+                    // 检查已退役 Window 的代理会留下 V8 访问检查异常，不清除会盖过回调自己的结果。
+                    scope.reset();
+                    #callback(scope, args, rv);
+                    let __webidl_result = rv.get(scope);
+                    ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", __webidl_result);
+                    if scope.has_caught() { scope.rethrow(); }
+                    return;
+                }
+            };
+        }
         quote! {
             if !#check {
                 #receiver_error
@@ -109,6 +122,17 @@ fn expand_callback(
                 scope.rethrow();
                 return;
             }
+        }
+    });
+    // WebIDL 规定函数 length 等于必填参数个数；receiver 先于参数检查，无法确认 receiver 的成员由回调自行处理。
+    let required = attrs.length.filter(|length| *length > 0 && !attrs.self_checked && (attrs.receiver.is_some() || attrs.checks_arguments || matches!(attrs.kind, FieldKind::StaticMethod)) && matches!(attrs.kind, FieldKind::Method | FieldKind::StaticMethod));
+    let argument_check = required.map(|required| quote! {
+        if args.length() < #required {
+            ::moli_webapi_declare::__private::throw_missing_arguments(scope, #required, args.length());
+            let __webidl_result = rv.get(scope);
+            ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "threw", __webidl_result);
+            scope.rethrow();
+            return;
         }
     });
     let call_body = if let Some(member) = template_debug.then(|| debug_member(callback, attrs, is_setter)).flatten() {
@@ -122,6 +146,8 @@ fn expand_callback(
     } else {
         quote!(#callback(scope, args, rv);)
     };
+    let is_getter = matches!(attrs.kind, FieldKind::AccessorProperty);
+    let wraps_result = !attrs.raw_promise;
     let adapter = if returns_promise {
         quote! {
             fn __webapi_promise_callback<'s>(
@@ -130,7 +156,7 @@ fn expand_callback(
                 rv: ::moli_webapi_declare::v8::ReturnValue<'s>,
             ) {
                 ::moli_webapi_declare::__private::invoke_promise_callback(
-                    scope, args, rv, __webapi_callback,
+                    scope, args, rv, __webapi_callback, #interface, #operation, #is_getter, #wraps_result,
                 );
             }
             __webapi_promise_callback
@@ -147,6 +173,7 @@ fn expand_callback(
             ::moli_webapi_declare::v8::tc_scope!(let scope, scope);
             let __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name);
             #receiver_check
+            #argument_check
             #call_body
             let __webidl_status = if scope.has_caught() { "threw" } else if scope.can_continue() { "returned" } else { "terminated" };
             let __webidl_result = rv.get(scope);
@@ -157,11 +184,16 @@ fn expand_callback(
     }}
 }
 
+/// 生成对象成员的函数构建代码。
+///
+/// `error_context` 为 `(接口名, V8 ExceptionContext 取值)`：给出时经函数模板创建并登记，
+/// 使原生异常带上“Failed to execute …”；模板实例由 realm 缓存，因此只用于每个 realm 安装一次的声明。
 fn expand_function_builder(
     callback: &proc_macro2::TokenStream,
     length: i32,
     data: Option<&syn::Expr>,
     display_name: &proc_macro2::TokenStream,
+    error_context: Option<(&syn::Expr, u32)>,
 ) -> proc_macro2::TokenStream {
     // Evaluate callback state during installation, where both `scope` and
     // `self` exist. Merely carrying Rust state does not expose a JS property.
@@ -176,6 +208,21 @@ fn expand_function_builder(
                 )
             })?;
     });
+    if let Some((interface, context)) = error_context {
+        let data = if data.is_some() { quote!(::std::option::Option::Some(__webapi_callback_data)) } else { quote!(::std::option::Option::None) };
+        return quote! {{
+            #convert_data
+            ::moli_webapi_declare::__private::build_contextual_function(
+                scope,
+                ::moli_webapi_declare::v8::MapFnTo::<::moli_webapi_declare::v8::FunctionCallback>::map_fn_to(#callback),
+                #length,
+                #data,
+                #interface,
+                &#display_name,
+                #context,
+            )
+        }};
+    }
     let attach_data = data.map(|_| quote!(.data(__webapi_callback_data)));
     quote! {{
         #convert_data
@@ -227,6 +274,7 @@ fn expand_template_function_member(
             length: #length,
             data: #data,
             class_name: #class_name,
+            interface: #template_name,
             debug: #debug,
         }
     }

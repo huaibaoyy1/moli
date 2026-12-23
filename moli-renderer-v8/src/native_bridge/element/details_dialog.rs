@@ -270,7 +270,7 @@ fn dialog_set_open_state_for_handle(
         .set_dialog_modal(handle, open && modal);
 }
 
-fn dialog_is_modal(runtime: &JsContextHost, handle: DomHandle) -> bool {
+pub(super) fn dialog_is_modal(runtime: &JsContextHost, handle: DomHandle) -> bool {
     runtime
         .dom_host()
         .node(handle)

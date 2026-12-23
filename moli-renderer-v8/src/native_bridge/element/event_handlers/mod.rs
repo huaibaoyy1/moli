@@ -41,6 +41,7 @@ pub(crate) fn invalidate_event_handler_content_attribute(
     body_onload::invalidate_body_window_event_attribute_handler(scope, runtime, handle, name);
 }
 
+pub(in crate::native_bridge::element) use generic::{event_handler_property_value_for_target, set_event_handler_property_for_target};
 pub(crate) use generic::{document_event_handler_getter_function, document_event_handler_setter_function};
 
 pub(crate) use generic::legacy_event_handler_receiver;

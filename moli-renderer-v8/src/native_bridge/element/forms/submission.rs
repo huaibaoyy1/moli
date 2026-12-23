@@ -132,7 +132,6 @@ fn perform_implicit_form_submission(
     }
 }
 
-const FORM_SUBMISSION_MULTIPART_BOUNDARY_PREFIX: &str = "----MoliFormBoundary";
 
 enum FormResetPlan {
     InputValue {
@@ -383,6 +382,10 @@ pub(in crate::native_bridge) fn form_reset_callback<'s>(
         .is_none_or(|element| !element.is_html_form())
     {
         rv.set_undefined();
+        return;
+    }
+    // 没有浏览上下文的文档（如 createHTMLDocument 创建的）中，Blink 的 reset() 不派发事件也不重置控件。
+    if runtime.dom_host().node(form_handle).and_then(Node::owner_document).is_none_or(|document| !runtime.document_has_browsing_context(document)) {
         return;
     }
 
@@ -1259,11 +1262,7 @@ fn serialize_submission_body(
     match enctype {
         "multipart/form-data" => {
             let entries = normalize_form_submission_entries(scope, entries);
-            let (body, content_type) = form_data_entries_multipart_body_with_prefix(
-                scope,
-                &entries,
-                FORM_SUBMISSION_MULTIPART_BOUNDARY_PREFIX,
-            );
+            let (body, content_type) = form_data_entries_multipart_body(scope, &entries);
             EncodedSubmissionBody { body, content_type }
         }
         "text/plain" => {

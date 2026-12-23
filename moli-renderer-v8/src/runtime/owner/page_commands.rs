@@ -18,17 +18,19 @@ impl RendererOwnerHandle {
                     expression,
                     result_mode: RuntimeEvaluateResultMode::RemoteObject,
                     navigation_policy: RuntimeEvaluationNavigationPolicy::DoNotFollow,
+                    await_timeout_ms: None,
                 },
                 capture_policy,
             ),
-            RendererPageCommand::EvaluateExpressionByValue { expression } => self
+            RendererPageCommand::EvaluateExpressionByValue { expression, await_timeout_ms, host_control } => self
                 .begin_live_page_runtime_expression_await(
                     token,
                     RuntimeExpressionAwaitSpec {
                         execution_context_id: None,
                         expression,
-                        result_mode: RuntimeEvaluateResultMode::ByValue,
+                        result_mode: if host_control { RuntimeEvaluateResultMode::HostControl } else { RuntimeEvaluateResultMode::ByValue },
                         navigation_policy: RuntimeEvaluationNavigationPolicy::DoNotFollow,
+                        await_timeout_ms,
                     },
                     capture_policy,
                 ),
@@ -42,6 +44,7 @@ impl RendererOwnerHandle {
                     expression,
                     result_mode: RuntimeEvaluateResultMode::RemoteObject,
                     navigation_policy: RuntimeEvaluationNavigationPolicy::Follow,
+                    await_timeout_ms: None,
                 },
                 capture_policy,
             ),
@@ -56,6 +59,7 @@ impl RendererOwnerHandle {
                     expression,
                     result_mode: RuntimeEvaluateResultMode::RemoteObject,
                     navigation_policy: RuntimeEvaluationNavigationPolicy::DoNotFollow,
+                    await_timeout_ms: None,
                 },
                 capture_policy,
             ),
@@ -70,6 +74,7 @@ impl RendererOwnerHandle {
                     expression,
                     result_mode: RuntimeEvaluateResultMode::RemoteObject,
                     navigation_policy: RuntimeEvaluationNavigationPolicy::Follow,
+                    await_timeout_ms: None,
                 },
                 capture_policy,
             ),
@@ -179,7 +184,7 @@ impl RendererOwnerHandle {
     ) -> RenderRuntimeDispatchOutcome {
         let deadline = match checked_live_page_wait_deadline(
             Instant::now(),
-            LIVE_PAGE_RUNTIME_EXPRESSION_AWAIT_TIMEOUT_MS,
+            spec.await_timeout_ms.unwrap_or(LIVE_PAGE_RUNTIME_EXPRESSION_AWAIT_TIMEOUT_MS),
             "runtime expression awaitPromise",
         ) {
             Ok(deadline) => deadline,

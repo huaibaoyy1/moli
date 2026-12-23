@@ -6,6 +6,7 @@ use super::evaluation::{evaluate_xpath_over_live_dom, evaluate_xpath_over_object
 use super::expression::{expression_for_receiver, new_xpath_expression};
 use super::resolver::V8XPathNamespaceResolver;
 use super::result::is_supported_xpath_result_type;
+use super::types::XPATH_ANY_TYPE;
 use crate::native_bridge::{
     document::detached_tree_root_object, node_runtime_and_handle_from_object,
 };
@@ -123,20 +124,12 @@ struct XPathEvaluatorCreateNsResolverArgs<'s> {
     node_resolver: v8::Local<'s, v8::Object>,
 }
 
-fn throw_xpath_evaluation_error(scope: &mut v8::PinScope<'_, '_>, error: XPathEvaluationError) {
+/// 抛出 XPath 编译错误；`source` 为页面传入的表达式原文，已编译表达式求值时为 None。
+fn throw_xpath_evaluation_error(scope: &mut v8::PinScope<'_, '_>, error: XPathEvaluationError, source: Option<&str>) {
+    let source = source.unwrap_or_default();
     match error {
-        XPathEvaluationError::Namespace => throw_dom_exception(
-            scope,
-            "NamespaceError",
-            14,
-            "The XPath expression contains an unresolvable namespace prefix",
-        ),
-        XPathEvaluationError::InvalidExpression => throw_dom_exception(
-            scope,
-            "SyntaxError",
-            12,
-            "Failed to evaluate XPath expression",
-        ),
+        XPathEvaluationError::Namespace => throw_dom_exception(scope, "NamespaceError", 14, format!("The string '{source}' contains unresolvable namespaces.")),
+        XPathEvaluationError::InvalidExpression => throw_dom_exception(scope, "SyntaxError", 12, format!("The string '{source}' is not a valid XPath expression.")),
     }
 }
 
@@ -188,20 +181,14 @@ fn evaluate_xpath<'a>(
     requested_result_type: u32,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !is_supported_xpath_result_type(requested_result_type) {
-        throw_dom_exception(
-            scope,
-            "NotSupportedError",
-            9,
-            "Unsupported XPath result type",
-        );
-        return;
-    }
+    // Blink 不拒绝未知类型，按 ANY_TYPE 返回表达式的自然结果。
+    let requested_result_type = if is_supported_xpath_result_type(requested_result_type) { requested_result_type } else { XPATH_ANY_TYPE };
 
     let Some(context) = receiver.get_creation_context(scope) else {
         rv.set_null();
         return;
     };
+    let source = match &input { XPathInput::Source(source, _) => Some(source.to_string()), XPathInput::Compiled(_) => None };
     let result = {
         let scope = &mut v8::ContextScope::new(scope, context);
         // Resolver callbacks may adopt or mutate the context node. Select its
@@ -225,7 +212,7 @@ fn evaluate_xpath<'a>(
     match result {
         Ok(Some(result)) => rv.set(result.into()),
         Ok(None) => rv.set_null(),
-        Err(error) => throw_xpath_evaluation_error(scope, error),
+        Err(error) => throw_xpath_evaluation_error(scope, error, source.as_deref()),
     }
 }
 
@@ -357,7 +344,7 @@ fn create_xpath_expression<'s>(
     match result {
         Ok(Some(expression)) => rv.set(expression.into()),
         Ok(None) => {}
-        Err(error) => throw_xpath_evaluation_error(scope, error),
+        Err(error) => throw_xpath_evaluation_error(scope, error, Some(expression)),
     }
 }
 

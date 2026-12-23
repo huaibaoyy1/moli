@@ -263,7 +263,7 @@ fn input_color_value_parses_css_colors_across_value_sources() {
 
     assert_eq!(
         result,
-        "#ffffff,#dc143c,#010101,#12ff88,#8c0000,#ff0000,#a9a9a9,#000000,#000000|#ffe4c4|#8c0000"
+        "#ffffff,#dc143c,#010101,#12ff88,#8c0000,#ff0000,#000000,#000000,#000000|#ffe4c4|#8c0000"
     );
 }
 

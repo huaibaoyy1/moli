@@ -5,7 +5,7 @@
   try {
     for (const [label, w] of realms) {
       if (!w.isSecureContext) {
-        await check(label + '/insecure', () => assert(!('MediaDeviceInfo' in w) && !('InputDeviceInfo' in w), 'secure globals hidden'));
+        await check(label + '/insecure', () => assert(!('MediaDeviceInfo' in w) && ('InputDeviceInfo' in w) === (label !== 'popup'), 'only MediaDeviceInfo requires a secure context; popups expose no device interfaces yet'));
         continue;
       }
       for (const name of ['MediaDeviceInfo', 'InputDeviceInfo']) {

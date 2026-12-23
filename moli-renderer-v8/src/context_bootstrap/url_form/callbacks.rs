@@ -57,19 +57,13 @@ pub(super) fn url_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'URL': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "URL") { return; }
 
     let Some(parsed) = webidl::parse_args::<UrlConstructorArgs>(scope, &args) else {
         return;
     };
     let Ok(url) = resolve_url_constructor_input(&parsed.input, parsed.base.as_deref()) else {
-        throw_type_error(scope, "Failed to construct 'URL': Invalid URL.");
+        throw_type_error(scope, "Failed to construct 'URL': Invalid URL");
         return;
     };
 
@@ -174,14 +168,14 @@ pub(super) fn url_create_object_url_callback<'s>(
     let Ok(object) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         throw_type_error(
             scope,
-            "Failed to execute 'createObjectURL' on 'URL': parameter 1 is not of type 'Blob'.",
+            "Overload resolution failed.",
         );
         return;
     };
     let Some(url) = blob::create_object_url_for_object(scope, object, storage_key) else {
         throw_type_error(
             scope,
-            "Failed to execute 'createObjectURL' on 'URL': parameter 1 is not of type 'Blob'.",
+            "Overload resolution failed.",
         );
         return;
     };

@@ -6,7 +6,7 @@ use crate::webidl_iterator::{
 };
 
 const ELEMENT_COMPUTED_STYLE_MAP_SLOT: &str = "__moliElementComputedStyleMap";
-const STYLE_PROPERTY_MAP_STYLE_SLOT: &str = "__moliStylePropertyMapStyle";
+pub(super) const STYLE_PROPERTY_MAP_STYLE_SLOT: &str = "__moliStylePropertyMapStyle";
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::StylePropertyMapReadOnly)]
@@ -73,6 +73,7 @@ pub(super) fn install_computed_style_map_template_bindings<'s>(
                 scope, prototype,
             );
         }
+        "StylePropertyMap" => mutable_map::StylePropertyMapPrototypeDeclaration::initialize_prototype_template(scope, prototype),
         _ => {}
     }
 }
@@ -301,7 +302,7 @@ fn map_style_object<'s>(
     get_private_object(scope, map, STYLE_PROPERTY_MAP_STYLE_SLOT)
 }
 
-fn canonical_map_property_name(property: &str) -> Option<String> {
+pub(super) fn canonical_map_property_name(property: &str) -> Option<String> {
     if property.trim() != property || property.is_empty() {
         return None;
     }
@@ -346,13 +347,15 @@ fn style_values_for_property<'s>(
         .collect()
 }
 
-fn style_property_text<'s>(
+pub(super) fn style_property_text<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     style: v8::Local<'s, v8::Object>,
     property: &str,
 ) -> Option<String> {
-    let text =
-        native_bridge::element::computed_style_property_value_from_object(scope, style, property)?;
+    let text = match native_bridge::element::computed_style_property_value_from_object(scope, style, property) {
+        Some(text) => text,
+        None => mutable_map::declared_value(scope, style, property)?,
+    };
     if !text.is_empty() {
         return Some(text);
     }
@@ -367,8 +370,7 @@ fn computed_style_property_names<'s>(
     style: v8::Local<'s, v8::Object>,
 ) -> Vec<String> {
     // Computed CSSStyleDeclaration and Typed OM enumerate one public property list.
-    let mut names = native_bridge::element::computed_style_property_names_from_object(scope, style)
-        .unwrap_or_default();
+    let Some(mut names) = native_bridge::element::computed_style_property_names_from_object(scope, style) else { return mutable_map::declared_names(scope, style) };
     names.sort_by(|left, right| {
         typed_om_property_sort_category(left)
             .cmp(&typed_om_property_sort_category(right))

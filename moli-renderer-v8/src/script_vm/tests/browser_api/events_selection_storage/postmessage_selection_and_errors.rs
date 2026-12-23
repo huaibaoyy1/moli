@@ -113,13 +113,11 @@ fn message_port_is_not_constructible_and_channel_ports_keep_declared_state() {
   Object.defineProperties(MessagePort.prototype, {
     __lmMessagePortOnmessageHandler: { value: () => "proto-message", configurable: true },
     __lmMessagePortOnmessageerrorHandler: { value: () => "proto-error", configurable: true },
-    __lmMessagePortOncloseHandler: { value: () => "proto-close", configurable: true },
     __moliMessagePortEventListeners: { value: [], configurable: true }
   });
   Object.defineProperties(standalone, {
     __lmMessagePortOnmessageHandler: { value: () => "own-message", configurable: true },
     __lmMessagePortOnmessageerrorHandler: { value: () => "own-error", configurable: true },
-    __lmMessagePortOncloseHandler: { value: () => "own-close", configurable: true },
     __moliMessagePortEventListeners: { value: [], configurable: true }
   });
   Object.defineProperties(MessageChannel.prototype, {
@@ -132,7 +130,6 @@ fn message_port_is_not_constructible_and_channel_ports_keep_declared_state() {
   });
   standalone.onmessage = () => "real-message";
   standalone.onmessageerror = () => "real-error";
-  standalone.onclose = () => "real-close";
   return JSON.stringify({
     constructorResult,
     standaloneTag: Object.prototype.toString.call(standalone),
@@ -150,8 +147,7 @@ fn message_port_is_not_constructible_and_channel_ports_keep_declared_state() {
     ],
     messagePortAccessors: [
       accessorDescriptor(MessagePort.prototype, "onmessage"),
-      accessorDescriptor(MessagePort.prototype, "onmessageerror"),
-      accessorDescriptor(MessagePort.prototype, "onclose")
+      accessorDescriptor(MessagePort.prototype, "onmessageerror")
     ],
     messageChannelAccessors: [
       accessorDescriptor(MessageChannel.prototype, "port1"),
@@ -163,8 +159,7 @@ fn message_port_is_not_constructible_and_channel_ports_keep_declared_state() {
     standaloneOnmessageIsSpoof: standalone.onmessage === standalone.__lmMessagePortOnmessageHandler,
     standaloneOnmessageerror: typeof standalone.onmessageerror,
     standaloneOnmessageerrorIsSpoof: standalone.onmessageerror === standalone.__lmMessagePortOnmessageerrorHandler,
-    standaloneOnclose: typeof standalone.onclose,
-    standaloneOncloseIsSpoof: standalone.onclose === standalone.__lmMessagePortOncloseHandler,
+    standaloneHasOnclose: "onclose" in standalone,
     portTag: Object.prototype.toString.call(channel.port1),
     portCtor: channel.port1.constructor && channel.port1.constructor.name,
     portKeys: Object.keys(channel.port1).join(","),
@@ -181,7 +176,7 @@ fn message_port_is_not_constructible_and_channel_ports_keep_declared_state() {
 
     assert_eq!(
         result,
-        r#"{"constructorResult":"TypeError:true","standaloneTag":"[object MessagePort]","standaloneCtor":"MessagePort","standaloneProtoCtor":"MessagePort","standaloneKeys":"","eventTargetMethodsInherited":true,"messagePortMethods":["postMessage:function:postMessage:1:true:true:true","start:function:start:0:true:true:true","close:function:close:0:true:true:true","addEventListener:function:addEventListener:2:true:true:true","removeEventListener:function:removeEventListener:2:true:true:true"],"messagePortAccessors":["onmessage:function:get onmessage:0:true:function:true","onmessageerror:function:get onmessageerror:0:true:function:true","onclose:function:get onclose:0:true:function:true"],"messageChannelAccessors":["port1:function:get port1:0:true:undefined:true","port2:function:get port2:0:true:undefined:true"],"messagePortOwnSlots":[],"messageChannelOwnSlots":[],"standaloneOnmessage":"function","standaloneOnmessageIsSpoof":false,"standaloneOnmessageerror":"function","standaloneOnmessageerrorIsSpoof":false,"standaloneOnclose":"function","standaloneOncloseIsSpoof":false,"portTag":"[object MessagePort]","portCtor":"MessagePort","portKeys":"","portOnmessage":null,"channelKeys":"","stablePortAccessor":true,"channelPortSpoofed":false}"#
+        r#"{"constructorResult":"TypeError:true","standaloneTag":"[object MessagePort]","standaloneCtor":"MessagePort","standaloneProtoCtor":"MessagePort","standaloneKeys":"","eventTargetMethodsInherited":true,"messagePortMethods":["postMessage:function:postMessage:1:true:true:true","start:function:start:0:true:true:true","close:function:close:0:true:true:true","addEventListener:function:addEventListener:2:true:true:true","removeEventListener:function:removeEventListener:2:true:true:true"],"messagePortAccessors":["onmessage:function:get onmessage:0:true:function:true","onmessageerror:function:get onmessageerror:0:true:function:true"],"messageChannelAccessors":["port1:function:get port1:0:true:undefined:true","port2:function:get port2:0:true:undefined:true"],"messagePortOwnSlots":[],"messageChannelOwnSlots":[],"standaloneOnmessage":"function","standaloneOnmessageIsSpoof":false,"standaloneOnmessageerror":"function","standaloneOnmessageerrorIsSpoof":false,"standaloneHasOnclose":false,"portTag":"[object MessagePort]","portCtor":"MessagePort","portKeys":"","portOnmessage":null,"channelKeys":"","stablePortAccessor":true,"channelPortSpoofed":false}"#
     );
 }
 

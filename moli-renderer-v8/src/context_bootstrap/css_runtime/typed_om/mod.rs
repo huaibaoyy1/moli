@@ -9,7 +9,10 @@ use cssparser::{Parser, ParserInput, Token};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod map;
+mod mutable_map;
+pub(crate) use mutable_map::{attribute_style_map_getter, mutable_style_map};
 pub(crate) use map::element_computed_style_map_callback;
+pub(in crate::context_bootstrap) mod math;
 mod values;
 
 pub(in crate::context_bootstrap) use values::{

@@ -2,7 +2,6 @@
 
 use super::*;
 
-const EXTENDABLE_EVENT_COMPOSED_SLOT: &str = "__lmExtendableEventComposed";
 const EXTENDABLE_EVENT_CONSTRUCTOR_SLOT: &str = "__lmIntrinsicExtendableEventConstructor";
 const EXTENDABLE_MESSAGE_EVENT_DATA_SLOT: &str = "__lmExtendableMessageEventData";
 const EXTENDABLE_MESSAGE_EVENT_ORIGIN_SLOT: &str = "__lmExtendableMessageEventOrigin";
@@ -17,10 +16,8 @@ const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPor
     constructor_length = 1
 )]
 struct ExtendableEventTemplateDeclaration {
-    #[webapi(method = "waitUntil", callback = extendable_event_wait_until_callback, length = 1)]
+    #[webapi(method = "waitUntil", callback = crate::worker::thread::service_worker_wait_until_callback, length = 1, receiver = web_api_interfaces::ExtendableEvent::is_instance)]
     wait_until: (),
-    #[webapi(accessor_property = "composed", getter = extendable_event_value_getter, receiver = web_api_interfaces::ExtendableEvent::is_instance, data = v8str(scope, EXTENDABLE_EVENT_COMPOSED_SLOT))]
-    composed: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -98,6 +95,8 @@ pub(in crate::worker) struct PendingServiceWorkerFetchEvent {
     pub(in crate::worker) completion: ServiceWorkerFetchCompletion,
     pub(in crate::worker) handled_resolver: Option<v8::Global<v8::PromiseResolver>>,
     pub(in crate::worker) request_signal_id: Option<u32>,
+    /// 供 `handled` 的拒绝原因引用。
+    pub(in crate::worker) request_url: String,
     pub(in crate::worker) request_mode: RequestMode,
     pub(in crate::worker) request_destination: ServiceWorkerRequestDestination,
     pub(in crate::worker) pending_respond_with_response:
@@ -113,6 +112,7 @@ pub(in crate::worker) struct PendingServiceWorkerFetchEvent {
 impl PendingServiceWorkerFetchEvent {
     pub(in crate::worker) fn fallback(
         completion: ServiceWorkerFetchCompletion,
+        request_url: String,
         request_mode: RequestMode,
         request_destination: ServiceWorkerRequestDestination,
     ) -> Self {
@@ -123,6 +123,7 @@ impl PendingServiceWorkerFetchEvent {
             },
             handled_resolver: None,
             request_signal_id: None,
+            request_url,
             request_mode,
             request_destination,
             pending_respond_with_response: None,
@@ -239,13 +240,7 @@ fn extendable_event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ExtendableEvent': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ExtendableEvent") { return; }
     let Some(event_type) = extendable_event_type_argument(scope, &args, "ExtendableEvent") else {
         return;
     };
@@ -272,13 +267,7 @@ fn extendable_message_event_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ExtendableMessageEvent': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ExtendableMessageEvent") { return; }
     let Some(event_type) = extendable_event_type_argument(scope, &args, "ExtendableMessageEvent")
     else {
         return;
@@ -427,7 +416,7 @@ fn initialize_extendable_event_object<'s>(
     let state = crate::context_bootstrap::new_event_state(scope);
     crate::context_bootstrap::initialize_event_object(scope, state, event_type, bubbles, cancelable);
     web_api_interfaces::initialize(scope, state, interface).ok()?;
-    crate::util::set_private_value(scope, state, EXTENDABLE_EVENT_COMPOSED_SLOT, v8::Boolean::new(scope, composed).into());
+    crate::context_bootstrap::define_event_property(scope, state, "composed", v8::Boolean::new(scope, composed).into());
     crate::context_bootstrap::initialize_event_wrapper(scope, wrapper, state)?;
     Some(state)
 }
@@ -595,17 +584,4 @@ fn frozen_empty_worker_array<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<
     let array = v8::Array::new(scope, 0);
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
-}
-
-fn extendable_event_wait_until_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let exception = worker_dom_exception_value(
-        scope,
-        "ExtendableEvent.waitUntil() was called outside an active event dispatch.",
-        "InvalidStateError",
-    );
-    scope.throw_exception(exception);
 }

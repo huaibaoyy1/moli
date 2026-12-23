@@ -20,7 +20,6 @@ pub(in crate::context_bootstrap) fn install_navigator_template_bindings<'s>(
         }
         "Navigator" => {
             NavigatorPrototypeDeclaration::initialize_prototype_template(scope, prototype);
-            NavigatorExtraMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "WorkerNavigator" => {
             WorkerNavigatorRuntimeDataPrototypeDeclaration::initialize_prototype_template(
@@ -51,48 +50,6 @@ pub(in crate::context_bootstrap) fn install_navigator_template_bindings<'s>(
         }
         _ => {}
     }
-}
-
-fn filter_navigator_secure_context_exposure<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    prototype: v8::Local<'s, v8::Object>,
-    secure_context: bool,
-) -> Result<()> {
-    if !secure_context {
-        delete_object_property(scope, prototype, "clipboard")?;
-        delete_object_property(scope, prototype, "mediaDevices")?;
-        delete_object_property(scope, prototype, "storage")?;
-        delete_object_property(scope, prototype, "storageBuckets")?;
-        delete_object_property(scope, prototype, "serviceWorker")?;
-        delete_object_property(scope, prototype, "userAgentData")?;
-    }
-    Ok(())
-}
-
-fn filter_worker_navigator_secure_context_exposure<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    prototype: v8::Local<'s, v8::Object>,
-    secure_context: bool,
-) -> Result<()> {
-    if !secure_context {
-        delete_object_property(scope, prototype, "storage")?;
-        delete_object_property(scope, prototype, "storageBuckets")?;
-        delete_object_property(scope, prototype, "serviceWorker")?;
-        delete_object_property(scope, prototype, "userAgentData")?;
-    }
-    Ok(())
-}
-
-fn delete_object_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &'static str,
-) -> Result<()> {
-    object
-        .delete(scope, v8str(scope, name).into())
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to remove unavailable Navigator.{name} property"))
 }
 
 fn build_languages_array<'s>(
@@ -223,8 +180,7 @@ pub(super) fn build_lazy_navigator_subobject_in_current_realm<'s>(
         NavigatorSubobject::Storage => {
             build_storage_manager(scope, owner_child, owner_popup)?.into()
         }
-        NavigatorSubobject::WebkitTemporaryStorage
-        | NavigatorSubobject::WebkitPersistentStorage => {
+        NavigatorSubobject::WebkitTemporaryStorage => {
             build_legacy_storage_quota_object(scope)?.into()
         }
         NavigatorSubobject::MediaDevices => build_media_devices_object(scope)
@@ -495,15 +451,11 @@ pub(super) fn build_window_navigator_object_for_owner<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner_child: Option<DomHandle>,
     identity: Option<&BrowserIdentityProfile>,
-    storage_apis_available: bool,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let backing = build_window_navigator_backing_for_owner(scope, owner_child, None, identity)?;
     let navigator = NavigatorObjectDeclaration::new(backing)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind Navigator object: {error}"))?;
-    if let Some(prototype) = global_constructor_prototype(scope, "Navigator") {
-        filter_navigator_secure_context_exposure(scope, prototype, storage_apis_available)?;
-    }
     Ok(navigator)
 }
 
@@ -591,6 +543,12 @@ fn build_worker_navigator_backing<'s>(
         storage_buckets: v8::undefined(scope).into(),
         service_worker: v8::undefined(scope).into(),
         media_capabilities: v8::undefined(scope).into(),
+        permissions: v8::undefined(scope).into(),
+        gpu: v8::undefined(scope).into(),
+        hid: v8::undefined(scope).into(),
+        usb: v8::undefined(scope).into(),
+        serial: v8::undefined(scope).into(),
+        locks: v8::undefined(scope).into(),
     }
     .bind(scope)
     .map_err(|error| anyhow!("failed to bind WorkerNavigator backing object: {error}"))?;
@@ -694,7 +652,6 @@ fn build_storage_manager<'s>(
 pub(crate) fn install_worker_navigator_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
-    storage_apis_available: bool,
     identity: &BrowserIdentityProfile,
 ) -> Result<()> {
     let user_agent = v8_string(scope, identity.user_agent())
@@ -714,55 +671,11 @@ pub(crate) fn install_worker_navigator_runtime_state<'s>(
         accept_language.into(),
     );
     set_navigator_identity_profile(scope, global, identity);
-    set_private_value(
-        scope,
-        global,
-        WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT,
-        v8::Boolean::new(scope, storage_apis_available).into(),
-    );
-    if get_private_value(scope, global, WORKER_NAVIGATOR_INSTALLED_SLOT).is_some() {
-        return Ok(());
-    }
-    global
-        .set_lazy_data_property_with_configuration(
-            scope,
-            v8str(scope, "navigator").into(),
-            v8::LazyDataPropertyConfiguration::new(worker_navigator_lazy_getter)
-                .property_attribute(v8::PropertyAttribute::DONT_ENUM),
-        )
-        .unwrap_or(false)
-        .then_some(())
-        .ok_or_else(|| anyhow!("failed to install lazy worker navigator"))?;
-    set_private_value(
-        scope,
-        global,
-        WORKER_NAVIGATOR_INSTALLED_SLOT,
-        v8::Boolean::new(scope, true).into(),
-    );
     Ok(())
 }
 
-fn worker_navigator_lazy_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _name: v8::Local<'s, v8::Name>,
-    args: v8::PropertyCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(relevant_context) = args.holder().get_creation_context(scope) else {
-        throw_error(scope, "Worker navigator holder has no creation context.");
-        return;
-    };
-    let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
-    match ensure_worker_navigator_in_current_realm(target_scope) {
-        Ok(navigator) => rv.set(navigator.into()),
-        Err(error) => throw_error(
-            target_scope,
-            &format!("Failed to materialize WorkerNavigator: {error}"),
-        ),
-    }
-}
-
-fn ensure_worker_navigator_in_current_realm<'s>(
+/// 取得当前 Worker 唯一的 `WorkerNavigator`，首次读取时创建；创建失败时返回错误。
+pub(crate) fn ensure_worker_navigator_in_current_realm<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Result<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
@@ -803,15 +716,9 @@ fn build_worker_navigator_in_current_realm<'s>(
             .and_then(|value| value.to_string(scope))
             .map(|value| value.to_rust_string_lossy(scope))
             .ok_or_else(|| anyhow!("WorkerNavigator Accept-Language seed is missing"))?;
-    let storage_apis_available =
-        get_private_value(scope, global, WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT)
-            .is_some_and(|value| value.boolean_value(scope));
     let identity = navigator_identity_profile(scope, global)
         .unwrap_or_else(|| BrowserIdentityProfile::new(user_agent, accept_language));
     let backing = build_worker_navigator_backing(scope, &identity)?;
-    if let Some(prototype) = global_constructor_prototype(scope, "WorkerNavigator") {
-        filter_worker_navigator_secure_context_exposure(scope, prototype, storage_apis_available)?;
-    }
     let navigator = WorkerNavigatorObjectDeclaration::new(backing)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind WorkerNavigator object: {error}"))?;

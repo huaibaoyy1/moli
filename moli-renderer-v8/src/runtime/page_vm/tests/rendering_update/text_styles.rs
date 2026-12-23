@@ -818,7 +818,7 @@ document.body.innerHTML = `
             computed["disabledSelect"]["borderTopColor"],
             "rgba(118, 118, 118, 0.3)"
         );
-        assert_eq!(computed["disabledSelect"]["color"], "rgb(109, 109, 109)");
+        assert_eq!(computed["disabledSelect"]["color"], "rgb(128, 128, 128)");
 
         assert_eq!(computed["output"]["display"], "inline");
         assert_eq!(computed["meter"]["display"], "inline-block");

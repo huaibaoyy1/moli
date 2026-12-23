@@ -270,6 +270,7 @@ fn document_start_script_from_add_preload_command(
             world_name: command.world_name.clone(),
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         }),
         DevToolsPreloadScriptSource::FunctionDeclaration {
             function_declaration,
@@ -295,6 +296,7 @@ fn document_start_script_from_add_preload_command(
                 world_name: command.world_name.clone(),
                 has_bidi_channel_argument,
                 bidi_channel_handoffs: source.channel_handoffs,
+                host_target: None,
             })
         }
     }
@@ -1923,6 +1925,7 @@ mod protocol_neutral_tests {
                     world_name: None,
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             )],
             ..Default::default()
@@ -1952,6 +1955,7 @@ mod protocol_neutral_tests {
                     world_name: None,
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             )],
             ..Default::default()
@@ -1981,6 +1985,7 @@ mod protocol_neutral_tests {
                 world_name: Some("utility".to_owned()),
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             },
         ));
         let script = DocumentStartScript {
@@ -1990,6 +1995,7 @@ mod protocol_neutral_tests {
             world_name: Some("utility".to_owned()),
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         };
 
         let recorded = super::record_document_start_script(
@@ -2026,6 +2032,7 @@ mod protocol_neutral_tests {
                 world_name: None,
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             },
         ));
         let script = DocumentStartScript {
@@ -2035,6 +2042,7 @@ mod protocol_neutral_tests {
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         };
 
         let recorded = super::record_document_start_script(
@@ -2149,6 +2157,7 @@ mod protocol_neutral_tests {
             world_name: Some("utility".to_owned()),
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         };
         let primary = moli_page_types::DevToolsSessionKey::Primary;
 

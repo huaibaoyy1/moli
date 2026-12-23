@@ -742,12 +742,14 @@ impl JsContextHost {
         let allow = is_iframe
             .then(|| self.dom_host().get_attribute(handle, "allow"))
             .flatten();
+        let allow_fullscreen = is_iframe && ["allowfullscreen", "webkitallowfullscreen", "mozallowfullscreen"].iter().any(|name| self.dom_host().get_attribute(handle, name).is_some());
         parent_policy
             .delegated_to_child(
                 &parent_origin,
                 &child_origin,
                 &source_origin,
                 allow.as_deref(),
+                allow_fullscreen,
             )
             .intersect(&response_policy.for_document_origin(&child_origin))
     }

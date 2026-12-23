@@ -12,7 +12,7 @@ pub(crate) use attributes::{
 };
 pub(in crate::native_bridge) use attributes::{
     media_autoplay_getter_function, media_autoplay_setter_function, media_controls_getter_function,
-    media_controls_setter_function, media_cross_origin_getter_function,
+    media_controls_setter_function, media_current_src_getter_function, media_cross_origin_getter_function,
     media_cross_origin_setter_function, media_default_muted_getter_function,
     media_default_muted_setter_function, media_loop_getter_function, media_loop_setter_function,
     media_plays_inline_getter_function, media_plays_inline_setter_function,

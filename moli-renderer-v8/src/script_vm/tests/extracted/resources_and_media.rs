@@ -460,15 +460,12 @@ async fn imported_web_font_keeps_its_response_base_slot_through_layout_reconcili
     vm.queue_initial_connected_style_loads_for_current_owner();
     vm.prime_document_lifecycle_processing_and_record_stylesheet_network_results();
     for phase in ["root stylesheet", "import graph"] {
-        assert!(
-            tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                vm.wait_for_and_apply_stylesheet_networking_body_for_test(),
-            )
-            .await
-            .unwrap_or_else(|_| panic!("{phase} completion timed out")),
-            "{phase} completion should reach the stylesheet task source",
-        );
+        // 其他来源的任务也会唤醒等待，直到样式表来源真正交付为止。
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while !vm.wait_for_and_apply_stylesheet_networking_body_for_test().await {}
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{phase} completion timed out"));
     }
 
     let mut observed_paths = Vec::new();

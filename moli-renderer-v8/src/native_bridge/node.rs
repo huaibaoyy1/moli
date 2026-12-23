@@ -33,6 +33,7 @@ pub(super) use self::arguments::*;
 pub(super) use self::bridge_callbacks::*;
 pub(crate) use self::character_data::install_character_data_template_bindings;
 pub(super) use self::character_data::*;
+pub(crate) use self::errors::throw_hierarchy_error;
 pub(super) use self::errors::*;
 pub(crate) use self::foreign::node_or_foreign_arg_handle_allow_detached;
 pub(super) use self::foreign::*;
@@ -1202,9 +1203,25 @@ fn node_append_child_prototype_callback<'s>(
         node_append_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
         super::document::detached_append_child_method_callback(scope, args, rv);
+    } else if super::document::is_attr_node_value(scope, args.this().into()) {
+        reject_attr_parent_mutation(scope, &args, "appendChild");
     } else {
         throw_incompatible_method_receiver(scope, "Node", "appendChild");
     }
+}
+
+/// `Attr` 也是 `Node`，但不能有子节点：先按 WebIDL 检查实参，再抛与 Chrome 相同的层级错误。
+///
+/// `member` 为被调用的方法名；`removeChild` 抛 `NotFoundError`，其余抛 `HierarchyRequestError`。
+fn reject_attr_parent_mutation<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, member: &'static str) {
+    let required = if matches!(member, "appendChild" | "removeChild") { 1 } else { 2 };
+    if !require_argument_count(scope, args, "Node", member, required) { return; }
+    if !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|node| web_api_interfaces::Node::is_instance(scope, node)) {
+        throw_type_error(scope, "parameter 1 is not of type 'Node'.");
+        return;
+    }
+    let (name, code) = if member == "removeChild" { ("NotFoundError", 8) } else { ("HierarchyRequestError", 3) };
+    throw_dom_exception(scope, name, code, "This node type does not support this method.");
 }
 
 fn node_insert_before_prototype_callback<'s>(
@@ -1216,6 +1233,8 @@ fn node_insert_before_prototype_callback<'s>(
         node_insert_before_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
         super::document::detached_insert_before_method_callback(scope, args, rv);
+    } else if super::document::is_attr_node_value(scope, args.this().into()) {
+        reject_attr_parent_mutation(scope, &args, "insertBefore");
     } else {
         throw_incompatible_method_receiver(scope, "Node", "insertBefore");
     }
@@ -1230,6 +1249,8 @@ fn node_remove_child_prototype_callback<'s>(
         node_remove_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
         super::document::detached_remove_child_method_callback(scope, args, rv);
+    } else if super::document::is_attr_node_value(scope, args.this().into()) {
+        reject_attr_parent_mutation(scope, &args, "removeChild");
     } else {
         throw_incompatible_method_receiver(scope, "Node", "removeChild");
     }
@@ -1244,6 +1265,8 @@ fn node_replace_child_prototype_callback<'s>(
         node_replace_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
         super::document::detached_replace_child_method_callback(scope, args, rv);
+    } else if super::document::is_attr_node_value(scope, args.this().into()) {
+        reject_attr_parent_mutation(scope, &args, "replaceChild");
     } else {
         throw_incompatible_method_receiver(scope, "Node", "replaceChild");
     }

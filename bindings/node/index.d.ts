@@ -1376,19 +1376,23 @@ export interface Page {
    */
   readonly huaibao: HuaibaoControls;
   /**
-   * 登记初始化脚本，并立即在当前主世界执行。
+   * 登记初始化脚本；target包含页面时立即在当前主页面和已加载的iframe执行一次。
    * @param source 完整JavaScript源码字符串；函数须自行调用，闭包不能从Node捕获。
-   * @returns 注册和当前主世界执行完成后resolve(undefined)。
-   * @throws 参数或原生执行错误使Promise拒绝；关闭/暂停/重置状态可能拒绝。
-   * @remarks 须在goto前await；未来主Window/iframe在页面脚本前执行同步部分，不继承到Worker；异步脚本后续不构成页面解析屏障。
+   * @param options.target 执行范围，默认`page`：
+   * - `page`：主页面和iframe；window.open弹窗共用打开者的原型，原型hook直接有效，不重复执行；
+   * - `worker`：Dedicated（含blob、module、嵌套）和首次启动的Shared Worker，登记时只检查语法；
+   * - `all`：以上全部。Worker中没有window/document，共用脚本请用self并自行判断。
+   * @returns 登记和当前文档执行完成后resolve(undefined)。
+   * @throws 参数、语法或当前主页面执行错误使Promise拒绝；关闭/暂停/重置状态可能拒绝。
+   * @remarks 须在goto前await；之后在页面或Worker自己的脚本之前执行同步部分，异步后续不构成屏障。Service Worker不执行；reset后需重新登记。
    */
-  addInitScript(source: string): Promise<void>;
+  addInitScript(source: string, options?: { target?: 'page' | 'worker' | 'all' }): Promise<void>;
   /**
    * 以浏览器身份导航当前Page，等同在地址栏输入网址。
    * @param url 目标URL字符串，只接受HTTP/HTTPS或about:blank；本地响应请用resources.local等配置。
    * @param options 可省略；仅接受referrerPolicy:no-referrer，其余选项拒绝。
    * @returns 原生导航JSON结果（最终地址），不保证业务应用全部timer/异步工作已完成。
-   * @throws 非法参数、网络/宿主watchdog、beforeParse拒绝及关闭/暂停状态使Promise拒绝。
+   * @throws 非法参数、网络错误、beforeParse拒绝及关闭/暂停状态使Promise拒绝；文档已提交后超过本Page超时（默认60000毫秒，见setDefaultTimeout）未complete时拒绝，Page仍可用；主文档响应迟迟不到时在超时+5秒硬截止关闭本Page，错误以“; Page closed”结尾。
    * @remarks 请求不发Referer，Sec-Fetch-Site为none并带Sec-Fetch-User:?1，新文档document.referrer为空；目标与当前文档URL相同时替换当前历史条目，history.length不增长。要模拟“从当前页跳转”，在page.evaluate里执行location.href赋值。等待此前登记的必要订阅屏障；observe回调可见正文不等于解析前拦截。独立Page不互相串行等待。
    */
   goto(url: string, options?: {
@@ -1409,10 +1413,18 @@ export interface Page {
    * 在当前主Window运行源码并等待可序列化结果。
    * @param script JavaScript源码字符串；可写立即调用函数/Promise表达式，不传Node闭包。
    * @returns 普通JSON快照，或根级undefined/BigInt/NaN/Infinity/-0等特值；不跨引擎保留DOM/函数身份。
-   * @throws 非字符串、脚本异常/序列化失败、真实watchdog及关闭/暂停状态拒绝。
-   * @remarks 同Page FIFO；长JS占用本Page，虚拟时钟不能免除真实CPU；需DOM对象时在页面内继续操作后再转普通值。
+   * @throws 非字符串、脚本异常/序列化失败及关闭/暂停状态拒绝；返回的Promise超过本Page超时未完成时拒绝，Page仍可用。
+   * @remarks 同Page FIFO；长JS占用本Page，虚拟时钟不能免除真实CPU；需DOM对象时在页面内继续操作后再转普通值。同步脚本卡住超过“超时+5秒”时只关闭本Page（错误信息以“; Page closed”结尾），同Browser其他Page不受影响。
    */
   evaluate(script: string): Promise<JsonValue | undefined | bigint>;
+  /**
+   * 设置本Page之后提交的操作超时。
+   * @param ms 整数毫秒，范围1..86400000；省略调用时默认60000。
+   * @returns 无返回值，立即生效于之后提交的goto/evaluate/addInitScript/reset/huaibao等操作，已提交的操作沿用提交时的值。
+   * @throws ms不是范围内整数时同步抛TypeError，原设置不变。
+   * @remarks 软超时：evaluate/huaibao返回的Promise、goto在文档提交后等待complete超过ms时拒绝本次调用，Page仍可继续使用。硬截止：renderer被同步脚本卡住或goto主文档迟迟不到，超过ms+5000毫秒仍未完成时，只关闭本Page并拒绝其排队操作，错误以“; Page closed”结尾，之后close()直接resolve；同Browser其他Page与engine不受影响。不影响network.nextRequest等独立控制通道自己的timeoutMs。
+   */
+  setDefaultTimeout(ms: number): void;
   /**
    * 幂等取消并关闭本Page，释放所属会话资源。
    * @returns 关闭完成后resolve(undefined)，重复返回同一关闭过程。

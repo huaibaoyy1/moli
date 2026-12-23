@@ -38,6 +38,22 @@ pub(in crate::context_bootstrap) fn push_object_to_global_registry(
     }
 }
 
+/// 取全局登记表 `slot_name` 中的全部对象，按登记顺序返回；没有登记表时为空。
+pub(in crate::context_bootstrap) fn global_registry_objects<'s>(scope: &mut v8::PinScope<'s, '_>, slot_name: &'static str) -> Vec<v8::Local<'s, v8::Object>> {
+    let Some(registry) = global_queue_array(scope, slot_name) else { return Vec::new() };
+    (0..registry.length()).filter_map(|index| registry.get_index(scope, index)).filter_map(|value| v8::Local::<v8::Object>::try_from(value).ok()).collect()
+}
+
+/// 从全局登记表 `slot_name` 移除 `object`；未登记时不改动内容。
+pub(in crate::context_bootstrap) fn remove_object_from_global_registry<'s>(scope: &mut v8::PinScope<'s, '_>, slot_name: &'static str, object: v8::Local<'s, v8::Object>) {
+    let next = v8::Array::new(scope, 0);
+    for value in global_registry_objects(scope, slot_name) {
+        if !value.strict_equals(object.into()) { array_push_value(scope, next, value.into()); }
+    }
+    let global = scope.get_current_context().global(scope);
+    set_private_value(scope, global, slot_name, next.into());
+}
+
 pub(in crate::context_bootstrap) fn pop_first_object_from_global_queue<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     slot_name: &'static str,

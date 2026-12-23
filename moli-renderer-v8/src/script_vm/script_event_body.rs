@@ -5,6 +5,7 @@
 //! synchronous parser/module/runtime algorithms that still need a checkpoint
 //! consume them through their own named completion boundary.
 
+use crate::types::ScriptErrorConstructorKind;
 use std::pin::pin;
 
 use anyhow::{Result, anyhow};
@@ -16,7 +17,7 @@ use crate::context_bootstrap::{
 };
 use crate::host::ScriptEventTask;
 use crate::native_bridge::JsContextHost;
-use crate::util::{get_private_value, v8_string, v8str};
+use crate::util::{get_private_value, v8_string};
 
 impl ScriptVm {
     pub(crate) fn dispatch_script_event_body_best_effort(&mut self, task: &ScriptEventTask) {
@@ -51,7 +52,7 @@ impl ScriptVm {
         &mut self,
         message: &str,
         filename: Option<&str>,
-        error_constructor: Option<crate::types::ScriptErrorConstructorKind>,
+        error_constructor: Option<ScriptErrorConstructorKind>,
     ) {
         if let Err(error) = self.report_window_error_body(message, filename, error_constructor) {
             self.record_runtime_warning(format_args!(
@@ -65,7 +66,7 @@ impl ScriptVm {
         &mut self,
         message: &str,
         filename: Option<&str>,
-        error_constructor: Option<crate::types::ScriptErrorConstructorKind>,
+        error_constructor: Option<ScriptErrorConstructorKind>,
     ) -> Result<()> {
         let context_ptr: *const v8::Global<v8::Context> = &self.page_default_context;
         let context_host = self._context_host.clone();
@@ -75,39 +76,30 @@ impl ScriptVm {
                 let scope = &mut scope.init();
                 let context = unsafe { v8::Local::new(scope, &*context_ptr) };
                 let scope = &mut v8::ContextScope::new(scope, context);
+                // 直接派发等价的 ErrorEvent，不调用页面可改写的 window.reportError。
+                // SAFETY: as_ptr() — V8 callbacks are re-entrant; borrow_mut() panics. See util.rs.
+                let host_ptr: *mut JsContextHost = (*context_host).as_ptr();
+                if let Some(stored) = crate::script_exception::stored_script_exception(scope, error_constructor) {
+                    let error = v8::Local::new(scope, &stored.value);
+                    // 没有脚本位置的异常（如抛出数字）按 Chrome 报告文档地址。SAFETY: 只读当前文档地址。
+                    let filename = if stored.filename.is_empty() { unsafe { &*host_ptr }.document_url().to_string() } else { stored.filename.clone() };
+                    return dispatch_window_error_event_with_details(scope, host_ptr, &stored.message, &filename, stored.line, stored.column, Some(error)).map_err(anyhow::Error::msg);
+                }
+                let error_constructor = error_constructor.or_else(|| crate::script_exception::import_map_error_constructor(message));
                 let global = scope.get_current_context().global(scope);
                 let message_value = v8_string(scope, message)
                     .ok_or_else(|| anyhow!("failed to allocate reportError message"))?;
-                let error_value = window_script_failure_error_value(
-                    scope,
-                    global,
-                    error_constructor,
-                    message_value,
-                );
-                if let Some(filename) = filename
-                    && let Some(filename_value) = v8_string(scope, filename)
-                    && let Ok(error_object) = v8::Local::<v8::Object>::try_from(error_value)
-                {
-                    let _ = error_object.set(
-                        scope,
-                        v8str(scope, "fileName").into(),
-                        filename_value.into(),
-                    );
-                }
-                // Internal script failure reporting must not call the page-visible
-                // window.reportError function while lifecycle state is unwinding.
-                // Dispatch the equivalent ErrorEvent body directly.
-                // SAFETY: as_ptr() — V8 callbacks are re-entrant; borrow_mut() panics. See util.rs.
-                let host_ptr: *mut JsContextHost = (*context_host).as_ptr();
-                dispatch_window_error_event_with_details(
-                    scope,
-                    host_ptr,
-                    message,
-                    filename.unwrap_or(""),
-                    0,
-                    0,
-                    Some(error_value),
-                )
+                let error_value = window_script_failure_error_value(scope, global, error_constructor, message_value);
+                // 解析、属性等错误没有脚本位置，Chrome 报告文档地址与 `Uncaught <类型>: ` 前缀。
+                let prefix = match error_constructor {
+                    Some(ScriptErrorConstructorKind::TypeError) => "Uncaught TypeError: ",
+                    Some(ScriptErrorConstructorKind::SyntaxError) => "Uncaught SyntaxError: ",
+                    _ => "",
+                };
+                // SAFETY: 同上，只读当前文档地址。
+                let document_url = unsafe { &*host_ptr }.document_url().to_string();
+                let filename = if prefix.is_empty() { filename.unwrap_or_default() } else { &document_url };
+                dispatch_window_error_event_with_details(scope, host_ptr, &format!("{prefix}{message}"), filename, 0, 0, Some(error_value))
                 .map_err(anyhow::Error::msg)
             })
     }
@@ -116,18 +108,18 @@ impl ScriptVm {
 fn window_script_failure_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
-    error_constructor: Option<crate::types::ScriptErrorConstructorKind>,
+    error_constructor: Option<ScriptErrorConstructorKind>,
     message: v8::Local<'s, v8::String>,
 ) -> v8::Local<'s, v8::Value> {
     let constructor = match error_constructor {
-        Some(crate::types::ScriptErrorConstructorKind::WebAssemblyCompileError) => {
+        Some(ScriptErrorConstructorKind::WebAssemblyCompileError) => {
             original_webassembly_error_constructor(
                 scope,
                 global,
                 ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT,
             )
         }
-        Some(crate::types::ScriptErrorConstructorKind::WebAssemblyLinkError) => {
+        Some(ScriptErrorConstructorKind::WebAssemblyLinkError) => {
             original_webassembly_error_constructor(
                 scope,
                 global,
@@ -140,11 +132,11 @@ fn window_script_failure_error_value<'s>(
         .and_then(|constructor| constructor.new_instance(scope, &[message.into()]))
         .map(v8::Local::<v8::Value>::from)
         .unwrap_or_else(|| match error_constructor {
-            Some(crate::types::ScriptErrorConstructorKind::SyntaxError) => {
+            Some(ScriptErrorConstructorKind::SyntaxError) => {
                 v8::Exception::syntax_error(scope, message)
             }
-            Some(crate::types::ScriptErrorConstructorKind::TypeError) => {
-                v8::Exception::type_error(scope, message)
+            Some(ScriptErrorConstructorKind::TypeError) => {
+                moli_v8_util::type_error(scope, message)
             }
             _ => v8::Exception::error(scope, message),
         })

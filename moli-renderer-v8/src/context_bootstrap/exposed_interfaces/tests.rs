@@ -590,6 +590,35 @@ fn failed_intrinsic_finalization_does_not_expose_registered_objects() {
     assert!(crate::util::registered_ecmascript_prototype(scope, global, "Crypto").is_none());
 }
 
+/// 登记给 Worker 的接口读取时都要能取到构造函数；漏登记父接口或构建环境时读取会抛错。
+#[test]
+fn worker_lazy_interfaces_all_materialize() {
+    crate::ensure_v8_for_test();
+    for realm in [super::RealmKind::DedicatedWorker, super::RealmKind::SharedWorker, super::RealmKind::ServiceWorker] {
+        let mut isolate = v8::Isolate::new(Default::default());
+        let scope = pin!(v8::HandleScope::new(&mut isolate));
+        let scope = &mut scope.init();
+        let context = v8::Context::new(scope, Default::default());
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        crate::context_bootstrap::install_worker_lazy_exposed_interfaces(scope, global, realm, true).expect("worker lazy interfaces should install");
+        let source = v8str(scope, r#"(() => {
+          const broken = Object.getOwnPropertyNames(globalThis).filter(name => {
+            try { return /^[A-Z]/.test(name) && globalThis[name] === undefined; } catch { return true; }
+          });
+          return [broken.join(), typeof VideoFrame, typeof PushManager, typeof CSSTransformComponent, Object.getPrototypeOf(CSSSkewX).name].join('|');
+        })()"#);
+        let script = v8::Script::compile(scope, source, None).expect("materialize script");
+        let result = crate::script_execution::execute_compiled_script(scope, script).expect("materialize result").to_rust_string_lossy(scope);
+        let (video_frame, push_manager) = match realm {
+            super::RealmKind::DedicatedWorker => ("function", "function"),
+            super::RealmKind::SharedWorker => ("undefined", "function"),
+            _ => ("undefined", "undefined"),
+        };
+        assert_eq!(result, format!("|{video_frame}|{push_manager}|undefined|CSSTransformComponent"), "{realm:?}");
+    }
+}
+
 #[test]
 fn worker_realm_lazy_properties_follow_chromium_exposure_sets() {
     fn own_properties(realm: super::RealmKind) -> Vec<bool> {
@@ -672,7 +701,7 @@ fn worker_realm_lazy_properties_follow_chromium_exposure_sets() {
     );
     assert_eq!(
         own_properties(super::RealmKind::SharedWorker),
-        vec![true, true, true, false, false, true, false, false]
+        vec![false, true, true, false, false, true, false, false]
     );
     assert_eq!(
         own_properties(super::RealmKind::ServiceWorker),

@@ -1305,6 +1305,7 @@ fn committed_document_navigation_state_clears_document_local_runtime_state() {
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         },
     ));
     owner_state.insert_attached_child_frame_id("FRAME-child".to_owned());
@@ -1366,6 +1367,7 @@ fn background_target_mutates_owner_state_in_place() {
                 world_name: Some("utility".to_owned()),
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             },
         ));
         owner_state

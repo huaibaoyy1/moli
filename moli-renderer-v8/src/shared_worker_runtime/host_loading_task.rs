@@ -48,6 +48,7 @@ pub(super) fn spawn_shared_worker_loading_task(
             &fetch.script_url,
             &fetch.initiator_url,
             fetch.request_policy,
+            params.launch_context.execution_policy.script_kind,
             params
                 .launch_context
                 .execution_policy

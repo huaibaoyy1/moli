@@ -162,6 +162,7 @@ pub(super) fn install_worker_promise_rejection_dispatch(
         unhandled_rejection_task_queued: Rc::new(Cell::new(false)),
     });
     isolate.set_promise_reject_callback(worker_promise_reject_callback);
+    isolate.set_exception_propagation_callback(crate::context_bootstrap::add_exception_context_callback);
 }
 
 fn worker_promise_reject_dispatch_state(
@@ -220,7 +221,11 @@ pub(super) fn perform_worker_microtask_checkpoint_and_report_pending_promise_rej
     crate::context_bootstrap::run_end_of_microtask_checkpoint_tasks(scope);
 }
 
-fn queue_pending_worker_promise_rejection_task(scope: &mut v8::PinScope<'_, '_>) {
+/// 有未处理的 Promise 拒绝时排入一次派发任务。
+///
+/// 参数 `scope` 为当前 Worker 作用域；无返回值与错误。已排队或没有待派发项时不做事，可重复调用；
+/// 自行执行微任务的原生步骤（如动态导入收尾）结束后须调用，否则循环空闲时事件会一直不派发。
+pub(super) fn queue_pending_worker_promise_rejection_task(scope: &mut v8::PinScope<'_, '_>) {
     let Some((worker_wake_tx, pending_unhandled_rejections, task_queued)) =
         worker_promise_reject_task_state(scope)
     else {
@@ -492,7 +497,8 @@ fn new_service_worker_event_wrapper<'s>(
 ) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Object>)> {
     let prototype = service_worker_event_prototype(scope, interface)?;
     let state = crate::context_bootstrap::new_event_state(scope);
-    crate::context_bootstrap::initialize_event_object(scope, state, event_type, false, false);
+    // Chrome 154 的 Service Worker 事件里只有 fetch 可取消：preventDefault() 且不 respondWith() 即网络错误。
+    crate::context_bootstrap::initialize_event_object(scope, state, event_type, false, interface == "FetchEvent");
     web_api_interfaces::initialize(scope, state, interface).ok()?;
     crate::context_bootstrap::mark_event_trusted(scope, state);
     let wrapper = v8::Object::new(scope);

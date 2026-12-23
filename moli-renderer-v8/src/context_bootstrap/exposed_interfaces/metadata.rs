@@ -95,41 +95,78 @@ pub(in crate::context_bootstrap) const WORKER_SHARED_INTERFACE_NAMES: &[&str] = 
     "CacheStorage",
 ];
 
+/// 只在安全上下文暴露的接口；按字节序排列，供二分查找。
 const SECURE_CONTEXT_ONLY_INTERFACE_NAMES: &[&str] = &[
-    "MIDIPort",
-    "MIDIAccess",
-    "MIDIInput",
-    "MIDIOutput",
-    "MIDIInputMap",
-    "MIDIOutputMap",
-    "ModelContext",
-    "ToolActivatedEvent",
-    "ToolCancelEvent",
-    "MediaDeviceInfo",
-    "InputDeviceInfo",
-    "DeviceMotionEvent",
-    "DeviceMotionEventAcceleration",
-    "DeviceMotionEventRotationRate",
-    "DeviceOrientationEvent",
-    "MediaDevices",
-    "SubtleCrypto",
-    "CryptoKey",
-    "PaymentResponse",
-    "IdleDetector",
-    "Worklet",
-    "AudioWorklet",
-    "Clipboard",
-    "ClipboardItem",
-    "Cache",
-    "CacheStorage",
+    "AbsoluteOrientationSensor", "Accelerometer", "AudioDecoder", "AudioEncoder", "AudioPlaybackStats", "AudioWorklet",
+    "AuthenticatorAssertionResponse", "AuthenticatorAttestationResponse", "AuthenticatorResponse", "BatteryManager", "Bluetooth",
+    "BluetoothCharacteristicProperties", "BluetoothDevice", "BluetoothRemoteGATTCharacteristic", "BluetoothRemoteGATTDescriptor",
+    "BluetoothRemoteGATTServer", "BluetoothRemoteGATTService", "BluetoothUUID", "Cache", "CacheStorage", "CaptureController", "Clipboard",
+    "ClipboardChangeEvent", "ClipboardItem", "CookieChangeEvent", "CookieStore", "CookieStoreManager", "CreateMonitor", "Credential",
+    "CredentialsContainer", "CryptoKey", "DeviceMotionEvent", "DeviceMotionEventAcceleration", "DeviceMotionEventRotationRate",
+    "DeviceOrientationEvent", "DevicePosture", "DigitalCredential", "DocumentPictureInPicture", "EyeDropper", "FederatedCredential",
+    "FetchLaterResult", "FileSystemObserver", "FontData", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
+    "GPUCanvasContext", "GPUCommandBuffer", "GPUCommandEncoder", "GPUCompilationInfo", "GPUCompilationMessage", "GPUComputePassEncoder",
+    "GPUComputePipeline", "GPUDevice", "GPUDeviceLostInfo", "GPUError", "GPUExternalTexture", "GPUInternalError", "GPUOutOfMemoryError",
+    "GPUPipelineError", "GPUPipelineLayout", "GPUQuerySet", "GPUQueue", "GPURenderBundle", "GPURenderBundleEncoder", "GPURenderPassEncoder",
+    "GPURenderPipeline", "GPUSampler", "GPUShaderModule", "GPUSupportedFeatures", "GPUSupportedLimits", "GPUTexture", "GPUTextureView",
+    "GPUUncapturedErrorEvent", "GPUValidationError", "GravitySensor", "Gyroscope", "HID", "HIDConnectionEvent", "HIDDevice", "HIDInputReportEvent",
+    "IdentityCredential", "IdentityCredentialError", "IdentityProvider", "IdleDetector", "ImageCapture", "ImageDecoder", "ImageTrack",
+    "ImageTrackList", "Keyboard", "KeyboardLayoutMap", "LanguageDetector", "LanguageModel", "LinearAccelerationSensor", "Lock", "LockManager",
+    "MIDIAccess", "MIDIConnectionEvent", "MIDIInput", "MIDIInputMap", "MIDIMessageEvent", "MIDIOutput", "MIDIOutputMap", "MIDIPort",
+    "MediaDeviceInfo", "MediaDevices", "MediaKeyMessageEvent", "MediaKeySession", "MediaKeyStatusMap", "MediaKeySystemAccess", "MediaKeys",
+    "ModelContext", "NavigationPreloadManager", "NavigatorLogin", "NavigatorManagedData", "OTPCredential", "OrientationSensor", "PasswordCredential",
+    "PaymentAddress", "PaymentManager", "PaymentMethodChangeEvent", "PaymentRequest", "PaymentRequestUpdateEvent", "PaymentResponse", "Presentation",
+    "PresentationAvailability", "PresentationConnection", "PresentationConnectionAvailableEvent", "PresentationConnectionCloseEvent",
+    "PresentationConnectionList", "PresentationReceiver", "PresentationRequest", "PressureObserver", "PressureRecord", "ProtectedAudience",
+    "PublicKeyCredential", "RelativeOrientationSensor", "ScreenDetailed", "ScreenDetails", "Sensor", "SensorErrorEvent", "Serial", "SerialPort",
+    "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration", "SpeechRecognitionPhrase", "SubtleCrypto", "Summarizer",
+    "ToolActivatedEvent", "ToolCancelEvent", "Translator", "USB", "USBAlternateInterface", "USBConfiguration", "USBConnectionEvent", "USBDevice",
+    "USBEndpoint", "USBInTransferResult", "USBInterface", "USBIsochronousInTransferPacket", "USBIsochronousInTransferResult",
+    "USBIsochronousOutTransferPacket", "USBIsochronousOutTransferResult", "USBOutTransferResult", "VideoDecoder", "VideoEncoder", "VirtualKeyboard",
+    "WGSLLanguageFeatures", "WakeLock", "WakeLockSentinel", "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream",
+    "WebTransportError", "Worklet", "XRAnchor", "XRAnchorSet", "XRBoundedReferenceSpace", "XRCPUDepthInformation", "XRCamera", "XRCompositionLayer",
+    "XRCubeLayer", "XRCylinderLayer", "XRDOMOverlayState", "XRDepthInformation", "XREquirectLayer", "XRFrame", "XRHand", "XRHitTestResult",
+    "XRHitTestSource", "XRInputSource", "XRInputSourceArray", "XRInputSourceEvent", "XRInputSourcesChangeEvent", "XRJointPose", "XRJointSpace",
+    "XRLayer", "XRLayerEvent", "XRLightEstimate", "XRLightProbe", "XRPlane", "XRPlaneSet", "XRPose", "XRProjectionLayer", "XRQuadLayer", "XRRay",
+    "XRReferenceSpace", "XRReferenceSpaceEvent", "XRRenderState", "XRRigidTransform", "XRSession", "XRSessionEvent", "XRSpace", "XRSubImage",
+    "XRSystem", "XRTransientInputHitTestResult", "XRTransientInputHitTestSource", "XRView", "XRViewerPose", "XRViewport",
+    "XRVisibilityMaskChangeEvent", "XRWebGLBinding", "XRWebGLDepthInformation", "XRWebGLLayer", "XRWebGLSubImage",
 ];
+/// Window 与各类 Worker 都暴露的平台接口。
+const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
+    "Permissions", "PermissionStatus", "FontFace", "FontFaceSet", "NetworkInformation", "LockManager", "Lock", "GPU", "GPUAdapter", "GPUAdapterInfo", "GPUBindGroup", "GPUBindGroupLayout", "GPUBuffer",
+    "GPUCanvasContext", "GPUCommandBuffer", "GPUCommandEncoder", "GPUCompilationInfo", "GPUCompilationMessage", "GPUComputePassEncoder", "GPUComputePipeline", "GPUDevice",
+    "GPUDeviceLostInfo", "GPUError", "GPUExternalTexture", "GPUInternalError", "GPUOutOfMemoryError", "GPUPipelineError", "GPUPipelineLayout", "GPUQuerySet",
+    "GPUQueue", "GPURenderBundle", "GPURenderBundleEncoder", "GPURenderPassEncoder", "GPURenderPipeline", "GPUSampler", "GPUShaderModule", "GPUSupportedFeatures",
+    "GPUSupportedLimits", "GPUTexture", "GPUTextureView", "GPUUncapturedErrorEvent", "GPUValidationError",
+    "BackgroundFetchManager", "BackgroundFetchRecord", "BackgroundFetchRegistration", "CSSKeywordValue", "CSSMathClamp", "CSSMathInvert",
+    "CSSMathMax", "CSSMathMin", "CSSMathNegate", "CSSMathProduct", "CSSMathSum", "CSSMathValue", "CSSNumericArray", "CSSNumericValue", "CSSSkewX",
+    "CSSSkewY", "CSSStyleValue", "CSSUnitValue", "CSSUnparsedValue", "CreateMonitor", "CropTarget", "DOMMatrix", "DOMMatrixReadOnly", "DOMPoint",
+    "DOMPointReadOnly", "DOMQuad", "IDBRecord", "ImageBitmapRenderingContext", "Observable", "Origin", "PerformanceEntry", "PerformanceMark",
+    "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming", "PerformanceServerTiming", "ReportBody",
+    "ReportingObserver", "RestrictionTarget", "Scheduler", "Subscriber", "TaskController", "TaskPriorityChangeEvent", "TaskSignal",
+    "TrustedTypePolicy", "TrustedTypePolicyFactory", "URLPattern", "UserActivation", "WGSLLanguageFeatures", "WebSocketError", "WebSocketStream",
+    "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream", "WebTransportError",
+];
+/// Worker 全局对象上没有、但作为 `CSSSkewX` 等已暴露接口的父接口必须能构建的接口。
+const WORKER_HIDDEN_PARENT_INTERFACE_NAMES: &[&str] = &["CSSTransformComponent"];
 const WORKER_ONLY_INTERFACE_NAMES: &[&str] = &["WorkerNavigator", "WorkerLocation"];
+/// Window 与专用 Worker 暴露，SharedWorker 与 ServiceWorker 没有。
+const WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES: &[&str] = &[
+    "AudioData", "AudioDecoder", "AudioEncoder", "EncodedAudioChunk", "EncodedVideoChunk", "HID", "HIDConnectionEvent", "HIDDevice",
+    "HIDInputReportEvent", "IdleDetector", "ImageDecoder", "ImageTrack", "ImageTrackList", "MediaSource", "MediaSourceHandle", "RTCDataChannel",
+    "RTCEncodedAudioFrame", "RTCEncodedVideoFrame", "Serial", "SerialPort", "SourceBuffer", "SourceBufferList", "USB", "USBAlternateInterface",
+    "USBConfiguration", "USBConnectionEvent", "USBDevice", "USBEndpoint", "USBInTransferResult", "USBInterface", "USBIsochronousInTransferPacket",
+    "USBIsochronousInTransferResult", "USBIsochronousOutTransferPacket", "USBIsochronousOutTransferResult", "USBOutTransferResult", "VideoColorSpace",
+    "VideoDecoder", "VideoEncoder", "VideoFrame", "Worker",
+];
 const WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES: &[&str] = &[
-    "Worker",
     "ProgressEvent",
     "XMLHttpRequestEventTarget",
     "XMLHttpRequestUpload",
     "XMLHttpRequest",
+    "FileSystemObserver", "NavigationPreloadManager", "PeriodicSyncManager", "PressureObserver", "PressureRecord", "PushManager", "PushSubscription",
+    "PushSubscriptionOptions", "ServiceWorkerRegistration", "SyncManager",
 ];
 const DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES: &[&str] = &["FileReaderSync"];
 
@@ -154,8 +191,10 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
         .iter()
         .copied()
         .chain(WORKER_SHARED_INTERFACE_NAMES.iter().copied())
+        .chain(WORKER_PLATFORM_INTERFACE_NAMES.iter().copied())
         .chain(crate::context_bootstrap::streams::stream_interface_names())
         .chain(INDEXED_DB_INTERFACE_NAMES.iter().copied())
+        .filter(|name| !NON_EXPOSED_INTERFACE_NAMES.contains(name))
         .collect()
 }
 
@@ -164,7 +203,12 @@ pub(crate) fn dedicated_worker_lazy_interface_names_for_test() -> Vec<&'static s
 /// `Window` owns the concrete global template and its prototype is needed
 /// while the realm's named-properties chain is assembled.
 const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
-const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[];
+/// 对象会返回给页面、但 Chrome 不在全局对象上公开的接口（IDL 中的 `[LegacyNoInterfaceObject]` 与未上线接口）。
+const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[
+    "CSSFontFeatureValuesMap", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
+    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageAccessHandle", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
+    "WEBGL_lose_context", "WebMCPEvent",
+];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct InterfaceId(u32);
@@ -230,6 +274,9 @@ impl TemplateBuildProfile {
             Self::DedicatedWorker | Self::SharedWorker | Self::ServiceWorker => {
                 STORAGE_INTERFACE_NAMES.contains(&name)
                     || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
+                    || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
+                    || WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name)
+                    || WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name)
                     || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
                     || INDEXED_DB_INTERFACE_NAMES.contains(&name)
             }
@@ -300,7 +347,7 @@ impl ExposedInterfaceMetadata {
     }
 
     pub(super) fn is_supported_by(self, profile: TemplateBuildProfile) -> bool {
-        self.exposure.contains(profile.realm_kind()) && profile.supports_name(self.name)
+        WORKER_HIDDEN_PARENT_INTERFACE_NAMES.contains(&self.name) || self.exposure.contains(profile.realm_kind()) && profile.supports_name(self.name)
     }
 }
 
@@ -361,7 +408,7 @@ impl ExposedInterfaceMetadataTable {
                 parent,
                 exposure,
                 secure_context_only: is_storage
-                    || SECURE_CONTEXT_ONLY_INTERFACE_NAMES.contains(&spec.interface.name()),
+                    || SECURE_CONTEXT_ONLY_INTERFACE_NAMES.binary_search(&spec.interface.name()).is_ok(),
                 installation: installation_for_spec(*spec),
                 prototype_property,
             });
@@ -406,7 +453,7 @@ pub(super) fn installation_for_spec(spec: ConstructorSpec) -> GlobalInstallation
 fn exposure_for_name(name: &str) -> ExposureSet {
     match name {
         "FileSystemSyncAccessHandle" => ExposureSet::DEDICATED_WORKER_ONLY,
-        "EncodedVideoChunk" => ExposureSet::WINDOW_AND_DEDICATED_WORKER,
+        _ if WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name) => ExposureSet::WINDOW_AND_DEDICATED_WORKER,
         _ if WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name) => {
             ExposureSet::WINDOW_DEDICATED_AND_SHARED_WORKER
         }
@@ -416,6 +463,7 @@ fn exposure_for_name(name: &str) -> ExposureSet {
         _ if WORKER_ONLY_INTERFACE_NAMES.contains(&name) => ExposureSet::WORKERS,
         _ if STORAGE_INTERFACE_NAMES.contains(&name)
             || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
+            || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
             || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
             || INDEXED_DB_INTERFACE_NAMES.contains(&name) =>
         {
@@ -468,6 +516,12 @@ fn validate_materialization_cycles(entries: &[ExposedInterfaceMetadata]) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 名单用二分查找，乱序或重复会让接口悄悄露出。
+    #[test]
+    fn secure_context_only_names_are_sorted() {
+        assert!(SECURE_CONTEXT_ONLY_INTERFACE_NAMES.windows(2).all(|pair| pair[0] < pair[1]));
+    }
     use crate::context_bootstrap::specs::ConstructorKind;
     use crate::web_api_interfaces;
     use moli_webapi_declare::WebApiInterfaceDescriptor;
@@ -654,7 +708,7 @@ mod tests {
         let worker = table.metadata_by_name("Worker").expect("Worker metadata");
         assert!(worker.is_exposed(RealmKind::Window, true));
         assert!(worker.is_exposed(RealmKind::DedicatedWorker, true));
-        assert!(worker.is_exposed(RealmKind::SharedWorker, true));
+        assert!(!worker.is_exposed(RealmKind::SharedWorker, true));
         assert!(!worker.is_exposed(RealmKind::ServiceWorker, true));
 
         for name in [
@@ -691,6 +745,7 @@ mod tests {
             spec("Event", None),
             spec("Window", None),
             spec("DOMError", None),
+            spec("StorageEstimate", None),
             ConstructorSpec {
                 interface: web_api_interfaces::Audio::DESCRIPTOR,
                 kind: ConstructorKind::Audio,
@@ -723,8 +778,11 @@ mod tests {
         let dom_error = table
             .metadata_by_name("DOMError")
             .expect("DOMError metadata");
-        assert_eq!(dom_error.installation, GlobalInstallation::NotExposed);
-        assert!(!dom_error.is_exposed(RealmKind::Window, true));
+        assert_eq!(dom_error.installation, GlobalInstallation::Lazy);
+        assert!(dom_error.is_exposed(RealmKind::Window, true));
+        let hidden = table.metadata_by_name("StorageEstimate").expect("StorageEstimate metadata");
+        assert_eq!(hidden.installation, GlobalInstallation::NotExposed);
+        assert!(!hidden.is_exposed(RealmKind::Window, true));
         assert!(dom_error.is_supported_by(TemplateBuildProfile::Window));
     }
 

@@ -12,6 +12,7 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
         });
         const reader = new FileReader();
         reader.onload = event => {
+          globalThis.readEventType = event.type;
           Object.setPrototypeOf(event, null);
           globalThis.readEvent = event;
         };
@@ -20,7 +21,10 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
     )
     .expect("start a FileReader read without materializing ProgressEvent");
     assert_eq!(
-        vm.eval_after_selected_page_tasks("readEvent.type").unwrap(),
+        {
+            vm.drain_file_reading_tasks_for_test();
+            vm.eval("readEventType").unwrap()
+        },
         "load"
     );
     vm.with_default_context_scope_and_checkpoint_for_test(|scope, _host_ptr| {
@@ -47,7 +51,8 @@ fn file_reader_fallback_inherits_event_without_a_public_progress_event_construct
                 scope,
                 "ProgressEvent"
             ),
-            0
+            1,
+            "the native template is built once without consulting the public constructor"
         );
         Ok(())
     })

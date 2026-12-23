@@ -76,15 +76,15 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "navigatorScalar") {
               const workerNavigator = navigator;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "navigator");
+                Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, "navigator");
               postMessage({
                 phase: "navigatorScalar",
                 same: workerNavigator === navigator,
                 instance: workerNavigator instanceof WorkerNavigator,
                 userAgent: typeof workerNavigator.userAgent === "string",
-                dataDescriptor:
-                  descriptor.value === workerNavigator &&
-                  typeof descriptor.get === "undefined"
+                prototypeAccessor:
+                  typeof descriptor.get === "function" &&
+                  !Object.hasOwn(self, "navigator")
               });
               return;
             }
@@ -112,15 +112,14 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "mediaCapabilities") {
               const capabilities = navigator.mediaCapabilities;
               const info = await capabilities.encodingInfo({
-                type: "record",
-                audio: { contentType: 'audio/webm; codecs="opus"' }
+                type: "webrtc",
+                audio: { contentType: "audio/opus" }
               });
               postMessage({
                 phase: "mediaCapabilities",
                 same: capabilities === navigator.mediaCapabilities,
                 instance: capabilities instanceof MediaCapabilities,
-                supportedType: typeof info.supported,
-                configurationType: info.configuration.type
+                supported: info.supported
               });
               return;
             }
@@ -219,25 +218,25 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
             if (event.data === "indexedDB") {
               const factory = indexedDB;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "indexedDB");
+                Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, "indexedDB");
               postMessage({
                 phase: "indexedDB",
                 same: factory === indexedDB,
                 instance: factory instanceof IDBFactory,
-                dataDescriptor:
-                  descriptor.value === factory &&
-                  typeof descriptor.get === "undefined"
+                prototypeAccessor:
+                  typeof descriptor.get === "function" &&
+                  !Object.hasOwn(self, "indexedDB")
               });
               return;
             }
 
             if (event.data === "override") {
-              self.StorageEstimate = 17;
+              self.StorageBucketManager = 17;
               const descriptor =
-                Object.getOwnPropertyDescriptor(self, "StorageEstimate");
+                Object.getOwnPropertyDescriptor(self, "StorageBucketManager");
               postMessage({
                 phase: "override",
-                value: StorageEstimate,
+                value: StorageBucketManager,
                 descriptorValue: descriptor.value
               });
               return;
@@ -260,7 +259,10 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
               postMessage({
                 phase: "buckets",
                 same: manager === navigator.storageBuckets,
-                instance: manager instanceof StorageBucketManager
+                /* 全局名已在上一阶段被覆盖，只能从实例取得原构造器。 */
+                instance: manager.constructor !== StorageBucketManager &&
+                  manager instanceof manager.constructor &&
+                  manager.constructor.name === "StorageBucketManager"
               });
             }
           }).catch(error => {
@@ -297,8 +299,9 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(diagnostics.storage_constructor_materializations, 0);
     assert!(
-        diagnostics.materialized_interfaces.is_empty(),
-        "blank worker bootstrap must not materialize Navigator or Crypto constructors"
+        diagnostics.materialized_interfaces.iter().all(|(name, _)| matches!(*name, "Performance" | "EventTarget")),
+        "blank worker bootstrap may only materialize Performance and its parent: {:?}",
+        diagnostics.materialized_interfaces
     );
     assert!(!diagnostics.storage_manager_materialized);
     assert!(!diagnostics.storage_bucket_manager_materialized);
@@ -307,7 +310,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("navigatorScalar"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"navigatorScalar","same":true,"instance":true,"userAgent":true,"dataDescriptor":true}"#
+        r#"{"phase":"navigatorScalar","same":true,"instance":true,"userAgent":true,"prototypeAccessor":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(
@@ -326,7 +329,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("mediaCapabilities"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"mediaCapabilities","same":true,"instance":true,"supportedType":"boolean","configurationType":"record"}"#
+        r#"{"phase":"mediaCapabilities","same":true,"instance":true,"supported":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(
@@ -421,7 +424,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     handle.post_message(serialize_test_string("indexedDB"));
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"phase":"indexedDB","same":true,"instance":true,"dataDescriptor":true}"#
+        r#"{"phase":"indexedDB","same":true,"instance":true,"prototypeAccessor":true}"#
     );
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(materialization_count(&diagnostics, "IDBFactory"), 1);
@@ -471,7 +474,7 @@ async fn worker_storage_surfaces_materialize_in_independent_stages() {
     let diagnostics = lazy_diagnostics(&handle).await;
     assert_eq!(
         diagnostics.storage_constructor_materializations, 1,
-        "assignment before first read must bypass StorageEstimate materialization"
+        "assignment before first read must bypass StorageBucketManager materialization"
     );
     assert!(!diagnostics.opfs_owner_state_materialized);
 

@@ -74,6 +74,8 @@ pub(crate) struct ObjectAttrs {
     pub(crate) receiver: Option<ReceiverAttr>,
     pub(crate) role: Option<ObjectRole>,
     pub(crate) prototype: Option<Expr>,
+    /// 报错文案中的接口名；`fragment` 省略时取 `prototype`。声明必须每个 realm 只安装一次。
+    pub(crate) error_context: Option<Expr>,
     pub(crate) own_to_string_tag: Option<Expr>,
     pub(crate) fallback_to_string_tag: Option<Expr>,
     pub(crate) readonly_to_string_tag: bool,
@@ -123,15 +125,24 @@ pub(crate) enum FieldKind {
 pub(crate) struct FieldDefaults<'a> {
     pub(crate) interface: Option<&'a Path>,
     pub(crate) receiver: Option<&'a ReceiverAttr>,
+    pub(crate) error_context: Option<&'a Expr>,
+    pub(crate) checks_arguments: bool,
     pub(crate) data_properties: bool,
     pub(crate) enumerable: bool,
 }
 
 #[derive(Clone, Default)]
 pub(crate) struct FieldAttrs {
+    pub(crate) error_context: Option<Expr>,
+    /// 没有 receiver 检查的对象成员是否仍要核对参数个数；命名空间对象（如 `CSS`）为真。
+    pub(crate) checks_arguments: bool,
     pub(crate) interface: Option<Path>,
     pub(crate) receiver: Option<ReceiverAttr>,
     pub(crate) returns_promise: bool,
+    /// 不把非 Promise 结果包成 Promise；用于框架脱离后 Chrome 返回 `undefined` 的成员。
+    pub(crate) raw_promise: bool,
+    /// 接收者与参数个数由回调自行检查，声明层不提前抛错。
+    pub(crate) self_checked: bool,
     pub(crate) kind: FieldKind,
     pub(crate) enumerable: bool,
     pub(crate) readonly: bool,

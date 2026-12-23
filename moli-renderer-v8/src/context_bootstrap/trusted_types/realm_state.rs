@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    context_bootstrap::shared::throw_error,
+    context_bootstrap::{exposed_interfaces::ensure_intrinsic_interface_prototype, shared::throw_error},
     util::{get_private_value, set_private_value},
 };
 
@@ -62,6 +62,7 @@ pub(super) fn install_lazy_trusted_types_runtime_state<'s>(
     }
     install_trusted_script_code_like_constructor(scope, global)?;
     for (property, name) in TrustedTypesGlobalProperty::ALL {
+        if matches!(property, TrustedTypesGlobalProperty::Factory) { install_factory_accessor(scope, global)?; continue; }
         let data = v8::Integer::new_from_unsigned(scope, property.callback_data());
         global
             .set_lazy_data_property_with_configuration(
@@ -82,6 +83,30 @@ pub(super) fn install_lazy_trusted_types_runtime_state<'s>(
         v8::Boolean::new(scope, true).into(),
     );
     Ok(())
+}
+
+/// 以只读访问器安装 `trustedTypes`，工厂对象仍在首次读取时创建。
+fn install_factory_accessor<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>) -> Result<()> {
+    let getter = v8::Function::builder(factory_getter).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope).ok_or_else(|| anyhow!("failed to create trustedTypes getter"))?;
+    getter.set_name(v8str(scope, "get trustedTypes"));
+    let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), v8::undefined(scope).into());
+    descriptor.set_enumerable(true);
+    descriptor.set_configurable(true);
+    global.define_property(scope, v8str(scope, "trustedTypes").into(), &descriptor).unwrap_or(false).then_some(()).ok_or_else(|| anyhow!("failed to install trustedTypes accessor"))
+}
+
+/// 读取 receiver 所属全局对象的工厂对象；receiver 既不是 Window 也不是当前 Worker 全局对象时抛 TypeError。
+fn factory_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let window = args.this();
+    let global = scope.get_current_context().global(scope);
+    let accepted = window.strict_equals(global.into()) || crate::context_bootstrap::window_receiver::is_window_receiver(scope, window);
+    let context = window.get_creation_context(scope).filter(|_| accepted);
+    let Some(context) = context else { throw_type_error(scope, "Illegal invocation"); return; };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    match ensure_trusted_types_state(scope).and_then(|()| cached_public_value(scope, TrustedTypesGlobalProperty::Factory)) {
+        Ok(value) => rv.set(value),
+        Err(error) => throw_error(scope, &format!("Failed to materialize Trusted Types: {error}")),
+    }
 }
 
 fn trusted_types_global_lazy_getter<'s>(
@@ -148,8 +173,8 @@ fn build_and_cache_trusted_types_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
-    let factory_prototype = build_trusted_types_factory_prototype(scope)?;
-    let policy_prototype = build_trusted_type_policy_prototype(scope)?;
+    let factory_prototype = ensure_intrinsic_interface_prototype(scope, "TrustedTypePolicyFactory")?;
+    let policy_prototype = ensure_intrinsic_interface_prototype(scope, "TrustedTypePolicy")?;
     let factory = TrustedTypesFactoryDeclaration::new(factory_prototype)
         .bind(scope)
         .map_err(|error| anyhow!("failed to bind TrustedTypePolicyFactory: {error}"))?;
@@ -180,28 +205,6 @@ fn build_and_cache_trusted_types_state<'s>(
         );
     }
     Ok(())
-}
-
-fn build_trusted_types_factory_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<v8::Local<'s, v8::Object>> {
-    let template = TrustedTypesFactoryPrototypeDeclaration::build(scope);
-    let constructor = template
-        .get_function(scope)
-        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicyFactory prototype template"))?;
-    constructor_prototype_object(scope, constructor.into())
-        .ok_or_else(|| anyhow!("TrustedTypePolicyFactory prototype template has no object prototype"))
-}
-
-fn build_trusted_type_policy_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<v8::Local<'s, v8::Object>> {
-    let template = TrustedTypePolicyPrototypeDeclaration::build(scope);
-    let constructor = template
-        .get_function(scope)
-        .ok_or_else(|| anyhow!("failed to create TrustedTypePolicy prototype template"))?;
-    constructor_prototype_object(scope, constructor.into())
-        .ok_or_else(|| anyhow!("TrustedTypePolicy prototype template has no object prototype"))
 }
 
 fn cached_public_value<'s>(

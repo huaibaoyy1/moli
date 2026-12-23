@@ -4,10 +4,15 @@ pub(super) fn window_set_timeout_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
     rv.set_uint32(0);
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
+    if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
     let Some(handler) = prepare_window_timer_handler(scope, host_ptr, args.get(0), "setTimeout")
     else {
         return;
@@ -49,10 +54,15 @@ pub(super) fn window_set_interval_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
     rv.set_uint32(0);
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
+    if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
     let Some(handler) = prepare_window_timer_handler(scope, host_ptr, args.get(0), "setInterval")
     else {
         return;
@@ -525,7 +535,7 @@ pub(crate) fn normalized_window_post_message_target_origin(
             scope,
             "SyntaxError",
             12,
-            "Failed to execute 'postMessage' on 'Window': Invalid target origin.",
+            format!("Failed to execute 'postMessage' on 'Window': Invalid target origin '{target_origin}' in a call to 'postMessage'."),
         );
         return None;
     };

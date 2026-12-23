@@ -92,19 +92,19 @@ fn dataset_key_to_attribute_name(key: &str) -> String {
 
 fn validate_dataset_key_for_write(
     key: &str,
-) -> std::result::Result<(), (&'static str, i32, &'static str)> {
+) -> std::result::Result<(), (&'static str, i32, String)> {
     if dataset_key_has_forbidden_dash_lowercase(key) {
         return Err((
             "SyntaxError",
             12,
-            "DOMStringMap property names must not contain '-' followed by a lowercase ASCII letter.",
+            format!("Failed to set a named property '{key}' on 'DOMStringMap': '{key}' is not a valid property name."),
         ));
     }
     if !validate_attribute_name(&dataset_key_to_attribute_name(key)) {
         return Err((
             "InvalidCharacterError",
             5,
-            "DOMStringMap property name maps to an invalid attribute name.",
+            format!("Failed to set a named property '{key}' on 'DOMStringMap': 'data-{key}' is not a valid attribute name."),
         ));
     }
     Ok(())

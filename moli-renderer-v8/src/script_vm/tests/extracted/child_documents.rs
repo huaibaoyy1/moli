@@ -1377,6 +1377,7 @@ async fn pending_child_navigation_does_not_materialize_initial_empty_preload_rea
         world_name: None,
         has_bidi_channel_argument: false,
         bidi_channel_handoffs: Vec::new(),
+        host_target: None,
     }]);
 
     vm.eval(

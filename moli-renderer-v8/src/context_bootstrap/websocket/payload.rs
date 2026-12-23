@@ -156,5 +156,5 @@ fn websocket_stream_write_type_error<'s>(
 ) -> v8::Local<'s, v8::Value> {
     let message =
         v8_string(scope, message).unwrap_or_else(|| v8str(scope, "WebSocketStream write failed."));
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }

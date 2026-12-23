@@ -3,6 +3,7 @@
 //! Centralises shared declaration / `@font-face` / top-level-rule parsers and
 //! the small set of string helpers around them.
 
+mod canvas;
 mod color;
 mod declaration;
 mod font_face;
@@ -14,6 +15,7 @@ mod transform;
 mod util;
 mod value;
 
+pub use canvas::{normalize_canvas_font, parse_canvas_color, system_color_bytes};
 pub use color::{
     css_system_color_srgb, parse_css_color_scheme_flags, parse_css_color_to_opaque_srgb_hex,
     parse_css_color_to_srgb_bytes,
@@ -45,7 +47,7 @@ pub use stylo_stylesheet::{
     CssMarginRuleView, CssNamespaceRuleView, CssNativeStylesheet, CssPageDescriptorEntryView,
     CssPageRuleView, CssParsedRuleText, CssPropertyRuleView, CssRuleInsertError, CssRuleSnapshot,
     css_rule_snapshot_from_native_with_stylo, delete_detached_keyframe_rule_with_stylo,
-    delete_detached_nested_rule_with_stylo, font_face_descriptor_property_names_with_stylo,
+    delete_detached_nested_rule_with_stylo,
     insert_detached_keyframe_rule_with_stylo, insert_detached_nested_rule_with_stylo,
     keyframe_rule_snapshot_from_native_with_stylo, keyframe_selector_texts_match_with_stylo,
     native_stylesheet_counter_style_rule_read_with_stylo, native_stylesheet_css_text_with_stylo,
@@ -54,7 +56,7 @@ pub use stylo_stylesheet::{
     native_stylesheet_import_rule_read_with_stylo, native_stylesheet_margin_rule_read_with_stylo,
     native_stylesheet_namespace_rule_read_with_stylo,
     native_stylesheet_property_rule_read_with_stylo, normalize_keyframe_selector_text_with_stylo,
-    normalize_page_selector_text_with_stylo, page_descriptor_property_names_with_stylo,
+    normalize_page_selector_text_with_stylo,
     parse_condition_rule_view_with_stylo, parse_constructed_stylesheet_rule_snapshots_with_stylo,
     parse_counter_style_rule_view_with_stylo, parse_font_face_cssom_rule_with_stylo_context,
     parse_font_face_descriptor_block_with_stylo, parse_font_face_descriptor_entry_with_stylo,

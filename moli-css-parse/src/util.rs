@@ -9,54 +9,82 @@ pub fn canonical_style_property_name(property: &str) -> String {
         return "float".to_owned();
     }
     let lowered = property.to_ascii_lowercase();
-    match lowered.as_str() {
-        "color-adjust" => "print-color-adjust".to_owned(),
-        "-webkit-align-content" => "align-content".to_owned(),
-        "-webkit-align-items" => "align-items".to_owned(),
-        "-webkit-align-self" => "align-self".to_owned(),
-        "-webkit-animation" => "animation".to_owned(),
-        "-webkit-animation-delay" => "animation-delay".to_owned(),
-        "-webkit-animation-direction" => "animation-direction".to_owned(),
-        "-webkit-animation-duration" => "animation-duration".to_owned(),
-        "-webkit-animation-fill-mode" => "animation-fill-mode".to_owned(),
-        "-webkit-animation-iteration-count" => "animation-iteration-count".to_owned(),
-        "-webkit-animation-name" => "animation-name".to_owned(),
-        "-webkit-animation-play-state" => "animation-play-state".to_owned(),
-        "-webkit-animation-timing-function" => "animation-timing-function".to_owned(),
-        "-webkit-appearance" => "appearance".to_owned(),
-        "-webkit-backface-visibility" => "backface-visibility".to_owned(),
-        "-webkit-background-clip" => "background-clip".to_owned(),
-        "-webkit-background-origin" => "background-origin".to_owned(),
-        "-webkit-background-size" => "background-size".to_owned(),
-        "-webkit-box-shadow" => "box-shadow".to_owned(),
-        "-webkit-border-radius" => "border-radius".to_owned(),
-        "-webkit-border-top-left-radius" => "border-top-left-radius".to_owned(),
-        "-webkit-border-top-right-radius" => "border-top-right-radius".to_owned(),
-        "-webkit-border-bottom-right-radius" => "border-bottom-right-radius".to_owned(),
-        "-webkit-border-bottom-left-radius" => "border-bottom-left-radius".to_owned(),
-        "-webkit-box-sizing" => "box-sizing".to_owned(),
-        "-webkit-flex" => "flex".to_owned(),
-        "-webkit-flex-basis" => "flex-basis".to_owned(),
-        "-webkit-flex-direction" => "flex-direction".to_owned(),
-        "-webkit-flex-flow" => "flex-flow".to_owned(),
-        "-webkit-flex-grow" => "flex-grow".to_owned(),
-        "-webkit-flex-shrink" => "flex-shrink".to_owned(),
-        "-webkit-flex-wrap" => "flex-wrap".to_owned(),
-        "-webkit-filter" => "filter".to_owned(),
-        "-webkit-justify-content" => "justify-content".to_owned(),
-        "-webkit-order" => "order".to_owned(),
-        "-webkit-perspective" => "perspective".to_owned(),
-        "-webkit-perspective-origin" => "perspective-origin".to_owned(),
-        "-webkit-transform" => "transform".to_owned(),
-        "-webkit-transform-style" => "transform-style".to_owned(),
-        "-webkit-transition" => "transition".to_owned(),
-        "-webkit-transition-delay" => "transition-delay".to_owned(),
-        "-webkit-transition-duration" => "transition-duration".to_owned(),
-        "-webkit-transition-property" => "transition-property".to_owned(),
-        "-webkit-transition-timing-function" => "transition-timing-function".to_owned(),
-        "-webkit-user-select" => "user-select".to_owned(),
-        _ => lowered,
+    match legacy_property_alias(&lowered) {
+        Some(standard) => standard.to_owned(),
+        None => lowered,
     }
+}
+
+/// 旧属性名在 Chrome 154 中等价的标准名；`name` 须为小写，不是别名时返回 None。
+///
+/// 名单与 `vendor/stylo-0.20.0/properties/*.toml` 的 `aliases`、`extra_prefixes` 保持一致；
+/// `page-break-*` 与 `-webkit-column-break-*` 的取值需要换算，由各自的解析路径处理，不在此列。
+/// shortcut: `-webkit-mask*` 与 `-webkit-transform-origin` 仍走 `css_style` 的旧兼容路径，合并进 Stylo 声明时一并移入。
+fn legacy_property_alias(name: &str) -> Option<&str> {
+    Some(match name {
+        "-epub-caption-side" => "caption-side",
+        "-epub-text-combine" => "-webkit-text-combine",
+        "-epub-text-emphasis" => "text-emphasis",
+        "-epub-text-emphasis-color" => "text-emphasis-color",
+        "-epub-text-emphasis-style" => "text-emphasis-style",
+        "-epub-text-orientation" => "-webkit-text-orientation",
+        "-epub-text-transform" => "text-transform",
+        "-epub-word-break" => "word-break",
+        "-epub-writing-mode" => "-webkit-writing-mode",
+        "grid-column-gap" => "column-gap",
+        "grid-gap" => "gap",
+        "grid-row-gap" => "row-gap",
+        "word-wrap" => "overflow-wrap",
+        _ => {
+            let rest = name.strip_prefix("-webkit-")?;
+            match rest {
+                "border-after" => "border-block-end",
+                "border-after-color" => "border-block-end-color",
+                "border-after-style" => "border-block-end-style",
+                "border-after-width" => "border-block-end-width",
+                "border-before" => "border-block-start",
+                "border-before-color" => "border-block-start-color",
+                "border-before-style" => "border-block-start-style",
+                "border-before-width" => "border-block-start-width",
+                "border-end" => "border-inline-end",
+                "border-end-color" => "border-inline-end-color",
+                "border-end-style" => "border-inline-end-style",
+                "border-end-width" => "border-inline-end-width",
+                "border-start" => "border-inline-start",
+                "border-start-color" => "border-inline-start-color",
+                "border-start-style" => "border-inline-start-style",
+                "border-start-width" => "border-inline-start-width",
+                "logical-height" => "block-size",
+                "logical-width" => "inline-size",
+                "margin-after" => "margin-block-end",
+                "margin-before" => "margin-block-start",
+                "margin-end" => "margin-inline-end",
+                "margin-start" => "margin-inline-start",
+                "max-logical-height" => "max-block-size",
+                "max-logical-width" => "max-inline-size",
+                "min-logical-height" => "min-block-size",
+                "min-logical-width" => "min-inline-size",
+                "padding-after" => "padding-block-end",
+                "padding-before" => "padding-block-start",
+                "padding-end" => "padding-inline-end",
+                "padding-start" => "padding-inline-start",
+                "align-content" | "align-items" | "align-self" | "animation" | "animation-delay" | "animation-direction" |
+                "animation-duration" | "animation-fill-mode" | "animation-iteration-count" | "animation-name" |
+                "animation-play-state" | "animation-timing-function" | "appearance" | "backface-visibility" |
+                "background-clip" | "background-origin" | "background-size" | "border-bottom-left-radius" |
+                "border-bottom-right-radius" | "border-radius" | "border-top-left-radius" | "border-top-right-radius" |
+                "box-shadow" | "box-sizing" | "clip-path" | "column-count" | "column-gap" | "column-rule" |
+                "column-rule-color" | "column-rule-style" | "column-rule-width" | "column-span" | "column-width" | "columns" |
+                "filter" | "flex" | "flex-basis" | "flex-direction" | "flex-flow" | "flex-grow" | "flex-shrink" | "flex-wrap"
+                | "font-feature-settings" | "hyphenate-character" | "justify-content" | "opacity" | "order" | "perspective" |
+                "perspective-origin" | "print-color-adjust" | "shape-image-threshold" | "shape-margin" | "shape-outside" |
+                "text-emphasis" | "text-emphasis-color" | "text-emphasis-position" | "text-emphasis-style" |
+                "text-size-adjust" | "transform" | "transform-style" | "transition" | "transition-delay" |
+                "transition-duration" | "transition-property" | "transition-timing-function" | "user-select" => rest,
+                _ => return None,
+            }
+        }
+    })
 }
 
 pub fn is_cssom_custom_property_name(property: &str) -> bool {
@@ -287,10 +315,15 @@ mod tests {
             canonical_style_property_identifier("backgroundColor"),
             "background-color"
         );
-        assert_eq!(
-            canonical_style_property_identifier("colorAdjust"),
-            "print-color-adjust"
-        );
+        for (legacy, standard) in [
+            ("webkitPrintColorAdjust", "print-color-adjust"),
+            ("webkitMarginStart", "margin-inline-start"),
+            ("webkitLogicalWidth", "inline-size"),
+            ("gridGap", "gap"),
+            ("colorAdjust", "color-adjust"),
+        ] {
+            assert_eq!(canonical_style_property_identifier(legacy), standard);
+        }
         assert_eq!(
             canonical_style_property_identifier("WebkitTransition"),
             "transition"

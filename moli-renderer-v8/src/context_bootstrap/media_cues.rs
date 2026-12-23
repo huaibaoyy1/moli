@@ -269,29 +269,11 @@ pub(crate) fn new_media_error_value<'s>(
     Some(object)
 }
 
-pub(super) fn text_track_cue_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    throw_type_error(
-        scope,
-        "Failed to construct 'TextTrackCue': Illegal constructor.",
-    );
-}
-
 pub(super) fn vtt_cue_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'VTTCue': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<VttCueConstructorArgs>(scope, &args) else {
         return;
@@ -1135,17 +1117,6 @@ fn set_private_bool(
     value: bool,
 ) {
     set_private_value(scope, object, slot, v8::Boolean::new(scope, value).into());
-}
-
-pub(super) fn media_error_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    throw_type_error(
-        scope,
-        "Failed to construct 'MediaError': Illegal constructor.",
-    );
 }
 
 pub(super) fn install_media_cue_template_bindings<'s>(

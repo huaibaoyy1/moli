@@ -295,7 +295,7 @@ fn matches_script_and_form_content_types() {
         media_mime_support("Video/MP4; codecs=\"avc1.42E01E\""),
         MediaMimeSupport::Probably
     );
-    assert_eq!(media_mime_support("audio/flac").as_can_play_type(), "maybe");
+    assert_eq!(media_mime_support("audio/flac").as_can_play_type(), "probably");
     assert_eq!(
         media_mime_support("application/octet-stream"),
         MediaMimeSupport::Unsupported
@@ -1122,4 +1122,23 @@ fn classic_script_mime_block_uses_extracted_type_and_keeps_fetch_prefix_rules() 
     assert!(!should_script_like_response_be_blocked_due_to_mime_type(
         &ogg
     ));
+}
+
+/// 逐行核对在 Chrome 154 正式版采集的媒体能力表；列为类型、MSE、video/audio 的 canPlayType、两种 decodingInfo、录制器。
+#[test]
+fn media_support_matches_recorded_chrome_table() {
+    let digits = |(supported, smooth, efficient): (bool, bool, bool)| format!("{}{}{}", supported as u8, smooth as u8, efficient as u8);
+    let mut failures = Vec::new();
+    for row in include_str!("media_support.tsv").lines() {
+        let cells = row.split('\t').collect::<Vec<_>>();
+        let input = cells[0];
+        let can_play = crate::media_mime_support(input).as_can_play_type();
+        let mut actual = vec![(crate::is_media_source_type_supported(input) as u8).to_string(), can_play.to_owned(), can_play.to_owned()];
+        for (index, media_source) in [(4, false), (5, true)] {
+            actual.push(if cells[index] == "TypeError" { "TypeError".to_owned() } else { digits(crate::media_decoding_support(input, media_source)) });
+        }
+        actual.push((crate::is_media_recorder_type_supported(input) as u8).to_string());
+        if actual != cells[1..] { failures.push(format!("{input}: {actual:?} 应为 {:?}", &cells[1..])); }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

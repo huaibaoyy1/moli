@@ -881,7 +881,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
         None,
         moli_storage_key::StoragePartitionRelation::FirstParty,
     );
-    let dedicated = super::super::WorkerGlobalKind::Dedicated {
+    let dedicated = crate::worker::WorkerGlobalKind::Dedicated {
         name: String::new(),
     };
     let cases = [
@@ -897,7 +897,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
             "https://origin.test",
         ),
         (
-            super::super::WorkerGlobalKind::Shared {
+            crate::worker::WorkerGlobalKind::Shared {
                 name: "origin".to_owned(),
                 storage_key,
             },
@@ -905,7 +905,7 @@ async fn worker_origin_is_replaceable_across_worker_global_kinds() {
             "https://origin.test",
         ),
         (
-            super::super::WorkerGlobalKind::Service {
+            crate::worker::WorkerGlobalKind::Service {
                 registration_id: ServiceWorkerRegistrationId::from_u64_for_test(1),
                 version_id: ServiceWorkerVersionId::from_u64_for_test(1),
                 scope_url: url::Url::parse("https://origin.test/").unwrap(),
@@ -1007,14 +1007,14 @@ async fn worker_performance_now_uses_readonly_monotonic_time_origin() {
     ensure_v8();
     let mut handle = spawn_worker(
         r#"
-        const descriptor = Object.getOwnPropertyDescriptor(performance, "timeOrigin");
+        const descriptor = Object.getOwnPropertyDescriptor(Performance.prototype, "timeOrigin");
         const before = performance.timeOrigin;
         try { performance.timeOrigin = before + 1000000; } catch (_) {}
         const after = performance.timeOrigin;
         const first = performance.now();
         const second = performance.now();
         postMessage({
-            readonly: descriptor && descriptor.writable === false,
+            readonly: typeof descriptor.get === "function" && descriptor.set === undefined,
             unchanged: after === before,
             numeric: typeof first === "number" && typeof second === "number",
             monotonic: second >= first,
@@ -1087,7 +1087,7 @@ async fn worker_offscreen_canvas_exposes_webgl_identity_consistently() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"offscreenCanvas":"function","offscreen2d":"function","webgl":"function","webgl2":"function","extensionGlobal":"undefined","contextInstance":true,"twoDimensionalInstance":true,"vendor":"","renderer":""}"#
+        r#"{"offscreenCanvas":"function","offscreen2d":"function","webgl":"function","webgl2":"function","extensionGlobal":"undefined","contextInstance":true,"twoDimensionalInstance":true,"vendor":"Google Inc. (Intel)","renderer":"ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)"}"#
     );
 }
 

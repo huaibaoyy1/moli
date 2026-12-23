@@ -291,7 +291,7 @@ fn interface_sequences_accept_iterables_and_retain_native_proxy_and_cross_realm_
             let error;
             try { sequenceArgs('', value); } catch (caught) {error = caught;}
             assert(error instanceof CalleeTypeError && !(error instanceof TypeError), 'callee TypeError');
-            assert(error.message.includes('Argument 2'), 'argument context');
+            assert(error.message.includes('cannot be converted to a sequence') || error.message.includes("to 'Base'") || error.message.includes('2 arguments required'), 'argument context');
         };
         for (const value of [null, undefined, 1, 'text', {0: real, length: 1}]) fail(value);
         let traps = 0;

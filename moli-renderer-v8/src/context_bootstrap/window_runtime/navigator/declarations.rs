@@ -26,7 +26,7 @@ pub(crate) use legacy_storage_quota::{
     LegacyStorageQuotaCallbackTaskEffect,
 };
 pub(in crate::context_bootstrap) use legacy_storage_quota::{
-    build_legacy_storage_info_object, build_legacy_storage_quota_object,
+    build_legacy_storage_quota_object,
 };
 
 const PERMISSION_STATUS_NAME_SLOT: &str = "__moliPermissionStatusName";
@@ -256,7 +256,7 @@ struct NavigatorUaDataHighEntropySnapshotDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(fragment, prototype = "StorageEstimate")]
+#[webapi(plain)]
 struct StorageEstimateObjectDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     quota: f64,
@@ -587,9 +587,6 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        return;
-    };
     let Some(resolver) = v8::PromiseResolver::new(scope) else {
         return;
     };
@@ -605,11 +602,50 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
             return;
         }
     };
-    let state = unsafe { (&*host_ptr).permission_state(&permission_name) };
-    let status = build_permission_status_object(scope, &permission_name, state).into();
+    if permission_name == PUSH_WITHOUT_USER_VISIBLE {
+        let error = moli_v8_util::dom_exception_value(scope, "NotSupportedError", "Failed to execute 'query' on 'Permissions': Push Permission without userVisibleOnly:true isn't supported yet.");
+        let _ = resolver.reject(scope, error);
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
+    if let Some(message) = permission_unavailable_message(&permission_name) {
+        let message = format!("Failed to execute 'query' on 'Permissions': {message}");
+        let error = v8_string(scope, &message).map(|message| moli_v8_util::type_error(scope, message)).unwrap_or_else(|| v8::undefined(scope).into());
+        let _ = resolver.reject(scope, error);
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
+    // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读；Worker 没有页面宿主。
+    let host = context_host_ptr_from_global_bridge(scope).map(|host| unsafe { &*host });
+    // 运行期明确授权优先于画像配置，画像配置优先于 Chrome 默认值。
+    // shortcut: 运行期授权不传给 Worker；页面在 Worker 内核对动态授权时再随 Worker 启动参数传入。
+    let configured = (!host.is_some_and(|host| host.has_permission_override(&permission_name))).then(|| crate::fingerprint_profile::profile(scope)).flatten()
+        .and_then(|profile| profile.section("permissions")?.get(&permission_name)?.as_str().map(str::to_owned))
+        .filter(|state| matches!(state.as_str(), "granted" | "denied" | "prompt"));
+    let state = configured.unwrap_or_else(|| host.map_or_else(|| crate::native_bridge::default_permission_state(&permission_name), |host| host.permission_state(&permission_name)).to_owned());
+    let status = build_permission_status_object(scope, &permission_name, &state).into();
     let _ = resolver.resolve(scope, status);
     rv.set(resolver.get_promise(scope).into());
 }
+
+/// Chrome 154 认识但默认未开放的权限名对应的报错正文；其余名称返回 None。
+fn permission_unavailable_message(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "ambient-light-sensor" => "GenericSensorExtraClasses flag is not enabled.",
+        "nfc" => "Web NFC is not enabled.",
+        "speaker-selection" => "The Speaker Selection API is not enabled.",
+        "fullscreen" => "Fullscreen Permission only supports allowWithoutGesture:true.",
+        "web-app-installation" => "The Web App Install API is not enabled.",
+        "system-wake-lock" => "System Wake Lock is not enabled.",
+        _ => return None,
+    })
+}
+
+/// Chrome 154 的 `PermissionName` 枚举；不在表中的名称按 WebIDL 枚举错误拒绝。
+const PERMISSION_NAMES: &[&str] = &["accelerometer", "ambient-light-sensor", "background-fetch", "background-sync", "camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation", "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network", "local-network-access", "loopback-network", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation", "window-management"];
+
+/// `push` 查询缺少 `userVisibleOnly: true` 时的内部标记；不是合法权限名，不会与页面输入冲突。
+const PUSH_WITHOUT_USER_VISIBLE: &str = "push:not-user-visible";
 
 fn permission_query_name<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -623,6 +659,12 @@ fn permission_query_name<'s>(
     let descriptor =
         webidl::parse_dictionary_object::<PermissionDescriptorMembers>(scope, descriptor_object)?;
 
+    if !PERMISSION_NAMES.contains(&descriptor.name.as_str()) {
+        let message = format!("Failed to execute 'query' on 'Permissions': Failed to read the 'name' property from 'PermissionDescriptor': The provided value '{}' is not a valid enum value of type PermissionName.", descriptor.name);
+        throw_type_error(scope, &message);
+        return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("Permissions.query", 1)));
+    }
+
     if descriptor.name == "midi" {
         // Permissions first converts the raw object to PermissionDescriptor,
         // then converts that same object to the permission-specific derived
@@ -632,6 +674,11 @@ fn permission_query_name<'s>(
             descriptor_object,
         )?;
         let _ = (midi.name, midi.sysex);
+    }
+
+    if descriptor.name == "push" {
+        let visible = webidl::property_result(scope, descriptor_object, "userVisibleOnly", webidl::Context::member("PushPermissionDescriptor", "userVisibleOnly"))?;
+        if !visible.is_some_and(|visible| visible.boolean_value(scope)) { return Ok(PUSH_WITHOUT_USER_VISIBLE.to_owned()); }
     }
 
     Ok(descriptor.name)
@@ -644,12 +691,34 @@ fn permissions_receiver_branded<'s>(
     web_api_interfaces::Permissions::is_instance(scope, receiver)
 }
 
+/// 查询名对应的 `PermissionStatus.name`；Chrome 154 对多数权限返回内部名称而不是查询名。
+fn permission_status_name(name: &str) -> &str {
+    match name {
+        "accelerometer" | "gyroscope" | "magnetometer" => "sensors",
+        "background-fetch" => "background_fetch",
+        "background-sync" => "background_sync",
+        "camera" => "video_capture",
+        "clipboard-read" => "clipboard_read",
+        "clipboard-write" => "clipboard_write",
+        "display-capture" => "display_capture",
+        "idle-detection" => "idle_detection",
+        "local-fonts" => "local_fonts",
+        "microphone" => "audio_capture",
+        "payment-handler" => "payment_handler",
+        "periodic-background-sync" => "periodic_background_sync",
+        "persistent-storage" => "durable_storage",
+        "push" => "notifications",
+        "screen-wake-lock" => "screen_wake_lock",
+        _ => name,
+    }
+}
+
 fn build_permission_status_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     name: &str,
     state: &str,
 ) -> v8::Local<'s, v8::Object> {
-    PermissionStatusObjectDeclaration::new(name.to_owned(), state.to_owned())
+    PermissionStatusObjectDeclaration::new(permission_status_name(name).to_owned(), state.to_owned())
         .bind(scope)
         .expect("PermissionStatus declaration should bind")
 }

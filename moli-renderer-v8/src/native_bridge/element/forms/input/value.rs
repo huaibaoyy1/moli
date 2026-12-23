@@ -189,7 +189,7 @@ pub(in crate::native_bridge) fn input_value_setter_function<'s>(
             scope,
             "InvalidStateError",
             11,
-            "File input value may only be set to the empty string.",
+            "This input element accepts a filename, which may only be programmatically set to the empty string.",
         );
         return;
     }
@@ -288,7 +288,7 @@ fn input_value_as_number_setter_on_object<'s>(
         let Some(message) = v8::String::new(scope, "valueAsNumber must be a finite number.") else {
             return;
         };
-        scope.throw_exception(v8::Exception::type_error(scope, message));
+        scope.throw_exception(moli_v8_util::type_error(scope, message));
         return;
     }
     let runtime = unsafe { &mut *runtime_ptr };
@@ -375,6 +375,10 @@ fn input_value_as_date_setter_on_object<'s>(
     else {
         return;
     };
+    if !value.is_null_or_undefined() && !value.is_object() {
+        throw_type_error(scope, "Failed to convert value to 'object'.");
+        return;
+    }
     let input_type = unsafe { &*runtime_ptr }
         .dom_host()
         .node(handle)
@@ -392,13 +396,13 @@ fn input_value_as_date_setter_on_object<'s>(
         return;
     }
 
-    let next_value = if value.is_null() {
+    let next_value = if value.is_null_or_undefined() {
         String::new()
     } else {
         let Ok(date) = v8::Local::<v8::Date>::try_from(value) else {
             throw_type_error(
                 scope,
-                "Failed to set the 'valueAsDate' property on 'HTMLInputElement': The provided value is not a Date.",
+                "The provided value is not a Date.",
             );
             return;
         };
@@ -493,7 +497,7 @@ fn input_step_by(
                 scope,
                 "InvalidStateError",
                 11,
-                "This input type does not support stepUp() or stepDown().",
+                "This form element is not steppable.",
             );
             return;
         }

@@ -128,7 +128,6 @@ async fn service_worker_blob_dedicated_worker_inherits_parent_controller_for_fet
             spawn_service_worker_blob_worker_fetch_server().await;
         let document_url = Url::parse(&format!("{base_url}/app/page.html")).expect("document url");
         let sample_url = format!("{base_url}/app/sample.txt");
-        let expected_service_worker_url = format!("{base_url}/app/sw.js");
         let mut page_vm = test_page_vm_with_document_url(document_url);
         let local_executor = page_vm.local_executor.clone();
 
@@ -151,16 +150,11 @@ async fn service_worker_blob_dedicated_worker_inherits_parent_controller_for_fet
                                 }});
                             }}
                             const source = `
-                                const container = navigator.serviceWorker;
-                                const controller = container && container.controller;
                                 fetch("{sample_url}")
                                     .then(response => response.text())
                                     .then(text => postMessage(JSON.stringify({{
                                         text: "blob-worker:" + text,
-                                        serviceWorkerType: typeof container,
-                                        controllerScriptURL:
-                                            controller && controller.scriptURL,
-                                        controllerState: controller && controller.state
+                                        serviceWorkerType: typeof navigator.serviceWorker
                                     }})))
                                     .catch(error => {{
                                         postMessage("error:" + String(error && error.message));
@@ -202,9 +196,7 @@ async fn service_worker_blob_dedicated_worker_inherits_parent_controller_for_fet
                     result,
                     serde_json::json!({
                         "text": "blob-worker:sw-sample",
-                        "serviceWorkerType": "object",
-                        "controllerScriptURL": expected_service_worker_url,
-                        "controllerState": "activated",
+                        "serviceWorkerType": "undefined",
                     })
                 );
                 anyhow::Ok(())
@@ -230,7 +222,6 @@ async fn service_worker_blob_shared_worker_inherits_parent_controller_for_fetch(
             spawn_service_worker_blob_worker_fetch_server().await;
         let document_url = Url::parse(&format!("{base_url}/app/page.html")).expect("document url");
         let sample_url = format!("{base_url}/app/sample.txt");
-        let expected_service_worker_url = format!("{base_url}/app/sw.js");
         let mut page_vm = test_page_vm_with_document_url(document_url);
         let local_executor = page_vm.local_executor.clone();
 
@@ -255,18 +246,12 @@ async fn service_worker_blob_shared_worker_inherits_parent_controller_for_fetch(
                             const source = `
                                 onconnect = event => {{
                                     const port = event.ports[0];
-                                    const container = navigator.serviceWorker;
-                                    const controller = container && container.controller;
                                     fetch("{sample_url}")
                                         .then(response => response.text())
                                         .then(text => {{
                                             port.postMessage(JSON.stringify({{
                                                 text: "blob-sharedworker:" + text,
-                                                serviceWorkerType: typeof container,
-                                                controllerScriptURL:
-                                                    controller && controller.scriptURL,
-                                                controllerState:
-                                                    controller && controller.state
+                                                serviceWorkerType: typeof navigator.serviceWorker
                                             }}));
                                         }})
                                         .catch(error => {{
@@ -317,9 +302,7 @@ async fn service_worker_blob_shared_worker_inherits_parent_controller_for_fetch(
                     result,
                     serde_json::json!({
                         "text": "blob-sharedworker:sw-sample",
-                        "serviceWorkerType": "object",
-                        "controllerScriptURL": expected_service_worker_url,
-                        "controllerState": "activated",
+                        "serviceWorkerType": "undefined",
                     })
                 );
                 anyhow::Ok(())
@@ -555,7 +538,7 @@ async fn worker_script_load_failure_does_not_dispatch_window_error() {
                     page_vm
                         .vm_mut()
                         .eval("JSON.stringify(globalThis.__missingWorkerEvents)")?,
-                    r#"[{"target":"worker","type":"error","constructor":"Event","trusted":true,"cancelable":false,"defaultPrevented":false,"hasErrorDetails":false}]"#
+                    r#"[{"target":"worker","type":"error","constructor":"Event","trusted":true,"cancelable":true,"defaultPrevented":true,"hasErrorDetails":false}]"#
                 );
                 anyhow::Ok(())
             })
@@ -609,7 +592,7 @@ async fn shared_worker_rejects_cross_origin_redirected_script() {
                 let outcome = page_vm.vm_mut().eval("globalThis.__sharedWorkerRedirectOutcome")?;
                 assert_eq!(
                     outcome,
-                    r#"["error","Event",false,false,true]"#,
+                    r#"["error","Event",true,false,true]"#,
                     "redirected cross-origin script must fail with a plain Event"
                 );
                 anyhow::Ok(())
@@ -620,15 +603,15 @@ async fn shared_worker_rejects_cross_origin_redirected_script() {
         source_server
             .await
             .expect("shared worker redirect source server should finish");
-        target_server
-            .await
-            .expect("shared worker redirect target server should finish");
+        // 主脚本是 same-origin 请求，跨源重定向在发出前就被拒绝，目标服务器收不到连接。
+        assert!(!target_server.is_finished(), "cross-origin redirect target must not be contacted");
+        target_server.abort();
     })
     .await;
 }
 
 #[tokio::test]
-async fn shared_worker_runtime_error_does_not_notify_client_onerror() {
+async fn shared_worker_top_level_error_notifies_client_onerror() {
     run_page_vm_async_test(async move {
         let mut page_vm = test_page_vm();
         let local_executor = page_vm.local_executor.clone();
@@ -655,12 +638,12 @@ async fn shared_worker_runtime_error_does_not_notify_client_onerror() {
                         );
                         worker.onerror = event => {
                             globalThis.__sharedWorkerAbruptEvents.push("error:" + event.message);
-                            globalThis.__sharedWorkerAbruptDone = true;
+                            globalThis.__sharedWorkerAbruptDone = globalThis.__sharedWorkerAbruptEvents.length === 2;
                         };
                         const channel = new MessageChannel();
                         channel.port1.onmessage = event => {
                             globalThis.__sharedWorkerAbruptEvents.push("message:" + event.data);
-                            globalThis.__sharedWorkerAbruptDone = true;
+                            globalThis.__sharedWorkerAbruptDone = globalThis.__sharedWorkerAbruptEvents.length === 2;
                         };
                         worker.port.postMessage("", [channel.port2]);
                         worker.port.start();
@@ -670,14 +653,14 @@ async fn shared_worker_runtime_error_does_not_notify_client_onerror() {
                 drive_shared_worker_until_done(
                     &mut page_vm,
                     "String(globalThis.__sharedWorkerAbruptDone === true)",
-                    "SharedWorker runtime error should not notify client onerror",
+                    "SharedWorker runtime error should notify client onerror and keep serving ports",
                 )
                 .await?;
                 assert_eq!(
                     page_vm
                         .vm_mut()
-                        .eval("JSON.stringify(globalThis.__sharedWorkerAbruptEvents)")?,
-                    r#"["message:handler-before-throw"]"#
+                        .eval("JSON.stringify(globalThis.__sharedWorkerAbruptEvents.sort())")?,
+                    r#"["error:Uncaught Error: uncaught-exception","message:handler-before-throw"]"#
                 );
                 anyhow::Ok(())
             })
@@ -734,12 +717,10 @@ async fn shared_worker_rejects_cross_origin_intermediate_redirect() {
             .await
             .expect("SharedWorker intermediate redirect rejection test should run on owner lane");
 
-        source_server
-            .await
-            .expect("shared worker returning redirect source server should finish");
-        cross_server
-            .await
-            .expect("shared worker intermediate redirect server should finish");
+        assert!(!cross_server.is_finished(), "cross-origin intermediate redirect must not be contacted");
+        // 第一跳跨源即失败，同源服务不会再收到返回请求。
+        source_server.abort();
+        cross_server.abort();
     })
     .await;
 }
@@ -906,10 +887,10 @@ async fn shared_worker_close_forgets_page_client_wrapper_tracking() {
                         globalThis.__sharedWorkerCloseProbe = worker;
                         worker.port.addEventListener("message", (event) => {
                             __sharedWorkerCloseEvents.push("message:" + event.data);
+                            __sharedWorkerCloseDone = true;
                         });
                         worker.port.addEventListener("close", (event) => {
                             __sharedWorkerCloseEvents.push("close:" + event.type);
-                            __sharedWorkerCloseDone = true;
                         });
                         worker.port.start();
                     })()
@@ -919,7 +900,7 @@ async fn shared_worker_close_forgets_page_client_wrapper_tracking() {
                 drive_shared_worker_until_done(
                     &mut page_vm,
                     "String(globalThis.__sharedWorkerCloseDone === true)",
-                    "SharedWorker close should notify the client port",
+                    "SharedWorker message before close should reach the client port",
                 )
                 .await?;
                 while page_vm
@@ -927,18 +908,14 @@ async fn shared_worker_close_forgets_page_client_wrapper_tracking() {
                     .await?
                     .is_some()
                 {}
-                assert_eq!(
-                    page_vm
-                        .vm_mut()
-                        .eval("globalThis.__sharedWorkerCloseEvents.join('|')")?,
-                    "message:before-close|close:close"
-                );
                 wait_for_shared_worker_client_count(
                     &mut page_vm,
                     0,
                     "SharedWorker close should release the page client wrapper",
                 )
                 .await?;
+                // Chrome 的 MessagePort 不派发 close 事件，关闭只释放客户端包装。
+                assert_eq!(page_vm.vm_mut().eval("globalThis.__sharedWorkerCloseEvents.join('|')")?, "message:before-close");
                 anyhow::Ok(())
             })
             .await
@@ -989,12 +966,12 @@ async fn shared_worker_declared_surface_ignores_reflection_and_spoofing() {
                             throw new Error(`SharedWorker internals should not be reflected: ${reflected.join(",")}`);
                         }
                         const expectedMethods = {
-                            addEventListener: "true:true:true:true:function:0:addEventListener",
-                            removeEventListener: "true:true:true:true:function:0:removeEventListener",
-                            dispatchEvent: "true:true:true:true:function:0:dispatchEvent"
+                            addEventListener: "true:true:true:true:function:2:addEventListener",
+                            removeEventListener: "true:true:true:true:function:2:removeEventListener",
+                            dispatchEvent: "true:true:true:true:function:1:dispatchEvent"
                         };
                         for (const [name, shape] of Object.entries(expectedMethods)) {
-                            const descriptor = Object.getOwnPropertyDescriptor(worker, name);
+                            const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
                             const actual = [
                                 !!descriptor,
                                 descriptor && descriptor.enumerable,
@@ -1008,7 +985,7 @@ async fn shared_worker_declared_surface_ignores_reflection_and_spoofing() {
                                 throw new Error(`${name} descriptor mismatch: ${actual}`);
                             }
                         }
-                        const onerrorDescriptor = Object.getOwnPropertyDescriptor(worker, "onerror");
+                        const onerrorDescriptor = Object.getOwnPropertyDescriptor(SharedWorker.prototype, "onerror");
                         const onerrorShape = [
                             !!onerrorDescriptor,
                             onerrorDescriptor && onerrorDescriptor.enumerable,
@@ -1024,16 +1001,16 @@ async fn shared_worker_declared_surface_ignores_reflection_and_spoofing() {
                         if (onerrorShape !== "true:true:true:function:get onerror:0:function:set onerror:1:false") {
                             throw new Error(`onerror descriptor mismatch: ${onerrorShape}`);
                         }
-                        const portDescriptor = Object.getOwnPropertyDescriptor(worker, "port");
+                        const portDescriptor = Object.getOwnPropertyDescriptor(SharedWorker.prototype, "port");
                         const portShape = [
                             !!portDescriptor,
                             portDescriptor && portDescriptor.enumerable,
                             portDescriptor && portDescriptor.configurable,
-                            portDescriptor && portDescriptor.writable,
-                            portDescriptor && typeof portDescriptor.value,
-                            portDescriptor && portDescriptor.value === worker.port
+                            portDescriptor && typeof portDescriptor.get,
+                            portDescriptor && typeof portDescriptor.set,
+                            portDescriptor && portDescriptor.get.call(worker) === worker.port
                         ].join(":");
-                        if (portShape !== "true:false:true:false:object:true") {
+                        if (portShape !== "true:true:true:function:undefined:true") {
                             throw new Error(`port descriptor mismatch: ${portShape}`);
                         }
                         for (const name of internalNames) {

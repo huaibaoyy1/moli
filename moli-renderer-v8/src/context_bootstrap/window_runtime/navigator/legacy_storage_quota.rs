@@ -30,38 +30,18 @@ use super::super::super::navigation_window::navigation_document_has_opaque_origi
 
 const STORAGE_QUOTA_BYTES: f64 = 1_073_741_824.0;
 const STORAGE_USAGE_BYTES: f64 = 0.0;
-const TEMPORARY_STORAGE_TYPE: f64 = 0.0;
-const PERSISTENT_STORAGE_TYPE: f64 = 1.0;
 const LEGACY_STORAGE_QUOTA_PROTOTYPE_SLOT: &str = "__moliLegacyStorageQuotaPrototype";
-const LEGACY_STORAGE_INFO_PROTOTYPE_SLOT: &str = "__moliLegacyStorageInfoPrototype";
 
 #[derive(Default, WebApiObject)]
 #[webapi(prototype = "Object", interface = web_api_interfaces::DeprecatedStorageQuota)]
 struct LegacyStorageQuotaObjectDeclaration {}
-
-#[derive(Default, WebApiObject)]
-#[webapi(prototype = "Object", interface = web_api_interfaces::DeprecatedStorageInfo)]
-struct LegacyStorageInfoObjectDeclaration {}
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DeprecatedStorageQuota, enumerable)]
 struct LegacyStorageQuotaPrototypeDeclaration {
     #[webapi(method, length = 1, callback = legacy_storage_quota_query_usage_and_quota_callback)]
     query_usage_and_quota: (),
-    #[webapi(method, length = 2, callback = legacy_storage_quota_request_quota_callback)]
-    request_quota: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DeprecatedStorageInfo, enumerable)]
-struct LegacyStorageInfoPrototypeDeclaration {
-    #[webapi(constant = "TEMPORARY", value = TEMPORARY_STORAGE_TYPE as u16)]
-    temporary: (),
-    #[webapi(constant = "PERSISTENT", value = PERSISTENT_STORAGE_TYPE as u16)]
-    persistent: (),
-    #[webapi(method, length = 2, callback = legacy_storage_info_query_usage_and_quota_callback)]
-    query_usage_and_quota: (),
-    #[webapi(method, length = 3, callback = legacy_storage_info_request_quota_callback)]
+    #[webapi(method, length = 1, callback = legacy_storage_quota_request_quota_callback)]
     request_quota: (),
 }
 
@@ -77,34 +57,6 @@ struct LegacyStorageQuotaQueryArgs {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "DeprecatedStorageQuota.requestQuota")]
 struct LegacyStorageQuotaRequestArgs {
-    #[webidl(required)]
-    requested_quota: u64,
-    #[webidl(nullable, converter = "callback_function")]
-    success_callback: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(nullable, converter = "callback_function")]
-    error_callback: Option<webidl::WebIdlCallbackFunction>,
-}
-
-/// Historical `webkitStorageInfo` used an `unsigned short` storage type and
-/// made both callbacks optional and nullable. The storage type is now
-/// ignored, but its Web IDL conversion still occurs before callback
-/// conversion and outcome selection.
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "StorageInfo.queryUsageAndQuota")]
-struct LegacyStorageInfoQueryArgs {
-    #[webidl(required)]
-    storage_type: u16,
-    #[webidl(nullable, converter = "callback_function")]
-    success_callback: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(nullable, converter = "callback_function")]
-    error_callback: Option<webidl::WebIdlCallbackFunction>,
-}
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "StorageInfo.requestQuota")]
-struct LegacyStorageInfoRequestArgs {
-    #[webidl(required)]
-    storage_type: u16,
     #[webidl(required)]
     requested_quota: u64,
     #[webidl(nullable, converter = "callback_function")]
@@ -241,39 +193,20 @@ pub(in crate::context_bootstrap) fn build_legacy_storage_quota_object<'s>(
     let object = LegacyStorageQuotaObjectDeclaration::default()
         .bind(scope)
         .map_err(|error| anyhow::anyhow!("failed to bind legacy StorageQuota object: {error}"))?;
-    let prototype = legacy_storage_prototype(scope, "DeprecatedStorageQuota")?;
+    let prototype = legacy_storage_prototype(scope)?;
     if object.set_prototype(scope, prototype.into()) != Some(true) {
         anyhow::bail!("failed to install legacy StorageQuota prototype");
     }
     Ok(object)
 }
 
-/// 创建带 DeprecatedStorageInfo 品牌的实例并附加Realm隐藏原型；参数为当前V8作用域；返回实例或绑定错误；常量由原型提供，不写实例字段。
-pub(in crate::context_bootstrap) fn build_legacy_storage_info_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> anyhow::Result<v8::Local<'s, v8::Object>> {
-    let object = LegacyStorageInfoObjectDeclaration::default()
-        .bind(scope)
-        .map_err(|error| anyhow::anyhow!("failed to bind legacy webkitStorageInfo object: {error}"))?;
-    let prototype = legacy_storage_prototype(scope, "DeprecatedStorageInfo")?;
-    if object.set_prototype(scope, prototype.into()) != Some(true) {
-        anyhow::bail!("failed to install legacy StorageInfo prototype");
-    }
-    Ok(object)
-}
-
-/// 返回当前 Realm 缓存的隐藏 quota/info 原型；参数为V8作用域和接口名；返回私有原型或初始化错误；不安装全局构造器；全局private slot隔离Realm。
+/// 返回当前 Realm 缓存的隐藏 quota 原型；参数为V8作用域；返回私有原型或初始化错误；不安装全局构造器；全局private slot隔离Realm。
 fn legacy_storage_prototype<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    interface_name: &'static str,
 ) -> anyhow::Result<v8::Local<'s, v8::Object>> {
-    let slot = match interface_name {
-        "DeprecatedStorageQuota" => LEGACY_STORAGE_QUOTA_PROTOTYPE_SLOT,
-        "DeprecatedStorageInfo" => LEGACY_STORAGE_INFO_PROTOTYPE_SLOT,
-        _ => anyhow::bail!("unknown legacy storage interface `{interface_name}`"),
-    };
+    const INTERFACE: &str = "DeprecatedStorageQuota";
     let global = scope.get_current_context().global(scope);
-    if let Some(prototype) = get_private_value(scope, global, slot)
+    if let Some(prototype) = get_private_value(scope, global, LEGACY_STORAGE_QUOTA_PROTOTYPE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     {
         return Ok(prototype);
@@ -281,23 +214,19 @@ fn legacy_storage_prototype<'s>(
     let function_template = v8::FunctionTemplate::builder(legacy_storage_interface_constructor_callback)
         .length(0)
         .build(scope);
-    function_template.set_class_name(v8str(scope, interface_name));
+    function_template.set_class_name(v8str(scope, INTERFACE));
     let prototype_template = function_template.prototype_template(scope);
-    if interface_name == "DeprecatedStorageQuota" {
-        LegacyStorageQuotaPrototypeDeclaration::initialize_prototype_template(scope, prototype_template);
-    } else {
-        LegacyStorageInfoPrototypeDeclaration::initialize_prototype_template(scope, prototype_template);
-    }
+    LegacyStorageQuotaPrototypeDeclaration::initialize_prototype_template(scope, prototype_template);
     let constructor = function_template
         .get_function(scope)
-        .ok_or_else(|| anyhow::anyhow!("failed to create hidden `{interface_name}` constructor"))?;
-    constructor.set_name(v8str(scope, interface_name));
+        .ok_or_else(|| anyhow::anyhow!("failed to create hidden `{INTERFACE}` constructor"))?;
+    constructor.set_name(v8str(scope, INTERFACE));
     let prototype = constructor
         .get(scope, v8str(scope, "prototype").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .ok_or_else(|| anyhow::anyhow!("hidden `{interface_name}` has no prototype"))?;
-    let tag = crate::util::v8_string(scope, interface_name)
-        .ok_or_else(|| anyhow::anyhow!("failed to create `{interface_name}` tag"))?;
+        .ok_or_else(|| anyhow::anyhow!("hidden `{INTERFACE}` has no prototype"))?;
+    let tag = crate::util::v8_string(scope, INTERFACE)
+        .ok_or_else(|| anyhow::anyhow!("failed to create `{INTERFACE}` tag"))?;
     let tag_installed = prototype
         .define_own_property(
             scope,
@@ -306,8 +235,10 @@ fn legacy_storage_prototype<'s>(
             v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM,
         )
         .unwrap_or(false);
-    anyhow::ensure!(tag_installed, "failed to set `{interface_name}` toStringTag");
-    set_private_value(scope, global, slot, prototype.into());
+    anyhow::ensure!(tag_installed, "failed to set `{INTERFACE}` toStringTag");
+    // Chrome 不公开这个接口，原型上也没有 `constructor`。
+    let _ = prototype.delete(scope, v8str(scope, "constructor").into());
+    set_private_value(scope, global, LEGACY_STORAGE_QUOTA_PROTOTYPE_SLOT, prototype.into());
     Ok(prototype)
 }
 
@@ -351,47 +282,6 @@ fn legacy_storage_quota_request_quota_callback<'s>(
     let Some(parsed) = webidl::parse_args::<LegacyStorageQuotaRequestArgs>(scope, &args) else {
         return;
     };
-    queue_legacy_storage_request(
-        scope,
-        parsed.requested_quota,
-        parsed.success_callback,
-        parsed.error_callback,
-    );
-}
-
-/// 校验 StorageInfo receiver 后转交既有查询；参数为 Realm、receiver 和存储类型/回调；无同步返回值；非法receiver抛TypeError；保留原回调调度。
-/// 执行旧StorageInfo查询；参数为Realm、品牌receiver及storage type/callback；无同步返回；非法receiver或参数错误抛TypeError；不改变storage type映射与回调排队。
-fn legacy_storage_info_query_usage_and_quota_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !web_api_interfaces::DeprecatedStorageInfo::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    let Some(parsed) = webidl::parse_args::<LegacyStorageInfoQueryArgs>(scope, &args) else {
-        return;
-    };
-    let _storage_type = parsed.storage_type;
-    queue_legacy_storage_query(scope, parsed.success_callback, parsed.error_callback);
-}
-
-/// 校验 StorageInfo receiver 后转交既有配额请求；参数为 Realm、receiver 和请求/回调；无同步返回值；非法receiver抛TypeError；不改变额度值或排队。
-/// 执行旧StorageInfo额度请求；参数为Realm、品牌receiver及storage type/quota/callback；无同步返回；非法receiver或参数错误抛TypeError；保留原有task dispatch。
-fn legacy_storage_info_request_quota_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !web_api_interfaces::DeprecatedStorageInfo::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    let Some(parsed) = webidl::parse_args::<LegacyStorageInfoRequestArgs>(scope, &args) else {
-        return;
-    };
-    let _storage_type = parsed.storage_type;
     queue_legacy_storage_request(
         scope,
         parsed.requested_quota,

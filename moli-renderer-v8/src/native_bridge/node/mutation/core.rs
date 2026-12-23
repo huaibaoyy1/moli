@@ -12,9 +12,12 @@ fn required_tree_insertion_node_arg_handle(
     document_handle: Option<DomHandle>,
     value: v8::Local<'_, v8::Value>,
     invalid_type_message: &'static str,
+    parent: DomHandle,
 ) -> Option<DomHandle> {
     if is_attr_node_value(scope, value) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        let name = v8::Local::<v8::Object>::try_from(value).ok().and_then(|attr| attr.get(scope, v8str(scope, "nodeName").into())).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+        let parent = unsafe { &*runtime_ptr }.dom_host().node(parent).map(|node| node.node_name().to_string()).unwrap_or_default();
+        throw_dom_exception(scope, "HierarchyRequestError", 3, format!("Nodes of type '{name}' may not be inserted inside nodes of type '{parent}'."));
         return None;
     }
     let Some(handle) =
@@ -85,6 +88,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "appendChild", 1) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -97,6 +101,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
         document_handle,
         args.get(0),
         "Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };
@@ -119,7 +124,7 @@ pub(in crate::native_bridge) fn node_append_child_callback<'s>(
             true
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, unsafe { &*runtime_ptr }, parent, Some(child));
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);
@@ -131,6 +136,7 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "insertBefore", 2) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -143,16 +149,10 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
         document_handle,
         args.get(0),
         "Failed to execute 'insertBefore' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };
-    if args.length() < 2 {
-        throw_type_error(
-            scope,
-            "Failed to execute 'insertBefore' on 'Node': 2 arguments required.",
-        );
-        return;
-    }
     let reference_child = if args.get(1).is_null_or_undefined() {
         None
     } else {
@@ -224,7 +224,7 @@ pub(in crate::native_bridge) fn node_insert_before_callback<'s>(
             true
         });
     if !inserted {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, unsafe { &*runtime_ptr }, parent, Some(child));
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);
@@ -277,7 +277,7 @@ fn validate_pre_insert_parent_and_ancestor(
     if !node_can_contain_children(runtime, parent)
         || node_is_host_including_inclusive_ancestor(runtime, child, parent)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     true
@@ -292,7 +292,7 @@ fn validate_pre_insert_node_type_and_document(
     skipped: &[DomHandle],
 ) -> bool {
     let Some(child_node_type) = runtime.dom_host().node(child).map(Node::node_type) else {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     };
     let parent_is_document = node_is_document(runtime, parent);
@@ -300,7 +300,7 @@ fn validate_pre_insert_node_type_and_document(
         || (node_type_is_text_like(child_node_type) && parent_is_document)
         || (child_node_type == NodeType::DocumentType && !parent_is_document)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     if !parent_is_document {
@@ -309,7 +309,7 @@ fn validate_pre_insert_node_type_and_document(
 
     let inserted = pre_insert_validation_handles(runtime, child);
     if !validate_document_sequence(runtime, parent, reference_child, &inserted, skipped) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
     }
     true
@@ -372,12 +372,12 @@ pub(in crate::native_bridge) fn node_move_before_callback(
     if args.length() < 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'moveBefore' on 'Node': 2 arguments required.",
+            &format!("2 arguments required, but only {} present.", args.length()),
         );
         return;
     }
     if is_attr_node_value(scope, args.get(0)) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
     let Some(child) = node_or_existing_detached_arg_handle(scope, runtime_ptr, args.get(0)) else {
@@ -426,7 +426,7 @@ fn node_move_before_after_argument_validation(
         || node_move_before_shadow_including_root(runtime, parent)
             != node_move_before_shadow_including_root(runtime, child)
     {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
     if let Some(reference_child) = reference_child
@@ -448,7 +448,7 @@ fn node_move_before_after_argument_validation(
         return;
     }
     if !validate_document_sequence(runtime, parent, reference_child, &[child], &[child]) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
         return;
     }
 
@@ -467,7 +467,7 @@ fn node_move_before_after_argument_validation(
         true
     });
     if !moved {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.");
     }
 }
 
@@ -557,7 +557,7 @@ pub(in crate::native_bridge) fn node_remove_child_callback<'s>(
             scope,
             "NotFoundError",
             8,
-            "The node to be removed is not a child of this node.",
+            if node_can_contain_children(unsafe { &*runtime_ptr }, parent) { "The node to be removed is not a child of this node." } else { "This node type does not support this method." },
         );
         return;
     }
@@ -590,6 +590,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !require_argument_count(scope, &args, "Node", "replaceChild", 2) { return; }
     let Ok((runtime_ptr, parent)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_null();
@@ -603,6 +604,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
         document_handle,
         new_child_value,
         "Failed to execute 'replaceChild' on 'Node': parameter 1 is not of type 'Node'.",
+        parent,
     ) else {
         return;
     };
@@ -682,7 +684,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
             true
         });
     if !replaced {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return;
     }
     dispatch_detached_post_insert_events(scope, runtime_ptr, &post_insert_event_handles);

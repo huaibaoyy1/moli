@@ -214,13 +214,13 @@ globalThis.__bootstrapEventWorker = new SharedWorker(url, {
       if (event.type !== 'error' || event.isTrusted !== true) failures.push('wrong type or trust');
       if (event.target !== __bootstrapEventWorker || event.currentTarget !== this || this !== __bootstrapEventWorker) failures.push('wrong dispatch target');
       if (arguments.length !== 1) failures.push('wrong callback arguments');
-      for (const name of flags) if (event[name] !== false) failures.push(name);
+      for (const name of flags) if (event[name] !== (name === 'cancelable')) failures.push(name);
       for (const name of ['message', 'filename', 'lineno', 'colno', 'error']) {
         if (name in event) failures.push('unexpected ' + name);
       }
       if (event.defaultPrevented) failures.push('initially canceled');
       event.preventDefault();
-      if (event.defaultPrevented) failures.push('cancelable bootstrap event');
+      if (!event.defaultPrevented) failures.push('uncancelable bootstrap event');
       if (reads !== 0) failures.push('called author event hooks');
       globalThis.__bootstrapEventFailures = JSON.stringify(failures);
     } finally {

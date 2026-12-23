@@ -190,6 +190,7 @@ async fn streaming_unstyled_xml_converts_live_document_before_domcontentloaded()
                 world_name: None,
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             }],
             runtime_bindings: Vec::new(),
             runtime_inspector_session_restore_snapshots: Vec::new(),
@@ -261,6 +262,7 @@ async fn streaming_document_start_script_exception_does_not_abort_commit() {
         world_name: None,
         has_bidi_channel_argument: false,
         bidi_channel_handoffs: Vec::new(),
+        host_target: None,
     };
     prepared
         .update_commit_configuration(RendererPreparedDocumentCommitConfiguration {
@@ -381,6 +383,7 @@ async fn prepared_streaming_xml_document_waits_for_permit_and_uses_latest_config
                     world_name: None,
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
                 crate::DocumentStartScript {
                     registry_key: None,
@@ -389,6 +392,7 @@ async fn prepared_streaming_xml_document_waits_for_permit_and_uses_latest_config
                     world_name: Some("native-world".to_owned()),
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             ],
             runtime_bindings: vec![crate::protocol_types::RuntimeBindingRegistration {
@@ -829,6 +833,7 @@ globalThis.__preparedCommitObserved = JSON.stringify([
                     world_name: None,
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
                 crate::DocumentStartScript {
                     registry_key: None,
@@ -837,6 +842,7 @@ globalThis.__preparedCommitObserved = JSON.stringify([
                     world_name: Some("latest-world".to_owned()),
                     has_bidi_channel_argument: false,
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 },
             ],
             runtime_bindings: vec![crate::protocol_types::RuntimeBindingRegistration {

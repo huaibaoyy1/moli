@@ -4,6 +4,9 @@ pub(super) fn create_performance_object<'s>(
     navigation_type: &str,
     time_origin: f64,
 ) -> v8::Local<'s, v8::Object> {
+    // 在唯一创建点收敛，timing、csi、loadTimes等派生值才会与公开的timeOrigin一致。
+    let owner = window.unwrap_or_else(|| scope.get_current_context().global(scope));
+    let time_origin = crate::context_bootstrap::coarsened_time_origin_millis(scope, owner, time_origin);
     let performance = PerformanceObjectDeclaration::new(
         time_origin,
         v8::undefined(scope).into(),
@@ -137,7 +140,7 @@ fn performance_observer_supported_entry_types_getter_callback<'s>(
     _args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let value = serialize_v8_array(scope, PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES)
+    let value = { let types = performance_observer_supported_entry_types(scope); serialize_v8_array(scope, types) }
         .unwrap_or_else(|| v8::Array::new(scope, 0));
     rv.set(value.into());
 }
@@ -218,6 +221,14 @@ fn create_navigation_performance_entry<'s>(
         PERFORMANCE_RESOURCE_RESPONSE_END_SLOT,
         response_end,
     );
+    if response_start > 0.0 {
+        // 请求在起点后很快发出；建立连接各阶段未单独计时，均取抓取起点。
+        let fetch_start = (response_start * 0.05).min(0.5);
+        let fetch_start = (fetch_start * 10.0).round() / 10.0;
+        for slot in [PERFORMANCE_RESOURCE_FETCH_START_SLOT, PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_START_SLOT, PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_END_SLOT, PERFORMANCE_RESOURCE_CONNECT_START_SLOT, PERFORMANCE_RESOURCE_CONNECT_END_SLOT, PERFORMANCE_RESOURCE_REQUEST_START_SLOT] {
+            set_performance_entry_slot_number(scope, entry, slot, fetch_start.min(response_start));
+        }
+    }
     PerformanceNavigationTimingSlotDeclaration::new(performance_navigation_timing_type(
         navigation_type,
     ))
@@ -346,6 +357,8 @@ fn apply_load_end<'s>(
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_END_SLOT, timestamp);
         // PerformanceNavigationTiming.duration is loadEventEnd relative to timeOrigin.
         set_performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_DURATION_SLOT, timestamp);
+        // 条目可能在正文收完前就被读取过，加载结束时补上最终大小。
+        apply_response_to_navigation_entry(scope, entry);
         if notify_observers {
             queue_matching_performance_observers(scope, entry, "navigation");
         }
@@ -417,7 +430,31 @@ pub(super) fn ensure_navigation_performance_entry<'s>(
     );
     apply_lifecycle_to_navigation_entry(scope, performance, entry);
     append_performance_entry(scope, performance, entry);
+    append_initial_visibility_entry(scope, performance);
     entry
+}
+
+/// 在导航条目之后写入文档的初始可见性条目，起点与时长都是 0；Worker 没有文档，不写。
+fn append_initial_visibility_entry<'s>(scope: &mut v8::PinScope<'s, '_>, performance: v8::Local<'s, v8::Object>) {
+    let Some(host) = context_host_ptr_from_global_bridge(scope) else { return };
+    // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读。
+    let name = if unsafe { &*host }.document_activity().visible { "visible" } else { "hidden" };
+    let entry = create_performance_entry(scope, "visibility-state", name, 0.0, 0.0, None);
+    append_performance_entry(scope, performance, entry);
+}
+
+/// 把主文档响应的协议、状态码、类型与已收到的大小写入导航条目；没有网络响应的文档保持缺省值。
+fn apply_response_to_navigation_entry<'s>(scope: &mut v8::PinScope<'s, '_>, entry: v8::Local<'s, v8::Object>) {
+    let Some(response) = scope.get_current_context().get_slot::<moli_time::NavigationResponse>().filter(|response| response.status != 0) else { return };
+    let decoded = response.body_bytes.load(std::sync::atomic::Ordering::Relaxed) as f64;
+    let encoded = response.encoded_length.map_or(decoded, |length| length as f64);
+    // 标准规定同源响应的头部大小按固定 300 字节计。
+    for (slot, value) in [(PERFORMANCE_RESOURCE_TRANSFER_SIZE_SLOT, encoded + 300.0), (PERFORMANCE_RESOURCE_ENCODED_BODY_SIZE_SLOT, encoded), (PERFORMANCE_RESOURCE_DECODED_BODY_SIZE_SLOT, decoded), (PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT, f64::from(response.status))] {
+        set_performance_entry_slot_number(scope, entry, slot, value);
+    }
+    for (slot, value) in [(PERFORMANCE_RESOURCE_NEXT_HOP_PROTOCOL_SLOT, response.protocol), (PERFORMANCE_RESOURCE_CONTENT_TYPE_SLOT, &response.content_type), (PERFORMANCE_RESOURCE_CONTENT_ENCODING_SLOT, &response.content_encoding)] {
+        if let Some(value) = v8_string(scope, value) { set_private_value(scope, entry, slot, value.into()); }
+    }
 }
 
 fn apply_lifecycle_to_navigation_entry<'s>(
@@ -450,6 +487,7 @@ fn apply_lifecycle_to_navigation_entry<'s>(
         set_performance_entry_slot_number(scope, entry, NAV_DOM_COMPLETE_SLOT, timestamp);
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_START_SLOT, timestamp);
     }
+    apply_response_to_navigation_entry(scope, entry);
     if let Some(timestamp) = performance_lifecycle_timestamp(scope, performance, LOAD_END_INDEX) {
         set_performance_entry_slot_number(scope, entry, NAV_LOAD_EVENT_END_SLOT, timestamp);
         set_performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_DURATION_SLOT, timestamp);
@@ -573,6 +611,12 @@ fn performance_timing_snapshot<'s>(
     let time_origin =
         performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT).unwrap_or(0.0);
     let mut snapshot = PerformanceTimingSnapshot::new(time_origin);
+    if let Some(start) = performance_slot_number(scope, performance, PERFORMANCE_NAVIGATION_RESPONSE_START_SEED_SLOT) {
+        let end = performance_slot_number(scope, performance, PERFORMANCE_NAVIGATION_RESPONSE_END_SEED_SLOT).unwrap_or(start);
+        snapshot.response_start = legacy_timing_epoch_millis(time_origin + start);
+        snapshot.response_end = legacy_timing_epoch_millis(time_origin + end);
+        snapshot.dom_loading = snapshot.response_start;
+    }
     if let Some(timestamp) =
         performance_lifecycle_timestamp(scope, performance, DOM_CONTENT_LOADED_START_INDEX)
     {

@@ -52,7 +52,7 @@ struct XRWebGLLayerSurfaceDeclaration {
     framebuffer: (),
     #[webapi(method, name = "getViewport", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRWebGLLayer"), enumerable)]
     get_viewport: (),
-    #[webapi(static_method, name = "getNativeFramebufferScaleFactor", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "XRWebGLLayer"), enumerable)]
+    #[webapi(static_method, name = "getNativeFramebufferScaleFactor", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "XRWebGLLayer::getNativeFramebufferScaleFactor"), enumerable)]
     get_native_framebuffer_scale_factor: (),
 }
 
@@ -122,7 +122,7 @@ struct WebkitSpeechGrammarListSurfaceDeclaration {
     add_from_uri: (),
     #[webapi(method, name = "item", length = 1, callback = webkit_speech_grammar_list_item, enumerable)]
     item: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "webkitSpeechGrammarList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -187,9 +187,9 @@ struct WebkitSpeechRecognitionSurfaceDeclaration {
     process_locally: (),
     #[webapi(accessor_property, name = "phrases", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "webkitSpeechRecognition"), enumerable)]
     phrases: (),
-    #[webapi(static_method, name = "available", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "webkitSpeechRecognition"), enumerable)]
+    #[webapi(static_method, name = "available", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "webkitSpeechRecognition::available"), enumerable, returns_promise)]
     available: (),
-    #[webapi(static_method, name = "install", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "webkitSpeechRecognition"), enumerable)]
+    #[webapi(static_method, name = "install", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "webkitSpeechRecognition::install"), enumerable, returns_promise)]
     install: (),
 }
 

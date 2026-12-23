@@ -4,7 +4,8 @@ use super::*;
 async fn blob_and_file_constructors_convert_before_processing_bytes() {
     run_blob_constructor_fixture(
         include_str!("../../../../tests/fixtures/blob-constructor-conversion.js"),
-        184,
+        // 非跨源隔离页面没有 SharedArrayBuffer，相关用例不执行。
+        164,
     )
     .await;
 }
@@ -35,6 +36,7 @@ async fn run_blob_constructor_fixture(fixture: &'static str, expected_checks: us
                 .await;
             for selector in [
                 PageSelectedTaskTestSelector::ResourceCompletion,
+                PageSelectedTaskTestSelector::FileReading,
                 PageSelectedTaskTestSelector::WorkerHostBridge,
                 PageSelectedTaskTestSelector::DedicatedWorkerClientEvent,
             ] {

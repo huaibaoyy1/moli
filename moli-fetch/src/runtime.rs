@@ -2705,7 +2705,9 @@ fn request_fetch_load_priority(request: &Request) -> crate::ResourceLoadPriority
                 | crate::BrowserRequestMetadata::Font
                 | crate::BrowserRequestMetadata::Image
                 | crate::BrowserRequestMetadata::Ping
+                | crate::BrowserRequestMetadata::Prefetch
                 | crate::BrowserRequestMetadata::Script
+                | crate::BrowserRequestMetadata::ServiceWorker
                 | crate::BrowserRequestMetadata::SharedWorker
                 | crate::BrowserRequestMetadata::Worker
                 | crate::BrowserRequestMetadata::Style
@@ -2759,7 +2761,7 @@ fn request_fetch_priority_rank(request: &Request) -> u8 {
     request_fetch_load_priority(request).scheduler_rank()
 }
 
-fn apply_fetch_priority_hint(
+pub(crate) fn apply_fetch_priority_hint(
     priority: crate::ResourceLoadPriority,
     resource_type: crate::RequestResourceType,
     fetch_priority: Option<crate::FetchPriorityHint>,
@@ -2779,7 +2781,7 @@ fn apply_fetch_priority_hint(
     }
 }
 
-fn apply_in_document_image_priority_boost(
+pub(crate) fn apply_in_document_image_priority_boost(
     priority: crate::ResourceLoadPriority,
     resource_type: crate::RequestResourceType,
     fetch_priority: Option<crate::FetchPriorityHint>,

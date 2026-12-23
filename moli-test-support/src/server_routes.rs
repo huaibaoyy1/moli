@@ -1709,10 +1709,6 @@ pub(super) fn build_router() -> Router {
             get(module_dynamic_wasm_import_ignores_patched_instance_page),
         )
         .route(
-            "/compat/module-wasm-namespace-instance",
-            get(module_wasm_namespace_instance_page),
-        )
-        .route(
             "/compat/module-static-wasm-import-chain",
             get(module_static_wasm_import_chain_page),
         )

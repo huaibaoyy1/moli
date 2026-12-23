@@ -112,7 +112,7 @@ struct DataTransferPrototypeAccessorsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DataTransfer, enumerable)]
 struct DataTransferPrototypeMethodsDeclaration {
-    #[webapi(method, length = 1, callback = data_transfer_clear_data_callback)]
+    #[webapi(method, length = 0, callback = data_transfer_clear_data_callback)]
     clear_data: (),
     #[webapi(method, length = 1, callback = data_transfer_get_data_callback)]
     get_data: (),
@@ -207,7 +207,7 @@ struct DataTransferItemPrototypeMethodsDeclaration {
     get_as_string: (),
     #[webapi(method = "webkitGetAsEntry", length = 0, callback = data_transfer_item_webkit_get_as_entry_callback)]
     webkit_get_as_entry: (),
-    #[webapi(method = "getAsFileSystemHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransferItem"))]
+    #[webapi(method = "getAsFileSystemHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DataTransferItem"), returns_promise)]
     get_as_file_system_handle: (),
 }
 
@@ -821,13 +821,6 @@ pub(in crate::context_bootstrap) fn data_transfer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DataTransfer': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     if initialize_data_transfer_object(scope, args.this()).is_none() {
         rv.set(v8::undefined(scope).into());

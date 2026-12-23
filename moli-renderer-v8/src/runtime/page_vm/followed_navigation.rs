@@ -75,6 +75,7 @@ pub(super) async fn load_followed_location_navigation(
     referrer_policy: Option<String>,
 ) -> Result<LoadedFollowedLocationNavigation> {
     debug!(%url, "starting pre-commit location navigation fetch");
+    let loader = &loader.for_top_level_navigation();
     if let Some(response) = about_blank_navigation_response(&url)
         .map(Ok)
         .or_else(|| crate::network_host::local_url_response_result(&url, &request_method))
@@ -189,7 +190,7 @@ pub(super) async fn bootstrap_committed_followed_location_navigation(
         reserved_service_worker_client_id,
     );
     let local_executor_clone = local_executor.clone();
-    let loader_for_bootstrap = loader.clone();
+    let loader_for_bootstrap = loader.for_top_level_navigation();
     let (
         requested_url,
         navigation_redirected,
@@ -874,6 +875,8 @@ impl PageVm {
                 .map(|outcome| PageVmDocumentCommitPreparation::Uncommitted(Box::new(outcome)));
         }
 
+        let page_clock = self.vm().page_clock();
+        let navigation_origin = page_clock.performance_time_origin();
         let loaded = match load_followed_location_navigation(
             &self.request_client,
             initiator_url.clone(),
@@ -888,7 +891,10 @@ impl PageVm {
         )
         .await
         {
-            Ok(loaded) => loaded,
+            Ok(loaded) => {
+                if let LoadedFollowedLocationNavigation::StreamingDocument { response, .. } = &loaded { page_clock.set_navigation_response_start(navigation_origin, crate::runtime::navigation_response(response.status, &response.headers, response.negotiated_http_version, response.received_bytes())); }
+                loaded
+            }
             Err(error) => {
                 #[cfg(feature = "devtools-protocol")]
                 if let Some(id) = web_mcp_invocation {

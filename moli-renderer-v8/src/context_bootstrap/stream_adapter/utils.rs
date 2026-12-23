@@ -392,7 +392,7 @@ pub(in crate::context_bootstrap) fn resolve_callable_property_result<'s>(
             "pull" => "underlyingSource.pull must be a function or undefined",
             _ => "underlyingSource method must be a function or undefined",
         };
-        return Err(v8::Exception::type_error(&scope, v8str(&scope, message)));
+        return Err(moli_v8_util::type_error(&scope, v8str(&scope, message)));
     };
     Ok(Some(function))
 }

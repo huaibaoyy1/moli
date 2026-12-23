@@ -30,6 +30,7 @@ async fn run_blob_fixture(
                 .await;
             for selector in [
                 PageSelectedTaskTestSelector::ResourceCompletion,
+                PageSelectedTaskTestSelector::FileReading,
                 PageSelectedTaskTestSelector::WorkerHostBridge,
                 PageSelectedTaskTestSelector::DedicatedWorkerClientEvent,
             ] {

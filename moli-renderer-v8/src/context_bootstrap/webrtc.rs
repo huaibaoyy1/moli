@@ -9,11 +9,15 @@ mod events;
 mod gathering;
 mod ice_candidate;
 mod ice_candidate_parser;
+mod configuration;
+mod offer;
+mod transceiver;
 mod session_description;
 pub(in crate::context_bootstrap) use events::{
     rtc_data_channel_event_constructor_callback, rtc_peer_connection_ice_event_constructor_callback,
 };
 pub(in crate::context_bootstrap) use ice_candidate::rtc_ice_candidate_constructor_callback;
+pub(in crate::context_bootstrap) use transceiver::{rtc_transceiver_direction_setter, rtc_transceiver_getter};
 pub(in crate::context_bootstrap) use session_description::rtc_session_description_constructor_callback;
 
 const RTC_PEER_CONNECTION_CONFIGURATION_SLOT: &str = "__moliRtcPeerConnectionConfiguration";
@@ -73,7 +77,7 @@ const RTC_DATA_CHANNEL_VALUE_SLOTS: &[&str] = &[
 #[webapi(interface = web_api_interfaces::RTCPeerConnection)]
 struct RtcPeerConnectionObjectDeclaration<'scope> {
     #[webapi(slot = RTC_PEER_CONNECTION_CONFIGURATION_SLOT)]
-    configuration: v8::Local<'scope, v8::Object>,
+    configuration: v8::Local<'scope, v8::String>,
     #[webapi(slot = RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT)]
     signaling_state: v8::Local<'scope, v8::String>,
     #[webapi(slot = RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT)]
@@ -129,9 +133,9 @@ struct RtcDataChannelObjectDeclaration<'scope> {
 #[webapi(plain)]
 struct RtcSessionDescriptionInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
-    r#type: v8::Local<'scope, v8::String>,
-    #[webapi(data_property, enumerable)]
     sdp: v8::Local<'scope, v8::String>,
+    #[webapi(data_property, enumerable)]
+    r#type: v8::Local<'scope, v8::String>,
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -185,13 +189,13 @@ struct RtcPeerConnectionPrototypeDeclaration {
     #[webapi(accessor_property = "onremovestream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
     onremovestream: (),
 
-    #[webapi(method = "addIceCandidate", length = 1, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "addIceCandidate", length = 0, callback = rtc_unimplemented_method, returns_promise)]
     add_ice_candidate: (),
     #[webapi(method = "addStream", length = 1, callback = rtc_unimplemented_method)]
     add_stream: (),
     #[webapi(method = "addTrack", length = 1, callback = rtc_unimplemented_method)]
     add_track: (),
-    #[webapi(method = "addTransceiver", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "addTransceiver", length = 1, callback = transceiver::add_transceiver_callback)]
     add_transceiver: (),
     #[webapi(method, length = 0, callback = rtc_peer_connection_close_callback)]
     close: (),
@@ -207,15 +211,15 @@ struct RtcPeerConnectionPrototypeDeclaration {
     get_configuration: (),
     #[webapi(method = "getLocalStreams", length = 0, callback = rtc_unimplemented_method)]
     get_local_streams: (),
-    #[webapi(method = "getReceivers", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "getReceivers", length = 0, callback = transceiver::list_callback, data = v8str(scope, "receiver"))]
     get_receivers: (),
     #[webapi(method = "getRemoteStreams", length = 0, callback = rtc_unimplemented_method)]
     get_remote_streams: (),
-    #[webapi(method = "getSenders", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "getSenders", length = 0, callback = transceiver::list_callback, data = v8str(scope, "sender"))]
     get_senders: (),
     #[webapi(method = "getStats", length = 0, callback = rtc_unimplemented_method, returns_promise)]
     get_stats: (),
-    #[webapi(method = "getTransceivers", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "getTransceivers", length = 0, callback = transceiver::list_callback, data = v8str(scope, ""))]
     get_transceivers: (),
     #[webapi(method = "removeStream", length = 1, callback = rtc_unimplemented_method)]
     remove_stream: (),
@@ -223,11 +227,11 @@ struct RtcPeerConnectionPrototypeDeclaration {
     remove_track: (),
     #[webapi(method = "restartIce", length = 0, callback = rtc_unimplemented_method)]
     restart_ice: (),
-    #[webapi(method = "setConfiguration", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "setConfiguration", length = 0, callback = rtc_unimplemented_method)]
     set_configuration: (),
     #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback, returns_promise)]
     set_local_description: (),
-    #[webapi(method = "setRemoteDescription", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "setRemoteDescription", length = 1, callback = rtc_unimplemented_method, returns_promise)]
     set_remote_description: (),
 }
 
@@ -307,7 +311,7 @@ struct RtcRtpReceiverPrototypeDeclaration {
     r#get_contributing_sources: (),
     #[webapi(method = "getParameters", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
     r#get_parameters: (),
-    #[webapi(method = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
+    #[webapi(method = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"), returns_promise)]
     r#get_stats: (),
     #[webapi(method = "getSynchronizationSources", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpReceiver"))]
     r#get_synchronization_sources: (),
@@ -399,22 +403,7 @@ pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'RTCPeerConnection': Please use the 'new' operator.",
-        );
-        return;
-    }
-    let configuration = if args.length() == 0 || args.get(0).is_null_or_undefined() {
-        v8::Object::new(scope)
-    } else if let Ok(configuration) = v8::Local::<v8::Object>::try_from(args.get(0)) {
-        configuration
-    } else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'RTCPeerConnection': The provided configuration is not a dictionary.",
-        );
+    let Some(configuration) = configuration::parse(scope, args.get(0)).and_then(|json| v8_string(scope, &json)) else {
         return;
     };
     let declaration = RtcPeerConnectionObjectDeclaration {
@@ -535,12 +524,18 @@ fn rtc_peer_connection_create_offer_callback<'s>(
         RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT,
     )
     .is_some_and(|value| value.boolean_value(scope));
-    let sdp = build_signaling_only_offer(audio, video, data);
-    let Some(sdp) = v8_string(scope, &sdp) else {
-        rv.set_undefined();
+    if gathering::is_closed(scope, args.this()) {
+        let error = new_dom_exception_value(scope, "Failed to execute 'createOffer' on 'RTCPeerConnection': The RTCPeerConnection's signalingState is 'closed'.", "InvalidStateError");
+        set_rejected_promise(scope, &mut rv, error);
+        return;
+    }
+    let sdp = transceiver::create_offer(scope, args.this(), audio, video, data);
+    let Some(sdp) = sdp.and_then(|sdp| v8_string(scope, &sdp)) else {
+        let error = new_dom_exception_value(scope, "Failed to create the offer.", "OperationError");
+        set_rejected_promise(scope, &mut rv, error);
         return;
     };
-    let offer = RtcSessionDescriptionInitDeclaration::new(v8str(scope, "offer"), sdp)
+    let offer = RtcSessionDescriptionInitDeclaration::new(sdp, v8str(scope, "offer"))
         .bind(scope)
         .expect("RTC offer declaration should bind");
     set_resolved_promise(scope, &mut rv, offer.into());
@@ -562,7 +557,7 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
         return;
     }
     let Ok(description) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        let reason = v8::Exception::type_error(
+        let reason = moli_v8_util::type_error(
             scope,
             v8str(
                 scope,
@@ -572,6 +567,10 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     };
+    // 保存为新的 RTCSessionDescription，页面之后改动传入对象不影响连接。
+    let Some(description) = session_description::copy_description(scope, description) else { return; };
+    let sdp = session_description::description_sdp(scope, description);
+    if transceiver::apply_local_description(scope, args.this(), &sdp).is_none() { tracing::warn!("RTC local description state was not updated"); }
     set_private_value(
         scope,
         args.this(),
@@ -607,10 +606,11 @@ fn rtc_peer_connection_get_configuration_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set(
-        get_private_value(scope, args.this(), RTC_PEER_CONNECTION_CONFIGURATION_SLOT)
-            .unwrap_or_else(|| v8::Object::new(scope).into()),
-    );
+    // 每次返回新对象，与 Chrome 相同。
+    let configuration = get_private_value(scope, args.this(), RTC_PEER_CONNECTION_CONFIGURATION_SLOT)
+        .and_then(|value| v8::Local::<v8::String>::try_from(value).ok())
+        .and_then(|json| v8::json::parse(scope, json));
+    if let Some(configuration) = configuration { rv.set(configuration); }
 }
 
 fn rtc_peer_connection_close_callback<'s>(
@@ -812,85 +812,6 @@ fn rtc_data_channel_receiver_branded<'s>(
 ) -> bool {
     web_api_interfaces::RTCDataChannel::is_instance(scope, receiver)
 }
-
-fn build_signaling_only_offer(audio: bool, video: bool, data: bool) -> String {
-    let mut mids = Vec::new();
-    if audio {
-        mids.push("0");
-    }
-    if video {
-        mids.push("1");
-    }
-    if data {
-        mids.push("2");
-    }
-    let mut sdp = format!(
-        "v=0\r\no=- 0 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE {}\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\n",
-        mids.join(" ")
-    );
-    if audio {
-        sdp.push_str(RTC_AUDIO_OFFER_SECTION);
-    }
-    if video {
-        sdp.push_str(RTC_VIDEO_OFFER_SECTION);
-    }
-    if data {
-        sdp.push_str(RTC_DATA_OFFER_SECTION);
-    }
-    sdp
-}
-
-const RTC_AUDIO_OFFER_SECTION: &str = concat!(
-    "m=audio 9 UDP/TLS/RTP/SAVPF 111 63 9 0 8 13 110 126\r\n",
-    "c=IN IP4 0.0.0.0\r\na=mid:0\r\na=recvonly\r\na=rtcp-mux\r\na=rtcp-rsize\r\n",
-    "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\n",
-    "a=rtpmap:63 red/48000/2\r\na=fmtp:63 111/111\r\n",
-    "a=rtpmap:9 G722/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\n",
-    "a=rtpmap:13 CN/8000\r\na=rtpmap:110 telephone-event/48000\r\n",
-    "a=rtpmap:126 telephone-event/8000\r\n"
-);
-
-const RTC_VIDEO_OFFER_SECTION: &str = concat!(
-    "m=video 9 UDP/TLS/RTP/SAVPF 96 97 98 99 100 101 35 36 37 38 103 104 107 108 109 114 115 116 117 118 39 40 41 42 43 44 45 46 47 48 119 120 121 49\r\n",
-    "c=IN IP4 0.0.0.0\r\na=mid:1\r\na=recvonly\r\na=rtcp-mux\r\na=rtcp-rsize\r\n",
-    "a=rtpmap:96 VP8/90000\r\na=rtpmap:97 rtx/90000\r\na=fmtp:97 apt=96\r\n",
-    "a=rtpmap:98 VP9/90000\r\na=fmtp:98 profile-id=0\r\n",
-    "a=rtpmap:99 rtx/90000\r\na=fmtp:99 apt=98\r\n",
-    "a=rtpmap:100 VP9/90000\r\na=fmtp:100 profile-id=2\r\n",
-    "a=rtpmap:101 rtx/90000\r\na=fmtp:101 apt=100\r\n",
-    "a=rtpmap:35 VP9/90000\r\na=fmtp:35 profile-id=1\r\n",
-    "a=rtpmap:36 rtx/90000\r\na=fmtp:36 apt=35\r\n",
-    "a=rtpmap:37 VP9/90000\r\na=fmtp:37 profile-id=3\r\n",
-    "a=rtpmap:38 rtx/90000\r\na=fmtp:38 apt=37\r\n",
-    "a=rtpmap:103 H264/90000\r\na=fmtp:103 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f\r\n",
-    "a=rtpmap:104 rtx/90000\r\na=fmtp:104 apt=103\r\n",
-    "a=rtpmap:107 H264/90000\r\na=fmtp:107 level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42001f\r\n",
-    "a=rtpmap:108 rtx/90000\r\na=fmtp:108 apt=107\r\n",
-    "a=rtpmap:109 H264/90000\r\na=fmtp:109 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f\r\n",
-    "a=rtpmap:114 rtx/90000\r\na=fmtp:114 apt=109\r\n",
-    "a=rtpmap:115 H264/90000\r\na=fmtp:115 level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42e01f\r\n",
-    "a=rtpmap:116 rtx/90000\r\na=fmtp:116 apt=115\r\n",
-    "a=rtpmap:117 H264/90000\r\na=fmtp:117 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d001f\r\n",
-    "a=rtpmap:118 rtx/90000\r\na=fmtp:118 apt=117\r\n",
-    "a=rtpmap:39 H264/90000\r\na=fmtp:39 level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=4d001f\r\n",
-    "a=rtpmap:40 rtx/90000\r\na=fmtp:40 apt=39\r\n",
-    "a=rtpmap:41 H264/90000\r\na=fmtp:41 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=f4001f\r\n",
-    "a=rtpmap:42 rtx/90000\r\na=fmtp:42 apt=41\r\n",
-    "a=rtpmap:43 H264/90000\r\na=fmtp:43 level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=f4001f\r\n",
-    "a=rtpmap:44 rtx/90000\r\na=fmtp:44 apt=43\r\n",
-    "a=rtpmap:45 AV1/90000\r\na=fmtp:45 level-idx=5;profile=0;tier=0\r\n",
-    "a=rtpmap:46 rtx/90000\r\na=fmtp:46 apt=45\r\n",
-    "a=rtpmap:47 AV1/90000\r\na=fmtp:47 level-idx=5;profile=1;tier=0\r\n",
-    "a=rtpmap:48 rtx/90000\r\na=fmtp:48 apt=47\r\n",
-    "a=rtpmap:119 red/90000\r\na=rtpmap:120 rtx/90000\r\na=fmtp:120 apt=119\r\n",
-    "a=rtpmap:121 ulpfec/90000\r\na=rtpmap:49 flexfec-03/90000\r\n",
-    "a=fmtp:49 repair-window=10000000\r\n"
-);
-
-const RTC_DATA_OFFER_SECTION: &str = concat!(
-    "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n",
-    "c=IN IP4 0.0.0.0\r\na=mid:2\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"
-);
 
 const RTC_AUDIO_CAPABILITIES_JSON: &str = r#"{
   "codecs": [

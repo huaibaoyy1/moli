@@ -5,7 +5,7 @@ use crate::{
     native_bridge::element::parse_cssom_style_property_entries_for_write,
 };
 
-pub(in crate::context_bootstrap::css_runtime::supports) fn css_supports_property_value(
+pub(crate) fn css_supports_property_value(
     property: &str,
     value: &str,
 ) -> bool {
@@ -122,7 +122,7 @@ mod tests {
         assert!(!css_supports_property_value("display", "block; color: red"));
         assert!(!css_supports_property_value("display", "block !important"));
         assert!(css_supports_property_value("--feature", "calc(1px + 2px)"));
-        assert!(css_supports_property_value("link-parameters", "param(--a"));
+        assert!(!css_supports_property_value("link-parameters", "param(--a"));
         assert!(!css_supports_property_value("--", "initial"));
     }
 
@@ -221,8 +221,8 @@ mod tests {
             "border-bottom-color",
             "inherit"
         ));
-        assert!(!css_supports_property_value("size", "initial"));
-        assert!(!css_supports_property_value("page-orientation", "initial"));
+        assert!(css_supports_property_value("size", "initial"));
+        assert!(css_supports_property_value("page-orientation", "initial"));
     }
 
     #[test]

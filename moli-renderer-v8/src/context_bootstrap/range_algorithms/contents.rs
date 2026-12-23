@@ -43,7 +43,7 @@ pub(in crate::context_bootstrap) fn range_surround_contents<'s>(
     let document_handle = document_handle_for_node_handle_or_self(scope, snapshot.start_container);
     let Some(new_parent_handle) = node_handle_for_range_insert(scope, document_handle, new_parent)
     else {
-        crate::util::throw_type_error(scope, "Range.surroundContents requires a Node");
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Node'.");
         return None;
     };
 
@@ -515,7 +515,7 @@ fn contains_document_type(scope: &mut v8::PinScope<'_, '_>, nodes: &[DomHandle])
 }
 
 fn throw_contents_hierarchy_request_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+    throw_dom_exception(scope, "HierarchyRequestError", 3, "This node type does not support this method.");
 }
 
 fn throw_surround_invalid_state_error(scope: &mut v8::PinScope<'_, '_>) {

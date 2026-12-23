@@ -14,7 +14,6 @@ pub(super) enum NavigatorSubobject {
     Permissions,
     Storage,
     WebkitTemporaryStorage,
-    WebkitPersistentStorage,
     MediaDevices,
     ServiceWorker,
     Clipboard,
@@ -46,7 +45,7 @@ pub(super) enum NavigatorSubobject {
 
 impl NavigatorSubobject {
     #[cfg(test)]
-    pub(super) const ALL: [Self; 36] = [
+    pub(super) const ALL: [Self; 35] = [
         Self::Languages,
         Self::MimeTypes,
         Self::Plugins,
@@ -55,7 +54,6 @@ impl NavigatorSubobject {
         Self::Permissions,
         Self::Storage,
         Self::WebkitTemporaryStorage,
-        Self::WebkitPersistentStorage,
         Self::MediaDevices,
         Self::ServiceWorker,
         Self::Clipboard,
@@ -95,8 +93,8 @@ impl NavigatorSubobject {
             "userAgentData" => Some(Self::UserAgentData),
             "permissions" => Some(Self::Permissions),
             "storage" => Some(Self::Storage),
-            "webkitTemporaryStorage" => Some(Self::WebkitTemporaryStorage),
-            "webkitPersistentStorage" => Some(Self::WebkitPersistentStorage),
+            // Chrome 的持久配额接口已并入临时配额，两个属性返回同一对象。
+            "webkitTemporaryStorage" | "webkitPersistentStorage" => Some(Self::WebkitTemporaryStorage),
             "mediaDevices" => Some(Self::MediaDevices),
             "serviceWorker" => Some(Self::ServiceWorker),
             "clipboard" => Some(Self::Clipboard),
@@ -139,7 +137,6 @@ impl NavigatorSubobject {
             Self::Permissions => "permissions",
             Self::Storage => "storage",
             Self::WebkitTemporaryStorage => "webkitTemporaryStorage",
-            Self::WebkitPersistentStorage => "webkitPersistentStorage",
             Self::MediaDevices => "mediaDevices",
             Self::ServiceWorker => "serviceWorker",
             Self::Clipboard => "clipboard",

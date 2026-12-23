@@ -136,7 +136,7 @@ pub(in crate::native_bridge::collections) fn options_collection_add_callback<'s>
     else {
         throw_type_error(
             scope,
-            "HTMLOptionsCollection.add requires an option or optgroup element",
+            "The provided value is not of type '(HTMLOptGroupElement or HTMLOptionElement)'.",
         );
         return;
     };
@@ -147,7 +147,7 @@ pub(in crate::native_bridge::collections) fn options_collection_add_callback<'s>
         {
             throw_type_error(
                 scope,
-                "HTMLOptionsCollection.add requires an option or optgroup element",
+                "The provided value is not of type '(HTMLOptGroupElement or HTMLOptionElement)'.",
             );
             return;
         }

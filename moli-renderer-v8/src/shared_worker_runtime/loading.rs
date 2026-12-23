@@ -94,6 +94,7 @@ pub(crate) struct SharedWorkerExecutionPolicy {
     pub(super) storage_bucket_store: Option<SharedStorageBucketStore>,
     pub(super) storage_key_top_level_site: Option<String>,
     pub(super) module_credentials_mode: RequestCredentialsMode,
+    pub(super) init_scripts: crate::worker::init_scripts::WorkerInitScripts,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -236,7 +237,14 @@ impl SharedWorkerExecutionPolicy {
             storage_bucket_store: None,
             storage_key_top_level_site,
             module_credentials_mode,
+            init_scripts: Vec::new(),
         }
+    }
+
+    /// 附带首个连接者登记的 Worker 脚本；参数为共享文本列表，返回策略，无错误。已运行的实例不会重新执行。
+    pub(crate) fn with_init_scripts(mut self, scripts: crate::worker::init_scripts::WorkerInitScripts) -> Self {
+        self.init_scripts = scripts;
+        self
     }
 
     pub(crate) fn with_service_worker_runtime(
@@ -415,6 +423,7 @@ pub(super) async fn fetch_shared_worker_script_source_async(
     script_url: &Url,
     initiator_url: &Url,
     request_policy: SharedWorkerScriptRequestPolicy,
+    script_kind: WorkerScriptKind,
     service_worker_runtime: Option<ServiceWorkerRuntimeService>,
     reserved_service_worker_client_id: Option<ServiceWorkerClientId>,
     cancel_handle: FetchCancelHandle,
@@ -443,6 +452,7 @@ pub(super) async fn fetch_shared_worker_script_source_async(
             response,
             initiator_url,
             script_url,
+            script_kind,
         );
     }
     if cancel_handle.is_cancelled() {
@@ -452,13 +462,22 @@ pub(super) async fn fetch_shared_worker_script_source_async(
         .fetch_text_stream_with_cancel(request, cancel_handle)
         .await
         .map_err(|error| format!("Failed to load shared worker script `{request_url}`: {error}"))?;
-    loaded_shared_worker_script_from_fetch_response(response, initiator_url, script_url)
+    loaded_shared_worker_script_from_fetch_response(response, initiator_url, script_url, script_kind)
+}
+
+/// 按脚本种类检查 SharedWorker 主脚本的 MIME：经典脚本从宽，模块必须是 JavaScript 类型。
+fn ensure_shared_worker_script_mime(script_kind: WorkerScriptKind, url: &Url, headers: &[(String, Vec<u8>)], body: &[u8]) -> Result<(), String> {
+    match script_kind {
+        WorkerScriptKind::Classic => crate::worker::ensure_classic_worker_main_script_mime(url, headers, body),
+        WorkerScriptKind::Module => crate::worker::ensure_worker_script_mime_acceptable(url, headers, body),
+    }
 }
 
 fn loaded_shared_worker_script_from_fetch_response(
     response: moli_fetch::Response,
     initiator_url: &Url,
     script_url: &Url,
+    script_kind: WorkerScriptKind,
 ) -> Result<SharedWorkerLoadedScript, String> {
     crate::worker::ensure_worker_script_redirect_chain_same_origin(
         initiator_url,
@@ -468,11 +487,7 @@ fn loaded_shared_worker_script_from_fetch_response(
     .map_err(|message| format!("Failed to load shared worker script `{script_url}`: {message}"))?;
     moli_fetch::ensure_http_status_success(response.final_url.as_str(), response.status, false)
         .map_err(|error| error.to_string())?;
-    crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    )?;
+    ensure_shared_worker_script_mime(script_kind, &response.final_url, &response.headers, response.body_bytes())?;
     let response_referrer_policy = response_referrer_policy(&response.headers);
     let response_policy_context =
         worker_policy_context_from_response(&response.final_url, &response.headers);
@@ -506,6 +521,7 @@ fn loaded_shared_worker_script_from_navigation_response(
     response: NavigationResponse,
     initiator_url: &Url,
     script_url: &Url,
+    script_kind: WorkerScriptKind,
 ) -> Result<SharedWorkerLoadedScript, String> {
     let (head, body, body_bytes) = response.into_parts();
     crate::worker::ensure_worker_script_redirect_chain_same_origin(
@@ -521,11 +537,7 @@ fn loaded_shared_worker_script_from_navigation_response(
     })?;
     moli_fetch::ensure_http_status_success(head.final_url.as_str(), head.status, false)
         .map_err(|error| error.to_string())?;
-    crate::worker::ensure_worker_script_mime_acceptable(
-        &head.final_url,
-        &head.headers,
-        &body_bytes,
-    )?;
+    ensure_shared_worker_script_mime(script_kind, &head.final_url, &head.headers, &body_bytes)?;
     let response_referrer_policy = response_referrer_policy(&head.headers);
     let response_policy_context =
         worker_policy_context_from_response(&head.final_url, &head.headers);

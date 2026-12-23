@@ -347,7 +347,7 @@ where
         let value = DomString::convert(scope, value, context, &StringOptions::default())?.0;
         T::parse_token(&value)
             .map(Self)
-            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::InvalidEnum(T::NAME)))
+            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::InvalidEnum { kind: T::NAME, value }))
     }
 }
 
@@ -380,7 +380,11 @@ where
         context: Context,
         _options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
-        let object = dictionary_value(value, context)?
+        if T::HAS_REQUIRED && value.is_null_or_undefined() {
+            return Err(WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)));
+        }
+        let object = dictionary_value(value, context)
+            .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)))?
             .unwrap_or_else(|| moli_v8_util::new_null_prototype_object(scope));
         T::parse_dictionary(scope, object).map(Self)
     }

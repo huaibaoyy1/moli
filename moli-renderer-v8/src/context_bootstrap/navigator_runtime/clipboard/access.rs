@@ -161,7 +161,6 @@ fn clipboard_write_text_callback<'s>(
         return;
     }
     runtime.set_clipboard_snapshot(ClipboardSnapshot {
-        presentation_style: PresentationStyle::Unspecified,
         representations: vec![("text/plain".to_owned(), parsed.data.into_bytes())],
     });
     set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());

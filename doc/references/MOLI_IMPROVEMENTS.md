@@ -1,5 +1,150 @@
 # Moli 更新与维护记录
 
+## 2026-12-22 / S388 第二批 Chrome 154 差异、`addInitScript` 范围与单元测试
+
+- 问题与原因：第二份差异清单（[S388-missing-batch2-triage.md](../../PLAN/S388-missing-batch2-triage.md)）的甲类各项，以及跑通 renderer 单元测试后新发现的偏差。单测此前没有执行过，上游测试的不少期望值也不是 Chrome 154 的行为。
+- 新行为：
+  - `page.addInitScript(source, { target })`：`page`（默认）覆盖当前页面、已加载的 iframe 与之后的导航；`worker` 覆盖 Dedicated Worker 与首次启动的 Shared Worker；`all` 两者都执行。
+  - `performance.now()`：裸 `performance` 读取与调用不再走原型链查找，单次开销明显下降；对比脚本为 `scripts/gc-bench/now-compare.cjs`。
+  - `fetch()`、`Request`、`import()`、`serviceWorker.register()`、`WebSocket` 等的参数校验、错误类型与文案同 Chrome；含空格的主机名编码为 `%20`。
+  - 普通 `http://` 页面与 Worker 不再露出只属于安全上下文的接口与成员。
+  - `ResizeObserver`、`IntersectionObserver` 改为下一帧投递并读取最新布局，布局很慢的大页面按耗时自动拉开检查间隔；以前可见元素可能报不相交，首次尺寸可能是 0×0。
+  - `navigator.locks` 真正执行回调；此前返回 `undefined` 的占位方法改为返回 Promise。
+  - Worker 内请求不再带 `sec-ch-ua*`；模块、预取与 Service Worker 脚本的请求头同 Chrome。
+  - `iframe.sandbox`、`link.sizes`、`output.htmlFor` 等改为 `DOMTokenList`；`-webkit-` 前缀样式名归并到标准名。
+  - 新增配置 `mediaDevices.devices`。
+- 修复的缺陷：
+  - Worker 中 `TextDecoderStream` 与 `textStream()` 读不出内容；`multipart` 边界带宿主标记；WebAssembly 露出提案接口。
+  - Service Worker 的 `fetch` 事件不能取消；跨源 iframe 中的 `opener` 错误；着色器删除后立即失效。
+  - iframe 有 `srcdoc` 时修改 `src` 会错误导航；导航后旧框架的 `navigator` 等取值器与 `fetch()`、`sendBeacon()` 会抛 V8 的 `no access`。
+  - Worker 内动态 `import()` 失败且没有其他任务时，不派发 `unhandledrejection`。
+- 影响范围与迁移（以下行为变化可能影响现有脚本）：
+  - `fetch()` 的非法参数由放行改为拒绝；依赖旧报错文字的判断需要调整。
+  - 不再存在：`webkitStorageInfo`、`webkitAudioContext`、`clearImmediate`、`ontouch*`、`navigator.getAutoplayPolicy`、Worker 的 `navigator.serviceWorker`、`MessagePort.onclose` 与端口 `close` 事件、Worker 实例的 `onmessageerror`、`DocumentFragment` 与 `ShadowRoot` 的 `getElementsBy*`。
+  - `navigator.connection` 的 `type`、`downlinkMax` 只在配置后出现。
+  - `new Request(request, { body })` 会把 `request` 标为已使用；克隆已读正文的文案改变。
+  - 跨源的 `new Worker()`、`new SharedWorker()` 同步抛 `SecurityError`；空白框架注册 Service Worker 得到 `InvalidStateError`。
+  - iframe 需先移除 `srcdoc`，修改 `src` 才会导航。
+  - `encodingInfo()` 不再接受 `type: "record"`；`img.loading`、`iframe.loading` 缺省值为 `auto`。
+  - `import source` 与 `import.source()` 在 Chrome 154 中是语法错误，正式构建已关闭。
+  - `window.huaibao` 与 `window` 的名字顺序没有改动。
+- 使用章节：[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md) 的 `addInitScript`、[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md) 的 `connection` 与 `mediaDevices`。
+- 提交与构建：776de78a18 至 e75a978206；arm64 包为 Actions 51178576912。
+- 验收：
+  - renderer 单元测试 9049 条全部通过（Actions 51178582444，首轮 1 条偶发失败、单独重跑通过）；第一轮为 559 条失败。
+  - 与 Chrome 154 实测对照的 101 个探针：12633 项一致，389 项不同；不同项为随机值、时间、环境差异与已记录的负债，与上一版相比没有退步。
+  - 10 组回归脚本全部通过；在 Worker 内乱调全部接口 17282 次没有崩溃；普通 `http://` 页面的暴露面与 Chrome 一致。
+  - `addInitScript`：`target: "all"` 时 iframe、普通/模块/嵌套 Worker 与 SharedWorker 都早于自身脚本执行；弹窗不注入。
+  - 性能（arm64，每次）：`performance.now()` 约 1.6–1.8 微秒，缓存对象后的 `p.now()` 约 0.59 微秒；此前约 2.25 微秒。建页加关闭约 12 毫秒，Worker 启动约 5.3 毫秒，与上一版持平。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未编译本批提交，`performance.now()` 在 Windows 上的开销未测。
+  - 画布、字体度量的默认值与 `requestAdapter` 配置未做；懒加载图片不会加载。剩余差异见 [DEBT.md](../../PLAN/DEBT.md) 的 S388 各条。
+
+## 2026-12-22 / S387 补齐差异清单：报错、WebGL、画布、SVG、计时与默认值（arm64 SDK 已验收）
+
+- 问题与原因：对照 Google Chrome 154.0.8037.92 正式版逐项核对用户提供的差异清单（[S386-missing-triage.md](../../PLAN/S386-missing-triage.md)），确认存在以下偏差：
+  - 报错缺少 `Failed to execute 'x' on 'Y':` 一类前缀，缺参时不抛错或抛错方式不同。
+  - WebGL 不记录状态，`getError()`、着色器编译结果、`getContextAttributes()` 与参数查询失真。
+  - 画布颜色、字体、合成参数不按 CSS 规则规范化；SVG 反射属性大多返回 null 或互相覆盖。
+  - 主文档的导航计时没有协议、状态码和正文大小；窗口坐标默认为 0。
+- 新行为：
+  - 报错：DOM、WebIDL、画布、Storage、URL 等接口的文案、错误类型、`stack` 首行与 `message` 可枚举性同 Chrome；返回 Promise 的方法缺参时返回拒绝。
+  - WebGL：记录程序、缓冲、纹理、帧缓冲、清屏颜色等状态。不做真实渲染：绘制结果由 `canvas.dataurl`、`canvas.webglData`、`canvas.webgl2Data` 等配置返回；未配置时 `readPixels` 按当前清屏颜色返回。
+  - 画布与字体：颜色、`font`、`filter` 等属性规范化；系统颜色、`FontFace` 本机字体判断、SVG 文字度量按 Chrome 规则回答。
+  - SVG：反射属性返回对应的 `SVGAnimated*` 对象并双向同步 attribute；`className` 返回 `SVGAnimatedString`。
+  - 计时：导航条目带协议、状态码、内容类型、编码与正文大小；`navigationId`、`confidence`、`activationStart` 等成员有值，`toJSON()` 的成员和顺序同 Chrome。
+  - WebRTC、音频、定时器、Worker 与 Window 补齐缺失成员；函数 `length`、迭代器身份与 Chrome 一致。
+  - 新增可配置项：`fonts.installed`、`media.types`、`permissions`、`storage.quota`、`keyboard.layout`、`mediaDevices.supportedConstraints`、`document.pictureInPictureEnabled`、`navigator.cpuPerformance`、`screen.screenX/screenY`、`canvas.webglData`。省略时使用 Chrome 154 的默认值。
+- 影响范围与迁移：无接口删除。依赖旧报错文案、旧的 `null` 返回值或窗口坐标为 0 的脚本需要调整；需要 0 坐标时配置 `screen.screenX`、`screen.screenY`。
+- 使用章节：[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md)、[GITHUB_BUILD.md](../../Huaibao/GITHUB_BUILD.md)。
+- 提交与构建：74f09217e9 至 5f2f7f6b6e；最终 arm64 包为 Actions 50983228616。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 063cb765…e3da，2026-12-22）：
+  - `scripts/gc-bench/missing-probe/` 与真 Chrome 154 对比，一致项/总项：报错 501/512、WebGL 849/1036、2D 画布与字体 206/219、SVG 反射 425/435、构造函数 888/982、缺参调用 803/893、系统颜色 84/84。WebGL 的差异主要来自显卡参数和着色器语法检查。
+  - 函数 `length` 与 `name` 共 10177 项，7 项不同；主文档导航条目的成员、类型与 `toJSON()` 顺序全部一致。
+  - 回归：时钟 17/17、Worker 时钟屏障、Temporal、隔离、s373、s376、s378、s381、s385 与输入全部通过。请求头完全一致的数量与 S385 相同（HTTP/2 74/91，HTTP/1.1 75/91，在 4c9ae8a446 的包上测得，之后未改请求头）。
+  - 性能：新建 Page 10.6 毫秒、`goto` 11.3 毫秒、iframe Realm 7.0 毫秒，与 S385 持平。
+  - 单测：`moli-time` 37/37、`moli-webapi-declare-derive` 61/61。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未编译本批提交。renderer 内的 Rust 测试只做了类型检查，没有执行。
+  - 默认值取自 Linux 版 Chrome 154。系统颜色、`caption`/`menu` 系统字体与媒体编解码在 Windows 版上可能不同，未核对。
+  - 压缩过的主文档，`contentEncoding` 为空，`encodedBodySize` 按解码后大小计算。
+  - 着色器只识别必然出错的源码；`measureText()` 未配置时仍返回 0。
+  - 其余简化实现、未实现的构造函数与剩余文案差异见 [PLAN/DEBT.md](../../PLAN/DEBT.md) 的 S387 各条。
+- 构建流程：全平台构建时额外产出 `huaibao-dev-win32-x64`，含同一提交的 `moli.exe` 与 `huaibao.dll`；手动触发默认的 arm64 构建不产出。
+
+## 2026-12-19 / S385 修默认 Chrome 身份 C1–C6 与 SameSite Cookie 漏发（arm64 SDK 已验收）
+
+- 问题与原因：
+  - 主框架页内导航沿用旧文档（SDK 页面为 `about:blank`）的站点上下文，同站的脚本、图片、iframe、fetch、表单都被当成跨站：`SameSite=Lax/Strict` Cookie 全部漏发，并误发 `Sec-Fetch-Storage-Access: active`。
+  - WebGL1 有 251 个、WebGL2 有 453 个常量错写成 0。
+  - 每个请求都带 `DNT: 1`，与 `navigator.doNotTrack === null` 矛盾；`Priority` 固定为 `u=1, i`；请求头顺序与 Chrome 不同；HTTP/1.1 头名全小写、`Host` 在最后、没有 `Connection`。
+  - `importScripts` 一律拒绝跨源脚本；Chrome 以 `no-cors` 加载，只屏蔽报错。
+- 新行为（对照 Google Chrome 154.0.8037.92 正式版实测）：
+  - 顶层导航及新文档以自身 URL 为第一方；子框架仍保留顶层上下文。
+  - `DNT: 1` 只在 `fingerprint.profile.navigator.doNotTrack` 为 `"1"` 时发送。
+  - `Priority` 按资源类型取值，文档内前 5 张非小图为 `u=2, i`；HTTP/1.1 不发该头。
+  - 导航、子资源、媒体、EventSource、Worker 主脚本、CORS 预检各用一张实测顺序表；HTTP/1.1 头名大小写同 Chrome，页面自定义头保留原大小写，JS 读取仍为小写。
+  - POST 导航带 `Cache-Control: max-age=0`；样式与 CSS/JSON 模块的 `Accept` 同 Chrome；标签发出的同源 CORS 请求带 `Origin`；预检与 Worker 主脚本不带 `sec-ch-ua*`。
+  - `importScripts` 可加载跨源脚本，其编译和运行错误统一为 `NetworkError`。不带 `crossorigin` 的脚本预加载改为 `no-cors`。
+- 影响范围与迁移：无配置项和接口变化。依赖旧请求头的服务端规则（例如要求 `DNT`）需要调整；同站请求会带上以前漏掉的 Cookie。
+- 使用章节：[EXTERNAL_EMULATION.md](../../Huaibao/EXTERNAL_EMULATION.md)、[PAGE_FINGERPRINT.md](../../Huaibao/PAGE_FINGERPRINT.md)、[MOLI_CONFIGURATION.md](../../Huaibao/MOLI_CONFIGURATION.md)。
+- 提交与构建：12047de0c7、dfcb748fa9、98ec13dbd3、ce9b4e87b7；最终 arm64 包为 Actions 50515065950。dfcb748fa9 三平台编译通过（50509591739），之后两次提交只编译了 arm64。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 031b06e8…e366，2026-12-19）：
+  - `scripts/gc-bench/s385-accept.cjs` 30/30；首版 24 项在旧 SDK 上失败 20 项。
+  - `h2-headers-capture.cjs` + `headers-diff.cjs`：与 Chrome 完全一致的请求，HTTP/2 由 0/91 到 74/91，HTTP/1.1 由 0/91 到 75/91。
+  - 回归：s373、s376、s378、s381、s383、时钟 17/17、Worker 时钟屏障、隔离、Temporal、输入全部通过。
+  - 性能：新建 Page 约 10ms、`goto` 约 11ms、iframe Realm 约 7ms，与 S383 持平。
+  - 单测：`moli-browser-profile` 48/48；`moli-fetch` 373 通过、16 失败，失败项在改动前已存在（见 PLAN/DEBT.md）。
+- 未验证与已知限制：
+  - Windows 与 linux-x64 未运行。renderer 内的 Rust 测试只做了类型检查，没有执行。
+  - 剩余请求头差异见 `PLAN/S-persona-handoff.md` §2.6。带 `crossorigin` 的图片不经预加载扫描，前 5 张的提升名额顺序可能与 Chrome 差一位；脚本重复设置同名头时 Moli 分两行发送，Chrome 合并为一行。
+- 构建流程：手动触发默认只编译 linux-arm64 并用满 4 核，`-f platforms=all` 编译三平台。两次实测整体 16.5 与 17.0 分钟，此前为 14–14.5 或 20–21 分钟。
+
+## 2026-12-19 / S383 修 `timeOrigin` 未取整与 `performance.now()` 尾差（arm64 SDK 已验收）
+
+- 问题与原因：
+  - `performance.timeOrigin` 直接返回原始 epoch，露出 4 位小数（如 `…716.8843`）；Chrome 取整到 0.1ms。`chrome.csi()`、`chrome.loadTimes()` 和样式表资源的 `startTime` 也带出同一个未取整的值。
+  - 单调零点取自进程启动时刻，`performance.now()`、`Event.timeStamp` 的 double 尾差只有 1e-14，等同于电脑刚开机；Chrome 的零点是系统开机，尾差随开机时长变大。
+- 新行为（依据 Chrome 154.0.8037.154 源码 `performance.cc`、`performance_timing.cc`、`loadtimes_bindings.cc`）：
+  - 创建 `Performance` 时按隔离能力收敛 `timeOrigin`（0.1ms，跨源隔离 5µs），Window、iframe、Worker 一致；`performance.timing` 随之取自收敛后的值。
+  - `csi().startE/onloadT` 为整毫秒，`loadTimes()` 各时间为整毫秒换算的秒。
+  - 带网络起点的资源条目改用与 `now()` 相同的换算，不再露出微秒小数。
+  - 单调坐标加上开机时长偏移：每进程随机一次，2 小时到 7 天，对数均匀。不读取宿主真实时长，因为服务器常连续运行数月。
+- 影响范围与迁移：公开类型、调用方式和步长都不变；依赖 `timeOrigin` 4 位小数的脚本会得到 1 位小数。无配置项。
+- 提交与构建：0203b0bf75，Actions 50495883374。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 7081418b…4ec，2026-12-19）：
+  - `scripts/gc-bench/s383-accept.cjs` 13/13，连跑 5 个进程均通过（旧 SDK 失败 7 项）；各进程 `now()` 尾差 1.5e-9 到 4.8e-8，典型值 `23.100000023841858`。
+  - 回归：时钟 17/17、Worker 时钟屏障、`s380-temporal`/`s380-isolation`、`s381-accept` 11/11、`s378-accept`、`s376-accept`、`s373-accept` 13/13、输入回归均通过。
+  - 性能：100 万次 `performance.now()` 新旧中位 2229–2401 对 2325–2438 毫秒，持平。
+- 未验证与已知限制：
+  - Windows/x64 只构建未运行；没有在真 Chrome 154 上对照，依据为其源码。renderer 内的 Rust 测试已随行为更新，但未执行。
+  - `IntersectionObserverEntry.time` 返回 epoch 毫秒，Chrome 返回相对 `timeOrigin` 的时间；本次未改，已记入 PLAN/DEBT.md。
+- 使用章节：[HUAIBAO_CONTROLS.md 时间戳精度与推进](../../Huaibao/HUAIBAO_CONTROLS.md#时间戳精度与推进)。
+
+## 2026-12-19 / S381 超时只关闭出事的 Page、修退出段错误（arm64 SDK 已验收）
+
+- 问题与原因：
+  - 任一 Page 操作超过 60 秒（写死，不可配置），moli-embed 就作废整个 engine：同 Browser 的其他 Page 全部不能用，`browser.close()` 也失败。
+  - Promise 等待在 renderer 里另有写死的 30 秒上限，`goto` 等待 complete 也写死 30 秒，与 60 秒不一致。
+  - engine 作废后立刻 `process.exit` 会段错误（旧 SDK 3/3 复现）。gdb 栈：`render_runtime` 线程释放 isolate 时调用 `v8__Platform__UnwrapClockPlatform`，查的 `wrappers` 静态表已被 `exit()` 的静态析构销毁。
+- 新行为：
+  - 超时按 Page 处理。软超时（默认 60 秒）作用于 `evaluate`/宿主控制返回的 Promise 和 `goto` 文档提交后的 complete 等待，到期只拒绝本次调用；硬截止为软超时 + 5 秒，renderer 被同步脚本卡住或主文档迟迟不到时只关闭本 Page，错误以 `; Page closed` 结尾。engine 与其他 Page 不受影响。
+  - Page 通道请求可带 `timeoutMs`（1..86400000 整数毫秒，非法值在提交时拒绝）；控制通道的同名业务字段不受影响。
+  - `platform_ext.cc` 的 `wrappers` 表与互斥量改为永不析构（NoDestructor 做法），退出期间其他线程仍可安全查表。
+- 影响范围与迁移：默认值下，Promise 等待从 30 秒变为 60 秒，`goto` 加载等待从 30 秒变为 60 秒；原来“一页超时拖垮整个 Browser”的情况变为只关闭该页。ABI 仍为 v2。
+- 使用章节：[HUAIBAO_PAGE_CONCURRENCY.md 超时与卡死的Page](../../Huaibao/HUAIBAO_PAGE_CONCURRENCY.md#page-timeout)；Node 侧变化见 [HUAIBAO_UPDATES S381](HUAIBAO_UPDATES.md)。
+- 提交与构建：39ac4fc38c、e85b96df3e，Actions 50448943318 三平台构建通过。
+- 验收（arm64 release SDK，`libhuaibao.so` sha256 134b1baa…8c53，2026-12-19）：
+  - `scripts/gc-bench/s381-accept.cjs` 11/11：超时 45 秒时 35 秒的 Promise 能等到；4 个 Page 中一个卡死期间，其余 3 个 5 秒内完成 13472 轮调用、最坏延迟 10ms，卡死页 6 秒后以 `; Page closed` 拒绝，`close()` 直接成功。
+  - 示例 `timeout-node.mjs`：软超时 2002ms、硬截止 7002ms，passed=true。
+  - 段错误：原复现脚本 0/3（旧 SDK 3/3）；硬截止关闭后 0–40ms 内 `process.exit` 并行 26 次，0 次段错误。
+  - 回归：`s378-accept` 18/18、`s376-accept` 17/17、`s373-accept` 13/13、`s380-isolation`/`s380-temporal` 全部通过、`huaibao-input-regression` 通过、时钟回归 17/17、Worker 时钟屏障通过、host-controls 4 个 Node 示例 passed。
+  - 性能与资源（4 核，新旧 SDK 同条件，`s380-concurrency-bench` 8 页）：每核吞吐持平（22535 对 22090 次/秒）；内存峰值 1128 对 1494 MB；200 轮开关 Page 后内存平台期增长 15 对 13 MB，无泄漏；串值 0。单次调用延迟 150–210 微秒，新旧无可区分差异。
+- 已知限制：
+  - 主文档只返回响应头、正文一直不到时，被关闭 Page 的原生释放要等到导航开始约 30 秒后网络层超时；期间其他 Page 最坏延迟 12ms 不受影响，但 `browser.close()` 会等它。旧 SDK 主动 `page.close()` 同样如此，已记入 PLAN/DEBT.md。
+  - `page-concurrency-regression.mjs` 依赖 dev 专有的 `runtimeStats`，本次只有 release 产物，未运行。
+  - Windows/x64 只构建未运行。
+
 ## 2026-12-19 / S380 country/locale/时区按 Page 独立生效，Rust 原生实现（arm64 SDK 已验收）
 
 - 问题与原因：

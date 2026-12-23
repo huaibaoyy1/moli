@@ -18,6 +18,10 @@ pub enum RendererPageCommand {
     },
     EvaluateExpressionByValue {
         expression: String,
+        /// Promise wait budget in milliseconds; `None` keeps the renderer default.
+        await_timeout_ms: Option<u64>,
+        /// Run as a host control call bound to the pristine `huaibao` table.
+        host_control: bool,
     },
     EvaluateExpressionAndFollowPendingNavigation {
         expression: String,

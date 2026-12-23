@@ -64,7 +64,7 @@ struct OffscreenCanvasPrototypeAccessorsDeclaration {
     #[webapi(method, length = 1, callback = offscreen_canvas_get_context_callback)]
     get_context: (),
 
-    #[webapi(method, length = 0, callback = offscreen_canvas_stub_callback)]
+    #[webapi(method, length = 0, callback = super::image_bitmap::offscreen_canvas_transfer_to_image_bitmap_callback)]
     transfer_to_image_bitmap: (),
 }
 
@@ -90,30 +90,6 @@ fn offscreen_canvas_event_setter_callback<'s>(
         return;
     }
     rv.set_undefined();
-}
-
-/// 为尚未实现的 transferToImageBitmap 保留合法 receiver 语义。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
-/// 返回 `undefined`；receiver 非 OffscreenCanvas 时抛出 `TypeError`。
-/// 调用注意事项：该占位不创建 ImageBitmap。
-fn offscreen_canvas_stub_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_undefined();
-}
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "OffscreenCanvas.getContext")]
-struct OffscreenCanvasGetContextArgs {
-    #[webidl(required, converter = "enum")]
-    kind: CanvasContextKind,
 }
 
 pub(super) fn install_offscreen_canvas_template_bindings<'s>(
@@ -209,12 +185,14 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    let Some(kind) = webidl::try_parse_args::<OffscreenCanvasGetContextArgs>(scope, &args)
-        .ok()
-        .map(|parsed| parsed.kind)
-    else {
-        rv.set_null();
-        return;
+    let kind = if args.length() == 0 { Err("1 argument required, but only 0 present.".to_owned()) } else {
+        let Some(name) = args.get(0).to_string(scope) else { return; };
+        let name = name.to_rust_string_lossy(scope);
+        CanvasContextKind::parse(&name).ok_or_else(|| format!("The provided value '{name}' is not a valid enum value of type OffscreenRenderingContextType."))
+    };
+    let kind = match kind {
+        Ok(kind) => kind,
+        Err(message) => { throw_type_error(scope, &format!("Failed to execute 'getContext' on 'OffscreenCanvas': {message}")); return; }
     };
     if let Some(context) = get_private_value(scope, args.this(), OFFSCREEN_CANVAS_CONTEXT_SLOT) {
         let same_kind = get_private_value(scope, args.this(), OFFSCREEN_CANVAS_CONTEXT_KIND_SLOT)
@@ -233,11 +211,13 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         CanvasContextKind::TwoD => build_offscreen_2d_context_object(scope),
         CanvasContextKind::WebGl => build_webgl_context_object(scope),
         CanvasContextKind::WebGl2 => build_webgl2_context_object(scope),
+        CanvasContextKind::BitmapRenderer => super::build_bitmap_renderer_context_object(scope),
     };
     let Some(context) = context else {
         rv.set_null();
         return;
     };
+    if kind == CanvasContextKind::TwoD && !super::initialize_2d_context_attributes(scope, context, args.get(1), "OffscreenCanvas") { return; }
     // Reacquiring a context must retain its GL state, and an OffscreenCanvas
     // cannot switch context modes after the first successful acquisition.
     set_private_value(
@@ -246,14 +226,17 @@ pub(crate) fn offscreen_canvas_get_context_callback<'s>(
         OFFSCREEN_CANVAS_CONTEXT_SLOT,
         context.into(),
     );
-    let kind = v8str(scope, kind.label());
+    let label = v8str(scope, kind.label());
     set_private_value(
         scope,
         args.this(),
         OFFSCREEN_CANVAS_CONTEXT_KIND_SLOT,
-        kind.into(),
+        label.into(),
     );
     attach_canvas_like_context_object(scope, args.this(), context);
+    if matches!(kind, CanvasContextKind::WebGl | CanvasContextKind::WebGl2) {
+        super::initialize_webgl_context_attributes(scope, context, args.get(1));
+    }
     rv.set(context.into());
 }
 

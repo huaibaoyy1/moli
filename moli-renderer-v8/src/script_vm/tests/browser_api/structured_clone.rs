@@ -757,19 +757,22 @@ fn observer_and_webgl_factory_results_have_native_identity() {
         const html = document.documentElement || document.appendChild(document.createElement('html'));
         const body = document.body || html.appendChild(document.createElement('body'));
         body.appendChild(target);
-        const observer = new ResizeObserver(() => {});
-        observer.observe(target);
-        const entry = observer.takeRecords()[0];
         const gl = document.createElement('canvas').getContext('webgl');
         const precision = gl.getShaderPrecisionFormat(gl.VERTEX_SHADER, gl.HIGH_FLOAT);
-        return [entry, entry.contentBoxSize[0], entry.borderBoxSize[0], precision].map(value => {
-          try { structuredClone({value}); return 'accepted'; }
-          catch (error) { return error.name; }
-        }).join('|');
+        new ResizeObserver(([entry]) => {
+          globalThis.cloneOutcomes = [entry, entry.contentBoxSize[0], entry.borderBoxSize[0], precision].map(value => {
+            try { structuredClone({value}); return 'accepted'; }
+            catch (error) { return error.name; }
+          }).join('|');
+        }).observe(target);
+        return 'scheduled';
       })()
     "#,
         )
         .expect("factory results must be identified before structured clone");
+    assert_eq!(result, "scheduled");
+    vm.run_observer_frame_for_test();
+    let result = vm.eval("globalThis.cloneOutcomes").expect("resize delivery result should evaluate");
     assert_eq!(
         result,
         "DataCloneError|DataCloneError|DataCloneError|DataCloneError"

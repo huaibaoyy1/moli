@@ -1978,7 +1978,7 @@ async fn navigator_service_worker_pre_aborted_fetch_does_not_dispatch_fetch_even
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerPreAbortedFetchProbe)",
-        "AbortError:true:The operation was aborted.|?no-abort|200|sw:?no-abort",
+        "AbortError:true:signal is aborted without reason|?no-abort|200|sw:?no-abort",
     )
     .await;
 
@@ -2270,7 +2270,7 @@ async fn navigator_service_worker_respond_with_fetch_body_methods_abort_headers_
         );
 
         let expected =
-            format!("200|{method}:AbortError:true:The operation was aborted.>next-microtask");
+            format!("200|{method}:AbortError:true:signal is aborted without reason>next-microtask");
         drain_service_worker_test_until_eval_equals(
             &mut vm,
             &browser_context_runtime,
@@ -2604,7 +2604,7 @@ async fn navigator_service_worker_respond_with_argument_type_controls_fetch_and_
         &loader,
         "String(globalThis.__serviceWorkerRespondWithArgumentProbe)",
         concat!(
-            "211|direct-body|212|promise-body|TypeError:true|",
+            "211|direct-body|212|promise-body|TypeError:false|",
             "response-object:load:4:211::direct-body|",
             "response-promise-object:load:4:212::promise-body|",
             "other-value:error:4:0::"
@@ -3245,6 +3245,13 @@ async fn navigator_service_worker_periodic_sync_dispatches_owner_functional_even
             &format!("{base_url}/app/page.html"),
             &loader,
         );
+    // 该权限默认是 denied，注册定期同步前要由浏览器授予。
+    vm.set_permission_overrides(&[crate::protocol_types::PermissionOverrideRegistration {
+        permission: serde_json::Value::String("periodic-background-sync".to_owned()),
+        setting: "granted".to_owned(),
+        origin: None,
+        embedded_origin: None,
+    }]);
 
     vm.eval(
         r#"

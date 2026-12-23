@@ -748,7 +748,7 @@ fn frame_owner_content_document<'s>(
     }
     let runtime = unsafe { &mut *runtime_ptr };
     runtime.refresh_child_browsing_context(scope, handle);
-    if !runtime.child_browsing_context_is_same_origin_with_top(handle) {
+    if !runtime.current_window_can_access_child(scope, handle) {
         return None;
     }
     if let Some(window) = runtime.child_browsing_context_window_wrapper(scope, handle) {
@@ -807,8 +807,7 @@ pub(super) fn frame_owner_content_window_getter_function<'s>(
     }
     let runtime = unsafe { &mut *runtime_ptr };
     runtime.refresh_child_browsing_context(scope, handle);
-    let exposes_same_origin_wrapper =
-        runtime.child_browsing_context_is_same_origin_with_top(handle);
+    let exposes_same_origin_wrapper = runtime.current_window_can_access_child(scope, handle);
     let window = runtime.child_browsing_context_window_proxy_for_top(scope, handle);
     if window.is_some() {
         runtime.mark_child_browsing_context_window_wrapper_exposed_to_top(handle);
@@ -818,26 +817,12 @@ pub(super) fn frame_owner_content_window_getter_function<'s>(
     }
     match window {
         Some(window) => {
-            if runtime.child_browsing_context_is_same_origin_with_top(handle) {
+            if exposes_same_origin_wrapper {
                 runtime.set_cached_detached_iframe_content_window(scope, handle, window);
             }
             rv.set(window.into());
         }
         None => rv.set_null(),
     }
-}
-
-/// 为 HTMLScriptElement 尚未实现业务语义的成员提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLScriptElement 时由 receiver helper 抛出 TypeError。
-fn script_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLScriptElement", "stub", "script").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn script_stub_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLScriptElement", "stub", "script");
 }
 

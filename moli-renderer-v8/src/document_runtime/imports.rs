@@ -80,6 +80,7 @@ pub(crate) use devtools_mutations::{
 };
 #[cfg(feature = "devtools-protocol")]
 pub(crate) use inspector_issues::PendingInspectorIssue;
+pub(crate) use lifecycle::image_is_small_for_priority_boost;
 pub(crate) use meta_refresh::MetaRefreshNavigation;
 use parser_blocking::{ParserInsertionWork, PendingParserBlockingWork, PendingParserInsertion};
 pub(crate) use parser_modulepreload::MainDocumentModulepreloadFetchOutcome;

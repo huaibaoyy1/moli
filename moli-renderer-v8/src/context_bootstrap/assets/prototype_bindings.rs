@@ -155,7 +155,7 @@ struct DataTransferTemplateMethodsDeclaration {
 
     #[webapi(
         method = "clearData",
-        length = 1,
+        length = 0,
         callback = super::super::file_api::data_transfer_clear_data_callback
     )]
     clear_data: (),
@@ -345,6 +345,7 @@ pub(super) fn install_constructor_template_bindings<'s>(
     }
     install_media_cue_template_bindings(scope, template, spec.interface.name());
     install_media_source_template_bindings(scope, template, spec.interface.name());
+    crate::context_bootstrap::css_runtime::highlights::install_highlight_template_bindings(scope, template, spec.interface.name());
     install_message_port_template_bindings(scope, template, spec.interface.name());
     if spec.interface.name() == "BroadcastChannel" {
         install_broadcast_channel_template_bindings(scope, template);
@@ -558,11 +559,8 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "Response" => {
             network_host::install_response_bindings(scope, template);
         }
-        "HTMLSelectElement" => {
-            element::install_html_select_element_prototype_bindings(scope, template);
-        }
-        "HTMLInputElement" => {
-            element::install_html_input_element_prototype_bindings(scope, template);
+        "HTMLSelectElement" | "HTMLFormElement" => {
+            element::install_indexed_element_prototype_bindings(scope, template);
         }
         "History" => {
             install_history_bindings(scope, template);

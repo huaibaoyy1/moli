@@ -136,13 +136,7 @@ pub(in crate::context_bootstrap) fn broadcast_channel_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'BroadcastChannel': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "BroadcastChannel") { return; }
     let Some(parsed) = webidl::parse_args::<BroadcastChannelConstructorArgs>(scope, &args) else {
         return;
     };

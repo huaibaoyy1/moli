@@ -67,7 +67,6 @@ pub(crate) const VALID_GLOBAL_COMPOSITE_OPERATIONS: &[&str] = &[
     "color",
     "luminosity",
     "plus-darker",
-    "plus-lighter",
 ];
 
 pub(crate) fn canvas_composite_operation_canonical(value: &str) -> Option<&'static str> {
@@ -76,48 +75,6 @@ pub(crate) fn canvas_composite_operation_canonical(value: &str) -> Option<&'stat
         .copied()
         .find(|candidate| *candidate == value)
 }
-
-const WEBGL_SUPPORTED_EXTENSIONS: &[&str] = &[
-    "ANGLE_instanced_arrays",
-    "EXT_blend_minmax",
-    "EXT_clip_control",
-    "EXT_color_buffer_half_float",
-    "EXT_depth_clamp",
-    "EXT_disjoint_timer_query",
-    "EXT_float_blend",
-    "EXT_frag_depth",
-    "EXT_polygon_offset_clamp",
-    "EXT_shader_texture_lod",
-    "EXT_texture_compression_bptc",
-    "EXT_texture_compression_rgtc",
-    "EXT_texture_filter_anisotropic",
-    "EXT_texture_mirror_clamp_to_edge",
-    "EXT_sRGB",
-    "KHR_parallel_shader_compile",
-    "OES_element_index_uint",
-    "OES_fbo_render_mipmap",
-    "OES_standard_derivatives",
-    "OES_texture_float",
-    "OES_texture_float_linear",
-    "OES_texture_half_float",
-    "OES_texture_half_float_linear",
-    "OES_vertex_array_object",
-    "WEBGL_blend_func_extended",
-    "WEBGL_color_buffer_float",
-    "WEBGL_compressed_texture_astc",
-    "WEBGL_compressed_texture_etc",
-    "WEBGL_compressed_texture_etc1",
-    "WEBGL_compressed_texture_pvrtc",
-    "WEBGL_compressed_texture_s3tc",
-    "WEBGL_compressed_texture_s3tc_srgb",
-    "WEBGL_debug_renderer_info",
-    "WEBGL_debug_shaders",
-    "WEBGL_depth_texture",
-    "WEBGL_draw_buffers",
-    "WEBGL_lose_context",
-    "WEBGL_multi_draw",
-    "WEBGL_polygon_mode",
-];
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLCanvasElement, enumerable, receiver)]
@@ -186,6 +143,7 @@ pub(crate) enum CanvasContextKind {
     WebGl,
     #[strum(serialize = "webgl2")]
     WebGl2,
+    BitmapRenderer,
 }
 
 impl CanvasContextKind {
@@ -217,11 +175,15 @@ mod canvas_context_kind_tests {
             Some(CanvasContextKind::WebGl2)
         );
         assert_eq!(CanvasContextKind::parse("WebGL"), None);
-        assert_eq!(CanvasContextKind::parse("bitmaprenderer"), None);
+        assert_eq!(
+            CanvasContextKind::parse("bitmaprenderer"),
+            Some(CanvasContextKind::BitmapRenderer)
+        );
     }
 }
 
 mod backing_store;
+mod bitmap_renderer;
 mod blob_output;
 mod constructors;
 mod context2d;
@@ -234,16 +196,9 @@ mod profile;
 mod state;
 mod transform;
 mod webgl;
-
-/// Reads one value from the current Realm's immutable Huaibao Canvas/WebGL section.
-/// Missing profiles, sections, or keys return `None`, preserving native defaults.
-pub(super) fn huaibao_profile_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    section: &str,
-    key: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    profile::field(scope, section, key)
-}
+mod webgl_glsl;
+mod webgl_state;
+mod webgl_tables;
 
 pub(crate) use backing_store::{
     attach_canvas_like_context_object, canvas_like_to_data_url,
@@ -255,7 +210,7 @@ pub(crate) use context2d::{
     canvas_context_canvas_getter_callback,
     canvas_context_begin_path_callback, canvas_context_bezier_curve_to_callback,
     canvas_context_clear_rect_callback, canvas_context_close_path_callback,
-    canvas_context_create_conic_gradient_callback, canvas_context_create_image_data_callback,
+    canvas_context_create_conic_gradient_callback, canvas_context_create_radial_gradient_callback, canvas_context_create_image_data_callback,
     canvas_context_create_linear_gradient_callback,
     canvas_context_draw_image_callback, canvas_context_ellipse_callback,
     canvas_context_fill_callback, canvas_context_fill_rect_callback,
@@ -270,14 +225,14 @@ pub(crate) use context2d::{
     canvas_context_image_smoothing_enabled_setter_callback,
     canvas_context_image_smoothing_quality_getter_callback,
     canvas_context_image_smoothing_quality_setter_callback,
-    canvas_context_is_point_in_path_callback, canvas_context_line_cap_getter_callback,
+    canvas_context_line_cap_getter_callback,
     canvas_context_line_cap_setter_callback, canvas_context_line_dash_offset_getter_callback,
     canvas_context_line_dash_offset_setter_callback, canvas_context_line_join_getter_callback,
     canvas_context_line_join_setter_callback, canvas_context_line_to_callback,
     canvas_context_line_width_getter_callback, canvas_context_line_width_setter_callback,
     canvas_context_measure_text_callback, canvas_context_miter_limit_getter_callback,
     canvas_context_miter_limit_setter_callback, canvas_context_move_to_callback,
-    canvas_context_noop_callback, canvas_context_empty_getter, canvas_context_empty_setter,
+    canvas_context_noop_callback, 
     canvas_context_put_image_data_callback,
     canvas_context_quadratic_curve_to_callback, canvas_context_rect_callback,
     canvas_context_reset_transform_callback, canvas_context_rotate_callback,
@@ -286,7 +241,8 @@ pub(crate) use context2d::{
     canvas_context_stroke_rect_callback, canvas_context_stroke_style_getter_callback,
     canvas_context_stroke_style_setter_callback, canvas_context_stroke_text_callback,
     canvas_context_transform_callback, canvas_context_translate_callback,
-    canvas_gradient_add_color_stop_callback,
+    canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback,
+    canvas_gradient_add_color_stop_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback,
 };
 pub(crate) use image_bitmap::window_create_image_bitmap_callback;
 pub(crate) use objects::{
@@ -294,21 +250,19 @@ pub(crate) use objects::{
     build_webgl_context_object, build_webgl2_context_object,
 };
 pub(crate) use webgl::{
-    webgl_canvas_getter_callback,
-    webgl_boolean_callback,
-    webgl_check_framebuffer_status_callback, webgl_create_buffer_callback,
-    webgl_create_framebuffer_callback, webgl_create_program_callback,
-    webgl_create_renderbuffer_callback, webgl_create_shader_callback,
-    webgl_get_attrib_location_callback, webgl_get_context_attributes_callback,
-    webgl_get_error_callback, webgl_get_extension_callback, webgl_get_parameter_callback,
-    webgl_get_shader_info_log_callback, webgl_get_shader_precision_format_callback,
-    webgl_get_supported_extensions_callback, webgl_is_context_lost_callback,
-    webgl_lose_context_noop_callback, webgl_noop_callback, webgl_uniform_location_callback,
-    webgl_viewport_callback, webgl2_color_space_getter_callback,
-    webgl2_color_space_setter_callback, webgl2_get_extension_callback,
-    webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
-    webgl2_get_supported_extensions_callback,
-    webgl2_get_shader_precision_format_callback,
+    webgl_canvas_getter_callback, webgl_get_error_callback, webgl_get_extension_callback, webgl_get_parameter_callback,
+    webgl_get_shader_precision_format_callback, webgl_get_supported_extensions_callback, webgl_is_context_lost_callback,
+    webgl_viewport_callback, webgl2_color_space_getter_callback, webgl2_color_space_setter_callback,
+    webgl2_get_extension_callback, webgl2_get_internalformat_parameter_callback, webgl2_get_parameter_callback,
+    webgl2_get_shader_precision_format_callback, webgl2_get_supported_extensions_callback,
+};
+pub(crate) use bitmap_renderer::{
+    bitmap_renderer_canvas_getter_callback, bitmap_renderer_transfer_callback, build_bitmap_renderer_context_object,
+};
+pub(crate) use webgl::{record_webgl_error, webgl_drawing_buffer_size_getter_callback};
+pub(crate) use webgl_state::{
+    initialize_webgl_context_attributes, webgl_get_context_attributes_callback, webgl_known_clear_color,
+    webgl_lose_context_callback, webgl_method_data, webgl_state_method_callback,
 };
 
 pub(super) fn install_canvas_template_bindings<'s>(

@@ -5,6 +5,10 @@ pub(crate) fn canvas_context_create_image_data_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 1 && !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|object| crate::web_api_interfaces::ImageData::is_instance(scope, object)) {
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'ImageData'.");
+        return;
+    }
     let dimensions = if let Ok(object) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         image_data_dimensions_from_object(scope, object)
             .or_else(|| image_data_width_height_from_webidl_args(scope, &args))
@@ -96,21 +100,21 @@ pub(crate) fn canvas_context_get_image_data_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(width) = positive_image_data_dimension_from_long(scope, parsed.sw) else {
+    let Some(width) = image_data_dimension_from_long(scope, parsed.sw, "The source width is 0.") else {
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(height) = positive_image_data_dimension_from_long(scope, parsed.sh) else {
+    let Some(height) = image_data_dimension_from_long(scope, parsed.sh, "The source height is 0.") else {
         rv.set(v8::undefined(scope).into());
         return;
     };
     if byte_len(width, height).is_none() {
-        webidl::throw_index_size_error(scope);
+        crate::util::throw_range_error(scope, "Out of memory at ImageData creation");
         rv.set(v8::undefined(scope).into());
         return;
     }
-    let source_x = parsed.sx;
-    let source_y = parsed.sy;
+    let source_x = parsed.sx.saturating_add(parsed.sw.min(0));
+    let source_y = parsed.sy.saturating_add(parsed.sh.min(0));
     let use_profile = canvas_owner_from_context(scope, args.this())
         .is_none_or(|canvas| crate::canvas_backend::profile_only(scope, canvas) || !web_api_interfaces::OffscreenCanvas::is_instance(scope, canvas));
     let bytes = if use_profile
@@ -179,32 +183,21 @@ fn image_data_width_height_from_webidl_args<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<(u32, u32)> {
     let parsed = webidl::parse_args::<CanvasContextCreateImageDataSizeArgs>(scope, args)?;
-    let width = image_data_dimension_from_long(scope, parsed.sw)?;
-    let height = image_data_dimension_from_long(scope, parsed.sh)?;
+    let width = image_data_dimension_from_long(scope, parsed.sw, "The source width is zero or not a number.")?;
+    let height = image_data_dimension_from_long(scope, parsed.sh, "The source height is zero or not a number.")?;
     if byte_len(width, height).is_none() {
-        webidl::throw_index_size_error(scope);
+        // Blink 在长度溢出 32 位与分配失败时用两条只差句点的文案。
+        let overflowed = u128::from(width) * u128::from(height) * 4 > u128::from(u32::MAX);
+        crate::util::throw_range_error(scope, if overflowed { "Out of memory at ImageData creation." } else { "Out of memory at ImageData creation" });
         return None;
     }
     Some((width, height))
 }
 
-fn image_data_dimension_from_long(scope: &mut v8::PinScope<'_, '_>, value: i32) -> Option<u32> {
-    if value == 0 || value == i32::MIN {
-        webidl::throw_index_size_error(scope);
-        return None;
-    }
+/// 校验 `getImageData`/`createImageData` 的边长并取绝对值（负值表示反向取区域）；`zero_message` 为边长为 0 时的正文。
+fn image_data_dimension_from_long(scope: &mut v8::PinScope<'_, '_>, value: i32, zero_message: &str) -> Option<u32> {
+    if value == 0 { webidl::throw_dom_exception(scope, "IndexSizeError", zero_message); return None; }
     Some(value.unsigned_abs())
-}
-
-fn positive_image_data_dimension_from_long(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: i32,
-) -> Option<u32> {
-    if value <= 0 {
-        webidl::throw_index_size_error(scope);
-        return None;
-    }
-    Some(value as u32)
 }
 
 fn normalized_image_data_dirty_rect(

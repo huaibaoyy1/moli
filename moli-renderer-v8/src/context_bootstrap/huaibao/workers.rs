@@ -42,7 +42,7 @@ fn settle<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Object>,
     let resolver = unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) };
     match result.and_then(|value| serde_v8::to_v8(scope, value).map_err(|error| error.to_string())) {
         Ok(value) => { resolver.resolve(scope, value); },
-        Err(error) => { if let Some(message) = v8::String::new(scope, &error) { let error = v8::Exception::type_error(scope, message); resolver.reject(scope, error); } }
+        Err(error) => { if let Some(message) = v8::String::new(scope, &error) { let error = moli_v8_util::type_error(scope, message); resolver.reject(scope, error); } }
     }
 }
 

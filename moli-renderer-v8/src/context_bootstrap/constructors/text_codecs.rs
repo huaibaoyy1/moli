@@ -98,8 +98,7 @@ struct TextEncoderEncodeIntoArgs<'s> {
     #[webidl(default = "")]
     input: String,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'encodeInto' on 'TextEncoder': parameter 2 is not of type 'Uint8Array'."
+        required
     )]
     dest: v8::Local<'s, v8::Uint8Array>,
 }
@@ -210,10 +209,6 @@ pub(in crate::context_bootstrap) fn text_encoder_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "TextEncoder constructor must be called with new");
-        return;
-    }
     TextEncoderObjectDeclaration::new("utf-8")
         .initialize(scope, args.this())
         .expect("TextEncoder declaration should initialize object");
@@ -345,10 +340,6 @@ pub(in crate::context_bootstrap) fn text_decoder_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "TextDecoder constructor must be called with new");
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<TextDecoderConstructorArgs>(scope, &args) else {
         rv.set_undefined();
@@ -358,7 +349,7 @@ pub(in crate::context_bootstrap) fn text_decoder_constructor_callback<'s>(
     let Some(encoding) = text_decoder_encoding_for_label(&label) else {
         throw_range_error(
             scope,
-            &format!("The encoding label provided ('{label}') is invalid."),
+            &format!("Failed to construct 'TextDecoder': The encoding label provided ('{label}') is invalid."),
         );
         return;
     };
@@ -410,7 +401,7 @@ fn text_decoder_decode_callback<'s>(
             }
         }
         Err(error) => {
-            throw_type_error(scope, error.message());
+            throw_type_error(scope, &format!("Failed to execute 'decode' on 'TextDecoder': {}", error.message()));
         }
     }
 }
@@ -443,7 +434,8 @@ fn text_decoder_receiver_branded<'s>(
     web_api_interfaces::TextDecoder::is_instance(scope, receiver)
 }
 
-fn init_text_decoder_state(
+/// 登记解码器状态，页面与 Worker 各用所属宿主的存储；`TextDecoderStream` 以其 writable 为键共用。
+pub(in crate::context_bootstrap) fn init_text_decoder_state(
     scope: &mut v8::PinScope<'_, '_>,
     decoder: v8::Local<'_, v8::Object>,
     encoding: &'static encoding_rs::Encoding,
@@ -464,7 +456,8 @@ fn init_text_decoder_state(
     }
 }
 
-fn decode_text_decoder_state(
+/// 用已登记的解码器解码一段字节；`stream` 表示后面还有数据。没有所属宿主时返回 `None`。
+pub(in crate::context_bootstrap) fn decode_text_decoder_state(
     scope: &mut v8::PinScope<'_, '_>,
     decoder_id: u32,
     bytes: &[u8],

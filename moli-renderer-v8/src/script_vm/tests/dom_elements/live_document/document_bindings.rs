@@ -917,7 +917,7 @@ fn htmlelement_standard_accessors_live_on_owner_prototypes() {
               assert(div.innerText === "hello text" && div.outerText === "hello text", "innerText/outerText behavior");
               assert(div.popover === "hint", "popover behavior");
               assert(
-                div.focusGroup === "toolbar" &&
+                String(div.focusGroup) === "toolbar" &&
                   div.getAttribute("focusgroup") === "toolbar" &&
                   div.focusGroupStart === true &&
                   div.hasAttribute("focusgroupstart") &&
@@ -939,12 +939,12 @@ fn htmlelement_standard_accessors_live_on_owner_prototypes() {
               svg.focusGroupStart = true;
               assert(svg.tabIndex === 9 && svg.getAttribute("tabindex") === "9", "svg tabIndex behavior");
               assert(svg.autofocus === true && svg.hasAttribute("autofocus"), "svg autofocus behavior");
-              assert(svg.focusGroup === "grid" && svg.focusGroupStart === true, "svg focusgroup behavior");
+              assert(svg.focusGroup instanceof DOMTokenList && String(svg.focusGroup) === "grid" && svg.focusGroupStart === true, "svg focusgroup behavior");
               const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
               math.focusGroup = "tablist inline";
               math.focusGroupStart = true;
               assert(
-                math.focusGroup === "tablist inline" && math.focusGroupStart === true,
+                math.focusGroup instanceof DOMTokenList && String(math.focusGroup) === "tablist inline" && math.focusGroupStart === true,
                 "MathML focusgroup behavior"
               );
               return "ok";

@@ -1,6 +1,6 @@
 use crate::native_bridge::node::{
     dom_string_value_or_throw, require_argument_count, utf16_count_value,
-    utf16_index_value_or_throw,
+    split_text_offset_or_throw, utf16_index_value_or_throw,
 };
 use crate::util::{
     string_from_utf16_units_lossy, utf16_len, utf16_replace_units_range_lossy,
@@ -309,12 +309,7 @@ pub(in crate::native_bridge) fn detached_text_split_text_callback<'a>(
     }
     let data = detached_character_data_value(scope, this);
     let units = utf16_units(&data);
-    let Some(offset) = utf16_index_value_or_throw(
-        scope,
-        args.get(0),
-        units.len(),
-        webidl::Context::argument("Text", 1),
-    ) else {
+    let Some(offset) = split_text_offset_or_throw(scope, args.get(0), units.len()) else {
         return;
     };
     let (before, after) = utf16_split_units_lossy(&units, offset);

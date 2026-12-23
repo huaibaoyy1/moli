@@ -8,7 +8,7 @@ use crate::{
             canonical_style_property_name, ident_is_system_color,
             normalize_cssom_component_value_serialization_with_spaced_slash,
             normalize_cssom_flex_basis_value, normalize_cssom_flex_shorthand_value,
-            resolve_css_url_function, system_color_rgb, top_level_comma_separated_component_values,
+            resolve_css_url_function, system_color_css_text, top_level_comma_separated_component_values,
         },
         document_runtime::DomHandle,
         native_bridge::element::geometry::{
@@ -366,7 +366,7 @@ use self::computed_values::*;
 mod cssom_accessors;
 pub(in crate::native_bridge::element::styles) use self::computed_properties::style_property_value_with_context;
 pub(crate) use self::computed_properties::{
-    normalize_transition_behavior_list, normalize_transition_property_list,
+    is_valid_timing_function, normalize_transition_behavior_list, normalize_transition_property_list,
     normalize_transition_timing_function_list, parse_transition_shorthand_entries,
 };
 pub(crate) use self::computed_properties::{

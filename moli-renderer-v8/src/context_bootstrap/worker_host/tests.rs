@@ -3,11 +3,7 @@ use std::time::Duration;
 
 use tokio::time::sleep;
 
-use crate::context_bootstrap::worker_host::{
-    constructor::worker_constructor_callback,
-    dispatch::dispatch_worker_messages,
-    methods::{worker_post_message_callback, worker_terminate_callback},
-};
+use crate::context_bootstrap::worker_host::dispatch::dispatch_worker_messages;
 use crate::ensure_v8_for_test as ensure_v8;
 
 /// Create an isolate + context with the Worker constructor installed.
@@ -25,33 +21,6 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
         let scope = pin!(v8::HandleScope::new(&mut isolate));
         let scope = &mut scope.init();
 
-        // Build Worker constructor via FunctionTemplate so prototype methods work.
-        let worker_tmpl = v8::FunctionTemplate::builder(worker_constructor_callback)
-            .length(1)
-            .build(scope);
-
-        let class_name = v8::String::new(scope, "Worker").unwrap();
-        worker_tmpl.set_class_name(class_name);
-
-        // Install prototype methods.
-        let proto = worker_tmpl.prototype_template(scope);
-        let pm_key = v8::String::new(scope, "postMessage").unwrap();
-        proto.set(
-            pm_key.into(),
-            v8::FunctionTemplate::builder(worker_post_message_callback)
-                .length(1)
-                .build(scope)
-                .into(),
-        );
-        let term_key = v8::String::new(scope, "terminate").unwrap();
-        proto.set(
-            term_key.into(),
-            v8::FunctionTemplate::builder(worker_terminate_callback)
-                .length(0)
-                .build(scope)
-                .into(),
-        );
-
         let context = v8::Context::new(scope, Default::default());
         let ctx_scope = &mut v8::ContextScope::new(scope, context);
         let global = context.global(ctx_scope);
@@ -61,11 +30,7 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
             global,
             crate::context_bootstrap::exposed_interfaces::RealmKind::DedicatedWorker,
             false,
-            vec![
-                crate::context_bootstrap::find_constructor_spec("Event").expect("Event spec"),
-                crate::context_bootstrap::find_constructor_spec("MessageEvent")
-                    .expect("MessageEvent spec"),
-            ],
+            ["EventTarget", "Event", "MessageEvent", "ErrorEvent", "Worker"].map(|name| crate::context_bootstrap::find_constructor_spec(name).expect(name)).to_vec(),
         )
         .expect("standalone Worker tests need intrinsic event constructors");
         install_dom_exception(ctx_scope, global);
@@ -81,11 +46,6 @@ fn setup_worker_context() -> (v8::OwnedIsolate, v8::Global<v8::Context>) {
             form_data.into(),
             v8::PropertyAttribute::DONT_ENUM,
         );
-
-        // Install Worker constructor on global.
-        let worker_fn = worker_tmpl.get_function(ctx_scope).unwrap();
-        let worker_key = v8::String::new(ctx_scope, "Worker").unwrap();
-        let _ = global.set(ctx_scope, worker_key.into(), worker_fn.into());
 
         // Install __drainWorkerMessages helper (calls dispatch_worker_messages)
         let drain_fn = v8::Function::new(ctx_scope, drain_worker_messages_callback).unwrap();
@@ -500,14 +460,14 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
                 throw new Error(`Worker internals should not be reflected: ${reflected.join(",")}`);
             }
             const expectedMethods = {
-                addEventListener: "true:true:true:true:function:0:addEventListener",
-                removeEventListener: "true:true:true:true:function:0:removeEventListener",
-                dispatchEvent: "true:true:true:true:function:0:dispatchEvent"
+                addEventListener: "true:true:true:true:function:2:addEventListener",
+                removeEventListener: "true:true:true:true:function:2:removeEventListener",
+                dispatchEvent: "true:true:true:true:function:1:dispatchEvent"
             };
             for (const [name, shape] of Object.entries(expectedMethods)) {
-                const descriptor = Object.getOwnPropertyDescriptor(w, name);
+                const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
                 const actual = [
-                    !!descriptor,
+                    !!descriptor && !Object.hasOwn(w, name),
                     descriptor && descriptor.enumerable,
                     descriptor && descriptor.configurable,
                     descriptor && descriptor.writable,
@@ -521,13 +481,12 @@ fn constructor_declared_event_target_slots_ignore_reflection_and_spoofing() {
             }
             const expectedAccessors = {
                 onmessage: "true:true:true:function:get onmessage:0:function:set onmessage:1:false",
-                onmessageerror: "true:true:true:function:get onmessageerror:0:function:set onmessageerror:1:false",
                 onerror: "true:true:true:function:get onerror:0:function:set onerror:1:false"
             };
             for (const [name, shape] of Object.entries(expectedAccessors)) {
-                const descriptor = Object.getOwnPropertyDescriptor(w, name);
+                const descriptor = Object.getOwnPropertyDescriptor(Worker.prototype, name);
                 const actual = [
-                    !!descriptor,
+                    !!descriptor && !Object.hasOwn(w, name),
                     descriptor && descriptor.enumerable,
                     descriptor && descriptor.configurable,
                     descriptor && typeof descriptor.get,

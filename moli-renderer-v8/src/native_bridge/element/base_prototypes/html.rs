@@ -31,7 +31,7 @@ pub(super) struct HtmlElementCompositePrototypeDeclaration {
     is_content_editable: (),
     #[webapi(accessor_property = "inputMode", getter = node_input_mode_getter_function, setter = node_input_mode_setter_function)]
     input_mode: (),
-    #[webapi(accessor_property = "virtualKeyboardPolicy", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "HTMLElement"))]
+    #[webapi(accessor_property = "virtualKeyboardPolicy", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLElement.virtualKeyboardPolicy"))]
     virtual_keyboard_policy: (),
     #[webapi(accessor_property = "offsetParent", getter = node_offset_parent_getter_function)]
     offset_parent: (),
@@ -259,7 +259,7 @@ pub(super) struct HtmlElementCompositePrototypeDeclaration {
     tab_index: (),
     #[webapi(accessor_property, getter = node_style_getter_function, setter = node_style_setter_function)]
     style: (),
-    #[webapi(accessor_property = "attributeStyleMap", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLElement"))]
+    #[webapi(accessor_property = "attributeStyleMap", getter = crate::context_bootstrap::attribute_style_map_getter)]
     attribute_style_map: (),
     #[webapi(method = "attachInternals", length = 0, callback = element_attach_internals_callback)]
     attach_internals: (),
@@ -281,7 +281,7 @@ pub(super) struct HtmlElementCompositePrototypeDeclaration {
     onscrollsnapchange: (),
     #[webapi(accessor_property = "onscrollsnapchanging", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onscrollsnapchanging"))]
     onscrollsnapchanging: (),
-    #[webapi(accessor_property = "focusGroup", getter = node_focus_group_getter_function, setter = node_focus_group_setter_function)]
+    #[webapi(accessor_property = "focusGroup", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLElement.focusGroup"))]
     focus_group: (),
     #[webapi(accessor_property = "focusGroupStart", getter = node_focus_group_start_getter_function, setter = node_focus_group_start_setter_function)]
     focus_group_start: (),
@@ -501,7 +501,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     tab_index: (),
     #[webapi(accessor_property, getter = node_style_getter_function, setter = node_style_setter_function)]
     style: (),
-    #[webapi(accessor_property, name = "attributeStyleMap", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "attributeStyleMap", getter = crate::context_bootstrap::attribute_style_map_getter, enumerable)]
     member_16: (),
     #[webapi(method, name = "blur", length = 0, callback = crate::context_bootstrap::remaining_surface::remaining_surface_method, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
     member_17: (),
@@ -511,28 +511,12 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     member_19: (),
     #[webapi(accessor_property, name = "onscrollsnapchanging", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
     member_20: (),
-    #[webapi(accessor_property = "focusGroup", enumerable, getter = node_focus_group_getter_function, setter = node_focus_group_setter_function)]
+    #[webapi(accessor_property = "focusGroup", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "MathMLElement.focusGroup"))]
     focus_group: (),
     #[webapi(accessor_property = "focusGroupStart", enumerable, getter = node_focus_group_start_getter_function, setter = node_focus_group_start_setter_function)]
     focus_group_start: (),
     #[webapi(accessor_property = "onpointerrawupdate", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onpointerrawupdate"))]
     onpointerrawupdate: (),
-}
-
-/// 保留旧校正器降为不可枚举的五个扩展事件，避免源码迁移删除现有回调。
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::MathMLElement)]
-pub(super) struct MathMLElementExtraEventHandlersPrototypeDeclaration {
-    #[webapi(accessor_property = "ontouchstart", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchstart"))]
-    ontouchstart: (),
-    #[webapi(accessor_property = "ontouchend", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchend"))]
-    ontouchend: (),
-    #[webapi(accessor_property = "ontouchmove", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchmove"))]
-    ontouchmove: (),
-    #[webapi(accessor_property = "ontouchcancel", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontouchcancel"))]
-    ontouchcancel: (),
-    #[webapi(accessor_property = "onstorage", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onstorage"))]
-    onstorage: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -551,7 +535,7 @@ pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(name = "SVGElementTrailingGlobalAttributes")]
 pub(super) struct SvgElementTrailingGlobalAttributesPrototypeDeclaration {
-    #[webapi(accessor_property = "focusGroup", enumerable, getter = node_focus_group_getter_function, setter = node_focus_group_setter_function)]
+    #[webapi(accessor_property = "focusGroup", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "SVGElement.focusGroup"))]
     focus_group: (),
     #[webapi(accessor_property = "focusGroupStart", enumerable, getter = node_focus_group_start_getter_function, setter = node_focus_group_start_setter_function)]
     focus_group_start: (),
@@ -785,20 +769,7 @@ pub(super) struct HtmlFontElementLegacyPrototypeDeclaration {
     size: (),
 }
 
-/// 为 Marquee 尚未接入业务语义的成员提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter/method 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLMarqueeElement 时由 receiver helper 抛出 TypeError。
-fn marquee_stub_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLMarqueeElement", "stub", "marquee").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn marquee_stub_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLMarqueeElement", "stub", "marquee");
-}
-
+/// `start`/`stop` 的占位实现：参数为作用域、回调参数和返回槽，合法接收者返回 undefined，否则抛 TypeError。
 fn marquee_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if html_element_getter_receiver(scope, args.this(), "HTMLMarqueeElement", "stub", "marquee").is_some() {
         rv.set_undefined();
@@ -808,11 +779,11 @@ fn marquee_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionC
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLMarqueeElement, enumerable, receiver)]
 pub(super) struct HtmlMarqueeElementCompositePrototypeDeclaration {
-    #[webapi(accessor_property, getter = marquee_stub_getter, setter = marquee_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLMarqueeElement.behavior"))]
     behavior: (),
     #[webapi(accessor_property, getter = html_bg_color_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::MarqueeBgColor)]
     bg_color: (),
-    #[webapi(accessor_property, getter = marquee_stub_getter, setter = marquee_stub_setter)]
+    #[webapi(accessor_property, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLMarqueeElement.direction"))]
     direction: (),
     #[webapi(accessor_property, getter = html_height_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::MarqueeHeight)]
     height: (),
@@ -853,20 +824,6 @@ pub(super) struct HtmlMarqueeElementCompositePrototypeDeclaration {
     stop: (),
 }
 
-/// 为 HTMLTableElement 尚未实现业务语义的 legacy 属性提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 的 getter 返回 undefined，setter 不产生返回值。
-/// 异常：receiver 不是 HTMLTableElement 时由 receiver helper 抛出 TypeError。
-fn table_legacy_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLTableElement", "legacy", "table").is_some() {
-        rv.set_undefined();
-    }
-}
-
-fn table_legacy_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = html_element_setter_receiver(scope, args.this(), "HTMLTableElement", "legacy", "table");
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLTableElement, enumerable, receiver)]
 pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
@@ -897,21 +854,21 @@ pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
     rows: (),
     #[webapi(accessor_property, enumerable, getter = html_align_getter_function, setter = html_align_setter_function, data = ElementReflectionInterface::HtmlTableElement)]
     align: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableBorder)]
     border: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableFrame)]
     frame: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableRules)]
     rules: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property, enumerable, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::TableSummary)]
     summary: (),
     #[webapi(accessor_property, enumerable, getter = html_width_getter_function, setter = dom_string_reflection_setter_function, setter_data = DomStringReflection::TableWidth)]
     width: (),
     #[webapi(accessor_property = "bgColor", enumerable, getter = html_bg_color_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, setter_data = NullToEmptyDomStringReflection::TableBgColor)]
     bg_color: (),
-    #[webapi(accessor_property, enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property = "cellPadding", enumerable, getter = dom_string_reflection_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, data = DomStringReflection::TableCellPadding, setter_data = NullToEmptyDomStringReflection::TableCellPadding)]
     cell_padding: (),
-    #[webapi(accessor_property = "cellSpacing", enumerable, getter = table_legacy_getter, setter = table_legacy_setter)]
+    #[webapi(accessor_property = "cellSpacing", enumerable, getter = dom_string_reflection_getter_function, setter = null_to_empty_dom_string_reflection_setter_function, data = DomStringReflection::TableCellSpacing, setter_data = NullToEmptyDomStringReflection::TableCellSpacing)]
     cell_spacing: (),
     #[webapi(method = "createCaption", enumerable, callback = table_create_caption_callback)]
     create_caption: (),
@@ -929,7 +886,7 @@ pub(super) struct HtmlTableElementCompositePrototypeDeclaration {
     delete_t_foot: (),
     #[webapi(method = "deleteTHead", enumerable, callback = table_delete_t_head_callback)]
     delete_t_head: (),
-    #[webapi(method = "insertRow", enumerable, length = 1, callback = table_insert_row_callback)]
+    #[webapi(method = "insertRow", enumerable, length = 0, callback = table_insert_row_callback)]
     insert_row: (),
 }
 

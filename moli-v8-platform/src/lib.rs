@@ -27,7 +27,7 @@ const MAX_V8_BACKGROUND_WORKER_THREADS: usize = 8;
 mod cpu_tracing;
 mod environment;
 mod clock;
-pub use clock::{clock_for_isolate, current_clock, install_isolate_clock};
+pub use clock::{clock_for_isolate, current_clock, install_isolate_clock, isolate_clock};
 
 pub use environment::{
     ProcessEnvironmentInvalidation, ProcessEnvironmentNotifications, ProcessEnvironmentNotifier,

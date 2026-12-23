@@ -175,7 +175,7 @@ fn chrome_load_times<'s>(
         return;
     };
     let result = v8::Object::new(scope);
-    let start_seconds = timing.time_origin_millis / 1_000.0;
+    let start_seconds = completed_epoch_seconds(timing.time_origin_millis, Some(0.0));
     let finish_document_seconds = completed_epoch_seconds(
         timing.time_origin_millis,
         timing.dom_content_loaded_end_millis,
@@ -183,6 +183,12 @@ fn chrome_load_times<'s>(
     let finish_load_seconds =
         completed_epoch_seconds(timing.time_origin_millis, timing.load_event_end_millis);
     let navigation_type = chrome_navigation_type(&timing.navigation_type);
+
+    // 非网络文档没有响应信息，两个协议字段都是 unknown；明文连接没有协商，只有连接协议已知。
+    let connection = scope.get_current_context().get_slot::<moli_time::NavigationResponse>().map(|response| response.protocol).filter(|protocol| !protocol.is_empty()).unwrap_or("unknown");
+    let multiplexed = matches!(connection, "h2" | "h3");
+    let secure = connection != "unknown" && crate::native_bridge::WindowEnvironmentSettings::for_current_realm(scope).is_some_and(|settings| settings.origin().ascii_serialization().starts_with("https:"));
+    let negotiated = if multiplexed || secure { connection } else { "unknown" };
 
     let properties = [
         ("requestTime", v8::Number::new(scope, start_seconds).into()),
@@ -208,14 +214,14 @@ fn chrome_load_times<'s>(
             v8::Number::new(scope, 0.0).into(),
         ),
         ("navigationType", v8str(scope, navigation_type).into()),
-        ("wasFetchedViaSpdy", v8::Boolean::new(scope, false).into()),
-        ("wasNpnNegotiated", v8::Boolean::new(scope, false).into()),
-        ("npnNegotiatedProtocol", v8str(scope, "").into()),
+        ("wasFetchedViaSpdy", v8::Boolean::new(scope, multiplexed).into()),
+        ("wasNpnNegotiated", v8::Boolean::new(scope, negotiated != "unknown").into()),
+        ("npnNegotiatedProtocol", v8str(scope, negotiated).into()),
         (
             "wasAlternateProtocolAvailable",
             v8::Boolean::new(scope, false).into(),
         ),
-        ("connectionInfo", v8str(scope, "unknown").into()),
+        ("connectionInfo", v8str(scope, connection).into()),
     ];
     for (name, value) in properties {
         if define_chrome_snapshot_property(scope, result, name, value).is_err() {
@@ -244,7 +250,7 @@ fn chrome_csi<'s>(
     let properties = [
         (
             "startE",
-            v8::Number::new(scope, timing.time_origin_millis).into(),
+            v8::Number::new(scope, completed_epoch_millis(timing.time_origin_millis, Some(0.0))).into(),
         ),
         ("onloadT", v8::Number::new(scope, onload_millis).into()),
         (
@@ -269,9 +275,10 @@ fn completed_epoch_seconds(time_origin_millis: f64, relative_millis: Option<f64>
     completed_epoch_millis(time_origin_millis, relative_millis) / 1_000.0
 }
 
+/// 换算里程碑的epoch毫秒；参数为已收敛的原点及相对毫秒，未发生时返回0。Chrome这两个接口取自整毫秒的PerformanceTiming，故截去小数。
 fn completed_epoch_millis(time_origin_millis: f64, relative_millis: Option<f64>) -> f64 {
     relative_millis
-        .map(|relative| time_origin_millis + relative)
+        .map(|relative| (time_origin_millis + relative).trunc())
         .unwrap_or(0.0)
 }
 

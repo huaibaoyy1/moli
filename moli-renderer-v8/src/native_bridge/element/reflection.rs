@@ -195,7 +195,6 @@ pub(super) enum DomStringReflection {
     IframeCsp,
     IframeFrameBorder,
     IframeHeight,
-    IframeLoading,
     IframeReferrerPolicy,
     IframeScrolling,
     IframeWidth,
@@ -250,11 +249,16 @@ pub(super) enum DomStringReflection {
     TableCellHeight,
     TableCellScope,
     TableCellVAlign,
+    TableCellPadding,
+    TableCellSpacing,
     TableCellWidth,
     TableColCh,
     TableColChOff,
     TableColVAlign,
     TableColWidth,
+    TableFrame,
+    TableRules,
+    TableSummary,
     TableRowCh,
     TableRowChOff,
     TableRowVAlign,
@@ -468,10 +472,6 @@ const DOM_STRING_REFLECTION_DESCRIPTORS: &[(DomStringReflection, DomStringReflec
         (
             DomStringReflection::IframeHeight,
             DomStringReflectionDescriptor::new("HTMLIFrameElement", "height", "height"),
-        ),
-        (
-            DomStringReflection::IframeLoading,
-            DomStringReflectionDescriptor::new("HTMLIFrameElement", "loading", "loading"),
         ),
         (
             DomStringReflection::IframeReferrerPolicy,
@@ -746,6 +746,14 @@ const DOM_STRING_REFLECTION_DESCRIPTORS: &[(DomStringReflection, DomStringReflec
             DomStringReflectionDescriptor::new("HTMLTableCellElement", "valign", "vAlign"),
         ),
         (
+            DomStringReflection::TableCellPadding,
+            DomStringReflectionDescriptor::new("HTMLTableElement", "cellpadding", "cellPadding"),
+        ),
+        (
+            DomStringReflection::TableCellSpacing,
+            DomStringReflectionDescriptor::new("HTMLTableElement", "cellspacing", "cellSpacing"),
+        ),
+        (
             DomStringReflection::TableCellWidth,
             DomStringReflectionDescriptor::new("HTMLTableCellElement", "width", "width"),
         ),
@@ -764,6 +772,18 @@ const DOM_STRING_REFLECTION_DESCRIPTORS: &[(DomStringReflection, DomStringReflec
         (
             DomStringReflection::TableColWidth,
             DomStringReflectionDescriptor::new("HTMLTableColElement", "width", "width"),
+        ),
+        (
+            DomStringReflection::TableFrame,
+            DomStringReflectionDescriptor::new("HTMLTableElement", "frame", "frame"),
+        ),
+        (
+            DomStringReflection::TableRules,
+            DomStringReflectionDescriptor::new("HTMLTableElement", "rules", "rules"),
+        ),
+        (
+            DomStringReflection::TableSummary,
+            DomStringReflectionDescriptor::new("HTMLTableElement", "summary", "summary"),
         ),
         (
             DomStringReflection::TableRowCh,
@@ -913,6 +933,8 @@ pub(super) enum NullToEmptyDomStringReflection {
     ObjectBorder,
     TableBgColor,
     TableCellBgColor,
+    TableCellPadding,
+    TableCellSpacing,
     TableRowBgColor,
     Count,
 }
@@ -960,6 +982,14 @@ const NULL_TO_EMPTY_DOM_STRING_REFLECTION_DESCRIPTORS: &[(
     (
         NullToEmptyDomStringReflection::TableCellBgColor,
         ReflectedAttributeDescriptor::new("HTMLTableCellElement", "bgcolor", "bgColor"),
+    ),
+    (
+        NullToEmptyDomStringReflection::TableCellPadding,
+        ReflectedAttributeDescriptor::new("HTMLTableElement", "cellpadding", "cellPadding"),
+    ),
+    (
+        NullToEmptyDomStringReflection::TableCellSpacing,
+        ReflectedAttributeDescriptor::new("HTMLTableElement", "cellspacing", "cellSpacing"),
     ),
     (
         NullToEmptyDomStringReflection::TableRowBgColor,
@@ -1308,6 +1338,10 @@ pub(super) fn property_string_value(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
 ) -> Option<String> {
+    if value.is_symbol() {
+        crate::util::throw_type_error(scope, "Cannot convert a Symbol value to a string");
+        return None;
+    }
     Some(value.to_string(scope)?.to_rust_string_lossy(scope))
 }
 

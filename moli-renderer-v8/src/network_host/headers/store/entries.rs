@@ -150,17 +150,22 @@ pub(in crate::network_host) fn headers_entries_json(entries: &[(String, String)]
     serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_owned())
 }
 
+/// 校验并规整内部头列表，保留页面写入的头名大小写。
+///
+/// HTTP/1.1 会按原样写出头名，因此只有 JS 可见的读取结果才转小写。按 Fetch 标准，重名条目沿用第一次出现的写法。
+/// 参数为原始条目；返回保留重复项与顺序的列表，非法名称或值直接丢弃，无错误。
 fn normalized_header_list(entries: &[(String, String)]) -> Vec<(String, String)> {
     let mut normalized = Vec::<(String, String)>::new();
     for (name, value) in entries {
-        let Some(lower) = normalized_header_name(name) else {
+        if normalized_header_name(name).is_none() {
             continue;
-        };
+        }
+        let name = normalized.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map_or(name, |(known, _)| known).clone();
         let value = normalize_header_value(value);
         if !is_valid_header_value(&value) {
             continue;
         }
-        normalized.push((lower, value));
+        normalized.push((name, value));
     }
     normalized
 }
@@ -171,7 +176,8 @@ pub(in crate::network_host) fn normalized_headers_entries(
     entries: &[(String, String)],
 ) -> Vec<(String, String)> {
     let mut normalized = Vec::<(String, String)>::new();
-    for (lower, value) in normalized_header_list(entries) {
+    for (name, value) in normalized_header_list(entries) {
+        let lower = name.to_ascii_lowercase();
         if lower == "set-cookie" {
             normalized.push((lower, value));
             continue;
@@ -201,7 +207,7 @@ pub(in crate::network_host::headers) fn normalized_header_name_or_throw(
     match normalized_header_name(name) {
         Some(name) => Some(name),
         None => {
-            throw_type_error(scope, "Invalid header name");
+            throw_type_error(scope, "Invalid name");
             None
         }
     }
@@ -215,7 +221,7 @@ pub(in crate::network_host::headers) fn normalized_header_value_or_throw(
     if is_valid_header_value(&value) {
         Some(value)
     } else {
-        throw_type_error(scope, "Invalid header value");
+        throw_type_error(scope, "Invalid value");
         None
     }
 }
@@ -225,7 +231,7 @@ pub(in crate::network_host) fn normalized_header_entry_or_throw(
     name: String,
     value: String,
 ) -> Option<(String, String)> {
-    let name = normalized_header_name_or_throw(scope, &name)?;
+    normalized_header_name_or_throw(scope, &name)?;
     let value = normalized_header_value_or_throw(scope, &value)?;
     Some((name, value))
 }
@@ -294,11 +300,11 @@ mod tests {
         assert_eq!(
             stored,
             vec![
-                ("x-test".to_owned(), "one".to_owned()),
-                ("set-cookie".to_owned(), "a=1".to_owned()),
-                ("x-test".to_owned(), String::new()),
-                ("set-cookie".to_owned(), "b=2".to_owned()),
-                ("x-test".to_owned(), "two".to_owned()),
+                ("X-Test".to_owned(), "one".to_owned()),
+                ("Set-Cookie".to_owned(), "a=1".to_owned()),
+                ("X-Test".to_owned(), String::new()),
+                ("Set-Cookie".to_owned(), "b=2".to_owned()),
+                ("X-Test".to_owned(), "two".to_owned()),
             ]
         );
     }

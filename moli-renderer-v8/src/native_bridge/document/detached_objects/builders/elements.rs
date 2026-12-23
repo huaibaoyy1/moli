@@ -122,19 +122,16 @@ pub(in crate::native_bridge::document) fn select_html_element_proxy<'s>(
     v8::Local::<v8::Object>::try_from(proxy).ok()
 }
 
+/// 代理陷阱收到的属性名；Symbol 键返回 `None`，它不能转成字符串，强行转换会抛 TypeError。
+fn proxy_key_text(scope: &mut v8::PinScope<'_, '_>, key: v8::Local<'_, v8::Value>) -> Option<String> {
+    v8::Local::<v8::String>::try_from(key).ok().map(|key| key.to_rust_string_lossy(scope))
+}
+
 fn generic_html_element_proxy_hidden_key(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
 ) -> bool {
-    value
-        .to_string(scope)
-        .map(|value| {
-            matches!(
-                value.to_rust_string_lossy(scope).as_str(),
-                "href" | "name" | "src"
-            )
-        })
-        .unwrap_or(false)
+    proxy_key_text(scope, value).is_some_and(|key| generic_html_element_proxy_hidden_key_name(&key))
 }
 
 fn generic_html_element_proxy_get_callback<'s>(
@@ -142,11 +139,7 @@ fn generic_html_element_proxy_get_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let key = args
-        .get(1)
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
+    let key = proxy_key_text(scope, args.get(1)).unwrap_or_default();
     if generic_html_element_proxy_hidden_key_name(&key) {
         rv.set_undefined();
         return;
@@ -263,8 +256,7 @@ fn select_html_element_proxy_index_key(
     scope: &mut v8::PinScope<'_, '_>,
     key: v8::Local<'_, v8::Value>,
 ) -> Option<u32> {
-    let key = key.to_string(scope)?;
-    array_index_property_name(&key.to_rust_string_lossy(scope))
+    array_index_property_name(&proxy_key_text(scope, key)?)
 }
 
 fn select_html_element_indexed_value<'s>(
@@ -297,10 +289,8 @@ fn select_html_element_proxy_get_callback<'s>(
         rv.set(value);
         return;
     }
-    if args
-        .get(1)
-        .to_string(scope)
-        .is_some_and(|key| key.to_rust_string_lossy(scope) == "remove")
+    let key = proxy_key_text(scope, args.get(1));
+    if key.as_deref() == Some("remove")
         && let Some(function) =
             v8::Function::builder(crate::native_bridge::element::select_remove_callback)
                 .length(0)
@@ -310,9 +300,8 @@ fn select_html_element_proxy_get_callback<'s>(
         rv.set(function.into());
         return;
     }
-    if let Some(key) = args.get(1).to_string(scope)
-        && let Some(method) =
-            detached_element_proxy_bridge_method(scope, &key.to_rust_string_lossy(scope))
+    if let Some(key) = key
+        && let Some(method) = detached_element_proxy_bridge_method(scope, &key)
     {
         rv.set(method);
         return;

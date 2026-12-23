@@ -124,6 +124,8 @@ pub(in crate::native_bridge::element::styles) fn set_inline_style_property_with_
         existing_inline_base_url.as_ref(),
     );
     let update_inline_style_base = name == "background-image" && !value.is_empty();
+    // 相对地址按写入时的 base 解析；base 变了，即使声明文字相同也要重新反射并使样式失效。
+    let inline_base_changed = update_inline_style_base && existing_inline_base_url.as_ref() != Some(&runtime.element_inline_style_base_url(handle));
     let inline_base_url = if update_inline_style_base {
         Some(runtime.element_inline_style_base_url(handle))
     } else {
@@ -242,7 +244,10 @@ pub(in crate::native_bridge::element::styles) fn set_inline_style_property_with_
         unsafe { &mut *runtime_ptr }
             .set_element_inline_style_base_url(handle, inline_base_url.clone());
     }
-    if style_string(runtime, handle) == css_text {
+    if inline_base_changed {
+        unsafe { &mut *runtime_ptr }.note_element_inline_style_subtree_activity(handle);
+    }
+    if !inline_base_changed && style_string(runtime, handle) == css_text {
         let runtime = unsafe { &mut *runtime_ptr };
         runtime.set_element_inline_style_resolution_text(handle, resolution_text);
         runtime.set_element_inline_style_declaration_state(handle, state);

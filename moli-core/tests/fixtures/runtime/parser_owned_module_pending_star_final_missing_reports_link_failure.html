@@ -6,7 +6,7 @@
       window.addEventListener("error", event => {
         const message =
           (event.error && event.error.message) || event.message || "";
-        if (message.includes("does not export `missingValue`")) {
+        if (message.includes("does not provide an export named 'missingValue'")) {
           window.parserOwnedPendingStarFinalMissingOrder.push("error");
           window.parserOwnedPendingStarFinalMissingWindowError = message;
         }

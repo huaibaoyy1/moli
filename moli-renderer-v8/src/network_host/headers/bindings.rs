@@ -7,13 +7,6 @@ pub(crate) fn headers_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Headers': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let obj = args.this();
     let init_arg = args.get(0);

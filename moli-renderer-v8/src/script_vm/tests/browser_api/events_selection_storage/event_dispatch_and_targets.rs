@@ -1,64 +1,6 @@
 use super::*;
 
 #[test]
-fn captured_mouse_event_constructor_validates_coordinates_and_inherits_event_init() {
-    let mut vm = new_storage_test_vm("https://captured-mouse-event.test/");
-
-    let result = vm
-        .eval(
-            r#"
-(() => {
-  const errorName = callback => {
-    try {
-      callback();
-      return "none";
-    } catch (error) {
-      return error.name;
-    }
-  };
-  const defaults = new CapturedMouseEvent("default");
-  const initialized = new CapturedMouseEvent("capturedmousechange", {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    surfaceX: 12,
-    surfaceY: 7
-  });
-  return JSON.stringify({
-    constructorType: typeof CapturedMouseEvent,
-    constructorLength: CapturedMouseEvent.length,
-    prototypeParent: Object.getPrototypeOf(CapturedMouseEvent.prototype) === Event.prototype,
-    defaults: [defaults.surfaceX, defaults.surfaceY, defaults.bubbles, defaults.cancelable, defaults.composed],
-    initialized: [
-      initialized.type,
-      initialized.surfaceX,
-      initialized.surfaceY,
-      initialized.bubbles,
-      initialized.cancelable,
-      initialized.composed,
-      initialized instanceof Event,
-      initialized instanceof CapturedMouseEvent
-    ],
-    errors: [
-      errorName(() => new CapturedMouseEvent()),
-      errorName(() => new CapturedMouseEvent("x", { surfaceX: -2 })),
-      errorName(() => new CapturedMouseEvent("x", { surfaceX: -1, surfaceY: 2 })),
-      errorName(() => new CapturedMouseEvent("x", { surfaceY: 2147483648 })),
-      errorName(() => CapturedMouseEvent("x"))
-    ]
-  });
-})()
-"#,
-        )
-        .expect("CapturedMouseEvent constructor probe should evaluate");
-
-    assert_eq!(
-        result,
-        r#"{"constructorType":"function","constructorLength":1,"prototypeParent":true,"defaults":[-1,-1,false,false,false],"initialized":["capturedmousechange",12,7,true,true,true,true,true],"errors":["TypeError","RangeError","RangeError","RangeError","TypeError"]}"#
-    );
-}
-
-#[test]
 fn event_and_mouse_event_accessors_use_prototype_receivers() {
     let mut vm = new_storage_test_vm("https://event-prototype-accessors.test/");
 
@@ -142,7 +84,7 @@ fn event_and_mouse_event_accessors_use_prototype_receivers() {
 
     assert_eq!(
         result,
-        r#"{"own":{"mouseOffset":false,"pointerOffset":false,"legacyOffset":false,"cancelBubble":false,"returnValue":false,"isTrusted":true},"prototype":{"mouseOffset":true,"eventCancelBubble":true,"eventReturnValue":true,"eventIsTrusted":false},"values":[12.5,3.25,4.5,6.5,7,9,12.5,false,true],"metadata":["get offsetX",0,null,"get cancelBubble",0,"set cancelBubble",1,true,true],"errors":["TypeError","TypeError","TypeError"]}"#
+        r#"{"own":{"mouseOffset":false,"pointerOffset":false,"legacyOffset":false,"cancelBubble":false,"returnValue":false,"isTrusted":true},"prototype":{"mouseOffset":true,"eventCancelBubble":true,"eventReturnValue":true,"eventIsTrusted":false},"values":[13,3,4.5,6.5,7,9,13,false,true],"metadata":["get offsetX",0,null,"get cancelBubble",0,"set cancelBubble",1,true,true],"errors":["TypeError","TypeError","TypeError"]}"#
     );
 }
 
@@ -616,7 +558,7 @@ fn element_prototype_accessors_are_hookable() {
                 otherNull: other.onclick === null,
                 formHandler: form.onsubmit === handler,
                 prototypeError: outcome(() => HTMLElement.prototype.onsubmit),
-                iframePrototypeSrc: HTMLIFrameElement.prototype.src,
+                iframePrototypeSrc: outcome(() => HTMLIFrameElement.prototype.src),
                 iframeSrcValue: originalIframeSrcGet.apply(iframe, []),
                 iframeSrcAttribute: iframe.getAttribute("src"),
                 copiedIframeSrcValue: copiedIframe.src,
@@ -629,7 +571,7 @@ fn element_prototype_accessors_are_hookable() {
 
     assert_eq!(
         result,
-        r#"{"clickGet":"function","clickSet":"function","clickConfigurable":true,"submitGet":"function","submitSet":"function","iframeSrcGet":"function","iframeSrcSet":"function","iframeSrcConfigurable":true,"divHandler":true,"otherNull":true,"formHandler":true,"prototypeError":"TypeError","iframePrototypeSrc":"","iframeSrcValue":"https://element-prototype-accessors.test/child.html","iframeSrcAttribute":"/child.html","copiedIframeSrcValue":"https://element-prototype-accessors.test/copied.html","copiedIframeSrcAttribute":"/copied.html"}"#
+        r#"{"clickGet":"function","clickSet":"function","clickConfigurable":true,"submitGet":"function","submitSet":"function","iframeSrcGet":"function","iframeSrcSet":"function","iframeSrcConfigurable":true,"divHandler":true,"otherNull":true,"formHandler":true,"prototypeError":"TypeError","iframePrototypeSrc":"TypeError","iframeSrcValue":"https://element-prototype-accessors.test/child.html","iframeSrcAttribute":"/child.html","copiedIframeSrcValue":"https://element-prototype-accessors.test/copied.html","copiedIframeSrcAttribute":"/copied.html"}"#
     );
 }
 
@@ -1535,7 +1477,7 @@ fn event_trusted_slot_ignores_legacy_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"accessorDescriptors":["returnValue:function:get returnValue:0:function:set returnValue:1:true:true:true","cancelBubble:function:get cancelBubble:0:function:set cancelBubble:1:true:true:true","isTrusted:function:get isTrusted:0:undefined:undefined:undefined:true:false:true"],"keys":"type,target,srcElement,currentTarget,defaultPrevented,bubbles,cancelable,isTrusted,composed,eventPhase","returnValueBefore":true,"returnValueAfter":false,"defaultPreventedAfterReturnValue":true,"cancelBubbleBefore":false,"cancelBubbleAfter":true,"reinitializedShape":{"keys":"type,target,srcElement,currentTarget,defaultPrevented,bubbles,cancelable,isTrusted,composed,eventPhase","accessors":["returnValue:function:get returnValue:0:function:set returnValue:1:true:true:true","cancelBubble:function:get cancelBubble:0:function:set cancelBubble:1:true:true:true","isTrusted:function:get isTrusted:0:undefined:undefined:undefined:true:false:true"],"type":"after","bubbles":true,"cancelable":true,"defaultPrevented":false,"trusted":false},"plainOwnBefore":false,"plainTrustedAfterSpoof":false,"plainSpoofedOwnValue":true,"fakeTrusted":"TypeError","dispatched":true,"trustedDispatch":{"ownBefore":false,"trustedAfterSpoof":true,"spoofedOwnValue":false}}"#
+        r#"{"accessorDescriptors":["returnValue:function:get returnValue:0:function:set returnValue:1:true:true:true","cancelBubble:function:get cancelBubble:0:function:set cancelBubble:1:true:true:true","isTrusted:function:get isTrusted:0:undefined:undefined:undefined:true:false:true"],"keys":"isTrusted","returnValueBefore":true,"returnValueAfter":false,"defaultPreventedAfterReturnValue":true,"cancelBubbleBefore":false,"cancelBubbleAfter":true,"reinitializedShape":{"keys":"isTrusted","accessors":["returnValue:function:get returnValue:0:function:set returnValue:1:true:true:true","cancelBubble:function:get cancelBubble:0:function:set cancelBubble:1:true:true:true","isTrusted:function:get isTrusted:0:undefined:undefined:undefined:true:false:true"],"type":"after","bubbles":true,"cancelable":true,"defaultPrevented":false,"trusted":false},"plainOwnBefore":false,"plainTrustedAfterSpoof":false,"plainSpoofedOwnValue":true,"fakeTrusted":"TypeError","dispatched":true,"trustedDispatch":{"ownBefore":false,"trustedAfterSpoof":true,"spoofedOwnValue":false}}"#
     );
 }
 

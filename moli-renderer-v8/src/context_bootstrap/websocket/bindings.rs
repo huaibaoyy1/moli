@@ -114,12 +114,6 @@ struct WebSocketPrototypeAccessorsDeclaration {
     close: (),
     #[webapi(enumerable, method, length = 1, callback = websocket_send_callback)]
     send: (),
-    #[webapi(
-        accessor_property,
-        symbol = "toStringTag",
-        getter = websocket_to_string_tag_getter
-    )]
-    to_string_tag: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -149,21 +143,4 @@ pub(in crate::context_bootstrap) fn install_websocket_stream_bindings(
     let prototype = template.prototype_template(scope);
     WebSocketStreamPrototypeAccessorsDeclaration::initialize_prototype_template(scope, prototype);
     WebSocketStreamTemplateMethodsDeclaration::initialize_prototype_template(scope, prototype);
-}
-
-fn websocket_to_string_tag_getter(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(prototype) = global_constructor_prototype(scope, "WebSocket") else {
-        rv.set(v8str(scope, "WebSocket").into());
-        return;
-    };
-    let tag = if args.this().strict_equals(prototype.into()) {
-        "WebSocketPrototype"
-    } else {
-        "WebSocket"
-    };
-    rv.set(v8str(scope, tag).into());
 }

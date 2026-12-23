@@ -667,7 +667,7 @@ fn navigator_plain_object_promises_preserve_expected_shapes() {
 
     assert_eq!(
         result,
-        r#"{"battery":"charging,chargingTime,dischargingTime,level,onchargingchange,onchargingtimechange,ondischargingtimechange,onlevelchange|true|0|Infinity|1|function|function|function|false|true|true|true|true","permission":"|prompt|true","storage":"quota,usage,usageDetails|1073741824|0|object|"}"#
+        r#"{"battery":"|true|0|Infinity|1|function|function|function|false|true|true|true|true","permission":"|prompt|true","storage":"quota,usage,usageDetails|10737418240|0|object|"}"#
     );
 }
 #[test]
@@ -681,7 +681,7 @@ fn navigator_battery_status_declares_event_target_methods() {
               navigator.getBattery().then((battery) => {
                 const fakeBattery = Object.create(battery);
                 const summarize = name => {
-                  const descriptor = Object.getOwnPropertyDescriptor(battery, name);
+                  const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
                   return [
                     !!descriptor,
                     descriptor && descriptor.enumerable,
@@ -704,12 +704,12 @@ fn navigator_battery_status_declares_event_target_methods() {
                   summarize("addEventListener"),
                   summarize("removeEventListener"),
                   summarize("dispatchEvent"),
-                  battery.dispatchEvent({ type: "chargingchange" }),
+                  battery.dispatchEvent(new Event("chargingchange")),
                   String(battery.addEventListener("chargingchange", () => {})),
                   String(battery.removeEventListener("chargingchange", () => {})),
                   methodOutcome("addEventListener", "chargingchange", () => {}),
                   methodOutcome("removeEventListener", "chargingchange", () => {}),
-                  methodOutcome("dispatchEvent", { type: "chargingchange" })
+                  methodOutcome("dispatchEvent", new Event("chargingchange"))
                 ].join("|");
               });
             })()
@@ -723,7 +723,7 @@ fn navigator_battery_status_declares_event_target_methods() {
 
     assert_eq!(
         result,
-        "false|true:false:true:true:function:2:addEventListener|true:false:true:true:function:2:removeEventListener|true:false:true:true:function:1:dispatchEvent|true|undefined|undefined|throw:TypeError|throw:TypeError|throw:TypeError"
+        "false|true:true:true:true:function:2:addEventListener|true:true:true:true:function:2:removeEventListener|true:true:true:true:function:1:dispatchEvent|true|undefined|undefined|throw:TypeError|throw:TypeError|throw:TypeError"
     );
 }
 #[test]

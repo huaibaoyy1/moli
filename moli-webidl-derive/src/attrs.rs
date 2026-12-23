@@ -60,7 +60,6 @@ pub(crate) struct FieldAttrs {
     pub(crate) sequence: bool,
     pub(crate) interface: Option<Path>,
     pub(crate) brand_check: Option<Path>,
-    pub(crate) missing_message: Option<LitStr>,
     pub(crate) index: Option<usize>,
     pub(crate) legacy_nullish: bool,
     pub(crate) treat_null_as_empty_string: bool,
@@ -87,10 +86,6 @@ pub(crate) fn parse_field_attrs(field: &Field) -> Result<FieldAttrs, Error> {
             }
             if meta.path.is_ident("default") {
                 parsed.default = Some(meta.value()?.parse()?);
-                return Ok(());
-            }
-            if meta.path.is_ident("missing_message") {
-                parsed.missing_message = Some(meta.value()?.parse()?);
                 return Ok(());
             }
             if meta.path.is_ident("index") {
@@ -339,27 +334,6 @@ fn split_words(name: &str) -> Vec<String> {
         words.push(current);
     }
     words
-}
-
-pub(crate) fn default_required_arg_message(
-    prefix: &LitStr,
-    ident: &Ident,
-    attrs: &FieldAttrs,
-) -> LitStr {
-    let raw_name = attrs
-        .name
-        .as_ref()
-        .map(LitStr::value)
-        .unwrap_or_else(|| ident.to_string());
-    let label = raw_name.replace('_', " ");
-    let article = match label.chars().next().map(|ch| ch.to_ascii_lowercase()) {
-        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
-        _ => "a",
-    };
-    LitStr::new(
-        &format!("{} requires {article} {label}", prefix.value()),
-        ident.span(),
-    )
 }
 
 pub(crate) fn field_member_name(

@@ -105,11 +105,11 @@ pub(in crate::native_bridge::document) fn named_node_map_remove_named_item_metho
         return;
     };
     let Some(attr) = attribute_node_for_name(scope, element, &parsed.name) else {
-        throw_dom_exception(scope, "NotFoundError", 8, "The attribute was not found.");
+        throw_dom_exception(scope, "NotFoundError", 8, format!("No item with name '{}' was found.", parsed.name));
         return;
     };
     if attr.is_null_or_undefined() {
-        throw_dom_exception(scope, "NotFoundError", 8, "The attribute was not found.");
+        throw_dom_exception(scope, "NotFoundError", 8, format!("No item with name '{}' was found.", parsed.name));
         return;
     }
     if let Some((runtime_ptr, _)) = detached_native_element_runtime_and_handle(scope, element) {
@@ -203,11 +203,11 @@ pub(in crate::native_bridge::document) fn named_node_map_remove_named_item_ns_me
         .filter(|namespace| !namespace.is_empty());
     let Some(attr) = attribute_node_for_namespace(scope, element, namespace, &parsed.local_name)
     else {
-        throw_dom_exception(scope, "NotFoundError", 8, "The attribute was not found.");
+        throw_dom_exception(scope, "NotFoundError", 8, format!("No item with name '{}::{}' was found.", namespace.unwrap_or_default(), parsed.local_name));
         return;
     };
     if attr.is_null_or_undefined() {
-        throw_dom_exception(scope, "NotFoundError", 8, "The attribute was not found.");
+        throw_dom_exception(scope, "NotFoundError", 8, format!("No item with name '{}::{}' was found.", namespace.unwrap_or_default(), parsed.local_name));
         return;
     }
     if let Some((runtime_ptr, _)) = detached_native_element_runtime_and_handle(scope, element) {

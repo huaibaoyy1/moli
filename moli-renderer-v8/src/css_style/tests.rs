@@ -286,9 +286,9 @@ mod tests {
         assert!(ident_is_system_color("MenuText"));
         assert!(ident_is_system_color("visitedtext"));
         assert!(!ident_is_system_color("NotMenuText"));
-        assert_eq!(system_color_rgb("MenuText"), Some((0, 0, 0)));
-        assert_eq!(system_color_rgb("ActiveBorder"), Some((169, 169, 169)));
-        assert_eq!(system_color_rgb("NotMenuText"), None);
+        assert_eq!(system_color_css_text("MenuText").as_deref(), Some("rgb(0, 0, 0)"));
+        assert_eq!(system_color_css_text("Highlight").as_deref(), Some("rgba(0, 65, 198, 0.8)"));
+        assert_eq!(system_color_css_text("NotMenuText"), None);
     }
 
     #[test]

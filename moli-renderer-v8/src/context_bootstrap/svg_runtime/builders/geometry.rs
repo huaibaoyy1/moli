@@ -169,8 +169,7 @@ fn svg_bbox_for_handle(
     }
 
     match local_name {
-        "text" => None,
-        "tspan" => svg_text_bounding_box(runtime, handle, transform),
+        "text" | "tspan" | "textPath" => svg_text_bounding_box(runtime, handle, transform),
         "image" => {
             let (width, height) = svg_image_dimensions(runtime, handle);
             let geometry = SvgGeometryElement::Rect {
@@ -284,7 +283,16 @@ fn svg_text_bounding_box(
             .trim_matches([' ', '\'', '"'])
             .eq_ignore_ascii_case("Ahem")
     });
-    let glyph_advance = if is_ahem { font_size } else { font_size * 0.6 };
+    if !is_ahem {
+        let layout = svg_text_layout(runtime, handle);
+        let (first, last) = (layout.chars.first()?, layout.chars.last()?);
+        let (mut left, mut right) = (first.x, first.x);
+        let (mut top, mut bottom) = (first.y, last.y);
+        for glyph in &layout.chars { left = left.min(glyph.x); right = right.max(glyph.x + glyph.width); top = top.min(glyph.y); bottom = bottom.max(glyph.y); }
+        let geometry = SvgGeometryElement::Rect { x: left, y: top - layout.ascent, width: right - left, height: bottom - top + layout.ascent + layout.descent, rx: 0.0, ry: 0.0 };
+        return svg_geometry::bounding_box_for_transformed_element(&geometry, transform);
+    }
+    let glyph_advance = font_size;
 
     let explicit_x = svg_geometry_optional_length_attribute_for_handle(runtime, handle, "x");
     let preceding_characters = if handle == text_root || explicit_x.is_some() {
@@ -473,3 +481,43 @@ fn svg_element_has_display_none(
         .eq_ignore_ascii_case("none")
 }
 
+/// 排好位置的一个字符；坐标为基线起点。
+pub(crate) struct SvgTextGlyph { pub(crate) x: f64, pub(crate) y: f64, pub(crate) width: f64 }
+
+/// 一个文本内容元素的字符布局；`chars` 按 UTF-16 单元计数，代理对的后半宽度为 0。
+pub(crate) struct SvgTextLayout { pub(crate) chars: Vec<SvgTextGlyph>, pub(crate) ascent: f64, pub(crate) descent: f64 }
+
+/// 按默认字体度量排布 SVG 文字；空白按 `white-space: normal` 折叠，支持 `x`、`y` 坐标列表与 `text-anchor`。
+///
+/// shortcut: 不处理 `dx`/`dy` 列表、逐字旋转、双向文字和 `textPath` 曲线；页面依赖这些时再换成排版引擎。
+pub(crate) fn svg_text_layout(runtime: &crate::native_bridge::JsContextHost, handle: crate::document_runtime::DomHandle) -> SvgTextLayout {
+    let style = |name: &str| crate::native_bridge::element::computed_style_property_for_handle(runtime, handle, name);
+    let size = parse_svg_length_value(style("font-size").trim()).map(|length| length.value).filter(|size| size.is_finite() && *size > 0.0).unwrap_or(16.0);
+    let metrics = crate::context_bootstrap::svg_runtime::text_metrics::Metrics::new(&style("font-family"), style("font-weight").trim(), size);
+    let (ascent, descent) = metrics.ascent_descent();
+    let text = runtime.dom_host().text_content(handle).unwrap_or_default();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let list = |name: &str| -> Vec<f64> {
+        let own = runtime.dom_host().get_attribute(handle, name);
+        let value = own.or_else(|| svg_text_root(runtime, handle).and_then(|root| runtime.dom_host().get_attribute(root, name))).unwrap_or_default();
+        value.split([' ', ',', '\n', '\t']).filter(|item| !item.is_empty()).filter_map(parse_svg_length_value).map(|length| length.value).collect()
+    };
+    let (xs, ys) = (list("x"), list("y"));
+    let (mut x, mut y) = (xs.first().copied().unwrap_or(0.0), ys.first().copied().unwrap_or(0.0));
+    let mut chars = Vec::with_capacity(text.len());
+    for ch in text.chars() {
+        let index = chars.len();
+        if let Some(value) = xs.get(index) { x = *value; }
+        if let Some(value) = ys.get(index) { y = *value; }
+        let width = metrics.advance(ch);
+        chars.push(SvgTextGlyph { x, y, width });
+        x += width;
+        if ch.len_utf16() == 2 { chars.push(SvgTextGlyph { x, y, width: 0.0 }); }
+    }
+    if xs.len() <= 1 {
+        let total = chars.iter().map(|glyph| glyph.width).sum::<f64>();
+        let shift = match style("text-anchor").trim() { "middle" => total / 2.0, "end" => total, _ => 0.0 };
+        for glyph in &mut chars { glyph.x -= shift; }
+    }
+    SvgTextLayout { chars, ascent, descent }
+}

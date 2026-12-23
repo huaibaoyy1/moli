@@ -189,14 +189,14 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
     if !event_value.is_object() || event_value.is_function() {
         throw_type_error(
             scope,
-            "Failed to execute 'dispatchEvent': parameter 1 is not an object.",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'Event'." },
         );
         return;
     }
     let Ok(event) = v8::Local::<v8::Object>::try_from(event_value) else {
         throw_type_error(
             scope,
-            "Failed to execute 'dispatchEvent': parameter 1 is not an object.",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'Event'." },
         );
         return;
     };
@@ -217,7 +217,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
         None => {
             throw_type_error(
                 scope,
-                "Failed to execute 'dispatchEvent': parameter 1 is not an Event.",
+                if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'Event'." },
             );
             return;
         }

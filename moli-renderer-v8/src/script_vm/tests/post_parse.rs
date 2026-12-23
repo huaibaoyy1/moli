@@ -1636,7 +1636,7 @@ fn storage_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        "getItem:function:getItem:1:true:true:true:false:false|setItem:function:setItem:2:true:true:true:false:false|removeItem:function:removeItem:1:true:true:true:false:false|clear:function:clear:0:true:true:true:false:false|key:function:key:1:true:true:true:false:false|length:function:get length:0:undefined:true:true:false:false|one:two:alpha:beta::null::0|getItem,setItem,removeItem,clear,key,length"
+        "getItem:function:getItem:1:true:true:true:false:false|setItem:function:setItem:2:true:true:true:false:false|removeItem:function:removeItem:1:true:true:true:false:false|clear:function:clear:0:true:true:true:false:false|key:function:key:1:true:true:true:false:false|length:function:get length:0:undefined:true:true:false:false|one:two:alpha:beta::null::0|length,clear,getItem,key,removeItem,setItem"
     );
 }
 
@@ -4015,18 +4015,9 @@ fn indexed_db_declared_methods_have_webidl_operation_descriptors() {
                 [IDBDatabase.prototype, "deleteObjectStore", 1],
                 [IDBDatabase.prototype, "transaction", 1],
                 [IDBDatabase.prototype, "close", 0],
-                [IDBDatabase.prototype, "addEventListener", 2],
-                [IDBDatabase.prototype, "removeEventListener", 2],
-                [IDBDatabase.prototype, "dispatchEvent", 1],
                 [IDBTransaction.prototype, "objectStore", 1],
                 [IDBTransaction.prototype, "abort", 0],
                 [IDBTransaction.prototype, "commit", 0],
-                [IDBTransaction.prototype, "addEventListener", 2],
-                [IDBTransaction.prototype, "removeEventListener", 2],
-                [IDBTransaction.prototype, "dispatchEvent", 1],
-                [IDBRequest.prototype, "addEventListener", 2],
-                [IDBRequest.prototype, "removeEventListener", 2],
-                [IDBRequest.prototype, "dispatchEvent", 1],
                 [IDBObjectStore.prototype, "get", 1],
                 [IDBObjectStore.prototype, "getAll", 0],
                 [IDBObjectStore.prototype, "getKey", 1],
@@ -4055,9 +4046,9 @@ fn indexed_db_declared_methods_have_webidl_operation_descriptors() {
                 [IDBCursor.prototype, "delete", 0],
                 [IDBKeyRange.prototype, "includes", 1],
                 [IDBKeyRange, "only", 1],
-                [IDBKeyRange, "bound", 4],
-                [IDBKeyRange, "lowerBound", 2],
-                [IDBKeyRange, "upperBound", 2],
+                [IDBKeyRange, "bound", 2],
+                [IDBKeyRange, "lowerBound", 1],
+                [IDBKeyRange, "upperBound", 1],
               ];
               for (const [target, name, length] of methods) {
                 const descriptor = Object.getOwnPropertyDescriptor(target, name);

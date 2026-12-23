@@ -34,7 +34,8 @@ impl ServiceWorkerScriptLoadParams {
             scope_url: params.scope_url.clone(),
             document_url: params.document_url.clone(),
             request_client: params.request_client.clone(),
-            cache_mode: RequestCacheMode::Default,
+            // Chrome 154 实测：首次注册也要求重新验证主脚本。
+            cache_mode: RequestCacheMode::Validate,
         }
     }
 }
@@ -196,6 +197,9 @@ pub(super) fn load_service_worker_script_source_for_params(
         .with_credentials_mode(RequestCredentialsMode::SameOrigin)
         .with_cache_mode(params.cache_mode)
         .with_page_network_policy()
+        .with_redirect_mode(moli_fetch::RequestRedirectMode::Manual)
+        .with_request_mode(moli_fetch::RequestMode::SameOrigin)
+        .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::ServiceWorker)
         .with_initiator_url(&params.document_url)
         .with_request_origin(moli_url::WebOrigin::from_url(&params.document_url))
         .with_script_fetch_metadata(ScriptFetchRequestMetadata {
@@ -204,27 +208,25 @@ pub(super) fn load_service_worker_script_source_for_params(
     let response = request_client
         .fetch_text_for_worker_blocking_boundary_with_cancel(request, FetchCancelHandle::new())
         .map_err(|error| {
-            format!("Failed to load service worker script `{request_url}`: {error}")
+            tracing::debug!(script_url = %request_url, %error, "service worker script fetch failed");
+            "An unknown error occurred when fetching the script.".to_owned()
         })?;
     let response_time_ms = response_started_at
         .elapsed()
         .as_millis()
         .min(u64::MAX as u128) as u64;
-    crate::worker::ensure_worker_script_redirect_chain_same_origin(
-        &params.document_url,
-        &response.redirect_chain,
-        &response.final_url,
-    )
-    .map_err(|message| {
-        format!("Failed to load service worker script `{request_url}`: {message}")
-    })?;
-    moli_fetch::ensure_http_status_success(response.final_url.as_str(), response.status, false)
-        .map_err(|error| error.to_string())?;
-    crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    )?;
+    // 主脚本不允许任何重定向；以下正文与 Chrome 相同，注册前缀由交付处补上。
+    if matches!(response.status, 301 | 302 | 303 | 307 | 308) || !response.redirect_chain.is_empty() {
+        return Err("The script resource is behind a redirect, which is disallowed.".to_owned());
+    }
+    if !(200..300).contains(&response.status) {
+        return Err(format!("A bad HTTP response code ({}) was received when fetching the script.", response.status));
+    }
+    crate::worker::ensure_worker_script_mime_acceptable(&response.final_url, &response.headers, response.body_bytes())
+        .map_err(|_| match crate::worker::worker_response_content_type(&response.headers) {
+            Some(mime) => format!("The script has an unsupported MIME type ('{}').", mime.split(';').next().unwrap_or_default()),
+            None => "The script does not have a MIME type.".to_owned(),
+        })?;
     let service_worker_allowed_header = service_worker_allowed_header_value(&response.headers);
     verify_service_worker_script_path_restriction(
         &params.scope_url,
@@ -333,7 +335,8 @@ fn load_imported_script_resource_for_update_check(
         .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))
         .with_script_fetch_metadata(ScriptFetchRequestMetadata {
             ..ScriptFetchRequestMetadata::default()
-        });
+        })
+        .with_browser_request_metadata(if kind == WorkerScriptResourceKind::JsonModule { moli_fetch::BrowserRequestMetadata::JsonModule } else { moli_fetch::BrowserRequestMetadata::Script });
     let response_started_at = Instant::now();
     let response = request_client
         .fetch_text_for_worker_blocking_boundary_with_cancel(request, FetchCancelHandle::new())

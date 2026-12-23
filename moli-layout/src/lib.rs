@@ -20,6 +20,7 @@ mod grid;
 mod inline;
 mod intrinsic;
 mod layout_tree;
+mod layout_unit;
 mod list;
 mod normalize;
 mod normalize_source;

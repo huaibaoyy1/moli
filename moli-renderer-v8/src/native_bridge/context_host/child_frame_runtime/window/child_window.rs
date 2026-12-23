@@ -527,7 +527,7 @@ impl JsContextHost {
         scope: &mut v8::PinScope<'s, '_>,
         handle: DomHandle,
     ) -> Option<v8::Local<'s, v8::Object>> {
-        if self.child_browsing_context_is_same_origin_with_top(handle) {
+        if self.current_window_can_access_child(scope, handle) {
             return self.child_browsing_context_window_wrapper(scope, handle);
         }
         if let Some(proxy) = self.child_window_proxy_records.live_window(scope, handle) {
@@ -661,7 +661,7 @@ impl JsContextHost {
         if self
             .child_window_proxy_records
             .has_cross_origin_proxy(handle)
-            && !self.child_browsing_context_is_same_origin_with_top(handle)
+            && !self.current_window_can_access_child(scope, handle)
         {
             return (
                 self.child_window_proxy_records
@@ -733,43 +733,7 @@ impl JsContextHost {
         window: v8::Local<'s, v8::Object>,
     ) {
         let global = scope.get_current_context().global(scope);
-        let same_origin_with_top = self.child_browsing_context_is_same_origin_with_top(handle);
-        let existing_parent =
-            Self::child_window_non_cross_origin_object_slot(scope, window, "__moliWindowParent");
-        let existing_top =
-            Self::child_window_non_cross_origin_object_slot(scope, window, "__moliWindowTop");
-        let stable_parent = self
-            .child_window_proxy_records
-            .browsing_context_parent(scope, handle);
-        let stable_top = self
-            .child_window_proxy_records
-            .browsing_context_top(scope, handle);
-        let root = stable_top
-            .or(existing_top)
-            .filter(|top| !is_cross_origin_window_proxy(scope, *top))
-            .unwrap_or_else(|| self.child_browsing_context_root_window(scope, handle, global));
-        let popup_owner = self.child_browsing_context_popup_owner_window_for_realm(scope, handle);
-        let top = if let Some(window) = popup_owner {
-            window
-        } else if same_origin_with_top {
-            root
-        } else {
-            self.cross_origin_window_endpoint_projection_for_child(
-                scope,
-                handle,
-                PendingWindowMessageEndpoint::TopWindow,
-            )
-            .unwrap_or(window)
-        };
-        let parent = if let Some(window) = popup_owner {
-            window
-        } else if same_origin_with_top {
-            stable_parent
-                .or(existing_parent)
-                .unwrap_or_else(|| self.child_browsing_context_parent_window(scope, handle, top))
-        } else {
-            self.child_browsing_context_parent_window(scope, handle, top)
-        };
+        let (parent, top) = self.child_browsing_context_parent_top_windows(scope, handle, global);
         set_private_value(scope, window, "__moliWindowParent", parent.into());
         set_private_value(scope, window, "__moliWindowTop", top.into());
     }
@@ -789,80 +753,28 @@ impl JsContextHost {
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     }
 
-    pub(in crate::native_bridge::context_host) fn child_window_non_cross_origin_object_slot<'s>(
-        scope: &mut v8::PinScope<'s, '_>,
-        window: v8::Local<'s, v8::Object>,
-        name: &str,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        let object = Self::child_window_object_slot(scope, window, name)?;
-        (!is_cross_origin_window_proxy(scope, object)).then_some(object)
-    }
-
-    pub(in crate::native_bridge::context_host) fn child_browsing_context_parent_top_for_realm_global<
-        's,
-    >(
+    /// 取得子窗口的 `parent` 与 `top`。
+    ///
+    /// 两者始终是浏览上下文真正的 WindowProxy，不论是否同源；跨域限制由 V8 访问检查负责，
+    /// 因此 `parent[0]`、`parent.location` 跳转和 `event.source === parent` 都按同一身份工作。
+    /// 参数 `global` 为尚无顶层登记时的回退。返回 `(parent, top)`，无错误。
+    pub(in crate::native_bridge::context_host) fn child_browsing_context_parent_top_windows<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
         handle: DomHandle,
         global: v8::Local<'s, v8::Object>,
     ) -> (v8::Local<'s, v8::Object>, v8::Local<'s, v8::Object>) {
-        let Some(window) = self.existing_child_browsing_context_window_wrapper(scope, handle)
-        else {
-            let top = self
-                .child_window_proxy_records
-                .browsing_context_top(scope, handle)
-                .unwrap_or_else(|| self.child_browsing_context_root_window(scope, handle, global));
-            let parent = self
-                .child_window_proxy_records
-                .browsing_context_parent(scope, handle)
-                .unwrap_or_else(|| self.child_browsing_context_parent_window(scope, handle, top));
-            return (parent, top);
-        };
-
-        if let Some(popup_owner) =
-            self.child_browsing_context_popup_owner_window_for_realm(scope, handle)
-        {
+        if let Some(popup_owner) = self.child_browsing_context_popup_owner_window_for_realm(scope, handle) {
             return (popup_owner, popup_owner);
         }
-
-        if self.child_browsing_context_is_same_origin_with_top(handle) {
-            let top = self
-                .child_window_proxy_records
-                .browsing_context_top(scope, handle)
-                .or_else(|| {
-                    Self::child_window_non_cross_origin_object_slot(
-                        scope,
-                        window,
-                        "__moliWindowTop",
-                    )
-                })
-                .unwrap_or_else(|| self.child_browsing_context_root_window(scope, handle, global));
-            let parent = self
-                .child_window_proxy_records
-                .browsing_context_parent(scope, handle)
-                .or_else(|| {
-                    Self::child_window_non_cross_origin_object_slot(
-                        scope,
-                        window,
-                        "__moliWindowParent",
-                    )
-                })
-                .unwrap_or_else(|| self.child_browsing_context_parent_window(scope, handle, top));
-            return (parent, top);
-        }
-
-        let existing_top = Self::child_window_object_slot(scope, window, "__moliWindowTop");
-        let top = existing_top
-            .filter(|top| is_cross_origin_window_proxy(scope, *top))
-            .or_else(|| {
-                self.cross_origin_window_endpoint_projection_for_child(
-                    scope,
-                    handle,
-                    PendingWindowMessageEndpoint::TopWindow,
-                )
-            })
-            .unwrap_or(global);
-        let parent = self.child_browsing_context_parent_window(scope, handle, top);
+        let top = self
+            .child_window_proxy_records
+            .browsing_context_top(scope, handle)
+            .unwrap_or_else(|| self.child_browsing_context_root_window(scope, handle, global));
+        let parent = self
+            .child_window_proxy_records
+            .browsing_context_parent(scope, handle)
+            .unwrap_or_else(|| self.child_browsing_context_parent_window(scope, handle, top));
         (parent, top)
     }
 
@@ -884,14 +796,15 @@ impl JsContextHost {
         {
             return parent_top;
         }
+        self.page_top_window(scope).unwrap_or(fallback)
+    }
+
+    /// 页面自身的顶层窗口，与访问者是否位于弹窗内无关；顶层执行上下文尚未建立时返回 `None`。
+    pub(crate) fn page_top_window<'s>(&mut self, scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
         let top_scope = super::super::OwnerDispatchScope::Top;
-        if let Some(top_owner) = self.current_window_execution_context_owner(top_scope)
-            && let Some((_, top_context)) =
-                self.window_execution_context(scope, top_owner, top_scope)
-        {
-            return top_context.global(scope);
-        }
-        fallback
+        let top_owner = self.current_window_execution_context_owner(top_scope)?;
+        let (_, top_context) = self.window_execution_context(scope, top_owner, top_scope)?;
+        Some(top_context.global(scope))
     }
 
     fn child_browsing_context_popup_owner_window_for_realm<'s>(
@@ -923,19 +836,8 @@ impl JsContextHost {
             return Some(projection);
         }
         match endpoint {
-            PendingWindowMessageEndpoint::TopWindow => {
-                let projection = build_cross_origin_top_window_proxy(scope);
-                self.child_window_proxy_records
-                    .set_cross_origin_endpoint_projection(
-                        scope,
-                        accessing_handle,
-                        endpoint,
-                        projection,
-                    );
-                let storage = cross_origin_proxy_storage_object(scope, projection);
-                set_cross_origin_object_slot(scope, storage, "opener", v8::null(scope).into());
-                Some(projection)
-            }
+            // 弹窗内的子框架也可能访问打开者，此处必须是页面顶层窗口而不是子框架所在的弹窗。
+            PendingWindowMessageEndpoint::TopWindow => self.page_top_window(scope),
             PendingWindowMessageEndpoint::ChildWindow(handle) => {
                 self.child_browsing_context_cross_origin_window_proxy(scope, handle)
             }

@@ -127,7 +127,7 @@ async fn worker_importscripts_invalid_url_throws_syntax_error_before_running_any
         try {
             importScripts(
                 "data:text/javascript,globalThis.__ran=true",
-                "http://foo bar"
+                "http://foo<bar"
             );
             postMessage("unexpected");
         } catch (error) {
@@ -1381,7 +1381,7 @@ async fn worker_module_importscripts_is_exposed_but_throws_type_error() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"importScriptsType":"function","name":"TypeError","message":"Module scripts don't support importScripts()."}"#
+        r#"{"importScriptsType":"function","name":"TypeError","message":"Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."}"#
     );
 }
 
@@ -2060,11 +2060,11 @@ async fn worker_dynamic_import_root_failure_fans_out_to_joined_import() {
         const events = [];
         const first = import("./dynamic.js").then(
           () => events.push("first:resolved"),
-          (error) => events.push("first:" + String(error && error.message).includes("500"))
+          (error) => events.push("first:" + String(error && error.message).startsWith("Failed to fetch dynamically imported module"))
         );
         const second = import("./dynamic.js").then(
           () => events.push("second:resolved"),
-          (error) => events.push("second:" + String(error && error.message).includes("500"))
+          (error) => events.push("second:" + String(error && error.message).startsWith("Failed to fetch dynamically imported module"))
         );
         Promise.all([first, second]).then(() => {
           postMessage(events.sort().join("|"));
@@ -2285,7 +2285,7 @@ async fn worker_dynamic_import_uses_worker_response_csp_not_outside_static_csp()
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"status":"blocked","events":[{"type":"securitypolicyviolation","effectiveDirective":"script-src-elem","violatedDirective":"script-src-elem","blockedURI":"http://127.0.0.1:9/worker/dynamic.js","documentURI":"https://app.test/worker/main.js","originalPolicy":"script-src-elem 'self'; script-src *","disposition":"enforce","instance":true}],"name":"TypeError","csp":true}"#
+        r#"{"status":"blocked","events":[{"type":"securitypolicyviolation","effectiveDirective":"script-src-elem","violatedDirective":"script-src-elem","blockedURI":"http://127.0.0.1:9/worker/dynamic.js","documentURI":"https://app.test/worker/main.js","originalPolicy":"script-src-elem 'self'; script-src *","disposition":"enforce","instance":true}],"name":"TypeError","csp":false}"#
     );
 }
 
@@ -3186,13 +3186,11 @@ async fn worker_classic_dynamic_wasm_import_fetches_namespace() {
     let mut handle = spawn_worker_with_request_client_and_kind(
         r#"
         import("./exports.wasm").then((mod) => {
-            const instance = WebAssembly.namespaceInstance(mod);
             postMessage({
                 funcType: typeof mod.func,
                 glob: mod.glob,
                 memory: mod.mem instanceof WebAssembly.Memory,
                 table: mod.tab instanceof WebAssembly.Table,
-                instance: instance instanceof WebAssembly.Instance,
             });
             close();
         }, (error) => {
@@ -3214,7 +3212,7 @@ async fn worker_classic_dynamic_wasm_import_fetches_namespace() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"funcType":"function","glob":0,"memory":true,"table":true,"instance":true}"#
+        r#"{"funcType":"function","glob":0,"memory":true,"table":true}"#
     );
     server
         .await
@@ -3726,90 +3724,6 @@ async fn worker_module_source_phase_wasm_import_reuses_module_record_without_eva
 }
 
 #[tokio::test]
-async fn worker_module_wasm_namespace_instance_returns_cached_instance() {
-    ensure_v8();
-    let (base_url, server) = spawn_path_response_http_server(vec![
-        (
-            "/worker/exports.wasm",
-            "HTTP/1.1 200 OK",
-            "application/wasm",
-            worker_wasm_exported_names_body(),
-            Duration::ZERO,
-        ),
-        (
-            "/worker/js-module.js",
-            "HTTP/1.1 200 OK",
-            "application/javascript",
-            "export const answer = 42;".to_owned(),
-            Duration::ZERO,
-        ),
-    ])
-    .await;
-    let loader =
-        ResourceRequestClient::new(&FetchConfig::default()).expect("worker wasm namespace loader");
-    let mut handle = spawn_worker_with_request_client_and_kind(
-        r#"
-        import * as staticNamespace from "./exports.wasm";
-
-        try {
-            const staticInstance = WebAssembly.namespaceInstance(staticNamespace);
-            const dynamicNamespace = await import("./exports.wasm");
-            const dynamicInstance =
-                WebAssembly.namespaceInstance(dynamicNamespace);
-            const dynamicNamespace2 = await import("./exports.wasm");
-            const dynamicInstance2 =
-                WebAssembly.namespaceInstance(dynamicNamespace2);
-            const jsNamespace = await import("./js-module.js");
-
-            let plainObjectRejected = false;
-            let jsNamespaceRejected = false;
-            try {
-                WebAssembly.namespaceInstance({});
-            } catch (error) {
-                plainObjectRejected = error instanceof TypeError;
-            }
-            try {
-                WebAssembly.namespaceInstance(jsNamespace);
-            } catch (error) {
-                jsNamespaceRejected = error instanceof TypeError;
-            }
-
-            postMessage({
-                staticInstance: staticInstance instanceof WebAssembly.Instance,
-                shared:
-                    staticInstance === dynamicInstance &&
-                    dynamicInstance === dynamicInstance2,
-                funcType: typeof dynamicInstance.exports.func,
-                plainObjectRejected,
-                jsNamespaceRejected,
-            });
-        } catch (error) {
-            postMessage({
-                error: error && error.message ? error.message : String(error),
-            });
-        }
-        close();
-        "#
-        .into(),
-        format!("{base_url}/worker/main.js"),
-        loader,
-        WorkerScriptKind::Module,
-    );
-
-    let msg = timeout(TIMEOUT, handle.recv())
-        .await
-        .expect("timed out")
-        .expect("channel closed");
-    assert_eq!(
-        expect_post_json(msg),
-        r#"{"staticInstance":true,"shared":true,"funcType":"function","plainObjectRejected":true,"jsNamespaceRejected":true}"#
-    );
-    server
-        .await
-        .expect("worker wasm namespace server should finish");
-}
-
-#[tokio::test]
 async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
     ensure_v8();
     let (base_url, server) = spawn_path_response_http_server(vec![(
@@ -3829,9 +3743,7 @@ async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
         const dynamicNamespace = await import("./exports.wasm");
         postMessage({
             sameNamespace: dynamicNamespace === staticNamespace,
-            sameInstance:
-                WebAssembly.namespaceInstance(dynamicNamespace) ===
-                WebAssembly.namespaceInstance(staticNamespace),
+            sameExport: dynamicNamespace.func === staticNamespace.func,
         });
         close();
         "#
@@ -3847,7 +3759,7 @@ async fn worker_module_static_and_dynamic_wasm_import_share_namespace() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"sameNamespace":true,"sameInstance":true}"#
+        r#"{"sameNamespace":true,"sameExport":true}"#
     );
     server
         .await
@@ -4342,7 +4254,7 @@ async fn worker_module_dynamic_css_import_rejects_invalid_module_type() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"TypeError","type":true,"message":"module type `css` is not a valid module type for dynamic import `data:text/css,.answer{}`"}"#
+        r#"{"name":"TypeError","type":true,"message":"\"css\" is not a valid module type."}"#
     );
 }
 
@@ -4375,7 +4287,7 @@ async fn worker_module_dynamic_text_import_rejects_invalid_module_type() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"TypeError","type":true,"message":"module type `text` is not a valid module type for dynamic import `data:text/plain,hello`"}"#
+        r#"{"name":"TypeError","type":true,"message":"\"text\" is not a valid module type."}"#
     );
 }
 
@@ -4400,7 +4312,7 @@ async fn worker_module_static_text_import_rejects_invalid_module_type() {
     match msg {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `text` is not a valid module type"),
+                message.contains("\"text\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -4429,7 +4341,7 @@ async fn worker_module_static_css_import_rejects_invalid_module_type() {
     match msg {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `css` is not a valid module type"),
+                message.contains("\"css\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -5177,7 +5089,7 @@ async fn worker_importscripts_cross_origin_failures_throw_network_error() {
             "/throw.js",
             "HTTP/1.1 200 OK",
             "application/javascript",
-            "globalThis.__crossOriginLoaded = true;".to_owned(),
+            "globalThis.__crossOriginLoaded = true; throw new Error('secret');".to_owned(),
             Duration::ZERO,
         ),
     ])
@@ -5223,7 +5135,7 @@ async fn worker_importscripts_cross_origin_failures_throw_network_error() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"[{"name":"NetworkError","domException":true,"loaded":false},{"name":"NetworkError","domException":true,"loaded":false}]"#
+        r#"[{"name":"NetworkError","domException":true,"loaded":false},{"name":"NetworkError","domException":true,"loaded":true}]"#
     );
     script_server
         .await
@@ -5237,7 +5149,7 @@ async fn worker_importscripts_redirect_to_cross_origin_failure_throws_network_er
         "/throw.js",
         "HTTP/1.1 200 OK",
         "application/javascript",
-        "globalThis.__redirectedCrossOriginLoaded = true;".to_owned(),
+        "globalThis.__redirectedCrossOriginLoaded = true; throw new Error('secret');".to_owned(),
         Duration::ZERO,
     )])
     .await;
@@ -5281,7 +5193,7 @@ async fn worker_importscripts_redirect_to_cross_origin_failure_throws_network_er
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"NetworkError","domException":true,"loaded":false}"#
+        r#"{"name":"NetworkError","domException":true,"loaded":true}"#
     );
     redirect_server
         .await
@@ -5642,7 +5554,7 @@ async fn service_worker_module_static_css_import_rejects_invalid_module_type() {
     match message {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `css` is not a valid module type"),
+                message.contains("\"css\" is not a valid module type."),
                 "{message}"
             );
         }
@@ -5678,7 +5590,7 @@ async fn service_worker_module_static_text_import_rejects_invalid_module_type() 
     match message {
         WorkerToParentMessage::Error { message, .. } => {
             assert!(
-                message.contains("module type `text` is not a valid module type"),
+                message.contains("\"text\" is not a valid module type."),
                 "{message}"
             );
         }

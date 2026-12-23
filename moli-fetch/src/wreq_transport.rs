@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     ffi::OsStr,
     fs,
     net::{IpAddr, SocketAddr},
@@ -28,6 +28,7 @@ use crate::{
 };
 
 mod emulation;
+mod wire_headers;
 
 /// Response metadata and a still-streaming body returned by wreq.
 #[derive(Debug)]
@@ -258,7 +259,8 @@ impl WreqTransport {
                 .with_context(|| format!("invalid request header value for `{name}`"))?;
             headers.append(name, value);
         }
-        let original_headers = original_header_order(request, &outgoing_headers);
+        let forward_proxy = request_url.scheme() == "http" && route.proxy().is_some_and(|proxy| proxy.scheme().uses_http_headers());
+        let wire_headers = wire_headers::WireHeaders::new(request, &outgoing_headers, forward_proxy);
         if let Some(broker) = interception {
             let fields = outgoing_headers.iter().map(|(name, value)| (name.to_owned(), value.to_vec())).collect();
             match broker.intercept(request_url.as_str(), &request.method, fields, request.body.clone().unwrap_or_default()).await? {
@@ -275,7 +277,7 @@ impl WreqTransport {
                 }
             }
         }
-        builder = builder.headers(headers).orig_headers(original_headers);
+        builder = builder.headers(headers);
         if let Some(body) = request.body.as_deref() {
             builder = builder.body(body.to_vec());
         } else if matches!(request.method.as_str(), "POST" | "PUT") {
@@ -288,8 +290,11 @@ impl WreqTransport {
         if budget.is_some() && timeout.is_zero() { return Err(crate::page_http::AttemptTimeout.into()); }
         if !timeout.is_zero() { builder = builder.timeout(timeout); }
         if let Some(timing) = timing { timing.sent(); }
-        let response = builder
-            .send()
+        let (client, outgoing) = builder.build_split();
+        let mut outgoing = outgoing.with_context(|| format!("failed to build wreq request for {request_url}"))?;
+        wire_headers.install(&mut outgoing);
+        let response = client
+            .execute(outgoing)
             .await
             .with_context(|| format!("wreq request failed for {request_url}"))?;
         if let Some(timing) = timing { timing.response(response.status().as_u16(), "network"); }
@@ -360,51 +365,6 @@ impl WreqTransport {
             managed_retries,
         )
     }
-}
-
-/// 按浏览器请求上下文返回普通HTTP头的首选wire顺序；参数为已分类Request，返回静态字段名顺序，不生成或删除请求头，也不返回错误。
-fn browser_header_order(request: &Request) -> &'static [&'static str] {
-    const NAVIGATION: &[&str] = &[
-        "pragma", "cache-control", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
-        "dnt", "upgrade-insecure-requests", "user-agent", "accept", "sec-fetch-site",
-        "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "accept-encoding",
-        "accept-language", "priority", "referer",
-    ];
-    const FETCH: &[&str] = &[
-        "pragma", "cache-control", "sec-ch-ua-platform", "user-agent", "sec-ch-ua", "dnt",
-        "sec-ch-ua-mobile", "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
-        "referer", "accept-encoding", "accept-language", "priority",
-    ];
-
-    if request.is_navigation_request() {
-        NAVIGATION
-    } else if request.browser_request_metadata().is_some() {
-        FETCH
-    } else {
-        &[]
-    }
-}
-
-/// 按请求上下文构建wreq普通头顺序；参数为已分类Request和完整wire字段，返回顺序名称表，header解析/非法值仍由传输映射阶段报错。
-fn original_header_order(
-    request: &Request,
-    headers: &crate::RequestHeaders,
-) -> wreq::header::OrigHeaderMap {
-    let preferred = browser_header_order(request);
-    let mut ordered_names = HashSet::with_capacity(preferred.len() + headers.len());
-    let mut ordered = wreq::header::OrigHeaderMap::with_capacity(preferred.len() + headers.len());
-
-    for name in preferred {
-        if ordered_names.insert((*name).to_owned()) {
-            ordered.insert(*name);
-        }
-    }
-    for (name, _) in headers {
-        if ordered_names.insert(name.to_ascii_lowercase()) {
-            ordered.insert(name.clone());
-        }
-    }
-    ordered
 }
 
 /// 补齐 wreq 请求必须的身份和 body framing 标头。
@@ -658,41 +618,14 @@ mod tests {
     use super::{
         RequestHttpVersion, WreqTransport, custom_cert_store_requested,
         finalize_wreq_request_headers,
-        original_header_order,
     };
-    use crate::{BrowserRequestMetadata, FetchConfig, Request, RequestMode};
+    use crate::{FetchConfig, Request};
     use std::ffi::OsStr;
     use std::time::Duration;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
     };
-
-    #[test]
-    fn wire_header_order_uses_navigation_or_fetch_context_then_preserves_extra_fields() {
-        let navigation = Request::get("https://example.test/").unwrap();
-        let fetch = Request::get("https://example.test/")
-            .unwrap()
-            .with_request_mode(RequestMode::Cors)
-            .with_browser_request_metadata(BrowserRequestMetadata::Fetch);
-        let headers = crate::RequestHeaders::from_utf8(vec![
-            ("User-Agent".into(), "ua".into()),
-            ("Accept".into(), "*/*".into()),
-            ("Sec-CH-UA".into(), "brands".into()),
-            ("Sec-Fetch-Mode".into(), "cors".into()),
-            ("Sec-CH-UA-Platform".into(), "Windows".into()),
-            ("X-Custom".into(), "1".into()),
-        ]);
-        let names = |request: &Request| {
-            original_header_order(request, &headers)
-                .iter()
-                .map(|(_, name)| String::from_utf8_lossy(name.as_ref()).into_owned())
-                .collect::<Vec<_>>()
-        };
-
-        assert_eq!(names(&navigation), ["pragma", "cache-control", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "dnt", "upgrade-insecure-requests", "user-agent", "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "accept-encoding", "accept-language", "priority", "referer", "X-Custom"]);
-        assert_eq!(names(&fetch), ["pragma", "cache-control", "sec-ch-ua-platform", "user-agent", "sec-ch-ua", "dnt", "sec-ch-ua-mobile", "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "referer", "accept-encoding", "accept-language", "priority", "X-Custom"]);
-    }
 
     async fn fixture_server(
         status_line: &str,

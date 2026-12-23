@@ -41,6 +41,14 @@ pub(in crate::context_bootstrap) fn window_frame_element_getter<'s>(
     let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
+    // 容器文档与当前脚本不同源时，标准要求返回 null，不能暴露跨域的 iframe 元素。
+    if let Some(handle) = window_child_context_handle(scope, receiver)
+        && let Some(host_ptr) = window_host_ptr(scope, receiver)
+        && !unsafe { &*host_ptr }.current_window_can_access_frame_owner(scope, handle)
+    {
+        rv.set_null();
+        return;
+    }
     if let Some(value) = window_hidden_value(scope, receiver, WINDOW_FRAME_ELEMENT_SLOT) {
         rv.set(value);
         return;
@@ -79,6 +87,17 @@ pub(in crate::context_bootstrap) fn window_credentialless_getter<'s>(
         return;
     };
     rv.set_bool(unsafe { &*host_ptr }.child_browsing_context_document_credentialless(handle));
+}
+
+/// `window.isSecureContext`：读取全局对象初始化时记录的标志；非 Window receiver 抛 TypeError。
+pub(in crate::context_bootstrap) fn window_is_secure_context_getter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let Some(receiver) = window_receiver(scope, &args) else { return };
+    let secure = get_private_value(scope, receiver, GLOBAL_SECURE_CONTEXT_SLOT).is_some_and(|value| value.is_true());
+    rv.set_bool(secure);
 }
 
 pub(in crate::context_bootstrap) fn window_cross_origin_isolated_getter<'s>(

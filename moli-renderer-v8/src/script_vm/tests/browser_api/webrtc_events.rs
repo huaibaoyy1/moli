@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn webrtc_ice_event_constructor_preserves_candidates_and_converts_nullable_urls() {
+fn webrtc_ice_event_constructor_preserves_candidates_without_url_member() {
     let mut vm = new_storage_test_vm("http://webrtc-ice-event.test/");
     let result = vm
         .eval(
@@ -12,24 +12,21 @@ fn webrtc_ice_event_constructor_preserves_candidates_and_converts_nullable_urls(
         };
         const candidate = new RTCIceCandidate({sdpMid: 'audio'});
         const rawType = 'ice\ud800\0\udc00';
-        const event = new RTCPeerConnectionIceEvent(rawType, {candidate, url: 'turn:\ud800'});
+        const event = new RTCPeerConnectionIceEvent(rawType, {candidate});
         const checks = [RTCPeerConnectionIceEvent.length === 1,
           rejects(() => new RTCPeerConnectionIceEvent()),
           rejects(() => RTCPeerConnectionIceEvent('ice')),
           rejects(() => new RTCPeerConnectionIceEvent(Symbol())),
-          event.type === rawType, event.candidate === candidate, event.url === 'turn:\ufffd',
+          event.type === rawType, event.candidate === candidate,
           new RTCPeerConnectionIceEvent(undefined).type === 'undefined',
           new RTCPeerConnectionIceEvent(null).type === 'null'];
-        for (const init of [undefined, null, {}, {candidate: null, url: null},
-          {candidate: undefined, url: undefined}]) {
+        for (const init of [undefined, null, {}, {candidate: null},
+          {candidate: undefined}]) {
           const empty = new RTCPeerConnectionIceEvent('ice', init);
-          checks.push(empty.candidate === null, empty.url === null,
+          checks.push(empty.candidate === null, !('url' in empty),
             !empty.bubbles, !empty.cancelable, !empty.composed);
         }
-        for (const url of ['', false, 4, 5n, ['not a URL']]) {
-          checks.push(new RTCPeerConnectionIceEvent('ice', {url}).url === String(url));
-        }
-        for (const init of [true, 1, 'init', Symbol(), 1n, {url: Symbol()},
+        for (const init of [true, 1, 'init', Symbol(), 1n,
           {candidate: {}}, {candidate: false}, {candidate: 1},
           {candidate: Object.create(candidate)}, {candidate: new Proxy(candidate, {})}]) {
           checks.push(rejects(() => new RTCPeerConnectionIceEvent('ice', init)));
@@ -96,12 +93,12 @@ fn webrtc_event_dictionary_conversion_reads_inherited_members_first_and_preserve
         const channel = peer.createDataChannel('test');
         const checks = [];
         for (const [Ctor, ownMembers] of [
-          [RTCPeerConnectionIceEvent, ['candidate', 'url']], [RTCDataChannelEvent, ['channel']]
+          [RTCPeerConnectionIceEvent, ['candidate']], [RTCDataChannelEvent, ['channel']]
         ]) {
           const names = ['bubbles', 'cancelable', 'composed', ...ownMembers];
           const reads = [];
           const dictionary = Object.create({bubbles: [], cancelable: 1, composed: 'yes',
-            candidate, channel, url: 'url'});
+            candidate, channel});
           const event = new Ctor({toString() { reads.push('type'); return 'converted'; }},
             new Proxy(dictionary, {get(object, name) { reads.push(name); return object[name]; }}));
           checks.push(reads.join(',') === ['type', ...names].join(','),
@@ -116,16 +113,7 @@ fn webrtc_event_dictionary_conversion_reads_inherited_members_first_and_preserve
           try { new Ctor({toString() { throw sentinel; }}, {candidate, channel}); checks.push(false); }
           catch (error) { checks.push(error === sentinel); }
         }
-        const sentinel = new RangeError('URL conversion');
-        try {
-          new RTCPeerConnectionIceEvent('ice', {url: {toString() { throw sentinel; }}});
-          checks.push(false);
-        } catch (error) { checks.push(error === sentinel); }
-        let urlRead = false;
-        try {
-          new RTCPeerConnectionIceEvent('ice', {candidate: {}, get url() { urlRead = true; return ''; }});
-          checks.push(false);
-        } catch (error) { checks.push(error instanceof TypeError, !urlRead); }
+        const sentinel = new RangeError('inherited getter');
         Object.defineProperty(Object.prototype, 'bubbles', {
           configurable: true, get() { throw sentinel; }
         });
@@ -154,7 +142,7 @@ fn webrtc_event_members_are_readonly_branded_and_survive_dispatch_and_reinitiali
           try { fn(); return false; } catch (error) { return error instanceof TypeError; }
         };
         for (const [Ctor, members] of [
-          [RTCPeerConnectionIceEvent, {candidate, url: 'turn:server'}], [RTCDataChannelEvent, {channel}]
+          [RTCPeerConnectionIceEvent, {candidate}], [RTCDataChannelEvent, {channel}]
         ]) {
           const event = new Ctor('test', {...members, bubbles: true, cancelable: true, composed: true});
           checks.push(event instanceof Ctor, event instanceof Event,

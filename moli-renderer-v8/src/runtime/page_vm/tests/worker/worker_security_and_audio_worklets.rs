@@ -40,7 +40,7 @@ async fn third_party_shared_worker_all_throws_without_script_request() {
                     .vm_mut()
                     .eval("globalThis.__thirdPartySameSiteAllMessage")?;
                 assert!(
-                    message.starts_with("throw:SecurityError:SharedWorkers in third-party contexts cannot request SameSite Strict or Lax cookies"),
+                    message.starts_with("throw:SecurityError:Failed to construct 'SharedWorker': SharedWorkers in third-party contexts cannot request SameSite Strict or Lax cookies"),
                     "third-party sameSiteCookies=all should throw SecurityError, got {message:?}"
                 );
                 anyhow::Ok(())
@@ -114,7 +114,7 @@ async fn shared_worker_terminal_error_forgets_page_client_wrapper_tracking() {
                     page_vm
                         .vm_mut()
                         .eval("JSON.stringify(globalThis.__sharedWorkerTerminalErrorRecord)")?,
-                    r#"{"type":"error","cancelable":false,"hasMessage":false}"#
+                    r#"{"type":"error","cancelable":true,"hasMessage":false}"#
                 );
                 wait_for_shared_worker_client_count(
                     &mut page_vm,

@@ -13,20 +13,50 @@ fn gpu_limits_zero_getter<'s>(
     rv.set_uint32(0);
 }
 
+/// 美式键盘的物理键到字符映射，顺序与 Chrome 154 一致。
+const KEYBOARD_LAYOUT: &[(&str, &str)] = &[("KeyK", "k"), ("KeyG", "g"), ("Digit2", "2"), ("Digit0", "0"), ("KeyV", "v"), ("KeyA", "a"), ("Backquote", "`"), ("KeyL", "l"), ("IntlBackslash", "<"), ("Quote", "'"), ("KeyW", "w"), ("Digit8", "8"), ("KeyM", "m"), ("KeyH", "h"), ("Period", "."), ("Digit7", "7"), ("Digit1", "1"), ("KeyP", "p"), ("KeyD", "d"), ("KeyF", "f"), ("KeyO", "o"), ("KeyQ", "q"), ("KeyC", "c"), ("KeyN", "n"), ("BracketLeft", "["), ("KeyZ", "z"), ("KeyY", "y"), ("Digit3", "3"), ("Digit6", "6"), ("Digit5", "5"), ("KeyX", "x"), ("Slash", "/"), ("Backslash", "\\"), ("Comma", ","), ("Minus", "-"), ("Digit4", "4"), ("KeyB", "b"), ("KeyT", "t"), ("Digit9", "9"), ("KeyS", "s"), ("KeyI", "i"), ("KeyU", "u"), ("Equal", "="), ("KeyJ", "j"), ("Semicolon", ";"), ("KeyR", "r"), ("BracketRight", "]"), ("KeyE", "e")];
+const KEYBOARD_LAYOUT_SLOT: &str = "__moliKeyboardLayoutEntries";
+
+#[derive(moli_webapi_declare::WebApiObject)]
+#[webapi(interface = web_api_interfaces::KeyboardLayoutMap)]
+struct KeyboardLayoutMapObjectDeclaration<'scope> {
+    #[webapi(slot = KEYBOARD_LAYOUT_SLOT)]
+    entries: v8::Local<'scope, v8::Value>,
+}
+
+/// 返回布局映射；配置 `keyboard.layout` 为 `{物理键: 字符}` 对象时整体替换默认美式布局。非法 receiver 返回拒绝的 Promise。
 fn keyboard_layout_map_promise<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !web_api_interfaces::Keyboard::is_instance(scope, args.this()) {
-        crate::util::throw_type_error(scope, "Illegal invocation");
-        return;
-    }
     let Some(resolver) = v8::PromiseResolver::new(scope) else {
         return;
     };
-    resolver.resolve(scope, v8::Map::new(scope).into());
     rv.set(resolver.get_promise(scope).into());
+    if !web_api_interfaces::Keyboard::is_instance(scope, args.this()) {
+        let message = crate::util::v8str(scope, "Failed to execute 'getLayoutMap' on 'Keyboard': Illegal invocation");
+        let error = moli_v8_util::type_error(scope, message);
+        let _ = resolver.reject(scope, error);
+        return;
+    }
+    let configured = crate::fingerprint_profile::for_object(scope, args.this()).and_then(|profile| {
+        Some(profile.section("keyboard")?.get("layout")?.as_object()?.iter().filter_map(|(code, key)| Some((code.clone(), key.as_str()?.to_owned()))).collect::<Vec<_>>())
+    });
+    let layout = configured.unwrap_or_else(|| KEYBOARD_LAYOUT.iter().map(|(code, key)| ((*code).to_owned(), (*key).to_owned())).collect());
+    let entries = v8::Map::new(scope);
+    for (code, key) in &layout {
+        if let (Some(code), Some(key)) = (crate::util::v8_string(scope, code), crate::util::v8_string(scope, key)) { entries.set(scope, code.into(), key.into()); }
+    }
+    let Ok(map) = KeyboardLayoutMapObjectDeclaration::new(entries.into()).bind(scope) else { return; };
+    let _ = resolver.resolve(scope, map.into());
+}
+
+/// 校验 receiver 并取出内部映射；非法时抛 TypeError 并返回 None。
+fn keyboard_layout_entries<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Map>> {
+    let entries = crate::util::get_private_value(scope, receiver, KEYBOARD_LAYOUT_SLOT).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok());
+    if entries.is_none() { crate::util::throw_type_error(scope, "Illegal invocation"); }
+    entries
 }
 
 fn keyboard_layout_map_size<'s>(
@@ -34,11 +64,56 @@ fn keyboard_layout_map_size<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !web_api_interfaces::KeyboardLayoutMap::is_instance(scope, args.this()) {
-        crate::util::throw_type_error(scope, "Illegal invocation");
+    if let Some(entries) = keyboard_layout_entries(scope, args.this()) { rv.set_uint32(entries.size() as u32); }
+}
+
+/// 读取一个物理键对应的字符，未知键返回 undefined。
+fn keyboard_layout_map_get<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(entries) = keyboard_layout_entries(scope, args.this()) else { return; };
+    let Some(key) = keyboard_layout_key(scope, &args, "get") else { return; };
+    if let Some(value) = entries.get(scope, key.into()) { rv.set(value); }
+}
+
+/// 判断物理键是否在布局中。
+fn keyboard_layout_map_has<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(entries) = keyboard_layout_entries(scope, args.this()) else { return; };
+    let Some(key) = keyboard_layout_key(scope, &args, "has") else { return; };
+    rv.set_bool(entries.has(scope, key.into()).unwrap_or(false));
+}
+
+/// 转换必需的键名参数；缺参抛 TypeError，字符串转换异常原样保留。
+fn keyboard_layout_key<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::String>> {
+    if args.length() == 0 { crate::util::throw_type_error(scope, &format!("Failed to execute '{method}' on 'KeyboardLayoutMap': 1 argument required, but only 0 present.")); return None; }
+    args.get(0).to_string(scope)
+}
+
+/// 依次以（字符、物理键、映射对象）调用回调；回调抛错时立即停止。
+fn keyboard_layout_map_for_each<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(entries) = keyboard_layout_entries(scope, args.this()) else { return; };
+    let Ok(callback) = v8::Local::<v8::Function>::try_from(args.get(0)) else {
+        crate::util::throw_type_error(scope, "Failed to execute 'forEach' on 'KeyboardLayoutMap': parameter 1 is not of type 'Function'.");
         return;
+    };
+    let pairs = entries.as_array(scope);
+    for index in (0..pairs.length()).step_by(2) {
+        let (Some(key), Some(value)) = (pairs.get_index(scope, index), pairs.get_index(scope, index + 1)) else { return; };
+        if callback.call(scope, args.get(1), &[value, key, args.this().into()]).is_none() { return; }
     }
-    rv.set_uint32(0);
+}
+
+/// 返回原生迭代器；回调 data 为 `KeyboardLayoutMap::entries|keys|values`，与内部映射的同名方法一致。
+fn keyboard_layout_map_iterator<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(entries) = keyboard_layout_entries(scope, args.this()) else { return; };
+    let data = args.data().to_rust_string_lossy(scope);
+    let kind = data.rsplit("::").next().unwrap_or("entries");
+    let pairs = entries.as_array(scope);
+    let mut items = Vec::with_capacity(entries.size());
+    for index in (0..pairs.length()).step_by(2) {
+        let (Some(key), Some(value)) = (pairs.get_index(scope, index), pairs.get_index(scope, index + 1)) else { return; };
+        items.push(match kind { "keys" => key, "values" => value, _ => v8::Array::new_with_elements(scope, &[key, value]).into() });
+    }
+    let items = v8::Array::new_with_elements(scope, &items);
+    if let Some(iterator) = crate::webidl_iterator::new_snapshot_webidl_iterator(scope, items, crate::webidl_iterator::SnapshotWebIdlIteratorKind::KeyboardLayoutMap) { rv.set(iterator.into()); }
 }
 
 fn gpu_supported_features_size<'s>(
@@ -113,7 +188,7 @@ struct GPUQueueSurfaceDeclaration {
     label: (),
     #[webapi(method, name = "copyExternalImageToTexture", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUQueue"), enumerable)]
     copy_external_image_to_texture: (),
-    #[webapi(method, name = "onSubmittedWorkDone", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUQueue"), enumerable)]
+    #[webapi(method, name = "onSubmittedWorkDone", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUQueue"), enumerable, returns_promise)]
     on_submitted_work_done: (),
     #[webapi(method, name = "submit", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUQueue"), enumerable)]
     submit: (),
@@ -233,7 +308,7 @@ struct GPUSamplerSurfaceDeclaration {
 struct GPUShaderModuleSurfaceDeclaration {
     #[webapi(accessor_property, name = "label", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "GPUShaderModule::label"), enumerable)]
     label: (),
-    #[webapi(method, name = "getCompilationInfo", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUShaderModule"), enumerable)]
+    #[webapi(method, name = "getCompilationInfo", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUShaderModule"), enumerable, returns_promise)]
     get_compilation_info: (),
 }
 
@@ -252,7 +327,7 @@ struct GPUSupportedFeaturesSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUSupportedFeatures"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPUSupportedFeatures"))]
+    #[webapi(alias = "values", symbol = "iterator")]
     iterator: (),
 }
 
@@ -429,9 +504,9 @@ struct GamepadHapticActuatorSurfaceDeclaration {
     effects: (),
     #[webapi(accessor_property, name = "type", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "GamepadHapticActuator"), enumerable)]
     type_: (),
-    #[webapi(method, name = "playEffect", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GamepadHapticActuator"), enumerable)]
+    #[webapi(method, name = "playEffect", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GamepadHapticActuator"), enumerable, returns_promise)]
     play_effect: (),
-    #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GamepadHapticActuator"), enumerable)]
+    #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GamepadHapticActuator"), enumerable, returns_promise)]
     reset: (),
 }
 
@@ -453,9 +528,9 @@ struct HIDSurfaceDeclaration {
     onconnect: (),
     #[webapi(accessor_property, name = "ondisconnect", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HID::ondisconnect"), enumerable)]
     ondisconnect: (),
-    #[webapi(method, name = "getDevices", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HID"), enumerable)]
+    #[webapi(method, name = "getDevices", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HID::getDevices"), enumerable, returns_promise)]
     get_devices: (),
-    #[webapi(method, name = "requestDevice", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HID"), enumerable)]
+    #[webapi(method, name = "requestDevice", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HID::requestDevice"), enumerable, returns_promise)]
     request_device: (),
 }
 
@@ -481,17 +556,17 @@ struct HIDDeviceSurfaceDeclaration {
     product_name: (),
     #[webapi(accessor_property, name = "collections", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
     collections: (),
-    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     close: (),
-    #[webapi(method, name = "forget", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "forget", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     forget: (),
-    #[webapi(method, name = "open", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "open", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     open: (),
-    #[webapi(method, name = "receiveFeatureReport", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "receiveFeatureReport", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     receive_feature_report: (),
-    #[webapi(method, name = "sendFeatureReport", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "sendFeatureReport", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     send_feature_report: (),
-    #[webapi(method, name = "sendReport", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable)]
+    #[webapi(method, name = "sendReport", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "HIDDevice"), enumerable, returns_promise)]
     send_report: (),
 }
 
@@ -533,7 +608,7 @@ struct IdentityCredentialSurfaceDeclaration {
     is_auto_selected: (),
     #[webapi(accessor_property, name = "configURL", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "IdentityCredential"), enumerable)]
     config_url: (),
-    #[webapi(static_method, name = "disconnect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IdentityCredential"), enumerable)]
+    #[webapi(static_method, name = "disconnect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "IdentityCredential::disconnect"), enumerable, returns_promise)]
     disconnect: (),
 }
 
@@ -551,20 +626,20 @@ struct IdentityCredentialErrorSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IdentityProvider)]
 struct IdentityProviderSurfaceDeclaration {
-    #[webapi(static_method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IdentityProvider"), enumerable)]
+    #[webapi(static_method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "IdentityProvider::close"), enumerable)]
     close: (),
-    #[webapi(static_method, name = "getUserInfo", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IdentityProvider"), enumerable)]
+    #[webapi(static_method, name = "getUserInfo", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "IdentityProvider::getUserInfo"), enumerable, returns_promise)]
     get_user_info: (),
-    #[webapi(static_method, name = "resolve", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "IdentityProvider"), enumerable)]
+    #[webapi(static_method, name = "resolve", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "IdentityProvider::resolve"), enumerable, returns_promise)]
     resolve: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ImageBitmapRenderingContext)]
 struct ImageBitmapRenderingContextSurfaceDeclaration {
-    #[webapi(accessor_property, name = "canvas", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageBitmapRenderingContext"), enumerable)]
+    #[webapi(accessor_property, name = "canvas", getter = crate::context_bootstrap::canvas::bitmap_renderer_canvas_getter_callback, enumerable)]
     canvas: (),
-    #[webapi(method, name = "transferFromImageBitmap", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageBitmapRenderingContext"), enumerable)]
+    #[webapi(method, name = "transferFromImageBitmap", length = 1, callback = crate::context_bootstrap::canvas::bitmap_renderer_transfer_callback, enumerable)]
     transfer_from_image_bitmap: (),
 }
 
@@ -573,34 +648,34 @@ struct ImageBitmapRenderingContextSurfaceDeclaration {
 struct ImageCaptureSurfaceDeclaration {
     #[webapi(accessor_property, name = "track", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable)]
     track: (),
-    #[webapi(method, name = "getPhotoCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable)]
+    #[webapi(method, name = "getPhotoCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable, returns_promise)]
     get_photo_capabilities: (),
-    #[webapi(method, name = "getPhotoSettings", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable)]
+    #[webapi(method, name = "getPhotoSettings", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable, returns_promise)]
     get_photo_settings: (),
-    #[webapi(method, name = "grabFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable)]
+    #[webapi(method, name = "grabFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable, returns_promise)]
     grab_frame: (),
-    #[webapi(method, name = "takePhoto", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable)]
+    #[webapi(method, name = "takePhoto", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageCapture"), enumerable, returns_promise)]
     take_photo: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ImageDecoder)]
 struct ImageDecoderSurfaceDeclaration {
-    #[webapi(accessor_property, name = "type", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(accessor_property, name = "type", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder::type"), enumerable)]
     type_: (),
-    #[webapi(accessor_property, name = "complete", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(accessor_property, name = "complete", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder::complete"), enumerable)]
     complete: (),
-    #[webapi(accessor_property, name = "completed", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(accessor_property, name = "completed", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder::completed"), enumerable, returns_promise)]
     completed: (),
-    #[webapi(accessor_property, name = "tracks", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(accessor_property, name = "tracks", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageDecoder::tracks"), enumerable)]
     tracks: (),
-    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder::close"), enumerable)]
     close: (),
-    #[webapi(method, name = "decode", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(method, name = "decode", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder::decode"), enumerable, returns_promise)]
     decode: (),
-    #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(method, name = "reset", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder::reset"), enumerable)]
     reset: (),
-    #[webapi(static_method, name = "isTypeSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageDecoder"), enumerable)]
+    #[webapi(static_method, name = "isTypeSupported", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "ImageDecoder::isTypeSupported"), enumerable, returns_promise)]
     is_type_supported: (),
 }
 
@@ -626,16 +701,16 @@ struct ImageTrackListSurfaceDeclaration {
     selected_index: (),
     #[webapi(accessor_property, name = "selectedTrack", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageTrackList"), enumerable)]
     selected_track: (),
-    #[webapi(accessor_property, name = "ready", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageTrackList"), enumerable)]
+    #[webapi(accessor_property, name = "ready", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ImageTrackList"), enumerable, returns_promise)]
     ready: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "ImageTrackList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Ink)]
 struct InkSurfaceDeclaration {
-    #[webapi(method, name = "requestPresenter", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Ink"), enumerable)]
+    #[webapi(method, name = "requestPresenter", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Ink::requestPresenter"), enumerable, returns_promise)]
     request_presenter: (),
 }
 
@@ -679,11 +754,11 @@ struct InteractionContentfulPaintSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Keyboard)]
 struct KeyboardSurfaceDeclaration {
-    #[webapi(method, name = "getLayoutMap", length = 0, callback = keyboard_layout_map_promise, data = crate::util::v8str(scope, "Keyboard"), enumerable)]
+    #[webapi(method, name = "getLayoutMap", length = 0, callback = keyboard_layout_map_promise, data = crate::util::v8str(scope, "Keyboard"), enumerable, returns_promise)]
     get_layout_map: (),
-    #[webapi(method, name = "lock", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Keyboard"), enumerable)]
+    #[webapi(method, name = "lock", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Keyboard::lock"), enumerable, returns_promise)]
     lock: (),
-    #[webapi(method, name = "unlock", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Keyboard"), enumerable)]
+    #[webapi(method, name = "unlock", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Keyboard::unlock"), enumerable)]
     unlock: (),
 }
 
@@ -692,19 +767,19 @@ struct KeyboardSurfaceDeclaration {
 struct KeyboardLayoutMapSurfaceDeclaration {
     #[webapi(accessor_property, name = "size", getter = keyboard_layout_map_size, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
     size: (),
-    #[webapi(method, name = "entries", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "entries", length = 0, callback = keyboard_layout_map_iterator, data = crate::util::v8str(scope, "KeyboardLayoutMap::entries"), enumerable)]
     entries: (),
-    #[webapi(method, name = "forEach", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "forEach", length = 1, callback = keyboard_layout_map_for_each, data = crate::util::v8str(scope, "KeyboardLayoutMap::forEach"), enumerable)]
     for_each: (),
-    #[webapi(method, name = "get", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "get", length = 1, callback = keyboard_layout_map_get, data = crate::util::v8str(scope, "KeyboardLayoutMap::get"), enumerable)]
     get: (),
-    #[webapi(method, name = "has", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "has", length = 1, callback = keyboard_layout_map_has, data = crate::util::v8str(scope, "KeyboardLayoutMap::has"), enumerable)]
     has: (),
-    #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "keys", length = 0, callback = keyboard_layout_map_iterator, data = crate::util::v8str(scope, "KeyboardLayoutMap::keys"), enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"), enumerable)]
+    #[webapi(method, name = "values", length = 0, callback = keyboard_layout_map_iterator, data = crate::util::v8str(scope, "KeyboardLayoutMap::values"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "KeyboardLayoutMap"))]
+    #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
 }
 
@@ -717,13 +792,13 @@ struct LanguageDetectorSurfaceDeclaration {
     input_quota: (),
     #[webapi(method, name = "destroy", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable)]
     destroy: (),
-    #[webapi(method, name = "detect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable)]
+    #[webapi(method, name = "detect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable, returns_promise)]
     detect: (),
-    #[webapi(method, name = "measureInputUsage", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable)]
+    #[webapi(method, name = "measureInputUsage", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable, returns_promise)]
     measure_input_usage: (),
-    #[webapi(static_method, name = "availability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable)]
+    #[webapi(static_method, name = "availability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "LanguageDetector::availability"), enumerable, returns_promise)]
     availability: (),
-    #[webapi(static_method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageDetector"), enumerable)]
+    #[webapi(static_method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "LanguageDetector::create"), enumerable, returns_promise)]
     create: (),
 }
 
@@ -736,21 +811,21 @@ struct LanguageModelSurfaceDeclaration {
     context_window: (),
     #[webapi(accessor_property, name = "oncontextoverflow", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
     oncontextoverflow: (),
-    #[webapi(method, name = "append", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(method, name = "append", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable, returns_promise)]
     append: (),
-    #[webapi(method, name = "clone", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(method, name = "clone", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable, returns_promise)]
     clone: (),
     #[webapi(method, name = "destroy", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
     destroy: (),
-    #[webapi(method, name = "measureContextUsage", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(method, name = "measureContextUsage", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable, returns_promise)]
     measure_context_usage: (),
-    #[webapi(method, name = "prompt", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(method, name = "prompt", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable, returns_promise)]
     prompt: (),
     #[webapi(method, name = "promptStreaming", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
     prompt_streaming: (),
-    #[webapi(static_method, name = "availability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(static_method, name = "availability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "LanguageModel::availability"), enumerable, returns_promise)]
     availability: (),
-    #[webapi(static_method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "LanguageModel"), enumerable)]
+    #[webapi(static_method, name = "create", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "LanguageModel::create"), enumerable, returns_promise)]
     create: (),
 }
 

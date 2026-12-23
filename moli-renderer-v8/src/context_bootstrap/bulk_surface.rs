@@ -20,7 +20,25 @@ fn bulk_value_slot(key: &str) -> String {
     format!("__moliBulkValue:{key}")
 }
 
+/// 读取批量接口属性保存的值；`key` 为“接口::属性”，没有写入过时返回 `None`。
+pub(crate) fn bulk_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, key: &str) -> Option<v8::Local<'s, v8::Value>> {
+    get_private_value(scope, object, &bulk_value_slot(key))
+}
+
+/// 写入批量接口属性的值，由 [`bulk_getter_callback`] 读出；`key` 为“接口::属性”。
+pub(crate) fn set_bulk_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, key: &str, value: v8::Local<'s, v8::Value>) {
+    set_private_value(scope, object, &bulk_value_slot(key), value);
+}
+
 fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s, v8::Value> {
+    // 同时支持配置覆盖的两项：`document.pictureInPictureEnabled` 与 `navigator.cpuPerformance`。
+    if key == "Document::pictureInPictureEnabled" {
+        return crate::fingerprint_profile::field(scope, "document", "pictureInPictureEnabled").unwrap_or_else(|| v8::Boolean::new(scope, true).into());
+    }
+    if key == "Navigator::cpuPerformance" {
+        return crate::fingerprint_profile::field(scope, "navigator", "cpuPerformance").unwrap_or_else(|| v8::Integer::new(scope, 2).into());
+    }
+    if key == "Screen::isExtended" { return v8::Boolean::new(scope, false).into(); }
     if key.ends_with("::label") || key == "PerformanceServerTiming::description" {
         v8::String::empty(scope).into()
     } else {
@@ -28,13 +46,30 @@ fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s
     }
 }
 
-/// 合法占位调用返回 undefined，无效 receiver 抛 TypeError。
+/// 合法占位调用返回 undefined，有实际行为的 SVG 成员除外；无效 receiver 抛 TypeError。
 pub(crate) fn bulk_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
     if !bulk_receiver_ok(scope, &args) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
+    let key = callback_key(scope, &args);
+    if super::svg_runtime::call_reflected(scope, &args, &mut rv, &key) { return; }
+    if super::constructors::data_objects::call_method(scope, &args, &mut rv, &key) { return; }
     rv.set(v8::undefined(scope).into());
+}
+
+/// 占位静态方法：静态方法没有接收者检查，已有行为的成员按键执行，其余返回 undefined。
+pub(crate) fn bulk_static_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
+    let key = callback_key(scope, &args);
+    if !super::constructors::data_objects::call_method(scope, &args, &mut rv, &key) { rv.set_undefined(); }
+}
+
+/// `navigator.scheduling.isInputPending()`：没有真实输入队列，恒为 `false`；参数不是字典时抛 TypeError。
+pub(crate) fn is_input_pending_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
+    if !bulk_receiver_ok(scope, &args) { throw_type_error(scope, "Illegal invocation"); return; }
+    let options = args.get(0);
+    if !options.is_null_or_undefined() && !options.is_object() { throw_type_error(scope, "The provided value is not of type 'IsInputPendingOptions'."); return; }
+    rv.set(v8::Boolean::new(scope, false).into());
 }
 
 /// 读取挂在合法 receiver 的占位值或默认值，无效 receiver 抛 TypeError。
@@ -44,7 +79,7 @@ pub(crate) fn bulk_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
         return;
     }
     let key = callback_key(scope, &args);
-    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).unwrap_or_else(|| bulk_default(scope, &key));
+    let value = get_private_value(scope, args.this(), &bulk_value_slot(&key)).or_else(|| super::svg_runtime::get_reflected(scope, args.this(), &key)).or_else(|| super::constructors::data_objects::initial_media_value(scope, args.this(), &key)).unwrap_or_else(|| bulk_default(scope, &key));
     rv.set(value);
 }
 
@@ -55,5 +90,7 @@ pub(crate) fn bulk_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
         return;
     }
     let key = callback_key(scope, &args);
-    set_private_value(scope, args.this(), &bulk_value_slot(&key), args.get(0));
+    if super::svg_runtime::set_reflected(scope, args.this(), &key, args.get(0)) { return; }
+    let value = match super::constructors::data_objects::convert_attribute(scope, args.this(), &key, args.get(0)) { None => args.get(0), Some(Some(value)) => value, Some(None) => return };
+    set_private_value(scope, args.this(), &bulk_value_slot(&key), value);
 }

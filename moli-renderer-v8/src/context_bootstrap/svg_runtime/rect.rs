@@ -76,10 +76,12 @@ pub(super) fn create_svg_rect<'s>(
         );
         return;
     }
-    let rect = SvgRectObjectDeclaration::new(0.0, 0.0, 0.0, 0.0)
-        .bind(scope)
-        .expect("SVGRect declaration should bind");
-    rv.set(rect.into());
+    rv.set(new_rect(scope).into());
+}
+
+/// 创建四项都为 0 的矩形；调用方可再挂上所属元素使其反映 `viewBox`。
+pub(super) fn new_rect<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Object> {
+    SvgRectObjectDeclaration::new(0.0, 0.0, 0.0, 0.0).bind(scope).expect("SVGRect declaration should bind")
 }
 
 fn field_for_receiver<'s>(
@@ -101,6 +103,11 @@ fn get_field<'s>(
     let Some((_, slot)) = field_for_receiver(scope, &args) else {
         return;
     };
+    if let Some(values) = super::reflected::rect_values(scope, args.this()) {
+        let index = FIELDS.iter().position(|(_, field)| *field == slot).unwrap_or(0);
+        rv.set_double(f64::from(values[index]));
+        return;
+    }
     if let Some(value) = get_private_value(scope, args.this(), slot) {
         rv.set(value);
     }
@@ -131,6 +138,8 @@ fn set_field<'s>(
         webidl::throw_type_error(scope, "SVGRect value is outside the finite float range.");
         return;
     }
+    let index = FIELDS.iter().position(|(_, field)| *field == slot).unwrap_or(0);
+    if super::reflected::set_rect_value(scope, args.this(), index, value) { return; }
     set_private_value(
         scope,
         args.this(),

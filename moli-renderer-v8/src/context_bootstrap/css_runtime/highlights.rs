@@ -1,46 +1,79 @@
+//! CSS 自定义高亮：`Highlight`（类集合）与 `HighlightRegistry`（类映射）。
+//! 状态保存在私有槽里的原生 Set/Map，页面看不到内部字段，也看不到实现源码。
+
 use super::*;
-use crate::util::{
-    call_script_visible_function, get_private_object,
-    materialize_hidden_function_template_prototype,
-};
+use crate::util::{get_private_object, materialize_hidden_function_template_prototype};
 use crate::web_api_interfaces;
-use crate::webidl_iterator::webidl_collection_reflect_apply_intrinsic;
+use crate::webidl_iterator::{NativeCollectionIteratorStep, SetlikeWebIdlIteratorKind, SetlikeWebIdlIteratorMethod, advance_native_collection_iterator, call_setlike_webidl_for_each, invoke_webidl_collection_for_each_callback, new_native_set_iterator, new_setlike_webidl_iterator, prepare_webidl_collection_for_each_callback};
 
-const HIGHLIGHT_ITERATOR_RECORDS_SLOT: &str = "__moliHighlightIteratorRecords";
-const HIGHLIGHT_ITERATOR_MAPPER_SLOT: &str = "__moliHighlightIteratorMapper";
-const HIGHLIGHT_ITERATOR_INDEX_SLOT: &str = "__moliHighlightIteratorIndex";
-const HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightIteratorPrototype";
-const HIGHLIGHT_REGISTRY_ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightRegistryIteratorPrototype";
+const RANGES_SLOT: &str = "__moliHighlightRanges";
+const PRIORITY_SLOT: &str = "__moliHighlightPriority";
+const TYPE_SLOT: &str = "__moliHighlightType";
+const REGISTRY_NAMES_SLOT: &str = "__moliHighlightRegistryNames";
+const REGISTRY_MAP_SLOT: &str = "__moliHighlightRegistryMap";
+const HIT_TEST_SLOT: &str = "__moliHighlightRegistryHitTest";
+const ITERATOR_SOURCE_SLOT: &str = "__moliHighlightRegistryIteratorSource";
+const ITERATOR_NEXT_SLOT: &str = "__moliHighlightRegistryIteratorNext";
+const ITERATOR_MAP_SLOT: &str = "__moliHighlightRegistryIteratorMap";
+const ITERATOR_KIND_SLOT: &str = "__moliHighlightRegistryIteratorKind";
+const ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightRegistryIteratorPrototype";
 
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct HighlightIteratorObjectDeclaration<'s> {
-    #[webapi(slot = HIGHLIGHT_ITERATOR_RECORDS_SLOT)]
-    records: v8::Local<'s, v8::Array>,
-    #[webapi(slot = HIGHLIGHT_ITERATOR_MAPPER_SLOT)]
-    mapper: v8::Local<'s, v8::Function>,
-    #[webapi(slot = HIGHLIGHT_ITERATOR_INDEX_SLOT)]
-    index: i32,
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
-struct HighlightIteratorResultDeclaration<'s> {
-    value: v8::Local<'s, v8::Value>,
-    done: bool,
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::Highlight, enumerable)]
+struct HighlightPrototypeDeclaration {
+    #[webapi(accessor_property, getter = highlight_priority_getter, setter = highlight_priority_setter)]
+    priority: (),
+    #[webapi(accessor_property = "type", getter = highlight_type_getter, setter = highlight_type_setter)]
+    highlight_type: (),
+    #[webapi(accessor_property, getter = highlight_size_getter)]
+    size: (),
+    #[webapi(method, length = 1, callback = highlight_add_callback)]
+    add: (),
+    #[webapi(method, length = 0, callback = highlight_clear_callback)]
+    clear: (),
+    #[webapi(method, length = 1, callback = highlight_delete_callback)]
+    delete: (),
+    #[webapi(method, length = 0, callback = highlight_iterator_callback, data = v8str(scope, "entries"))]
+    entries: (),
+    #[webapi(method, length = 1, callback = highlight_for_each_callback)]
+    for_each: (),
+    #[webapi(method, length = 1, callback = highlight_has_callback)]
+    has: (),
+    #[webapi(method, length = 0, callback = highlight_iterator_callback, data = v8str(scope, "keys"))]
+    keys: (),
+    #[webapi(method, length = 0, callback = highlight_iterator_callback, data = v8str(scope, "values"))]
+    values: (),
+    #[webapi(alias = "values", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(
-    interface = web_api_interfaces::HighlightIterator,
-    intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
-    prototype_to_string_tag = "Highlight Iterator",
-    readonly_prototype,
-    enumerable
-)]
-struct HighlightIteratorPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = highlight_iterator_next_callback)]
-    next: (),
+#[webapi(interface = web_api_interfaces::HighlightRegistry, enumerable)]
+struct HighlightRegistryPrototypeDeclaration {
+    #[webapi(accessor_property, getter = registry_size_getter)]
+    size: (),
+    #[webapi(method, length = 0, callback = registry_clear_callback)]
+    clear: (),
+    #[webapi(method, length = 1, callback = registry_delete_callback)]
+    delete: (),
+    #[webapi(method, length = 0, callback = registry_iterator_callback, data = v8str(scope, "entries"))]
+    entries: (),
+    #[webapi(method, length = 1, callback = registry_for_each_callback)]
+    for_each: (),
+    #[webapi(method, length = 1, callback = registry_get_callback)]
+    get: (),
+    #[webapi(method, length = 1, callback = registry_has_callback)]
+    has: (),
+    #[webapi(method, length = 0, callback = registry_iterator_callback, data = v8str(scope, "keys"))]
+    keys: (),
+    #[webapi(method, length = 2, callback = registry_set_callback)]
+    set: (),
+    #[webapi(method, length = 0, callback = registry_iterator_callback, data = v8str(scope, "values"))]
+    values: (),
+    #[webapi(method, length = 2, callback = registry_highlights_from_point_callback)]
+    highlights_from_point: (),
+    #[webapi(alias = "entries", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -52,504 +85,303 @@ struct HighlightIteratorPrototypeDeclaration {
     enumerable
 )]
 struct HighlightRegistryIteratorPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = highlight_iterator_next_callback)]
+    #[webapi(method, length = 0, callback = registry_iterator_next_callback)]
     next: (),
 }
 
-#[derive(Clone, Copy)]
-enum HighlightIteratorKind {
-    Highlight,
-    Registry,
+#[derive(WebApiObject)]
+#[webapi(plain)]
+struct HighlightRegistryIteratorDeclaration<'s> {
+    #[webapi(slot = ITERATOR_SOURCE_SLOT)]
+    source: v8::Local<'s, v8::Object>,
+    #[webapi(slot = ITERATOR_NEXT_SLOT)]
+    next: v8::Local<'s, v8::Function>,
+    #[webapi(slot = ITERATOR_MAP_SLOT)]
+    map: v8::Local<'s, v8::Map>,
+    #[webapi(slot = ITERATOR_KIND_SLOT)]
+    kind: v8::Local<'s, v8::Value>,
 }
 
-impl HighlightIteratorKind {
-    const fn prototype_slot(self) -> &'static str {
-        match self {
-            Self::Highlight => HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT,
-            Self::Registry => HIGHLIGHT_REGISTRY_ITERATOR_PROTOTYPE_SLOT,
-        }
+#[derive(WebApiObject)]
+#[webapi(plain, data_properties, enumerable)]
+struct IteratorResultDeclaration<'s> {
+    value: v8::Local<'s, v8::Value>,
+    done: bool,
+}
+
+/// 安装两个接口的原型成员；其他接口名不做处理。
+pub(in crate::context_bootstrap) fn install_highlight_template_bindings<'s>(scope: &mut v8::PinScope<'s, '_, ()>, template: v8::Local<'s, v8::FunctionTemplate>, name: &str) {
+    let prototype = template.prototype_template(scope);
+    match name {
+        "Highlight" => HighlightPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        "HighlightRegistry" => HighlightRegistryPrototypeDeclaration::initialize_prototype_template(scope, prototype),
+        _ => {}
     }
+}
 
-    fn build_template<'s>(
-        self,
-        scope: &mut v8::PinScope<'s, '_, ()>,
-    ) -> v8::Local<'s, v8::FunctionTemplate> {
-        match self {
-            Self::Highlight => HighlightIteratorPrototypeDeclaration::build(scope),
-            Self::Registry => HighlightRegistryIteratorPrototypeDeclaration::build(scope),
+/// `new Highlight(...ranges)`：参数必须都是范围对象，重复的只保留一个；品牌由构造适配层写入。
+pub(in crate::context_bootstrap) fn highlight_constructor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let ranges = v8::Set::new(scope);
+    for index in 0..args.length() {
+        if !is_range(scope, args.get(index)) {
+            throw_type_error(scope, &format!("Failed to construct 'Highlight': parameter {} is not of type 'AbstractRange'.", index + 1));
+            return;
         }
+        ranges.add(scope, args.get(index));
     }
+    let this = args.this();
+    set_private_value(scope, this, RANGES_SLOT, ranges.into());
+    set_private_value(scope, this, PRIORITY_SLOT, v8::Integer::new(scope, 0).into());
+    set_private_value(scope, this, TYPE_SLOT, v8str(scope, "highlight").into());
+    rv.set(this.into());
 }
 
-pub(super) struct HighlightRuntimeState<'s> {
-    pub(super) registry: v8::Local<'s, v8::Object>,
-    pub(super) highlight_constructor: v8::Local<'s, v8::Value>,
-    pub(super) registry_constructor: v8::Local<'s, v8::Value>,
-}
-
-pub(super) fn build_highlight_runtime_state<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<HighlightRuntimeState<'s>> {
-    let Some(source) = v8_string(scope, HIGHLIGHT_RUNTIME_SOURCE) else {
-        return Err(anyhow!("failed to allocate Highlight runtime source"));
-    };
-    let Some(script) = v8::Script::compile(scope, source, None) else {
-        return Err(anyhow!("failed to compile Highlight runtime source"));
-    };
-    let Some(initializer) = crate::script_execution::execute_compiled_script(scope, script)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return Err(anyhow!("failed to run Highlight runtime source"));
-    };
-    let Some(iterator_factory) = v8::Function::builder(highlight_iterator_factory_callback)
-        .length(3)
-        .build(scope)
-    else {
-        return Err(anyhow!("failed to create Highlight iterator factory"));
-    };
-    let Some(call_callback) = webidl_collection_reflect_apply_intrinsic(scope) else {
-        return Err(anyhow!(
-            "failed to read the bootstrap-captured Reflect.apply intrinsic"
-        ));
-    };
-    let Some(callback_is_callable) = v8::Function::builder(highlight_callback_is_callable_callback)
-        .length(1)
-        .build(scope)
-    else {
-        return Err(anyhow!(
-            "failed to create the Highlight callback callability predicate"
-        ));
-    };
-    let initialize_identity = v8::Function::new(scope, initialize_highlight_identity_callback)
-        .ok_or_else(|| anyhow!("failed to create Highlight identity initializer"))?;
-    let Some(value) = initializer.call(
-        scope,
-        v8::undefined(scope).into(),
-        &[
-            iterator_factory.into(),
-            call_callback.into(),
-            callback_is_callable.into(),
-            initialize_identity.into(),
-        ],
-    ) else {
-        return Err(anyhow!("failed to initialize Highlight runtime"));
-    };
-    let registry = v8::Local::<v8::Object>::try_from(value)
-        .map_err(|_| anyhow!("Highlight runtime did not return a registry object"))?;
+/// 创建一个 CSS 命名空间专用的空注册表；接口原型不可用时返回错误。
+pub(super) fn build_highlight_registry<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> {
+    let registry = v8::Object::new(scope);
+    let prototype = crate::context_bootstrap::ensure_intrinsic_interface_prototype(scope, "HighlightRegistry")?;
+    registry.set_prototype(scope, prototype.into());
     web_api_interfaces::HighlightRegistry::DESCRIPTOR.initialize(scope, registry)?;
-    let highlight_constructor = highlight_constructor(scope, registry)?;
-    let registry_constructor = highlight_registry_constructor(scope, registry)?;
-    Ok(HighlightRuntimeState {
-        registry,
-        highlight_constructor,
-        registry_constructor,
-    })
+    let (names, map) = (v8::Set::new(scope), v8::Map::new(scope));
+    set_private_value(scope, registry, REGISTRY_NAMES_SLOT, names.into());
+    set_private_value(scope, registry, REGISTRY_MAP_SLOT, map.into());
+    Ok(registry)
 }
 
-fn initialize_highlight_identity_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(object) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        return;
-    };
-    if let Err(error) = web_api_interfaces::Highlight::DESCRIPTOR.initialize(scope, object) {
-        throw_type_error(scope, &error.to_string());
+/// 判断值是否为 Range 或 StaticRange 实例。
+fn is_range<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> bool {
+    v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| web_api_interfaces::AbstractRange::is_instance(scope, object))
+}
+
+/// 取出 Highlight 的范围集合；非法 receiver 抛 TypeError。
+fn ranges<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Set>> {
+    let ranges = get_private_value(scope, receiver, RANGES_SLOT).and_then(|value| v8::Local::<v8::Set>::try_from(value).ok());
+    if ranges.is_none() { throw_type_error(scope, "Illegal invocation"); }
+    ranges
+}
+
+/// 校验必需的范围参数；不合法时抛出带方法名的 TypeError。
+fn range_argument<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
+    let message = if args.length() == 0 { "1 argument required, but only 0 present." } else if !is_range(scope, args.get(0)) { "parameter 1 is not of type 'AbstractRange'." } else { return Some(args.get(0)); };
+    throw_type_error(scope, &format!("Failed to execute '{method}' on 'Highlight': {message}"));
+    None
+}
+
+fn highlight_priority_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if ranges(scope, args.this()).is_some() && let Some(value) = get_private_value(scope, args.this(), PRIORITY_SLOT) { rv.set(value); }
+}
+
+/// 按 WebIDL `long` 转换优先级。
+fn highlight_priority_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if ranges(scope, args.this()).is_none() { return; }
+    let Some(value) = args.get(0).int32_value(scope) else { return; };
+    set_private_value(scope, args.this(), PRIORITY_SLOT, v8::Integer::new(scope, value).into());
+}
+
+fn highlight_type_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if ranges(scope, args.this()).is_some() && let Some(value) = get_private_value(scope, args.this(), TYPE_SLOT) { rv.set(value); }
+}
+
+/// 只接受枚举值，其他字符串按 WebIDL 规则静默忽略。
+fn highlight_type_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if ranges(scope, args.this()).is_none() { return; }
+    let Some(value) = args.get(0).to_string(scope) else { return; };
+    if matches!(value.to_rust_string_lossy(scope).as_str(), "highlight" | "spelling-error" | "grammar-error") { set_private_value(scope, args.this(), TYPE_SLOT, value.into()); }
+}
+
+fn highlight_size_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(ranges) = ranges(scope, args.this()) { rv.set_uint32(ranges.size() as u32); }
+}
+
+fn highlight_add_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(ranges) = ranges(scope, args.this()) else { return; };
+    let Some(range) = range_argument(scope, &args, "add") else { return; };
+    ranges.add(scope, range);
+    rv.set(args.this().into());
+}
+
+fn highlight_clear_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(ranges) = ranges(scope, args.this()) { ranges.clear(); }
+}
+
+fn highlight_delete_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(ranges) = ranges(scope, args.this()) else { return; };
+    let Some(range) = range_argument(scope, &args, "delete") else { return; };
+    rv.set_bool(ranges.delete(scope, range).unwrap_or(false));
+}
+
+fn highlight_has_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(ranges) = ranges(scope, args.this()) else { return; };
+    let Some(range) = range_argument(scope, &args, "has") else { return; };
+    rv.set_bool(ranges.has(scope, range).unwrap_or(false));
+}
+
+fn highlight_iterator_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(ranges) = ranges(scope, args.this()) else { return; };
+    let method = match args.data().to_rust_string_lossy(scope).as_str() { "entries" => SetlikeWebIdlIteratorMethod::Entries, "keys" => SetlikeWebIdlIteratorMethod::Keys, _ => SetlikeWebIdlIteratorMethod::Values };
+    if let Some(iterator) = new_setlike_webidl_iterator(scope, ranges, SetlikeWebIdlIteratorKind::Highlight, method) { rv.set(iterator.into()); }
+}
+
+/// 校验 `forEach` 的回调参数，报错文字与 Chrome 一致。
+fn callback_argument<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str) -> bool {
+    let message = if args.length() == 0 { "1 argument required, but only 0 present." }
+        else if !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|callback| callback.is_callable()) { "parameter 1 is not of type 'Function'." }
+        else { return true; };
+    throw_type_error(scope, &format!("Failed to execute 'forEach' on '{interface}': {message}"));
+    false
+}
+
+fn highlight_for_each_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(ranges) = ranges(scope, args.this()) else { return; };
+    if callback_argument(scope, &args, "Highlight") { let _ = call_setlike_webidl_for_each(scope, ranges, args.this(), args.get(0), args.get(1), "Highlight.forEach"); }
+}
+
+/// 注册表状态：保持插入顺序的名称集合，以及名称到高亮的映射。
+struct Registry<'s> { names: v8::Local<'s, v8::Set>, map: v8::Local<'s, v8::Map> }
+
+/// 取出注册表状态；非法 receiver 抛 TypeError。
+fn registry<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<Registry<'s>> {
+    let names = get_private_value(scope, receiver, REGISTRY_NAMES_SLOT).and_then(|value| v8::Local::<v8::Set>::try_from(value).ok());
+    let map = get_private_value(scope, receiver, REGISTRY_MAP_SLOT).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok());
+    if let (Some(names), Some(map)) = (names, map) { return Some(Registry { names, map }); }
+    throw_type_error(scope, "Illegal invocation");
+    None
+}
+
+/// 检查参数个数并把首个参数转换为名称字符串；失败时已抛出异常。
+fn name_argument<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str, required: i32) -> Option<v8::Local<'s, v8::Value>> {
+    if args.length() < required {
+        throw_type_error(scope, &format!("Failed to execute '{method}' on 'HighlightRegistry': {required} argument{} required, but only {} present.", if required == 1 { "" } else { "s" }, args.length()));
+        return None;
     }
+    args.get(0).to_string(scope).map(Into::into)
 }
 
-fn highlight_iterator_factory_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let kind = match args.get(0).uint32_value(scope) {
-        Some(0) => HighlightIteratorKind::Highlight,
-        Some(1) => HighlightIteratorKind::Registry,
-        _ => {
-            throw_type_error(scope, "Invalid Highlight iterator kind");
-            return;
-        }
-    };
-    let Ok(records) = v8::Local::<v8::Array>::try_from(args.get(1)) else {
-        throw_type_error(scope, "Invalid Highlight iterator records");
-        return;
-    };
-    let Ok(mapper) = v8::Local::<v8::Function>::try_from(args.get(2)) else {
-        throw_type_error(scope, "Invalid Highlight iterator mapper");
-        return;
-    };
-    let Ok(iterator) = HighlightIteratorObjectDeclaration::new(records, mapper, 0).bind(scope)
-    else {
-        throw_type_error(scope, "Failed to create Highlight iterator");
-        return;
-    };
-    let Some(prototype) = highlight_iterator_prototype(scope, kind) else {
-        throw_type_error(scope, "Failed to create Highlight iterator prototype");
-        return;
-    };
-    if iterator.set_prototype(scope, prototype.into()) != Some(true) {
-        throw_type_error(scope, "Failed to bind Highlight iterator prototype");
+fn registry_size_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(registry) = registry(scope, args.this()) { rv.set_uint32(registry.map.size() as u32); }
+}
+
+fn registry_clear_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(registry) = registry(scope, args.this()) { registry.names.clear(); registry.map.clear(); }
+}
+
+fn registry_delete_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    let Some(name) = name_argument(scope, &args, "delete", 1) else { return; };
+    registry.names.delete(scope, name);
+    rv.set_bool(registry.map.delete(scope, name).unwrap_or(false));
+}
+
+fn registry_get_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    let Some(name) = name_argument(scope, &args, "get", 1) else { return; };
+    if let Some(value) = registry.map.get(scope, name) { rv.set(value); }
+}
+
+fn registry_has_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    let Some(name) = name_argument(scope, &args, "has", 1) else { return; };
+    rv.set_bool(registry.map.has(scope, name).unwrap_or(false));
+}
+
+/// 写入或替换一项；替换不改变原有顺序，返回注册表自身。
+fn registry_set_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    let Some(name) = name_argument(scope, &args, "set", 2) else { return; };
+    if !v8::Local::<v8::Object>::try_from(args.get(1)).is_ok_and(|value| web_api_interfaces::Highlight::is_instance(scope, value)) {
+        throw_type_error(scope, "Failed to execute 'set' on 'HighlightRegistry': parameter 2 is not of type 'Highlight'.");
         return;
     }
-    let interface = match kind {
-        HighlightIteratorKind::Highlight => "Highlight Iterator",
-        HighlightIteratorKind::Registry => "HighlightRegistry Iterator",
-    };
-    if web_api_interfaces::initialize(scope, iterator, interface).is_err() {
-        return;
-    }
-    rv.set(iterator.into());
+    registry.names.add(scope, name);
+    registry.map.set(scope, name, args.get(1));
+    rv.set(args.this().into());
 }
 
-fn highlight_callback_is_callable_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let callable =
-        v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|callback| callback.is_callable());
-    rv.set(v8::Boolean::new(scope, callable).into());
-}
-
-fn highlight_iterator_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    kind: HighlightIteratorKind,
-) -> Option<v8::Local<'s, v8::Object>> {
+/// 创建实时迭代器：沿名称集合前进，因此迭代中的增删立即可见。
+fn registry_iterator_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    let Some((source, next)) = new_native_set_iterator(scope, registry.names, SetlikeWebIdlIteratorMethod::Values) else { return; };
+    let Ok(iterator) = HighlightRegistryIteratorDeclaration::new(source, next, registry.map, args.data()).bind(scope) else { return; };
     let global = scope.get_current_context().global(scope);
-    if let Some(prototype) = get_private_object(scope, global, kind.prototype_slot()) {
-        return Some(prototype);
-    }
-    let template = kind.build_template(scope);
-    let prototype = materialize_hidden_function_template_prototype(scope, template)?;
-    set_private_value(scope, global, kind.prototype_slot(), prototype.into());
-    Some(prototype)
-}
-
-fn highlight_iterator_next_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let iterator = args.this();
-    let Some(records) = get_private_object(scope, iterator, HIGHLIGHT_ITERATOR_RECORDS_SLOT)
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-    else {
-        throw_type_error(
-            scope,
-            "Highlight iterator next called on an incompatible receiver.",
-        );
-        return;
+    let prototype = match get_private_object(scope, global, ITERATOR_PROTOTYPE_SLOT) {
+        Some(prototype) => prototype,
+        None => {
+            let template = HighlightRegistryIteratorPrototypeDeclaration::build(scope);
+            let Some(prototype) = materialize_hidden_function_template_prototype(scope, template) else { return; };
+            set_private_value(scope, global, ITERATOR_PROTOTYPE_SLOT, prototype.into());
+            prototype
+        }
     };
-    let Some(mapper) = get_private_value(scope, iterator, HIGHLIGHT_ITERATOR_MAPPER_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        throw_type_error(scope, "Highlight iterator mapper is unavailable.");
-        return;
+    iterator.set_prototype(scope, prototype.into());
+    if web_api_interfaces::initialize(scope, iterator, "HighlightRegistry Iterator").is_ok() { rv.set(iterator.into()); }
+}
+
+/// 前进一步；非法 receiver 抛 TypeError。
+fn registry_iterator_next_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let this = args.this();
+    let source = get_private_object(scope, this, ITERATOR_SOURCE_SLOT);
+    let next = get_private_value(scope, this, ITERATOR_NEXT_SLOT).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
+    let map = get_private_value(scope, this, ITERATOR_MAP_SLOT).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok());
+    let kind = get_private_value(scope, this, ITERATOR_KIND_SLOT);
+    let (Some(source), Some(next), Some(map), Some(kind)) = (source, next, map, kind) else { throw_type_error(scope, "Illegal invocation"); return; };
+    let (value, done): (v8::Local<'s, v8::Value>, bool) = match advance_native_collection_iterator(scope, source, next) {
+        None => return,
+        Some(NativeCollectionIteratorStep::Done) => (v8::undefined(scope).into(), true),
+        Some(NativeCollectionIteratorStep::Value(name)) => {
+            let highlight = map.get(scope, name).unwrap_or_else(|| v8::undefined(scope).into());
+            (match kind.to_rust_string_lossy(scope).as_str() { "keys" => name, "values" => highlight, _ => v8::Array::new_with_elements(scope, &[name, highlight]).into() }, false)
+        }
     };
-    let Some(mut index) = get_private_value(scope, iterator, HIGHLIGHT_ITERATOR_INDEX_SLOT)
-        .and_then(|value| value.integer_value(scope))
-        .and_then(|value| u32::try_from(value).ok())
-    else {
-        throw_type_error(scope, "Highlight iterator state is unavailable.");
+    if let Ok(result) = IteratorResultDeclaration::new(value, done).bind(scope) { rv.set(result.into()); }
+}
+
+fn registry_for_each_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(registry) = registry(scope, args.this()) else { return; };
+    if !callback_argument(scope, &args, "HighlightRegistry") { return; }
+    let Some(callback) = prepare_webidl_collection_for_each_callback(scope, args.get(0), "HighlightRegistry.forEach") else { return; };
+    let Some((source, next)) = new_native_set_iterator(scope, registry.names, SetlikeWebIdlIteratorMethod::Values) else { return; };
+    while let Some(NativeCollectionIteratorStep::Value(name)) = advance_native_collection_iterator(scope, source, next) {
+        let highlight = registry.map.get(scope, name).unwrap_or_else(|| v8::undefined(scope).into());
+        if invoke_webidl_collection_for_each_callback(scope, &callback, args.get(1), highlight, name, args.this()).is_none() { return; }
+    }
+}
+
+/// 返回坐标处的高亮，按优先级从高到低、同级后注册者在前；几何判断由内部脚本完成。
+fn registry_highlights_from_point_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let this = args.this();
+    let Some(registry) = registry(scope, this) else { return; };
+    if args.length() < 2 {
+        throw_type_error(scope, &format!("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': 2 arguments required, but only {} present.", args.length()));
         return;
+    }
+    let hit_test = match get_private_value(scope, this, HIT_TEST_SLOT).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) {
+        Some(function) => function,
+        None => {
+            let Some(function) = v8_string(scope, HIT_TEST_SOURCE)
+                .and_then(|source| v8::Script::compile(scope, source, None))
+                .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
+                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) else { return; };
+            set_private_value(scope, this, HIT_TEST_SLOT, function.into());
+            function
+        }
     };
-    while index < records.length() {
-        let record_index = index;
-        index = index.saturating_add(1);
-        set_private_value(
-            scope,
-            iterator,
-            HIGHLIGHT_ITERATOR_INDEX_SLOT,
-            v8::Integer::new_from_unsigned(scope, index).into(),
-        );
-        let Some(record) = records
-            .get_index(scope, record_index)
-            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        else {
-            continue;
-        };
-        let deleted = record
-            .get(scope, v8str(scope, "deleted").into())
-            .is_some_and(|value| value.boolean_value(scope));
-        if deleted {
-            continue;
-        }
-        let Some(value) = call_script_visible_function(
-            scope,
-            mapper,
-            v8::undefined(scope).into(),
-            &[record.into()],
-            "Highlight iterator mapper",
-        ) else {
-            return;
-        };
-        let result = HighlightIteratorResultDeclaration::new(value, false)
-            .bind(scope)
-            .expect("Highlight iterator result declaration should bind");
-        rv.set(result.into());
-        return;
+    let pairs = registry.map.as_array(scope);
+    let mut entries = Vec::with_capacity(registry.map.size());
+    for index in (0..pairs.length()).step_by(2) {
+        let Some(highlight) = pairs.get_index(scope, index + 1).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { continue; };
+        let Some(ranges) = ranges(scope, highlight) else { return; };
+        let ranges = ranges.as_array(scope);
+        let priority = get_private_value(scope, highlight, PRIORITY_SLOT).unwrap_or_else(|| v8::Integer::new(scope, 0).into());
+        entries.push(v8::Array::new_with_elements(scope, &[highlight.into(), ranges.into(), priority]).into());
     }
-    let result = HighlightIteratorResultDeclaration::new(v8::undefined(scope).into(), true)
-        .bind(scope)
-        .expect("Highlight iterator result declaration should bind");
-    rv.set(result.into());
+    let entries = v8::Array::new_with_elements(scope, &entries);
+    let undefined = v8::undefined(scope).into();
+    if let Some(result) = hit_test.call(scope, undefined, &[entries.into(), args.get(0), args.get(1), args.get(2)]) { rv.set(result); }
 }
 
-fn highlight_constructor<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    registry: v8::Local<'s, v8::Object>,
-) -> Result<v8::Local<'s, v8::Value>> {
-    registry
-        .get(scope, v8str(scope, "__MoliHighlight").into())
-        .ok_or_else(|| anyhow!("failed to read Highlight constructor"))
-}
-
-fn highlight_registry_constructor<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    registry: v8::Local<'s, v8::Object>,
-) -> Result<v8::Local<'s, v8::Value>> {
-    registry
-        .get(scope, v8str(scope, "__MoliHighlightRegistry").into())
-        .ok_or_else(|| anyhow!("failed to read HighlightRegistry constructor"))
-}
-
-const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
-((createIterator, callCallback, callbackIsCallable, initializeIdentity) => {
-  // Generated maplike/setlike forEach performs an ordinary Call. The caller
-  // supplies the Reflect.apply intrinsic captured during Window bootstrap;
-  // reading callback.call would instead invoke a page-observable property.
-  const rangeSlot = Symbol('MoliHighlightRanges');
-  const typeSlot = Symbol('MoliHighlightType');
-  const prioritySlot = Symbol('MoliHighlightPriority');
-  const registryEntries = [];
-
-  function activeCount(records) {
-    let count = 0;
-    for (const record of records) {
-      if (!record.deleted) count++;
-    }
-    return count;
-  }
-
-  function highlightRecord(highlight, range) {
-    const records = highlight && highlight[rangeSlot];
-    if (!records) return null;
-    return records.find(record => !record.deleted && record.range === range) || null;
-  }
-
-  function highlightRanges(highlight) {
-    const records = highlight && highlight[rangeSlot];
-    if (!records) return [];
-    return records.filter(record => !record.deleted).map(record => record.range);
-  }
-
-  function registryRecord(name) {
-    const key = String(name);
-    return registryEntries.find(record => !record.deleted && record.name === key) || null;
-  }
-
-  function liveIterator(kind, records, valueForRecord) {
-    return createIterator(kind, records, valueForRecord);
-  }
-
-  class Highlight {
-    constructor(...ranges) {
-      initializeIdentity(this);
-      this[rangeSlot] = [];
-      this[typeSlot] = 'highlight';
-      this[prioritySlot] = 0;
-      this.add(...ranges);
-    }
-    get priority() {
-      return this[prioritySlot];
-    }
-    set priority(value) {
-      this[prioritySlot] = Number(value) || 0;
-    }
-    get type() {
-      return this[typeSlot];
-    }
-    set type(value) {
-      const next = String(value);
-      if (next === 'highlight' || next === 'spelling-error' || next === 'grammar-error') {
-        this[typeSlot] = next;
-      }
-    }
-    get size() {
-      return activeCount(this[rangeSlot]);
-    }
-    add(...ranges) {
-      for (const range of ranges) {
-        if (!highlightRecord(this, range)) {
-          this[rangeSlot].push({ range, deleted: false });
-        }
-      }
-      return this;
-    }
-    clear() {
-      for (const record of this[rangeSlot]) {
-        record.deleted = true;
-      }
-    }
-    delete(range) {
-      const record = highlightRecord(this, range);
-      if (!record) return false;
-      record.deleted = true;
-      return true;
-    }
-    entries() {
-      return liveIterator(0, this[rangeSlot], record => [record.range, record.range]);
-    }
-    forEach(callback, thisArg = undefined) {
-      if (!callbackIsCallable(callback)) {
-        throw new TypeError('Highlight.forEach callback must be callable');
-      }
-      for (const range of this.values()) {
-        callCallback(callback, thisArg, [range, range, this]);
-      }
-    }
-    has(range) {
-      return !!highlightRecord(this, range);
-    }
-    keys() {
-      return this.values();
-    }
-    values() {
-      return liveIterator(0, this[rangeSlot], record => record.range);
-    }
-    [Symbol.iterator]() {
-      return this.values();
-    }
-  }
-
-  for (const name of ['priority', 'type', 'size', 'add', 'clear', 'delete', 'entries', 'forEach', 'has', 'keys', 'values']) {
-    const descriptor = Object.getOwnPropertyDescriptor(Highlight.prototype, name);
-    if (!descriptor) continue;
-    descriptor.enumerable = true;
-    Object.defineProperty(Highlight.prototype, name, descriptor);
-  }
-
-  Object.defineProperty(Highlight.prototype, Symbol.toStringTag, {
-    configurable: true,
-    value: 'Highlight'
-  });
-
-  function HighlightRegistry() {
-    throw new TypeError('Illegal constructor');
-  }
-
-  Object.defineProperties(HighlightRegistry.prototype, {
-    size: {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return activeCount(registryEntries);
-      }
-    },
-    clear: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value() {
-        for (const record of registryEntries) {
-          record.deleted = true;
-        }
-      }
-    },
-    delete: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value(name) {
-        const record = registryRecord(name);
-        if (!record) return false;
-        record.deleted = true;
-        return true;
-      }
-    },
-    entries: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value() {
-        return liveIterator(1, registryEntries, record => [record.name, record.highlight]);
-      }
-    },
-    forEach: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value(callback, thisArg = undefined) {
-        if (!callbackIsCallable(callback)) {
-          throw new TypeError('HighlightRegistry.forEach callback must be callable');
-        }
-        for (const [name, highlight] of this.entries()) {
-          callCallback(callback, thisArg, [highlight, name, this]);
-        }
-      }
-    },
-    get: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value(name) {
-        const record = registryRecord(name);
-        return record ? record.highlight : undefined;
-      }
-    },
-    has: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value(name) {
-        return !!registryRecord(name);
-      }
-    },
-    keys: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value() {
-        return liveIterator(1, registryEntries, record => record.name);
-      }
-    },
-    set: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value(name, highlight) {
-        const key = String(name);
-        const existing = registryRecord(key);
-        if (existing) {
-          existing.highlight = highlight;
-          return this;
-        }
-        registryEntries.push({
-          name: key,
-          highlight,
-          order: registryEntries.length,
-          deleted: false
-        });
-        return this;
-      }
-    },
-    values: {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value() {
-        return liveIterator(1, registryEntries, record => record.highlight);
-      }
-    }
-  });
-  Object.defineProperty(HighlightRegistry.prototype, Symbol.toStringTag, {
-    configurable: true,
-    value: 'HighlightRegistry'
-  });
-  HighlightRegistry.prototype[Symbol.iterator] = HighlightRegistry.prototype.entries;
-
+/// 命中测试脚本；函数对象只存于私有槽，页面无法取得。
+const HIT_TEST_SOURCE: &str = r#"
+(() => {
   function isShadowRoot(value) {
     return !!value && value.nodeType === 11 && typeof value.host === 'object';
   }
@@ -655,54 +487,31 @@ const HIGHLIGHT_RUNTIME_SOURCE: &str = r#"
     return hit;
   }
 
-  Object.defineProperty(HighlightRegistry.prototype, 'highlightsFromPoint', {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value(x, y, options = {}) {
-      if (arguments.length < 2) {
-        throw new TypeError('highlightsFromPoint requires x and y coordinates');
-      }
-      x = Number(x);
-      y = Number(y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
-        throw new TypeError('highlightsFromPoint coordinates must be finite numbers');
-      }
-      if (options === null || (typeof options !== 'undefined' && typeof options !== 'object')) {
-        throw new TypeError('highlightsFromPoint options must be an object');
-      }
-      const allowedShadowRoots = [];
-      if (options && options.shadowRoots !== undefined) {
-        for (const root of options.shadowRoots) {
-          if (!isShadowRoot(root)) {
-            throw new TypeError('shadowRoots must contain ShadowRoot objects');
-          }
-          allowedShadowRoots.push(root);
-        }
-      }
-      const matches = [];
-      for (const entry of registryEntries) {
-        if (entry.deleted) continue;
-        const ranges = highlightRanges(entry.highlight);
-        if (!ranges) continue;
-        const hitRanges = ranges.filter(range => rangeContainsPoint(range, x, y, allowedShadowRoots));
-        if (hitRanges.length > 0) {
-          matches.push({
-            highlight: entry.highlight,
-            ranges: hitRanges,
-            priority: Number(entry.highlight.priority) || 0,
-            order: entry.order
-          });
-        }
-      }
-      matches.sort((a, b) => (b.priority - a.priority) || (b.order - a.order));
-      return matches.map(match => ({ highlight: match.highlight, ranges: match.ranges }));
+  return (entries, x, y, options) => {
+    x = Number(x);
+    y = Number(y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': The provided float value is non-finite.");
     }
-  });
-
-  const registry = Object.create(HighlightRegistry.prototype);
-  Object.defineProperty(registry, '__MoliHighlight', { value: Highlight });
-  Object.defineProperty(registry, '__MoliHighlightRegistry', { value: HighlightRegistry });
-  return registry;
-})
+    if (options !== undefined && options !== null && typeof options !== 'object') {
+      throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': The provided value is not of type 'HighlightsFromPointOptions'.");
+    }
+    const allowedShadowRoots = [];
+    if (options && options.shadowRoots !== undefined) {
+      for (const root of options.shadowRoots) {
+        if (!isShadowRoot(root)) {
+          throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': Failed to read the 'shadowRoots' property from 'HighlightsFromPointOptions': Failed to convert value to 'ShadowRoot'.");
+        }
+        allowedShadowRoots.push(root);
+      }
+    }
+    const matches = [];
+    entries.forEach(([highlight, ranges, priority], order) => {
+      const hit = ranges.filter(range => rangeContainsPoint(range, x, y, allowedShadowRoots));
+      if (hit.length > 0) matches.push({ highlight, ranges: hit, priority, order });
+    });
+    matches.sort((a, b) => (b.priority - a.priority) || (b.order - a.order));
+    return matches.map(({ highlight, ranges }) => ({ highlight, ranges }));
+  };
+})()
 "#;

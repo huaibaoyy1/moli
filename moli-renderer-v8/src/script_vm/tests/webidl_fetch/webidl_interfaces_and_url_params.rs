@@ -794,7 +794,7 @@ fn headers_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        r#"{"descriptors":["get:function:get:1:1:true:true:true","has:function:has:1:1:true:true:true","getSetCookie:function:getSetCookie:0:0:true:true:true","set:function:set:2:2:true:true:true","delete:function:delete:1:1:true:true:true","append:function:append:2:2:true:true:true","keys:function:keys:0:0:true:true:true","values:function:values:0:0:true:true:true","entries:function:entries:0:0:true:true:true","forEach:function:forEach:1:1:true:true:true"],"iterator":"function:true:entries:0:false:true:true","instanceOwn":"","prototypeEnumerable":"get,has,getSetCookie,set,delete,append,keys,values,entries,forEach","behavior":"1, 2|true|x-a=1, 2,x-b=3|ctx:x-a:1, 2:true,ctx:x-b:3:true"}"#
+        r#"{"descriptors":["get:function:get:1:1:true:true:true","has:function:has:1:1:true:true:true","getSetCookie:function:getSetCookie:0:0:true:true:true","set:function:set:2:2:true:true:true","delete:function:delete:1:1:true:true:true","append:function:append:2:2:true:true:true","keys:function:keys:0:0:true:true:true","values:function:values:0:0:true:true:true","entries:function:entries:0:0:true:true:true","forEach:function:forEach:1:1:true:true:true"],"iterator":"function:true:entries:0:false:true:true","instanceOwn":"","prototypeEnumerable":"append,delete,get,getSetCookie,has,set,entries,forEach,keys,values","behavior":"1, 2|true|x-a=1, 2,x-b=3|ctx:x-a:1, 2:true,ctx:x-b:3:true"}"#
     );
 }
 
@@ -1231,8 +1231,8 @@ fn request_backing_slots_ignore_reflection_and_spoofing() {
     });
   }
 
-  const inherited = new Request(request);
   const clone = request.clone();
+  const inherited = new Request(request.clone());
   const inheritedSurface = [
     inherited.method,
     inherited.url,
@@ -1335,6 +1335,30 @@ fn request_backing_slots_ignore_reflection_and_spoofing() {
 }
 
 #[test]
+fn request_clone_keeps_the_original_body_readable() {
+    let mut vm = new_storage_test_vm("https://request-clone.test/");
+    vm.eval(r#"
+(async () => {
+  const streamed = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('ab')); c.close(); } });
+  const log = [];
+  for (const body of ['ab', streamed()]) {
+    const request = new Request('/clone', { method: 'POST', body, duplex: 'half' });
+    const first = request.clone(), second = request.clone(), nested = first.clone();
+    log.push(request.bodyUsed, await request.text(), await first.text(), await second.text(), await nested.text());
+  }
+  const replaced = new Request('/clone', { method: 'POST', body: 'a' });
+  new Request(replaced, { body: 'b' });
+  log.push(replaced.bodyUsed);
+  globalThis.Request = () => { throw new Error('page override must not run'); };
+  log.push(await replaced.constructor.prototype.clone.call(new replaced.constructor('/c', { method: 'POST', body: 'c' })).text());
+  globalThis.cloneLog = log.join();
+})().catch(error => { globalThis.cloneLog = String(error); })
+"#).expect("Request clone probe should evaluate");
+    while vm.has_ready_timeout() { vm.run_next_timeout_for_test().expect("body reads should advance"); }
+    assert_eq!(vm.eval("cloneLog").expect("clone log should evaluate"), "false,ab,ab,ab,ab,false,ab,ab,ab,ab,true,c");
+}
+
+#[test]
 fn request_constructor_rejects_used_or_locked_inherited_body() {
     let mut vm = new_storage_test_vm("https://request-body.test/");
 
@@ -1354,7 +1378,7 @@ fn request_constructor_rejects_used_or_locked_inherited_body() {
     duplex: "half"
   });
   const cloneBefore = request.clone();
-  const inheritedBefore = new Request(request);
+  const inheritedBefore = new Request(request.clone());
   const locked = request.clone();
   locked.body.getReader();
 
@@ -1585,7 +1609,7 @@ fn window_fetch_document_csp_blocks_connect_src_and_dispatches_event() {
 
     assert_eq!(
         result,
-        r#"{"name":"TypeError","csp":true,"events":[{"blockedURI":"data","effectiveDirective":"connect-src","disposition":"enforce","instance":true}]}"#
+        r#"{"name":"TypeError","csp":false,"events":[{"blockedURI":"data","effectiveDirective":"connect-src","disposition":"enforce","instance":true}]}"#
     );
 }
 

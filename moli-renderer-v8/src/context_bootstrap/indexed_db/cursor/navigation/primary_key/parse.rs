@@ -10,8 +10,7 @@ pub(super) fn parse_continue_primary_key_key<'s>(
         _ => {
             let message =
                 format!("Failed to execute 'continuePrimaryKey': the {label} is not valid.");
-            let error = dom_exception_value(scope, &message, "DataError");
-            scope.throw_exception(error);
+            crate::context_bootstrap::throw_dom_exception_value(scope, &message, "DataError");
             None
         }
     }

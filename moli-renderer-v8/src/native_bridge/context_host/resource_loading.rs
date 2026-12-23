@@ -91,15 +91,6 @@ impl JsContextHost {
         unsafe { &*self.runtime }.native_module_wasm_record_for(module)
     }
 
-    pub(crate) fn native_wasm_instance_for_namespace<'s>(
-        &self,
-        scope: &mut v8::PinScope<'s, '_>,
-        namespace: v8::Local<'s, v8::Object>,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-        unsafe { &*self.runtime }.native_wasm_instance_for_namespace(scope, namespace)
-    }
-
     pub(crate) fn native_resolved_dependency_module_for(
         &self,
         referrer: v8::Local<'_, v8::Module>,

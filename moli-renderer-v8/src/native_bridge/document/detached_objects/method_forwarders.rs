@@ -351,7 +351,7 @@ pub(in crate::native_bridge::document) fn detached_create_cdata_section_html_met
         scope,
         "NotSupportedError",
         9,
-        "This operation is not supported for HTML documents",
+        "This operation is not supported for HTML documents.",
     );
 }
 

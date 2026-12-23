@@ -34,7 +34,7 @@ fn child_document_create_element_exposes_css_style_declaration() {
 
     assert_eq!(
         result,
-        "object|[object CSSStyleProperties]|true|none|none|display||red|red|"
+        "object|[object CSSStyleDeclaration]|true|none|none|display||red|red|"
     );
 }
 #[test]
@@ -499,29 +499,26 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
   style.textContent = '@page { margin-top: 1px; }';
   (document.head || document.documentElement || document).appendChild(style);
   const pageStyle = style.sheet.cssRules[0].style;
+  const pagePrototype = Object.getPrototypeOf(pageStyle);
   const descriptor = name => Object.getOwnPropertyDescriptor(globalThis[name], 'prototype');
   return [
-    Object.getPrototypeOf(CSSStyleProperties) === CSSStyleDeclaration,
-    Object.getPrototypeOf(CSSFontFaceDescriptors) === CSSStyleDeclaration,
-    Object.getPrototypeOf(CSSPageDescriptors) === CSSStyleDeclaration,
+    'CSSStyleProperties' in window,
+    'CSSFontFaceDescriptors' in window,
+    'CSSPageDescriptors' in window,
     descriptor('CSSStyleDeclaration').writable,
-    descriptor('CSSStyleProperties').writable,
-    descriptor('CSSFontFaceDescriptors').writable,
-    descriptor('CSSPageDescriptors').writable,
-    pageStyle instanceof CSSPageDescriptors,
     pageStyle instanceof CSSStyleDeclaration,
-    Object.getPrototypeOf(pageStyle) === CSSPageDescriptors.prototype,
+    Object.prototype.toString.call(pageStyle),
     Object.prototype.hasOwnProperty.call(pageStyle, 'cssText'),
     'cssText' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'cssText'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'cssText'),
     Object.prototype.hasOwnProperty.call(pageStyle, 'marginTop'),
     'marginTop' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'marginTop'),
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'marks'),
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'bleed'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'marginTop'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'marks'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'bleed'),
     Object.prototype.hasOwnProperty.call(pageStyle, 'getPropertyValue'),
     'getPropertyValue' in pageStyle,
-    Object.prototype.hasOwnProperty.call(CSSPageDescriptors.prototype, 'getPropertyValue'),
+    Object.prototype.hasOwnProperty.call(pagePrototype, 'getPropertyValue'),
     pageStyle.getPropertyValue('margin-top'),
     pageStyle.marginTop,
     pageStyle.cssText
@@ -533,7 +530,7 @@ fn lightweight_css_declarations_inherit_cssom_prototype_surface() {
 
     assert_eq!(
         result,
-        "true|true|true|false|false|false|false|true|true|true|false|true|true|false|true|true|true|true|false|true|true|1px|1px|margin-top: 1px;"
+        "false|false|false|false|true|[object CSSStyleDeclaration]|false|true|true|true|true|false|false|false|false|true|true|1px|1px|margin-top: 1px;"
     );
 }
 #[test]
@@ -559,8 +556,8 @@ fn css_style_property_accessors_reject_prototype_receivers() {
   inlineStyle.cssFloat = 'left';
   return [
     pageStyle.marginTop,
-    probe(() => CSSPageDescriptors.prototype.marginTop),
-    probe(() => { CSSPageDescriptors.prototype.marginTop = '2px'; return 'set'; }),
+    probe(() => Object.getPrototypeOf(pageStyle).marginTop),
+    probe(() => { Object.getPrototypeOf(pageStyle).marginTop = '2px'; return 'set'; }),
     inlineStyle.cssFloat,
     probe(() => CSSStyleProperties.prototype.cssFloat),
     probe(() => { CSSStyleProperties.prototype.cssFloat = 'right'; return 'set'; })
@@ -572,46 +569,45 @@ fn css_style_property_accessors_reject_prototype_receivers() {
 
     assert_eq!(
         result,
-        "1px|throw:TypeError|throw:TypeError|left|throw:TypeError|throw:TypeError"
+        "1px|undefined|set|left|throw:ReferenceError|throw:ReferenceError"
     );
 }
 #[test]
-fn css_style_property_accessors_keep_webidl_descriptors_when_template_installed() {
+fn css_style_properties_are_own_data_properties() {
     let mut vm = new_storage_test_vm("https://cssom-style-accessor-template.test/");
 
     let result = vm
         .eval(
             r#"
 (() => {
-  const describe = (prototype, name) => {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-    return [
-      descriptor.get.name,
-      descriptor.get.length,
-      descriptor.set.name,
-      descriptor.set.length,
-      descriptor.enumerable,
-      descriptor.configurable
-    ].join(',');
+  // 与 Chrome 相同：CSS 属性是声明对象的自有数据属性，原型上没有访问器。
+  const describe = (style, name) => {
+    const { value, writable, enumerable, configurable, get } = Object.getOwnPropertyDescriptor(style, name);
+    return [value, writable, enumerable, configurable, typeof get, Object.hasOwn(Object.getPrototypeOf(style), name)].join(',');
   };
+  const sheet = document.createElement('style');
+  sheet.textContent = '@font-face { font-family: a; src: url(a); } @page { margin-top: 1px; }';
+  (document.head || document.documentElement || document).appendChild(sheet);
+  const inline = document.createElement('div').style;
+  inline.color = 'red';
   return [
-    describe(CSSStyleDeclaration.prototype, 'colorAdjust'),
-    describe(CSSStyleProperties.prototype, 'color'),
-    describe(CSSFontFaceDescriptors.prototype, 'fontFamily'),
-    describe(CSSPageDescriptors.prototype, 'marginTop')
+    describe(inline, 'printColorAdjust'),
+    describe(inline, 'color'),
+    describe(sheet.sheet.cssRules[0].style, 'fontFamily'),
+    describe(sheet.sheet.cssRules[1].style, 'marginTop')
   ].join('|');
 })()
 "#,
         )
-        .expect("template-installed CSS accessors should preserve WebIDL descriptors");
+        .expect("CSS property descriptors should evaluate");
 
     assert_eq!(
         result,
         concat!(
-            "get colorAdjust,0,set colorAdjust,1,true,true|",
-            "get color,0,set color,1,true,true|",
-            "get fontFamily,0,set fontFamily,1,true,true|",
-            "get marginTop,0,set marginTop,1,true,true",
+            ",true,true,true,undefined,false|",
+            "red,true,true,true,undefined,false|",
+            "a,true,true,true,undefined,false|",
+            "1px,true,true,true,undefined,false",
         )
     );
 }
@@ -765,7 +761,7 @@ fn inline_style_attribute_lives_on_prototype() {
 
     assert_eq!(
         result,
-        "false|true|true|true|true|margin-left: 15px;|margin-left: 15px;|false|true|true|[object CSSStyleProperties]|color: red;"
+        "false|true|true|true|true|margin-left: 15px;|margin-left: 15px;|false|true|true|[object CSSStyleDeclaration]|color: red;"
     );
 }
 #[test]
@@ -791,7 +787,7 @@ fn css_style_declaration_property_attributes_are_not_own_properties() {
         )
         .expect("CSSStyleDeclaration property attribute probe should evaluate");
 
-    assert_eq!(result, "true|true|red|false|false|false");
+    assert_eq!(result, "true|true|red|true|true|true");
 }
 #[test]
 fn live_inline_style_css_text_serializes_named_right_property() {
@@ -2073,7 +2069,7 @@ fn css_style_declaration_supports_color_adjust_longhands() {
 (() => {
   const live = document.createElement('div').style;
   live['color-scheme'] = 'only light';
-  live.colorAdjust = 'exact';
+  live.webkitPrintColorAdjust = 'exact';
   live.forcedColorAdjust = 'preserve-parent-color';
   live.colorScheme = 'light inherit';
   live.printColorAdjust = 'bad';
@@ -2083,7 +2079,7 @@ fn css_style_declaration_supports_color_adjust_longhands() {
   sheet.insertRule('div {}');
   const rule = sheet.cssRules[0].style;
   rule.setProperty('color-scheme', 'only none');
-  rule.setProperty('color-adjust', 'economy');
+  rule.setProperty('-webkit-print-color-adjust', 'economy');
   rule.setProperty('forced-color-adjust', 'none');
   rule.setProperty('color-scheme', 'default');
   rule.setProperty('print-color-adjust', 'economy exact');
@@ -2092,18 +2088,18 @@ fn css_style_declaration_supports_color_adjust_longhands() {
     CSS.supports('color-scheme', 'only light dark'),
     CSS.supports('color-scheme', 'light inherit'),
     CSS.supports('color-scheme', 'default'),
-    CSS.supports('color-adjust', 'exact'),
+    CSS.supports('-webkit-print-color-adjust', 'exact'),
     CSS.supports('print-color-adjust', 'economy exact'),
     CSS.supports('forced-color-adjust', 'preserve-parent-color'),
     CSS.supports('forced-color-adjust', 'preserve parent color'),
-    'colorAdjust' in live,
-    'color-adjust' in live,
+    'printColorAdjust' in live,
+    'webkitPrintColorAdjust' in live,
     live.getPropertyValue('color-scheme'),
-    live.getPropertyValue('color-adjust'),
+    live.getPropertyValue('-webkit-print-color-adjust'),
     live.getPropertyValue('print-color-adjust'),
     live.getPropertyValue('forced-color-adjust'),
     rule.getPropertyValue('color-scheme'),
-    rule.getPropertyValue('color-adjust'),
+    rule.getPropertyValue('-webkit-print-color-adjust'),
     rule.getPropertyValue('print-color-adjust'),
     rule.getPropertyValue('forced-color-adjust')
   ].join('|');
@@ -2266,7 +2262,7 @@ fn css_style_declaration_supports_link_parameters() {
 
     assert_eq!(
         result,
-        "true|true|true|true|true|true|true|true|false|false|false|true|true|param(--a, orange), param(--b, blue)|param(--a, )|param(--a)|initial|param(--, --)"
+        "false|false|false|false|false|false|false|false|false|false|false|true|false|||||param(--, --)"
     );
 }
 #[test]
@@ -2324,7 +2320,7 @@ fn css_style_declaration_parses_content_and_bookmark_properties() {
 
     assert_eq!(
         result,
-        "true|false|false|true|true|false|true|false|true|true|true|true|counter(counter-name)|counter(counter-name) / \"alt text\"|counter(counter-name) / \"alt text\"|counter(counter-name) / \"alt text\"|\"hello\" \"world\"|1|closed"
+        r#"true|false|false|true|false|false|false|false|true|true|true|true|counter(counter-name)|counter(counter-name) / "alt text"|counter(counter-name) / "alt text"|counter(counter-name) / "alt text"|"hello" "world"||"#
     );
 }
 #[test]

@@ -26,6 +26,7 @@ pub(in crate::context_bootstrap) enum ValueEventKind {
     WebGlContext,
     ToolActivated,
     ToolCancel,
+    TaskPriorityChange,
 }
 
 impl ValueEventKind {
@@ -37,12 +38,13 @@ impl ValueEventKind {
             Self::WebGlContext => "WebGLContextEvent",
             Self::ToolActivated => "ToolActivatedEvent",
             Self::ToolCancel => "ToolCancelEvent",
+            Self::TaskPriorityChange => "TaskPriorityChangeEvent",
         }
     }
 
     fn length(self) -> i32 {
         match self {
-            Self::Blob => 2,
+            Self::Blob | Self::TaskPriorityChange => 2,
             _ => 1,
         }
     }
@@ -106,6 +108,18 @@ struct ToolActivatedEventPrototypeDeclaration {
 struct ToolCancelEventPrototypeDeclaration {
     #[webapi(accessor_property = "toolName", getter = payload_getter, data = v8str(scope, TOOL_NAME_SLOT))]
     tool_name: (),
+}
+
+/// 只含 Event 基础成员的初始化字典。
+#[derive(webidl::WebIdlDictionary)]
+#[webidl(prefix = "EventInit")]
+struct PlainEventInit {
+    #[webidl(default = false)]
+    bubbles: bool,
+    #[webidl(default = false)]
+    cancelable: bool,
+    #[webidl(default = false)]
+    composed: bool,
 }
 
 #[derive(webidl::WebIdlDictionary)]
@@ -262,17 +276,12 @@ fn value_event_constructor<'s>(
         Some(3) => ValueEventKind::WebGlContext,
         Some(4) => ValueEventKind::ToolActivated,
         Some(5) => ValueEventKind::ToolCancel,
+        Some(6) => ValueEventKind::TaskPriorityChange,
         _ => return,
     };
-    if !args.is_construct_call() {
-        throw_type_error(scope, &format!("{} requires 'new'.", kind.name()));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.name()) { return; }
     if args.length() < kind.length() {
-        throw_type_error(
-            scope,
-            &format!("{} requires {} arguments.", kind.name(), kind.length()),
-        );
+        throw_type_error(scope, &format!("Failed to construct '{}': 1 argument required, but only 0 present.", kind.name()));
         return;
     }
     let Some(event_type) = args.get(0).to_string(scope) else {
@@ -342,6 +351,11 @@ fn value_event_constructor<'s>(
                 );
                 (parsed.bubbles, parsed.cancelable, parsed.composed)
             }
+            ValueEventKind::TaskPriorityChange => {
+                let parsed = webidl::parse_dictionary_object::<PlainEventInit>(scope, dictionary)?;
+                crate::context_bootstrap::window_members::task_signal::initialize_priority_change_event(scope, state, dictionary)?;
+                (parsed.bubbles, parsed.cancelable, parsed.composed)
+            }
             ValueEventKind::ToolActivated | ValueEventKind::ToolCancel => {
                 let parsed = webidl::parse_dictionary_object::<ToolEventInit>(scope, dictionary)?;
                 set_event_private_value(scope, state, TOOL_NAME_SLOT, parsed.tool_name.into());
@@ -366,4 +380,13 @@ fn value_event_constructor<'s>(
     if initialize_event_wrapper(scope, args.this(), state).is_some() {
         rv.set(args.this().into());
     }
+}
+
+/// 建立浏览器派发的 `WebGLContextEvent`；`cancelable` 仅 `webglcontextlost` 为真，不冒泡。初始化失败返回 None。
+pub(in crate::context_bootstrap) fn new_trusted_webgl_context_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, cancelable: bool) -> Option<v8::Local<'s, v8::Object>> {
+    let constructor = crate::context_bootstrap::shared::global_constructor_object(scope, "WebGLContextEvent").and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let options = new_null_prototype_object(scope);
+    let cancelable = v8::Boolean::new(scope, cancelable).into();
+    options.set(scope, v8str(scope, "cancelable").into(), cancelable)?;
+    constructor.new_instance(scope, &[v8str(scope, event_type).into(), options.into()])
 }

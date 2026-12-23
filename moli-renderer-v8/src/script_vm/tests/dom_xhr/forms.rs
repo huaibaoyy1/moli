@@ -313,7 +313,7 @@ fn common_element_reflected_setters_apply_webidl_conversion() {
 
     assert_eq!(
         result,
-        "throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|https://common-reflected-setters-webidl.test/undefined|throw:TypeError|null|throw:TypeError|captions/CAPTIONS"
+        "throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|null|throw:RangeError|undefined|throw:TypeError|auto|throw:RangeError|https://common-reflected-setters-webidl.test/undefined|throw:TypeError|null|throw:TypeError|captions/CAPTIONS"
     );
 }
 #[test]
@@ -1256,7 +1256,7 @@ fn detached_form_submit_and_reset_methods_use_local_events() {
 
     assert_eq!(
         result,
-        "function:function:function|function:function:function:function:function|0|4:true|text:TypeError|buttonReset:TypeError|buttonButton:TypeError|other:NotFoundError|empty-form-owner:true|empty-form:NotFoundError|reset-event:true:true|reset:1:b:1|reset-event:true:true|prevented-reset:a:0"
+        "function:function:function|function:function:function:function:function|0|4:true|text:TypeError|buttonReset:TypeError|buttonButton:TypeError|other:NotFoundError|empty-form-owner:true|empty-form:NotFoundError|reset:0:a:0|prevented-reset:a:0"
     );
 }
 
@@ -2558,7 +2558,7 @@ async fn child_click_uses_pre_dispatch_button_activation_target_after_dom_remova
     );
     assert_eq!(
         server.finish_targets().await,
-        vec!["/path/does_not_exist.html"]
+        vec!["/path/does_not_exist.html?"]
     );
 }
 
@@ -2817,7 +2817,7 @@ async fn programmatic_form_submit_keeps_successive_distinct_child_targets() {
     assert!(
         requests
             .iter()
-            .all(|request| request == "GET /path/formaction.html HTTP/1.1"),
+            .all(|request| request == "GET /path/formaction.html? HTTP/1.1"),
         "unexpected multi-target form requests: {requests:?}"
     );
 }
@@ -4259,7 +4259,7 @@ fn keyboard_activation_click_preserves_modifiers() {
 
     assert_eq!(
         result,
-        "true|box:1:true:true:false:false|button:1:true:true:false:false"
+        "true|box:0:true:true:false:false|button:0:true:true:false:false"
     );
 }
 
@@ -5885,7 +5885,7 @@ fn collection_webidl_members_live_on_interface_prototypes() {
 
     assert_eq!(
         result,
-        r#"{"own":{"htmlLength":false,"nodeLength":false,"optionsLength":false,"optionsSelectedIndex":false,"optionsAdd":false,"radioValue":false},"chains":[true,true],"accessors":{"htmlLength":"get length:0:::true:true","nodeLength":"get length:0:::true:true","optionsLength":"get length:0:set length:1:true:true","selectedIndex":"get selectedIndex:0:set selectedIndex:1:true:true","radioValue":"get value:0:set value:1:true:true"},"methods":{"htmlItem":"item:1:true:true:true","namedItem":"namedItem:1:true:true:true","nodeItem":"item:1:false:true:true","add":"add:1:true:true:true","remove":"remove:1:true:true:true"},"borrowed":[2,1,"second",false,true],"forged":["TypeError","TypeError","TypeError"],"crossBrand":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"],"tags":["[object HTMLOptionsCollection]","[object RadioNodeList]"]}"#
+        r#"{"own":{"htmlLength":false,"nodeLength":false,"optionsLength":false,"optionsSelectedIndex":false,"optionsAdd":false,"radioValue":false},"chains":[true,true],"accessors":{"htmlLength":"get length:0:::true:true","nodeLength":"get length:0:::true:true","optionsLength":"get length:0:set length:1:true:true","selectedIndex":"get selectedIndex:0:set selectedIndex:1:true:true","radioValue":"get value:0:set value:1:true:true"},"methods":{"htmlItem":"item:1:true:true:true","namedItem":"namedItem:1:true:true:true","nodeItem":"item:1:true:true:true","add":"add:1:true:true:true","remove":"remove:1:true:true:true"},"borrowed":[2,1,"second",false,true],"forged":["TypeError","TypeError","TypeError"],"crossBrand":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"],"tags":["[object HTMLOptionsCollection]","[object RadioNodeList]"]}"#
     );
 }
 

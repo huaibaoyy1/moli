@@ -192,8 +192,10 @@
 //!
 //! `returns_promise` on a method (including a static method) or accessor getter
 //! converts synchronous exceptions from both the receiver check and the callback
-//! into rejected Promises in the callback's realm. Successful return values are
-//! unchanged, so cached Promise identity is preserved. An accessor setter still
+//! into rejected Promises in the callback's realm. A returned Promise is
+//! unchanged, so cached Promise identity is preserved; any other result becomes
+//! a fulfilled Promise unless `returns_promise = raw` is used. `self_checked`
+//! leaves receiver and missing-argument checks to the callback. An accessor setter still
 //! throws synchronously. Callback data and native function descriptors are
 //! unchanged: these adapters are Rust callbacks, not JavaScript wrappers.
 //! 带 interface 的 Promise 成员在 receiver 失败时保留 Chrome 的成员上下文：
@@ -249,6 +251,7 @@ mod brand;
 pub mod debug;
 mod callback;
 mod trace;
+mod constructor_rules;
 mod declaration;
 mod error;
 mod interface;
@@ -258,6 +261,7 @@ mod value;
 
 pub mod __private;
 
+pub use constructor_rules::{required_constructor_arguments, throw_constructor_misuse};
 pub use interface::WebApiInterfaceDescriptor;
 pub use moli_webapi_declare_derive::{WebApiFunctionTemplate, WebApiObject};
 pub use v8;

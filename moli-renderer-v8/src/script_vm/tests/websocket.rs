@@ -276,7 +276,7 @@ fn websocket_constructor_rejects_invalid_url_and_protocols() {
 
     assert_eq!(
         result,
-        "SyntaxError:true|SyntaxError:true|SyntaxError:true|SyntaxError:true|SyntaxError:true|ws://127.0.0.1:65535/relative"
+        "SyntaxError:true|SyntaxError:true|SyntaxError:true|ok|SyntaxError:true|ws://127.0.0.1:65535/relative"
     );
 }
 
@@ -499,12 +499,12 @@ fn websocket_wpt_target_event_target_listener_options_and_objects() {
                 throw new Error(`WebSocket simple EventTarget internals should not be reflected: ${simpleOwn.join(',')}`);
             }
             const expected = {
-                addEventListener: 'true:true:true:true:function:0:addEventListener',
-                removeEventListener: 'true:true:true:true:function:0:removeEventListener',
-                dispatchEvent: 'true:true:true:true:function:0:dispatchEvent'
+                addEventListener: 'true:true:true:true:function:2:addEventListener',
+                removeEventListener: 'true:true:true:true:function:2:removeEventListener',
+                dispatchEvent: 'true:true:true:true:function:1:dispatchEvent'
             };
             for (const [name, shape] of Object.entries(expected)) {
-                const descriptor = Object.getOwnPropertyDescriptor(socket, name);
+                const descriptor = Object.getOwnPropertyDescriptor(EventTarget.prototype, name);
                 const actual = [
                     !!descriptor,
                     descriptor && descriptor.enumerable,
@@ -713,10 +713,11 @@ fn websocket_wpt_target_constructor_syntaxerror_names_for_url_and_protocol_valid
                 }
                 throw new Error('expected SyntaxError, got no exception');
             }
-            expectSyntaxError(() => new WebSocket('ws://web platform.test/socket'));
+            expectSyntaxError(() => new WebSocket('wss://['));
             expectSyntaxError(() => new WebSocket('wss://example.test/socket#fragment'));
             expectSyntaxError(() => new WebSocket('wss://example.test/socket', 'bad protocol'));
-            expectSyntaxError(() => new WebSocket('wss://example.test/socket', ['chat', 'CHAT']));
+            expectSyntaxError(() => new WebSocket('wss://example.test/socket', ['chat', 'chat']));
+            new WebSocket('wss://example.test/socket', ['chat', 'CHAT']);
             return 'ok';
         })()
         "#,
@@ -768,7 +769,7 @@ fn websocket_wpt_target_protocol_token_validation_matches_wpt() {
                                     'bad;protocol', 'bad=protocol', '\u007F', '\u0080echo']) {
                 expectSyntaxError(protocol);
             }
-            expectSyntaxError(['echo', 'ECHO']);
+            expectSyntaxError(['echo', 'echo']);
             const socket = new WebSocket('wss://example.test/socket', [
                 'echo',
                 "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -867,21 +868,15 @@ fn websocket_wpt_target_loopback_websocket_is_allowed_from_secure_context() {
 }
 
 #[test]
-fn websocket_wpt_target_insecure_websocket_is_blocked_from_loopback_secure_context() {
+fn websocket_from_http_loopback_page_may_use_insecure_scheme() {
     let mut vm = new_storage_test_vm("http://localhost/");
 
     vm.eval(
         r#"
         (() => {
-            try {
-                new WebSocket('ws://insecure.example.test/socket');
-            } catch (error) {
-                if (error && error.name === 'SecurityError') {
-                    return 'ok';
-                }
-                throw new Error(`expected SecurityError, got ${error && error.name}`);
-            }
-            throw new Error('expected insecure WebSocket construction to throw');
+            const socket = new WebSocket('ws://insecure.example.test/socket');
+            if (socket.url !== 'ws://insecure.example.test/socket') throw new Error(socket.url);
+            return 'ok';
         })()
         "#,
     )
@@ -938,15 +933,9 @@ fn websocket_wpt_target_constructor_rejects_url_with_space() {
     vm.eval(
         r#"
         (() => {
-            try {
-                new WebSocket('wss://web platform.test/socket');
-            } catch (error) {
-                if (error && error.name === 'SyntaxError') {
-                    return 'ok';
-                }
-                throw new Error(`expected SyntaxError, got ${error && error.name}`);
-            }
-            throw new Error('expected URL with space to throw');
+            const socket = new WebSocket('wss://web platform.test/socket');
+            if (socket.url !== 'wss://web%20platform.test/socket') throw new Error(socket.url);
+            return 'ok';
         })()
         "#,
     )
@@ -1092,7 +1081,7 @@ fn websocket_wpt_target_constructor_identity_and_string_tags() {
 
     assert_eq!(
         result,
-        "1|WebSocket|true|[object WebSocket]|[object WebSocket]|[object WebSocketPrototype]"
+        "1|WebSocket|true|[object WebSocket]|[object WebSocket]|[object WebSocket]"
     );
 }
 
@@ -1708,6 +1697,7 @@ fn websocket_stream_backing_slots_ignore_reflection_and_spoofing() {
                 const urlDescriptor = Object.getOwnPropertyDescriptor(WebSocketStream.prototype, 'url');
                 const openedDescriptor = Object.getOwnPropertyDescriptor(WebSocketStream.prototype, 'opened');
                 const closedDescriptor = Object.getOwnPropertyDescriptor(WebSocketStream.prototype, 'closed');
+                const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
                 return JSON.stringify({
                     internalNamesBefore,
                     descriptors: [
@@ -1718,9 +1708,9 @@ fn websocket_stream_backing_slots_ignore_reflection_and_spoofing() {
                     url: stream.url,
                     openedSame: stream.opened === opened,
                     closedSame: stream.closed === closed,
-                    fakeUrl: urlDescriptor.get.call(fake),
-                    fakeOpened: String(openedDescriptor.get.call(fake)),
-                    fakeClosed: String(closedDescriptor.get.call(fake))
+                    fakeUrl: attempt(() => urlDescriptor.get.call(fake)),
+                    fakeOpened: attempt(() => String(openedDescriptor.get.call(fake))),
+                    fakeClosed: attempt(() => String(closedDescriptor.get.call(fake)))
                 });
             })()
             "#,
@@ -1729,7 +1719,7 @@ fn websocket_stream_backing_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"internalNamesBefore":[],"descriptors":["url:function:get url:0:undefined:true:true","opened:function:get opened:0:undefined:true:true","closed:function:get closed:0:undefined:true:true"],"url":"wss://example.test/socket","openedSame":true,"closedSame":true,"fakeUrl":"","fakeOpened":"undefined","fakeClosed":"undefined"}"#
+        r#"{"internalNamesBefore":[],"descriptors":["url:function:get url:0:undefined:true:true","opened:function:get opened:0:undefined:true:true","closed:function:get closed:0:undefined:true:true"],"url":"wss://example.test/socket","openedSame":true,"closedSame":true,"fakeUrl":"TypeError","fakeOpened":"[object Promise]","fakeClosed":"[object Promise]"}"#
     );
 }
 
@@ -1868,7 +1858,7 @@ fn websocket_wpt_target_websocket_stream_options_validation_surface() {
 
     assert_eq!(
         result,
-        "TypeError:true|TypeError:true|TypeError:true|SyntaxError:true|SyntaxError:true|wss://websocket-wpt-target.test/array|true|wss://websocket-wpt-target.test/iterable|wss://websocket-wpt-target.test/none"
+        "TypeError:true|TypeError:true|TypeError:true|SyntaxError:true|ok|wss://websocket-wpt-target.test/array|true|wss://websocket-wpt-target.test/iterable|wss://websocket-wpt-target.test/none"
     );
 }
 

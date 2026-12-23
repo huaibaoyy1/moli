@@ -13,6 +13,12 @@ pub(crate) fn ensure_worker_script_mime_acceptable(
         .map_err(|error| worker_script_mime_error_message(script_url, error))
 }
 
+/// 经典 Worker 主脚本的 MIME 检查：与 `<script>` 相同，只拒绝图片、音视频、CSV 与 nosniff 下的非脚本类型。
+pub(crate) fn ensure_classic_worker_main_script_mime(script_url: &Url, headers: &[(String, Vec<u8>)], body: &[u8]) -> Result<(), String> {
+    check_script_response_mime(headers, body, FetchDestination::Worker, false)
+        .map_err(|error| worker_script_mime_error_message(script_url, error))
+}
+
 pub(crate) fn worker_response_content_type(headers: &[(String, Vec<u8>)]) -> Option<String> {
     extract_response_mime_type(headers).map(|mime| mime.to_string())
 }
@@ -47,6 +53,18 @@ mod tests {
         )];
 
         assert!(ensure_worker_script_mime_acceptable(&url, &headers, b"").is_ok());
+    }
+
+    #[test]
+    fn classic_worker_main_script_follows_script_element_mime_rules() {
+        let url = Url::parse("https://example.test/worker").expect("valid url");
+        for (mime, nosniff, accepted) in [("text/html", false, true), ("", false, true), ("image/png", false, false), ("text/csv", false, false), ("text/html", true, false), ("text/javascript", true, true)] {
+            let mut headers = vec![("content-type".to_owned(), mime.as_bytes().to_vec())];
+            if nosniff {
+                headers.push(("x-content-type-options".to_owned(), b"nosniff".to_vec()));
+            }
+            assert_eq!(ensure_classic_worker_main_script_mime(&url, &headers, b"").is_ok(), accepted, "{mime} {nosniff}");
+        }
     }
 
     #[test]

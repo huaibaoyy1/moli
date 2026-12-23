@@ -299,6 +299,7 @@ pub(super) use super::stream_objects::{
     writable_stream_default_writer_constructor_callback,
 };
 pub(super) use compression::compression_stream_constructor_callback;
+pub(crate) use constructors::decoded_text_stream;
 pub(super) use constructors::{
     byte_length_queuing_strategy_constructor_callback, count_queuing_strategy_constructor_callback,
     readable_stream_constructor_callback, text_decoder_stream_constructor_callback,

@@ -87,13 +87,31 @@ fn child_window_cross_origin_named_getter<'s>(
     let Some(surface) = child_window_cross_origin_access_surface(scope, holder) else {
         return v8::Intercepted::kNo;
     };
-    if surface.has_own_property(scope, key).unwrap_or(false)
-        && let Some(value) = cross_origin_surface_get(scope, holder, surface, key.into())
-    {
-        rv.set(value);
-        return v8::Intercepted::kYes;
+    let name = cross_origin_key_text(scope, key.into());
+    if !CROSS_ORIGIN_DENIED_WINDOW_PROPERTIES.contains(&name.as_str()) {
+        if surface.has_own_property(scope, key).unwrap_or(false)
+            && let Some(value) = cross_origin_surface_get(scope, holder, surface, key.into())
+        {
+            rv.set(value);
+            return v8::Intercepted::kYes;
+        }
+        if main_page::is_main_surface(scope, surface)
+            && let Some(window) = main_page::named_child_window(scope, holder, &name)
+        {
+            rv.set(window.into());
+            return v8::Intercepted::kYes;
+        }
     }
-    v8::Intercepted::kNo
+    throw_cross_origin_property_error(scope, "read a named property", &format!("'{name}'"), "Window");
+    v8::Intercepted::kYes
+}
+
+/// 属性键的可读文本，仅用于比较与报错；Symbol 写成 `Symbol(描述)`，无错误。
+fn cross_origin_key_text(scope: &mut v8::PinScope<'_, '_>, key: v8::Local<'_, v8::Value>) -> String {
+    match v8::Local::<v8::Symbol>::try_from(key) {
+        Ok(symbol) => format!("Symbol({})", symbol.description(scope).to_rust_string_lossy(scope)),
+        Err(_) => key.to_rust_string_lossy(scope),
+    }
 }
 
 fn cross_origin_surface_get<'s>(
@@ -135,7 +153,9 @@ fn child_window_cross_origin_named_setter<'s>(
         }
         return v8::Intercepted::kYes;
     }
-    v8::Intercepted::kNo
+    let name = cross_origin_key_text(scope, key.into());
+    throw_cross_origin_property_error(scope, "set a named property", &format!("'{name}'"), "Window");
+    v8::Intercepted::kYes
 }
 
 fn child_window_cross_origin_named_query<'s>(
@@ -215,7 +235,8 @@ fn child_window_cross_origin_indexed_getter<'s>(
             .has_own_property(scope, v8_string(scope, &index.to_string()).unwrap().into())
             .unwrap_or(false)
     {
-        return v8::Intercepted::kNo;
+        throw_cross_origin_property_error(scope, "read an indexed property", &format!("[{index}]"), "Window");
+        return v8::Intercepted::kYes;
     }
     match surface.get_index(scope, index) {
         Some(value) => rv.set(value),
@@ -359,22 +380,37 @@ fn cross_origin_accessing_context<'s>(
 }
 
 pub(crate) fn throw_cross_origin_location_security_error(scope: &mut v8::PinScope<'_, '_>) {
+    throw_cross_origin_security_error(scope, "");
+}
+
+/// 抛出带属性名的跨域访问错误；参数依次为作用域、动作、属性文本（含引号或方括号）和接口名，无返回值。
+fn throw_cross_origin_property_error(scope: &mut v8::PinScope<'_, '_>, action: &str, property: &str, interface: &str) {
+    let preposition = if action.starts_with("set") { "on" } else { "from" };
+    throw_cross_origin_security_error(scope, &format!("Failed to {action} {property} {preposition} '{interface}': "));
+}
+
+/// 在访问者 Realm 中抛出 `SecurityError`，正文带访问者来源；参数为作用域与前缀，无返回值。
+fn throw_cross_origin_security_error(scope: &mut v8::PinScope<'_, '_>, prefix: &str) {
     let accessing_context = {
         let context = cross_origin_accessing_context(scope);
         v8::Global::new(scope, context)
     };
     let accessing_context = v8::Local::new(scope, &accessing_context);
-    if accessing_context == scope.get_current_context() {
-        throw_dom_exception(scope, "SecurityError", 18, CROSS_ORIGIN_ACCESS_ERROR);
-        return;
-    }
-    let accessing_scope = &mut v8::ContextScope::new(scope, accessing_context);
-    throw_dom_exception(
-        accessing_scope,
-        "SecurityError",
-        18,
-        CROSS_ORIGIN_ACCESS_ERROR,
-    );
+    let origin = crate::util::context_host_ptr_from_context_slot(accessing_context)
+        .and_then(|host| {
+            let host = unsafe { &*host };
+            match host.window_execution_context_identity_for_access_check(accessing_context)?.dispatch_scope() {
+                super::super::OwnerDispatchScope::Child(handle) => host.child_browsing_context_target_origin(handle),
+                super::super::OwnerDispatchScope::Top => Some(host.main_document_security_origin()),
+                super::super::OwnerDispatchScope::LightweightPopup(popup_id) => host.lightweight_popup_origin(popup_id),
+            }
+        })
+        .unwrap_or_else(|| "null".to_owned());
+    let message = format!("{prefix}Blocked a frame with origin \"{origin}\" from accessing a cross-origin frame.");
+    // 访问检查的报错在 Chrome 中不带 “Failed to execute” 前缀，直接抛出而不登记待补前缀。
+    let scope = &mut v8::ContextScope::new(scope, accessing_context);
+    let exception = crate::context_bootstrap::new_dom_exception_value(scope, &message, "SecurityError");
+    scope.throw_exception(exception);
 }
 
 fn is_cross_origin_location_href_key_value<'s>(
@@ -392,16 +428,20 @@ fn cross_origin_location_proxy_get_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if is_cross_origin_location_href_key_value(scope, args.get(1)) {
-        throw_cross_origin_location_security_error(scope);
-        return;
-    }
     let Ok(target) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         rv.set_undefined();
         return;
     };
     let receiver = v8::Local::<v8::Object>::try_from(args.get(2)).unwrap_or(target);
     let surface = main_page::location_access_surface(scope, target).unwrap_or(target);
+    let name = cross_origin_key_text(scope, args.get(1));
+    let exposed = name != "href"
+        && !CROSS_ORIGIN_LOCATION_DENIED_PROPERTIES.contains(&name.as_str())
+        && v8::Local::<v8::Name>::try_from(args.get(1)).is_ok_and(|key| surface.has_own_property(scope, key).unwrap_or(false));
+    if !exposed {
+        throw_cross_origin_property_error(scope, "read a named property", &format!("'{name}'"), "Location");
+        return;
+    }
     let accessing_context = cross_origin_accessing_context(scope);
     let scope = &mut v8::ContextScope::new(scope, accessing_context);
     match surface.get_with_receiver(scope, args.get(1), receiver) {
@@ -466,16 +506,8 @@ fn cross_origin_location_proxy_set_callback<'s>(
         return;
     };
     if !is_cross_origin_location_href_key_value(scope, args.get(1)) {
-        let receiver = v8::Local::<v8::Object>::try_from(args.get(3)).unwrap_or(target);
-        rv.set(
-            v8::Boolean::new(
-                scope,
-                target
-                    .set_with_receiver(scope, args.get(1), args.get(2), receiver)
-                    .unwrap_or(false),
-            )
-            .into(),
-        );
+        let name = cross_origin_key_text(scope, args.get(1));
+        throw_cross_origin_property_error(scope, "set a named property", &format!("'{name}'"), "Location");
         return;
     }
     let Some(receiver) = cross_origin_location_proxy_set_receiver(scope, target, args.get(3))

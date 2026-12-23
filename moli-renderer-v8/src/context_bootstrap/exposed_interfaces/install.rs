@@ -18,10 +18,11 @@ use crate::util::{
 
 const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitURL", "URL"),
-    ("webkitAudioContext", "AudioContext"),
     ("WebKitCSSMatrix", "DOMMatrix"),
+    ("webkitMediaStream", "MediaStream"),
     ("webkitRTCPeerConnection", "RTCPeerConnection"),
     ("WebKitMutationObserver", "MutationObserver"),
+    ("FeaturePolicy", "PermissionsPolicy"),
 ];
 
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(
@@ -292,11 +293,6 @@ pub(in crate::context_bootstrap) fn install_interface_template_metadata<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
     name: &'static str,
 ) {
-    if name == "WebSocket" {
-        // WebSocket exposes a legacy dynamic @@toStringTag accessor which
-        // distinguishes the prototype object from ordinary instances.
-        return;
-    }
     let prototype = template.prototype_template(scope);
     prototype.set_with_attr(
         v8::Symbol::get_to_string_tag(scope).into(),

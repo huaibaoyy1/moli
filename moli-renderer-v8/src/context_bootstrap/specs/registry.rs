@@ -185,14 +185,6 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
         kind: ConstructorKind::CssUnitValue,
     },
     ConstructorSpec {
-        interface: web_api_interfaces::CSSFontFaceDescriptors::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
-    },
-    ConstructorSpec {
-        interface: web_api_interfaces::CSSPageDescriptors::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
-    },
-    ConstructorSpec {
         interface: web_api_interfaces::CSSFontFeatureValuesMap::DESCRIPTOR,
         kind: ConstructorKind::Illegal,
     },
@@ -682,7 +674,7 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
     },
     ConstructorSpec {
         interface: web_api_interfaces::IntersectionObserverEntry::DESCRIPTOR,
-        kind: ConstructorKind::IntersectionObserverEntry,
+        kind: ConstructorKind::Illegal,
     },
     ConstructorSpec {
         interface: web_api_interfaces::EventTarget::DESCRIPTOR,
@@ -981,7 +973,7 @@ const CONSTRUCTOR_SPECS_AFTER_STREAMS: &[ConstructorSpec] = &[
     },
     ConstructorSpec {
         interface: web_api_interfaces::Path2D::DESCRIPTOR,
-        kind: ConstructorKind::Unsupported,
+        kind: ConstructorKind::Path2D,
     },
     ConstructorSpec {
         interface: web_api_interfaces::OffscreenCanvas::DESCRIPTOR,

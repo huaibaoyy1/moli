@@ -27,9 +27,6 @@ impl AudioEventKind {
             Self::Completion => "OfflineAudioCompletionEvent",
         }
     }
-    fn length(self) -> i32 {
-        2
-    }
 }
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioProcessingEvent, receiver)]
@@ -123,17 +120,7 @@ fn audio_event_constructor<'s>(
         Some(1) => AudioEventKind::Completion,
         _ => return,
     };
-    if !args.is_construct_call() {
-        throw_type_error(scope, &format!("{} requires 'new'.", kind.name()));
-        return;
-    }
-    if args.length() < kind.length() {
-        throw_type_error(
-            scope,
-            &format!("{} requires {} arguments.", kind.name(), kind.length()),
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.name()) { return; }
     let Some(event_type) = args.get(0).to_string(scope) else {
         return;
     };

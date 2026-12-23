@@ -8,6 +8,7 @@ use url::Url;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DocumentPermissionsPolicy {
     gamepad: bool,
+    fullscreen: bool,
     tools: bool,
     tools_allowlist: Option<ToolsAllowlist>,
 }
@@ -16,6 +17,7 @@ impl Default for DocumentPermissionsPolicy {
     fn default() -> Self {
         Self {
             gamepad: true,
+            fullscreen: true,
             tools: true,
             tools_allowlist: None,
         }
@@ -27,6 +29,11 @@ impl DocumentPermissionsPolicy {
         self.gamepad
     }
 
+    /// 文档是否获准使用全屏；决定 `document.fullscreenEnabled`。
+    pub(crate) const fn fullscreen_enabled(&self) -> bool {
+        self.fullscreen
+    }
+
     pub(crate) const fn tools_enabled(&self) -> bool {
         self.tools
     }
@@ -34,6 +41,7 @@ impl DocumentPermissionsPolicy {
     pub(crate) fn intersect(&self, other: &Self) -> Self {
         Self {
             gamepad: self.gamepad && other.gamepad,
+            fullscreen: self.fullscreen && other.fullscreen,
             tools: self.tools && other.tools,
             tools_allowlist: other.tools_allowlist.clone(),
         }
@@ -55,6 +63,9 @@ impl DocumentPermissionsPolicy {
                 if feature.trim().eq_ignore_ascii_case("gamepad") {
                     policy.gamepad = response_allowlist_allows_document(allowlist, document_url);
                 }
+                if feature.trim().eq_ignore_ascii_case("fullscreen") {
+                    policy.fullscreen = response_allowlist_allows_document(allowlist, document_url);
+                }
                 if feature.trim().eq_ignore_ascii_case("tools") {
                     policy.tools_allowlist = response_tools_allowlist(allowlist);
                     policy.tools =
@@ -71,6 +82,7 @@ impl DocumentPermissionsPolicy {
         child_origin: &url::Origin,
         source_origin: &url::Origin,
         allow_attribute: Option<&str>,
+        allow_fullscreen: bool,
     ) -> Self {
         let same_origin = parent_origin == child_origin;
         let gamepad = iframe_allow_feature(
@@ -81,6 +93,15 @@ impl DocumentPermissionsPolicy {
             source_origin,
         )
         .unwrap_or(true);
+        // `allow` 中没有写 fullscreen 时，`allowfullscreen` 属性等同于对所有来源放行。
+        let fullscreen = iframe_allow_feature(
+            allow_attribute,
+            "fullscreen",
+            parent_origin,
+            child_origin,
+            source_origin,
+        )
+        .unwrap_or(same_origin || allow_fullscreen);
         let tools = iframe_allow_feature(
             allow_attribute,
             "tools",
@@ -91,6 +112,7 @@ impl DocumentPermissionsPolicy {
         .unwrap_or(same_origin);
         Self {
             gamepad: self.gamepad && gamepad,
+            fullscreen: self.fullscreen && fullscreen,
             tools: self.tools
                 && self.tools_allows_origin(parent_origin, parent_origin)
                 && self.tools_allows_origin(child_origin, parent_origin)
@@ -234,7 +256,7 @@ mod tests {
             } else {
                 child.origin()
             };
-            self.delegated_to_child(&parent_origin, &child_origin, &child_origin, allow)
+            self.delegated_to_child(&parent_origin, &child_origin, &child_origin, allow, false)
         }
     }
 

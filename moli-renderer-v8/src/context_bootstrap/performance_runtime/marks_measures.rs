@@ -107,13 +107,6 @@ pub(in crate::context_bootstrap) fn performance_mark_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        webidl::throw_type_error(
-            scope,
-            "Failed to construct 'PerformanceMark': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<PerformanceMarkConstructorArgs>(scope, &args) else {
         return;
     };
@@ -191,7 +184,7 @@ fn prepare_performance_mark<'s>(
             scope,
             "SyntaxError",
             &format!(
-                "'{name}' is part of the PerformanceTiming interface and cannot be used as a mark name."
+                "'{name}' is part of the PerformanceTiming interface, and cannot be used as a mark name."
             ),
         );
         return None;
@@ -426,7 +419,7 @@ fn parse_performance_measure_arguments<'s>(
         if start.is_some() && options.duration.is_some() && end.is_some() {
             webidl::throw_type_error(
                 scope,
-                "PerformanceMeasureOptions must not define start, duration, and end together.",
+                "If a non-empty PerformanceMeasureOptions object was passed, it must not have all of its 'start', 'duration', and 'end' properties defined",
             );
             return None;
         }

@@ -225,6 +225,10 @@ fn new_response_instance<'s>(
     ctor.new_instance(scope, &[body, init])
 }
 
+/// `Request.clone()`：复制请求并让两边都能独立读取正文。
+///
+/// 复用构造流程复制全部字段；构造流程会把输入标为已使用，这里在确认原请求可用后恢复。
+/// 正文来自页面流时先分叉，原请求改用其中一支；正文已读或被锁时抛 `TypeError`。
 pub(in crate::network_host) fn request_clone_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -233,30 +237,31 @@ pub(in crate::network_host) fn request_clone_callback<'s>(
     let Some(this) = require_request_receiver(scope, args.this()) else {
         return;
     };
+    let stream = body_stream_object(scope, this);
     if body_already_used(scope, this, REQUEST_BODY_USED_SLOT)
-        || body_stream_object(scope, this)
-            .is_some_and(|stream| readable_body_stream_unusable(scope, stream))
+        || stream.is_some_and(|stream| readable_body_stream_unusable(scope, stream))
     {
-        throw_type_error(
-            scope,
-            "Failed to execute 'clone' on 'Request': body stream already used",
-        );
+        throw_type_error(scope, "Failed to execute 'clone' on 'Request': Request body is already used");
         return;
     }
-    let global = scope.get_current_context().global(scope);
-    let Some(ctor) = global.get(scope, v8str(scope, "Request").into()) else {
-        rv.set_undefined();
-        return;
+    let buffered = matches!(try_network_body_bytes_from_object(scope, this), Ok(Some(_)));
+    let original_branch = match stream.filter(|_| !buffered) {
+        Some(stream) => {
+            let Some((original, cloned)) = tee_body_stream(scope, stream) else {
+                throw_type_error(scope, "Failed to execute 'clone' on 'Request': Request body is already used");
+                return;
+            };
+            set_request_slot_value(scope, this, REQUEST_BODY_SLOT, cloned);
+            Some(original)
+        }
+        None => None,
     };
-    let Ok(ctor) = v8::Local::<v8::Function>::try_from(ctor) else {
-        rv.set_undefined();
-        return;
-    };
-    if let Some(clone) = ctor.new_instance(scope, &[this.into()]) {
-        rv.set(clone.into());
-    } else {
-        rv.set_undefined();
-    }
+    let clone = crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "Request")
+        .ok()
+        .and_then(|constructor| constructor.new_instance(scope, &[this.into()]));
+    if let Some(original) = original_branch { set_request_slot_value(scope, this, REQUEST_BODY_SLOT, original); }
+    set_request_slot_bool(scope, this, REQUEST_BODY_USED_SLOT, false);
+    if let Some(clone) = clone { rv.set(clone.into()); }
 }
 
 pub(in crate::network_host) fn response_clone_callback<'s>(
@@ -273,20 +278,19 @@ pub(in crate::network_host) fn response_clone_callback<'s>(
     {
         throw_type_error(
             scope,
-            "Failed to execute 'clone' on 'Response': body stream already used",
+            "Failed to execute 'clone' on 'Response': Response body is already used",
         );
         return;
     }
     let Some(realm) = this.get_creation_context(scope) else {
         return;
     };
-    let global = realm.global(scope);
-    let Some(ctor) = global.get(scope, v8str(scope, "Response").into()) else {
-        rv.set_undefined();
-        return;
+    // 取接收者所在 Realm 的原始构造函数；页面覆盖 window.Response 不影响克隆。
+    let constructor = {
+        let scope = &mut v8::ContextScope::new(scope, realm);
+        crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "Response").ok().map(|constructor| v8::Global::new(scope, constructor))
     };
-    let Ok(ctor) = v8::Local::<v8::Function>::try_from(ctor) else {
-        rv.set_undefined();
+    let Some(ctor) = constructor.map(|constructor| v8::Local::new(scope, constructor)) else {
         return;
     };
 
@@ -330,7 +334,7 @@ pub(in crate::network_host) fn response_clone_callback<'s>(
             Err(()) => {
                 throw_type_error(
                     scope,
-                    "Failed to execute 'clone' on 'Response': body stream already used",
+                    "Failed to execute 'clone' on 'Response': Response body is already used",
                 );
                 return;
             }
@@ -393,30 +397,22 @@ fn clone_response_readable_stream_body<'s>(
     if readable_stream_locked(scope, stream) {
         return Err(());
     }
-    let global = scope.get_current_context().global(scope);
-    let Some(tee) = crate::util::get_private_value(
-        scope,
-        global,
-        crate::network_host::BODY_STREAM_TEE_SLOT,
-    )
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return Err(());
-    };
-    let Some(branches) = tee.call(scope, v8::undefined(scope).into(), &[stream.into()]) else {
-        return Err(());
-    };
-    let Ok(branches) = v8::Local::<v8::Object>::try_from(branches) else {
-        return Err(());
-    };
-    let Some(original_branch) = branches.get_index(scope, 0) else {
-        return Err(());
-    };
-    let Some(clone_branch) = branches.get_index(scope, 1) else {
-        return Err(());
-    };
+    let (original_branch, clone_branch) = tee_body_stream(scope, stream).ok_or(())?;
     set_response_slot_value(scope, response, RESPONSE_BODY_SLOT, original_branch);
     Ok(Some(clone_branch))
+}
+
+/// 用不受页面改写影响的内部函数分叉正文流；返回（留给原对象的一支，给克隆的一支），流不可用时返回空。
+fn tee_body_stream<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
+) -> Option<(v8::Local<'s, v8::Value>, v8::Local<'s, v8::Value>)> {
+    let global = scope.get_current_context().global(scope);
+    let tee = crate::util::get_private_value(scope, global, crate::network_host::BODY_STREAM_TEE_SLOT)
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let branches = tee.call(scope, v8::undefined(scope).into(), &[stream.into()])?;
+    let branches = v8::Local::<v8::Object>::try_from(branches).ok()?;
+    Some((branches.get_index(scope, 0)?, branches.get_index(scope, 1)?))
 }
 
 fn readable_stream_locked(

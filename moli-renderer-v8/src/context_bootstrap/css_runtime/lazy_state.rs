@@ -1,4 +1,4 @@
-use super::highlights::{HighlightRuntimeState, build_highlight_runtime_state};
+use super::highlights::build_highlight_registry;
 use super::install::build_css_namespace;
 use super::registered_properties::set_css_owner_document_handle;
 use super::*;
@@ -13,42 +13,7 @@ const CSS_LAZY_STATE_INSTALLED_SLOT: &str = "__moliCssLazyStateInstalled";
 const CSS_NAMESPACE_SLOT: &str = "__moliCssNamespace";
 const CSS_NAMESPACE_MATERIALIZING_SLOT: &str = "__moliCssNamespaceMaterializing";
 const CSS_OWNER_DOCUMENT_SEED_SLOT: &str = "__moliCssOwnerDocumentSeed";
-const HIGHLIGHT_RUNTIME_MATERIALIZING_SLOT: &str = "__moliHighlightRuntimeMaterializing";
 const HIGHLIGHT_REGISTRY_SLOT: &str = "__moliHighlightRegistry";
-const HIGHLIGHT_CONSTRUCTOR_SLOT: &str = "__moliHighlightConstructor";
-const HIGHLIGHT_REGISTRY_CONSTRUCTOR_SLOT: &str = "__moliHighlightRegistryConstructor";
-
-#[derive(Clone, Copy)]
-enum CssGlobalLazyProperty {
-    Css,
-    Highlight,
-    HighlightRegistry,
-}
-
-impl CssGlobalLazyProperty {
-    const ALL: [(Self, &'static str); 3] = [
-        (Self::Css, "CSS"),
-        (Self::Highlight, "Highlight"),
-        (Self::HighlightRegistry, "HighlightRegistry"),
-    ];
-
-    const fn callback_data(self) -> u32 {
-        match self {
-            Self::Css => 0,
-            Self::Highlight => 1,
-            Self::HighlightRegistry => 2,
-        }
-    }
-
-    fn from_callback_data(value: u32) -> Option<Self> {
-        match value {
-            0 => Some(Self::Css),
-            1 => Some(Self::Highlight),
-            2 => Some(Self::HighlightRegistry),
-            _ => None,
-        }
-    }
-}
 
 pub(super) fn install_css_lazy_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -65,20 +30,16 @@ pub(super) fn install_css_lazy_state<'s>(
     if get_private_value(scope, global, CSS_LAZY_STATE_INSTALLED_SLOT).is_some() {
         return Ok(());
     }
-    for (property, name) in CssGlobalLazyProperty::ALL {
-        let data = v8::Integer::new_from_unsigned(scope, property.callback_data());
-        global
-            .set_lazy_data_property_with_configuration(
-                scope,
-                v8str(scope, name).into(),
-                v8::LazyDataPropertyConfiguration::new(css_global_lazy_getter)
-                    .data(data.into())
-                    .property_attribute(v8::PropertyAttribute::DONT_ENUM),
-            )
-            .unwrap_or(false)
-            .then_some(())
-            .ok_or_else(|| anyhow!("failed to install lazy `{name}` global"))?;
-    }
+    global
+        .set_lazy_data_property_with_configuration(
+            scope,
+            v8str(scope, "CSS").into(),
+            v8::LazyDataPropertyConfiguration::new(css_global_lazy_getter)
+                .property_attribute(v8::PropertyAttribute::DONT_ENUM),
+        )
+        .unwrap_or(false)
+        .then_some(())
+        .ok_or_else(|| anyhow!("failed to install lazy `CSS` global"))?;
     set_private_value(
         scope,
         global,
@@ -94,14 +55,6 @@ fn css_global_lazy_getter<'s>(
     args: v8::PropertyCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(property) = args
-        .data()
-        .uint32_value(scope)
-        .and_then(CssGlobalLazyProperty::from_callback_data)
-    else {
-        throw_error(scope, "CSS lazy property has invalid callback data.");
-        return;
-    };
     let Some(relevant_context) = args.holder().get_creation_context(scope) else {
         throw_error(scope, "CSS lazy property holder has no creation context.");
         return;
@@ -110,21 +63,10 @@ fn css_global_lazy_getter<'s>(
     let result = {
         let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
         let owner = v8::Local::new(target_scope, &owner);
-        let value: Result<v8::Local<'_, v8::Value>> = match property {
-            CssGlobalLazyProperty::Css => ensure_css_namespace(target_scope, owner).map(Into::into),
-            CssGlobalLazyProperty::Highlight => {
-                ensure_highlight_runtime_for_owner(target_scope, owner)
-                    .map(|state| state.highlight_constructor)
-            }
-            CssGlobalLazyProperty::HighlightRegistry => {
-                ensure_highlight_runtime_for_owner(target_scope, owner)
-                    .map(|state| state.registry_constructor)
-            }
-        };
-        value.map(|value| v8::Global::new(target_scope, value))
+        ensure_css_namespace(target_scope, owner).map(|css| v8::Global::new(target_scope, css))
     };
     match result {
-        Ok(value) => rv.set(v8::Local::new(scope, &value)),
+        Ok(value) => rv.set(v8::Local::new(scope, &value).into()),
         Err(error) => throw_error(
             scope,
             &format!("Failed to materialize CSS runtime state: {error}"),
@@ -132,29 +74,12 @@ fn css_global_lazy_getter<'s>(
     }
 }
 
-fn css_highlights_lazy_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _name: v8::Local<'s, v8::Name>,
-    args: v8::PropertyCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(relevant_context) = args.holder().get_creation_context(scope) else {
-        throw_error(scope, "CSS.highlights holder has no creation context.");
-        return;
-    };
-    let css = v8::Global::new(scope, args.holder());
-    let result = {
-        let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
-        let css = v8::Local::new(target_scope, &css);
-        ensure_highlight_runtime_for_css(target_scope, css)
-            .map(|state| v8::Global::new(target_scope, state.registry))
-    };
-    match result {
-        Ok(registry) => rv.set(v8::Local::new(scope, &registry).into()),
-        Err(error) => throw_error(
-            scope,
-            &format!("Failed to materialize CSS Highlights: {error}"),
-        ),
+/// `CSS.highlights` 读取器：与 Chrome 一致不检查接收者，注册表在首次读取时创建；创建失败时抛错。
+fn css_highlights_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(css) = v8::Local::<v8::Object>::try_from(args.data()) else { return; };
+    match ensure_highlight_registry(scope, css) {
+        Ok(registry) => rv.set(registry.into()),
+        Err(error) => throw_error(scope, &format!("Failed to materialize CSS Highlights: {error}")),
     }
 }
 
@@ -184,76 +109,24 @@ fn build_css_namespace_with_state<'s>(
     if let Some(owner_document) = owner_document_seed(scope, owner) {
         set_css_owner_document_handle(scope, css, owner_document);
     }
-    css.set_lazy_data_property_with_configuration(
-        scope,
-        v8str(scope, "highlights").into(),
-        v8::LazyDataPropertyConfiguration::new(css_highlights_lazy_getter).property_attribute(
-            v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY,
-        ),
-    )
-    .unwrap_or(false)
-    .then_some(())
-    .ok_or_else(|| anyhow!("failed to install lazy CSS.highlights"))?;
+    let getter = v8::Function::builder(css_highlights_getter).data(css.into()).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope).ok_or_else(|| anyhow!("failed to build CSS.highlights getter"))?;
+    getter.set_name(v8str(scope, "get highlights"));
+    let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), v8::undefined(scope).into());
+    descriptor.set_enumerable(true);
+    descriptor.set_configurable(true);
+    css.define_property(scope, v8str(scope, "highlights").into(), &descriptor).unwrap_or(false).then_some(()).ok_or_else(|| anyhow!("failed to install CSS.highlights"))?;
+    let secure_context = get_private_value(scope, owner, GLOBAL_SECURE_CONTEXT_SLOT).is_some_and(|value| value.is_true());
+    super::typed_om::math::install_unit_factories(scope, css, secure_context);
     set_private_value(scope, owner, CSS_NAMESPACE_SLOT, css.into());
     Ok(css)
 }
 
-fn ensure_highlight_runtime_for_owner<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    owner: v8::Local<'s, v8::Object>,
-) -> Result<HighlightRuntimeState<'s>> {
-    let css = ensure_css_namespace(scope, owner)?;
-    ensure_highlight_runtime_for_css(scope, css)
-}
-
-fn ensure_highlight_runtime_for_css<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    css: v8::Local<'s, v8::Object>,
-) -> Result<HighlightRuntimeState<'s>> {
-    if let Some(state) = cached_highlight_runtime(scope, css) {
-        return Ok(state);
-    }
-    begin_materialization(
-        scope,
-        css,
-        HIGHLIGHT_RUNTIME_MATERIALIZING_SLOT,
-        "CSS Highlights",
-    )?;
-    let result = build_and_cache_highlight_runtime(scope, css);
-    clear_private_slot(scope, css, HIGHLIGHT_RUNTIME_MATERIALIZING_SLOT);
-    result
-}
-
-fn build_and_cache_highlight_runtime<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    css: v8::Local<'s, v8::Object>,
-) -> Result<HighlightRuntimeState<'s>> {
-    let state = build_highlight_runtime_state(scope)?;
-    set_private_value(scope, css, HIGHLIGHT_REGISTRY_SLOT, state.registry.into());
-    set_private_value(
-        scope,
-        css,
-        HIGHLIGHT_CONSTRUCTOR_SLOT,
-        state.highlight_constructor,
-    );
-    set_private_value(
-        scope,
-        css,
-        HIGHLIGHT_REGISTRY_CONSTRUCTOR_SLOT,
-        state.registry_constructor,
-    );
-    Ok(state)
-}
-
-fn cached_highlight_runtime<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    css: v8::Local<'s, v8::Object>,
-) -> Option<HighlightRuntimeState<'s>> {
-    Some(HighlightRuntimeState {
-        registry: cached_object(scope, css, HIGHLIGHT_REGISTRY_SLOT)?,
-        highlight_constructor: get_private_value(scope, css, HIGHLIGHT_CONSTRUCTOR_SLOT)?,
-        registry_constructor: get_private_value(scope, css, HIGHLIGHT_REGISTRY_CONSTRUCTOR_SLOT)?,
-    })
+/// 取得 CSS 命名空间对应的高亮注册表，首次读取时创建；原型不可用时返回错误。
+fn ensure_highlight_registry<'s>(scope: &mut v8::PinScope<'s, '_>, css: v8::Local<'s, v8::Object>) -> Result<v8::Local<'s, v8::Object>> {
+    if let Some(registry) = cached_object(scope, css, HIGHLIGHT_REGISTRY_SLOT) { return Ok(registry); }
+    let registry = build_highlight_registry(scope)?;
+    set_private_value(scope, css, HIGHLIGHT_REGISTRY_SLOT, registry.into());
+    Ok(registry)
 }
 
 fn begin_materialization<'s>(

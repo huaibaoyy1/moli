@@ -3,13 +3,6 @@ pub(super) fn dom_point_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'DOMPoint': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(x) = geometry_number_arg(scope, &args, 0, 0.0, "DOMPoint") else {
         return;
     };
@@ -49,6 +42,19 @@ pub(in crate::context_bootstrap) fn build_dom_point_object<'s>(
     DomPointObjectDeclaration::new(x, y, z, w)
         .bind(scope)
         .expect("DOMPoint declaration should bind")
+}
+
+/// 写入 `DOMPointReadOnly` 实例的坐标，品牌由调用方先行写入。
+pub(in crate::context_bootstrap) fn initialize_dom_point_read_only<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, x: f64, y: f64, z: f64, w: f64) {
+    for (slot, value) in [(DOM_POINT_X_SLOT, x), (DOM_POINT_Y_SLOT, y), (DOM_POINT_Z_SLOT, z), (DOM_POINT_W_SLOT, w)] {
+        let value = v8::Number::new(scope, value);
+        set_private_value(scope, object, slot, value.into());
+    }
+}
+
+/// 读取点对象的 `[x, y, z, w]`，不触发页面可见的 getter。
+pub(in crate::context_bootstrap) fn dom_point_components<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> [f64; 4] {
+    [(DOM_POINT_X_SLOT, 0.0), (DOM_POINT_Y_SLOT, 0.0), (DOM_POINT_Z_SLOT, 0.0), (DOM_POINT_W_SLOT, 1.0)].map(|(slot, default)| dom_point_slot(scope, object, slot, default))
 }
 
 fn dom_point_getter_callback<'s>(

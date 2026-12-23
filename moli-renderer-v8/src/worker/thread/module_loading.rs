@@ -124,8 +124,11 @@ fn start_worker_module_graph_fetch(
     }
     fetch_request = fetch_request
         .with_initiator_url(request.initiator_url())
+        .with_referrer_url(request.referrer_url())
         .with_request_origin(moli_url::WebOrigin::from_url(request.initiator_url()))
         .with_credentials_mode(request.credentials_mode());
+    // Chrome 154 实测：Service Worker 的脚本模块要求重新验证，JSON 等其他模块不要求。
+    if browser_request_metadata == moli_fetch::BrowserRequestMetadata::ServiceWorker { fetch_request = fetch_request.with_cache_mode(moli_fetch::RequestCacheMode::Validate); }
     let requested_url = request.url().clone();
     let request_initiator_url = request.initiator_url().clone();
     let requested_module_type = request.module_type();
@@ -403,6 +406,8 @@ fn drain_worker_dynamic_module_imports(
         };
         handle_worker_dynamic_module_import_advance(scope, advance, state, module_graph_fetch_tx);
     }
+    // 上面各步自行跑过微任务；没有其他任务唤醒循环时，也要派发导入失败产生的 `unhandledrejection`。
+    queue_pending_worker_promise_rejection_task(scope);
 }
 
 fn drain_worker_dynamic_module_imports_for_context(

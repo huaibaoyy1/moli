@@ -35,6 +35,12 @@ const RAW_GLOBAL_FUNCTION_ALLOWLIST: &[(&str, usize)] = &[
     // WebMCP retains native registration/invocation abort algorithms here.
     // Page-supplied execute functions use WindowWebIdlCallbackFunction instead.
     ("context_bootstrap/web_mcp/state.rs", 1),
+    // navigator.locks holds one page callback per queued or held lock, plus the
+    // native signal abort algorithm; both retire with the request.
+    ("context_bootstrap/window_members/locks.rs", 2),
+    // scheduler.postTask holds one page callback per queued task, plus the native
+    // signal abort algorithm; both retire with the Realm queue.
+    ("context_bootstrap/window_members/scheduler.rs", 2),
     ("custom_elements/construction.rs", 1),
     ("custom_elements/definition.rs", 10),
     ("custom_elements/definition_callbacks.rs", 1),
@@ -45,9 +51,13 @@ const RAW_GLOBAL_FUNCTION_ALLOWLIST: &[(&str, usize)] = &[
     // batch. Dispatch moves the roots; it does not add a Web IDL callback store.
     ("native_bridge/abort.rs", 2),
     ("native_bridge/abort/event.rs", 1),
+    // Browser-built FileReader progress steps, not page callbacks.
+    ("native_bridge/context_host/directory_reader_callbacks.rs", 1),
     ("native_bridge/history_queue.rs", 3),
     ("script_vm/frame_script_jobs.rs", 3),
     ("worker/abort.rs", 2),
+    // Browser-built FileReader progress steps, not page callbacks.
+    ("worker/global_scope/state.rs", 1),
     ("worker/timer_callback.rs", 1),
 ];
 
@@ -129,7 +139,7 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         "context_bootstrap/stream_adapter/utils.rs",
         // Pending promise settlement and cancellation continuations use the
         // native Promise API; the remaining calls run stream algorithms.
-        5,
+        4,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
@@ -153,7 +163,7 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
-        "network_host/fetch_surface.rs",
+        "network_host/fetch_surface/response.rs",
         2,
         DirectCallOwner::BrowserAlgorithm,
     ),
@@ -177,12 +187,12 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     allowed(
         "context_bootstrap/constructors/dom_implementation.rs",
-        3,
+        2,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
         "context_bootstrap/constructors/elements.rs",
-        6,
+        5,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
@@ -191,18 +201,18 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
-        "context_bootstrap/runtime_state.rs",
+        "context_bootstrap/css_runtime/typed_om/mutable_map.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/runtime_state/window_bindings.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
         "context_bootstrap/web_storage/interceptors.rs",
         1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/webassembly_runtime.rs",
-        11,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
@@ -257,6 +267,67 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     allowed(
         "script_vm/frame_script_jobs.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    // 迭代器步骤、原生任务与 SDK 函数转发；页面函数只在单次调用内使用，不在此处另存强引用。
+    allowed(
+        "context_bootstrap/bulk_surface/shell_declarations/shell_02.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/canvas/blob_output.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/constructors/data_objects.rs",
+        2,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/constructors/data_objects/media.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/file_api/file_reading.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/huaibao/webidl_debug/create_function.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/huaibao/webidl_debug/reorder.rs",
+        2,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/huaibao/webidl_debug/reorder/bindings.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "context_bootstrap/shared/console_task.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "execution.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "native_bridge/context_host/directory_reader_callbacks.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    allowed(
+        "worker/global_count.rs",
         1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
@@ -323,15 +394,22 @@ fn direct_v8_call_inventory_is_frozen() {
 
 #[test]
 fn script_and_module_execution_use_the_shared_entry_points() {
-    let expected = BTreeMap::from([("script_execution.rs".to_owned(), 1)]);
+    let shared = BTreeMap::from([("script_execution.rs".to_owned(), 1)]);
+    let script_runs = BTreeMap::from([
+        // `Call::run` 是 WebGL 方法的原生分派，不执行脚本。
+        ("context_bootstrap/canvas/webgl_state.rs".to_owned(), 2),
+        // 只在单元测试模块里验证终止请求。
+        ("runtime/isolate_control.rs".to_owned(), 1),
+        ("script_execution.rs".to_owned(), 1),
+    ]);
     assert_eq!(
         renderer_source_inventory(count_script_runs),
-        expected,
+        script_runs,
         "execute compiled scripts through script_execution::execute_compiled_script"
     );
     assert_eq!(
         renderer_source_inventory(count_module_evaluations),
-        expected,
+        shared,
         "evaluate modules through script_execution::evaluate_module"
     );
     assert!(
@@ -340,7 +418,7 @@ fn script_and_module_execution_use_the_shared_entry_points() {
     );
     assert_eq!(
         renderer_source_inventory(count_shared_microtask_boundaries),
-        expected,
+        shared,
         "the shared script entry point must own the renderer microtask boundary"
     );
 }

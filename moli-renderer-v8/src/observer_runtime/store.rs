@@ -82,14 +82,8 @@ pub(super) struct QueuedMutationRecord {
 #[derive(Clone, Copy)]
 pub(super) struct ObserverMutationPlan {
     pub(super) queue_mutation_delivery: bool,
-    pub(super) intersection: IntersectionMutationPlan,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum IntersectionMutationPlan {
-    None,
-    CheckNow,
-    ScheduleCheck,
+    /// 有相交观察者时，变动后需要在下一帧重新检查。
+    pub(super) check_intersections: bool,
 }
 
 #[derive(Clone)]
@@ -142,8 +136,7 @@ pub(super) struct QueuedIntersectionEntry {
 pub(super) struct IntersectionObserverConstructorArgs<'s> {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'IntersectionObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     pub(super) callback: webidl::WebIdlCallbackFunction,
     #[webidl(index = 1, converter = "raw")]
@@ -155,8 +148,7 @@ pub(super) struct IntersectionObserverConstructorArgs<'s> {
 pub(super) struct MutationObserverConstructorArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to construct 'MutationObserver': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     pub(super) callback: webidl::WebIdlCallbackFunction,
 }
@@ -307,59 +299,11 @@ impl ObserverStore {
         // are suppressed when no MutationObserver is registered, that proxy is
         // wrong: an IO-only page would never see threshold deliveries.
         //
-        // Most mutations only need one browser-style async intersection update
-        // before the JS turn ends. Keep synchronous checks for mutations that
-        // connect/disconnect an observed target subtree so remove/reinsert pairs
-        // still report exit/reentry transitions within the same turn, but avoid
-        // re-reading every observed target for each unrelated attribute/text
-        // mutation.
-        let intersection = if !self.intersection_observers.is_empty() {
-            if self.intersection_mutation_needs_sync(dom_host, effects) {
-                IntersectionMutationPlan::CheckNow
-            } else {
-                IntersectionMutationPlan::ScheduleCheck
-            }
-        } else {
-            IntersectionMutationPlan::None
-        };
+        // 相交检查合并到下一帧做一次，与浏览器一致：同一帧内移除又插回的目标不产生通知。
         ObserverMutationPlan {
             queue_mutation_delivery: queued_any,
-            intersection,
+            check_intersections: !self.intersection_observers.is_empty(),
         }
-    }
-
-    fn intersection_mutation_needs_sync(
-        &self,
-        dom_host: &DomHost,
-        effects: &DomMutationEffects,
-    ) -> bool {
-        if self.intersection_observers.is_empty() {
-            return false;
-        }
-        effects
-            .tree()
-            .disconnected_roots()
-            .iter()
-            .any(|removed_root| {
-                self.intersection_observers.values().any(|state| {
-                    state
-                        .observed_targets
-                        .iter()
-                        .any(|target| is_ancestor_or_self(dom_host, *removed_root, *target))
-                })
-            })
-            || effects
-                .tree()
-                .connected_roots()
-                .iter()
-                .any(|connected_root| {
-                    self.intersection_observers.values().any(|state| {
-                        state
-                            .observed_targets
-                            .iter()
-                            .any(|target| is_ancestor_or_self(dom_host, *connected_root, *target))
-                    })
-                })
     }
 
     pub(super) fn coalesce_child_list_replacement_records(

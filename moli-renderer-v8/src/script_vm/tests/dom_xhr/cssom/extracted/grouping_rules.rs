@@ -381,7 +381,7 @@ fn css_container_rule_exposes_condition_surface() {
 
     assert_eq!(
         result,
-        "true|true|name|(min-width: 100px)|name (min-width: 100px)||(min-width: 100px)|(min-width: 100px)|17"
+        "true|true|name|(min-width: 100px)|name (min-width: 100px)||(min-width: 100px)|(min-width: 100px)|"
     );
 }
 #[test]

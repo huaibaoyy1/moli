@@ -122,8 +122,28 @@ impl Page {
         &mut self,
         expression: &str,
     ) -> Result<serde_json::Value> {
+        self.evaluate_runtime_expression_by_value_with_options_async(expression, None, false).await
+    }
+
+    /// 按值求值并可指定 Promise 等待上限与宿主控制模式。
+    ///
+    /// # 参数
+    /// - `expression`：要执行的源码；`host_control` 为 true 时必须是宿主生成的 `huaibao.<组>.<方法>(...)` 调用；
+    /// - `await_timeout`：等待最终 Promise 的上限，`None` 沿用 renderer 默认 30 秒；超时只拒绝本次调用，Page 仍可用；
+    /// - `host_control`：true 时表达式里的 `huaibao` 绑定到安装时保存的原始方法表，页面无法劫持。
+    ///
+    /// # 返回 / 错误
+    /// 返回与 [`Self::evaluate_runtime_expression_by_value_async`] 相同的结果封套；Page 失效或等待超时返回错误。
+    pub async fn evaluate_runtime_expression_by_value_with_options_async(
+        &mut self,
+        expression: &str,
+        await_timeout: Option<std::time::Duration>,
+        host_control: bool,
+    ) -> Result<serde_json::Value> {
         let command = RendererPageCommand::EvaluateExpressionByValue {
             expression: expression.to_owned(),
+            await_timeout_ms: await_timeout.map(|timeout| u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
+            host_control,
         };
         let reply = self.dispatch_page_command_async(command).await?;
         expect_page_reply!(

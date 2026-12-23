@@ -64,16 +64,27 @@ struct ResponseBodyTemplateMethodsDeclaration {
     text_stream: (),
 }
 
+/// `Request`/`Response.textStream()`：占用正文并返回 UTF-8 解码后的可读流；正文已读或被锁定时同步抛 `TypeError`，空正文得到已关闭的流。
 fn response_text_stream_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !is_branded_request_object(scope, args.this()) && !is_branded_response_object(scope, args.this()) {
+    let Some(receiver) = body_receiver(scope, args.this()) else {
         throw_type_error(scope, "Illegal invocation");
         return;
+    };
+    if !begin_body_consumption(scope, args.this(), receiver) {
+        throw_type_error(scope, "body stream already read");
+        return;
     }
-    rv.set(v8::undefined(scope).into());
+    let source = body_stream_object(scope, args.this()).or_else(|| {
+        let buffer = v8::ArrayBuffer::new(scope, 0);
+        crate::context_bootstrap::new_readable_stream_from_array_buffer(scope, buffer, 0)
+    });
+    if let Some(stream) = source.and_then(|source| crate::context_bootstrap::decoded_text_stream(scope, source)) {
+        rv.set(stream.into());
+    }
 }
 
 /// 为 Request/Response 共用的 Body 算法安装所属接口的 Promise 操作。
@@ -162,8 +173,8 @@ fn begin_body_consumption_promise<'s>(
         return None;
     };
     if !begin_body_consumption(scope, object, receiver) {
-        reject_body_already_used(scope, resolver);
-        rv.set(promise.into());
+        // 由 Promise 适配器转成拒绝并补上所属接口与成员名。
+        throw_type_error(scope, "body stream already read");
         return None;
     }
     Some(BodyConsumptionPromise {
@@ -196,17 +207,6 @@ fn finish_body_consumption<'s>(
         }
     }
     rv.set(consumption.promise.into());
-}
-
-fn reject_body_already_used<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) {
-    reject_body_type_error(
-        scope,
-        resolver,
-        "Failed to execute body consumption: body stream already used",
-    );
 }
 
 fn reject_body_form_data<'s>(
@@ -246,6 +246,13 @@ fn body_mime_type<'s>(
         .and_then(extract_response_mime_type)
         .map(|mime| mime.to_string())
         .unwrap_or_default()
+}
+
+/// `blob()` 结果的类型：直接取合并后的 Content-Type 原文并转小写，不做 MIME 规范化；含非可打印 ASCII 时为空，与 Blob 构造相同。
+fn body_blob_type<'s>(scope: &mut v8::PinScope<'s, '_>, consumption: &BodyConsumptionPromise<'s>) -> String {
+    let headers = body_headers(scope, consumption.object, consumption.receiver).unwrap_or_default();
+    let combined = moli_web_mime::response_header_values(&headers, "content-type").join(", ").to_ascii_lowercase();
+    if combined.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) { combined } else { String::new() }
 }
 
 fn begin_body_consumption<'s>(
@@ -304,7 +311,7 @@ fn reject_body_type_error<'s>(
     message: &str,
 ) {
     let error = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }

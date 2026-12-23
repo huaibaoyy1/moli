@@ -31,10 +31,6 @@ pub(in crate::context_bootstrap) fn image_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Image constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<ImageConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -84,10 +80,6 @@ pub(in crate::context_bootstrap) fn audio_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Audio constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<AudioConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -153,10 +145,6 @@ pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Option constructor must be called with new");
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<OptionConstructorArgs>(scope, &args) else {
         rv.set_undefined();
         return;
@@ -256,6 +244,11 @@ pub(crate) fn html_element_constructor_callback<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_else(|| "HTMLElement".to_owned());
     if !args.is_construct_call() {
+        // 这两个接口在 IDL 中没有 HTMLConstructor，直接调用也只报不可构造。
+        if matches!(active_constructor_name.as_str(), "HTMLUnknownElement" | "HTMLMediaElement") {
+            super::core::illegal_constructor_callback(scope, args, rv);
+            return;
+        }
         throw_type_error(
             scope,
             &format!(

@@ -30,35 +30,29 @@ struct MediaCapabilitiesPrototypeDeclaration {
 #[webapi(plain)]
 struct MediaCapabilitiesDecodingInfoDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
-    supported: bool,
+    power_efficient: bool,
 
     #[webapi(data_property, enumerable)]
     smooth: bool,
 
     #[webapi(data_property, enumerable)]
-    power_efficient: bool,
+    supported: bool,
 
     #[webapi(data_property, enumerable)]
     key_system_access: v8::Local<'scope, v8::Value>,
-
-    #[webapi(data_property, enumerable)]
-    configuration: v8::Local<'scope, v8::Object>,
 }
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
-struct MediaCapabilitiesEncodingInfoDeclaration<'scope> {
+struct MediaCapabilitiesEncodingInfoDeclaration {
     #[webapi(data_property, enumerable)]
-    supported: bool,
+    power_efficient: bool,
 
     #[webapi(data_property, enumerable)]
     smooth: bool,
 
     #[webapi(data_property, enumerable)]
-    power_efficient: bool,
-
-    #[webapi(data_property, enumerable)]
-    configuration: v8::Local<'scope, v8::Object>,
+    supported: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, webidl::WebIdlEnum)]
@@ -69,30 +63,11 @@ enum MediaDecodingType {
     Webrtc,
 }
 
-impl MediaDecodingType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::File => "file",
-            Self::MediaSource => "media-source",
-            Self::Webrtc => "webrtc",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, webidl::WebIdlEnum)]
 #[webidl(name = "MediaEncodingType")]
 enum MediaEncodingType {
     Record,
     Webrtc,
-}
-
-impl MediaEncodingType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Record => "record",
-            Self::Webrtc => "webrtc",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
@@ -106,32 +81,12 @@ enum HdrMetadataType {
     SmpteSt2094_40,
 }
 
-impl HdrMetadataType {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::SmpteSt2086 => "smpteSt2086",
-            Self::SmpteSt2094_10 => "smpteSt2094-10",
-            Self::SmpteSt2094_40 => "smpteSt2094-40",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
 #[webidl(name = "ColorGamut")]
 enum ColorGamut {
     Srgb,
     P3,
     Rec2020,
-}
-
-impl ColorGamut {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Srgb => "srgb",
-            Self::P3 => "p3",
-            Self::Rec2020 => "rec2020",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
@@ -142,16 +97,6 @@ enum TransferFunction {
     Hlg,
 }
 
-impl TransferFunction {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Srgb => "srgb",
-            Self::Pq => "pq",
-            Self::Hlg => "hlg",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, webidl::WebIdlEnum)]
 #[webidl(name = "MediaKeysRequirement", rename_all = "kebab-case")]
 enum MediaKeysRequirement {
@@ -160,18 +105,9 @@ enum MediaKeysRequirement {
     NotAllowed,
 }
 
-impl MediaKeysRequirement {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Required => "required",
-            Self::Optional => "optional",
-            Self::NotAllowed => "not-allowed",
-        }
-    }
-}
-
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "AudioConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct AudioConfiguration {
     #[webidl(required)]
     content_type: String,
@@ -183,6 +119,7 @@ struct AudioConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "VideoConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct VideoConfiguration {
     #[webidl(required)]
     content_type: String,
@@ -207,6 +144,7 @@ struct VideoConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "KeySystemTrackConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct KeySystemTrackConfiguration {
     #[webidl(default = "")]
     robustness: String,
@@ -216,6 +154,7 @@ struct KeySystemTrackConfiguration {
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaCapabilitiesKeySystemConfiguration")]
+#[expect(dead_code, reason = "字段只为按 WebIDL 顺序转换与校验，查询结果不回显配置")]
 struct MediaCapabilitiesKeySystemConfiguration {
     #[webidl(required)]
     key_system: String,
@@ -236,24 +175,24 @@ struct MediaCapabilitiesKeySystemConfiguration {
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaDecodingConfiguration")]
 struct MediaDecodingConfiguration {
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     audio: Option<AudioConfiguration>,
     #[webidl(name = "keySystemConfiguration", dictionary)]
     key_system_configuration: Option<MediaCapabilitiesKeySystemConfiguration>,
     #[webidl(name = "type", required, converter = "enum")]
     decoding_type: MediaDecodingType,
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     video: Option<VideoConfiguration>,
 }
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "MediaEncodingConfiguration")]
 struct MediaEncodingConfiguration {
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     audio: Option<AudioConfiguration>,
     #[webidl(name = "type", required, converter = "enum")]
     encoding_type: MediaEncodingType,
-    #[webidl(dictionary)]
+    #[webidl(with = track_configuration)]
     video: Option<VideoConfiguration>,
 }
 
@@ -305,7 +244,7 @@ fn media_capabilities_decoding_info_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let parsed = match try_parse_promise_args::<DecodingInfoArgs>(scope, &args) {
+    let parsed = match try_parse_promise_args::<DecodingInfoArgs>(scope, &args, "decodingInfo") {
         Ok(parsed) => parsed,
         Err(reason) => {
             set_rejected_promise(scope, &mut rv, reason);
@@ -314,7 +253,7 @@ fn media_capabilities_decoding_info_callback<'s>(
     };
     let configuration = parsed.configuration;
     if let Err(message) = validate_decoding_configuration(&configuration) {
-        let reason = type_error_value(scope, message);
+        let reason = type_error_value(scope, &format!("Failed to execute 'decodingInfo' on 'MediaCapabilities': {message}"));
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
@@ -331,17 +270,11 @@ fn media_capabilities_decoding_info_callback<'s>(
                 "Encrypted media capabilities require a secure context",
             )
         } else {
-            let Some(configuration_object) = decoding_configuration_object(scope, &configuration)
-            else {
-                rv.set_undefined();
-                return;
-            };
             let Ok(info) = MediaCapabilitiesDecodingInfoDeclaration::new(
                 false,
                 false,
                 false,
                 v8::null(scope).into(),
-                configuration_object,
             )
             .bind(scope) else {
                 rv.set_undefined();
@@ -355,18 +288,15 @@ fn media_capabilities_decoding_info_callback<'s>(
         return;
     }
 
-    let Some(configuration_object) = decoding_configuration_object(scope, &configuration) else {
-        rv.set_undefined();
-        return;
-    };
-    let supported =
-        configuration_supported(configuration.audio.as_ref(), configuration.video.as_ref());
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), |media_type| match configuration.decoding_type {
+        MediaDecodingType::Webrtc => webrtc_support(media_type),
+        kind => moli_web_mime::media_decoding_support(media_type, kind == MediaDecodingType::MediaSource),
+    });
     let Ok(info) = MediaCapabilitiesDecodingInfoDeclaration::new(
-        supported,
-        false,
-        false,
+        info.2,
+        info.1,
+        info.0,
         v8::null(scope).into(),
-        configuration_object,
     )
     .bind(scope) else {
         rv.set_undefined();
@@ -385,7 +315,7 @@ fn media_capabilities_encoding_info_callback<'s>(
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let parsed = match try_parse_promise_args::<EncodingInfoArgs>(scope, &args) {
+    let parsed = match try_parse_promise_args::<EncodingInfoArgs>(scope, &args, "encodingInfo") {
         Ok(parsed) => parsed,
         Err(reason) => {
             set_rejected_promise(scope, &mut rv, reason);
@@ -394,21 +324,15 @@ fn media_capabilities_encoding_info_callback<'s>(
     };
     let configuration = parsed.configuration;
     if let Err(message) = validate_encoding_configuration(&configuration) {
-        let reason = type_error_value(scope, message);
+        let reason = type_error_value(scope, &format!("Failed to execute 'encodingInfo' on 'MediaCapabilities': {message}"));
         set_rejected_promise(scope, &mut rv, reason);
         return;
     }
-    let Some(configuration_object) = encoding_configuration_object(scope, &configuration) else {
-        rv.set_undefined();
-        return;
-    };
-    let supported =
-        configuration_supported(configuration.audio.as_ref(), configuration.video.as_ref());
+    let info = configuration_info(scope, configuration.audio.as_ref(), configuration.video.as_ref(), webrtc_support);
     let Ok(info) = MediaCapabilitiesEncodingInfoDeclaration::new(
-        supported,
-        false,
-        false,
-        configuration_object,
+        info.2,
+        info.1,
+        info.0,
     )
     .bind(scope) else {
         rv.set_undefined();
@@ -420,6 +344,7 @@ fn media_capabilities_encoding_info_callback<'s>(
 fn try_parse_promise_args<'s, T>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
+    method: &str,
 ) -> std::result::Result<T, v8::Local<'s, v8::Value>>
 where
     T: webidl::WebIdlArguments<'s>,
@@ -431,7 +356,13 @@ where
         Err(error) if error.is_pending_exception() => Err(scope
             .exception()
             .unwrap_or_else(|| v8::undefined(&scope).into())),
-        Err(error) => Err(type_error_value(&mut scope, &error.to_string())),
+        Err(error) => {
+            // 被拒绝的 Promise 不经过异常传播回调，前缀要在这里补上。
+            let message = error.to_string();
+            let prefix = format!("Failed to execute '{method}' on 'MediaCapabilities': ");
+            let message = if message.starts_with(&prefix) { message } else { prefix + &message };
+            Err(type_error_value(&mut scope, &message))
+        },
     }
 }
 
@@ -440,7 +371,7 @@ fn type_error_value<'s>(
     message: &str,
 ) -> v8::Local<'s, v8::Value> {
     let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }
 
 fn set_rejected_promise<'s>(
@@ -512,6 +443,18 @@ fn optional_nullable_dom_string_member<'s>(
     webidl::convert::<webidl::DomString>(scope, value, context).map(|value| Some(Some(value.0)))
 }
 
+/// 读取 `MediaConfiguration` 的 `audio`/`video` 成员；undefined 视为缺省，其余非对象值（含 null）报类型错误。
+fn track_configuration<'s, T: webidl::WebIdlDictionary<'s>>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    name: &'static str,
+) -> std::result::Result<Option<T>, webidl::WebIdlError> {
+    let context = webidl::Context::member("MediaConfiguration", name);
+    let Some(value) = webidl::property_result(scope, object, name, context)?.filter(|value| !value.is_undefined()) else { return Ok(None) };
+    let Ok(value) = v8::Local::<v8::Object>::try_from(value) else { return Err(webidl::WebIdlError::new(context, webidl::WebIdlErrorKind::NotDictionary(T::NAME))) };
+    T::parse_dictionary(scope, value).map(Some)
+}
+
 fn validate_decoding_configuration(
     configuration: &MediaDecodingConfiguration,
 ) -> std::result::Result<(), &'static str> {
@@ -526,10 +469,10 @@ fn validate_decoding_configuration(
             return Err("keySystemConfiguration is not valid for WebRTC decoding");
         }
         if key_system.audio.is_some() && configuration.audio.is_none() {
-            return Err("keySystemConfiguration.audio requires an audio configuration");
+            return Err("The keySystemConfiguration object contains an audio property but the root configuration has no audio configuration.");
         }
         if key_system.video.is_some() && configuration.video.is_none() {
-            return Err("keySystemConfiguration.video requires a video configuration");
+            return Err("The keySystemConfiguration object contains a video property but the root configuration has no video configuration.");
         }
         if key_system.session_types.as_ref().is_some_and(|types| {
             types
@@ -545,12 +488,24 @@ fn validate_decoding_configuration(
 fn validate_encoding_configuration(
     configuration: &MediaEncodingConfiguration,
 ) -> std::result::Result<(), &'static str> {
+    // Chrome 默认只开放 webrtc 编码查询，record 在字典转换成功后按无效枚举值拒绝。
+    if configuration.encoding_type == MediaEncodingType::Record {
+        return Err("The provided value 'record' is not a valid enum value of type MediaEncodingType.");
+    }
     validate_media_configuration(
         configuration.audio.as_ref(),
         configuration.video.as_ref(),
-        configuration.encoding_type == MediaEncodingType::Webrtc,
+        true,
         false,
     )
+}
+
+/// WebRTC 软件编解码的（支持、流畅、省电）；类型形如 `audio/opus`、`video/H264;profile-level-id=42e01f`，不区分大小写。
+fn webrtc_support(media_type: &str) -> (bool, bool, bool) {
+    let essence = media_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let audio = matches!(essence.as_str(), "audio/opus" | "audio/pcmu" | "audio/pcma" | "audio/g722");
+    let supported = audio || matches!(essence.as_str(), "video/vp8" | "video/vp9" | "video/h264" | "video/av1");
+    (supported, supported, audio)
 }
 
 fn validate_media_configuration(
@@ -560,19 +515,19 @@ fn validate_media_configuration(
     is_decoding: bool,
 ) -> std::result::Result<(), &'static str> {
     if audio.is_none() && video.is_none() {
-        return Err("The configuration needs at least one audio or video member");
+        return Err("The configuration dictionary has neither |video| nor |audio| specified and needs at least one of them.");
     }
     if let Some(audio) = audio
         && !valid_media_content_type(&audio.content_type, "audio/", is_webrtc)
     {
-        return Err("The audio configuration dictionary is not valid");
+        return Err("The audio configuration dictionary is not valid.");
     }
     if let Some(video) = video {
         if !video.framerate.is_finite() || video.framerate <= 0.0 {
             return Err("The video configuration framerate must be finite and positive");
         }
         if !valid_media_content_type(&video.content_type, "video/", is_webrtc) {
-            return Err("The video configuration dictionary is not valid");
+            return Err("The video configuration dictionary is not valid.");
         }
         if (!is_webrtc || is_decoding) && video.scalability_mode.is_some() {
             return Err("scalabilityMode is only valid for WebRTC encoding");
@@ -594,272 +549,25 @@ fn valid_media_content_type(content_type: &str, prefix: &str, is_webrtc: bool) -
     let Some(essence) = moli_web_mime::mime_essence(content_type) else {
         return false;
     };
-    if !essence.starts_with(prefix) {
+    // Chrome 按原文前缀判断，大写类型视为无效；视频也接受 application/ 形式。
+    if !content_type.starts_with(prefix) && !essence.starts_with("application/") {
         return false;
     }
     if is_webrtc {
         return true;
     }
+    // 只允许一个 codecs 参数；编码是否认识由能力判断回答，不在这里报错。
     let mut parameters = parsed.params();
-    let Some((name, codecs)) = parameters.next() else {
-        return false;
-    };
-    if parameters.next().is_some() || !name.as_str().eq_ignore_ascii_case("codecs") {
-        return false;
-    }
-    let codecs = codecs.as_str();
-    let mut codecs = codecs
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let Some(codec) = codecs.next() else {
-        return false;
-    };
-    if codecs.next().is_some() {
-        return false;
-    }
-    codec_matches_media_kind(codec, prefix)
+    parameters.next().is_none_or(|(name, _)| name.as_str().eq_ignore_ascii_case("codecs")) && parameters.next().is_none()
 }
 
-fn codec_matches_media_kind(codec: &str, prefix: &str) -> bool {
-    let codec = codec.to_ascii_lowercase();
-    let audio = [
-        "aac", "ac-3", "ec-3", "flac", "mp3", "mp4a", "opus", "vorbis",
-    ];
-    let video = [
-        "av01", "avc1", "avc3", "hev1", "hvc1", "theora", "vp8", "vp9", "vp09",
-    ];
-    let matches = |known: &[&str]| {
-        known.iter().any(|value| {
-            codec == *value
-                || codec
-                    .strip_prefix(*value)
-                    .is_some_and(|suffix| suffix.starts_with('.') || suffix.starts_with('-'))
-        })
-    };
-    if prefix == "audio/" {
-        !matches(&video)
-    } else {
-        !matches(&audio)
-    }
-}
-
-fn configuration_supported(
-    audio: Option<&AudioConfiguration>,
-    video: Option<&VideoConfiguration>,
-) -> bool {
-    audio.is_none_or(|audio| {
-        moli_web_mime::media_mime_support(&audio.content_type)
-            != moli_web_mime::MediaMimeSupport::Unsupported
-    }) && video.is_none_or(|video| {
-        moli_web_mime::media_mime_support(&video.content_type)
-            != moli_web_mime::MediaMimeSupport::Unsupported
+/// 汇总音视频的（支持、流畅、省电）；配置 `media.types[类型].decoding` 优先，缺少的字段沿用默认判断。
+fn configuration_info(scope: &mut v8::PinScope<'_, '_>, audio: Option<&AudioConfiguration>, video: Option<&VideoConfiguration>, default: impl Fn(&str) -> (bool, bool, bool)) -> (bool, bool, bool) {
+    let types = audio.map(|audio| audio.content_type.as_str()).into_iter().chain(video.map(|video| video.content_type.as_str()));
+    types.fold((true, true, true), |total, media_type| {
+        let base = default(media_type);
+        let configured = crate::fingerprint_profile::media_type_value(scope, media_type, "decoding");
+        let read = |key: &str, fallback: bool| configured.as_ref().and_then(|value| value.get(key)).and_then(|value| value.as_bool()).unwrap_or(fallback);
+        (total.0 && read("supported", base.0), total.1 && read("smooth", base.1), total.2 && read("powerEfficient", base.2))
     })
-}
-
-fn decoding_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaDecodingConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = media_configuration_object(
-        scope,
-        configuration.audio.as_ref(),
-        configuration.video.as_ref(),
-    )?;
-    set_string_property(scope, object, "type", configuration.decoding_type.as_str())?;
-    if let Some(key_system) = configuration.key_system_configuration.as_ref() {
-        let value = key_system_configuration_object(scope, key_system)?;
-        set_object_property(scope, object, "keySystemConfiguration", value)?;
-    }
-    Some(object)
-}
-
-fn encoding_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaEncodingConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = media_configuration_object(
-        scope,
-        configuration.audio.as_ref(),
-        configuration.video.as_ref(),
-    )?;
-    set_string_property(scope, object, "type", configuration.encoding_type.as_str())?;
-    Some(object)
-}
-
-fn media_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    audio: Option<&AudioConfiguration>,
-    video: Option<&VideoConfiguration>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    if let Some(audio) = audio {
-        let audio = audio_configuration_object(scope, audio)?;
-        set_object_property(scope, object, "audio", audio)?;
-    }
-    if let Some(video) = video {
-        let video = video_configuration_object(scope, video)?;
-        set_object_property(scope, object, "video", video)?;
-    }
-    Some(object)
-}
-
-fn audio_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &AudioConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "contentType", &configuration.content_type)?;
-    if let Some(value) = configuration.channels.as_deref() {
-        set_string_property(scope, object, "channels", value)?;
-    }
-    if let Some(value) = configuration.bitrate {
-        set_number_property(scope, object, "bitrate", value as f64)?;
-    }
-    if let Some(value) = configuration.samplerate {
-        set_number_property(scope, object, "samplerate", f64::from(value))?;
-    }
-    if let Some(value) = configuration.spatial_rendering {
-        set_bool_property(scope, object, "spatialRendering", value)?;
-    }
-    Some(object)
-}
-
-fn video_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &VideoConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "contentType", &configuration.content_type)?;
-    set_number_property(scope, object, "width", f64::from(configuration.width))?;
-    set_number_property(scope, object, "height", f64::from(configuration.height))?;
-    set_number_property(scope, object, "bitrate", configuration.bitrate as f64)?;
-    set_number_property(scope, object, "framerate", configuration.framerate)?;
-    if let Some(value) = configuration.has_alpha_channel {
-        set_bool_property(scope, object, "hasAlphaChannel", value)?;
-    }
-    if let Some(value) = configuration.hdr_metadata_type {
-        set_string_property(scope, object, "hdrMetadataType", value.as_str())?;
-    }
-    if let Some(value) = configuration.color_gamut {
-        set_string_property(scope, object, "colorGamut", value.as_str())?;
-    }
-    if let Some(value) = configuration.transfer_function {
-        set_string_property(scope, object, "transferFunction", value.as_str())?;
-    }
-    if let Some(value) = configuration.scalability_mode.as_deref() {
-        set_string_property(scope, object, "scalabilityMode", value)?;
-    }
-    if let Some(value) = configuration.spatial_scalability {
-        set_bool_property(scope, object, "spatialScalability", value)?;
-    }
-    Some(object)
-}
-
-fn key_system_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &MediaCapabilitiesKeySystemConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "keySystem", &configuration.key_system)?;
-    set_string_property(scope, object, "initDataType", &configuration.init_data_type)?;
-    set_string_property(
-        scope,
-        object,
-        "distinctiveIdentifier",
-        configuration.distinctive_identifier.as_str(),
-    )?;
-    set_string_property(
-        scope,
-        object,
-        "persistentState",
-        configuration.persistent_state.as_str(),
-    )?;
-    if let Some(session_types) = configuration.session_types.as_ref() {
-        let values = session_types
-            .iter()
-            .map(|value| v8_string(scope, value).map(v8::Local::into))
-            .collect::<Option<Vec<v8::Local<'s, v8::Value>>>>()?;
-        let array = v8::Array::new(scope, values.len() as i32);
-        for (index, value) in values.into_iter().enumerate() {
-            array.set_index(scope, index as u32, value)?;
-        }
-        set_value_property(scope, object, "sessionTypes", array.into())?;
-    }
-    if let Some(audio) = configuration.audio.as_ref() {
-        let value = key_system_track_configuration_object(scope, audio)?;
-        set_object_property(scope, object, "audio", value)?;
-    }
-    if let Some(video) = configuration.video.as_ref() {
-        let value = key_system_track_configuration_object(scope, video)?;
-        set_object_property(scope, object, "video", value)?;
-    }
-    Some(object)
-}
-
-fn key_system_track_configuration_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    configuration: &KeySystemTrackConfiguration,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Object::new(scope);
-    set_string_property(scope, object, "robustness", &configuration.robustness)?;
-    if let Some(value) = configuration.encryption_scheme.as_ref() {
-        let value = value
-            .as_deref()
-            .and_then(|value| v8_string(scope, value).map(v8::Local::into))
-            .unwrap_or_else(|| v8::null(scope).into());
-        set_value_property(scope, object, "encryptionScheme", value)?;
-    }
-    Some(object)
-}
-
-fn set_string_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: &str,
-) -> Option<()> {
-    let value = v8_string(scope, value)?;
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_number_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: f64,
-) -> Option<()> {
-    let value = v8::Number::new(scope, value);
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_bool_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: bool,
-) -> Option<()> {
-    let value = v8::Boolean::new(scope, value);
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_object_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: v8::Local<'_, v8::Object>,
-) -> Option<()> {
-    set_value_property(scope, object, name, value.into())
-}
-
-fn set_value_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    name: &str,
-    value: v8::Local<'_, v8::Value>,
-) -> Option<()> {
-    object
-        .set(scope, v8_string(scope, name)?.into(), value)
-        .filter(|set| *set)
-        .map(|_| ())
 }

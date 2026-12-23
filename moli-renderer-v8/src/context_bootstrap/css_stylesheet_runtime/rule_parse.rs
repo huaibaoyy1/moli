@@ -16,7 +16,7 @@ pub(crate) fn parse_insert_rule_args<'s>(
     let parsed = webidl::parse_args::<CssStyleSheetInsertRuleArgs>(scope, args)?;
     let index = parsed.index;
     let Some(index) = normalize_insert_rule_index(index, rules_len) else {
-        webidl::throw_index_size_error(scope);
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The index provided ({index}) is larger than the maximum index ({rules_len})."));
         return None;
     };
     Some(CssStyleSheetInsertRuleArgs { index, ..parsed })
@@ -30,7 +30,7 @@ pub(crate) fn parse_grouping_rule_insert_rule_args<'s>(
     let parsed = webidl::parse_args::<CssGroupingRuleInsertRuleArgs>(scope, args)?;
     let index = parsed.index;
     let Some(index) = normalize_insert_rule_index(index, rules_len) else {
-        webidl::throw_index_size_error(scope);
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("the index {index} must be less than or equal to the length of the rule list."));
         return None;
     };
     Some(CssGroupingRuleInsertRuleArgs { index, ..parsed })

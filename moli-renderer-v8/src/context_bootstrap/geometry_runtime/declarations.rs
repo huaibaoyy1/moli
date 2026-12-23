@@ -223,7 +223,7 @@ struct DomPointReadOnlyPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::DOMPointReadOnly, enumerable)]
 struct DomPointReadOnlyConstructorDeclaration {
-    #[webapi(static_method = "fromPoint", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "DOMPointReadOnly"))]
+    #[webapi(static_method = "fromPoint", length = 0, callback = crate::context_bootstrap::constructors::data_objects::dom_point_read_only_from_point_callback)]
     from_point: (),
 }
 

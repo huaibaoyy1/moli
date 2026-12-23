@@ -1,6 +1,6 @@
 use crate::{
     context_bootstrap::{
-        CanvasContextKind, attach_canvas_like_context_object,
+        CanvasContextKind, attach_canvas_like_context_object, build_bitmap_renderer_context_object,
         build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
         build_webgl_context_object, build_webgl2_context_object, canvas_like_to_data_url,
     },
@@ -15,6 +15,7 @@ const CANVAS_CONTEXT_KIND_SLOT: &str = "__moliCanvasContextKind";
 const CANVAS_CONTEXT_2D_SLOT: &str = "__moliCanvasContext2D";
 const CANVAS_CONTEXT_WEBGL_SLOT: &str = "__moliCanvasContextWebGL";
 const CANVAS_CONTEXT_WEBGL2_SLOT: &str = "__moliCanvasContextWebGL2";
+const CANVAS_CONTEXT_BITMAP_SLOT: &str = "__moliCanvasContextBitmapRenderer";
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "HTMLCanvasElement.getContext")]
@@ -28,6 +29,7 @@ fn canvas_context_slot(kind: CanvasContextKind) -> &'static str {
         CanvasContextKind::TwoD => CANVAS_CONTEXT_2D_SLOT,
         CanvasContextKind::WebGl => CANVAS_CONTEXT_WEBGL_SLOT,
         CanvasContextKind::WebGl2 => CANVAS_CONTEXT_WEBGL2_SLOT,
+        CanvasContextKind::BitmapRenderer => CANVAS_CONTEXT_BITMAP_SLOT,
     }
 }
 
@@ -191,10 +193,17 @@ pub(crate) fn canvas_get_context_callback<'s>(
         CanvasContextKind::TwoD => build_canvas_rendering_context_2d_object(scope).map(Into::into),
         CanvasContextKind::WebGl => build_webgl_context_object(scope).map(Into::into),
         CanvasContextKind::WebGl2 => build_webgl2_context_object(scope).map(Into::into),
+        CanvasContextKind::BitmapRenderer => build_bitmap_renderer_context_object(scope).map(Into::into),
     }) else {
         rv.set_null();
         return;
     };
+    if kind == CanvasContextKind::TwoD
+        && let Ok(context) = v8::Local::<v8::Object>::try_from(value)
+        && !crate::context_bootstrap::initialize_2d_context_attributes(scope, context, args.get(1), "HTMLCanvasElement")
+    {
+        return;
+    }
     let Some(kind_value) = v8_string(scope, kind.label()) else {
         rv.set_null();
         return;
@@ -212,12 +221,12 @@ pub(crate) fn canvas_get_context_callback<'s>(
         value,
         v8::PropertyAttribute::DONT_ENUM,
     );
-    if matches!(
-        kind,
-        CanvasContextKind::TwoD | CanvasContextKind::WebGl | CanvasContextKind::WebGl2
-    ) && let Ok(context) = v8::Local::<v8::Object>::try_from(value)
+    if let Ok(context) = v8::Local::<v8::Object>::try_from(value)
     {
         attach_canvas_like_context_object(scope, canvas, context);
+        if matches!(kind, CanvasContextKind::WebGl | CanvasContextKind::WebGl2) {
+            crate::context_bootstrap::initialize_webgl_context_attributes(scope, context, args.get(1));
+        }
     }
     rv.set(value);
 }

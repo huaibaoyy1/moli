@@ -13,10 +13,12 @@ use moli_svg::{
     SvgLength, SvgLengthUnit, SvgMatrixComponents, SvgTransform, SvgTransformKind,
 };
 
+mod angle;
 mod bindings;
 mod builders;
 mod callbacks;
 mod rect;
+mod reflected;
 mod ordered_lists;
 mod filter_elements;
 mod element_misc;
@@ -24,8 +26,10 @@ mod simple_elements;
 mod advanced_elements;
 mod remaining_elements;
 mod point;
+mod text_metrics;
 mod element_surface;
 pub(crate) use callbacks::svg_box_animated_length_getter;
+pub(in crate::context_bootstrap) use reflected::{call as call_reflected, get as get_reflected, set as set_reflected};
 
 const SVG_GRAPHICS_TRANSFORM_SLOT: &str = "__moliSvgGraphicsTransform";
 const SVG_PATTERN_TRANSFORM_SLOT: &str = "__moliSvgPatternTransform";
@@ -73,7 +77,6 @@ const SVG_MATRIX_D_SLOT: &str = "__moliSvgMatrixD";
 const SVG_MATRIX_E_SLOT: &str = "__moliSvgMatrixE";
 const SVG_MATRIX_F_SLOT: &str = "__moliSvgMatrixF";
 const SVG_TEXT_CONTENT_TEXT_LENGTH_SLOT: &str = "__moliSvgTextContentTextLength";
-const SVG_TEXT_CONTENT_LENGTH_ADJUST_SLOT: &str = "__moliSvgTextContentLengthAdjust";
 const SVG_TEXT_POSITIONING_X_SLOT: &str = "__moliSvgTextPositioningX";
 const SVG_TEXT_POSITIONING_Y_SLOT: &str = "__moliSvgTextPositioningY";
 const SVG_TEXT_POSITIONING_DX_SLOT: &str = "__moliSvgTextPositioningDx";

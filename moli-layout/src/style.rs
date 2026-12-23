@@ -836,6 +836,7 @@ impl ResolvedLayoutStyle {
             // flex-base-size algorithm instead of treating it as `auto`.
             taffy.flex_basis = taffy::Dimension::content();
         }
+        crate::layout_unit::clamp_style(&mut taffy);
         taffy.item_is_table = matches!(display, LayoutDisplay::Table | LayoutDisplay::InlineTable);
         let sticky_inset = taffy.inset;
         let establishes_transform_containing_block =

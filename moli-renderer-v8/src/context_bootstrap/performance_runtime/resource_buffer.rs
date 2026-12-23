@@ -23,8 +23,8 @@ pub(super) fn initialize_resource_timing_buffer_state<'s>(
     if resource_timing_buffer_context(scope, performance).is_some() {
         return;
     }
-    let host_ptr = context_host_ptr_from_global_bridge(scope)
-        .expect("Performance must be initialized in a renderer context");
+    // Worker 没有页面宿主，也不产生资源条目，不需要缓冲区。
+    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else { return; };
     let (buffer_id, finalizer) = unsafe { &mut *host_ptr }
         .create_resource_timing_buffer(DEFAULT_RESOURCE_TIMING_BUFFER_SIZE);
     let id = v8::BigInt::new_from_u64(scope, buffer_id.raw());

@@ -240,6 +240,7 @@ impl JsContextHost {
                     outside_settings_load,
                     fingerprint_profile: crate::fingerprint_profile::for_object(scope, wrapper),
                     global_count: crate::worker::global_count::for_object(scope, wrapper),
+                    init_scripts: self.stored_worker_init_scripts(),
                     canvas_backend: crate::canvas_backend::for_object(scope, wrapper),
                     rendering: crate::page_rendering::for_object(scope,wrapper),
                     name,
@@ -462,6 +463,7 @@ impl JsContextHost {
             pending_messages: Vec<V8StructuredClonePayload>,
             fingerprint_profile: Option<std::sync::Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
             global_count: Option<u32>,
+            init_scripts: crate::worker::init_scripts::WorkerInitScripts,
             canvas_backend: moli_browser_profile::CanvasBackend,
             rendering: moli_browser_profile::PageRenderingOptions,
             name: String,
@@ -495,6 +497,7 @@ impl JsContextHost {
                     outside_settings_load,
                     fingerprint_profile,
                     global_count,
+                    init_scripts,
                     canvas_backend,
                     rendering,
                 } => {
@@ -507,6 +510,7 @@ impl JsContextHost {
                             pending_messages: std::mem::take(pending_messages),
                             fingerprint_profile: fingerprint_profile.take(),
                             global_count: *global_count,
+                            init_scripts: std::mem::take(init_scripts),
                             canvas_backend: *canvas_backend,
                             rendering: *rendering,
                             name: name.clone(),
@@ -529,6 +533,7 @@ impl JsContextHost {
             pending_messages,
             fingerprint_profile,
             global_count,
+            init_scripts,
             canvas_backend,
             rendering,
             name,
@@ -564,6 +569,7 @@ impl JsContextHost {
         )
         .with_fingerprint_profile(fingerprint_profile)
         .with_global_count(global_count)
+        .with_init_scripts(init_scripts)
         .with_canvas_backend(canvas_backend).with_rendering(rendering)
         .with_script_kind(script_kind)
         .with_module_credentials_mode(module_credentials_mode)

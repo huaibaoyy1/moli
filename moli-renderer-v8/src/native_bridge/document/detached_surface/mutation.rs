@@ -14,18 +14,32 @@ fn detached_insert_or_throw<'s>(
         reference_child,
     ) {
         Ok(_) => true,
-        Err((name, code, message)) => {
-            throw_dom_exception(scope, name, code, message);
+        Err(error) => {
+            throw_detached_insert_error(scope, parent, child, error);
             false
         }
     }
+}
+
+/// 抛出游离树插入失败的异常；两端都有原生句柄时按真实原因给出层级错误正文，否则用 `error` 自带的正文。
+fn throw_detached_insert_error<'s>(scope: &mut v8::PinScope<'s, '_>, parent: v8::Local<'s, v8::Object>, child: v8::Local<'s, v8::Object>, error: (&'static str, i32, &'static str)) {
+    let (name, code, message) = error;
+    if name == "HierarchyRequestError"
+        && let Some(runtime_ptr) = context_host_ptr_from_global_bridge(scope)
+        && let Some(parent) = detached_native_handle_for_runtime(scope, runtime_ptr, parent)
+    {
+        let child = detached_native_handle_for_runtime(scope, runtime_ptr, child);
+        crate::native_bridge::throw_hierarchy_error(scope, unsafe { &*runtime_ptr }, parent, child);
+        return;
+    }
+    throw_dom_exception(scope, name, code, message);
 }
 
 fn detached_pre_insert_hierarchy_error() -> (&'static str, i32, &'static str) {
     (
         "HierarchyRequestError",
         3,
-        "The operation would yield an invalid node tree.",
+        "The new child element contains the parent.",
     )
 }
 
@@ -263,12 +277,12 @@ fn detached_parent_node_pre_insert_validate<'s>(
     nodes: &[v8::Local<'s, v8::Object>],
 ) -> bool {
     if !detached_pre_insert_parent_and_ancestor_are_valid_for_nodes(scope, parent, nodes) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return false;
     }
     for node in nodes {
         if !detached_pre_insert_node_type_is_valid(scope, parent, *node) {
-            throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+            throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
             return false;
         }
     }
@@ -299,7 +313,7 @@ fn detached_parent_node_pre_insert_validate<'s>(
     let mut prospective = current_children;
     prospective.splice(reference_index..reference_index, insertion_nodes);
     if !detached_validate_document_children(scope, &prospective) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return false;
     }
     true
@@ -449,7 +463,7 @@ pub(in crate::native_bridge) fn bridge_detached_append_child_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };
@@ -458,7 +472,7 @@ pub(in crate::native_bridge) fn bridge_detached_append_child_callback<'a>(
     });
     match result {
         Ok(inserted) => rv.set(inserted.into()),
-        Err((name, code, message)) => throw_dom_exception(scope, name, code, message),
+        Err(error) => throw_detached_insert_error(scope, parent, child, error),
     }
 }
 
@@ -476,7 +490,7 @@ pub(in crate::native_bridge) fn bridge_detached_insert_before_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };
@@ -495,7 +509,7 @@ pub(in crate::native_bridge) fn bridge_detached_insert_before_callback<'a>(
     });
     match result {
         Ok(inserted) => rv.set(inserted.into()),
-        Err((name, code, message)) => throw_dom_exception(scope, name, code, message),
+        Err(error) => throw_detached_insert_error(scope, parent, child, error),
     }
 }
 
@@ -510,7 +524,7 @@ pub(in crate::native_bridge) fn bridge_detached_move_before_callback<'a>(
     if args.length() < 3 {
         throw_type_error(
             scope,
-            "Failed to execute 'moveBefore' on 'Node': 2 arguments required.",
+            "Failed to execute 'moveBefore' on 'Element': 2 arguments required, but only 1 present.",
         );
         return;
     }
@@ -542,7 +556,7 @@ pub(in crate::native_bridge) fn bridge_detached_move_before_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     }
@@ -703,7 +717,7 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
             scope,
             "HierarchyRequestError",
             3,
-            "The operation would yield an invalid node tree.",
+            "The new child element contains the parent.",
         );
         return;
     };
@@ -717,13 +731,11 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
         return;
     };
     if !detached_pre_insert_parent_and_ancestor_are_valid(scope, parent, new_child) {
-        let (name, code, message) = detached_pre_insert_hierarchy_error();
-        throw_dom_exception(scope, name, code, message);
+        throw_detached_insert_error(scope, parent, new_child, detached_pre_insert_hierarchy_error());
         return;
     }
     if detached_document_replace_would_violate_root_shape(scope, parent, new_child, old_child) {
-        let (name, code, message) = detached_pre_insert_hierarchy_error();
-        throw_dom_exception(scope, name, code, message);
+        throw_detached_insert_error(scope, parent, new_child, detached_pre_insert_hierarchy_error());
         return;
     }
     let old_child_is_child = if detached_has_native_handle(scope, parent) {
@@ -749,8 +761,7 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
         return;
     }
     if !detached_pre_insert_node_type_is_valid(scope, parent, new_child) {
-        let (name, code, message) = detached_pre_insert_hierarchy_error();
-        throw_dom_exception(scope, name, code, message);
+        throw_detached_insert_error(scope, parent, new_child, detached_pre_insert_hierarchy_error());
         return;
     }
     if new_child.strict_equals(old_child.into()) {
@@ -764,8 +775,7 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
             detached_insert_or_throw(scope, parent, new_child, reference_child)
         });
         if !replaced {
-            let (name, code, message) = detached_pre_insert_hierarchy_error();
-            throw_dom_exception(scope, name, code, message);
+            throw_detached_insert_error(scope, parent, new_child, detached_pre_insert_hierarchy_error());
             return;
         }
         rv.set(old_child.into());
@@ -779,8 +789,7 @@ pub(in crate::native_bridge) fn bridge_detached_replace_child_callback<'a>(
         true
     });
     if !replaced {
-        let (name, code, message) = detached_pre_insert_hierarchy_error();
-        throw_dom_exception(scope, name, code, message);
+        throw_detached_insert_error(scope, parent, new_child, detached_pre_insert_hierarchy_error());
         return;
     }
     rv.set(old_child.into());

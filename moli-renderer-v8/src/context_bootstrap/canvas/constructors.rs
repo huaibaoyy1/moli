@@ -16,13 +16,6 @@ pub(crate) fn offscreen_canvas_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'OffscreenCanvas': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(parsed) = webidl::parse_args::<OffscreenCanvasConstructorArgs>(scope, &args) else {
         return;

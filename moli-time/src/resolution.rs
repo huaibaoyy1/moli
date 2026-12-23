@@ -23,12 +23,27 @@ impl PerformanceTimeOrigin {
     pub fn monotonic_micros(self) -> i64 { self.monotonic_micros }
 }
 
-/// 将真实或同Page虚拟Instant转换为进程真实零点坐标；参数为原生时刻，返回有符号微秒并饱和边界，不修改Instant。
+/// 进程零点对应的“开机时长”微秒；无参数，进程内固定，2小时到7天按对数均匀随机，无错误。
+///
+/// 浏览器的单调零点是系统开机，两个大数相减会留下随开机时长变大的double尾差；从0起算的尾差只有1e-14量级，等同刚开机。
+/// 不读取宿主真实时长：服务器常连续运行数月，与桌面用户不符。
+fn boot_offset_micros() -> i64 {
+    const MIN: f64 = 2.0 * 3600.0 * 1e6;
+    const MAX: f64 = 7.0 * 86400.0 * 1e6;
+    static OFFSET: OnceLock<i64> = OnceLock::new();
+    *OFFSET.get_or_init(|| {
+        let unit = (RandomState::new().build_hasher().finish() >> 11) as f64 / (1_u64 << 53) as f64;
+        (MIN * (MAX / MIN).powf(unit)) as i64
+    })
+}
+
+/// 将真实或同Page虚拟Instant转换为“开机以来”坐标；参数为原生时刻，返回有符号微秒并饱和边界，不修改Instant。
 pub fn monotonic_micros_at(instant: Instant) -> i64 {
     static ZERO: OnceLock<Instant> = OnceLock::new();
     let zero = *ZERO.get_or_init(Instant::now);
-    if instant >= zero { instant.duration_since(zero).as_micros().min(i64::MAX as u128) as i64 }
-    else { -(zero.duration_since(instant).as_nanos().div_ceil(1000).min(i64::MAX as u128) as i64) }
+    let relative = if instant >= zero { instant.duration_since(zero).as_micros().min(i64::MAX as u128) as i64 }
+    else { -(zero.duration_since(instant).as_nanos().div_ceil(1000).min(i64::MAX as u128) as i64) };
+    relative.saturating_add(boot_offset_micros())
 }
 
 /// 无参数；返回真实单调微秒，无错误，不使用Unix epoch参与DOM时间相减。
@@ -76,6 +91,9 @@ fn clamper() -> TimeClamper {
 
 /// 收敛单个微秒值；参数为原生时刻或预算duration及真实隔离能力，返回毫秒，无错误；now须分别收敛时刻/原点，idle预算须先整数相减。
 pub fn coarsened_monotonic_millis(micros: i64, isolated: bool) -> f64 { clamper().clamp(micros, isolated) as f64 / 1000.0 }
+
+/// 收敛公开的timeOrigin；参数为epoch毫秒及真实隔离能力，返回100/5µs桶上的epoch毫秒，同一输入结果稳定，无错误。
+pub fn coarsened_epoch_millis(epoch_millis: f64, isolated: bool) -> f64 { coarsened_monotonic_millis((epoch_millis * 1000.0).round() as i64, isolated) }
 
 /// 计算浏览器高精度相对时间；参数为同一真实/逻辑单调坐标的now及origin微秒和隔离能力，返回非负毫秒，无额外随机尾数。
 pub fn dom_time_from_monotonic_micros(now: i64, origin: i64, isolated: bool) -> f64 { clamper().elapsed(now, origin, isolated) }
@@ -138,6 +156,30 @@ mod tests {
             for remaining in 0..=50_000 {
                 let value = CLAMPER.clamp(remaining, isolated);
                 assert!((0..=50_000).contains(&value));
+            }
+        }
+    }
+
+    /// 无参数；验证单调坐标带开机时长且now的double尾差与其量级相符，返回空，退回进程零点则断言失败。
+    #[test]
+    fn monotonic_coordinate_has_boot_scale_float_tail() {
+        let origin = monotonic_clock_micros();
+        assert!((7_200_000_000..=604_800_000_000 + 60_000_000).contains(&origin));
+        let tail = (1..2000).map(|step| dom_time_from_monotonic_micros(origin + step * 100, origin, false))
+            .map(|value| (value - (value * 10.0).round() / 10.0).abs()).fold(0.0, f64::max);
+        assert!(tail > 1e-10 && tail < 1e-6, "{tail}");
+    }
+
+    /// 无参数；验证timeOrigin落在所属精度桶、误差不超过一桶且重复读取稳定，返回空，漏掉收敛则断言失败。
+    #[test]
+    fn epoch_origin_is_coarsened() {
+        for (isolated, step) in [(false, 100), (true, 5)] {
+            for offset in 0..1000 {
+                let epoch = 1_797_687_969_716.0 + f64::from(offset) / 1000.0;
+                let value = coarsened_epoch_millis(epoch, isolated);
+                assert_eq!((value * 1000.0).round() as i64 % step, 0);
+                assert!((value - epoch).abs() <= step as f64 / 1000.0 + 0.001);
+                assert_eq!(value, coarsened_epoch_millis(epoch, isolated));
             }
         }
     }

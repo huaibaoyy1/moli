@@ -1,6 +1,7 @@
 pub const DEFAULT_FILL_STYLE: &str = "#000000";
 pub const DEFAULT_FONT: &str = "10px sans-serif";
-pub const MAX_RGBA8_BYTE_LENGTH: usize = 2_147_483_647;
+/// 单块像素缓冲的上限；Chrome 154 的分配器单次最多 2 GiB 减 2 MiB，超过即报内存不足。
+pub const MAX_RGBA8_BYTE_LENGTH: usize = (1 << 31) - (1 << 21);
 
 pub type CanvasRect = (i32, i32, i32, i32);
 

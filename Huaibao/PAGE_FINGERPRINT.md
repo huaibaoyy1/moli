@@ -61,15 +61,25 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 | --- | --- | --- |
 | `navigator.language`、`navigator.languages`、`navigator.platform` | 字符串、字符串数组、字符串。用于 Navigator，语言偏好也能参与默认请求语言。 | 非空语言数组优先用于请求语言偏好，缺失时使用语言单值或基础环境。顶层 `acceptLanguage` 可独立显式设置。 |
 | `navigator.hardwareConcurrency`、`navigator.deviceMemory` | 非负有限数字，分别表示核数和设备内存。`emulation-only` 要求核数为正 `uint32`，裁掉 `deviceMemory`。 | 省略时走运行时默认。Window 和 Dedicated Worker 的 Navigator 都有读取点。 |
-| `navigator.doNotTrack`、`navigator.maxTouchPoints` | `doNotTrack` 接受字符串或显式 `null`，`maxTouchPoints` 接受非负 `uint32`。`emulation-only` 的触点数为 `0..16`。 | 缺失或非法内层值走原生回退。这两项不用于 WorkerNavigator。 |
-| `screen.innerWidth`、`screen.innerHeight`、`screen.outerWidth`、`screen.outerHeight`、`screen.devicePixelRatio` | 供 Window getter 使用，输入为有限非负数字。 | iframe 的内部宽高由 frame 视口提供。`full` 的 Window getter 覆盖与布局视口分开；`emulation-only` 用一对正的内部宽高创建基础视口，并读取基础屏幕尺寸及 DPR。 |
+| `navigator.doNotTrack`、`navigator.maxTouchPoints` | `doNotTrack` 接受字符串或显式 `null`，值为 `"1"` 时请求同时带 `DNT: 1`；`maxTouchPoints` 接受非负 `uint32`。`emulation-only` 的触点数为 `0..16`。 | 缺失或非法内层值走原生回退。这两项不用于 WorkerNavigator。 |
+| `screen.innerWidth`、`screen.innerHeight`、`screen.outerWidth`、`screen.outerHeight`、`screen.devicePixelRatio` | 供 Window getter 使用，输入为有限非负数字。 | iframe 的内部宽高由 frame 视口提供。`full` 模式下布局视口与 `innerWidth`、`innerHeight` 取同一组值；`emulation-only` 用一对正的内部宽高创建基础视口，并读取基础屏幕尺寸及 DPR。 |
 | `screen.width`、`screen.height`、`screen.availWidth`、`screen.availHeight`、`screen.availLeft`、`screen.availTop`、`screen.colorDepth`、`screen.pixelDepth`、`screen.orientationAngle` | `Screen` 的尺寸、可用区域、颜色深度、像素深度及 `orientation.angle`，写数值。 | 省略时从视口或默认屏幕读取。`orientation.type` 由原生实现提供。 |
-| `connection.type`、`connection.effectiveType`、`connection.downlinkMax`、`connection.downlink`、`connection.rtt` | `navigator.connection` 的两个字符串和三个数值字段。下行速率单位为 Mbps，往返时间单位为毫秒。当前读取点直接转换 JSON 值，应使用属性原本的类型。 | 默认依次为 `"unknown"`、`"4g"`、`Infinity`、`10`、`50`。显式 `null` 会进入对应槽。`saveData` 由独立 Navigator 覆盖或默认值决定。 |
+| `connection.type`、`connection.effectiveType`、`connection.downlinkMax`、`connection.downlink`、`connection.rtt` | `navigator.connection` 的两个字符串和三个数值字段。下行速率单位为 Mbps，往返时间单位为毫秒。当前读取点直接转换 JSON 值，应使用属性原本的类型。 | `effectiveType`、`downlink`、`rtt` 默认为 `"4g"`、`10`、`50`；`type` 与 `downlinkMax` 在 Chrome 桌面版不存在，只有配置了才会出现在 `NetworkInformation.prototype` 上，模拟移动端时再填。显式 `null` 会进入对应槽。`saveData` 由独立 Navigator 覆盖或默认值决定。 |
 | `speechSynthesis.voices[]` | `speechSynthesis.getVoices()`，每项为对象。`voiceURI`、`name`、`lang` 是字符串，`localService`、`default` 是布尔值。 | 无有效数组配置时默认Huihui/Kangkang/Yaoyao三条中文voice，见下方；显式数组覆盖，空数组仍为空。成员缺失或类型不符仍用空字符串/false，非对象项跳过。 |
 | `performance.serverTiming` | `PerformanceResourceTiming.serverTiming` 的一条可见记录。`name`、`description` 为字符串，`duration` 为数值。 | 无对象时返回空数组。对象成员的实现缺省为 `"timings"`、空字符串和 `0`。真实 HTTP 响应头与导航响应时序不经过这条读取点。 |
 | `matchMedia` | 查询字符串到布尔值的映射，供 `MediaQueryList.matches` 和状态比较读取。 | 先查原查询，再查规范化查询。缺失或非布尔值由视口和媒体设置计算。 |
 | `video.canPlay` | MIME 类型字符串到返回值字符串的映射，用于视频元素 `canPlayType()`。正常返回值使用 `""`、`"maybe"` 或 `"probably"`。 | MIME 键按传入文本查找，无配置行时走原生能力判断。 |
 | `featurePolicy.features`、`featurePolicy.allowedFeatures` | 支持字符串数组或逗号分隔字符串，供 `document.featurePolicy` 的列表、允许性及来源查询读取。 | 缺省为空列表。它影响查询返回值，真实权限判定另有入口。 |
+| `fonts.installed` | 字体族名字符串数组，供 `FontFace` 的 `local()` 来源判断是否已安装。 | 省略时为 Windows 11 自带字体；提供数组则整体替换，空数组表示一个都没有。 |
+| `media.types` | 以完整类型文本为键的对象，值可含 `canPlayType`、`mediaSource`、`mediaRecorder`、`decoding: {supported, smooth, powerEfficient}`。 | 省略的类型或字段按 Chrome 154 默认规则回答。默认规则取自 Linux 版实测：没有 HEVC，`MediaRecorder` 不支持 `mp4a`；目标机器有硬件解码时在此覆盖。`video.canPlay` 仍可用且只影响 `canPlayType`。 |
+| `permissions` | 权限名到 `granted`、`denied`、`prompt` 的映射，供 Window 与 Worker 的 `navigator.permissions.query()`。 | 省略时为 Chrome 154 新用户目录的默认状态；页面内运行期明确授权优先于本配置，Worker 内只看本配置与默认值。 |
+| `storage.quota` | `navigator.storage.estimate()` 报告的字节数。 | 省略时为“已用量 + 10 GiB”；只改报告值，不改真实写入限制。 |
+| `keyboard.layout` | 物理键名到字符的映射，供 `navigator.keyboard.getLayoutMap()`。 | 省略时为 48 键美式布局；提供后整体替换。 |
+| `mediaDevices.supportedConstraints` | 约束名数组，供 `getSupportedConstraints()`。 | 省略时为 Chrome 154 桌面版的 36 项；提供后整体替换。 |
+| `mediaDevices.devices` | 对象数组，每项含 `kind`（`audioinput`、`videoinput`、`audiooutput`）、`deviceId`、`groupId`、`label` 字符串，供 `enumerateDevices()`。 | 省略时返回空数组，与没有音视频设备的 Chrome 相同。`kind` 无效的项被忽略，缺少的字符串为空串。只影响列表，不提供真实音视频流。 |
+| `document.pictureInPictureEnabled`、`navigator.cpuPerformance` | 布尔值；1 到 4 的整数。 | 默认分别为 `true`、`2`。 |
+| `screen.screenX`、`screen.screenY` | 窗口坐标整数，同时作用于 `screenLeft`、`screenTop`。 | 默认均为 `10`。 |
+| `canvas.webglData` | WebGL1 `readPixels` 的像素数据。 | 省略时按当前清屏颜色返回。 |
 | `canvas`、`audio` | 分区内的动态映射及采样列表，见下节。 | 键未命中时走对应 API 的原生分支。 |
 
 `userAgent`、`userAgentData`、`memory.jsHeapSizeLimit`、`resources`、`emulation` 和代理仍写在 `PageOptions` 顶层。CSS 支持、系统色、窗口 API 是否存在等由运行时实现决定。CLI 的 `--profile-dir` 表示浏览器持久化数据目录。 [顶层配置表](MOLI_CONFIGURATION.md#pageoptions-参数) · [Navigator](../moli-renderer-v8/src/context_bootstrap/navigator_runtime/navigator/install.rs) · [Screen](../moli-renderer-v8/src/context_bootstrap/navigator_runtime/screen.rs) · [语音默认值](../moli-renderer-v8/src/context_bootstrap/speech_synthesis.rs) · [资源计时](../moli-renderer-v8/src/context_bootstrap/performance_runtime/entries.rs)
@@ -80,7 +90,7 @@ PageOptions -> Rust 读取并选择 cap/mode -> 新 Page 绑定 Realm 快照 -> 
 {
   "navigator": { "language": "zh-CN", "languages": ["zh-CN"], "platform": "Win32", "hardwareConcurrency": 6, "deviceMemory": 4, "doNotTrack": null, "maxTouchPoints": 0 },
   "screen": { "innerWidth": 800, "innerHeight": 600, "width": 1600, "height": 900, "devicePixelRatio": 1 },
-  "connection": { "type": "wifi", "effectiveType": "4g", "downlinkMax": 12, "downlink": 10, "rtt": 50 },
+  "connection": { "effectiveType": "4g", "downlink": 10, "rtt": 50 },
   "performance": { "serverTiming": { "name": "fixture", "description": "local demo", "duration": 3 } },
   "matchMedia": { "(prefers-reduced-motion: reduce)": true },
   "video": { "canPlay": { "application/x-moli-fixture": "maybe" } },

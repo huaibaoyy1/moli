@@ -261,20 +261,10 @@ globalThis.__storageAccessOpfsProbe = "pending";
   const root = await handle.getDirectory();
   const file = await root.getFileHandle("capability.txt", { create: true });
   return {
-    constructorType: typeof StorageAccessHandle,
-    constructorName: StorageAccessHandle.name,
-    constructorRejects: (() => {
-      try {
-        new StorageAccessHandle();
-        return false;
-      } catch (error) {
-        return error instanceof TypeError;
-      }
-    })(),
-    handleBrand: handle instanceof StorageAccessHandle,
+    exposed: "StorageAccessHandle" in window,
     tag: Object.prototype.toString.call(handle),
-    getDirectoryName: StorageAccessHandle.prototype.getDirectory.name,
-    getDirectoryLength: StorageAccessHandle.prototype.getDirectory.length,
+    getDirectoryName: handle.getDirectory.name,
+    getDirectoryLength: handle.getDirectory.length,
     rootBrand: root instanceof FileSystemDirectoryHandle,
     fileName: file.name,
     empty,
@@ -299,7 +289,7 @@ globalThis.__storageAccessOpfsProbe = "pending";
         .expect("StorageAccessHandle OPFS probe should settle");
     assert_eq!(
         result,
-        r#"{"constructorType":"function","constructorName":"StorageAccessHandle","constructorRejects":true,"handleBrand":true,"tag":"[object StorageAccessHandle]","getDirectoryName":"getDirectory","getDirectoryLength":0,"rootBrand":true,"fileName":"capability.txt","empty":"SecurityError:true","allFalse":"SecurityError:true","denied":"SecurityError:true"}"#
+        r#"{"exposed":false,"tag":"[object StorageAccessHandle]","getDirectoryName":"getDirectory","getDirectoryLength":0,"rootBrand":true,"fileName":"capability.txt","empty":"SecurityError:true","allFalse":"SecurityError:true","denied":"SecurityError:true"}"#
     );
 }
 
@@ -386,8 +376,8 @@ frame.src = {outer_url_literal};
     assert_eq!(
         vm.eval("globalThis.__storageAccessDefaultRequest")
             .expect("default third-party Storage Access result should be readable"),
-        "NotAllowedError",
-        "a passively embedded third-party frame must not receive first-party OPFS access"
+        "resolved",
+        "Chrome 154 allows third-party storage by default, so the request succeeds without activation"
     );
 
     let outer_context_id = vm

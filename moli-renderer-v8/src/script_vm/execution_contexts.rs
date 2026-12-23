@@ -297,6 +297,13 @@ impl ScriptVm {
             .or_else(|| Some(context.frame_id.clone()))
     }
 
+    /// 列出已创建主世界的子框架执行上下文；无参数，按创建顺序返回编号，无错误。尚未创建的框架会在创建时自行执行登记脚本。
+    pub(crate) fn materialized_child_execution_context_ids(&self) -> Vec<i64> {
+        let mut ids = self.child_frame_realm_store.execution_context_ids().collect::<Vec<_>>();
+        ids.sort_unstable();
+        ids
+    }
+
     pub(crate) fn child_default_execution_context_id_for_frame_id(
         &mut self,
         frame_id: &str,

@@ -70,6 +70,9 @@ const LINK_REL_LIST_SUPPORTED_TOKENS: &[&str] = &[
     "compression-dictionary",
 ];
 
+const CONTROLS_LIST_SUPPORTED_TOKENS: &[&str] = &["nodownload", "nofullscreen", "noplaybackrate", "noremoteplayback"];
+const FOCUS_GROUP_SUPPORTED_TOKENS: &[&str] = &["none", "toolbar", "tablist", "radiogroup", "listbox", "menu", "menubar", "inline", "block", "wrap", "nomemory", "nowrap"];
+const SANDBOX_SUPPORTED_TOKENS: &[&str] = &["allow-downloads", "allow-forms", "allow-modals", "allow-orientation-lock", "allow-pointer-lock", "allow-popups", "allow-popups-to-escape-sandbox", "allow-presentation", "allow-same-origin", "allow-same-site-none-cookies", "allow-scripts", "allow-storage-access-by-user-activation", "allow-top-navigation", "allow-top-navigation-by-user-activation"];
 const NAVIGATION_REL_LIST_SUPPORTED_TOKENS: &[&str] = &["noreferrer", "noopener", "opener"];
 
 fn rel_list_supports_token(runtime: &JsContextHost, handle: DomHandle, token: &str) -> bool {
@@ -83,9 +86,12 @@ fn rel_list_supports_token(runtime: &JsContextHost, handle: DomHandle, token: &s
     } else {
         return false;
     };
-    supported_tokens
-        .iter()
-        .any(|supported| token.eq_ignore_ascii_case(supported))
+    contains_token(supported_tokens, token)
+}
+
+/// 判断 `token` 是否在 `tokens` 中，不区分 ASCII 大小写。
+fn contains_token(tokens: &[&str], token: &str) -> bool {
+    tokens.iter().any(|supported| token.eq_ignore_ascii_case(supported))
 }
 
 pub(super) fn class_list_item_callback<'s>(
@@ -305,18 +311,18 @@ pub(super) fn class_list_supports_callback<'s>(
         rv.set_bool(false);
         return;
     };
-    match kind {
-        DomTokenListKind::Class | DomTokenListKind::Part => {
-            throw_type_error(scope, "DOMTokenList has no supported tokens.");
+    let supported = match kind {
+        DomTokenListKind::Class | DomTokenListKind::Part | DomTokenListKind::HtmlFor | DomTokenListKind::Sizes => {
+            throw_type_error(scope, "Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens.");
             return;
         }
-        DomTokenListKind::Rel => {}
-    }
-    rv.set_bool(rel_list_supports_token(
-        unsafe { &*runtime_ptr },
-        handle,
-        &parsed.token,
-    ));
+        DomTokenListKind::Rel => rel_list_supports_token(unsafe { &*runtime_ptr }, handle, &parsed.token),
+        DomTokenListKind::Blocking => parsed.token.eq_ignore_ascii_case("render"),
+        DomTokenListKind::ControlsList => contains_token(CONTROLS_LIST_SUPPORTED_TOKENS, &parsed.token),
+        DomTokenListKind::FocusGroup => contains_token(FOCUS_GROUP_SUPPORTED_TOKENS, &parsed.token),
+        DomTokenListKind::Sandbox => contains_token(SANDBOX_SUPPORTED_TOKENS, &parsed.token),
+    };
+    rv.set_bool(supported);
 }
 
 /// 用 `scope` 从 `args` 的 receiver 读取原始内容属性并写入 `rv`，缺失返回空串。沿用原生 receiver 校验。

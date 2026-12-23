@@ -39,7 +39,7 @@ pub(super) fn xhr_set_request_header_callback<'s>(
     if ready_state as u32 != 1 || send_flag {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.setRequestHeader cannot be called in the current state.",
+            "The object's state must be OPENED.",
         );
         return;
     }
@@ -54,7 +54,7 @@ pub(super) fn xhr_set_request_header_callback<'s>(
             scope,
             "SyntaxError",
             12,
-            "Invalid XMLHttpRequest request header.",
+            if HeaderName::from_bytes(parsed.name.as_bytes()).is_err() { format!("'{}' is not a valid HTTP header field name.", parsed.name) } else { format!("'{value}' is not a valid HTTP header field value.") },
         );
         return;
     }

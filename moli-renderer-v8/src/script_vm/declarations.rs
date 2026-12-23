@@ -132,6 +132,7 @@ mod media_element_event;
 mod message_port_delivery;
 mod misc_platform_api;
 mod native_module;
+pub(crate) use native_module::script_error_value;
 mod navigation_api_task;
 mod navigation_history;
 #[cfg(test)]

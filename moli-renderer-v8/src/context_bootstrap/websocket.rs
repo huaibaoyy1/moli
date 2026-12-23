@@ -4,7 +4,6 @@ use super::media_queries::{
 use super::shared::{
     READABLE_STREAM_HWM_SLOT, READABLE_STREAM_PENDING_READS_SLOT,
     SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, WRITABLE_STREAM_SINK_SLOT,
-    global_constructor_prototype,
     new_uint8_array_from_bytes,
 };
 use super::stream_adapter::{

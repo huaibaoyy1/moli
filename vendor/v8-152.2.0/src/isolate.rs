@@ -96,6 +96,14 @@ pub enum AccessType {
   Keys,
 }
 
+/// 异常离开原生函数时的通知；依次为异常对象、接口名、成员名和 [`ExceptionContext`] 数值，名称缺失时为空串。
+pub type ExceptionPropagationCallback = unsafe extern "C" fn(
+  Local<'_, Object>,
+  Local<'_, String>,
+  Local<'_, String>,
+  u32,
+);
+
 pub type FailedAccessCheckCallback =
   unsafe extern "C" fn(Local<Object>, AccessType, Local<Value>);
 
@@ -832,6 +840,10 @@ unsafe extern "C" {
     isolate: *mut RealIsolate,
     callback: RawModifyCodeGenerationFromStringsCallback,
   );
+  fn v8__Isolate__SetExceptionPropagationCallback(
+    isolate: *mut RealIsolate,
+    callback: ExceptionPropagationCallback,
+  );
   fn v8__Isolate__SetFailedAccessCheckCallbackFunction(
     isolate: *mut RealIsolate,
     callback: FailedAccessCheckCallback,
@@ -934,6 +946,17 @@ impl Isolate {
         self.as_real_ptr(),
         callback,
       )
+    }
+  }
+
+  /// 安装异常传播通知；进程内所有 isolate 共用同一回调，回调内抛出的异常由 V8 忽略。
+  #[inline(always)]
+  pub fn set_exception_propagation_callback(
+    &mut self,
+    callback: ExceptionPropagationCallback,
+  ) {
+    unsafe {
+      v8__Isolate__SetExceptionPropagationCallback(self.as_real_ptr(), callback)
     }
   }
 

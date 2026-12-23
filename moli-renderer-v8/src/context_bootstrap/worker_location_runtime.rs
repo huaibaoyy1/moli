@@ -16,10 +16,13 @@ struct WorkerLocationObjectDeclaration<'scope> {
     data: v8::Local<'scope, v8::Object>,
 }
 
+/// Worker 全局对象上保存 `location` 的私有槽，由原型访问器读取。
+pub(crate) const WORKER_GLOBAL_LOCATION_SLOT: &str = "__moliWorkerGlobalLocation";
+
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct WorkerLocationGlobalDeclaration<'scope> {
-    #[webapi(data_property = "location")]
+    #[webapi(slot = WORKER_GLOBAL_LOCATION_SLOT)]
     location: v8::Local<'scope, v8::Object>,
 }
 

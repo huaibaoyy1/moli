@@ -22,6 +22,6 @@ pub(super) fn shift<'s>(scope:&mut v8::PinScope<'s,'_>,args:v8::FunctionCallback
     let Some(resolver)=v8::PromiseResolver::new(scope) else{return;};rv.set(resolver.get_promise(scope).into());
     match perform(scope,delta){
         Ok((now,performance,dropped))=>{let object=v8::Object::new(scope);for(key,value)in[("now",now),("performanceNow",performance),("dropped",dropped as f64)]{let value=v8::Number::new(scope,value);object.create_data_property(scope,v8str(scope,key).into(),value.into());}let frozen=v8::Boolean::new(scope,true);object.create_data_property(scope,v8str(scope,"frozen").into(),frozen.into());resolver.resolve(scope,object.into());}
-        Err(message)=>{let Some(message)=v8::String::new(scope,&message) else{return;};let error=v8::Exception::type_error(scope,message);resolver.reject(scope,error);}
+        Err(message)=>{let Some(message)=v8::String::new(scope,&message) else{return;};let error=moli_v8_util::type_error(scope,message);resolver.reject(scope,error);}
     }
 }

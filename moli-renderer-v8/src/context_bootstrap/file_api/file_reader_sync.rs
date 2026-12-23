@@ -31,8 +31,7 @@ struct FileReaderSyncReadBlobArgs<'s> {
     #[webidl(
         required,
         name = "blob",
-        converter = "raw",
-        missing_message = "Failed to execute 'read' on 'FileReaderSync': blob argument is required."
+        converter = "raw"
     )]
     blob: v8::Local<'s, v8::Value>,
 }
@@ -43,8 +42,7 @@ struct FileReaderSyncReadAsTextArgs<'s> {
     #[webidl(
         required,
         name = "blob",
-        converter = "raw",
-        missing_message = "Failed to execute 'readAsText' on 'FileReaderSync': blob argument is required."
+        converter = "raw"
     )]
     blob: v8::Local<'s, v8::Value>,
     encoding: Option<String>,
@@ -55,13 +53,6 @@ pub(in crate::context_bootstrap) fn file_reader_sync_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'FileReaderSync': Please use the 'new' operator.",
-        );
-        return;
-    }
     rv.set(args.this().into());
 }
 

@@ -50,7 +50,7 @@ document.body.appendChild(dropTarget);
     assert_eq!(
         page_vm.vm_mut().eval(
             "__directoryEntry.isDirectory && \
-             __directoryReader instanceof FileSystemDirectoryReader",
+             Object.prototype.toString.call(__directoryReader) === '[object DirectoryReader]'",
         )?,
         "true"
     );

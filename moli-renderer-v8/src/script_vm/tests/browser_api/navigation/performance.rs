@@ -468,6 +468,8 @@ fn performance_entry_to_json_returns_native_base_snapshot() {
               } catch (error) {
                 fakeError = error.name;
               }
+              // navigationId 每次运行不同，只核对它是数字。
+              const withoutNavigationId = ({ navigationId, ...rest }) => typeof navigationId === "number" ? rest : navigationId;
               return JSON.stringify({
                 descriptor: [
                   descriptor.value.name,
@@ -480,8 +482,8 @@ fn performance_entry_to_json_returns_native_base_snapshot() {
                   && PerformanceMeasure.prototype.toJSON === descriptor.value
                   && !Object.prototype.hasOwnProperty.call(PerformanceMark.prototype, "toJSON")
                   && !Object.prototype.hasOwnProperty.call(PerformanceMeasure.prototype, "toJSON"),
-                mark: mark.toJSON(),
-                measure: measure.toJSON(),
+                mark: withoutNavigationId(mark.toJSON()),
+                measure: withoutNavigationId(measure.toJSON()),
                 fakeError
               });
             })()
@@ -667,6 +669,7 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
               };
               const firstEntry = eventCounts.entries().next().value;
               const json = performance.toJSON();
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
               return JSON.stringify({
                 initialPerformanceNames,
                 initialNavigationNames,
@@ -687,11 +690,11 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
                 eventCountsFirstEntry: `${firstEntry[0]}:${firstEntry[1]}`,
                 jsonTimeOriginStable: json.timeOrigin === timeOrigin,
                 jsonNavigationType: json.navigation.type,
-                fakeTimeOrigin: String(timeOriginGetter.call(fakePerformance)),
-                fakeTiming: String(timingGetter.call(fakePerformance)),
-                fakeNavigationType: String(navigationTypeGetter.call(fakeNavigation)),
-                fakeEventCountsGet: String(eventCountsPrototype.get.call(fakeEventCounts, "click")),
-                fakeEventCountsValue: String(eventCountsPrototype.values.call(fakeEventCounts).next().value)
+                fakeTimeOrigin: attempt(() => String(timeOriginGetter.call(fakePerformance))),
+                fakeTiming: attempt(() => String(timingGetter.call(fakePerformance))),
+                fakeNavigationType: attempt(() => String(navigationTypeGetter.call(fakeNavigation))),
+                fakeEventCountsGet: attempt(() => String(eventCountsPrototype.get.call(fakeEventCounts, "click"))),
+                fakeEventCountsValue: attempt(() => String(eventCountsPrototype.values.call(fakeEventCounts).next().value))
               });
             })()
             "#,
@@ -700,7 +703,7 @@ fn performance_root_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialPerformanceNames":[],"initialNavigationNames":[],"initialEventCountsNames":[],"timeOriginSpoofIgnored":true,"timingStable":true,"navigationStable":true,"eventCountsStable":true,"performanceDescriptorsStable":true,"entriesSpoofIgnored":1,"navigationType":0,"navigationRedirectCount":0,"navigationDescriptorsStable":true,"eventCountsClick":0,"eventCountsFirstValue":0,"eventCountsFirstEntry":"auxclick:0","jsonTimeOriginStable":true,"jsonNavigationType":0,"fakeTimeOrigin":"undefined","fakeTiming":"undefined","fakeNavigationType":"undefined","fakeEventCountsGet":"0","fakeEventCountsValue":"0"}"#
+        r#"{"initialPerformanceNames":[],"initialNavigationNames":[],"initialEventCountsNames":[],"timeOriginSpoofIgnored":true,"timingStable":true,"navigationStable":true,"eventCountsStable":true,"performanceDescriptorsStable":true,"entriesSpoofIgnored":1,"navigationType":0,"navigationRedirectCount":0,"navigationDescriptorsStable":true,"eventCountsClick":0,"eventCountsFirstValue":0,"eventCountsFirstEntry":"pointerdown:0","jsonTimeOriginStable":true,"jsonNavigationType":0,"fakeTimeOrigin":"TypeError","fakeTiming":"TypeError","fakeNavigationType":"TypeError","fakeEventCountsGet":"TypeError","fakeEventCountsValue":"TypeError"}"#
     );
 }
 
@@ -774,6 +777,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
                 duration: 1,
                 detail: { declared: true }
               });
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
               return JSON.stringify({
                 performanceDescriptors,
                 eventCountsDescriptors,
@@ -784,7 +788,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
                   iteratorDescriptor?.configurable
                 ].join(":"),
                 sizeDescriptor: accessorSummary(EventCounts.prototype, "size"),
-                sizeGetterFake: sizeDescriptor.get.call({ spoofed: true }),
+                sizeGetterFake: attempt(() => sizeDescriptor.get.call({ spoofed: true })),
                 performanceOwnMethods: Object.getOwnPropertyNames(performance)
                   .filter(name => name === "now" || name === "mark" || name === "getEntries")
                   .join(","),
@@ -813,7 +817,7 @@ fn performance_and_event_counts_prototype_methods_are_declared_operations() {
 
     assert_eq!(
         result,
-        r#"{"performanceDescriptors":["now:function:now:0:true:true:true","toJSON:function:toJSON:0:true:true:true","mark:function:mark:1:true:true:true","clearMarks:function:clearMarks:0:true:true:true","measure:function:measure:1:true:true:true","clearMeasures:function:clearMeasures:0:true:true:true","getEntries:function:getEntries:0:true:true:true","getEntriesByType:function:getEntriesByType:1:true:true:true","getEntriesByName:function:getEntriesByName:1:true:true:true"],"eventCountsDescriptors":["get:function:get:1:true:true:true","has:function:has:1:true:true:true","keys:function:keys:0:true:true:true","values:function:values:0:true:true:true","entries:function:entries:0:true:true:true","forEach:function:forEach:1:true:true:true"],"iteratorAlias":true,"iteratorDescriptor":"false:true:true","sizeDescriptor":"size:function:get size:0:true:true:true","sizeGetterFake":36,"performanceOwnMethods":"","eventCountsOwnMethods":"","eventCountsOwnSizeAfterSet":false,"nowNumber":true,"markCount":1,"measureDetail":true,"typeCount":1,"allCount":1,"eventCountsSize":36,"hasClick":true,"getClick":0,"firstKey":"auxclick","firstValue":0,"firstEntry":"auxclick:0","forEachSeen":"ctx:auxclick:0:true|ctx:click:0:true","jsonHasTimeOrigin":true}"#
+        r#"{"performanceDescriptors":["now:function:now:0:true:true:true","toJSON:function:toJSON:0:true:true:true","mark:function:mark:1:true:true:true","clearMarks:function:clearMarks:0:true:true:true","measure:function:measure:1:true:true:true","clearMeasures:function:clearMeasures:0:true:true:true","getEntries:function:getEntries:0:true:true:true","getEntriesByType:function:getEntriesByType:1:true:true:true","getEntriesByName:function:getEntriesByName:1:true:true:true"],"eventCountsDescriptors":["get:function:get:1:true:true:true","has:function:has:1:true:true:true","keys:function:keys:0:true:true:true","values:function:values:0:true:true:true","entries:function:entries:0:true:true:true","forEach:function:forEach:1:true:true:true"],"iteratorAlias":true,"iteratorDescriptor":"false:true:true","sizeDescriptor":"size:function:get size:0:true:true:true","sizeGetterFake":"TypeError","performanceOwnMethods":"","eventCountsOwnMethods":"","eventCountsOwnSizeAfterSet":false,"nowNumber":true,"markCount":1,"measureDetail":true,"typeCount":1,"allCount":1,"eventCountsSize":36,"hasClick":true,"getClick":0,"firstKey":"pointerdown","firstValue":0,"firstEntry":"pointerdown:0","forEachSeen":"ctx:pointerdown:0:true|ctx:touchend:0:true","jsonHasTimeOrigin":true}"#
     );
 }
 
@@ -905,11 +909,12 @@ fn performance_to_json_returns_declared_snapshot_objects() {
                 navigationSnapshot: json.navigation.type === navigationJson.type,
                 navigationEntrySnapshot: navigationEntryJson.type === navigationEntry.type
                   && navigationEntryJson.loadEventEnd === navigationEntry.loadEventEnd,
+                // Chrome 的 toJSON 直接放原对象，成员在原型上。
                 timingOwn: Object.prototype.hasOwnProperty.call(json.timing, "navigationStart"),
                 navigationOwn: Object.prototype.hasOwnProperty.call(json.navigation, "redirectCount"),
                 toJsonDescriptors: [
-                  methodSummary(performance.timing, "toJSON"),
-                  methodSummary(performance.navigation, "toJSON"),
+                  methodSummary(PerformanceTiming.prototype, "toJSON"),
+                  methodSummary(PerformanceNavigation.prototype, "toJSON"),
                   methodSummary(PerformanceNavigationTiming.prototype, "toJSON")
                 ]
               });
@@ -920,7 +925,7 @@ fn performance_to_json_returns_declared_snapshot_objects() {
 
     assert_eq!(
         result,
-        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":true,"navigationOwn":true,"toJsonDescriptors":["toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:false:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
+        r#"{"timeOriginNumber":true,"timeOriginEnumerable":true,"timingEnumerable":true,"navigationEnumerable":true,"timingSnapshot":true,"navigationSnapshot":true,"navigationEntrySnapshot":true,"timingOwn":false,"navigationOwn":false,"toJsonDescriptors":["toJSON:function:toJSON:0:true:true:true:true","toJSON:function:toJSON:0:true:true:true:true","toJSON:function:toJSON:0:true:true:true:true"]}"#
     );
 }
 
@@ -982,7 +987,7 @@ fn performance_navigation_observer_supports_idle_gap_probe() {
 
     assert_eq!(
         result,
-        r#"{"supported":"mark,measure,navigation,resource","records":1,"entryType":"navigation","finiteTiming":true,"nonZeroDuration":true,"idleGapFound":true}"#
+        r#"{"supported":"element,event,first-input,interaction-contentful-paint,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,soft-navigation,visibility-state","records":1,"entryType":"navigation","finiteTiming":true,"nonZeroDuration":true,"idleGapFound":true}"#
     );
 }
 
@@ -1075,7 +1080,7 @@ fn materialized_legacy_performance_timing_uses_integer_milliseconds() {
               const timing = performance.timing;
               globalThis.__legacyTimingBeforeLifecycle = timing;
               return JSON.stringify({
-                timeOrigin: performance.timeOrigin,
+                timeOriginCoarsened: [1700000000000.7, 1700000000000.8].includes(performance.timeOrigin),
                 navigationStart: timing.navigationStart,
                 allInteger: Object.values(timing.toJSON()).every(Number.isInteger)
               });
@@ -1085,7 +1090,7 @@ fn materialized_legacy_performance_timing_uses_integer_milliseconds() {
         .expect("initial legacy PerformanceTiming probe should evaluate");
     assert_eq!(
         before,
-        r#"{"timeOrigin":1700000000000.75,"navigationStart":1700000000000,"allInteger":true}"#
+        r#"{"timeOriginCoarsened":true,"navigationStart":1700000000000,"allInteger":true}"#
     );
 
     vm.dispatch_document_lifecycle_event("DOMContentLoaded")
@@ -1149,7 +1154,7 @@ fn lazily_materialized_legacy_performance_timing_uses_integer_milliseconds() {
               const navigation = performance.getEntriesByType("navigation")[0];
               const legacyLoadEnd = timing.loadEventEnd - timing.navigationStart;
               return JSON.stringify({
-                timeOrigin: performance.timeOrigin,
+                timeOriginCoarsened: [1700000000000.7, 1700000000000.8].includes(performance.timeOrigin),
                 navigationStart: timing.navigationStart,
                 allInteger: Object.values(timing.toJSON()).every(Number.isInteger),
                 legacyLoadEndInteger: Number.isInteger(legacyLoadEnd),
@@ -1165,7 +1170,7 @@ fn lazily_materialized_legacy_performance_timing_uses_integer_milliseconds() {
         .expect("lazy legacy PerformanceTiming probe should evaluate");
     assert_eq!(
         result,
-        r#"{"timeOrigin":1700000000000.75,"navigationStart":1700000000000,"allInteger":true,"legacyLoadEndInteger":true,"navigationHighResolution":true,"withinIntegerQuantization":true}"#
+        r#"{"timeOriginCoarsened":true,"navigationStart":1700000000000,"allInteger":true,"legacyLoadEndInteger":true,"navigationHighResolution":true,"withinIntegerQuantization":true}"#
     );
 }
 

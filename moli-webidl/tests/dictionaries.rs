@@ -368,16 +368,16 @@ fn required_dictionary_members_and_argument_arity_are_not_bypassed_by_nullish_va
         fails(() => requiredArgs(poison), 'required');
         assert(reads === 0, 'arity before coercion');
         for (const value of [undefined, null, {}]) {
-            fails(() => requiredArgs('before', value), 'RequiredOptions: name is required');
-            fails(() => runtime(value), 'RequiredOptions: name is required');
+            fails(() => requiredArgs('before', value), "Failed to read the 'name' property from 'RequiredOptions': Required member is undefined.");
+            fails(() => runtime(value), "Failed to read the 'name' property from 'RequiredOptions': Required member is undefined.");
         }
         assert(requiredNested({}) === 'None|', 'missing optional required dictionary');
-        fails(() => requiredNested({child: null}), 'RequiredOptions: name is required');
+        fails(() => requiredNested({child: null}), "Failed to read the 'name' property from 'RequiredOptions': Required member is undefined.");
         assert(requiredArgs('before', {name: 'name'}) === 'before|name', 'required success');
         assert(runtime({name: 'name'}) === 'name', 'runtime conversion');
         for (const value of [false, 3, 'text', Symbol('symbol')]) {
-            fails(() => defaults('before', value), 'Test.defaults: Argument 2');
-            fails(() => nested({child: value}), 'Test.nested: child');
+            fails(() => defaults('before', value), 'The provided value is not of type');
+            fails(() => nested({child: value}), "Failed to read the 'child' property from");
         }
         true;
     "#,

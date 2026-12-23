@@ -65,7 +65,7 @@ impl BrowserContext {
             preferences.platform,
             None,
         );
-        let identity = options.identity(&base)?;
+        let identity = options.identity(&base)?.with_do_not_track(profile.as_ref().is_some_and(|profile| profile.navigator_do_not_track()));
         self.default_browser_identity.replace_profile(identity);
         self.default_memory_heap_size_limit = options.memory.as_ref().map(|memory| memory.js_heap_size_limit);
         self.default_worker_global_count = options.worker_global_count;

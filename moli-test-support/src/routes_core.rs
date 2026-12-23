@@ -3028,64 +3028,6 @@ pub(super) async fn module_dynamic_wasm_import_ignores_patched_instance_page() -
     )
 }
 
-pub(super) async fn module_wasm_namespace_instance_page() -> Html<&'static str> {
-    Html(
-        r#"<!doctype html>
-<html>
-  <body>
-    <script type="module">
-      import * as staticNamespace from "/assets/module-wasm-exported-names.wasm";
-
-      try {
-        const staticInstance = WebAssembly.namespaceInstance(staticNamespace);
-        const dynamicNamespace =
-          await import("/assets/module-wasm-exported-names.wasm");
-        const dynamicInstance =
-          WebAssembly.namespaceInstance(dynamicNamespace);
-        const dynamicNamespace2 =
-          await import("/assets/module-wasm-exported-names.wasm");
-        const dynamicInstance2 =
-          WebAssembly.namespaceInstance(dynamicNamespace2);
-        const jsNamespace =
-          await import("/assets/module-source-phase-identity.js");
-
-        let plainObjectRejected = false;
-        let jsNamespaceRejected = false;
-        try {
-          WebAssembly.namespaceInstance({});
-        } catch (error) {
-          plainObjectRejected = error instanceof TypeError;
-        }
-        try {
-          WebAssembly.namespaceInstance(jsNamespace);
-        } catch (error) {
-          jsNamespaceRejected = error instanceof TypeError;
-        }
-
-        window.moduleWasmNamespaceInstanceStatic =
-          staticInstance instanceof WebAssembly.Instance;
-        window.moduleWasmNamespaceInstanceShared =
-          staticInstance === dynamicInstance &&
-          dynamicInstance === dynamicInstance2;
-        window.moduleWasmNamespaceInstanceFuncType =
-          typeof dynamicInstance.exports.func;
-        window.moduleWasmNamespaceInstanceRejectsPlainObject =
-          plainObjectRejected;
-        window.moduleWasmNamespaceInstanceRejectsJsNamespace =
-          jsNamespaceRejected;
-        window.moduleWasmNamespaceInstanceDone = true;
-      } catch (error) {
-        window.moduleWasmNamespaceInstanceError =
-          error && error.constructor
-            ? error.constructor.name + ":" + error.message
-            : String(error);
-      }
-    </script>
-  </body>
-</html>"#,
-    )
-}
-
 pub(super) async fn module_static_wasm_import_chain_page() -> Html<&'static str> {
     Html(
         r#"<!doctype html>

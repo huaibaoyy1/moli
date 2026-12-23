@@ -21,13 +21,6 @@ pub(super) fn xml_serializer_constructor_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'XMLSerializer': Please use the 'new' operator.",
-        );
-        return;
-    }
     rv.set(args.this().into());
 }
 

@@ -328,3 +328,319 @@
 - 【发现时间】：20261217。
 - 【清理代价】：按上游 `cfc97efe51`，在 ResponseHead、Response、RawResponse、NavigationResponse 和流式响应中加 `status_text`，用 `wreq_proto::ext::ReasonPhrase` 填充，并持久化到磁盘缓存元数据。缓存格式改动属于历史数据风险，要先过安全刹车。
 - 【下次跟进】：目标站点出现 HTTP/1 自定义 reason，或可缓存的 fetch 被检测时。
+
+## 主文档只有响应头时关闭 Page 要等网络层超时
+
+- 【位置】：Page 关闭链路 `moli-core/src/runtime/embed_support.rs` `EmbeddedPage::close` → `Page::close_async` → renderer/网络 owner 释放；复现脚本思路见 S381（服务器对主文档只发响应头、不发正文）。
+- 【负债类型】：资源释放被在途主文档请求阻塞。关闭后约到导航开始 30 秒才完成原生释放，期间 `browser.close()` 等待；同 Browser 其他 Page 不受影响（实测最坏 12ms）。
+- 【确认状态】：待确认（旧 SDK 主动 `page.close()` 同样等待 24 秒，非 S381 引入；有正文字节或用户在其他阶段关闭时为毫秒级）。
+- 【发现时间】：20261219。
+- 【清理代价】：需定位导航在“已收响应头、未收正文”阶段的取消路径，让关闭立即中止主文档请求；涉及网络 owner 与导航 continuation，需编译验收。
+- 【下次跟进】：维护导航取消/网络 owner 关闭顺序，或用户反馈 `browser.close()` 偶发很慢时处理。
+
+## `IntersectionObserverEntry.time` 用了 epoch 时间
+
+- 【位置】：`moli-renderer-v8/src/observer_runtime/intersection.rs` 与 `intersection_api.rs`（`entry.time`）。
+- 【负债类型】：时间基准错误。返回 `1797690178614.6147` 这类 epoch 毫秒；Chromium 返回相对 `performance.timeOrigin` 的 DOM 时间（对照值 `227.9000015258789`）。页面可据此区分。
+- 【确认状态】：待确认（旧 SDK 已有，非 S383 引入）。
+- 【发现时间】：20261219。
+- 【清理代价】：小，改用 `current_dom_time_millis` 同一坐标；需同时核对 ResizeObserver/PerformanceObserver 等出口并编译验收。
+- 【下次跟进】：下一次改动 renderer 并触发三平台构建时一并处理。
+
+## 默认 Chrome 身份与真 Chrome 154 的差异（C7–C16）
+
+- 【位置】：逐项落点见 `PLAN/S-persona-handoff.md` §2.6，名单见 `doc/references/persona-surface/CHROME154_API_DIFF.md`。
+- 【负债类型】：全局描述符与顺序不同、Worker 缺 158 个全局等，页面或服务器可直接区分。
+- 【确认状态】：已确认（S383 SDK 对 Google Chrome 正式版 154.0.8037.92，Linux arm64；平台相关项待 Windows 复核）。
+- 【发现时间】：20261219。
+- 【清理代价】：C1–C6 已在 S385 修复；C7–C11 涉及公开表面，需用户同意；C12 大。
+- 【下次跟进】：用户决定范围后开工。
+
+## `page.evaluate` 内直接改 `location` 不发请求
+
+- 【位置】：Node/DLL 的 `page.evaluate()` 与主框架脚本导航（`moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs`、宿主 evaluate 入口），根因未查。
+- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后 `location.pathname` 立即变为 `/next`，但服务器收不到请求，等 1.5 秒也不加载；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
+- 【确认状态】：已确认（S383 与 S385 arm64 SDK 的 `location.href=`、`location.assign()` 均复现）。
+- 【发现时间】：20261219。
+- 【清理代价】：待查；修复前调用方用 `setTimeout` 触发。
+- 【下次跟进】：下一次改导航或宿主 evaluate 时处理，并同步手册示例。
+
+## moli-fetch 有 16 个旧传输层单测失败
+
+- 【位置】：`moli-fetch/src/tests/header_eof.rs`（7 个）、`header_bytes.rs`（1 个）、`tls_credentials.rs`（2 个）、`tests/mod.rs` 的 `network_metadata_*` 与 `web_bot_auth_*`（6 个）。
+- 【负债类型】：过期测试或换用 wreq 后丢失的能力，未逐个归因。例如“只有响应头就断开”现在报错，网络观察记录里没有 `Host`。
+- 【确认状态】：待确认。改动前的 `2929b83cb9` 同样失败，Actions 不跑 `cargo test`，所以一直没有暴露。
+- 【发现时间】：20261219。
+- 【清理代价】：中，需逐个判断是改测试还是补传输能力。
+- 【下次跟进】：改 `moli-fetch` 传输或网络观察时处理。
+
+## 请求头与真 Chrome 154 的剩余差异（S385 后）
+
+- 【位置】：`moli-fetch/src/blocking/{mod.rs,priority.rs}`、`moli-fetch/src/wreq_transport/wire_headers.rs`，以及 renderer 的请求构造处。
+- 【负债类型】：取值或顺序不同，服务器可区分；明细见 `PLAN/S-persona-handoff.md` §2.6 的“C1–C6 剩余”。
+- 【确认状态】：已确认，未授权处理。
+- 【发现时间】：20261219。
+- 【清理代价】：小到中；自定义头的散列穿插需实现 Blink 的头名散列顺序。
+- 【下次跟进】：用户决定继续处理默认身份差异时。
+
+## S387 画布、字体与 SVG 的简化实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/canvas/{bitmap_renderer.rs,webgl_glsl.rs}`、`moli-renderer-v8/src/context_bootstrap/css_fontface_runtime/font_face/loading.rs`、`moli-renderer-v8/src/context_bootstrap/svg_runtime/{angle.rs,text_metrics.rs,builders/geometry.rs,callbacks/values.rs}`。
+- 【负债类型】：有意的捷径（代码内均有 `shortcut:` 注释）：着色器只识别必错源码；带裁剪的清屏不记录；`url()` 字体不发请求即视为成功；位图画布按左上角裁剪；SVG 文字不处理 `dx`/`dy`、曲线、字距；挂在元素上的相对长度不换算；极大/极小数不输出指数形式。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中到大，着色器与 SVG 文字需要完整解析器或排版引擎。
+- 【下次跟进】：页面依赖其中任一行为时。
+
+## S387 计时与 WebRTC 的估算值
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/performance_runtime.rs`、`moli-renderer-v8/src/context_bootstrap/webrtc/{configuration.rs,transceiver.rs}`。
+- 【负债类型】：网络层只有起止时间，`connectStart` 等中间阶段是插值；自备证书不写入指纹；收发器没有轨道，`addTransceiver` 不收 `MediaStreamTrack`。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，计时需传输层提供分段时间。
+- 【下次跟进】：接入传输层分段计时或媒体采集时。
+
+## 压缩响应丢失 `Content-Encoding` 与传输大小
+
+- 【位置】：`moli-fetch/src/wreq_transport.rs`，由 `wreq` 自动解压；读取方为 `moli-renderer-v8/src/runtime/page_surface/inspector_messages.rs` 的 `navigation_response`。
+- 【负债类型】：依赖库解压时删除 `Content-Encoding`、`Content-Length`。压缩响应的计时条目 `contentEncoding` 为空，`encodedBodySize`、`transferSize` 按解码后大小计算；真 Chrome 154 分别为 `gzip` 与压缩后大小。
+- 【确认状态】：已确认，gzip 主文档实测：Chrome 为 439/139/18072，Moli 为 18372/18072/18072。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需关闭自动解压，由传输层自行解压并统计字节。
+- 【下次跟进】：页面核对压缩大小，或维护传输层时。
+
+## S387 窗口成员未完整实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_members.rs`、`moli-renderer-v8/src/context_bootstrap/window_members/{cookie_store.rs,task_signal.rs}`、`moli-renderer-v8/src/context_bootstrap/window_runtime/navigator/declarations.rs`。
+- 【负债类型】：`cookieStore` 不派发 `change`；`documentPictureInPicture` 始终按缺少用户激活拒绝；`styleMedia` 只认类型名；`TaskSignal.any` 的派生信号被强引用；运行期授权不传给 Worker；Worker 没有 `scheduler` 与 `GPU*` 常量，却保留真 Chrome 154 没有的 `navigator.serviceWorker`。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小到中。
+- 【下次跟进】：页面依赖或用户确认时；Worker 的 `serviceWorker` 需用户决定。
+
+## S387 滚动没有动画过程
+
+- 【位置】：`moli-renderer-v8/src/window_host/geometry.rs`、`moli-renderer-v8/src/native_bridge/element/geometry/metrics.rs`。
+- 【负债类型】：`behavior: "smooth"` 也立即到位，返回的 Promise 立即完成且 `interrupted` 恒为 false。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需要逐帧滚动。
+- 【下次跟进】：页面检查平滑滚动过程时。
+
+## S387 SVG 成员与占位方法未完整实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/svg_runtime/`、`moli-renderer-v8/src/context_bootstrap/bulk_surface.rs`。
+- 【负债类型】：
+  - `SVGSVGElement` 的 `checkIntersection`、`checkEnclosure`、`getIntersectionList`、`getEnclosureList` 返回 undefined，`getCurrentTime()` 恒为 0，动画元素 `targetElement` 为 null，`dur` 不认 `hh:mm:ss`。
+  - `SVGLengthList`、`SVGNumberList`、`SVGTransformList` 没有下标访问；`appendItem(p)` 返回同一对象；`setStdDeviation()` 会写回 attribute。
+  - `MIDIInputMap`、`MIDIOutputMap` 没有迭代器。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项实现。
+- 【下次跟进】：用户决定是否纳入后续批次。
+
+## S387 剩余报错文案差异
+
+- 【位置】：`moli-renderer-v8/src/native_bridge/element/attributes/attr_nodes.rs`、`moli-renderer-v8/src/network_host/fetch.rs` 及各接口的缺参检查。
+- 【负债类型】：少数报错正文或前缀与 Chrome 154 不同：`setAttributeNodeNS` 前缀写成 `setAttributeNode`；XML 文档 `createElement`、`Response.json()`、`mediaCapabilities.decodingInfo()`、WebAssembly 流式接口缺前缀；`ReadableStream` 非法 `type` 应为 RangeError；`XMLDocument`、`HTMLDocument` 直接构造的前缀写成 `Document`；`fetch` 的非法 URL、网络失败与 RequestInit 校验文案不同。
+- 【确认状态】：已确认，对照脚本为 `scripts/gc-bench/missing-probe/error-*.js`。
+- 【发现时间】：20261222。
+- 【清理代价】：小，逐条修正。
+- 【下次跟进】：处理第二份差异清单时一并修正。
+
+## 部分接口的构造函数未实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/constructors/core.rs` 的 `unsupported_constructor_callback`。
+- 【负债类型】：`new X()` 在 Chrome 能成功，Moli 抛 `NotSupportedError`；误用时的报错已与 Chrome 一致。S388 已补约 35 个，剩余主要是 `EncodedVideoChunk`、`EncodedAudioChunk`、`MediaRecorder`、`VideoDecoder`、`VideoFrame`、`AudioData`、`ImageDecoder`、`MediaStreamTrackEvent`，它们的参数校验也未做；Worker 内缺 `RTC*`、`EventSource` 构造与 `webkitRequestFileSystem*`。名单用 `scripts/gc-bench/missing-probe/ctor.js` 对比两端得到。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：大，按接口逐个实现。
+- 【下次跟进】：用户决定是否纳入后续批次。
+
+## vendor/stylo-0.20.0 需随上游手动更新
+
+- 【位置】：`vendor/stylo-0.20.0/`。
+- 【负债类型】：为替换写死的系统颜色表而引入整个 `style` 包；颜色为 Linux 版 Chrome 154 实测，Windows 未核对。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，升级 stylo 时重放 `MOLI_VENDORING.md` 所列两处改动。
+- 【下次跟进】：升级 stylo，或拿到 Windows 实测颜色时。
+
+## S388 `new Event()`、`createElement`、`hasFocus()`、`nodeType` 单次调用慢
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/events/`、`native_bridge/document/`、`native_bridge/node/`。
+- 【负债类型】：性能：同机单次耗时为 Chrome 的数倍到二十余倍（`document.nodeType` 0.67 对 0.028 微秒）。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中，需逐个把回调改成少查私有槽的快路径。
+- 【下次跟进】：页面脚本耗时成为瓶颈时。
+
+## S388 流式正文上传未实现
+
+- 【位置】：`moli-renderer-v8/src/network_host/fetch/`。
+- 【负债类型】：`fetch()` 只校验 `duplex`，流式正文仍整体读完再发送。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点依赖边读边发时。
+
+## S388 `cache` 模式只区分是否存储
+
+- 【位置】：`moli-renderer-v8/src/network_host/fetch/`、`worker/global_scope/fetch.rs`。
+- 【负债类型】：`only-if-cached`、`force-cache` 校验已对齐，命中策略未按规范实现。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点依赖缓存命中语义时。
+
+## S388 `isConfigSupported()` 的 `prefer-hardware` 恒为不支持
+
+- 【位置】：`context_bootstrap/webcodecs_support.rs`。
+- 【负债类型】：没有硬件编解码能力，按无显卡的 Chrome 返回。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，可加配置入口。
+- 【下次跟进】：需要按机器返回时。
+
+## S388 模块原始异常最多保存 32 个
+
+- 【位置】：`moli-renderer-v8/src/script_exception.rs`。
+- 【负债类型】：同一 isolate 未派发的异常超过 32 个时，较早的只剩文字。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小。
+- 【下次跟进】：出现大量并发模块失败时。
+
+## S388 `CSSNumericValue` 的 `add/sub/mul/div/min/max/to/toSum/equals` 与 `parse` 仍占位
+
+- 【位置】：`context_bootstrap/css_runtime/typed_om/`。
+- 【负债类型】：构造、`type()`、序列化已实现，运算未实现。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点使用 Typed OM 运算时。
+
+## S388 `Sanitizer` 修改方法未实现
+
+- 【位置】：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
+- 【负债类型】：构造与 `get()` 可用，`allowElement()` 等修改方法多为占位。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：`setHTML()` 类需求出现时。
+
+## S388 `CapturedMouseEvent` 构造代码不可达
+
+- 【位置】：`context_bootstrap/events/`。
+- 【负债类型】：接口按 Chrome 不再暴露，事件构造代码保留未删。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：小，删除对应分支与规格。
+- 【下次跟进】：下次改事件子类时。
+
+## S388 `TimelineTrigger`、`MediaMetadata.chapterInfo`、音频节点部分选项只做表面
+
+- 【位置】：`context_bootstrap/constructors/data_objects/`、`web_audio_runtime/construct.rs`。
+- 【负债类型】：`TimelineTrigger` 只存个数；`chapterInfo` 恒空；部分音频选项不逐项校验。
+- 【确认状态】：已确认。
+- 【发现时间】：20261222。
+- 【清理代价】：中。
+- 【下次跟进】：有站点读取这些值时。
+
+## S388 没有渲染帧概念带来的差异
+
+- 【位置】：`moli-renderer-v8/src/observer_runtime/`、`context_bootstrap/resize_observer_runtime.rs`、图片加载路径。
+- 【负债类型】：
+  - `loading=lazy` 的图片即使可见、或滚动到可见后也不加载；补上会增加流量，须用户决定。
+  - 样式表或图片加载等非 DOM 变动引起的尺寸变化不触发观察者检查；父页修改子框架 DOM 时只检查当前上下文登记的 `ResizeObserver`。
+  - `ResizeObserver loop completed with undelivered notifications.` 错误事件未派发。
+  - 观察者用延后任务模拟一帧，平时为 17 毫秒，上次布局超过一帧时取其耗时的四倍；大页面上通知会比 Chrome 晚（4000 个元素约晚半秒）。升级条件：布局支持增量计算后改回每帧一次。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：大，需要引入页面渲染帧。
+- 【下次跟进】：有站点依赖懒加载图片或上述通知时。
+
+## S388 请求头与缓存的剩余差异
+
+- 【位置】：`moli-fetch/src/`、`moli-renderer-v8/src/network_host/`。
+- 【负债类型】：
+  - 页面外链脚本中 `import()` 的 `Referer`、样式表内字体与图片的 `Referer` 不同；媒体请求缺 `Range: bytes=0-`。
+  - `link rel=prefetch` 的 `Sec-Fetch-Mode` 为 `cors`（Chrome 为 `no-cors`）；ServiceWorker 脚本请求多带 `Cookie`；不请求页面图标与 `manifest`；自定义请求头与内置头的先后次序不同。
+  - 默认没有 HTTP 缓存目录，因此不发 `If-None-Match`。
+  - Worker 的网络请求不产生 `resource` 计时条目；导航后旧框架中的 `fetch()` 以 `The global scope is shutting down.` 拒绝，在 `pagehide`、`unload` 中调用则不落定，Chrome 同源时会完成；旧框架导航到跨源地址后，Chrome 对其中的 `fetch`、`sendBeacon`、`setTimeout` 同步抛 `SecurityError`，我们不抛。
+  - 网络观察记录（供调试协议使用）只有交给传输层的头，明文 HTTP/1.1 请求缺 `Host`；实际发出的请求有。
+  - `URLPattern` 是空实现；XHR 的 blob 对 `*/*` 类型处理不同；JSON 模块解析失败的文件名不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项修正。
+- 【下次跟进】：有站点读取这些值时。
+
+## S388 平台接口只做表面
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_members/`、`constructors/data_objects/`。
+- 【负债类型】：
+  - `navigator.locks` 只在同一 Realm 内互斥，跨框架与 Worker 不互斥。
+  - `credentials.create({password})` 返回 null，公钥请求一直不结束；XR 的 inline 会话不支持；`registerProtocolHandler()` 不校验协议名。
+  - `AudioContext.state` 在没有用户手势时应为 `suspended`；`OfflineAudioContext` 不做真实渲染。
+  - `PerformanceObserver.observe(null)`、`MutationObserver.observe(document, null)`、`crypto.subtle.deriveBits(null, …)` 的报错不同；`permissions.query({name: "top-level-storage-access"})` 的非法来源应抛 TypeError。
+  - SVG、`AudioNode` 若干成员对错误接收者的处理或文案不同；其他返回 Promise 的 `Window` 方法未核对跨源接收者。
+  - AI 相关接口在 Chrome 中的真实错误未知，目前按不可用处理。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：大，按接口逐个实现。
+- 【下次跟进】：有站点使用对应接口时。
+
+## S388 CSS 序列化与计算样式的剩余差异
+
+- 【位置】：`moli-css-parse/`、`moli-renderer-v8/src/context_bootstrap/css_runtime/`、`vendor/stylo-0.20.0/`。
+- 【负债类型】：
+  - 约 70 个较新的 CSS 属性不支持；`-webkit-border-image`、`-webkit-mask-position-x/-y` 缺失或名字不同，`-webkit-line-break`、`-webkit-text-decorations-in-effect` 多支持；不支持的属性 `getPropertyValue()` 仍返回所设的值。
+  - `-webkit-border-radius: 6px 7px`、`-webkit-mask*`、`-webkit-transform-origin`、`transform-origin`、`text-decoration`、`-webkit-text-stroke`、`src: local(Bar)` 的序列化不同；计算样式的简写未对齐。
+  - `CSSRule.cssText` 可写（约 20 个上游测试依赖）；`@page` 的描述符顺序与 `removeProperty("margin")` 不同；系统颜色 `accentcolor` 等取值不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，逐项修正。
+- 【下次跟进】：有站点比较这些序列化结果时。
+
+## S388 接口形状的零星差异
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/`、`moli-renderer-v8/src/worker/`。
+- 【负债类型】：
+  - `on*` 属性赋非函数对象、`Worker.prototype.onerror` 与 `constructor` 的顺序、IndexedDB 原型自有的 `addEventListener`、Trusted Types 多出的 `valueOf`、Worker 的 `DOMMatrix` 多出成员。
+  - Worker 若干接口构造失败时缺 `Failed to construct` 前缀；WebAssembly 流式接口、`RTCDataChannelEvent`、`ReadableStreamBYOBReader` 的文案不同。
+  - `a.host`、`a.hostname` 设非法值时 Chrome 不改写 `href`，Moli 会先规范化；上游测试依赖现状。
+  - WebGL 默认扩展名单、默认视口与画布缩小的采样算法不同；加载期间的导航替换规则不同。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：小，逐条修正。
+- 【下次跟进】：修改对应接口时。
+
+## S388 源阶段导入的实现只供单测使用
+
+- 【位置】：`moli-renderer-v8/src/v8_platform.rs`、`module_runtime/`、`worker/module_runtime/`。
+- 【负债类型】：
+  - Chrome 154 没有开启 `import source` 与 `import.source()`，正式构建已关闭对应的 V8 标志；模块图里的实现和单测仍保留，`moli-core/tests/scripts.rs` 中 6 个集成测试因此标为忽略。
+- 【确认状态】：已确认，均与 Chrome 154 实测对照。
+- 【发现时间】：20261222。
+- 【清理代价】：中，涉及模块图与上游同步。
+- 【下次跟进】：Chrome 正式版开启该语法，或确认不再需要时整体删除。
+
+## S388 弹窗窗口对象是简化实现
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/window_runtime/`（`install_lightweight_popup_legacy_objects` 等），`window.open()` 返回的窗口对象。
+- 【负债类型】：
+  - 弹窗与打开者共用一个 V8 上下文，窗口对象只有 86 个自有名字，Chrome 154 有 1226 个；页面读 `popup.Array`、`popup.HTMLElement`、`popup.crypto`、`popup.origin`、`popup.eval` 都得到 `undefined`，`popup.isSecureContext` 始终为 `false`。
+- 【确认状态】：已确认，与 Chrome 154 实测对照；属于原有设计，不是 S388 引入。
+- 【发现时间】：20261222。
+- 【清理代价】：大，需要让每个弹窗拥有独立的 Realm，涉及打开者关系、导航与生命周期。
+- 【下次跟进】：页面依赖弹窗内的全局对象，或检测脚本检查弹窗窗口时。
+
+## S388 输入公平性单测偶发失败
+
+- 【位置】：`moli-renderer-v8/src/runtime/tests/extracted/input_dispatch.rs` 的 `page_producer_wake_is_admitted_during_sustained_command_input`。
+- 【负债类型】：断言消息送达前最多执行 1 条已排队命令，结果取决于线程抢占；满核并行时偶尔不成立，构建流程对失败用例单独重跑后每次都通过。
+- 【确认状态】：待确认，S388 前后的单测都出现过。
+- 【发现时间】：20261222。
+- 【清理代价】：小，改为由测试控制送达时机。
+- 【下次跟进】：修改命令队列调度，或单独重跑也失败时。

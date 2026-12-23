@@ -207,6 +207,7 @@ async fn selected_navigation_referrer_precedes_parser_and_document_start_scripts
                         world_name: None,
                         has_bidi_channel_argument: false,
                         bidi_channel_handoffs: Vec::new(),
+                        host_target: None,
                     }],
                     ..Default::default()
                 },

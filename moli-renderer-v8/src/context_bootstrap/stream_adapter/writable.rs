@@ -298,7 +298,7 @@ fn writable_stream_write_with_owner<'s>(
     match writable_stream_snapshot(scope, stream).plan_write_after_size(owner_is_current) {
         WriteAfterSizePlan::Continue => {}
         WriteAfterSizePlan::RejectReleasedWriter => {
-            let error = v8::Exception::type_error(
+            let error = moli_v8_util::type_error(
                 scope,
                 v8str(scope, "WritableStreamDefaultWriter lock released"),
             );
@@ -309,7 +309,7 @@ fn writable_stream_write_with_owner<'s>(
                 .and_then(|error| rejected_promise_value(scope, error));
         }
         WriteAfterSizePlan::RejectClosingOrClosed => {
-            let error = v8::Exception::type_error(
+            let error = moli_v8_util::type_error(
                 scope,
                 v8str(scope, "Cannot write to a closing or closed WritableStream"),
             );
@@ -1610,7 +1610,7 @@ fn enqueue_transform_readable_chunk<'s>(
     match enqueue_chunk(scope, readable, chunk) {
         Ok(()) => Ok(()),
         Err(EnqueueChunkError::ClosedOrErrored) => {
-            let synthesized = v8::Exception::type_error(
+            let synthesized = moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -1934,7 +1934,7 @@ fn writable_stream_write_size<'s>(
     let size = match size.to_number(scope) {
         Some(size) => size.value(),
         None => {
-            return Err(v8::Exception::type_error(
+            return Err(moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -1944,7 +1944,7 @@ fn writable_stream_write_size<'s>(
         }
     };
     if moli_streams::numeric::validate_queue_size(size).is_err() {
-        return Err(v8::Exception::range_error(
+        return Err(moli_v8_util::range_error(
             scope,
             v8str(
                 scope,
@@ -2043,12 +2043,12 @@ pub(in crate::context_bootstrap) fn writable_stream_close_internal<'s>(
     match plan {
         ClosePlan::RejectAlreadyRequested => {
             let message = v8::String::new(scope, "WritableStream close is already requested")?;
-            return rejected_promise_value(scope, v8::Exception::type_error(scope, message));
+            return rejected_promise_value(scope, moli_v8_util::type_error(scope, message));
         }
         ClosePlan::RejectTerminal => {
             let message =
                 v8::String::new(scope, "Cannot close a closed or errored WritableStream")?;
-            return rejected_promise_value(scope, v8::Exception::type_error(scope, message));
+            return rejected_promise_value(scope, moli_v8_util::type_error(scope, message));
         }
         ClosePlan::RequestTransform
         | ClosePlan::RequestAndQueueForErroring
@@ -2272,11 +2272,11 @@ fn text_encoder_stream_chunk_string<'s>(
         Some(value) => Ok(value.to_rust_string_lossy(&scope)),
         None if scope.has_caught() => Err(scope.exception().unwrap_or_else(|| {
             let message = v8str(&scope, "Failed to convert chunk");
-            v8::Exception::type_error(&scope, message)
+            moli_v8_util::type_error(&scope, message)
         })),
         None => {
             let message = v8str(&scope, "Failed to convert chunk");
-            Err(v8::Exception::type_error(&scope, message))
+            Err(moli_v8_util::type_error(&scope, message))
         }
     }
 }
@@ -2287,15 +2287,10 @@ fn decode_text_decoder_stream<'s>(
     bytes: &[u8],
     stream_decode: bool,
 ) -> Result<String, TextDecodeError> {
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        return Ok(String::new());
-    };
     let Some(decoder_id) = text_decoder_stream_decoder_id(scope, stream) else {
         return Ok(String::new());
     };
-    unsafe { &mut *host_ptr }
-        .text_codecs_mut()
-        .decode(decoder_id, bytes, stream_decode)
+    crate::context_bootstrap::constructors::decode_text_decoder_state(scope, decoder_id, bytes, stream_decode).unwrap_or_else(|| Ok(String::new()))
 }
 
 fn text_decoder_stream_decoder_id<'s>(
@@ -2364,7 +2359,7 @@ pub(in crate::context_bootstrap) fn terminate_transform_stream<'s>(
     if matches!(plan.readable(), ReadableTerminateAction::Close) {
         let _ = close_stream(scope, readable);
     }
-    let error = v8::Exception::type_error(
+    let error = moli_v8_util::type_error(
         scope,
         v8str(scope, "The transform stream has been terminated"),
     );
@@ -2600,13 +2595,13 @@ fn text_decode_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     error: TextDecodeError,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, error.message()))
+    moli_v8_util::type_error(scope, v8str(scope, error.message()))
 }
 
 fn text_decoder_stream_type_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(
+    moli_v8_util::type_error(
         scope,
         v8str(scope, "TextDecoderStream chunk must be a BufferSource"),
     )

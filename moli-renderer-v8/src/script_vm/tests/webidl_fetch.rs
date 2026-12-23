@@ -109,6 +109,7 @@ async function probeBodyUtf8(scenario) {
     ))
     .expect("Body UTF-8 probe should schedule");
     vm.eval("0").expect("Body UTF-8 promises should drain");
+    vm.drain_file_reading_tasks_for_test();
     assert_eq!(
         vm.eval("__bodyUtf8Result")
             .expect("Body UTF-8 probe should finish"),

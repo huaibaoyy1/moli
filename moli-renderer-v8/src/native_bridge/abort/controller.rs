@@ -6,16 +6,6 @@ pub(crate) fn abort_controller_constructor_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        scope.throw_exception(v8::Exception::type_error(
-            scope,
-            v8str(
-                scope,
-                "Failed to construct 'AbortController': Please use the 'new' operator.",
-            ),
-        ));
-        return;
-    }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         rv.set_undefined();
         return;
@@ -29,6 +19,11 @@ pub(crate) fn abort_controller_constructor_callback(
         .abort
         .init_controller(scope, args.this(), signal);
     rv.set(args.this().into());
+}
+
+/// 控制器持有的信号；对象不是已初始化的 AbortController 时返回 None。
+pub(crate) fn controller_signal<'s>(scope: &mut v8::PinScope<'s, '_>, controller: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    get_private_value(scope, controller, ABORT_CONTROLLER_SIGNAL_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
 pub(crate) fn abort_controller_signal_getter_callback<'s>(

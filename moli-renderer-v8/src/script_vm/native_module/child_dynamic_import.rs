@@ -863,6 +863,7 @@ impl ScriptVm {
                     format!("native root module entry {root_entry:?} is not compiled"),
                 )
             })?;
+        let mut original = None;
         self.renderer_document_isolate
             .with_entered_renderer_document_isolate(|isolate| {
                 let scope = pin!(v8::HandleScope::new(isolate));
@@ -870,7 +871,7 @@ impl ScriptVm {
                 let context = unsafe { v8::Local::new(scope, &*context_ptr) };
                 let scope = &mut v8::ContextScope::new(scope, context);
                 let try_catch = pin!(v8::TryCatch::new(scope));
-                let scope = try_catch.init();
+                let mut scope = try_catch.init();
 
                 let root_module = v8::Local::new(&scope, &root_module);
                 let _resolver_scope = ResolverScopeGuard::new(document_modulator_ptr);
@@ -882,6 +883,10 @@ impl ScriptVm {
                     Some(true) => Ok(()),
                     Some(false) => Err(anyhow::anyhow!("v8 reported module instantiate failure")),
                     None => {
+                        original = scope.exception().map(|exception| {
+                            let syntax = exception.is_native_error() && exception.to_string(&scope).is_some_and(|text| text.to_rust_string_lossy(&scope).starts_with("SyntaxError"));
+                            crate::script_exception::remember_script_exception(&mut scope, exception, syntax)
+                        });
                         let exception = scope
                             .exception()
                             .and_then(|exception| exception.to_string(&scope))
@@ -898,7 +903,9 @@ impl ScriptVm {
                 let message = error.to_string();
                 let load_error =
                     ModuleLoadError::new(ModuleLoadStage::Instantiate, message.clone());
-                if message.contains("does not provide an export named")
+                if let Some(original) = original {
+                    load_error.with_error_constructor(original)
+                } else if message.contains("does not provide an export named")
                     || message.contains("does not export")
                 {
                     load_error.with_error_constructor(ScriptErrorConstructorKind::SyntaxError)

@@ -135,7 +135,7 @@
 - 对外手册和可复用示例的唯一发布清单是`Huaibao/PUBLIC_FILES.json`。新增、移动或删除手册/示例时，同步该清单、`.gitignore`精确放行、文档打包器和源码输入检查；不得整目录放开旧二进制、站点数据、私有profile或临时采集。
 - 交给其他AI时以`Huaibao/AI_QUICKSTART.md`和`Huaibao/README.md`为入口；SDK附带同一套源手册，页面/宿主与dev/release边界必须保留。文档-only补包复用已成功Actions的三平台SDK，核对原生源码无变更且Core/addon摘要不变，不因手册更新重复编译Core。
 
-- 三平台自动构建入口是`.github/workflows/build-core.yml`，目标保持Windows x64、Linux x64、Linux arm64的Core动态库与`huaibao.node`，不恢复官方EXE构建工作流；删除旧workflows也必须随提交生效。
+- 三平台自动构建入口是`.github/workflows/build-core.yml`，目标保持Windows x64、Linux x64、Linux arm64的Core动态库与`huaibao.node`，不恢复官方EXE构建工作流；全平台构建由其中的`windows-dev`任务另外产出同提交的开发版`moli.exe`与`huaibao.dll`；删除旧workflows也必须随提交生效。
 - `bindings/node/`源码和本仓库构建脚本是构建输入，必须纳入提交；不得使用`/bindings`整目录忽略或固定旧文件白名单漏掉新增模块。只忽略绑定的build/release、依赖和编译产物；站点数据/私有profile/临时诊断继续忽略，不能为编译批量放开它们。
 - 新增/移动构建输入时，同步`.github/scripts/check-core-inputs.mjs`、打包器和工作流；CI在编译前检查必需源码，本地提交前用`--tracked`核对缺失/忽略/未跟踪输入。
 - 修改ignore后检查源码正例、产物/隐私目录反例；说明“取消忽略不等于已经提交或推送”。未获得明确指令不代为git add/commit/push，未实际跑GitHub Actions不得声称远端三平台已构建通过。

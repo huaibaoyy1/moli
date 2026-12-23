@@ -18,7 +18,6 @@ struct DeviceArgs {
 
 /// 构造原生输入能力实例；参数为可选firesTouchEvents字典，返回当前new目标；非法调用或字典转换错误抛出，状态仅保存在私有槽，支持正常子类构造。
 pub(in crate::context_bootstrap) fn input_device_capabilities_constructor<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !args.is_construct_call() { throw_type_error(scope, "InputDeviceCapabilities constructor must be called with new"); return; }
     let Some(parsed) = webidl::parse_args::<DeviceArgs>(scope, &args) else { return; };
     let value = v8::Boolean::new(scope, parsed.init.touch);
     set_private_value(scope, args.this(), TOUCH_SLOT, value.into());

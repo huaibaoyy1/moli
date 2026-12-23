@@ -120,5 +120,6 @@ fn media_source_is_type_supported_callback<'s>(
     let Some(parsed) = webidl::parse_args::<MediaSourceIsTypeSupportedArgs>(scope, &args) else {
         return;
     };
-    rv.set(v8::Boolean::new(scope, is_media_source_type_supported(&parsed.media_type)).into());
+    let configured = crate::fingerprint_profile::media_type_value(scope, &parsed.media_type, "mediaSource").and_then(|value| value.as_bool());
+    rv.set_bool(configured.unwrap_or_else(|| is_media_source_type_supported(&parsed.media_type)));
 }

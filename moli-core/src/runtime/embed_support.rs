@@ -46,7 +46,7 @@ impl EmbeddedPage {
         let preferences = UserAgentOverride { user_agent: String::new(), accept_language: fingerprint.as_ref().and_then(|profile| profile.navigator_accept_language()), platform: fingerprint.as_ref().and_then(|profile| profile.navigator_platform()), user_agent_metadata: None };
         preferences.validate().map_err(anyhow::Error::msg)?;
         let base = BrowserIdentityProfile::from_devtools_override(&BrowserIdentityProfile::default(), preferences.user_agent, preferences.accept_language, preferences.platform, None);
-        config.fetch_mut().set_browser_identity(environment.identity(&base)?);
+        config.fetch_mut().set_browser_identity(environment.identity(&base)?.with_do_not_track(fingerprint.as_ref().is_some_and(|profile| profile.navigator_do_not_track())));
         let browser = Browser::new(config)?;
         browser.page_network_policy.set_http_proxy_override(proxy);
         resources.apply_to_policy(&browser.page_network_policy).await?;
@@ -86,14 +86,17 @@ impl EmbeddedPage {
         Ok(Self { page, browser, next_init_script: 0, paused: false, pending_cookies: Vec::new(), file_checksum })
     }
 
-    /// 注册主世界初始化源码并立即执行当前主世界；script为源码，成功返回空，注册/执行失败报错并撤销本次未来注册；已有JS副作用不能回滚，未来Window/iframe在业务脚本前执行同步部分，Worker不继承。
-    pub async fn add_init_script(&mut self, script: &str) -> Result<()> {
+    /// 登记初始化源码；`script` 为源码，`target` 选择文档、Worker 或两者。成功返回空，登记或执行失败时报错并撤销本次登记，已发生的 JS 副作用不能回滚。
+    ///
+    /// 文档范围：当前主页面和已加载的 iframe 立即执行一次，之后的导航、iframe 在页面脚本前执行同步部分；弹窗与打开者共用原型，不重复执行。
+    /// Worker 范围：之后创建的 Dedicated（含嵌套）和首次启动的 Shared Worker 在原脚本前执行，登记时只检查语法；Service Worker 不执行。
+    pub async fn add_init_script(&mut self, script: &str, target: moli_page_types::InitScriptTarget) -> Result<()> {
         ensure!(!self.paused, "Page is paused");
         let id = self.next_init_script;
         self.next_init_script = id.checked_add(1).ok_or_else(|| anyhow::anyhow!("init script handle space exhausted"))?;
         let key = format!("embed-init:{id}");
         let script = moli_page_types::DocumentStartScript {
-            registry_key: Some(key.clone()), source: script.to_owned(), world_name: None,
+            registry_key: Some(key.clone()), host_target: Some(target), source: script.to_owned(), world_name: None,
             #[cfg(feature = "devtools-protocol")]
             devtools_session: None,
             #[cfg(feature = "devtools-protocol")]
@@ -118,9 +121,10 @@ impl EmbeddedPage {
     /// `Sec-Fetch-User: ?1`，新文档 `document.referrer` 为空；目标与当前文档 URL 相同时替换当前历史条目。
     ///
     /// 参数 `raw_url` 只接受 HTTP/HTTPS 或 `about:blank`；`approval` 为正文批准代号，在解析前只使用一次。
-    /// 返回最终地址。暂停中、URL 非法、批准用于非 HTTP(S)、导航失败或 30 秒内未 complete 时返回错误；
+    /// `load_timeout` 为等待 `readyState === 'complete'` 的上限。
+    /// 返回最终地址。暂停中、URL 非法、批准用于非 HTTP(S)、导航失败或 `load_timeout` 内未 complete 时返回错误；
     /// 拒绝批准时保持旧文档。
-    pub async fn goto_with_approval(&mut self, raw_url: &str, approval: Option<u64>) -> Result<String> {
+    pub async fn goto_with_approval_timeout(&mut self, raw_url: &str, approval: Option<u64>, load_timeout: Duration) -> Result<String> {
         ensure!(!self.paused, "Page is paused");
         let url = url::Url::parse(raw_url)?;
         ensure!(matches!(url.scheme(), "http" | "https") || url.as_str() == "about:blank", "unsupported navigation URL scheme");
@@ -132,13 +136,30 @@ impl EmbeddedPage {
         let command = moli_renderer_v8::RendererPageCommand::HostNavigate { url, approval };
         let completion = self.page.start_page_command(command)?.wait().await?;
         ensure!(matches!(self.page.finish_page_command(completion), moli_renderer_v8::RendererPageReply::Unit), "unexpected host navigation result");
-        self.browser.wait_for_script_truthy(&mut self.page, "document.readyState === 'complete'", Duration::from_secs(30)).await?;
+        self.browser.wait_for_script_truthy(&mut self.page, "document.readyState === 'complete'", load_timeout).await?;
         ensure!(self.page.status() != 0, "navigation has no committed response: {}", self.page.script_execution().lifecycle_errors().join("; "));
         Ok(self.page.final_url().as_str().to_owned())
     }
 
-    /// 参数 script 为原始 JavaScript；返回原生按值 remote 结果；脚本/序列化错误由宿主解码，Promise 按原生 continuation 等待，不能中止无限同步 JS。
-    pub async fn evaluate(&mut self, script: &str) -> Result<Value> { ensure!(!self.paused, "Page is paused"); self.page.evaluate_runtime_expression_by_value_async(script).await }
+    /// 同 [`Self::goto_with_approval_timeout`]，加载等待上限固定 30 秒。
+    pub async fn goto_with_approval(&mut self, raw_url: &str, approval: Option<u64>) -> Result<String> { self.goto_with_approval_timeout(raw_url, approval, Duration::from_secs(30)).await }
+
+    /// 同 [`Self::evaluate_with_timeout`]，Promise 等待上限为 renderer 默认 30 秒。
+    pub async fn evaluate(&mut self, script: &str) -> Result<Value> { self.evaluate_with_timeout(script, Duration::from_secs(30)).await }
+
+    /// 参数 script 为原始 JavaScript，`await_timeout` 为等待最终 Promise 的上限；返回原生按值 remote 结果。
+    /// 脚本/序列化错误由宿主解码；Promise 超时只拒绝本次调用、Page 仍可用；不能中止无限同步 JS，由调用方的硬截止处理。
+    pub async fn evaluate_with_timeout(&mut self, script: &str, await_timeout: Duration) -> Result<Value> { ensure!(!self.paused, "Page is paused"); self.page.evaluate_runtime_expression_by_value_with_options_async(script, Some(await_timeout), false).await }
+
+    /// 执行宿主控制调用（`huaibao.clock/timers/input`），`huaibao` 绑定到安装时保存的原始方法表，页面替换全局对象不影响。
+    ///
+    /// # 参数
+    /// - `expression`：宿主生成的 `huaibao.<组>.<方法>(<JSON 参数>)`，组名、方法名须已由调用方校验为纯标识符；
+    /// - `await_timeout`：等待返回 Promise 的上限，超时只拒绝本次调用。
+    ///
+    /// # 返回 / 错误
+    /// 返回与 [`Self::evaluate`] 相同的结果封套；暂停中或 Page 失效返回错误；当前 Realm 无 `huaibao` 时以 exception 封套返回。
+    pub async fn huaibao_control(&mut self, expression: &str, await_timeout: Duration) -> Result<Value> { ensure!(!self.paused, "Page is paused"); self.page.evaluate_runtime_expression_by_value_with_options_async(expression, Some(await_timeout), true).await }
 
     /// 在当前主 Window 运行宿主 WebIDL 配置。参数为同步函数体，完成返回空，暂停或脚本错误返回失败。
     pub async fn configure_webidl(&mut self, source: String) -> Result<()> {

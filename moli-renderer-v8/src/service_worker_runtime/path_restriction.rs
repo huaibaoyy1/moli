@@ -55,7 +55,8 @@ pub(super) fn verify_service_worker_script_path_restriction(
     Err(message)
 }
 
-fn scope_or_script_contains_disallowed_escape(scope_url: &Url, script_url: &Url) -> bool {
+/// 作用域或脚本路径是否含转义后的斜杠、反斜杠；注册时据此直接拒绝。
+pub(crate) fn scope_or_script_contains_disallowed_escape(scope_url: &Url, script_url: &Url) -> bool {
     path_contains_disallowed_escape(scope_url.path())
         || path_contains_disallowed_escape(script_url.path())
 }

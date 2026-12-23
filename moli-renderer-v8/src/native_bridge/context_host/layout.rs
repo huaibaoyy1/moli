@@ -331,6 +331,13 @@ impl JsContextHost {
         Ok(())
     }
 
+    /// 返回距下一次观察者检查的毫秒数；无参数、无错误，不触发布局。
+    /// 检查会读取最新布局；上次布局超过一帧时间隔取其耗时的四倍，使大页面连续变动时布局最多占约五分之一时间。
+    pub(crate) fn observer_frame_delay_ms(&self) -> u64 {
+        let layout = self.last_layout_pass_metrics.get().map_or(0, |metrics| metrics.elapsed.as_millis() as u64);
+        if layout < crate::observer_runtime::OBSERVER_FRAME_DELAY_MS { crate::observer_runtime::OBSERVER_FRAME_DELAY_MS } else { layout.saturating_mul(4) }
+    }
+
     /// 同步更新唯一变更的普通 iframe 叶子文档。父文档必须保有该叶子的实际布局视口。
     /// 缺少文档、视口或有效成员时返回 false 交由完整布局处理，计算和预算错误向上传递。
     fn refresh_leaf_geometry(&self, main: DomHandle, input: &LayoutInputKey) -> Result<bool, LayoutError> {

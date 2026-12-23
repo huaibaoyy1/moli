@@ -383,14 +383,17 @@ fn collection_named_item_callback_for<'s>(
     else {
         return;
     };
-    let Some(key) = v8_string(scope, &parsed.name) else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    match this_obj.get(scope, key.into()) {
-        Some(value) if !value.is_undefined() => rv.set(value),
-        _ => rv.set(v8::null(scope).into()),
+    // 只按插件名或 MIME 类型匹配，不能走属性读取，否则序号和 length 会被当成名字。
+    let slot = if interface == "PluginArray" { PLUGIN_NAME_SLOT } else { MIME_TYPE_TYPE_SLOT };
+    let length = get_private_value(scope, this_obj, COLLECTION_LENGTH_SLOT).and_then(|length| length.uint32_value(scope)).unwrap_or(0);
+    for index in 0..length {
+        let Some(item) = this_obj.get_index(scope, index).and_then(|item| v8::Local::<v8::Object>::try_from(item).ok()) else { continue };
+        if get_private_value(scope, item, slot).is_some_and(|name| name.to_rust_string_lossy(scope) == parsed.name) {
+            rv.set(item.into());
+            return;
+        }
     }
+    rv.set_null();
 }
 
 fn plugin_array_refresh_callback<'s>(

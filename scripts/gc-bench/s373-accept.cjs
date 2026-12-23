@@ -53,12 +53,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ctors = await evalJson(`(() => Object.fromEntries(['CanvasRenderingContext2D', 'OffscreenCanvasRenderingContext2D', 'WebGLRenderingContext', 'WEBGL_debug_renderer_info', 'WEBGL_lose_context'].map(n => {
       const C = self[n]; const run = f => { try { f(); return 'ok'; } catch (e) { return e.name + ': ' + e.message; } };
       return [n, C ? {new: run(() => new C()), call: run(() => C())} : 'missing']; })))()`);
-    check('A3 五个上下文接口不可构造', Object.values(ctors).every(v => v !== 'missing' && /^TypeError: .*Illegal constructor/.test(v.new) && /^TypeError: /.test(v.call)), ctors);
+    // Chrome 不在全局公开 WebGL 扩展接口，只应能从扩展对象取得。
+    check('A3 三个上下文接口不可构造，扩展接口不公开', Object.entries(ctors).every(([name, v]) => name.startsWith('WEBGL_') ? v === 'missing' : /^TypeError: .*Illegal constructor/.test(v.new) && /^TypeError: /.test(v.call)), ctors);
     const factory = await evalJson(`(() => { const x = document.createElement('canvas').getContext('2d'); const g = document.createElement('canvas').getContext('webgl'); const o = new OffscreenCanvas(8, 8).getContext('2d');
       const dbg = g && g.getExtension('WEBGL_debug_renderer_info'); const lose = g && g.getExtension('WEBGL_lose_context'); const grad = x.createLinearGradient(0, 0, 1, 1); grad.addColorStop(0, 'red'); x.fillStyle = grad; x.fillRect(0, 0, 1, 1);
       return { ctx2d: Object.getPrototypeOf(x) === CanvasRenderingContext2D.prototype, off: o instanceof OffscreenCanvasRenderingContext2D && typeof o.fillRect === 'function', gl: g ? g instanceof WebGLRenderingContext && typeof g.getParameter(g.VERSION) === 'string' : 'no-webgl',
-        dbg: dbg ? dbg instanceof WEBGL_debug_renderer_info && dbg.UNMASKED_VENDOR_WEBGL === 0x9245 && dbg.UNMASKED_RENDERER_WEBGL === 0x9246 && !Object.prototype.hasOwnProperty.call(dbg, 'constructor') : 'no-ext',
-        lose: lose ? lose instanceof WEBGL_lose_context && typeof lose.loseContext === 'function' : 'no-ext' }; })()`);
+        dbg: dbg ? Object.prototype.toString.call(dbg) === '[object WebGLDebugRendererInfo]' && dbg.UNMASKED_VENDOR_WEBGL === 0x9245 && dbg.UNMASKED_RENDERER_WEBGL === 0x9246 && !Object.prototype.hasOwnProperty.call(dbg, 'constructor') : 'no-ext',
+        lose: lose ? Object.prototype.toString.call(lose) === '[object WebGLLoseContext]' && typeof lose.loseContext === 'function' : 'no-ext' }; })()`);
     check('A3 工厂实例原型/方法/常量正常', Object.values(factory).every(v => v === true), factory);
 
     // A2

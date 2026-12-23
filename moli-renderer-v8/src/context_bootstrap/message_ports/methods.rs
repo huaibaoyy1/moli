@@ -5,6 +5,10 @@ pub(in crate::context_bootstrap) fn message_port_post_message_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if args.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
     let port = args.this();
     if message_port_is_closed(scope, port) {
         rv.set_undefined();

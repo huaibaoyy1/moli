@@ -20,6 +20,7 @@ async fn blob_slice_boundaries_do_not_overflow_in_window_or_worker() {
                 .await;
             for selector in [
                 PageSelectedTaskTestSelector::ResourceCompletion,
+                PageSelectedTaskTestSelector::FileReading,
                 PageSelectedTaskTestSelector::WorkerHostBridge,
                 PageSelectedTaskTestSelector::DedicatedWorkerClientEvent,
             ] {

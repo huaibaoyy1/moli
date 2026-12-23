@@ -173,7 +173,7 @@ pub(crate) fn canvas_context_arc_callback<'s>(
         return;
     }
     if parsed.radius < 0.0 {
-        webidl::throw_index_size_error(scope);
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The radius provided ({}) is negative.", parsed.radius));
         rv.set_undefined();
         return;
     }
@@ -209,7 +209,7 @@ pub(crate) fn canvas_context_arc_to_callback<'s>(
         return;
     }
     if parsed.radius < 0.0 {
-        webidl::throw_index_size_error(scope);
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The radius provided ({}) is negative.", parsed.radius));
         rv.set_undefined();
         return;
     }
@@ -246,7 +246,8 @@ pub(crate) fn canvas_context_ellipse_callback<'s>(
         return;
     }
     if parsed.radius_x < 0.0 || parsed.radius_y < 0.0 {
-        webidl::throw_index_size_error(scope);
+        let (label, radius) = if parsed.radius_x < 0.0 { ("major", parsed.radius_x) } else { ("minor", parsed.radius_y) };
+        webidl::throw_dom_exception(scope, "IndexSizeError", &format!("The {label}-axis radius provided ({radius}) is negative."));
         rv.set_undefined();
         return;
     }
@@ -379,7 +380,8 @@ pub(crate) fn canvas_context_fill_callback<'s>(
     let Some(canvas) = canvas_owner_from_context(scope, args.this()) else {
         return;
     };
-    let path_state = canvas_path_state(scope, args.this());
+    let Some(state) = super::extended::drawing_path(scope, &args, "fill", true) else { return; };
+    let path_state = std::cell::RefCell::new(state);
     let fragment = with_path_state(&path_state, |state| {
         if state.is_empty() || state.inverse_transform().is_none() {
             return None;
@@ -407,7 +409,8 @@ pub(crate) fn canvas_context_stroke_callback<'s>(
     let Some(canvas) = canvas_owner_from_context(scope, args.this()) else {
         return;
     };
-    let path_state = canvas_path_state(scope, args.this());
+    let Some(state) = super::extended::drawing_path(scope, &args, "stroke", false) else { return; };
+    let path_state = std::cell::RefCell::new(state);
     let fragment = with_path_state(&path_state, |state| {
         if state.is_empty() {
             return None;
@@ -648,8 +651,7 @@ pub(crate) fn canvas_context_stroke_style_getter_callback<'s>(
     if !require_canvas_context_receiver(scope, args.this(), "strokeStyle getter") {
         return;
     }
-    #[cfg(feature = "canvas-tiny-skia")]
-    if let Some(value) = super::gradient::value(scope, args.this(), CANVAS_CONTEXT_STROKE_STYLE_SLOT) { rv.set(value); return; }
+    if let Some(value) = super::extended::style_object(scope, args.this(), CANVAS_CONTEXT_STROKE_STYLE_SLOT) { rv.set(value); return; }
     let value = context_string_slot(scope, args.this(), CANVAS_CONTEXT_STROKE_STYLE_SLOT)
         .unwrap_or_else(|| DEFAULT_STROKE_STYLE.to_owned());
     rv.set(
@@ -667,8 +669,7 @@ pub(crate) fn canvas_context_stroke_style_setter_callback<'s>(
     if !require_canvas_context_receiver(scope, args.this(), "strokeStyle setter") {
         return;
     }
-    #[cfg(feature = "canvas-tiny-skia")]
-    if super::gradient::assign(scope, args.this(), args.get(0), CANVAS_CONTEXT_STROKE_STYLE_SLOT) { return; }
+    if super::extended::assign_style_object(scope, args.this(), args.get(0), CANVAS_CONTEXT_STROKE_STYLE_SLOT) { return; }
     let Some(raw) = canvas_context_dom_string_value(
         scope,
         args.get(0),
@@ -682,8 +683,7 @@ pub(crate) fn canvas_context_stroke_style_setter_callback<'s>(
         rv.set_undefined();
         return;
     };
-    #[cfg(feature = "canvas-tiny-skia")]
-    super::gradient::clear(scope, args.this(), CANVAS_CONTEXT_STROKE_STYLE_SLOT);
+    super::extended::clear_style_object(scope, args.this(), CANVAS_CONTEXT_STROKE_STYLE_SLOT);
     set_context_string_slot(
         scope,
         args.this(),

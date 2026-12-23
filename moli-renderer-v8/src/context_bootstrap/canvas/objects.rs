@@ -43,7 +43,7 @@ pub(super) fn build_offscreen_2d_context_object<'s>(
 ///
 /// 参数为作用域、接口名与接口描述；返回新对象，接口原型不存在（例如该 Realm 未暴露此接口）或品牌写入失败时返回 `None`。
 /// 原型取自 Realm 内部登记，页面替换全局构造器不影响结果；本函数不执行页面 JavaScript。
-fn build_branded_object<'s>(
+pub(super) fn build_branded_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     interface: &str,
     descriptor: moli_webapi_declare::WebApiInterfaceDescriptor,
@@ -99,60 +99,3 @@ pub(crate) fn build_webgl2_context_object<'s>(
     Some(object)
 }
 
-#[derive(moli_webapi_declare::WebApiObject)]
-#[webapi(interface = web_api_interfaces::WEBGLDebugRendererInfo)]
-struct WebGlDebugRendererInfoObjectDeclaration {
-    #[webapi(data_property = "UNMASKED_VENDOR_WEBGL")]
-    unmasked_vendor_webgl: f64,
-    #[webapi(data_property = "UNMASKED_RENDERER_WEBGL")]
-    unmasked_renderer_webgl: f64,
-}
-
-/// 创建 `getExtension("WEBGL_debug_renderer_info")` 返回的扩展对象。
-///
-/// 参数为当前作用域；返回带品牌及 `UNMASKED_*` 常量的对象，失败返回 `None`。Window Realm 按原型 + 品牌创建；
-/// Worker Realm 不暴露该接口（与 Chromium 一致），退回无原型品牌的普通对象，常量仍可读取。
-pub(super) fn build_webgl_debug_renderer_info_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    if let Some(prototype) = global_constructor_prototype(scope, "WEBGL_debug_renderer_info") {
-        let object = v8::Object::new(scope);
-        if object.set_prototype(scope, prototype.into()) != Some(true) {
-            return None;
-        }
-        WebGlDebugRendererInfoObjectDeclaration::new(0x9245 as f64, 0x9246 as f64)
-            .initialize(scope, object)
-            .ok()?;
-        return Some(object);
-    }
-
-    // Extension interfaces are not exposed as Worker globals in Chromium.
-    // Construct the extension object directly when WebGL is running in a
-    // worker realm, where no public constructor exists to instantiate.
-    let object = v8::Object::new(scope);
-    for (name, value) in [
-        ("UNMASKED_VENDOR_WEBGL", 0x9245),
-        ("UNMASKED_RENDERER_WEBGL", 0x9246),
-    ] {
-        let name = v8::String::new(scope, name)?;
-        let defined = object.define_own_property(
-            scope,
-            name.into(),
-            v8::Integer::new(scope, value).into(),
-            v8::PropertyAttribute::READ_ONLY
-                | v8::PropertyAttribute::DONT_DELETE
-                | v8::PropertyAttribute::DONT_ENUM,
-        );
-        if defined != Some(true) {
-            return None;
-        }
-    }
-    Some(object)
-}
-
-/// 创建 `getExtension("WEBGL_lose_context")` 返回的扩展对象；带原生品牌，接口不存在或品牌失败时返回 `None`。
-pub(super) fn build_webgl_lose_context_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    build_branded_object(scope, "WEBGL_lose_context", web_api_interfaces::WEBGLLoseContext::DESCRIPTOR)
-}

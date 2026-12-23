@@ -55,7 +55,9 @@ impl ScriptVm {
                 // to the entered isolate for the full checkpoint scope.
                 let context = unsafe { v8::Local::new(scope, &*context_ptr) };
                 let scope = &mut v8::ContextScope::new(scope, context);
-                Self::perform_microtask_checkpoints(scope, None)?;
+                let result = Self::perform_microtask_checkpoints(scope, None);
+                crate::html_timer::finish_html_timer_checkpoint(scope);
+                result?;
                 Ok(())
             })
             .context("owner-lane microtask checkpoint failed")
@@ -799,6 +801,14 @@ impl ScriptVm {
             // synchronously on one thread.
             Ok(unsafe { &mut *document_runtime }.run_next_timeout_body(scope, selection))
         })
+    }
+
+    /// 等过一帧并执行到期任务，使相交与尺寸观察者的投递发生。
+    #[cfg(test)]
+    pub(crate) fn run_observer_frame_for_test(&mut self) {
+        let delay = self._context_host.borrow().observer_frame_delay_ms();
+        std::thread::sleep(std::time::Duration::from_millis(delay + 8));
+        while self.has_ready_timeout() { self.run_next_timeout_for_test().expect("observer frame should run"); }
     }
 
     /// Complete one timer in a low-level ScriptVm fixture without a Page owner

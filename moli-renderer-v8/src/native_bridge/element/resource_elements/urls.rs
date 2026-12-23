@@ -1,5 +1,5 @@
 use super::*;
-use crate::context_bootstrap::bulk_surface::{bulk_getter_callback, bulk_setter_callback};
+use crate::context_bootstrap::bulk_surface::bulk_getter_callback;
 
 fn anchor_url_string_function_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -175,51 +175,6 @@ fn html_cross_origin_setter_function<'s>(
         set_html_cross_origin_for_receiver(scope, args.this(), args.get(0), descriptor.interface);
     }
     rv.set_undefined();
-}
-
-/// 用 `scope` 读取 `args` 中 iframe 的无命名空间 loading 并规范化后写入 `rv`，沿用原节点错误出口。
-fn html_loading_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
-        return;
-    };
-    if !node_is_element(unsafe { &*runtime_ptr }, handle) {
-        rv.set_undefined();
-        return;
-    }
-    let value = (unsafe { &*runtime_ptr }).dom_host().get_attribute_ns(handle, None, "loading").unwrap_or_default();
-    let Some(value) = v8_string(scope, canonical_loading_value(&value)) else {
-        rv.set_null();
-        return;
-    };
-    rv.set(value.into());
-}
-
-/// 用 `scope` 读取 `args` 中图像的无命名空间 loading，缺失返回 eager，原节点或分配失败时给 `rv` 写入空字符串。
-fn image_loading_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_empty_string();
-        return;
-    };
-    let value = (unsafe { &*runtime_ptr }).dom_host().get_attribute_ns(handle, None, "loading")
-        .unwrap_or_else(|| "eager".to_owned());
-    let Some(value) = v8_string(scope, &value) else {
-        rv.set_empty_string();
-        return;
-    };
-    rv.set(value.into());
 }
 
 fn set_html_loading_for_receiver<'s>(

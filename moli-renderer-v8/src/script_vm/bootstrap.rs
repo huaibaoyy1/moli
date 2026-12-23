@@ -245,7 +245,7 @@ impl ScriptVmPageRealmBootstrap {
             reuse_main_window_proxy,
             navigation_response_timing: main_document_commit
                 .as_ref()
-                .and_then(|commit| commit.navigation_response_timing),
+                .and_then(|commit| commit.navigation_response_timing.clone()),
         })
     }
 

@@ -290,7 +290,7 @@ fn claim_initial_terminal_condition<'s>(
 }
 
 fn destination_closed_error<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, "Destination stream closed"))
+    moli_v8_util::type_error(scope, v8str(scope, "Destination stream closed"))
 }
 
 pub(in crate::context_bootstrap::stream_adapter) fn source_pipe_errored<'s>(

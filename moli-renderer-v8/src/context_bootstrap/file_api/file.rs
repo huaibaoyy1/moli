@@ -56,15 +56,13 @@ struct FileConstructorArgs<'s> {
     #[webidl(
         required,
         name = "fileBits",
-        with = blob::required_blob_parts_argument,
-        missing_message = "Failed to construct 'File': fileBits argument is required."
+        with = blob::required_blob_parts_argument
     )]
     file_bits: blob::BlobParts<'s>,
     #[webidl(
         required,
         name = "fileName",
-        converter = "usv_string",
-        missing_message = "Failed to construct 'File': fileName argument is required."
+        converter = "usv_string"
     )]
     name: String,
     #[webidl(dictionary)]
@@ -168,13 +166,6 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'File': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<FileConstructorArgs<'s>>(scope, &args) else {
         return;
     };

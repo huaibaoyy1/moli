@@ -25,12 +25,13 @@ pub(super) fn xhr_open_callback<'s>(
     let Some(parsed) = webidl::parse_args::<XhrOpenArgs>(scope, &args) else {
         return;
     };
-    let method = match normalize_request_method(&parsed.method) {
-        Ok(method) => method,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
+    if parsed.method.is_empty() || !parsed.method.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)) {
+        throw_dom_exception(scope, "SyntaxError", 12, format!("'{}' is not a valid HTTP method.", parsed.method));
+        return;
+    }
+    let Ok(method) = normalize_request_method(&parsed.method) else {
+        throw_dom_exception(scope, "SecurityError", 18, format!("'{}' HTTP method is unsupported.", parsed.method));
+        return;
     };
     let Some(request_url) = xhr_open_request_url(
         scope,
@@ -146,7 +147,7 @@ fn xhr_open_request_url(
                 scope,
                 "SyntaxError",
                 12,
-                "Failed to execute 'open' on 'XMLHttpRequest': The URL is invalid.",
+                "Failed to execute 'open' on 'XMLHttpRequest': Invalid URL",
             );
             return None;
         }

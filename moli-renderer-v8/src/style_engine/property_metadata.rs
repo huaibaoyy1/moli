@@ -3,7 +3,7 @@ use std::{cmp::Ordering, sync::LazyLock};
 use style::properties::{LonghandId, PropertyId, ShorthandId};
 use style::stylesheets::{CssRuleType, CssRuleTypes};
 
-use crate::css_style::{mask_compat_property_name, stylo_property_is_chromium_exposed};
+use crate::{css_style::mask_compat_property_name, detached_css_style::css_style_declaration_exposes_property_name};
 
 struct ComputedLonghandMetadata {
     longhands: Box<[&'static str]>,
@@ -35,7 +35,7 @@ static COMPUTED_LONGHAND_METADATA: LazyLock<ComputedLonghandMetadata> = LazyLock
         .longhands()
         .filter(|id| {
             stylo_property_is_enabled_for_style_rule(id.name())
-                && stylo_property_is_chromium_exposed(id.name())
+                && css_style_declaration_exposes_property_name(id.name())
         })
         .map(|id| id.name())
         .collect::<Vec<_>>();

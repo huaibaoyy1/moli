@@ -13,7 +13,7 @@ pub(in crate::context_bootstrap) fn range_insert_node_at_boundary<'s>(
     let document_handle = document_handle_for_node_handle_or_self(scope, parent);
     let Some(new_node_handle) = node_handle_for_range_insert(scope, document_handle, new_node)
     else {
-        crate::util::throw_type_error(scope, "Range.insertNode requires a Node");
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'Node'.");
         return None;
     };
     range_insert_node_handle_at_boundary(scope, range, container_handle, offset, new_node_handle)
@@ -45,7 +45,7 @@ pub(in crate::context_bootstrap::range_algorithms) fn range_insert_node_handle_a
             .saturating_add(range_inserted_node_length_handle(scope, new_node_handle)?);
 
     range_insert_move_internal_handle(scope, parent, new_node_handle, reference).or_else(|| {
-        throw_range_insert_hierarchy_error(scope);
+        throw_range_insert_hierarchy_error(scope, Some(parent), Some(new_node_handle));
         None
     })?;
 
@@ -79,15 +79,18 @@ fn range_insert_target(
     if matches!(
         container_type,
         NodeType::ProcessingInstruction | NodeType::Comment
-    ) || new_node_handle == Some(container_handle)
-    {
-        throw_range_insert_hierarchy_error(scope);
+    ) {
+        throw_range_insert_hierarchy_error(scope, Some(container_handle), new_node_handle);
         return None;
     }
 
     let start_is_character_data = matches!(container_type, NodeType::Text | NodeType::CDataSection);
     if start_is_character_data && parent_handle(scope, container_handle).is_none() {
-        throw_range_insert_hierarchy_error(scope);
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "This operation would split a text node, but there's no parent into which to insert.");
+        return None;
+    }
+    if new_node_handle == Some(container_handle) {
+        throw_range_insert_hierarchy_error(scope, Some(container_handle), new_node_handle);
         return None;
     }
 
@@ -101,14 +104,28 @@ fn range_insert_target(
         None => Some(container_handle),
     };
     let Some(parent) = parent else {
-        throw_range_insert_hierarchy_error(scope);
+        throw_range_insert_hierarchy_error(scope, None, new_node_handle);
         return None;
     };
     Some((parent, reference))
 }
 
-fn throw_range_insert_hierarchy_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+/// 抛出 `insertNode` 的层级错误；`parent`/`child` 已知时按真实原因给正文，否则用通用正文。
+fn throw_range_insert_hierarchy_error(scope: &mut v8::PinScope<'_, '_>, parent: Option<DomHandle>, child: Option<DomHandle>) {
+    if let (Some(host_ptr), Some(parent)) = (context_host_ptr_from_global_bridge(scope), parent) {
+        // Range 在插入前先检查容器类型，正文与节点自身的插入方法不同。
+        let dom = unsafe { &*host_ptr }.dom_host();
+        if let (Some(container), Some(node)) = (dom.node(parent), child.and_then(|child| dom.node(child)))
+            && !matches!(container.node_type(), NodeType::Document | NodeType::DocumentFragment | NodeType::Element)
+        {
+            let message = format!("Nodes of type '{}' may not be inserted inside nodes of type '{}'.", node.node_name(), container.node_name());
+            throw_dom_exception(scope, "HierarchyRequestError", 3, &message);
+            return;
+        }
+        crate::native_bridge::throw_hierarchy_error(scope, unsafe { &*host_ptr }, parent, child);
+        return;
+    }
+    throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
 }
 
 pub(in crate::context_bootstrap::range_algorithms) fn range_select_node_handle<'s>(

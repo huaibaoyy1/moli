@@ -349,8 +349,7 @@ impl NativeModuleGraphFetchRequest {
     }
 
     fn request(&self, request_origin: &moli_url::WebOrigin) -> anyhow::Result<Request> {
-        let request = Request::new("GET", self.source_url.as_str(), None, vec![])
-            .expect("module graph URL should already be parsed")
+        let request = Request::new("GET", self.source_url.as_str(), None, vec![])?
             .with_page_network_policy()
             .with_initiator_url(&self.initiator_url)
             .with_request_origin(request_origin.clone())
@@ -1326,17 +1325,16 @@ impl<O: NativeModuleTreeDocumentOwnerAdapter> module_tree::ModuleScriptTreeHost
             .map_err(|error| {
                 module_tree::ModuleLoadError::new(
                     module_tree::ModuleLoadStage::Resolve,
-                    format!(
-                        "failed to resolve module specifier `{specifier}` from `{base_url}`: {error}"
-                    ),
+                    error.to_string(),
                 )
+                .with_error_constructor(module_tree::ModuleErrorConstructorKind::TypeError)
             })?;
         let attributes = local_attributes(attributes);
         let local_key = ModuleMapKey::from_url_and_attributes(&resolved_url, &attributes).map_err(
             |message| {
                 module_tree::ModuleLoadError::new(
                     module_tree::ModuleLoadStage::Resolve,
-                    format!("{message} for import `{specifier}`"),
+                    message,
                 )
                 .with_error_constructor(module_tree::ModuleErrorConstructorKind::TypeError)
             },
@@ -1892,6 +1890,7 @@ fn chromium_error(error: ModuleLoadError) -> module_tree::ModuleLoadError {
             ScriptErrorConstructorKind::WebAssemblyLinkError => {
                 module_tree::ModuleErrorConstructorKind::WebAssemblyLinkError
             }
+            ScriptErrorConstructorKind::Original { id, syntax } => module_tree::ModuleErrorConstructorKind::Original { id, syntax },
         };
         converted = converted.with_error_constructor(constructor);
     }
@@ -1921,6 +1920,7 @@ fn local_error_constructor(
         module_tree::ModuleErrorConstructorKind::WebAssemblyLinkError => {
             ScriptErrorConstructorKind::WebAssemblyLinkError
         }
+        module_tree::ModuleErrorConstructorKind::Original { id, syntax } => ScriptErrorConstructorKind::Original { id, syntax },
     }
 }
 
@@ -2017,7 +2017,7 @@ fn module_key_for_root(
     let key = module_key_for_attributes(&root.source_url, &root.attributes).map_err(|message| {
         ModuleLoadError::new(
             ModuleLoadStage::Resolve,
-            format!("{message} for module `{}`", root.source_url),
+            message,
         )
         .with_error_constructor(ScriptErrorConstructorKind::TypeError)
     })?;
@@ -3632,7 +3632,7 @@ import "./c.mjs";
         assert!(
             error
                 .message()
-                .contains("module type `text` is not a valid module type for import `./dep.txt`"),
+                .contains("\"text\" is not a valid module type."),
             "{}",
             error.message()
         );
@@ -3667,7 +3667,7 @@ import "./c.mjs";
         assert_eq!(error.stage(), ModuleLoadStage::Resolve);
         assert!(
             error.message().contains(
-                "module type `text` is not a valid module type for module `https://example.test/app/dep.txt`"
+                "\"text\" is not a valid module type."
             ),
             "{}",
             error.message()

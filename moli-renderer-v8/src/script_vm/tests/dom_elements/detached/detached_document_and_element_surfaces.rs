@@ -1415,7 +1415,7 @@ fn cross_origin_and_loading_accessors_use_owner_prototypes() {
       [detachedDoc.createElement(tag), "detached"]
     ]) {
       assert(!own(element, "loading"), `${label}.${tag} loading should not be own before set`);
-      assert(element.loading === "eager", `${label}.${tag} default loading`);
+      assert(element.loading === (tag === "img" || tag === "iframe" ? "auto" : "eager"), `${label}.${tag} default loading`);
       element.loading = "lazy";
       assert(!own(element, "loading"), `${label}.${tag} loading should not be own after set`);
       assert(element.loading === "lazy", `${label}.${tag} lazy loading`);

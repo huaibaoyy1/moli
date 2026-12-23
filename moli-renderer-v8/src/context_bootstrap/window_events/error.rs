@@ -76,6 +76,7 @@ fn reported_exception_details<'s>(
     let message = exception_message.get(scope).to_rust_string_lossy(scope);
     let filename = exception_message
         .get_script_resource_name(scope)
+        .filter(|value| value.is_string())
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();
@@ -106,21 +107,19 @@ pub(crate) fn dispatch_window_report_error_message<'s>(
 ) -> std::result::Result<(), String> {
     let message_value = v8_string(scope, message)
         .ok_or_else(|| "failed to allocate reportError message".to_owned())?;
-    let reason = v8::Exception::error(scope, message_value);
-    if let Some(filename) = filename
-        && let Some(filename_value) = v8_string(scope, filename)
-        && let Ok(error_object) = v8::Local::<v8::Object>::try_from(reason)
-    {
-        let _ = error_object.set(
-            scope,
-            v8str(scope, "fileName").into(),
-            filename_value.into(),
-        );
-    }
+    let kind = crate::script_exception::import_map_error_constructor(message);
+    let reason = kind
+        .and_then(|kind| crate::script_vm::script_error_value(scope, kind, message_value))
+        .unwrap_or_else(|| v8::Exception::error(scope, message_value));
+    let message = match kind {
+        Some(crate::types::ScriptErrorConstructorKind::SyntaxError) => format!("Uncaught SyntaxError: {message}"),
+        Some(_) => format!("Uncaught TypeError: {message}"),
+        None => message.to_owned(),
+    };
     dispatch_window_error_event_with_details(
         scope,
         host_ptr,
-        message,
+        &message,
         filename.unwrap_or(""),
         0,
         0,

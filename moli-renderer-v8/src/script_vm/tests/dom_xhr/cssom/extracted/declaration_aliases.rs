@@ -119,7 +119,7 @@ fn css_style_declaration_exposes_compat_webkit_aliases() {
 
     assert_eq!(
         result,
-        "|opacity 1s|opacity 1s|opacity 1s|blur(2px)|blur(2px)|rotate(45deg)|rotate(45deg)|rotate(45deg)|transition: opacity 1s; transform: rotate(45deg); border-radius: 5px; perspective: 12px; perspective-origin: 20px 30px;|scale(2)|scale(2)|6px 7px|6px 7px|6px 7px|12px|12px|12px|13px|13px|13px|20px 30px|20px 30px|20px 30px|left top|left top|left top|filter: blur(2px); transform: scale(2); border-radius: 6px 7px; perspective: 13px; perspective-origin: left top;"
+        "WebKitBackgroundClip|opacity 1s|opacity 1s|opacity 1s|blur(2px)|blur(2px)|rotate(45deg)|rotate(45deg)|rotate(45deg)|transition: opacity 1s; transform: rotate(45deg); border-radius: 5px; perspective: 12px; perspective-origin: 20px 30px;|scale(2)|scale(2)|6px 7px|6px 7px|6px 7px|12px|12px|12px|13px|13px|13px|20px 30px|20px 30px|20px 30px|left top|left top|left top|filter: blur(2px); transform: scale(2); border-radius: 6px 7px; perspective: 13px; perspective-origin: left top;"
     );
 }
 #[test]
@@ -160,7 +160,7 @@ fn css_style_declaration_webkit_transform_origin_compat_writes_use_pdb_gate() {
     style.webkitTransformOrigin = 'banana';
     eq(`${label}-invalid-empty`, style.getPropertyValue('-webkit-transform-origin'), '');
     eq(`${label}-invalid-length`, style.length, 0);
-    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, 'webkitTransformOrigin'), false);
+    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, 'webkitTransformOrigin'), true);
 
     style.webkitTransformOrigin = '20px 30px';
     eq(`${label}-value`, style.getPropertyValue('-webkit-transform-origin'), '20px 30px');
@@ -224,7 +224,7 @@ fn css_style_declaration_webkit_text_fill_color_writes_use_stylo_pdb() {
     style[property] = 'not-a-color';
     eq(`${label}-invalid-empty`, style.getPropertyValue(property), '');
     eq(`${label}-invalid-length`, style.length, 0);
-    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, property), false);
+    eq(`${label}-invalid-own`, Object.prototype.hasOwnProperty.call(style, property), true);
 
     style.setProperty(property, 'red');
     eq(`${label}-value`, style.getPropertyValue(property), 'red');
@@ -302,7 +302,7 @@ fn css_style_declaration_webkit_mask_compat_writes_use_narrow_gate() {
       style[idl] = 'banana';
       eq(`${label}-${property}-invalid-empty`, style.getPropertyValue(property), '');
       eq(`${label}-${property}-invalid-length`, style.length, 0);
-      eq(`${label}-${property}-invalid-own`, Object.prototype.hasOwnProperty.call(style, idl), false);
+      eq(`${label}-${property}-invalid-own`, Object.prototype.hasOwnProperty.call(style, idl), true);
 
       style[idl] = valid;
       eq(`${label}-${property}-value`, style.getPropertyValue(property), valid);
@@ -924,7 +924,7 @@ fn css_style_declaration_webkit_aliases_match_css_supports_surface() {
 
     assert_eq!(
         result,
-        "true,true,true,true,true,true,true,true,true|center,center,center,center"
+        "true,true,true,true,true,true,true,true,false|center,center,center,center"
     );
 }
 #[test]

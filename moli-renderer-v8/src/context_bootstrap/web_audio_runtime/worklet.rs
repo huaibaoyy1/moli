@@ -109,16 +109,12 @@ fn audio_worklet_add_module_callback<'s>(
     let promise = resolver.get_promise(scope);
     rv.set(promise.into());
     let Some(module_url) = resolve_audio_worklet_module_url(scope, &parsed.module_url) else {
-        let error = new_dom_exception_value(
-            scope,
-            "AudioWorklet.addModule module URL is invalid.",
-            "SyntaxError",
-        );
+        let error = new_dom_exception_value(scope, &format!("'{}' is not a valid URL.", parsed.module_url), "SyntaxError");
         let _ = resolver.reject(scope, error);
         return;
     };
     let Some(modules) = web_audio_object_slot(scope, context, AUDIO_CONTEXT_MODULES_SLOT) else {
-        let error = v8::Exception::type_error(
+        let error = moli_v8_util::type_error(
             scope,
             v8str(scope, "AudioWorklet context state is unavailable."),
         );
@@ -223,6 +219,19 @@ fn audio_worklet_worker_message_callback<'s>(
             let _ = map_set_object(scope, processors, &name, module_state);
         }
         "module-loaded" => settle_audio_worklet_module(scope, module_state, Ok(())),
+        "module-failed" => {
+            let name = object_string_property(scope, message, "name").unwrap_or_default();
+            let text = object_string_property(scope, message, "message").unwrap_or_default();
+            let error = if name == "AbortError" {
+                Some(new_dom_exception_value(scope, &format!("Failed to load worklet module script: {text} (a dependency or cross-origin script failed to load)"), "AbortError"))
+            } else if name == "SyntaxError" {
+                v8_string(scope, &text).map(|text| v8::Exception::syntax_error(scope, text))
+            } else {
+                type_error_value(scope, &text)
+            };
+            let error = error.unwrap_or_else(|| v8::undefined(scope).into());
+            settle_audio_worklet_module(scope, module_state, Err(error));
+        }
         "processor-error" => {
             let message = object_string_property(scope, message, "message")
                 .unwrap_or_else(|| "AudioWorklet processor failed.".to_owned());
@@ -261,13 +270,7 @@ fn audio_worklet_node_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'AudioWorkletNode': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AudioWorkletNode") { return; }
     let Ok(context) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         throw_type_error(scope, "AudioWorkletNode requires an AudioContext.");
         return;
@@ -283,21 +286,11 @@ fn audio_worklet_node_constructor_callback<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();
     let Some(module_state) = map_get_object(scope, processors, &name) else {
-        let error = new_dom_exception_value(
-            scope,
-            "The processor name is not registered.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
         return;
     };
     if !audio_worklet_module_bool_slot(scope, module_state, AUDIO_WORKLET_MODULE_LOADED_SLOT) {
-        let error = new_dom_exception_value(
-            scope,
-            "The processor name is not registered.",
-            "InvalidStateError",
-        );
-        scope.throw_exception(error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
         return;
     }
     let Some((port1, port2)) = new_message_channel_ports(scope) else {
@@ -343,7 +336,7 @@ fn type_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    Some(v8::Exception::type_error(scope, v8_string(scope, message)?))
+    Some(moli_v8_util::type_error(scope, v8_string(scope, message)?))
 }
 
 fn error_value<'s>(
@@ -409,7 +402,7 @@ fn create_audio_worklet_module_worker<'s>(
     let worker_source = audio_worklet_worker_bootstrap_source(module_url);
     let blob = create_text_javascript_blob(scope, &worker_source)?;
     let object_url = create_object_url(scope, blob)?;
-    let worker = construct_module_worker(scope, object_url, credentials);
+    let worker = construct_module_worker(scope, object_url, module_url, credentials);
     revoke_object_url(scope, object_url);
     worker
 }
@@ -458,6 +451,7 @@ fn revoke_object_url<'s>(scope: &mut v8::PinScope<'s, '_>, object_url: v8::Local
 fn construct_module_worker<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     script_url: v8::Local<'s, v8::Value>,
+    module_url: &str,
     credentials: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
@@ -467,9 +461,15 @@ fn construct_module_worker<'s>(
     let options = AudioWorkletWorkerOptionsDeclaration::new("module", credentials)
         .bind(scope)
         .expect("AudioWorklet Worker options declaration should bind");
+    let module_url = v8_string(scope, module_url)?;
+    crate::util::set_private_value(scope, options, crate::context_bootstrap::worker_host::WORKER_OPTIONS_AUDIO_WORKLET_SLOT, module_url.into());
     worker_constructor.new_instance(scope, &[script_url, options.into()])
 }
 
+/// 生成加载 `module_url` 的 Worker 启动脚本。
+///
+/// 只有取不到脚本、说明符无法解析、模块类型无效和语法错误会让 `addModule` 失败；模块顶层抛错仍算加载成功。
+/// shortcut: 顶层主动抛出 `SyntaxError` 会被当成语法错误，等 `import()` 能区分编译与执行阶段时再改。
 fn audio_worklet_worker_bootstrap_source(module_url: &str) -> String {
     let module_url_literal =
         serde_json::to_string(module_url).unwrap_or_else(|_| "\"about:blank\"".to_owned());
@@ -481,7 +481,10 @@ const registerProcessorEntry = processors.set.bind(processors);
 const lookupProcessorEntry = processors.get.bind(processors);
 const retainLiveProcessor = liveProcessors.push.bind(liveProcessors);
 const AudioWorkletTypeError = TypeError;
+const AudioWorkletSyntaxError = SyntaxError;
 const stringifyAudioWorkletError = String;
+const startsWith = Function.prototype.call.bind(String.prototype.startsWith);
+const endsWith = Function.prototype.call.bind(String.prototype.endsWith);
 let currentAudioWorkletPort = null;
 class AudioWorkletProcessor {{
   constructor() {{
@@ -541,8 +544,20 @@ onmessage = (event) => {{
     currentAudioWorkletPort = previousAudioWorkletPort;
   }}
 }};
-await import({module_url_literal});
-postMessage({{ kind: "module-loaded", url: {module_url_literal} }});
+let audioWorkletModuleFailure = null;
+try {{
+  await import({module_url_literal});
+}} catch (error) {{
+  const message = stringifyAudioWorkletError(error && error.message);
+  if (error instanceof AudioWorkletSyntaxError) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "SyntaxError", message }};
+  }} else if (error instanceof AudioWorkletTypeError && startsWith(message, "Failed to fetch dynamically imported module")) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "AbortError", message: {module_url_literal} }};
+  }} else if (error instanceof AudioWorkletTypeError && (startsWith(message, "Failed to resolve module specifier") || endsWith(message, "is not a valid module type."))) {{
+    audioWorkletModuleFailure = {{ kind: "module-failed", name: "TypeError", message }};
+  }}
+}}
+postMessage(audioWorkletModuleFailure || {{ kind: "module-loaded", url: {module_url_literal} }});
 "#
     )
 }

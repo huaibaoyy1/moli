@@ -1,0 +1,62 @@
+video/mp4; codecs="avc1.42E01E"	1	probably	probably	110	110	1
+video/mp4; codecs="avc1.640028"	1	probably	probably	110	110	1
+video/mp4; codecs="avc1.F4001E"	1	maybe	maybe	110	110	0
+video/mp4; codecs="hvc1.1.6.L93.B0"	0			000	000	0
+video/mp4; codecs="hev1.1.6.L93.B0"	0			000	000	0
+video/mp4; codecs="vp09.00.10.08"	1	probably	probably	110	110	0
+video/mp4; codecs="av01.0.05M.08"	1	probably	probably	110	110	1
+video/mp4; codecs="dvh1.05.06"	0			000	000	0
+video/webm; codecs="vp8"	1	probably	probably	110	110	1
+video/webm; codecs="vp9"	1	probably	probably	000	000	1
+video/webm; codecs="vp09.02.10.10"	1	probably	probably	110	110	0
+video/webm; codecs="av01.0.05M.08"	1	probably	probably	110	110	1
+video/webm; codecs="avc1.42E01E"	0			000	000	1
+video/ogg; codecs="theora"	0			000	000	0
+video/mp4	0	maybe	maybe	000	000	1
+video/webm	0	maybe	maybe	000	000	1
+video/ogg	0	maybe	maybe	000	000	0
+video/quicktime	0			000	000	0
+video/x-matroska	0	maybe	maybe	000	000	1
+video/mp4; codecs="zzzz"	0			000	000	0
+application/x-mpegURL	0	maybe	maybe	000	000	0
+application/vnd.apple.mpegurl	0	maybe	maybe	000	000	0
+video/mp2t	1			000	000	0
+video/3gpp	0	maybe	maybe	000	000	0
+video/mp4; codecs="mp4v.20.8"	0			000	000	0
+video/mp4; codecs="avc1.42E01E, mp4a.40.2"	1	probably	probably	000	000	0
+video/webm; codecs="vp8, vorbis"	1	probably	probably	000	000	0
+audio/mpeg	1	probably	probably	111	111	0
+audio/mp3	0	probably	probably	111	000	0
+audio/mp4	0	maybe	maybe	000	000	1
+audio/mp4; codecs="mp4a.40.2"	1	probably	probably	111	111	0
+audio/mp4; codecs="mp4a.40.5"	1	probably	probably	111	111	0
+audio/mp4; codecs="mp4a.67"	1	probably	probably	111	111	0
+audio/mp4; codecs="ac-3"	0			000	000	0
+audio/mp4; codecs="ec-3"	0			000	000	0
+audio/mp4; codecs="flac"	1	probably	probably	111	111	0
+audio/mp4; codecs="opus"	1	probably	probably	111	111	1
+audio/mp4; codecs="alac"	0			000	000	0
+audio/aac	1	probably	probably	111	111	0
+audio/x-aac	0			000	000	0
+audio/flac	0	probably	probably	111	000	0
+audio/x-flac	0			000	000	0
+audio/ogg	0	maybe	maybe	000	000	0
+audio/ogg; codecs="vorbis"	0	probably	probably	111	000	0
+audio/ogg; codecs="opus"	0	probably	probably	111	000	0
+audio/ogg; codecs="flac"	0	probably	probably	111	000	0
+audio/webm	0	maybe	maybe	000	000	1
+audio/webm; codecs="opus"	1	probably	probably	111	111	1
+audio/webm; codecs="vorbis"	1	probably	probably	111	111	0
+audio/wav	0	maybe	maybe	000	000	0
+audio/wav; codecs="1"	0	probably	probably	111	000	0
+audio/x-wav	0	maybe	maybe	000	000	0
+audio/x-m4a	0	maybe	maybe	000	000	0
+audio/basic	0			000	000	0
+audio/midi	0			000	000	0
+bad	0			TypeError	TypeError	0
+	0			TypeError	TypeError	1
+video/x-msvideo	0			000	000	0
+audio/amr	0			000	000	0
+VIDEO/MP4; CODECS="avc1.42E01E"	1	probably	probably	TypeError	TypeError	0
+video/mp4;codecs='avc1.42E01E'	0			000	000	0
+video/mp4;codecs=avc1.42E01E	1	probably	probably	110	110	1

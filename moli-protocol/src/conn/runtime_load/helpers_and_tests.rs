@@ -97,6 +97,7 @@ async fn prepare_captured_document_response_with_engine_async(
     let (fetch_subresource_interception_enabled, fetch_subresource_interception_resource_type) =
         load_inputs.fetch_subresource_interception;
     let response_from_cache = head.from_cache;
+    let negotiated_http_version = head.negotiated_http_version;
     let final_url = head.final_url;
     let response_status = head.status;
     let response_headers = head.headers;
@@ -105,16 +106,14 @@ async fn prepare_captured_document_response_with_engine_async(
     let (body_tx, body_rx) = mpsc::channel(EXTERNAL_RAW_BODY_CHANNEL_CAPACITY);
     let (completion_tx, completion_rx) = oneshot::channel();
     let raw_body = moli_core::runtime::ExternalRawDocumentBodyStream::new(body_rx, completion_rx);
+    let body_bytes = raw_body.received_bytes();
     let page_storage = load_inputs.page_storage_handles();
     let response_start_millis = moli_time::monotonic_timestamp_seconds() * 1_000.0;
     let main_document_commit = load_inputs
         .main_document_commit_for_final_url(&final_url, network_error_page.as_ref())
         .map(|mut commit| {
             let navigation_start_millis = commit.timestamp * 1_000.0;
-            commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming {
-                response_start_millis: (response_start_millis - navigation_start_millis).max(0.0),
-                response_end_millis: (moli_time::monotonic_timestamp_seconds() * 1_000.0 - navigation_start_millis).max(0.0),
-            });
+            commit.navigation_response_timing = Some(moli_core::page::RendererNavigationResponseTiming::new(navigation_start_millis, response_start_millis, moli_core::page::navigation_response(response_status, &response_headers, negotiated_http_version, body_bytes)));
             Arc::new(commit)
         });
     let prepared_future = engine

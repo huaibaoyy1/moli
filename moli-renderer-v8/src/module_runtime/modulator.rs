@@ -670,35 +670,6 @@ impl NativeDocumentModulator {
             .cloned()
     }
 
-    pub(crate) fn wasm_instance_for_namespace<'s>(
-        &self,
-        scope: &mut v8::PinScope<'s, '_>,
-        namespace: v8::Local<'s, v8::Object>,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        for entry in self.core.entries() {
-            let Some(record) = self.records.usable_record_for_entry(entry) else {
-                continue;
-            };
-            let Some(wasm_record) = record.wasm_module() else {
-                continue;
-            };
-            let module = v8::Local::new(scope, record.compiled_module());
-            if !matches!(
-                module.get_status(),
-                v8::ModuleStatus::Instantiated
-                    | v8::ModuleStatus::Evaluating
-                    | v8::ModuleStatus::Evaluated
-            ) {
-                continue;
-            }
-            let candidate = module.get_module_namespace();
-            if namespace.strict_equals(candidate) {
-                return wasm_record.instance(scope);
-            }
-        }
-        None
-    }
-
     pub(crate) fn resolved_dependency_module_for(
         &self,
         referrer: v8::Local<'_, v8::Module>,

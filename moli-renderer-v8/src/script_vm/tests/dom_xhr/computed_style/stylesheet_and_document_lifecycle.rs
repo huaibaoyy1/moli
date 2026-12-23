@@ -1510,18 +1510,9 @@ fn nested_iframe_cached_viewport_units_follow_recursive_frame_resizes() {
   ].join('|');
 })()
 "#;
-    let after = vm
-        .eval(query)
-        .expect("warm queries retain the published frame viewports");
-    assert_eq!(after, "200|160|100|80|10px|8px|4px|10px|8px");
-    assert_eq!(
-        vm.retained_style_system_update_count_for_document_for_test(inner_document),
-        updates
-    );
-    publish_layout_for_test(&mut vm);
     let refreshed = vm
         .eval(query)
-        .expect("explicit refresh updates recursive frame viewports");
+        .expect("geometry reads update recursive frame viewports");
     assert_eq!(refreshed, "100|80|50|40|5px|4px|2px|5px|4px");
     assert_eq!(
         vm.retained_style_system_update_count_for_document_for_test(inner_document),

@@ -80,7 +80,7 @@ struct NavigationTemplateDeclaration {
     #[webapi(method, length = 0, callback = navigation_forward_callback)]
     forward: (),
 
-    #[webapi(method, length = 2, callback = navigation_navigate_callback)]
+    #[webapi(method, length = 1, callback = navigation_navigate_callback)]
     navigate: (),
 
     #[webapi(method, length = 0, callback = navigation_reload_callback)]

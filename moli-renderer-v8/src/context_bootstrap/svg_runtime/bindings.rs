@@ -22,13 +22,13 @@ struct SvgAngleConstantsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SVGAngle, enumerable)]
 struct SvgAnglePrototypeAccessorsDeclaration {
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(accessor_property, receiver = web_api_interfaces::SVGAngle::is_instance, getter = super::angle::angle_getter, data = crate::util::v8str(scope, "unitType"))]
     unit_type: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(accessor_property, receiver = web_api_interfaces::SVGAngle::is_instance, getter = super::angle::angle_getter, setter = super::angle::angle_setter, data = crate::util::v8str(scope, "value"))]
     value: (),
-    #[webapi(accessor_property = "valueInSpecifiedUnits", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(accessor_property = "valueInSpecifiedUnits", receiver = web_api_interfaces::SVGAngle::is_instance, getter = super::angle::angle_getter, setter = super::angle::angle_setter, data = crate::util::v8str(scope, "valueInSpecifiedUnits"))]
     value_in_specified_units: (),
-    #[webapi(accessor_property = "valueAsString", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(accessor_property = "valueAsString", receiver = web_api_interfaces::SVGAngle::is_instance, getter = super::angle::angle_getter, setter = super::angle::angle_setter, data = crate::util::v8str(scope, "valueAsString"))]
     value_as_string: (),
 }
 
@@ -50,9 +50,9 @@ struct SvgAnglePrototypeConstantsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SVGAngle, enumerable)]
 struct SvgAnglePrototypeMethodsDeclaration {
-    #[webapi(method = "convertToSpecifiedUnits", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(method = "convertToSpecifiedUnits", length = 1, receiver = web_api_interfaces::SVGAngle::is_instance, callback = super::angle::angle_convert)]
     convert_to_specified_units: (),
-    #[webapi(method = "newValueSpecifiedUnits", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGAngle"))]
+    #[webapi(method = "newValueSpecifiedUnits", length = 2, receiver = web_api_interfaces::SVGAngle::is_instance, callback = super::angle::angle_new_value)]
     new_value_specified_units: (),
 }
 
@@ -120,17 +120,20 @@ fn svg_animated_string_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: 
 
 fn svg_animated_string_base_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "baseVal getter") { return; }
+    if let Some(text) = super::reflected::text_value(scope, args.this()) { if let Some(text) = v8::String::new(scope, &text) { rv.set(text.into()); } return; }
     rv.set(crate::util::get_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "").into()));
 }
 
 fn svg_animated_string_anim_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "animVal getter") { return; }
+    if let Some(text) = super::reflected::text_value(scope, args.this()) { if let Some(text) = v8::String::new(scope, &text) { rv.set(text.into()); } return; }
     rv.set(crate::util::get_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "").into()));
 }
 
 fn svg_animated_string_base_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "baseVal setter") { return; }
     let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_default();
+    if super::reflected::set_text_value(scope, args.this(), &value) { return; }
     let string = v8::String::new(scope, &value).unwrap_or_else(|| crate::util::v8str(scope, ""));
     crate::util::set_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT, string.into());
 }
@@ -233,7 +236,7 @@ struct SvgLengthListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGLengthList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -281,7 +284,7 @@ struct SvgNumberListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGNumberList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -325,7 +328,7 @@ struct SvgTransformListTemplateMethodsDeclaration {
     )]
     replace_item: (),
 
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGTransformList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
@@ -493,7 +496,7 @@ struct SvgTextContentElementTemplateMethodsDeclaration {
 
     #[webapi(
         method = "getCharNumAtPosition",
-        length = 1,
+        length = 0,
         callback = svg_text_content_get_char_num_at_position_callback
     )]
     get_char_num_at_position: (),
@@ -654,13 +657,13 @@ struct SvgSvgElementTemplateMethodsDeclaration {
     check_enclosure: (),
     #[webapi(method = "checkIntersection", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     check_intersection: (),
-    #[webapi(method = "createSVGAngle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
+    #[webapi(method = "createSVGAngle", length = 0, callback = super::angle::create_svg_angle)]
     create_svg_angle: (),
-    #[webapi(method = "createSVGLength", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
+    #[webapi(method = "createSVGLength", length = 0, callback = svg_svg_element_create_length_callback)]
     create_svg_length: (),
     #[webapi(method = "createSVGMatrix", length = 0, callback = svg_svg_element_create_matrix_callback)]
     create_svg_matrix: (),
-    #[webapi(method = "createSVGNumber", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
+    #[webapi(method = "createSVGNumber", length = 0, callback = svg_svg_element_create_number_callback)]
     create_svg_number: (),
     #[webapi(method = "createSVGPoint", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     create_svg_point: (),
@@ -680,7 +683,7 @@ struct SvgSvgElementTemplateMethodsDeclaration {
     force_redraw: (),
     #[webapi(method = "getCurrentTime", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     get_current_time: (),
-    #[webapi(method = "getElementById", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
+    #[webapi(method = "getElementById", length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
     #[webapi(method = "getEnclosureList", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SVGSVGElement"))]
     get_enclosure_list: (),

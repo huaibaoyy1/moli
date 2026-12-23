@@ -102,14 +102,14 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_dispatch_event_
     if !value.is_object() || value.is_function() {
         throw_type_error(
             scope,
-            "Failed to execute 'dispatchEvent': parameter 1 is not an object.",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'Event'." },
         );
         return;
     }
     let Ok(event) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to execute 'dispatchEvent': parameter 1 is not an object.",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'Event'." },
         );
         return;
     };

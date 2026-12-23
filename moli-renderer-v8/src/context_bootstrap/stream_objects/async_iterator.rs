@@ -114,7 +114,7 @@ fn reject_iterator_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
 ) {
-    let error = v8::Exception::type_error(
+    let error = moli_v8_util::type_error(
         scope,
         v8str(
             scope,
@@ -358,7 +358,7 @@ fn readable_stream_async_iterator_next_fulfilled_callback<'s>(
         return;
     }
     let Ok(read_result) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        let error = v8::Exception::type_error(
+        let error = moli_v8_util::type_error(
             scope,
             v8str(
                 scope,

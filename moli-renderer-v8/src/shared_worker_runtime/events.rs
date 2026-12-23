@@ -5,7 +5,7 @@ use tracing::trace;
 use crate::{
     page_task_queue::is_worker_host_bridge_message,
     worker::{
-        WorkerErrorPhase, WorkerParentErrorEventKind, WorkerRuntimeEvent, WorkerToParentMessage,
+        WorkerErrorPhase, WorkerErrorSource, WorkerParentErrorEventKind, WorkerRuntimeEvent, WorkerToParentMessage,
     },
 };
 
@@ -27,6 +27,15 @@ impl RendererSharedWorkerHost {
                 phase,
                 source,
             } => {
+                // 经典脚本编译失败只触发普通 Event；顶层执行抛错则带位置通知已连接的页面，Worker 继续运行。
+                if source == WorkerErrorSource::InitialScriptEvaluation {
+                    if phase == WorkerErrorPhase::Bootstrap {
+                        self.fail_bootstrap(message, filename, lineno, colno, WorkerParentErrorEventKind::Event);
+                    } else {
+                        self.notify_all_clients_error_with_location(message, filename, lineno, colno, event_kind);
+                    }
+                    return;
+                }
                 if phase == WorkerErrorPhase::Bootstrap {
                     if event_kind == WorkerParentErrorEventKind::ErrorEvent {
                         self.notify_all_clients_error_with_location(

@@ -9,10 +9,6 @@ pub(crate) fn css_style_sheet_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Constructor must be called with new");
-        return;
-    }
     let Some(relevant_context) = callable_relevant_context(scope, args.new_target()) else {
         throw_type_error(scope, "CSSStyleSheet constructor realm is unavailable");
         return;

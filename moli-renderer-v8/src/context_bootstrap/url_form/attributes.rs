@@ -194,7 +194,7 @@ pub(super) fn url_writable_attribute_setter_callback<'s>(
             Ok(url) => apply_url_update(scope, this, &url),
             Err(_) => throw_type_error(
                 scope,
-                "Failed to set the 'href' property on 'URL': Invalid URL.",
+                "Failed to set the 'href' property on 'URL': Invalid URL",
             ),
         }
         return;

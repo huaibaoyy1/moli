@@ -24,8 +24,7 @@ pub(crate) fn stylo_property_is_chromium_exposed(name: &str) -> bool {
 #[webidl(prefix = "CSSStyleDeclaration.item")]
 pub(crate) struct CssStyleDeclarationItemArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'item' on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) index: u32,
 }
@@ -34,13 +33,11 @@ pub(crate) struct CssStyleDeclarationItemArgs {
 #[webidl(prefix = "CSSStyleDeclaration.setProperty")]
 pub(crate) struct CssStyleDeclarationSetPropertyArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'setProperty' on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) property: String,
     #[webidl(
         required,
-        missing_message = "Failed to execute 'setProperty' on 'CSSStyleDeclaration'",
         treat_null_as_empty_string
     )]
     pub(crate) value: String,
@@ -52,8 +49,7 @@ pub(crate) struct CssStyleDeclarationSetPropertyArgs {
 #[webidl(prefix = "CSSStyleDeclaration property")]
 pub(crate) struct CssStyleDeclarationPropertyArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute CSS property method on 'CSSStyleDeclaration'"
+        required
     )]
     pub(crate) property: String,
 }
@@ -1141,8 +1137,16 @@ pub(crate) fn ident_is_system_color(value: &str) -> bool {
     moli_css_parse::css_system_color_srgb(value).is_some()
 }
 
-pub(crate) fn system_color_rgb(value: &str) -> Option<(u8, u8, u8)> {
-    moli_css_parse::css_system_color_srgb(value)
+/// 系统颜色关键字的计算值文字；半透明颜色（如 `Highlight`）按 Chrome 序列化为 `rgba()`，其余关键字返回 None。
+pub(crate) fn system_color_css_text(value: &str) -> Option<String> {
+    let [red, green, blue, alpha] = moli_css_parse::system_color_bytes(value)?;
+    Some(if alpha == 255 { format!("rgb({red}, {green}, {blue})") } else {
+        // 与 CSS Color 4 的 8 位透明度序列化相同：能用两位小数还原就用两位，否则三位。
+        let alpha = f64::from(alpha);
+        let two = (alpha / 2.55).round() / 100.0;
+        let opacity = if (two * 255.0).round() == alpha { two } else { (alpha / 0.255).round() / 1000.0 };
+        format!("rgba({red}, {green}, {blue}, {opacity})")
+    })
 }
 
 fn shorthand_component_function_text(input: &mut Parser<'_, '_>, name: &str) -> Option<String> {

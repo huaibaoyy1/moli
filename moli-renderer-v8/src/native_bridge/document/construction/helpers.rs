@@ -103,7 +103,7 @@ pub(super) fn validate_create_element_name(
         scope,
         "InvalidCharacterError",
         5,
-        "String contains an invalid character",
+        format!("The tag name provided ('{local_name}') is not a valid name."),
     );
     false
 }

@@ -487,6 +487,7 @@ pub struct ExternalRawDocumentBodyStream {
     body_chunks: mpsc::Receiver<Vec<u8>>,
     completion: Option<oneshot::Receiver<Result<()>>>,
     page_creation_progress: Option<crate::runtime::RendererPageCreationProgress>,
+    received: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl ExternalRawDocumentBodyStream {
@@ -513,6 +514,7 @@ impl ExternalRawDocumentBodyStream {
                 body_chunks,
                 completion: Some(completion),
                 page_creation_progress: Some(page_creation_progress),
+                received: Default::default(),
             },
         )
     }
@@ -525,6 +527,7 @@ impl ExternalRawDocumentBodyStream {
             body_chunks,
             completion: Some(completion),
             page_creation_progress: None,
+            received: Default::default(),
         }
     }
 
@@ -536,6 +539,9 @@ impl ExternalRawDocumentBodyStream {
         let _ = completion_tx.send(Ok(()));
         body_stream
     }
+
+    /// 返回与本流共享的已接收字节计数。
+    pub fn received_bytes(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> { self.received.clone() }
 
     fn body_chunk_stream_is_exhausted(&self) -> bool {
         self.body_chunks.is_closed() && self.body_chunks.is_empty()
@@ -559,7 +565,7 @@ impl RawDocumentBodySource {
     pub(super) async fn next_chunk(&mut self) -> Option<Vec<u8>> {
         match self {
             Self::FetchResponse(response) => response.next_chunk().await,
-            Self::External(source) => source.body_chunks.recv().await,
+            Self::External(source) => source.body_chunks.recv().await.inspect(|chunk| { source.received.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed); }),
         }
     }
 
@@ -569,7 +575,7 @@ impl RawDocumentBodySource {
         // from the response source into the parser loop.
         match self {
             Self::FetchResponse(response) => response.try_next_chunk(),
-            Self::External(source) => source.body_chunks.try_recv().ok(),
+            Self::External(source) => source.body_chunks.try_recv().ok().inspect(|chunk| { source.received.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed); }),
         }
     }
 
@@ -956,6 +962,7 @@ mod tests {
                     has_bidi_channel_argument: false,
                     #[cfg(feature = "devtools-protocol")]
                     bidi_channel_handoffs: Vec::new(),
+                    host_target: None,
                 });
                 let (mut state, mut decoder) = response_document_parser(
                     Url::parse("https://example.test/data").unwrap(),

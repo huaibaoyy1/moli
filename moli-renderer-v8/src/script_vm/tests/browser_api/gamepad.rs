@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn navigator_get_gamepads_returns_fresh_empty_sequences_and_checks_its_receiver() {
+fn navigator_get_gamepads_returns_four_fresh_empty_slots_and_checks_its_receiver() {
     let mut vm = new_storage_test_vm("http://gamepad.test/");
     let result = vm
         .eval(
@@ -19,8 +19,8 @@ fn navigator_get_gamepads_returns_fresh_empty_sequences_and_checks_its_receiver(
           descriptor.value.name === 'getGamepads', descriptor.value.length === 0,
           descriptor.writable, descriptor.enumerable, descriptor.configurable,
           !Object.hasOwn(navigator, 'getGamepads'), Array.isArray(first),
-          Array.isArray(second), first !== second, second.length === 0,
-          navigator.getGamepads().length === 0,
+          Array.isArray(second), first !== second, second.length === 4 && second.every(slot => slot === null),
+          navigator.getGamepads().length === 4,
           [null, undefined, {}, Navigator.prototype, Object.create(navigator)].every(rejects)
         ].every(Boolean);
       })()
@@ -51,9 +51,9 @@ fn navigator_get_gamepads_checks_the_current_global_policy_and_activity() {
           catch (error) { return error.name === 'SecurityError'; }
         };
         const results = [
-          navigator.getGamepads().length === 0,
+          navigator.getGamepads().length === 4,
           denied(() => childMethod.call(childNavigator)),
-          navigator.getGamepads.call(childNavigator).length === 0,
+          navigator.getGamepads.call(childNavigator).length === 4,
           denied(() => childMethod.call(navigator))
         ];
         frame.remove();

@@ -100,6 +100,7 @@ mod focus;
 mod frame_document_ready_routes;
 mod hash_changes;
 mod host_environment;
+pub(crate) use host_environment::default_permission_state;
 mod host_loads;
 mod image_decodes;
 mod image_loads;
@@ -229,7 +230,7 @@ pub(crate) use window_execution_context::{
     DetachedWindowFetchContext, WindowEnvironmentSettings, WindowExecutionContextAccessPolicy,
     WindowExecutionContextBinding, WindowExecutionContextIdentity, WindowExecutionContextOwner,
     WindowFetchContext, WindowOperationReceiver, WindowOperationReceiverCaptureError,
-    WindowTaskTarget,
+    WindowTaskTarget, reject_cross_origin_window_receiver,
 };
 use window_execution_context::{
     WindowExecutionContextRealmRecords, WindowExecutionContextRealmRegistration,

@@ -14,6 +14,8 @@
 !/vendor/deno_v8-0.3.0/**
 !/vendor/xml5ever-0.39.0/
 !/vendor/xml5ever-0.39.0/**
+!/vendor/stylo-0.20.0/
+!/vendor/stylo-0.20.0/**
 /.moli
 __pycache__
 *.pyc
@@ -111,6 +113,7 @@ node_modules
 !/Huaibao/examples/host-controls/node.mjs
 !/Huaibao/examples/host-controls/reset-node.mjs
 !/Huaibao/examples/host-controls/reset_approval.rs
+!/Huaibao/examples/host-controls/timeout-node.mjs
 !/Huaibao/examples/input/click.mjs
 !/Huaibao/examples/input/embed.rs
 !/Huaibao/examples/input/ghost-cursor-demo.html
@@ -169,6 +172,7 @@ node_modules
 !/doc/references/
 /doc/references/*
 !/doc/references/UPSTREAM_SYNC.md
+!/doc/references/persona-surface/
 !/doc/evidence/
 /doc/evidence/*
 !/doc/evidence/SVG_SET_STD_DEVIATION_20261028.json
@@ -183,6 +187,9 @@ node_modules
 !/PLAN/S-fetch-resolver-roots.md
 !/PLAN/S-blob-boundaries.md
 !/PLAN/S-mouse-trajectory-calibration.md
+!/PLAN/S-firefox-persona.md
+!/PLAN/S-persona-handoff.md
+!/PLAN/S386-missing-triage.md
 
 # 本地启动配置和原生trace只留在工作区，不进入公开源码仓库。
 /browser-profile.json

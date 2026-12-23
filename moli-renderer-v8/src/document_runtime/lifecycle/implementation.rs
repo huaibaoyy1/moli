@@ -19,14 +19,15 @@ fn image_dimension_for_priority_boost(value: Option<&str>) -> Option<f64> {
     (dimension.is_finite() && dimension >= 0.0).then_some(dimension)
 }
 
-fn image_is_small_for_priority_boost(element: &crate::dom::native::Element) -> bool {
+/// 判断图片是否过小而不参与首批提升；参数为 `width`/`height` 属性原文，返回布尔，无错误。预加载扫描器与元素加载共用。
+pub(crate) fn image_is_small_for_priority_boost(width: Option<&str>, height: Option<&str>) -> bool {
     // Mirrors Chromium's ResourceFetcher small-image test for the first-N image
     // priority boost. If both dimensions are known, <= 10000px^2 is small. If
     // only one known dimension is zero, it is also small. Unknown dimensions are
     // intentionally treated as non-small so they remain eligible for the
     // first-N boost, matching Chromium's preload-scanner behavior.
-    let width = image_dimension_for_priority_boost(element.attribute("width"));
-    let height = image_dimension_for_priority_boost(element.attribute("height"));
+    let width = image_dimension_for_priority_boost(width);
+    let height = image_dimension_for_priority_boost(height);
     if let (Some(width), Some(height)) = (width, height) {
         return width * height <= SMALL_IMAGE_MAX_AREA;
     }
@@ -431,8 +432,14 @@ impl DocumentRuntime {
                 .node(handle)
                 .and_then(crate::dom::native::Node::as_element)
                 .is_some_and(|element| {
-                    element.is_html_element("img") && !image_is_small_for_priority_boost(element)
+                    element.is_html_element("img") && !image_is_small_for_priority_boost(element.attribute("width"), element.attribute("height"))
                 });
+        self.claim_image_priority_boost_slot(eligible)
+    }
+
+    /// 占用一个首批图片提升名额（每个文档 5 个）；参数 `eligible` 为调用方已判定的资格，返回本次请求是否提升，无错误。
+    /// 每张图片只能由真正发出请求的一方调用一次：扫描器已预加载的图片，元素加载时不得再占名额。
+    pub(crate) fn claim_image_priority_boost_slot(&mut self, eligible: bool) -> bool {
         if !eligible || self.in_document_image_priority_boost_count >= IMAGE_PRIORITY_BOOST_TARGET {
             return false;
         }

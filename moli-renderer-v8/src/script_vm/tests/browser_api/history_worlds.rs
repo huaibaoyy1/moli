@@ -9,12 +9,17 @@ fn event_field_getters_are_shared_within_a_realm_without_capturing_instances() {
     .appendChild(document.createElement('iframe'));
   const other = frame.contentWindow;
   const getters = new Set();
-  const own = (event, name) => Object.getOwnPropertyDescriptor(event, name);
+  const own = (event, name) => {
+    for (let owner = event; owner; owner = Object.getPrototypeOf(owner)) {
+      const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+      if (descriptor) return descriptor;
+    }
+  };
   const first = new CustomEvent('first', { detail: { value: 1 } });
   const child = new other.CustomEvent('child', { detail: { value: 2 } });
   for (let i = 0; i < 200; i++) {
     const event = new CustomEvent(String(i), { detail: { value: i } });
-    for (const name of Object.keys(event)) getters.add(own(event, name).get);
+    for (const name in event) { const getter = own(event, name).get; if (getter) getters.add(getter); }
     if (event.type !== String(i) || event.detail.value !== i) throw new Error('captured instance');
   }
   const type = own(first, 'type'), detail = own(first, 'detail');
@@ -34,7 +39,7 @@ fn event_field_getters_are_shared_within_a_realm_without_capturing_instances() {
   const source = own(toggle, 'source');
   return JSON.stringify({
     getterCount: getters.size,
-    fieldCount: Object.keys(first).length,
+    fieldCount: [...function* () { for (const name in first) if (own(first, name).get) yield name; }()].length,
     base: type.get === own(new Event('base'), 'type').get,
     realm: type.get instanceof Function && childType.get instanceof other.Function &&
       childType.get !== type.get && !(childType.get instanceof Function),
@@ -44,7 +49,7 @@ fn event_field_getters_are_shared_within_a_realm_without_capturing_instances() {
     optional: withoutError.error === undefined && nullError.error === null && withError.error === first &&
       [withoutError, nullError, withError].every(event => !Object.hasOwn(event, 'error')) &&
       own(ErrorEvent.prototype, 'error').get.call(withError) === first,
-    toggle: !source.enumerable && !source.configurable,
+    toggle: source.enumerable && source.configurable,
     original: derived === derived.original && derived instanceof DerivedEvent,
     illegal
   });

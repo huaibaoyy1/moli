@@ -14,12 +14,36 @@ mod page;
 
 use crate::{completion::Completion, options::PageOptions, reaper, value};
 
-const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// Page 通道单次操作的默认软超时；宿主可在请求里用 `timeoutMs` 覆盖。
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
+/// `timeoutMs` 允许的上限（24 小时）。
+const MAX_TIMEOUT_MS: u64 = 86_400_000;
+/// 软超时之后的宽限：Promise/加载等待先在软超时温和报错，只有 renderer 真卡住才走到硬截止并关闭该 Page。
+const HARD_DEADLINE_GRACE: Duration = Duration::from_secs(5);
 
 pub(crate) struct Request {
     pub(crate) value: Value,
     pub(crate) done: Completion,
+    /// 硬截止：软超时加宽限；超过时只关闭所属 Page，不作废 engine。
     deadline: Instant,
+    /// 软超时：Promise 等待与导航加载等待的上限。
+    timeout: Duration,
+}
+
+/// 取出 Page 通道请求里的 `timeoutMs` 并校验。
+///
+/// # 参数
+/// `value`：宿主 JSON 请求；存在 `timeoutMs` 时会被移除，使命令反序列化（deny_unknown_fields）不受影响。
+///
+/// # 返回 / 错误
+/// 返回软超时，缺省为 [`DEFAULT_TIMEOUT`]；不是 1..=86400000 的整数时报错，请求不会被接受。
+/// 控制通道（huaibaoNetwork 等）自带同名业务字段，调用方不得对其调用本函数。
+fn take_timeout(value: &mut Value) -> Result<Duration> {
+    let Some(raw) = value.as_object_mut().and_then(|object| object.remove("timeoutMs")) else { return Ok(DEFAULT_TIMEOUT) };
+    match raw.as_u64() {
+        Some(ms) if (1..=MAX_TIMEOUT_MS).contains(&ms) => Ok(Duration::from_millis(ms)),
+        _ => bail!("timeoutMs must be an integer between 1 and {MAX_TIMEOUT_MS}"),
+    }
 }
 
 #[derive(Default)]
@@ -45,14 +69,16 @@ pub struct Client(Arc<ClientState>);
 
 impl Client {
     /// 参数为独占命令和完成权；返回接受状态，关闭/队列满报错且不回调；接受后由owner恰好完成一次。
-    pub fn submit(&self, value: Value, mut done: Completion) -> Result<()> {
+    pub fn submit(&self, mut value: Value, mut done: Completion) -> Result<()> {
         let op = value.get("op").and_then(Value::as_str);
         let closing = op == Some("closeEngine");
         let controlling = matches!(op, Some("huaibaoNetwork" | "huaibaoFileChecksum"));
         let close_page = if op == Some("closePage") { value.get("page").and_then(Value::as_u64) } else { None };
+        let timeout = if controlling { Ok(DEFAULT_TIMEOUT) } else { take_timeout(&mut value) };
+        let timeout = match timeout { Ok(timeout) => timeout, Err(error) => { done.disarm(); return Err(error); } };
         let mut state = self.0.lifecycle.lock().unwrap_or_else(|error| error.into_inner());
         if state.closing || state.exited { done.disarm(); bail!("engine is closed or invalidated"); }
-        let request = Request { value, done, deadline: Instant::now() + CALL_TIMEOUT };
+        let request = Request { value, done, deadline: Instant::now() + timeout + HARD_DEADLINE_GRACE, timeout };
         let sender = if controlling { &self.0.control_sender } else { &self.0.sender };
         match sender.try_send(request) {
             Ok(()) => { if closing { state.closing = true; self.0.controls.close(None); } else if let Some(page) = close_page { self.0.controls.close(Some(page)); } Ok(()) }
@@ -144,10 +170,13 @@ enum Command {
     SetPaused { page: u64, paused: bool },
     #[serde(rename = "evaluate")]
     Evaluate { page: u64, script: String, #[serde(default, rename = "awaitPromise")] await_promise: Option<bool> },
+    /// 宿主控制调用：`group`/`method` 为纯 ASCII 字母标识符，`args` 按 JSON 传入，调用安装时保存的原始 `huaibao` 方法。
+    #[serde(rename = "huaibaoControl")]
+    HuaibaoControl { page: u64, group: String, method: String, #[serde(default)] args: Vec<Value> },
     #[serde(rename = "huaibaoWebIdl")]
     WebIdl { page: u64, source: String },
     #[serde(rename = "addInitScript")]
-    AddInitScript { page: u64, script: String },
+    AddInitScript { page: u64, script: String, #[serde(default)] target: moli_core::page::InitScriptTarget },
     #[serde(rename = "closePage")]
     ClosePage { page: u64 },
     #[serde(rename = "closeEngine")]
@@ -171,7 +200,7 @@ async fn run(mut receiver: queue::Receiver<Request>, mut control_receiver: queue
             }
             request = receiver.recv() => match request { Some(request) => request, None => break },
         };
-        let Request { value, done, deadline } = request;
+        let Request { value, done, deadline, timeout } = request;
         let command = match serde_json::from_value::<Command>(value).context("invalid engine command") { Ok(command) => command, Err(error) => { done.finish(Err(error)); continue; } };
         match command {
             Command::NewPage { options } => {
@@ -185,7 +214,7 @@ async fn run(mut receiver: queue::Receiver<Request>, mut control_receiver: queue
             command => {
                 let id = command.page_id().expect("Page command has an ID");
                 match pages.get(&id) {
-                    Some(page) => page.submit(page::PageRequest { command, done, deadline }),
+                    Some(page) => page.submit(page::PageRequest { command, done, deadline, timeout }),
                     None => done.finish(Err(anyhow::anyhow!("unknown or closed page"))),
                 }
             }
@@ -208,7 +237,7 @@ impl Command {
     /// 返回Page命令的目标ID；全局命令返回None，无状态变更；只用于已完成serde校验的命令。
     fn page_id(&self) -> Option<u64> {
         match self {
-            Self::ResetPage { page, .. } | Self::Goto { page, .. } | Self::Cookies { page, .. } | Self::SetCookie { page, .. } | Self::Dom { page } | Self::SetPaused { page, .. } | Self::Evaluate { page, .. } | Self::WebIdl { page, .. } | Self::AddInitScript { page, .. } | Self::ClosePage { page } => Some(*page),
+            Self::ResetPage { page, .. } | Self::Goto { page, .. } | Self::Cookies { page, .. } | Self::SetCookie { page, .. } | Self::Dom { page } | Self::SetPaused { page, .. } | Self::Evaluate { page, .. } | Self::HuaibaoControl { page, .. } | Self::WebIdl { page, .. } | Self::AddInitScript { page, .. } | Self::ClosePage { page } => Some(*page),
             Self::NewPage { .. } | Self::CloseEngine | Self::RefreshAssets => None,
         }
     }

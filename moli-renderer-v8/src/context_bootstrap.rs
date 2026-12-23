@@ -3,7 +3,7 @@ pub(crate) mod abort_signal_events;
 mod animation_runtime;
 pub(crate) mod feature_policy_profile;
 pub(crate) use animation_runtime::{element_animate_callback, element_get_animations_callback};
-pub(crate) use css_runtime::element_computed_style_map_callback;
+pub(crate) use css_runtime::{attribute_style_map_getter, element_computed_style_map_callback};
 mod assets;
 pub(crate) mod bridge_descriptor;
 pub(crate) mod bulk_surface;
@@ -23,6 +23,8 @@ mod css_fontface_runtime;
 mod css_runtime;
 pub(crate) mod css_stylesheet_runtime;
 mod dom_rect;
+mod webcodecs_support;
+mod window_members;
 mod event_document;
 mod event_legacy;
 pub(crate) mod event_target_dispatch;
@@ -154,6 +156,7 @@ pub(crate) use crypto::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, WebCryptoRejection, WebCryptoTaskResult,
     crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload,
 };
+pub(crate) use window_members::{build_worker_scheduler, install_worker_gpu_constants};
 pub(crate) use css_fontface_runtime::{new_font_face_set, rebuild_font_face_set_faces};
 pub(crate) use location_navigation::{
     LocationNavigationKind, dispatch_top_level_form_navigation_event,
@@ -188,7 +191,7 @@ pub(crate) use performance_runtime::performance_slot_number;
 pub(crate) use selection_surface::{
     selection_value_for_window, sync_selection_owner_document_for_window, update_document_selection_from_input,
 };
-pub(crate) use shared::{dom_time_since_origin_millis, current_dom_time_millis, dom_time_remaining_millis, unix_epoch_millis, performance_time_origin_now, bind_performance_monotonic_origin, copy_performance_monotonic_origin, cache_performance_isolated_capability, PERFORMANCE_MONOTONIC_ORIGIN_SLOT, PERFORMANCE_ISOLATED_CAPABILITY_SLOT};
+pub(crate) use shared::{bound_dom_time_millis, coarsened_time_origin_millis, dom_time_at_offset_millis, dom_time_since_origin_millis, current_dom_time_millis, dom_time_remaining_millis, unix_epoch_millis, performance_time_origin_now, bind_performance_monotonic_origin, copy_performance_monotonic_origin, cache_performance_isolated_capability, PERFORMANCE_MONOTONIC_ORIGIN_SLOT, PERFORMANCE_ISOLATED_CAPABILITY_SLOT};
 mod specs;
 mod stream_adapter;
 mod stream_objects;
@@ -217,15 +220,12 @@ pub(crate) use window_receiver::is_window_receiver;
 mod window_runtime;
 
 pub(crate) use form_data_runtime::{
-    construct_form_data_entries_for_form, form_data_entries_multipart_body_with_prefix,
+    construct_form_data_entries_for_form, form_data_entries_multipart_body,
     form_data_entries_to_string_pairs, form_data_object_from_entries,
     form_data_object_from_multipart_bytes, form_data_object_from_urlencoded_bytes,
     snapshot_form_data_value,
 };
 pub(crate) use view_transition_runtime::run_view_transition_update_callback;
-pub(crate) use webassembly_runtime::{
-    mark_module_instantiation_exceeds_v8_limit, module_instantiation_exceeds_v8_limit,
-};
 pub(crate) use window_runtime::{
     ServiceWorkerClientMessageCallbackDispatchEffect, ServiceWorkerClientMessageDispatchEffect,
     ServiceWorkerInternalEventCallbackDispatchEffect, dispatch_service_worker_client_message_body,
@@ -244,12 +244,13 @@ pub(crate) use self::broadcast_channel::{
 };
 pub(crate) use self::canvas::{
     CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
-    build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
-    canvas_like_to_data_url, reset_html_canvas_backing_store_for_dimension_assignment,
+    build_bitmap_renderer_context_object, build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
+    canvas_like_to_data_url, initialize_2d_context_attributes, initialize_webgl_context_attributes, reset_html_canvas_backing_store_for_dimension_assignment,
 };
 use self::constructors::illegal_constructor_callback;
 pub(crate) use self::constructors::{
-    dom_exception_clone_fields, ensure_dom_implementation_singleton, new_dom_error_value,
+    remember_animation_frame_time,
+    add_exception_context_callback, with_exception_context, dom_exception_clone_fields, ensure_dom_implementation_singleton, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,
     quota_exceeded_error_clone_fields, throw_dom_exception_value,
 };
@@ -272,7 +273,7 @@ pub(crate) use self::dom_rect::{
 };
 pub(crate) use self::events::{
     EVENT_DISPATCHING_SLOT, EVENT_PASSIVE_SLOT, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT,
-    EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event,
+    EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event, define_event_property,
     construct_original_message_event, event_attribute, event_backing, event_bool_attribute,
     event_initialized, event_internal_bool_flag, event_is_dispatching, event_is_error_event,
     event_is_mouse_event, event_is_ui_event, event_mouse_coordinates_are_integer, event_private_value, initialize_event_object, initialize_event_wrapper,
@@ -300,7 +301,7 @@ pub(crate) use self::image_data::{
 pub(crate) use self::indexed_db::{
     IndexedDbTaskId, discard_indexed_db_task_by_id, flush_blocked_indexed_db_requests,
     flush_indexed_db_task_by_id, flush_next_indexed_db_task, indexed_db_has_pending_tasks,
-    install_worker_indexed_db_runtime_state, retain_indexed_db_state_in_retired_realm,
+    ensure_indexed_db_runtime_state, retain_indexed_db_state_in_retired_realm,
     set_indexed_db_manager_for_context, set_worker_indexed_db_task_wake_for_context,
 };
 pub use self::indexed_db::{
@@ -369,7 +370,7 @@ pub(crate) use self::navigation_restore::{
     install_navigation_entry_view_for_holder,
 };
 pub(crate) use self::navigation_traversal::queue_top_level_history_traversal_by_delta;
-pub(crate) use self::navigator_runtime::install_worker_navigator_runtime_state;
+pub(crate) use self::navigator_runtime::{ensure_worker_navigator_in_current_realm, install_worker_navigator_runtime_state};
 pub(crate) use self::navigator_runtime::{
     bind_window_navigator_identity_seed, set_window_navigator_identity,
 };
@@ -384,7 +385,7 @@ pub(crate) use self::notification_runtime::{
 pub(crate) use self::performance_runtime::{
     ResourcePerformanceEntry, bind_window_navigation_response_timing,
     bind_window_performance_seed, current_performance_time_origin,
-    increment_performance_event_count, install_memory_heap_size_limit, memory_heap_size_limit_for_object, record_performance_dom_content_loaded_event_end,
+    increment_performance_event_count, initialize_worker_performance_timeline, install_worker_performance_timeline, install_memory_heap_size_limit, memory_heap_size_limit_for_object, record_performance_dom_content_loaded_event_end,
     record_performance_dom_content_loaded_event_start, record_performance_load_event_end,
     record_performance_load_event_start, record_resource_performance_entry,
     run_resource_timing_buffer_full_task,
@@ -414,7 +415,7 @@ pub(crate) use self::shared::structured_deserialize_value;
 pub(crate) use self::shared::structured_serialize_value;
 pub(in crate::context_bootstrap) use self::shared::*;
 pub(crate) use self::shared::{
-    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT,
+    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT, GLOBAL_SECURE_CONTEXT_SLOT,
     READABLE_STREAM_CHILD_REALM_HANDLED_REJECTION_SLOT, WINDOW_CUSTOM_ELEMENTS_SLOT,
     WINDOW_NAME_SLOT,
 };
@@ -453,7 +454,7 @@ pub(crate) use self::stream_adapter::{
 pub(crate) use self::streams::{
     ReadableStreamClonePayload, TransformStreamClonePayload, WritableStreamClonePayload,
     build_readable_stream_clone_shell, build_transform_stream_clone_shell,
-    build_writable_stream_clone_shell, initialize_readable_stream_clone_shell,
+    build_writable_stream_clone_shell, decoded_text_stream, initialize_readable_stream_clone_shell,
     initialize_transform_stream_clone_shell, initialize_writable_stream_clone_shell,
     new_readable_stream_from_array_buffer, new_readable_stream_from_source,
     prepare_readable_stream_transfer, prepare_transform_stream_transfer,
@@ -501,7 +502,7 @@ pub(crate) use self::worker_host::{
     dispatch_worker_error_event_with_kind, dispatch_worker_event,
     flush_pending_worker_messages_for_listener, worker_has_message_delivery_listener,
 };
-pub(crate) use self::worker_location_runtime::install_worker_location_runtime_state;
+pub(crate) use self::worker_location_runtime::{WORKER_GLOBAL_LOCATION_SLOT, install_worker_location_runtime_state};
 pub(super) use super::{
     blob,
     native_bridge::{self, JsContextHost},
@@ -541,9 +542,12 @@ pub(crate) fn current_child_browsing_context_handle_for_runtime_scope(
     child_browsing_context_handle_for_current_realm_scope(scope)
 }
 
+/// 返回当前 Realm 所属子框架的元素句柄；顶层窗口或 Realm 已脱离时返回 `None`。
+/// 注意事项：读取已脱离全局对象会留下 V8 访问检查异常，这里丢弃，不影响调用方的返回值。
 pub(crate) fn child_browsing_context_handle_for_current_realm_scope(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<crate::document_runtime::DomHandle> {
+    v8::tc_scope!(let scope, scope);
     let global = scope.get_current_context().global(scope);
     if let Some(handle) = get_private_value(scope, global, CHILD_BROWSING_CONTEXT_HANDLE_SLOT)
         .and_then(|value| self::navigation_window::dom_handle_from_marker_value(scope, value))
@@ -616,8 +620,9 @@ pub(crate) fn install_worker_lazy_exposed_interfaces<'s>(
     if !secure_context {
         return Ok(());
     }
+    let prototype = global_constructor_prototype(scope, "WorkerGlobalScope").unwrap_or(global);
     GlobalCachesAccessorDeclaration::default()
-        .initialize(scope, global)
+        .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize worker caches accessor: {error}"))
 }
 
@@ -717,7 +722,7 @@ pub(in crate::context_bootstrap) struct GlobalCachesAccessorDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 struct WorkerBase64OperationsDeclaration {
     #[webapi(
         method,
@@ -735,10 +740,10 @@ struct WorkerBase64OperationsDeclaration {
 
 pub(crate) fn install_worker_base64_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    global: v8::Local<'s, v8::Object>,
+    prototype: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     WorkerBase64OperationsDeclaration::default()
-        .initialize(scope, global)
+        .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize worker base64 operations: {error}"))
 }
 
@@ -803,7 +808,7 @@ struct WorkerAbortControllerTemplateDeclaration {
 
     #[webapi(
         method = "abort",
-        length = 1,
+        length = 0,
         callback = crate::worker::abort::worker_abort_controller_abort_callback
     )]
     abort: (),

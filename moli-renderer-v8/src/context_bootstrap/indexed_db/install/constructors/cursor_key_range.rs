@@ -78,11 +78,11 @@ fn idb_key_range_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IDBKeyRange)]
 struct IdbKeyRangeConstructorDeclaration {
-    #[webapi(enumerable, static_method, length = 4, callback = idb_key_range_bound_callback)]
+    #[webapi(enumerable, static_method, length = 2, callback = idb_key_range_bound_callback)]
     bound: (),
     #[webapi(enumerable, 
         static_method,
-        length = 2,
+        length = 1,
         callback = idb_key_range_lower_bound_callback
     )]
     lower_bound: (),
@@ -90,7 +90,7 @@ struct IdbKeyRangeConstructorDeclaration {
     only: (),
     #[webapi(enumerable, 
         static_method,
-        length = 2,
+        length = 1,
         callback = idb_key_range_upper_bound_callback
     )]
     upper_bound: (),

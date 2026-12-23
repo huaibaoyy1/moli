@@ -68,7 +68,7 @@ pub(super) fn handler_getter<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !web_api_interfaces::ModelContext::is_instance(scope, args.this()) {
-        let error = v8::Exception::type_error(scope, js_string(scope, "Illegal invocation"));
+        let error = moli_v8_util::type_error(scope, js_string(scope, "Illegal invocation"));
         scope.throw_exception(error);
         return;
     }
@@ -87,7 +87,7 @@ pub(super) fn handler_setter<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !web_api_interfaces::ModelContext::is_instance(scope, args.this()) {
-        let error = v8::Exception::type_error(scope, js_string(scope, "Illegal invocation"));
+        let error = moli_v8_util::type_error(scope, js_string(scope, "Illegal invocation"));
         scope.throw_exception(error);
         return;
     }

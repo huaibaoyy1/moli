@@ -234,7 +234,7 @@ async fn worker_url_fetch_failure_dispatches_error_event() {
             .expect("worker script failure server should finish");
         assert_eq!(
             error_event,
-            r#"["error",true,true,false,false,false,true,false]"#
+            r#"["error",true,true,false,true,false,true,false]"#
         );
     })
     .await;
@@ -793,7 +793,7 @@ async fn worker_importscripts_keeps_prior_side_effects_before_later_fetch_failur
             "expected first imported script side effect, got {events}"
         );
         assert!(
-            events.contains("caught:yes:undefined:HTTP request"),
+            events.contains("caught:yes:undefined:Failed to execute 'importScripts' on 'WorkerGlobalScope'"),
             "expected caught importScripts failure with preserved first side effect, got {events}"
         );
         })

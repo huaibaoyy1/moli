@@ -556,12 +556,7 @@ fn sync_read_write_options<'s>(
 }
 
 fn throw_sync_access_closed(scope: &mut v8::PinScope<'_, '_>) {
-    let error = crate::context_bootstrap::new_dom_exception_value(
-        scope,
-        "The access handle was already closed.",
-        "InvalidStateError",
-    );
-    scope.throw_exception(error);
+    crate::context_bootstrap::throw_dom_exception_value(scope, "The access handle was already closed.", "InvalidStateError");
 }
 
 fn throw_handle_access_error(scope: &mut v8::PinScope<'_, '_>, error: HandleAccessError) {

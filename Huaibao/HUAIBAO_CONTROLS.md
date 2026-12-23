@@ -27,7 +27,7 @@ Moli的库加载、PageOptions、canvasBackend、代理、指纹、内存、Work
 关闭 Page（依赖已创建 Page；取消未决接管）-> Browser.close
 ```
 
-不同 Page 的控制可以独立运行；同一 Browser 的常规页面操作沿用 SDK 队列。网络通知与决策使用独立原生控制通道，因此 `evaluate` 正在等待 `fetch` 时，Node 仍能回填该请求。失败可修正参数后重试，已经执行的回调和已完成的请求不会回滚。
+Node 的 `page.huaibao.clock/timers/input` 经原生 `huaibaoControl` 调用该 Realm 安装 `huaibao` 时保存的原始方法，不读取页面上的 `window.huaibao`：页面替换、删除或修改它，只影响页面自己的调用，宿主调用的结果不变。页面内的 `huaibao.*` 用法不变。不同 Page 的控制可以独立运行；同一 Browser 的常规页面操作沿用 SDK 队列。网络通知与决策使用独立原生控制通道，因此 `evaluate` 正在等待 `fetch` 时，Node 仍能回填该请求。失败可修正参数后重试，已经执行的回调和已完成的请求不会回滚。
 
 Page控制从Window/iframe或Node发起。普通Dedicated/Shared/Service Worker脚本不公开huaibao；Dedicated Worker参与Page原生时间线，本地timer由Window的huaibao.workers.controlTimers控制。其HTTP请求纳入所属Page的发送前接管；Shared/Service不提供单Page的Worker timer控制。
 
@@ -351,7 +351,7 @@ Chromium 统计口径参考：[memory_info.cc](https://raw.githubusercontent.com
 
 ## 时间戳精度与推进
 
-原生`performance.now()`、事件`timeStamp`、`huaibao.clock.state().performanceNow`使用同一单调坐标；普通页面100µs、真实跨源隔离页面5µs，根据内部策略自动选择。原点与当前时刻分别收敛再作double减法，浮点尾数不是额外有效精度，不要求固定显示一位小数。`Date`仍返回其原有毫秒语义，网络/GC/宿主超时仍使用真实时间。
+原生`performance.now()`、事件`timeStamp`、`huaibao.clock.state().performanceNow`使用同一单调坐标；普通页面100µs、真实跨源隔离页面5µs，根据内部策略自动选择。原点与当前时刻分别收敛再作double减法，浮点尾数不是额外有效精度，不要求固定显示一位小数。单调坐标从“开机时刻”算起，开机时长由每个宿主进程在2小时到7天内随机取一次，同进程的所有Page共用，尾数大小因此与真实Chrome相当（如`19.200000002980232`）。`performance.timeOrigin`按同样精度收敛（普通页面为0.1ms）；`performance.timing`、`chrome.csi()`为整毫秒，`chrome.loadTimes()`为整毫秒换算的秒。`Date`仍返回其原有毫秒语义，网络/GC/宿主超时仍使用真实时间。
 
 ```javascript
 huaibao.clock.freeze();

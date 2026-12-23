@@ -308,7 +308,7 @@ fn legacy_rect_metric(rect: ClientRect, metric: &str) -> i32 {
 }
 
 fn rounded_layout_value(value: f32) -> i32 {
-    value.round().clamp(i32::MIN as f32, i32::MAX as f32) as i32
+    value.round().clamp(super::client_rect::LAYOUT_UNIT_MIN, super::client_rect::LAYOUT_UNIT_MAX) as i32
 }
 
 fn set_box_metric_return_value<'s>(
@@ -479,23 +479,27 @@ pub(in crate::native_bridge) fn node_scroll_left_setter_function<'s>(
 pub(in crate::native_bridge) fn node_scroll_to_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !crate::window_host::validate_scroll_to_options(scope, &args) { return; }
     if let Err(error) = scroll_node_to(scope, args, false) {
         throw_scroll_layout_error(scope, "scrollTo", error);
+        return;
     }
-    rv.set_undefined();
+    crate::window_host::set_scroll_completion(scope, rv);
 }
 
 pub(in crate::native_bridge) fn node_scroll_by_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !crate::window_host::validate_scroll_to_options(scope, &args) { return; }
     if let Err(error) = scroll_node_to(scope, args, true) {
         throw_scroll_layout_error(scope, "scrollBy", error);
+        return;
     }
-    rv.set_undefined();
+    crate::window_host::set_scroll_completion(scope, rv);
 }
 
 pub(in crate::native_bridge) fn node_offset_width_getter_function<'s>(
@@ -576,18 +580,42 @@ pub(in crate::native_bridge) fn node_scroll_into_view_if_needed_callback(
 pub(in crate::native_bridge) fn node_scroll_into_view_callback(
     scope: &mut v8::PinScope<'_, '_>,
     args: v8::FunctionCallbackArguments<'_>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(0))
+        && !validate_scroll_into_view_options(scope, options)
+    {
+        return;
+    }
     if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object(scope, args.this()) {
         let (horizontal, vertical) = element_scroll_into_view_alignments(scope, &args);
         if let Err(error) =
             scroll_node_into_view(scope, runtime_ptr, handle, None, horizontal, vertical)
         {
             throw_scroll_layout_error(scope, "scrollIntoView", error);
+            return;
         }
     }
     reveal_lazy_images_for_scroll(scope, args.this());
-    rv.set_undefined();
+    crate::window_host::set_scroll_completion(scope, rv);
+}
+
+/// `ScrollIntoViewOptions` 的对齐取值。
+#[derive(Clone, Copy, crate::webidl::WebIdlEnum)]
+#[webidl(name = "ScrollLogicalPosition", rename_all = "kebab-case")]
+enum ScrollLogicalPosition { Start, Center, End, Nearest }
+
+/// 校验 `scrollIntoView` 选项的枚举成员；非法时抛出 TypeError 并返回 false。
+fn validate_scroll_into_view_options(scope: &mut v8::PinScope<'_, '_>, options: v8::Local<'_, v8::Object>) -> bool {
+    if !crate::window_host::validate_scroll_behavior(scope, options) { return false; }
+    let options = v8::Local::new(scope, options);
+    for member in ["block", "inline"] {
+        if let Err(error) = crate::webidl::optional_member::<crate::webidl::EnumValue<ScrollLogicalPosition>>(scope, options, member, crate::webidl::Context::member("ScrollIntoViewOptions", member)) {
+            crate::webidl::throw_error(scope, &error);
+            return false;
+        }
+    }
+    true
 }
 
 fn throw_scroll_layout_error(

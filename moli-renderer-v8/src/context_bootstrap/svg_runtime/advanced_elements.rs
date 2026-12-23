@@ -68,11 +68,11 @@ struct SvgFeMorphologyElementPrototypeDeclaration {
 struct SvgFeSpecularLightingElementPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpecularLightingElement"))]
     in1: (),
-    #[webapi(accessor_property = "surfaceScale", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFESpecularLightingElement::surfaceScale"))]
+    #[webapi(accessor_property = "surfaceScale", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpecularLightingElement"))]
     surface_scale: (),
-    #[webapi(accessor_property = "specularConstant", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFESpecularLightingElement::specularConstant"))]
+    #[webapi(accessor_property = "specularConstant", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpecularLightingElement"))]
     specular_constant: (),
-    #[webapi(accessor_property = "specularExponent", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFESpecularLightingElement::specularExponent"))]
+    #[webapi(accessor_property = "specularExponent", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpecularLightingElement"))]
     specular_exponent: (),
     #[webapi(accessor_property = "kernelUnitLengthX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpecularLightingElement"))]
     kernel_unit_length_x: (),
@@ -105,9 +105,9 @@ struct SvgFeSpotLightElementPrototypeDeclaration {
     points_at_y: (),
     #[webapi(accessor_property = "pointsAtZ", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpotLightElement"))]
     points_at_z: (),
-    #[webapi(accessor_property = "specularExponent", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFESpotLightElement::specularExponent"))]
+    #[webapi(accessor_property = "specularExponent", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpotLightElement"))]
     specular_exponent: (),
-    #[webapi(accessor_property = "limitingConeAngle", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFESpotLightElement::limitingConeAngle"))]
+    #[webapi(accessor_property = "limitingConeAngle", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFESpotLightElement"))]
     limiting_cone_angle: (),
 }
 
@@ -152,9 +152,9 @@ struct SvgFeTurbulenceElementPrototypeDeclaration {
     base_frequency_x: (),
     #[webapi(accessor_property = "baseFrequencyY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFETurbulenceElement"))]
     base_frequency_y: (),
-    #[webapi(accessor_property = "numOctaves", getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFETurbulenceElement::numOctaves"))]
+    #[webapi(accessor_property = "numOctaves", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFETurbulenceElement"))]
     num_octaves: (),
-    #[webapi(accessor_property, getter = super::filter_elements::svg_filter_animated_number_getter, data = crate::util::v8str(scope, "SVGFETurbulenceElement::seed"))]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFETurbulenceElement"))]
     seed: (),
     #[webapi(accessor_property = "stitchTiles", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGFETurbulenceElement"))]
     stitch_tiles: (),

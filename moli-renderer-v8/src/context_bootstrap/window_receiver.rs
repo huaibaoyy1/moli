@@ -30,10 +30,14 @@ pub(crate) fn is_window_receiver<'s>(
 /// fallback after V8 detaches the old global proxy. Treating the retained
 /// current global as live would make `navigator`, `performance`, and similar
 /// surfaces incorrectly become `undefined` after child navigation.
+///
+/// 读取已脱离代理的私有标记会触发 V8 访问检查异常；这里只回答是否有效，异常在内部丢弃，
+/// 否则会盖过调用方随后返回的备用值。
 fn is_live_window_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
 ) -> bool {
+    v8::tc_scope!(let scope, scope);
     if context_host_ptr_from_window_object(scope, receiver).is_some() {
         return true;
     }
@@ -69,13 +73,13 @@ pub(in crate::context_bootstrap) fn bound_callback_data_item<'s>(
         .and_then(|data| data.get_index(scope, 0))
         .and_then(|value| value.uint32_value(scope))
         .and_then(|index| usize::try_from(index).ok());
-    let expected_receiver = data
-        .and_then(|data| data.get_index(scope, 1))
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
     let live_receiver = is_live_window_receiver(scope, args.this());
-    let expected_receiver =
-        expected_receiver.is_some_and(|expected| args.this().strict_equals(expected.into()));
-    if !live_receiver && !expected_receiver {
+    // 绝大多数读取来自活动 Window；只有已断开的 receiver 才需要与绑定时的对象比较。
+    let accepted = live_receiver
+        || data
+            .and_then(|data| data.get_index(scope, 1))
+            .is_some_and(|expected| expected.is_object() && args.this().strict_equals(expected));
+    if !accepted {
         throw_type_error(scope, "Window getter called on incompatible receiver.");
         return None;
     }

@@ -3,6 +3,8 @@ pub(in crate::context_bootstrap) const WINDOW_LOCATION_HREF_SLOT: &str = "__moli
 pub(in crate::context_bootstrap) const WINDOW_CONSOLE_SLOT: &str = "__moliWindowConsole";
 pub(in crate::context_bootstrap) const WINDOW_ORIGINAL_CONSOLE_SLOT: &str =
     "__moliWindowOriginalConsole";
+/// 宿主控制用的原始 `huaibao` 方法表（见 `huaibao::retain_host`）；页面拿不到私有槽，替换全局 `huaibao` 不影响宿主。
+pub(in crate::context_bootstrap) const HUAIBAO_HOST_SLOT: &str = "__moliHuaibaoHost";
 pub(in crate::context_bootstrap) const WINDOW_ONERROR_SLOT: &str = "__moliWindowOnError";
 pub(in crate::context_bootstrap) const WINDOW_BODY_ONERROR_COMPILED_SLOT: &str =
     "__moliWindowBodyOnErrorCompiled";
@@ -30,6 +32,8 @@ pub(in crate::context_bootstrap) const WINDOW_LOCAL_STORAGE_SLOT: &str = "__moli
 pub(in crate::context_bootstrap) const WINDOW_SESSION_STORAGE_SLOT: &str =
     "__moliWindowSessionStorage";
 pub(crate) const WINDOW_CUSTOM_ELEMENTS_SLOT: &str = "__moliWindowCustomElements";
+/// Window 与 Worker 全局对象上的安全上下文标志，由 `isSecureContext` 访问器读取。
+pub(crate) const GLOBAL_SECURE_CONTEXT_SLOT: &str = "__moliGlobalSecureContext";
 pub(crate) const WINDOW_NAME_SLOT: &str = "__moliWindowName";
 pub(crate) const CHILD_BROWSING_CONTEXT_HANDLE_SLOT: &str = "__moliChildBrowsingContextHandle";
 pub(in crate::context_bootstrap) const WINDOW_SELF_SLOT: &str = "__moliWindowSelf";
@@ -75,8 +79,6 @@ pub(in crate::context_bootstrap) const MESSAGE_PORT_ONMESSAGE_HANDLER_SLOT: &str
     "__lmMessagePortOnmessageHandler";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_ONMESSAGEERROR_HANDLER_SLOT: &str =
     "__lmMessagePortOnmessageerrorHandler";
-pub(in crate::context_bootstrap) const MESSAGE_PORT_ONCLOSE_HANDLER_SLOT: &str =
-    "__lmMessagePortOncloseHandler";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_STARTED_SLOT: &str = "__moliMessagePortStarted";
 pub(in crate::context_bootstrap) const MESSAGE_PORT_CLOSED_SLOT: &str = "__moliMessagePortClosed";
 pub(in crate::context_bootstrap) const FILE_READER_LISTENERS_SLOT: &str =
@@ -100,10 +102,6 @@ pub(in crate::context_bootstrap) const RESIZE_OBSERVER_CALLBACK_INCUMBENT_GLOBAL
     "__moliResizeObserverCallbackIncumbentGlobal";
 pub(in crate::context_bootstrap) const RESIZE_OBSERVER_TARGETS_SLOT: &str =
     "__moliResizeObserverTargets";
-pub(in crate::context_bootstrap) const RESIZE_OBSERVER_PENDING_TARGETS_SLOT: &str =
-    "__moliResizeObserverPendingTargets";
-pub(in crate::context_bootstrap) const RESIZE_OBSERVER_QUEUE_SLOT: &str =
-    "__moliResizeObserverQueue";
 pub(in crate::context_bootstrap) const RESIZE_OBSERVER_REGISTRY_SLOT: &str =
     "__moliResizeObservers";
 pub(in crate::context_bootstrap) const RESIZE_OBSERVER_SCHEDULED_SLOT: &str =
@@ -126,6 +124,8 @@ pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_ACTIVE_SLOT: &str =
     "__moliPerformanceObserverActive";
 pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_SCHEDULED_SLOT: &str =
     "__moliPerformanceObserverScheduled";
+/// Worker 中正在观察的 PerformanceObserver 列表；页面使用宿主登记表，不用此槽。
+pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_WORKER_ACTIVE_SLOT: &str = "__moliPerformanceObserverWorkerActive";
 pub(in crate::context_bootstrap) const PERFORMANCE_OBSERVER_QUEUE_SLOT: &str =
     "__moliPerformanceObserverQueue";
 pub(in crate::context_bootstrap) const PERFORMANCE_ENTRY_LIST_ENTRIES_SLOT: &str =

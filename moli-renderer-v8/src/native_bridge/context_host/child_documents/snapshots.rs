@@ -237,8 +237,9 @@ mod tests {
         assert_eq!(
             child_document_content_type_for_url(
                 &Url::parse("https://example.test/frame.json").unwrap()
-            ),
-            None
+            )
+            .as_deref(),
+            Some("application/json")
         );
     }
 }

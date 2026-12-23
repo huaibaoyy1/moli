@@ -179,7 +179,7 @@ pub(in crate::native_bridge) fn detached_attach_shadow_method_callback<'s>(
             scope,
             "NotSupportedError",
             9,
-            "Shadow root cannot be created on this host.",
+            "This element does not support attachShadow",
         );
         return;
     }

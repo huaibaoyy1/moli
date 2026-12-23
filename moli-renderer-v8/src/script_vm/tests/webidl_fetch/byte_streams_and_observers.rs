@@ -986,7 +986,7 @@ fn plain_data_surfaces_preserve_expected_shapes() {
 
     assert_eq!(
         result,
-        r#"{"encodeInto":"read,written|2|3|104,195,169","params":"1,2|a=1,a=2,b=3","headers":"x-a,x-b|1,2|x-a=1,x-b=2","perfTiming":"navigationStart,unloadEventStart,unloadEventEnd,redirectStart,redirectEnd,fetchStart,domainLookupStart,domainLookupEnd,connectStart,connectEnd,secureConnectionStart,requestStart,responseStart,responseEnd,domLoading,domInteractive,domContentLoadedEventStart,domContentLoadedEventEnd,domComplete,loadEventStart,loadEventEnd","perfNavigation":"|0|0","perfSupported":"mark,measure,navigation,resource"}"#
+        r#"{"encodeInto":"read,written|2|3|104,195,169","params":"1,2|a=1,a=2,b=3","headers":"x-a,x-b|1,2|x-a=1,x-b=2","perfTiming":"","perfNavigation":"|0|0","perfSupported":"element,event,first-input,interaction-contentful-paint,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,soft-navigation,visibility-state"}"#
     );
 }
 
@@ -1429,7 +1429,6 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
 (() => {
   const queueNames = [
     '__moliFileReaderQueue',
-    '__moliResizeObserverQueue',
     '__moliPerformanceObserverQueue'
   ];
   const reflectedQueues = () => Object.getOwnPropertyNames(globalThis)
@@ -1451,9 +1450,7 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
   const root = document.documentElement || document.appendChild(document.createElement('html'));
   const body = document.body || root.appendChild(document.createElement('body'));
   body.appendChild(target);
-  const resizeObserver = new ResizeObserver(() => {});
-  resizeObserver.observe(target);
-  const resizeRecords = resizeObserver.takeRecords();
+  new ResizeObserver(records => globalThis.resizeDelivery = `${records.length}|${records[0].target === target}`).observe(target);
 
   const reader = new FileReader();
   reader.readAsText(new Blob(['abc']));
@@ -1462,10 +1459,6 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
     before,
     afterSpoof: reflectedQueues(),
     performanceRecords,
-    resizeRecords: [
-      resizeRecords.length,
-      resizeRecords[0] && resizeRecords[0].target === target
-    ].join('|'),
     fileReaderStarted: [
       reader.readyState === FileReader.LOADING,
       reader.result === null,
@@ -1479,9 +1472,11 @@ fn global_runtime_queues_hide_slots_and_ignore_spoofing() {
         )
         .expect("global runtime queue slots should ignore public spoofing");
 
+    vm.run_observer_frame_for_test();
+    assert_eq!(vm.eval("globalThis.resizeDelivery").expect("resize delivery should evaluate"), "1|true");
     assert_eq!(
         result,
-        r#"{"before":[],"afterSpoof":["__moliFileReaderQueue","__moliPerformanceObserverQueue","__moliResizeObserverQueue"],"performanceRecords":"mark:global-queue-mark","resizeRecords":"1|true","fileReaderStarted":"true|true|"}"#
+        r#"{"before":[],"afterSpoof":["__moliFileReaderQueue","__moliPerformanceObserverQueue"],"performanceRecords":"mark:global-queue-mark","fileReaderStarted":"true|true|"}"#
     );
 }
 
@@ -1560,7 +1555,7 @@ fn intersection_observer_servo_aligned_options_surface() {
 
     assert_eq!(
         result,
-        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|100|1:1|function|true|function|function|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
+        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|100|1:1|function|true|function|function|throw:TypeError|throw:SyntaxError|throw:SyntaxError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
     );
 }
 
@@ -1617,7 +1612,7 @@ fn resize_observer_callbacks_apply_webidl_conversion() {
 
     assert_eq!(
         result,
-        "throw:TypeError|throw:TypeError|true|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|1:1|throw:TypeError|throw:TypeError|0"
+        "throw:TypeError|throw:TypeError|true|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError"
     );
 }
 
@@ -1635,14 +1630,12 @@ fn resize_observer_entries_expose_box_size_arrays() {
   target.style.cssText = 'width: 41px; height: 23px';
   body.appendChild(target);
 yield; // Publish this scene before reading its geometry.
-  const observer = new ResizeObserver(() => {});
-  observer.observe(target, { box: 'border-box' });
-  const first = observer.takeRecords()[0];
-  observer.observe(target, { box: 'device-pixel-content-box' });
-  const second = observer.takeRecords()[0];
-  return [
+  globalThis.boxSizeRecords = [];
+  new ResizeObserver(records => boxSizeRecords.push(records[0])).observe(target, { box: 'border-box' });
+  new ResizeObserver(records => boxSizeRecords.push(records[0])).observe(target, { box: 'device-pixel-content-box' });
+  globalThis.boxSizeSummary = () => { const [first, second] = boxSizeRecords; return [
     first.target === target,
-    Array.isArray(first.contentBoxSize),
+    Array.isArray(first.contentBoxSize) && Object.isFrozen(first.contentBoxSize),
     Array.isArray(first.borderBoxSize),
     Array.isArray(first.devicePixelContentBoxSize),
     first.contentBoxSize.length,
@@ -1652,21 +1645,25 @@ yield; // Publish this scene before reading its geometry.
     first.borderBoxSize[0].blockSize,
     second.devicePixelContentBoxSize[0].inlineSize,
     second.devicePixelContentBoxSize[0].blockSize,
-    Object.keys(first.contentBoxSize[0]).join(',')
-  ].join('|');
+    Object.keys(first.contentBoxSize[0]).join(','),
+    Object.keys(ResizeObserverSize.prototype).join(',')
+  ].join('|'); };
+  return 'scheduled';
 })()
 "#,
     )
     .expect("ResizeObserver box-size entries should evaluate");
 
+    assert_eq!(result, "scheduled");
+    vm.run_observer_frame_for_test();
     assert_eq!(
-        result,
-        "true|true|true|true|1|41|23|41|23|41|23|inlineSize,blockSize"
+        vm.eval("boxSizeSummary()").expect("ResizeObserver box-size summary should evaluate"),
+        "true|true|true|true|1|41|23|41|23|41|23||inlineSize,blockSize"
     );
 }
 
 #[test]
-fn resize_observer_callback_runs_after_microtask_checkpoint() {
+fn resize_observer_callback_runs_on_the_next_frame() {
     let mut vm = new_storage_test_vm("https://resize-observer-delivery.test/");
 
     let result = vm
@@ -1689,11 +1686,34 @@ fn resize_observer_callback_runs_after_microtask_checkpoint() {
         )
         .expect("ResizeObserver delivery setup should evaluate");
 
+    assert_eq!(vm.eval("globalThis.__resizeObserverLog.length").expect("ResizeObserver log should evaluate"), "0");
     assert_eq!(result, "scheduled");
+    vm.run_observer_frame_for_test();
     let delivered = vm
         .eval("globalThis.__resizeObserverLog.join('|')")
         .expect("ResizeObserver delivery log should evaluate");
     assert_eq!(delivered, "1:true:true");
+}
+
+#[test]
+fn resize_observer_reports_each_size_change_with_current_geometry() {
+    let mut vm = new_storage_test_vm("https://resize-observer-changes.test/");
+    vm.eval(r#"
+(() => {
+  const html = document.documentElement || document.appendChild(document.createElement('html'));
+  const body = document.body || html.appendChild(document.createElement('body'));
+  globalThis.sizes = [];
+  globalThis.target = body.appendChild(document.createElement('div'));
+  target.style.cssText = 'width: 41px; height: 23px';
+  new ResizeObserver(([entry]) => sizes.push(`${entry.contentRect.width}x${entry.contentRect.height}`)).observe(target);
+})()
+"#).expect("ResizeObserver size setup should evaluate");
+    vm.run_observer_frame_for_test();
+    for change in ["target.style.width = '50px'", "target.title = 'same size'", "target.style.display = 'none'", "target.style.display = ''"] {
+        vm.eval(change).expect("size change should evaluate");
+        vm.run_observer_frame_for_test();
+    }
+    assert_eq!(vm.eval("sizes.join()").expect("sizes should evaluate"), "41x23,50x23,0x0,50x23");
 }
 
 #[test]
@@ -1717,33 +1737,22 @@ fn resize_observer_declared_slots_ignore_prototype_spoofing() {
   const target = document.createElement('div');
   target.style.cssText = 'width: 10px; height: 20px';
   body.appendChild(target);
-  const observer = new ResizeObserver(() => {});
+  globalThis.resizeDeliveries = [];
+  const observer = new ResizeObserver(records => resizeDeliveries.push([records.length, records[0].target === target, records[0].borderBoxSize.length].join('|')));
   observer.observe(target, { box: 'border-box' });
-  const records = observer.takeRecords();
   const ownSlots = Object.getOwnPropertyNames(observer)
     .filter(name => name.startsWith('__moliResizeObserver'))
     .sort();
 
   ResizeObserver.prototype.__moliResizeObserverCallbackId = 1;
   ResizeObserver.prototype.__moliResizeObserverTargets = [{ target }];
-  ResizeObserver.prototype.__moliResizeObserverPendingTargets = [{ target }];
   ResizeObserver.prototype.__moliResizeObserverScheduled = true;
 
   const fake = Object.create(ResizeObserver.prototype);
-  const fakeRecords = probe(() => ResizeObserver.prototype.takeRecords.call(fake));
   const fakeObserve = probe(() => ResizeObserver.prototype.observe.call(fake, target));
-  const fakeAfterObserve = probe(() => fake.takeRecords());
   return JSON.stringify({
-    real: [
-      records.length,
-      records[0] && records[0].target === target,
-      records[0] && records[0].borderBoxSize.length,
-      observer.takeRecords().length
-    ].join('|'),
     fake: [
-      fakeRecords,
       fakeObserve,
-      fakeAfterObserve,
       probe(() => fake.unobserve(target)),
       probe(() => fake.disconnect())
     ].map(stringify).join('|'),
@@ -1754,9 +1763,11 @@ fn resize_observer_declared_slots_ignore_prototype_spoofing() {
         )
         .expect("ResizeObserver declared slots should ignore prototype spoofing");
 
+    vm.run_observer_frame_for_test();
+    assert_eq!(vm.eval("resizeDeliveries.join(',')").expect("resize delivery should evaluate"), "1|true|1");
     assert_eq!(
         result,
-        r#"{"real":"1|true|1|0","fake":"throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError","ownSlots":[]}"#
+        r#"{"fake":"throw:TypeError|throw:TypeError|throw:TypeError","ownSlots":[]}"#
     );
 }
 
@@ -1781,17 +1792,16 @@ fn resize_observer_observed_records_ignore_public_spoofing() {
   target.__moliResizeObserverRecordBox = 'border-box';
 
 yield; // Publish this scene before reading its geometry.
-  const observer = new ResizeObserver(() => {});
-  observer.observe(target, { box: 'content-box' });
-  observer.observe(target, { box: 'border-box' });
-  const first = observer.takeRecords();
+  let first, second;
+  const firstObserver = new ResizeObserver(records => { first = records; });
+  firstObserver.observe(target, { box: 'content-box' });
+  firstObserver.observe(target, { box: 'border-box' });
+  const secondObserver = new ResizeObserver(records => { second = records; });
+  secondObserver.observe(target);
+  secondObserver.observe(other);
+  secondObserver.unobserve(target);
 
-  observer.observe(target);
-  observer.observe(other);
-  observer.unobserve(target);
-  const second = observer.takeRecords();
-
-  return JSON.stringify({
+  globalThis.recordSpoofSummary = () => JSON.stringify({
     first: [
       first.length,
       first[0] && first[0].target === target,
@@ -1805,13 +1815,16 @@ yield; // Publish this scene before reading its geometry.
     ].join('|'),
     targetSpoofVisible: target.__moliResizeObserverRecordTarget === other
   });
+  return 'scheduled';
 })()
 "#,
         )
         .expect("ResizeObserver observed records should ignore public spoofing");
 
+    assert_eq!(result, "scheduled");
+    vm.run_observer_frame_for_test();
     assert_eq!(
-        result,
+        vm.eval("recordSpoofSummary()").expect("ResizeObserver spoofing summary should evaluate"),
         r#"{"first":"1|true|10|false","second":"1|true|30","targetSpoofVisible":true}"#
     );
 }

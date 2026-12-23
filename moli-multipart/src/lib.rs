@@ -3,7 +3,7 @@ mod serialize;
 mod types;
 
 pub use parse::parse_multipart_form_data;
-pub use serialize::serialize_multipart_form_data_with_prefix;
+pub use serialize::serialize_multipart_form_data;
 pub use types::{
     DEFAULT_MULTIPART_BLOB_CONTENT_TYPE, DEFAULT_MULTIPART_PARSED_FILE_CONTENT_TYPE,
     MultipartFormDataEntry, MultipartFormDataPart, MultipartFormDataPartValue,
@@ -47,6 +47,16 @@ mod tests {
             "line%0Abreak%0D%22quote%22"
         );
         assert_eq!(escape_multipart_name("cafe-\u{e9}"), "cafe-\u{e9}");
+    }
+
+    #[test]
+    fn multipart_boundary_is_random_and_webkit_shaped() {
+        let content_types = [(); 2].map(|()| serialize_multipart_form_data(&[text_part("a", "1")]).1);
+        for content_type in &content_types {
+            let suffix = content_type.strip_prefix("multipart/form-data; boundary=----WebKitFormBoundary").expect("WebKit boundary prefix");
+            assert!(suffix.len() == 16 && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric()), "{suffix}");
+        }
+        assert_ne!(content_types[0], content_types[1]);
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub(in crate::native_bridge) fn html_rel_list_getter_function<'s>(
     let runtime = unsafe { &mut *runtime_ptr };
     match runtime
         .native_bridge_mut()
-        .wrap_rel_list(scope, runtime_ptr, handle)
+        .wrap_token_list(scope, runtime_ptr, handle, DomTokenListKind::Rel)
     {
         Some(rel_list) => rv.set(rel_list.into()),
         None => rv.set_null(),

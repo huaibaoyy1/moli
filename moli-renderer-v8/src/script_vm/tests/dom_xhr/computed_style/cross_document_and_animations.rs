@@ -1828,42 +1828,42 @@ fn computed_style_serializes_color_adjust_longhands() {
   const values = [];
 
   values.push('color-scheme' in computed);
-  values.push('color-adjust' in computed);
+  values.push('webkitPrintColorAdjust' in computed);
   values.push('forced-color-adjust' in computed);
   values.push(computed.getPropertyValue('color-scheme'));
-  values.push(computed.getPropertyValue('color-adjust'));
+  values.push(computed.getPropertyValue('-webkit-print-color-adjust'));
   values.push(computed.getPropertyValue('forced-color-adjust'));
 
   target.style.colorScheme = 'only light';
-  target.style.colorAdjust = 'exact';
+  target.style.webkitPrintColorAdjust = 'exact';
   target.style.forcedColorAdjust = 'preserve-parent-color';
   values.push(computed.getPropertyValue('color-scheme'));
   values.push(computed.getPropertyValue('print-color-adjust'));
-  values.push(computed.getPropertyValue('color-adjust'));
+  values.push(computed.getPropertyValue('-webkit-print-color-adjust'));
   values.push(computed.getPropertyValue('forced-color-adjust'));
 
   container.style.colorScheme = 'light dark';
-  container.style.colorAdjust = 'economy';
+  container.style.webkitPrintColorAdjust = 'economy';
   container.style.forcedColorAdjust = 'none';
   target.style.colorScheme = 'unset';
-  target.style.colorAdjust = 'unset';
+  target.style.webkitPrintColorAdjust = 'unset';
   target.style.forcedColorAdjust = 'unset';
   values.push(computed.getPropertyValue('color-scheme'));
-  values.push(computed.getPropertyValue('color-adjust'));
+  values.push(computed.getPropertyValue('-webkit-print-color-adjust'));
   values.push(computed.getPropertyValue('forced-color-adjust'));
 
   target.style.colorScheme = 'initial';
-  target.style.colorAdjust = 'initial';
+  target.style.webkitPrintColorAdjust = 'initial';
   target.style.forcedColorAdjust = 'initial';
   values.push(computed.getPropertyValue('color-scheme'));
-  values.push(computed.getPropertyValue('color-adjust'));
+  values.push(computed.getPropertyValue('-webkit-print-color-adjust'));
   values.push(computed.getPropertyValue('forced-color-adjust'));
 
   target.style.colorScheme = 'inherit';
-  target.style.colorAdjust = 'inherit';
+  target.style.webkitPrintColorAdjust = 'inherit';
   target.style.forcedColorAdjust = 'inherit';
   values.push(computed.getPropertyValue('color-scheme'));
-  values.push(computed.getPropertyValue('color-adjust'));
+  values.push(computed.getPropertyValue('-webkit-print-color-adjust'));
   values.push(computed.getPropertyValue('forced-color-adjust'));
 
   return values.join('|');
@@ -2030,7 +2030,7 @@ fn computed_style_serializes_link_parameters() {
 
     assert_eq!(
         result,
-        "true|none|param(--a, orange)|param(--a, ), param(--b)|none|param(--parent)|none"
+        "false|none|none|none|none|none|none"
     );
 }
 
@@ -2089,7 +2089,7 @@ fn computed_style_serializes_content_quotes_and_bookmarks() {
 
     assert_eq!(
         result,
-        "true|true|true|true|normal|none|counter(counter-name) / \"alt text\"|none|auto|none|1|closed|open"
+        r#"true|true|false|false|normal|none|counter(counter-name) / "alt text"|none|auto|none|none|open|open"#
     );
 }
 

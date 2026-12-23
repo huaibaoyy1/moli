@@ -266,13 +266,6 @@ pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Notification': Please use the 'new' operator.",
-        );
-        return;
-    }
     if args.length() < 1 {
         throw_type_error(
             scope,
@@ -314,6 +307,7 @@ pub(in crate::context_bootstrap) fn install_notification_template_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     let getter = v8::FunctionTemplate::builder(notification_permission_getter_callback).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+    getter.set_class_name(v8str(scope, "get permission"));
     template.set_accessor_property(v8str(scope, "permission").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     NotificationConstructorDeclaration::initialize_template(scope, template);
     NotificationPrototypeDeclaration::initialize_prototype_template(scope, prototype);

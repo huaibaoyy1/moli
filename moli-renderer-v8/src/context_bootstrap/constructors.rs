@@ -14,6 +14,7 @@ use crate::{
 
 mod core;
 mod custom_elements_registry;
+pub(in crate::context_bootstrap) mod data_objects;
 mod document_nodes;
 mod dom_exception;
 mod dom_implementation;
@@ -22,7 +23,7 @@ mod input_device;
 mod text_codecs;
 
 pub(super) use core::{
-    event_target_constructor_callback, illegal_constructor_callback, shell_constructor_callback,
+    event_target_constructor_callback, illegal_constructor_callback,
     unsupported_constructor_callback, xpath_evaluator_constructor_callback,
 };
 pub(super) use custom_elements_registry::{
@@ -34,6 +35,7 @@ pub(super) use document_nodes::{
     document_fragment_constructor_callback, text_constructor_callback,
 };
 pub(crate) use dom_exception::{
+    add_exception_context_callback, with_exception_context,
     dom_error_constructor_callback, dom_exception_clone_fields, dom_exception_constructor_callback,
     initialize_websocket_error, install_dom_exception_template_bindings, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,
@@ -41,6 +43,8 @@ pub(crate) use dom_exception::{
     quota_exceeded_error_constructor_callback, throw_dom_exception_value,
     websocket_error_close_info,
 };
+pub(crate) use data_objects::remember_animation_frame_time;
+pub(in crate::context_bootstrap) use data_objects::new_interface_object;
 pub(crate) use dom_implementation::ensure_dom_implementation_singleton;
 pub(super) use dom_implementation::install_dom_implementation_template_bindings;
 pub(crate) use elements::html_element_constructor_callback;
@@ -48,6 +52,7 @@ pub(in crate::context_bootstrap) use input_device::{input_device_capabilities_co
 pub(super) use elements::{
     audio_constructor_callback, image_constructor_callback, option_constructor_callback,
 };
+pub(in crate::context_bootstrap) use text_codecs::{decode_text_decoder_state, init_text_decoder_state};
 pub(super) use text_codecs::{
     install_text_codec_template_bindings, text_decoder_constructor_callback,
     text_encoder_constructor_callback,

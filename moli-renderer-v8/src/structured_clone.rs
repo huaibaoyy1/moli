@@ -118,7 +118,6 @@ pub(crate) fn deserialize_history_state<'s>(
 struct ClonedWasmModule {
     clone_id: u32,
     compiled_module: Arc<v8::CompiledWasmModule>,
-    instantiation_exceeds_v8_limit: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -260,10 +259,6 @@ impl fmt::Debug for ClonedWasmModule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClonedWasmModule")
             .field("clone_id", &self.clone_id)
-            .field(
-                "instantiation_exceeds_v8_limit",
-                &self.instantiation_exceeds_v8_limit,
-            )
             .finish_non_exhaustive()
     }
 }
@@ -343,8 +338,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
         message: v8::Local<'s, v8::String>,
     ) {
         let message = message.to_rust_string_lossy(scope);
-        let exception = new_dom_exception_value(scope, &message, "DataCloneError");
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, &message, "DataCloneError");
     }
 
     fn has_custom_host_object(&self, _isolate: &v8::Isolate) -> bool {
@@ -529,7 +523,8 @@ impl v8::ValueSerializerImpl for WireSerializer {
             }
             _ => {}
         }
-        throw_data_clone_exception(scope, "Unsupported host object during structured clone.");
+        let kind = object.get_constructor_name().to_rust_string_lossy(scope);
+        throw_data_clone_exception(scope, &format!("{kind} object could not be cloned."));
         None
     }
 
@@ -566,11 +561,6 @@ impl v8::ValueSerializerImpl for WireSerializer {
         store.modules.push(ClonedWasmModule {
             clone_id,
             compiled_module: Arc::new(module.get_compiled_module()),
-            instantiation_exceeds_v8_limit:
-                crate::context_bootstrap::module_instantiation_exceeds_v8_limit(
-                    scope,
-                    module.into(),
-                ),
         });
         Some(clone_id)
     }
@@ -779,12 +769,6 @@ impl v8::ValueDeserializerImpl for WireDeserializer {
             scope,
             cloned_module.compiled_module.as_ref(),
         )?;
-        if cloned_module.instantiation_exceeds_v8_limit {
-            crate::context_bootstrap::mark_module_instantiation_exceeds_v8_limit(
-                scope,
-                module.into(),
-            );
-        }
         rehome_deserialized_wasm_module_for_active_child_window(scope, module);
         Some(module)
     }
@@ -1061,8 +1045,7 @@ fn read_raw_vec(deserializer: &dyn v8::ValueDeserializerHelper) -> Option<Vec<u8
 }
 
 fn throw_data_clone_exception<'s>(scope: &mut v8::PinScope<'s, '_>, message: &str) {
-    let exception = new_dom_exception_value(scope, message, "DataCloneError");
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataCloneError");
 }
 
 fn copy_array_buffer_bytes(buffer: v8::Local<'_, v8::ArrayBuffer>) -> Vec<u8> {
@@ -1213,7 +1196,7 @@ fn serialize_for_wire_with_policy<'s>(
             WireTransfer::ArrayBuffer(buffer) => {
                 array_buffer_index += 1;
                 if buffer.was_detached() {
-                    throw_data_clone_exception(scope, "A transferred ArrayBuffer is detached.");
+                    throw_data_clone_exception(scope, &format!("ArrayBuffer at index {} is already detached.", array_buffer_index - 1));
                     return None;
                 }
                 // 消息中的getter可能已经改变底层字节，必须在此重新读取。
@@ -1224,7 +1207,7 @@ fn serialize_for_wire_with_policy<'s>(
                     });
                 }
                 if buffer.detach(None) != Some(true) {
-                    throw_data_clone_exception(scope, "Failed to transfer ArrayBuffer.");
+                    throw_data_clone_exception(scope, "Data cannot be transferred.");
                     return None;
                 }
             }

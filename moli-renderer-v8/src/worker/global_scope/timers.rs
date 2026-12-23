@@ -6,10 +6,18 @@ use super::*;
 struct WorkerRequestAnimationFrameArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to execute 'requestAnimationFrame' on 'DedicatedWorkerGlobalScope': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
+}
+
+/// 把浏览器内部任务放进 Worker 的定时队列，不计入页面可见的定时器；Worker 状态已不存在时返回 false。
+pub(crate) fn queue_worker_internal_task_after(scope: &mut v8::PinScope<'_, '_>, callback: v8::Local<'_, v8::Function>, delay_ms: u64) -> bool {
+    let (Some(state), Some(timers)) = (get_worker_state(scope), worker_isolate_timer_queues(scope)) else { return false; };
+    let id = { let mut state = state.borrow_mut(); state.next_timer_id += 1; state.next_timer_id };
+    let callback = WorkerTimerCallback::browser_function(scope, callback);
+    timers.push_pending(TimerInfo { id, callback, delay_ms, is_interval: false, html_timer: None, extra_args: Vec::new() });
+    true
 }
 
 pub(super) fn worker_set_timeout_callback<'s>(
@@ -269,7 +277,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     #[webapi(method = "setTimeout", callback = worker_set_timeout_callback, length = 1)]
     set_timeout: (),
@@ -279,6 +287,18 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     set_interval: (),
     #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 1)]
     clear_interval: (),
+    #[webapi(
+        method = "queueMicrotask",
+        callback = worker_queue_microtask_callback,
+        length = 1
+    )]
+    queue_microtask: (),
+}
+
+/// 只有专用 Worker 有动画帧回调，且是全局对象自身的成员。
+#[derive(Default, WebApiObject)]
+#[webapi(plain, enumerable)]
+pub(super) struct DedicatedWorkerAnimationFrameDeclaration {
     #[webapi(
         method = "requestAnimationFrame",
         callback = worker_request_animation_frame_callback,
@@ -291,12 +311,6 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
         length = 1
     )]
     cancel_animation_frame: (),
-    #[webapi(
-        method = "queueMicrotask",
-        callback = worker_queue_microtask_callback,
-        length = 1
-    )]
-    queue_microtask: (),
 }
 
 #[derive(Clone, Default)]

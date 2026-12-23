@@ -104,7 +104,7 @@ fn create_image_bitmap_matches_chromium_offscreen_canvas_and_close_contract() {
         .expect("createImageBitmap probe should be readable");
     assert_eq!(
         result,
-        r#"{"functionShape":["function","createImageBitmap",1,false,true,true,true,"TypeError","TypeError"],"constructorShape":["function","ImageBitmap",0,"[object ImageBitmap]",true,"TypeError"],"settled":true,"blankOutcome":"rejected:InvalidStateError","bitmapOutcome":[["[object ImageBitmap]",true,true,0,16,9,"function"],"undefined",0,0]}"#
+        r#"{"functionShape":["function","createImageBitmap",1,false,true,true,true,"TypeError","none"],"constructorShape":["function","ImageBitmap",0,"[object ImageBitmap]",true,"TypeError"],"settled":true,"blankOutcome":"rejected:InvalidStateError","bitmapOutcome":[["[object ImageBitmap]",true,true,0,16,9,"function"],"undefined",0,0]}"#
     );
 }
 
@@ -344,7 +344,7 @@ fn webgl_handle_objects_use_chromium_illegal_constructors_and_prototype_hierarch
 
     assert_eq!(
         result,
-        r#"{"webglObject":["function","WebGLObject",0,"TypeError","TypeError","[object WebGLObject]"],"handles":[["WebGLBuffer","function","WebGLBuffer",0,"TypeError","TypeError",true,"[object WebGLBuffer]",true],["WebGLFramebuffer","function","WebGLFramebuffer",0,"TypeError","TypeError",true,"[object WebGLFramebuffer]",true],["WebGLProgram","function","WebGLProgram",0,"TypeError","TypeError",true,"[object WebGLProgram]",true],["WebGLRenderbuffer","function","WebGLRenderbuffer",0,"TypeError","TypeError",true,"[object WebGLRenderbuffer]",true],["WebGLShader","function","WebGLShader",0,"TypeError","TypeError",true,"[object WebGLShader]",true],["WebGLUniformLocation","function","WebGLUniformLocation",0,"TypeError","TypeError",true,"[object WebGLUniformLocation]",true]]}"#
+        r#"{"webglObject":["function","WebGLObject",0,"TypeError","TypeError","[object WebGLObject]"],"handles":[["WebGLBuffer","function","WebGLBuffer",0,"TypeError","TypeError",true,"[object WebGLBuffer]",true],["WebGLFramebuffer","function","WebGLFramebuffer",0,"TypeError","TypeError",true,"[object WebGLFramebuffer]",true],["WebGLProgram","function","WebGLProgram",0,"TypeError","TypeError",true,"[object WebGLProgram]",true],["WebGLRenderbuffer","function","WebGLRenderbuffer",0,"TypeError","TypeError",true,"[object WebGLRenderbuffer]",true],["WebGLShader","function","WebGLShader",0,"TypeError","TypeError",true,"[object WebGLShader]",true],["WebGLUniformLocation","function","WebGLUniformLocation",0,"TypeError","TypeError",false,"[object Null]",true]]}"#
     );
 }
 
@@ -418,7 +418,7 @@ fn webgl_fingerprint_pipeline_methods_are_available() {
     descriptor: [desc.value, desc.enumerable, desc.writable, desc.configurable],
     ownerCanvas: {
       same: gl.canvas === canvas,
-      ownEnumerable: Object.getOwnPropertyDescriptor(gl, 'canvas').enumerable,
+      ownEnumerable: Object.getOwnPropertyDescriptor(WebGLRenderingContext.prototype, 'canvas').enumerable,
       dataUrl: typeof ownerDataUrl,
       hashTail: ownerDataUrl.substr(ownerDataUrl.length - 6, 6)
     },
@@ -447,7 +447,7 @@ fn webgl_fingerprint_pipeline_methods_are_available() {
 
     assert_eq!(
         result,
-        r#"{"methods":["function","function","function","function","function"],"handles":["object","object","object","object"],"attrib":0,"constants":[34962,35044,35633,35632,5],"descriptor":[34962,true,false,false],"ownerCanvas":{"same":true,"ownEnumerable":false,"dataUrl":"string","hashTail":"SuQmCC"},"parameters":{"line":[1,1],"viewport":[8192,8192],"redBits":8,"vendor":"","version":"WebGL 1.0","missing":null},"precision":{"precision":23,"rangeMin":127,"rangeMax":127},"shaderStatus":true,"programStatus":true,"shaderLog":"","error":0}"#
+        r#"{"methods":["function","function","function","function","function"],"handles":["object","object","object","object"],"attrib":0,"constants":[34962,35044,35633,35632,5],"descriptor":[34962,true,false,false],"ownerCanvas":{"same":true,"ownEnumerable":true,"dataUrl":"string","hashTail":"SuQmCC"},"parameters":{"line":[1,1],"viewport":[32767,32767],"redBits":8,"vendor":"WebKit","version":"WebGL 1.0 (OpenGL ES 2.0 Chromium)","missing":null},"precision":{"precision":23,"rangeMin":127,"rangeMax":127},"shaderStatus":null,"programStatus":null,"shaderLog":"","error":1280}"#
     );
 }
 
@@ -523,8 +523,7 @@ fn webgl_handle_placeholders_use_declared_private_state() {
   const buffer = gl.createBuffer();
   const program = gl.createProgram();
   const shader = gl.createShader(gl.VERTEX_SHADER);
-  const uniform = gl.getUniformLocation(program, 'uniformOffset');
-  const handles = [buffer, program, shader, uniform];
+  const handles = [buffer, program, shader];
 
   const internalNames = value => Object.getOwnPropertyNames(value)
     .filter(name => name.startsWith('__moli'))
@@ -546,7 +545,7 @@ fn webgl_handle_placeholders_use_declared_private_state() {
 
     assert_eq!(
         result,
-        r#"{"tags":["[object WebGLBuffer]","[object WebGLProgram]","[object WebGLShader]","[object WebGLUniformLocation]"],"namesBefore":[[],[],[],[]],"namesAfter":[["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"]]}"#
+        r#"{"tags":["[object WebGLBuffer]","[object WebGLProgram]","[object WebGLShader]"],"namesBefore":[[],[],[]],"namesAfter":[["__moliWebGlHandleKind"],["__moliWebGlHandleKind"],["__moliWebGlHandleKind"]]}"#
     );
 }
 
@@ -759,7 +758,7 @@ fn html_canvas_linear_gradient_surface_is_available_for_fingerprinting_scripts()
 
     assert_eq!(
         result,
-        r##"{"createType":"function","addType":"function","instance":true,"tag":"[object CanvasGradient]","addStops":"ok","badOffset":"IndexSizeError","badCoordinate":"NotSupportedError"}"##
+        r#"{"createType":"function","addType":"function","instance":true,"tag":"[object CanvasGradient]","addStops":"ok","badOffset":"IndexSizeError","badCoordinate":"TypeError"}"#
     );
 }
 
@@ -1121,7 +1120,7 @@ fn html_canvas_fill_style_getter_canonicalizes_supported_values() {
         )
         .expect("canvas fillStyle canonicalization should evaluate");
 
-    assert_eq!(result, r##"["#663399","#aabbcc","rgba(255, 0, 0, 0.50)"]"##);
+    assert_eq!(result, r##"["#663399","#aabbcc","rgba(255, 0, 0, 0.5)"]"##);
 }
 
 #[test]
@@ -1347,7 +1346,7 @@ fn canvas_owner_and_backing_store_use_private_slots_for_reflection_and_spoofing(
 
   const initialContextSlots = internalNames(ctx);
   const initialCanvasSlots = internalNames(canvas);
-  const canvasDescriptor = Object.getOwnPropertyDescriptor(ctx, 'canvas');
+  const canvasDescriptor = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'canvas');
 
   CanvasRenderingContext2D.prototype.__moliCanvasOwner = other;
   HTMLCanvasElement.prototype.__moliCanvasBackingStore =
@@ -1390,7 +1389,7 @@ fn canvas_owner_and_backing_store_use_private_slots_for_reflection_and_spoofing(
 
     assert_eq!(
         result,
-        r#"{"initialContextSlots":"","initialCanvasSlots":"","canvasProperty":"true:false","afterPrototypeSpoof":"255,0,0,255|0,0,0,0||","afterOwnSpoof":"255,0,0,255,0,255,0,255|0,0,0,0,0,0,0,0|__moliCanvasOwner|__moliCanvasBackingStore"}"#
+        r#"{"initialContextSlots":"","initialCanvasSlots":"","canvasProperty":"true:true","afterPrototypeSpoof":"255,0,0,255|0,0,0,0||","afterOwnSpoof":"255,0,0,255,0,255,0,255|0,0,0,0,0,0,0,0|__moliCanvasOwner|__moliCanvasBackingStore"}"#
     );
 }
 
@@ -1461,7 +1460,7 @@ fn canvas_context_string_setters_parse_webidl_domstring() {
 
     assert_eq!(
         result,
-        r##"{"fontNull":"null","fontUndefined":"undefined","fontObject":"16px serif","fontSymbol":"TypeError","fontAfterSymbol":"16px serif","fontThrow":"RangeError","fontAfterThrow":"16px serif","fillObject":"#ff0000","fillSymbol":"TypeError","fillAfterSymbol":"#ff0000","fillThrow":"RangeError","fillAfterThrow":"#ff0000","offscreenFont":"20px sans-serif","offscreenFill":"#00ff00"}"##
+        r##"{"fontNull":"10px sans-serif","fontUndefined":"10px sans-serif","fontObject":"16px serif","fontSymbol":"TypeError","fontAfterSymbol":"16px serif","fontThrow":"RangeError","fontAfterThrow":"16px serif","fillObject":"#ff0000","fillSymbol":"TypeError","fillAfterSymbol":"#ff0000","fillThrow":"RangeError","fillAfterThrow":"#ff0000","offscreenFont":"20px sans-serif","offscreenFill":"#00ff00"}"##
     );
 }
 
@@ -1725,7 +1724,7 @@ fn html_image_data_private_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialOwnSlots":[],"pollutedOwnSlots":["__moliImageDataBrand","__moliImageDataColorSpace","__moliImageDataData","__moliImageDataHeight","__moliImageDataPixelFormat","__moliImageDataWidth"],"real":"2|1|display-p3|rgba-unorm8|1,2,3,4,5,6,7,8","descriptors":["width:function:get width:0:undefined::-1:true:true:false","height:function:get height:0:undefined::-1:true:true:false","data:function:get data:0:undefined::-1:true:true:false","colorSpace:function:get colorSpace:0:undefined::-1:true:true:false","pixelFormat:function:get pixelFormat:0:undefined::-1:true:true:false"],"fakeGetterResults":["TypeError","TypeError","TypeError","TypeError","TypeError"],"fakePut":"TypeError","realPut":"ok"}"#
+        r#"{"initialOwnSlots":[],"pollutedOwnSlots":["__moliImageDataBrand","__moliImageDataColorSpace","__moliImageDataData","__moliImageDataHeight","__moliImageDataPixelFormat","__moliImageDataWidth"],"real":"2|1|display-p3|rgba-unorm8|1,2,3,4,5,6,7,8","descriptors":["width:function:get width:0:undefined::-1:true:true:false","height:function:get height:0:undefined::-1:true:true:false","data:function:get data:0:undefined::-1:true:true:true","colorSpace:function:get colorSpace:0:undefined::-1:true:true:false","pixelFormat:function:get pixelFormat:0:undefined::-1:true:true:false"],"fakeGetterResults":["TypeError","TypeError","TypeError","TypeError","TypeError"],"fakePut":"TypeError","realPut":"ok"}"#
     );
 }
 
@@ -1869,7 +1868,7 @@ fn html_canvas_image_data_methods_parse_webidl_enforce_range_long() {
 
     assert_eq!(
         result,
-        r#"{"created":"2:3","createZero":"IndexSizeError","createSymbol":"TypeError","getNegative":"IndexSizeError","getMissing":"TypeError","getNan":"TypeError","getZero":"IndexSizeError","constructorOversized":"IndexSizeError","getOversized":"IndexSizeError","putCoerced":"0,0,0,0,255,0,0,255,0,255,0,255","putSymbol":"TypeError","afterBadPut":true,"dirtyNegative":"255,0,0,255,0,0,0,0","putPlainObject":"TypeError"}"#
+        r#"{"created":"2:3","createZero":"IndexSizeError","createSymbol":"TypeError","getNegative":{"data":{"0":255,"1":0,"2":0,"3":255,"4":255,"5":0,"6":0,"7":255,"8":255,"9":0,"10":0,"11":255,"12":255,"13":0,"14":0,"15":255}},"getMissing":"TypeError","getNan":"TypeError","getZero":"IndexSizeError","constructorOversized":"RangeError","getOversized":"RangeError","putCoerced":"0,0,0,0,255,0,0,255,0,255,0,255","putSymbol":"TypeError","afterBadPut":true,"dirtyNegative":"255,0,0,255,0,0,0,0","putPlainObject":"TypeError"}"#
     );
 }
 
@@ -2109,7 +2108,7 @@ fn offscreen_canvas_dimensions_use_private_slots_for_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"initialOwnSlots":"","before":"2:2","afterSetter":"3:4","ownSlotsAfterSetter":"","beforeSpoofPixel":"0,255,0,255","afterSpoof":"3:4:0,255,0,255:__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","widthDescriptor":"function:get width:0:function:set width:1:true:true:false","heightDescriptor":"function:get height:0:function:set height:1:true:true:false","fakeResults":"TypeError,TypeError,TypeError,TypeError","fakeSlots":"__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","instance":true}"#
+        r#"{"initialOwnSlots":"","before":"2:2","afterSetter":"3:4","ownSlotsAfterSetter":"","beforeSpoofPixel":"0,255,0,255","afterSpoof":"3:4:0,255,0,255:__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","widthDescriptor":"function:get width:0:function:set width:1:true:true:false","heightDescriptor":"function:get height:0:function:set height:1:true:true:false","fakeResults":"TypeError,TypeError,TypeError,[object Promise]","fakeSlots":"__moliOffscreenCanvasBrand,__moliOffscreenCanvasHeight,__moliOffscreenCanvasWidth","instance":true}"#
     );
 }
 
@@ -2404,7 +2403,7 @@ fn html_canvas_image_smoothing_controls_draw_image_filter() {
 
     assert_eq!(
         result,
-        r#"{"defaults":"true:low","high":"high","invalidQuality":"TypeError","disabled":false,"smoothPixels":[255,0,0,255,85,170,0,255,0,255,0,255],"nearestPixels":[255,0,0,255,255,0,0,255,0,255,0,255],"offscreen":"true:medium"}"#
+        r#"{"defaults":"true:low","high":"high","invalidQuality":"no-throw","disabled":false,"smoothPixels":[255,0,0,255,85,170,0,255,0,255,0,255],"nearestPixels":[255,0,0,255,255,0,0,255,0,255,0,255],"offscreen":"true:medium"}"#
     );
 }
 

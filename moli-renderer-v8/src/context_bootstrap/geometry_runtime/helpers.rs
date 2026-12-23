@@ -61,13 +61,17 @@ fn copied_dom_matrix<'s>(
     matrix
 }
 
-fn dom_matrix_argument_components<'s>(
+pub(in crate::context_bootstrap) fn dom_matrix_argument_components<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Option<DomMatrixComponents> {
-    if index >= args.length() || args.get(index).is_undefined() {
+    if index >= args.length() || args.get(index).is_null_or_undefined() {
         return Some(DomMatrixComponents::identity());
+    }
+    if !args.get(index).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'DOMMatrixInit'.");
+        return None;
     }
     let matrix = build_dom_matrix_identity_object(scope);
     if !apply_dom_matrix_init(scope, matrix, args.get(index)) {
@@ -228,7 +232,7 @@ fn dom_matrix_components_from_typed_array<'s>(
     if !expected {
         throw_type_error(
             scope,
-            "DOMMatrix typed array input must match the requested array type.",
+            match kind { DomMatrixTypedArrayKind::Float32 => "parameter 1 is not of type 'Float32Array'.", DomMatrixTypedArrayKind::Float64 => "parameter 1 is not of type 'Float64Array'." },
         );
         return None;
     }
@@ -242,7 +246,7 @@ fn dom_matrix_components_from_typed_array<'s>(
         return None;
     };
     if length != 6 && length != DOM_MATRIX_TYPED_ARRAY_LENGTH {
-        throw_type_error(scope, "DOMMatrix typed array length must be 6 or 16.");
+        throw_type_error(scope, "The sequence must contain 6 elements for a 2D matrix or 16 elements for a 3D matrix.");
         return None;
     }
 
@@ -269,7 +273,7 @@ fn dom_matrix_components_from_sequence_array<'s>(
 ) -> Option<DomMatrixComponents> {
     let length = array.length();
     if length != 6 && length != DOM_MATRIX_TYPED_ARRAY_LENGTH as u32 {
-        throw_type_error(scope, "DOMMatrix sequence length must be 6 or 16.");
+        throw_type_error(scope, "The sequence must contain 6 elements for a 2D matrix or 16 elements for a 3D matrix.");
         return None;
     }
 
@@ -489,7 +493,7 @@ fn apply_dom_matrix_transform_list_string<'s>(
             scope,
             "SyntaxError",
             12,
-            "Failed to parse DOMMatrix transform list.",
+            format!("Failed to parse '{text}'."),
         );
         return false;
     };

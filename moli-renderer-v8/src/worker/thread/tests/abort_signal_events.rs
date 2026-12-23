@@ -17,7 +17,7 @@ async fn worker_abort_signal_uses_shared_event_target_and_receiver_checks() {
         serde_json::json!([]),
         "{result}"
     );
-    assert_eq!(result["events"]["scenarios"].as_array().unwrap().len(), 6);
+    assert_eq!(result["events"]["scenarios"].as_array().unwrap().len(), 7);
     assert_eq!(
         result["receivers"]["failures"],
         serde_json::json!([]),

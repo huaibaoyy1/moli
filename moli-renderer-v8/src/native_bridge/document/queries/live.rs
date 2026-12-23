@@ -47,7 +47,7 @@ pub(in crate::native_bridge) fn bridge_get_element_by_id_callback<'s>(
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, bridge, handle);
 }
 
-pub(in crate::native_bridge) fn node_get_element_by_id_callback<'s>(
+pub(crate) fn node_get_element_by_id_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,

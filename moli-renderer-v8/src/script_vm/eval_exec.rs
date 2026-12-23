@@ -135,6 +135,7 @@ fn script_exception_error(
     }
 }
 
+/// 向当前 Realm 的 `window` 派发未捕获异常的 `error` 事件；主文档里没有来源名的脚本以文档地址作为 `filename`。
 fn report_script_exception_to_current_window(
     scope: &mut v8::PinScope<'_, '_>,
     report: &V8ExceptionReport,
@@ -146,11 +147,13 @@ fn report_script_exception_to_current_window(
         .exception
         .as_ref()
         .map(|exception| v8::Local::new(scope, exception));
+    let main_document = report.source.is_none() && crate::context_bootstrap::child_browsing_context_handle_for_current_realm_scope(scope).is_none();
+    let fallback = if main_document { unsafe { &*host_ptr }.document_url().to_string() } else { String::new() };
     let _ = dispatch_window_error_event_with_details(
         scope,
         host_ptr,
         &report.summary,
-        report.source.as_deref().unwrap_or(""),
+        report.source.as_deref().unwrap_or(&fallback),
         report.line.unwrap_or(0) as u32,
         report.column.unwrap_or(0) as u32,
         error_value,
@@ -331,6 +334,18 @@ impl ScriptVm {
     ) -> Result<()> {
         let pending = self.exec_without_turn_drain_with_options(source, script_url, 0, None, true);
         pending.finish_with_style_drain(self, StyleInvalidationTurnExitBoundary::RuntimeEvaluate)
+    }
+
+    /// 只编译不执行，供仅在 Worker 中运行的初始化脚本登记时尽早报错；`source` 为源码，语法错误返回其文字说明。
+    pub(crate) fn check_script_syntax(&mut self, source: &str) -> Result<()> {
+        self.with_default_context_scope(|scope, _| {
+            let guard = pin!(v8::TryCatch::new(scope));
+            let scope = &mut guard.init();
+            let source = v8::String::new(scope, source).ok_or_else(|| anyhow!("init script source is too large"))?;
+            if v8::Script::compile(scope, source, None).is_some() { return Ok(()); }
+            let error = scope.exception().and_then(|error| error.to_string(scope)).map(|error| error.to_rust_string_lossy(scope));
+            Err(anyhow!("{}", error.unwrap_or_else(|| "init script failed to compile".to_owned())))
+        })
     }
 
     /// Runs one main-world document-start script as its own runtime turn.

@@ -217,16 +217,6 @@ impl DocumentRuntime {
             .native_module_wasm_record(entry_id)
     }
 
-    pub(crate) fn native_wasm_instance_for_namespace<'s>(
-        &self,
-        scope: &mut v8::PinScope<'s, '_>,
-        namespace: v8::Local<'s, v8::Object>,
-    ) -> Option<v8::Local<'s, v8::Object>> {
-        self.script_lifecycle
-            .scripts()
-            .native_wasm_instance_for_namespace(scope, namespace)
-    }
-
     pub(crate) fn native_resolved_dependency_module_for(
         &self,
         referrer: v8::Local<'_, v8::Module>,

@@ -276,6 +276,7 @@ fn outgoing_request_headers_skip_manual_cookie_when_store_cookie_exists() {
         vec![
             ("Cookie".to_owned(), "sid=server".to_owned()),
             ("X-Test".to_owned(), "ok".to_owned()),
+            ("Accept-Encoding".to_owned(), "gzip, deflate, br, zstd".to_owned()),
         ]
     );
 }
@@ -301,6 +302,7 @@ fn outgoing_request_headers_include_default_config_headers() {
             ("X-Test".to_owned(), "one".to_owned()),
             ("X-Trace".to_owned(), "two".to_owned()),
             ("X-Request".to_owned(), "three".to_owned()),
+            ("Accept-Encoding".to_owned(), "gzip, deflate, br, zstd".to_owned()),
         ]
     );
 }
@@ -319,6 +321,7 @@ fn outgoing_request_headers_skip_default_cookie_when_store_cookie_exists() {
         vec![
             ("Cookie".to_owned(), "sid=server".to_owned()),
             ("X-Test".to_owned(), "ok".to_owned()),
+            ("Accept-Encoding".to_owned(), "gzip, deflate, br, zstd".to_owned()),
         ]
     );
 }
@@ -337,6 +340,7 @@ fn outgoing_request_headers_keep_default_cookie_without_store_cookie() {
         vec![
             ("Cookie".to_owned(), "manual=1".to_owned()),
             ("X-Test".to_owned(), "ok".to_owned()),
+            ("Accept-Encoding".to_owned(), "gzip, deflate, br, zstd".to_owned()),
         ]
     );
 }
@@ -384,6 +388,7 @@ fn outgoing_request_headers_preserve_duplicate_default_headers_in_order() {
             ("X-Test".to_owned(), "one".to_owned()),
             ("X-Test".to_owned(), "two".to_owned()),
             ("X-Test".to_owned(), "three".to_owned()),
+            ("Accept-Encoding".to_owned(), "gzip, deflate, br, zstd".to_owned()),
         ]
     );
 }
@@ -426,7 +431,7 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("navigate"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("document"));
     assert_eq!(header_value(&headers, "sec-fetch-user"), Some("?1"));
-    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "dnt"), None);
     assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
     assert_eq!(header_value(&headers, "sec-ch-ua-mobile"), Some("?0"));
     assert_eq!(
@@ -435,7 +440,7 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     );
     assert_eq!(
         header_value(&headers, "sec-ch-ua"),
-        Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
+        Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
     );
     assert_eq!(header_value(&headers, "referer"), None);
     assert_eq!(header_value(&headers, "cache-control"), None);
@@ -450,7 +455,7 @@ fn cache_disabled_navigation_adds_no_cache_headers_without_referer() {
 
     assert_eq!(header_value(&headers, "pragma"), Some("no-cache"));
     assert_eq!(header_value(&headers, "cache-control"), Some("no-cache"));
-    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "dnt"), None);
     assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
     assert_eq!(header_value(&headers, "referer"), None);
 }
@@ -537,7 +542,7 @@ fn same_origin_reload_navigation_headers_look_like_chromium_reload() {
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("navigate"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("document"));
     assert_eq!(header_value(&headers, "sec-fetch-user"), None);
-    assert_eq!(header_value(&headers, "dnt"), Some("1"));
+    assert_eq!(header_value(&headers, "dnt"), None);
     assert_eq!(header_value(&headers, "priority"), Some("u=0, i"));
     assert_eq!(
         header_value(&headers, "referer"),
@@ -635,12 +640,12 @@ fn browser_fetch_and_xhr_subresource_headers_match_chromium_same_origin_shape() 
         assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("cors"));
         assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("empty"));
         assert_eq!(header_value(&headers, "sec-fetch-user"), None);
-        assert_eq!(header_value(&headers, "dnt"), Some("1"));
+        assert_eq!(header_value(&headers, "dnt"), None);
         assert_eq!(header_value(&headers, "priority"), Some("u=1, i"));
         assert_eq!(header_value(&headers, "origin"), None);
         assert_eq!(
             header_value(&headers, "sec-ch-ua"),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
+            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
         );
         assert_eq!(header_value(&headers, "sec-ch-ua-mobile"), Some("?0"));
         assert_eq!(
@@ -796,14 +801,14 @@ fn browser_json_module_subresource_headers_use_json_destination() {
 
     let headers = outgoing_request_headers(&config, &request, None);
 
-    assert_eq!(header_value(&headers, "accept"), Some("*/*"));
+    assert_eq!(header_value(&headers, "accept"), Some("application/json,*/*;q=0.5"));
     assert_eq!(
         header_value(&headers, "sec-fetch-site"),
         Some("same-origin")
     );
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("cors"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("json"));
-    assert_eq!(header_value(&headers, "origin"), None);
+    assert_eq!(header_value(&headers, "origin"), Some("https://example.com"));
 }
 
 #[test]
@@ -845,14 +850,14 @@ fn browser_style_module_subresource_headers_use_style_destination() {
 
     let headers = outgoing_request_headers(&config, &request, None);
 
-    assert_eq!(header_value(&headers, "accept"), Some("*/*"));
+    assert_eq!(header_value(&headers, "accept"), Some("text/css,*/*;q=0.1"));
     assert_eq!(
         header_value(&headers, "sec-fetch-site"),
         Some("same-origin")
     );
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("cors"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("style"));
-    assert_eq!(header_value(&headers, "origin"), None);
+    assert_eq!(header_value(&headers, "origin"), Some("https://example.com"));
 }
 
 #[test]
@@ -879,7 +884,7 @@ fn browser_stylesheet_subresource_headers_follow_request_mode() {
     .with_browser_request_metadata(BrowserRequestMetadata::Style);
 
     let plain_headers = outgoing_request_headers(&config, &plain, None);
-    assert_eq!(header_value(&plain_headers, "accept"), Some("*/*"));
+    assert_eq!(header_value(&plain_headers, "accept"), Some("text/css,*/*;q=0.1"));
     assert_eq!(
         header_value(&plain_headers, "sec-fetch-mode"),
         Some("no-cors")

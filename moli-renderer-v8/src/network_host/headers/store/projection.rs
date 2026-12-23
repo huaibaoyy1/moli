@@ -22,10 +22,10 @@ pub(in crate::network_host) fn get_header_prop<'s>(
     obj: v8::Local<'s, v8::Object>,
     name: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    let lower = normalized_header_name_or_throw(scope, name)?;
+    normalized_header_name_or_throw(scope, name)?;
     let values = headers_list(scope, obj)
         .into_iter()
-        .filter_map(|(entry_name, value)| (entry_name == lower).then_some(value))
+        .filter_map(|(entry_name, value)| entry_name.eq_ignore_ascii_case(name).then_some(value))
         .collect::<Vec<_>>();
     if values.is_empty() {
         None

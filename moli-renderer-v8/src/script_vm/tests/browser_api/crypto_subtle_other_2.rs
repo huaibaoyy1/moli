@@ -65,16 +65,6 @@ fn crypto_subtle_algorithm_names_are_case_insensitive_but_not_trimmed() {
                 { name: "HKDF", salt: new Uint8Array(), info: new Uint8Array(), hash: " SHA-256 " },
                 hkdf,
                 128
-              )),
-              String(SubtleCrypto.supports("digest", " SHA-256")),
-              String(SubtleCrypto.supports(
-                "generateKey",
-                { name: " AES-GCM", length: 128 }
-              )),
-              String(SubtleCrypto.supports(
-                "deriveBits",
-                { name: "HKDF", salt: new Uint8Array(), info: new Uint8Array(), hash: " SHA-256" },
-                128
               ))
             ];
           })();
@@ -89,7 +79,7 @@ fn crypto_subtle_algorithm_names_are_case_insensitive_but_not_trimmed() {
 
     assert_eq!(
         result,
-        r#"["32","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","false","false","false"]"#
+        r#"["32","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError","NotSupportedError"]"#
     );
 }
 #[test]
@@ -504,7 +494,7 @@ fn crypto_subtle_scalar_and_sequence_arguments_use_webidl_conversion() {
 
     assert_eq!(
         result,
-        r#"["false:sign,verify","TypeError","TypeError","TypeError","64:TypeError:TypeError"]"#
+        r#"["false:sign,verify","Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 1 present.","TypeError","TypeError","64:TypeError:TypeError"]"#
     );
 }
 #[test]
@@ -648,222 +638,6 @@ fn crypto_subtle_generate_key_error_order_matches_wpt_failures() {
         result,
         r#"["TypeError:false","TypeError:false","OperationError","SyntaxError","TypeError","SyntaxError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","NotSupportedError","OperationError","SyntaxError","NotSupportedError","SyntaxError","SyntaxError"]"#
     );
-}
-#[test]
-fn crypto_subtle_supports_reports_current_moli_capabilities() {
-    let mut vm = new_storage_test_vm("https://example.com/");
-
-    vm.eval(
-        r#"
-        (() => {
-          globalThis.__cryptoSupportsProbe = ["pending"];
-          (async () => {
-            const subtle = crypto.subtle;
-            const x25519 = await subtle.generateKey(
-              "X25519",
-              false,
-              ["deriveBits", "deriveKey"]
-            );
-            const hkdfParams = {
-              name: "HKDF",
-              hash: "SHA-256",
-              salt: new Uint8Array(16),
-              info: new Uint8Array(0)
-            };
-            const pbkdf2Params = {
-              name: "PBKDF2",
-              hash: "SHA-256",
-              salt: new Uint8Array(16),
-              iterations: 1000
-            };
-            const x25519Params = {
-              name: "X25519",
-              public: x25519.publicKey
-            };
-            const x448 = await subtle.generateKey(
-              "X448",
-              false,
-              ["deriveBits", "deriveKey"]
-            );
-            const x448Params = {
-              name: "X448",
-              public: x448.publicKey
-            };
-            const ecdh = await subtle.generateKey(
-              { name: "ECDH", namedCurve: "P-256" },
-              false,
-              ["deriveBits", "deriveKey"]
-            );
-            const ecdhParams = {
-              name: "ECDH",
-              public: ecdh.publicKey
-            };
-            const typeErrorName = (callback) => {
-              try {
-                callback();
-                return "none";
-              } catch (error) {
-                return error.name;
-              }
-            };
-
-            // Chromium WPT: WebCryptoAPI/supports.tentative.https.any.js.
-            // Moli reports the capabilities actually implemented by the
-            // current backend. Symmetric algorithms, RSA, NIST EC, EdDSA, and
-            // X25519/X448 are backed by the renderer-neutral WebCrypto crate.
-            const failures = [];
-            const expect = (label, actual, expected = true) => {
-              if (actual !== expected) {
-                failures.push(`${label}:${actual}`);
-              }
-            };
-            const expectTypeError = (label, callback) => {
-              expect(label, typeErrorName(callback), "TypeError");
-            };
-
-            expect("static method exists", typeof SubtleCrypto.supports === "function");
-            expect("prototype method absent", typeof subtle.supports === "undefined");
-            expect("SHA-256 digest", SubtleCrypto.supports("digest", "SHA-256"));
-            expect("SHA-512 digest object", SubtleCrypto.supports("digest", { name: "SHA-512" }));
-            expect("HMAC digest rejected", SubtleCrypto.supports("digest", "HMAC"), false);
-            expect("SHA generateKey rejected", SubtleCrypto.supports("generateKey", "SHA-256"), false);
-            expect("SHA sign rejected", SubtleCrypto.supports("sign", "SHA-256"), false);
-            expect("AES-GCM generateKey", SubtleCrypto.supports("generateKey", { name: "AES-GCM", length: 256 }));
-            expect("AES-GCM 192-bit generateKey", SubtleCrypto.supports("generateKey", { name: "AES-GCM", length: 192 }));
-            expect("AES-GCM invalid length", SubtleCrypto.supports("generateKey", { name: "AES-GCM", length: 100 }), false);
-            expect("AES-GCM string keygen rejected", SubtleCrypto.supports("generateKey", "AES-GCM"), false);
-            expect("AES-CBC importKey", SubtleCrypto.supports("importKey", "AES-CBC"));
-            expect("AES-KW exportKey", SubtleCrypto.supports("exportKey", "AES-KW"));
-            expect("AES-GCM encrypt", SubtleCrypto.supports("encrypt", { name: "AES-GCM", iv: new Uint8Array(12) }));
-            expect("AES-CBC decrypt", SubtleCrypto.supports("decrypt", { name: "AES-CBC", iv: new Uint8Array(16) }));
-            expect("AES-KW wrapKey", SubtleCrypto.supports("wrapKey", "AES-KW"));
-            expect("AES-GCM sign rejected", SubtleCrypto.supports("sign", "AES-GCM"), false);
-            expect("AES-GCM verify rejected", SubtleCrypto.supports("verify", "AES-GCM"), false);
-            expect("AES-GCM digest rejected", SubtleCrypto.supports("digest", "AES-GCM"), false);
-            expect("HMAC generateKey", SubtleCrypto.supports("generateKey", { name: "HMAC", hash: "SHA-256" }));
-            expect("HMAC string keygen rejected", SubtleCrypto.supports("generateKey", "HMAC"), false);
-            expect("HMAC missing hash rejected", SubtleCrypto.supports("generateKey", { name: "HMAC" }), false);
-            expect("HMAC invalid hash rejected", SubtleCrypto.supports("generateKey", { name: "HMAC", hash: "MD5" }), false);
-            expect("HMAC undefined length rejected", SubtleCrypto.supports("generateKey", {
-              name: "HMAC",
-              hash: "SHA-256",
-              length: undefined
-            }), false);
-            expect("HMAC SHA-1 short keygen", SubtleCrypto.supports("generateKey", {
-              name: "HMAC",
-              hash: "SHA-1",
-              length: 40
-            }));
-            expect("HMAC too long keygen rejected", SubtleCrypto.supports("generateKey", {
-              name: "HMAC",
-              hash: "SHA-256",
-              length: 65537
-            }), false);
-            expect("HMAC sign", SubtleCrypto.supports("sign", { name: "HMAC" }));
-            expect("HMAC verify", SubtleCrypto.supports("verify", "HMAC"));
-            expect("HMAC encrypt rejected", SubtleCrypto.supports("encrypt", "HMAC"), false);
-            expect("HMAC decrypt rejected", SubtleCrypto.supports("decrypt", "HMAC"), false);
-            expect("HKDF importKey", SubtleCrypto.supports("importKey", "HKDF"));
-            expect("HKDF deriveBits 256", SubtleCrypto.supports("deriveBits", hkdfParams, 256));
-            expect("HKDF deriveBits 0", SubtleCrypto.supports("deriveBits", hkdfParams, 0));
-            expect("HKDF deriveBits max", SubtleCrypto.supports("deriveBits", hkdfParams, 65280));
-            expect("HKDF deriveBits missing length", SubtleCrypto.supports("deriveBits", hkdfParams), false);
-            expect("HKDF deriveBits non-byte length", SubtleCrypto.supports("deriveBits", hkdfParams, 15), false);
-            expect("HKDF deriveBits too long", SubtleCrypto.supports("deriveBits", hkdfParams, 65288), false);
-            expect("HKDF deriveKey AES-GCM", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "AES-GCM", length: 128 }));
-            expect("HKDF deriveKey AES-GCM 192-bit", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "AES-GCM", length: 192 }));
-            expect("HKDF deriveKey HMAC", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "HMAC", hash: "SHA-256" }));
-            expect("HKDF deriveKey too long HMAC", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "HMAC", hash: "SHA-256", length: 65537 }), false);
-            expect("HKDF deriveKey short AES rejected", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "AES-GCM", length: 64 }), false);
-            expect("PBKDF2 deriveBits 256", SubtleCrypto.supports("deriveBits", pbkdf2Params, 256));
-            expect("PBKDF2 deriveBits 0", SubtleCrypto.supports("deriveBits", pbkdf2Params, 0));
-            expect("PBKDF2 deriveBits non-byte length", SubtleCrypto.supports("deriveBits", pbkdf2Params, 44), false);
-            expect("PBKDF2 deriveBits too long", SubtleCrypto.supports("deriveBits", pbkdf2Params, 8388616), false);
-            expect("PBKDF2 deriveBits too many iterations", SubtleCrypto.supports(
-              "deriveBits",
-              { name: "PBKDF2", hash: "SHA-256", salt: new Uint8Array(16), iterations: 1000001 },
-              256
-            ), false);
-            expect("X25519 generateKey", SubtleCrypto.supports("generateKey", "X25519"));
-            expect("X25519 importKey", SubtleCrypto.supports("importKey", "X25519"));
-            expect("X25519 deriveBits omitted length", SubtleCrypto.supports("deriveBits", x25519Params));
-            expect("X25519 deriveBits 128", SubtleCrypto.supports("deriveBits", x25519Params, 128));
-            expect("X25519 deriveBits non-byte length", SubtleCrypto.supports("deriveBits", x25519Params, 245));
-            expect("X25519 deriveBits too long", SubtleCrypto.supports("deriveBits", x25519Params, 264), false);
-            expect("X25519 deriveKey default HMAC rejected", SubtleCrypto.supports("deriveKey", x25519Params, { name: "HMAC", hash: "SHA-256" }), false);
-            expect("X25519 deriveKey HMAC", SubtleCrypto.supports("deriveKey", x25519Params, { name: "HMAC", hash: "SHA-256", length: 256 }));
-            expect("X25519 deriveKey too long HMAC", SubtleCrypto.supports("deriveKey", x25519Params, { name: "HMAC", hash: "SHA-256", length: 257 }), false);
-            expect("X25519 deriveKey non-byte HMAC", SubtleCrypto.supports("deriveKey", x25519Params, { name: "HMAC", hash: "SHA-1", length: 19 }));
-            expect("HKDF deriveKey non-byte HMAC rejected", SubtleCrypto.supports("deriveKey", hkdfParams, { name: "HMAC", hash: "SHA-1", length: 19 }), false);
-            expect("X25519 deriveKey HKDF", SubtleCrypto.supports("deriveKey", x25519Params, "HKDF"));
-            expect("HKDF deriveKey HKDF rejected", SubtleCrypto.supports("deriveKey", hkdfParams, "HKDF"), false);
-            expect("X25519 getPublicKey", SubtleCrypto.supports("getPublicKey", "X25519"));
-            expect("X448 generateKey", SubtleCrypto.supports("generateKey", "X448"));
-            expect("X448 deriveBits omitted length", SubtleCrypto.supports("deriveBits", x448Params));
-            expect("X448 deriveBits 257", SubtleCrypto.supports("deriveBits", x448Params, 257));
-            expect("X448 deriveBits too long", SubtleCrypto.supports("deriveBits", x448Params, 456), false);
-            expect("X448 deriveKey default HMAC rejected", SubtleCrypto.supports("deriveKey", x448Params, { name: "HMAC", hash: "SHA-256" }), false);
-            expect("X448 deriveKey HMAC", SubtleCrypto.supports("deriveKey", x448Params, { name: "HMAC", hash: "SHA-256", length: 256 }));
-            expect("X448 deriveKey HKDF", SubtleCrypto.supports("deriveKey", x448Params, "HKDF"));
-            expect("X448 getPublicKey", SubtleCrypto.supports("getPublicKey", "X448"));
-            expect("RSA-PSS string keygen rejected", SubtleCrypto.supports("generateKey", "RSA-PSS"), false);
-            expect("RSA-PSS generateKey", SubtleCrypto.supports("generateKey", {
-              name: "RSA-PSS",
-              modulusLength: 2048,
-              publicExponent: new Uint8Array([1, 0, 1]),
-              hash: "SHA-256"
-            }));
-            expect("RSA-OAEP generateKey", SubtleCrypto.supports("generateKey", {
-              name: "RSA-OAEP",
-              modulusLength: 2048,
-              publicExponent: new Uint8Array([1, 0, 1]),
-              hash: "SHA-256"
-            }));
-            expect("RSA-OAEP encrypt", SubtleCrypto.supports("encrypt", { name: "RSA-OAEP", label: new Uint8Array(0) }));
-            expect("RSA-OAEP wrapKey", SubtleCrypto.supports("wrapKey", { name: "RSA-OAEP" }));
-            expect("RSASSA generateKey", SubtleCrypto.supports("generateKey", {
-              name: "RSASSA-PKCS1-v1_5",
-              modulusLength: 2048,
-              publicExponent: new Uint8Array([1, 0, 1]),
-              hash: "SHA-256"
-            }));
-            expect("RSASSA sign", SubtleCrypto.supports("sign", { name: "RSASSA-PKCS1-v1_5" }));
-            expect("ECDH string keygen rejected", SubtleCrypto.supports("generateKey", "ECDH"), false);
-            expect("ECDH generateKey", SubtleCrypto.supports("generateKey", { name: "ECDH", namedCurve: "P-256" }));
-            expect("ECDH deriveBits omitted length", SubtleCrypto.supports("deriveBits", ecdhParams));
-            expect("ECDH deriveBits 129", SubtleCrypto.supports("deriveBits", ecdhParams, 129));
-            expect("ECDH deriveBits too long", SubtleCrypto.supports("deriveBits", ecdhParams, 264), false);
-            expect("ECDH deriveKey HMAC", SubtleCrypto.supports("deriveKey", ecdhParams, { name: "HMAC", hash: "SHA-256", length: 256 }));
-            expect("ECDH deriveKey HKDF", SubtleCrypto.supports("deriveKey", ecdhParams, "HKDF"));
-            expect("ECDSA generateKey", SubtleCrypto.supports("generateKey", { name: "ECDSA", namedCurve: "P-256" }));
-            expect("ECDSA sign", SubtleCrypto.supports("sign", { name: "ECDSA", hash: "SHA-256" }));
-            expect("ECDSA encrypt rejected", SubtleCrypto.supports("encrypt", "ECDSA"), false);
-            expect("ECDSA decrypt rejected", SubtleCrypto.supports("decrypt", "ECDSA"), false);
-            expect("ECDSA digest rejected", SubtleCrypto.supports("digest", "ECDSA"), false);
-            expect("Ed25519 generateKey", SubtleCrypto.supports("generateKey", "Ed25519"));
-            expect("Ed25519 sign", SubtleCrypto.supports("sign", { name: "Ed25519" }));
-            expect("Ed448 generateKey", SubtleCrypto.supports("generateKey", "Ed448"));
-            expect("Ed448 verify", SubtleCrypto.supports("verify", { name: "Ed448" }));
-            expect("invalid operation", SubtleCrypto.supports("invalidOperation", "AES-GCM"), false);
-            expect("empty operation", SubtleCrypto.supports("", "AES-GCM"), false);
-            expect("case-sensitive operation", SubtleCrypto.supports("GENERATEKEY", "AES-GCM"), false);
-            expect("invalid algorithm", SubtleCrypto.supports("generateKey", "InvalidAlgorithm"), false);
-            expect("empty algorithm", SubtleCrypto.supports("generateKey", ""), false);
-            expectTypeError("missing operation", () => SubtleCrypto.supports());
-            expectTypeError("missing algorithm", () => SubtleCrypto.supports("digest"));
-
-            globalThis.__cryptoSupportsProbe = failures.length === 0 ? ["ok"] : failures;
-          })();
-        })()
-        "#,
-    )
-    .expect("crypto subtle supports probe should evaluate");
-
-    let result = vm
-        .eval("JSON.stringify(globalThis.__cryptoSupportsProbe)")
-        .expect("crypto subtle supports promise chain should settle");
-
-    assert_eq!(result, r#"["ok"]"#);
 }
 #[test]
 fn crypto_subtle_key_format_errors_follow_webcrypto_boundaries() {

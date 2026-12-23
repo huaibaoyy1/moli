@@ -498,7 +498,8 @@ fn detached_html_media_element_accessors_reject_incompatible_receivers() {
     method.call(audio, ...args);
     method.call(video, ...args);
     for (const receiver of mediaBadReceivers) {
-      assert(throwsTypeError(() => method.call(receiver, ...args)), `${name} method receiver`);
+      if (name === "play") method.call(receiver).catch(() => {}); // play 返回被拒绝的 Promise，不同步抛错
+      else assert(throwsTypeError(() => method.call(receiver, ...args)), `${name} method receiver`);
     }
   }
 
@@ -953,7 +954,7 @@ fn detached_resource_template_accessors_use_owner_prototypes() {
     style.disabled = true;
     assert(style.type === "text/less" && style.getAttribute("type") === "text/less", "style type");
     assert(style.media === "print" && style.getAttribute("media") === "print", "style media");
-    assert(style.blocking === "render" && style.getAttribute("blocking") === "render", "style blocking");
+    assert(String(style.blocking) === "render" && style.getAttribute("blocking") === "render", "style blocking");
     assert(typeof style.disabled === "boolean", "style disabled boolean");
     for (const name of ["type", "media", "blocking", "disabled"]) {
       assert(!own(style, name), `style.${name} should stay inherited after set`);
@@ -962,7 +963,7 @@ fn detached_resource_template_accessors_use_owner_prototypes() {
     }
     assert(style.type === "text/less", "style type after delete");
     assert(style.media === "print", "style media after delete");
-    assert(style.blocking === "render", "style blocking after delete");
+    assert(String(style.blocking) === "render", "style blocking after delete");
   }
 
   for (const link of linkElements) {
@@ -988,7 +989,7 @@ fn detached_resource_template_accessors_use_owner_prototypes() {
     iframe.sandbox = "allow-scripts";
     iframe.allowFullscreen = true;
     assert(iframe.csp === "123456" && iframe.getAttribute("csp") === "123456", "iframe csp");
-    assert(iframe.sandbox === "allow-scripts" && iframe.getAttribute("sandbox") === "allow-scripts", "iframe sandbox");
+    assert(iframe.sandbox instanceof DOMTokenList && String(iframe.sandbox) === "allow-scripts" && iframe.getAttribute("sandbox") === "allow-scripts", "iframe sandbox");
     assert(iframe.allowFullscreen === true && iframe.getAttribute("allowfullscreen") === "", "iframe allowFullscreen");
     for (const name of ["csp", "sandbox", "allowFullscreen"]) {
       assert(!own(iframe, name), `iframe.${name} should stay inherited after set`);
@@ -997,7 +998,7 @@ fn detached_resource_template_accessors_use_owner_prototypes() {
     }
     iframe.setAttribute("csp", "default-src 'self'");
     assert(iframe.csp === "default-src 'self'", "iframe csp after delete");
-    assert(iframe.sandbox === "allow-scripts", "iframe sandbox after delete");
+    assert(iframe.sandbox instanceof DOMTokenList && String(iframe.sandbox) === "allow-scripts", "iframe sandbox after delete");
     assert(iframe.allowFullscreen === true, "iframe allowFullscreen after delete");
   }
 

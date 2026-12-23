@@ -25,9 +25,9 @@ self.addEventListener("message", event => {
     const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true });
     const options = sub.options;
     const userVisibleOnlyDescriptor =
-      Object.getOwnPropertyDescriptor(options, "userVisibleOnly");
+      Object.getOwnPropertyDescriptor(PushSubscriptionOptions.prototype, "userVisibleOnly");
     const applicationServerKeyDescriptor =
-      Object.getOwnPropertyDescriptor(options, "applicationServerKey");
+      Object.getOwnPropertyDescriptor(PushSubscriptionOptions.prototype, "applicationServerKey");
     const readonlyWriteErrors = [];
     for (const [key, value] of [
       ["userVisibleOnly", false],
@@ -63,9 +63,9 @@ self.addEventListener("message", event => {
         sub.options.userVisibleOnly !== true ||
         sub.options.applicationServerKey !== null ||
         !userVisibleOnlyDescriptor ||
-        userVisibleOnlyDescriptor.writable !== false ||
+        userVisibleOnlyDescriptor.set !== undefined ||
         !applicationServerKeyDescriptor ||
-        applicationServerKeyDescriptor.writable !== false ||
+        applicationServerKeyDescriptor.set !== undefined ||
         readonlyWriteErrors.join(",") !==
           "userVisibleOnly:TypeError,applicationServerKey:TypeError" ||
         typeof sub.unsubscribe !== "function" ||
@@ -466,6 +466,7 @@ self.addEventListener("notificationclick", event => {
             | WorkerToParentMessage::ServiceWorkerClientsOpenWindow(_)
             | WorkerToParentMessage::ServiceWorkerSkipWaiting { .. }
             | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
+            | WorkerToParentMessage::NativeResult { .. }
             | WorkerToParentMessage::SubresourceNetwork(_)
             | WorkerToParentMessage::PendingSubresourceFetch(_)
             | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
@@ -626,6 +627,7 @@ self.addEventListener("notificationclose", event => {
             | WorkerToParentMessage::ServiceWorkerClientsOpenWindow(_)
             | WorkerToParentMessage::ServiceWorkerSkipWaiting { .. }
             | WorkerToParentMessage::ServiceWorkerClientsClaim { .. }
+            | WorkerToParentMessage::NativeResult { .. }
             | WorkerToParentMessage::SubresourceNetwork(_)
             | WorkerToParentMessage::PendingSubresourceFetch(_)
             | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
@@ -677,7 +679,7 @@ async fn worker_fetch_rejects_preaborted_signal_with_dom_exception() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"name":"AbortError","message":"The operation was aborted.","isDomException":true}"#
+        r#"{"name":"AbortError","message":"signal is aborted without reason","isDomException":true}"#
     );
 }
 
@@ -719,7 +721,7 @@ async fn worker_fetch_rejects_inflight_abort_signal_and_ignores_late_completion(
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"["error:AbortError:true:The operation was aborted."]"#
+        r#"["error:AbortError:true:signal is aborted without reason"]"#
     );
     server.abort();
     let _ = server.await;
@@ -781,7 +783,7 @@ async fn worker_fetch_body_consumption_after_stream_abort_preserves_abort_reason
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"name":"AbortError","message":"The operation was aborted.","isDomException":true}"#
+        r#"{"name":"AbortError","message":"signal is aborted without reason","isDomException":true}"#
     );
     let _ = release_body_tx.send(());
     server
@@ -903,6 +905,33 @@ async fn worker_xmlhttprequest_timeout_cancels_inflight_request_and_ignores_late
     );
     server.abort();
     let _ = server.await;
+}
+
+/// Worker 没有页面宿主，`PerformanceObserver` 仍要能构造并收到条目，断开后不再收到，回调抛错走全局错误事件。
+#[tokio::test]
+async fn worker_performance_observer_delivers_entries_without_page_host() {
+    ensure_v8();
+    let mut handle = spawn_worker(
+        r#"
+        const names = [];
+        const errors = [];
+        self.onerror = message => { errors.push(message); return true; };
+        const observer = new PerformanceObserver((list, self) => {
+            names.push(...list.getEntries().map(entry => entry.name), self === observer);
+            observer.disconnect();
+            performance.mark('after');
+            setTimeout(() => { postMessage({ names, errors, pending: observer.takeRecords().length }); close(); }, 10);
+            throw new Error('callback');
+        });
+        observer.observe({ entryTypes: ['mark'] });
+        performance.mark('first');
+        performance.mark('second');
+        "#
+        .into(),
+        "test://worker-performance-observer".into(),
+    );
+    let msg = timeout(TIMEOUT, handle.recv()).await.expect("timed out").expect("channel closed");
+    assert_eq!(expect_post_json(msg), r#"{"names":["first","second",true],"errors":["Uncaught Error: callback"],"pending":0}"#);
 }
 
 #[tokio::test]
@@ -1076,7 +1105,7 @@ async fn worker_abort_controller_default_reason_is_dom_exception_on_live_prototy
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"aborted":true,"ownAborted":false,"ownReason":false,"ownOnabort":false,"ownSignal":false,"protoAbortedGetter":"function","protoReasonGetter":"function","protoOnabortGetter":"function","protoOnabortSetter":"function","protoSignalGetter":"get signal:0","protoSignalSetter":"undefined","borrowedSignal":true,"forgedSignal":"TypeError","reasonName":"AbortError","reasonMessage":"The operation was aborted.","reasonIsDomException":true,"thrownName":"AbortError","thrownMessage":"The operation was aborted.","thrownIsDomException":true}"#
+        r#"{"aborted":true,"ownAborted":false,"ownReason":false,"ownOnabort":false,"ownSignal":false,"protoAbortedGetter":"function","protoReasonGetter":"function","protoOnabortGetter":"function","protoOnabortSetter":"function","protoSignalGetter":"get signal:0","protoSignalSetter":"undefined","borrowedSignal":true,"forgedSignal":"TypeError","reasonName":"AbortError","reasonMessage":"signal is aborted without reason","reasonIsDomException":true,"thrownName":"AbortError","thrownMessage":"signal is aborted without reason","thrownIsDomException":true}"#
     );
 }
 

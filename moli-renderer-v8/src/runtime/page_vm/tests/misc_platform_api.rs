@@ -45,15 +45,7 @@ async fn deprecated_storage_quota_uses_typed_async_misc_platform_tasks() {
     ["query-error-object", () =>
       navigator.webkitTemporaryStorage.queryUsageAndQuota(() => {}, {})],
     ["request-error-object", () =>
-      navigator.webkitPersistentStorage.requestQuota(1, null, {})],
-    ["info-query-missing", () =>
-      webkitStorageInfo.queryUsageAndQuota(TEMPORARY)],
-    ["info-query-null", () =>
-      webkitStorageInfo.queryUsageAndQuota(TEMPORARY, null)],
-    ["info-query-object", () =>
-      webkitStorageInfo.queryUsageAndQuota(TEMPORARY, {})],
-    ["info-request-missing-quota", () =>
-      webkitStorageInfo.requestQuota(PERSISTENT)]
+      navigator.webkitPersistentStorage.requestQuota(1, null, {})]
   ]) {
     try {
       invoke();
@@ -65,12 +57,6 @@ async fn deprecated_storage_quota_uses_typed_async_misc_platform_tasks() {
 
   navigator.webkitTemporaryStorage.queryUsageAndQuota(callback("temporary"));
   navigator.webkitPersistentStorage.requestQuota(4096, callback("persistent"));
-  webkitStorageInfo.queryUsageAndQuota(TEMPORARY, callback("info"));
-  webkitStorageInfo.requestQuota(
-    PERSISTENT,
-    8192,
-    callback("info-request")
-  );
   navigator.webkitPersistentStorage.requestQuota(16);
   return JSON.stringify({ conversion, events: __legacyQuotaEvents });
 })()
@@ -78,7 +64,7 @@ async fn deprecated_storage_quota_uses_typed_async_misc_platform_tasks() {
         )?;
         assert_eq!(
             initial,
-            r#"{"conversion":["query-missing:TypeError","query-object:TypeError","query-error-object:TypeError","request-error-object:TypeError","info-query-missing:ok","info-query-null:ok","info-query-object:TypeError","info-request-missing-quota:TypeError"],"events":[]}"#,
+            r#"{"conversion":["query-missing:TypeError","query-object:TypeError","query-error-object:TypeError","request-error-object:TypeError"],"events":[]}"#,
             "all callback conversions must complete synchronously, but callback bodies must not"
         );
 
@@ -95,7 +81,7 @@ async fn deprecated_storage_quota_uses_typed_async_misc_platform_tasks() {
             "deprecated quota callbacks must not borrow the Page timer source"
         );
 
-        for _ in 0..4 {
+        for _ in 0..2 {
             assert!(
                 page_vm
                     .run_exact_selected_page_task_for_test(
@@ -118,9 +104,7 @@ async fn deprecated_storage_quota_uses_typed_async_misc_platform_tasks() {
         assert_eq!(
             page_vm.vm_mut().eval("__legacyQuotaEvents.join('|')")?,
             "apply:temporary:true:2|temporary:true:0:1073741824|microtask:temporary|\
-             apply:persistent:true:1|persistent:true:4096|microtask:persistent|\
-             apply:info:true:2|info:true:0:1073741824|microtask:info|\
-             apply:info-request:true:1|info-request:true:8192|microtask:info-request",
+             apply:persistent:true:1|persistent:true:4096|microtask:persistent",
             "FIFO, undefined receiver, callable proxies, result arguments, and task-end checkpoints must be preserved"
         );
         Ok::<_, anyhow::Error>(())
@@ -397,8 +381,8 @@ async fn deprecated_storage_quota_reports_opaque_origin_errors_asynchronously() 
 }
 "#,
             )?,
-            "false|undefined",
-            "the removed DOMError interface must not remain globally exposed"
+            "true|function",
+            "DOMError remains exposed in Chrome 154"
         );
         assert_eq!(
             page_vm.vm_mut().eval(
@@ -456,7 +440,7 @@ JSON.stringify(__legacyQuotaOpaqueEvents)
             page_vm
                 .vm_mut()
                 .eval("__legacyQuotaOpaqueEvents.join('|')")?,
-            "apply:true:1|error:true:1:NotSupportedError:[object DOMError]:false:DOMError:The implementation did not support the requested type of object or operation.:false:undefined|microtask:error"
+            "apply:true:1|error:true:1:NotSupportedError:[object DOMError]:false:DOMError:The implementation did not support the requested type of object or operation.:true:function|microtask:error"
         );
         Ok::<_, anyhow::Error>(())
     })

@@ -2370,7 +2370,7 @@ fn css_ui_compat_longhands_use_pdb_for_unprefixed_entries() {
         ("transform-style", "preserve-3d"),
         ("user-select", "none"),
         ("-webkit-user-select", "text"),
-        ("color-adjust", "economy"),
+        ("-webkit-print-color-adjust", "economy"),
         ("forced-color-adjust", "preserve-parent-color"),
         ("print-color-adjust", "exact"),
         ("-webkit-text-fill-color", "red"),
@@ -3206,7 +3206,7 @@ fn structured_properties_use_pdb_entries() {
         ("appearance", "auto"),
         ("background-image", r#"url("https://example.test/img.png")"#),
         ("background-blend-mode", "multiply"),
-        ("color-adjust", "exact"),
+        ("-webkit-print-color-adjust", "exact"),
         ("color-scheme", "dark only"),
         ("column-rule-width", "0"),
         ("column-width", "0"),
@@ -3238,7 +3238,7 @@ fn structured_properties_use_pdb_entries() {
         let parsed = parse_style_property_entries_for_cssom_write(name, value, false, None)
             .unwrap_or_else(|| panic!("{name} should parse through PDB"));
         assert_eq!(parsed.entries.len(), 1);
-        let expected_name = if name == "color-adjust" {
+        let expected_name = if name == "-webkit-print-color-adjust" {
             "print-color-adjust"
         } else {
             name
@@ -3662,7 +3662,6 @@ fn base_fallback_routes_structured_pdb_properties_through_pdb() {
         ("gap", "10px 10px"),
         ("grid-column", "1 / 3"),
         ("justify-self", "safe center"),
-        ("link-parameters", "param(--a"),
         ("list-style", "inside disc"),
         ("orphans", "2"),
         ("overscroll-behavior", "chain chain"),

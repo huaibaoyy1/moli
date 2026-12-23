@@ -567,23 +567,9 @@ impl DomHost {
         let _ = clone_element.set_script_already_started(element.script_already_started());
         // Text selection is live user-interaction state; cloned text controls
         // start from their default collapsed 0/0/none selection.
-        let _ = clone_element.set_media_paused(!element.media_paused());
-        let _ = clone_element.set_media_paused(element.media_paused());
-        let _ = clone_element.set_media_volume(-1.0);
-        let _ = clone_element.set_media_volume(element.media_volume());
-        let _ = clone_element.set_media_muted(!element.media_muted());
-        let _ = clone_element.set_media_muted(element.media_muted());
-        let _ = clone_element.set_media_seeking(!element.media_seeking());
-        let _ = clone_element.set_media_seeking(element.media_seeking());
-        let _ = clone_element.set_media_playback_rate(-1.0);
-        let _ = clone_element.set_media_playback_rate(element.media_playback_rate());
-        let _ = clone_element.set_media_current_time(-1.0);
-        let _ = clone_element.set_media_current_time(element.media_current_time());
-        let _ = clone_element.set_media_ready_state(u32::MAX);
-        let _ = clone_element.set_media_ready_state(element.media_ready_state());
-        let _ = clone_element.set_media_network_state(u32::MAX);
-        let _ = clone_element.set_media_network_state(element.media_network_state());
-        let _ = clone_element.set_media_error_code(element.media_error_code());
+        // 媒体播放状态不随克隆复制，新元素从默认值开始；只有 muted 内容属性决定初始静音。
+        let muted = clone_element.attribute("muted").is_some();
+        let _ = clone_element.set_media_muted(muted);
         // Cloning copies attributes directly, bypassing set_attribute's index updates.
         // Detached clones must be queryable before any tree insertion refreshes them.
         self.record_named_index_candidate(clone);

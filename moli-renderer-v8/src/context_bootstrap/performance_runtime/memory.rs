@@ -15,6 +15,9 @@ const HEAP_LIMIT_SLOT: &str = "__moliMemoryInfoHeapLimit";
 const MEMORY_SLOTS: &[&str] = &[TOTAL_HEAP_SLOT, USED_HEAP_SLOT, HEAP_LIMIT_SLOT];
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Chrome 154 64 位桌面版公开的堆上限；真实限制由运行时单独控制，不从这里读取。
+const DEFAULT_HEAP_LIMIT: f64 = 4_395_630_592.0;
+
 struct RealmHeapLimit(u64);
 
 /// 为当前 Realm 安装独立可见堆上限；参数为作用域和已校验的可选字节数，返回空，无 JS 属性和错误。
@@ -92,7 +95,7 @@ fn memory_snapshot<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8
     let context = owner.get_creation_context(scope)?;
     let scope = &mut v8::ContextScope::new(scope, context);
     let mut sizes = heap_sample(scope);
-    if let Some(limit) = context.get_slot::<RealmHeapLimit>() { sizes[2] = limit.0 as f64; }
+    sizes[2] = context.get_slot::<RealmHeapLimit>().map_or(DEFAULT_HEAP_LIMIT, |limit| limit.0 as f64);
     let global = context.global(scope);
     let prototype = match get_private_value(scope, global, MEMORY_PROTOTYPE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())

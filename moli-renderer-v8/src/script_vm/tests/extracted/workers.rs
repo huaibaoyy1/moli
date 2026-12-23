@@ -204,6 +204,17 @@ async fn service_worker_window_requests_bind_and_retire_exact_document_owners() 
         "service worker container setup",
     )
     .await;
+    // 空白文档按 Chrome 规则不能注册，换成继承来源的 srcdoc 文档。
+    vm.eval("globalThis.__serviceWorkerOwnerFrame.srcdoc = '<p>owner</p>'; 'queued'")
+        .expect("service worker owner document should queue");
+    advance_page_task_executor_until_eval_equals(
+        &mut vm,
+        &loader,
+        "String(!!__serviceWorkerOwnerFrame.contentDocument?.querySelector('p'))",
+        "true",
+        "service worker owner document",
+    )
+    .await;
     vm.eval(
         "void globalThis.__serviceWorkerOwnerFrame.contentWindow.navigator.serviceWorker.ready",
     )
@@ -342,7 +353,7 @@ async fn service_worker_window_requests_bind_and_retire_exact_document_owners() 
             "#,
         )
         .expect("child register result should evaluate"),
-        "TypeError:forced owner completion"
+        "TypeError:Failed to register a ServiceWorker for scope ('https://service-worker-owner.test/') with script ('https://service-worker-owner.test/worker.js'): forced owner completion"
     );
     assert_eq!(
         vm.eval("typeof globalThis.__serviceWorkerOwnerRegisterResult")

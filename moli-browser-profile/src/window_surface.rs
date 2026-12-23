@@ -45,8 +45,6 @@ pub const DEFAULT_NAVIGATOR_ONLINE: bool = true;
 pub const DEFAULT_NAVIGATOR_WEBDRIVER: bool = false;
 pub const DEFAULT_NAVIGATOR_PDF_VIEWER_ENABLED: bool = true;
 pub const DEFAULT_NAVIGATOR_DEVICE_MEMORY: f64 = 8.0;
-pub const DEFAULT_CONNECTION_TYPE: &str = "unknown";
-pub const DEFAULT_CONNECTION_DOWNLINK_MAX: f64 = f64::INFINITY;
 pub const DEFAULT_CONNECTION_EFFECTIVE_TYPE: &str = "4g";
 pub const DEFAULT_CONNECTION_DOWNLINK: f64 = 10.0;
 pub const DEFAULT_CONNECTION_RTT: f64 = 50.0;
@@ -265,7 +263,7 @@ mod tests {
     fn sec_ch_ua_value_matches_chromium_seeded_order_for_chrome() {
         assert_eq!(
             chromium_sec_ch_ua_value(DEFAULT_USER_AGENT).as_deref(),
-            Some("\"Not:A-Brand\";v=\"99\", \"Google Chrome\";v=\"154\", \"Chromium\";v=\"154\"")
+            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
         );
     }
 
@@ -274,7 +272,7 @@ mod tests {
         assert_eq!(
             chromium_sec_ch_ua_full_version_list_value(DEFAULT_USER_AGENT).as_deref(),
             Some(
-                "\"Not:A-Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"154.0.0.0\", \"Chromium\";v=\"154.0.0.0\""
+                "\"Chromium\";v=\"154.0.0.0\", \"Google Chrome\";v=\"154.0.0.0\", \"Not A(Brand\";v=\"99.0.0.0\""
             )
         );
         assert_eq!(chromium_full_version(DEFAULT_USER_AGENT), Some("154.0.0.0"));

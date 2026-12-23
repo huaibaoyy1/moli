@@ -31,16 +31,7 @@ fn construct_event_subclass<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
     kind: EventSubclassKind,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            &format!(
-                "Failed to construct '{}': Please use the 'new' operator.",
-                kind.constructor_name()
-            ),
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, kind.constructor_name()) { return; }
 
     let wrapper = args.this();
     let event = new_event_state(scope);
@@ -49,7 +40,16 @@ fn construct_event_subclass<'s>(
     };
     let init = {
         let init_arg = args.get(1);
-        if init_arg.is_null_or_undefined() || !init_arg.is_object() {
+        if !init_arg.is_null_or_undefined() && !init_arg.is_object() {
+            throw_type_error(scope, &format!("The provided value is not of type '{}Init'.", kind.constructor_name()));
+            return;
+        }
+        if init_arg.is_null_or_undefined() {
+            // 含必填成员的字典不接受空值；缺少整个参数时前面已按参数个数抛错。
+            if matches!(kind, EventSubclassKind::PromiseRejectionEvent | EventSubclassKind::NavigationCurrentEntryChangeEvent | EventSubclassKind::NavigateEvent | EventSubclassKind::FormDataEvent) {
+                throw_type_error(scope, &format!("The provided value is not of type '{}Init'.", kind.constructor_name()));
+                return;
+            }
             None
         } else {
             init_arg.to_object(scope)

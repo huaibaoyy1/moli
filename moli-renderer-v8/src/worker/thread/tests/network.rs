@@ -5,8 +5,8 @@ fn assert_initial_worker_auth_network_headers(headers: Option<&[(String, String)
     assert!(
         headers
             .iter()
-            .any(|(name, value)| name.eq_ignore_ascii_case("host") && !value.is_empty()),
-        "worker auth transport headers should contain Host: {headers:?}"
+            .any(|(name, value)| name.eq_ignore_ascii_case("user-agent") && !value.is_empty()),
+        "worker auth transport headers should contain User-Agent: {headers:?}"
     );
     assert!(
         headers

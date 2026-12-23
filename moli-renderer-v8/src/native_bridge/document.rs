@@ -8,7 +8,7 @@ use crate::{
 use super::super::{
     document_runtime::DomHandle,
     util::{
-        call_global_bridge_method, context_host_ptr_from_global_bridge, get_private_value,
+        call_global_bridge_method, call_global_bridge_method_as, context_host_ptr_from_global_bridge, get_private_value,
         global_bridge_object, global_constructor_prototype, set_private_value, throw_type_error,
         v8_string, v8str,
     },
@@ -294,8 +294,8 @@ pub(super) use queries::{
     bridge_document_getter, bridge_get_element_by_id_callback, node_create_node_iterator_callback,
     node_create_tree_walker_callback, node_document_create_expression_callback,
     node_document_create_ns_resolver_callback, node_document_evaluate_callback,
-    node_get_element_by_id_callback,
 };
+pub(crate) use queries::node_get_element_by_id_callback;
 pub(super) use state::{
     node_document_active_element_getter_function, throw_document_domain_security_error,
 };
@@ -308,7 +308,7 @@ pub(crate) const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable)]
 struct DocumentLegacyStaticMethodsDeclaration {
-    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "Document::parseHTML"))]
     parse_html: (),
 }
 
@@ -1127,33 +1127,9 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
 struct DocumentFragmentCollectionQueryPrototypeDeclaration {
     #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_tag_name_callback
-    )]
-    get_elements_by_tag_name: (),
-    #[webapi(
-        method = "getElementsByTagNameNS",
-        length = 2,
-        callback = crate::native_bridge::element::node_get_elements_by_tag_name_ns_callback
-    )]
-    get_elements_by_tag_name_ns: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_class_name_callback
-    )]
-    get_elements_by_class_name: (),
-    #[webapi(
-        method,
-        length = 1,
-        callback = crate::native_bridge::element::node_get_elements_by_name_callback
-    )]
-    get_elements_by_name: (),
 }
 
-/// 参数为接口名、作用域与模板；返回无值，不抛异常；完整 Document 原型与 Fragment/ShadowRoot 集合各自绑定，避免跨接口误删。
+/// 参数为接口名、作用域与模板；返回无值，不抛异常；ShadowRoot 从 DocumentFragment 继承 getElementById，不重复安装。
 pub(crate) fn install_document_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -1164,7 +1140,7 @@ pub(crate) fn install_document_template_bindings<'s>(
         DocumentLegacyStaticMethodsDeclaration::initialize_template(scope, template);
         DocumentCompositePrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
-    if matches!(interface_name, "DocumentFragment" | "ShadowRoot") {
+    if interface_name == "DocumentFragment" {
         DocumentFragmentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
             scope, prototype,
         );
@@ -1270,7 +1246,7 @@ fn reject_document_storage_access_receiver<'s>(
 ) {
     let message = format!("Failed to execute '{method}' on 'Document': Illegal invocation.");
     let error = v8_string(scope, &message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }
@@ -1301,7 +1277,30 @@ fn detached_method_forward<'s>(
     for index in 0..args.length() {
         forwarded.push(args.get(index));
     }
-    call_global_bridge_method(scope, helper_name, &forwarded)
+    let (interface, member) = public_member_for_bridge_helper(scope, args.this(), helper_name);
+    call_global_bridge_method_as(scope, interface, &member, helper_name, &forwarded)
+}
+
+/// 由内部桥接方法名推出页面可见的接口与成员名，仅用于错误文本。
+///
+/// `receiver` 决定混入成员（`append`、`querySelector` 等）归属的接口；未知方法按 `Document` 处理。
+fn public_member_for_bridge_helper<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, helper: &str) -> (&'static str, String) {
+    let name = helper.trim_start_matches("__").trim_start_matches("detached").trim_end_matches("ForLiveElement");
+    let member = match name {
+        "CreateText" => "createTextNode".to_owned(),
+        "cloneNodeIntoDocument" => "importNode".to_owned(),
+        "adoptNodeIntoDocument" => "adoptNode".to_owned(),
+        name => name[..1].to_ascii_lowercase() + &name[1..],
+    };
+    let mixin = match detached_node_type(scope, receiver) { Some(9) => "Document", Some(11) => "DocumentFragment", Some(1) => "Element", Some(10) => "DocumentType", _ => "CharacterData" };
+    let interface = match member.as_str() {
+        "appendChild" | "insertBefore" | "removeChild" | "replaceChild" | "hasChildNodes" | "cloneNode" => "Node",
+        "append" | "prepend" | "replaceChildren" | "moveBefore" | "querySelector" | "querySelectorAll" | "before" | "after" | "replaceWith" | "getElementsByTagName" | "getElementsByTagNameNS" | "getElementsByClassName" => mixin,
+        "matches" => "Element",
+        member if member.contains("Attribute") => "Element",
+        _ => "Document",
+    };
+    (interface, member)
 }
 
 pub(super) fn is_html_document(runtime: &JsContextHost, handle: DomHandle) -> bool {

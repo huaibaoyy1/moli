@@ -2,15 +2,15 @@ mod paths;
 mod request;
 mod service_worker;
 
+pub(crate) use self::paths::fetch_cache_mode;
 use self::paths::{
-    local_fetch_error_text, record_intercepted_fetch, reject_bad_port_fetch, reject_blocked_fetch,
+    record_intercepted_fetch, reject_bad_port_fetch, reject_blocked_fetch,
     reject_csp_fetch, reject_offline_fetch, reject_url_policy_fetch, resolve_local_fetch,
     spawn_network_fetch,
 };
 use self::request::prepare_window_fetch_request;
 use self::service_worker::dispatch_service_worker_fetch;
-use super::input::{ParsedWindowFetchInput, parse_window_fetch_input};
-use super::promise::{make_rejected_promise, make_rejected_promise_with_value};
+use super::promise::{FAILED_TO_FETCH, make_rejected_promise, make_rejected_promise_with_value};
 use super::*;
 use crate::native_bridge::abort::abort_error_value;
 use crate::structured_clone::V8StructuredClonePayload;
@@ -92,7 +92,22 @@ fn error_name_message_snapshot<'s>(
     Some(snapshot.into_value())
 }
 
+/// `window.fetch` 的原生入口；`args` 为调用参数，`rv` 返回 Promise。
+/// 异常：只有跨源接收者会同步抛 `SecurityError`，其余错误都体现为被拒绝的 Promise。
+/// 注意事项：读取已退役 Window 会留下 V8 访问检查异常；已给出 Promise 时丢弃它，避免盖过返回值。
 pub(crate) fn window_fetch_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    v8::tc_scope!(let scope, scope);
+    start_window_fetch(scope, args, rv);
+    let returned_promise = rv.get(scope).is_promise();
+    if scope.has_caught() && !returned_promise { scope.rethrow(); }
+}
+
+/// 检查接收者、转换参数并发起请求；结果写入 `rv`，跨源接收者同步抛错。
+fn start_window_fetch<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -102,11 +117,7 @@ pub(crate) fn window_fetch_callback<'s>(
         return;
     };
 
-    let receiver = match crate::native_bridge::WindowOperationReceiver::capture_and_authorize(
-        scope,
-        args.this(),
-        unsafe { &*host_ptr },
-    ) {
+    let receiver = match crate::native_bridge::WindowOperationReceiver::capture_and_authorize(scope, args.this(), unsafe { &*host_ptr }) {
         Ok(receiver) => receiver,
         Err(crate::native_bridge::WindowOperationReceiverCaptureError::IllegalInvocation) => {
             // Promise-returning WebIDL operations convert callback-time
@@ -129,37 +140,10 @@ pub(crate) fn window_fetch_callback<'s>(
         }
     };
 
-    if args.length() < 1 {
-        // This validation precedes ScriptState::ForRelevantRealm in Blink's
-        // generated binding. The rejection therefore belongs to the current
-        // function realm, even when a different same-origin Window is used as
-        // `this`. Argument conversion and the native Fetch implementation run
-        // only after this pre-IDL boundary.
-        rv.set(
-            make_rejected_promise(
-                scope,
-                &crate::webidl::WebIdlError::missing_required(crate::webidl::Context::argument(
-                    "fetch", 1,
-                ))
-                .to_string(),
-            )
-            .into(),
-        );
-        return;
-    }
-
-    // Generated Blink bindings convert RequestInfo and RequestInit while the
-    // caller's realm is still current. Besides choosing the right realm for
-    // conversion failures, this permits getters to run; the frozen receiver
-    // is revalidated only after all such author code has completed.
-    let (mut parsed, signal) = match convert_fetch_arguments(scope, |scope| {
-        let parsed = parse_window_fetch_input(scope, &args)?;
-        let signal = window_fetch_signal_value(scope, &args)?
-            .map(|value| validate_window_fetch_signal(scope, unsafe { &mut *host_ptr }, value))
-            .transpose()?
-            .flatten()
-            .map(|signal| v8::Global::new(scope, signal));
-        Ok((parsed, signal))
+    // 参数转换在调用方 realm 中进行，缺参与字典错误也属于该 realm；getter 可能执行页面脚本，
+    // 因此转换全部结束后才重新确认 receiver 仍然有效，地址则留到确定所属文档后解析。
+    let parsed = match convert_fetch_arguments(scope, "Window", |scope| {
+        convert_request_arguments(scope, &args, "fetch", |_, input| Ok(input))
     }) {
         Ok(parsed) => parsed,
         Err(exception) => {
@@ -181,9 +165,8 @@ pub(crate) fn window_fetch_callback<'s>(
         );
         return;
     };
-    if let Some(request_body_owner) = parsed.request_body_owner.take() {
-        let request_body_owner = v8::Local::new(scope, request_body_owner);
-        mark_request_input_body_used_for_fetch(scope, request_body_owner);
+    if let Ok(request) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+        mark_request_input_body_used_for_fetch(scope, request);
     }
     let fetch_context = crate::native_bridge::WindowFetchContext::from_realm(binding);
     let relevant_context = {
@@ -192,13 +175,12 @@ pub(crate) fn window_fetch_callback<'s>(
     };
     let relevant_context = v8::Local::new(scope, &relevant_context);
     let scope = &mut v8::ContextScope::new(scope, relevant_context);
-    window_fetch_callback_in_relevant_realm(scope, parsed, signal, fetch_context, rv);
+    window_fetch_callback_in_relevant_realm(scope, parsed, fetch_context, rv);
 }
 
 fn window_fetch_callback_in_relevant_realm<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    parsed: ParsedWindowFetchInput,
-    signal: Option<v8::Global<v8::Object>>,
+    mut parsed: RequestConstructionState,
     fetch_context: crate::native_bridge::WindowFetchContext,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
@@ -208,11 +190,13 @@ fn window_fetch_callback_in_relevant_realm<'s>(
     };
 
     let host = unsafe { &mut *host_ptr };
-    let signal = signal.as_ref().map(|signal| v8::Local::new(scope, signal));
+    let signal = parsed.signal.take().map(|signal| v8::Local::new(scope, signal));
+    let body_is_stream = parsed.body_stream.is_some();
     let prepared = match prepare_window_fetch_request(scope, parsed, fetch_context, host) {
         Ok(prepared) => prepared,
         Err(error) => {
-            rv.set(make_rejected_promise(scope, &error.to_string()).into());
+            let exception = convert_fetch_arguments::<()>(scope, "Window", |_| Err(error.into_webidl_error())).unwrap_err();
+            rv.set(make_rejected_promise_with_value(scope, exception).into());
             return;
         }
     };
@@ -241,27 +225,28 @@ fn window_fetch_callback_in_relevant_realm<'s>(
         let message = crate::document_runtime::document_content_security_policy_error_message(
             &violation, "fetch",
         );
-        let message = reject_csp_fetch(host, prepared, message);
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_csp_fetch(host, prepared, message);
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
     if let Err(error) = moli_url_policy::route_fetch_url(&prepared.resolved_url) {
-        let message = reject_url_policy_fetch(host, prepared, error.to_string());
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_url_policy_fetch(host, prepared, error.to_string());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
     if moli_fetch::should_request_be_blocked_due_to_bad_port(&prepared.resolved_url) {
-        let message = reject_bad_port_fetch(host, prepared);
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_bad_port_fetch(host, prepared);
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
-    if let Err(message) = moli_fetch::FetchUrlList::new(&prepared.resolved_url, &[])
+    if moli_fetch::FetchUrlList::new(&prepared.resolved_url, &[])
         .validate_request_mode(prepared.request_mode, &prepared.request_origin)
+        .is_err()
     {
-        rv.set(make_rejected_promise(scope, &message).into());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -271,8 +256,8 @@ fn window_fetch_callback_in_relevant_realm<'s>(
         prepared.request_mode,
         prepared.redirect_mode,
     ) {
-        let message = reject_url_policy_fetch(host, prepared, error.to_string());
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_url_policy_fetch(host, prepared, error.to_string());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -283,8 +268,8 @@ fn window_fetch_callback_in_relevant_realm<'s>(
     let promise = resolver.get_promise(scope);
 
     if host.is_url_blocked(&prepared.resolved_url) {
-        let message = reject_blocked_fetch(host, prepared);
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_blocked_fetch(host, prepared);
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -305,13 +290,8 @@ fn window_fetch_callback_in_relevant_realm<'s>(
             return;
         }
         Ok(None) => {}
-        Err(error) => {
-            let message = local_fetch_error_text(&error);
-            let exception = v8_string(scope, &message)
-                .map(|message| v8::Exception::type_error(scope, message))
-                .unwrap_or_else(|| v8::undefined(scope).into());
-            resolver.reject(scope, exception);
-            rv.set(promise.into());
+        Err(_) => {
+            rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
             return;
         }
     }
@@ -322,9 +302,16 @@ fn window_fetch_callback_in_relevant_realm<'s>(
         return;
     }
 
+    if body_is_stream {
+        // shortcut: 流式正文需要 HTTP/2 双工上传，这里按 HTTP/1.1 上的浏览器行为拒绝；接入流式上传后移除。
+        reject_url_policy_fetch(host, prepared, "streaming request bodies require HTTP/2".to_owned());
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
+        return;
+    }
+
     if host.network_offline() {
-        let message = reject_offline_fetch(host, prepared);
-        rv.set(make_rejected_promise(scope, &message).into());
+        reject_offline_fetch(host, prepared);
+        rv.set(make_rejected_promise(scope, FAILED_TO_FETCH).into());
         return;
     }
 
@@ -341,68 +328,6 @@ fn window_fetch_callback_in_relevant_realm<'s>(
         install_window_fetch_abort_listener(scope, signal, internal_id);
     }
     rv.set(promise.into());
-}
-
-fn window_fetch_signal_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-) -> Result<Option<v8::Local<'s, v8::Value>>, crate::webidl::WebIdlError> {
-    let signal_key = v8str(scope, "signal");
-    if args.length() > 1 {
-        let init_arg = args.get(1);
-        if !init_arg.is_null_or_undefined()
-            && let Ok(init) = v8::Local::<v8::Object>::try_from(init_arg)
-            && init.has(scope, signal_key.into()).ok_or_else(|| {
-                crate::webidl::WebIdlError::pending_exception(crate::webidl::Context::member(
-                    "RequestInit",
-                    "signal",
-                ))
-            })?
-        {
-            return crate::webidl::property_result(
-                scope,
-                init,
-                "signal",
-                crate::webidl::Context::member("RequestInit", "signal"),
-            );
-        }
-    }
-
-    let request_like = args.get(0);
-    if !request_like.is_null_or_undefined()
-        && request_like.is_object()
-        && let Ok(request_like) = v8::Local::<v8::Object>::try_from(request_like)
-    {
-        return crate::webidl::property_result(
-            scope,
-            request_like,
-            "signal",
-            crate::webidl::Context::member("Request", "signal"),
-        );
-    }
-
-    Ok(None)
-}
-
-fn validate_window_fetch_signal<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    host: &mut JsContextHost,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<v8::Local<'s, v8::Object>>, crate::webidl::WebIdlError> {
-    if value.is_null_or_undefined() {
-        return Ok(None);
-    }
-    let Ok(signal) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(crate::webidl::WebIdlError::custom_message(
-            "Failed to execute 'fetch' on 'Window': signal must be an AbortSignal.",
-        ));
-    };
-    if !host.is_abort_signal(scope, signal) {
-        return Err(crate::webidl::WebIdlError::custom_message(
-            "Failed to execute 'fetch' on 'Window': signal must be an AbortSignal.",
-        ));
-    }
-    Ok(Some(signal))
 }
 
 fn install_window_fetch_abort_listener<'s>(

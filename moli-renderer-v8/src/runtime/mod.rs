@@ -273,7 +273,7 @@ use self::access::{
 };
 pub(crate) use self::browser_context_runtime::ServiceWorkerControlState;
 pub(crate) use self::browser_context_runtime::{
-    ClipboardPresentationStyle, ClipboardSnapshot, RendererStoragePartitionIdentity,
+    ClipboardSnapshot, RendererStoragePartitionIdentity,
     RendererWorkerContextRuntime,
 };
 pub use self::browser_context_runtime::{
@@ -367,7 +367,7 @@ pub use self::page_surface::{
     RendererDomSnapshotCapturePayload, RendererDragData, RendererDragDataItem,
     RendererDraggedDirectory, RendererDraggedFile, RendererGeometryQuad,
     RendererInputDispatchOutcome, RendererJavaScriptDialogId, RendererJavaScriptDialogSource, RendererLayoutMetrics,
-    RendererMainDocumentCommit, RendererNavigationResponseTiming,
+    RendererMainDocumentCommit, RendererNavigationResponseTiming, navigation_response,
     RendererMoliDomMemoryDiagnostics, RendererMoliMemoryDiagnostics,
     RendererMoliMemoryScopeDiagnostics, RendererMoliRuntimeMemoryDiagnostics,
     RendererNavigationInitiator, RendererPageCommand, RendererPageCommandPostResponseContinuation,

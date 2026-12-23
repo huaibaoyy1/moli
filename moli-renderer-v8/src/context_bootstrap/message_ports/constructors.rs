@@ -16,13 +16,6 @@ pub(in crate::context_bootstrap) fn message_channel_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'MessageChannel': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some(realm) = MessagePortRealmBinding::current(scope) else {
         if message_channel_context_is_destroyed(scope) {
@@ -89,15 +82,4 @@ fn message_channel_context_is_destroyed(scope: &mut v8::PinScope<'_, '_>) -> boo
     let host = unsafe { &*host_ptr };
     host.window_execution_context_identity_for_v8_context(scope, context)
         .is_none_or(|identity| !host.window_execution_context_identity_is_current(identity))
-}
-
-pub(in crate::context_bootstrap) fn message_port_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    throw_type_error(
-        scope,
-        "Failed to construct 'MessagePort': Illegal constructor.",
-    );
 }

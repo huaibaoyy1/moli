@@ -118,6 +118,14 @@ impl JsContextHost {
         Some((current_target, pending.kind()))
     }
 
+    /// 取出最早入队的文件读取任务及其目标 Document；队列为空时返回 None。只供单测使用。
+    #[cfg(test)]
+    pub(crate) fn take_first_file_reading_task_for_test(&mut self) -> Option<(WindowDocumentTaskTarget, FileReadingTaskPayload)> {
+        let pending = self.directory_reader_callbacks.first()?;
+        let (task_id, target) = (pending.task_id(), pending.target());
+        self.directory_reader_callbacks.remove(task_id).map(|pending| (target, pending.into_payload()))
+    }
+
     pub(crate) fn take_pending_file_reading_task(
         &mut self,
         task_id: RendererPageFileReadingTaskId,

@@ -45,6 +45,7 @@ mod runtime_loop;
 mod timers;
 
 pub(crate) use dispatch::dispatch_current_worker_callback_exception;
+pub(in crate::worker) use dispatch::service_worker_wait_until_callback;
 
 use bootstrap::*;
 use dispatch::{
@@ -62,6 +63,7 @@ use dispatch::{
     finish_service_worker_navigation_preload_stream, fire_timer_callback,
     install_worker_promise_rejection_dispatch,
     perform_worker_microtask_checkpoint_and_report_pending_promise_rejections,
+    queue_pending_worker_promise_rejection_task,
     report_exception_to_parent, start_service_worker_navigation_preload_response,
 };
 use isolate::WorkerIsolateState;

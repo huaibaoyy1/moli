@@ -738,7 +738,7 @@ pub(super) fn set_svg_length_numeric_value(
     value: f64,
     unit_type: u32,
 ) {
-    let value_as_string = serialize_svg_length_value(value, unit_type);
+    let value_as_string = serialize_svg_length_value(super::angle::format_svg_number(value as f32).parse().unwrap_or(value), unit_type);
     set_svg_length_parsed_value(
         scope,
         object,

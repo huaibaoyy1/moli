@@ -1,0 +1,25 @@
+// 采集真 Chrome 的可配置值，或在 Moli 上读回；另测“页面改状态后读回”
+const G=v=>{const c=document.createElement('canvas');c.width=c.height=16;return c.getContext(v===2?'webgl2':'webgl',{preserveDrawingBuffer:true})};
+const N=v=>v===null?null:v&&typeof v==='object'?(ArrayBuffer.isView(v)?[...v]:Object.prototype.toString.call(v)):v;
+const E=f=>{try{const v=f();return v===undefined?'undefined':v}catch(e){return e.name+': '+e.message}};
+const ac=(w=60,h=60)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};
+(async()=>{const o={};
+for(const v of [1,2]){const g=G(v),d=g.getExtension('WEBGL_debug_renderer_info'),p={};const names=new Set();for(let q=g;q;q=Object.getPrototypeOf(q))for(const k of Object.getOwnPropertyNames(q))if(/^[A-Z][A-Z0-9_]+$/.test(k))names.add(k);
+for(const k of names){const n=g[k];if(typeof n!=='number'||n<256&&n!==0)continue;const r=E(()=>N(g.getParameter(n)));if(g.getError()===0&&r!==null&&r!=='undefined'&&!(typeof r==='string'&&/^\[object/.test(r)))p[n]=r}
+for(const n of [0x9245,0x9246])p[n]=E(()=>N(g.getParameter(n)));o['params'+v]=p;o['ext'+v]=g.getSupportedExtensions();
+// 状态读回：先改再读
+o['state'+v]={clearColor:E(()=>{g.clearColor(.25,.5,.75,1);return N(g.getParameter(3106))}),blend:E(()=>{const a=g.getParameter(3042);g.enable(3042);return [a,g.getParameter(3042),g.isEnabled(3042)]}),depthFunc:E(()=>{g.depthFunc(515);return g.getParameter(2932)}),viewport:E(()=>{g.viewport(1,2,3,4);return N(g.getParameter(2978))}),lineWidth:E(()=>N(g.getParameter(33902))),arrayBuffer:E(()=>{const b=g.createBuffer();g.bindBuffer(34962,b);return g.getParameter(34964)===b}),activeTexture:E(()=>{g.activeTexture(33987);return g.getParameter(34016)}),texture:E(()=>{const t=g.createTexture();g.bindTexture(3553,t);return g.getParameter(32873)===t}),
+attrib:E(()=>{g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,5126,true,16,4);return [N(g.getVertexAttrib(0,34338)),N(g.getVertexAttrib(0,34339)),N(g.getVertexAttrib(0,34340))]}),precision:E(()=>{const s=g.getShaderPrecisionFormat(35632,36338);return [s.rangeMin,s.rangeMax,s.precision]}),ctxAttrs:E(()=>JSON.stringify(g.getContextAttributes())),shaderErr:E(()=>{const s=g.createShader(35633);g.shaderSource(s,'bad');g.compileShader(s);return [g.getShaderParameter(s,35713),(g.getShaderInfoLog(s)||'').length>0]}),error:E(()=>{g.enable(1);return [g.getError(),g.getError()]}),
+clearRead:E(()=>{const c=G(v);c.clearColor(1,0,0,1);c.clear(16384);const b=new Uint8Array(4);c.readPixels(0,0,1,1,6408,5121,b);return [...b]}),lost:E(()=>{const c=G(v);c.getExtension('WEBGL_lose_context').loseContext();return c.isContextLost()})}}
+const a=ac();a.font='16px Arial';const m=a.measureText('Hello World');o.text={width:m.width,abba:m.actualBoundingBoxAscent,abbd:m.actualBoundingBoxDescent,abbl:m.actualBoundingBoxLeft,abbr:m.actualBoundingBoxRight,fbba:m.fontBoundingBoxAscent,fbbd:m.fontBoundingBoxDescent};
+o.fontNorm=(()=>{const z=ac();return ['normal normal 16px Arial','italic bold 16px/2 Arial'].map(f=>{z.font=f;return z.font})})();
+a.fillStyle='#f60';a.fillRect(1,1,30,20);o.dataurl=a.canvas.toDataURL();
+const t=ac(8,8);t.fillStyle='#123456';t.fillText('ab',0,7);t.fillRect(0,0,8,8);o.img=[...t.getImageData(0,0,8,8).data].join();
+// 与内容无关、由程序逻辑决定
+o.logic={props:['textBaseline','textAlign','shadowBlur','fontKerning','letterSpacing','filter'].map(k=>{const z=ac();return k+'='+z[k]}),setProps:E(()=>{const z=ac();z.textAlign='center';z.shadowBlur=5;return [z.textAlign,z.shadowBlur]}),attrs:E(()=>JSON.stringify(ac().getContextAttributes())),transform:E(()=>{const z=ac();z.scale(2,3);const q=z.getTransform();return [q.a,q.d]}),path2d:E(()=>String(new Path2D('M0 0L5 5'))),hit:E(()=>{const z=ac();z.rect(0,0,9,9);return z.isPointInPath(5,5)}),fill:E(()=>{const z=ac();z.fillStyle='oklch(0.6 0.2 30)';return z.fillStyle})};
+o.bitmap=await (async()=>{try{const b=await createImageBitmap(ac(7,5).canvas);return [b.width,b.height]}catch(e){return e.name}})();
+o.audio=await (async()=>{try{const f=new OfflineAudioContext(1,5000,44100),s=f.createOscillator(),c=f.createDynamicsCompressor();s.type='triangle';s.frequency.value=1e4;s.connect(c);c.connect(f.destination);s.start();const b=(await f.startRendering()).getChannelData(0);return [...b.slice(4500,5000)].reduce((x,y)=>x+Math.abs(y),0)}catch(e){return e.name}})();
+o.nav={conn:[navigator.connection?.rtt,navigator.connection?.downlink],mem:navigator.deviceMemory,langs:navigator.languages.join(),heap:performance.memory.jsHeapSizeLimit,screenX:[screenX,screenY],inner:[innerWidth,innerHeight,document.documentElement.clientWidth,document.documentElement.clientHeight]};
+o.policy=document.featurePolicy?.features();o.canPlay=Object.fromEntries(['video/mp4','video/ogg; codecs="theora"','audio/mpeg','video/webm; codecs="vp9"'].map(k=>[k,document.createElement('video').canPlayType(k)]));
+o.media=['video/webm; codecs="vp9"','audio/mpeg'].map(k=>MediaSource.isTypeSupported(k));
+await fetch('/report',{method:'POST',body:JSON.stringify(o)})})().catch(e=>fetch('/report',{method:'POST',body:JSON.stringify({fatal:e.message+e.stack})}));

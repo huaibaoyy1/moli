@@ -75,6 +75,7 @@ fn ensure_service_worker_constructor(scope: &mut v8::PinScope<'_, '_>, name: &'s
         .length(0)
         .build(scope);
     template.set_class_name(v8str(scope, name));
+    template.set_interface_context(v8str(scope, name), 1);
     install_service_worker_template_bindings(scope, template, name);
     let Some(constructor) = template.get_function(scope) else {
         return;

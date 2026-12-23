@@ -16,7 +16,6 @@ const WORKER_HANDLE_SLOT: &str = "__moliWorkerHandle";
 const WORKER_ID_SLOT: &str = "__moliWorkerId";
 const WORKER_LISTENERS_SLOT: &str = "__moliWorkerListeners";
 const WORKER_ONMESSAGE_SLOT: &str = "__moliWorkerOnMessage";
-const WORKER_ONMESSAGEERROR_SLOT: &str = "__moliWorkerOnMessageError";
 const WORKER_ONERROR_SLOT: &str = "__moliWorkerOnError";
 
 mod constructor;
@@ -24,11 +23,11 @@ mod dispatch;
 mod methods;
 pub(crate) use constructor::worker_id;
 
-pub(in crate::context_bootstrap) use constructor::{
-    install_worker_constructor_template_bindings, document_query_encoding_override, is_cross_origin_http_worker_script,
-    materialize_worker_script_source, resolve_worker_script_url, throw_worker_dom_exception,
+pub(in crate::context_bootstrap) use constructor::{WORKER_OPTIONS_AUDIO_WORKLET_SLOT,
+    install_worker_constructor_template_bindings, document_query_encoding_override, ensure_worker_script_origin,
+    resolve_worker_script_url, throw_worker_dom_exception,
     trusted_worker_script_url_string_or_throw, worker_constructor_base_url,
-    worker_script_resource_url, worker_script_scheme_can_load,
+    worker_script_resource_url,
 };
 
 pub(super) use constructor::worker_constructor_callback;

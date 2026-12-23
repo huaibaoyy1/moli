@@ -226,7 +226,7 @@ impl WorkerDynamicModuleResolver {
         fetch_initiator_url: Url,
         attributes: ModuleAttributesKey,
         phase: ModuleImportPhase,
-        audio_worklet_bootstrap: bool,
+        audio_worklet_document_url: Option<Url>,
     ) {
         self.pending_imports
             .push_back(WorkerDynamicModuleImportJob::new(
@@ -237,7 +237,7 @@ impl WorkerDynamicModuleResolver {
                 fetch_initiator_url,
                 attributes,
                 phase,
-                audio_worklet_bootstrap,
+                audio_worklet_document_url,
             ));
     }
 
@@ -285,7 +285,8 @@ struct WorkerDynamicModuleImportJob {
     fetch_initiator_url: Url,
     attributes: ModuleAttributesKey,
     phase: ModuleImportPhase,
-    audio_worklet_bootstrap: bool,
+    /// AudioWorklet 引导导入时为创建它的文档地址，同时用作根模块的 `Referer`；普通导入为 None。
+    audio_worklet_document_url: Option<Url>,
     root_key: Option<WorkerModuleKey>,
     resolved_entry: Option<usize>,
     state: WorkerDynamicModuleImportJobState,
@@ -311,7 +312,7 @@ impl WorkerDynamicModuleImportJob {
         fetch_initiator_url: Url,
         attributes: ModuleAttributesKey,
         phase: ModuleImportPhase,
-        audio_worklet_bootstrap: bool,
+        audio_worklet_document_url: Option<Url>,
     ) -> Self {
         Self {
             context,
@@ -321,7 +322,7 @@ impl WorkerDynamicModuleImportJob {
             fetch_initiator_url,
             attributes,
             phase,
-            audio_worklet_bootstrap,
+            audio_worklet_document_url,
             root_key: None,
             resolved_entry: None,
             state: WorkerDynamicModuleImportJobState::Graph,
@@ -329,10 +330,10 @@ impl WorkerDynamicModuleImportJob {
     }
 
     fn browser_request_metadata(&self) -> BrowserRequestMetadata {
-        if self.audio_worklet_bootstrap {
+        if self.audio_worklet_document_url.is_some() {
             BrowserRequestMetadata::AudioWorklet
         } else {
-            BrowserRequestMetadata::Fetch
+            BrowserRequestMetadata::Script
         }
     }
 }
@@ -345,9 +346,9 @@ fn advance_worker_dynamic_module_import(
     let graph = context
         .get_slot::<RefCell<WorkerModuleGraph>>()
         .ok_or_else(|| "worker module graph is not available".to_owned())?;
-    let module_url = resolve_worker_module_specifier(&job.specifier, &job.base_url)?;
-    let module_key = worker_module_key_for_attributes(&module_url, &job.attributes)
-        .map_err(|message| format!("{message} for dynamic import `{}`", job.specifier))?;
+    let module_url = resolve_worker_module_specifier(&job.specifier, &job.base_url).map_err(|_| crate::script_exception::dynamic_import_resolve_message(&job.specifier))?;
+    let root_url = module_url.clone();
+    let module_key = worker_module_key_for_attributes(&module_url, &job.attributes)?;
     if let Some(error) = graph.borrow().compile_error(&module_key) {
         return Err(WorkerDynamicModuleImportError::from_graph(scope, error));
     }
@@ -369,12 +370,10 @@ fn advance_worker_dynamic_module_import(
     let inherited_referrer_policy = graph.borrow().referrer_policy_for_url(&job.base_url);
     let root_entry = match existing_root_entry {
         Some(entry) => entry,
-        None => match load_worker_static_module_dependency(module_url, module_key.module_type)? {
+        None => match load_worker_static_module_dependency(module_url, module_key.module_type).map_err(|_| crate::script_exception::dynamic_import_fetch_message(&root_url))? {
             WorkerModuleDependencyLoad::Source { url, source } => {
                 let key =
-                    worker_module_key_for_attributes(&url, &job.attributes).map_err(|message| {
-                        format!("{message} for dynamic import `{}`", job.specifier)
-                    })?;
+                    worker_module_key_for_attributes(&url, &job.attributes)?;
                 ensure_worker_module_entry(
                     scope,
                     &graph,
@@ -392,6 +391,7 @@ fn advance_worker_dynamic_module_import(
                         fetch_id,
                         module_key,
                         job.fetch_initiator_url.clone(),
+                        job.audio_worklet_document_url.as_ref().unwrap_or(&job.base_url).clone(),
                         WorkerModuleGraphFetchCspSource::DynamicImportGraph,
                         None,
                         job.specifier.clone(),
@@ -440,11 +440,10 @@ fn job_finish_fetch(
     let fetched_source = match &completion.result {
         Ok(source) => source,
         Err(message) => {
-            return Err(format!(
-                "Failed to dynamically import module worker dependency `{}`: {message}",
-                request.url()
-            )
-            .into());
+            tracing::debug!(url = %request.url(), %message, "worker dynamic import fetch failed");
+            // 依赖取不到时也报告根模块地址。
+            let root_url = job.root_key.as_ref().map_or_else(|| request.url(), |key| &key.url);
+            return Err(crate::script_exception::dynamic_import_fetch_message(root_url).into());
         }
     };
     let target_entry = cache_worker_module_fetched_source(scope, &graph, request, fetched_source)
@@ -572,10 +571,6 @@ fn finish_worker_dynamic_module_import_evaluation(
         ));
     };
     let evaluation_promise = v8::Local::<v8::Promise>::try_from(value).ok();
-    if let Some(promise) = evaluation_promise {
-        // 只标记 V8 内部求值 Promise，导入方仍可观察公开 Promise 的拒绝。
-        promise.mark_as_handled();
-    }
     scope.perform_microtask_checkpoint();
     crate::context_bootstrap::run_end_of_microtask_checkpoint_tasks(scope);
     if root_module.get_status() == v8::ModuleStatus::Errored {
@@ -727,12 +722,16 @@ fn reject_worker_dynamic_module_import(
     let context = v8::Local::new(scope, &job.context);
     let scope = &mut v8::ContextScope::new(scope, context);
     let resolver = v8::Local::new(scope, &job.resolver);
+    let message = match &job.root_key {
+        Some(key) if error.message.starts_with(WORKER_MODULE_LOAD_FAILED) => crate::script_exception::dynamic_import_fetch_message(&key.url),
+        _ => error.message,
+    };
     let rejection = match error.rejection {
         Some(value) => v8::Local::new(scope, value),
-        None => v8::String::new(scope, &error.message)
+        None => v8::String::new(scope, &message)
             .map(|message| match error.kind {
                 WorkerDynamicModuleImportErrorKind::Type => {
-                    v8::Exception::type_error(scope, message)
+                    moli_v8_util::type_error(scope, message)
                 }
                 WorkerDynamicModuleImportErrorKind::Syntax => {
                     v8::Exception::syntax_error(scope, message)
@@ -768,7 +767,7 @@ fn finish_failed_single_worker_dynamic_module_import(
     job: WorkerDynamicModuleImportJob,
     error: WorkerDynamicModuleImportError,
 ) {
-    if job.audio_worklet_bootstrap && error.stage == WorkerDynamicModuleImportErrorStage::Evaluate {
+    if job.audio_worklet_document_url.is_some() && error.stage == WorkerDynamicModuleImportErrorStage::Evaluate {
         resolve_worker_dynamic_module_import(scope, job);
     } else {
         reject_worker_dynamic_module_import(scope, job, error);

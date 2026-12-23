@@ -12,7 +12,8 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         | "big" | "center" | "cite" | "code" | "dd" | "dfn" | "dt" | "em" | "figcaption"
         | "figure" | "footer" | "header" | "hgroup" | "i" | "kbd" | "main" | "mark" | "nav"
         | "nobr" | "noembed" | "noframes" | "noscript" | "plaintext" | "rb" | "rp" | "rt"
-        | "rtc" | "ruby" | "s" | "samp" | "section" | "small" | "strike" | "strong" | "sub"
+        | "rtc" | "ruby" | "s" | "samp" | "search"
+        | "section" | "small" | "strike" | "strong" | "sub"
         | "summary" | "sup" | "tt" | "u" | "var" | "wbr" => "HTMLElement",
         "applet" | "bgsound" | "blink" | "content" | "decorator" | "element" | "image"
         | "isindex" | "keygen" | "menuitem" | "shadow" | "spacer" => "HTMLUnknownElement",
@@ -23,6 +24,7 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         "body" => "HTMLBodyElement",
         "br" => "HTMLBRElement",
         "button" => "HTMLButtonElement",
+        "camera" => "HTMLCameraElement",
         "canvas" => "HTMLCanvasElement",
         "caption" => "HTMLTableCaptionElement",
         "col" | "colgroup" => "HTMLTableColElement",
@@ -36,10 +38,12 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         "dl" => "HTMLDListElement",
         "embed" => "HTMLEmbedElement",
         "fieldset" => "HTMLFieldSetElement",
+        "fencedframe" => "HTMLFencedFrameElement",
         "font" => "HTMLFontElement",
         "form" => "HTMLFormElement",
         "frame" => "HTMLFrameElement",
         "frameset" => "HTMLFrameSetElement",
+        "geolocation" => "HTMLGeolocationElement",
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "HTMLHeadingElement",
         "head" => "HTMLHeadElement",
         "hr" => "HTMLHRElement",
@@ -57,6 +61,7 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         "menu" => "HTMLMenuElement",
         "meta" => "HTMLMetaElement",
         "meter" => "HTMLMeterElement",
+        "microphone" => "HTMLMicrophoneElement",
         "object" => "HTMLObjectElement",
         "ol" => "HTMLOListElement",
         "optgroup" => "HTMLOptGroupElement",
@@ -68,6 +73,7 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         "progress" => "HTMLProgressElement",
         "script" => "HTMLScriptElement",
         "select" => "HTMLSelectElement",
+        "selectedcontent" => "HTMLSelectedContentElement",
         "slot" => "HTMLSlotElement",
         "source" => "HTMLSourceElement",
         "span" => "HTMLSpanElement",
@@ -82,6 +88,7 @@ pub fn html_element_interface_name(local_name: &str) -> &'static str {
         "track" => "HTMLTrackElement",
         "tr" => "HTMLTableRowElement",
         "ul" => "HTMLUListElement",
+        "usermedia" => "HTMLUserMediaElement",
         "video" => "HTMLVideoElement",
         _ if is_valid_custom_element_name(local_name) => "HTMLElement",
         _ => "HTMLUnknownElement",
@@ -135,6 +142,24 @@ pub fn svg_element_interface_name(local_name: &str) -> &'static str {
         "title" => "SVGTitleElement",
         "tspan" => "SVGTSpanElement",
         "use" => "SVGUseElement",
+        "textPath" => "SVGTextPathElement",
+        "marker" => "SVGMarkerElement",
+        "stop" => "SVGStopElement",
+        "clipPath" => "SVGClipPathElement",
+        "mask" => "SVGMaskElement",
+        "filter" => "SVGFilterElement",
+        "view" => "SVGViewElement",
+        "feBlend" => "SVGFEBlendElement",
+        "feColorMatrix" => "SVGFEColorMatrixElement",
+        "feDiffuseLighting" => "SVGFEDiffuseLightingElement",
+        "feDisplacementMap" => "SVGFEDisplacementMapElement",
+        "feDistantLight" => "SVGFEDistantLightElement",
+        "feFuncA" => "SVGFEFuncAElement",
+        "feFuncB" => "SVGFEFuncBElement",
+        "feFuncG" => "SVGFEFuncGElement",
+        "feFuncR" => "SVGFEFuncRElement",
+        "feMorphology" => "SVGFEMorphologyElement",
+        "fePointLight" => "SVGFEPointLightElement",
         _ => "SVGElement",
     }
 }

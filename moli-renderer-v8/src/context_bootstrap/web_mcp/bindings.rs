@@ -232,7 +232,7 @@ pub(super) fn check_target<'s>(
     target: v8::Local<'s, v8::Object>,
 ) -> Result<(*mut JsContextHost, DomHandle), v8::Local<'s, v8::Value>> {
     if !web_api_interfaces::ModelContext::is_instance(scope, target) {
-        return Err(v8::Exception::type_error(
+        return Err(moli_v8_util::type_error(
             scope,
             js_string(scope, "Illegal invocation"),
         ));

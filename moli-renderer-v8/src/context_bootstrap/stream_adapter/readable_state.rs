@@ -79,7 +79,7 @@ fn readable_stream_enqueue_size<'s>(
     let size = match size.to_number(scope) {
         Some(size) => size.value(),
         None => {
-            let fallback_error = v8::Exception::type_error(
+            let fallback_error = moli_v8_util::type_error(
                 scope,
                 v8str(
                     scope,
@@ -92,7 +92,7 @@ fn readable_stream_enqueue_size<'s>(
         }
     };
     if moli_streams::numeric::validate_queue_size(size).is_err() {
-        let fallback_error = v8::Exception::range_error(
+        let fallback_error = moli_v8_util::range_error(
             scope,
             v8str(
                 scope,

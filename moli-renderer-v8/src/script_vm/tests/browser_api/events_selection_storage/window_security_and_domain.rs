@@ -1733,7 +1733,7 @@ async fn window_post_message_validates_and_normalizes_target_origin() {
         )
         .expect("window postMessage targetOrigin setup should evaluate");
 
-    assert_eq!(result, "SyntaxError:12|SyntaxError:12|0");
+    assert_eq!(result, "no-throw|SyntaxError:12|0");
     for _ in 0..6 {
         if vm
             .eval("__messageEvents.length")

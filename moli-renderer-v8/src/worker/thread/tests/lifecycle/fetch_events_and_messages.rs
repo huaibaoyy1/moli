@@ -210,6 +210,7 @@ async fn service_worker_fetch_respond_with_readable_stream_body_posts_stream_chu
                 panic!("unexpected service worker error while waiting for stream: {message}");
             }
             WorkerToParentMessage::Post(_)
+            | WorkerToParentMessage::NativeResult { .. }
             | WorkerToParentMessage::SubresourceNetwork(_)
             | WorkerToParentMessage::PendingSubresourceFetch(_)
             | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
@@ -983,7 +984,7 @@ async fn service_worker_fetch_event_request_body_used_guards_inherited_body() {
                     }
                 };
                 const cloneBefore = request.clone();
-                const inheritedBefore = new Request(request);
+                const inheritedBefore = new Request(request.clone());
                 const locked = request.clone();
                 locked.body.getReader();
 

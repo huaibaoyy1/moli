@@ -1,5 +1,8 @@
 use super::*;
 
+/// 网络失败时页面看到的统一文案；具体原因只写入网络记录与日志，与浏览器一致。
+pub(crate) const FAILED_TO_FETCH: &str = "Failed to fetch";
+
 pub(super) fn make_rejected_promise<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &str,
@@ -7,7 +10,7 @@ pub(super) fn make_rejected_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope).expect("resolver");
     let promise = resolver.get_promise(scope);
     if let Some(message) = v8_string(scope, message) {
-        let exception = v8::Exception::type_error(scope, message);
+        let exception = moli_v8_util::type_error(scope, message);
         resolver.reject(scope, exception);
     } else {
         resolver.reject(scope, v8::undefined(scope).into());

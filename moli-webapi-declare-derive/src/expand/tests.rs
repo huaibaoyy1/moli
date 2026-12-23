@@ -26,6 +26,24 @@ mod tests {
     }
 
     #[test]
+    fn bulk_callback_data_gains_the_member_name() {
+        let input = syn::parse_quote! {
+            #[webapi(name = "Sample")]
+            struct Members {
+                #[webapi(accessor_property, name = "frameCount", getter = crate::bulk_surface::bulk_getter_callback, data = v8str(scope, "Sample"))]
+                frame_count: (),
+                #[webapi(method, callback = bulk_method_callback, length = 0, data = v8str(scope, "Sample::other"))]
+                close: (),
+                #[webapi(method, callback = own_callback, length = 0, data = v8str(scope, "Untouched"))]
+                own: (),
+            }
+        };
+        let output = expand_webapi_function_template(input).expect("bulk declaration").to_string();
+        assert!(output.contains("\"Sample::frameCount\"") && output.contains("\"Sample::other\""));
+        assert!(output.contains("\"Untouched\"") && !output.contains("Untouched::"));
+    }
+
+    #[test]
     fn callback_policies_reject_fields_that_cannot_apply_them() {
         let fields: Vec<syn::Field> = vec![
             syn::parse_quote!(#[webapi(data_property, receiver = check)] value: ()),

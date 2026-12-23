@@ -92,15 +92,17 @@ struct RangePrototypeMethodsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AbstractRange)]
-struct AbstractRangePrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = super::accessors::range_attribute_getter_callback,
-        data = crate::util::callback_data_index_value(scope, 0),
-
-    )]
+#[webapi(interface = web_api_interfaces::NodeRange, enumerable, receiver)]
+struct NodeRangePrototypeDeclaration {
+    #[webapi(accessor_property, getter = super::accessors::range_attribute_getter_callback, data = crate::util::callback_data_index_value(scope, 0))]
     start_container: (),
+    #[webapi(accessor_property, getter = super::accessors::range_attribute_getter_callback, data = crate::util::callback_data_index_value(scope, 2))]
+    end_container: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::AbstractRange, receiver)]
+struct AbstractRangePrototypeDeclaration {
     #[webapi(
         accessor_property,
         getter = super::accessors::range_attribute_getter_callback,
@@ -108,13 +110,6 @@ struct AbstractRangePrototypeDeclaration {
         enumerable
     )]
     start_offset: (),
-    #[webapi(
-        accessor_property,
-        getter = super::accessors::range_attribute_getter_callback,
-        data = crate::util::callback_data_index_value(scope, 2),
-
-    )]
-    end_container: (),
     #[webapi(
         accessor_property,
         getter = super::accessors::range_attribute_getter_callback,
@@ -143,6 +138,9 @@ pub(in crate::context_bootstrap) fn install_range_template_bindings<'s>(
         }
         "Range" => {
             RangePrototypeMethodsDeclaration::initialize_prototype_template(scope, prototype);
+        }
+        "NodeRange" => {
+            NodeRangePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "AbstractRange" => {
             AbstractRangePrototypeDeclaration::initialize_prototype_template(scope, prototype);

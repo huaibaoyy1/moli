@@ -23,7 +23,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
     let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(target) else {
         throw_type_error(
             scope,
-            "crypto.getRandomValues requires an integer TypedArray argument",
+            if args.length() == 0 { "1 argument required, but only 0 present." } else { "parameter 1 is not of type 'ArrayBufferView'." },
         );
         return;
     };
@@ -47,7 +47,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
             scope,
             "TypeMismatchError",
             17,
-            "crypto.getRandomValues requires an integer TypedArray argument.",
+            format!("The provided ArrayBufferView is of type '{}', which is not an integer array type.", crypto_view_type_name(target)),
         );
         return;
     }
@@ -60,7 +60,7 @@ pub(super) fn crypto_get_random_values_callback<'s>(
             scope,
             "QuotaExceededError",
             22,
-            "crypto.getRandomValues input exceeds 65,536 bytes.",
+            format!("The ArrayBufferView's byte length ({}) exceeds the number of bytes of entropy available via this API (65536).", view.byte_length()),
         );
         return;
     }
@@ -83,6 +83,12 @@ pub(super) fn crypto_get_random_values_callback<'s>(
     rv.set(target);
 }
 
+/// 生成小写的第 4 版 UUID；系统随机源失败时返回错误。
+pub(in crate::context_bootstrap) fn random_uuid() -> Result<String, impl std::fmt::Display> {
+    let mut bytes = [0_u8; 16];
+    fill_secure_random(&mut bytes).map(|_| UuidBuilder::from_random_bytes(bytes).into_uuid().to_string())
+}
+
 pub(super) fn crypto_random_uuid_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -93,17 +99,20 @@ pub(super) fn crypto_random_uuid_callback<'s>(
         return;
     }
 
-    let mut bytes = [0_u8; 16];
-    if let Err(error) = fill_secure_random(&mut bytes) {
-        throw_error_exception(scope, &format!("randomUUID failed: {error}"));
-        return;
-    }
-
-    let uuid = UuidBuilder::from_random_bytes(bytes)
-        .into_uuid()
-        .to_string();
+    let uuid = match random_uuid() {
+        Ok(uuid) => uuid,
+        Err(error) => {
+            throw_error_exception(scope, &format!("randomUUID failed: {error}"));
+            return;
+        }
+    };
 
     if let Some(value) = v8_string(scope, &uuid) {
         rv.set(value.into());
     }
+}
+
+/// Chrome 报错中使用的视图类型名；参数为已确认是 ArrayBufferView 的值，返回静态文本，无错误。
+fn crypto_view_type_name(value: v8::Local<'_, v8::Value>) -> &'static str {
+    if value.is_float64_array() { "Float64" } else if value.is_float32_array() { "Float32" } else if value.is_data_view() { "DataView" } else { "Float16" }
 }

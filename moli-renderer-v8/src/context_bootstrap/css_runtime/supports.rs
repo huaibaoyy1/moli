@@ -3,6 +3,7 @@ mod properties;
 mod values;
 
 pub(crate) use condition::css_supports_condition_text;
+pub(crate) use properties::css_supports_property_value;
 
 use crate::webidl;
 use cssparser::{Parser, ParserInput};
@@ -20,8 +21,7 @@ use style_traits::{ParsingMode, ToCss};
 #[webidl(prefix = "CSS.supports")]
 struct CssSupportsConditionArgs {
     #[webidl(
-        required,
-        missing_message = "CSS.supports requires a conditionText or property/value pair"
+        required
     )]
     condition_text: String,
 }
@@ -29,9 +29,9 @@ struct CssSupportsConditionArgs {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "CSS.supports")]
 struct CssSupportsPropertyValueArgs {
-    #[webidl(required, missing_message = "CSS.supports requires a property")]
+    #[webidl(required)]
     property: String,
-    #[webidl(required, missing_message = "CSS.supports requires a value")]
+    #[webidl(required)]
     value: String,
 }
 

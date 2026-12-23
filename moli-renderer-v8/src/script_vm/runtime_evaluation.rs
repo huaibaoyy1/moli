@@ -129,7 +129,7 @@ impl ScriptVm {
         let owner = self
             .inspector_window_dispatch_scope_for_target(target)
             .ok_or_else(|| anyhow!("evaluation Realm is no longer live"))?;
-        let _ = result_mode;
+        let host_control = matches!(result_mode, RuntimeEvaluateResultMode::HostControl);
         if user_gesture {
             self._context_host
                 .borrow_mut()
@@ -142,12 +142,16 @@ impl ScriptVm {
         }
         let result = self.with_context_scope_by_ptr(owner.context_ptr, |scope, _| {
             let previous = enter_inspector_window_dispatch_scope(scope, owner);
-            let outcome = crate::execution::begin(
-                scope,
-                expression,
-                await_promise,
-                code_generation_policy.allows_unsafe_eval_blocked_by_csp(),
-            );
+            let outcome = if host_control {
+                crate::execution::begin_host_control(scope, expression)
+            } else {
+                crate::execution::begin(
+                    scope,
+                    expression,
+                    await_promise,
+                    code_generation_policy.allows_unsafe_eval_blocked_by_csp(),
+                )
+            };
             let checkpoint = Self::perform_microtask_checkpoints(scope, None);
             restore_inspector_window_dispatch_scope(scope, owner, &previous);
             checkpoint?;

@@ -24,7 +24,7 @@ struct MutationObserverTemplateMethodsDeclaration {
         callback = observer_runtime::mutation_observer_disconnect_callback
     )]
     disconnect: (),
-    #[webapi(enumerable, method, length = 2, callback = observer_runtime::mutation_observer_observe_callback)]
+    #[webapi(enumerable, method, length = 1, callback = observer_runtime::mutation_observer_observe_callback)]
     observe: (),
     #[webapi(enumerable, 
         method,

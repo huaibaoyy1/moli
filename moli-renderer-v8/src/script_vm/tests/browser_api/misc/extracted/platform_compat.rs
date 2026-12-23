@@ -400,7 +400,7 @@ fn zhihu_bot_detection_harness_fixture_matches_stable_moli_baseline() {
     assert_eq!(value["screenTouch"]["orientationType"], "landscape-primary");
     assert_eq!(value["screenTouch"]["touchType"], "function");
     assert_eq!(value["screenTouch"]["touchEventType"], "function");
-    assert_eq!(value["screenTouch"]["ontouchstartType"], "object");
+    assert_eq!(value["screenTouch"]["ontouchstartType"], "undefined");
 
     assert_eq!(value["canvasWebgl"]["canvasCtor"], "HTMLCanvasElement");
     assert_eq!(value["canvasWebgl"]["canvasTag"], "CANVAS");
@@ -417,7 +417,7 @@ fn zhihu_bot_detection_harness_fixture_matches_stable_moli_baseline() {
     assert_eq!(value["mediaSource"]["name"], "MediaSource");
     assert_eq!(value["mediaSource"]["staticName"], "isTypeSupported");
     assert_eq!(value["mediaSource"]["avc1"], true);
-    assert_eq!(value["mediaSource"]["vp09"], false);
+    assert_eq!(value["mediaSource"]["vp09"], true);
     assert_eq!(value["mediaSource"]["instanceOf"], true);
     assert_eq!(value["mediaSource"]["prototypeMatches"], true);
     assert_eq!(value["mediaSource"]["ownKeys"], serde_json::json!([]));
@@ -427,160 +427,30 @@ fn zhihu_bot_detection_harness_fixture_matches_stable_moli_baseline() {
     assert_eq!(value["storage"]["localStorageGetItemType"], "function");
     assert_eq!(value["storage"]["sessionStorageGetItemType"], "function");
 }
-#[tokio::test]
-async fn webassembly_compile_accepts_spec_valid_bounds_above_v8_instantiation_limits() {
-    let loader = ResourceRequestClient::new(&moli_fetch::FetchConfig::default()).expect("loader");
-    let mut vm = crate::runtime::PageVmTaskExecutorTestHarness::new(
-        url::Url::parse("https://wasm-declared-limits.test/").expect("test URL"),
-        &loader,
-    );
-    vm.document_runtime.note_dom_content_loaded_dispatched();
-    vm.eval(
-        r#"
+#[test]
+fn webassembly_rejects_bounds_above_implementation_limits_like_chrome() {
+    let mut vm = new_storage_test_vm("https://wasm-declared-limits.test/");
+    let result = vm
+        .eval(
+            r#"
         (() => {
-          globalThis.__wasmDeclaredLimitResults = [];
-          const memory64Maximum = new Uint8Array([
-            0,97,115,109,1,0,0,0,
-            5,10,1,5,0,128,128,128,128,128,128,64
-          ]);
-          const memory64Initial = new Uint8Array([
-            0,97,115,109,1,0,0,0,
-            5,9,1,4,128,128,128,128,128,128,64
-          ]);
-          const table32Initial = new Uint8Array([
-            0,97,115,109,1,0,0,0,
-            4,8,1,112,0,255,255,255,255,15
-          ]);
-          const record = value => __wasmDeclaredLimitResults.push(value);
-          record("shape:" + [
-            WebAssembly.Module.name,
-            WebAssembly.Module.length,
-            Object.prototype.propertyIsEnumerable.call(WebAssembly, "Module"),
-            WebAssembly.validate.name,
-            WebAssembly.validate.length,
-            Object.prototype.propertyIsEnumerable.call(WebAssembly, "validate"),
-            WebAssembly.compile.name,
-            WebAssembly.compile.length,
-            Object.prototype.propertyIsEnumerable.call(WebAssembly, "compile"),
-            WebAssembly.instantiate.name,
-            WebAssembly.instantiate.length,
-            Object.prototype.propertyIsEnumerable.call(WebAssembly, "instantiate"),
-            WebAssembly.Instance.name,
-            WebAssembly.Instance.length
-          ].join(":"));
-          record("validate:" + [
-            WebAssembly.validate(memory64Maximum),
-            WebAssembly.validate(memory64Initial),
-            WebAssembly.validate(table32Initial)
-          ].join(":"));
-          record("module-statics:" + ["exports", "imports", "customSections"]
-            .flatMap(name => [
-              typeof WebAssembly.Module[name],
-              WebAssembly.Module[name] && WebAssembly.Module[name].name,
-              WebAssembly.Module[name] && WebAssembly.Module[name].length,
-              Object.prototype.propertyIsEnumerable.call(WebAssembly.Module, name)
-            ]).join(":"));
-
-          const directMaximumModule = new WebAssembly.Module(memory64Maximum);
-          const directMaximumInstance = new WebAssembly.Instance(directMaximumModule);
-          record("direct-maximum:" + [
-            directMaximumModule instanceof WebAssembly.Module,
-            directMaximumInstance instanceof WebAssembly.Instance
-          ].join(":"));
-          const directInitialModule = new WebAssembly.Module(memory64Initial);
-          record("direct-initial-module:" +
-            (directInitialModule instanceof WebAssembly.Module));
-          try {
-            new WebAssembly.Instance(directInitialModule);
-            record("direct-initial-sync:resolved");
-          } catch (error) {
-            record("direct-initial-sync:" + error.constructor.name);
-          }
-          try {
-            new WebAssembly.Instance(structuredClone(directInitialModule));
-            record("direct-initial-clone:resolved");
-          } catch (error) {
-            record("direct-initial-clone:" + error.constructor.name);
-          }
-
-          const guarded = (label, bytes) => WebAssembly.compile(bytes).then(module => {
-            record(label + "-module:" + (module instanceof WebAssembly.Module));
-            try {
-              new WebAssembly.Instance(module);
-              record(label + "-sync:resolved");
-            } catch (error) {
-              record(label + "-sync:" + error.constructor.name);
-            }
-            const clone = structuredClone(module);
-            try {
-              new WebAssembly.Instance(clone);
-              record(label + "-clone:resolved");
-            } catch (error) {
-              record(label + "-clone:" + error.constructor.name);
-            }
-            return WebAssembly.instantiate(module).then(
-              () => record(label + "-async:resolved"),
-              error => record(label + "-async:" + error.constructor.name)
-            );
-          });
-
-          Promise.all([
-            WebAssembly.compile(memory64Maximum).then(module =>
-              WebAssembly.instantiate(module).then(instance => {
-                record("maximum:" + [
-                  module instanceof WebAssembly.Module,
-                  instance instanceof WebAssembly.Instance
-                ].join(":"));
-              })
-            ),
-            guarded("memory-initial", memory64Initial),
-            guarded("table-initial", table32Initial)
-          ]).then(
-            () => record("done"),
-            error => record("unexpected:" + error.constructor.name + ":" + error.message)
-          );
-          return "scheduled";
+          const header = [0,97,115,109,1,0,0,0];
+          const sources = {
+            memoryMaximum: [5,10,1,5,0,128,128,128,128,128,128,64],
+            memoryInitial: [5,9,1,4,128,128,128,128,128,128,64],
+            tableInitial: [4,8,1,112,0,255,255,255,255,15]
+          };
+          return JSON.stringify(Object.entries(sources).map(([name, body]) => {
+            const bytes = new Uint8Array([...header, ...body]);
+            try { new WebAssembly.Module(bytes); return [name, WebAssembly.validate(bytes), 'ok']; }
+            catch (error) { return [name, WebAssembly.validate(bytes), error.name]; }
+          }));
         })()
         "#,
-    )
-    .expect("WebAssembly declared-limit setup should evaluate");
-
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    loop {
-        if vm
-            .eval("__wasmDeclaredLimitResults.includes('done')")
-            .expect("WebAssembly declared-limit completion should evaluate")
-            == "true"
-        {
-            break;
-        }
-
-        if vm
-            .run_one_oldest_ready_page_task_executor_turn(&loader)
-            .await
-            .expect("production selected Page-task dispatcher should run")
-        {
-            continue;
-        }
-
-        let remaining = deadline
-            .checked_duration_since(std::time::Instant::now())
-            .expect("WebAssembly declared-limit foreground task should settle before timeout");
-        let arrived = tokio::time::timeout(remaining, vm.wait_for_v8_foreground_task_arrival())
-            .await
-            .expect("WebAssembly declared-limit foreground task should settle before timeout");
-        assert!(
-            arrived,
-            "V8 foreground source closed before the declared-limit task arrived"
-        );
-    }
-    let result = vm
-        .eval("__wasmDeclaredLimitResults.slice().sort().join('|')")
-        .expect("WebAssembly declared-limit results should evaluate");
-    assert_eq!(
-        result,
-        "direct-initial-clone:RangeError|direct-initial-module:true|direct-initial-sync:RangeError|direct-maximum:true:true|done|maximum:true:true|memory-initial-async:RangeError|memory-initial-clone:RangeError|memory-initial-module:true|memory-initial-sync:RangeError|module-statics:function:exports:1:true:function:imports:1:true:function:customSections:2:true|shape:Module:1:false:validate:1:true:compile:1:true:instantiate:1:true:Instance:1|table-initial-async:RangeError|table-initial-clone:RangeError|table-initial-module:true|table-initial-sync:RangeError|validate:true:true:true"
-    );
+        )
+        .expect("WebAssembly declared limits should evaluate");
+    // 与 Chrome 154 实测一致：超过实现上限的声明在编译阶段就被拒绝。
+    assert_eq!(result, r#"[["memoryMaximum",false,"CompileError"],["memoryInitial",false,"CompileError"],["tableInitial",false,"CompileError"]]"#);
 }
 #[test]
 fn webassembly_streaming_apis_compile_and_instantiate_response_bodies() {
@@ -790,108 +660,28 @@ fn webassembly_streaming_apis_use_response_internal_slots() {
         .expect("WebAssembly streaming internal slot results should evaluate");
     assert_eq!(result, "compile:true|instantiate:true:true");
 }
+/// WebAssembly 只露出 Chrome 154 自带的成员：没有提案阶段的接口，也没有宿主标记；流式函数不能 `new`。
 #[test]
-fn webassembly_runtime_exposes_type_reflection_surface() {
-    let mut vm = new_storage_test_vm("https://wasm-type-reflection.test/");
-
+fn webassembly_namespace_matches_chrome_surface() {
+    let mut vm = new_storage_test_vm("https://wasm-surface.test/");
     let result = vm
         .eval(
             r#"
             (() => {
-              const throwsName = callback => {
-                try {
-                  callback();
-                  return "none";
-                } catch (error) {
-                  return error && error.name;
-                }
-              };
-
-              const memory = new WebAssembly.Memory({ minimum: 2, maximum: 4 });
-              const memoryType = memory.type();
-              const table = new WebAssembly.Table({ element: "funcref", minimum: 1, maximum: 3 });
-              const tableType = table.type();
-              const global = new WebAssembly.Global({ value: "funcref", mutable: false });
-              const globalType = global.type();
-              const mutableGlobal = new WebAssembly.Global({ value: "i32", mutable: true });
-              const globalValueSetter = Object.getOwnPropertyDescriptor(WebAssembly.Global.prototype, "value").set;
-              const missingSetterResult = globalValueSetter.call(mutableGlobal);
-              const globalConstructorOrder = [];
-              new WebAssembly.Global({
-                get value() {
-                  globalConstructorOrder.push("descriptor value");
-                  return {
-                    toString() {
-                      globalConstructorOrder.push("descriptor value toString");
-                      return "f64";
-                    }
-                  };
-                },
-                get mutable() {
-                  globalConstructorOrder.push("descriptor mutable");
-                  return false;
-                }
-              }, {
-                valueOf() {
-                  globalConstructorOrder.push("value valueOf()");
-                }
-              });
-              const arrayFrom = Array.from;
-              Array.from = () => { throw new Error("WebAssembly descriptor reflection must not use Array.from"); };
-              const tag = new WebAssembly.Tag({
-                parameters: { 0: "i32", 1: "i64", length: 2 }
-              });
-              Array.from = arrayFrom;
-              const tagType = tag.type();
-              const exception = new WebAssembly.Exception(tag, [7, 9n]);
-              const fakeMemory = { buffer: { byteLength: 65536 } };
-              Object.setPrototypeOf(fakeMemory, WebAssembly.Memory.prototype);
-              const fakeTable = { length: 1 };
-              Object.setPrototypeOf(fakeTable, WebAssembly.Table.prototype);
-              const namespaceInstanceDescriptor =
-                Object.getOwnPropertyDescriptor(WebAssembly, "namespaceInstance");
-
+              const name = callback => { try { callback(); return "none"; } catch (error) { return error.name; } };
               return JSON.stringify({
-                memoryTypeMinimum: memoryType.minimum,
-                memoryTypeMaximum: memoryType.maximum,
-                memoryBothBounds: throwsName(() => new WebAssembly.Memory({ initial: 1, minimum: 1 })),
-                memoryPlainReceiver: throwsName(() => WebAssembly.Memory.prototype.type.call({ buffer: { byteLength: 65536 } })),
-                memorySpoofedReceiver: throwsName(() => WebAssembly.Memory.prototype.type.call(fakeMemory)),
-                tableTypeMinimum: tableType.minimum,
-                tableTypeMaximum: tableType.maximum,
-                tableTypeElement: tableType.element,
-                tableBothBounds: throwsName(() => new WebAssembly.Table({ element: "anyfunc", initial: 0, minimum: 0 })),
-                tablePlainReceiver: throwsName(() => WebAssembly.Table.prototype.type.call({ length: 1 })),
-                tableSpoofedReceiver: throwsName(() => WebAssembly.Table.prototype.type.call(fakeTable)),
-                globalTypeMutable: globalType.mutable,
-                globalTypeValue: globalType.value,
-                globalTypeKeys: Object.getOwnPropertyNames(globalType),
-                globalValueSetterName: globalValueSetter.name,
-                globalValueSetterLength: globalValueSetter.length,
-                missingSetterResult,
-                missingSetterValue: mutableGlobal.value,
-                globalConstructorOrder: globalConstructorOrder.join("|"),
-                wasmFunction: typeof WebAssembly.Function,
-                tagType,
-                exceptionLength: WebAssembly.Exception.length,
-                exceptionOutOfRange: throwsName(() => exception.getArg(tag, 2)),
-                exceptionValue: String(exception.getArg(tag, 1)),
-                namespaceInstanceName: WebAssembly.namespaceInstance.name,
-                namespaceInstanceLength: WebAssembly.namespaceInstance.length,
-                namespaceInstanceEnumerable: namespaceInstanceDescriptor.enumerable,
-                namespaceInstanceWritable: namespaceInstanceDescriptor.writable,
-                namespaceInstanceConfigurable: namespaceInstanceDescriptor.configurable,
-                namespaceInstancePlainObject: throwsName(() => WebAssembly.namespaceInstance({})),
-                namespaceInstanceMissing: throwsName(() => WebAssembly.namespaceInstance())
+                names: Object.getOwnPropertyNames(WebAssembly).sort().join(),
+                types: ["Memory", "Table", "Global", "Tag"].filter(key => "type" in WebAssembly[key].prototype),
+                streaming: ["compileStreaming", "instantiateStreaming"].map(key => [Object.hasOwn(WebAssembly[key], "prototype"), WebAssembly[key].length, name(() => new WebAssembly[key]())]),
+                minimum: name(() => new WebAssembly.Memory({ minimum: 1 })),
               });
             })()
             "#,
         )
-        .expect("WebAssembly type reflection probe should evaluate");
-
+        .expect("WebAssembly surface probe should evaluate");
     assert_eq!(
         result,
-        r#"{"memoryTypeMinimum":2,"memoryTypeMaximum":4,"memoryBothBounds":"TypeError","memoryPlainReceiver":"TypeError","memorySpoofedReceiver":"TypeError","tableTypeMinimum":1,"tableTypeMaximum":3,"tableTypeElement":"funcref","tableBothBounds":"TypeError","tablePlainReceiver":"TypeError","tableSpoofedReceiver":"TypeError","globalTypeMutable":false,"globalTypeValue":"funcref","globalTypeKeys":["mutable","value"],"globalValueSetterName":"set value","globalValueSetterLength":1,"missingSetterValue":0,"globalConstructorOrder":"descriptor mutable|descriptor value|descriptor value toString|value valueOf()","wasmFunction":"undefined","tagType":{"parameters":["i32","i64"]},"exceptionLength":2,"exceptionOutOfRange":"RangeError","exceptionValue":"9","namespaceInstanceName":"namespaceInstance","namespaceInstanceLength":1,"namespaceInstanceEnumerable":false,"namespaceInstanceWritable":true,"namespaceInstanceConfigurable":true,"namespaceInstancePlainObject":"TypeError","namespaceInstanceMissing":"TypeError"}"#
+        r#"{"names":"CompileError,Exception,Global,Instance,JSTag,LinkError,Memory,Module,RuntimeError,SuspendError,Suspending,Table,Tag,compile,compileStreaming,instantiate,instantiateStreaming,promising,validate","types":[],"streaming":[[false,1,"TypeError"],[false,1,"TypeError"]],"minimum":"TypeError"}"#
     );
 }
 #[test]
@@ -981,10 +771,6 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   return error && error.name;
                 }
               };
-              const presentationStyleGetter = Object.getOwnPropertyDescriptor(
-                ClipboardItem.prototype,
-                "presentationStyle"
-              ).get;
               const typesGetter = Object.getOwnPropertyDescriptor(
                 ClipboardItem.prototype,
                 "types"
@@ -1074,13 +860,12 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   Object.getPrototypeOf(item) === ClipboardItem.prototype,
                   Object.prototype.toString.call(item),
                   Object.keys(item).join(","),
-                  item.presentationStyle,
+                  "presentationStyle" in item,
                   item.types.join(","),
                   Object.isFrozen(item.types),
                   Object.keys(ClipboardItem.prototype).join(",")
                 ],
                 itemMembers: [
-                  accessor(ClipboardItem.prototype, "presentationStyle"),
                   accessor(ClipboardItem.prototype, "types"),
                   method(ClipboardItem.prototype, "getType"),
                   method(ClipboardItem, "supports")
@@ -1097,7 +882,6 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
                   errorName(() => new ClipboardItem()),
                   errorName(() => new ClipboardItem(null)),
                   errorName(() => new ClipboardItem({})),
-                  errorName(() => presentationStyleGetter.call({})),
                   errorName(() => typesGetter.call({}))
                 ]
               });
@@ -1108,11 +892,12 @@ fn async_clipboard_interfaces_are_branded_and_round_trip_text_data() {
 
     assert_eq!(
         shape,
-        r#"{"constructors":["function","Clipboard",0,"function","ClipboardItem",1],"clipboard":[true,true,true,true,"[object Clipboard]","","read,readText,write,writeText"],"methods":["function:read:0:true:true:true","function:readText:0:true:true:true","function:write:1:true:true:true","function:writeText:1:true:true:true"],"item":[true,true,"[object ClipboardItem]","","inline","text/plain,not a/real type",true,"presentationStyle,types,getType"],"itemMembers":["function:get presentationStyle:0:undefined:true:true","function:get types:0:undefined:true:true","function:getType:1:true:true:true","function:supports:1:true:true:true"],"supports":[true,true,false],"syncErrors":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"]}"#
+        r#"{"constructors":["function","Clipboard",0,"function","ClipboardItem",1],"clipboard":[true,true,true,true,"[object Clipboard]","","onclipboardchange,read,readText,write,writeText"],"methods":["function:read:0:true:true:true","function:readText:0:true:true:true","function:write:1:true:true:true","function:writeText:1:true:true:true"],"item":[true,true,"[object ClipboardItem]","",false,"text/plain,not a/real type",true,"types,getType"],"itemMembers":["function:get types:0:undefined:true:true","function:getType:1:true:true:true","function:supports:1:true:true:true"],"supports":[true,true,false],"syncErrors":["TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError"]}"#
     );
 
     vm.eval("0")
         .expect("Async Clipboard promise operations should drain");
+    vm.drain_file_reading_tasks_for_test();
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__asyncClipboardProbe)")
             .expect("Async Clipboard promise result should evaluate"),
@@ -1488,7 +1273,7 @@ fn zhihu_probe_location_shape_matches_chromium_branding() {
 
     assert_eq!(
         result,
-        r#"{"ctorType":"function","ctorName":"Location","tag":"[object Location]","protoCtor":"Location","instanceofLocation":true,"ownHref":true,"ownAssign":true,"ownToString":true,"tagValue":"Location","operationKeys":"assign,replace,reload,toString","operations":"assign:function:assign:1:true:false:false:true:false:true|replace:function:replace:1:true:false:false:true:false:true|reload:function:reload:0:true:false:false:true:false:true|toString:function:toString:0:true:false:false:true:false:true","illegal":"Illegal constructor"}"#
+        r#"{"ctorType":"function","ctorName":"Location","tag":"[object Location]","protoCtor":"Location","instanceofLocation":true,"ownHref":true,"ownAssign":true,"ownToString":true,"tagValue":"Location","operationKeys":"assign,reload,replace,toString","operations":"assign:function:assign:1:true:false:false:true:false:true|replace:function:replace:1:true:false:false:true:false:true|reload:function:reload:0:true:false:false:true:false:true|toString:function:toString:0:true:false:false:true:false:true","illegal":"Failed to construct 'Location': Illegal constructor"}"#
     );
 }
 #[test]

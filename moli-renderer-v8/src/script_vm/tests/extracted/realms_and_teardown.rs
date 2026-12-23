@@ -1867,6 +1867,7 @@ async fn empty_named_preload_materializes_child_isolated_world() {
         world_name: Some("playwright-utility".to_owned()),
         has_bidi_channel_argument: false,
         bidi_channel_handoffs: Vec::new(),
+        host_target: None,
     }]);
 
     vm.eval(

@@ -4,7 +4,7 @@ use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Field, Fields, GenericParam, LitStr};
 
 use crate::attrs::{
-    RenameRule, apply_rename_rule, default_required_arg_message, field_ident, field_member_name,
+    RenameRule, apply_rename_rule, field_ident, field_member_name,
     parse_container_attrs, parse_enum_attrs, parse_field_attrs, parse_variant_attrs,
 };
 use crate::converter::{
@@ -18,36 +18,23 @@ pub(crate) fn expand_webidl_args(input: DeriveInput) -> Result<proc_macro2::Toke
     let attrs = parse_container_attrs(&input.attrs)?;
     let prefix = attrs
         .prefix
-        .unwrap_or_else(|| LitStr::new(&struct_name.to_string(), proc_macro2::Span::call_site()));
+        .unwrap_or_else(|| LitStr::new("", proc_macro2::Span::call_site()));
     let (impl_generics, ty_generics, where_clause, scope_lifetime) =
         impl_parts_for_scope(&generics, attrs.scope_lifetime.as_ref(), struct_name.span())?;
     let fields = named_fields(&input.data)?;
 
     // Arity is checked before any conversion, including custom parsers. A
     // missing later argument must not invoke an earlier argument's toString.
-    let required_checks = fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let attrs = parse_field_attrs(field)?;
-            if !attrs.required {
-                return Ok(quote! {});
-            }
-            let ident = field_ident(field)?;
-            let index = attrs.index.unwrap_or(index) as i32;
-            let message = attrs
-                .missing_message
-                .clone()
-                .unwrap_or_else(|| default_required_arg_message(&prefix, &ident, &attrs));
-            Ok(quote! {
-                if args.length() <= #index {
-                    return ::std::result::Result::Err(
-                        ::moli_webidl::WebIdlError::custom_message(#message),
-                    );
-                }
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
+    let mut required = 0;
+    for (index, field) in fields.iter().enumerate() {
+        let attrs = parse_field_attrs(field)?;
+        if attrs.required { required = required.max(attrs.index.unwrap_or(index) + 1); }
+    }
+    let required_check = (required > 0).then(|| quote! {
+        if (args.length() as usize) < #required {
+            return ::std::result::Result::Err(::moli_webidl::WebIdlError::missing_arguments(::moli_webidl::Context::argument(#prefix, #required), #required, args.length() as usize));
+        }
+    });
     let bindings = fields
         .iter()
         .enumerate()
@@ -64,7 +51,7 @@ pub(crate) fn expand_webidl_args(input: DeriveInput) -> Result<proc_macro2::Toke
                 scope: &mut v8::PinScope<#scope_lifetime, '_>,
                 args: &v8::FunctionCallbackArguments<#scope_lifetime>,
             ) -> ::std::result::Result<Self, ::moli_webidl::WebIdlError> {
-                #(#required_checks)*
+                #required_check
                 #(#bindings)*
                 ::std::result::Result::Ok(Self {
                     #(#idents),*
@@ -82,7 +69,7 @@ pub(crate) fn expand_webidl_dictionary(
     let attrs = parse_container_attrs(&input.attrs)?;
     let prefix = attrs
         .prefix
-        .unwrap_or_else(|| LitStr::new(&struct_name.to_string(), proc_macro2::Span::call_site()));
+        .unwrap_or_else(|| LitStr::new(struct_name.to_string().trim_end_matches("Members"), proc_macro2::Span::call_site()));
     let (impl_generics, ty_generics, where_clause, scope_lifetime) =
         impl_parts_for_scope(&generics, attrs.scope_lifetime.as_ref(), struct_name.span())?;
     let rename_all = attrs.rename_all.unwrap_or(RenameRule::CamelCase);
@@ -96,9 +83,14 @@ pub(crate) fn expand_webidl_dictionary(
         .iter()
         .map(field_ident)
         .collect::<Result<Vec<_>, _>>()?;
+    let mut has_required = false;
+    for field in &fields { has_required |= parse_field_attrs(field)?.required; }
 
     Ok(quote! {
         impl #impl_generics ::moli_webidl::WebIdlDictionary<#scope_lifetime> for #struct_name #ty_generics #where_clause {
+            const NAME: &'static str = #prefix;
+            const HAS_REQUIRED: bool = #has_required;
+
             fn parse_dictionary(
                 scope: &mut v8::PinScope<#scope_lifetime, '_>,
                 object: v8::Local<#scope_lifetime, v8::Object>,

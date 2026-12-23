@@ -16,6 +16,14 @@ pub fn invoke_web_api_constructor<'s>(
     callback: MemberCallback,
     _callback_name: &'static str,
 ) {
+    // 命名构造器与元素接口共用实例类型，报错时要用页面实际调用的名字。
+    let name = match _callback_name {
+        name if name.ends_with("image_constructor_callback") => "Image",
+        name if name.ends_with("audio_constructor_callback") => "Audio",
+        name if name.ends_with("option_constructor_callback") => "Option",
+        _ => interface.name(),
+    };
+    if crate::throw_constructor_misuse(scope, &args, name) { return; }
     let receiver = args.this();
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
@@ -28,7 +36,7 @@ pub fn invoke_web_api_constructor<'s>(
     {
         let message =
             v8::String::new(scope, &error.to_string()).expect("constructor identity error");
-        let exception = v8::Exception::type_error(scope, message);
+        let exception = moli_v8_util::type_error(scope, message);
         scope.throw_exception(exception);
     }
     #[cfg(debug_assertions)]
@@ -82,6 +90,11 @@ pub fn throw_illegal_invocation(scope: &mut v8::PinScope<'_, '_>) {
     throw_illegal_invocation_with_context(scope, "Illegal invocation");
 }
 
+/// 抛出缺少必填参数的 `TypeError`；`required` 为必填个数，`present` 为实际个数，前缀由传播回调或 Promise 适配器补全。
+pub fn throw_missing_arguments(scope: &mut v8::PinScope<'_, '_>, required: i32, present: i32) {
+    moli_v8_util::throw_type_error(scope, &format!("{required} argument{} required, but only {present} present.", if required == 1 { "" } else { "s" }));
+}
+
 /// 在当前 callback realm 构造具有成员上下文的非法 receiver 异常。
 ///
 /// 参数：`scope` 为当前 V8 作用域；`message` 是声明生成的浏览器错误文本。
@@ -89,7 +102,7 @@ pub fn throw_illegal_invocation(scope: &mut v8::PinScope<'_, '_>) {
 /// 注意事项：仅在 receiver 失败后调用，不读取 JS 接口名或原型，也不分配正常调用的 Promise。
 fn throw_illegal_invocation_with_context(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let message = v8::String::new(scope, message).expect("illegal invocation message");
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     scope.throw_exception(exception);
 }
 
@@ -107,15 +120,19 @@ pub fn throw_promise_illegal_invocation(scope: &mut v8::PinScope<'_, '_>, interf
 
 /// 捕获 Promise 成员的 receiver 或参数转换异常，并在回调 realm 创建拒绝的 Promise。
 ///
-/// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调。
+/// 参数：`scope` 为当前作用域；`args` 为原调用参数；`rv` 为返回值；`callback` 为已生成的回调；`interface`/`member`/`getter` 用于补全拒绝原因的前缀，因为异常不会再经过 V8 传播回调；`wraps_result` 表示是否把非 Promise 结果包成已兑现的 Promise。
 /// 返回值：无，通过 `rv` 返回原结果或拒绝的 Promise。
 /// 异常：普通异常转为拒绝；V8 执行终止保持原样，不转换。
-/// 注意事项：成功时不额外包装结果，从而保留缓存的 Promise 身份并避免重复分配。
+/// 注意事项：结果已是 Promise 时原样返回，从而保留缓存的 Promise 身份。
 pub fn invoke_promise_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s>,
     callback: MemberCallback,
+    interface: &str,
+    member: &str,
+    getter: bool,
+    wraps_result: bool,
 ) {
     v8::tc_scope!(let scope, scope);
     callback(scope, args, rv);
@@ -124,9 +141,17 @@ pub fn invoke_promise_callback<'s>(
         return;
     }
     let Some(exception) = scope.exception() else {
+        // WebIDL 规定这类成员必定返回 Promise；同步得到结果的回调在这里统一包装。
+        let result = rv.get(scope);
+        if wraps_result && !result.is_promise() && let Some(resolver) = v8::PromiseResolver::new(scope) && resolver.resolve(scope, result).is_some() {
+            rv.set(resolver.get_promise(scope).into());
+        }
         return;
     };
     scope.reset();
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception) {
+        moli_v8_util::apply_exception_context(scope, object, interface, member, if getter { 3 } else { 2 });
+    }
     // The callback's current realm supplies both TypeError and Promise, even
     // when its receiver or caller belongs to a different realm.
     let Some(resolver) = v8::PromiseResolver::new(scope) else {

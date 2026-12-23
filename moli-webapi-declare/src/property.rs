@@ -304,8 +304,10 @@ where
 
 pub fn illegal_constructor_callback(
     scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
+    args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    moli_v8_util::throw_type_error(scope, "Illegal constructor");
+    const MESSAGE: &str = "Illegal constructor";
+    // `new X()` 的接口名前缀由传播回调补上；直接调用 `X()` 没有前缀。
+    if args.is_construct_call() { moli_v8_util::throw_type_error_with_detail(scope, MESSAGE, MESSAGE) } else { moli_v8_util::throw_type_error(scope, MESSAGE) }
 }

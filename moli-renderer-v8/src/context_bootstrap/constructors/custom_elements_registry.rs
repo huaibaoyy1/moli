@@ -35,13 +35,11 @@ struct CustomElementRegistryPrototypeMethodsDeclaration {
 #[webidl(prefix = "CustomElementRegistry.define")]
 struct CustomElementsDefineArgs<'s> {
     #[webidl(
-        required,
-        missing_message = "customElements.define(name, constructor) requires a name"
+        required
     )]
     name: String,
     #[webidl(
-        required,
-        missing_message = "customElements.define(name, constructor) requires a constructor function"
+        required
     )]
     constructor: v8::Local<'s, v8::Function>,
     #[webidl(dictionary)]
@@ -73,7 +71,7 @@ struct CustomElementsGetNameArgs<'s> {
 struct CustomElementsUpgradeArgs<'s> {
     #[webidl(
         required,
-        missing_message = "customElements.upgrade(root) requires a Node root"
+        interface = web_api_interfaces::Node
     )]
     root: v8::Local<'s, v8::Object>,
 }
@@ -82,8 +80,7 @@ struct CustomElementsUpgradeArgs<'s> {
 #[webidl(prefix = "CustomElementRegistry.initialize")]
 struct CustomElementsInitializeArgs<'s> {
     #[webidl(
-        required,
-        missing_message = "customElements.initialize(root) requires a Node root"
+        required
     )]
     root: v8::Local<'s, v8::Object>,
 }
@@ -113,13 +110,6 @@ pub(in crate::context_bootstrap) fn custom_elements_registry_constructor_callbac
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'CustomElementRegistry': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         throw_type_error(
             scope,
@@ -169,8 +159,7 @@ pub(in crate::context_bootstrap) fn custom_elements_define_callback<'s>(
                 throw_type_error(scope, &message);
                 return;
             }
-            let exception = dom_exception_value(scope, &err.message(), err.dom_exception_name());
-            scope.throw_exception(exception);
+            throw_dom_exception_value(scope, &err.message(), err.dom_exception_name());
             return;
         }
     };
@@ -336,24 +325,14 @@ pub(in crate::context_bootstrap) fn custom_elements_initialize_callback<'s>(
         .node(root_handle)
         .is_some_and(crate::dom::native::Node::is_document)
     {
-        let exception = dom_exception_value(
-            scope,
-            "Global custom element registry cannot initialize a Document root",
-            "NotSupportedError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Global custom element registry cannot initialize a Document root", "NotSupportedError");
         return;
     }
     let Some(root_document) = (unsafe { &*host_ptr })
         .dom_host()
         .owner_document_handle(root_handle)
     else {
-        let exception = dom_exception_value(
-            scope,
-            "CustomElementRegistry cannot initialize a root without an owner document",
-            "NotSupportedError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "CustomElementRegistry cannot initialize a root without an owner document", "NotSupportedError");
         return;
     };
     if !custom_elements::registry_association_matches_document_default(
@@ -361,12 +340,7 @@ pub(in crate::context_bootstrap) fn custom_elements_initialize_callback<'s>(
         root_document,
         registry_association,
     ) {
-        let exception = dom_exception_value(
-            scope,
-            "CustomElementRegistry belongs to a different document.",
-            "NotSupportedError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "CustomElementRegistry belongs to a different document.", "NotSupportedError");
         return;
     }
     custom_elements::with_custom_element_reaction_scope(scope, host_ptr, |scope| {
@@ -385,7 +359,7 @@ fn invalid_custom_element_name_promise<'s>(
 ) -> Option<v8::Local<'s, v8::Promise>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
-    let message = format!("Invalid custom element name `{name}`");
+    let message = format!("\"{name}\" is not a valid custom element name");
     let error = dom_exception_value(scope, &message, "SyntaxError");
     let _ = resolver.reject(scope, error);
     Some(promise)

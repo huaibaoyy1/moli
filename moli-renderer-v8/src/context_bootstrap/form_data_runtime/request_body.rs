@@ -3,8 +3,6 @@ use super::*;
 use crate::blob;
 use moli_multipart::{MultipartFormDataPart, MultipartFormDataPartValue};
 
-const FORM_DATA_MULTIPART_BOUNDARY_PREFIX: &str = "----MoliFormDataBoundary";
-
 pub(crate) fn form_data_request_body<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
@@ -13,17 +11,12 @@ pub(crate) fn form_data_request_body<'s>(
         return None;
     }
     let entries = form_data_entries(scope, object);
-    Some(form_data_entries_multipart_body_with_prefix(
-        scope,
-        &entries,
-        FORM_DATA_MULTIPART_BOUNDARY_PREFIX,
-    ))
+    Some(form_data_entries_multipart_body(scope, &entries))
 }
 
-pub(crate) fn form_data_entries_multipart_body_with_prefix<'s>(
+pub(crate) fn form_data_entries_multipart_body<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     entries: &[(String, v8::Global<v8::Value>)],
-    boundary_prefix: &str,
 ) -> (Vec<u8>, String) {
     let parts = entries
         .iter()
@@ -35,7 +28,7 @@ pub(crate) fn form_data_entries_multipart_body_with_prefix<'s>(
             }
         })
         .collect::<Vec<_>>();
-    moli_multipart::serialize_multipart_form_data_with_prefix(&parts, boundary_prefix)
+    moli_multipart::serialize_multipart_form_data(&parts)
 }
 
 fn form_data_request_value<'s>(

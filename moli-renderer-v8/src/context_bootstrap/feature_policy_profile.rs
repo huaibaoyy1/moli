@@ -7,19 +7,20 @@ use serde_json::Value;
 
 pub(crate) const ORIGIN_SLOT: &str = "__moliFeaturePolicyOrigin";
 
+/// Chrome 154 顶层同源文档的功能名，顺序与浏览器一致；没有 `featurePolicy` 配置时两个列表都使用它。
+const DEFAULT_FEATURES: &[&str] = &["geolocation", "ch-ua-full-version-list", "cross-origin-isolated", "screen-wake-lock", "on-device-speech-recognition", "translator", "publickey-credentials-get", "ch-ua-arch", "compute-pressure", "ch-prefers-reduced-transparency", "deferred-fetch", "usb", "ch-save-data", "publickey-credentials-create", "deferred-fetch-minimal", "ch-downlink", "ch-ua-form-factors", "otp-credentials", "payment", "ch-ua", "ch-ua-model", "ch-ect", "autoplay", "camera", "language-detector", "private-state-token-issuance", "digital-credentials-get", "accelerometer", "ch-ua-platform-version", "idle-detection", "language-model", "interest-cohort", "ch-viewport-height", "captured-surface-control", "local-fonts", "ch-ua-platform", "midi", "ch-ua-full-version", "xr-spatial-tracking", "clipboard-read", "gamepad", "display-capture", "keyboard-map", "aria-notify", "local-network", "ch-ua-high-entropy-values", "ch-width", "ch-prefers-reduced-motion", "browsing-topics", "encrypted-media", "local-network-access", "gyroscope", "serial", "ch-rtt", "ch-ua-mobile", "window-management", "unload", "ch-dpr", "ch-prefers-color-scheme", "ch-ua-wow64", "fullscreen", "identity-credentials-get", "private-state-token-redemption", "hid", "summarizer", "ch-ua-bitness", "storage-access", "sync-xhr", "ch-device-memory", "ch-viewport-width", "picture-in-picture", "loopback-network", "magnetometer", "clipboard-write", "microphone"];
+
 /// 读取 Huaibao 的功能列表；参数为当前作用域、原生 receiver 和字段名，返回字符串数组，缺失时为空；不得把 JSON 字段名当成功能名。
 fn features(
     scope: &mut v8::PinScope<'_, '_>,
     receiver: v8::Local<'_, v8::Object>,
     field: &str,
 ) -> Vec<String> {
-    let Some(profile) = fingerprint_profile::for_object(scope, receiver) else {
-        return Vec::new();
+    let profile = fingerprint_profile::for_object(scope, receiver);
+    let Some(policy) = profile.as_ref().and_then(|profile| profile.section("featurePolicy")) else {
+        return DEFAULT_FEATURES.iter().map(|name| (*name).to_owned()).collect();
     };
-    match profile
-        .section("featurePolicy")
-        .and_then(|policy| policy.get(field))
-    {
+    match policy.get(field) {
         Some(Value::String(list)) => list
             .split(',')
             .filter(|item| !item.is_empty())
@@ -34,9 +35,9 @@ fn features(
     }
 }
 
-/// 校验 FeaturePolicy 的原生实例；参数为作用域和 receiver，返回合法性，非法时抛 TypeError；公开原型和作者伪造对象没有权限。
+/// 校验 PermissionsPolicy（别名 `FeaturePolicy`）的原生实例；参数为作用域和 receiver，返回合法性，非法时抛 TypeError；公开原型和作者伪造对象没有权限。
 fn receiver<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> bool {
-    if web_api_interfaces::FeaturePolicy::is_instance(scope, object) {
+    if web_api_interfaces::PermissionsPolicy::is_instance(scope, object) {
         true
     } else {
         throw_type_error(scope, "Illegal invocation");

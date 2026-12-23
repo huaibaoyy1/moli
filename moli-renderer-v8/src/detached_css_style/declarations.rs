@@ -30,12 +30,13 @@ use crate::native_bridge::element::{
     cssom_text_decoration_line_value_is_compat, serialize_animation_range_shorthand,
     serialize_animation_shorthand_from_longhands, serialize_transition_shorthand_from_longhands,
 };
-use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
+use moli_webapi_declare::WebApiObject;
 
 const STYLE_NAMES_SLOT: &str = "__moliStyleNames";
 const STYLE_INDEXED_LENGTH_SLOT: &str = "__moliStyleIndexedLength";
 const STYLE_INTERFACE_SLOT: &str = "__moliStyleInterface";
 const STYLE_CHANGE_CALLBACK_SLOT: &str = "__moliStyleChangeCallback";
+const STYLE_PARENT_RULE_SLOT: &str = "__moliStyleParentRule";
 const STYLE_STYLO_DECLARATION_BLOCK_SLOT: &str = "__moliStyleStyloDeclarationBlock";
 const STYLE_STYLO_DECLARATION_BLOCK_ID_SLOT: &str = "__moliStyleStyloDeclarationBlockId";
 const STYLE_PRIORITY_PREFIX: &str = "__moliStylePriority:";
@@ -154,68 +155,3 @@ struct LightweightCssStylePropertiesDeclaration<'scope> {
     #[webapi(slot = STYLE_NAMES_SLOT)]
     names: v8::Local<'scope, v8::Array>,
 }
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::CSSFontFaceDescriptors,
-    own_to_string_tag = "CSSFontFaceDescriptors"
-)]
-struct LightweightCssFontFaceDescriptorsDeclaration<'scope> {
-    #[webapi(slot = STYLE_INTERFACE_SLOT)]
-    interface: &'static str,
-    #[webapi(slot = STYLE_NAMES_SLOT)]
-    names: v8::Local<'scope, v8::Array>,
-}
-
-#[derive(WebApiObject)]
-#[webapi(
-    interface = web_api_interfaces::CSSPageDescriptors,
-    own_to_string_tag = "CSSPageDescriptors"
-)]
-struct LightweightCssPageDescriptorsDeclaration<'scope> {
-    #[webapi(slot = STYLE_INTERFACE_SLOT)]
-    interface: &'static str,
-    #[webapi(slot = STYLE_NAMES_SLOT)]
-    names: v8::Local<'scope, v8::Array>,
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::CSSStyleProperties)]
-struct LightweightCssStylePrototypeDeclaration {
-    #[webapi(
-        accessor_property,
-        getter = style_length_getter_callback,
-        enumerable
-    )]
-    length: (),
-    #[webapi(
-        accessor_property = "cssText",
-        getter = style_css_text_getter_callback,
-        setter = style_css_text_setter_callback,
-        enumerable
-    )]
-    css_text: (),
-    #[webapi(method = "setProperty", length = 2, callback = style_set_property_callback)]
-    set_property: (),
-    #[webapi(
-        method = "getPropertyValue",
-        length = 1,
-        callback = style_get_property_value_callback
-    )]
-    get_property_value: (),
-    #[webapi(
-        method = "removeProperty",
-        length = 1,
-        callback = style_remove_property_callback
-    )]
-    remove_property: (),
-    #[webapi(
-        method = "getPropertyPriority",
-        length = 1,
-        callback = style_get_property_priority_callback
-    )]
-    get_property_priority: (),
-    #[webapi(method, length = 1, callback = style_item_callback)]
-    item: (),
-}
-

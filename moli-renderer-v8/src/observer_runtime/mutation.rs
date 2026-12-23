@@ -224,13 +224,6 @@ pub(crate) fn mutation_observer_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'MutationObserver': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<MutationObserverConstructorArgs>(scope, &args) else {
         return;
     };
@@ -501,7 +494,7 @@ fn parse_mutation_observer_options(
     }
     if !options.child_list && !options.attributes && !options.character_data {
         return Err(
-            "Failed to execute 'observe' on 'MutationObserver': at least one of childList, attributes, or characterData must be true.",
+            "Failed to execute 'observe' on 'MutationObserver': The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.",
         );
     }
     Ok(options)

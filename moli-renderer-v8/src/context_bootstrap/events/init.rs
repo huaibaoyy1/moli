@@ -73,7 +73,7 @@ pub(super) fn init_window_view_property<'s>(
         throw_type_error(
             scope,
             &format!(
-                "Failed to construct '{constructor_name}': member view is not of type Window."
+                "Failed to construct '{constructor_name}': Failed to read the 'view' property from 'UIEventInit': Failed to convert value to 'Window'."
             ),
         );
         return Err(());
@@ -82,7 +82,7 @@ pub(super) fn init_window_view_property<'s>(
         throw_type_error(
             scope,
             &format!(
-                "Failed to construct '{constructor_name}': member view is not of type Window."
+                "Failed to construct '{constructor_name}': Failed to read the 'view' property from 'UIEventInit': Failed to convert value to 'Window'."
             ),
         );
         return Err(());

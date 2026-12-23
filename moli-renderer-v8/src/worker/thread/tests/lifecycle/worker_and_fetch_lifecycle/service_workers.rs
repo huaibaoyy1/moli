@@ -1181,7 +1181,7 @@ async fn service_worker_fetch_event_handled_rejects_for_canceled_fallback() {
     );
     assert_eq!(
         handled_message,
-        "log: handled:REJECTED:NetworkError:true:FetchEvent was canceled without respondWith()."
+        "log: handled:REJECTED:NetworkError:true:The FetchEvent for \"https://example.test/app/data.txt\" resulted in a network error response: preventDefault() was called without calling respondWith()."
     );
     handle.terminate_and_join();
 }

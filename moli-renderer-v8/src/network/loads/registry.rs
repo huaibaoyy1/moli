@@ -204,6 +204,7 @@ impl ResourceLoadRegistry {
         let browser_runtime = request_client.browser_resource_runtime();
         Arc::new(ResourceLoadRegistration {
             id,
+            started_unix_millis: moli_v8_platform::current_clock().map_or_else(moli_time::unix_epoch_millis, |clock| clock.now_epoch_millis()),
             kind,
             disposition,
             request_client,
@@ -365,6 +366,8 @@ struct ResourceLoadLifecycle {
 
 struct ResourceLoadRegistration {
     id: ResourceLoadId,
+    /// 登记时刻的页面纪元毫秒，供 Resource Timing 计算起点。
+    started_unix_millis: f64,
     kind: ResourceLoadKind,
     disposition: ResourceLoadDisposition,
     request_client: ResourceRequestClient,
@@ -472,6 +475,11 @@ impl ResourceLoadLease {
             .registry
             .upgrade()
             .map_or(0, |registry| registry.id)
+    }
+
+    /// 请求登记时刻的页面纪元毫秒。
+    pub(crate) fn started_unix_millis(&self) -> f64 {
+        self.registration.started_unix_millis
     }
 
     pub(crate) fn kind(&self) -> ResourceLoadKind {

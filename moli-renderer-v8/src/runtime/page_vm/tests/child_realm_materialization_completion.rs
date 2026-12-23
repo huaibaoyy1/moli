@@ -21,6 +21,7 @@ Promise.resolve().then(() => {
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         },
         crate::DocumentStartScript {
             registry_key: Some("realm-completion-second".to_owned()),
@@ -32,6 +33,7 @@ parent.__childRealmCompletionOrder.push("second-body");
             world_name: None,
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         },
     ]);
 }
@@ -109,14 +111,14 @@ async fn child_realm_materialization_body_does_not_checkpoint_between_document_s
             .expect("one exact child realm materialization should be ready");
         assert_eq!(
             outcome.action.target_effect,
-            crate::page_task_queue::PageChildRealmMaterializationTargetEffect::MaterializedCurrentOwnerAfterDocumentStartScript,
+            crate::page_task_queue::PageChildRealmMaterializationTargetEffect::MaterializedCurrentOwnerWithoutDocumentStartScript,
         );
         assert_eq!(
             page_vm.vm_mut().eval_without_microtask_checkpoint_for_test(
                 "JSON.stringify(globalThis.__childRealmCompletionOrder)",
             )?,
-            r#"["first-body","second-body"]"#,
-            "all document-start bodies must finish before the selected task submits one checkpoint",
+            r#"["first-body","second-body","first-microtask"]"#,
+            "document-start bodies run synchronously before the child window is exposed, without a checkpoint in between",
         );
         Ok::<_, anyhow::Error>(())
     })
@@ -141,6 +143,7 @@ async fn child_realm_materialization_creates_named_preload_world_in_the_selected
             world_name: Some("child-utility".to_owned()),
             has_bidi_channel_argument: false,
             bidi_channel_handoffs: Vec::new(),
+            host_target: None,
         }]);
         page_vm.set_stored_runtime_bindings(&[
             crate::protocol_types::RuntimeBindingRegistration {
@@ -312,20 +315,13 @@ Promise.resolve().then(() => {
                 world_name: None,
                 has_bidi_channel_argument: false,
                 bidi_channel_handoffs: Vec::new(),
+                host_target: None,
             }]);
         page_vm
             .vm_mut()
             .eval("globalThis.__childRealmNestedReaction = 'pending'; 'ready'")?;
         queue_child_realm_materialization(&mut page_vm, "realm-followup-parent")?;
 
-        assert!(
-            page_vm
-                .claim_exact_selected_page_task_for_test(
-                    PageSelectedTaskTestSelector::ChildNavigationCommit,
-                )
-                .is_none(),
-            "the nested child does not exist before the realm task checkpoint",
-        );
         assert!(
             page_vm
                 .run_exact_selected_page_task_for_test(

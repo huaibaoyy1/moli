@@ -136,6 +136,7 @@ pub(super) fn build_exception_report_without_stack<'s>(
     };
     let source = message
         .and_then(|message| message.get_script_resource_name(scope))
+        .filter(|name| !name.is_null_or_undefined())
         .and_then(|value| local_value_to_string(scope, value))
         .filter(|value| !value.is_empty());
     let line = message.and_then(|message| message.get_line_number(scope));

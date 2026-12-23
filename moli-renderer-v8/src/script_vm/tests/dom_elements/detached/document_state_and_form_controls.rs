@@ -969,7 +969,7 @@ fn detached_form_methods_use_standard_descriptors() {
 
     assert_eq!(
         result,
-        "function:requestSubmit:1:true:true:true:true:false|function:submit:0:true:true:true:true:false|function:reset:0:true:true:true:true:false|function:checkValidity:0:true:true:true:true:false|function:reportValidity:0:true:true:true:true:false|default"
+        "function:requestSubmit:0:true:true:true:true:false|function:submit:0:true:true:true:true:false|function:reset:0:true:true:true:true:false|function:checkValidity:0:true:true:true:true:false|function:reportValidity:0:true:true:true:true:false|changed"
     );
 }
 
@@ -982,7 +982,7 @@ fn document_template_methods_keep_declared_reflection_shape() {
             r#"
 (() => {
   const methods = [
-    ["getElementById", 1, false],
+    ["getElementById", 1],
     ["createElement", 1],
     ["createAttribute", 1],
     ["createAttributeNS", 2],
@@ -992,7 +992,7 @@ fn document_template_methods_keep_declared_reflection_shape() {
     ["createDocumentFragment", 0],
     ["createProcessingInstruction", 2],
     ["createCDATASection", 1],
-    ["importNode", 2],
+    ["importNode", 1],
     ["adoptNode", 1],
     ["write", 0],
     ["writeln", 0],

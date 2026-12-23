@@ -115,13 +115,6 @@ pub(super) fn image_data_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ImageData': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let Some((data, width, height, color_space)) = image_data_constructor_parts(scope, &args)
     else {
@@ -179,28 +172,30 @@ fn image_data_constructor_parts<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<(v8::Local<'s, v8::Uint8ClampedArray>, u32, u32, String)> {
     if let Ok(data) = v8::Local::<v8::Uint8ClampedArray>::try_from(args.get(0)) {
-        let width = image_data_dimension_arg(scope, args.get(1))?;
-        let height = if args.length() > 2 && !args.get(2).is_undefined() {
-            image_data_dimension_arg(scope, args.get(2))?
-        } else {
-            let pixels = data.byte_length() / 4;
-            if width == 0 || pixels % width as usize != 0 {
-                throw_image_data_index_size_error(scope);
-                return None;
-            }
-            (pixels / width as usize) as u32
-        };
-        let expected_len = image_data_expected_len(scope, width, height)?;
-        if data.byte_length() != expected_len {
-            throw_image_data_index_size_error(scope);
+        // 检查顺序与 Blink `ImageData::ValidateConstructorArguments` 一致：先长度，再宽，再整除，最后高。
+        let length = data.byte_length();
+        let length_error = if length == 0 { Some("The input data has zero elements.") } else if length % 4 != 0 { Some("The input data length is not a multiple of 4.") } else { None };
+        if let Some(message) = length_error {
+            crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
+            return None;
+        }
+        let width = image_data_dimension_arg(scope, args.get(1), "width")?;
+        let pixels = length / 4;
+        if pixels % width as usize != 0 {
+            throw_image_data_size_error(scope, "The input data length is not a multiple of (4 * width).");
+            return None;
+        }
+        let height = if args.length() > 2 && !args.get(2).is_undefined() { image_data_dimension_arg(scope, args.get(2), "height")? } else { (pixels / width as usize) as u32 };
+        if image_data_expected_len(scope, width, height)? != length {
+            throw_image_data_size_error(scope, "The input data length is not equal to (4 * width * height).");
             return None;
         }
         let color_space = image_data_color_space_arg(scope, args.get(3))?;
         return Some((data, width, height, color_space));
     }
 
-    let width = image_data_dimension_arg(scope, args.get(0))?;
-    let height = image_data_dimension_arg(scope, args.get(1))?;
+    let width = image_data_dimension_arg(scope, args.get(0), "width")?;
+    let height = image_data_dimension_arg(scope, args.get(1), "height")?;
     let color_space = image_data_color_space_arg(scope, args.get(2))?;
     let len = image_data_expected_len(scope, width, height)?;
     let data = new_uint8_clamped_array_from_bytes(scope, vec![0; len])?;
@@ -210,13 +205,14 @@ fn image_data_constructor_parts<'s>(
 fn image_data_dimension_arg(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
+    side: &str,
 ) -> Option<u32> {
-    let number = value.number_value(scope)?;
-    if !number.is_finite() || number <= 0.0 || number > i32::MAX as f64 {
-        throw_image_data_index_size_error(scope);
+    let dimension = value.uint32_value(scope)?;
+    if dimension == 0 {
+        throw_image_data_size_error(scope, &format!("The source {side} is zero or not a number."));
         return None;
     }
-    Some(number as u32)
+    Some(dimension)
 }
 
 fn image_data_color_space_arg<'s>(
@@ -240,7 +236,7 @@ fn image_data_color_space_arg<'s>(
         match webidl::parse_dictionary_object::<ImageDataSettingsMembers>(scope, object) {
             Ok(value) => value.color_space,
             Err(error) => {
-                throw_type_error(scope, &error.to_string());
+                webidl::throw_error(scope, &error);
                 return None;
             }
         };
@@ -260,8 +256,12 @@ fn image_data_expected_len(
     width: u32,
     height: u32,
 ) -> Option<usize> {
+    if u128::from(width) * u128::from(height) * 4 > u128::from(u32::MAX) {
+        throw_image_data_size_error(scope, "The requested image size exceeds the supported range.");
+        return None;
+    }
     rgba8_byte_len(width, height).or_else(|| {
-        throw_image_data_index_size_error(scope);
+        crate::util::throw_range_error(scope, "Out of memory at ImageData creation");
         None
     })
 }
@@ -409,12 +409,9 @@ pub(super) fn image_data_bytes_from_object<'s>(
     Some(bytes)
 }
 
-fn throw_image_data_index_size_error(scope: &mut v8::PinScope<'_, '_>) {
-    crate::context_bootstrap::throw_dom_exception_value(
-        scope,
-        "The source width is zero or not a finite integer.",
-        "IndexSizeError",
-    );
+/// 抛出尺寸类 `IndexSizeError`；前缀由传播回调补全。
+fn throw_image_data_size_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "IndexSizeError");
 }
 
 #[cfg(test)]

@@ -38,6 +38,7 @@ mod forms;
 mod geometry;
 mod global_attributes;
 mod html_elements;
+pub(crate) mod html_reflection;
 mod images;
 mod media;
 mod pointer_capture;
@@ -112,8 +113,8 @@ use self::table_elements::*;
 mod shadow_template;
 pub(in crate::native_bridge) use self::base_prototypes::BODY_LEGACY_PROTOTYPE_ACCESSORS;
 pub(crate) use self::base_prototypes::{
-    computed_style_property_for_handle, install_html_input_element_prototype_bindings,
-    install_html_select_element_prototype_bindings,
+    computed_style_property_for_handle,
+    install_indexed_element_prototype_bindings,
 };
 use self::shadow_template::*;
 
@@ -133,7 +134,7 @@ pub(crate) use shadow_dom::{
     ensure_shadow_root_adopted_style_sheets_initialized,
 };
 pub(crate) use styles::{
-    StyleMode, active_css_animation_transform_value,
+    StyleMode, active_css_animation_transform_value, is_valid_timing_function,
     computed_style_properties_for_inspector_handle,
     computed_style_property_values_for_document_snapshot, css_animation_start_applies,
     cssom_style_entry_requires_structured_parser,
@@ -228,6 +229,7 @@ pub(crate) use event_handlers::{
     EventAttributeHandlerScope, compile_event_attribute_handler_for_owner,
     initialize_parser_inserted_body_window_event_handlers,
 };
+use event_handlers::{event_handler_property_value_for_target, set_event_handler_property_for_target};
 use event_handlers::{
     body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
     body_onload_setter_function, body_onmessageerror_getter_function,
@@ -260,17 +262,14 @@ pub(crate) use focus::{
 };
 use focus::{is_disabled_form_control, is_focusable};
 pub(crate) use focus::{node_blur_callback, node_focus_callback};
+pub(crate) use forms::map_areas_getter;
 pub(super) use forms::{
-    button_command_for_element_getter_function, button_command_for_element_setter_function,
     button_disabled_getter_function, button_disabled_setter_function,
     button_form_action_getter_function, button_form_action_setter_function,
     button_form_enctype_getter_function, button_form_enctype_setter_function,
     button_form_method_getter_function, button_form_method_setter_function,
     button_form_no_validate_getter_function, button_form_no_validate_setter_function,
     button_form_target_getter_function, button_form_target_setter_function,
-    button_interest_for_element_getter_function, button_interest_for_element_setter_function,
-    button_popover_target_action_getter_function, button_popover_target_action_setter_function,
-    button_popover_target_element_getter_function, button_popover_target_element_setter_function,
     button_type_getter_function, button_type_setter_function, button_value_getter_function,
     button_value_setter_function, control_check_validity_callback, control_labels_getter_function,
     control_report_validity_callback, control_set_custom_validity_callback,
@@ -384,7 +383,7 @@ pub(crate) use geometry::{
     observable_event_offset, observable_geometry_batch, observable_geometry_query,
     observable_hit_test, observable_hit_test_all, observable_input_hit_test,
     observable_sources_with_fragments, perform_scrollbar_scroll_default_action,
-    perform_wheel_scroll_default_action, published_geometry_batch, queue_scroll_observable_effects,
+    perform_wheel_scroll_default_action, queue_scroll_observable_effects,
     scroll_node_into_view_at_center, scroll_node_into_view_at_start, scroll_node_into_view_nearest,
 };
 pub(super) use geometry::{
@@ -403,7 +402,7 @@ use global_attributes::canonical_fetch_priority_value;
 pub(super) use global_attributes::{
     anchor_target_getter_function, anchor_target_setter_function, area_no_href_setter_function,
     area_target_getter_function, area_target_setter_function, base_target_getter_function,
-    base_target_setter_function, canonical_cross_origin_value, canonical_loading_value,
+    base_target_setter_function, canonical_cross_origin_value,
     canonical_preload_value, canonical_referrer_policy_value,
     dom_string_reflection_getter_function, dom_string_reflection_setter_function,
     html_align_getter_function, html_align_setter_function, html_alt_getter_function,
@@ -434,13 +433,13 @@ pub(super) use global_attributes::{
     node_credentialless_getter_function, node_credentialless_setter_function,
     node_dir_getter_function, node_dir_setter_function, node_draggable_getter_function,
     node_draggable_setter_function, node_enter_key_hint_getter_function,
-    node_enter_key_hint_setter_function, node_focus_group_getter_function,
-    node_focus_group_setter_function, node_focus_group_start_getter_function,
+    node_enter_key_hint_setter_function,
+    node_focus_group_start_getter_function,
     node_focus_group_start_setter_function, node_hidden_getter_function,
     node_hidden_setter_function, node_inert_getter_function, node_inert_setter_function,
     node_input_mode_getter_function, node_input_mode_setter_function,
     node_is_content_editable_getter_function, node_lang_getter_function, node_lang_setter_function,
-    node_sandbox_getter_function, node_sandbox_setter_function, node_spellcheck_getter_function,
+    node_spellcheck_getter_function,
     node_spellcheck_setter_function, node_tab_index_getter_function,
     node_tab_index_setter_function, node_title_getter_function, node_title_setter_function,
     node_translate_getter_function, node_translate_setter_function,
@@ -517,7 +516,7 @@ pub(super) use media::{
     apply_default_text_track_modes_for_media, media_add_text_track_callback,
     media_autoplay_getter_function, media_autoplay_setter_function, media_buffered_getter_function,
     media_can_play_type_callback, media_controls_getter_function, media_controls_setter_function,
-    media_cross_origin_getter_function, media_cross_origin_setter_function,
+    media_current_src_getter_function, media_cross_origin_getter_function, media_cross_origin_setter_function,
     media_current_time_getter_function, media_current_time_setter_function,
     media_default_muted_getter_function, media_default_muted_setter_function,
     media_duration_getter_function, media_ended_getter_function, media_error_getter_function,
@@ -556,7 +555,7 @@ use reflection::{
     reflected_element_attribute_handle, resolved_reflected_element_attribute_handle,
     CrossOriginReflection, DomStringReflection, ElementReflectionInterface,
     NullToEmptyDomStringReflection, UnsignedLongReflection, UsvStringReflection,
-    attribute_property_getter_from_object_or_detached,
+    attribute_property_getter_from_object_or_detached, element_reflection_receiver_or_throw,
     boolean_attribute_property_getter_from_object_or_detached,
     nullable_attribute_property_getter_from_object_or_detached, parse_non_negative_dimension,
     property_dom_string_value, property_string_value, property_usv_string_value,
@@ -609,7 +608,7 @@ pub(crate) use styles::{
     set_live_style_named_property_value, style_css_text_getter_callback,
     style_css_text_setter_callback, style_get_property_priority_callback,
     style_get_property_value_callback, style_item_callback, style_length_getter_callback,
-    style_remove_property_callback, style_set_property_callback,
+    style_for_element_handle, style_remove_property_callback, style_set_property_callback,
 };
 pub(crate) use stylesheets::{
     detach_cached_style_sheet_for_element, detach_cached_style_sheet_if_live_stylesheet_changed,
@@ -617,8 +616,8 @@ pub(crate) use stylesheets::{
 };
 
 use stylesheets::{
-    link_disabled_getter_function, link_disabled_setter_function, style_blocking_getter_function,
-    style_blocking_setter_function, style_disabled_getter_function, style_disabled_setter_function,
+    link_disabled_getter_function, link_disabled_setter_function,
+    style_disabled_getter_function, style_disabled_setter_function,
 };
 pub(super) use template_install::{
     install_specialized_instance_properties, install_specialized_template,
@@ -1258,7 +1257,7 @@ fn element_class_list_getter_function<'s>(
     let runtime = unsafe { &mut *runtime_ptr };
     match runtime
         .native_bridge_mut()
-        .wrap_class_list(scope, runtime_ptr, handle)
+        .wrap_token_list(scope, runtime_ptr, handle, crate::native_bridge::DomTokenListKind::Class)
     {
         Some(class_list) => rv.set(class_list.into()),
         None => rv.set_null(),
@@ -1293,7 +1292,7 @@ fn element_part_getter_function<'s>(
     let runtime = unsafe { &mut *runtime_ptr };
     match runtime
         .native_bridge_mut()
-        .wrap_part_list(scope, runtime_ptr, handle)
+        .wrap_token_list(scope, runtime_ptr, handle, crate::native_bridge::DomTokenListKind::Part)
     {
         Some(part_list) => rv.set(part_list.into()),
         None => rv.set_null(),

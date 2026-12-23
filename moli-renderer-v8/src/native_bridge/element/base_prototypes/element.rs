@@ -2,19 +2,14 @@ use super::*;
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(name = "Object")]
-struct HtmlSelectElementIndexedPropertiesDeclaration {
+struct IndexedElementDeclaration {
     #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 
-/// 参数为当前作用域与 select 模板；返回无值，不抛异常；仅补齐原生 indexed collection 的迭代器。
-pub(crate) fn install_html_select_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
-    HtmlSelectElementIndexedPropertiesDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
-}
-
-/// 参数为当前作用域与 input 模板；返回无值，不抛异常；沿用已有索引属性绑定入口。
-pub(crate) fn install_html_input_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
-    HtmlSelectElementIndexedPropertiesDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
+/// 为可按下标访问的 select、form 元素补上迭代器（即 `Array.prototype.values`）；`template` 为接口模板，不抛异常。
+pub(crate) fn install_indexed_element_prototype_bindings(scope: &mut v8::PinScope<'_, '_, ()>, template: v8::Local<'_, v8::FunctionTemplate>) {
+    IndexedElementDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
 }
 
 pub(in crate::native_bridge) const BODY_LEGACY_PROTOTYPE_ACCESSORS: &[&str] = &["onload", "onmessageerror", "text", "link", "vLink", "aLink", "background"];
@@ -268,19 +263,19 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     replace_children: (),
     #[webapi(method = "replaceWith", length = 0, callback = crate::native_bridge::node::node_replace_with_callback)]
     replace_with: (),
-    #[webapi(method = "requestFullscreen", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element"))]
+    #[webapi(method = "requestFullscreen", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element::requestFullscreen"), returns_promise)]
     request_fullscreen: (),
     #[webapi(method = "requestPointerLock", length = 0, returns_promise, callback = crate::native_bridge::pointer_lock::element_request_pointer_lock_callback)]
     request_pointer_lock: (),
-    #[webapi(method, callback = crate::native_bridge::element::node_scroll_to_callback)]
+    #[webapi(method, returns_promise, callback = crate::native_bridge::element::node_scroll_to_callback)]
     scroll: (),
-    #[webapi(method = "scrollBy", callback = crate::native_bridge::element::node_scroll_by_callback)]
+    #[webapi(method = "scrollBy", returns_promise, callback = crate::native_bridge::element::node_scroll_by_callback)]
     scroll_by: (),
-    #[webapi(method = "scrollIntoView", callback = crate::native_bridge::element::node_scroll_into_view_callback)]
+    #[webapi(method = "scrollIntoView", returns_promise, callback = crate::native_bridge::element::node_scroll_into_view_callback)]
     scroll_into_view: (),
     #[webapi(method, length = 0, callback = crate::native_bridge::element::node_scroll_into_view_if_needed_callback)]
     scroll_into_view_if_needed: (),
-    #[webapi(method = "scrollTo", callback = crate::native_bridge::element::node_scroll_to_callback)]
+    #[webapi(method = "scrollTo", returns_promise, callback = crate::native_bridge::element::node_scroll_to_callback)]
     scroll_to: (),
     #[webapi(method, length = 2, callback = crate::native_bridge::element::node_set_attribute_callback)]
     set_attribute: (),

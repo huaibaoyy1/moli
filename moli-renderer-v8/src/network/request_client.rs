@@ -36,6 +36,8 @@ pub struct ResourceRequestClient {
     pub(super) resource_runtime: BrowserResourceRuntime,
     pub(super) page_network_policy: PageNetworkPolicy,
     pub(super) browser_site_context: Option<Arc<BrowserCookieFacadeContext>>,
+    /// 该客户端属于某个 Worker 全局；它发出的请求不带 Client Hints。
+    from_worker: bool,
 }
 
 /// Thread-affine lifetime root for a standalone resource request client.
@@ -120,6 +122,7 @@ impl ResourceRequestClient {
             resource_runtime,
             page_network_policy,
             browser_site_context: None,
+            from_worker: false,
         }
     }
 
@@ -139,6 +142,13 @@ impl ResourceRequestClient {
         self
     }
 
+    /// 取得用于顶层导航的客户端：保留传输与页面网络策略，去掉旧文档的站点上下文。
+    ///
+    /// 顶层导航及其新文档以自身 URL 为第一方；沿用旧文档（通常是 `about:blank`）的上下文会让同站子资源被判为跨站，
+    /// 漏发 `SameSite` Cookie 并误发 `Sec-Fetch-Storage-Access`。子框架导航必须保留上下文，不得使用本方法。
+    /// 无参数，返回新客户端，无错误。
+    pub(crate) fn for_top_level_navigation(&self) -> Self { Self { browser_site_context: None, ..self.clone() } }
+
     pub(crate) fn browser_site_context(&self) -> Option<&BrowserCookieFacadeContext> {
         self.browser_site_context.as_deref()
     }
@@ -157,6 +167,7 @@ impl ResourceRequestClient {
             self.page_network_policy.frozen_request_view(),
         );
         client.browser_site_context = self.browser_site_context.clone();
+        client.from_worker = self.from_worker;
         client
     }
 
@@ -194,6 +205,7 @@ impl ResourceRequestClient {
             self.page_network_policy.isolated_same_page_copy(),
         );
         client.browser_site_context = self.browser_site_context.clone();
+        client.from_worker = true;
         client
     }
 
@@ -701,12 +713,12 @@ impl ResourceRequestClient {
         if let Some(response) = self.local_response(&request) {
             return response;
         }
-        if request.auth_requires_buffered_transport() || !request.follow_redirects {
+        if request.auth_requires_buffered_transport() || (!request.follow_redirects && request.redirect_mode != moli_fetch::RequestRedirectMode::Manual) {
             // Challenge-response schemes still need libcurl's buffered auth
             // retry behavior until the streaming collector models
-            // intermediate authentication challenges explicitly. Manual
-            // redirect callers need the intermediate 3xx response before raw
-            // streaming starts.
+            // intermediate authentication challenges explicitly.
+            // 手动重定向在流式通道里直接返回 3xx 响应；走缓冲通道会绕过 HTTP 缓存，
+            // 使 updateViaCache: 'all' 的 Service Worker 脚本每次都重新下载。
             return self
                 .resource_runtime
                 .client()
@@ -1310,6 +1322,7 @@ impl ResourceRequestClient {
         let broker = self.page_network_policy.request_broker();
         if request.timing_capture().is_none() { request = request.with_timing_capture(broker.timing_capture()); }
         request.interception = Some(broker);
+        request = request.with_worker_client(self.from_worker);
         request.browser_origin()?;
         if let Some(browser_site_context) = self.browser_site_context.as_deref() {
             request = request.with_browser_site_context(browser_site_context.clone());

@@ -31,16 +31,16 @@ struct MediaDevicesPrototypeDeclaration {
     #[webapi(method, length = 0, callback = enumerate_devices_callback, returns_promise)]
     enumerate_devices: (),
 
-    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    #[webapi(method, length = 0, callback = get_supported_constraints_callback)]
     get_supported_constraints: (),
 
-    #[webapi(method, length = 1, callback = navigator_media_devices_get_user_media_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = navigator_media_devices_get_user_media_callback, returns_promise)]
     get_user_media: (),
 
-    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices::getDisplayMedia"), returns_promise)]
     get_display_media: (),
 
-    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices"))]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "MediaDevices::setCaptureHandleConfig"))]
     set_capture_handle_config: (),
 }
 
@@ -65,6 +65,24 @@ pub(super) fn install_media_devices_template_bindings<'s>(
     }
 }
 
+/// Chrome 154 桌面版支持的约束名，按浏览器返回顺序排列。
+const SUPPORTED_CONSTRAINTS: &[&str] = &["aspectRatio", "autoGainControl", "brightness", "channelCount", "colorTemperature", "contrast", "deviceId", "displaySurface", "echoCancellation", "exposureCompensation", "exposureMode", "exposureTime", "facingMode", "focusDistance", "focusMode", "frameRate", "groupId", "height", "iso", "latency", "noiseSuppression", "pan", "pointsOfInterest", "resizeMode", "restrictOwnAudio", "sampleRate", "sampleSize", "saturation", "sharpness", "suppressLocalAudioPlayback", "tilt", "torch", "voiceIsolation", "whiteBalanceMode", "width", "zoom"];
+
+/// 返回新的约束对象；配置 `mediaDevices.supportedConstraints` 为字符串数组时整体替换默认表，非法 receiver 抛 TypeError。
+fn get_supported_constraints_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !receiver_is_media_devices(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let configured = crate::fingerprint_profile::for_object(scope, args.this()).and_then(|profile| {
+        Some(profile.section("mediaDevices")?.get("supportedConstraints")?.as_array()?.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect::<Vec<_>>())
+    });
+    let names = configured.unwrap_or_else(|| SUPPORTED_CONSTRAINTS.iter().map(|name| (*name).to_owned()).collect());
+    let result = v8::Object::new(scope);
+    let enabled = v8::Boolean::new(scope, true).into();
+    for name in names {
+        if let Some(key) = v8_string(scope, &name) { let _ = result.create_data_property(scope, key.into(), enabled); }
+    }
+    rv.set(result.into());
+}
+
 fn receiver_is_media_devices<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
@@ -83,7 +101,7 @@ fn enumerate_devices_callback<'s>(
     rv.set(resolver.get_promise(scope).into());
     if !receiver_is_media_devices(scope, args.this()) {
         let message = v8str(scope, "Illegal invocation");
-        let error = v8::Exception::type_error(scope, message);
+        let error = moli_v8_util::type_error(scope, message);
         let _ = resolver.reject(scope, error);
         return;
     }
@@ -107,8 +125,8 @@ fn enumerate_devices_callback<'s>(
         return;
     }
 
-    // The headless media backend currently has no input or output devices.
-    let devices = v8::Array::new(scope, 0);
+    // 没有真实音视频设备，未配置时与无设备的 Chrome 一样返回空数组。
+    let devices = info::configured_devices(scope, args.this());
     let _ = resolver.resolve(scope, devices.into());
 }
 

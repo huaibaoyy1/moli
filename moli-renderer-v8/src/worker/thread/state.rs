@@ -67,12 +67,15 @@ pub(crate) struct WorkerSpawnOptions {
     pub(crate) page_clock: Option<moli_time::PageClock>,
     pub(crate) fingerprint_profile: Option<Arc<moli_browser_profile::HuaibaoFingerprintProfile>>,
     pub(crate) global_count: Option<u32>,
+    pub(crate) init_scripts: crate::worker::init_scripts::WorkerInitScripts,
     pub(crate) canvas_backend: Option<moli_browser_profile::CanvasBackend>,
     pub(crate) rendering: moli_browser_profile::PageRenderingOptions,
     pub(crate) script_source: WorkerScriptSource,
     pub(crate) script_url: String,
     pub(crate) request_client: ResourceRequestClient,
     pub(crate) script_kind: WorkerScriptKind,
+    /// AudioWorklet 要加载的模块地址；普通 Worker 为 None。
+    pub(crate) audio_worklet_module_url: Option<url::Url>,
     pub(crate) module_static_import_initiator_url: Option<url::Url>,
     pub(crate) module_credentials_mode: RequestCredentialsMode,
     pub(crate) referrer_policy: Option<String>,
@@ -204,12 +207,14 @@ impl WorkerSpawnOptions {
             page_clock: moli_v8_platform::current_clock(),
             fingerprint_profile: None,
             global_count: None,
+            init_scripts: Vec::new(),
             canvas_backend: None,
             rendering: Default::default(),
             script_source,
             script_url,
             request_client,
             script_kind: WorkerScriptKind::Classic,
+            audio_worklet_module_url: None,
             module_static_import_initiator_url: None,
             module_credentials_mode: RequestCredentialsMode::SameOrigin,
             referrer_policy: None,
@@ -269,6 +274,9 @@ impl WorkerSpawnOptions {
     /// 捕获创建者的计数目标；count为可选初始化数量，返回启动参数，无错误；不向Shared/Service隐式继承。
     pub(crate) fn with_global_count(mut self, count: Option<u32>) -> Self { self.global_count = count; self }
 
+    /// 附带在 Worker 原脚本之前执行的宿主脚本；参数为共享文本列表，返回启动参数，无错误。
+    pub(crate) fn with_init_scripts(mut self, scripts: crate::worker::init_scripts::WorkerInitScripts) -> Self { self.init_scripts = scripts; self }
+
     /// 继承创建者后端；backend为已解析值，返回更新参数，无错误；只传纯Rust值，不传Realm句柄。
     /// 继承创建者计算开关；value为纯Rust配置，返回自身，无错误；须在用户Worker脚本前安装。
     pub(crate) fn with_rendering(mut self,value:moli_browser_profile::PageRenderingOptions)->Self{self.rendering=value;self}
@@ -278,6 +286,9 @@ impl WorkerSpawnOptions {
         self.script_kind = script_kind;
         self
     }
+
+    /// 标记为 AudioWorklet 的载体；`url` 是唯一允许动态导入的模块，None 表示普通 Worker。
+    pub(crate) fn with_audio_worklet_module_url(mut self, url: Option<url::Url>) -> Self { self.audio_worklet_module_url = url; self }
 
     pub(crate) fn with_module_credentials_mode(
         mut self,

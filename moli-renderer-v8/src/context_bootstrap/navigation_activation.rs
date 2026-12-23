@@ -82,9 +82,9 @@ struct NavigationTransitionPrototypeDeclaration {
     from: (),
     #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_TO_SLOT))]
     to: (),
-    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_COMMITTED_SLOT))]
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_COMMITTED_SLOT), returns_promise)]
     committed: (),
-    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FINISHED_SLOT))]
+    #[webapi(accessor_property, getter = navigation_transition_property_getter, data = crate::util::v8str(scope, NAVIGATION_TRANSITION_FINISHED_SLOT), returns_promise)]
     finished: (),
 }
 
@@ -498,8 +498,8 @@ mod tests {
             assert_eq!(scope.get_current_context(), caller);
             let transition = navigation_transition_object(scope, navigation).unwrap();
             assert_eq!(transition.get_creation_context(scope), Some(owner));
-            for name in ["committed", "finished"] {
-                let value = transition.get(scope, v8str(scope, name).into()).unwrap();
+            for (name, slot) in [("committed", NAVIGATION_TRANSITION_COMMITTED_SLOT), ("finished", NAVIGATION_TRANSITION_FINISHED_SLOT)] {
+                let value = get_private_value(scope, transition, slot).unwrap();
                 let promise = v8::Local::<v8::Promise>::try_from(value).unwrap();
                 assert_eq!(promise.get_creation_context(scope), Some(owner), "{name}");
                 if name == "finished" {
@@ -507,14 +507,12 @@ mod tests {
                 }
             }
             assert!(
-                transition
-                    .get(scope, v8str(scope, "from").into())
+                get_private_value(scope, transition, NAVIGATION_TRANSITION_FROM_SLOT)
                     .unwrap()
                     .strict_equals(from.into())
             );
             resolve_navigation_transition_committed(scope, navigation, from.into());
-            let committed = transition
-                .get(scope, v8str(scope, "committed").into())
+            let committed = get_private_value(scope, transition, NAVIGATION_TRANSITION_COMMITTED_SLOT)
                 .unwrap();
             let committed = v8::Local::<v8::Promise>::try_from(committed).unwrap();
             assert_eq!(committed.state(), v8::PromiseState::Fulfilled);

@@ -118,19 +118,19 @@ fn websocket_value_has_iterator<'s>(
 }
 
 fn websocket_url_constructor_error(error: WebSocketUrlError) -> String {
-    format!("Failed to construct 'WebSocket': {error}.")
+    format!("Failed to construct 'WebSocket': {error}")
 }
 
 fn websocket_stream_url_constructor_error(error: WebSocketUrlError) -> String {
-    format!("Failed to construct 'WebSocketStream': {error}.")
+    format!("Failed to construct 'WebSocketStream': {error}")
 }
 
 fn websocket_subprotocol_constructor_error(error: WebSocketSubprotocolError) -> String {
-    format!("Failed to construct 'WebSocket': {error}.")
+    format!("Failed to construct 'WebSocket': {error}")
 }
 
 fn websocket_stream_subprotocol_constructor_error(error: WebSocketSubprotocolError) -> String {
-    format!("Failed to construct 'WebSocketStream': {error}.")
+    format!("Failed to construct 'WebSocketStream': {error}")
 }
 
 pub(super) fn websocket_close_info_code(

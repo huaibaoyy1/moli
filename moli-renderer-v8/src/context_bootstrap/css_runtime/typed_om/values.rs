@@ -7,9 +7,10 @@ const CSS_UNIT_VALUE_VALUE_SLOT: &str = "__moliCssUnitValueValue";
 const CSS_UNIT_VALUE_UNIT_SLOT: &str = "__moliCssUnitValueUnit";
 
 const VALID_UNIT_NAMES: &[&str] = &[
-    "number", "percent", "em", "ex", "ch", "ic", "rem", "lh", "rlh", "vw", "vh", "vi", "vb",
-    "vmin", "vmax", "cm", "mm", "q", "in", "pt", "pc", "px", "deg", "grad", "rad", "turn", "s",
-    "ms", "hz", "khz", "dpi", "dpcm", "dppx", "fr",
+    "number", "percent", "em", "ex", "ch", "ic", "cap", "rem", "rex", "rch", "ric", "rcap", "lh", "rlh", "vw", "vh", "vi", "vb",
+    "vmin", "vmax", "svw", "svh", "svi", "svb", "svmin", "svmax", "lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax", "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax",
+    "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax", "cm", "mm", "q", "in", "pt", "pc", "px", "deg", "grad", "rad", "turn", "s",
+    "ms", "hz", "khz", "dpi", "dpcm", "dppx", "x", "fr",
 ];
 
 #[derive(WebApiObject)]
@@ -28,7 +29,7 @@ struct CssKeywordValueObjectDeclaration {
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::CSSUnitValue)]
-struct CssUnitValueObjectDeclaration {
+pub(super) struct CssUnitValueObjectDeclaration {
     #[webapi(slot = CSS_UNIT_VALUE_VALUE_SLOT)]
     value: f64,
     #[webapi(slot = CSS_UNIT_VALUE_UNIT_SLOT)]
@@ -56,9 +57,9 @@ struct CssStyleValuePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSStyleValue, enumerable)]
 struct CssStyleValueConstructorDeclaration {
-    #[webapi(static_method = "parse", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    #[webapi(static_method = "parse", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "CSSStyleValue::parse"))]
     parse: (),
-    #[webapi(static_method = "parseAll", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CSSStyleValue"))]
+    #[webapi(static_method = "parseAll", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "CSSStyleValue::parseAll"))]
     parse_all: (),
 }
 
@@ -117,13 +118,6 @@ pub(in crate::context_bootstrap) fn css_keyword_value_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'CSSKeywordValue': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<CssKeywordValueConstructorArgs>(scope, &args) else {
         return;
     };
@@ -142,13 +136,6 @@ pub(in crate::context_bootstrap) fn css_unit_value_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'CSSUnitValue': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<CssUnitValueConstructorArgs>(scope, &args) else {
         return;
     };
@@ -231,17 +218,7 @@ fn css_style_value_to_string_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    if let Some(unit) = css_unit_value_unit(scope, args.this()) {
-        let value = css_unit_value_number(scope, args.this()).unwrap_or(0.0);
-        let number = v8::Number::new(scope, value)
-            .to_string(scope)
-            .map(|value| value.to_rust_string_lossy(scope))
-            .unwrap_or_else(|| value.to_string());
-        let text = match unit.as_str() {
-            "number" => number,
-            "percent" => format!("{number}%"),
-            _ => format!("{number}{unit}"),
-        };
+    if let Some(text) = math::numeric_text(scope, args.this(), false, false) {
         if let Some(text) = v8_string(scope, &text) {
             rv.set(text.into());
         }
@@ -251,6 +228,10 @@ fn css_style_value_to_string_callback<'s>(
         if let Some(keyword) = v8_string(scope, &keyword) {
             rv.set(keyword.into());
         }
+        return;
+    }
+    if let Some(text) = crate::context_bootstrap::constructors::data_objects::unparsed_value_text(scope, args.this()) {
+        if let Some(text) = v8_string(scope, &text) { rv.set(text.into()); }
         return;
     }
     let text = get_private_value(scope, args.this(), CSS_STYLE_VALUE_TEXT_SLOT)
@@ -370,7 +351,7 @@ fn css_style_value_receiver_branded<'s>(
     web_api_interfaces::CSSStyleValue::is_instance(scope, receiver)
 }
 
-fn css_unit_value_number<'s>(
+pub(super) fn css_unit_value_number<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
 ) -> Option<f64> {
@@ -387,7 +368,7 @@ fn css_keyword_value<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
-fn css_unit_value_unit<'s>(
+pub(super) fn css_unit_value_unit<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
 ) -> Option<String> {

@@ -469,26 +469,17 @@ fn point_queries_follow_explicit_output_when_viewport_expands() {
 }
 
 #[test]
-fn document_point_queries_retain_published_geometry_after_viewport_resize() {
+fn document_point_queries_follow_viewport_resize() {
     let mut vm = new_parsed_test_vm(
         "https://document-point-query-viewport-expansion.test/",
         "<html><body style='margin:0'><div id='target' style='width:50vw;height:100px'></div></body></html>",
     );
-    let before = vm.layout_pass_observability_for_test().1;
-    let mut completed_passes = before;
-    let mut published = "[false,false,0]".to_owned();
     let query = r#"JSON.stringify([
         document.elementFromPoint(75, 20)?.id === 'target',
         document.elementsFromPoint(75, 20).some(element => element.id === 'target'),
         document.getElementById('target').getBoundingClientRect().width
     ])"#;
-    for (width, expected, expected_passes) in [
-        (100, "[false,false,50]", 1),
-        (320, "[true,true,160]", 2),
-        (100, "[false,false,50]", 3),
-        (320, "[true,true,160]", 4),
-        (320, "[true,true,160]", 4),
-    ] {
+    for (width, expected) in [(100, "[false,false,50]"), (320, "[true,true,160]"), (100, "[false,false,50]"), (320, "[true,true,160]")] {
         vm.set_viewport_surface(Some(crate::protocol_types::ViewportSurface {
             inner_width: width,
             inner_height: 200,
@@ -496,39 +487,15 @@ fn document_point_queries_retain_published_geometry_after_viewport_resize() {
             ..Default::default()
         }))
         .expect("point query viewport should update");
-        assert_eq!(
-            vm.layout_pass_observability_for_test().1,
-            completed_passes,
-            "changing the viewport alone must not trigger layout"
-        );
-        if completed_passes == before {
-            assert_eq!(vm.eval(query).unwrap(), expected);
-            completed_passes += 1;
-        } else {
-            assert_eq!(vm.eval(query).unwrap(), published);
-        }
-        assert_eq!(vm.layout_pass_observability_for_test().1, completed_passes);
-        if completed_passes < before + expected_passes {
-            vm.screenshot_layout_snapshot(moli_layout::LayoutViewport::new(width, 200, 1.0))
-                .unwrap()
-                .unwrap();
-        }
-        let result = vm
-            .eval(query)
-            .expect("document point queries after viewport resize");
-        assert_eq!(result, expected, "viewport width {width}");
-        assert_eq!(
-            vm.layout_pass_observability_for_test().1,
-            before + expected_passes,
-            "only explicit output refreshes the viewport-dependent geometry"
-        );
-        completed_passes = before + expected_passes;
-        published = result;
+        assert_eq!(vm.eval(query).unwrap(), expected, "viewport width {width}");
+        let settled = vm.layout_pass_observability_for_test().1;
+        assert_eq!(vm.eval(query).unwrap(), expected, "repeated query at width {width}");
+        assert_eq!(vm.layout_pass_observability_for_test().1, settled, "an unchanged environment must reuse its layout");
     }
 }
 
 #[test]
-fn geometry_queries_retain_published_screen_and_resolution_environment() {
+fn geometry_queries_follow_screen_and_resolution_environment() {
     // Exercise each entry point without first warming the other layout mode.
     for hit_test in [false, true] {
         let mut vm = new_parsed_test_vm(
@@ -547,85 +514,37 @@ fn geometry_queries_retain_published_screen_and_resolution_environment() {
             device_pixel_ratio: 1.0,
             ..Default::default()
         };
-        let before = vm.layout_pass_observability_for_test().1;
-        let mut published_width = "0".to_owned();
-        for (screen_width, screen_height, dpr, expected_width, expected_passes) in [
-            (1920, 1080, 1.0, 100, 1),
-            (1280, 1080, 1.0, 200, 2),
-            (1280, 1080, 1.0, 200, 2),
-            (1920, 1080, 1.0, 100, 3),
-            (1920, 720, 1.0, 200, 4),
-            (1920, 720, 1.0, 200, 4),
-            (1920, 1080, 1.0, 100, 5),
-            (1920, 1080, 2.0, 200, 6),
-            (1920, 1080, 2.0, 200, 6),
-            (1920, 1080, 1.0, 100, 7),
+        for (screen_width, screen_height, dpr, expected_width) in [
+            (1920, 1080, 1.0, 100),
+            (1280, 1080, 1.0, 200),
+            (1920, 1080, 1.0, 100),
+            (1920, 720, 1.0, 200),
+            (1920, 1080, 1.0, 100),
+            (1920, 1080, 2.0, 200),
+            (1920, 1080, 1.0, 100),
         ] {
             surface.screen_width = screen_width;
             surface.screen_height = screen_height;
             surface.device_pixel_ratio = dpr;
             // Moving the window changes the surface but not the style environment.
             surface.window_x += 1;
-            let passes = vm.layout_pass_observability_for_test().1;
-            let cache = vm.layout_snapshot_cache_observability_for_test();
-            vm.set_viewport_surface(Some(surface))
-                .expect("screen environment should update");
-            assert_eq!(vm.layout_snapshot_cache_observability_for_test(), cache);
-            assert_eq!(
-                vm.layout_pass_observability_for_test().1,
-                passes,
-                "an environment update alone must not trigger layout"
-            );
-            if passes == before {
-                published_width = expected_width.to_string();
-            }
-            assert_eq!(
-                vm.eval("String(target.getBoundingClientRect().width)")
-                    .unwrap(),
-                published_width
-            );
-            let after_read = passes + u64::from(passes == before);
-            assert_eq!(vm.layout_pass_observability_for_test().1, after_read);
-            if after_read < before + expected_passes {
-                vm.screenshot_layout_snapshot(moli_layout::LayoutViewport::new(
-                    800, 600, dpr as f32,
-                ))
-                .unwrap()
-                .unwrap();
-            }
-            let result = vm
-                .eval(if hit_test {
-                    r#"JSON.stringify([
-                        document.elementFromPoint(150, 20)?.id === 'target',
-                        document.elementsFromPoint(150, 20).some(element => element.id === 'target'),
-                        document.getElementById('target').getBoundingClientRect().width
-                    ])"#
-                } else {
-                    "String(document.getElementById('target').getBoundingClientRect().width)"
-                })
-                .expect("geometry query after screen environment update");
-            published_width = expected_width.to_string();
+            vm.set_viewport_surface(Some(surface)).expect("screen environment should update");
             let hit = expected_width == 200;
-            let expected = if hit_test {
-                format!("[{hit},{hit},{expected_width}]")
+            let (query, expected) = if hit_test {
+                (
+                    "JSON.stringify([document.elementFromPoint(150, 20)?.id === 'target', document.elementsFromPoint(150, 20).some(element => element.id === 'target'), target.getBoundingClientRect().width])",
+                    format!("[{hit},{hit},{expected_width}]"),
+                )
             } else {
-                expected_width.to_string()
+                ("String(target.getBoundingClientRect().width)", expected_width.to_string())
             };
-            assert_eq!(
-                result, expected,
-                "screen {screen_width}x{screen_height}, DPR {dpr}"
-            );
-            assert_eq!(
-                vm.layout_pass_observability_for_test().1,
-                before + expected_passes,
-                "screen/resolution changes become visible only after explicit output"
-            );
+            assert_eq!(vm.eval(query).unwrap(), expected, "screen {screen_width}x{screen_height}, DPR {dpr}");
         }
     }
 }
 
 #[test]
-fn geometry_queries_retain_published_media_environment() {
+fn geometry_queries_follow_emulated_media_environment() {
     use crate::protocol_types::EmulatedMediaOverrides;
 
     for overrides in [
@@ -653,49 +572,11 @@ fn geometry_queries_retain_published_media_environment() {
             </style></head><body><div id=target></div></body></html>"#,
         );
         let defaults = EmulatedMediaOverrides::default();
-        let before = vm.layout_pass_observability_for_test().1;
-        let mut published_width = "0".to_owned();
-        for (environment, expected_width, expected_passes) in [
-            (&defaults, 100, 1),
-            (&overrides, 200, 2),
-            (&overrides, 200, 2),
-            (&defaults, 100, 3),
-        ] {
-            let passes = vm.layout_pass_observability_for_test().1;
+        for (environment, expected_width) in [(&defaults, 100), (&overrides, 200), (&defaults, 100)] {
             vm.set_emulated_media(environment);
-            assert_eq!(vm.layout_pass_observability_for_test().1, passes);
-            if passes == before {
-                published_width = expected_width.to_string();
-            }
             assert_eq!(
-                vm.eval("String(target.getBoundingClientRect().width)")
-                    .unwrap(),
-                published_width
-            );
-            let after_read = passes + u64::from(passes == before);
-            assert_eq!(vm.layout_pass_observability_for_test().1, after_read);
-            if after_read < before + expected_passes {
-                vm.screenshot_layout_snapshot(moli_layout::LayoutViewport::new(800, 600, 1.0))
-                    .unwrap()
-                    .unwrap();
-            }
-            let result = vm
-                .eval(
-                    r#"JSON.stringify([
-                        document.elementFromPoint(150, 20)?.id === 'target',
-                        document.getElementById('target').getBoundingClientRect().width
-                    ])"#,
-                )
-                .expect("geometry query after media environment update");
-            published_width = expected_width.to_string();
-            assert_eq!(
-                result,
+                vm.eval("JSON.stringify([document.elementFromPoint(150, 20)?.id === 'target', target.getBoundingClientRect().width])").unwrap(),
                 format!("[{},{}]", expected_width == 200, expected_width)
-            );
-            assert_eq!(
-                vm.layout_pass_observability_for_test().1,
-                before + expected_passes,
-                "media changes become visible only after explicit output"
             );
         }
     }

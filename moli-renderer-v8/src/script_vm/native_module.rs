@@ -734,7 +734,7 @@ fn native_module_script_reaction_rejected_callback<'s>(
         return;
     };
     let reason = args.get(0);
-    let error_constructor = script_error_constructor_kind_from_value(scope, reason);
+    let error_constructor = Some(crate::script_exception::remember_script_exception(scope, reason, false));
     let reason = reason
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
@@ -781,7 +781,7 @@ fn child_parser_module_reaction_rejected_callback<'s>(
         return;
     };
     let reason = args.get(0);
-    let error_constructor = script_error_constructor_kind_from_value(scope, reason);
+    let error_constructor = Some(crate::script_exception::remember_script_exception(scope, reason, false));
     let reason = reason
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
@@ -1031,7 +1031,7 @@ fn throw_synthetic_module_error<'s>(
     message: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let message = v8_string(scope, message)?;
-    let exception = v8::Exception::type_error(scope, message);
+    let exception = moli_v8_util::type_error(scope, message);
     scope.throw_exception(exception);
     None
 }
@@ -1077,48 +1077,22 @@ fn quoted_value_after<'a>(message: &'a str, marker: &str) -> Option<&'a str> {
     rest.get(..value_end)
 }
 
-fn native_module_evaluation_exception_error(
-    scope: &mut v8::PinScope<'_, '_>,
-    exception: v8::Local<'_, v8::Value>,
+/// 把求值阶段的 `exception` 转成模块错误，保留原对象；`prefix` 只用于内部诊断文字。
+fn native_module_evaluation_exception_error<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    exception: v8::Local<'s, v8::Value>,
     prefix: &str,
 ) -> ModuleLoadError {
+    let kind = crate::script_exception::remember_script_exception(scope, exception, false);
     let message = exception
         .to_string(scope)
         .map(|message| message.to_rust_string_lossy(scope))
         .unwrap_or_else(|| "unknown module evaluation exception".to_owned());
-    let error = ModuleLoadError::new(ModuleLoadStage::Evaluate, format!("{prefix}: {message}"));
-    match script_error_constructor_kind_from_value(scope, exception) {
-        Some(error_constructor) => error.with_error_constructor(error_constructor),
-        None => error,
-    }
+    ModuleLoadError::new(ModuleLoadStage::Evaluate, format!("{prefix}: {message}")).with_error_constructor(kind)
 }
 
-fn script_error_constructor_kind_from_value(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
-) -> Option<ScriptErrorConstructorKind> {
-    if !value.is_native_error() {
-        return None;
-    }
-    let object = v8::Local::<v8::Object>::try_from(value).ok()?;
-    let prototype = object.get_prototype(scope)?;
-    for candidate in [
-        ScriptErrorConstructorKind::SyntaxError,
-        ScriptErrorConstructorKind::TypeError,
-        ScriptErrorConstructorKind::WebAssemblyCompileError,
-        ScriptErrorConstructorKind::WebAssemblyLinkError,
-        ScriptErrorConstructorKind::Error,
-    ] {
-        if let Some(candidate_prototype) = script_error_prototype(scope, candidate)
-            && prototype.strict_equals(candidate_prototype)
-        {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-fn script_error_value<'s>(
+/// 按 `constructor_kind` 用 `message` 新建错误对象；原始异常返回 `None`，由调用方从存放处取回。
+pub(crate) fn script_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     constructor_kind: ScriptErrorConstructorKind,
     message: v8::Local<'s, v8::String>,
@@ -1128,7 +1102,7 @@ fn script_error_value<'s>(
         ScriptErrorConstructorKind::SyntaxError => {
             Some(v8::Exception::syntax_error(scope, message))
         }
-        ScriptErrorConstructorKind::TypeError => Some(v8::Exception::type_error(scope, message)),
+        ScriptErrorConstructorKind::TypeError => Some(moli_v8_util::type_error(scope, message)),
         ScriptErrorConstructorKind::WebAssemblyCompileError => {
             captured_webassembly_error_constructor(
                 scope,
@@ -1145,38 +1119,8 @@ fn script_error_value<'s>(
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
         .and_then(|constructor| constructor.new_instance(scope, &[message.into()]))
         .map(v8::Local::<v8::Value>::from),
+        ScriptErrorConstructorKind::Original { .. } => None,
     }
-}
-
-fn script_error_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    constructor_kind: ScriptErrorConstructorKind,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let empty = v8::String::empty(scope);
-    let error = match constructor_kind {
-        ScriptErrorConstructorKind::Error => v8::Exception::error(scope, empty),
-        ScriptErrorConstructorKind::SyntaxError => v8::Exception::syntax_error(scope, empty),
-        ScriptErrorConstructorKind::TypeError => v8::Exception::type_error(scope, empty),
-        ScriptErrorConstructorKind::WebAssemblyCompileError => {
-            let constructor = captured_webassembly_error_constructor(
-                scope,
-                ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT,
-            )
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-            constructor.new_instance(scope, &[])?.into()
-        }
-        ScriptErrorConstructorKind::WebAssemblyLinkError => {
-            let constructor = captured_webassembly_error_constructor(
-                scope,
-                ORIGINAL_WEBASSEMBLY_LINK_ERROR_CONSTRUCTOR_SLOT,
-            )
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-            constructor.new_instance(scope, &[])?.into()
-        }
-    };
-    v8::Local::<v8::Object>::try_from(error)
-        .ok()?
-        .get_prototype(scope)
 }
 
 fn captured_webassembly_error_constructor<'s>(

@@ -21,22 +21,26 @@ fn resolve_import_script_url(
         })
         .map_err(|_| {
             WorkerImportScriptError::syntax(format!(
-                "Failed to execute 'importScripts': invalid URL `{input}`."
+                "Failed to execute 'importScripts' on 'WorkerGlobalScope': The URL '{input}' is invalid."
             ))
         })?;
-    match url.scheme() {
-        "http" | "https" | "data" | "blob" => {}
-        scheme => {
-            return Err(WorkerImportScriptError::network(format!(
-                "Failed to execute 'importScripts': URL scheme `{scheme}` is not allowed."
-            )));
-        }
-    }
     url.set_fragment(None);
     Ok(url)
 }
 
+/// 取得 `importScripts` 的脚本正文；任何加载失败都换成 Chrome 的统一 NetworkError，具体原因只写诊断日志。
 fn materialize_worker_import_source(
+    scope: &mut v8::PinScope<'_, '_>,
+    state: &Rc<RefCell<WorkerGlobalState>>,
+    script_url: &Url,
+) -> Result<WorkerImportScriptSource, WorkerImportScriptError> {
+    load_worker_import_source(scope, state, script_url).map_err(|error| {
+        tracing::debug!(%script_url, ?error, "importScripts load failed");
+        WorkerImportScriptError::network(format!("Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '{script_url}' failed to load."))
+    })
+}
+
+fn load_worker_import_source(
     scope: &mut v8::PinScope<'_, '_>,
     state: &Rc<RefCell<WorkerGlobalState>>,
     script_url: &Url,
@@ -74,13 +78,6 @@ fn materialize_worker_import_source(
             let source =
                 decode_data_url_script_source(script_url, "Failed to execute 'importScripts'")
                     .map_err(WorkerImportScriptError::network)?;
-            let mime_type =
-                moli_web_mime::data_url_mime_type(script_url.as_str()).ok_or_else(|| {
-                    WorkerImportScriptError::network(format!(
-                        "Failed to execute 'importScripts': invalid data URL `{script_url}`."
-                    ))
-                })?;
-            ensure_worker_import_script_mime_acceptable(script_url, &mime_type, source.as_bytes())?;
             Ok(WorkerImportScriptSource {
                 final_url: script_url.clone(),
                 source,
@@ -89,14 +86,13 @@ fn materialize_worker_import_source(
             })
         }
         "blob" => {
-            let (body, mime_type) = crate::blob::object_url_body_and_type(script_url.as_str())
+            let (body, _) = crate::blob::object_url_body_and_type(script_url.as_str())
                 .ok_or_else(|| {
                     WorkerImportScriptError::network(format!(
                         "Failed to execute 'importScripts': blob URL `{}` is unavailable.",
                         script_url
                     ))
                 })?;
-            ensure_worker_import_script_mime_acceptable(script_url, &mime_type, body.as_bytes())?;
             Ok(WorkerImportScriptSource {
                 final_url: script_url.clone(),
                 source: body,
@@ -105,13 +101,15 @@ fn materialize_worker_import_source(
             })
         }
         "http" | "https" => {
-            let (loader, initiator_url, referrer_policy, network_partition_key) = {
+            let (loader, initiator_url, referrer_policy, network_partition_key, cache_mode) = {
                 let state = state.borrow();
                 (
                     state.loader.clone(),
                     state.current_script_url.clone(),
                     state.referrer_policy.clone(),
                     state.network_partition_key.clone(),
+                    // Chrome 154 实测：Service Worker 导入脚本时要求重新验证，其他 Worker 不要求。
+                    if matches!(state.global_kind, crate::worker::WorkerGlobalKind::Service { .. }) { moli_fetch::RequestCacheMode::Validate } else { moli_fetch::RequestCacheMode::Default },
                 )
             };
             fetch_worker_import_source_blocking(
@@ -120,6 +118,7 @@ fn materialize_worker_import_source(
                 initiator_url,
                 referrer_policy,
                 network_partition_key,
+                cache_mode,
             )
             .inspect(|source| {
                 if let Some(resource) = source.resource.clone() {
@@ -134,33 +133,23 @@ fn materialize_worker_import_source(
     }
 }
 
-fn ensure_worker_import_script_mime_acceptable(
-    script_url: &Url,
-    mime_type: &str,
-    body: &[u8],
-) -> Result<(), WorkerImportScriptError> {
-    let headers = [(
-        "Content-Type".to_owned(),
-        moli_fetch::header_value_from_byte_string(mime_type)
-            .expect("serialized MIME types contain ByteStrings"),
-    )];
-    crate::worker::ensure_worker_script_mime_acceptable(script_url, &headers, body)
-        .map_err(WorkerImportScriptError::network)
-}
-
-/// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
+/// 参数为 Worker loader、脚本 URL、创建者/referrer/网络分区与缓存模式；返回导入脚本或策略/网络/MIME 错误，仅在同步 importScripts 边界调用。
 pub(super) fn fetch_worker_import_source_blocking(
     loader: crate::network::context::WorkerResourceLoader,
     script_url: Url,
     initiator_url: Option<Url>,
     referrer_policy: Option<String>,
     network_partition_key: Option<String>,
+    cache_mode: moli_fetch::RequestCacheMode,
 ) -> Result<WorkerImportScriptSource, String> {
     let request_url = script_url.clone();
     let mut request = moli_fetch::Request::new("GET", script_url.as_str(), None, vec![])
         .map_err(|error| error.to_string())?
         .with_page_network_policy()
+        // HTML 标准：importScripts 以 no-cors 取脚本，跨源时不要求对方开放 CORS，也不带 Origin。
+        .with_request_mode(moli_fetch::RequestMode::NoCors)
         .with_resource_type(moli_fetch::RequestResourceType::Script)
+        .with_cache_mode(cache_mode)
         .with_browser_request_metadata(moli_fetch::BrowserRequestMetadata::Script)
         .with_network_partition_key(network_partition_key);
     let request_initiator_url = initiator_url.clone();
@@ -201,15 +190,11 @@ pub(super) fn fetch_worker_import_source_blocking(
         &response.headers,
         response.body_bytes(),
     )?;
-    if request_initiator_url.as_ref().is_some_and(|initiator_url| {
+    // 跨源脚本照常执行，但其编译与运行错误对外统一屏蔽成 NetworkError，避免泄露跨源内容。
+    let muted_errors = request_initiator_url.as_ref().is_some_and(|initiator_url| {
         matches!(initiator_url.scheme(), "http" | "https")
             && !moli_url::same_origin(initiator_url, &response.final_url)
-    }) {
-        return Err(format!(
-            "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '{}' failed to load.",
-            response.final_url
-        ));
-    }
+    });
     let (head, body, body_bytes) = response.into_parts();
     let resource = crate::worker::WorkerScriptResource::from_response_parts(
         request_url,
@@ -220,7 +205,7 @@ pub(super) fn fetch_worker_import_source_blocking(
     Ok(WorkerImportScriptSource {
         final_url: head.final_url,
         source: body,
-        muted_errors: false,
+        muted_errors,
         resource: Some(resource),
     })
 }
@@ -279,6 +264,7 @@ fn evaluate_worker_script(
                 .map(|value| {
                     let message = scope.message();
                     annotate_worker_exception_location(&mut scope, value, message);
+                    moli_v8_util::mark_error_context_pending(&mut scope, value);
                     WorkerImportScriptError::Exception(v8::Global::new(&scope, value))
                 })
                 .unwrap_or_else(|| {
@@ -327,6 +313,7 @@ pub(in crate::worker) const WORKER_EXCEPTION_LINE_SLOT: &str = "__moliWorkerExce
 
 pub(in crate::worker) const WORKER_EXCEPTION_COLUMN_SLOT: &str = "__moliWorkerExceptionColumn";
 
+#[derive(Debug)]
 enum WorkerImportScriptError {
     DomException { name: &'static str, message: String },
     Exception(v8::Global<v8::Value>),

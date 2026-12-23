@@ -16,7 +16,7 @@ pub fn throw_error(scope: &mut v8::PinScope<'_, '_>, error: &WebIdlError) {
     if error.is_pending_exception() {
         return;
     }
-    throw_type_error(scope, &error.to_string());
+    moli_v8_util::throw_type_error_with_detail(scope, &error.to_string(), &error.detail());
 }
 
 /// Reads a positional argument as an optional dictionary object.

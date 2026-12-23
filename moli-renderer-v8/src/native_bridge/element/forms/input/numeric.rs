@@ -187,7 +187,7 @@ fn text_control_length_setter_on_object<'s>(
             scope,
             "IndexSizeError",
             1,
-            "Index or size is negative or greater than the allowed amount",
+            format!("The value provided ({number}) is not positive or 0."),
         );
         return;
     }
@@ -259,7 +259,7 @@ pub(in crate::native_bridge) fn input_size_setter_function<'s>(
             scope,
             "IndexSizeError",
             1,
-            "Index or size is negative or greater than the allowed amount",
+            "The value provided is 0, which is an invalid size.",
         );
         return;
     }

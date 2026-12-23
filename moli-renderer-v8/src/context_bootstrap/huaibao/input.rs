@@ -86,7 +86,7 @@ fn schedule_mouse_move<'s>(scope: &mut v8::PinScope<'s, '_>, points: Vec<MousePo
 
 /// 把输入步骤排入 Page 时钟推进；total 为最后一步偏移（毫秒），返回推进 Promise；入队失败返回以 TypeError 拒绝的 Promise，不同步抛错。
 fn queue_steps<'s>(scope: &mut v8::PinScope<'s, '_>, total: f64, steps: Vec<ClockAdvanceStep>, rv: &mut v8::ReturnValue<'s, v8::Value>) {
-    match queue_clock_advance(scope, total, ClockAdvanceOptions::default(), steps) { Ok(promise) => rv.set(promise.into()), Err(error) => { let Some(resolver) = v8::PromiseResolver::new(scope) else { return; }; let Some(message) = v8::String::new(scope, &error) else { return; }; let error = v8::Exception::type_error(scope, message); resolver.reject(scope, error); rv.set(resolver.get_promise(scope).into()); } }
+    match queue_clock_advance(scope, total, ClockAdvanceOptions::default(), steps) { Ok(promise) => rv.set(promise.into()), Err(error) => { let Some(resolver) = v8::PromiseResolver::new(scope) else { return; }; let Some(message) = v8::String::new(scope, &error) else { return; }; let error = moli_v8_util::type_error(scope, message); resolver.reject(scope, error); rv.set(resolver.get_promise(scope).into()); } }
 }
 
 /// 在当前鼠标位置按虚拟时间派发原生滚轮；参数为 1..10000 个有序 {deltaX?,deltaY?,timeOffsetMs}，返回推进 Promise。

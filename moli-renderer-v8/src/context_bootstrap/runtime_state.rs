@@ -1,6 +1,6 @@
 use super::file_api::initialize_file_api_runtime_queues;
 use super::shared::*;
-use super::webassembly_runtime::install_webassembly_runtime_extensions;
+use super::webassembly_runtime::install_webassembly_streaming;
 use super::window_events::*;
 use super::{
     chrome_runtime::install_chrome_runtime_state,
@@ -20,7 +20,7 @@ use super::{
         WINDOW_DOCUMENT_SLOT, window_document_getter_template, window_inner_width_getter,
         window_length_getter, window_outer_height_getter,
     },
-    window_runtime::{build_legacy_storage_info_object, window_noop_callback},
+    window_runtime::window_noop_callback,
     window_template::install_window_named_properties_object,
 };
 use crate::web_api_interfaces;
@@ -142,7 +142,7 @@ pub(crate) fn finish_context_bootstrap(
     )?;
     install_window_named_properties_object(scope)?;
     let global = scope.get_current_context().global(scope);
-    super::global_surface::install_on_global(scope, global);
+    super::global_surface::install_on_global(scope, global, moli_url::is_potentially_trustworthy_url(secure_context_url));
     // V8 creates its inspector-aware console as an own global property after
     // applying the embedder ObjectTemplate. Preserve it for forwarding, then
     // replace it with Moli's observable console object. This property
@@ -235,9 +235,6 @@ pub(crate) fn finish_context_bootstrap(
         ("CSSStyleRule", "CSSStyleRule"),
         ("CSSNestedDeclarations", "CSSNestedDeclarations"),
         ("CSSStyleDeclaration", "CSSStyleDeclaration"),
-        ("CSSStyleProperties", "CSSStyleProperties"),
-        ("CSSFontFaceDescriptors", "CSSFontFaceDescriptors"),
-        ("CSSPageDescriptors", "CSSPageDescriptors"),
         ("CSSStyleSheet", "CSSStyleSheet"),
         ("FontFace", "FontFace"),
         ("FontFaceSet", "FontFaceSet"),
@@ -490,8 +487,7 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
         set_private_value(scope, global, slot, constructor.into());
     }
     store_webassembly_global_value_getter(scope, global, webassembly);
-    install_webassembly_runtime_extensions(scope)?;
-    install_webassembly_namespace_instance(scope, webassembly);
+    install_webassembly_streaming(scope)?;
     super::webassembly_runtime::capture_webassembly_default_prototypes(scope, global, webassembly);
     Ok(())
 }
@@ -535,42 +531,3 @@ fn store_webassembly_global_value_getter<'s>(
     );
 }
 
-fn install_webassembly_namespace_instance<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    webassembly: v8::Local<'s, v8::Object>,
-) {
-    let key = v8str(scope, "namespaceInstance");
-    if webassembly
-        .get(scope, key.into())
-        .is_some_and(|value| value.is_function())
-    {
-        return;
-    }
-    let _ = WebAssemblyNamespaceDeclaration::default().initialize(scope, webassembly);
-}
-
-fn webassembly_namespace_instance_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Ok(namespace) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        throw_type_error(scope, "WebAssembly namespace object expected.");
-        return;
-    };
-
-    if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
-        && let Some(instance) =
-            (unsafe { &*host_ptr }).native_wasm_instance_for_namespace(scope, namespace)
-    {
-        rv.set(instance.into());
-        return;
-    }
-
-    if let Some(instance) = crate::worker::worker_wasm_instance_for_namespace(scope, namespace) {
-        rv.set(instance.into());
-        return;
-    }
-
-    throw_type_error(scope, "WebAssembly namespace object expected.");
-}

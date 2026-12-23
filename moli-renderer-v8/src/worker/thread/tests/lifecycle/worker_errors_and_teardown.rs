@@ -279,7 +279,7 @@ async fn worker_global_unhandledrejection_fallback_event_preserves_event_shape()
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"type":"unhandledrejection","reason":"fallback-worker-boom","promise":true,"defaultPreventedBefore":false,"defaultPreventedAfter":true,"preventDefaultType":"function","preventDefaultEnumerable":true,"defaultPreventedEnumerable":true,"typeEnumerable":true}"#
+        r#"{"type":"unhandledrejection","reason":"fallback-worker-boom","promise":true,"defaultPreventedBefore":false,"defaultPreventedAfter":true,"preventDefaultType":"function","preventDefaultEnumerable":false,"defaultPreventedEnumerable":false,"typeEnumerable":false}"#
     );
 }
 
@@ -554,7 +554,7 @@ async fn worker_fetch_csp_block_dispatches_securitypolicyviolation_event() {
 
     assert_eq!(
         recv_post_json(&mut handle).await,
-        r#"{"events":[{"type":"securitypolicyviolation","effectiveDirective":"connect-src","violatedDirective":"connect-src","blockedURI":"https://api.example/data","documentURI":"https://app.example/worker.js","originalPolicy":"connect-src 'none'","disposition":"enforce","instance":true}],"error":"fetch: blocked by Content Security Policy for `https://api.example/data`."}"#
+        r#"{"events":[{"type":"securitypolicyviolation","effectiveDirective":"connect-src","violatedDirective":"connect-src","blockedURI":"https://api.example/data","documentURI":"https://app.example/worker.js","originalPolicy":"connect-src 'none'","disposition":"enforce","instance":true}],"error":"Failed to fetch"}"#
     );
 }
 
@@ -965,7 +965,7 @@ async fn nested_worker_script_load_failure_is_async_error_event() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"constructed":true,"type":"error","intrinsicEvent":true,"target":true,"trusted":true,"flags":[false,false,false,false],"hasErrorDetails":false,"globalErrors":0}"#
+        r#"{"constructed":true,"type":"error","intrinsicEvent":true,"target":true,"trusted":true,"flags":[false,true,false,true],"hasErrorDetails":false,"globalErrors":0}"#
     );
     timeout(TIMEOUT, server)
         .await
@@ -976,7 +976,8 @@ async fn nested_worker_script_load_failure_is_async_error_event() {
 #[tokio::test]
 async fn nested_worker_parse_errors_use_intrinsic_events_without_global_propagation() {
     ensure_v8();
-    for child_type in ["classic", "module"] {
+    // Chrome：经典脚本解析失败派发 `ErrorEvent`，模块派发普通 `Event`。
+    for (child_type, error_event) in [("classic", true), ("module", false)] {
         let mut handle = spawn_worker(
             r#"
             const originalEvent = Event;
@@ -1009,7 +1010,7 @@ async fn nested_worker_parse_errors_use_intrinsic_events_without_global_propagat
         );
         assert_eq!(
             recv_post_json(&mut handle).await,
-            r#"{"type":"error","intrinsicEvent":true,"target":true,"trusted":true,"flags":[false,false,false,false],"hasErrorDetails":false,"globalErrors":0,"authorReads":0}"#,
+            format!(r#"{{"type":"error","intrinsicEvent":{},"target":true,"trusted":true,"flags":[false,true,false,true],"hasErrorDetails":{error_event},"globalErrors":0,"authorReads":0}}"#, !error_event),
             "{child_type} child bootstrap must not invoke author hooks or parent onerror"
         );
     }
@@ -1170,7 +1171,8 @@ async fn worker_error_report_ignores_throwing_accessors() {
             assert_eq!(filename, "test://throwing_error_accessors");
         }
         WorkerToParentMessage::Post(_) => panic!("expected worker error"),
-        WorkerToParentMessage::SubresourceNetwork(_)
+        WorkerToParentMessage::NativeResult { .. }
+        | WorkerToParentMessage::SubresourceNetwork(_)
         | WorkerToParentMessage::PendingSubresourceFetch(_)
         | WorkerToParentMessage::PendingSubresourceFetchCanceled { .. }
         | WorkerToParentMessage::SubresourceContinue(_)

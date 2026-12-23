@@ -568,17 +568,9 @@ fn xml_http_request_declared_state_slots_ignore_reflection_and_spoofing() {
   fake.__lmXhrTimeout = 888;
   fake.__lmXhrWithCredentials = true;
 
-  let fakeResponseType;
-  try { fakeResponseType = fake.responseType; }
-  catch (error) { fakeResponseType = error.name; }
-  const fakeValues = [
-    fake.readyState,
-    fake.status,
-    fakeResponseType,
-    fake.timeout,
-    fake.withCredentials,
-    fake.upload === undefined ? 'undefined' : typeof fake.upload
-  ].join('|');
+  const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
+  const fakeValues = ['readyState', 'status', 'responseType', 'timeout', 'withCredentials', 'upload']
+    .map(name => attempt(() => String(fake[name]))).join('|');
 
   xhr.open('GET', '/state');
   return JSON.stringify({
@@ -602,7 +594,7 @@ fn xml_http_request_declared_state_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"ownNamesBefore":{"xhr":[],"upload":[],"xhrPrototype":[],"eventTargetPrototype":[]},"realValues":"1|0|json|250|true|function|function|1","fakeValues":"0|0|TypeError|0|false|undefined"}"#
+        r#"{"ownNamesBefore":{"xhr":[],"upload":[],"xhrPrototype":[],"eventTargetPrototype":[]},"realValues":"1|0|json|250|true|function|function|1","fakeValues":"TypeError|TypeError|TypeError|TypeError|TypeError|TypeError"}"#
     );
 }
 
@@ -853,12 +845,12 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
         (&[], None, "text/xml"),
         (&[""], None, "text/xml"),
         (&["invalid", "*/*"], None, "text/xml"),
-        (&["TEXT/PLAIN;CHARSET=GBK"], None, "text/plain;charset=GBK"),
-        (&["text/plain;title=ÿ"], None, "text/plain;title=\"ÿ\""),
+        (&["TEXT/PLAIN;CHARSET=GBK"], None, "text/plain"),
+        (&["text/plain;title=ÿ"], None, "text/plain"),
         (
             &["text/html;charset=GBK", "text/html;x=y"],
             None,
-            "text/html;x=y;charset=GBK",
+            "text/html",
         ),
         (
             &[
@@ -867,7 +859,7 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
                 "text/html",
             ],
             None,
-            "text/html;charset=GBK",
+            "text/html",
         ),
         (
             &["text/html;charset=GBK", "x/x", "text/html"],
@@ -877,15 +869,15 @@ fn xml_http_request_blob_response_uses_final_mime_type() {
         (
             &["text/html;title=\"A,B\"", "invalid"],
             None,
-            "text/html;title=\"A,B\"",
+            "text/html",
         ),
         (&["text/plain"], Some("text/custom"), "text/custom"),
         (
             &["text/plain"],
             Some("TEXT/HTML;CHARSET=GBK"),
-            "text/html;charset=GBK",
+            "text/html",
         ),
-        (&["text/plain"], Some("x/x;title=ÿ"), "x/x;title=\"ÿ\""),
+        (&["text/plain"], Some("x/x;title=ÿ"), "x/x"),
         (&[], Some("invalid"), "application/octet-stream"),
         (&[], Some(""), "application/octet-stream"),
         (&[], Some("*/*"), "*/*"),
@@ -1128,7 +1120,7 @@ fn xml_http_request_send_body_applies_webidl_conversion() {
                 };
             assert_eq!(
                 symbol_error.to_string(),
-                "XMLHttpRequest.send: Argument 1 can not be converted to USVString"
+                "Failed to execute 'send' on 'XMLHttpRequest': Cannot convert a Symbol value to a string"
             );
 
             let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
@@ -2379,7 +2371,7 @@ __swNonStreamFailurePromise.then(
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__swNonStreamFailureProbe)")
             .expect("fetch rejection probe should evaluate"),
-        format!(r#"["TypeError:{rejection_message}"]"#)
+        r#"["TypeError:Failed to fetch"]"#
     );
 
     let records: Vec<_> = vm

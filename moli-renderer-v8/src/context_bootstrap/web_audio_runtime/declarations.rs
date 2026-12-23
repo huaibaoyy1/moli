@@ -40,7 +40,6 @@ const ANALYSER_FFT_SIZE_SLOT: &str = "__moliAnalyserFftSize";
 const AUDIO_SOURCE_LOOP_SLOT: &str = "__moliAudioSourceLoop";
 const AUDIO_SOURCE_LOOP_START_SLOT: &str = "__moliAudioSourceLoopStart";
 const AUDIO_SOURCE_LOOP_END_SLOT: &str = "__moliAudioSourceLoopEnd";
-const AUDIO_DESTINATION_MAX_CHANNELS_SLOT: &str = "__moliAudioDestinationMaxChannels";
 const SCRIPT_PROCESSOR_BUFFER_SIZE_SLOT: &str = "__moliScriptProcessorBufferSize";
 const AUDIO_SOURCE_STARTED_SLOT: &str = "__moliAudioSourceStarted";
 const AUDIO_SOURCE_BUFFER_SLOT: &str = "__moliAudioSourceBuffer";
@@ -341,12 +340,16 @@ struct AudioBufferObjectDeclaration<'scope> {
 struct AudioBufferPrototypeDeclaration {
     #[webapi(accessor_property, getter = audio_buffer_length_getter)]
     length: (),
-    #[webapi(accessor_property = "sampleRate", getter = audio_buffer_sample_rate_getter)]
-    sample_rate: (),
     #[webapi(accessor_property, getter = audio_buffer_duration_getter)]
     duration: (),
+    #[webapi(accessor_property = "sampleRate", getter = audio_buffer_sample_rate_getter)]
+    sample_rate: (),
     #[webapi(accessor_property = "numberOfChannels", getter = audio_buffer_number_of_channels_getter)]
     number_of_channels: (),
+    #[webapi(method = "copyFromChannel", length = 2, callback = audio_buffer_copy_channel_callback, data = v8::Boolean::new(scope, false))]
+    copy_from_channel: (),
+    #[webapi(method = "copyToChannel", length = 2, callback = audio_buffer_copy_channel_callback, data = v8::Boolean::new(scope, true))]
+    copy_to_channel: (),
     #[webapi(method = "getChannelData", length = 1, callback = audio_buffer_get_channel_data_callback)]
     get_channel_data: (),
 }
@@ -427,10 +430,28 @@ const SYNTHETIC_ANALYSER_FREQUENCY_BINS: &[f64] = &[
 #[webidl(prefix = "OfflineAudioContext")]
 struct OfflineAudioContextConstructorArgs {
     #[webidl(required)]
-    channel_count: f64,
+    channel_count: u32,
     #[webidl(required)]
-    length: f64,
+    length: u32,
     #[webidl(required)]
+    sample_rate: f32,
+}
+
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "OfflineAudioContext")]
+struct OfflineAudioContextOptionsArgs {
+    #[webidl(required, dictionary)]
+    options: OfflineAudioContextOptions,
+}
+
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "OfflineAudioContextOptions")]
+struct OfflineAudioContextOptions {
+    #[webidl(required)]
+    length: u32,
+    #[webidl(name = "numberOfChannels", default = 1)]
+    number_of_channels: u32,
+    #[webidl(required, name = "sampleRate")]
     sample_rate: f32,
 }
 
@@ -455,7 +476,7 @@ struct AudioBufferOptions {
     length: u32,
     #[webidl(name = "numberOfChannels", default = 1)]
     number_of_channels: u32,
-    #[webidl(name = "sampleRate", default = 44_100.0)]
+    #[webidl(required, name = "sampleRate")]
     sample_rate: f32,
 }
 
@@ -651,13 +672,6 @@ struct AudioBufferSourceNodePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::AudioScheduledSourceNode, enumerable)]
-struct AudioScheduledSourceNodePrototypeDeclaration {
-    #[webapi(method, length = 0, callback = audio_scheduled_source_start_callback)]
-    start: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioListener, enumerable)]
 struct AudioListenerPrototypeDeclaration {
     #[webapi(accessor_property = "positionX", getter = audio_listener_position_x_getter)]
@@ -739,12 +753,6 @@ pub(in crate::context_bootstrap) fn install_web_audio_template_bindings<'s>(
                 template.prototype_template(scope),
             );
         }
-        "AudioScheduledSourceNode" => {
-            AudioScheduledSourceNodePrototypeDeclaration::initialize_prototype_template(
-                scope,
-                template.prototype_template(scope),
-            );
-        }
         "AudioListener" => {
             AudioListenerPrototypeDeclaration::initialize_prototype_template(
                 scope,
@@ -797,19 +805,35 @@ pub(in crate::context_bootstrap) fn install_web_audio_template_bindings<'s>(
     }
 }
 
+/// 解析 `AudioContextOptions` 并返回采样率，缺省 44100；不合法时抛出 Chrome 同文异常并返回 None。
+fn audio_context_requested_sample_rate<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<f64> {
+    const PREFIX: &str = "Failed to construct 'AudioContext':";
+    if value.is_null_or_undefined() { return Some(44_100.0); }
+    let Ok(options) = v8::Local::<v8::Object>::try_from(value) else { throw_type_error(scope, &format!("{PREFIX} The provided value is not of type 'AudioContextOptions'.")); return None; };
+    let hint = options.get(scope, v8str(scope, "latencyHint").into())?;
+    if !hint.is_undefined() && !hint.is_number() {
+        let hint = hint.to_string(scope)?.to_rust_string_lossy(scope);
+        if !matches!(hint.as_str(), "balanced" | "interactive" | "playback") {
+            throw_type_error(scope, &format!("{PREFIX} Failed to read the 'latencyHint' property from 'AudioContextOptions': The provided value '{hint}' is not a valid enum value of type AudioContextLatencyCategory."));
+            return None;
+        }
+    }
+    let rate = options.get(scope, v8str(scope, "sampleRate").into())?;
+    if rate.is_undefined() { return Some(44_100.0); }
+    let rate = f64::from(rate.number_value(scope)? as f32);
+    if !rate.is_finite() { throw_type_error(scope, &format!("{PREFIX} Failed to read the 'sampleRate' property from 'AudioContextOptions': The provided float value is non-finite.")); return None; }
+    if !AUDIO_SAMPLE_RATES.contains(&rate) { throw_dom_exception(scope, "NotSupportedError", 9, &format!("{PREFIX} The hardware sample rate provided ({rate}) is outside the range [3000, 768000].")); return None; }
+    Some(rate)
+}
+
 fn audio_context_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'AudioContext': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AudioContext") { return; }
 
+    let Some(sample_rate) = audio_context_requested_sample_rate(scope, args.get(0)) else { return; };
     let context = args.this();
     let destination = audio_destination_node(scope, context);
     let modules = new_web_audio_map_object(scope);
@@ -819,7 +843,7 @@ fn audio_context_constructor_callback<'s>(
 
     AudioContextObjectDeclaration::new(
         0.0,
-        44_100.0,
+        sample_rate,
         "running",
         destination,
         listener,
@@ -902,7 +926,7 @@ fn audio_context_create_buffer_callback<'s>(scope: &mut v8::PinScope<'s, '_>, ar
     if !require_base_audio_context(scope, args.this()) { return; }
     let Some(realm)=args.this().get_creation_context(scope) else { return; };let scope=&mut v8::ContextScope::new(scope,realm);
     let Some(parsed) = webidl::parse_args::<AudioContextCreateBufferArgs>(scope, &args) else { return; };
-    if !audio_buffer_dimensions_supported(parsed.number_of_channels, parsed.length, f64::from(parsed.sample_rate)) { throw_range_error(scope, "Invalid AudioBuffer dimensions."); return; }
+    if let Some(error) = audio_buffer_dimension_error(parsed.number_of_channels, parsed.length, f64::from(parsed.sample_rate)) { throw_dom_exception(scope, "NotSupportedError", 9, &format!("Failed to execute 'createBuffer' on 'BaseAudioContext': {error}")); return; }
     rv.set(build_audio_buffer(scope, parsed.number_of_channels as usize, parsed.length as usize, f64::from(parsed.sample_rate), false).into());
 }
 
@@ -917,9 +941,7 @@ fn audio_context_create_buffer_source_callback<'s>(scope: &mut v8::PinScope<'s, 
 
 fn audio_context_create_gain_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !require_base_audio_context(scope, args.this()) { return; }
-    let Some(realm)=args.this().get_creation_context(scope) else { return; };let scope=&mut v8::ContextScope::new(scope,realm);
-    let gain = audio_param(scope, 1.0, -f64::MAX, f64::MAX);
-    let node = GainNodeObjectDeclaration::new(gain).bind(scope).expect("GainNode declaration should bind"); graph::initialize_node(scope, node, args.this()); rv.set(node.into());
+    if let Some(node) = construct::create_audio_node(scope, args.this(), "GainNode") { rv.set(node.into()); }
 }
 
 fn audio_context_create_script_processor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
@@ -936,7 +958,8 @@ fn audio_listener<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Obj
 
 pub(in crate::context_bootstrap) fn audio_buffer_source_start_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).map(|value| value.boolean_value(scope)).unwrap_or(false) { throw_dom_exception(scope, "InvalidStateError", 11, "The AudioBufferSourceNode has already been started."); return; }
+    if get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).map(|value| value.boolean_value(scope)).unwrap_or(false) { throw_dom_exception(scope, "InvalidStateError", 11, "Failed to execute 'start' on 'AudioBufferSourceNode': cannot call start more than once."); return; }
+    if graph::scheduled_time(scope, args.get(0), "start", "AudioBufferSourceNode").is_none() { return; }
     set_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT, v8::Boolean::new(scope, true).into());
     rv.set_undefined();
 }
@@ -948,6 +971,16 @@ pub(in crate::context_bootstrap) fn audio_scheduled_source_start_callback<'s>(sc
     else { throw_type_error(scope, "Illegal invocation"); }
 }
 
+/// 停止 oscillator 或 buffer source；尚未启动抛 InvalidStateError，时间非法抛 TypeError 或 RangeError。
+/// shortcut: 只记录停止时间并让它参与“是否有声音”的判断，不在停止后派发 `ended`；页面依赖该事件时再接入音频时钟。
+pub(in crate::context_bootstrap) fn audio_scheduled_source_stop_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let buffer_source = web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this());
+    if !buffer_source && !web_api_interfaces::OscillatorNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let started = if buffer_source { get_private_value(scope, args.this(), AUDIO_SOURCE_STARTED_SLOT).is_some_and(|value| value.boolean_value(scope)) } else { graph::source_started(scope, args.this()) };
+    if !started { throw_dom_exception(scope, "InvalidStateError", 11, "Failed to execute 'stop' on 'AudioScheduledSourceNode': cannot call stop without calling start first."); return; }
+    graph::stop_source(scope, &args);
+}
+
 /// 映射固定属性到对应私有槽；参数为编译期 WebIDL 属性名；返回槽名；未知名触发不可达分支；调用方仅传已声明键。
 fn audio_source_property_slot(key: &'static str) -> &'static str { match key { "buffer" => AUDIO_SOURCE_BUFFER_SLOT, "playbackRate" => AUDIO_SOURCE_PLAYBACK_RATE_SLOT, "detune" => AUDIO_SOURCE_DETUNE_SLOT, "loop" => AUDIO_SOURCE_LOOP_SLOT, "loopStart" => AUDIO_SOURCE_LOOP_START_SLOT, "loopEnd" => AUDIO_SOURCE_LOOP_END_SLOT, _ => unreachable!("known AudioBufferSourceNode property") } }
 /// 读取 AudioBufferSourceNode 私有属性；参数为 Realm、receiver、返回槽和固定属性名；返回属性原值；非法 receiver 抛 TypeError；不克隆AudioParam/Buffer。
@@ -955,9 +988,9 @@ fn audio_source_property_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 /// 更新 AudioBufferSourceNode 私有属性；参数为 Realm、receiver、固定属性名和值；无返回值；非法 receiver 抛 TypeError；只由原型setter调用。
 fn audio_source_property_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, key: &'static str) { if !web_api_interfaces::AudioBufferSourceNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; } set_private_value(scope, args.this(), audio_source_property_slot(key), args.get(0)); }
 /// 读取 buffer 引用；参数为 Realm、receiver 与返回槽；返回原 AudioBuffer 或 null；非法 receiver 抛 TypeError；保持对象 identity。
-fn audio_buffer_source_buffer_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "buffer"); }
+pub(in crate::context_bootstrap) fn audio_buffer_source_buffer_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "buffer"); }
 /// 保存 buffer 引用；参数为 Realm、receiver 和待存值；无返回值；非法 receiver 抛 TypeError；保留原对象而不包装。
-fn audio_buffer_source_buffer_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_setter(scope, args, "buffer"); }
+pub(in crate::context_bootstrap) fn audio_buffer_source_buffer_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_setter(scope, args, "buffer"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_playback_rate_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "playbackRate"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_detune_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "detune"); }
 pub(in crate::context_bootstrap) fn audio_buffer_source_loop_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) { audio_source_property_getter(scope, args, rv, "loop"); }

@@ -31,6 +31,10 @@ pub(crate) fn parse_object_attrs(attrs: &[syn::Attribute]) -> Result<ObjectAttrs
                 parsed.prototype = Some(meta.value()?.parse()?);
                 return Ok(());
             }
+            if meta.path.is_ident("error_context") {
+                parsed.error_context = Some(meta.value()?.parse()?);
+                return Ok(());
+            }
             if meta.path.is_ident("own_to_string_tag") {
                 parsed.own_to_string_tag = Some(meta.value()?.parse()?);
                 return Ok(());

@@ -60,6 +60,7 @@ impl ScriptVm {
         &mut self,
         request_url: url::Url,
         fetch_priority: Option<moli_fetch::FetchPriorityHint>,
+        small: bool,
     ) -> Result<crate::network_host::ScannedImagePreloadStart> {
         self.with_default_context_scope(|scope, host_ptr| {
             let host = unsafe { &mut *host_ptr };
@@ -68,6 +69,7 @@ impl ScriptVm {
                 host,
                 request_url,
                 fetch_priority,
+                small,
             ))
         })
     }

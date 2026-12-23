@@ -279,7 +279,7 @@ pub(super) fn service_worker_window_client_focus_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     if !state
@@ -299,7 +299,7 @@ pub(super) fn service_worker_window_client_focus_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let Some((source_version_id, parent_tx)) = service_worker_runtime_message_identity(scope)
@@ -308,7 +308,7 @@ pub(super) fn service_worker_window_client_focus_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let request_id = {
@@ -340,7 +340,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let Some((source_version_id, parent_tx)) = service_worker_runtime_message_identity(scope)
@@ -349,7 +349,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let base_url = {
@@ -358,7 +358,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+            let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
             return;
         };
         let state = state.borrow();
@@ -379,7 +379,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     }
     let parsed_url = parsed_url.expect("checked parsed service worker client navigate URL");
@@ -389,7 +389,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     }
     let Some(state) = get_worker_state(scope) else {
@@ -397,7 +397,7 @@ pub(super) fn service_worker_window_client_navigate_callback<'s>(
             let _ = resolver.reject(scope, v8::undefined(scope).into());
             return;
         };
-        let _ = resolver.reject(scope, v8::Exception::type_error(scope, message));
+        let _ = resolver.reject(scope, moli_v8_util::type_error(scope, message));
         return;
     };
     let request_id = {

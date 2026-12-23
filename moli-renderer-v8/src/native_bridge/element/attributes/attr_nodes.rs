@@ -1,4 +1,4 @@
-use crate::util::call_global_bridge_method;
+use crate::util::call_global_bridge_method_as;
 use crate::webidl;
 
 use super::super::super::{
@@ -124,8 +124,10 @@ pub(in crate::native_bridge) fn node_set_attribute_node_callback<'s>(
     let this_value = v8::Local::new(scope, &this_value);
     let attr_value = v8::Global::new(scope, args.get(0));
     let attr_value = v8::Local::new(scope, &attr_value);
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Element",
+        "setAttributeNode",
         "__setAttributeNodeForLiveElement",
         &[this_value, attr_value],
     ) {
@@ -162,8 +164,10 @@ pub(in crate::native_bridge) fn node_remove_attribute_node_callback<'s>(
     let this_value = v8::Local::new(scope, &this_value);
     let attr_value = v8::Global::new(scope, args.get(0));
     let attr_value = v8::Local::new(scope, &attr_value);
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Element",
+        "removeAttributeNode",
         "__removeAttributeNodeForLiveElement",
         &[this_value, attr_value],
     ) {

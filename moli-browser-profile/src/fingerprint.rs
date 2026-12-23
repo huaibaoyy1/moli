@@ -54,6 +54,8 @@ impl HuaibaoFingerprintProfile {
 
     /// 仅读取Navigator平台偏好；无参数，返回可选字符串，无错误，不据此构造UA或Client Hints。
     pub fn navigator_platform(&self) -> Option<String> { self.section("navigator")?.get("platform")?.as_str().map(str::to_owned) }
+    /// 页面的 `navigator.doNotTrack` 是否配置为 `"1"`；无参数，缺省、`null` 或其他值返回 false，无错误。
+    pub fn navigator_do_not_track(&self) -> bool { self.section("navigator").and_then(|nav| nav.get("doNotTrack")).and_then(Value::as_str) == Some("1") }
     /// 从 JSON 文本创建 profile；参数为 profile 名称、cap 分支和 JSON 文本，返回已校验配置；文本不是对象或名称为空时返回错误。
     pub fn from_json(
         name: impl Into<String>,

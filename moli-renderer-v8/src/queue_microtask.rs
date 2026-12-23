@@ -24,8 +24,7 @@ use crate::{
 struct QueueMicrotaskArgs {
     #[webidl(
         required,
-        converter = "callback_function",
-        missing_message = "Failed to execute 'queueMicrotask': parameter 1 is not a function."
+        converter = "callback_function"
     )]
     callback: webidl::WebIdlCallbackFunction,
 }

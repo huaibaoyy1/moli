@@ -137,14 +137,6 @@ fn crypto_subtle_aes_product_resource_limits_reject_large_buffers() {
                 "AES-GCM",
                 true,
                 ["encrypt"]
-              )),
-              String(SubtleCrypto.supports(
-                "encrypt",
-                { name: "AES-GCM", iv: tooLarge }
-              )),
-              String(SubtleCrypto.supports(
-                "encrypt",
-                { name: "AES-GCM", iv: new Uint8Array(12), additionalData: tooLarge }
               ))
             ];
           })();
@@ -159,7 +151,7 @@ fn crypto_subtle_aes_product_resource_limits_reject_large_buffers() {
 
     assert_eq!(
         result,
-        r#"["OperationError","OperationError","OperationError","OperationError","false","false"]"#
+        r#"["OperationError","OperationError","OperationError","OperationError"]"#
     );
 }
 #[test]

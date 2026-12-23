@@ -103,6 +103,7 @@ fn file_reader_backing_state_is_not_own_property_surface() {
   reader.addEventListener("load", () => {});
   reader.readAsText(new Blob(["abc"]));
   const during = leaked();
+  const attempt = callback => { try { return callback(); } catch (error) { return error.name; } };
   return JSON.stringify({
     descriptors: [
       descriptorReport("readyState"),
@@ -121,9 +122,9 @@ fn file_reader_backing_state_is_not_own_property_surface() {
     before,
     during,
     resultIsNull: reader.result === null,
-    fakeReadyState: readyStateDescriptor.get.call(fake),
-    fakeResult: String(resultDescriptor.get.call(fake)),
-    fakeError: String(errorDescriptor.get.call(fake))
+    fakeReadyState: attempt(() => readyStateDescriptor.get.call(fake)),
+    fakeResult: attempt(() => String(resultDescriptor.get.call(fake))),
+    fakeError: attempt(() => String(errorDescriptor.get.call(fake)))
   });
 })()
 "#,
@@ -132,7 +133,7 @@ fn file_reader_backing_state_is_not_own_property_surface() {
 
     assert_eq!(
         result,
-        r#"{"descriptors":["readyState:function:get readyState:0:undefined:true:true","result:function:get result:0:undefined:true:true","error:function:get error:0:undefined:true:true"],"constructorConstants":["EMPTY:0:true:false:false","LOADING:1:true:false:false","DONE:2:true:false:false"],"prototypeConstants":["EMPTY:0:true:false:false","LOADING:1:true:false:false","DONE:2:true:false:false"],"readerOwnConstants":[],"before":[],"during":[],"resultIsNull":true,"fakeReadyState":0,"fakeResult":"null","fakeError":"null"}"#
+        r#"{"descriptors":["readyState:function:get readyState:0:undefined:true:true","result:function:get result:0:undefined:true:true","error:function:get error:0:undefined:true:true"],"constructorConstants":["EMPTY:0:true:false:false","LOADING:1:true:false:false","DONE:2:true:false:false"],"prototypeConstants":["EMPTY:0:true:false:false","LOADING:1:true:false:false","DONE:2:true:false:false"],"readerOwnConstants":[],"before":[],"during":[],"resultIsNull":true,"fakeReadyState":"TypeError","fakeResult":"TypeError","fakeError":"TypeError"}"#
     );
 }
 #[test]
@@ -207,8 +208,10 @@ fn file_reader_listeners_use_event_listener_callback_interface_semantics() {
     )
     .expect("first FileReader callback-interface read should start");
 
+    vm.drain_file_reading_tasks_for_test();
     vm.eval("__fileReaderCallbackTarget.readAsText(new Blob(['second']));")
         .expect("second FileReader callback-interface read should start");
+    vm.drain_file_reading_tasks_for_test();
 
     assert_eq!(
         vm.eval(
@@ -268,6 +271,7 @@ fn file_reader_listener_uses_callback_realm_and_exact_window_lifetime() {
 "#,
     )
     .expect("cross-Realm FileReader listener should register");
+    vm.drain_file_reading_tasks_for_test();
 
     vm.eval(
         r#"
@@ -276,6 +280,7 @@ __fileReaderRealmTarget.readAsText(new Blob(["after-retirement"]));
 "#,
     )
     .expect("FileReader should remain reusable after callback Window retirement");
+    vm.drain_file_reading_tasks_for_test();
 
     assert_eq!(
         vm.eval(
@@ -408,8 +413,7 @@ fn blob_internal_builders_survive_global_blob_override() {
     )
     .expect("Blob global override probe should evaluate");
 
-    vm.eval("0")
-        .expect("Blob global override promise microtasks should drain");
+    vm.drain_file_reading_tasks_for_test();
 
     let result = vm
         .eval("JSON.stringify(globalThis.__blobSliceProbe)")
@@ -473,8 +477,7 @@ fn blob_slice_uses_receiver_realm_after_method_realm_is_detached() {
     )
     .expect("detached-Realm Blob slice probe should evaluate");
 
-    vm.eval("0")
-        .expect("detached-Realm Blob slice promise microtasks should drain");
+    vm.drain_file_reading_tasks_for_test();
 
     let result = vm
         .eval("JSON.stringify(globalThis.__blobSliceRealmProbe)")

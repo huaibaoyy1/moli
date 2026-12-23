@@ -59,10 +59,7 @@ impl TransferListOperation<'_> {
                 throw_post_message_type_error(scope, interface_name, message)
             }
             Self::StructuredClone => {
-                let formatted = format!("Failed to execute 'structuredClone': {message}");
-                let message =
-                    v8_string(scope, &formatted).unwrap_or_else(|| v8::String::empty(scope));
-                scope.throw_exception(v8::Exception::type_error(scope, message));
+                moli_v8_util::throw_type_error_with_detail(scope, message, message);
             }
         }
     }
@@ -393,6 +390,9 @@ fn parse_structured_clone_options_transfer_list<'s>(
     parse_transfer_values(scope, sequence, operation, None)
 }
 
+/// `transfer` 含非对象成员时的正文，与 Chrome 一致。
+const OBJECT_ENTRY_ERROR: &str = "Failed to read the 'transfer' property from 'StructuredSerializeOptions': Failed to convert value to 'object'.";
+
 fn parse_transfer_values<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     sequence: Vec<v8::Local<'s, v8::Value>>,
@@ -403,17 +403,15 @@ fn parse_transfer_values<'s>(
     let mut seen: Vec<v8::Local<'s, v8::Value>> = Vec::new();
     for candidate in sequence {
         if candidate.is_null_or_undefined() {
-            operation.throw_type_error(scope, "transfer list contains a null or undefined entry.");
+            operation.throw_type_error(scope, OBJECT_ENTRY_ERROR);
             return None;
         }
         if seen
             .iter()
             .any(|existing| existing.strict_equals(candidate))
         {
-            operation.throw_data_clone_error(
-                scope,
-                "transfer list contains duplicate transferable entries.",
-            );
+            let kind = if candidate.is_array_buffer() { "ArrayBuffer" } else { "MessagePort" };
+            operation.throw_data_clone_error(scope, &format!("{kind} at index {} is a duplicate of an earlier {kind}.", seen.len()));
             return None;
         }
         if let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(candidate) {
@@ -436,10 +434,7 @@ fn parse_transfer_values<'s>(
                         .iter()
                         .any(|existing| existing.strict_equals(target.into()))
                     {
-                        operation.throw_data_clone_error(
-                            scope,
-                            "transfer list contains duplicate transferable entries.",
-                        );
+                        operation.throw_data_clone_error(scope, &format!("MessagePort at index {} is a duplicate of an earlier port.", seen.len()));
                         return None;
                     }
                     if source_port_id.is_some()
@@ -475,8 +470,11 @@ fn parse_transfer_values<'s>(
                 _ => {}
             }
         }
-        operation
-            .throw_data_clone_error(scope, "transfer list contains a non-transferable object.");
+        if candidate.is_object() {
+            operation.throw_data_clone_error(scope, &format!("Value at index {} does not have a transferable type.", entries.len()));
+        } else {
+            operation.throw_type_error(scope, OBJECT_ENTRY_ERROR);
+        }
         return None;
     }
     Some(PostMessageTransferList { entries })
@@ -548,13 +546,13 @@ fn throw_post_message_type_error(
 ) {
     let formatted = format!("Failed to execute 'postMessage' on '{interface_name}': {message}");
     let message = v8_string(scope, &formatted).unwrap_or_else(|| v8::String::empty(scope));
-    scope.throw_exception(v8::Exception::type_error(scope, message));
+    scope.throw_exception(moli_v8_util::type_error(scope, message));
 }
 
 fn throw_data_clone_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let exception =
         crate::context_bootstrap::new_dom_exception_value(scope, message, "DataCloneError");
-    scope.throw_exception(exception);
+    moli_v8_util::throw_with_pending_context(scope, exception, message);
 }
 
 fn throw_post_message_data_clone_error(

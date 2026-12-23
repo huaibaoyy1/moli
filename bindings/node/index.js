@@ -237,9 +237,10 @@ class Network {
     finally { this._pumping = false; if (this._enabled && this._handler && !this._page._closed && generation !== this._generation) this._pump(); }
   }
 }
-/** 仅构造huaibao原生调用表达式；参数均JSON编码，返回Core evaluate Promise，错误原样拒绝，不在Node模拟时钟/事件。 */
+/** 经原生huaibaoControl调用安装时保存的原始huaibao方法；参数随请求JSON校验，返回解码结果，页面替换window.huaibao不影响宿主调用。 */
 function pageControls(page) {
-  const call = (group, method, args = []) => page.evaluate(`huaibao.${group}.${method}(${args.map(value => JSON.stringify(jsonValue(value))).join(',')})`);
+  // 参数先同步校验，保持“非法JSON同步抛TypeError”的既有合同。
+  const call = (group, method, args = []) => { for (const value of args) jsonValue(value); return page._call({ op: 'huaibaoControl', page: page._id, group, method, args }).then(decode); };
   return {
     network: new Network(page),
     workers: { fileChecksum: new FileChecksum(page) },
@@ -256,11 +257,28 @@ function pageControls(page) {
 }
 
 class Page {
-  constructor(browser, id) { this._browser = browser; this._id = id; this._queue = Promise.resolve(); this._closed = false; this._close = null; this._reset = null; this.huaibao = pageControls(this); }
-  /** 注册主世界初始化；source为JS源码字符串，返回空Promise，关闭/原生错误拒绝；立即执行当前主世界，未来Window/iframe先执行同步部分，Worker不继承，须在goto前await。 */
-  addInitScript(source) {
+  constructor(browser, id) { this._browser = browser; this._id = id; this._queue = Promise.resolve(); this._closed = false; this._close = null; this._reset = null; this._timeout = undefined; this.huaibao = pageControls(this); }
+  /** 设置本Page后续操作的超时；ms为1..86400000整数毫秒，非法值抛TypeError；只影响之后提交的goto/evaluate/huaibao等操作。 */
+  setDefaultTimeout(ms) {
+    if (!Number.isInteger(ms) || ms < 1 || ms > 86400000) throw new TypeError('setDefaultTimeout expects an integer between 1 and 86400000');
+    this._timeout = ms;
+  }
+  /** 原生因硬超时已关闭本Page时同步本地状态；无参数，之后close()直接resolve，其他调用按已关闭拒绝。 */
+  _abandon() {
+    if (this._closed) return;
+    this._closed = true; this._close = Promise.resolve();
+    this.huaibao.network._retire(); this.huaibao.workers.fileChecksum._retire();
+  }
+  /**
+   * 登记初始化脚本，须在 goto 前 await；reset 后需重新登记。
+   * @param {string} source 完整 JS 源码；不接受函数和闭包。
+   * @param {{target?: 'page'|'worker'|'all'}} [options] 执行范围，默认 page（主页面、iframe；弹窗共用打开者的原型，不重复执行）；worker 只在 Dedicated/Shared Worker 中执行。
+   * @returns {Promise<void>} 登记完成且当前文档执行结束后 resolve；参数、语法、执行或关闭错误时 reject。
+   */
+  addInitScript(source, options = {}) {
     if (typeof source !== 'string') return Promise.reject(new TypeError('addInitScript expects a JavaScript source string'));
-    return this._call({ op: 'addInitScript', page: this._id, script: source }).then(() => undefined);
+    if (arguments.length > 2 || !options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => key !== 'target') || (options.target !== undefined && !['page', 'worker', 'all'].includes(options.target))) return Promise.reject(new TypeError("addInitScript options accept only target: 'page', 'worker' or 'all'"));
+    return this._call({ op: 'addInitScript', page: this._id, script: source, target: options.target ?? 'page' }).then(() => undefined);
   }
   /** 导航到 URL，可显式抑制 Referer；返回 Core 结果，关闭、拒绝审查或原生错误拒绝。 */
   goto(url, options = {}) {
@@ -304,7 +322,11 @@ class Page {
     if (this._closed) return Promise.reject(new Error('Moli page is closed'));
     if (this._reset) return Promise.reject(new Error('Moli page reset is in progress'));
     const waiting = [before, this.huaibao.network._failures?.ready, this.huaibao.workers.fileChecksum._ready()].filter(Boolean);
-    return this._browser._call(request, waiting.length ? Promise.all(waiting) : undefined, this);
+    if (this._timeout !== undefined) request = { ...request, timeoutMs: this._timeout };
+    return this._browser._call(request, waiting.length ? Promise.all(waiting) : undefined, this).catch(error => {
+      if (/; Page closed$/.test(error?.message)) this._abandon();
+      throw error;
+    });
   }
   /** 独立提交原生控制；参数为JSON，返回控制Promise，页面关闭拒绝；不与evaluate串行，原生broker不借Page。 */
   _control(request) { return this._closed ? Promise.reject(new Error('Moli page is closed')) : this._browser._control(request); }

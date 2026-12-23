@@ -50,19 +50,6 @@ struct PictureInPictureEventStubDeclaration {
     picture_in_picture_window: (),
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::StylePropertyMap, enumerable)]
-struct StylePropertyMapStubDeclaration {
-    #[webapi(method, length = 1, callback = stub_method)]
-    append: (),
-    #[webapi(method, length = 0, callback = stub_method)]
-    clear: (),
-    #[webapi(method, length = 1, callback = stub_method)]
-    delete: (),
-    #[webapi(method, length = 1, callback = stub_method)]
-    set: (),
-}
-
 /// 安装当前批次的 shape-only Web API 声明。
 ///
 /// 参数：`scope` 为当前 V8 作用域；`template` 为接口模板；`spec` 为构造器元数据。
@@ -86,9 +73,6 @@ pub(super) fn install_stub_surface_bindings<'s>(
         "PictureInPictureEvent" => {
             PictureInPictureEventStubDeclaration::initialize_prototype_template(scope, prototype)
         }
-        "StylePropertyMap" => {
-            StylePropertyMapStubDeclaration::initialize_prototype_template(scope, prototype)
-        }
         _ => {}
     }
 }
@@ -104,10 +88,6 @@ pub(super) fn url_pattern_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "Constructor requires the 'new' operator.");
-        return;
-    }
     rv.set(args.this().into());
 }
 
@@ -126,14 +106,7 @@ fn event_stub_constructor_callback<'s>(
     required_args: i32,
     name: &'static str,
 ) {
-    if !args.is_construct_call() {
-        crate::util::throw_type_error(scope, &format!("Failed to construct '{name}': Please use the 'new' operator."));
-        return;
-    }
-    if args.length() < required_args {
-        crate::util::throw_type_error(scope, &format!("Failed to construct '{name}': {required_args} arguments required."));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, name) { return; }
     let Some(event_type) = events::event_type_argument(scope, &args, name) else {
         return;
     };

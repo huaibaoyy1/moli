@@ -6,8 +6,8 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 struct SvgElementPrefixDeclaration {
     #[webapi(
         accessor_property = "className",
-        getter = crate::native_bridge::element::element_class_name_getter_function,
-        setter = crate::native_bridge::element::element_class_name_setter_function
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        data = crate::util::v8str(scope, "SVGElement")
     )]
     class_name: (),
     #[webapi(
@@ -28,8 +28,7 @@ struct SvgElementPrefixDeclaration {
 struct SvgElementSuffixDeclaration {
     #[webapi(
         accessor_property = "attributeStyleMap",
-        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
-        data = crate::util::v8str(scope, "SVGElement")
+        getter = crate::context_bootstrap::attribute_style_map_getter
     )]
     attribute_style_map: (),
     #[webapi(method, length = 0, callback = crate::native_bridge::element::node_blur_callback)]

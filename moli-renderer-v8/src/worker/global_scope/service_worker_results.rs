@@ -479,7 +479,7 @@ pub(in crate::worker) fn drain_service_worker_client_navigate_result(
                     let _ = resolver.reject(scope, v8::undefined(scope).into());
                     return;
                 };
-                let error = v8::Exception::type_error(scope, message);
+                let error = moli_v8_util::type_error(scope, message);
                 let _ = resolver.reject(scope, error);
             }
         },
@@ -528,7 +528,7 @@ fn reject_service_worker_client_focus_error<'s>(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let reason = v8::Exception::type_error(scope, message);
+            let reason = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, reason);
         }
     }
@@ -565,7 +565,7 @@ pub(in crate::worker) fn drain_service_worker_clients_open_window_result(
                     let _ = resolver.reject(scope, v8::undefined(scope).into());
                     return;
                 };
-                let error = v8::Exception::type_error(scope, message);
+                let error = moli_v8_util::type_error(scope, message);
                 let _ = resolver.reject(scope, error);
             }
         },
@@ -595,7 +595,7 @@ pub(in crate::worker) fn drain_service_worker_show_notification_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -622,7 +622,7 @@ pub(in crate::worker) fn drain_service_worker_get_notifications_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
             return;
         }
@@ -661,7 +661,7 @@ pub(in crate::worker) fn drain_service_worker_sync_registration_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -696,7 +696,7 @@ pub(in crate::worker) fn drain_service_worker_sync_get_tags_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -726,7 +726,7 @@ pub(in crate::worker) fn drain_service_worker_periodic_sync_registration_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -762,7 +762,7 @@ pub(in crate::worker) fn drain_service_worker_periodic_sync_get_tags_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -792,7 +792,7 @@ pub(in crate::worker) fn drain_service_worker_periodic_sync_unregistration_resul
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -824,7 +824,7 @@ pub(in crate::worker) fn drain_service_worker_push_subscribe_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -860,7 +860,7 @@ pub(in crate::worker) fn drain_service_worker_push_get_subscription_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }
@@ -889,7 +889,7 @@ pub(in crate::worker) fn drain_service_worker_push_unsubscribe_result(
                 let _ = resolver.reject(scope, v8::undefined(scope).into());
                 return;
             };
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             let _ = resolver.reject(scope, error);
         }
     }

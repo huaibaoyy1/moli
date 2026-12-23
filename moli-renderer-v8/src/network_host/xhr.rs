@@ -154,7 +154,7 @@ pub(crate) fn xhr_ensure_send_allowed(
     }
     xhr_throw_invalid_state(
         scope,
-        "XMLHttpRequest.send() is not allowed in the current state.",
+        "The object's state must be OPENED.",
     );
     false
 }

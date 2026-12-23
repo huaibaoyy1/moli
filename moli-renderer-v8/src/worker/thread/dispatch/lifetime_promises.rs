@@ -1,10 +1,5 @@
 fn throw_service_worker_wait_until_invalid_state(scope: &mut v8::PinScope<'_, '_>) {
-    let exception = crate::context_bootstrap::new_dom_exception_value(
-        scope,
-        "The event handler is already finished and no extend lifetime promises are outstanding.",
-        "InvalidStateError",
-    );
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, "The event handler is already finished and no extend lifetime promises are outstanding.", "InvalidStateError");
 }
 
 fn promise_resolve_then2<'s>(
@@ -32,6 +27,97 @@ fn promise_resolve_value<'s>(
         promise
     };
     Some(promise)
+}
+
+/// 按编号查找派发中的事件，返回未落定的延长 Promise 数、派发是否已结束，以及记录拒绝结果的位置（`fetch` 不记录）。
+/// 编号由同一个计数器分配，在各类事件之间唯一。
+fn service_worker_wait_until_entry(state: &mut super::WorkerGlobalState, event_id: ServiceWorkerEventId) -> Option<(&mut usize, bool, Option<&mut Result<(), String>>)> {
+    macro_rules! find {
+        ($($events:ident),+) => {$(
+            if let Some(pending) = state.$events.get_mut(&event_id) {
+                return Some((&mut pending.pending_wait_until_count, pending.dispatch_finished, Some(&mut pending.completion.result)));
+            }
+        )+};
+    }
+    find!(pending_service_worker_lifecycle_events, pending_service_worker_message_events, pending_service_worker_notification_events, pending_service_worker_push_events, pending_service_worker_sync_events, pending_service_worker_periodic_sync_events);
+    let pending = state.pending_service_worker_fetch_events.get_mut(&event_id)?;
+    Some((&mut pending.pending_wait_until_count, pending.dispatch_finished, None))
+}
+
+/// `ExtendableEvent.waitUntil(value)`：把事件寿命延长到 `value` 落定；拒绝时除 `fetch` 外的事件记为失败。
+///
+/// 事件由脚本构造，或派发已结束且没有未落定的延长 Promise 时抛出 `InvalidStateError`。
+pub(in crate::worker) fn service_worker_wait_until_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let event = args.this();
+    let Some(event_id) = service_worker_event_id(scope, event) else {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Can not call waitUntil on a script constructed ExtendableEvent.", "InvalidStateError");
+        return;
+    };
+    let registered = get_worker_state(scope).is_some_and(|state| {
+        match service_worker_wait_until_entry(&mut state.borrow_mut(), event_id) {
+            Some((count, finished, _)) if !finished || *count > 0 => { *count += 1; true }
+            _ => false,
+        }
+    });
+    if !registered {
+        throw_service_worker_wait_until_invalid_state(scope);
+        return;
+    }
+    if attach_service_worker_wait_until_reactions(scope, event_id, args.get(0)).is_none() {
+        service_worker_wait_until_settled(scope, event_id, false);
+    }
+}
+
+/// 在 `value` 落定后再过一个微任务才结束延长，使同一轮里的后续回调仍可继续 `waitUntil`；失败返回 `None`。
+fn attach_service_worker_wait_until_reactions<'s>(scope: &mut v8::PinScope<'s, '_>, event_id: ServiceWorkerEventId, value: v8::Local<'s, v8::Value>) -> Option<()> {
+    let data = v8::BigInt::new_from_u64(scope, event_id.as_u64());
+    let pass = v8::Function::builder(service_worker_wait_until_pass_callback).build(scope)?;
+    let rethrow = v8::Function::builder(service_worker_wait_until_rethrow_callback).build(scope)?;
+    let on_fulfilled = v8::Function::builder(service_worker_wait_until_fulfilled_callback).data(data.into()).build(scope)?;
+    let on_rejected = v8::Function::builder(service_worker_wait_until_rejected_callback).data(data.into()).build(scope)?;
+    promise_resolve_then2(scope, value, pass, rethrow)?.then2(scope, on_fulfilled, on_rejected).map(|_| ())
+}
+
+fn service_worker_wait_until_pass_callback<'s>(_scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {}
+
+fn service_worker_wait_until_rethrow_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    scope.throw_exception(args.get(0));
+}
+
+fn service_worker_wait_until_fulfilled_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    service_worker_wait_until_reaction(scope, args.data(), true);
+}
+
+fn service_worker_wait_until_rejected_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    service_worker_wait_until_reaction(scope, args.data(), false);
+}
+
+fn service_worker_wait_until_reaction(scope: &mut v8::PinScope<'_, '_>, data: v8::Local<'_, v8::Value>, fulfilled: bool) {
+    let Some(event_id) = service_worker_event_id_value(scope, data).map(ServiceWorkerEventId::from_u64_for_worker) else { return };
+    service_worker_wait_until_settled(scope, event_id, fulfilled);
+}
+
+/// 一个延长 Promise 落定：计数减一并记录拒绝，全部落定后向父端报告事件完成。
+fn service_worker_wait_until_settled(scope: &mut v8::PinScope<'_, '_>, event_id: ServiceWorkerEventId, fulfilled: bool) {
+    let Some(state) = get_worker_state(scope) else { return };
+    {
+        let mut state = state.borrow_mut();
+        let Some((count, _, result)) = service_worker_wait_until_entry(&mut state, event_id) else { return };
+        *count = count.saturating_sub(1);
+        if let Some(result) = result.filter(|_| !fulfilled) { *result = Err("service worker waitUntil promise rejected".to_owned()); }
+    }
+    // 编号跨类型唯一，不匹配的类型直接返回。
+    maybe_send_service_worker_lifecycle_completion(&state, event_id);
+    maybe_send_service_worker_message_completion(&state, event_id);
+    maybe_send_service_worker_notification_completion(&state, event_id);
+    maybe_send_service_worker_push_completion(&state, event_id);
+    maybe_send_service_worker_sync_completion(&state, event_id);
+    maybe_send_service_worker_periodic_sync_completion(&state, event_id);
+    maybe_send_service_worker_fetch_completion(&state, event_id, scope);
 }
 
 fn service_worker_respond_with_callback<'s>(

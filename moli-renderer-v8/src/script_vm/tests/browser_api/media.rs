@@ -867,7 +867,7 @@ fn media_element_prototype_constants_are_declared() {
 
     assert_eq!(
         result,
-        r#"{"media":["NETWORK_EMPTY:0:true:true:false:false","NETWORK_IDLE:1:true:true:false:false","NETWORK_LOADING:2:true:true:false:false","NETWORK_NO_SOURCE:3:true:true:false:false","HAVE_NOTHING:0:true:true:false:false","HAVE_METADATA:1:true:true:false:false","HAVE_CURRENT_DATA:2:true:true:false:false","HAVE_FUTURE_DATA:3:true:true:false:false","HAVE_ENOUGH_DATA:4:true:true:false:false"],"audio":["NETWORK_EMPTY:0:true:true:false:false","NETWORK_IDLE:1:true:true:false:false","NETWORK_LOADING:2:true:true:false:false","NETWORK_NO_SOURCE:3:true:true:false:false","HAVE_NOTHING:0:true:true:false:false","HAVE_METADATA:1:true:true:false:false","HAVE_CURRENT_DATA:2:true:true:false:false","HAVE_FUTURE_DATA:3:true:true:false:false","HAVE_ENOUGH_DATA:4:true:true:false:false"],"video":["NETWORK_EMPTY:0:true:true:false:false","NETWORK_IDLE:1:true:true:false:false","NETWORK_LOADING:2:true:true:false:false","NETWORK_NO_SOURCE:3:true:true:false:false","HAVE_NOTHING:0:true:true:false:false","HAVE_METADATA:1:true:true:false:false","HAVE_CURRENT_DATA:2:true:true:false:false","HAVE_FUTURE_DATA:3:true:true:false:false","HAVE_ENOUGH_DATA:4:true:true:false:false"],"constructorOwn":{"media":["NETWORK_EMPTY","NETWORK_IDLE","NETWORK_LOADING","NETWORK_NO_SOURCE","HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"],"audio":["NETWORK_EMPTY","NETWORK_IDLE","NETWORK_LOADING","NETWORK_NO_SOURCE","HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"],"video":["NETWORK_EMPTY","NETWORK_IDLE","NETWORK_LOADING","NETWORK_NO_SOURCE","HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"]},"instanceOwn":{"audio":[],"video":[]},"keysContainConstants":[true,true,true],"inheritedValues":[true,true,true,true]}"#
+        r#"{"media":["NETWORK_EMPTY:0:true:true:false:false","NETWORK_IDLE:1:true:true:false:false","NETWORK_LOADING:2:true:true:false:false","NETWORK_NO_SOURCE:3:true:true:false:false","HAVE_NOTHING:0:true:true:false:false","HAVE_METADATA:1:true:true:false:false","HAVE_CURRENT_DATA:2:true:true:false:false","HAVE_FUTURE_DATA:3:true:true:false:false","HAVE_ENOUGH_DATA:4:true:true:false:false"],"audio":["NETWORK_EMPTY:::::","NETWORK_IDLE:::::","NETWORK_LOADING:::::","NETWORK_NO_SOURCE:::::","HAVE_NOTHING:::::","HAVE_METADATA:::::","HAVE_CURRENT_DATA:::::","HAVE_FUTURE_DATA:::::","HAVE_ENOUGH_DATA:::::"],"video":["NETWORK_EMPTY:::::","NETWORK_IDLE:::::","NETWORK_LOADING:::::","NETWORK_NO_SOURCE:::::","HAVE_NOTHING:::::","HAVE_METADATA:::::","HAVE_CURRENT_DATA:::::","HAVE_FUTURE_DATA:::::","HAVE_ENOUGH_DATA:::::"],"constructorOwn":{"media":["NETWORK_EMPTY","NETWORK_IDLE","NETWORK_LOADING","NETWORK_NO_SOURCE","HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"],"audio":[],"video":[]},"instanceOwn":{"audio":[],"video":[]},"keysContainConstants":[true,false,false],"inheritedValues":[true,true,true,true]}"#
     );
 }
 
@@ -1153,7 +1153,7 @@ fn media_text_track_surface_is_declared_on_interface_prototypes() {
 
     assert_eq!(
         result,
-        r#"{"own":{"list":[],"cues":[],"track":[]},"prototypes":{"list":["length","onaddtrack","onremovetrack","getTrackById"],"cues":["length","getCueById"],"track":["kind","id","label","language","mode","cues","activeCues","oncuechange","addCue","removeCue"]},"chains":[true,true],"accessors":{"listLength":{"enumerable":true,"configurable":true,"getter":"get length:0","setter":null},"onaddtrack":{"enumerable":true,"configurable":true,"getter":"get onaddtrack:0","setter":"set onaddtrack:1"},"cueListLength":{"enumerable":true,"configurable":true,"getter":"get length:0","setter":null},"mode":{"enumerable":true,"configurable":true,"getter":"get mode:0","setter":"set mode:1"},"oncuechange":{"enumerable":true,"configurable":true,"getter":"get oncuechange:0","setter":"set oncuechange:1"}},"methods":{"getTrackById":{"enumerable":true,"writable":true,"configurable":true,"name":"getTrackById","length":1},"getCueById":{"enumerable":true,"writable":true,"configurable":true,"name":"getCueById","length":1},"addCue":{"enumerable":true,"writable":true,"configurable":true,"name":"addCue","length":1},"removeCue":{"enumerable":true,"writable":true,"configurable":true,"name":"removeCue","length":1}},"borrowed":[2,1,"showing"],"forged":["TypeError","TypeError","TypeError"],"crossBrand":["TypeError","TypeError","TypeError","TypeError"],"getTrackByIdBehavior":[true,true],"getCueByIdBehavior":[true,true,true,true]}"#
+        r#"{"own":{"list":[],"cues":[],"track":[]},"prototypes":{"list":["length","onaddtrack","onremovetrack","getTrackById"],"cues":["length","getCueById"],"track":["kind","label","language","id","mode","cues","activeCues","oncuechange","addCue","removeCue"]},"chains":[true,true],"accessors":{"listLength":{"enumerable":true,"configurable":true,"getter":"get length:0","setter":null},"onaddtrack":{"enumerable":true,"configurable":true,"getter":"get onaddtrack:0","setter":"set onaddtrack:1"},"cueListLength":{"enumerable":true,"configurable":true,"getter":"get length:0","setter":null},"mode":{"enumerable":true,"configurable":true,"getter":"get mode:0","setter":"set mode:1"},"oncuechange":{"enumerable":true,"configurable":true,"getter":"get oncuechange:0","setter":"set oncuechange:1"}},"methods":{"getTrackById":{"enumerable":true,"writable":true,"configurable":true,"name":"getTrackById","length":1},"getCueById":{"enumerable":true,"writable":true,"configurable":true,"name":"getCueById","length":1},"addCue":{"enumerable":true,"writable":true,"configurable":true,"name":"addCue","length":1},"removeCue":{"enumerable":true,"writable":true,"configurable":true,"name":"removeCue","length":1}},"borrowed":[2,1,"showing"],"forged":["TypeError","TypeError","TypeError"],"crossBrand":["TypeError","TypeError","TypeError","TypeError"],"getTrackByIdBehavior":[true,true],"getCueByIdBehavior":[true,true,true,true]}"#
     );
 }
 
@@ -1849,7 +1849,7 @@ fn vtt_cue_surface_is_declared_on_interface_prototypes() {
 
     assert_eq!(
         result,
-        r#"{"ownNames":[],"ownKeys":[],"internalNames":[],"textTrackCueNames":["track","id","startTime","endTime","pauseOnExit","onenter","onexit"],"vttCueNames":["vertical","snapToLines","line","position","size","align","getCueAsHTML","text"],"chains":[true,true,true],"startTime":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"text":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"getCueAsHTML":{"enumerable":true,"writable":true,"configurable":true,"name":"getCueAsHTML","length":0},"pauseOnExit":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"onenter":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"track":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"borrowedStartTime":1.5,"forged":["TypeError","TypeError","TypeError"],"defaults":[1.5,2,"hello","","",true,"auto","auto",100,"center",false,true,true,"hello"],"onenterAssigned":true,"onenterUndefined":true}"#
+        r#"{"ownNames":[],"ownKeys":[],"internalNames":[],"textTrackCueNames":["track","id","startTime","endTime","pauseOnExit","onenter","onexit"],"vttCueNames":["vertical","snapToLines","line","position","size","align","text","getCueAsHTML"],"chains":[true,true,true],"startTime":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"text":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"getCueAsHTML":{"enumerable":true,"writable":true,"configurable":true,"name":"getCueAsHTML","length":0},"pauseOnExit":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"onenter":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":true},"track":{"enumerable":true,"configurable":true,"hasGetter":true,"hasSetter":false},"borrowedStartTime":1.5,"forged":["TypeError","TypeError","TypeError"],"defaults":[1.5,2,"hello","","",true,"auto","auto",100,"center",false,true,true,"hello"],"onenterAssigned":true,"onenterUndefined":true}"#
     );
 }
 
@@ -2210,7 +2210,7 @@ fn zhihu_probe_media_devices_surface_exposes_promise_methods() {
 
     assert_eq!(
         result,
-        r#"{"ctorType":"function","ctorName":"MediaDevices","tag":"[object MediaDevices]","protoCtor":"MediaDevices","enumerateDevicesType":"function","enumerateDevicesName":"enumerateDevices","enumerateDevicesLength":0,"enumerateDevicesDescriptor":"true:function:enumerateDevices:0:true:true:true","enumerateDevicesPromiseTag":"[object Promise]","enumerateDevicesThenType":"function","getUserMediaType":"function","getUserMediaName":"getUserMedia","getUserMediaLength":1,"getUserMediaDescriptor":"true:function:getUserMedia:1:true:true:true","getUserMediaPromiseTag":"[object Promise]","getUserMediaThenType":"function","fakeOutcomes":"rejected:true:TypeError|rejected:true:TypeError"}"#
+        r#"{"ctorType":"function","ctorName":"MediaDevices","tag":"[object MediaDevices]","protoCtor":"MediaDevices","enumerateDevicesType":"function","enumerateDevicesName":"enumerateDevices","enumerateDevicesLength":0,"enumerateDevicesDescriptor":"true:function:enumerateDevices:0:true:true:true","enumerateDevicesPromiseTag":"[object Promise]","enumerateDevicesThenType":"function","getUserMediaType":"function","getUserMediaName":"getUserMedia","getUserMediaLength":0,"getUserMediaDescriptor":"true:function:getUserMedia:0:true:true:true","getUserMediaPromiseTag":"[object Promise]","getUserMediaThenType":"function","fakeOutcomes":"rejected:true:TypeError|rejected:true:TypeError"}"#
     );
 }
 #[test]
@@ -2532,7 +2532,7 @@ fn web_audio_declared_fixed_own_methods_keep_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"ctxKeys":"addEventListener,removeEventListener,dispatchEvent","oscKeys":"","compKeys":"","analyserKeys":"","paramKeys":"","ctx":["addEventListener:true:true:true:function:addEventListener:0","removeEventListener:true:true:true:function:removeEventListener:0","dispatchEvent:true:true:true:function:dispatchEvent:0"],"osc":["connect:false:true:true:function:connect:1","disconnect:false:true:true:function:disconnect:0","start:false:true:true:function:start:1"],"comp":["connect:false:true:true:function:connect:1","disconnect:false:true:true:function:disconnect:0"],"analyser":["connect:false:true:true:function:connect:1","disconnect:false:true:true:function:disconnect:0"],"param":"setValueAtTime:false:true:true:function:setValueAtTime:2"}"#
+        r#"{"ctxKeys":"","oscKeys":"","compKeys":"","analyserKeys":"","paramKeys":"","ctx":["addEventListener:missing","removeEventListener:missing","dispatchEvent:missing"],"osc":["connect:missing","disconnect:missing","start:missing"],"comp":["connect:missing","disconnect:missing"],"analyser":["connect:missing","disconnect:missing"],"param":"setValueAtTime:missing"}"#
     );
 }
 
@@ -2669,7 +2669,7 @@ fn audio_context_exposes_realtime_worklet_surface() {
           const context = new AudioContext();
           return JSON.stringify({
             contextType: typeof AudioContext,
-            webkitSame: webkitAudioContext === AudioContext,
+            webkitSame: 'webkitAudioContext' in window,
             contextTag: Object.prototype.toString.call(context),
             state: context.state,
             sampleRate: context.sampleRate,
@@ -2684,7 +2684,7 @@ fn audio_context_exposes_realtime_worklet_surface() {
         .expect("audio worklet surface should evaluate");
     assert_eq!(
         result,
-        r#"{"contextType":"function","webkitSame":true,"contextTag":"[object AudioContext]","state":"running","sampleRate":44100,"destinationTag":"[object AudioDestinationNode]","workletTag":"[object AudioWorklet]","addModuleType":"function","nodeType":"function"}"#
+        r#"{"contextType":"function","webkitSame":false,"contextTag":"[object AudioContext]","state":"running","sampleRate":44100,"destinationTag":"[object AudioDestinationNode]","workletTag":"[object AudioWorklet]","addModuleType":"function","nodeType":"function"}"#
     );
 }
 
@@ -2737,48 +2737,6 @@ fn web_audio_internal_maps_and_errors_ignore_public_primordial_overrides() {
     assert_eq!(
         result,
         r#"{"contextTag":"[object AudioContext]","closedTag":"[object Promise]","closedState":"closed","rejection":"TypeError:true"}"#
-    );
-}
-
-#[test]
-fn navigator_get_autoplay_policy_accepts_declared_overloads() {
-    let mut vm = new_storage_test_vm("https://autoplay-policy.test/");
-
-    let result = vm
-        .eval(
-            r#"
-(() => {
-  const errorName = callback => {
-    try {
-      callback();
-      return "none";
-    } catch (error) {
-      return error.name;
-    }
-  };
-  const audioContext = new AudioContext();
-  return [
-    typeof navigator.getAutoplayPolicy,
-    navigator.getAutoplayPolicy.length,
-    navigator.getAutoplayPolicy("mediaelement"),
-    navigator.getAutoplayPolicy("audiocontext"),
-    navigator.getAutoplayPolicy(document.createElement("audio")),
-    navigator.getAutoplayPolicy(document.createElement("video")),
-    navigator.getAutoplayPolicy(audioContext),
-    errorName(() => navigator.getAutoplayPolicy()),
-    errorName(() => navigator.getAutoplayPolicy("invalid")),
-    errorName(() => navigator.getAutoplayPolicy({})),
-    errorName(() => navigator.getAutoplayPolicy(Object.create(AudioContext.prototype))),
-    errorName(() => navigator.getAutoplayPolicy.call({}, "mediaelement"))
-  ].join("|");
-})()
-"#,
-        )
-        .expect("navigator autoplay policy probe should evaluate");
-
-    assert_eq!(
-        result,
-        "function|1|allowed|allowed|allowed|allowed|allowed|TypeError|TypeError|TypeError|TypeError|TypeError"
     );
 }
 
@@ -2878,7 +2836,7 @@ fn web_audio_numeric_entrypoints_parse_webidl_arguments() {
 
     assert_eq!(
         result,
-        r#"{"ctorMissing":"TypeError","ctorSymbol":"TypeError","length":16,"sampleRate":44100,"setMissingTime":"TypeError","setSymbol":"TypeError","frequency":123.5,"channelMissing":"TypeError","channelSymbol":"TypeError","channelRange":"RangeError","channel0":"[object Float32Array]"}"#
+        r#"{"ctorMissing":"TypeError","ctorSymbol":"TypeError","length":16,"sampleRate":44100,"setMissingTime":"TypeError","setSymbol":"TypeError","frequency":123.5,"channelMissing":"TypeError","channelSymbol":"TypeError","channelRange":"IndexSizeError","channel0":"[object Float32Array]"}"#
     );
 }
 #[test]
@@ -3095,7 +3053,7 @@ async fn match_media_change_event_uses_event_prototype_and_declared_properties()
 
     assert_eq!(
         result,
-        r#"[{"tag":"[object MediaQueryListEvent]","ctor":"MediaQueryListEvent","protoCtor":"MediaQueryListEvent","keys":"type,target,srcElement,currentTarget,defaultPrevented,bubbles,cancelable,isTrusted,composed,eventPhase","type":"change","media":"(prefers-color-scheme: dark)","matches":true,"mediaEnumerable":false,"matchesEnumerable":false,"targetIsMql":true,"currentTargetIsMql":true,"bubbles":false,"isTrusted":true,"cancelable":false}]"#
+        r#"[{"tag":"[object MediaQueryListEvent]","ctor":"MediaQueryListEvent","protoCtor":"MediaQueryListEvent","keys":"isTrusted","type":"change","media":"(prefers-color-scheme: dark)","matches":true,"mediaEnumerable":false,"matchesEnumerable":false,"targetIsMql":true,"currentTargetIsMql":true,"bubbles":false,"isTrusted":true,"cancelable":false}]"#
     );
 }
 

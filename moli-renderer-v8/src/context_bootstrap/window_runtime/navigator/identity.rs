@@ -87,7 +87,7 @@ fn reject_type_error<'s>(
     message: &str,
 ) {
     let error = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }
@@ -310,9 +310,26 @@ pub(in crate::context_bootstrap) fn navigator_media_devices_get_user_media_callb
         rv.set(resolver.get_promise(scope).into());
         return;
     }
-    let message = v8_string(scope, "Requested media device not found")
-        .unwrap_or_else(|| v8_string(scope, "").unwrap());
-    let error = v8::Exception::error(scope, message);
+    const PREFIX: &str = "Failed to execute 'getUserMedia' on 'MediaDevices':";
+    let constraints = v8::Local::<v8::Object>::try_from(args.get(0)).ok();
+    if constraints.is_none() && !args.get(0).is_null_or_undefined() {
+        reject_type_error(scope, resolver, &format!("{PREFIX} The provided value is not of type 'UserMediaStreamConstraints'."));
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
+    let mut requested = false;
+    for name in ["audio", "video"] {
+        let Some(constraints) = constraints else { break; };
+        let key = v8str(scope, name);
+        let Some(value) = constraints.get(scope, key.into()) else { return; };
+        requested |= value.boolean_value(scope);
+    }
+    if !requested {
+        reject_type_error(scope, resolver, &format!("{PREFIX} At least one of audio and video must be requested"));
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
+    let error = crate::context_bootstrap::new_dom_exception_value(scope, "Requested device not found", "NotFoundError");
     let _ = resolver.reject(scope, error);
     rv.set(resolver.get_promise(scope).into());
 }

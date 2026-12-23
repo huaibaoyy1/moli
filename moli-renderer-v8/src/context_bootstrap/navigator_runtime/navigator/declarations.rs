@@ -96,10 +96,7 @@ const NAVIGATOR_RUNTIME_DATA_KEYS: &[&str] = &[
     "login",
     "protectedAudience",
 ];
-const WORKER_NAVIGATOR_INSTALLED_SLOT: &str = "__moliWorkerNavigatorInstalled";
 const WORKER_NAVIGATOR_MATERIALIZING_SLOT: &str = "__moliWorkerNavigatorMaterializing";
-const WORKER_NAVIGATOR_STORAGE_APIS_AVAILABLE_SLOT: &str =
-    "__moliWorkerNavigatorStorageApisAvailable";
 const WORKER_NAVIGATOR_USER_AGENT_SEED_SLOT: &str = "__moliWorkerNavigatorUserAgentSeed";
 const WORKER_NAVIGATOR_ACCEPT_LANGUAGE_SEED_SLOT: &str = "__moliWorkerNavigatorAcceptLanguageSeed";
 const WORKER_NAVIGATOR_BACKING_SLOT: &str = "__moliWorkerNavigatorBacking";
@@ -210,7 +207,7 @@ struct NavigatorPrototypeDeclaration {
     send_beacon: (),
     #[webapi(method, length = 1, callback = navigator_vibrate_callback)]
     vibrate: (),
-    #[webapi(accessor_property = "cpuPerformance", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(accessor_property = "cpuPerformance", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator::cpuPerformance"))]
     cpu_performance: (),
     #[webapi(accessor_property = "deprecatedRunAdAuctionEnforcesKAnonymity", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Navigator"))]
     deprecated_run_ad_auction_enforces_k_anonymity: (),
@@ -268,59 +265,52 @@ struct NavigatorPrototypeDeclaration {
     xr: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
     storage_buckets: (),
-    #[webapi(method = "adAuctionComponents", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "adAuctionComponents", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::adAuctionComponents"))]
     ad_auction_components: (),
-    #[webapi(method = "runAdAuction", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "runAdAuction", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::runAdAuction"), returns_promise)]
     run_ad_auction: (),
-    #[webapi(method = "canLoadAdAuctionFencedFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "canLoadAdAuctionFencedFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::canLoadAdAuctionFencedFrame"))]
     can_load_ad_auction_fenced_frame: (),
     #[webapi(method = "canShare", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     can_share: (),
     #[webapi(method = "share", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     share: (),
-    #[webapi(method = "clearAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "clearAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::clearAppBadge"), returns_promise)]
     clear_app_badge: (),
     #[webapi(method, length = 0, callback = navigator_get_battery_callback, returns_promise)]
     get_battery: (),
     #[webapi(method = "getUserMedia", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     get_user_media: (),
-    #[webapi(method = "requestMIDIAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "requestMIDIAccess", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::requestMIDIAccess"), returns_promise)]
     request_m_i_d_i_access: (),
-    #[webapi(method = "requestMediaKeySystemAccess", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "requestMediaKeySystemAccess", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::requestMediaKeySystemAccess"), returns_promise)]
     request_media_key_system_access: (),
-    #[webapi(method = "setAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "setAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::setAppBadge"), returns_promise)]
     set_app_badge: (),
     #[webapi(method = "webkitGetUserMedia", length = 3, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     webkit_get_user_media: (),
-    #[webapi(method = "clearOriginJoinedAdInterestGroups", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "clearOriginJoinedAdInterestGroups", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     clear_origin_joined_ad_interest_groups: (),
-    #[webapi(method = "createAuctionNonce", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "createAuctionNonce", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::createAuctionNonce"), returns_promise)]
     create_auction_nonce: (),
-    #[webapi(method = "joinAdInterestGroup", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "joinAdInterestGroup", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     join_ad_interest_group: (),
-    #[webapi(method = "leaveAdInterestGroup", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "leaveAdInterestGroup", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     leave_ad_interest_group: (),
     #[webapi(method = "updateAdInterestGroups", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     update_ad_interest_groups: (),
-    #[webapi(method = "deprecatedReplaceInURN", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "deprecatedReplaceInURN", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     deprecated_replace_in_u_r_n: (),
-    #[webapi(method = "deprecatedURNToURL", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "deprecatedURNToURL", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     deprecated_u_r_n_to_u_r_l: (),
-    #[webapi(method = "getInstalledRelatedApps", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "getInstalledRelatedApps", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator::getInstalledRelatedApps"), returns_promise)]
     get_installed_related_apps: (),
-    #[webapi(method = "getInterestGroupAdAuctionData", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
+    #[webapi(method = "getInterestGroupAdAuctionData", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"), returns_promise)]
     get_interest_group_ad_auction_data: (),
     #[webapi(method = "registerProtocolHandler", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     register_protocol_handler: (),
     #[webapi(method = "unregisterProtocolHandler", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Navigator"))]
     unregister_protocol_handler: (),
-}
-
-#[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::Navigator)]
-struct NavigatorExtraMethodsDeclaration {
-    #[webapi(method = "getAutoplayPolicy", length = 1, callback = navigator_get_autoplay_policy_callback)]
-    get_autoplay_policy: (),
 }
 
 #[derive(WebApiObject)]
@@ -333,8 +323,9 @@ struct WorkerNavigatorObjectDeclaration<'scope> {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WorkerNavigator, enumerable)]
 struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 0))]
-    user_agent: (),
+    // 顺序与真 Chrome 154 的专用 Worker 一致；vendor、vendorSub、productSub 只在 Window 暴露。
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]
+    hardware_concurrency: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 1))]
     app_code_name: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 2))]
@@ -343,32 +334,40 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     app_version: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 4))]
     platform: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 5))]
-    language: (),
-    // vendor、vendorSub、productSub 在规范中是 [Exposed=Window]，WorkerNavigator 不暴露（上游 `d8073b72a2`）。
-    // 后端数据下标 6/7/9 保留不动，避免改动其余字段的下标。
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 8))]
     product: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 10))]
-    on_line: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 11))]
-    hardware_concurrency: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 0))]
+    user_agent: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 5))]
+    language: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 14))]
     languages: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 18))]
-    device_memory: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 10))]
+    on_line: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 20))]
     connection: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 21))]
-    user_agent_data: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 23))]
-    storage: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 27))]
-    service_worker: (),
-    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
-    storage_buckets: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 44))]
+    hid: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 32))]
     media_capabilities: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 22))]
+    permissions: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 46))]
+    serial: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 45))]
+    usb: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 18))]
+    device_memory: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 21))]
+    user_agent_data: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 35))]
+    locks: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 23))]
+    storage: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 33))]
+    gpu: (),
+    #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
+    storage_buckets: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -389,10 +388,6 @@ struct NavigatorConnectionDeclaration {
     event_target_slot: (),
     #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
     ordered_handlers: (),
-    #[webapi(slot = "__moliNetworkInformationType", value = DEFAULT_CONNECTION_TYPE)]
-    connection_type: (),
-    #[webapi(slot = "__moliNetworkInformationDownlinkMax", value = DEFAULT_CONNECTION_DOWNLINK_MAX)]
-    downlink_max: (),
     #[webapi(slot = "__moliNetworkInformationEffectiveType", value = DEFAULT_CONNECTION_EFFECTIVE_TYPE)]
     effective_type: (),
     #[webapi(slot = "__moliNetworkInformationDownlink", value = DEFAULT_CONNECTION_DOWNLINK)]
@@ -524,7 +519,7 @@ struct ServiceWorkerContainerDeclaration {
 struct ServiceWorkerContainerPrototypeDeclaration {
     #[webapi(accessor_property, getter = navigator_service_worker_controller_getter_callback, receiver = web_api_interfaces::ServiceWorkerContainer::is_instance, enumerable)]
     controller: (),
-    #[webapi(accessor_property, getter = service_worker_container_ready_getter_callback, receiver = web_api_interfaces::ServiceWorkerContainer::is_instance, enumerable)]
+    #[webapi(accessor_property, getter = service_worker_container_ready_getter_callback, receiver = web_api_interfaces::ServiceWorkerContainer::is_instance, enumerable, returns_promise)]
     ready: (),
     #[webapi(accessor_property, getter = navigator_service_worker_controllerchange_handler_getter_callback, setter = navigator_service_worker_controllerchange_handler_setter_callback, receiver = web_api_interfaces::ServiceWorkerContainer::is_instance, enumerable)]
     oncontrollerchange: (),
@@ -717,5 +712,23 @@ struct WorkerNavigatorBackingDeclaration<'scope, 'profile> {
 
     #[webapi(data_property, enumerable)]
     media_capabilities: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    permissions: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    gpu: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    hid: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    usb: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    serial: v8::Local<'scope, v8::Value>,
+
+    #[webapi(data_property, enumerable)]
+    locks: v8::Local<'scope, v8::Value>,
 }
 

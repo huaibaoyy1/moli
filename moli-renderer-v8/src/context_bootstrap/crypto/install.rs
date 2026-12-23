@@ -6,7 +6,7 @@ use super::subtle::{
     crypto_subtle_encrypt_callback, crypto_subtle_export_key_callback,
     crypto_subtle_generate_key_callback, crypto_subtle_get_public_key_callback,
     crypto_subtle_import_key_callback, crypto_subtle_sign_callback,
-    crypto_subtle_supports_callback, crypto_subtle_unwrap_key_callback,
+    crypto_subtle_unwrap_key_callback,
     crypto_subtle_verify_callback, crypto_subtle_wrap_key_callback,
     crypto_subtle_promise_stub_callback,
 };
@@ -104,18 +104,6 @@ struct SubtleCryptoPrototypeOperationsDeclaration {
     _get_public_key: (),
 }
 
-#[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::SubtleCrypto)]
-struct SubtleCryptoStaticOperationsDeclaration {
-    #[webapi(
-        static_method,
-        enumerable,
-        length = 2,
-        callback = crypto_subtle_supports_callback
-    )]
-    supports: (),
-}
-
 pub(in crate::context_bootstrap) fn install_crypto_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -130,7 +118,6 @@ pub(in crate::context_bootstrap) fn install_crypto_template_bindings<'s>(
             SubtleCryptoPrototypeOperationsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
-            SubtleCryptoStaticOperationsDeclaration::initialize_template(scope, template);
         }
         "CryptoKey" => install_crypto_key_template_bindings(scope, template),
         _ => {}

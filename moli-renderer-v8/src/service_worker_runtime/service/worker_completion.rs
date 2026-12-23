@@ -993,13 +993,15 @@ fn registration_error_for_update_check_failure(
 
 fn registration_error_for_script_load_failure(message: String) -> ServiceWorkerRegistrationError {
     let normalized = message.to_ascii_lowercase();
-    if normalized.contains("returned 404") {
+    if normalized.contains("bad http response code (404)") {
         return ServiceWorkerRegistrationError::new(
             crate::service_worker_runtime::ServiceWorkerRegistrationErrorKind::NotFound,
             message,
         );
     }
     if normalized.contains("cross-origin")
+        || normalized.contains("mime type")
+        || normalized.contains("behind a redirect")
         || normalized.contains("service-worker-allowed")
         || normalized.contains("not under the max scope allowed")
         || normalized.contains("disallowed escape")
@@ -1009,7 +1011,8 @@ fn registration_error_for_script_load_failure(message: String) -> ServiceWorkerR
             message,
         );
     }
-    if normalized.contains("failed to load service worker script")
+    if normalized.contains("when fetching the script")
+        || normalized.contains("failed to load service worker script")
         || normalized.contains("network loader not available")
         || normalized.contains("http request")
     {

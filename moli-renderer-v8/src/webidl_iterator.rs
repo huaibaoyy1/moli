@@ -21,9 +21,11 @@ const NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT: &str = "__moliSetIteratorNextIntr
 const NATIVE_REFLECT_APPLY_INTRINSIC_SLOT: &str = "__moliReflectApplyIntrinsic";
 const STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliStylePropertyMapIteratorPrototype";
 const EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT: &str = "__moliEventCountsIteratorPrototype";
+const KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliKeyboardLayoutMapIteratorPrototype";
 const FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliFontFaceSetIteratorPrototype";
 const VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliViewTransitionTypeSetIteratorPrototype";
+const HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightIteratorPrototype";
 const CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliCustomStateSetIteratorPrototype";
 const CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliCssFontFeatureValuesMapIteratorPrototype";
@@ -32,6 +34,7 @@ const CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT: &str =
 pub(crate) enum SnapshotWebIdlIteratorKind {
     StylePropertyMapReadOnly,
     EventCounts,
+    KeyboardLayoutMap,
     FontFaceSet,
     CssFontFeatureValuesMap,
 }
@@ -41,6 +44,7 @@ impl SnapshotWebIdlIteratorKind {
         match self {
             Self::StylePropertyMapReadOnly => "StylePropertyMapReadOnly Iterator",
             Self::EventCounts => "EventCounts Iterator",
+            Self::KeyboardLayoutMap => "KeyboardLayoutMap Iterator",
             Self::FontFaceSet => "FontFaceSet Iterator",
             Self::CssFontFeatureValuesMap => "CSSFontFeatureValuesMap Iterator",
         }
@@ -50,6 +54,7 @@ impl SnapshotWebIdlIteratorKind {
         match self {
             Self::StylePropertyMapReadOnly => STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT,
             Self::EventCounts => EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT,
+            Self::KeyboardLayoutMap => KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT,
             Self::FontFaceSet => FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT,
             Self::CssFontFeatureValuesMap => CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT,
         }
@@ -64,6 +69,7 @@ impl SnapshotWebIdlIteratorKind {
                 StylePropertyMapReadOnlyIteratorPrototypeDeclaration::build(scope)
             }
             Self::EventCounts => EventCountsIteratorPrototypeDeclaration::build(scope),
+            Self::KeyboardLayoutMap => KeyboardLayoutMapIteratorPrototypeDeclaration::build(scope),
             Self::FontFaceSet => FontFaceSetIteratorPrototypeDeclaration::build(scope),
             Self::CssFontFeatureValuesMap => {
                 CssFontFeatureValuesMapIteratorPrototypeDeclaration::build(scope)
@@ -74,6 +80,7 @@ impl SnapshotWebIdlIteratorKind {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SetlikeWebIdlIteratorKind {
+    Highlight,
     ViewTransitionTypeSet,
     CustomStateSet,
 }
@@ -81,6 +88,7 @@ pub(crate) enum SetlikeWebIdlIteratorKind {
 impl SetlikeWebIdlIteratorKind {
     const fn interface(self) -> &'static str {
         match self {
+            Self::Highlight => "Highlight Iterator",
             Self::ViewTransitionTypeSet => "ViewTransitionTypeSet Iterator",
             Self::CustomStateSet => "CustomStateSet Iterator",
         }
@@ -88,6 +96,7 @@ impl SetlikeWebIdlIteratorKind {
 
     const fn prototype_slot(self) -> &'static str {
         match self {
+            Self::Highlight => HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT,
             Self::ViewTransitionTypeSet => VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT,
             Self::CustomStateSet => CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT,
         }
@@ -98,6 +107,7 @@ impl SetlikeWebIdlIteratorKind {
         scope: &mut v8::PinScope<'s, '_, ()>,
     ) -> v8::Local<'s, v8::FunctionTemplate> {
         match self {
+            Self::Highlight => HighlightIteratorPrototypeDeclaration::build(scope),
             Self::ViewTransitionTypeSet => {
                 ViewTransitionTypeSetIteratorPrototypeDeclaration::build(scope)
             }
@@ -183,6 +193,19 @@ struct EventCountsIteratorPrototypeDeclaration {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
+    interface = web_api_interfaces::KeyboardLayoutMapIterator,
+    intrinsic_prototype_parent = v8::Intrinsic::MapIteratorPrototype,
+    prototype_to_string_tag = "KeyboardLayoutMap Iterator",
+    readonly_prototype,
+    enumerable
+)]
+struct KeyboardLayoutMapIteratorPrototypeDeclaration {
+    #[webapi(method, length = 0, callback = snapshot_webidl_iterator_next_callback)]
+    next: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(
     interface = web_api_interfaces::FontFaceSetIterator,
     intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
     prototype_to_string_tag = "FontFaceSet Iterator",
@@ -220,6 +243,23 @@ struct ViewTransitionTypeSetIteratorPrototypeDeclaration {
     enumerable
 )]
 struct CustomStateSetIteratorPrototypeDeclaration {
+    #[webapi(
+        method,
+        length = 0,
+        callback = native_collection_webidl_iterator_next_callback
+    )]
+    next: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(
+    interface = web_api_interfaces::HighlightIterator,
+    intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
+    prototype_to_string_tag = "Highlight Iterator",
+    readonly_prototype,
+    enumerable
+)]
+struct HighlightIteratorPrototypeDeclaration {
     #[webapi(
         method,
         length = 0,
@@ -300,12 +340,6 @@ pub(crate) fn install_webidl_collection_iterator_intrinsics<'s>(
     );
 
     Ok(())
-}
-
-pub(crate) fn webidl_collection_reflect_apply_intrinsic<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<v8::Local<'s, v8::Function>> {
-    native_collection_intrinsic(scope, NATIVE_REFLECT_APPLY_INTRINSIC_SLOT)
 }
 
 pub(crate) fn new_snapshot_webidl_iterator<'s>(
@@ -448,7 +482,7 @@ pub(crate) fn invoke_webidl_collection_for_each_callback<'s>(
     Some(())
 }
 
-fn new_native_set_iterator<'s>(
+pub(crate) fn new_native_set_iterator<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     set: v8::Local<'s, v8::Set>,
     method: SetlikeWebIdlIteratorMethod,
@@ -461,12 +495,12 @@ fn new_native_set_iterator<'s>(
     Some((iterator, next))
 }
 
-enum NativeCollectionIteratorStep<'s> {
+pub(crate) enum NativeCollectionIteratorStep<'s> {
     Value(v8::Local<'s, v8::Value>),
     Done,
 }
 
-fn advance_native_collection_iterator<'s>(
+pub(crate) fn advance_native_collection_iterator<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     iterator: v8::Local<'s, v8::Object>,
     next: v8::Local<'s, v8::Function>,

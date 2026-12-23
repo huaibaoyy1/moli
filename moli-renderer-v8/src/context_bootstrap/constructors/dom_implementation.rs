@@ -1,6 +1,6 @@
 use super::*;
 use crate::native_bridge::throw_dom_exception;
-use crate::util::{get_private_object, get_private_value, set_private_value};
+use crate::util::{call_global_bridge_method_as, get_private_object, get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
@@ -44,18 +44,15 @@ struct DomImplementationPrototypeMethodsDeclaration {
 #[webidl(prefix = "DOMImplementation.createDocumentType")]
 struct DomImplementationCreateDocumentTypeArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'createDocumentType' on 'DOMImplementation': 3 arguments required."
+        required
     )]
     qualified_name: String,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'createDocumentType' on 'DOMImplementation': 3 arguments required."
+        required
     )]
     public_id: String,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'createDocumentType' on 'DOMImplementation': 3 arguments required."
+        required
     )]
     system_id: String,
 }
@@ -72,15 +69,13 @@ struct DomImplementationCreateDocumentArgs<'s> {
     #[webidl(
         required,
         name = "namespace",
-        nullable,
-        missing_message = "Failed to execute 'createDocument' on 'DOMImplementation': 2 arguments required."
+        nullable
     )]
     namespace_uri: Option<String>,
     #[webidl(
         required,
         name = "qualifiedName",
-        converter = "raw",
-        missing_message = "Failed to execute 'createDocument' on 'DOMImplementation': 2 arguments required."
+        converter = "raw"
     )]
     qualified_name: v8::Local<'s, v8::Value>,
     #[webidl(index = 2, converter = "raw", nullable)]
@@ -120,7 +115,7 @@ fn dom_implementation_create_document_type_callback<'s>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The provided doctype name ('{}') contains an invalid character.", parsed.qualified_name),
         );
         return;
     }
@@ -238,11 +233,7 @@ fn dom_implementation_create_document_callback<'s>(
         .map(v8::Local::<v8::Value>::from)
         .unwrap_or_else(|| v8::null(scope).into());
     let argv = [namespace_uri, qualified_name, doctype];
-    let Some((bridge, method)) = global_bridge_method(scope, "__createDetachedXmlDocument") else {
-        rv.set_undefined();
-        return;
-    };
-    match method.call(scope, bridge.into(), &argv) {
+    match call_global_bridge_method_as(scope, "DOMImplementation", "createDocument", "__createDetachedXmlDocument", &argv) {
         Some(value) => rv.set(value),
         None => rv.set_undefined(),
     }

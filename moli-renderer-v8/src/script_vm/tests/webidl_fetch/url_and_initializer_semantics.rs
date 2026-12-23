@@ -319,7 +319,7 @@ fn url_static_parse_and_can_parse_stringify_undefined_input() {
 
     assert_eq!(
         result,
-        r#"{"descriptors":"true:function:parse:1:true:true:true|true:function:canParse:1:true:true:true|true:function:createObjectURL:1:true:true:true|true:function:revokeObjectURL:1:true:true:true","keys":"parse,canParse,createObjectURL,revokeObjectURL","parseWithoutBase":null,"parseWithOpaqueBase":"aaa:/undefined","canParseWithoutBase":false,"canParseWithOpaqueBase":true,"parseUrlObjectBase":"https://example.test/root/base/child","canParseUrlObjectBase":true,"parseMissing":"throw:TypeError","canParseMissing":"throw:TypeError","parseSymbolInput":"throw:TypeError","canParseSymbolBase":"throw:TypeError","parseThrowingBase":"throw:Error","revokeBlob":"undefined","revokeMissing":"throw:TypeError","revokeSymbol":"throw:TypeError","revokeNull":"undefined"}"#
+        r#"{"descriptors":"true:function:parse:1:true:true:true|true:function:canParse:1:true:true:true|true:function:createObjectURL:1:true:true:true|true:function:revokeObjectURL:1:true:true:true","keys":"canParse,parse,createObjectURL,revokeObjectURL","parseWithoutBase":null,"parseWithOpaqueBase":"aaa:/undefined","canParseWithoutBase":false,"canParseWithOpaqueBase":true,"parseUrlObjectBase":"https://example.test/root/base/child","canParseUrlObjectBase":true,"parseMissing":"throw:TypeError","canParseMissing":"throw:TypeError","parseSymbolInput":"throw:TypeError","canParseSymbolBase":"throw:TypeError","parseThrowingBase":"throw:Error","revokeBlob":"undefined","revokeMissing":"throw:TypeError","revokeSymbol":"throw:TypeError","revokeNull":"undefined"}"#
     );
 }
 
@@ -494,7 +494,7 @@ fn web_api_mime_surfaces_use_parser_normalization() {
 
     assert_eq!(
         result,
-        r#"{"blobType":"text/plain; charset=utf-8","sliceType":"application/json","domParserParagraph":"P","domParserParameterized":"TypeError","canPlayType":"probably","canPlayTypeObject":"maybe","canPlayTypeParameterizedAudio":"probably","canPlayTypeMissing":"TypeError","canPlayTypeSymbol":"TypeError"}"#
+        r#"{"blobType":"text/plain; charset=utf-8","sliceType":"application/json","domParserParagraph":"P","domParserParameterized":"TypeError","canPlayType":"probably","canPlayTypeObject":"probably","canPlayTypeParameterizedAudio":"probably","canPlayTypeMissing":"TypeError","canPlayTypeSymbol":"TypeError"}"#
     );
 }
 
@@ -550,13 +550,15 @@ fn response_body_consumers_use_shared_content_type_helpers() {
     )
     .expect("Response body MIME probe should evaluate");
 
+    vm.eval("0").expect("body promises should drain");
+    vm.drain_file_reading_tasks_for_test();
     let result = vm
         .eval("JSON.stringify(globalThis.__responseBodyMimeProbe)")
         .expect("Response body MIME promise chain should settle");
 
     assert_eq!(
         result,
-        r#"["a,1|b,two","value|true|blob|application/json|{\"ok\":true}","application/json","text/plain;charset=UTF-8","application/json"]"#
+        r#"["a,1|b,two","value|true|blob|application/json|{\"ok\":true}","application/json","text/plain; charset=utf-8","text/plain, application/json"]"#
     );
 }
 

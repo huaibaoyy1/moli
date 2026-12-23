@@ -7,6 +7,7 @@ mod random;
 mod subtle;
 
 pub(crate) use helpers::WebCryptoRejection;
+pub(in crate::context_bootstrap) use random::random_uuid;
 pub(in crate::context_bootstrap) use install::{
     build_window_crypto_for_receiver, ensure_worker_crypto_for_global,
     finalize_crypto_realm_bindings, install_crypto_template_bindings,

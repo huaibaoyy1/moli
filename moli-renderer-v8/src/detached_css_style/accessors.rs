@@ -25,10 +25,10 @@ pub(crate) fn style_parent_rule_getter_callback<'s>(
         rv.set_null();
         return;
     }
-    let Some(_) = lightweight_style_receiver(scope, args.this()) else {
+    let Some(style) = lightweight_style_receiver(scope, args.this()) else {
         return;
     };
-    rv.set_null();
+    match style_private_value(scope, style, STYLE_PARENT_RULE_SLOT) { Some(rule) => rv.set(rule), None => rv.set_null() }
 }
 
 /// 处理CSS原生调用；scope/args指定Realm和合法receiver，rv交付实际状态；非法receiver或WebIDL转换失败抛错，live与脱离DOM对象复用各自状态。

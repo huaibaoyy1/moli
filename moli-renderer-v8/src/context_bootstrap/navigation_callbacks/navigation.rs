@@ -38,8 +38,7 @@ struct NavigationNavigateArgs {
     #[webidl(
         required,
         name = "url",
-        converter = "usv_string",
-        missing_message = "Failed to execute 'navigate' on 'Navigation': 1 argument required, but only 0 present."
+        converter = "usv_string"
     )]
     url: String,
 }
@@ -138,7 +137,8 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         );
         return;
     };
-    let options = args.get(1).to_object(scope);
+    // 省略、undefined 与 null 都等于空字典；`to_object` 会为它们留下待抛异常。
+    let options = v8::Local::<v8::Object>::try_from(args.get(1)).ok();
     let Some(navigate_history_kind) = parse_navigation_navigate_history_kind(scope, options) else {
         return;
     };
@@ -657,7 +657,7 @@ fn throw_navigation_type_error(scope: &mut v8::PinScope<'_, '_>, message: &str) 
     let Some(message) = v8_string(scope, message) else {
         return;
     };
-    scope.throw_exception(v8::Exception::type_error(scope, message));
+    scope.throw_exception(moli_v8_util::type_error(scope, message));
 }
 
 fn navigation_canceled_after_dispatch_result<'s>(

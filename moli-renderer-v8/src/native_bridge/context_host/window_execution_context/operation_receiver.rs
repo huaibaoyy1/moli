@@ -75,6 +75,10 @@ impl WindowOperationReceiver {
                 binding_at_capture: None,
             });
         };
+        // 调用方自己的 Realm 已退役时，来源比较没有意义；按已关闭的全局作用域处理，不当作跨源。
+        if !host.window_execution_context_identity_is_current(accessing_identity) {
+            return Ok(Self { binding_at_capture: None });
+        }
         if !host
             .window_execution_context_can_access_dispatch_scope(accessing_identity, target_scope)
         {
@@ -123,6 +127,8 @@ fn marked_window_dispatch_scope(
     scope: &mut v8::PinScope<'_, '_>,
     receiver: v8::Local<'_, v8::Object>,
 ) -> Option<OwnerDispatchScope> {
+    // 已脱离代理的私有读取会留下 V8 访问检查异常；没有标记与读不到等价，异常在此丢弃。
+    v8::tc_scope!(let scope, scope);
     // Re-localize the receiver into this handle scope before private lookup;
     // borrowed Window methods commonly receive an object created in another
     // context of the same isolate.
@@ -137,4 +143,13 @@ fn marked_window_dispatch_scope(
             lightweight_popup_id_from_window(scope, receiver)
                 .map(OwnerDispatchScope::LightweightPopup)
         })
+}
+
+/// 接收者是跨源 Window 时抛 `SecurityError` 并返回 `true`；当前全局对象直接放行，其余品牌错误留给调用方处理。
+pub(crate) fn reject_cross_origin_window_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, host: &JsContextHost) -> bool {
+    let global: v8::Local<v8::Value> = scope.get_current_context().global(scope).into();
+    if receiver.strict_equals(global) { return false; }
+    let rejected = matches!(WindowOperationReceiver::capture_and_authorize(scope, receiver, host), Err(WindowOperationReceiverCaptureError::CrossOrigin));
+    if rejected { crate::native_bridge::throw_cross_origin_location_security_error(scope); }
+    rejected
 }

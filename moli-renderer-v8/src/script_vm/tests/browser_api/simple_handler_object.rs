@@ -233,7 +233,7 @@ async fn simple_handler_object_worker_globals_preserve_objects_and_order() {
     for (mode, event) in [
         ("dedicated", "message"),
         ("dedicated", "unhandledrejection"),
-        ("dedicated", "online"),
+        ("dedicated", "languagechange"),
         ("shared", "connect"),
     ] {
         // Synthetic worker exception reporting is independent of handler conversion.

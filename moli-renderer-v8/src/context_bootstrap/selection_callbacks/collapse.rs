@@ -4,16 +4,6 @@ use crate::native_bridge::element::{contenteditable_editing_host, focus_element}
 use crate::native_bridge::throw_dom_exception;
 use crate::webidl;
 
-/// Throw a DOMException with the IndexSizeError name and code (1).
-fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
-    throw_dom_exception(scope, "IndexSizeError", 1, message);
-}
-
-/// Throw a DOMException with the InvalidNodeTypeError name and code (24).
-fn throw_invalid_node_type_error(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
-    throw_dom_exception(scope, "InvalidNodeTypeError", 24, message);
-}
-
 /// Throw a DOMException with the InvalidStateError name and code (11).
 fn throw_invalid_state_error(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
     throw_dom_exception(scope, "InvalidStateError", 11, message);
@@ -177,14 +167,11 @@ pub(in crate::context_bootstrap) fn selection_collapse_callback<'s>(
     //   4. Otherwise update the selection.
     let node_type = object_number_property(scope, node, "nodeType").unwrap_or(0.0) as u32;
     if node_type == 10 {
-        throw_invalid_node_type_error(
-            scope,
-            "Selection.collapse target must not be a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, node);
         return;
     }
     if !range_validate_boundary_point(scope, node, parsed.offset) {
-        throw_index_size_error(scope, "Index or offset is out of range.");
+        throw_boundary_offset_error(scope, node, parsed.offset);
         return;
     }
     // No-op silently when node isn't part of the document tree (detached
@@ -274,7 +261,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_start_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "Selection has no range.");
+        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
         return;
     };
     let Some(start_node) = range_boundary_container_object(scope, range, RangeBoundarySide::Start)
@@ -293,7 +280,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_end_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "Selection has no range.");
+        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
         return;
     };
     let Some(end_node) = range_boundary_container_object(scope, range, RangeBoundarySide::End)
@@ -312,7 +299,7 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(anchor_node) = selection_anchor_node(scope, args.this()) else {
-        throw_invalid_state_error(scope, "Selection has no range.");
+        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
         return;
     };
     let Some(parsed) = webidl::parse_args::<SelectionExtendArgs>(scope, &args) else {
@@ -330,12 +317,12 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     let node_type =
         object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
     if node_type == 10 {
-        throw_invalid_node_type_error(scope, "Selection.extend focus must not be a DocumentType.");
+        throw_boundary_node_type_error(scope, parsed.focus_node);
         return;
     }
     // Step 3: validate offset is within node length.
     if !range_validate_boundary_point(scope, parsed.focus_node, parsed.focus_offset) {
-        throw_index_size_error(scope, "Index or offset is out of range.");
+        throw_boundary_offset_error(scope, parsed.focus_node, parsed.focus_offset);
         return;
     }
 
@@ -395,10 +382,7 @@ pub(in crate::context_bootstrap) fn selection_select_all_children_callback<'s>(
     //      zero children even though their data has a length.
     let node_type = object_number_property(scope, parsed.node, "nodeType").unwrap_or(0.0) as u32;
     if node_type == 10 {
-        throw_invalid_node_type_error(
-            scope,
-            "Selection.selectAllChildren cannot select children of a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, parsed.node);
         return;
     }
     if !node_is_in_selection_document(scope, args.this(), parsed.node) {
@@ -447,17 +431,14 @@ pub(in crate::context_bootstrap) fn selection_set_base_and_extent_callback<'s>(
     let focus_type =
         object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
     if anchor_type == 10 || focus_type == 10 {
-        throw_invalid_node_type_error(
-            scope,
-            "Selection.setBaseAndExtent endpoints must not be a DocumentType.",
-        );
+        throw_boundary_node_type_error(scope, if anchor_type == 10 { parsed.anchor_node } else { parsed.focus_node });
         return;
     }
-    if !range_validate_boundary_point(scope, parsed.anchor_node, parsed.anchor_offset)
-        || !range_validate_boundary_point(scope, parsed.focus_node, parsed.focus_offset)
-    {
-        throw_index_size_error(scope, "Index or offset is out of range.");
-        return;
+    for (node, offset) in [(parsed.anchor_node, parsed.anchor_offset), (parsed.focus_node, parsed.focus_offset)] {
+        if !range_validate_boundary_point(scope, node, offset) {
+            throw_boundary_offset_error(scope, node, offset);
+            return;
+        }
     }
     if !node_is_in_selection_document(scope, args.this(), parsed.anchor_node)
         || !node_is_in_selection_document(scope, args.this(), parsed.focus_node)

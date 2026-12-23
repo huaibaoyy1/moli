@@ -6,6 +6,8 @@ struct WorkerOptionsMembers {
     worker_type: WorkerScriptKind,
     name: String,
     credentials_mode: moli_fetch::RequestCredentialsMode,
+    /// 由 `AudioWorklet.addModule` 在选项对象的私有槽里传入，页面脚本无法伪造。
+    audio_worklet_module_url: Option<Url>,
 }
 
 use crate::context_bootstrap::navigation_serialize::{
@@ -21,9 +23,9 @@ use moli_v8_util::v8_string;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
-const WORKER_INVALID_URL_MESSAGE: &str =
-    "Failed to construct 'Worker': the provided URL is invalid.";
 const WORKER_SCRIPT_URL_CONVERSION_SLOT: &str = "__moliWorkerScriptUrlConversion";
+/// `new Worker` 选项对象上的私有槽，存 AudioWorklet 模块地址。
+pub(in crate::context_bootstrap) const WORKER_OPTIONS_AUDIO_WORKLET_SLOT: &str = "__moliWorkerOptionsAudioWorklet";
 const WORKER_RECURSIVE_CONSTRUCTOR_MESSAGE: &str = "Maximum call stack size exceeded";
 
 #[derive(Copy, Clone)]
@@ -36,10 +38,6 @@ const WORKER_EVENT_HANDLERS: &[WorkerEventHandler] = &[
     WorkerEventHandler {
         slot_name: WORKER_ONMESSAGE_SLOT,
         event_type: "message",
-    },
-    WorkerEventHandler {
-        slot_name: WORKER_ONMESSAGEERROR_SLOT,
-        event_type: "messageerror",
     },
     WorkerEventHandler {
         slot_name: WORKER_ONERROR_SLOT,
@@ -59,14 +57,8 @@ struct WorkerObjectDeclaration {
     #[webapi(slot = WORKER_ONMESSAGE_SLOT, init = "null")]
     onmessage_slot: (),
 
-    #[webapi(slot = WORKER_ONMESSAGEERROR_SLOT, init = "null")]
-    onmessageerror_slot: (),
-
     #[webapi(slot = WORKER_ONERROR_SLOT, init = "null")]
     onerror_slot: (),
-
-    #[webapi(accessor_property, enumerable, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 1))]
-    onmessageerror: (),
 }
 
 /// 创建所属Realm的Dedicated Worker；参数为V8构造调用及返回槽，无Rust返回值；参数/URL/权限错误抛对应JS异常，配置只传原生快照，含本地、网络及嵌套路径。
@@ -75,13 +67,6 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'Worker': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     if args.length() == 0 {
         throw_type_error(
@@ -187,7 +172,9 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     return;
                 }
             };
-        if !worker_script_scheme_can_load(&resolved_url) {
+        if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
+        // 同源但已撤销的 blob 地址不在构造时抛错，而是像加载失败一样异步派发 error。
+        if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -221,7 +208,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             let started = host.start_failed_worker_script_load(
                 worker_id,
                 resolved_url,
-                "Failed to load worker script: unsupported worker script URL scheme.",
+                "Failed to load worker script: blob URL is unavailable.",
             );
             if !started {
                 host.forget_worker(worker_id);
@@ -287,8 +274,10 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             )
             .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
             .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
             .with_module_credentials_mode(worker_options.credentials_mode)
             .with_module_static_import_initiator_url(base_url.clone())
             .with_module_static_import_content_security_policies(document_content_security_policies)
@@ -344,24 +333,15 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             );
             worker_id
         } else {
-            let cross_origin_http_worker_script =
-                is_cross_origin_http_worker_script(&base_url, &resolved_url);
-            let reserved_service_worker_client_id = if cross_origin_http_worker_script {
-                None
-            } else {
-                Some(
-                    host.browser_context_runtime()
-                        .register_reserved_service_worker_worker_client(
-                            resolved_url.clone(),
-                            creator_storage_key.serialized_storage_key(),
-                            ServiceWorkerClientType::DedicatedWorker,
-                            worker_secure_context_for_script_url(
-                                &resolved_url,
-                                creator_secure_context,
-                            ),
-                        ),
-                )
-            };
+            let reserved_service_worker_client_id = Some(
+                host.browser_context_runtime()
+                    .register_reserved_service_worker_worker_client(
+                        resolved_url.clone(),
+                        creator_storage_key.serialized_storage_key(),
+                        ServiceWorkerClientType::DedicatedWorker,
+                        worker_secure_context_for_script_url(&resolved_url, creator_secure_context),
+                    ),
+            );
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -392,27 +372,19 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 recorded,
                 "newly registered external DedicatedWorker must publish its target before loading"
             );
-            let started = if cross_origin_http_worker_script {
-                host.start_failed_worker_script_load(
-                    worker_id,
-                    resolved_url,
-                    "Failed to load worker script: cross-origin worker script blocked.",
-                )
-            } else {
-                host.start_worker_script_load(
-                    worker_id,
-                    resolved_url,
-                    base_url,
-                    network_partition_key,
-                    creator_policy_context,
-                    worker_options.worker_type,
-                    worker_options.credentials_mode,
-                    document_referrer_policy,
-                    document_content_security_policies,
-                    worker_options.name.clone(),
-                    reserved_service_worker_client_id,
-                )
-            };
+            let started = host.start_worker_script_load(
+                worker_id,
+                resolved_url,
+                base_url,
+                network_partition_key,
+                creator_policy_context,
+                worker_options.worker_type,
+                worker_options.credentials_mode,
+                document_referrer_policy,
+                document_content_security_policies,
+                worker_options.name.clone(),
+                reserved_service_worker_client_id,
+            );
             if !started {
                 host.forget_worker(worker_id);
                 throw_type_error(
@@ -450,6 +422,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     return;
                 }
             };
+        if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
         let (script_url, script_source) =
             match materialize_nested_worker_script_source(
                 &resolved_url,
@@ -506,8 +479,10 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
         )
         .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
         .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
         .with_module_credentials_mode(worker_options.credentials_mode)
         .with_module_static_import_initiator_url(nested_context.base_url.clone())
         .with_module_static_import_content_security_policies(
@@ -616,8 +591,10 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 )
                 .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
                 .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
-                .with_script_kind(worker_options.worker_type),
+                .with_script_kind(worker_options.worker_type)
+            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone()),
             );
             let handle_box = Box::new(worker_handle);
             let handle_ptr = Box::into_raw(handle_box);
@@ -720,6 +697,7 @@ fn parse_worker_options<'s>(
             worker_type: WorkerScriptKind::Classic,
             name: String::new(),
             credentials_mode: moli_fetch::RequestCredentialsMode::SameOrigin,
+            audio_worklet_module_url: None,
         });
     };
     let worker_type = webidl::optional_member_or::<webidl::EnumValue<WorkerScriptKind>>(
@@ -743,10 +721,13 @@ fn parse_worker_options<'s>(
         "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
     })?;
     let credentials_mode = worker_options_credentials_mode(scope, options)?;
+    let audio_worklet_module_url = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
+        .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok());
     Ok(WorkerOptionsMembers {
         worker_type,
         name,
         credentials_mode,
+        audio_worklet_module_url,
     })
 }
 
@@ -785,17 +766,18 @@ pub(in crate::context_bootstrap) fn resolve_worker_script_url(
     input: &str,
     query_encoding: Option<&'static encoding_rs::Encoding>,
 ) -> Result<Url, String> {
+    let invalid_url = || format!("'{input}' is not a valid URL.");
     if let Some(encoding) = query_encoding {
         let input = encode_url_query_for_legacy_web(input, encoding);
         return Url::options()
             .base_url(Some(base_url))
             .parse(input.as_ref())
-            .map_err(|_| WORKER_INVALID_URL_MESSAGE.to_owned());
+            .map_err(|_| invalid_url());
     }
     Url::options()
         .base_url(Some(base_url))
         .parse(input)
-        .map_err(|_| WORKER_INVALID_URL_MESSAGE.to_owned())
+        .map_err(|_| invalid_url())
 }
 
 pub(in crate::context_bootstrap) fn document_query_encoding_override(
@@ -821,10 +803,6 @@ pub(in crate::context_bootstrap) fn worker_script_resource_url(script_url: &Url)
     let mut url = script_url.clone();
     url.set_fragment(None);
     url
-}
-
-pub(in crate::context_bootstrap) fn worker_script_scheme_can_load(script_url: &Url) -> bool {
-    matches!(script_url.scheme(), "http" | "https" | "data" | "blob")
 }
 
 fn current_child_context_handle(scope: &mut v8::PinScope<'_, '_>) -> Option<DomHandle> {
@@ -896,11 +874,11 @@ fn materialize_nested_worker_script_source(
     .map_err(|message| format!("Failed to construct 'Worker': {message}"))?;
     moli_fetch::ensure_http_status_success(response.final_url.as_str(), response.status, false)
         .map_err(|error| error.to_string())?;
-    crate::worker::ensure_worker_script_mime_acceptable(
-        &response.final_url,
-        &response.headers,
-        response.body_bytes(),
-    )?;
+    let check_mime = match script_kind {
+        WorkerScriptKind::Classic => crate::worker::ensure_classic_worker_main_script_mime,
+        WorkerScriptKind::Module => crate::worker::ensure_worker_script_mime_acceptable,
+    };
+    check_mime(&response.final_url, &response.headers, response.body_bytes())?;
     let (head, body) = response.into_text_parts();
     let mut final_url = head.final_url;
     final_url.set_fragment(script_url.fragment());
@@ -949,11 +927,14 @@ fn reserve_nested_inherited_service_worker_worker_client_for_local_script(
     )
 }
 
-pub(in crate::context_bootstrap) fn is_cross_origin_http_worker_script(
-    base_url: &Url,
-    script_url: &Url,
-) -> bool {
-    matches!(script_url.scheme(), "http" | "https") && !moli_url::same_origin(base_url, script_url)
+/// 校验 Worker 脚本地址与创建者同源；`interface` 为构造函数名。不同源时抛 SecurityError 并返回 false。
+/// `data:` 不受限制；来源取自创建者文档或 Worker 而非 `<base>`。不透明来源只放行同为不透明来源的 `blob:`，由后续读取判断是否存在。
+pub(in crate::context_bootstrap) fn ensure_worker_script_origin(scope: &mut v8::PinScope<'_, '_>, interface: &str, script_url: &Url) -> bool {
+    if script_url.scheme() == "data" { return true; }
+    let origin = crate::context_bootstrap::current_runtime_message_origin(scope).unwrap_or_else(|| "null".to_owned());
+    if moli_url::origin_ascii_serialization(script_url) == origin && (origin != "null" || script_url.scheme() == "blob") { return true; }
+    throw_worker_dom_exception(scope, "SecurityError", 18, &format!("Failed to construct '{interface}': Script at '{script_url}' cannot be accessed from origin '{origin}'."));
+    false
 }
 
 pub(in crate::context_bootstrap) fn throw_worker_dom_exception(
@@ -962,11 +943,10 @@ pub(in crate::context_bootstrap) fn throw_worker_dom_exception(
     _code: i32,
     message: &str,
 ) {
-    let exception = crate::context_bootstrap::new_dom_exception_value(scope, message, name);
-    scope.throw_exception(exception);
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, name);
 }
 
-pub(in crate::context_bootstrap) fn materialize_worker_script_source(
+fn materialize_worker_script_source(
     script_url: &Url,
 ) -> Result<Option<String>, String> {
     match script_url.scheme() {
@@ -1100,10 +1080,6 @@ mod tests {
             let resolved = resolve_worker_script_url(&base, input, None)
                 .expect("parseable worker URL should resolve");
             assert_eq!(resolved.as_str(), expected);
-            assert!(
-                !worker_script_scheme_can_load(&resolved),
-                "{resolved} should not be routed to worker script fetch"
-            );
         }
     }
 }
@@ -1117,7 +1093,7 @@ struct WorkerPrototypeDeclaration {
     post_message: (),
     #[webapi(method, length = 0, callback = super::worker_terminate_callback)]
     terminate: (),
-    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 2))]
+    #[webapi(accessor_property, getter = worker_event_handler_getter, setter = worker_event_handler_setter, data = callback_data_index_value(scope, 1))]
     onerror: (),
 }
 

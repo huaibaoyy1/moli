@@ -18,23 +18,20 @@ pub(super) fn navigator_get_gamepads_callback<'s>(
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
         // SAFETY: the bridge owns the host for the lifetime of this callback.
         let host = unsafe { &*host_ptr };
-        if let Some(identity) =
-            host.window_execution_context_identity_for_v8_context(scope, context)
-            && host.window_execution_context_identity_is_current(identity)
-            && host
-                .document_permissions_policy_for_owner(identity.dispatch_scope())
-                .is_some_and(|policy| !policy.gamepad_enabled())
-        {
-            webidl::throw_dom_exception(
-                scope,
-                "SecurityError",
-                "Access to gamepads is disallowed by permissions policy.",
-            );
-            return;
+        if let Some(identity) = host.window_execution_context_identity_for_v8_context(scope, context) {
+            // 文档已不活动时没有槽位，也不检查权限策略。
+            if !host.window_execution_context_identity_is_current(identity) {
+                rv.set(v8::Array::new(scope, 0).into());
+                return;
+            }
+            if host.document_permissions_policy_for_owner(identity.dispatch_scope()).is_some_and(|policy| !policy.gamepad_enabled()) {
+                webidl::throw_dom_exception(scope, "SecurityError", "Access to gamepads is disallowed by permissions policy.");
+                return;
+            }
         }
     }
 
-    // No gamepad backend is connected. An inactive document also returns an
-    // empty sequence before checking policy. Each call produces a new Array.
-    rv.set(v8::Array::new(scope, 0).into());
+    // 没有接入手柄时 Chrome 仍返回四个空槽位；每次调用都是新数组。
+    let empty = v8::null(scope).into();
+    rv.set(v8::Array::new_with_elements(scope, &[empty; 4]).into());
 }

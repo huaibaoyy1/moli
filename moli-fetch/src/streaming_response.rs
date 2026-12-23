@@ -175,6 +175,7 @@ pub struct StreamingRawResponse {
     cancel_handle: FetchCancelHandle,
     completion: Option<oneshot::Receiver<Result<()>>>,
     lifetime_lease: Option<StreamingResponseLifetimeLease>,
+    received_bytes: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl StreamingRawResponse {
@@ -205,6 +206,7 @@ impl StreamingRawResponse {
             cancel_handle,
             completion: Some(completion),
             lifetime_lease: None,
+            received_bytes: Default::default(),
         }
     }
 
@@ -229,6 +231,7 @@ impl StreamingRawResponse {
             cancel_handle,
             completion: Some(completion),
             lifetime_lease: None,
+            received_bytes: Default::default(),
         }
     }
 
@@ -246,8 +249,13 @@ impl StreamingRawResponse {
     }
 
     pub async fn next_chunk(&mut self) -> Option<Vec<u8>> {
-        self.body_chunks.recv().await
+        self.body_chunks.recv().await.inspect(|chunk| self.count_chunk(chunk))
     }
+
+    /// 返回与本响应共享的计数器：已取走的解码后正文字节数。
+    pub fn received_bytes(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> { self.received_bytes.clone() }
+
+    fn count_chunk(&self, chunk: &[u8]) { self.received_bytes.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed); }
 
     pub fn with_network_request_extra_info(
         mut self,
@@ -270,7 +278,7 @@ impl StreamingRawResponse {
 
     pub fn try_next_chunk(&mut self) -> Option<Vec<u8>> {
         // See StreamingHtmlResponse::try_next_chunk.
-        self.body_chunks.try_recv().ok()
+        self.body_chunks.try_recv().ok().inspect(|chunk| self.count_chunk(chunk))
     }
 
     /// Returns whether the producer has closed the body channel and every

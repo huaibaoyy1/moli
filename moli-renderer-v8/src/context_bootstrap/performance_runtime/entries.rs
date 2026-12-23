@@ -117,95 +117,103 @@ struct PerformanceResourceTimingSlotDeclaration {
     content_type: String,
 }
 
+/// `PerformanceResourceTiming.toJSON()` 的成员与顺序（真 Chrome 154）；槽位为空的成员由 `derived_timing_value` 给出。
+const RESOURCE_TIMING_JSON_MEMBERS: &[(&str, &str)] = &[
+    ("name", PERFORMANCE_ENTRY_NAME_SLOT),
+    ("entryType", PERFORMANCE_ENTRY_TYPE_SLOT),
+    ("startTime", PERFORMANCE_ENTRY_START_TIME_SLOT),
+    ("duration", PERFORMANCE_ENTRY_DURATION_SLOT),
+    ("navigationId", ""),
+    ("initiatorType", PERFORMANCE_RESOURCE_INITIATOR_TYPE_SLOT),
+    ("deliveryType", ""),
+    ("nextHopProtocol", PERFORMANCE_RESOURCE_NEXT_HOP_PROTOCOL_SLOT),
+    ("renderBlockingStatus", PERFORMANCE_RESOURCE_RENDER_BLOCKING_STATUS_SLOT),
+    ("contentType", PERFORMANCE_RESOURCE_CONTENT_TYPE_SLOT),
+    ("contentEncoding", ""),
+    ("workerStart", PERFORMANCE_RESOURCE_WORKER_START_SLOT),
+    ("workerRouterEvaluationStart", ""),
+    ("workerCacheLookupStart", ""),
+    ("workerMatchedSourceType", ""),
+    ("workerFinalSourceType", ""),
+    ("redirectStart", PERFORMANCE_RESOURCE_REDIRECT_START_SLOT),
+    ("redirectEnd", PERFORMANCE_RESOURCE_REDIRECT_END_SLOT),
+    ("fetchStart", PERFORMANCE_RESOURCE_FETCH_START_SLOT),
+    ("domainLookupStart", PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_START_SLOT),
+    ("domainLookupEnd", PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_END_SLOT),
+    ("connectStart", PERFORMANCE_RESOURCE_CONNECT_START_SLOT),
+    ("secureConnectionStart", PERFORMANCE_RESOURCE_SECURE_CONNECTION_START_SLOT),
+    ("connectEnd", PERFORMANCE_RESOURCE_CONNECT_END_SLOT),
+    ("requestStart", PERFORMANCE_RESOURCE_REQUEST_START_SLOT),
+    ("responseStart", PERFORMANCE_RESOURCE_RESPONSE_START_SLOT),
+    ("firstInterimResponseStart", ""),
+    ("finalResponseHeadersStart", ""),
+    ("responseEnd", PERFORMANCE_RESOURCE_RESPONSE_END_SLOT),
+    ("transferSize", PERFORMANCE_RESOURCE_TRANSFER_SIZE_SLOT),
+    ("encodedBodySize", PERFORMANCE_RESOURCE_ENCODED_BODY_SIZE_SLOT),
+    ("decodedBodySize", PERFORMANCE_RESOURCE_DECODED_BODY_SIZE_SLOT),
+    ("responseStatus", PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT),
+    ("serverTiming", ""),
+];
+
+const CONFIDENCE_RATE_SLOT: &str = "__moliBulkValue:PerformanceTimingConfidence::randomizedTriggerRate";
+const CONFIDENCE_VALUE_SLOT: &str = "__moliBulkValue:PerformanceTimingConfidence::value";
+
+/// 导航条目的 `confidence` 对象；槽名与占位属性读取一致，因此原型上的两个 getter 直接可用。
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
-struct PerformanceResourceTimingJsonSnapshotDeclaration {
-    name: String,
-    entry_type: String,
-    start_time: f64,
-    duration: f64,
-    initiator_type: String,
-    next_hop_protocol: String,
-    worker_start: f64,
-    redirect_start: f64,
-    redirect_end: f64,
-    fetch_start: f64,
-    domain_lookup_start: f64,
-    domain_lookup_end: f64,
-    connect_start: f64,
-    connect_end: f64,
-    secure_connection_start: f64,
-    request_start: f64,
-    response_start: f64,
-    response_end: f64,
-    transfer_size: f64,
-    encoded_body_size: f64,
-    decoded_body_size: f64,
-    render_blocking_status: String,
-    response_status: f64,
-    content_type: String,
+#[webapi(interface = web_api_interfaces::PerformanceTimingConfidence)]
+struct PerformanceTimingConfidenceDeclaration {
+    #[webapi(slot = CONFIDENCE_RATE_SLOT)]
+    randomized_trigger_rate: f64,
+
+    #[webapi(slot = CONFIDENCE_VALUE_SLOT)]
+    value: String,
 }
 
-impl PerformanceResourceTimingJsonSnapshotDeclaration {
-    fn from_entry<'s>(
-        scope: &mut v8::PinScope<'s, '_>,
-        entry: v8::Local<'s, v8::Object>,
-    ) -> Option<Self> {
-        Some(Self::new(
-            performance_entry_slot_string(scope, entry, PERFORMANCE_ENTRY_NAME_SLOT)?,
-            performance_entry_slot_string(scope, entry, PERFORMANCE_ENTRY_TYPE_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_START_TIME_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_ENTRY_DURATION_SLOT)?,
-            performance_entry_slot_string(scope, entry, PERFORMANCE_RESOURCE_INITIATOR_TYPE_SLOT)?,
-            performance_entry_slot_string(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_NEXT_HOP_PROTOCOL_SLOT,
-            )?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_WORKER_START_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_REDIRECT_START_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_REDIRECT_END_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_FETCH_START_SLOT)?,
-            performance_entry_slot_number(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_START_SLOT,
-            )?,
-            performance_entry_slot_number(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_DOMAIN_LOOKUP_END_SLOT,
-            )?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_CONNECT_START_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_CONNECT_END_SLOT)?,
-            performance_entry_slot_number(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_SECURE_CONNECTION_START_SLOT,
-            )?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_REQUEST_START_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_RESPONSE_START_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_RESPONSE_END_SLOT)?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_TRANSFER_SIZE_SLOT)?,
-            performance_entry_slot_number(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_ENCODED_BODY_SIZE_SLOT,
-            )?,
-            performance_entry_slot_number(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_DECODED_BODY_SIZE_SLOT,
-            )?,
-            performance_entry_slot_string(
-                scope,
-                entry,
-                PERFORMANCE_RESOURCE_RENDER_BLOCKING_STATUS_SLOT,
-            )?,
-            performance_entry_slot_number(scope, entry, PERFORMANCE_RESOURCE_RESPONSE_STATUS_SLOT)?,
-            performance_entry_slot_string(scope, entry, PERFORMANCE_RESOURCE_CONTENT_TYPE_SLOT)?,
-        ))
+#[derive(WebApiObject)]
+#[webapi(plain, data_properties, enumerable)]
+struct PerformanceTimingConfidenceJsonDeclaration {
+    randomized_trigger_rate: f64,
+    value: String,
+}
+
+/// 真 Chrome 154 冷启动导航的固定触发率。
+const CONFIDENCE_TRIGGER_RATE: f64 = 0.4994798;
+
+/// 返回导航条目的 `confidence`，首次读取时创建，之后返回同一对象。
+fn navigation_confidence<'s>(scope: &mut v8::PinScope<'s, '_>, entry: v8::Local<'s, v8::Object>) -> v8::Local<'s, v8::Value> {
+    const SLOT: &str = "__moliPerformanceNavigationConfidence";
+    if let Some(value) = get_private_value(scope, entry, SLOT) { return value; }
+    let Ok(value) = PerformanceTimingConfidenceDeclaration::new(CONFIDENCE_TRIGGER_RATE, "low".to_owned()).bind(scope) else { return v8::null(scope).into() };
+    set_private_value(scope, entry, SLOT, value.into());
+    value.into()
+}
+
+/// `PerformanceTimingConfidence.prototype.toJSON()`：返回两个成员的普通对象，receiver 不合法时抛 TypeError。
+pub(in crate::context_bootstrap) fn timing_confidence_to_json_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !web_api_interfaces::PerformanceTimingConfidence::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if let Ok(value) = PerformanceTimingConfidenceJsonDeclaration::new(CONFIDENCE_TRIGGER_RATE, "low".to_owned()).bind(scope) { rv.set(value.into()); }
+}
+
+/// 返回没有独立槽位的计时成员 `name`：由其他成员推出，或在 Moli 中恒为缺省值。
+pub(super) fn derived_timing_value<'s>(scope: &mut v8::PinScope<'s, '_>, entry: v8::Local<'s, v8::Object>, name: &str) -> v8::Local<'s, v8::Value> {
+    match name {
+        // Chrome 每个文档一个编号，同一文档内的条目相同；由时间原点推出即可满足。
+        "navigationId" => { let origin = super::current_performance_time_origin(scope); v8::Number::new(scope, 100.0 + (origin * 10.0).rem_euclid(9900.0).floor()).into() }
+        "finalResponseHeadersStart" => get_private_value(scope, entry, PERFORMANCE_RESOURCE_RESPONSE_START_SLOT).unwrap_or_else(|| v8::Integer::new(scope, 0).into()),
+        "contentEncoding" => get_private_value(scope, entry, PERFORMANCE_RESOURCE_CONTENT_ENCODING_SLOT).unwrap_or_else(|| v8::String::empty(scope).into()),
+        "serverTiming" => configured_server_timing(scope).into(),
+        "confidence" => navigation_confidence(scope, entry),
+        "deliveryType" | "workerMatchedSourceType" | "workerFinalSourceType" => v8::String::empty(scope).into(),
+        "notRestoredReasons" => v8::null(scope).into(),
+        _ => v8::Integer::new(scope, 0).into(),
     }
+}
+
+/// `derived_timing_value` 对应的属性读取；回调数据为成员名，receiver 不是计时条目时抛 TypeError。
+pub(super) fn derived_timing_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !web_api_interfaces::PerformanceEntry::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let name = args.data().to_rust_string_lossy(scope);
+    rv.set(derived_timing_value(scope, args.this(), &name));
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -239,7 +247,7 @@ struct PerformanceEntryPrototypeDeclaration {
         enumerable
     )]
     duration: (),
-    #[webapi(accessor_property = "navigationId", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceEntry"), enumerable)]
+    #[webapi(accessor_property = "navigationId", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "navigationId"), enumerable)]
     navigation_id: (),
     #[webapi(
         method,
@@ -410,11 +418,11 @@ struct PerformanceResourceTimingPrototypeDeclaration {
         enumerable
     )]
     content_type: (),
-    #[webapi(accessor_property = "contentEncoding", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "contentEncoding", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "contentEncoding"), enumerable)]
     content_encoding: (),
-    #[webapi(accessor_property = "finalResponseHeadersStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "finalResponseHeadersStart", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "finalResponseHeadersStart"), enumerable)]
     final_response_headers_start: (),
-    #[webapi(accessor_property = "firstInterimResponseStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "firstInterimResponseStart", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "firstInterimResponseStart"), enumerable)]
     first_interim_response_start: (),
     #[webapi(
         method,
@@ -424,13 +432,13 @@ struct PerformanceResourceTimingPrototypeDeclaration {
         enumerable
     )]
     to_json: (),
-    #[webapi(accessor_property = "workerRouterEvaluationStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "workerRouterEvaluationStart", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "workerRouterEvaluationStart"), enumerable)]
     worker_router_evaluation_start: (),
-    #[webapi(accessor_property = "workerCacheLookupStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "workerCacheLookupStart", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "workerCacheLookupStart"), enumerable)]
     worker_cache_lookup_start: (),
-    #[webapi(accessor_property = "workerMatchedSourceType", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "workerMatchedSourceType", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "workerMatchedSourceType"), enumerable)]
     worker_matched_source_type: (),
-    #[webapi(accessor_property = "workerFinalSourceType", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceResourceTiming"), enumerable)]
+    #[webapi(accessor_property = "workerFinalSourceType", getter = derived_timing_getter_callback, data = crate::util::v8str(scope, "workerFinalSourceType"), enumerable)]
     worker_final_source_type: (),
 }
 
@@ -493,6 +501,8 @@ fn performance_entry_to_json_callback<'s>(
         PerformanceEntryJsonSnapshotDeclaration::new(name, entry_type, start_time, duration)
             .bind(scope)
             .expect("PerformanceEntry toJSON snapshot declaration should bind");
+    let navigation_id = derived_timing_value(scope, receiver, "navigationId");
+    let _ = snapshot.create_data_property(scope, v8str(scope, "navigationId").into(), navigation_id);
     rv.set(snapshot.into());
 }
 
@@ -512,12 +522,12 @@ pub(super) fn resource_timing_json_snapshot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     entry: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let snapshot = PerformanceResourceTimingJsonSnapshotDeclaration::from_entry(scope, entry)?;
-    Some(
-        snapshot
-            .bind(scope)
-            .expect("PerformanceResourceTiming toJSON snapshot declaration should bind"),
-    )
+    let output = v8::Object::new(scope);
+    for (name, slot) in RESOURCE_TIMING_JSON_MEMBERS {
+        let value = if slot.is_empty() { derived_timing_value(scope, entry, name) } else { get_private_value(scope, entry, slot)? };
+        let _ = output.create_data_property(scope, v8str(scope, name).into(), value);
+    }
+    Some(output)
 }
 
 fn performance_entry_base_attribute_getter_callback<'s>(
@@ -578,9 +588,14 @@ pub(in crate::context_bootstrap) fn performance_resource_delivery_type_getter_ca
 
 pub(in crate::context_bootstrap) fn performance_resource_server_timing_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::PerformanceResourceTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(profile) = crate::fingerprint_profile::profile(scope) else { rv.set(v8::Array::new(scope, 0).into()); return; };
-    let Some(config) = profile.section("performance").and_then(|section| section.get("serverTiming")).cloned() else { rv.set(v8::Array::new(scope, 0).into()); return; };
-    let Some(fields) = config.as_object() else { rv.set(v8::Array::new(scope, 0).into()); return; };
+    rv.set(configured_server_timing(scope).into());
+}
+
+/// 返回 `performance.serverTiming` 配置对应的数组；未配置时为空数组。
+fn configured_server_timing<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Array> {
+    let Some(profile) = crate::fingerprint_profile::profile(scope) else { return v8::Array::new(scope, 0); };
+    let Some(config) = profile.section("performance").and_then(|section| section.get("serverTiming")).cloned() else { return v8::Array::new(scope, 0); };
+    let Some(fields) = config.as_object() else { return v8::Array::new(scope, 0); };
     let timing = v8::Object::new(scope);
     let name = fields.get("name").and_then(|value| value.as_str()).unwrap_or("timings");
     let description = fields.get("description").and_then(|value| value.as_str()).unwrap_or("");
@@ -592,7 +607,7 @@ pub(in crate::context_bootstrap) fn performance_resource_server_timing_getter_ca
     let _ = timing.create_data_property(scope, v8str(scope, "duration").into(), v8::Number::new(scope, duration).into());
     let result = v8::Array::new(scope, 1);
     let _ = result.set_index(scope, 0, timing.into());
-    rv.set(result.into());
+    result
 }
 
 pub(in crate::context_bootstrap) fn performance_server_timing_name_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
@@ -707,7 +722,7 @@ pub(in crate::context_bootstrap) fn performance_get_entries_by_type_callback<'s>
     let Some(parsed) = webidl::parse_args::<PerformanceGetEntriesByTypeArgs>(scope, &args) else {
         return;
     };
-    if parsed.entry_type == "navigation" {
+    if matches!(parsed.entry_type.as_str(), "navigation" | "visibility-state") {
         super::install::ensure_navigation_performance_entry(scope, args.this());
     }
     rv.set(filtered_performance_entries(scope, args.this(), Some(&parsed.entry_type), None).into());
@@ -724,7 +739,7 @@ pub(in crate::context_bootstrap) fn performance_get_entries_by_name_callback<'s>
     if parsed
         .entry_type
         .as_deref()
-        .is_none_or(|value| value == "navigation")
+        .is_none_or(|value| matches!(value, "navigation" | "visibility-state"))
     {
         super::install::ensure_navigation_performance_entry(scope, args.this());
     }
@@ -795,6 +810,7 @@ pub(super) fn create_performance_entry<'s>(
         "mark" => "PerformanceMark",
         "measure" => "PerformanceMeasure",
         "resource" => "PerformanceResourceTiming",
+        "visibility-state" => "VisibilityStateEntry",
         _ => "PerformanceEntry",
     };
     web_api_interfaces::initialize(scope, entry, prototype_name)

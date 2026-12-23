@@ -44,13 +44,7 @@ pub(in crate::context_bootstrap) fn writable_stream_default_writer_constructor_c
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'WritableStreamDefaultWriter': Please use the 'new' operator.",
-        );
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "WritableStreamDefaultWriter") { return; }
     let Some(parsed) = webidl::parse_args::<WritableStreamWriterConstructorArgs<'s>>(scope, &args)
     else {
         return;
@@ -184,7 +178,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback
 fn writer_lock_released_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, WRITER_LOCK_RELEASED_MESSAGE))
+    moli_v8_util::type_error(scope, v8str(scope, WRITER_LOCK_RELEASED_MESSAGE))
 }
 
 fn set_rejected_writer_lock_released_promise<'s>(

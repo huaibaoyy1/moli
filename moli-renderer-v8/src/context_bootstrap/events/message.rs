@@ -81,8 +81,7 @@ pub(super) fn parse_message_event_init<'s>(
 struct InitMessageEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initMessageEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]

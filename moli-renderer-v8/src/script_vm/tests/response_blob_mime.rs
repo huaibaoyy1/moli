@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test(flavor = "current_thread")]
-async fn body_blob_mime_uses_the_shared_header_list_parser() {
+async fn body_blob_type_is_the_lowercased_header_text() {
     let loader = static_http_loader(std::iter::empty::<String>());
     let mut vm =
         new_page_task_executor_test_vm_with_loader("https://body-blob-mime.test/", &loader);
@@ -10,14 +10,14 @@ async fn body_blob_mime_uses_the_shared_header_list_parser() {
       (async () => {
         const cases = [
           [[], ''],
-          [['', 'text/plain'], 'text/plain'],
-          [['text/plain', ''], 'text/plain'],
-          [['text/plain', 'text/html'], 'text/html'],
-          [['TEXT/PLAIN;Charset=GBK', 'text/plain'], 'text/plain;charset=GBK'],
-          [['text/html', '*/*'], 'text/html'],
-          [['text/html; x="A,b"'], 'text/html;x="A,b"'],
-          [['invalid'], ''],
-          [['*/*'], '']
+          [['', 'text/plain'], ', text/plain'],
+          [['text/plain', ''], 'text/plain, '],
+          [['text/plain', 'text/html'], 'text/plain, text/html'],
+          [['TEXT/PLAIN;Charset=GBK', 'text/plain'], 'text/plain;charset=gbk, text/plain'],
+          [['text/html', '*/*'], 'text/html, */*'],
+          [['text/html; x="A,b"'], 'text/html; x="a,b"'],
+          [['invalid'], 'invalid'],
+          [['*/*'], '*/*']
         ];
         for (const kind of ['Request', 'Response']) {
           for (const [values, expected] of cases) {

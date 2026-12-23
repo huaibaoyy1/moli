@@ -1,5 +1,6 @@
 use super::{
     canvas::window_create_image_bitmap_callback,
+    ensure_intrinsic_interface_prototype,
     indexed_db::window_indexed_db_getter,
     location_runtime::{window_location_setter, window_navigation_setter},
     media_queries::window_match_media_callback,
@@ -10,13 +11,14 @@ use super::{
     web_storage::{window_local_storage_getter, window_session_storage_getter},
     window_accessors::*,
     window_events::*,
+    runtime_state::{window_surface_replaceable_data, window_surface_replaceable_setter},
     window_runtime::*,
 };
 use crate::web_api_interfaces;
 use crate::{
     network_host,
     queue_microtask::window_queue_microtask_callback,
-    util::{global_constructor_object, global_constructor_prototype, v8str},
+    util::{global_constructor_object, v8str},
     window_host,
 };
 use anyhow::{Result, anyhow};
@@ -57,9 +59,6 @@ struct WindowEarlyTemplateMethodsDeclaration {
     #[webapi(method, length = 1, callback = window_structured_clone_callback)]
     structured_clone: (),
 
-    #[webapi(method, length = 0, callback = window_noop_callback)]
-    clear_immediate: (),
-
     #[webapi(method, length = 0, callback = window_stop_callback)]
     stop: (),
 
@@ -98,6 +97,7 @@ struct WindowPostNetworkTemplateMethodsDeclaration {
     #[webapi(
         method = "createImageBitmap",
         length = 1,
+        returns_promise,
         callback = window_create_image_bitmap_callback
     )]
     create_image_bitmap: (),
@@ -111,13 +111,13 @@ struct WindowPostNetworkTemplateMethodsDeclaration {
     #[webapi(method, length = 1, callback = window_report_error_callback)]
     report_error: (),
 
-    #[webapi(method, length = 0, callback = window_host::window_scroll_to_callback)]
+    #[webapi(method, length = 0, returns_promise, callback = window_host::window_scroll_to_callback)]
     scroll_to: (),
 
-    #[webapi(method, length = 0, callback = window_host::window_scroll_to_callback)]
+    #[webapi(method, length = 0, returns_promise, callback = window_host::window_scroll_to_callback)]
     scroll: (),
 
-    #[webapi(method, length = 0, callback = window_host::window_scroll_by_callback)]
+    #[webapi(method, length = 0, returns_promise, callback = window_host::window_scroll_by_callback)]
     scroll_by: (),
 
     #[webapi(
@@ -241,20 +241,23 @@ struct WindowPostRuntimeAccessorsDeclaration {
     #[webapi(accessor_property, getter = window_inner_width_getter)]
     inner_width: (),
 
-    #[webapi(accessor_property, getter = window_inner_height_getter)]
+    #[webapi(accessor_property, getter = window_inner_height_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "innerHeight"))]
     inner_height: (),
 
-    #[webapi(accessor_property, getter = window_outer_width_getter)]
+    #[webapi(accessor_property, getter = window_outer_width_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "outerWidth"))]
     outer_width: (),
 
     #[webapi(accessor_property, getter = window_outer_height_getter)]
     outer_height: (),
 
-    #[webapi(accessor_property, getter = window_device_pixel_ratio_getter)]
+    #[webapi(accessor_property, getter = window_device_pixel_ratio_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "devicePixelRatio"))]
     device_pixel_ratio: (),
 
     #[webapi(accessor_property, getter = window_credentialless_getter)]
     credentialless: (),
+
+    #[webapi(accessor_property, getter = window_is_secure_context_getter)]
+    is_secure_context: (),
 
     #[webapi(
         accessor_property = "crossOriginIsolated",
@@ -293,13 +296,13 @@ struct WindowPostRuntimeAccessorsDeclaration {
     #[webapi(accessor_property, getter = window_scroll_x_getter)]
     scroll_x: (),
 
-    #[webapi(accessor_property, getter = window_scroll_y_getter)]
+    #[webapi(accessor_property, getter = window_scroll_y_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "scrollY"))]
     scroll_y: (),
 
-    #[webapi(accessor_property, getter = window_scroll_x_getter)]
+    #[webapi(accessor_property, getter = window_scroll_x_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "pageXOffset"))]
     page_x_offset: (),
 
-    #[webapi(accessor_property, getter = window_scroll_y_getter)]
+    #[webapi(accessor_property, getter = window_scroll_y_getter, setter = window_surface_replaceable_setter, setter_data = window_surface_replaceable_data(scope, "pageYOffset"))]
     page_y_offset: (),
 }
 
@@ -364,23 +367,17 @@ pub(crate) fn install_window_own_template_bindings<'s>(
     );
     WindowStorageAccessorsDeclaration::initialize_prototype_template(scope, window_template);
     WindowMediaTemplateMethodsDeclaration::initialize_prototype_template(scope, window_template);
-    install_constructable_prompt_template(scope, window_template);
+    install_prompt_template(scope, window_template);
 }
 
-/// 将 Window.prompt 替换为浏览器可观察的可构造 Function 形状。
-///
-/// @param scope 当前 V8 作用域。
-/// @param window_template Window 全局对象模板。
-/// @return 无返回值；保留现有 prompt callback 的对话行为。
-/// @throws 无；FunctionTemplate 分配失败时保持 V8 默认空模板行为。
-/// @remarks 浏览器的 prompt 函数带有 own prototype，不能使用通用 WebIDL
-/// method 的 ConstructorBehavior::Throw 形状。
-fn install_constructable_prompt_template<'s>(
+/// 安装 Window 的 `prompt`；参数为模板作用域与 Window 模板，无返回值。它与其他 WebIDL 方法一样不可构造、没有自有 `prototype`。
+fn install_prompt_template<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     window_template: v8::Local<'s, v8::ObjectTemplate>,
 ) {
     let prompt = v8::FunctionTemplate::builder(window_prompt_callback)
         .length(0)
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
         .build(scope);
     window_template.set_with_attr(
         v8str(scope, "prompt").into(),
@@ -403,10 +400,8 @@ fn install_constructable_prompt_template<'s>(
 pub(super) fn install_window_named_properties_object(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Result<()> {
-    let window_prototype = global_constructor_prototype(scope, "Window")
-        .ok_or_else(|| anyhow!("missing Window.prototype for named properties object"))?;
-    let event_target_prototype = global_constructor_prototype(scope, "EventTarget")
-        .ok_or_else(|| anyhow!("missing EventTarget.prototype for named properties object"))?;
+    let window_prototype = ensure_intrinsic_interface_prototype(scope, "Window")?;
+    let event_target_prototype = ensure_intrinsic_interface_prototype(scope, "EventTarget")?;
 
     // Blink installs Window's named getter on an otherwise anonymous
     // WindowProperties object between Window.prototype and

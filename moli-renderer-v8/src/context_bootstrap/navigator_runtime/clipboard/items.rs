@@ -2,7 +2,7 @@ use super::super::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGE
 use crate::web_api_interfaces;
 use crate::{
     blob,
-    runtime::{ClipboardPresentationStyle as PresentationStyle, ClipboardSnapshot},
+    runtime::ClipboardSnapshot,
     util::{context_host_ptr_from_context_slot, get_private_value, throw_type_error, v8_string},
     webidl,
 };
@@ -14,7 +14,6 @@ const CLIPBOARD_EVENT_LISTENERS_SLOT: &str = "__moliClipboardEventListeners";
 const CLIPBOARD_ITEM_DATA_SLOT: &str = "__moliClipboardItemData";
 const CLIPBOARD_ITEM_RAW_DATA_SLOT: &str = "__moliClipboardItemRawData";
 const CLIPBOARD_ITEM_TYPES_SLOT: &str = "__moliClipboardItemTypes";
-const CLIPBOARD_ITEM_PRESENTATION_STYLE_SLOT: &str = "__moliClipboardItemPresentationStyle";
 
 #[derive(Default, WebApiObject)]
 #[webapi(interface = web_api_interfaces::Clipboard)]
@@ -32,16 +31,16 @@ struct ClipboardPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Clipboard"))]
     onclipboardchange: (),
 
-    #[webapi(method, length = 0, callback = clipboard_read_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = clipboard_read_callback, returns_promise = raw)]
     read: (),
 
-    #[webapi(method, length = 0, callback = clipboard_read_text_callback, returns_promise)]
+    #[webapi(method, length = 0, callback = clipboard_read_text_callback, returns_promise = raw)]
     read_text: (),
 
-    #[webapi(method, length = 1, callback = clipboard_write_callback, returns_promise)]
+    #[webapi(method, length = 1, callback = clipboard_write_callback, returns_promise = raw)]
     write: (),
 
-    #[webapi(method, length = 1, callback = clipboard_write_text_callback, returns_promise)]
+    #[webapi(method, length = 1, callback = clipboard_write_text_callback, returns_promise = raw)]
     write_text: (),
 }
 
@@ -56,9 +55,6 @@ struct ClipboardItemObjectDeclaration<'scope> {
 
     #[webapi(slot = CLIPBOARD_ITEM_TYPES_SLOT)]
     types: v8::Local<'scope, v8::Array>,
-
-    #[webapi(slot = CLIPBOARD_ITEM_PRESENTATION_STYLE_SLOT)]
-    presentation_style: String,
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -72,23 +68,27 @@ struct ClipboardItemPrototypeDeclaration {
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ClipboardItem)]
-struct ClipboardItemExtraAccessorsDeclaration {
-    #[webapi(accessor_property, getter = clipboard_item_presentation_style_getter)]
-    presentation_style: (),
-}
-
-#[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ClipboardItem, enumerable)]
 struct ClipboardItemConstructorDeclaration {
     #[webapi(static_method, length = 1, callback = clipboard_item_supports_callback)]
     supports: (),
 }
 
+#[derive(Clone, Copy, Debug, Default, webidl::WebIdlEnum)]
+#[webidl(name = "PresentationStyle", rename_all = "kebab-case")]
+enum PresentationStyle {
+    #[default]
+    Unspecified,
+    Inline,
+    Attachment,
+}
+
+/// Chrome 154 会校验 `presentationStyle`，但不提供读取入口，因此转换后不保存。
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "ClipboardItemOptions")]
 struct ClipboardItemOptions {
     #[webidl(converter = "enum", default = PresentationStyle::Unspecified)]
+    #[allow(dead_code)]
     presentation_style: PresentationStyle,
 }
 
@@ -106,6 +106,7 @@ struct ClipboardItemConstructorArgs<'scope> {
     items: webidl::Record<webidl::DomString, v8::Local<'scope, v8::Promise>>,
 
     #[webidl(dictionary)]
+    #[allow(dead_code)]
     options: ClipboardItemOptions,
 }
 
@@ -144,7 +145,7 @@ struct ClipboardItemSupportsArgs {
     mime_type: String,
 }
 
-/// 参数为作用域、模板和接口名；按源码序列安装，无返回值或 Rust 错误，保留额外成员的非可枚举属性与原回调。
+/// 参数为作用域、模板和接口名；按源码序列安装，无返回值或 Rust 错误。
 pub(super) fn install_clipboard_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -160,7 +161,6 @@ pub(super) fn install_clipboard_template_bindings<'s>(
                 scope,
                 template.prototype_template(scope),
             );
-            ClipboardItemExtraAccessorsDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
             ClipboardItemConstructorDeclaration::initialize_template(scope, template);
         }
         _ => {}
@@ -180,13 +180,6 @@ pub(in crate::context_bootstrap) fn clipboard_item_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'ClipboardItem': Please use the 'new' operator.",
-        );
-        return;
-    }
     let Some(parsed) = webidl::parse_args::<ClipboardItemConstructorArgs<'s>>(scope, &args) else {
         return;
     };
@@ -206,7 +199,6 @@ pub(in crate::context_bootstrap) fn clipboard_item_constructor_callback<'s>(
             .into_iter()
             .map(|(mime_type, value)| (mime_type.0, value))
             .collect(),
-        parsed.options.presentation_style,
     ) {
         throw_type_error(scope, "Failed to initialize ClipboardItem data.");
         return;
@@ -218,7 +210,6 @@ fn initialize_clipboard_item<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
     entries: Vec<(String, v8::Local<'s, v8::Promise>)>,
-    presentation_style: PresentationStyle,
 ) -> bool {
     let data = v8::Object::new(scope);
     let raw_data = v8::Object::new(scope);
@@ -248,7 +239,6 @@ fn initialize_clipboard_item<'s>(
         data,
         raw_data,
         types,
-        presentation_style.as_str().to_owned(),
     )
     .initialize(scope, object)
     .is_ok()
@@ -257,17 +247,15 @@ fn initialize_clipboard_item<'s>(
 fn build_clipboard_item<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     entries: Vec<(String, v8::Local<'s, v8::Promise>)>,
-    presentation_style: PresentationStyle,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let object = ClipboardItemObjectDeclaration::new(
         v8::Object::new(scope),
         v8::Object::new(scope),
         v8::Array::new(scope, 0),
-        presentation_style.as_str().to_owned(),
     )
     .bind(scope)
     .ok()?;
-    initialize_clipboard_item(scope, object, entries, presentation_style).then_some(object)
+    initialize_clipboard_item(scope, object, entries).then_some(object)
 }
 
 fn clipboard_item_data_to_blob_callback<'s>(
@@ -308,22 +296,6 @@ fn clipboard_receiver_branded<'s>(
     receiver: v8::Local<'s, v8::Object>,
 ) -> bool {
     web_api_interfaces::Clipboard::is_instance(scope, receiver)
-}
-
-fn clipboard_item_presentation_style_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !clipboard_item_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    if let Some(value) =
-        get_private_value(scope, args.this(), CLIPBOARD_ITEM_PRESENTATION_STYLE_SLOT)
-    {
-        rv.set(value);
-    }
 }
 
 fn clipboard_item_types_getter<'s>(

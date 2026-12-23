@@ -331,6 +331,108 @@ impl Canvas2dPathState {
         }
     }
 
+    /// 追加另一条路径；`transform` 把来源坐标映射到本路径坐标，不受本路径当前变换影响。
+    pub(super) fn add_path(&mut self, other: &Self, transform: LayoutTransform2D) {
+        let affine = kurbo::Affine::new(transform.coefficients);
+        let map = |p: LayoutPoint| { let p = affine * kurbo::Point::new(f64::from(p.x), f64::from(p.y)); point(p.x, p.y) };
+        self.elements.extend(other.elements.iter().map(|element| match *element {
+            PaintPathElement::MoveTo(p) => PaintPathElement::MoveTo(map(p)),
+            PaintPathElement::LineTo(p) => PaintPathElement::LineTo(map(p)),
+            PaintPathElement::QuadTo(a, p) => PaintPathElement::QuadTo(map(a), map(p)),
+            PaintPathElement::CubicTo(a, b, p) => PaintPathElement::CubicTo(map(a), map(b), map(p)),
+            PaintPathElement::Close => PaintPathElement::Close,
+        }));
+        if other.has_subpath {
+            let map = |(x, y): (f64, f64)| { let p = affine * kurbo::Point::new(x, y); (p.x, p.y) };
+            self.current = map(other.current);
+            self.current_subpath_start = map(other.current_subpath_start);
+            self.has_subpath = true;
+            self.just_closed = other.just_closed;
+        }
+    }
+
+    /// 追加 SVG 路径文本；有语法错误时保留错误之前的部分，与浏览器一致。
+    pub(super) fn append_svg(&mut self, text: &str) {
+        // 前缀的合法性单调，按命令字母切分后二分查找最长可解析部分，避免逐段重试。
+        let mut ends = text.char_indices().filter(|(index, ch)| *index > 0 && ch.is_ascii_alphabetic() && !matches!(ch, 'e' | 'E')).map(|(index, _)| index).collect::<Vec<_>>();
+        ends.push(text.len());
+        let valid = ends.partition_point(|end| kurbo::BezPath::from_svg(&text[..*end]).is_ok());
+        let Some(path) = valid.checked_sub(1).and_then(|index| kurbo::BezPath::from_svg(&text[..ends[index]]).ok()) else { return; };
+        for element in path.elements() {
+            match *element {
+                kurbo::PathEl::MoveTo(p) => self.move_to(p.x, p.y),
+                kurbo::PathEl::LineTo(p) => self.line_to(p.x, p.y),
+                kurbo::PathEl::QuadTo(a, p) => self.quadratic_curve_to(a.x, a.y, p.x, p.y),
+                kurbo::PathEl::CurveTo(a, b, p) => self.bezier_curve_to(a.x, a.y, b.x, b.y, p.x, p.y),
+                kurbo::PathEl::ClosePath => self.close_path(),
+            }
+        }
+    }
+
+    /// 圆角矩形；半径依次为左上、右上、右下、左下，过大时按比例缩小。
+    pub(super) fn round_rect(&mut self, x: f64, y: f64, width: f64, height: f64, radii: [(f64, f64); 4]) {
+        if ![x, y, width, height].into_iter().all(f64::is_finite) || radii.iter().any(|(a, b)| !a.is_finite() || !b.is_finite()) { return; }
+        let (w, h) = (width.abs(), height.abs());
+        let [mut tl, mut tr, mut br, mut bl] = radii;
+        // 负尺寸等于翻转矩形，对应的圆角也随之交换。
+        if width < 0.0 { std::mem::swap(&mut tl, &mut tr); std::mem::swap(&mut bl, &mut br); }
+        if height < 0.0 { std::mem::swap(&mut tl, &mut bl); std::mem::swap(&mut tr, &mut br); }
+        let fit = |side: f64, sum: f64| if sum > side { side / sum } else { 1.0 };
+        let scale = [fit(w, tl.0 + tr.0), fit(w, bl.0 + br.0), fit(h, tl.1 + bl.1), fit(h, tr.1 + br.1)].into_iter().fold(1.0, f64::min);
+        let [tl, tr, br, bl] = [tl, tr, br, bl].map(|(a, b)| (a * scale, b * scale));
+        let (left, top) = (x.min(x + width), y.min(y + height));
+        let (right, bottom) = (left + w, top + h);
+        const K: f64 = 0.447_715_250_169_206_5; // 1 - 四分之一圆的贝塞尔控制系数
+        self.move_to(left + tl.0, top);
+        self.line_to(right - tr.0, top);
+        self.bezier_curve_to(right - tr.0 * K, top, right, top + tr.1 * K, right, top + tr.1);
+        self.line_to(right, bottom - br.1);
+        self.bezier_curve_to(right, bottom - br.1 * K, right - br.0 * K, bottom, right - br.0, bottom);
+        self.line_to(left + bl.0, bottom);
+        self.bezier_curve_to(left + bl.0 * K, bottom, left, bottom - bl.1 * K, left, bottom - bl.1);
+        self.line_to(left, top + tl.1);
+        self.bezier_curve_to(left, top + tl.1 * K, left + tl.0 * K, top, left + tl.0, top);
+        self.close_path();
+        self.move_to(x, y);
+    }
+
+    /// 转成 kurbo 路径；`closed` 时补上未闭合子路径的闭合线段，供填充判断使用。
+    fn bez_path(&self, closed: bool) -> kurbo::BezPath {
+        let map = |p: LayoutPoint| kurbo::Point::new(f64::from(p.x), f64::from(p.y));
+        let mut path = kurbo::BezPath::new();
+        let mut open = false;
+        for element in &self.elements {
+            match *element {
+                PaintPathElement::MoveTo(p) => { if closed && open { path.close_path(); } path.move_to(map(p)); open = false; }
+                PaintPathElement::LineTo(p) => { path.line_to(map(p)); open = true; }
+                PaintPathElement::QuadTo(a, p) => { path.quad_to(map(a), map(p)); open = true; }
+                PaintPathElement::CubicTo(a, b, p) => { path.curve_to(map(a), map(b), map(p)); open = true; }
+                PaintPathElement::Close => { path.close_path(); open = false; }
+            }
+        }
+        if closed && open { path.close_path(); }
+        path
+    }
+
+    /// 点是否在填充区域内；坐标为画布空间，边界上的点算在内。变换不可逆时恒为 false。
+    pub(super) fn contains(&self, x: f64, y: f64, even_odd: bool) -> bool {
+        use kurbo::{ParamCurveNearest, Shape};
+        if self.elements.is_empty() || self.inverse_transform().is_none() { return false; }
+        let path = self.bez_path(true);
+        let target = kurbo::Point::new(x, y);
+        let winding = path.winding(target);
+        if if even_odd { winding % 2 != 0 } else { winding != 0 } { return true; }
+        path.segments().any(|segment| segment.nearest(target, 1e-6).distance_sq < 1e-9)
+    }
+
+    /// 点是否落在描边上；线宽在当前用户空间计算。
+    pub(super) fn stroke_contains(&self, x: f64, y: f64, style: &kurbo::Stroke) -> bool {
+        use kurbo::Shape;
+        let Some(inverse) = self.inverse_transform().filter(|_| !self.elements.is_empty()) else { return false; };
+        let outline = kurbo::stroke(inverse * self.bez_path(false), style, &kurbo::StrokeOpts::default(), 0.01);
+        outline.winding(inverse * kurbo::Point::new(x, y)) != 0
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.elements.is_empty()
     }
@@ -479,5 +581,42 @@ mod tests {
             assert!(!state.arc_to(0.0, 0.0, 1.0, 1.0, invalid));
             assert!(state.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod hit_tests {
+    use super::*;
+
+    /// 期望值来自真 Chrome 154：嵌套矩形、边界点、非零与奇偶规则。
+    #[test]
+    fn fill_and_stroke_hits_match_chrome() {
+        let mut path = Canvas2dPathState::default();
+        path.rect(0.0, 0.0, 60.0, 60.0);
+        path.rect(20.0, 20.0, 20.0, 20.0);
+        let stroke = kurbo::Stroke::new(4.0);
+        for (x, y, expected) in [(5.0, 5.0, "110"), (30.0, 30.0, "100"), (61.0, 5.0, "001"), (0.0, 0.0, "111"), (60.0, 60.0, "111")] {
+            let actual = [path.contains(x, y, false), path.contains(x, y, true), path.stroke_contains(x, y, &stroke)].map(|hit| if hit { '1' } else { '0' }).iter().collect::<String>();
+            assert_eq!(actual, expected, "{x},{y}");
+        }
+    }
+
+    /// 语法错误之前的 SVG 路径仍然有效；完全无效时为空路径。
+    #[test]
+    fn svg_text_keeps_the_valid_prefix() {
+        let mut path = Canvas2dPathState::default();
+        path.append_svg("M0 0H10V10H0Z X");
+        assert!(path.contains(5.0, 5.0, false) && !path.contains(15.0, 5.0, false));
+        let mut bad = Canvas2dPathState::default();
+        bad.append_svg("bad");
+        assert!(bad.is_empty());
+    }
+
+    /// 圆角外的角点不在路径内，直角一侧在路径内。
+    #[test]
+    fn round_rect_excludes_corners() {
+        let mut path = Canvas2dPathState::default();
+        path.round_rect(0.0, 0.0, 20.0, 20.0, [(10.0, 10.0), (0.0, 0.0), (10.0, 10.0), (0.0, 0.0)]);
+        assert_eq!([(1.0, 1.0), (19.0, 1.0), (10.0, 10.0)].map(|(x, y)| path.contains(x, y, false)), [false, true, true]);
     }
 }

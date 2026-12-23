@@ -33,11 +33,16 @@ pub(crate) enum ScannedImagePreloadStart {
     ServiceWorker,
 }
 
+/// 启动预加载扫描器发现的图片请求，供随后创建的图片元素复用。
+///
+/// 参数：`request_url` 为已解析地址；`fetch_priority` 为作者提示；`small` 表示小图，不占首批优先级提升名额。
+/// 返回是否已接管；网络失败通过预加载结果交给图片元素，本函数无错误。须在主文档 Realm 内调用。
 pub(crate) fn start_scanned_image_preload(
     scope: &mut v8::PinScope<'_, '_>,
     host: &mut JsContextHost,
     request_url: url::Url,
     fetch_priority: Option<FetchPriorityHint>,
+    small: bool,
 ) -> ScannedImagePreloadStart {
     if !host.layout_policy().uses_real_layout() {
         return ScannedImagePreloadStart::Disabled;
@@ -100,7 +105,8 @@ pub(crate) fn start_scanned_image_preload(
             ))
             .with_redirect_mode(RequestRedirectMode::Follow)
             .with_browser_request_metadata(BrowserRequestMetadata::Image)
-            .with_fetch_priority_hint(fetch_priority),
+            .with_fetch_priority_hint(fetch_priority)
+            .with_in_document_image_priority_boost(host.claim_image_priority_boost_slot(!small)),
         Err(error) => {
             load.finish_network_result(
                 task_runner,
@@ -246,7 +252,7 @@ pub(crate) fn start_image_element_resource_fetch(
     let loader = resource_loader.request_client().clone();
 
     let in_document_image_priority_boost =
-        owner == OwnerDispatchScope::Top && host.claim_main_image_priority_boost(image_handle);
+        owner == OwnerDispatchScope::Top && !host.has_scanned_image_preload_for_element(image_handle) && host.claim_main_image_priority_boost(image_handle);
     let network_partition_key = active_subresource_network_partition_key(host, owner);
     let policy_context = effective_subresource_policy_context(scope, host, owner);
     let request_cookie_report = observe_subresource_request_cookie_report(

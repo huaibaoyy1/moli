@@ -412,7 +412,7 @@ pub(super) fn worker_dom_exception_value<'s>(
 pub(super) fn worker_abort_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    worker_dom_exception_value(scope, "The operation was aborted.", "AbortError")
+    worker_dom_exception_value(scope, "signal is aborted without reason", "AbortError")
 }
 
 fn worker_timeout_error_value<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
@@ -424,16 +424,7 @@ pub(crate) fn worker_abort_controller_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        scope.throw_exception(v8::Exception::type_error(
-            scope,
-            v8str(
-                scope,
-                "Failed to construct 'AbortController': Please use the 'new' operator.",
-            ),
-        ));
-        return;
-    }
+    if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AbortController") { return; }
     let Some(store) = worker_abort_store(scope) else {
         rv.set_undefined();
         return;
@@ -448,6 +439,11 @@ pub(crate) fn worker_abort_controller_constructor_callback<'s>(
     rv.set(args.this().into());
 }
 
+/// Worker 控制器持有的信号；对象不是已初始化的 AbortController 时返回 None。
+pub(crate) fn worker_controller_signal<'s>(scope: &mut v8::PinScope<'s, '_>, controller: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    get_private_value(scope, controller, WORKER_ABORT_CONTROLLER_SIGNAL_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+}
+
 pub(crate) fn worker_abort_controller_signal_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -456,7 +452,7 @@ pub(crate) fn worker_abort_controller_signal_getter<'s>(
     match get_private_value(scope, args.this(), WORKER_ABORT_CONTROLLER_SIGNAL_SLOT) {
         Some(value) => rv.set(value),
         None => {
-            scope.throw_exception(v8::Exception::type_error(
+            scope.throw_exception(moli_v8_util::type_error(
                 scope,
                 v8str(scope, "Illegal invocation"),
             ));

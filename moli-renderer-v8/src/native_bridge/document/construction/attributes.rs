@@ -25,7 +25,7 @@ pub(in crate::native_bridge) fn node_create_attribute_callback<'s>(
             scope,
             "InvalidCharacterError",
             5,
-            "String contains an invalid character",
+            format!("The localName provided ('{}') contains an invalid character.", parsed.name),
         );
         return;
     }

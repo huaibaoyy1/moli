@@ -61,10 +61,7 @@ fn copy_clipboard_items<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime: &crate::runtime::RendererBrowserContextRuntime,
 ) -> Option<v8::Local<'s, v8::Array>> {
-    let ClipboardSnapshot {
-        presentation_style,
-        representations,
-    } = runtime.clipboard_snapshot();
+    let ClipboardSnapshot { representations } = runtime.clipboard_snapshot();
     let result = v8::Array::new(scope, i32::from(!representations.is_empty()));
     if !representations.is_empty() {
         let mut entries = Vec::with_capacity(representations.len());
@@ -73,7 +70,7 @@ fn copy_clipboard_items<'s>(
             let promise = resolved_promise(scope, blob.into())?;
             entries.push((mime_type, promise));
         }
-        let item = build_clipboard_item(scope, entries, presentation_style)?;
+        let item = build_clipboard_item(scope, entries)?;
         result.set_index(scope, 0, item.into())?;
     }
     Some(result)
@@ -83,11 +80,6 @@ fn clipboard_item_snapshot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     item: v8::Local<'s, v8::Object>,
 ) -> Option<ClipboardSnapshot> {
-    let style = get_private_value(scope, item, CLIPBOARD_ITEM_PRESENTATION_STYLE_SLOT)?;
-    let style = v8::Local::<v8::String>::try_from(style)
-        .ok()?
-        .to_rust_string_lossy(scope);
-    let presentation_style = <PresentationStyle as webidl::WebIdlEnum>::parse_token(&style)?;
     let types = get_private_value(scope, item, CLIPBOARD_ITEM_TYPES_SLOT)
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())?;
     let mut representations = Vec::with_capacity(types.length() as usize);
@@ -103,10 +95,7 @@ fn clipboard_item_snapshot<'s>(
         let blob = v8::Local::<v8::Object>::try_from(promise.result(scope)).ok()?;
         representations.push((mime_type, blob::blob_bytes_from_object(scope, blob)?));
     }
-    Some(ClipboardSnapshot {
-        presentation_style,
-        representations,
-    })
+    Some(ClipboardSnapshot { representations })
 }
 
 fn clipboard_item_data_promise<'s>(
@@ -156,7 +145,7 @@ fn type_error_value<'s>(
     message: &str,
 ) -> v8::Local<'s, v8::Value> {
     let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    v8::Exception::type_error(scope, message)
+    moli_v8_util::type_error(scope, message)
 }
 
 fn resolved_promise<'s>(

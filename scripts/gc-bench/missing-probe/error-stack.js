@@ -1,0 +1,7 @@
+addEventListener('load',async()=>{const o={};const t=(k,f)=>{try{f();o[k]='无异常'}catch(e){const d=Object.getOwnPropertyDescriptors(e);o[k]=[e.message,String(e.stack).split('\n')[0],Object.keys(d).join(),d.message&&[d.message.enumerable,d.message.writable,d.message.configurable]]}};
+t('append',()=>document.body.appendChild({}));t('append0',()=>document.body.appendChild());t('ctor',()=>new Blob(1));t('ctor0',()=>new Event());t('enum',()=>document.createElement('div').attachShadow({mode:'bad'}));t('set',()=>{document.body.innerText=Symbol()});t('get',()=>Element.prototype.id);t('raf',()=>requestAnimationFrame(1));t('range',()=>new TextDecoder('zz'));t('range2',()=>new Response('',{status:1}));t('ill',()=>new Node());t('illc',()=>Node());t('newop',()=>Event('a'));t('gebi',()=>document.getElementById.call({}));t('fetchp',()=>{throw 1});
+try{await fetch('http://[')}catch(e){o.fetch=[e.message,e.stack.split('\n')[0]]}
+try{await document.exitPictureInPicture.call({})}catch(e){o.rej=[e.message,e.stack.split('\n')[0]]}
+const err=()=>new Promise(r=>{addEventListener('error',e=>{e.preventDefault();r([e.message,e.error&&e.error.message,e.error&&e.error.stack.split('\n')[0]])},{once:true})});
+let p=err();setTimeout(()=>document.body.appendChild({}));o.onerr=await p;p=err();setTimeout(()=>document.querySelector('!'));o.onerr2=await p;p=err();setTimeout(()=>new Node());o.onerr3=await p;
+await fetch('/report',{method:'POST',body:JSON.stringify(o)})});

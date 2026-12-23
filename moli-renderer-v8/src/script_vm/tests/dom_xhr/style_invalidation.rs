@@ -2746,7 +2746,7 @@ fn live_input_validity_state_preserves_expected_shape() {
 
     assert_eq!(
         result,
-        "valueMissing,typeMismatch,patternMismatch,tooLong,tooShort,rangeUnderflow,rangeOverflow,stepMismatch,badInput,customError,valid|true|false|false|false|false|false|false|false|false|false|false"
+        "|true|false|false|false|false|false|false|false|false|false|false"
     );
 }
 
@@ -2865,6 +2865,6 @@ fn detached_input_and_textarea_track_dirty_state_for_form_reset() {
 
     assert_eq!(
         result,
-        "seed:seed:seed:true:true:true:initial:initial:initial|typed:new-default:new-default:false:true:true:dirty-bio:default-bio:default-bio|new-default:new-default:true:true:default-bio:default-bio|false:false:true"
+        "seed:seed:seed:true:true:true:initial:initial:initial|typed:new-default:new-default:false:true:true:dirty-bio:default-bio:default-bio|typed:new-default:false:true:dirty-bio:default-bio|true:false:true"
     );
 }

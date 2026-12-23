@@ -370,7 +370,7 @@ pub(in crate::context_bootstrap) fn take_byte_stream_bytes<'s>(
 pub(in crate::context_bootstrap) fn readable_stream_queue_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(
+    moli_v8_util::type_error(
         scope,
         v8str(scope, "ReadableStream internal queue state is invalid"),
     )

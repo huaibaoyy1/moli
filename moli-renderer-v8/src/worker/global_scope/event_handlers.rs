@@ -28,16 +28,13 @@ const WORKER_GLOBAL_ONNOTIFICATIONCLICK_SLOT: &str = "__moliWorkerGlobalOnNotifi
 
 const WORKER_GLOBAL_ONNOTIFICATIONCLOSE_SLOT: &str = "__moliWorkerGlobalOnNotificationClose";
 
-const WORKER_GLOBAL_ONOFFLINE_SLOT: &str = "__moliWorkerGlobalOnOffline";
-
-const WORKER_GLOBAL_ONONLINE_SLOT: &str = "__moliWorkerGlobalOnOnline";
-
 const WORKER_GLOBAL_ONUNHANDLEDREJECTION_SLOT: &str = "__moliWorkerGlobalOnUnhandledRejection";
 
 const WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT: &str = "__moliWorkerGlobalOnRejectionHandled";
+const WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT: &str = "__moliWorkerGlobalOnLanguageChange";
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
 struct WorkerGlobalCommonEventHandlersDeclaration {
     #[webapi(
         accessor_property = "onerror",
@@ -45,18 +42,6 @@ struct WorkerGlobalCommonEventHandlersDeclaration {
         setter = worker_global_onerror_setter
     )]
     onerror: (),
-    #[webapi(
-        accessor_property = "onoffline",
-        getter = worker_global_onoffline_getter,
-        setter = worker_global_onoffline_setter
-    )]
-    onoffline: (),
-    #[webapi(
-        accessor_property = "ononline",
-        getter = worker_global_ononline_getter,
-        setter = worker_global_ononline_setter
-    )]
-    ononline: (),
     #[webapi(
         accessor_property = "onunhandledrejection",
         getter = worker_global_onunhandledrejection_getter,
@@ -69,6 +54,8 @@ struct WorkerGlobalCommonEventHandlersDeclaration {
         setter = worker_global_onrejectionhandled_setter
     )]
     onrejectionhandled: (),
+    #[webapi(accessor_property = "onlanguagechange", getter = worker_global_onlanguagechange_getter, setter = worker_global_onlanguagechange_setter)]
+    onlanguagechange: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -104,14 +91,12 @@ struct SharedWorkerGlobalEventHandlersDeclaration {
 struct WorkerGlobalCommonEventHandlerStateDeclaration {
     #[webapi(slot = WORKER_GLOBAL_ONERROR_SLOT, init = "null")]
     onerror: (),
-    #[webapi(slot = WORKER_GLOBAL_ONOFFLINE_SLOT, init = "null")]
-    onoffline: (),
-    #[webapi(slot = WORKER_GLOBAL_ONONLINE_SLOT, init = "null")]
-    ononline: (),
     #[webapi(slot = WORKER_GLOBAL_ONUNHANDLEDREJECTION_SLOT, init = "null")]
     onunhandledrejection: (),
     #[webapi(slot = WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT, init = "null")]
     onrejectionhandled: (),
+    #[webapi(slot = WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT, init = "null")]
+    onlanguagechange: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -223,6 +208,7 @@ struct ServiceWorkerGlobalEventHandlerStateDeclaration {
 pub(super) fn install_worker_global_event_handler_accessors<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
+    worker_prototype: v8::Local<'s, v8::Object>,
     global_kind: &crate::worker::thread::WorkerGlobalKind,
 ) -> Result<()> {
     if matches!(
@@ -246,7 +232,7 @@ pub(super) fn install_worker_global_event_handler_accessors<'s>(
         ServiceWorkerGlobalEventHandlersDeclaration::default().initialize(scope, global)?;
         ServiceWorkerGlobalEventHandlerStateDeclaration::default().initialize(scope, global)?;
     }
-    WorkerGlobalCommonEventHandlersDeclaration::default().initialize(scope, global)?;
+    WorkerGlobalCommonEventHandlersDeclaration::default().initialize(scope, worker_prototype)?;
     WorkerGlobalCommonEventHandlerStateDeclaration::default().initialize(scope, global)?;
     Ok(())
 }
@@ -597,58 +583,6 @@ fn worker_global_onconnect_setter<'s>(
     );
 }
 
-fn worker_global_onoffline_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(worker_global_event_handler_value(
-        scope,
-        args.this(),
-        WORKER_GLOBAL_ONOFFLINE_SLOT,
-    ));
-}
-
-fn worker_global_onoffline_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_worker_global_event_handler(
-        scope,
-        args.this(),
-        args.get(0),
-        WORKER_GLOBAL_ONOFFLINE_SLOT,
-        Some("offline"),
-    );
-}
-
-fn worker_global_ononline_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    rv.set(worker_global_event_handler_value(
-        scope,
-        args.this(),
-        WORKER_GLOBAL_ONONLINE_SLOT,
-    ));
-}
-
-fn worker_global_ononline_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_worker_global_event_handler(
-        scope,
-        args.this(),
-        args.get(0),
-        WORKER_GLOBAL_ONONLINE_SLOT,
-        Some("online"),
-    );
-}
-
 fn worker_global_onunhandledrejection_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -699,6 +633,16 @@ fn worker_global_onrejectionhandled_setter<'s>(
         WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT,
         Some("rejectionhandled"),
     );
+}
+
+/// 读取 `onlanguagechange`；未设置时为 null。
+fn worker_global_onlanguagechange_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    rv.set(worker_global_event_handler_value(scope, args.this(), WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT));
+}
+
+/// 设置 `onlanguagechange`；非对象值按 null 处理。
+fn worker_global_onlanguagechange_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    set_worker_global_event_handler(scope, args.this(), args.get(0), WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT, Some("languagechange"));
 }
 
 pub(in crate::worker) fn service_worker_fetch_handler_type<'s>(

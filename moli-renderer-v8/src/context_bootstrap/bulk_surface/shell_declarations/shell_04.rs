@@ -23,20 +23,21 @@ struct PerformanceTimingConfidenceSurfaceDeclaration {
     randomized_trigger_rate: (),
     #[webapi(accessor_property, name = "value", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PerformanceTimingConfidence"), enumerable)]
     value: (),
-    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PerformanceTimingConfidence"), enumerable)]
+    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::performance_runtime::timing_confidence_to_json_callback, enumerable)]
     to_json: (),
 }
 
+use crate::context_bootstrap::feature_policy_profile::{allowed_features as feature_policy_allowed_features_callback, all_features as feature_policy_features_callback, allows_feature as feature_policy_allows_callback, get_allowlist as feature_policy_get_allowlist_callback};
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PermissionsPolicy)]
 struct PermissionsPolicySurfaceDeclaration {
-    #[webapi(method, name = "allowedFeatures", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PermissionsPolicy"), enumerable)]
+    #[webapi(method, name = "allowedFeatures", length = 0, callback = feature_policy_allowed_features_callback, enumerable)]
     allowed_features: (),
-    #[webapi(method, name = "allowsFeature", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PermissionsPolicy"), enumerable)]
+    #[webapi(method, name = "allowsFeature", length = 1, callback = feature_policy_allows_callback, enumerable)]
     allows_feature: (),
-    #[webapi(method, name = "features", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PermissionsPolicy"), enumerable)]
+    #[webapi(method, name = "features", length = 0, callback = feature_policy_features_callback, enumerable)]
     features: (),
-    #[webapi(method, name = "getAllowlistForFeature", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PermissionsPolicy"), enumerable)]
+    #[webapi(method, name = "getAllowlistForFeature", length = 1, callback = feature_policy_get_allowlist_callback, enumerable)]
     get_allowlist_for_feature: (),
 }
 
@@ -124,7 +125,7 @@ struct PresentationConnectionListSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PresentationReceiver)]
 struct PresentationReceiverSurfaceDeclaration {
-    #[webapi(accessor_property, name = "connectionList", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PresentationReceiver"), enumerable)]
+    #[webapi(accessor_property, name = "connectionList", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PresentationReceiver"), enumerable, returns_promise)]
     connection_list: (),
 }
 
@@ -133,11 +134,11 @@ struct PresentationReceiverSurfaceDeclaration {
 struct PresentationRequestSurfaceDeclaration {
     #[webapi(accessor_property, name = "onconnectionavailable", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable)]
     onconnectionavailable: (),
-    #[webapi(method, name = "getAvailability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable)]
+    #[webapi(method, name = "getAvailability", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable, returns_promise)]
     get_availability: (),
-    #[webapi(method, name = "reconnect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable)]
+    #[webapi(method, name = "reconnect", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable, returns_promise)]
     reconnect: (),
-    #[webapi(method, name = "start", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable)]
+    #[webapi(method, name = "start", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PresentationRequest"), enumerable, returns_promise)]
     start: (),
 }
 
@@ -161,7 +162,7 @@ struct ProfilerSurfaceDeclaration {
     sample_interval: (),
     #[webapi(accessor_property, name = "stopped", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Profiler"), enumerable)]
     stopped: (),
-    #[webapi(method, name = "stop", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Profiler"), enumerable)]
+    #[webapi(method, name = "stop", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Profiler"), enumerable, returns_promise)]
     stop: (),
 }
 
@@ -175,31 +176,31 @@ struct ProtectedAudienceSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PublicKeyCredential)]
 struct PublicKeyCredentialSurfaceDeclaration {
-    #[webapi(accessor_property, name = "rawId", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(accessor_property, name = "rawId", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential::rawId"), enumerable)]
     raw_id: (),
-    #[webapi(accessor_property, name = "response", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(accessor_property, name = "response", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential::response"), enumerable)]
     response: (),
-    #[webapi(accessor_property, name = "authenticatorAttachment", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(accessor_property, name = "authenticatorAttachment", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PublicKeyCredential::authenticatorAttachment"), enumerable)]
     authenticator_attachment: (),
-    #[webapi(method, name = "getClientExtensionResults", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(method, name = "getClientExtensionResults", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::getClientExtensionResults"), enumerable)]
     get_client_extension_results: (),
-    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(method, name = "toJSON", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::toJSON"), enumerable)]
     to_json: (),
-    #[webapi(static_method, name = "getClientCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "getClientCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::getClientCapabilities"), enumerable, returns_promise)]
     get_client_capabilities: (),
-    #[webapi(static_method, name = "isConditionalMediationAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "isConditionalMediationAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::isConditionalMediationAvailable"), enumerable, returns_promise)]
     is_conditional_mediation_available: (),
-    #[webapi(static_method, name = "isUserVerifyingPlatformAuthenticatorAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "isUserVerifyingPlatformAuthenticatorAvailable", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::isUserVerifyingPlatformAuthenticatorAvailable"), enumerable, returns_promise)]
     is_user_verifying_platform_authenticator_available: (),
-    #[webapi(static_method, name = "parseCreationOptionsFromJSON", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "parseCreationOptionsFromJSON", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::parseCreationOptionsFromJSON"), enumerable)]
     parse_creation_options_from_json: (),
-    #[webapi(static_method, name = "parseRequestOptionsFromJSON", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "parseRequestOptionsFromJSON", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::parseRequestOptionsFromJSON"), enumerable)]
     parse_request_options_from_json: (),
-    #[webapi(static_method, name = "signalAllAcceptedCredentials", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalAllAcceptedCredentials", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::signalAllAcceptedCredentials"), enumerable, returns_promise)]
     signal_all_accepted_credentials: (),
-    #[webapi(static_method, name = "signalCurrentUserDetails", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalCurrentUserDetails", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::signalCurrentUserDetails"), enumerable, returns_promise)]
     signal_current_user_details: (),
-    #[webapi(static_method, name = "signalUnknownCredential", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential"), enumerable)]
+    #[webapi(static_method, name = "signalUnknownCredential", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "PublicKeyCredential::signalUnknownCredential"), enumerable, returns_promise)]
     signal_unknown_credential: (),
 }
 
@@ -358,11 +359,11 @@ struct RTCRtpSenderSurfaceDeclaration {
     create_encoded_streams: (),
     #[webapi(method, name = "getParameters", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable)]
     get_parameters: (),
-    #[webapi(method, name = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable)]
+    #[webapi(method, name = "getStats", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable, returns_promise)]
     get_stats: (),
-    #[webapi(method, name = "replaceTrack", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable)]
+    #[webapi(method, name = "replaceTrack", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable, returns_promise)]
     replace_track: (),
-    #[webapi(method, name = "setParameters", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable)]
+    #[webapi(method, name = "setParameters", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable, returns_promise)]
     set_parameters: (),
     #[webapi(method, name = "setStreams", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpSender"), enumerable)]
     set_streams: (),
@@ -375,17 +376,17 @@ struct RTCRtpSenderSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCRtpTransceiver)]
 struct RTCRtpTransceiverSurfaceDeclaration {
-    #[webapi(accessor_property, name = "mid", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "mid", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "mid"), enumerable)]
     mid: (),
-    #[webapi(accessor_property, name = "sender", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "sender", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "sender"), enumerable)]
     sender: (),
-    #[webapi(accessor_property, name = "receiver", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "receiver", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "receiver"), enumerable)]
     receiver: (),
-    #[webapi(accessor_property, name = "stopped", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "stopped", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "stopped"), enumerable)]
     stopped: (),
-    #[webapi(accessor_property, name = "direction", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "direction", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, setter = crate::context_bootstrap::webrtc::rtc_transceiver_direction_setter, data = crate::util::v8str(scope, "direction"), enumerable)]
     direction: (),
-    #[webapi(accessor_property, name = "currentDirection", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
+    #[webapi(accessor_property, name = "currentDirection", getter = crate::context_bootstrap::webrtc::rtc_transceiver_getter, data = crate::util::v8str(scope, "currentDirection"), enumerable)]
     current_direction: (),
     #[webapi(method, name = "getHeaderExtensionsToNegotiate", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpTransceiver"), enumerable)]
     get_header_extensions_to_negotiate: (),
@@ -431,7 +432,7 @@ struct RTCStatsReportSurfaceDeclaration {
     keys: (),
     #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCStatsReport"), enumerable)]
     values: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCStatsReport"))]
+    #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),
 }
 
@@ -469,7 +470,7 @@ struct ReportingObserverSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RestrictionTarget)]
 struct RestrictionTargetSurfaceDeclaration {
-    #[webapi(static_method, name = "fromElement", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RestrictionTarget"), enumerable)]
+    #[webapi(static_method, name = "fromElement", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "RestrictionTarget::fromElement"), enumerable, returns_promise)]
     from_element: (),
 }
 
@@ -503,16 +504,16 @@ struct SanitizerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Scheduler)]
 struct SchedulerSurfaceDeclaration {
-    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduler"), enumerable)]
+    #[webapi(method, name = "postTask", length = 1, callback = crate::context_bootstrap::window_members::scheduler::post_task_callback, enumerable, returns_promise)]
     post_task: (),
-    #[webapi(method, name = "yield", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduler"), enumerable)]
+    #[webapi(method, name = "yield", length = 0, callback = crate::context_bootstrap::window_members::scheduler::yield_callback, enumerable, returns_promise)]
     r#yield: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Scheduling)]
 struct SchedulingSurfaceDeclaration {
-    #[webapi(method, name = "isInputPending", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Scheduling"), enumerable)]
+    #[webapi(method, name = "isInputPending", length = 0, callback = crate::context_bootstrap::bulk_surface::is_input_pending_callback, data = crate::util::v8str(scope, "Scheduling"), enumerable)]
     is_input_pending: (),
 }
 
@@ -599,9 +600,9 @@ struct SerialSurfaceDeclaration {
     onconnect: (),
     #[webapi(accessor_property, name = "ondisconnect", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Serial::ondisconnect"), enumerable)]
     ondisconnect: (),
-    #[webapi(method, name = "getPorts", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Serial"), enumerable)]
+    #[webapi(method, name = "getPorts", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Serial::getPorts"), enumerable, returns_promise)]
     get_ports: (),
-    #[webapi(method, name = "requestPort", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Serial"), enumerable)]
+    #[webapi(method, name = "requestPort", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Serial::requestPort"), enumerable, returns_promise)]
     request_port: (),
 }
 
@@ -616,17 +617,17 @@ struct SerialPortSurfaceDeclaration {
     readable: (),
     #[webapi(accessor_property, name = "writable", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
     writable: (),
-    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
+    #[webapi(method, name = "close", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable, returns_promise)]
     close: (),
-    #[webapi(method, name = "forget", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
+    #[webapi(method, name = "forget", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable, returns_promise)]
     forget: (),
     #[webapi(method, name = "getInfo", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
     get_info: (),
-    #[webapi(method, name = "getSignals", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
+    #[webapi(method, name = "getSignals", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable, returns_promise)]
     get_signals: (),
-    #[webapi(method, name = "open", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
+    #[webapi(method, name = "open", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable, returns_promise)]
     open: (),
-    #[webapi(method, name = "setSignals", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
+    #[webapi(method, name = "setSignals", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable, returns_promise)]
     set_signals: (),
     #[webapi(accessor_property, name = "connected", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SerialPort"), enumerable)]
     connected: (),
@@ -685,7 +686,7 @@ struct SourceBufferListSurfaceDeclaration {
     onaddsourcebuffer: (),
     #[webapi(accessor_property, name = "onremovesourcebuffer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SourceBufferList"), enumerable)]
     onremovesourcebuffer: (),
-    #[webapi(method, symbol = "iterator", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "SourceBufferList"))]
+    #[webapi(intrinsic_data_property = v8::Intrinsic::ArrayProtoValues, symbol = "iterator")]
     iterator: (),
 }
 

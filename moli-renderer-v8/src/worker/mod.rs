@@ -15,6 +15,7 @@ mod data_url;
 mod file_reading_tasks;
 mod global_scope;
 pub(crate) mod global_count;
+pub(crate) mod init_scripts;
 pub(crate) use global_scope::build_worker_performance_template;
 mod handle;
 #[cfg(feature = "devtools-protocol")]
@@ -38,7 +39,7 @@ pub(crate) use global_scope::{
     ensure_worker_opfs_directory_iterator_registry, ensure_worker_opfs_handle_registry,
     forget_nested_worker_context, forget_worker_broadcast_channel_wrapper,
     forget_worker_message_port_wrapper, get_worker_state, park_worker_message_port_task,
-    register_worker_broadcast_channel_wrapper, register_worker_message_port_wrapper,
+    queue_worker_internal_task_after, register_worker_broadcast_channel_wrapper, register_worker_message_port_wrapper,
     register_worker_opfs_iterator_task, register_worker_opfs_move_task, register_worker_opfs_task,
     register_worker_webcrypto_task, register_worker_websocket, reserve_nested_worker_context,
     send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity, start_worker_message_port_tasks,
@@ -73,10 +74,9 @@ pub(crate) use module_mime::{
     ensure_worker_css_module_mime, ensure_worker_json_module_mime, ensure_worker_text_module_mime,
     ensure_worker_wasm_module_mime,
 };
-pub(crate) use module_runtime::worker_wasm_instance_for_namespace;
 pub(crate) use script_loading::ensure_worker_script_redirect_chain_same_origin;
 pub(crate) use script_mime::{
-    ensure_worker_script_mime_acceptable, worker_response_has_webassembly_mime,
+    ensure_classic_worker_main_script_mime, ensure_worker_script_mime_acceptable, worker_response_content_type, worker_response_has_webassembly_mime,
 };
 pub(crate) use thread::{
     WorkerGlobalKind, WorkerScriptKind, WorkerScriptSource, WorkerSpawnOptions,

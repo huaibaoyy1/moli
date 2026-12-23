@@ -81,17 +81,13 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(scope, "RTCIceCandidate constructor requires 'new'.");
-        return;
-    }
     let dictionary = match webidl::dictionary_value(
         args.get(0),
         webidl::Context::argument("RTCIceCandidate", 1),
     ) {
         Ok(dictionary) => dictionary,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
+        Err(_) => {
+            throw_type_error(scope, "The provided value is not of type 'RTCIceCandidateInit'.");
             return;
         }
     };
@@ -99,7 +95,7 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
         return;
     };
     if values[1].is_null() && values[2].is_null() {
-        throw_type_error(scope, "RTCIceCandidate requires sdpMid or sdpMLineIndex.");
+        throw_type_error(scope, "sdpMid and sdpMLineIndex are both null.");
         return;
     }
     fill_candidate_values(scope, &mut values);

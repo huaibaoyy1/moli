@@ -7,7 +7,7 @@ pub(super) fn value_to_inserted_handle(
     value: v8::Local<'_, v8::Value>,
 ) -> Option<DomHandle> {
     if crate::native_bridge::document::is_attr_node_value(scope, value) {
-        throw_dom_exception(scope, "HierarchyRequestError", 3, "Hierarchy Error");
+        throw_dom_exception(scope, "HierarchyRequestError", 3, "The new child element contains the parent.");
         return None;
     }
     if let Some(handle) =

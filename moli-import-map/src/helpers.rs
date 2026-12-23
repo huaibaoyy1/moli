@@ -12,7 +12,7 @@ pub(crate) fn import_map_entry_value(value: Option<&Url>) -> Value {
 pub(crate) fn import_map_error_message(error: ::import_map::ImportMapError) -> String {
     match error.0.as_ref() {
         ::import_map::ImportMapErrorKind::UnmappedBareSpecifier(specifier, _) => {
-            format!("failed to resolve bare module specifier `{specifier}` without import map")
+            format!("Failed to resolve module specifier \"{specifier}\". Relative references must start with either \"/\", \"./\", or \"../\".")
         }
         _ => error.to_string(),
     }

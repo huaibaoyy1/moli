@@ -9,14 +9,12 @@ use url::Url;
 pub(in crate::network_host) fn normalize_request_method(
     method: &str,
 ) -> Result<String, webidl::WebIdlError> {
-    if method.is_empty() {
-        return Ok("GET".to_owned());
+    if method.is_empty() || !method.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)) {
+        return Err(webidl::WebIdlError::custom(format!("'{method}' is not a valid HTTP method.")));
     }
     let normalized = method.to_ascii_uppercase();
     if matches!(normalized.as_str(), "CONNECT" | "TRACE" | "TRACK") {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request method is forbidden",
-        ));
+        return Err(webidl::WebIdlError::custom(format!("'{method}' HTTP method is unsupported.")));
     }
     if matches!(
         normalized.as_str(),
@@ -54,24 +52,11 @@ pub(crate) struct RequestInputSnapshot {
     pub(crate) priority: moli_fetch::FetchPriorityHint,
     pub(crate) duplex: String,
     pub(crate) body: Option<Vec<u8>>,
+    /// 由页面流构造的正文；此时 `body` 为空。
+    pub(crate) body_stream: Option<v8::Global<v8::Object>>,
     pub(crate) body_unusable: bool,
     pub(crate) headers: Vec<(String, String)>,
     pub(crate) signal: Option<v8::Global<v8::Object>>,
-}
-
-pub(super) fn request_input_url<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<String, webidl::WebIdlError> {
-    webidl::convert::<webidl::UsvString>(scope, value, webidl::Context::argument("Request", 1))
-        .map(Into::into)
-}
-
-pub(crate) fn request_input_snapshot<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<RequestInputSnapshot>, webidl::WebIdlError> {
-    request_input_snapshot_inner(scope, value, false)
 }
 
 pub(crate) fn mark_request_input_body_used_for_fetch<'s>(
@@ -88,87 +73,21 @@ pub(crate) fn mark_request_input_body_used_for_fetch<'s>(
     }
 }
 
-pub(super) fn request_input_snapshot_for_constructor<'s>(
+/// 读取作为输入的 `Request`；参数为作用域和第一个实参，普通对象与其他值返回 `None`，由调用方按字符串地址处理。
+/// 正文已读或被锁时标记为不可用，由调用方在确认 init 没有替换正文后报错。
+pub(super) fn request_input_snapshot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Result<Option<RequestInputSnapshot>, webidl::WebIdlError> {
-    request_input_snapshot_inner(scope, value, true)
-}
-
-fn request_input_snapshot_inner<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-    allow_unusable_body: bool,
-) -> Result<Option<RequestInputSnapshot>, webidl::WebIdlError> {
-    let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
-        return Ok(None);
-    };
-    if is_branded_request_object(scope, object) {
-        return request_input_snapshot_from_private_slots(scope, object, allow_unusable_body)
-            .map(Some);
+    match v8::Local::<v8::Object>::try_from(value) {
+        Ok(object) if is_branded_request_object(scope, object) => request_input_snapshot_from_private_slots(scope, object).map(Some),
+        _ => Ok(None),
     }
-    let Some(url) = defined_object_string_property(scope, object, "url") else {
-        return Ok(None);
-    };
-    let method = defined_object_string_property(scope, object, "method")
-        .map(|value| normalize_request_method(&value))
-        .transpose()?
-        .unwrap_or_else(|| "GET".to_owned());
-    let mode =
-        defined_object_string_property(scope, object, "mode").unwrap_or_else(|| "cors".to_owned());
-    let cache = defined_object_string_property(scope, object, "cache")
-        .unwrap_or_else(|| "default".to_owned());
-    let credentials = defined_object_string_property(scope, object, "credentials")
-        .unwrap_or_else(|| "same-origin".to_owned());
-    let redirect = defined_object_string_property(scope, object, "redirect")
-        .unwrap_or_else(|| "follow".to_owned());
-    let referrer = defined_object_string_property(scope, object, "referrer")
-        .unwrap_or_else(|| "about:client".to_owned());
-    let referrer_policy =
-        defined_object_string_property(scope, object, "referrerPolicy").unwrap_or_default();
-    let integrity = defined_object_string_property(scope, object, "integrity").unwrap_or_default();
-    let keepalive = object_bool_property(scope, object, "keepalive").unwrap_or(false);
-    let priority = defined_object_string_property(scope, object, REQUEST_PRIORITY_SLOT)
-        .and_then(|value| value.parse().ok())
-        .unwrap_or_default();
-    let duplex = defined_object_string_property(scope, object, "duplex")
-        .unwrap_or_else(|| "half".to_owned());
-    let body = try_network_body_bytes_from_object(scope, object)
-        .map_err(|_| webidl::WebIdlError::custom_message("Failed to materialize request body"))?;
-    let headers = webidl::property_result(
-        scope,
-        object,
-        "headers",
-        webidl::Context::member("Request", "headers"),
-    )?
-    .map(|value| headers_entries_from_init(scope, value))
-    .transpose()?
-    .unwrap_or_default();
-    let signal = request_signal_snapshot_from_property(scope, object)?;
-    Ok(Some(RequestInputSnapshot {
-        url,
-        method,
-        mode,
-        cache,
-        credentials,
-        redirect,
-        referrer,
-        referrer_policy,
-        integrity,
-        keepalive,
-        priority,
-        duplex,
-        body,
-        body_unusable: false,
-        headers,
-        signal,
-    }))
 }
 
 fn request_input_snapshot_from_private_slots<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
-    allow_unusable_body: bool,
 ) -> Result<RequestInputSnapshot, webidl::WebIdlError> {
     let url = request_slot_string(scope, object, REQUEST_URL_SLOT).unwrap_or_default();
     let method = request_slot_string(scope, object, REQUEST_METHOD_SLOT)
@@ -195,9 +114,6 @@ fn request_input_snapshot_from_private_slots<'s>(
     let duplex = request_slot_string(scope, object, REQUEST_DUPLEX_SLOT)
         .unwrap_or_else(|| "half".to_owned());
     let body_unusable = request_body_unusable(scope, object);
-    if body_unusable && !allow_unusable_body {
-        return Err(request_body_already_used_error());
-    }
     let body = if body_unusable {
         None
     } else {
@@ -205,13 +121,16 @@ fn request_input_snapshot_from_private_slots<'s>(
             webidl::WebIdlError::custom_message("Failed to materialize request body")
         })?
     };
+    let body_stream = request_slot_value(scope, object, REQUEST_BODY_SLOT)
+        .filter(|_| body.is_none() && !body_unusable)
+        .and_then(|stream| v8::Local::<v8::Object>::try_from(stream).ok())
+        .map(|stream| v8::Global::new(scope, stream));
     // Inherited headers are an internal list copy, unlike an explicit
     // RequestInit.headers value, which undergoes WebIDL iterable conversion.
     let headers = request_headers_entries(scope, object);
     let signal = request_slot_value(scope, object, REQUEST_SIGNAL_SLOT)
-        .map(|value| request_signal_snapshot_from_value(scope, value))
-        .transpose()?
-        .flatten();
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+        .map(|signal| v8::Global::new(scope, signal));
     Ok(RequestInputSnapshot {
         url,
         method,
@@ -226,6 +145,7 @@ fn request_input_snapshot_from_private_slots<'s>(
         priority,
         duplex,
         body,
+        body_stream,
         body_unusable,
         headers,
         signal,
@@ -252,7 +172,7 @@ fn request_body_unusable<'s>(
         || request_body_stream_locked(scope, body)
 }
 
-fn request_body_stream_locked<'s>(
+pub(super) fn request_body_stream_locked<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     body: v8::Local<'s, v8::Value>,
 ) -> bool {
@@ -266,54 +186,6 @@ fn request_body_stream_locked<'s>(
         .get(scope, v8str(scope, "locked").into())
         .map(|value| value.boolean_value(scope))
         .unwrap_or(false)
-}
-
-fn request_signal_snapshot_from_property<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-) -> Result<Option<v8::Global<v8::Object>>, webidl::WebIdlError> {
-    webidl::property_result(
-        scope,
-        object,
-        "signal",
-        webidl::Context::member("Request", "signal"),
-    )?
-    .map(|value| request_signal_snapshot_from_value(scope, value))
-    .transpose()
-    .map(Option::flatten)
-}
-
-pub(super) fn request_signal_snapshot_from_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<v8::Global<v8::Object>>, webidl::WebIdlError> {
-    if value.is_null_or_undefined() {
-        return Ok(None);
-    }
-    let Ok(signal) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(webidl::WebIdlError::custom_message(
-            "Request signal must be an AbortSignal",
-        ));
-    };
-    Ok(Some(v8::Global::new(scope, signal)))
-}
-
-fn object_bool_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<bool> {
-    let key = v8_string(scope, key)?;
-    object
-        .get(scope, key.into())
-        .map(|value| value.boolean_value(scope))
-}
-
-pub(super) fn resolve_request_constructor_url(
-    scope: &mut v8::PinScope<'_, '_>,
-    input: &str,
-) -> String {
-    try_resolve_request_constructor_url(scope, input).unwrap_or_else(|_| input.to_owned())
 }
 
 pub(crate) fn try_resolve_request_constructor_url(
@@ -345,8 +217,8 @@ pub(crate) fn try_resolve_request_constructor_url_for_scope(
     child_handle: Option<crate::document_runtime::DomHandle>,
     base_url: Option<url::Url>,
 ) -> Result<String, RequestUrlError> {
-    if url::Url::parse(input).is_ok() {
-        return Ok(input.to_owned());
+    if let Ok(url) = url::Url::parse(input) {
+        return Ok(url.into());
     }
     if let Some(base_url) = base_url {
         return resolve_context_url(&base_url, input, None)
@@ -386,21 +258,17 @@ pub(crate) fn try_resolve_request_constructor_url_for_scope(
     }
 }
 
-pub(super) fn normalize_request_referrer(scope: &mut v8::PinScope<'_, '_>, input: &str) -> String {
+/// 规范化 `RequestInit.referrer`；`input` 为原文，跨源地址按规范回退为 `about:client`，无法解析时报错。
+pub(super) fn normalize_request_referrer(scope: &mut v8::PinScope<'_, '_>, input: &str) -> Result<String, webidl::WebIdlError> {
     if input.is_empty() || input == "about:client" {
-        return input.to_owned();
+        return Ok(input.to_owned());
     }
-
-    let resolved = resolve_request_constructor_url(scope, input);
-    let Some(context_origin) = current_request_context_origin(scope) else {
-        return resolved;
-    };
-    if Url::parse(&resolved).is_ok_and(|url| WebOrigin::from_url(&url).same_origin(&context_origin))
-    {
-        resolved
-    } else {
-        "about:client".to_owned()
-    }
+    let resolved = try_resolve_request_constructor_url(scope, input)
+        .ok()
+        .and_then(|resolved| Url::parse(&resolved).ok())
+        .ok_or_else(|| webidl::WebIdlError::custom(format!("Referrer '{input}' is not a valid URL.")))?;
+    let same_origin = current_request_context_origin(scope).is_none_or(|origin| WebOrigin::from_url(&resolved).same_origin(&origin));
+    Ok(if same_origin { resolved.to_string() } else { "about:client".to_owned() })
 }
 
 fn current_request_context_origin(scope: &mut v8::PinScope<'_, '_>) -> Option<WebOrigin> {

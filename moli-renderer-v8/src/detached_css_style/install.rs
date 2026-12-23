@@ -1,7 +1,7 @@
 pub(crate) fn build_lightweight_css_style_declaration<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Object> {
-    build_lightweight_css_style_declaration_with_interface(scope, "CSSStyleProperties", true)
+    build_lightweight_css_style_declaration_with_interface(scope, "CSSStyleProperties")
 }
 
 pub(crate) fn build_lightweight_css_rule_style_declaration<'s>(
@@ -24,76 +24,41 @@ pub(crate) fn build_lightweight_css_keyframe_style_declaration<'s>(
 pub(crate) fn build_lightweight_css_font_face_descriptors<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Object> {
-    build_lightweight_css_style_declaration_with_interface(scope, "CSSFontFaceDescriptors", true)
+    build_lightweight_css_style_declaration_with_interface(scope, "CSSFontFaceDescriptors")
 }
 
 pub(crate) fn build_lightweight_css_page_descriptors<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Object> {
-    build_lightweight_css_style_declaration_with_interface(scope, "CSSPageDescriptors", false)
+    build_lightweight_css_style_declaration_with_interface(scope, "CSSPageDescriptors")
 }
 
+/// 建立脱离元素的样式对象；`kind` 只决定内部按哪类规则解析声明。
+/// Chrome 里各类规则的 `style` 都是普通 `CSSStyleDeclaration`，因此页面看到的原型与 `kind` 无关。
 fn build_lightweight_css_style_declaration_with_interface<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    interface_name: &str,
-    _install_standard_properties: bool,
+    kind: &'static str,
 ) -> v8::Local<'s, v8::Object> {
     let names = v8::Array::new(scope, 0);
-    match interface_name {
-        "CSSFontFaceDescriptors" => LightweightCssFontFaceDescriptorsDeclaration {
-            interface: "CSSFontFaceDescriptors",
-            names,
-        }
-        .bind(scope)
-        .expect("CSSFontFaceDescriptors declaration should bind"),
-        "CSSPageDescriptors" => LightweightCssPageDescriptorsDeclaration {
-            interface: "CSSPageDescriptors",
-            names,
-        }
-        .bind(scope)
-        .expect("CSSPageDescriptors declaration should bind"),
-        _ => {
-            let template = v8::ObjectTemplate::new(scope);
-            install_style_named_properties(template);
-            let object = template.new_instance(scope).expect("CSSStyleDeclaration instance should initialize");
-            LightweightCssStylePropertiesDeclaration { interface: "CSSStyleProperties", names }.bind_into(scope, object).expect("CSSStyleDeclaration declaration should bind");
-            object
-        }
-    }
+    let template = v8::ObjectTemplate::new(scope);
+    install_style_named_properties(template);
+    let object = template.new_instance(scope).expect("CSSStyleDeclaration instance should initialize");
+    LightweightCssStylePropertiesDeclaration { interface: kind, names }.bind_into(scope, object).expect("CSSStyleDeclaration declaration should bind");
+    object
 }
 
+/// 给 `CSSStyleDeclaration` 实例模板装上命名属性拦截；其他接口不处理。
 pub(crate) fn install_css_style_declaration_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
     interface_name: &str,
 ) {
-    let prototype = template.prototype_template(scope);
-    match interface_name {
-        "CSSStyleDeclaration" => {
-            let instance = template.instance_template(scope);
-            install_style_named_properties(instance);
-        }
-        "CSSStyleProperties" => {
-            install_lightweight_css_style_prototype_template(scope, prototype, true);
-        }
-        "CSSFontFaceDescriptors" => {
-            install_lightweight_css_style_prototype_template(scope, prototype, true);
-            install_descriptor_prototype_template_properties(
-                scope,
-                prototype,
-                moli_css_parse::font_face_descriptor_property_names_with_stylo(),
-            );
-        }
-        "CSSPageDescriptors" => {
-            install_lightweight_css_style_prototype_template(scope, prototype, false);
-            install_descriptor_prototype_template_properties(
-                scope,
-                prototype,
-                moli_css_parse::page_descriptor_property_names_with_stylo(),
-            );
-        }
-        _ => {}
-    }
+    if interface_name == "CSSStyleDeclaration" { install_style_named_properties(template.instance_template(scope)); }
+}
+
+/// 记下样式对象所属的规则，供 `parentRule` 返回；`rule` 与 `style` 须属于同一 Realm。
+pub(crate) fn set_lightweight_css_style_parent_rule(scope: &mut v8::PinScope<'_, '_>, style: v8::Local<'_, v8::Object>, rule: v8::Local<'_, v8::Object>) {
+    set_style_private_value(scope, style, STYLE_PARENT_RULE_SLOT, rule.into());
 }
 
 pub(crate) fn set_lightweight_css_style_change_callback(
@@ -219,129 +184,6 @@ fn set_style_private_value(
     value: v8::Local<'_, v8::Value>,
 ) {
     set_private_value(scope, style, slot, value);
-}
-
-fn install_lightweight_css_style_prototype_template<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-    install_standard_properties: bool,
-) {
-    LightweightCssStylePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    if install_standard_properties {
-        install_lightweight_style_property_template_accessors(scope, prototype);
-    }
-}
-
-fn install_lightweight_style_template_accessor<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-    name: &str,
-    data: Option<v8::Local<'s, v8::Value>>,
-    getter: impl v8::MapFnTo<v8::FunctionCallback>,
-    setter: impl v8::MapFnTo<v8::FunctionCallback>,
-) {
-    let getter = build_lightweight_style_accessor_template(scope, getter, data, 0);
-    set_lightweight_style_accessor_template_name(scope, getter, &format!("get {name}"));
-    let setter = build_lightweight_style_accessor_template(scope, setter, data, 1);
-    set_lightweight_style_accessor_template_name(scope, setter, &format!("set {name}"));
-    define_lightweight_style_template_accessor(scope, prototype, name, getter, Some(setter));
-}
-
-fn define_lightweight_style_template_accessor<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-    name: &str,
-    getter: v8::Local<'s, v8::FunctionTemplate>,
-    setter: Option<v8::Local<'s, v8::FunctionTemplate>>,
-) {
-    let Some(key) = v8_string(scope, name) else {
-        return;
-    };
-    prototype.set_accessor_property(
-        key.into(),
-        Some(getter),
-        setter,
-        v8::PropertyAttribute::NONE,
-    );
-}
-
-fn build_lightweight_style_accessor_template<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    callback: impl v8::MapFnTo<v8::FunctionCallback>,
-    data: Option<v8::Local<'s, v8::Value>>,
-    length: i32,
-) -> v8::Local<'s, v8::FunctionTemplate> {
-    let builder = v8::FunctionTemplate::builder(callback).length(length);
-    match data {
-        Some(data) => builder.data(data).build(scope),
-        None => builder.build(scope),
-    }
-}
-
-fn set_lightweight_style_accessor_template_name(
-    scope: &mut v8::PinScope<'_, '_, ()>,
-    function: v8::Local<'_, v8::FunctionTemplate>,
-    name: &str,
-) {
-    if let Some(name) = v8_string(scope, name) {
-        function.set_class_name(name);
-    }
-}
-
-fn install_lightweight_style_property_template_accessors<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    target: v8::Local<'s, v8::ObjectTemplate>,
-) {
-    for_each_css_style_declaration_exposed_property_name(&mut |name| {
-        install_lightweight_style_named_property_template_accessor(scope, target, name);
-    });
-}
-
-fn install_lightweight_style_named_property_template_accessor<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    target: v8::Local<'s, v8::ObjectTemplate>,
-    name: &str,
-) {
-    if let Some(name_value) = v8_string(scope, name) {
-        let data = name_value.into();
-        install_lightweight_style_template_accessor(
-            scope,
-            target,
-            name,
-            Some(data),
-            style_named_property_getter_callback,
-            style_named_property_setter_callback,
-        );
-    }
-}
-
-/// 在原声明保留兼容别名的真实读写回调并直接设为非枚举；scope/target/name为模板作用域、原型和静态别名，无返回值，字符串分配失败时跳过，仅用于CSSStyleDeclaration扩展。
-fn install_css_style_compat_alias_template_accessor<'s>(scope: &mut v8::PinScope<'s, '_, ()>, target: v8::Local<'s, v8::ObjectTemplate>, name: &str) {
-    let Some(key) = v8_string(scope, name) else { return; };
-    let getter = build_lightweight_style_accessor_template(scope, style_named_property_getter_callback, Some(key.into()), 0);
-    let setter = build_lightweight_style_accessor_template(scope, style_named_property_setter_callback, Some(key.into()), 1);
-    set_lightweight_style_accessor_template_name(scope, getter, &format!("get {name}"));
-    set_lightweight_style_accessor_template_name(scope, setter, &format!("set {name}"));
-    target.set_accessor_property(key.into(), Some(getter), Some(setter), v8::PropertyAttribute::DONT_ENUM);
-}
-
-fn install_descriptor_prototype_template_properties<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    prototype: v8::Local<'s, v8::ObjectTemplate>,
-    properties: &[&str],
-) {
-    for name in properties {
-        install_lightweight_style_named_property_template_accessor(scope, prototype, name);
-        if let Some(camel_name) = camel_case_style_property_name(name)
-            && camel_name != *name
-        {
-            install_lightweight_style_named_property_template_accessor(
-                scope,
-                prototype,
-                &camel_name,
-            );
-        }
-    }
 }
 
 fn set_style_interface(

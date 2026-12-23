@@ -13,7 +13,7 @@ pub(crate) fn parse_field_attrs_with_defaults(
     field: &Field,
     defaults: FieldDefaults<'_>,
 ) -> Result<FieldAttrs, Error> {
-    let mut parsed = FieldAttrs { interface: defaults.interface.cloned(), ..FieldAttrs::default() };
+    let mut parsed = FieldAttrs { interface: defaults.interface.cloned(), error_context: defaults.error_context.cloned(), checks_arguments: defaults.checks_arguments, ..FieldAttrs::default() };
     for attr in field
         .attrs
         .iter()
@@ -28,6 +28,15 @@ pub(crate) fn parse_field_attrs_with_defaults(
             }
             if meta.path.is_ident("returns_promise") {
                 parsed.returns_promise = true;
+                if meta.input.peek(Token![=]) {
+                    let mode: syn::Ident = meta.value()?.parse()?;
+                    if mode != "raw" { return Err(meta.error("returns_promise only accepts `raw`")); }
+                    parsed.raw_promise = true;
+                }
+                return Ok(());
+            }
+            if meta.path.is_ident("self_checked") {
+                parsed.self_checked = true;
                 return Ok(());
             }
             if meta.path.is_ident("method") {

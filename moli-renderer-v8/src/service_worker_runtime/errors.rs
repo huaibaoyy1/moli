@@ -47,6 +47,17 @@ impl ServiceWorkerRegistrationError {
         }
     }
 
+    /// 返回页面可见的错误正文；`None` 表示该类错误不加注册前缀，原样交付。
+    pub(crate) fn page_message(&self) -> Option<&str> {
+        match self.kind {
+            ServiceWorkerRegistrationErrorKind::ScriptEvaluateFailed if self.message.contains("source=InitialScriptEvaluation") => Some("ServiceWorker script evaluation failed"),
+            // 模块依赖加载失败等，脚本还没开始执行。
+            ServiceWorkerRegistrationErrorKind::ScriptEvaluateFailed => Some("ServiceWorker cannot be started"),
+            ServiceWorkerRegistrationErrorKind::Network | ServiceWorkerRegistrationErrorKind::NotFound | ServiceWorkerRegistrationErrorKind::Security | ServiceWorkerRegistrationErrorKind::Type => Some(&self.message),
+            _ => None,
+        }
+    }
+
     pub(crate) fn abort(message: impl Into<String>) -> Self {
         Self::new(ServiceWorkerRegistrationErrorKind::Abort, message)
     }

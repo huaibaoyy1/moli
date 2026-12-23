@@ -8,8 +8,7 @@ struct FileReaderReadBlobArgs<'s> {
     #[webidl(
         required,
         name = "blob",
-        converter = "raw",
-        missing_message = "Failed to execute 'read' on 'FileReader': blob argument is required."
+        converter = "raw"
     )]
     blob: v8::Local<'s, v8::Value>,
 }
@@ -20,8 +19,7 @@ struct FileReaderReadAsTextArgs<'s> {
     #[webidl(
         required,
         name = "blob",
-        converter = "raw",
-        missing_message = "Failed to execute 'readAsText' on 'FileReader': blob argument is required."
+        converter = "raw"
     )]
     blob: v8::Local<'s, v8::Value>,
     encoding: Option<String>,
@@ -47,7 +45,7 @@ pub(in crate::context_bootstrap) fn file_reader_read_as_text_callback<'s>(
     ) {
         file_reader_begin_read(scope, args.this(), result);
     } else {
-        throw_type_error(scope, "FileReader.readAsText requires a Blob or File");
+        throw_type_error(scope, "parameter 1 is not of type 'Blob'.");
     }
     rv.set_undefined();
 }
@@ -68,7 +66,7 @@ pub(in crate::context_bootstrap) fn file_reader_read_as_data_url_callback<'s>(
     {
         file_reader_begin_read(scope, args.this(), result);
     } else {
-        throw_type_error(scope, "FileReader.readAsDataURL requires a Blob or File");
+        throw_type_error(scope, "parameter 1 is not of type 'Blob'.");
     }
     rv.set_undefined();
 }
@@ -91,7 +89,7 @@ pub(in crate::context_bootstrap) fn file_reader_read_as_array_buffer_callback<'s
     } else {
         throw_type_error(
             scope,
-            "FileReader.readAsArrayBuffer requires a Blob or File",
+            "parameter 1 is not of type 'Blob'.",
         );
     }
     rv.set_undefined();
@@ -115,7 +113,7 @@ pub(in crate::context_bootstrap) fn file_reader_read_as_binary_string_callback<'
     } else {
         throw_type_error(
             scope,
-            "FileReader.readAsBinaryString requires a Blob or File",
+            "parameter 1 is not of type 'Blob'.",
         );
     }
     rv.set_undefined();

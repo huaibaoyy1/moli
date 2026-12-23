@@ -33,6 +33,7 @@
 | 解析前拒绝与同句柄重置 | [Node 完整例](host-controls/reset-node.mjs) · [接口](../HUAIBAO_CONTROLS.md#page-reset) | 从根目录运行 `node Huaibao/examples/host-controls/reset-node.mjs`，需要支持新接口的对应 DLL。回环夹具自动清理，预期输出 passed=true |
 | 单请求超时、规则和最终失败 | [Node 完整例](host-controls/network-policy-node.mjs) · [逐字段说明](../HUAIBAO_NETWORK.md#page-http-policy) | 从根目录运行 `node Huaibao/examples/host-controls/network-policy-node.mjs`，匹配 DLL 所用的本地夹具预期输出 passed=true |
 | 原生 Cookie 写入与逐 Page 时区 | [Node 回环例](host-controls/cookie-timezone-node.mjs) · [Cookie 合同](../HUAIBAO_CONTROLS.md#host-session-controls) | 通过配套开发 DLL 验证首请求、iframe、Worker 与两页时区隔离 |
+| Page 超时与宿主控制防劫持 | [Node 完整例](host-controls/timeout-node.mjs) · [超时说明](../HUAIBAO_PAGE_CONCURRENCY.md#page-timeout) | 从根目录运行 `node Huaibao/examples/host-controls/timeout-node.mjs`，需要配套 SDK 与 Core；约 15 秒，预期输出 passed=true |
 | WebIDL 原型重排与增删替换 | [开发 EXE 脚本](webidl-debug/reorder.js) · [入口说明](../HUAIBAO_WEBIDL_DEBUG.md#webidlreorderprototype-orderedmembers) | 验证真实自有顺序、描述符与原生函数外观 |
 | WebIDL 原生函数创建 | [开发 EXE 脚本](webidl-debug/create-function.js) · [参数及运行命令](../HUAIBAO_WEBIDL_DEBUG.md#createfunctionoptions-callback) | 验证 V8 原生文本、函数名和长度、直接调用与构造语义 |
 | DLL 页面及宿主调用 WebIDL | [Node 示例](webidl-debug/host-node.mjs) · [参数及运行命令](../HUAIBAO_WEBIDL_DEBUG.md#webidl-host-run) | dev/release DLL 的 `page.evaluate()` 页面接管、iframe、原实现、重排、函数创建及宿主配置 |

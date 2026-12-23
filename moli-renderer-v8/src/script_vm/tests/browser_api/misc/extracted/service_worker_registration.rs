@@ -46,7 +46,7 @@ async fn navigator_service_worker_update_check_failure_rejects_register_with_typ
                     name: error && error.name,
                     isTypeError: error instanceof TypeError,
                     isDomException: error instanceof DOMException,
-                    messageIncludesNosniff: String(error && error.message).includes("nosniff")
+                    messageIncludesMime: String(error && error.message).includes("unsupported MIME type ('text/plain')")
                   });
                 }
               })().catch((error) => {
@@ -63,7 +63,7 @@ async fn navigator_service_worker_update_check_failure_rejects_register_with_typ
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerUpdateFailureProbe)",
-        r#"{"name":"TypeError","isTypeError":true,"isDomException":false,"messageIncludesNosniff":true}"#,
+        r#"{"name":"SecurityError","isTypeError":false,"isDomException":true,"messageIncludesMime":true}"#,
     )
     .await;
 

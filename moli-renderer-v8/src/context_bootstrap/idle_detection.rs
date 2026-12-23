@@ -86,13 +86,6 @@ pub(in crate::context_bootstrap) fn idle_detector_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if !args.is_construct_call() {
-        throw_type_error(
-            scope,
-            "Failed to construct 'IdleDetector': Please use the 'new' operator.",
-        );
-        return;
-    }
 
     let detector = args.this();
     if IdleDetectorObjectDeclaration::new(false, true, true)
@@ -300,18 +293,10 @@ fn idle_detector_request_permission_callback<'s>(
     _args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Some(resolver) = v8::PromiseResolver::new(scope) else {
-        rv.set_undefined();
-        return;
-    };
-    let state = context_host_ptr_from_global_bridge(scope)
-        .map(|host_ptr| unsafe { &*host_ptr }.permission_state("idle-detection"))
-        .unwrap_or("denied");
-    let value = v8_string(scope, state)
-        .map(|value| value.into())
-        .unwrap_or_else(|| v8str(scope, "denied").into());
-    let _ = resolver.resolve(scope, value);
-    rv.set(resolver.get_promise(scope).into());
+    let state = context_host_ptr_from_global_bridge(scope).map_or("denied", |host_ptr| unsafe { &*host_ptr }.permission_state("idle-detection"));
+    // 尚未决定的权限需要用户手势才能弹出提示，脚本调用没有手势。
+    if state == "prompt" { crate::context_bootstrap::throw_dom_exception_value(scope, "Must be handling a user gesture to show a permission request.", "NotAllowedError"); return; }
+    if let Some(state) = v8_string(scope, state) { rv.set(state.into()); }
 }
 
 fn register_idle_detector<'s>(
@@ -415,7 +400,7 @@ fn reject_type_error<'s>(
     message: &str,
 ) {
     let error = v8_string(scope, message)
-        .map(|message| v8::Exception::type_error(scope, message))
+        .map(|message| moli_v8_util::type_error(scope, message))
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.reject(scope, error);
 }

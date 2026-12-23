@@ -63,7 +63,7 @@ pub(in crate::context_bootstrap) fn writable_stream_abort_callback<'s>(
         == UnlockedEntryPlan::RejectLocked
     {
         let message = v8::String::new(scope, "WritableStream is locked").unwrap();
-        let error = v8::Exception::type_error(scope, message);
+        let error = moli_v8_util::type_error(scope, message);
         if let Some(promise) = rejected_promise_value(scope, error) {
             rv.set(promise);
         }
@@ -93,7 +93,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
     match writable_stream_snapshot(scope, args.this()).plan_unlocked_close_entry() {
         UnlockedCloseEntryPlan::RejectLocked => {
             let message = v8::String::new(scope, "WritableStream is locked").unwrap();
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
             }
@@ -101,7 +101,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
         }
         UnlockedCloseEntryPlan::RejectErrored => {
             let message = v8::String::new(scope, "WritableStream is errored").unwrap();
-            let error = v8::Exception::type_error(scope, message);
+            let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
             }
@@ -169,7 +169,7 @@ fn set_rejected_writable_stream_type_error(
     rv: &mut v8::ReturnValue<'_, v8::Value>,
     message: &'static str,
 ) {
-    let error = v8::Exception::type_error(scope, v8str(scope, message));
+    let error = moli_v8_util::type_error(scope, v8str(scope, message));
     if let Some(promise) = rejected_promise_value(scope, error) {
         rv.set(promise);
     }

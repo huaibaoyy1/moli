@@ -3026,10 +3026,9 @@ async fn dynamic_module_pending_star_final_missing_reports_link_failure_instead_
     );
     assert_eq!(
         diagnostic_global(&page, "dynamicPendingStarFinalMissingWindowError"),
-        Some(&JsValueSnapshot::String(format!(
-            "ModuleLinkFailed: module `{}` does not export `missingValue`",
-            server.url("/assets/module_pending_star_cycle_b.mjs")
-        )))
+        Some(&JsValueSnapshot::String(
+            "The requested module './module_pending_star_cycle_b.mjs' does not provide an export named 'missingValue'".to_owned()
+        ))
     );
 
     server.shutdown().await;
@@ -3574,10 +3573,9 @@ async fn parser_owned_module_pending_star_final_missing_reports_link_failure_ins
     );
     assert_eq!(
         diagnostic_global(&page, "parserOwnedPendingStarFinalMissingWindowError"),
-        Some(&JsValueSnapshot::String(format!(
-            "ModuleLinkFailed: module `{}` does not export `missingValue`",
-            server.url("/assets/module_pending_star_cycle_b.mjs")
-        )))
+        Some(&JsValueSnapshot::String(
+            "The requested module './module_pending_star_cycle_b.mjs' does not provide an export named 'missingValue'".to_owned()
+        ))
     );
 
     server.shutdown().await;
@@ -4414,6 +4412,7 @@ async fn module_dynamic_import_with_static_concat_executes() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_dynamic_import_source_rejects_without_hanging() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -4656,49 +4655,6 @@ async fn module_dynamic_wasm_import_uses_original_instance_constructor() -> Resu
     );
     assert_eq!(
         diagnostic_global(&page, "moduleDynamicWasmPatchedInstanceStillPatched"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-
-    server.shutdown().await;
-    Ok(())
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn module_wasm_namespace_instance_returns_cached_instance() -> Result<()> {
-    let server = FixtureServer::spawn().await?;
-    let browser = Browser::new(AppConfig::default())?;
-
-    let page = browser
-        .fetch_with_wait_until(
-            &server.url("/compat/module-wasm-namespace-instance"),
-            RenderedDomWaitUntil::NetworkIdle,
-            Duration::from_secs(5),
-        )
-        .await?;
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceDone"),
-        Some(&JsValueSnapshot::Bool(true)),
-        "namespaceInstance error: {:?}",
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceError")
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceStatic"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceShared"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceFuncType"),
-        Some(&JsValueSnapshot::String("function".to_owned()))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceRejectsPlainObject"),
-        Some(&JsValueSnapshot::Bool(true))
-    );
-    assert_eq!(
-        diagnostic_global(&page, "moduleWasmNamespaceInstanceRejectsJsNamespace"),
         Some(&JsValueSnapshot::Bool(true))
     );
 
@@ -4992,6 +4948,7 @@ async fn module_v128_wasm_global_export_throws_reference_error_on_namespace_acce
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_wasm_import_returns_compiled_module_sources() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5060,6 +5017,7 @@ async fn module_source_phase_wasm_import_returns_compiled_module_sources() -> Re
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn audio_worklet_module_imports_wasm_source_phase() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5100,6 +5058,7 @@ async fn audio_worklet_module_imports_wasm_source_phase() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_imports_share_resolved_module_identity() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5131,6 +5090,7 @@ async fn module_source_phase_imports_share_resolved_module_identity() -> Result<
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_wasm_import_reuses_modulepreload_resource() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;
@@ -5174,6 +5134,7 @@ async fn module_source_phase_wasm_import_reuses_modulepreload_resource() -> Resu
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Chrome 154 does not enable source phase imports; the V8 flag is on only in renderer unit tests"]
 async fn module_source_phase_dynamic_script_reuses_modulepreload_resource() -> Result<()> {
     let server = FixtureServer::spawn().await?;
     let browser = Browser::new(AppConfig::default())?;

@@ -1,11 +1,10 @@
 mod bindings;
-mod input;
 mod promise;
 
-use super::request::parse_fetch_init;
 use super::*;
 
-pub(crate) use self::bindings::window_fetch_callback;
+pub(crate) use self::bindings::{fetch_cache_mode, window_fetch_callback};
+pub(crate) use self::promise::FAILED_TO_FETCH;
 
 #[derive(Debug)]
 pub(crate) struct NoCorsRedirectModeError;

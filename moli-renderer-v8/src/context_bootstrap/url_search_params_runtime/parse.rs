@@ -29,7 +29,7 @@ pub(super) fn url_search_params_pairs_from_constructor<'s>(
                     webidl::throw_error(
                         scope,
                         &webidl::WebIdlError::custom_message(
-                            "URLSearchParams sequence pairs must contain exactly two items",
+                            "Failed to construct 'URLSearchParams': Failed to construct 'URLSearchParams': Sequence initializer must only contain pair elements",
                         ),
                     );
                     return None;

@@ -19,21 +19,11 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_factory_delete_database_call
     };
     let name = parsed.name;
     let Some(owner) = idb_factory_effective_execution_owner(scope, args.this()) else {
-        let exception = dom_exception_value(
-            scope,
-            "Failed to execute 'deleteDatabase' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
-            "SecurityError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to execute 'deleteDatabase' on 'IDBFactory': access to the Indexed Database API is denied in this context.", "SecurityError");
         return;
     };
     let Some(storage_scope) = idb_factory_effective_storage_scope(scope, args.this(), owner) else {
-        let exception = dom_exception_value(
-            scope,
-            "Failed to execute 'deleteDatabase' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
-            "SecurityError",
-        );
-        scope.throw_exception(exception);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to execute 'deleteDatabase' on 'IDBFactory': access to the Indexed Database API is denied in this context.", "SecurityError");
         return;
     };
     // Argument conversions and synchronous exceptions belong to the callee.

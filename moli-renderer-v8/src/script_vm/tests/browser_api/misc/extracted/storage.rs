@@ -162,12 +162,6 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
               persistent.requestQuota(4096, granted => {
                 calls.push(`persistent:${granted}`);
               });
-              webkitStorageInfo.queryUsageAndQuota(TEMPORARY, (usage, quota) => {
-                calls.push(`info:${usage}:${quota}`);
-              });
-              webkitStorageInfo.requestQuota(PERSISTENT, 8192, granted => {
-                calls.push(`info-request:${granted}`);
-              });
               return JSON.stringify({
                 temporary: [
                   temporary instanceof Object,
@@ -185,17 +179,7 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
                   typeof persistent.requestQuota,
                   persistent.requestQuota.length
                 ].join("|"),
-                window: [
-                  TEMPORARY,
-                  PERSISTENT,
-                  Object.prototype.toString.call(webkitStorageInfo),
-                  typeof webkitStorageInfo.queryUsageAndQuota,
-                  webkitStorageInfo.queryUsageAndQuota.length,
-                  typeof webkitStorageInfo.requestQuota,
-                  webkitStorageInfo.requestQuota.length,
-                  webkitStorageInfo.TEMPORARY,
-                  webkitStorageInfo.PERSISTENT
-                ].join("|"),
+                window: ["TEMPORARY", "webkitStorageInfo"].map(name => Object.hasOwn(window, name)).join("|"),
                 calls
               });
             })()
@@ -205,7 +189,7 @@ fn navigator_legacy_webkit_storage_quota_surface_queues_callbacks_asynchronously
 
     assert_eq!(
         result,
-        r#"{"temporary":"true|[object Object]|function|1|function|2","persistent":"true|[object Object]|function|1|function|2","window":"0|1|[object Object]|function|2|function|3|0|1","calls":[]}"#
+        r#"{"temporary":"true|[object DeprecatedStorageQuota]|function|1|function|1","persistent":"true|[object DeprecatedStorageQuota]|function|1|function|1","window":"false|false","calls":[]}"#
     );
 }
 #[test]
@@ -240,7 +224,7 @@ fn navigator_storage_persist_does_not_grant_persistent_storage_by_default() {
         .eval("String(globalThis.__storagePersistGrantProbe)")
         .expect("StorageManager persist grant promise should settle");
 
-    assert_eq!(result, "false|false|true|persistent-storage|granted");
+    assert_eq!(result, "false|false|true|durable_storage|prompt");
 }
 #[tokio::test]
 async fn navigator_storage_methods_reject_in_opaque_origin_frame() {
@@ -1033,7 +1017,7 @@ fn storage_bucket_quota_is_bucket_metadata() {
 
     assert_eq!(
         result,
-        r#"{"defaultQuota":1073741824,"quotaInitial":4096,"quotaReopened":4096,"recreatedQuota":1073741824,"fractionalQuota":42,"negative":"TypeError:true","zero":"TypeError:true","aboveMax":"TypeError:true","infinity":"TypeError:true"}"#
+        r#"{"defaultQuota":10737418240,"quotaInitial":4096,"quotaReopened":4096,"recreatedQuota":10737418240,"fractionalQuota":42,"negative":"TypeError:true","zero":"TypeError:true","aboveMax":"TypeError:true","infinity":"TypeError:true"}"#
     );
 }
 #[test]
@@ -2128,6 +2112,7 @@ fn retained_storage_bucket_object_uses_bound_owner_after_child_navigation() {
     vm.exec(
         r#"
         globalThis.__storageBucketRetainedOwnerFrame.src = "data:text/html,<body>opaque</body>";
+        globalThis.__storageBucketRetainedOwnerFrame.removeAttribute("srcdoc");
         "#,
         None,
     )

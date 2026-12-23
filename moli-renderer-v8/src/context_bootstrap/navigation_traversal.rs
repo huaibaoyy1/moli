@@ -47,8 +47,7 @@ use crate::webidl;
 struct NavigationTraverseToArgs {
     #[webidl(
         required,
-        name = "key",
-        missing_message = "Failed to execute 'traverseTo' on 'Navigation': 1 argument required, but only 0 present."
+        name = "key"
     )]
     key: String,
 }
@@ -219,7 +218,8 @@ pub(super) fn navigation_reload_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let options = args.get(0).to_object(scope);
+    // 省略、undefined 与 null 都等于空字典；`to_object` 会为它们留下待抛异常。
+    let options = v8::Local::<v8::Object>::try_from(args.get(0)).ok();
     let navigation_info = options.and_then(|options| {
         options
             .get(scope, v8str(scope, "info").into())
@@ -455,8 +455,9 @@ fn navigation_traversal_info_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    args.get(index)
-        .to_object(scope)
+    // 省略、undefined 与 null 都等于空字典；`to_object` 会为它们留下待抛异常。
+    v8::Local::<v8::Object>::try_from(args.get(index))
+        .ok()
         .and_then(|options| options.get(scope, v8str(scope, "info").into()))
         .filter(|value| !value.is_undefined())
 }
@@ -492,7 +493,7 @@ fn throw_history_type_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let Some(message) = v8_string(scope, message) else {
         return;
     };
-    scope.throw_exception(v8::Exception::type_error(scope, message));
+    scope.throw_exception(moli_v8_util::type_error(scope, message));
 }
 
 fn history_traverse<'s>(

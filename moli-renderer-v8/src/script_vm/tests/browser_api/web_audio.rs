@@ -90,7 +90,7 @@ fn web_audio_factories_reject_forged_contexts_and_keep_nodes_independent() {
     if (a.connect(analyser) !== analyser || analyser.connect(context.destination) !== context.destination) errors.push('connect return value');
     if (a.start(0) !== undefined || a.disconnect() !== undefined) errors.push('source return value');
   }
-  if (AudioContext !== webkitAudioContext || typeof new webkitAudioContext().createOscillator !== 'function') errors.push('webkit alias');
+  if ('webkitAudioContext' in window || typeof new AudioContext().createOscillator !== 'function') errors.push('constructor');
   if (typeof AudioContext.prototype.startRendering !== 'undefined') errors.push('offline-only method leaked');
   return JSON.stringify(errors);
 })()

@@ -772,7 +772,7 @@ async fn window_fetch_abort_cancels_inflight_network_request_and_rejects_once() 
             assert!(disconnected);
             assert_eq!(
                 observed.as_str(),
-                r#"{"events":["error:AbortError:true:The operation was aborted."],"signalAborted":true}"#
+                r#"{"events":["error:AbortError:true:signal is aborted without reason"],"signalAborted":true}"#
             );
     })
     .await;
@@ -1137,8 +1137,7 @@ async fn opener_calling_popup_fetch_uses_popup_response_csp() {
                                         globalThis.__popupFetchCspObserved = JSON.stringify({
                                             name: error && error.name,
                                             isTypeError: error instanceof TypeError,
-                                            hasCspMessage: String(error && error.message)
-                                                .includes("Content Security Policy"),
+                                            message: error && error.message,
                                             events: globalThis.__popupFetchCspEvents,
                                         });
                                     }
@@ -1172,7 +1171,7 @@ async fn opener_calling_popup_fetch_uses_popup_response_csp() {
             json!({
                 "name": "TypeError",
                 "isTypeError": true,
-                "hasCspMessage": true,
+                "message": "Failed to fetch",
                 "events": [{
                     "blockedURI": "data",
                     "effectiveDirective": "connect-src",
@@ -1463,7 +1462,7 @@ async fn window_fetch_file_url_rejects_before_interception_or_transport() {
 
         assert_eq!(
             observed,
-            r#"{"name":"TypeError","message":"URL scheme \"file\" is not supported.","isTypeError":true}"#
+            r#"{"name":"TypeError","message":"Failed to fetch","isTypeError":true}"#
         );
         assert_eq!(pending_count, 0, "unsupported schemes must not reach Fetch interception");
         let (records, _, _) = split_network_output_items(network_output);
@@ -1649,7 +1648,7 @@ async fn window_fetch_redirect_error_rejects_before_following_redirect() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasRedirectModeMessage: String(error && error.message).includes("redirect mode error"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -1677,7 +1676,7 @@ async fn window_fetch_redirect_error_rejects_before_following_redirect() {
             server.await.expect("redirect-error fetch server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasRedirectModeMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -1922,7 +1921,7 @@ async fn window_fetch_no_cors_opaque_response_blocking_returns_empty_opaque_resp
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasOrbMessage: String(error && error.message).includes("OpaqueResponseBlocking"),
+                                        message: error && error.message,
                                     }});
                                 }}
                             ).finally(() => {{
@@ -2107,7 +2106,7 @@ async fn window_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCorpMessage: String(error && error.message).includes("Cross-Origin-Resource-Policy"),
+                                        message: error && error.message,
                                     }});
                                 }}
                             ).finally(() => {{
@@ -2139,7 +2138,7 @@ async fn window_fetch_no_cors_cross_origin_resource_policy_blocks_response() {
                 .contains("sec-fetch-mode: no-cors\r\n"));
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasCorpMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2180,7 +2179,7 @@ async fn window_fetch_redirect_loop_rejects_and_records_network_failure() {
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasRedirectLimitMessage: String(error && error.message).includes("redirect limit exceeded"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -2208,7 +2207,7 @@ async fn window_fetch_redirect_loop_rejects_and_records_network_failure() {
             server.await.expect("redirect-loop fetch server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasRedirectLimitMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2255,7 +2254,7 @@ async fn window_fetch_cross_origin_redirect_without_cors_rejects_and_records_fai
                                     globalThis.__fetchObserved = JSON.stringify({{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCorsMessage: String(error && error.message).includes("CORS check failed"),
+                                        message: error && error.message,
                                     }});
                                 }},
                             ).finally(() => {{
@@ -2288,7 +2287,7 @@ async fn window_fetch_cross_origin_redirect_without_cors_rejects_and_records_fai
                 .expect("CORS redirect target server should finish");
             assert_eq!(
                 observed,
-                r#"{"name":"TypeError","isTypeError":true,"hasCorsMessage":true}"#
+                r#"{"name":"TypeError","isTypeError":true,"message":"Failed to fetch"}"#
             );
             let (records, _, _) = split_network_output_items(network_output);
             assert_eq!(records.len(), 1);
@@ -2353,7 +2352,7 @@ async fn window_fetch_document_csp_blocks_cross_origin_redirect_final_url() {
                                     globalThis.__fetchObserved = {{
                                         name: error && error.name,
                                         isTypeError: error instanceof TypeError,
-                                        hasCspMessage: String(error && error.message).includes("Content Security Policy"),
+                                        message: error && error.message,
                                         events: globalThis.__fetchCspEvents,
                                     }};
                                 }},
@@ -2400,7 +2399,7 @@ async fn window_fetch_document_csp_blocks_cross_origin_redirect_final_url() {
                 json!({
                     "name": "TypeError",
                     "isTypeError": true,
-                    "hasCspMessage": true,
+                    "message": "Failed to fetch",
                     "events": [{
                         "blockedURI": target_url,
                         "effectiveDirective": "connect-src",
@@ -2721,9 +2720,9 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                         {method: {toString: throwSentinel}},
                         {headers: {[Symbol.iterator]: throwSentinel}},
                         ...['method', 'body', 'headers', 'signal'].map(member => new Proxy({}, {
-                            has(target, key) {
+                            get(target, key) {
                                 if (key === member) throw sentinel;
-                                return Reflect.has(target, key);
+                                return Reflect.get(target, key);
                             },
                         })),
                     ];
@@ -2734,15 +2733,14 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                     }
                     check(Object.is(await rejection(fetch({toString: throwSentinel})), sentinel), 'URL conversion exception identity');
                 }
-                const interfaceName = typeof document === 'undefined' ? 'DedicatedWorkerGlobalScope' : 'Window';
-                const noCorsInterface = typeof document === 'undefined' ? " on 'DedicatedWorkerGlobalScope'" : '';
+                const interfaceName = typeof document === 'undefined' ? 'WorkerGlobalScope' : 'Window';
                 for (const [init, message] of [
-                    [{method: 'TRACE'}, 'Request method is forbidden'],
-                    [{method: 'GET', body: 'invalid'}, 'Request with GET/HEAD method cannot have body'],
-                    [{mode: 'invalid'}, 'RequestInit: mode is not a valid enum value of type RequestMode'],
-                    [{signal: false}, `Failed to execute 'fetch' on '${interfaceName}': signal must be an AbortSignal.`],
-                    [{signal: {}}, `Failed to execute 'fetch' on '${interfaceName}': signal must be an AbortSignal.`],
-                    [{mode: 'no-cors', method: 'PATCH'}, `Failed to execute 'fetch'${noCorsInterface}: method \`PATCH\` is unsupported in no-cors mode.`],
+                    [{method: 'TRACE'}, `Failed to execute 'fetch' on '${interfaceName}': 'TRACE' HTTP method is unsupported.`],
+                    [{method: 'GET', body: 'invalid'}, `Failed to execute 'fetch' on '${interfaceName}': Request with GET/HEAD method cannot have body.`],
+                    [{mode: 'invalid'}, `Failed to execute 'fetch' on '${interfaceName}': Failed to read the 'mode' property from 'RequestInit': The provided value 'invalid' is not a valid enum value of type RequestMode.`],
+                    [{signal: false}, `Failed to execute 'fetch' on '${interfaceName}': Failed to read the 'signal' property from 'RequestInit': Failed to convert value to 'AbortSignal'.`],
+                    [{signal: {}}, `Failed to execute 'fetch' on '${interfaceName}': Failed to read the 'signal' property from 'RequestInit': Failed to convert value to 'AbortSignal'.`],
+                    [{mode: 'no-cors', method: 'PATCH'}, `Failed to execute 'fetch' on '${interfaceName}': 'PATCH' is unsupported in no-cors mode.`],
                 ]) {
                     const input = new Request(url, {method: 'POST', body: 'kept'});
                     const error = await rejection(fetch(input, init));
@@ -2751,9 +2749,9 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                     check(!input.bodyUsed, 'validation failure consumed input body');
                 }
                 const missing = await rejection(fetch());
-                check(missing instanceof TypeError && missing.message === 'fetch: Argument 1 is required', 'missing argument validation');
+                check(missing instanceof TypeError && missing.message === `Failed to execute 'fetch' on '${interfaceName}': 1 argument required, but only 0 present.`, 'missing argument validation');
                 const badUrl = await rejection(fetch('http://['));
-                check(badUrl instanceof TypeError && badUrl.message.startsWith('failed to resolve url `http://[`:'), 'invalid URL validation');
+                check(badUrl instanceof TypeError && badUrl.message === `Failed to execute 'fetch' on '${interfaceName}': Failed to parse URL from http://[`, 'invalid URL validation');
                 if (typeof document !== 'undefined') {
                     const frame = document.createElement('iframe');
                     document.body.appendChild(frame);
@@ -2771,7 +2769,7 @@ async fn request_and_fetch_argument_errors_preserve_exceptions_without_side_effe
                     const invalidUrl = other.fetch.call(window, 'http://[');
                     check(invalidUrl instanceof Promise, 'preparation rejection must belong to receiver realm');
                     await invalidUrl.catch(error => { caught = error; });
-                    check(caught instanceof TypeError && caught.message.startsWith('failed to resolve url `http://[`:'), 'preparation TypeError must belong to receiver realm');
+                    check(caught instanceof TypeError && caught.message === "Failed to execute 'fetch' on 'Window': Failed to parse URL from http://[", 'preparation TypeError must belong to receiver realm');
                     frame.remove();
                 }
                 return 'ok';

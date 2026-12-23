@@ -9,13 +9,11 @@ use super::*;
 #[webidl(prefix = "CharacterData.deleteData")]
 struct CharacterDataDeleteDataArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'deleteData' on 'CharacterData': 2 arguments required, but only 0 present."
+        required
     )]
     offset: u32,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'deleteData' on 'CharacterData': 2 arguments required, but only 1 present."
+        required
     )]
     count: u32,
 }
@@ -24,13 +22,11 @@ struct CharacterDataDeleteDataArgs {
 #[webidl(prefix = "CharacterData.substringData")]
 struct CharacterDataSubstringDataArgs {
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'substringData' on 'CharacterData': 2 arguments required, but only 0 present."
+        required
     )]
     offset: u32,
     #[webidl(
-        required,
-        missing_message = "Failed to execute 'substringData' on 'CharacterData': 2 arguments required, but only 1 present."
+        required
     )]
     count: u32,
 }
@@ -241,7 +237,7 @@ fn checked_utf16_offset(
             scope,
             "IndexSizeError",
             1,
-            "Index or size is negative or greater than the allowed amount",
+            format!("The offset {offset} is greater than the node's length ({len})."),
         );
         return None;
     }

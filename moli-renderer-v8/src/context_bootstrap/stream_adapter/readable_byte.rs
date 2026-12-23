@@ -192,14 +192,14 @@ fn byte_stream_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &'static str,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::type_error(scope, v8str(scope, message))
+    moli_v8_util::type_error(scope, v8str(scope, message))
 }
 
 fn byte_stream_range_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     message: &'static str,
 ) -> v8::Local<'s, v8::Value> {
-    v8::Exception::range_error(scope, v8str(scope, message))
+    moli_v8_util::range_error(scope, v8str(scope, message))
 }
 
 fn internal_array<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Array> {

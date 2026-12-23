@@ -9,8 +9,7 @@ use moli_webapi_declare::WebApiObject;
 struct InitEventArgs {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -24,8 +23,7 @@ struct InitEventArgs {
 struct InitCustomEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initCustomEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -41,8 +39,7 @@ struct InitCustomEventArgs<'s> {
 struct InitStorageEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initStorageEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -66,8 +63,7 @@ struct InitStorageEventArgs<'s> {
 struct InitUiEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initUIEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -85,8 +81,7 @@ struct InitUiEventArgs<'s> {
 struct InitMouseEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initMouseEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -129,8 +124,7 @@ struct InitMouseEventArgs<'s> {
 struct InitKeyboardEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initKeyboardEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -156,8 +150,7 @@ struct InitKeyboardEventArgs<'s> {
 struct InitTextEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initTextEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
@@ -175,8 +168,7 @@ struct InitTextEventArgs<'s> {
 struct InitCompositionEventArgs<'s> {
     #[webidl(
         required,
-        converter = "raw",
-        missing_message = "Failed to execute 'initCompositionEvent': 1 argument required."
+        converter = "raw"
     )]
     event_type: webidl::DomString16,
     #[webidl(default = false)]
