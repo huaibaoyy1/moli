@@ -1200,3 +1200,4 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【底层版本】wreq `7de225d80a`、btls `0f5416d1`，比 Moli 根目录锁定的提交新（含跳转 UTF-8 与读超时修复），两者独立，互不影响。
 - 【恢复】三端用提交说明 `[wreq all]` 触发，或手动运行选 `platforms=all`；安装包为产物 `wreq-npm-package`。
 - 【三端证据】Actions 51821712517：linux-x64、linux-arm64 各 Rust 27 条、Node 240 条通过；win32-x64 Rust 25 条通过、2 条按平台跳过，Node 240 条通过。产物到 2027-01-08。
+- 【0.1.1（20261225）】`RST_STREAM(NO_ERROR)` 中断的残缺响应改为报错；冷启动并发只建一条 HTTP/2 连接（`origin_gate.rs`）；`chromeVersion` 155 起补 `image/jxl`。真 Chrome 154–162 关闭实验时 TLS/H2 相同，品牌正式版 159 经 `tls.peet.ws` 对照全部一致；扩展 4832（`kAddTLSServerHandshakePadding`）仅实验组出现，底层 wreq `f1fa91d65e` 起有 `server_padding` 可配，Chrome 正式启用时再升级。

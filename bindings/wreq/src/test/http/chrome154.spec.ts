@@ -65,7 +65,9 @@ describe("Chrome 154 指纹", () => {
       if (truncated) {
         stream.on("error", () => {});
         stream.respond({ ":status": 200, "content-length": Number(truncated[1]) });
-        stream.write(Buffer.alloc(5000), () => stream.close(constants.NGHTTP2_NO_ERROR));
+        stream.write(Buffer.alloc(5000));
+        // 等数据发出后再复位，否则 Node 会改发 END_STREAM，走的是另一条本就会报错的路径。
+        setTimeout(() => stream.close(constants.NGHTTP2_NO_ERROR), 60);
         return;
       }
       const pairs: [string, string][] = [];

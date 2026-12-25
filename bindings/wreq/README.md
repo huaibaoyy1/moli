@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-npm install ./huaibao-wreq-0.1.0.tgz
+npm install ./huaibao-wreq-0.1.1.tgz
 ```
 
 也可以不安装：解压后保留 `dist/` 与 `native/` 的相对位置，直接 `require('./package/dist/wreq.cjs')`。
@@ -65,6 +65,22 @@ await session.close();
 ```
 
 - `sec-fetch-site` 按 `Origin`（没有则按 `Referer`）与目标地址自动算出同源、同站或跨站。`Origin` 与 `Referer` 不会自动补，需要自己写。
+- 模拟 `<img>` 标签加载图片时，在 `fetch` 基础上覆盖几个头，顺序会自动按图片请求排列：
+
+```js
+const image = await session.fetch("https://example.com/a.png", {
+  resourceType: "fetch",
+  headers: {
+    Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    "Sec-Fetch-Mode": "no-cors",
+    "Sec-Fetch-Dest": "image",
+    Priority: "u=2, i",
+    Referer: "https://example.com/",
+  },
+});
+const bytes = Buffer.from(await image.arrayBuffer());
+```
+
 - 自己写的同名请求头总是覆盖默认值；其余头仍按浏览器顺序排列。
 - `resourceType: "fetch"` 只支持 Chrome、Edge、Opera。
 - 普通 `http://` 地址不发 `sec-ch-ua*` 与 `Sec-Fetch-*`，与浏览器一致（`localhost` 除外）。
@@ -113,7 +129,17 @@ const session = await createSession({
 });
 ```
 
-`chromeVersion` 负责请求头：把 `User-Agent` 的版本改成 157，并按 Chromium 的规则算出对应的 `sec-ch-ua`，不用自己填。它**不会**改 TLS；新版 Chrome 的 TLS 没变时，只写 `emulation: { chromeVersion: 157 }` 就够。
+真 Chrome 154–162 默认状态下的 TLS 与 HTTP/2 参数相同，因此**目前用 155–162 只写 `chromeVersion` 即可**：
+
+```js
+import { fetch } from "@huaibao/wreq";
+
+await fetch("https://example.com/", { emulation: { chromeVersion: 159 } });
+```
+
+`chromeVersion: 159` 已与官方正式版 Google Chrome 159 在 `tls.peet.ws/api/all` 上对照：`ja4`、`peetprint`、HTTP/2 指纹与全部请求头一致。157、158、160 与 Chrome for Testing（关闭实验功能）对照一致。`ja3` 每次连接都不同，真 Chrome 也是如此，不能用来比较。
+
+`chromeVersion` 负责请求头：把 `User-Agent` 的版本改成 157，并按 Chromium 的规则算出对应的 `sec-ch-ua`，155 起还会给 `Accept` 补上 `image/jxl`，都不用自己填。它**不会**改 TLS；新版 Chrome 的 TLS 没变时，只写 `emulation: { chromeVersion: 157 }` 就够。
 
 ### 可配置的字段
 
@@ -232,20 +258,34 @@ socket.close();
 
 ## 性能
 
-与官方 `wreq-js 3.3.0` 在同一台 4 核 arm64 机器、同一个本地 HTTPS 服务器上交替跑三轮取中位数：
+与官方 `wreq-js 3.3.0` 在同一台 4 核 arm64 机器、同一个本地 HTTPS 服务器上交替跑四轮取中位数：
 
-| 项目 | 本库 | wreq-js 3.3.0 |
-| --- | --- | --- |
-| 新建会话并发一次请求 | 166 次/秒，CPU 1.9 毫秒 | 97 次/秒，CPU 7.0 毫秒 |
-| 下载 10MB 的 CPU | 17.9 毫秒 | 21.6 毫秒 |
-| 会话内 50 并发小请求 | 9987 次/秒 | 10280 次/秒 |
-| 压测后进程内存 | 100 MB | 133 MB |
+| 场景 | 本库耗时 / CPU | wreq-js 耗时 / CPU | 耗时对比 |
+| --- | --- | --- | --- |
+| 100 个账号各建会话发 5 个请求，10 并发 | 585 / 297 毫秒 | 726 / 770 毫秒 | 快 24% |
+| 新会话同时下载 200 张 100KB 图片 | 74 / 72 毫秒 | 163 / 176 毫秒 | 快 1.2 倍 |
+| 一个会话 50 并发共 5000 个接口请求 | 527 / 845 毫秒 | 653 / 877 毫秒 | 快 24% |
+| 下载 20 个 10MB 文件，2 并发 | 389 / 376 毫秒 | 441 / 424 毫秒 | 快 14% |
+| 一个会话串行 1000 个接口请求 | 541 / 410 毫秒 | 567 / 414 毫秒 | 基本持平 |
+| 不建会话直接 `fetch` 200 次，10 并发 | 495 / 297 毫秒 | 488 / 288 毫秒 | 持平 |
 
-会话内小请求两者持平（差距在波动范围内，瓶颈是测试服务器）。提速主要来自根证书只解析一次，因此自定义根证书的 `SSL_CERT_FILE` 要在启动 Node 之前设置，运行中修改不会生效。
+真实网络里耗时主要花在往返延迟上，差距会比本地小。提速来自三处：根证书只解析一次、冷启动只建一条连接、换用更快的内存分配器。
+
+根证书只解析一次意味着：自定义根证书的 `SSL_CERT_FILE` 要在启动 Node 之前设置，运行中修改不会生效。
 
 多次请求同一站点时请用会话或 `Transport`：直接 `fetch` 每次都要重新握手。
 
+### 连接复用
+
+- HTTP/2 站点全程共用一条连接。冷启动时同时发 200 个请求也只建一条（`wreq-js` 会建 200 条）；这一条只针对 Chrome、Edge、Opera 预设。
+- HTTP/1.1 站点按并发数建连并复用，空闲 90 秒后关闭；上限用 `createTransport` 的 `poolMaxIdlePerHost`、`poolMaxSize`、`poolIdleTimeout` 调整。
+- 服务器断开后，下一个请求自动重新建连，并尽量恢复 TLS 会话。
+
 ## 已知限制
+
+- `text()` 按标准固定用 UTF-8 解码。GBK 等网页用 `new TextDecoder("gbk").decode(await response.arrayBuffer())`。
+- 指纹只覆盖 TLS、HTTP/2 与请求头。TCP 层特征（TTL、窗口大小等）来自运行程序的系统：在 Linux 上模拟 Windows 的 Chrome 时，TCP 层仍是 Linux。
+- Chrome 会对部分用户开启实验功能（例如 TLS 扩展 4832），这里按默认关闭处理。
 
 - 不支持 HTTP/3。
 - WebSocket 不支持压缩（permessage-deflate），因此握手比真 Chrome 少一个 `Sec-WebSocket-Extensions` 头；其余取值与顺序一致。
