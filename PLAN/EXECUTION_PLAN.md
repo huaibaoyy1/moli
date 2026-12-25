@@ -1194,8 +1194,9 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 ## S389 独立请求库 bindings/wreq（20261225）
 
-- 【状态】进行中；用户 2026-12-25 要求：独立 `.node`、Chrome 154 指纹、三端、可传入 Moli 同格式的外部指纹配置；arm64 测试通过且性能达标后直接编三端，全程不再询问。不合并 main。
+- 【状态】已完成（未合并 main）；用户 2026-12-25 要求：独立 `.node`、Chrome 154 指纹、三端、可传入 Moli 同格式的外部指纹配置；arm64 测试通过且性能达标后直接编三端，全程不再询问。不合并 main。
 - 【文件】bindings/wreq/、.github/workflows/build-wreq.yml；不引用 Moli 的任何包。
 - 【arm64 证据】Actions 51819302109：Rust 27 条、Node 240 条全部通过；与真 Chrome 154 对照 ClientHello 各扩展、HTTP/2 首批帧、HTTP/1.1 请求一致（仅每连接随机的 key_share 与 ECH GREASE 长度不同），WebSocket 握手只少 `Sec-WebSocket-Extensions`；6.4 万请求加 240 会话后 RSS 稳定。
 - 【底层版本】wreq `7de225d80a`、btls `0f5416d1`，比 Moli 根目录锁定的提交新（含跳转 UTF-8 与读超时修复），两者独立，互不影响。
 - 【恢复】三端用提交说明 `[wreq all]` 触发，或手动运行选 `platforms=all`；安装包为产物 `wreq-npm-package`。
+- 【三端证据】Actions 51821712517：linux-x64、linux-arm64 各 Rust 27 条、Node 240 条通过；win32-x64 Rust 25 条通过、2 条按平台跳过，Node 240 条通过。产物到 2027-01-08。
