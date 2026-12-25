@@ -34,6 +34,10 @@ use websocket::{
 use wreq::ws::message::Message;
 use wreq_util::{Platform, Profile};
 
+/// 每个请求有大量短命小对象，替换系统分配器可降低 CPU。
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const WS_EVENT_BUFFER: usize = 64;
 static REQUEST_CANCELLATIONS: LazyLock<DashMap<u64, CancellationToken>> =
     LazyLock::new(DashMap::new);

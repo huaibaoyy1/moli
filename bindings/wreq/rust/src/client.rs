@@ -768,23 +768,28 @@ async fn make_request_inner(
         ));
     }
     // Chromium 预设走实测顺序表；调用方关闭默认头或自定 origHeaders 时，顺序完全由调用方决定。
-    let wire = (chromium && !disable_default_headers && resolved.emulation_orig_headers.is_empty())
-        .then(|| WireHeaders::new(resource_type, &headers));
+    let chrome_request = if chromium
+        && !disable_default_headers
+        && resolved.emulation_orig_headers.is_empty()
+    {
+        let map = chrome_headers::build(
+            &resolved.emulation_headers,
+            resource_type,
+            &url,
+            &method,
+            body.as_ref().map(Vec::len),
+            &headers,
+        )?;
+        Some((map, WireHeaders::new(resource_type, &headers)))
+    } else {
+        None
+    };
 
     // Apply custom headers and preserve their original casing.
     // Merge with emulation-level origHeaders so that custom emulation header
     // casing/order is preserved even when the request adds explicit headers.
-    if wire.is_some() {
-        request = request
-            .default_headers(false)
-            .headers(chrome_headers::build(
-                &resolved.emulation_headers,
-                resource_type,
-                &url,
-                &method,
-                body.as_ref().map(Vec::len),
-                &headers,
-            )?);
+    if chrome_request.is_some() {
+        request = request.default_headers(false);
     } else if !headers.is_empty() {
         let mut orig = resolved.emulation_orig_headers.clone();
         for (key, value) in headers.iter() {
@@ -810,7 +815,7 @@ async fn make_request_inner(
     // Apply body if present
     if let Some(body) = body {
         request = request.body(body);
-    } else if wire.is_some() && matches!(method.as_ref(), "POST" | "PUT") {
+    } else if chrome_request.is_some() && matches!(method.as_ref(), "POST" | "PUT") {
         request = request.body(Vec::new());
     }
 
@@ -831,7 +836,8 @@ async fn make_request_inner(
     // Execute request
     let (client, built) = request.build_split();
     let mut built = built.with_context(|| format!("{} {}", method, url))?;
-    if let Some(wire) = wire {
+    if let Some((map, wire)) = chrome_request {
+        *built.headers_mut() = map;
         wire.install(&mut built);
     }
     let response = client

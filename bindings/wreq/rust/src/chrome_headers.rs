@@ -3,8 +3,9 @@
 //! 顺序表以真 Chrome 154 实测为准。
 use anyhow::{Context, Result};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 use url::{Host, Url};
-use wreq::header::{CONNECTION, CONTENT_LENGTH, HeaderMap, HeaderName, HeaderValue, OrigHeaderMap};
+use wreq::header::{ACCESS_CONTROL_REQUEST_METHOD, CONNECTION, CONTENT_LENGTH, HOST, HeaderMap, HeaderName, HeaderValue, ORIGIN, OrigHeaderMap};
 use wreq_proto::ext::OnPreserveHeaderCallback;
 
 /// 请求扮演的资源类型，决定默认头的取值与顺序。
@@ -189,6 +190,38 @@ pub(crate) fn build(
     Ok(headers)
 }
 
+/// 顺序表的一格：已解析的头名与 HTTP/1.1 上的写法；`None` 为自定义头的位置。
+type Slot = Option<(HeaderName, &'static str)>;
+
+/// 预先解析全部顺序表，避免每个请求重复解析头名。
+static TABLES: LazyLock<Tables> = LazyLock::new(|| {
+    let parse = |names: &[&'static str]| -> Vec<Slot> {
+        let slot = |name: &&'static str| {
+            (*name != EXTRA).then(|| (HeaderName::from_bytes(name.as_bytes()).expect("valid header name"), *name))
+        };
+        names.iter().map(slot).collect()
+    };
+    Tables {
+        navigation: parse(NAVIGATION),
+        subresource: parse(SUBRESOURCE),
+        subresource_hinted: parse(SUBRESOURCE_HINTED),
+        event_source: parse(EVENT_SOURCE),
+        media: parse(MEDIA),
+        worker_script: parse(WORKER_SCRIPT),
+        preflight: parse(PREFLIGHT),
+    }
+});
+
+struct Tables {
+    navigation: Vec<Slot>,
+    subresource: Vec<Slot>,
+    subresource_hinted: Vec<Slot>,
+    event_source: Vec<Slot>,
+    media: Vec<Slot>,
+    worker_script: Vec<Slot>,
+    preflight: Vec<Slot>,
+}
+
 /// 一次请求的头部写出规则；在协议协商完成后才生效，因此 HTTPS 回落到 HTTP/1.1 时也正确。
 #[derive(Debug)]
 pub(crate) struct WireHeaders {
@@ -210,54 +243,64 @@ impl WireHeaders {
     }
 
     /// 以最终请求头里的 `Sec-Fetch-Dest` 选表，调用方自行改写该头时顺序随之变化。
-    fn table(&self, headers: &HeaderMap) -> &'static [&'static str] {
+    fn table(&self, headers: &HeaderMap) -> &'static [Slot] {
         let value = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
-        if headers.contains_key("access-control-request-method") {
-            return PREFLIGHT;
+        if headers.contains_key(ACCESS_CONTROL_REQUEST_METHOD) {
+            return &TABLES.preflight;
         }
         match value("sec-fetch-dest") {
-            "document" | "iframe" | "frame" | "embed" | "object" => NAVIGATION,
-            "" if self.kind == ResourceType::Document => NAVIGATION,
-            "audio" | "video" => MEDIA,
-            "worker" | "sharedworker" | "serviceworker" => WORKER_SCRIPT,
-            _ if value("accept") == "text/event-stream" => EVENT_SOURCE,
-            _ if headers.contains_key("sec-ch-ua-arch") || headers.contains_key("sec-ch-ua-full-version-list") => SUBRESOURCE_HINTED,
-            _ => SUBRESOURCE,
+            "document" | "iframe" | "frame" | "embed" | "object" => &TABLES.navigation,
+            "" if self.kind == ResourceType::Document => &TABLES.navigation,
+            "audio" | "video" => &TABLES.media,
+            "worker" | "sharedworker" | "serviceworker" => &TABLES.worker_script,
+            _ if value("accept") == "text/event-stream" => &TABLES.event_source,
+            _ if headers.contains_key("sec-ch-ua-arch") || headers.contains_key("sec-ch-ua-full-version-list") => &TABLES.subresource_hinted,
+            _ => &TABLES.subresource,
         }
     }
 
-    fn order(&self, headers: &HeaderMap) -> OrigHeaderMap {
+    /// 按线上顺序逐个给出实际存在的头名及其 HTTP/1.1 写法；每个头名恰好出现一次。
+    fn visit(&self, headers: &HeaderMap, mut emit: impl FnMut(&HeaderName, &str)) {
         let table = self.table(headers);
-        let mut names = OrigHeaderMap::with_capacity(table.len() + headers.keys_len() + 2);
-        names.insert("Host");
-        names.insert("Connection");
         // 样式、脚本、图片、字体以 CORS 模式请求时，Chrome 把 Origin 放在最前。
-        let origin_early = headers.contains_key("origin")
+        let origin_early = headers.contains_key(ORIGIN)
             && headers.get("sec-fetch-dest").is_some_and(|dest| ["style", "script", "image", "font", "json", "audioworklet"].iter().any(|value| dest == value));
-        if origin_early {
-            names.insert("Origin");
+        for (name, written) in [(HOST, "Host"), (CONNECTION, "Connection")] {
+            if headers.contains_key(&name) {
+                emit(&name, written);
+            }
         }
-        for name in table {
-            if *name != EXTRA {
-                if !(origin_early && *name == "Origin") {
-                    names.insert(*name);
+        if origin_early {
+            emit(&ORIGIN, "Origin");
+        }
+        for slot in table {
+            if let Some((name, written)) = slot {
+                if headers.contains_key(name) && !(origin_early && name == ORIGIN) {
+                    emit(name, written);
                 }
                 continue;
             }
-            let listed = |extra: &str| ["host", "connection"].contains(&extra) || table.iter().any(|known| known.eq_ignore_ascii_case(extra));
-            for extra in headers.keys().map(HeaderName::as_str).filter(|extra| !listed(extra)) {
-                let written = self.names.iter().find(|name| name.eq_ignore_ascii_case(extra));
-                names.insert(written.cloned().unwrap_or_else(|| extra.to_owned()));
+            for name in headers.keys() {
+                if name == HOST || name == CONNECTION || table.iter().flatten().any(|(known, _)| known == name) {
+                    continue;
+                }
+                let written = self.names.iter().find(|written| written.eq_ignore_ascii_case(name.as_str()));
+                emit(name, written.map_or(name.as_str(), String::as_str));
             }
         }
-        names
     }
 }
 
 impl OnPreserveHeaderCallback for WireHeaders {
     /// HTTP/2：只调整顺序，头名由协议统一小写。
     fn call(&self, headers: &mut HeaderMap) {
-        self.order(headers).call(headers);
+        let mut sorted = HeaderMap::with_capacity(headers.len());
+        self.visit(headers, |name, _| {
+            for value in headers.get_all(name) {
+                sorted.append(name.clone(), value.clone());
+            }
+        });
+        *headers = sorted;
     }
 
     /// HTTP/1.1：写出原始大小写；补连接头，并去掉 Chrome 只在 HTTP/2 以上发送的 `Priority`。
@@ -269,7 +312,13 @@ impl OnPreserveHeaderCallback for WireHeaders {
         if !headers.contains_key(CONNECTION) {
             headers.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
         }
-        self.order(headers).call_visit(headers, dst);
+        self.visit(headers, |name, written| {
+            for value in headers.get_all(name) {
+                dst(&written, value);
+            }
+        });
+        // 已全部写出；清空以免被再写一遍。
+        headers.clear();
     }
 }
 
@@ -322,6 +371,16 @@ mod tests {
             lines,
             ["Host", "Connection", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "Upgrade-Insecure-Requests", "X-Custom", "User-Agent", "Accept", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-User", "Sec-Fetch-Dest", "Accept-Encoding", "Accept-Language"]
         );
+    }
+
+    #[test]
+    fn repeated_headers_survive_ordering() {
+        let extra = user(&[("X-A", "1"), ("X-B", "2"), ("x-a", "3")]);
+        let mut headers = build(&defaults(), ResourceType::Fetch, "https://a.test/", "GET", None, &extra).unwrap();
+        let count = headers.len();
+        WireHeaders::new(ResourceType::Fetch, &extra).call(&mut headers);
+        assert_eq!(headers.len(), count);
+        assert_eq!(headers.get_all("x-a").iter().collect::<Vec<_>>(), ["1", "3"]);
     }
 
     #[test]

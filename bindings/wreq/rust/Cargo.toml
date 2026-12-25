@@ -26,6 +26,8 @@ dashmap = "6.2.1"
 futures-util = "0.3.34"
 http = "1"
 moka = { version = "0.12.16", features = ["sync"] }
+# local_dynamic_tls：.node 由 dlopen 加载，默认的 TLS 模型可能因静态 TLS 空间不足而加载失败。
+mimalloc = { version = "0.1", default-features = false, features = ["local_dynamic_tls"] }
 neon = { version = "1.1.2", default-features = false, features = ["napi-6"] }
 psl = "2.1"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -70,15 +70,10 @@ jobs:
             echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
           fi
 
-      # 首次没有锁文件时以仓库根锁文件为种子，让共同依赖取同一版本；产物里的锁文件须提交。
+      # 锁文件与 Cargo.toml 一致时原样使用；改过依赖后自动补齐，产物里的新锁文件须提交。
       - name: Resolve dependencies
         working-directory: bindings/wreq/rust
-        run: |
-          if [ ! -f Cargo.lock ]; then
-            cp ../../../Cargo.lock Cargo.lock
-            cargo metadata --format-version 1 > /dev/null
-            cargo update -p http2 -p webpki-root-certs -p psl
-          fi
+        run: cargo metadata --locked --format-version 1 > /dev/null || cargo metadata --format-version 1 > /dev/null
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
