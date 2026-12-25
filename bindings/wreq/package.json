@@ -1,0 +1,30 @@
+{
+  "name": "@huaibao/wreq",
+  "version": "0.1.0",
+  "private": true,
+  "description": "带 Chrome 154 TLS/HTTP2 指纹的 Node.js 请求库",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/wreq.cjs",
+  "types": "./dist/wreq.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/wreq.d.ts",
+      "require": "./dist/wreq.cjs",
+      "default": "./dist/wreq.js"
+    }
+  },
+  "files": ["dist", "native", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build:ts": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx src/test/run-with-local-server.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsdown": "^0.23.7",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}

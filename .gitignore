@@ -33,6 +33,7 @@ node_modules
 # Node绑定源码必须提交；新增JS模块无需再维护文件白名单。
 /bindings/*
 !/bindings/node/
+!/bindings/wreq/
 /bindings/node/build/
 /bindings/node/release/
 /bindings/node/**/*.node

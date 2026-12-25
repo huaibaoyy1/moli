@@ -1,0 +1,346 @@
+//! Chromium 系请求头：默认值、按资源类型的线上顺序、头名大小写与协议差异。
+//!
+//! 顺序表以真 Chrome 154 实测为准。
+use anyhow::{Context, Result};
+use std::collections::HashSet;
+use url::{Host, Url};
+use wreq::header::{CONNECTION, CONTENT_LENGTH, HeaderMap, HeaderName, HeaderValue, OrigHeaderMap};
+use wreq_proto::ext::OnPreserveHeaderCallback;
+
+/// 请求扮演的资源类型，决定默认头的取值与顺序。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ResourceType {
+    /// 地址栏或链接打开的页面。
+    #[default]
+    Document,
+    /// 页面脚本里的 `fetch()` / `XMLHttpRequest`。
+    Fetch,
+}
+
+/// 表内占位：自定义头与未列出的头按原有先后放在此处。
+const EXTRA: &str = "*";
+
+const NAVIGATION: &[&str] = &[
+    "Content-Length", "Pragma", "Cache-Control", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-full-version", "sec-ch-ua-arch",
+    "sec-ch-ua-platform", "sec-ch-ua-platform-version", "sec-ch-ua-model", "sec-ch-ua-bitness", "sec-ch-ua-wow64",
+    "sec-ch-ua-full-version-list", "sec-ch-ua-form-factors", "DNT", "Upgrade-Insecure-Requests", EXTRA, "User-Agent", "Origin",
+    "Accept", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-User", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer",
+    "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+];
+// shortcut: 真 Chrome 会按头名散列把自定义头穿插开，这里统一放在 EXTRA；需要逐名一致时再实现 Blink 的散列顺序。
+const SUBRESOURCE: &[&str] = &[
+    "Content-Length", "Pragma", "Cache-Control", "sec-ch-ua-platform", "User-Agent", "sec-ch-ua", "DNT", EXTRA, "sec-ch-ua-mobile",
+    "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer",
+    "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+];
+const SUBRESOURCE_HINTED: &[&str] = &[
+    "Content-Length", "Pragma", "Cache-Control", "sec-ch-ua-full-version-list", "sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-bitness",
+    "sec-ch-ua-model", "sec-ch-ua-mobile", "sec-ch-ua-form-factors", "sec-ch-ua-wow64", "sec-ch-ua-arch", "sec-ch-ua-full-version",
+    "User-Agent", "DNT", EXTRA, "sec-ch-ua-platform-version", "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
+    "Sec-Fetch-Storage-Access", "Referer", "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+];
+const EVENT_SOURCE: &[&str] = &[
+    "Pragma", "Cache-Control", "sec-ch-ua-platform", "User-Agent", "Accept", "sec-ch-ua", "DNT", EXTRA, "sec-ch-ua-mobile", "Origin",
+    "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer", "Accept-Encoding", "Accept-Language",
+    "Cookie", "Priority",
+];
+const MEDIA: &[&str] = &[
+    "sec-ch-ua-platform", "Accept-Encoding", "User-Agent", "sec-ch-ua", "DNT", EXTRA, "sec-ch-ua-mobile", "Accept", "Origin",
+    "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer", "Accept-Language", "Cookie", "Range", "Priority",
+];
+const WORKER_SCRIPT: &[&str] = &[
+    "Cache-Control", "DNT", EXTRA, "Accept", "Service-Worker", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Referer",
+    "User-Agent", "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+];
+const PREFLIGHT: &[&str] = &[
+    "Accept", "Access-Control-Request-Method", "Access-Control-Request-Headers", EXTRA, "Origin", "User-Agent", "Sec-Fetch-Mode",
+    "Sec-Fetch-Site", "Sec-Fetch-Dest", "Referer", "Accept-Encoding", "Accept-Language", "Priority",
+];
+
+/// Chromium 生成 `sec-ch-ua` 的规则：大版本号决定占位品牌的写法与三项的排列。
+pub(crate) fn brand_list(version: u32) -> String {
+    const CHARS: [&str; 11] = [" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"];
+    const VERSIONS: [&str; 3] = ["8", "99", "24"];
+    const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let seed = version as usize;
+    let brands = [
+        format!("\"Not{}A{}Brand\";v=\"{}\"", CHARS[seed % 11], CHARS[(seed + 1) % 11], VERSIONS[seed % 3]),
+        format!("\"Chromium\";v=\"{version}\""),
+        format!("\"Google Chrome\";v=\"{version}\""),
+    ];
+    let mut sorted = [""; 3];
+    for (brand, position) in brands.iter().zip(ORDERS[seed % 6]) {
+        sorted[position] = brand;
+    }
+    sorted.join(", ")
+}
+
+/// 是否为浏览器眼中的可信来源；只有这类地址才会带 `sec-ch-ua*` 与 `Sec-Fetch-*`。
+fn is_trustworthy(url: &Url) -> bool {
+    url.scheme() == "https"
+        || match url.host() {
+            Some(Host::Domain(name)) => {
+                let name = name.trim_end_matches('.');
+                name == "localhost" || name.ends_with(".localhost")
+            }
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        }
+}
+
+/// 两个地址是否同站：协议相同，且主机相同或可注册域名相同。
+fn same_site(a: &Url, b: &Url) -> bool {
+    let site = |url: &Url| match url.host() {
+        Some(Host::Domain(name)) => Some(psl::domain_str(name).unwrap_or(name).to_owned()),
+        Some(host) => Some(host.to_string()),
+        None => None,
+    };
+    a.scheme() == b.scheme() && site(a) == site(b)
+}
+
+/// 导航请求的头名顺序，供只读查询预设头时使用。
+pub(crate) fn document_order() -> OrigHeaderMap {
+    let mut names = OrigHeaderMap::new();
+    for name in NAVIGATION.iter().filter(|name| **name != EXTRA) {
+        names.insert(*name);
+    }
+    names
+}
+
+/// 按目标地址与调用方给出的来源推导 `Sec-Fetch-Site`；没有来源时取 `fallback`。
+fn fetch_site(target: &Url, source: Option<&str>, fallback: &'static str) -> &'static str {
+    let Some(source) = source.and_then(|value| Url::parse(value).ok()) else {
+        return fallback;
+    };
+    if source.origin() == target.origin() {
+        "same-origin"
+    } else if same_site(&source, target) {
+        "same-site"
+    } else {
+        "cross-site"
+    }
+}
+
+/// 合并预设头与调用方请求头，得到最终请求头（调用方同名头整体覆盖预设）。
+///
+/// 非安全来源（普通 `http://` 站点）按 Chrome 的做法去掉 `sec-ch-ua*`、`Sec-Fetch-*`，并只声明 gzip/deflate。
+/// `body_len` 为正文字节数。头名或头值不合法时返回错误。
+// shortcut: 只按首个地址计算一次；重定向跨越 http/https 或站点时不重算，需要时改为逐跳处理。
+pub(crate) fn build(
+    defaults: &HeaderMap,
+    kind: ResourceType,
+    url: &str,
+    method: &str,
+    body_len: Option<usize>,
+    user: &[(String, String)],
+) -> Result<HeaderMap> {
+    let target = Url::parse(url).with_context(|| format!("Invalid URL: {url}"))?;
+    let mut headers = defaults.clone();
+    if kind == ResourceType::Fetch {
+        headers.remove("upgrade-insecure-requests");
+        headers.remove("sec-fetch-user");
+        headers.insert("accept", HeaderValue::from_static("*/*"));
+        headers.insert("sec-fetch-mode", HeaderValue::from_static("cors"));
+        headers.insert("sec-fetch-dest", HeaderValue::from_static("empty"));
+        // 早期 Chrome 预设没有 Priority，不能凭空补上。
+        if headers.contains_key("priority") {
+            headers.insert("priority", HeaderValue::from_static("u=1, i"));
+        }
+    }
+    if is_trustworthy(&target) {
+        let find = |name: &str| user.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str());
+        let fallback = if kind == ResourceType::Fetch { "same-origin" } else { "none" };
+        let site = fetch_site(&target, find("origin").or_else(|| find("referer")), fallback);
+        if headers.contains_key("sec-fetch-site") {
+            headers.insert("sec-fetch-site", HeaderValue::from_static(site));
+        }
+    } else {
+        let secure_only: Vec<HeaderName> = headers
+            .keys()
+            .filter(|name| name.as_str().starts_with("sec-ch-ua") || name.as_str().starts_with("sec-fetch-"))
+            .cloned()
+            .collect();
+        for name in secure_only {
+            headers.remove(name);
+        }
+        if headers.contains_key("accept-encoding") {
+            headers.insert("accept-encoding", HeaderValue::from_static("gzip, deflate"));
+        }
+    }
+
+    let mut replaced = HashSet::new();
+    for (name, value) in user {
+        let key = HeaderName::from_bytes(name.as_bytes()).with_context(|| format!("Invalid header name: {name}"))?;
+        let value = HeaderValue::from_bytes(value.as_bytes()).with_context(|| format!("Invalid header value for {name}"))?;
+        if replaced.insert(key.clone()) {
+            headers.insert(key, value);
+        } else {
+            headers.append(key, value);
+        }
+    }
+    // Chrome 把 Content-Length 放在最前，须在排序前就写入。
+    let length = body_len.or_else(|| matches!(method, "POST" | "PUT").then_some(0));
+    if let Some(length) = length
+        && !headers.contains_key(CONTENT_LENGTH)
+    {
+        headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+    }
+    Ok(headers)
+}
+
+/// 一次请求的头部写出规则；在协议协商完成后才生效，因此 HTTPS 回落到 HTTP/1.1 时也正确。
+#[derive(Debug)]
+pub(crate) struct WireHeaders {
+    kind: ResourceType,
+    /// 调用方写的头名，用于在 HTTP/1.1 上保留自定义头的大小写。
+    names: Vec<String>,
+}
+
+impl WireHeaders {
+    pub(crate) fn new(kind: ResourceType, user: &[(String, String)]) -> Self {
+        Self { kind, names: user.iter().map(|(name, _)| name.clone()).collect() }
+    }
+
+    /// 装到传输请求上。须在 `execute` 前调用，且该请求与客户端都不能再设 `orig_headers`，否则会被覆盖。
+    pub(crate) fn install(self, request: &mut wreq::Request) {
+        let mut carrier = http::Request::new(());
+        wreq_proto::ext::on_preserve_header(&mut carrier, self);
+        request.extensions_mut().extend(std::mem::take(carrier.extensions_mut()));
+    }
+
+    /// 以最终请求头里的 `Sec-Fetch-Dest` 选表，调用方自行改写该头时顺序随之变化。
+    fn table(&self, headers: &HeaderMap) -> &'static [&'static str] {
+        let value = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+        if headers.contains_key("access-control-request-method") {
+            return PREFLIGHT;
+        }
+        match value("sec-fetch-dest") {
+            "document" | "iframe" | "frame" | "embed" | "object" => NAVIGATION,
+            "" if self.kind == ResourceType::Document => NAVIGATION,
+            "audio" | "video" => MEDIA,
+            "worker" | "sharedworker" | "serviceworker" => WORKER_SCRIPT,
+            _ if value("accept") == "text/event-stream" => EVENT_SOURCE,
+            _ if headers.contains_key("sec-ch-ua-arch") || headers.contains_key("sec-ch-ua-full-version-list") => SUBRESOURCE_HINTED,
+            _ => SUBRESOURCE,
+        }
+    }
+
+    fn order(&self, headers: &HeaderMap) -> OrigHeaderMap {
+        let table = self.table(headers);
+        let mut names = OrigHeaderMap::with_capacity(table.len() + headers.keys_len() + 2);
+        names.insert("Host");
+        names.insert("Connection");
+        // 样式、脚本、图片、字体以 CORS 模式请求时，Chrome 把 Origin 放在最前。
+        let origin_early = headers.contains_key("origin")
+            && headers.get("sec-fetch-dest").is_some_and(|dest| ["style", "script", "image", "font", "json", "audioworklet"].iter().any(|value| dest == value));
+        if origin_early {
+            names.insert("Origin");
+        }
+        for name in table {
+            if *name != EXTRA {
+                if !(origin_early && *name == "Origin") {
+                    names.insert(*name);
+                }
+                continue;
+            }
+            let listed = |extra: &str| ["host", "connection"].contains(&extra) || table.iter().any(|known| known.eq_ignore_ascii_case(extra));
+            for extra in headers.keys().map(HeaderName::as_str).filter(|extra| !listed(extra)) {
+                let written = self.names.iter().find(|name| name.eq_ignore_ascii_case(extra));
+                names.insert(written.cloned().unwrap_or_else(|| extra.to_owned()));
+            }
+        }
+        names
+    }
+}
+
+impl OnPreserveHeaderCallback for WireHeaders {
+    /// HTTP/2：只调整顺序，头名由协议统一小写。
+    fn call(&self, headers: &mut HeaderMap) {
+        self.order(headers).call(headers);
+    }
+
+    /// HTTP/1.1：写出原始大小写；补连接头，并去掉 Chrome 只在 HTTP/2 以上发送的 `Priority`。
+    fn call_visit(&self, headers: &mut HeaderMap, dst: &mut dyn FnMut(&dyn AsRef<[u8]>, &HeaderValue)) {
+        if !self.names.iter().any(|name| name.eq_ignore_ascii_case("priority")) {
+            headers.remove("priority");
+        }
+        // 传输层关闭长连接时已写入 `Connection: close`，不能覆盖。
+        if !headers.contains_key(CONNECTION) {
+            headers.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
+        }
+        self.order(headers).call_visit(headers, dst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn defaults() -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for name in ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "upgrade-insecure-requests", "user-agent", "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "accept-encoding", "accept-language", "priority"] {
+            headers.insert(HeaderName::from_static(name), HeaderValue::from_static("v"));
+        }
+        headers.insert("sec-fetch-dest", HeaderValue::from_static("document"));
+        headers
+    }
+
+    fn user(headers: &[(&str, &str)]) -> Vec<(String, String)> {
+        headers.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+    }
+
+    /// 按 HTTP/2 排序后的头名。
+    fn http2(kind: ResourceType, url: &str, method: &str, body: Option<usize>, extra: &[(&str, &str)]) -> Vec<String> {
+        let extra = user(extra);
+        let mut headers = build(&defaults(), kind, url, method, body, &extra).unwrap();
+        WireHeaders::new(kind, &extra).call(&mut headers);
+        headers.keys().map(|name| name.as_str().to_owned()).collect()
+    }
+
+    /// 期望值取自真 Chrome 154 对同名场景的抓包。
+    #[test]
+    fn http2_order_matches_captured_chrome() {
+        assert_eq!(
+            http2(ResourceType::Document, "https://a.test/", "GET", None, &[]),
+            ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "upgrade-insecure-requests", "user-agent", "accept", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "accept-encoding", "accept-language", "priority"]
+        );
+        assert_eq!(
+            http2(ResourceType::Fetch, "https://a.test/x", "POST", Some(3), &[("Referer", "https://a.test/"), ("Origin", "https://a.test"), ("Cookie", "a=1"), ("Content-Type", "application/json")]),
+            ["content-length", "sec-ch-ua-platform", "user-agent", "sec-ch-ua", "content-type", "sec-ch-ua-mobile", "accept", "origin", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "referer", "accept-encoding", "accept-language", "cookie", "priority"]
+        );
+    }
+
+    #[test]
+    fn http1_writes_chrome_case_connection_and_no_priority() {
+        let extra = user(&[("X-Custom", "1")]);
+        let mut headers = build(&defaults(), ResourceType::Document, "https://a.test/", "GET", None, &extra).unwrap();
+        headers.insert("host", HeaderValue::from_static("a.test"));
+        let mut lines = Vec::new();
+        WireHeaders::new(ResourceType::Document, &extra).call_visit(&mut headers, &mut |name, _| lines.push(String::from_utf8_lossy(name.as_ref()).into_owned()));
+        assert_eq!(
+            lines,
+            ["Host", "Connection", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "Upgrade-Insecure-Requests", "X-Custom", "User-Agent", "Accept", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-User", "Sec-Fetch-Dest", "Accept-Encoding", "Accept-Language"]
+        );
+    }
+
+    #[test]
+    fn fetch_site_follows_the_declared_source() {
+        let site = |url: &str, extra: &[(&str, &str)]| build(&defaults(), ResourceType::Fetch, url, "GET", None, &user(extra)).unwrap()["sec-fetch-site"].to_str().unwrap().to_owned();
+        assert_eq!(site("https://a.example.com/", &[]), "same-origin");
+        assert_eq!(site("https://a.example.com/", &[("origin", "https://b.example.com")]), "same-site");
+        assert_eq!(site("https://a.example.com/", &[("referer", "https://other.test/x")]), "cross-site");
+        assert_eq!(site("https://a.github.io/", &[("origin", "https://b.github.io")]), "cross-site");
+        assert_eq!(site("https://127.0.0.1/", &[("origin", "https://10.0.0.1")]), "cross-site");
+        assert_eq!(site("https://a.example.com/", &[("Sec-Fetch-Site", "none")]), "none");
+    }
+
+    #[test]
+    fn insecure_origin_drops_secure_only_headers() {
+        let headers = build(&defaults(), ResourceType::Fetch, "http://a.test/", "GET", None, &[]).unwrap();
+        assert!(!headers.keys().any(|name| name.as_str().starts_with("sec-")));
+        assert_eq!(headers["accept-encoding"], "gzip, deflate");
+        assert!(build(&defaults(), ResourceType::Document, "http://localhost:1/", "GET", None, &[]).unwrap().contains_key("sec-ch-ua"));
+        assert!(build(&defaults(), ResourceType::Document, "https://a.test/", "GET", None, &user(&[("bad name", "x")])).is_err());
+    }
+}

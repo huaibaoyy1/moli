@@ -1,0 +1,246 @@
+# @huaibao/wreq
+
+带 Chrome 154 指纹的 Node.js 请求库。TLS 握手、HTTP/2 参数、请求头的取值与顺序都按真实浏览器发送，用法与内置 `fetch` 基本相同。
+
+它是独立模块，不需要 Moli，也不带页面、渲染或 V8。
+
+| 平台 | 原生文件 |
+| --- | --- |
+| Windows x64 | `native/wreq.win32-x64.node` |
+| Linux x64（glibc） | `native/wreq.linux-x64.node` |
+| Linux arm64（glibc） | `native/wreq.linux-arm64.node` |
+
+需要 Node.js 20 以上。三个平台的文件在同一个包里，运行时自动选择；其他平台（macOS、Alpine 等）会报 `Unsupported platform`。
+
+## 安装
+
+```bash
+npm install ./huaibao-wreq-0.1.0.tgz
+```
+
+也可以不安装：解压后保留 `dist/` 与 `native/` 的相对位置，直接 `require('./package/dist/wreq.cjs')`。
+
+## 快速开始
+
+```js
+import { fetch } from "@huaibao/wreq";
+
+const response = await fetch("https://example.com/");
+console.log(response.status, await response.text());
+```
+
+CommonJS：
+
+```js
+const { fetch } = require("@huaibao/wreq");
+```
+
+不写任何选项时，等同于 **Windows 上的 Chrome 154 在地址栏打开这个地址**。
+
+## 打开页面与页面内请求
+
+浏览器打开页面和页面里 `fetch()` 发出的请求头不同，用 `resourceType` 区分：
+
+```js
+import { createSession } from "@huaibao/wreq";
+
+const session = await createSession({ browser: "chrome_154", os: "windows" });
+
+// 打开页面（默认 document）
+await session.fetch("https://example.com/");
+
+// 页面内的接口请求
+const response = await session.fetch("https://example.com/api", {
+  method: "POST",
+  resourceType: "fetch",
+  headers: {
+    "Content-Type": "application/json",
+    Origin: "https://example.com",
+    Referer: "https://example.com/",
+  },
+  body: JSON.stringify({ a: 1 }),
+});
+console.log(await response.json());
+await session.close();
+```
+
+- `sec-fetch-site` 按 `Origin`（没有则按 `Referer`）与目标地址自动算出同源、同站或跨站。`Origin` 与 `Referer` 不会自动补，需要自己写。
+- 自己写的同名请求头总是覆盖默认值；其余头仍按浏览器顺序排列。
+- `resourceType: "fetch"` 只支持 Chrome、Edge、Opera。
+- 普通 `http://` 地址不发 `sec-ch-ua*` 与 `Sec-Fetch-*`，与浏览器一致（`localhost` 除外）。
+
+## 换成新版 Chrome（157、159……）
+
+不需要重新编译，传配置即可。配置格式与 Moli 的 `emulation: { file }` **完全相同**，同一个 JSON 文件两边都能用。
+
+以内置的 `chrome_154` 为底，只写有变化的字段，没写的保持 154 原样：
+
+```json
+{
+  "schemaVersion": 1,
+  "base": "chrome_154",
+  "tls": {
+    "curvesList": "X25519MLKEM768:X25519:P-256:P-384"
+  },
+  "http2": {
+    "initialWindowSize": 6291456
+  }
+}
+```
+
+用文件：
+
+```js
+import { createSession } from "@huaibao/wreq";
+
+const session = await createSession({
+  emulation: { file: "./chrome-157.json", chromeVersion: 157 },
+});
+```
+
+或直接传对象：
+
+```js
+import { createSession } from "@huaibao/wreq";
+
+const session = await createSession({
+  emulation: {
+    chromeVersion: 157,
+    schemaVersion: 1,
+    base: "chrome_154",
+    tls: { greaseSigalgsEnabled: true },
+  },
+});
+```
+
+`chromeVersion` 负责请求头：把 `User-Agent` 的版本改成 157，并按 Chromium 的规则算出对应的 `sec-ch-ua`，不用自己填。它**不会**改 TLS；新版 Chrome 的 TLS 没变时，只写 `emulation: { chromeVersion: 157 }` 就够。
+
+### 可配置的字段
+
+| `tls` 字段 | 说明 |
+| --- | --- |
+| `cipherList` | 加密套件，冒号分隔 |
+| `preserveTls13CipherList` | 是否按写出的顺序发送 TLS 1.3 套件 |
+| `curvesList` | 密钥交换组：`X25519MLKEM768`、`X25519Kyber768Draft00`、`X25519`、`P-256`、`P-384`、`P-521` |
+| `sigalgsList` | 签名算法，冒号分隔 |
+| `alpnProtocols` | `["h2", "http/1.1"]` |
+| `minTlsVersion`、`maxTlsVersion` | `"1.2"` 或 `"1.3"` |
+| `greaseEnabled`、`greaseSigalgsEnabled` | 是否插入 GREASE |
+| `permuteExtensions`、`extensionPermutation` | 随机打乱扩展，或指定固定顺序 |
+| `enableEchGrease` | 是否发送 ECH GREASE |
+| `alpsUseNewCodepoint` | ALPS 是否用新编号 |
+| `trustAnchors` | Trust Anchor ID 列表（已编码字节） |
+
+| `http2` 字段 | 说明 |
+| --- | --- |
+| `headerTableSize`、`initialWindowSize`、`maxConcurrentStreams`、`maxFrameSize`、`maxHeaderListSize`、`enablePush` | SETTINGS 各项 |
+| `initialConnectionWindowSize` | 连接级窗口 |
+| `settingsOrder` | SETTINGS 顺序，1、2、3、4、5、6、8、9 各写一次 |
+| `pseudoHeaderOrder` | `method`、`authority`、`scheme`、`path` 的顺序 |
+
+写错字段名、取值不支持、文件不存在都会**直接报错**，不会悄悄退回默认指纹。
+
+`file` 在每次创建会话、连接配置或单次 `fetch` 时读取；请求多时放在会话上，避免反复读文件。
+
+**边界**：配置只能使用原生库已经支持的算法和扩展。如果将来的 Chrome 加入全新的算法或 TLS 扩展，仍需升级原生库。
+
+## 会话与 Cookie
+
+直接用 `fetch` 时，请求之间不保留 Cookie。需要保持登录状态时用会话：
+
+```js
+import { createSession } from "@huaibao/wreq";
+
+const session = await createSession({ proxy: "http://user:pass@127.0.0.1:8080" });
+session.setCookie("token", "abc", "https://example.com/");
+await session.fetch("https://example.com/");
+console.log(session.getCookies("https://example.com/"));
+console.log(session.getAllCookies());
+await session.clearCookies();
+await session.close();
+```
+
+`withSession` 会在回调结束后自动关闭：
+
+```js
+import { withSession } from "@huaibao/wreq";
+
+const html = await withSession(async (session) => {
+  const response = await session.fetch("https://example.com/");
+  return response.text();
+});
+```
+
+## 代理与连接复用
+
+代理支持 `http://`、`https://`、`socks4://`、`socks5://`、`socks5h://`（由代理解析域名）。
+
+不需要 Cookie、只想复用连接时，建一个 `Transport` 给多次请求共用：
+
+```js
+import { createTransport, fetch } from "@huaibao/wreq";
+
+const transport = await createTransport({
+  browser: "chrome_154",
+  proxy: "socks5h://127.0.0.1:1080",
+  poolMaxIdlePerHost: 16,
+  connectTimeout: 10_000,
+});
+await fetch("https://example.com/", { transport });
+await transport.close();
+```
+
+指纹、代理、证书设置属于连接：传了 `transport` 后，单次请求里的这些选项不再生效。
+
+## WebSocket
+
+```js
+import { websocket } from "@huaibao/wreq";
+
+const socket = await websocket("wss://example.com/ws", {
+  browser: "chrome_154",
+  headers: { Origin: "https://example.com" },
+});
+socket.onmessage = (event) => console.log(event.data);
+socket.send("hello");
+socket.close();
+```
+
+`session.websocket(url)` 会带上会话的 Cookie、代理与指纹。
+
+## 常用选项
+
+| 选项 | 默认 | 说明 |
+| --- | --- | --- |
+| `browser` | `"chrome"`（即 154） | 浏览器预设；`getProfiles()` 列出全部，含 Edge、Firefox、Safari、Opera、OkHttp |
+| `os` | `"windows"` | `windows`、`macos`、`linux`、`android`、`ios` |
+| `resourceType` | `"document"` | `document` 或 `fetch` |
+| `emulation` | 无 | 见上文；也可用 `tlsOptions`、`http1Options`、`http2Options`、`headers`、`origHeaders` 做底层覆盖 |
+| `timeout` | `30000` | 毫秒 |
+| `redirect` | `"follow"` | `follow`、`manual`、`error` |
+| `signal` | 无 | `AbortSignal`，用于取消 |
+| `resolve` | 无 | 指定域名对应的 IP：`{ "example.com": "1.2.3.4" }` |
+| `trustStore` | `"combined"` | `combined`、`mozilla`、`defaultPaths` |
+| `insecure` | `false` | 跳过证书校验，只应在调试时使用 |
+| `compress` | `true` | 是否自动解压响应 |
+| `disableDefaultHeaders` | `false` | 只发送自己写的请求头，顺序也由自己决定 |
+| `captureDiagnostics` | `false` | 在 `response.diagnostics` 给出耗时与连接地址 |
+
+响应对象与标准 `Response` 一致（`text()`、`json()`、`arrayBuffer()`、`body` 流等），另有 `readable()`（Node 流）、`textStream()`、`cookies`、`contentLength`。
+
+完整类型说明见包内 `dist/wreq.d.ts`。
+
+## 已知限制
+
+- 不支持 HTTP/3。
+- `resourceType: "fetch"` 的自定义头集中放在固定位置；真 Chrome 会按内部散列把它们穿插开。
+- 重定向后不重新计算 `sec-fetch-site`；跨站跳转需要完全一致时，用 `redirect: "manual"` 自己逐跳请求。
+- `http://` 目标走 HTTP 代理时发送 `Connection`，真 Chrome 发送 `Proxy-Connection`。
+
+## 自行编译
+
+推送 `bindings/wreq/` 下的改动会触发 GitHub Actions 的 `build-wreq.yml`，默认只编 Linux arm64。编三端：手动运行时选 `platforms=all`，或在提交说明里写 `[wreq all]`。产物 `wreq-npm-package` 即可安装的 `.tgz`。
+
+## 许可
+
+MIT。接口层源自 [wreq-js](https://github.com/sqdshguy/wreq-js)，网络层为 [wreq](https://github.com/0x676e67/wreq)。
