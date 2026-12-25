@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createSecureServer, type Http2SecureServer, type ServerHttp2Stream } from "node:http2";
+import { constants, createSecureServer, type Http2SecureServer, type ServerHttp2Stream } from "node:http2";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,7 +60,14 @@ describe("Chrome 154 指纹", () => {
       key: readFileSync(new URL("self-signed.key", certs)),
       cert: readFileSync(new URL("self-signed.crt", certs)),
     });
-    server.on("stream", (stream: ServerHttp2Stream, _headers, _flags, raw) => {
+    server.on("stream", (stream: ServerHttp2Stream, requestHeaders, _flags, raw) => {
+      const truncated = /^\/truncated\/(\d+)$/.exec(String(requestHeaders[":path"]));
+      if (truncated) {
+        stream.on("error", () => {});
+        stream.respond({ ":status": 200, "content-length": Number(truncated[1]) });
+        stream.write(Buffer.alloc(5000), () => stream.close(constants.NGHTTP2_NO_ERROR));
+        return;
+      }
       const pairs: [string, string][] = [];
       for (let i = 0; i < raw.length; i += 2) pairs.push([raw[i] as string, raw[i + 1] as string]);
       stream.on("error", () => {});
@@ -196,6 +203,25 @@ describe("Chrome 154 指纹", () => {
       );
     } finally {
       raw.close();
+    }
+  });
+
+  test("155 起页面请求的 Accept 含 image/jxl，页面内请求不变", async () => {
+    const accept = async (init: RequestInit) => new Map(await sent(init)).get("accept");
+    const chrome159 =
+      "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
+    assert.strictEqual(await accept({ emulation: { chromeVersion: 159 } }), chrome159);
+    assert.strictEqual(await accept({ emulation: { chromeVersion: 159 }, resourceType: "fetch" }), "*/*");
+    assert.doesNotMatch((await accept({ emulation: { chromeVersion: 154 } })) ?? "", /jxl/);
+  });
+
+  test("服务器以 NO_ERROR 中断未发完的响应时报错，不返回残缺数据", async () => {
+    // 小响应走整块读取，大响应走流式读取，两条路径都要核对。
+    for (const size of [9_000, 9_000_000]) {
+      await assert.rejects(async () => {
+        const response = await wreqFetch(`${base}/truncated/${size}`, { insecure: true, timeout: 10_000 });
+        await response.arrayBuffer();
+      }, /ended early: received 5000 of/);
     }
   });
 

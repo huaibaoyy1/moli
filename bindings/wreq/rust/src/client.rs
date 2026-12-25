@@ -363,7 +363,40 @@ struct EphemeralClientManager {
     cache: Cache<SessionConfig, Arc<ResolvedClient>>,
 }
 
-pub type ResponseBodyStream = Pin<Box<dyn Stream<Item = wreq::Result<Bytes>> + Send>>;
+pub type ResponseBodyStream = Pin<Box<dyn Stream<Item = Result<Bytes>> + Send>>;
+
+/// 核对正文长度与声明的 `Content-Length`。
+///
+/// HTTP/2 服务器可以用 `RST_STREAM(NO_ERROR)` 中断未发完的响应，底层会当作正常结束；
+/// 不核对的话，只下载了一半的文件会被当成功返回。
+fn check_body_length(received: u64, expected: Option<u64>) -> Result<()> {
+    match expected {
+        Some(expected) if received != expected => Err(anyhow!(
+            "Response body ended early: received {received} of {expected} bytes"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// 包装响应正文流，在末尾核对长度；出错或结束后不再读取底层流。
+fn checked_body_stream(
+    stream: impl Stream<Item = wreq::Result<Bytes>> + Send + 'static,
+    expected: Option<u64>,
+) -> ResponseBodyStream {
+    let state = Some((Box::pin(stream), 0u64));
+    let checked = futures_util::stream::unfold(state, move |state| async move {
+        let (mut stream, received) = state?;
+        match stream.next().await {
+            Some(Ok(chunk)) => {
+                let received = received + chunk.len() as u64;
+                Some((Ok(chunk), Some((stream, received))))
+            }
+            Some(Err(error)) => Some((Err(error.into()), None)),
+            None => check_body_length(received, expected).err().map(|error| (Err(error), None)),
+        }
+    });
+    Box::pin(checked.fuse())
+}
 
 #[derive(Clone)]
 struct BodyEventState {
@@ -386,7 +419,7 @@ struct StoredBody {
 impl StoredBody {
     /// The next frame, or `None` once the body has ended or been cancelled; either way
     /// the stream is dropped.
-    async fn next(&self, slot: &mut Option<ResponseBodyStream>) -> Option<wreq::Result<Bytes>> {
+    async fn next(&self, slot: &mut Option<ResponseBodyStream>) -> Option<Result<Bytes>> {
         let stream = slot.as_mut()?;
         let frame = tokio::select! {
             biased;
@@ -520,7 +553,7 @@ pub async fn read_body_chunk(handle: u64) -> Result<Option<Bytes>> {
                     message: format!("{:#}", err),
                 });
             }
-            Err(err.into())
+            Err(err)
         }
         None => {
             BODY_STREAMS.invalidate(&handle);
@@ -548,7 +581,7 @@ pub async fn read_body_all(handle: u64) -> Result<Bytes> {
             Ok(bytes) => bytes,
             Err(err) => {
                 BODY_STREAMS.remove(&handle);
-                return Err(err.into());
+                return Err(err);
             }
         };
         total_len += bytes.len();
@@ -901,6 +934,7 @@ async fn make_request_inner(
 
         if inline_eligible {
             let bytes = response.bytes().await?;
+            check_body_length(bytes.len() as u64, content_length)?;
             content_length = Some(bytes.len() as u64);
             if let Some(sink) = event_sink.as_ref() {
                 sink(RequestEvent::BodyProgress {
@@ -921,7 +955,7 @@ async fn make_request_inner(
             }
             (None, Some(bytes))
         } else {
-            let stream: ResponseBodyStream = Box::pin(response.bytes_stream());
+            let stream = checked_body_stream(response.bytes_stream(), content_length);
             let handle = store_body_stream(stream);
             if let Some(sink) = event_sink.as_ref() {
                 BODY_EVENT_STATES.insert(

@@ -8,7 +8,7 @@ use crate::client::HandshakeCookiePolicy;
 use crate::transport_config::EmulationConfig;
 use wreq::{
     Emulation as WreqEmulation, Group, IntoEmulation,
-    header::{ACCEPT_LANGUAGE, HeaderCaseName, HeaderMap, HeaderName, HeaderValue, OrigHeaderMap, USER_AGENT},
+    header::{ACCEPT, ACCEPT_LANGUAGE, HeaderCaseName, HeaderMap, HeaderName, HeaderValue, OrigHeaderMap, USER_AGENT},
     http1::Http1Options,
     http2::{
         Http2Options, Priorities, Priority, PseudoId, PseudoOrder, SettingId, SettingsOrder,
@@ -244,6 +244,8 @@ pub fn resolve_preset_emulation(
 }
 
 /// 把 `User-Agent` 的 Chrome 大版本改为 `version`，并按 Chromium 的算法重算 `sec-ch-ua`；非 Chrome 预设返回错误。
+///
+/// 真 Chrome 154–162 实测 TLS 与 HTTP/2 参数相同，请求头只多一处变化：155 起页面请求的 `Accept` 含 `image/jxl`。
 fn set_chrome_version(headers: &mut HeaderMap, version: u32) -> Result<()> {
     let current = headers.get(USER_AGENT).and_then(|value| value.to_str().ok()).unwrap_or_default();
     let major = current
@@ -255,6 +257,11 @@ fn set_chrome_version(headers: &mut HeaderMap, version: u32) -> Result<()> {
     let user_agent = current.replacen(&format!("Chrome/{major}."), &format!("Chrome/{version}."), 1);
     headers.insert(USER_AGENT, HeaderValue::from_str(&user_agent)?);
     headers.insert("sec-ch-ua", HeaderValue::from_str(&chrome_headers::brand_list(version))?);
+    let accept = headers.get(ACCEPT).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    if version >= 155 && !accept.contains("image/jxl") {
+        let accept = accept.replacen("image/avif", "image/jxl,image/avif", 1);
+        headers.insert(ACCEPT, HeaderValue::from_str(&accept)?);
+    }
     Ok(())
 }
 

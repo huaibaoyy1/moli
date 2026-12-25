@@ -1,6 +1,6 @@
 {
   "name": "@huaibao/wreq",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "带 Chrome 154 TLS/HTTP2 指纹的 Node.js 请求库",
   "license": "MIT",
