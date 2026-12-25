@@ -5,7 +5,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { RequestError, type RequestInit, websocket, fetch as wreqFetch } from "../../wreq.js";
+import { createSession, RequestError, type RequestInit, websocket, fetch as wreqFetch } from "../../wreq.js";
 
 const certs = new URL("../helpers/certs/", import.meta.url);
 const directory = mkdtempSync(join(tmpdir(), "wreq-emulation-"));
@@ -71,8 +71,12 @@ describe("Chrome 154 指纹", () => {
       const pairs: [string, string][] = [];
       for (let i = 0; i < raw.length; i += 2) pairs.push([raw[i] as string, raw[i + 1] as string]);
       stream.on("error", () => {});
-      stream.respond({ ":status": 200 });
-      stream.end(JSON.stringify(pairs));
+      const respond = () => {
+        stream.respond({ ":status": 200 });
+        stream.end(JSON.stringify(pairs));
+      };
+      if (requestHeaders[":path"] === "/slow") setTimeout(respond, 1_500);
+      else respond();
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     base = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -213,6 +217,26 @@ describe("Chrome 154 指纹", () => {
     assert.strictEqual(await accept({ emulation: { chromeVersion: 159 } }), chrome159);
     assert.strictEqual(await accept({ emulation: { chromeVersion: 159 }, resourceType: "fetch" }), "*/*");
     assert.doesNotMatch((await accept({ emulation: { chromeVersion: 154 } })) ?? "", /jxl/);
+  });
+
+  test("冷启动并发只建一条 HTTP/2 连接，慢响应不拖住其他请求", async () => {
+    let connections = 0;
+    const count = () => {
+      connections += 1;
+    };
+    server.on("connection", count);
+    const session = await createSession({ insecure: true });
+    try {
+      const slow = session.fetch(`${base}/slow`, { timeout: 10_000 });
+      const started = Date.now();
+      await Promise.all(Array.from({ length: 50 }, async () => (await session.fetch(`${base}/`)).text()));
+      assert.ok(Date.now() - started < 1_000, "并发请求不应等待首个请求的响应");
+      await (await slow).text();
+      assert.strictEqual(connections, 1);
+    } finally {
+      server.off("connection", count);
+      await session.close();
+    }
   });
 
   test("服务器以 NO_ERROR 中断未发完的响应时报错，不返回残缺数据", async () => {

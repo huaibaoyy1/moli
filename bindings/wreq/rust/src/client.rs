@@ -22,6 +22,7 @@ use wreq::{Client as HttpClient, Method, Proxy, redirect};
 
 use crate::chrome_headers::{self, ResourceType, WireHeaders};
 use crate::custom_emulation::resolve_emulation;
+use crate::origin_gate::OriginGates;
 use wreq_util::{Platform as BrowserEmulationOS, Profile as BrowserEmulation};
 
 #[cfg(test)]
@@ -273,6 +274,8 @@ pub(crate) struct ResolvedClient {
     pub(crate) http_client: HttpClient,
     pub(crate) emulation_orig_headers: OrigHeaderMap,
     pub(crate) emulation_headers: HeaderMap,
+    /// 不复用连接的客户端为 `None`。
+    gates: Option<OriginGates>,
     pub(crate) handshake_cookie_policy: HandshakeCookiePolicy,
 }
 
@@ -758,7 +761,7 @@ async fn make_request_inner(
         headers,
         method,
         body,
-        timeout,
+        mut timeout,
         redirect,
         disable_default_headers,
         resource_type,
@@ -813,10 +816,24 @@ async fn make_request_inner(
             body.as_ref().map(Vec::len),
             &headers,
         )?;
-        Some((map, WireHeaders::new(resource_type, &headers)))
+        let gate = resolved.gates.as_ref().and_then(|gates| gates.for_url(&url));
+        Some((map, WireHeaders::new(resource_type, &headers).notify(gate.clone()), gate))
     } else {
         None
     };
+
+    // 等待闸门的时间计入请求自身的超时；等到超时仍以最短超时发出，由传输层给出统一的超时错误。
+    let mut lead = None;
+    if let Some((_, _, Some(gate))) = &chrome_request {
+        if timeout > 0 {
+            lead = tokio::time::timeout(Duration::from_millis(timeout), gate.enter())
+                .await
+                .unwrap_or_default();
+            timeout = timeout.saturating_sub(start.elapsed().as_millis() as u64).max(1);
+        } else {
+            lead = gate.enter().await;
+        }
+    }
 
     // Apply custom headers and preserve their original casing.
     // Merge with emulation-level origHeaders so that custom emulation header
@@ -869,13 +886,15 @@ async fn make_request_inner(
     // Execute request
     let (client, built) = request.build_split();
     let mut built = built.with_context(|| format!("{} {}", method, url))?;
-    if let Some((map, wire)) = chrome_request {
+    if let Some((map, wire, _)) = chrome_request {
         *built.headers_mut() = map;
         wire.install(&mut built);
     }
     let response = client
         .execute(built)
-        .await
+        .await;
+    drop(lead);
+    let response = response
         .with_context(|| format!("{} {}", method, url))?;
 
     // Extract response data
@@ -1057,6 +1076,7 @@ fn build_client(config: &TransportConfig) -> Result<ResolvedClient> {
         http_client,
         emulation_orig_headers,
         emulation_headers,
+        gates: (config.pool_max_idle_per_host != Some(0)).then(OriginGates::default),
         handshake_cookie_policy: HandshakeCookiePolicy::for_browser(config.browser),
     })
 }
@@ -1109,6 +1129,7 @@ fn build_ephemeral_client(config: &SessionConfig) -> Result<ResolvedClient> {
         http_client,
         emulation_orig_headers,
         emulation_headers,
+        gates: None,
         handshake_cookie_policy: HandshakeCookiePolicy::for_browser(config.browser),
     })
 }

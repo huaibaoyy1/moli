@@ -1,9 +1,10 @@
 //! Chromium 系请求头：默认值、按资源类型的线上顺序、头名大小写与协议差异。
 //!
 //! 顺序表以真 Chrome 154 实测为准。
+use crate::origin_gate::OriginGate;
 use anyhow::{Context, Result};
 use std::collections::HashSet;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use url::{Host, Url};
 use wreq::header::{ACCEPT_ENCODING, ACCESS_CONTROL_REQUEST_METHOD, CACHE_CONTROL, CONNECTION, CONTENT_LENGTH, HOST, HeaderMap, HeaderName, HeaderValue, ORIGIN, OrigHeaderMap, PRAGMA};
 use wreq_proto::ext::OnPreserveHeaderCallback;
@@ -272,11 +273,25 @@ pub(crate) struct WireHeaders {
     kind: ResourceType,
     /// 调用方写的头名，用于在 HTTP/1.1 上保留自定义头的大小写。
     names: Vec<String>,
+    /// 首次写出时通知的闸门；重定向后的写出属于别的站点，不再通知。
+    gate: Mutex<Option<Arc<OriginGate>>>,
 }
 
 impl WireHeaders {
     pub(crate) fn new(kind: ResourceType, user: &[(String, String)]) -> Self {
-        Self { kind, names: user.iter().map(|(name, _)| name.clone()).collect() }
+        Self { kind, names: user.iter().map(|(name, _)| name.clone()).collect(), gate: Mutex::new(None) }
+    }
+
+    pub(crate) fn notify(mut self, gate: Option<Arc<OriginGate>>) -> Self {
+        self.gate = Mutex::new(gate);
+        self
+    }
+
+    fn written(&self, http1: bool) {
+        let gate = self.gate.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(gate) = gate {
+            gate.written(http1);
+        }
     }
 
     /// 装到传输请求上。须在 `execute` 前调用，且该请求与客户端都不能再设 `orig_headers`，否则会被覆盖。
@@ -341,6 +356,7 @@ impl WireHeaders {
 impl OnPreserveHeaderCallback for WireHeaders {
     /// HTTP/2：只调整顺序，头名由协议统一小写。
     fn call(&self, headers: &mut HeaderMap) {
+        self.written(false);
         let mut sorted = HeaderMap::with_capacity(headers.len());
         self.visit(headers, |name, _| {
             for value in headers.get_all(name) {
@@ -352,6 +368,7 @@ impl OnPreserveHeaderCallback for WireHeaders {
 
     /// HTTP/1.1：写出原始大小写；补连接头，并去掉 Chrome 只在 HTTP/2 以上发送的 `Priority`。
     fn call_visit(&self, headers: &mut HeaderMap, dst: &mut dyn FnMut(&dyn AsRef<[u8]>, &HeaderValue)) {
+        self.written(true);
         if !self.names.iter().any(|name| name.eq_ignore_ascii_case("priority")) {
             headers.remove("priority");
         }
