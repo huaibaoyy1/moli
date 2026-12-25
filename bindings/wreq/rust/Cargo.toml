@@ -14,7 +14,7 @@ crate-type = ["cdylib"]
 [dependencies]
 # 带 Chrome 154 的 wreq-util 尚未发布到 crates.io，四个包须用同一组提交（见文末 patch），不能单独升级。
 wreq = { version = "=0.16.1", default-features = false, features = ["brotli", "charset", "chromium-roots", "cookies", "deflate", "gzip", "prefix-symbols", "socks", "stream", "system-proxy", "tokio-rt", "webpki-roots", "ws", "zstd"] }
-wreq-proto = "=0.2.5"
+wreq-proto = "0.2.6"
 wreq-util = { git = "https://github.com/0x676e67/wreq-util", rev = "5715529002738f46eea86a7271f918f9374d3582", default-features = false, features = ["emulation-chromium-pki", "emulation-compression", "emulation-serde", "tokio-rt"] }
 chromium-roots = "0.1.1"
 webpki-root-certs = "1.0.12"
@@ -39,10 +39,10 @@ uuid = { version = "1.29.3", features = ["v4"] }
 btls = "0.5.6"
 
 [patch.crates-io]
-wreq = { git = "https://github.com/0x676e67/wreq", rev = "cd76bcdf1307153de289d34e072528bdf0510a3b" }
-btls = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
-btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
-tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
+wreq = { git = "https://github.com/0x676e67/wreq", rev = "7de225d80ac12acdf4eaf42597968a1e6b83d33c" }
+btls = { git = "https://github.com/0x676e67/btls", rev = "0f5416d1f61eb4f64a9f2f4d8b867495305d61c1" }
+btls-sys = { git = "https://github.com/0x676e67/btls", rev = "0f5416d1f61eb4f64a9f2f4d8b867495305d61c1" }
+tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "0f5416d1f61eb4f64a9f2f4d8b867495305d61c1" }
 
 [profile.release]
 opt-level = 3

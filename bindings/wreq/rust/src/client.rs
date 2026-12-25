@@ -444,6 +444,17 @@ fn next_body_handle() -> u64 {
     NEXT_BODY_HANDLE.fetch_add(1, Ordering::Relaxed)
 }
 
+/// 取信任库；每种模式进程内只解析一次证书，各会话共享，因此运行中改动 `SSL_CERT_FILE` 不会生效。
+fn cert_store(mode: TrustStoreMode) -> Result<CertStore> {
+    static STORES: LazyLock<DashMap<TrustStoreMode, CertStore>> = LazyLock::new(DashMap::new);
+    if let Some(store) = STORES.get(&mode) {
+        return Ok(store.clone());
+    }
+    let store = build_cert_store(mode)?;
+    STORES.insert(mode, store.clone());
+    Ok(store)
+}
+
 fn build_cert_store(mode: TrustStoreMode) -> Result<CertStore> {
     match mode {
         TrustStoreMode::Mozilla => CertStore::builder()
@@ -968,7 +979,7 @@ fn build_client(config: &TransportConfig) -> Result<ResolvedClient> {
     if config.insecure {
         client_builder = client_builder.tls_cert_verification(false);
     } else {
-        client_builder = client_builder.tls_cert_store(build_cert_store(config.trust_store)?);
+        client_builder = client_builder.tls_cert_store(cert_store(config.trust_store)?);
     }
 
     for (domain, addrs) in &config.resolve {
@@ -1032,7 +1043,7 @@ fn build_ephemeral_client(config: &SessionConfig) -> Result<ResolvedClient> {
     if config.insecure {
         client_builder = client_builder.tls_cert_verification(false);
     } else {
-        client_builder = client_builder.tls_cert_store(build_cert_store(config.trust_store)?);
+        client_builder = client_builder.tls_cert_store(cert_store(config.trust_store)?);
     }
 
     if let Some(connect_timeout) = config.connect_timeout {
