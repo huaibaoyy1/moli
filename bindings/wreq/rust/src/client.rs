@@ -1337,6 +1337,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "进程内改环境变量对 C 运行库不可见；由 trust-store.spec.ts 覆盖")]
     fn default_paths_mode_trusts_default_paths_roots_only() {
         let _guard = ENV_LOCK.lock().expect("env lock");
         with_default_paths_env(DEFAULT_PATHS_ROOT_PEM, || {
@@ -1348,6 +1349,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "进程内改环境变量对 C 运行库不可见；由 trust-store.spec.ts 覆盖")]
     fn combined_mode_trusts_both_sources() {
         let _guard = ENV_LOCK.lock().expect("env lock");
         with_default_paths_env(DEFAULT_PATHS_ROOT_PEM, || {
