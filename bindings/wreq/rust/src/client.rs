@@ -272,7 +272,7 @@ impl TransportConfig {
 pub(crate) struct ResolvedClient {
     pub(crate) http_client: HttpClient,
     pub(crate) emulation_orig_headers: OrigHeaderMap,
-    emulation_headers: HeaderMap,
+    pub(crate) emulation_headers: HeaderMap,
     pub(crate) handshake_cookie_policy: HandshakeCookiePolicy,
 }
 
@@ -445,7 +445,7 @@ fn next_body_handle() -> u64 {
 }
 
 /// 取信任库；每种模式进程内只解析一次证书，各会话共享，因此运行中改动 `SSL_CERT_FILE` 不会生效。
-fn cert_store(mode: TrustStoreMode) -> Result<CertStore> {
+pub(crate) fn cert_store(mode: TrustStoreMode) -> Result<CertStore> {
     static STORES: LazyLock<DashMap<TrustStoreMode, CertStore>> = LazyLock::new(DashMap::new);
     if let Some(store) = STORES.get(&mode) {
         return Ok(store.clone());

@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use std::collections::HashSet;
 use std::sync::LazyLock;
 use url::{Host, Url};
-use wreq::header::{ACCESS_CONTROL_REQUEST_METHOD, CONNECTION, CONTENT_LENGTH, HOST, HeaderMap, HeaderName, HeaderValue, ORIGIN, OrigHeaderMap};
+use wreq::header::{ACCEPT_ENCODING, ACCESS_CONTROL_REQUEST_METHOD, CACHE_CONTROL, CONNECTION, CONTENT_LENGTH, HOST, HeaderMap, HeaderName, HeaderValue, ORIGIN, OrigHeaderMap, PRAGMA};
 use wreq_proto::ext::OnPreserveHeaderCallback;
 
 /// 请求扮演的资源类型，决定默认头的取值与顺序。
@@ -16,6 +16,8 @@ pub enum ResourceType {
     Document,
     /// 页面脚本里的 `fetch()` / `XMLHttpRequest`。
     Fetch,
+    /// WebSocket 握手；由 WebSocket 接口内部使用，不是 `resourceType` 的可选值。
+    WebSocket,
 }
 
 /// 表内占位：自定义头与未列出的头按原有先后放在此处。
@@ -53,6 +55,10 @@ const WORKER_SCRIPT: &[&str] = &[
     "Cache-Control", "DNT", EXTRA, "Accept", "Service-Worker", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Referer",
     "User-Agent", "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
 ];
+const WEBSOCKET: &[&str] = &[
+    "Pragma", "Cache-Control", "User-Agent", "Upgrade", "Origin", EXTRA, "Sec-WebSocket-Version", "Accept-Encoding", "Accept-Language",
+    "Cookie", "Sec-WebSocket-Key", "Sec-WebSocket-Extensions", "Sec-WebSocket-Protocol",
+];
 const PREFLIGHT: &[&str] = &[
     "Accept", "Access-Control-Request-Method", "Access-Control-Request-Headers", EXTRA, "Origin", "User-Agent", "Sec-Fetch-Mode",
     "Sec-Fetch-Site", "Sec-Fetch-Dest", "Referer", "Accept-Encoding", "Accept-Language", "Priority",
@@ -78,7 +84,7 @@ pub(crate) fn brand_list(version: u32) -> String {
 
 /// 是否为浏览器眼中的可信来源；只有这类地址才会带 `sec-ch-ua*` 与 `Sec-Fetch-*`。
 fn is_trustworthy(url: &Url) -> bool {
-    url.scheme() == "https"
+    matches!(url.scheme(), "https" | "wss")
         || match url.host() {
             Some(Host::Domain(name)) => {
                 let name = name.trim_end_matches('.');
@@ -165,11 +171,54 @@ pub(crate) fn build(
         for name in secure_only {
             headers.remove(name);
         }
-        if headers.contains_key("accept-encoding") {
-            headers.insert("accept-encoding", HeaderValue::from_static("gzip, deflate"));
-        }
+        limit_accept_encoding(&mut headers);
     }
+    merge_user(&mut headers, user)?;
+    // Chrome 把 Content-Length 放在最前，须在排序前就写入。
+    let length = body_len.or_else(|| matches!(method, "POST" | "PUT").then_some(0));
+    if let Some(length) = length
+        && !headers.contains_key(CONTENT_LENGTH)
+    {
+        headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+    }
+    Ok(headers)
+}
 
+/// WebSocket 握手的请求头：去掉预设里只属于打开页面的头，补上 Chrome 固定发送的禁用缓存头。
+/// `Upgrade`、`Sec-WebSocket-*` 由传输层补。
+// shortcut: 不发 `Sec-WebSocket-Extensions`，底层不支持 permessage-deflate，声明后会收到无法解压的帧；底层支持后再补。
+pub(crate) fn build_websocket(defaults: &HeaderMap, url: &str, user: &[(String, String)]) -> Result<HeaderMap> {
+    let target = Url::parse(url).with_context(|| format!("Invalid URL: {url}"))?;
+    let mut headers = defaults.clone();
+    let page_only: Vec<HeaderName> = headers
+        .keys()
+        .filter(|name| {
+            let name = name.as_str();
+            name.starts_with("sec-") || matches!(name, "accept" | "upgrade-insecure-requests" | "priority")
+        })
+        .cloned()
+        .collect();
+    for name in page_only {
+        headers.remove(name);
+    }
+    if !is_trustworthy(&target) {
+        limit_accept_encoding(&mut headers);
+    }
+    headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    merge_user(&mut headers, user)?;
+    Ok(headers)
+}
+
+/// 非安全来源上 Chrome 只声明 gzip 与 deflate。
+fn limit_accept_encoding(headers: &mut HeaderMap) {
+    if headers.contains_key(ACCEPT_ENCODING) {
+        headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate"));
+    }
+}
+
+/// 写入调用方请求头：首次出现的头名覆盖预设，重复出现的追加。
+fn merge_user(headers: &mut HeaderMap, user: &[(String, String)]) -> Result<()> {
     let mut replaced = HashSet::new();
     for (name, value) in user {
         let key = HeaderName::from_bytes(name.as_bytes()).with_context(|| format!("Invalid header name: {name}"))?;
@@ -180,14 +229,7 @@ pub(crate) fn build(
             headers.append(key, value);
         }
     }
-    // Chrome 把 Content-Length 放在最前，须在排序前就写入。
-    let length = body_len.or_else(|| matches!(method, "POST" | "PUT").then_some(0));
-    if let Some(length) = length
-        && !headers.contains_key(CONTENT_LENGTH)
-    {
-        headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
-    }
-    Ok(headers)
+    Ok(())
 }
 
 /// 顺序表的一格：已解析的头名与 HTTP/1.1 上的写法；`None` 为自定义头的位置。
@@ -209,6 +251,7 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
         media: parse(MEDIA),
         worker_script: parse(WORKER_SCRIPT),
         preflight: parse(PREFLIGHT),
+        websocket: parse(WEBSOCKET),
     }
 });
 
@@ -220,6 +263,7 @@ struct Tables {
     media: Vec<Slot>,
     worker_script: Vec<Slot>,
     preflight: Vec<Slot>,
+    websocket: Vec<Slot>,
 }
 
 /// 一次请求的头部写出规则；在协议协商完成后才生效，因此 HTTPS 回落到 HTTP/1.1 时也正确。
@@ -245,6 +289,9 @@ impl WireHeaders {
     /// 以最终请求头里的 `Sec-Fetch-Dest` 选表，调用方自行改写该头时顺序随之变化。
     fn table(&self, headers: &HeaderMap) -> &'static [Slot] {
         let value = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+        if self.kind == ResourceType::WebSocket {
+            return &TABLES.websocket;
+        }
         if headers.contains_key(ACCESS_CONTROL_REQUEST_METHOD) {
             return &TABLES.preflight;
         }
@@ -308,8 +355,11 @@ impl OnPreserveHeaderCallback for WireHeaders {
         if !self.names.iter().any(|name| name.eq_ignore_ascii_case("priority")) {
             headers.remove("priority");
         }
-        // 传输层关闭长连接时已写入 `Connection: close`，不能覆盖。
-        if !headers.contains_key(CONNECTION) {
+        if self.kind == ResourceType::WebSocket {
+            // 底层写的是小写 `upgrade`。
+            headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
+        } else if !headers.contains_key(CONNECTION) {
+            // 传输层关闭长连接时已写入 `Connection: close`，不能覆盖。
             headers.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
         }
         self.visit(headers, |name, written| {

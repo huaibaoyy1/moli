@@ -12,9 +12,10 @@ use wreq::ws::message::{CloseCode, CloseFrame, Message};
 use wreq::ws::{WebSocket, WebSocketRequestBuilder};
 
 use crate::client::{
-    HandshakeCookiePolicy, PublicSuffixGuard, cookie_origin_uri, get_session_cookie_jar,
-    get_transport_resolved,
+    HandshakeCookiePolicy, PublicSuffixGuard, TrustStoreMode, cert_store, cookie_origin_uri,
+    get_session_cookie_jar, get_transport_resolved,
 };
+use crate::chrome_headers::{self, ResourceType, WireHeaders};
 use crate::custom_emulation::resolve_emulation;
 use wreq_util::{Platform as BrowserEmulationOS, Profile as BrowserEmulation};
 
@@ -135,7 +136,11 @@ pub async fn connect_websocket(
         options.emulation_json.as_deref(),
     )?;
     let emulation_orig_headers = emulation.orig_headers.clone();
-    let mut client_builder = wreq::Client::builder().emulation(emulation);
+    let emulation_headers = emulation.headers.clone();
+    let policy = HandshakeCookiePolicy::for_browser(options.browser);
+    let mut client_builder = wreq::Client::builder()
+        .emulation(emulation)
+        .tls_cert_store(cert_store(TrustStoreMode::Combined)?);
 
     // Apply proxy if present
     if let Some(proxy_url) = options.proxy.as_deref() {
@@ -150,6 +155,8 @@ pub async fn connect_websocket(
 
     connect_websocket_with_client(
         client.get(&options.url),
+        &options.url,
+        chrome_defaults(policy, &emulation_orig_headers, &emulation_headers),
         &options.headers,
         &options.protocols,
         &emulation_orig_headers,
@@ -232,6 +239,12 @@ pub async fn connect_websocket_with_session(
 
     connect_websocket_with_client(
         resolved.http_client.get(url),
+        url,
+        chrome_defaults(
+            resolved.handshake_cookie_policy,
+            &resolved.emulation_orig_headers,
+            &resolved.emulation_headers,
+        ),
         &all_headers,
         protocols,
         &resolved.emulation_orig_headers,
@@ -308,9 +321,22 @@ fn build_ws_orig_headers(
     orig
 }
 
+/// 仅 Chromium 预设且调用方没有自定 `origHeaders` 时，才由本库决定握手头。
+fn chrome_defaults<'a>(
+    policy: HandshakeCookiePolicy,
+    orig_headers: &OrigHeaderMap,
+    headers: &'a HeaderMap,
+) -> Option<&'a HeaderMap> {
+    (policy == HandshakeCookiePolicy::Chromium && orig_headers.is_empty()).then_some(headers)
+}
+
 /// Internal: perform the WebSocket handshake for a prepared GET request.
+/// `chrome_defaults` 为 Chromium 预设头；给出时按真 Chrome 的握手取值与顺序发送，否则沿用预设自身的头。
+#[allow(clippy::too_many_arguments)]
 async fn connect_websocket_with_client(
-    request: wreq::RequestBuilder,
+    mut request: wreq::RequestBuilder,
+    url: &str,
+    chrome_defaults: Option<&HeaderMap>,
     headers: &[(String, String)],
     protocols: &[String],
     emulation_orig_headers: &OrigHeaderMap,
@@ -322,12 +348,25 @@ async fn connect_websocket_with_client(
     futures_util::stream::SplitStream<WebSocket>,
     WebSocketUpgradeMetadata,
 )> {
+    if let Some(defaults) = chrome_defaults {
+        let (client, built) = request.default_headers(false).build_split();
+        let mut built = built.context("Invalid WebSocket request")?;
+        *built.headers_mut() = chrome_headers::build_websocket(defaults, url, headers)?;
+        WireHeaders::new(ResourceType::WebSocket, headers).install(&mut built);
+        request = wreq::RequestBuilder::from_parts(client, built);
+    }
+
     // Create WebSocket request
     let mut request = WebSocketRequestBuilder::new(request);
 
-    // Apply custom headers
-    for (key, value) in headers.iter() {
-        request = request.header(key, value);
+    if chrome_defaults.is_none() {
+        // Apply custom headers
+        for (key, value) in headers.iter() {
+            request = request.header(key, value);
+        }
+        // Set original header casing for HTTP/1.1 (Cloudflare rejects lowercase).
+        // Merges emulation-level origHeaders with standard WS headers and user headers.
+        request = request.orig_headers(build_ws_orig_headers(emulation_orig_headers, headers));
     }
 
     if !protocols.is_empty() {
@@ -341,10 +380,6 @@ async fn connect_websocket_with_client(
     if let Some(value) = max_message_size {
         request = request.max_message_size(value);
     }
-
-    // Set original header casing for HTTP/1.1 (Cloudflare rejects lowercase).
-    // Merges emulation-level origHeaders with standard WS headers and user headers.
-    request = request.orig_headers(build_ws_orig_headers(emulation_orig_headers, headers));
 
     // Send upgrade request
     let ws_response = request

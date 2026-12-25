@@ -233,6 +233,7 @@ socket.close();
 ## 已知限制
 
 - 不支持 HTTP/3。
+- WebSocket 不支持压缩（permessage-deflate），因此握手比真 Chrome 少一个 `Sec-WebSocket-Extensions` 头；其余取值与顺序一致。
 - `resourceType: "fetch"` 的自定义头集中放在固定位置；真 Chrome 会按内部散列把它们穿插开。
 - 重定向后不重新计算 `sec-fetch-site`；跨站跳转需要完全一致时，用 `redirect: "manual"` 自己逐跳请求。
 - `http://` 目标走 HTTP 代理时发送 `Connection`，真 Chrome 发送 `Proxy-Connection`。

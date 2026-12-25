@@ -5,7 +5,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { RequestError, type RequestInit, fetch as wreqFetch } from "../../wreq.js";
+import { RequestError, type RequestInit, websocket, fetch as wreqFetch } from "../../wreq.js";
 
 const certs = new URL("../helpers/certs/", import.meta.url);
 const directory = mkdtempSync(join(tmpdir(), "wreq-emulation-"));
@@ -152,6 +152,51 @@ describe("Chrome 154 指纹", () => {
     assert.match(headers.get("user-agent") ?? "", /Windows NT 10\.0.* Chrome\/157\.0\.0\.0 /);
     assert.match(headers.get("sec-ch-ua") ?? "", /"Google Chrome";v="157"/);
     assert.doesNotMatch(headers.get("sec-ch-ua") ?? "", /154/);
+  });
+
+  test("WebSocket 握手与真 Chrome 一致，不带打开页面用的头", async () => {
+    let resolve: (request: string) => void;
+    const received = new Promise<string>((done) => {
+      resolve = done;
+    });
+    const raw = createServer((socket) => {
+      let text = "";
+      socket.on("error", () => {});
+      socket.on("data", (chunk: Buffer) => {
+        text += chunk.toString("latin1");
+        if (text.includes("\r\n\r\n")) {
+          resolve(text);
+          socket.destroy();
+        }
+      });
+    });
+    await new Promise<void>((done) => raw.listen(0, "127.0.0.1", done));
+    const { port } = raw.address() as AddressInfo;
+    try {
+      const headers = { Origin: `http://localhost:${port}`, Cookie: "a=1" };
+      await assert.rejects(websocket(`ws://localhost:${port}/ws`, { os: "linux", headers }));
+      const lines = (await received).split("\r\n").filter(Boolean);
+      assert.deepStrictEqual(
+        lines.map((line) => line.replace(/^(Sec-WebSocket-Key): .+/, "$1")),
+        [
+          "GET /ws HTTP/1.1",
+          `Host: localhost:${port}`,
+          "Connection: Upgrade",
+          "Pragma: no-cache",
+          "Cache-Control: no-cache",
+          `User-Agent: ${userAgent}`,
+          "Upgrade: websocket",
+          `Origin: http://localhost:${port}`,
+          "Sec-WebSocket-Version: 13",
+          "Accept-Encoding: gzip, deflate, br, zstd",
+          "Accept-Language: en-US,en;q=0.9",
+          "Cookie: a=1",
+          "Sec-WebSocket-Key",
+        ],
+      );
+    } finally {
+      raw.close();
+    }
   });
 
   test("写错的外部配置直接报错，不会悄悄沿用默认指纹", async () => {
