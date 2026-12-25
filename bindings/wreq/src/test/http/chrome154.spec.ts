@@ -64,9 +64,9 @@ describe("Chrome 154 指纹", () => {
       const truncated = /^\/truncated\/(\d+)$/.exec(String(requestHeaders[":path"]));
       if (truncated) {
         stream.on("error", () => {});
-        stream.respond({ ":status": 200, "content-length": Number(truncated[1]) });
+        // waitForTrailers 让 Node 不自动发 END_STREAM，客户端只会收到 RST_STREAM(NO_ERROR)。
+        stream.respond({ ":status": 200, "content-length": Number(truncated[1]) }, { waitForTrailers: true });
         stream.write(Buffer.alloc(5000));
-        // 等数据发出后再复位，否则 Node 会改发 END_STREAM，走的是另一条本就会报错的路径。
         setTimeout(() => stream.close(constants.NGHTTP2_NO_ERROR), 60);
         return;
       }
