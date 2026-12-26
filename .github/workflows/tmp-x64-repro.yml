@@ -1,0 +1,26 @@
+name: tmp x64 repro
+on:
+  push:
+    branches: [claude/webidl-template-leak]
+    paths: [.github/workflows/tmp-x64-repro.yml]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.20.0
+          package-manager-cache: false
+      - shell: bash
+        run: |
+          curl -fsSLO https://github.com/huaibaoyy1/moli/releases/download/sdk-0.1.0/huaibao-node-linux-x64.zip
+          unzip -q huaibao-node-linux-x64.zip -d sdk
+          for name in websocket resources; do for i in 1 2 3; do
+            timeout 60 node .github/scripts/smoke-native-io.cjs sdk $name > out.txt 2>&1; echo "RESULT $name #$i exit=$?"; grep -vE '^\s*$' out.txt | head -20
+          done; done
