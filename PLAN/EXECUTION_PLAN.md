@@ -1201,3 +1201,4 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【恢复】三端用提交说明 `[wreq all]` 触发，或手动运行选 `platforms=all`；安装包为产物 `wreq-npm-package`。
 - 【三端证据】Actions 51821712517：linux-x64、linux-arm64 各 Rust 27 条、Node 240 条通过；win32-x64 Rust 25 条通过、2 条按平台跳过，Node 240 条通过。产物到 2027-01-08。
 - 【0.1.1（20261225）】`RST_STREAM(NO_ERROR)` 中断的残缺响应改为报错；冷启动并发只建一条 HTTP/2 连接（`origin_gate.rs`）；`chromeVersion` 155 起补 `image/jxl`。真 Chrome 154–162 关闭实验时 TLS/H2 相同，品牌正式版 159 经 `tls.peet.ws` 对照全部一致；扩展 4832（`kAddTLSServerHandshakePadding`）仅实验组出现，底层 wreq `f1fa91d65e` 起有 `server_padding` 可配，Chrome 正式启用时再升级。
+- 【0.1.2（20261226）】自定义请求头按 Blink 散列表顺序穿插（`blink_order.rs`，算法取自 Chromium 154.0.8037.92），新增 `resourceType: "xhr"`；`Range` 与条件头的默认值同步对齐。规则经真 Chrome 154 随机抓包 2160 组逐项验证（159 首轮 720 组相同），其中 53 组作为测试数据。

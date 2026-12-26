@@ -251,9 +251,9 @@ export interface TransportConfig {
 }
 
 /**
- * 请求扮演的资源类型：`document` 为打开页面，`fetch` 为页面脚本里的 fetch/XHR。
+ * 请求扮演的资源类型：`document` 为打开页面，`fetch` 为脚本里的 `fetch()`，`xhr` 为 `XMLHttpRequest`。
  */
-export type ResourceType = "document" | "fetch";
+export type ResourceType = "document" | "fetch" | "xhr";
 
 export interface CustomEmulationOptions extends Partial<TransportConfig> {
   /** 外部指纹配置文件路径（相对进程工作目录），不能与 `schemaVersion`/`base`/`tls`/`http2` 同时写。 */
@@ -524,7 +524,8 @@ export interface RequestInit {
   disableDefaultHeaders?: boolean;
 
   /**
-   * 请求扮演的资源类型，决定默认请求头的取值与顺序；仅 Chrome/Edge/Opera 预设支持 `fetch`。
+   * 请求扮演的资源类型，决定默认请求头的取值与顺序：`document` 为打开页面，`fetch` 为脚本里的 `fetch()`，
+   * `xhr` 为 `XMLHttpRequest`（axios、jQuery）。后两者仅 Chrome/Edge/Opera 预设支持。
    * @default 'document'
    */
   resourceType?: ResourceType;
@@ -891,7 +892,8 @@ export interface RequestOptions {
   disableDefaultHeaders?: boolean;
 
   /**
-   * 请求扮演的资源类型，决定默认请求头的取值与顺序；仅 Chrome/Edge/Opera 预设支持 `fetch`。
+   * 请求扮演的资源类型，决定默认请求头的取值与顺序：`document` 为打开页面，`fetch` 为脚本里的 `fetch()`，
+   * `xhr` 为 `XMLHttpRequest`（axios、jQuery）。后两者仅 Chrome/Edge/Opera 预设支持。
    * @default 'document'
    */
   resourceType?: ResourceType;

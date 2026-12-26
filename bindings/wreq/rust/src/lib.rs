@@ -1,3 +1,4 @@
+mod blink_order;
 mod chrome_headers;
 mod client;
 mod custom_emulation;
@@ -349,6 +350,7 @@ fn js_object_to_request_options(
     {
         None | Some("document") => ResourceType::Document,
         Some("fetch") => ResourceType::Fetch,
+        Some("xhr") => ResourceType::Xhr,
         Some(other) => return cx.throw_type_error(format!("Unsupported resourceType: {other}")),
     };
 

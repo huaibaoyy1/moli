@@ -798,9 +798,9 @@ async fn make_request_inner(
     let mut request = resolved.http_client.request(request_method, &url);
 
     let chromium = resolved.handshake_cookie_policy == HandshakeCookiePolicy::Chromium;
-    if resource_type == ResourceType::Fetch && !chromium {
+    if resource_type.is_script() && !chromium {
         return Err(anyhow!(
-            "resourceType \"fetch\" requires a Chrome, Edge or Opera profile"
+            "resourceType \"fetch\" and \"xhr\" require a Chrome, Edge or Opera profile"
         ));
     }
     // Chromium 预设走实测顺序表；调用方关闭默认头或自定 origHeaders 时，顺序完全由调用方决定。

@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-npm install ./huaibao-wreq-0.1.1.tgz
+npm install ./huaibao-wreq-0.1.2.tgz
 ```
 
 也可以不安装：解压后保留 `dist/` 与 `native/` 的相对位置，直接 `require('./package/dist/wreq.cjs')`。
@@ -39,7 +39,13 @@ const { fetch } = require("@huaibao/wreq");
 
 ## 打开页面与页面内请求
 
-浏览器打开页面和页面里 `fetch()` 发出的请求头不同，用 `resourceType` 区分：
+浏览器打开页面和页面里脚本发出的请求头不同，用 `resourceType` 区分：
+
+| `resourceType` | 对应浏览器里的 | 适用 |
+| --- | --- | --- |
+| `document`（默认） | 地址栏或链接打开页面 | 取网页 |
+| `fetch` | 脚本里的 `fetch()` | 接口 |
+| `xhr` | 脚本里的 `XMLHttpRequest` | 接口，网站用 axios、jQuery 时选它 |
 
 ```js
 import { createSession } from "@huaibao/wreq";
@@ -82,8 +88,51 @@ const bytes = Buffer.from(await image.arrayBuffer());
 ```
 
 - 自己写的同名请求头总是覆盖默认值；其余头仍按浏览器顺序排列。
-- `resourceType: "fetch"` 只支持 Chrome、Edge、Opera。
+- `fetch` 与 `xhr` 只支持 Chrome、Edge、Opera。
 - 普通 `http://` 地址不发 `sec-ch-ua*` 与 `Sec-Fetch-*`，与浏览器一致（`localhost` 除外）。
+
+### 请求头的顺序
+
+顺序由库按真 Chrome 的规则排好，**随便怎么写都行**。页面脚本请求（`fetch`、`xhr`）里，Chrome 按头名的散列值把自定义头和 `sec-ch-ua*`、`User-Agent` 混排，与书写先后无关：
+
+| 你写的 | 实际发出 |
+| --- | --- |
+| GET，`x1`、`x2`（先后随意） | `sec-ch-ua-platform, x2, user-agent, x1, sec-ch-ua, sec-ch-ua-mobile, accept, …` |
+| GET，`Authorization` | `sec-ch-ua-platform, authorization, user-agent, sec-ch-ua, sec-ch-ua-mobile, accept, …` |
+| POST，`Content-Type`、`Authorization`、`X-Requested-With` | `content-length, sec-ch-ua-platform, authorization, x-requested-with, user-agent, sec-ch-ua, content-type, sec-ch-ua-mobile, accept, origin, …` |
+
+后面的 `sec-fetch-*`、`referer`、`accept-encoding`、`accept-language`、`cookie`、`priority` 位置固定。
+
+- `content-length` 自动添加；`Content-Type`、`Origin`、`Referer` 需要自己写，写在哪都行。
+- `xhr` 与 `fetch` 只在自定义头较多、散列位置冲突时排法不同；此时 `xhr` 的结果与书写先后有关，请按网站脚本设置的先后写。
+- 从开发者工具复制来的 `Accept: */*`、`Accept-Language`，以及成对的 `Pragma: no-cache` 与 `Cache-Control: no-cache`，视为浏览器自己加的，排在浏览器的默认位置。
+- 带 `Range` 时 `Accept-Encoding` 默认改为 `identity`；带 `If-None-Match` 等条件头时自动加 `Cache-Control: max-age=0`。两者都与 Chrome 相同，自己写了就以自己写的为准。
+
+查看实际发出的顺序：
+
+```js
+import { fetch } from "@huaibao/wreq";
+
+const response = await fetch("https://tls.peet.ws/api/all", {
+  resourceType: "fetch",
+  headers: { x1: "1", x2: "2" },
+});
+const { http2 } = await response.json();
+console.log(http2.sent_frames.find((frame) => frame.frame_type === "HEADERS").headers);
+```
+
+要完全自己决定顺序，用 `disableDefaultHeaders: true`，此时只发送自己写的头，按书写先后排列：
+
+```js
+await session.fetch("https://example.com/api", {
+  disableDefaultHeaders: true,
+  headers: [
+    ["User-Agent", "my-app/1.0"],
+    ["Accept", "*/*"],
+    ["Accept-Encoding", "gzip, deflate, br, zstd"],
+  ],
+});
+```
 
 ## 换成新版 Chrome（157、159……）
 
@@ -240,7 +289,7 @@ socket.close();
 | --- | --- | --- |
 | `browser` | `"chrome"`（即 154） | 浏览器预设；`getProfiles()` 列出全部，含 Edge、Firefox、Safari、Opera、OkHttp |
 | `os` | `"windows"` | `windows`、`macos`、`linux`、`android`、`ios` |
-| `resourceType` | `"document"` | `document` 或 `fetch` |
+| `resourceType` | `"document"` | `document`、`fetch` 或 `xhr` |
 | `emulation` | 无 | 见上文；也可用 `tlsOptions`、`http1Options`、`http2Options`、`headers`、`origHeaders` 做底层覆盖 |
 | `timeout` | `30000` | 毫秒 |
 | `redirect` | `"follow"` | `follow`、`manual`、`error` |
@@ -289,7 +338,7 @@ socket.close();
 
 - 不支持 HTTP/3。
 - WebSocket 不支持压缩（permessage-deflate），因此握手比真 Chrome 少一个 `Sec-WebSocket-Extensions` 头；其余取值与顺序一致。
-- `resourceType: "fetch"` 的自定义头集中放在固定位置；真 Chrome 会按内部散列把它们穿插开。
+- 自定义头的排法取自 Chrome 154 并与 159 核对一致；更早的预设也用同一算法，未逐版核对。
 - 重定向后不重新计算 `sec-fetch-site`；跨站跳转需要完全一致时，用 `redirect: "manual"` 自己逐跳请求。
 - `http://` 目标走 HTTP 代理时发送 `Connection`，真 Chrome 发送 `Proxy-Connection`。
 

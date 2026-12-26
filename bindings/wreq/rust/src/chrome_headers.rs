@@ -1,6 +1,7 @@
 //! Chromium 系请求头：默认值、按资源类型的线上顺序、头名大小写与协议差异。
 //!
 //! 顺序表以真 Chrome 154 实测为准。
+use crate::blink_order;
 use crate::origin_gate::OriginGate;
 use anyhow::{Context, Result};
 use std::collections::HashSet;
@@ -15,10 +16,19 @@ pub enum ResourceType {
     /// 地址栏或链接打开的页面。
     #[default]
     Document,
-    /// 页面脚本里的 `fetch()` / `XMLHttpRequest`。
+    /// 页面脚本里的 `fetch()`。
     Fetch,
+    /// 页面脚本里的 `XMLHttpRequest`（axios、jQuery）；仅自定义头的排列与 `Fetch` 有别。
+    Xhr,
     /// WebSocket 握手；由 WebSocket 接口内部使用，不是 `resourceType` 的可选值。
     WebSocket,
+}
+
+impl ResourceType {
+    /// 是否由页面脚本发起。
+    pub(crate) fn is_script(self) -> bool {
+        matches!(self, Self::Fetch | Self::Xhr)
+    }
 }
 
 /// 表内占位：自定义头与未列出的头按原有先后放在此处。
@@ -31,17 +41,18 @@ const NAVIGATION: &[&str] = &[
     "Accept", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-User", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer",
     "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
 ];
-// shortcut: 真 Chrome 会按头名散列把自定义头穿插开，这里统一放在 EXTRA；需要逐名一致时再实现 Blink 的散列顺序。
-const SUBRESOURCE: &[&str] = &[
-    "Content-Length", "Pragma", "Cache-Control", "sec-ch-ua-platform", "User-Agent", "sec-ch-ua", "DNT", EXTRA, "sec-ch-ua-mobile",
-    "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer",
-    "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+/// 页面脚本请求：散列表之前的头。
+const PAGE_HEAD: &[&str] = &["Content-Length", "Pragma", "Cache-Control"];
+/// 页面脚本请求：浏览器在用户的头之后依次插入散列表的头。
+const PAGE_HINTS: &[&str] = &[
+    "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-arch", "sec-ch-ua-platform", "sec-ch-ua-platform-version", "sec-ch-ua-model",
+    "sec-ch-ua-full-version", "sec-ch-ua-full-version-list", "sec-ch-ua-bitness", "sec-ch-ua-wow64", "sec-ch-ua-form-factors",
+    "User-Agent", "DNT",
 ];
-const SUBRESOURCE_HINTED: &[&str] = &[
-    "Content-Length", "Pragma", "Cache-Control", "sec-ch-ua-full-version-list", "sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-bitness",
-    "sec-ch-ua-model", "sec-ch-ua-mobile", "sec-ch-ua-form-factors", "sec-ch-ua-wow64", "sec-ch-ua-arch", "sec-ch-ua-full-version",
-    "User-Agent", "DNT", EXTRA, "sec-ch-ua-platform-version", "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
-    "Sec-Fetch-Storage-Access", "Referer", "Accept-Encoding", "Accept-Language", "Cookie", "Priority",
+/// 页面脚本请求：离开页面后由网络层追加的头。
+const PAGE_TAIL: &[&str] = &[
+    "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-Storage-Access", "Referer",
+    "Accept-Encoding", "Accept-Language", "Cookie", "Range", "Priority",
 ];
 const EVENT_SOURCE: &[&str] = &[
     "Pragma", "Cache-Control", "sec-ch-ua-platform", "User-Agent", "Accept", "sec-ch-ua", "DNT", EXTRA, "sec-ch-ua-mobile", "Origin",
@@ -64,6 +75,9 @@ const PREFLIGHT: &[&str] = &[
     "Accept", "Access-Control-Request-Method", "Access-Control-Request-Headers", EXTRA, "Origin", "User-Agent", "Sec-Fetch-Mode",
     "Sec-Fetch-Site", "Sec-Fetch-Dest", "Referer", "Accept-Encoding", "Accept-Language", "Priority",
 ];
+
+/// 缓存校验用的条件头。
+const CONDITIONAL: &[&str] = &["if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "if-range"];
 
 /// Chromium 生成 `sec-ch-ua` 的规则：大版本号决定占位品牌的写法与三项的排列。
 pub(crate) fn brand_list(version: u32) -> String {
@@ -145,7 +159,7 @@ pub(crate) fn build(
 ) -> Result<HeaderMap> {
     let target = Url::parse(url).with_context(|| format!("Invalid URL: {url}"))?;
     let mut headers = defaults.clone();
-    if kind == ResourceType::Fetch {
+    if kind.is_script() {
         headers.remove("upgrade-insecure-requests");
         headers.remove("sec-fetch-user");
         headers.insert("accept", HeaderValue::from_static("*/*"));
@@ -158,7 +172,7 @@ pub(crate) fn build(
     }
     if is_trustworthy(&target) {
         let find = |name: &str| user.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str());
-        let fallback = if kind == ResourceType::Fetch { "same-origin" } else { "none" };
+        let fallback = if kind.is_script() { "same-origin" } else { "none" };
         let site = fetch_site(&target, find("origin").or_else(|| find("referer")), fallback);
         if headers.contains_key("sec-fetch-site") {
             headers.insert("sec-fetch-site", HeaderValue::from_static(site));
@@ -173,6 +187,16 @@ pub(crate) fn build(
             headers.remove(name);
         }
         limit_accept_encoding(&mut headers);
+    }
+    if kind.is_script() {
+        let has = |names: &[&str]| user.iter().any(|(key, _)| names.iter().any(|name| key.eq_ignore_ascii_case(name)));
+        // 分段内容不能压缩，Chrome 会改为只接受原文；脚本自带条件头时 Chrome 会要求沿途缓存重新校验。
+        if has(&["range"]) {
+            headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+        }
+        if has(CONDITIONAL) {
+            headers.insert(CACHE_CONTROL, HeaderValue::from_static("max-age=0"));
+        }
     }
     merge_user(&mut headers, user)?;
     // Chrome 把 Content-Length 放在最前，须在排序前就写入。
@@ -246,8 +270,9 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
     };
     Tables {
         navigation: parse(NAVIGATION),
-        subresource: parse(SUBRESOURCE),
-        subresource_hinted: parse(SUBRESOURCE_HINTED),
+        page_head: parse(PAGE_HEAD),
+        page_hints: parse(PAGE_HINTS),
+        page_tail: parse(PAGE_TAIL),
         event_source: parse(EVENT_SOURCE),
         media: parse(MEDIA),
         worker_script: parse(WORKER_SCRIPT),
@@ -258,13 +283,19 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
 
 struct Tables {
     navigation: Vec<Slot>,
-    subresource: Vec<Slot>,
-    subresource_hinted: Vec<Slot>,
+    page_head: Vec<Slot>,
+    page_hints: Vec<Slot>,
+    page_tail: Vec<Slot>,
     event_source: Vec<Slot>,
     media: Vec<Slot>,
     worker_script: Vec<Slot>,
     preflight: Vec<Slot>,
     websocket: Vec<Slot>,
+}
+
+/// 取头值的文本；没有或不是可见字符时为空串。
+fn text<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
+    headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default()
 }
 
 /// 一次请求的头部写出规则；在协议协商完成后才生效，因此 HTTPS 回落到 HTTP/1.1 时也正确。
@@ -302,28 +333,102 @@ impl WireHeaders {
     }
 
     /// 以最终请求头里的 `Sec-Fetch-Dest` 选表，调用方自行改写该头时顺序随之变化。
-    fn table(&self, headers: &HeaderMap) -> &'static [Slot] {
-        let value = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    ///
+    /// 返回 `None` 时没有固定顺序，由 [`Self::visit_page`] 推算。
+    fn table(&self, headers: &HeaderMap) -> Option<&'static [Slot]> {
         if self.kind == ResourceType::WebSocket {
-            return &TABLES.websocket;
+            return Some(&TABLES.websocket);
         }
         if headers.contains_key(ACCESS_CONTROL_REQUEST_METHOD) {
-            return &TABLES.preflight;
+            return Some(&TABLES.preflight);
         }
-        match value("sec-fetch-dest") {
-            "document" | "iframe" | "frame" | "embed" | "object" => &TABLES.navigation,
-            "" if self.kind == ResourceType::Document => &TABLES.navigation,
-            "audio" | "video" => &TABLES.media,
-            "worker" | "sharedworker" | "serviceworker" => &TABLES.worker_script,
-            _ if value("accept") == "text/event-stream" => &TABLES.event_source,
-            _ if headers.contains_key("sec-ch-ua-arch") || headers.contains_key("sec-ch-ua-full-version-list") => &TABLES.subresource_hinted,
-            _ => &TABLES.subresource,
+        match text(headers, "sec-fetch-dest") {
+            "document" | "iframe" | "frame" | "embed" | "object" => Some(&TABLES.navigation),
+            "" if self.kind == ResourceType::Document => Some(&TABLES.navigation),
+            "audio" | "video" => Some(&TABLES.media),
+            "worker" | "sharedworker" | "serviceworker" => Some(&TABLES.worker_script),
+            // EventSource 不能带自定义头；带了就是用 `fetch()` 读事件流，按普通脚本请求排。
+            _ if text(headers, "accept") == "text/event-stream"
+                && headers.keys().all(|name| name == HOST || name == CONNECTION || TABLES.event_source.iter().flatten().any(|(known, _)| known == name)) =>
+            {
+                Some(&TABLES.event_source)
+            }
+            _ => None,
         }
+    }
+
+    /// 页面脚本请求：用户的头与浏览器的标识头混在同一张散列表里，其余头位置固定。
+    fn visit_page(&self, headers: &HeaderMap, emit: &mut impl FnMut(&HeaderName, &str)) {
+        let has = |name: &str| headers.contains_key(name);
+        let conditional = CONDITIONAL.iter().any(|name| has(*name));
+        // 同时出现说明是浏览器“停用缓存”时补的，而不是脚本写的。
+        let bypass = text(headers, "pragma") == "no-cache" && text(headers, "cache-control") == "no-cache";
+        // 图片、样式等请求的 Accept 由网络层补；`*/*` 是脚本没写时的默认值。
+        let own_accept = matches!(text(headers, "sec-fetch-dest"), "" | "empty") && text(headers, "accept") != "*/*";
+        let front = |name: &HeaderName| match name.as_str() {
+            "content-length" => true,
+            "pragma" => bypass,
+            "cache-control" => bypass || conditional,
+            _ => false,
+        };
+        // 普通 GET 的 Range 由缓存层取下后重新追加；正文长度只有非 GET 请求才有。
+        let late_range = !has("content-length") && !conditional;
+        let late = |name: &HeaderName| match name.as_str() {
+            "accept" => !own_accept,
+            "range" => late_range,
+            _ => TABLES.page_tail.iter().flatten().any(|(known, _)| known == name),
+        };
+        let hint = |name: &HeaderName| TABLES.page_hints.iter().flatten().any(|(known, _)| known == name);
+
+        let others = headers.keys().map(HeaderName::as_str);
+        let mut user: Vec<String> = self.names.iter().map(|name| name.to_ascii_lowercase()).chain(others.map(str::to_owned)).collect();
+        user.retain(|name| {
+            HeaderName::from_bytes(name.as_bytes()).is_ok_and(|name| {
+                // 被缓存层移走的头仍占过桶位，须参与排列。
+                let moved = name.as_str() == "range" || (name == CACHE_CONTROL && conditional && !bypass && self.wrote("cache-control"));
+                name != HOST && name != CONNECTION && !hint(&name) && (moved || !(front(&name) || late(&name)))
+            })
+        });
+        // `fetch()` 先按头名排序再入表；XHR 自己另有一张同样的表，取其遍历顺序。
+        let user: Vec<&str> = if self.kind == ResourceType::Xhr {
+            blink_order::order(user.iter().map(String::as_str))
+        } else {
+            user.sort_unstable();
+            user.iter().map(String::as_str).collect()
+        };
+        let hints = TABLES.page_hints.iter().flatten().filter(|(name, _)| headers.contains_key(name));
+        let mapped = blink_order::order(user.into_iter().chain(hints.map(|(name, _)| name.as_str())));
+
+        for (name, written) in TABLES.page_head.iter().flatten().filter(|(name, _)| headers.contains_key(name) && front(name)) {
+            emit(name, written);
+        }
+        for name in mapped {
+            let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+                continue;
+            };
+            if !headers.contains_key(&name) || front(&name) || late(&name) {
+                continue;
+            }
+            let written = TABLES.page_hints.iter().flatten().find(|(known, _)| *known == name).map(|(_, written)| *written);
+            emit(&name, written.unwrap_or_else(|| self.casing(&name)));
+        }
+        for (name, written) in TABLES.page_tail.iter().flatten().filter(|(name, _)| headers.contains_key(name) && late(name)) {
+            emit(name, written);
+        }
+    }
+
+    /// 调用方是否写过该头。
+    fn wrote(&self, name: &str) -> bool {
+        self.names.iter().any(|written| written.eq_ignore_ascii_case(name))
+    }
+
+    /// 自定义头按调用方的大小写写出。
+    fn casing<'a>(&'a self, name: &'a HeaderName) -> &'a str {
+        self.names.iter().find(|written| written.eq_ignore_ascii_case(name.as_str())).map_or(name.as_str(), String::as_str)
     }
 
     /// 按线上顺序逐个给出实际存在的头名及其 HTTP/1.1 写法；每个头名恰好出现一次。
     fn visit(&self, headers: &HeaderMap, mut emit: impl FnMut(&HeaderName, &str)) {
-        let table = self.table(headers);
         // 样式、脚本、图片、字体以 CORS 模式请求时，Chrome 把 Origin 放在最前。
         let origin_early = headers.contains_key(ORIGIN)
             && headers.get("sec-fetch-dest").is_some_and(|dest| ["style", "script", "image", "font", "json", "audioworklet"].iter().any(|value| dest == value));
@@ -335,6 +440,13 @@ impl WireHeaders {
         if origin_early {
             emit(&ORIGIN, "Origin");
         }
+        let Some(table) = self.table(headers) else {
+            return self.visit_page(headers, &mut |name: &HeaderName, written: &str| {
+                if !(origin_early && name == ORIGIN) {
+                    emit(name, written);
+                }
+            });
+        };
         for slot in table {
             if let Some((name, written)) = slot {
                 if headers.contains_key(name) && !(origin_early && name == ORIGIN) {
@@ -346,8 +458,7 @@ impl WireHeaders {
                 if name == HOST || name == CONNECTION || table.iter().flatten().any(|(known, _)| known == name) {
                     continue;
                 }
-                let written = self.names.iter().find(|written| written.eq_ignore_ascii_case(name.as_str()));
-                emit(name, written.map_or(name.as_str(), String::as_str));
+                emit(name, self.casing(name));
             }
         }
     }
@@ -425,6 +536,36 @@ mod tests {
             http2(ResourceType::Fetch, "https://a.test/x", "POST", Some(3), &[("Referer", "https://a.test/"), ("Origin", "https://a.test"), ("Cookie", "a=1"), ("Content-Type", "application/json")]),
             ["content-length", "sec-ch-ua-platform", "user-agent", "sec-ch-ua", "content-type", "sec-ch-ua-mobile", "accept", "origin", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "referer", "accept-encoding", "accept-language", "cookie", "priority"]
         );
+    }
+
+    /// 自定义头与书写先后无关，`Accept` 等被脚本改写后也进入散列表；`XMLHttpRequest` 的冲突次序不同。
+    #[test]
+    fn script_headers_interleave_like_chrome() {
+        let order = |kind, body, extra: &[(&str, &str)]| {
+            let names = http2(kind, "https://a.test/x", if body { "POST" } else { "GET" }, body.then_some(2), extra);
+            let end = names.iter().position(|name| name == "sec-fetch-site").unwrap();
+            names[..end].join(" ")
+        };
+        let fetch = |extra: &[(&str, &str)]| order(ResourceType::Fetch, false, extra);
+        let expected = "sec-ch-ua-platform x2 user-agent x1 sec-ch-ua sec-ch-ua-mobile accept";
+        assert_eq!(fetch(&[("x1", "1"), ("x2", "2")]), expected);
+        assert_eq!(fetch(&[("x2", "2"), ("x1", "1")]), expected);
+        assert_eq!(fetch(&[("Authorization", "v")]), "sec-ch-ua-platform authorization user-agent sec-ch-ua sec-ch-ua-mobile accept");
+        assert_eq!(
+            order(ResourceType::Fetch, true, &[("Content-Type", "application/json"), ("Authorization", "v"), ("X-Requested-With", "v")]),
+            "content-length sec-ch-ua-platform authorization x-requested-with user-agent sec-ch-ua content-type sec-ch-ua-mobile accept"
+        );
+        assert_eq!(fetch(&[("If-None-Match", "v")]), "cache-control if-none-match sec-ch-ua-platform user-agent sec-ch-ua sec-ch-ua-mobile accept");
+        // 默认的 `*/*` 即使写出来也按浏览器默认位置排。
+        assert_eq!(fetch(&[("Accept", "*/*")]), "sec-ch-ua-platform user-agent sec-ch-ua sec-ch-ua-mobile accept");
+    }
+
+    #[test]
+    fn range_moves_behind_the_network_headers() {
+        let names = http2(ResourceType::Fetch, "https://a.test/x", "GET", None, &[("Range", "bytes=0-1"), ("Cookie", "a=1")]);
+        assert_eq!(names[names.len() - 5..], ["accept-encoding", "accept-language", "cookie", "range", "priority"]);
+        let headers = build(&defaults(), ResourceType::Fetch, "https://a.test/", "GET", None, &user(&[("Range", "bytes=0-1")])).unwrap();
+        assert_eq!(headers["accept-encoding"], "identity");
     }
 
     #[test]

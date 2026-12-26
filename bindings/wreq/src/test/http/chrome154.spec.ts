@@ -146,8 +146,47 @@ describe("Chrome 154 指纹", () => {
     ]);
   });
 
-  test("resourceType: fetch 拒绝非 Chromium 预设", async () => {
-    await assert.rejects(sent({ browser: "firefox", resourceType: "fetch" }), /requires a Chrome/);
+  test("自定义头的穿插顺序与真 Chrome 逐项一致", async () => {
+    // 真 Chrome 154 对随机头名的抓包；没有 xhr 字段表示两种接口顺序相同。
+    const cases = JSON.parse(readFileSync(new URL("../helpers/chrome-header-order.json", import.meta.url), "utf8")) as {
+      method: string;
+      headers: [string, string][];
+      fetch: string;
+      xhr?: string;
+    }[];
+    const session = await createSession({ insecure: true });
+    try {
+      for (const { method, headers, fetch, xhr } of cases) {
+        for (const resourceType of ["fetch", "xhr"] as const) {
+          const post = method === "POST";
+          const response = await session.fetch(`${base}/`, {
+            method,
+            resourceType,
+            headers: [...headers, ...(post ? [["Origin", base]] : []), ["Referer", `${base}/`]] as [string, string][],
+            ...(post ? { body: "{}" } : {}),
+          });
+          const pairs = await response.json<[string, string][]>();
+          const order = pairs.map(([name]) => name).filter((name) => !name.startsWith(":"));
+          assert.strictEqual(order.join(" "), resourceType === "xhr" ? (xhr ?? fetch) : fetch, JSON.stringify(headers));
+        }
+      }
+    } finally {
+      await session.close();
+    }
+  });
+
+  test("Range 与条件头按 Chrome 的做法改写相关默认值", async () => {
+    const values = async (headers: Record<string, string>) => new Map(await sent({ resourceType: "fetch", headers }));
+    const range = await values({ Range: "bytes=0-1" });
+    assert.strictEqual(range.get("accept-encoding"), "identity");
+    assert.strictEqual(range.has("cache-control"), false);
+    assert.strictEqual((await values({ "If-None-Match": '"a"' })).get("cache-control"), "max-age=0");
+    assert.strictEqual((await values({ Range: "bytes=0-1", "Accept-Encoding": "gzip" })).get("accept-encoding"), "gzip");
+  });
+
+  test("resourceType: fetch 与 xhr 拒绝非 Chromium 预设", async () => {
+    await assert.rejects(sent({ browser: "firefox", resourceType: "fetch" }), /require a Chrome/);
+    await assert.rejects(sent({ browser: "firefox", resourceType: "xhr" }), /require a Chrome/);
   });
 
   test("外部配置只改写出的 TLS 字段，直接传对象与读文件结果相同", async () => {
