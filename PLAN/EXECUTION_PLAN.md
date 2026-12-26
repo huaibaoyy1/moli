@@ -1192,13 +1192,6 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【证据】单测 Actions 51178582444（9049 条全部通过）；arm64 构建 Actions 51178576912；探针 101 个、回归 10 组结果见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S388。
 - 【后续】合并 main 前需用户同意触发全平台与 dev EXE 构建；懒加载图片是否加载待用户决定；剩余差异见 [DEBT.md](DEBT.md) 的 S388 各条。
 
-## S389 独立请求库 bindings/wreq（20261225）
+## S389 独立请求库（20261225）
 
-- 【状态】已完成（未合并 main）；用户 2026-12-25 要求：独立 `.node`、Chrome 154 指纹、三端、可传入 Moli 同格式的外部指纹配置；arm64 测试通过且性能达标后直接编三端，全程不再询问。不合并 main。
-- 【文件】bindings/wreq/、.github/workflows/build-wreq.yml；不引用 Moli 的任何包。
-- 【arm64 证据】Actions 51819302109：Rust 27 条、Node 240 条全部通过；与真 Chrome 154 对照 ClientHello 各扩展、HTTP/2 首批帧、HTTP/1.1 请求一致（仅每连接随机的 key_share 与 ECH GREASE 长度不同），WebSocket 握手只少 `Sec-WebSocket-Extensions`；6.4 万请求加 240 会话后 RSS 稳定。
-- 【底层版本】wreq `7de225d80a`、btls `0f5416d1`，比 Moli 根目录锁定的提交新（含跳转 UTF-8 与读超时修复），两者独立，互不影响。
-- 【恢复】三端用提交说明 `[wreq all]` 触发，或手动运行选 `platforms=all`；安装包为产物 `wreq-npm-package`。
-- 【三端证据】Actions 51821712517：linux-x64、linux-arm64 各 Rust 27 条、Node 240 条通过；win32-x64 Rust 25 条通过、2 条按平台跳过，Node 240 条通过。产物到 2027-01-08。
-- 【0.1.1（20261225）】`RST_STREAM(NO_ERROR)` 中断的残缺响应改为报错；冷启动并发只建一条 HTTP/2 连接（`origin_gate.rs`）；`chromeVersion` 155 起补 `image/jxl`。真 Chrome 154–162 关闭实验时 TLS/H2 相同，品牌正式版 159 经 `tls.peet.ws` 对照全部一致；扩展 4832（`kAddTLSServerHandshakePadding`）仅实验组出现，底层 wreq `f1fa91d65e` 起有 `server_padding` 可配，Chrome 正式启用时再升级。
-- 【0.1.2（20261226）】自定义请求头按 Blink 散列表顺序穿插（`blink_order.rs`，算法取自 Chromium 154.0.8037.92），新增 `resourceType: "xhr"`；`Range` 与条件头的默认值同步对齐。规则经真 Chrome 154 随机抓包 2160 组逐项验证（159 首轮 720 组相同），其中 53 组作为测试数据。arm64 产物另与真 Chrome 154、159 对比 2000 组新请求（HTTP/2 与 HTTP/1.1、`fetch` 与 `xhr`），头名顺序全部一致。
+- 【状态】已迁出：20261226 移到独立仓库 `huaibaoyy1/huaibao-wreq`（含全部历史、说明与验收记录），本仓库不再包含。两边互不引用，只有外部指纹配置的 JSON 格式约定相同。

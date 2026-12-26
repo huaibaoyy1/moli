@@ -380,7 +380,7 @@
 - 【负债类型】：取值或顺序不同，服务器可区分；明细见 `PLAN/S-persona-handoff.md` §2.6 的“C1–C6 剩余”。
 - 【确认状态】：已确认，未授权处理。
 - 【发现时间】：20261219。
-- 【清理代价】：小到中；自定义头的散列穿插可直接照搬 `bindings/wreq/rust/src/blink_order.rs`（已用真 Chrome 抓包验证）。
+- 【清理代价】：小到中；自定义头的散列穿插可直接照搬 独立仓库 `huaibaoyy1/huaibao-wreq` 的 `rust/src/blink_order.rs`（已用真 Chrome 抓包验证）。
 - 【下次跟进】：用户决定继续处理默认身份差异时。
 
 ## S387 画布、字体与 SVG 的简化实现
