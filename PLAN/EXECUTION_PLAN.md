@@ -1198,7 +1198,16 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 ## S390 默认身份改为 Chrome 156（20261226）
 
-- 【状态】代码已改，**未编译、未跑单测**；用户 2026-12-26 要求不触发编译，随下一次 Moli 修复一起编译和验收。
+- 【状态】已随 S391 编译，单测 9049 条全部通过（Actions 51941311326）；[DEBT.md](DEBT.md) 中 S390 的接口差异仍未补，未用真 Chrome 156 对照默认身份。
 - 【已改】默认 `User-Agent`、CDP 版本、`sec-ch-ua` 系列（品牌列表由版本推算）为 156；导航、`prefetch` 与图片请求的 `Accept` 补 `image/jxl`；相关单测断言与手册示例。TLS/H2 仍用内置 `chrome_154`，真 Chrome 154–162 二者相同，不需升级底层。
 - 【依据】同一测试页实测真 Chrome 154.0.8037.92 与 156.0.8078.80（Linux arm64，关闭实验）：请求头只有上述 `Accept` 与音视频 `Accept-Encoding` 不同；JS 接口新增 11 项、无移除。
 - 【下次修复时做】先补 [DEBT.md](DEBT.md) 的“S390 与 Chrome 156 的接口差异”，再编 arm64，跑单测与 `scripts/page-options-regression.mjs`，用真 Chrome 156 对照默认身份。
+
+## S391 linux-x64 打开网页即崩溃（20261226）
+
+- 【状态】已修复，随 `sdk-0.1.1` 发布。
+- 【现象】`sdk-0.1.0` 的 linux-x64 包第一次 `goto` http 页面、使用 WebSocket、或配置本地资源与缓存目录时进程终止：`Check failed: IsManagedByPartitionAlloc(object_addr)`。
+- 【根因】指针压缩版 V8 包自带 PartitionAlloc shim，动态库内的 `malloc`、`free` 被它接管，`strdup`、`realpath` 仍来自 glibc；libcurl 等用本库的 `free` 释放系统堆内存时触发检查。arm64 与 Windows 的 V8 包没有该 shim。
+- 【修复】`moli-renderer-v8/Cargo.toml` 让 linux-x64 改用普通版 V8 包；冒烟测试增加 `.github/scripts/smoke-native-io.cjs`。
+- 【证据】GitHub x64 机器：旧包打开网页、WebSocket、资源目录各 3 次全部崩溃（Actions 51940024226、51943312827）；新包后两项各 25 次全部通过，另 3 次各打开 20 个网页也正常（Actions 51943168606）。构建 Actions 51940024223，提交 `5ea42fdd4f`。
+- 【代价】linux-x64 失去指针压缩：20 个空白页的常驻内存约 155 MB 变为 183 MB，每页再持有 10 万个对象时约 335 MB 变为 502 MB（Actions 51943385980），与 arm64 同一水平。
