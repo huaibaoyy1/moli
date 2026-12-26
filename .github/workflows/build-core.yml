@@ -155,7 +155,10 @@ jobs:
           MOLI_EXPECTED_PLATFORM: ${{ matrix.platform }}
           MOLI_EXPECTED_ARCH: ${{ matrix.arch }}
           MOLI_EXPECTED_CORE: ${{ matrix.core }}
-        run: node .github/scripts/smoke-node-sdk.cjs
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node .github/scripts/smoke-node-sdk.cjs
+          node .github/scripts/smoke-native-io.cjs bindings/node/release
 
       - name: Diagnose Linux native crash
         if: failure() && runner.os == 'Linux'

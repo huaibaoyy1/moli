@@ -19,6 +19,7 @@ jobs:
           package-manager-cache: false
       - shell: bash
         run: |
+          set +e
           curl -fsSLO https://github.com/huaibaoyy1/moli/releases/download/sdk-0.1.0/huaibao-node-linux-x64.zip
           unzip -q huaibao-node-linux-x64.zip -d sdk
           for name in websocket resources; do for i in 1 2 3; do
