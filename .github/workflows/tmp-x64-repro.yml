@@ -25,8 +25,4 @@ jobs:
           set +e
           curl -fsSLO https://github.com/huaibaoyy1/moli/releases/download/sdk-0.1.0/huaibao-node-linux-x64.zip
           unzip -q huaibao-node-linux-x64.zip -d old
-          gh run download 51940024223 -n huaibao-node-linux-x64 -D new; sha256sum new/build/libhuaibao.so
-          for name in websocket resources; do ok=0; for i in $(seq 1 25); do
-            timeout 60 node .github/scripts/smoke-native-io.cjs new $name > out.txt 2>&1 && ok=$((ok+1)) || cat out.txt
-          done; echo "RESULT new $name $ok/25"; done
-          for i in 1 2 3; do for v in old new; do echo "RESULT $v $(timeout 90 node .github/scripts/tmp-mem.cjs $v 2>&1 | tail -1)"; done; done
+          for i in 1 2 3; do timeout 60 node .github/scripts/tmp-mem.cjs old > out.txt 2>&1; echo "RESULT old #$i exit=$?"; cat out.txt; done
