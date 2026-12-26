@@ -106,7 +106,7 @@ const bytes = Buffer.from(await image.arrayBuffer());
 - `content-length` 自动添加；`Content-Type`、`Origin`、`Referer` 需要自己写，写在哪都行。
 - `xhr` 与 `fetch` 只在自定义头较多、散列位置冲突时排法不同；此时 `xhr` 的结果与书写先后有关，请按网站脚本设置的先后写。
 - 从开发者工具复制来的 `Accept: */*`、`Accept-Language`，以及成对的 `Pragma: no-cache` 与 `Cache-Control: no-cache`，视为浏览器自己加的，排在浏览器的默认位置。
-- 带 `Range` 时 `Accept-Encoding` 默认改为 `identity`；带 `If-None-Match` 等条件头时自动加 `Cache-Control: max-age=0`。两者都与 Chrome 相同，自己写了就以自己写的为准。
+- 带 `Range` 时 `Accept-Encoding` 固定发 `identity`；带 `If-None-Match` 等条件头而没写 `Cache-Control` 时，自动加 `Cache-Control: max-age=0`。两者都与 Chrome 相同。
 
 查看实际发出的顺序：
 

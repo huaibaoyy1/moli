@@ -181,7 +181,7 @@ describe("Chrome 154 指纹", () => {
     assert.strictEqual(range.get("accept-encoding"), "identity");
     assert.strictEqual(range.has("cache-control"), false);
     assert.strictEqual((await values({ "If-None-Match": '"a"' })).get("cache-control"), "max-age=0");
-    assert.strictEqual((await values({ Range: "bytes=0-1", "Accept-Encoding": "gzip" })).get("accept-encoding"), "gzip");
+    assert.strictEqual((await values({ "If-None-Match": '"a"', "Cache-Control": "no-store" })).get("cache-control"), "no-store");
   });
 
   test("resourceType: fetch 与 xhr 拒绝非 Chromium 预设", async () => {
