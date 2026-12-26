@@ -419,14 +419,14 @@ mod tests {
     fn default_identity_keeps_network_and_js_brand_order_together() {
         let identity = BrowserIdentityProfile::default();
 
-        assert_eq!(identity.major_version(), "154");
-        assert_eq!(identity.full_version(), "154.0.0.0");
+        assert_eq!(identity.major_version(), "156");
+        assert_eq!(identity.full_version(), "156.0.0.0");
         assert_eq!(identity.platform(), "Windows");
         assert_eq!(identity.navigator_platform(), "Win32");
         assert_eq!(identity.languages(), ["en-US", "en"]);
         assert_eq!(
             identity.sec_ch_ua_value().as_deref(),
-            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
+            Some("\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"")
         );
         assert_eq!(
             identity
@@ -434,7 +434,7 @@ mod tests {
                 .iter()
                 .map(|entry| entry.brand.as_str())
                 .collect::<Vec<_>>(),
-            ["Chromium", "Google Chrome", "Not A(Brand"]
+            ["Not:A-Brand", "Chromium", "Google Chrome"]
         );
     }
 

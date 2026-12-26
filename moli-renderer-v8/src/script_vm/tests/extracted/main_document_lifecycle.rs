@@ -1108,7 +1108,7 @@ async fn main_image_network_terminal_queues_later_load_event_and_retires_delay()
     assert!(request.starts_with("GET /image.png HTTP/1.1"));
     assert!(request_lower.contains("sec-fetch-dest: image"));
     assert!(request_lower.contains("sec-fetch-mode: no-cors"));
-    assert!(request_lower.contains("accept: image/avif,image/webp"));
+    assert!(request_lower.contains("accept: image/jxl,image/avif,image/webp"));
     assert_eq!(
         vm.eval("JSON.stringify({events: __networkImageEvents, complete: document.getElementById('network-image').complete})")
             .expect("pre-terminal image state"),

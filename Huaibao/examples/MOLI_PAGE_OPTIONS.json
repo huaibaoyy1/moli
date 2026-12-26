@@ -5,18 +5,18 @@
   "audioRendering": false,
   "rendering": {"layout": true, "styles": true, "fonts": true},
   "emulation": "chrome_154",
-  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
   "acceptLanguage": "zh-CN,zh;q=0.9",
   "userAgentData": {
     "brands": [
       {
         "brand": "Chromium",
-        "version": "154"
+        "version": "156"
       }
     ],
     "mobile": false,
     "platform": "Windows",
-    "uaFullVersion": "154.0.0.0"
+    "uaFullVersion": "156.0.0.0"
   },
   "memory": {
     "jsHeapSizeLimit": 4395630592

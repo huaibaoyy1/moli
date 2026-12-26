@@ -644,3 +644,18 @@
 - 【发现时间】：20261222。
 - 【清理代价】：小，改为由测试控制送达时机。
 - 【下次跟进】：修改命令队列调度，或单独重跑也失败时。
+
+## S390 与 Chrome 156 的接口差异
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/`（`crypto/install.rs`、`constructor_lengths.rs`、`specs/bulk_specs.rs`、`css_runtime/`）与 `moli-fetch/src/blocking/mod.rs`。
+- 【负债类型】：默认版本已改为 156，下列 154 到 156 的变化尚未补：
+  - `RTCDTMFToneChangeEvent.length` 由 2 变为 1；
+  - 静态方法 `SubtleCrypto.supports()`（`crypto_misc.rs` 有断言写明不存在，需同步）；`encapsulateKey`、`encapsulateBits`、`decapsulateKey`、`decapsulateBits` 已有名字但只是占位；
+  - `RTCPeerConnection` 的静态或实例方法 `startDiagnosticLogging`、`stopDiagnosticLogging`、`cancelDiagnosticLogging`，需先确认正式版是否默认开放；
+  - CSS 属性 `margin-trim`；
+  - 音视频请求的 `Accept-Encoding` 由 `identity;q=1, *;q=0` 变为 `identity`，Moli 目前仍发普通压缩列表；
+  - `Accept` 已声明 `image/jxl`，图片尺寸识别是否支持 JXL 未核对。
+- 【确认状态】：已确认，真 Chrome 154 与 156 实测对比；对照用的 156 是 Chrome for Testing。
+- 【发现时间】：20261226。
+- 【清理代价】：小到中。
+- 【下次跟进】：下一次 Moli 修复，编译前处理。

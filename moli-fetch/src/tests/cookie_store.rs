@@ -416,7 +416,7 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     assert_eq!(
         header_value(&headers, "accept"),
         Some(
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
         )
     );
     assert_eq!(
@@ -440,7 +440,7 @@ fn top_level_navigation_headers_default_to_browser_style_document_navigation() {
     );
     assert_eq!(
         header_value(&headers, "sec-ch-ua"),
-        Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
+        Some("\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"")
     );
     assert_eq!(header_value(&headers, "referer"), None);
     assert_eq!(header_value(&headers, "cache-control"), None);
@@ -645,7 +645,7 @@ fn browser_fetch_and_xhr_subresource_headers_match_chromium_same_origin_shape() 
         assert_eq!(header_value(&headers, "origin"), None);
         assert_eq!(
             header_value(&headers, "sec-ch-ua"),
-            Some("\"Chromium\";v=\"154\", \"Google Chrome\";v=\"154\", \"Not A(Brand\";v=\"99\"")
+            Some("\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"")
         );
         assert_eq!(header_value(&headers, "sec-ch-ua-mobile"), Some("?0"));
         assert_eq!(
@@ -728,7 +728,7 @@ fn browser_image_subresource_headers_use_image_accept_and_destination() {
 
     assert_eq!(
         header_value(&headers, "accept"),
-        Some("image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
+        Some("image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
     );
     assert_eq!(header_value(&headers, "sec-fetch-mode"), Some("no-cors"));
     assert_eq!(header_value(&headers, "sec-fetch-dest"), Some("image"));

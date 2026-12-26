@@ -681,7 +681,7 @@ async fn renderer_location_reload_keeps_browser_navigation_headers() {
     assert_eq!(
         value(axum::http::header::ACCEPT.as_str()).as_deref(),
         Some(
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
         )
     );
     assert_eq!(

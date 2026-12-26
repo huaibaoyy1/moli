@@ -164,11 +164,11 @@ options.fingerprint = {mode: 'full', name: '_main155', cap: 'shape', file: 'Huai
 brand/version是两个字符串字段：brands中的version通常写主版本，fullVersionList写完整版本，不给数字。不要省略元素子字段。下面最小合法例子与完整例子都在固定案例文件中；UA及UAData版本需调用者保持一致，传输emulation是另一独立配置。
 
 ```json
-{"userAgent":"Mozilla/5.0 Chrome/154.0.0.0","userAgentData":{"brands":[{"brand":"Chromium","version":"154"}],"mobile":false,"platform":"Windows"}}
+{"userAgent":"Mozilla/5.0 Chrome/156.0.0.0","userAgentData":{"brands":[{"brand":"Chromium","version":"156"}],"mobile":false,"platform":"Windows"}}
 ```
 
 ```json
-{"userAgent":"Mozilla/5.0 Chrome/154.0.0.0","userAgentData":{"brands":[{"brand":"Chromium","version":"154"}],"mobile":false,"platform":"Windows","platformVersion":"15.0.0","architecture":"x86","model":"","uaFullVersion":"154.0.0.0","fullVersionList":[{"brand":"Chromium","version":"154.0.0.0"}],"bitness":"64","wow64":false,"formFactors":["Desktop"]}}
+{"userAgent":"Mozilla/5.0 Chrome/156.0.0.0","userAgentData":{"brands":[{"brand":"Chromium","version":"156"}],"mobile":false,"platform":"Windows","platformVersion":"15.0.0","architecture":"x86","model":"","uaFullVersion":"156.0.0.0","fullVersionList":[{"brand":"Chromium","version":"156.0.0.0"}],"bitness":"64","wow64":false,"formFactors":["Desktop"]}}
 ```
 
 userAgentData对象本身的未知字段、缺必填字段、brand/version类型不对、UA为空或非法头字符会拒绝。品牌元素当前解析器只读取brand/version，额外键会被忽略，不会形成新能力；仍按这两个字段提供。数组元素不能只写一行“数组”代替说明。

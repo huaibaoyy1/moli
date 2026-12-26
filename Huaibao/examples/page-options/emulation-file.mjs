@@ -6,7 +6,7 @@ try {
   page = await browser.newPage({
     baseDir: process.cwd(),
     emulation: {file: './Huaibao/examples/page-options/transport-profile.example.json'},
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36',
     acceptLanguage: 'zh-CN,zh;q=0.9',
     userAgentData: {brands: [{brand: 'Chromium', version: '154'}, {brand: 'Google Chrome', version: '154'}], mobile: false, platform: 'Windows'},
   });
