@@ -298,6 +298,7 @@ pub(in crate::native_bridge) fn build_collection_wrapper<'s>(
         CollectionKind::FormControlsCollection => -4.0,
         CollectionKind::OptionsCollection => -5.0,
         CollectionKind::RadioNodeList => -6.0,
+        CollectionKind::HtmlAllCollection => unreachable!("document.all is always a live collection"),
     };
     assert!(
         wrapper.set_internal_field(1, v8::Number::new(scope, kind_tag).into()),
