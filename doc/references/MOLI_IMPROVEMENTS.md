@@ -1,5 +1,19 @@
 # Moli 更新与维护记录
 
+## 2026-12-27 / S392 移植上游 8 处兼容性修复（arm64 SDK 已验收）
+
+- 新行为：
+  - `document.all` 是实时集合，每次返回同一对象，不再每次重扫整个文档。
+  - 赋值 `location` 后、新文档提交前，`location` 仍是当前文档的地址；期间用 `pushState` 等新增的历史条目会保留。
+  - `new Worker` 遵守文档的 `worker-src` 及回退指令，被拒绝时异步派发 `error`；策略含 `'strict-dynamic'` 时放行。
+  - `PerformanceObserver.supportedEntryTypes` 每次返回同一个冻结数组；`atob` 拒绝不完整的填充。
+  - 视频、音频首个请求带 `Range: bytes=0-`，`Accept-Encoding` 为 `identity`；样式表声明的字体以样式表地址为 `Referer`。
+  - Linux 上描述符编号超过 1024 时，libcurl 建立的连接不再失败。
+- 对现有脚本的影响：在 `page.evaluate` 里直接赋值 `location` 仍不会发出请求（见 [DEBT.md](../../PLAN/DEBT.md)）；此前读地址会得到新地址，现在得到原地址。不要靠地址变化判断跳转成功，请用 `goto` 或在 `setTimeout` 里赋值。
+- 使用手册：公开配置、API 与 ABI 没有变化。
+- 验收与性能：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S392。
+- 未验证：linux-x64 与 Windows 未编译。
+
 ## 2026-12-22 / S388 第二批 Chrome 154 差异、`addInitScript` 范围与单元测试
 
 - 问题与原因：第二份差异清单（[S388-missing-batch2-triage.md](../../PLAN/S388-missing-batch2-triage.md)）的甲类各项，以及跑通 renderer 单元测试后新发现的偏差。单测此前没有执行过，上游测试的不少期望值也不是 Chrome 154 的行为。

@@ -137,12 +137,11 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 | C15 | `MediaSource.isTypeSupported` 对 vp9、av1、mp3、aac 均为 false；`canPlayType` 对 theora 误报支持。HEVC 取决于 Windows 硬件 | 媒体能力表 | 小 |
 | C16 | `IntersectionObserverEntry.time` 返回 epoch 时间 | 见 `PLAN/DEBT.md` | 小 |
 
-**C1–C6 剩余**（S385 对照发现，未修）：
+**C1–C6 剩余**（S385 对照发现，未修；视频、音频一项已在 S392 改）：
 
 | 差异 | 真 Chrome 154 | Moli |
 | --- | --- | --- |
 | Worker 内的 fetch、`importScripts`、模块依赖 | 不带 `sec-ch-ua*`；`importScripts` 为 `u=0, i`；模块依赖的 `Sec-Fetch-Dest` 为 `worker`、带 `Origin`、`u=1` | 带 `sec-ch-ua*`；`importScripts` 为 `u=1`；依赖为 `empty`、无 `Origin`、`u=1, i` |
-| 视频、音频 | `accept-encoding: identity;q=1, *;q=0` 并带 `range` | 普通压缩列表，无 `range` |
 | `<link rel=prefetch>` | 完整浏览器头加 `sec-purpose` | 只有 Cookie、Referer、UA 等 4 个头 |
 | manifest、icon、`loading=lazy` 图片 | 会请求 | 不请求 |
 | 脚本重复设置同名头 | 合并成一行 | 分两行 |

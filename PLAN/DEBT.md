@@ -359,7 +359,7 @@
 ## `page.evaluate` 内直接改 `location` 不发请求
 
 - 【位置】：Node/DLL 的 `page.evaluate()` 与主框架脚本导航（`moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs`、宿主 evaluate 入口），根因未查。
-- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后 `location.pathname` 立即变为 `/next`，但服务器收不到请求，等 1.5 秒也不加载；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
+- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后服务器收不到请求，等 1.5 秒也不加载；S392 起 `location.pathname` 保持原地址，此前会立即显示 `/next`。`location.assign()`、`reload()`、链接 `click()`、表单 `submit()` 相同；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
 - 【确认状态】：已确认（S383 与 S385 arm64 SDK 的 `location.href=`、`location.assign()` 均复现）。
 - 【发现时间】：20261219。
 - 【清理代价】：待查；修复前调用方用 `setTimeout` 触发。
@@ -653,9 +653,30 @@
   - 静态方法 `SubtleCrypto.supports()`（`crypto_misc.rs` 有断言写明不存在，需同步）；`encapsulateKey`、`encapsulateBits`、`decapsulateKey`、`decapsulateBits` 已有名字但只是占位；
   - `RTCPeerConnection` 的静态或实例方法 `startDiagnosticLogging`、`stopDiagnosticLogging`、`cancelDiagnosticLogging`，需先确认正式版是否默认开放；
   - CSS 属性 `margin-trim`；
-  - 音视频请求的 `Accept-Encoding` 由 `identity;q=1, *;q=0` 变为 `identity`，Moli 目前仍发普通压缩列表；
   - `Accept` 已声明 `image/jxl`，图片尺寸识别是否支持 JXL 未核对。
 - 【确认状态】：已确认，真 Chrome 154 与 156 实测对比；对照用的 156 是 Chrome for Testing。
 - 【发现时间】：20261226。
 - 【清理代价】：小到中。
 - 【下次跟进】：S391 为紧急修复，未处理；下一次改动接口时处理。
+
+## S392 上游修复移植后的遗留
+
+- 【位置】：`moli-renderer-v8/src/` 的 `native_bridge/document/detached_objects/collections.rs`、`context_bootstrap/location_navigation.rs`、`context_bootstrap/worker_host/constructor.rs`；`.cargo/config.toml`。
+- 【负债类型】：
+  - 脱离文档的 `getElementsByTagName` 仍返回快照，不随后续改动更新；
+  - 子 frame 对 `location` 赋值后立刻读到新地址，Chrome 要到提交后才变，上游也只改了顶层；
+  - 嵌套 Worker 未按父 Worker 自己的 `worker-src` 检查；
+  - `HAVE_POLL` 靠编译参数补上，curl-rust 升到含 `9b1ce6195c` 的版本后应删除。
+- 【确认状态】：已确认，来自代码核对，未与 Chrome 逐项实测。
+- 【发现时间】：20261227。
+- 【清理代价】：小到中。
+- 【下次跟进】：改动对应模块，或升级 curl 时。
+
+## moli-protocol-server 有 3 个旧测试失败
+
+- 【位置】：`moli-protocol-server/src/protocol_server/tests/cdp_dynamic_page.rs` 及其子模块：`popup_document_access_keeps_retained_functions_and_checks_borrowed_receivers`、`websocket_cdp_mouse_wheel_scrolls_page_and_honors_prevent_default`、`cdp_ordering_instrumentation_pause_only_allows_io`。
+- 【负债类型】：过期测试或行为差异，未逐个归因。依次为：读取页面里不存在的 `__moliNativeBridge`；滚轮后位置为 380，期望 500；调试暂停时等待命令回复超时 30 秒。
+- 【确认状态】：待确认。改动前的 `cdfebffb01` 上同样失败（Actions 52106975504）；日常单测任务只跑 `moli-renderer-v8`，所以没有暴露。
+- 【发现时间】：20261227。
+- 【清理代价】：待查。
+- 【下次跟进】：改动 CDP 输入、调试暂停或弹窗文档时。

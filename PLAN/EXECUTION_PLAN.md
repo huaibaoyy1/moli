@@ -1211,3 +1211,22 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【修复】`moli-renderer-v8/Cargo.toml` 让 linux-x64 改用普通版 V8 包；冒烟测试增加 `.github/scripts/smoke-native-io.cjs`。
 - 【证据】GitHub x64 机器：旧包打开网页、WebSocket、资源目录各 3 次全部崩溃（Actions 51940024226、51943312827）；新包后两项各 25 次全部通过，另 3 次各打开 20 个网页也正常（Actions 51943168606）。构建 Actions 51940024223，提交 `5ea42fdd4f`。
 - 【代价】linux-x64 失去指针压缩：20 个空白页的常驻内存约 155 MB 变为 183 MB，每页再持有 10 万个对象时约 335 MB 变为 502 MB（Actions 51943385980），与 arm64 同一水平。
+
+## S392 移植上游 8 处兼容性修复（20261227）
+
+- 【状态】arm64 已验收，在分支 `claude/webidl-template-leak`；未合并，未编其余平台。
+- 【前置】盘点上游到 `c85ba0b56b`，用 `sdk-0.1.1` 的 arm64 包实测，8 处问题都能复现。用户同意先改这 8 处、只测 arm64；V8 升级到 158 另开一批。
+- 【已改】
+  - 描述符编号超过 1024 时 WebSocket 连接失败：`.cargo/config.toml` 为 Linux 的 C 依赖定义 `HAVE_POLL`，libcurl 改用 `poll()`。上游 `ba6ad896eb` 是把 curl 从 8.19 换到 8.23，另带 40 多个提交，本批不跟。
+  - `document.all` 改为实时集合，每次返回同一对象（`ff6afc3893`）。
+  - 赋值 `location` 后、新文档提交前仍读到当前文档的地址；期间新增的历史条目保留（`f8e10f2479`）。
+  - `new Worker` 遵守文档的 `worker-src` 及回退指令，被拒绝时异步派发 `error`（`e6a74d0b4b`）。
+  - `PerformanceObserver.supportedEntryTypes` 每次返回同一个冻结数组（`5f2527326d`）。
+  - `atob` 拒绝不完整的填充（`9f0ef333e9`）。
+  - 视频、音频首个请求带 `Range: bytes=0-`，`Accept-Encoding` 随之为 `identity`（`46bc4429eb`）。
+  - 样式表声明的字体以样式表地址为 `Referer`（`e6b3083726`）。
+  - 验收中补修：策略含 `'strict-dynamic'` 时放行 Worker（对照 Chromium 源码）；跟随跳转前先发布旧文档的事件（`cf8e4fcab6`，SDK 不走该路径）。
+- 【证据】arm64 包 Actions 52103739188（`9b1cf1eb48`）：`scripts/gc-bench/s392-accept.cjs` 16 项通过，占用 1500 个描述符时连接正常；原有回归 10 组、页面选项 83 项通过。单测 9059 条全部通过（Actions 52103742057）；渲染核心之外的新增测试 Actions 52103739699、52105122999 通过；协议服务另有 3 条旧测试失败，改动前的 `cdfebffb01` 上同样失败（Actions 52106975504），见 [DEBT.md](DEBT.md)。
+- 【性能】与 `sdk-0.1.1` 交替 7 轮取中位数：4000 节点页面读 `document.all` 由 17.7 ms 变为 0.006 ms，改动 DOM 后再读由 15.9 ms 变为 0.15 ms，`supportedEntryTypes` 由 4.4 µs 变为 0.9 µs；启动、开页、跳转、执行、内存均在波动范围内。脚本 `scripts/gc-bench/s392-perf-compare.cjs`。
+- 【未验证】未编 linux-x64 与 Windows；未用真 Chrome 逐项对照。编其余平台前先问用户。
+- 【回滚】还原提交 `9925fe2a28` 至 `c4386df88a`。
