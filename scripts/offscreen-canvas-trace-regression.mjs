@@ -68,20 +68,21 @@ try {
   }
   const parts = (await readdir(cwd)).filter(name => /^moli-webidl-\d+-\d+\.log$/.test(name));
   const log = (await Promise.all(parts.map(name => readFile(join(cwd, name), 'utf8')))).join('\n');
-  const lines = log.split(/\r?\n/);
-  const constructor = lines.filter(line => /operation="OffscreenCanvas\.constructor"/.test(line));
-  const windowRows = constructor.filter(line => line.includes('window-constructor.js') && !line.includes('blob:'));
-  const workerRows = constructor.filter(line => line.includes('blob:'));
+  const lines = log.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).filter(row => row.event === 'call');
+  const inWindow = row => row.source.includes('window-constructor.js') && !row.source.includes('blob:'), inWorker = row => row.source.includes('blob:');
+  const constructor = lines.filter(row => row.operation === 'OffscreenCanvas.constructor');
+  const windowRows = constructor.filter(inWindow);
+  const workerRows = constructor.filter(inWorker);
   const audit = Object.fromEntries(['URL.constructor', 'TextEncoder.constructor', 'ReadableStream.constructor', 'DOMMatrix.constructor', 'MessageEvent.constructor', 'Event.isTrusted'].map(name => {
-    const matched = lines.filter(line => line.includes(`operation="${name}"`));
-    return [name, { window: matched.filter(line => line.includes('window-constructor.js') && !line.includes('blob:')).length, worker: matched.filter(line => line.includes('blob:')).length }];
+    const matched = lines.filter(row => row.operation === name);
+    return [name, { window: matched.filter(inWindow).length, worker: matched.filter(inWorker).length }];
   }));
-  console.log(JSON.stringify({ traceEnabled, getterRows: lines.filter(line => line.includes('OffscreenCanvas.width')).length, offscreenWindow: windowRows.length, offscreenWorker: workerRows.length, audit, matrixAvailable }));
+  console.log(JSON.stringify({ traceEnabled, getterRows: lines.filter(row => row.operation === 'OffscreenCanvas.width').length, offscreenWindow: windowRows.length, offscreenWorker: workerRows.length, audit, matrixAvailable }));
   for (const rows of [windowRows, workerRows]) {
     assert.equal(rows.length, traceEnabled ? 3 : 0);
     if (!traceEnabled) continue;
-    assert(rows.some(line => line.includes('args="300,150"') && line.includes('status="returned"')));
-    assert(rows.some(line => line.includes('args="300"') && line.includes('status="threw"')));
+    assert(rows.some(row => row.args.join() === '300,150' && row.status === 'returned'));
+    assert(rows.some(row => row.args.join() === '300' && row.status === 'threw'));
   }
   for (const name of ['URL.constructor', 'TextEncoder.constructor']) {
     assert.deepEqual(audit[name], { window: traceEnabled ? 1 : 0, worker: traceEnabled ? 1 : 0 }, name);
@@ -90,9 +91,9 @@ try {
     const expected = traceEnabled ? 2 : 0;
     assert.deepEqual(audit[name], { window: expected, worker: name === 'DOMMatrix.constructor' && !matrixAvailable[1] ? 0 : expected }, name);
     if (!traceEnabled) continue;
-    const matches = lines.filter(line => line.includes(`operation="${name}"`) && (line.includes('window-constructor.js') || line.includes('blob:')));
-    for (const group of [matches.filter(line => !line.includes('blob:')), matches.filter(line => line.includes('blob:'))]) {
-      if (group.length) assert(group.some(line => line.includes('status="returned"')) && group.some(line => line.includes('status="threw"')), name);
+    const matches = lines.filter(row => row.operation === name && (inWindow(row) || inWorker(row)));
+    for (const group of [matches.filter(inWindow), matches.filter(inWorker)]) {
+      if (group.length) assert(group.some(row => row.status === 'returned') && group.some(row => row.status === 'threw'), name);
     }
   }
 } finally {
