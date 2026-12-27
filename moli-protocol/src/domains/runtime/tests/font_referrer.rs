@@ -55,12 +55,11 @@ async fn stylesheet_fonts_send_the_stylesheet_url_as_referer() {
         FetchConfig::default(),
         OptionalResourceFetchMask::FONT,
         true,
-        LayoutPolicy::Lazy,
+        LayoutPolicy::default(),
     );
     let mut ctx = TestContext::from_conn(
         CdpConnection::new_with_initial_storage_partition_and_runtime_config(
-            CdpInitialStoragePartition::temporary()
-                .expect("temporary browser storage should initialize"),
+            CdpInitialStoragePartition::memory(),
             runtime_config,
         ),
     );

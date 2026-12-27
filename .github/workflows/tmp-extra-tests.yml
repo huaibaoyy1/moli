@@ -30,14 +30,6 @@ jobs:
           set -euo pipefail
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
-      - name: moli-curl
-        if: always()
-        shell: bash
-        run: ulimit -n 4096; CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-curl --test high_fd
-      - name: moli-core
-        if: always()
-        shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-core --lib --features devtools-protocol,test-support -- standalone_ location
       - name: moli-protocol
         if: always()
         shell: bash

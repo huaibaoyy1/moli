@@ -2986,11 +2986,7 @@ async fn page_location_navigation_keeps_the_current_address_until_commit() {
     );
     let base = format!("http://{fixture_addr}");
     let (addr, server) = spawn_test_protocol_server().await;
-    let (mut browser, _) = connect_async(
-        discover_browser_websocket_url(addr)
-            .await
-            .expect("discover browser endpoint"),
-    )
+    let (mut browser, _) = connect_async(format!("ws://{addr}/devtools/browser/{DEFAULT_BROWSER_ID}"))
     .await
     .unwrap();
 

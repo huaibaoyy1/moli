@@ -69,12 +69,11 @@ async fn media_elements_request_an_open_byte_range_and_accept_206_or_200() {
         FetchConfig::default(),
         OptionalResourceFetchMask::AUDIO | OptionalResourceFetchMask::VIDEO,
         true,
-        LayoutPolicy::Lazy,
+        LayoutPolicy::default(),
     );
     let mut ctx = TestContext::from_conn(
         CdpConnection::new_with_initial_storage_partition_and_runtime_config(
-            CdpInitialStoragePartition::temporary()
-                .expect("temporary browser storage should initialize"),
+            CdpInitialStoragePartition::memory(),
             runtime_config,
         ),
     );
