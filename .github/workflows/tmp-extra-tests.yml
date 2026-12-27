@@ -32,7 +32,8 @@ jobs:
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
       - name: 补齐旧测试缺的字段
-        run: sed -i '257s/class_name: None, debug/class_name: None, interface: PROBE.interface, debug/' moli-webapi-declare/src/debug.rs
+        run: |
+          sed -i '257s/class_name: None, debug/class_name: None, interface: PROBE.interface, debug/' moli-webapi-declare/src/debug.rs
       - name: V8 绑定与平台
         if: always()
         shell: bash
