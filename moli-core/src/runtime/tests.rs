@@ -2746,7 +2746,7 @@ async fn standalone_precommit_navigation_failure_keeps_current_document() -> Res
         .expect_err("connection failure should reject the navigation initiator");
     assert!(
         error.to_string().contains("Cannot navigate")
-            || error.to_string().contains("curl request failed")
+            || error.to_string().contains("wreq request failed")
             || error.to_string().contains("connect")
             || error.to_string().contains("Connection"),
         "unexpected navigation failure: {error:#}"

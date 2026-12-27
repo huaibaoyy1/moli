@@ -400,10 +400,15 @@ impl RendererOwnerHandle {
         if should_follow_pending_navigation
             && entry.page_vm().vm().has_pending_location_navigation()
         {
-            debug_assert!(
-                turn_records.is_empty(),
-                "commands that follow a pending navigation cannot drop command-turn output records"
-            );
+            // 跟随跳转前先发布旧文档已产生的事件；目标可能不返回文档，此时旧文档继续存在。
+            if !turn_records.is_empty() {
+                entry
+                    .page_vm()
+                    .append_renderer_command_output_records(turn_records);
+                if let Some(output) = entry.page_vm_mut().settle_renderer_output_publication() {
+                    self.publish_renderer_output(output);
+                }
+            }
             return self.continue_live_page_pending_navigation(
                 token,
                 entry,
