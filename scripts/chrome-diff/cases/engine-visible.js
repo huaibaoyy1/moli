@@ -37,6 +37,10 @@ self.TESTS = [];
       body.dispatchEvent(new Event(name.slice(2))); row.push(self.bodyCalls); body.removeAttribute(name); row.push(typeof self[name]); return row;
     })],
     ['设置处理函数不留下可见属性', () => { const el = document.createElement('div'); el.onclick = () => {}; el.setAttribute('onkeydown', '1'); el.onkeydown; return Reflect.ownKeys(el).map(String); }],
+    ['没有颜色表的占位 GIF', () => Promise.all(['R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', 'R0lGODlhAQABAAAAACwAAAAAAQABAAA=', 'R0lGODlhAQABAAAAACw='].map(data => new Promise(resolve => {
+      const img = new Image(), ctx = document.createElement('canvas').getContext('2d');
+      img.onload = () => { ctx.drawImage(img, 0, 0); resolve('load ' + img.naturalWidth + ' ' + ctx.getImageData(0, 0, 1, 1).data); }; img.onerror = () => resolve('error'); img.src = 'data:image/gif;base64,' + data;
+    })))],
     ['onload 属性仍生效', async () => { const script = document.createElement('script'); script.src = '/empty.js'; const done = new Promise(resolve => { script.onload = event => resolve(event.type); }); document.head.append(script); return done; }],
   ];
 })();

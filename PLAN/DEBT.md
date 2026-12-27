@@ -694,18 +694,14 @@
 
 按[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)确认后的缺陷登记在这里，新条目照手册的格式追加。
 
-### S394 Trusted Types 等行为差异
+### S394 修复后仍有的差异
 
-- 【位置】：`moli-renderer-v8/src/context_bootstrap/trusted_types.rs` 与各写入入口；`moli-renderer-v8/src/native_bridge/context_host/child_events.rs` 等事件派发处。
-- 【负债类型】：
-  - 要求 Trusted Types 的页面，下列入口没有检查、不触发违规事件、不调用默认策略：`setAttribute`、`setAttributeNS`、`setAttributeNode`、`document.write`、`execCommand('insertHTML')`、`iframe.srcdoc`、`embed.src`、`object.data`、SVG 脚本的 `href`；
-  - `createPolicy` 可以重复创建 `default` 并覆盖原策略；限定策略名时不拒绝重名，禁用的名字不触发 `securitypolicyviolation`；
-  - `TrustedHTML` 等多出 `valueOf`、成员顺序不同，`toString` 接受其他 Trusted 类型；`getAttributeType` 不区分命名空间；默认策略处理 `Function` 时源码少外层括号；多数报错文字不同；
-  - `setHTML('<b>1</b>')` 得到空字符串，Chrome 保留内容；
-  - 派发 `load`、`readystatechange` 时经网页可见的 `onload`、`onreadystatechange`、`document.body` 读取处理函数，网页包装这些属性就能看到多余调用，Chrome 没有；`new URL()` 内部同样会调用网页可见的 `URLSearchParams`；
-  - 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算；
-  - `SVGElement` 的 `tabIndex`、`HTMLUListElement` 的 `compact` 等手写成员不拒绝错误的 receiver，`AudioNode` 等报错文字多了后缀；完整清单用 `scripts/chrome-diff` 的 `scan` 生成。
-- 【确认状态】：已确认，与 Chrome 159.0.8154.112（Linux arm64）对照；除事件派发、`URLSearchParams` 与列号外，另用 156.0.8078.80 排除了版本差异。Trusted Types 的属性写入、`document.write`、`iframe.srcdoc`、`embed.src`、`object.data` 与 `createPolicy` 已用原生 hook 顶替确认，其余只有对照结果。
-- 【发现时间】：20261227。
-- 【清理代价】：中。
-- 【下次跟进】：用户已同意修复，等确认开始。
+与 Chrome 159.0.8154.112（Linux arm64）对照得出，20261227。均为待修复，未经 hook 确认，除注明外影响很小。
+
+- `<iframe>` 里 body 的 `onresize`、`onmessage` 等内容属性不转给该 iframe 的 `window`，只有 `onload`、`onstorage` 有效；主文档已修。位置：`moli-renderer-v8/src/native_bridge/element/event_handlers/body_window.rs`。**会让网页的处理函数不执行。**
+- `body.onunhandledrejection`、`body.onrejectionhandled` 恒为 `null`，Chrome 里读写的是 `window` 的同名属性。位置：同上，声明在 `base_prototypes/html.rs`。
+- `window.onerror`、`onunhandledrejection`、`onrejectionhandled` 总是先于同一事件的 `addEventListener` 监听器执行，Chrome 按登记先后。位置：`moli-renderer-v8/src/context_bootstrap/window_events/`。
+- `Sanitizer` 的 `replaceElementWithChildren`、`allowElement` 等修改方法不生效，返回 `false`；只有 `setComments`、`setDataAttributes` 有效。位置：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
+- 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算。HTML 解析器只给行号，修复要改解析器。
+- `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`HTMLDocument`、`XMLDocument` 构造报错里写成 `Document`；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。
+- 复查方法：`scripts/chrome-diff` 的 `scan`、`engine-visible`、`set-html` 三个用例。`LanguageModel`、`Summarizer`、`Notification.requestPermission` 的不同来自 Chrome 要下载模型或等用户点允许，不算缺陷；`measureText` 返回 0 是按配置返回的设计，也不算。
