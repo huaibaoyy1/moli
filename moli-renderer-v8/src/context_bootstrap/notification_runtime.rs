@@ -939,9 +939,6 @@ fn initialize_notification_object<'s>(
         onerror: (),
         onshow: (),
         onclose: (),
-        add_event_listener: (),
-        remove_event_listener: (),
-        dispatch_event: (),
     }
     .initialize(scope, notification)
     .expect("Notification declaration should initialize");
