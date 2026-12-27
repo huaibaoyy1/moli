@@ -36,6 +36,8 @@ struct MoliTraceEvent {
   int32_t value_count;
   int32_t is_construct;
   int32_t is_plain_move;  // The bytecode only copies a value around.
+  int32_t reads_accumulator;   // `accumulator` is an input of `op`.
+  int32_t writes_accumulator;  // The next step event carries the result.
   v8::Local<v8::Value> accumulator;
 };
 

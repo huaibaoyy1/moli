@@ -250,6 +250,10 @@ void MoliTraceStep(Isolate* isolate, Handle<BytecodeArray> bytecode_array,
   event.values = values.data();
   event.value_count = static_cast<int32_t>(values.size());
   event.is_plain_move = step.plain_move;
+  event.reads_accumulator =
+      interpreter::Bytecodes::ReadsAccumulator(step.bytecode);
+  event.writes_accumulator =
+      interpreter::Bytecodes::WritesAccumulator(step.bytecode);
   event.accumulator = MoliToLocal(isolate, *accumulator);
   moli_trace_callback(reinterpret_cast<v8::Isolate*>(isolate), &event);
 }
