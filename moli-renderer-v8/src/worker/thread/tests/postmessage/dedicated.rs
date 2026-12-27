@@ -461,7 +461,7 @@ async fn worker_notification_data_rejects_webassembly_module_for_storage() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#""function|default|2|function|plain|0|42|true|true|TypeError|DataCloneError|DataCloneError|true|false""#
+        r#""function|default|2|undefined|plain|0|42|true|true|TypeError|DataCloneError|DataCloneError|true|false""#
     );
 }
 
@@ -471,12 +471,8 @@ async fn worker_notification_permission_tracks_permission_overrides() {
     let mut handle = spawn_test_worker_with_options(
         WorkerSpawnOptions::new(
             r#"
-            (async () => {
-              const requested = await Notification.requestPermission();
-              postMessage([Notification.permission, requested].join("|"));
-            })().catch(error => {
-              postMessage("error:" + error.name);
-            });
+            // Chrome 156：`requestPermission` 只在窗口出现，Worker 里只能读取结果。
+            postMessage([Notification.permission, typeof Notification.requestPermission].join("|"));
             "#
             .into(),
             "https://example.test/worker-notification-permission.js".into(),
@@ -496,7 +492,7 @@ async fn worker_notification_permission_tracks_permission_overrides() {
         .await
         .expect("timed out")
         .expect("channel closed");
-    assert_eq!(expect_post_json(msg), r#""granted|granted""#);
+    assert_eq!(expect_post_json(msg), r#""granted|undefined""#);
 }
 
 #[tokio::test]
