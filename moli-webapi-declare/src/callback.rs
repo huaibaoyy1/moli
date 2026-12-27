@@ -23,14 +23,15 @@ pub fn invoke_web_api_constructor<'s>(
         name if name.ends_with("option_constructor_callback") => "Option",
         _ => interface.name(),
     };
-    if crate::throw_constructor_misuse(scope, &args, name) { return; }
     let receiver = args.this();
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
     #[cfg(debug_assertions)]
     let trace = crate::trace::capture(scope, &args, interface.name(), "constructor", _callback_name);
-    callback(scope, args, rv);
-    if !scope.has_caught() && scope.can_continue()
+    // 用错构造器时直接抛错，不进入回调；放在记录开始之后，网页的这类试探才会出现在日志里。
+    let misused = crate::throw_constructor_misuse(scope, &args, name);
+    if !misused { callback(scope, args, rv); }
+    if !misused && !scope.has_caught() && scope.can_continue()
         && let Some(object) = v8::Local::<v8::Object>::try_from(rv.get(scope)).ok().or(construct.then_some(receiver))
         && let Err(error) = interface.initialize(scope, object)
     {
