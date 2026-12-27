@@ -1230,3 +1230,19 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【性能】与 `sdk-0.1.1` 交替 7 轮取中位数：4000 节点页面读 `document.all` 由 17.7 ms 变为 0.006 ms，改动 DOM 后再读由 15.9 ms 变为 0.15 ms，`supportedEntryTypes` 由 4.4 µs 变为 0.9 µs；启动、开页、跳转、执行、内存均在波动范围内。脚本 `scripts/gc-bench/s392-perf-compare.cjs`。
 - 【未验证】未编 linux-x64 与 Windows；未用真 Chrome 逐项对照。编其余平台前先问用户。
 - 【回滚】还原提交 `9925fe2a28` 至 `c4386df88a`。
+
+## S393 升级 V8 158 与 Temporal 精度（20261227）
+
+- 【状态】arm64 已验收，在分支 `claude/webidl-template-leak`；未合并，未编其余平台。
+- 【前置】S392 完成后用户要求“开始升级 V8 到 158，顺便把 Temporal 精度修了”；范围为先只编译和测试 arm64，不合并、不发布。
+- 【已改】
+  - vendor V8 由 152.2.0（15.2.124.1）换为 denoland 官方 158.1.0（15.8.62.23），以上游 `6c16bfbed6` 的目录为底三方合并本地桥接；`deno_v8` 用官方 0.6.0，`serde_v8` 0.323.0，删除 `vendor/deno_v8-0.3.0`。没有用上游的 `moli_v8` 包。
+  - libc++ 头文件与配置换成 rusty_v8 `v158.1.0` 固定的提交，来源与摘要见 `vendor/v8-158.1.0/moli_build/README.md`。
+  - `platform_ext.cc` 补齐 `v8__Platform__NewCustomPlatform` 新增的 `wrap_page_allocator` 参数。C 链接不检查参数个数，漏改能通过编译但会传错值，下次升级必须人工核对。
+  - 合成模块求值改为返回 Promise（158 起不返回会中止进程）；Wasm 循环依赖在实例化前拒绝。
+  - 去掉 158 已默认开启的 JS 开关。158 默认开启的 JS 特性与 Chrome 156 自带的 15.6.75.54 相同。
+  - `Temporal.Now` 由 `moli_v8_platform::install_isolation_policy` 按 Realm 安装取时函数：普通页面 100 微秒，跨源隔离页面 5 微秒，返回整数纳秒。依据 Chromium 156.0.8078.99 的 `V8Initializer::InitializeContext`。`Date` 按 `gin::V8Platform` 固定用 5 微秒档。
+- 【证据】arm64 包 Actions 52114418195（`673fe1e644`）：`scripts/gc-bench/s393-v8-158.cjs` 15 项、`s392-accept.cjs`、原有回归 10 组、页面选项 83 项全部通过。单测 9059 条全部通过（Actions 52114429895），没有出现跨 isolate 报错。V8 绑定测试与升级前对照，见 [DEBT.md](DEBT.md) 中的 6 个旧失败。
+- 【性能】见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S393。
+- 【未验证】未编 linux-x64 与 Windows；Temporal 精度依据 Chromium 源码，未用真 Chrome 实测。linux-x64 发布前必须重跑 `.github/scripts/smoke-native-io.cjs`。编其余平台前先问用户。
+- 【回滚】还原 `53dde4864d` 至本节所在提交。

@@ -169,7 +169,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 - `pow` 与 `**` 不用换：`pow` 在 2004 个输入上与 Linux 版 Firefox 0 差异。
 - 算法来源：Firefox 仓库 `modules/fdlibm/src`（SunPro/FreeBSD 宽松许可，保留文件头）。**直接编译原 C++ 源码，不要手工移植成 Rust**：已验证原源码编译后 44088 个结果 0 差异（pow 用 glibc）。必须加 `-ffp-contract=off`，否则 arm64 会合并 FMA。
 - `hypot` 三个及以上参数不是 fdlibm，而是 `js/src/builtin/Math.cpp` 里的 `hypot_step` 循环，需照该算法写。
-- 编译落点：参考 `vendor/v8-152.2.0/moli_build/bootstrap.rs` 的 `build_moli_v8_ext`，或单独 crate 用 `cc` 编译；新增构建输入须同步 `.github/scripts/check-core-inputs.mjs`。
+- 编译落点：参考 `vendor/v8-158.1.0/moli_build/bootstrap.rs` 的 `build_moli_v8_ext`，或单独 crate 用 `cc` 编译；新增构建输入须同步 `.github/scripts/check-core-inputs.mjs`。
 - 安装点共四处，必须全部覆盖，且与时区/locale 是否配置无关（现有 `date_locale_runtime::install` 就在这些位置）：
   - 主文档 `moli-renderer-v8/src/script_vm/document_settings.rs`
   - 子 Realm/iframe `script_vm/post_parse.rs`（注意 `MainDefault` 分支不在此安装）
@@ -220,7 +220,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 ### W7 从源码编 V8（可选）
 
 - 用途：报错文本、语法错误、引擎抛出的错误对象属性、`InternalError`。只有它能解决这些。
-- 做法：fork `denoland/rusty_v8`，产出三平台静态库，用 `RUSTY_V8_ARCHIVE` 链接。仓库里精简过的 `vendor/v8-152.2.0` 缺源码，不能直接 `V8_FROM_SOURCE=1`。
+- 做法：fork `denoland/rusty_v8`，产出三平台静态库，用 `RUSTY_V8_ARCHIVE` 链接。仓库里精简过的 `vendor/v8-158.1.0` 缺源码，不能直接 `V8_FROM_SOURCE=1`。
 - 按身份切换报错文本需要让 V8 知道当前 isolate 的身份，这部分还没有设计。
 - 即使完成，执行耗时、JIT 与 GC 特征仍与 Firefox/Safari 不同。
 

@@ -236,7 +236,9 @@ S194 中“`650a15fa7e` 已接”的记录不实，以本节为准。
 | 媒体 `Range` | `46bc4429eb` | 无 |
 | 字体 `Referer` | `e6b3083726` | 来源地址保存在本地 `css_resource_urls.rs` |
 
-未接：V8 158（`6c16bfbed6` 等）另开一批；懒加载图片用户决定不做。
+懒加载图片用户决定不做。
+
+同日接入 V8 158（S393）：以 `6c16bfbed6` 的 vendor 目录与核心适配为准，保留本地的时钟平台、异常上下文、ICU 与 SharedArrayBuffer 桥接，以及拆分后的 `moli_build/`。没有接：上游后来改用的 `moli_v8` 包、`context_disposed_notification` 调用、iOS/Android/OHOS 的 CDP 与脚本改动（构建脚本里的分支随目录带入，本地不构建这些平台）。
 
 ## 必须守住的本地合同
 

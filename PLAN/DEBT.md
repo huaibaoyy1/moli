@@ -9,15 +9,6 @@
 - 【清理代价】：只改文档为小改动；改默认行为需全量核对未写receiver的成员并跑receiver/错误文本回归。
 - 【下次跟进】：维护WebIDL派生宏或新增成员需要receiver合同时处理。
 
-## V8原子更新旧名称警告
-
-- 【位置】：vendor/v8-152.2.0/src/isolate.rs:2392，fetch_update调用。
-- 【负债类型】：编译器已弃用的API名称，当前仍可编译，非本轮Linux ABI修复引入。
-- 【确认状态】：待确认（编译器明确建议try_update，尚未专项评估此vendor迁移）。
-- 【发现时间】：20261209。
-- 【清理代价】：简单替换并运行对应isolate生命周期回归，须随vendored上游维护核对。
-- 【下次跟进】：下次更新vendored V8/Rust工具链或维护isolate生命周期时处理，不混入本次C++ ABI修复。
-
 ## CSS命名属性赋值吞掉值转换异常
 
 - 【位置】：`moli-renderer-v8/src/native_bridge/element/styles/named.rs`，`set_live_style_named_property_value`的`property_string_value(...).unwrap_or_default()`。
@@ -26,7 +17,6 @@
 - 【发现时间】：20261208。
 - 【清理代价】：修正转换None分支直接返回并传播原异常，需公开错误行为确认和命名setter回归。
 - 【下次跟进】：用户授权该错误行为修正或独立维护CSS参数转换时；本轮只优化内部成本，不混入修复。
-
 
 ## fast脚本预热return后的按压流程不可达
 
@@ -258,12 +248,10 @@
 - 【位置】：PLAN/ERRORS.md；【负债类型】：历史日志类文档超长；【确认状态】：待确认（当前存量超过900非空行，新增性能条目已另分册）；【发现时间】：20261208。
 - 【清理代价】：按类别拆分并保留现有入口/锚点，需核对各阶段引用；【下次跟进】：独立台账整理任务，避免在当前性能诊断中扩大文档迁移范围。
 
-
 ## clean脚本并发结果未等待
 
 - 【位置】：walmart/moli-dll-clean.js::main，两次Promise.allSettled；【负债类型】：任务结果未消费，失败被静默吸收，固定等待后无法证明全部finally已结束；【确认状态】：待确认（当前为用户主动剥离负载的实验脚本，暂不改）；【发现时间】：20261208。
 - 【清理代价】：等待合并后的任务Promise并汇总错误，不改变Page内部逻辑；【下次跟进】：用户恢复完整入口或将该脚本作为稳定并发基准时处理。
-
 
 ## 旧ABI回归将关闭后的取消当作成功JSON
 
@@ -680,3 +668,24 @@
 - 【发现时间】：20261227。
 - 【清理代价】：待查。
 - 【下次跟进】：改动 CDP 输入、调试暂停或弹窗文档时。
+
+## S393 升级 V8 158 后的遗留
+
+- 【位置】：`vendor/v8-158.1.0`（官方预编译包）；`moli-renderer-v8/src/module_runtime/`、`worker/module_runtime/`。
+- 【负债类型】：
+  - 两条报错文字比 Chrome 156 多带出错的值：`Invalid atomic access index: 5`、`Invalid value -1: not (convertible to) a safe integer`。文字在预编译包里，只有自编 V8 才能改；
+  - 模块加载器没有 `text` 类型，`import x from "./a.txt" with { type: "text" }` 在页面与 Worker 都不可用，Chrome 156 已默认开启；
+  - 部分原生接口单次多约 0.1–3 微秒，4000 节点页面打开慢约 3%；158 的绑定新增了“作用域与句柄属于同一 isolate”的检查，是否由它引起未做归因。
+- 【确认状态】：前两条已确认（对照 Chrome 156 所带 V8 `935e47577827` 的源码并实测）；第三条已实测，原因待确认。
+- 【发现时间】：20261227。
+- 【清理代价】：`text` 模块中等，其余依赖自编 V8 或改 vendor。
+- 【下次跟进】：做 Firefox/Safari 身份需要自编 V8 时一并处理报错文字；用户需要 `import text` 时单独做。
+
+## 接口声明与参数转换模块有 6 个旧测试失败
+
+- 【位置】：`moli-webapi-declare/tests/{declare,receivers}.rs` 共 4 条、`moli-webidl/tests/{dictionaries,sequences}.rs` 共 2 条。
+- 【负债类型】：过期测试，未逐个归因；多数报 `1 argument required, but only 0 present.` 或报错前缀与断言不同，疑似以前改参数检查与报错文字后没有同步。另外 `moli-v8-platform` 的 `unused_owner_queries_…` 与 `real_isolate_profile_…` 须逐条独占进程运行，同进程并行会互相干扰。
+- 【确认状态】：待确认。升级前的 `1223ed66a2` 上同样失败（Actions 52112822707）；日常单测只跑 `moli-renderer-v8`，所以没有暴露。
+- 【发现时间】：20261227。
+- 【清理代价】：小。
+- 【下次跟进】：改动 WebIDL 派生宏或参数转换时。

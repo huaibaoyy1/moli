@@ -1,5 +1,19 @@
 # Moli 更新与维护记录
 
+## 2026-12-27 / S393 升级 V8 158 与 Temporal 精度（arm64 SDK 已验收）
+
+- 新行为：
+  - JS 引擎由 V8 15.2 升到 15.8.62.23。
+  - `Temporal.Now` 不再给出未取整的纳秒：普通页面按 100 微秒、跨源隔离页面按 5 微秒取整，页面与 Worker 相同；`Date` 与 Chrome 一样按 5 微秒档取整后再截到毫秒。
+- 对现有脚本的影响：公开配置、API 与 ABI 没有变化。大小可变的 `ArrayBuffer` 行为不变。
+- 验收：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S393。
+- 性能（与升级前的 S392 包交替运行，取中位数）：
+  - 纯 JS 计算、JSON、正则、排序持平（±4% 以内）；首次启动 40.1 → 37.7 ms，新建页面 10.2 → 9.9 ms，20 个网页内存 335 → 341 MB，均在波动范围内或接近。
+  - 原生接口单次略慢：`firstChild` 0.70 → 0.85 µs，`createElement` 7.4 → 7.8 µs，`document.all.length` 5.9 → 7.2 µs，`dispatchEvent` 54.7 → 57.7 µs；`id`、`getAttribute`、`getElementById` 持平。
+  - 4000 节点网页打开 104.4 → 107.5 ms（慢约 3%），小网页持平。
+- 已知差异：两条报错文字与 Chrome 156 不同、不支持 `import text`，见 [DEBT.md](../../PLAN/DEBT.md)。
+- 未验证：linux-x64 与 Windows 未编译。
+
 ## 2026-12-27 / S392 移植上游 8 处兼容性修复（arm64 SDK 已验收）
 
 - 新行为：
