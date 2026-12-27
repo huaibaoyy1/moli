@@ -304,6 +304,7 @@ pub(crate) use self::indexed_db::{
     flush_indexed_db_task_by_id, flush_next_indexed_db_task, indexed_db_has_pending_tasks,
     ensure_indexed_db_runtime_state, retain_indexed_db_state_in_retired_realm,
     set_indexed_db_manager_for_context, set_worker_indexed_db_task_wake_for_context,
+    idb_event_target_add_event_listener_callback, idb_event_target_dispatch_event_callback, idb_event_target_remove_event_listener_callback, is_indexed_db_event_target,
 };
 pub use self::indexed_db::{
     Key as IndexedDbKey, ObjectStoreOptions as IndexedDbObjectStoreOptions,
@@ -331,7 +332,7 @@ pub(crate) use self::javascript_url::{
 };
 pub(crate) use self::location_runtime::sync_global_location_runtime_state;
 pub(crate) use self::location_runtime::{
-    sync_document_location_runtime_state_from_window,
+    install_public_location_accessor, sync_document_location_runtime_state_from_window,
     sync_window_location_history_navigation_runtime_surface, sync_window_location_runtime_state,
 };
 pub(crate) use self::media_cues::set_text_track_cue_track;

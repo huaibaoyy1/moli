@@ -273,6 +273,9 @@ impl NativeBridgeBindings {
         if matches!(wrapper_kind, WrapperKind::Window) {
             window::sync_window_wrapper_function_identity(scope, wrapper);
         }
+        if matches!(prototype_name, "HTMLDocument" | "XMLDocument") {
+            crate::context_bootstrap::install_public_location_accessor(scope, wrapper);
+        }
         if matches!(wrapper_kind, WrapperKind::Node) {
             let descriptor = node_bridge_descriptor(prototype_name).unwrap_or_else(|| {
                 panic!("missing native bridge descriptor for `{prototype_name}`")

@@ -20,7 +20,6 @@ use super::super::{
     media_queries::install_media_query_list_template_bindings,
     media_source::install_media_source_template_bindings,
     message_ports::install_message_port_template_bindings,
-    navigation_callbacks::{document_location_getter, document_location_setter},
     navigation_surface::{install_history_bindings, install_navigation_bindings},
     navigator_runtime::{
         install_navigator_template_bindings, install_screen_template_bindings,
@@ -99,17 +98,6 @@ struct CssStyleDeclarationTemplateMethodsDeclaration {
     remove_property: (),
     #[webapi(method = "setProperty", length = 2, callback = crate::detached_css_style::style_set_property_callback)]
     set_property: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLDocument, receiver = web_api_interfaces::Document::is_instance)]
-struct HtmlDocumentTemplateAccessorsDeclaration {
-    #[webapi(
-        accessor_property = "location",
-        getter = document_location_getter,
-        setter = document_location_setter
-    )]
-    location: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -511,10 +499,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
     install_constructor_constant_template_bindings(scope, template, spec.interface.name());
 
     match spec.interface.name() {
-        "HTMLDocument" => {
-            let proto = template.prototype_template(scope);
-            HtmlDocumentTemplateAccessorsDeclaration::initialize_prototype_template(scope, proto);
-        }
 "XMLHttpRequestEventTarget" => {
             network_host::install_xml_http_request_event_target_bindings(scope, template);
         }

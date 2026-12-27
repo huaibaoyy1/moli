@@ -1,4 +1,5 @@
 mod accessors;
+mod adopted_sheets;
 mod font_faces;
 mod projection;
 mod shared;
@@ -7,12 +8,11 @@ mod style_sheets;
 pub(crate) use font_faces::take_owner_font_face_projection_count_for_test;
 
 pub(super) use accessors::detached_document_fonts_getter;
-pub(in crate::native_bridge) use accessors::{
-    AdoptedStyleSheetsArrayOwner, document_fonts_getter_function,
-    install_adopted_style_sheets_array_mutation_methods, normalize_adopted_style_sheets_assignment,
+pub(in crate::native_bridge) use accessors::document_fonts_getter_function;
+pub(in crate::native_bridge) use adopted_sheets::{
+    AdoptedStyleSheetsArrayOwner, adopted_style_sheets_array, adopted_style_sheets_from_assignment, adopted_style_sheets_proxy, replace_adopted_style_sheets,
 };
 pub(crate) use accessors::{
-    install_adopted_style_sheets_array_primordials,
     node_document_adopted_style_sheets_getter_function,
     node_document_adopted_style_sheets_setter_function, node_document_style_sheets_getter_function,
 };

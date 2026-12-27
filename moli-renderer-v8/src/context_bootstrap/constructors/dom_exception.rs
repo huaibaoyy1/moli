@@ -636,7 +636,8 @@ pub(crate) fn dom_exception_constructor_callback<'s>(
         return;
     };
     let exception = args.this();
-    initialize_dom_exception(scope, exception, &parsed.message, &parsed.name);
+    // Chrome 只给引擎抛出的 DOMException 记录调用栈，网页自己 new 出来的没有 `stack`。
+    dom_exception_declaration(scope, &parsed.message, &parsed.name).initialize(scope, exception).expect("DOMException declaration should initialize");
     rv.set(args.this().into());
 }
 

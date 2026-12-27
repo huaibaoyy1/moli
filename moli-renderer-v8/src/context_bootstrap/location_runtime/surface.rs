@@ -248,7 +248,8 @@ pub(in crate::context_bootstrap) fn window_navigation_setter<'s>(
     );
 }
 
-fn install_public_location_accessor<'s>(
+/// 给文档对象装上自有的 `location` 访问器；没有浏览上下文的文档读出 null。已有时不重复安装。
+pub(crate) fn install_public_location_accessor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
 ) {

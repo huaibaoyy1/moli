@@ -103,7 +103,6 @@ pub(super) fn install_factory_and_request_template_bindings<'s>(
             IdbFactoryPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "IDBRequest" => {
-            install_idb_event_target_methods(scope, prototype);
             IdbRequestPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "IDBOpenDBRequest" => IdbOpenRequestPrototypeDeclaration::initialize_prototype_template(scope, prototype),

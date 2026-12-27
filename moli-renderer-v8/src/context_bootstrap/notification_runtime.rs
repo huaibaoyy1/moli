@@ -132,27 +132,6 @@ struct NotificationObjectDeclaration<'scope> {
     #[webapi(slot = NOTIFICATION_ONCLOSE_SLOT, init = "null")]
     onclose: (),
 
-    #[webapi(
-        method,
-        enumerable,
-        callback = notification_event_target_add_event_listener_callback
-    )]
-    add_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = notification_event_target_remove_event_listener_callback
-    )]
-    remove_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = notification_event_target_dispatch_event_callback
-    )]
-    dispatch_event: (),
-
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -1329,42 +1308,6 @@ fn notification_receiver_branded<'s>(
     receiver: v8::Local<'s, v8::Object>,
 ) -> bool {
     web_api_interfaces::Notification::is_instance(scope, receiver)
-}
-
-fn notification_event_target_add_event_listener_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !notification_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_add_event_listener_callback(scope, args, rv);
-}
-
-fn notification_event_target_remove_event_listener_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !notification_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_remove_event_listener_callback(scope, args, rv);
-}
-
-fn notification_event_target_dispatch_event_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !notification_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_dispatch_event_callback(scope, args, rv);
 }
 
 fn notification_event_handler_getter_callback<'s>(

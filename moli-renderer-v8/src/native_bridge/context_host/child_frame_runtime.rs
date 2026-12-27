@@ -5,6 +5,7 @@ mod realm_state;
 mod sync;
 mod window;
 
+pub(in crate::native_bridge) use document::{DocumentStreamMethod, call_child_document_stream_method};
 pub(super) use crate::context_bootstrap::WINDOW_EVENT_HANDLER_PROPERTIES;
 pub(in crate::native_bridge::context_host) use window::ChildWindowProxyRecords;
 pub(crate) use window::{

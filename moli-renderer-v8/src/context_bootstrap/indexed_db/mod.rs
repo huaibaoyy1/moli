@@ -44,6 +44,9 @@ use self::typed_state::*;
 use self::types::*;
 
 pub(in crate::context_bootstrap) use self::event_target::idb_version_change_event_constructor_callback;
+pub(crate) use self::event_target::{
+    idb_event_target_add_event_listener_callback, idb_event_target_dispatch_event_callback, idb_event_target_remove_event_listener_callback, is_indexed_db_event_target,
+};
 
 pub(crate) use self::runtime::{
     bind_indexed_db_factory_to_window_execution_context, indexed_db_has_pending_tasks,

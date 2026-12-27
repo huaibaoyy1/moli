@@ -250,7 +250,7 @@ fn require_arguments(scope: &mut v8::PinScope<'_, '_>, args: &v8::FunctionCallba
     false
 }
 
-/// `new ClipboardChangeEvent(init)`：事件类型固定，Chrome 把它标为可信。
+/// `new ClipboardChangeEvent(init)`：事件类型固定。
 fn construct_clipboard_change_event<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<()> {
     let options = dictionary_object(scope, args.get(0), "ClipboardChangeEventInit")?;
     let (mut bubbles, mut cancelable, mut change_id, mut types) = (false, false, 0, Vec::new());
@@ -261,9 +261,11 @@ fn construct_clipboard_change_event<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
         if let Some(value) = member(scope, options, "types")? { types = string_sequence(scope, value, "ClipboardChangeEventInit", "types")?; }
     }
     let this = args.this();
-    initialize_instance(scope, this, "ClipboardChangeEvent");
-    crate::context_bootstrap::events::initialize_event_object(scope, this, "clipboardchange", bubbles, cancelable);
-    crate::context_bootstrap::events::mark_event_trusted(scope, this);
+    // 事件状态放在私有对象里，实例自己只有 `isTrusted`。
+    let state = crate::context_bootstrap::events::new_event_state(scope);
+    crate::context_bootstrap::events::initialize_event_object(scope, state, "clipboardchange", bubbles, cancelable);
+    crate::web_api_interfaces::initialize(scope, state, "ClipboardChangeEvent").ok()?;
+    crate::context_bootstrap::events::initialize_event_wrapper(scope, this, state)?;
     let elements = types.iter().map(|text| text_value(scope, text)).collect::<Vec<_>>();
     let array = v8::Array::new_with_elements(scope, &elements);
     set_bulk_value(scope, this, "ClipboardChangeEvent::types", array.into());

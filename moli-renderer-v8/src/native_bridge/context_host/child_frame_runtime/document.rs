@@ -12,7 +12,6 @@ use crate::native_bridge::{
     throw_dom_exception,
 };
 use crate::util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value, v8str};
-use moli_webapi_declare::WebApiObject;
 use url::Url;
 
 pub(crate) const CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT: &str = "__lmChildDocumentContextHandle";
@@ -24,20 +23,6 @@ fn document_u64_slot<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'
     let value = v8::Local::<v8::BigInt>::try_from(value).ok()?;
     let (version, exact) = value.u64_value();
     exact.then_some(version)
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct ChildDocumentStreamMethodsDeclaration<'scope> {
-    handle: v8::Local<'scope, v8::Value>,
-    #[webapi(method, callback = child_document_open_callback, data = self.handle)]
-    open: (),
-    #[webapi(method, callback = child_document_write_callback, data = self.handle)]
-    write: (),
-    #[webapi(method, callback = child_document_writeln_callback, data = self.handle)]
-    writeln: (),
-    #[webapi(method, callback = child_document_close_callback, data = self.handle)]
-    close: (),
 }
 
 impl JsContextHost {
@@ -268,8 +253,8 @@ fn child_document_native_handle_for_runtime<'s>(
         .then_some(handle)
 }
 
-/// 初始化当前owner的文档流方法；scope/document/handle须属当前Realm，返回空，安装失败不记成功。
-/// 连接状态仍每次核对；同一文档只安装一次，避免重复分配函数和覆盖页面改写。
+/// 登记文档所属的 frame，`Document` 原型上的 `open`、`write` 等方法据此转到子框架实现；文档自己不带这些方法。
+/// scope/document/handle 须属当前 Realm；连接状态每次核对。
 fn install_child_document_stream_methods<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
@@ -289,36 +274,51 @@ fn install_child_document_stream_methods<'s>(
     if document_u64_slot(scope, document, STREAM_METHODS_OWNER) == Some(handle.index() as u64) { return; }
     let handle_value = v8::BigInt::new_from_u64(scope, handle.index() as u64).into();
     set_private_value(scope, document, CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT, handle_value);
-    if ChildDocumentStreamMethodsDeclaration::new(handle_value).initialize(scope, document).is_ok() {
-        set_private_value(scope, document, STREAM_METHODS_OWNER, handle_value);
-    }
+    set_private_value(scope, document, STREAM_METHODS_OWNER, handle_value);
 }
 
-fn child_document_handle_from_callback_data(
-    scope: &mut v8::PinScope<'_, '_>,
-    data: v8::Local<'_, v8::Value>,
-) -> Option<DomHandle> {
-    if let Ok(big) = v8::Local::<v8::BigInt>::try_from(data) {
-        let (index, lossless) = big.u64_value();
-        return lossless.then_some(DomHandle::new(index as usize));
-    }
-    data.integer_value(scope)
-        .filter(|index| *index >= 0)
-        .map(|index| DomHandle::new(index as usize))
+/// 子框架文档所属的 frame 句柄；不是由子框架流管理的文档返回 None。
+fn child_document_stream_handle<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>) -> Option<DomHandle> {
+    document_u64_slot(scope, document, STREAM_METHODS_OWNER).map(|index| DomHandle::new(index as usize))
 }
 
-fn child_document_open_callback<'s>(
+/// `Document` 原型上的文档流方法。
+#[derive(Clone, Copy)]
+pub(in crate::native_bridge) enum DocumentStreamMethod {
+    Open,
+    Write,
+    Writeln,
+    Close,
+}
+
+/// 接收者是子框架的文档时由这里处理并返回 true，否则返回 false，由主文档的实现继续。
+pub(in crate::native_bridge) fn call_child_document_stream_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(handle) = child_document_handle_from_callback_data(scope, args.data()) else {
-        rv.set_undefined();
-        return;
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    method: DocumentStreamMethod,
+) -> bool {
+    let Some(handle) = child_document_stream_handle(scope, args.this()) else {
+        return false;
     };
+    match method {
+        DocumentStreamMethod::Open => child_document_open(scope, args, rv, handle),
+        DocumentStreamMethod::Write => child_document_write(scope, args, rv, handle, false),
+        DocumentStreamMethod::Writeln => child_document_write(scope, args, rv, handle, true),
+        DocumentStreamMethod::Close => child_document_close(scope, args, rv, handle),
+    }
+    true
+}
+
+fn child_document_open<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    handle: DomHandle,
+) {
     let document = args.this();
     if args.length() >= 3 {
-        redirect_child_document_open_to_window_open(scope, handle, document, &args, &mut rv);
+        redirect_child_document_open_to_window_open(scope, handle, document, args, rv);
         return;
     }
     if child_document_has_invalid_dynamic_markup_state(scope, document) {
@@ -329,26 +329,11 @@ fn child_document_open_callback<'s>(
     rv.set(document.into());
 }
 
-fn child_document_write_callback<'s>(
+fn child_document_write<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    child_document_write_or_writeln_callback(scope, args, rv, false);
-}
-
-fn child_document_writeln_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    child_document_write_or_writeln_callback(scope, args, rv, true);
-}
-
-fn child_document_write_or_writeln_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    handle: DomHandle,
     append_newline: bool,
 ) {
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
@@ -356,10 +341,6 @@ fn child_document_write_or_writeln_callback<'s>(
         return;
     };
     crate::custom_elements::with_custom_element_reaction_scope(scope, host_ptr, |scope| {
-        let Some(handle) = child_document_handle_from_callback_data(scope, args.data()) else {
-            rv.set_undefined();
-            return;
-        };
         let document = args.this();
         let mut texts = Vec::with_capacity(args.length() as usize);
         for index in 0..args.length() {
@@ -369,7 +350,7 @@ fn child_document_write_or_writeln_callback<'s>(
             texts.push(value.to_rust_string_lossy(scope));
         }
         let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
-        let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &texts, requirements, append_newline) else {
+        let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, args, &texts, requirements, append_newline) else {
             return;
         };
         let mut chunk = trusted.unwrap_or_else(|| texts.concat());
@@ -427,20 +408,17 @@ fn child_document_write_or_writeln_callback<'s>(
     });
 }
 
-fn child_document_close_callback<'s>(
+fn child_document_close<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    handle: DomHandle,
 ) {
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         rv.set_undefined();
         return;
     };
     crate::custom_elements::with_custom_element_reaction_scope(scope, host_ptr, |scope| {
-        let Some(handle) = child_document_handle_from_callback_data(scope, args.data()) else {
-            rv.set_undefined();
-            return;
-        };
         let document = args.this();
         if child_document_has_invalid_dynamic_markup_state(scope, document) {
             throw_dynamic_markup_invalid_state(scope);

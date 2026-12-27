@@ -6,6 +6,7 @@ use super::super::node::{
 use super::{
     JsContextHost, detached_native_handle_for_runtime, is_html_document, throw_dom_exception,
 };
+use crate::native_bridge::context_host::{DocumentStreamMethod, call_child_document_stream_method};
 use crate::native_bridge::element::{
     TextEditInputType, contenteditable_editing_host, dispatch_text_control_event, is_text_control,
     queue_text_control_document_selection_change_event, replace_contenteditable_selection,
@@ -32,16 +33,22 @@ struct DocumentWriteArgs {
 pub(in crate::native_bridge) fn node_document_write_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if call_child_document_stream_method(scope, &args, &mut rv, DocumentStreamMethod::Write) {
+        return;
+    }
     node_document_write_or_writeln_callback(scope, args, rv, false);
 }
 
 pub(in crate::native_bridge) fn node_document_writeln_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if call_child_document_stream_method(scope, &args, &mut rv, DocumentStreamMethod::Writeln) {
+        return;
+    }
     node_document_write_or_writeln_callback(scope, args, rv, true);
 }
 
@@ -152,6 +159,9 @@ pub(in crate::native_bridge) fn node_document_open_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if call_child_document_stream_method(scope, &args, &mut rv, DocumentStreamMethod::Open) {
+        return;
+    }
     if args.length() >= 3 {
         redirect_document_open_to_window_open(scope, &args, &mut rv);
         return;
@@ -272,6 +282,9 @@ pub(in crate::native_bridge) fn node_document_close_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if call_child_document_stream_method(scope, &args, &mut rv, DocumentStreamMethod::Close) {
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         rv.set_undefined();

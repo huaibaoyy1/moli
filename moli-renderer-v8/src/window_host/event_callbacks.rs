@@ -8,6 +8,10 @@ pub(super) fn event_target_add_event_listener_callback<'s>(
         simple_event_target_add_event_listener_callback(scope, args, rv);
         return;
     }
+    if crate::context_bootstrap::is_indexed_db_event_target(scope, args.this()) {
+        crate::context_bootstrap::idb_event_target_add_event_listener_callback(scope, args, rv);
+        return;
+    }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
@@ -130,6 +134,10 @@ pub(super) fn event_target_remove_event_listener_callback<'s>(
         simple_event_target_remove_event_listener_callback(scope, args, rv);
         return;
     }
+    if crate::context_bootstrap::is_indexed_db_event_target(scope, args.this()) {
+        crate::context_bootstrap::idb_event_target_remove_event_listener_callback(scope, args, rv);
+        return;
+    }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
@@ -168,6 +176,10 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
 ) {
     if simple_event_target_slot_name(scope, args.this()).is_some() {
         simple_event_target_dispatch_event_callback(scope, args, rv);
+        return;
+    }
+    if crate::context_bootstrap::is_indexed_db_event_target(scope, args.this()) {
+        crate::context_bootstrap::idb_event_target_dispatch_event_callback(scope, args, rv);
         return;
     }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {

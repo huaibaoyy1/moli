@@ -1,6 +1,12 @@
 use super::*;
 use crate::webidl;
 
+/// 对象是否为 IndexedDB 的事件目标；它们的监听器另有存放处，由 `EventTarget` 原型方法转来。
+pub(crate) fn is_indexed_db_event_target<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) -> bool {
+    use crate::web_api_interfaces::{IDBDatabase, IDBRequest, IDBTransaction};
+    IDBRequest::is_instance(scope, target) || IDBTransaction::is_instance(scope, target) || IDBDatabase::is_instance(scope, target)
+}
+
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "IDBEventTarget.addEventListener")]
 struct IdbEventTargetAddEventListenerArgs<'s> {
@@ -26,7 +32,7 @@ struct IdbEventTargetDispatchEventArgs<'s> {
     event: v8::Local<'s, v8::Value>,
 }
 
-pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_add_event_listener_callback<'s>(
+pub(crate) fn idb_event_target_add_event_listener_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
@@ -50,7 +56,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_add_event_liste
     }
 }
 
-pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_remove_event_listener_callback<
+pub(crate) fn idb_event_target_remove_event_listener_callback<
     's,
 >(
     scope: &mut v8::PinScope<'s, '_>,
@@ -89,7 +95,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_remove_event_li
     }
 }
 
-pub(in crate::context_bootstrap::indexed_db) fn idb_event_target_dispatch_event_callback<'s>(
+pub(crate) fn idb_event_target_dispatch_event_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,

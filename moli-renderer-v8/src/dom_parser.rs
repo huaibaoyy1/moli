@@ -199,7 +199,7 @@ pub(super) fn parse_detached_document_from_string<'s>(
     build_detached_document_with_content_type(
         scope,
         parsed,
-        DetachedDocumentKind::Document,
+        DetachedDocumentKind::Xml,
         false,
         Some(mime),
     )
