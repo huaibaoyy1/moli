@@ -120,6 +120,7 @@ node scripts/chrome-diff/diff.cjs c.json m.json
 | `own-keys` | 造几千个对象，看它们自己身上有没有 Chrome 没有的属性 |
 | `engine-visible` | 引擎有没有多余地读取网页能看到的属性、事件处理函数的先后 |
 | `observable-array` | `adoptedStyleSheets`，以及文档、事件、异常对象的外形 |
+| `detached-nodes` | 脱离文档的文本、注释、片段、影子根的原型与全部操作 |
 | `trusted-types`、`set-html` | 对应功能的完整行为 |
 
 `own-keys` 还可以配合陷阱，查引擎有没有按内部名字读写网页对象，正确结果是一次都不触发：

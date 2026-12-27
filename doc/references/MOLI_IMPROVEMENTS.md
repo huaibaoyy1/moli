@@ -1,5 +1,24 @@
 # Moli 更新与维护记录
 
+## 2026-12-27 / S394 剔除内部属性、补齐 Trusted Types、开发版日志（arm64 SDK 已验收）
+
+- 网页不再能看到 Moli 的内部属性。以前画布用过 `getContext`、脚本插入页面、元素设过 `onclick` 之后，元素上会留下 `__moli…` 属性；现在全部存在网页看不到的地方。`window.huaibao` 不变。
+- 对象自己身上不再有 Chrome 没有的属性：iframe 文档的 `write`、`open`、`close`，`new DOMException()` 的 `stack`，脱离文档的节点的类型标签，IndexedDB 原型上的事件方法，Worker 里只属于窗口的成员。脱离文档的文本、注释、片段、影子根改用标准原型。
+- `document.adoptedStyleSheets` 与影子根的同名属性改成和 Chrome 一样的可观察数组：始终是同一个对象，整体赋值只替换内容，可以赋任意可迭代对象。
+- 要求 Trusted Types 的页面，属性写入、`document.write`、`iframe.srcdoc`、`embed.src`、`object.data`、SVG 脚本地址等入口现在都会检查；`createPolicy` 的重名、禁用名、报错文字与 Chrome 一致。
+- 实现 `Element.setHTML`、`ShadowRoot.setHTML`，配置名改为 `replaceWithChildrenElements`。
+- 事件：`onclick` 等处理函数与 `addEventListener` 按登记先后执行；不再调用 Chrome 不认识的 `on…` 属性；`<body onresize>` 这类写法对窗口生效。引擎不再读取网页能看到的 `onload`、`document.body`、`URLSearchParams`。
+- 没有颜色表的占位 GIF（常见的 1×1 透明图）算加载成功，以前误报 `error`。
+- 对现有脚本的影响：
+  - 公开配置、API 与 ABI 没有变化。
+  - `onclick` 不再总是第一个执行；依赖旧顺序的脚本需要调整。
+  - 网页自己 `new` 出来的 `DOMException` 没有 `stack`，与 Chrome 相同；引擎抛出的仍有。
+  - 赋给 `adoptedStyleSheets` 的数组不再被直接采用，之后改原数组不影响页面，要改 `document.adoptedStyleSheets` 本身。
+- 开发版 exe 可以记录 JS 每一步的取值，用法见[对照手册](CHROME_DIFF_HANDBOOK.md)。正式 DLL 不含这些代码。
+- 性能（与上一版交替运行取中位数）：打开网页、新建页面、启动 Worker、内存都在波动范围内；`script.src`、`onclick`、`srcdoc` 三类属性每次写入多 1～2 微秒，是新增的安全检查。
+- 已知差异：见 [DEBT.md](../../PLAN/DEBT.md)。
+- 未验证：linux-x64 与 Windows 未编译。
+
 ## 2026-12-27 / S393 升级 V8 158 与 Temporal 精度（arm64 SDK 已验收）
 
 - 新行为：

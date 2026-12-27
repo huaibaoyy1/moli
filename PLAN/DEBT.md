@@ -704,6 +704,7 @@
 - `Sanitizer` 的 `replaceElementWithChildren`、`allowElement` 等修改方法不生效，返回 `false`；只有 `setComments`、`setDataAttributes` 有效。位置：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
 - `window.open` 打开的弹窗是简化实现：窗口只有 86 个自有属性，文档自己带 `URL`、`baseURI`、`write` 等。位置：`native_bridge/context_host/popups/`。
 - iframe 的 `WebAssembly` 缺 `compile`、`instantiate`、`validate` 等成员，只有构造器。位置：`native_bridge/child_window_surface/webassembly_realm.rs`。**网页在 iframe 里用 WebAssembly 会报错。**
+- 与 Linux 版 Chrome 156 相比，窗口里多出 `StorageBucket.durability`、`FileSystemDirectoryHandle.move`、`FileSystemHandle.getUniqueId`、`SubmitEvent.agentInvoked`、`NavigateEvent.deferPageSwap`、`Document.modelContext`、CSS 属性 `position-anchor` 的旧写法等标准名字的成员。可能是 Windows 版或实验开关带来的，要在 Windows 的 Chrome 156 上核对后再决定去留。
 - 没有窗口的文档写 `location`，Chrome 抛 `TypeError`，Moli 不报错。
 - 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算。HTML 解析器只给行号，修复要改解析器。
 - `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`HTMLDocument`、`XMLDocument` 构造报错里写成 `Document`；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。

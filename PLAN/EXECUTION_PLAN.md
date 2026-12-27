@@ -1247,12 +1247,21 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【未验证】未编 linux-x64 与 Windows；Temporal 精度依据 Chromium 源码，未用真 Chrome 实测。linux-x64 发布前必须重跑 `.github/scripts/smoke-native-io.cjs`。编其余平台前先问用户。
 - 【回滚】还原 `53dde4864d` 至本节所在提交。
 
-## S394 与真 Chrome 的 trace 对照手册（20261227）
+## S394 对照手册、开发版日志与 Chrome 差异修复（20261227）
 
-- 【状态】手册与单接口对照脚本已完成；整页对照的方式待定；trace 的 Rust 调整、清单修复未开始。
+- 【状态】Moli 一侧已完成：开发版日志、差异修复、内部属性剔除、手册。Chrome 一侧的同类日志未开始，用户说先不管。
+- 【分支】`claude/webidl-template-leak`，未合并。只编译了 linux-arm64，未编 linux-x64 与 Windows，未发布。
 - 【前置】用户要求手册能让其他 AI 接手：发现不同时，用 `huaibao` 原生 hook 顶替实现，确认是缺陷后写入待修复清单，再由维护会话修 Rust。
-- 【已否决】给网页 JS 插记号、注入脚本替换网页函数。用户 2026-12-27 认为侵入网页 JS 不可取；相关工具（`marks.cjs`、`record.js`）已删除，不要再提。
-- 【文件】[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)、`scripts/chrome-diff/`、`AGENTS.md`、`CLAUDE.md`；清单在 [DEBT.md](DEBT.md)“与 Chrome 的差异：待修复清单”。
-- 【证据】`trusted-types` 用例用 Chrome 159.0.8154.112 与 S393 的 arm64 包实跑过；trace 只按源码核对，本机没有开发版可运行。
-- 【候选方案】网页原样运行，两边都用 V8 自带的执行统计（`Profiler.takePreciseCoverage`）找走得不同的分支，用断点（`Debugger`）读那一行的值，再用 trace 看 Moli 内部。Moli 一侧要用带 CDP 的可执行文件，执行统计尚未实测。
-- 【下一步】用户确认候选方案后：构建增加 arm64 开发版，trace 增加执行环境、报错内容、是否来自 hook 并改为每行 JSON。
+- 【硬性界限】日志只在开发版 exe 里，不得进入正式 DLL，不得让 DLL 变慢；网页不得看到任何内部属性，`window.huaibao` 除外。
+- 【已否决】给网页 JS 插记号、注入脚本替换网页函数。用户认为侵入网页 JS 不可取，相关工具已删除，不要再提。
+- 【日志】
+  - V8 补丁在 `vendor/v8-158.1.0/moli_build/step_trace/`，由 `build-v8-trace.yml` 编译一次（约 1 小时），产物给开发版反复用；改补丁或升级 V8 才需要重编。
+  - 写入端在 `vendor/v8-158.1.0/src/step_trace_ext.cc`，原生调用在 `moli-trace`、`moli-webapi-declare/src/trace.rs`，查看工具是 `scripts/trace-view.mjs`。
+  - 正式包由 `build-core.yml` 检查，发现日志代码直接失败。
+- 【修复】见[更新记录](../doc/references/MOLI_IMPROVEMENTS.md)；没修的在 [DEBT.md](DEBT.md) 的“S394 修复后仍有的差异”。
+- 【证据】对照 Chrome 159.0.8154.112 与 156.0.8078.80（Linux arm64）：
+  - `trusted-types` 九种环境只差 159 新增的 `createParserOptions`；`engine-visible`、`observable-array`、`detached-nodes` 零差异；`set-html` 只差 `Sanitizer` 的修改方法与 159 新增成员；`scan` 两边都有的 10528 项里不同的从 53 项降到 12 项，没有一项变坏。
+  - `own-keys` 扫描 5609 个对象，没有内部名字；2048 个内部名字的陷阱在页面和 iframe 里都没有触发。
+  - 单测 9066 条全过（Actions 52161328548），正式包 52159905770，开发版 52159911996，带日志 V8 52138859000；14 组回归与 83 项页面选项全过。
+  - 日志命中：重度混淆脚本里埋 10 种差异，全部找到，重复运行无差异；10 个 canvas 交叉画图能指出是哪个、缺哪一轮。
+- 【下一步】用户决定：合并并编译 linux-x64、Windows；是否继续做 Chrome 一侧的日志；Windows 开发版要逐步日志时，需另编一份 Windows 的带日志 V8。
