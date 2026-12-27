@@ -7,7 +7,7 @@
  *
  * 可选 --env none,enforce,... 只跑指定环境。只监听 127.0.0.1；Chrome 用 Xvfb 有界面、临时 profile，不挂 CDP，结束后关闭并删除。
  */
-const http = require('node:http'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), {spawn, execFileSync} = require('node:child_process');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), {launch, inject, withTimeout} = require('./launch.cjs');
 const [engine, target, outFile, ...rest] = process.argv.slice(2), opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 if (!['chrome', 'moli'].includes(engine) || !outFile || !(opt.case || opt.page)) { console.error('用法见文件头'); process.exit(2); }
@@ -40,7 +40,7 @@ const server = http.createServer((req, res) => {
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.statusCode = 404; return res.end(); }
     const type = TYPES[path.extname(file)] || 'application/octet-stream';
     // 主页面和同源子框架的 HTML 都注入录制脚本；Worker 入口脚本在首行前引入，不改变行号。
-    if (type === 'text/html') return send(type, fs.readFileSync(file, 'utf8').replace(/<head>|^/i, m => m + '<script src="/__record.js"></script>'));
+    if (type === 'text/html') return send(type, inject(fs.readFileSync(file, 'utf8'), '<script src="/__record.js"></script>'));
     if (/worker$/.test(req.headers['sec-fetch-dest'] || '')) { const code = fs.readFileSync(file, 'utf8'); return send(type, (/^\s*(import|export)\b/m.test(code) ? 'import "/__record.js";' : 'importScripts("/__record.js");') + code); }
     res.setHeader('content-type', type); return res.end(fs.readFileSync(file));
   }
@@ -54,28 +54,15 @@ const server = http.createServer((req, res) => {
     : `<script src="/__tests.js?env=${name}"></script><script>runAll(TESTS).then(${inChild ? 'r=>parent.finish(r)' : report(name, next)})</script>`;
   send('text/html', `<!doctype html><body>${body}`);
 });
-const withTimeout = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what} 在 ${ms} 毫秒内没有结果`)), ms); })]).finally(() => clearTimeout(t)); };
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const base = `http://127.0.0.1:${server.address().port}/`; let version, stop = async () => {}, failed = false;
+  const base = `http://127.0.0.1:${server.address().port}/`; let side, failed = false;
   try {
-    if (engine === 'chrome') {
-      version = execFileSync(target, ['--version']).toString().trim();
-      const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-diff-')), x = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']});
-      const display = await withTimeout(new Promise(r => x.stdio[3].once('data', d => r(':' + String(d).trim()))), 10000, 'Xvfb');
-      const c = spawn(target, ['--no-sandbox', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-field-trial-config', `--user-data-dir=${profile}`, base + envs[0]], {stdio: 'ignore', detached: true, env: {...process.env, DISPLAY: display}});
-      stop = async () => { for (const s of ['SIGTERM', 'SIGKILL']) { try { process.kill(-c.pid, s); } catch {} await new Promise(r => setTimeout(r, 1000)); } x.kill(); fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); };
-      for (const e of envs) await withTimeout(done(e), 60000, e);
-    } else {
-      const browser = await require(path.resolve(target)).createBrowser(); version = 'Moli ' + path.resolve(target); stop = () => browser.close();
-      for (const e of envs) {
-        const page = await browser.newPage();
-        if (opt.hook) await page.addInitScript(fs.readFileSync(opt.hook, 'utf8'));
-        await page.goto(base + e); await withTimeout(done(e), 60000, e); await page.close();
-      }
-    }
+    side = await launch(engine, target, opt.hook);
+    // Chrome 由页面自己跳到下一个环境；Moli 逐个打开。
+    for (const e of envs) { if (engine === 'moli' || e === envs[0]) await side.open(base + e); await withTimeout(done(e), 60000, e); }
   } catch (e) { failed = true; console.error('失败：' + e.message); }
-  fs.writeFileSync(outFile, JSON.stringify({engine, version, case: opt.case || opt.page, hook: opt.hook, collectedAt: new Date().toISOString(), results}, null, 1));
-  console.log(`${version} -> ${outFile} ${Object.entries(results).map(([k, v]) => `${k}:${v.steps ? v.steps.length : Object.keys(v).length}`).join(' ')}`);
-  await stop(); process.exit(failed ? 1 : 0);
+  fs.writeFileSync(outFile, JSON.stringify({engine, version: side?.version, case: opt.case || opt.page, hook: opt.hook, collectedAt: new Date().toISOString(), results}, null, 1));
+  console.log(`${side?.version} -> ${outFile} ${Object.entries(results).map(([k, v]) => `${k}:${v.steps ? v.steps.length : Object.keys(v).length}`).join(' ')}`);
+  await side?.close(); process.exit(failed ? 1 : 0);
 })();

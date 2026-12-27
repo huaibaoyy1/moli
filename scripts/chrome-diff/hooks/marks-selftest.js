@@ -1,0 +1,2 @@
+// 自检用：在 Moli 里故意弄错 4 个接口，报告应比不装时多出 at、detail、padStart、structuredClone 四处。
+{const R=(o,k,s,f)=>{const d=Object.getOwnPropertyDescriptor(o,k),old=d[s];d[s]=huaibao.webidl.createFunction({name:old.name,length:old.length},function(...a){return f.call(this,(...b)=>Reflect.apply(old,this,b),...a)});Object.defineProperty(o,k,d)}; R(String.prototype,'at','value',()=>'z');R(UIEvent.prototype,'detail','get',()=>7);R(String.prototype,'padStart','value',()=>'??');R(self,'structuredClone','value',()=>{throw new DOMException('bad','DataCloneError')})}
