@@ -6,7 +6,7 @@
 use crate::{
     document_runtime::{DomHandle, EventTargetHandle},
     native_bridge::JsContextHost,
-    util::{v8_string, v8str},
+    util::v8_string,
 };
 
 use super::super::{element_attribute, element_attribute_names};
@@ -60,6 +60,8 @@ pub(crate) fn compile_window_body_event_attribute<'s>(scope: &mut v8::PinScope<'
     let source = element_attribute(runtime, body, &name).filter(|source| !source.is_empty())?;
     let event_argument = v8_string(scope, "event")?;
     let handler = compile_event_attribute_handler(scope, host_ptr, body, &source, &[event_argument], &[])?;
-    handler.set_name(v8str(scope, &name));
+    if let Some(name) = v8_string(scope, &name) {
+        handler.set_name(name);
+    }
     Some(handler)
 }
