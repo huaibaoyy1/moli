@@ -1,6 +1,6 @@
 //! `Sanitizer` 的配置规整与读回。
 //!
-//! shortcut: 修改类方法只有 `setComments`、`setDataAttributes` 生效; Moli 实现 `setHTML()` 清洗时一并补全其余方法。
+//! shortcut: 修改类方法只有 `setComments`、`setDataAttributes` 生效; 页面需要用其余方法改写配置时补全。
 
 use super::*;
 use serde_json::{Map, Value, json};
@@ -103,6 +103,32 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
     let config = text_value(scope, &Value::Object(config).to_string());
     set_bulk_value(scope, this, CONFIG, config);
     Some(v8::Boolean::new(scope, changed).into())
+}
+
+/// 读取 `setHTML(html, {sanitizer})` 的配置；省略时用默认配置。转换失败时已抛出异常，返回 None。
+pub(crate) fn from_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> Option<crate::html_sanitizer::HtmlSanitizer> {
+    let sanitizer = if options.is_null_or_undefined() { options } else {
+        let Ok(options) = v8::Local::<v8::Object>::try_from(options) else {
+            throw_type_error(scope, "The provided value is not of type 'SetHTMLOptions'.");
+            return None;
+        };
+        options.get(scope, crate::util::v8str(scope, "sanitizer").into())?
+    };
+    let config = if sanitizer.is_undefined() || options.is_null_or_undefined() { DEFAULT_CONFIG.to_owned() } else if let Ok(object) = v8::Local::<v8::Object>::try_from(sanitizer) {
+        if let Some(config) = bulk_value(scope, object, CONFIG) { config.to_rust_string_lossy(scope) } else {
+            let json = v8::json::stringify(scope, object.into())?.to_rust_string_lossy(scope);
+            let input = serde_json::from_str::<Value>(&json).ok().and_then(|value| value.as_object().cloned()).unwrap_or_default();
+            match canonical_config(&input) {
+                Ok(config) => config.to_string(),
+                Err(message) => { throw_type_error(scope, &message); return None }
+            }
+        }
+    } else {
+        let preset = sanitizer.to_string(scope)?.to_rust_string_lossy(scope);
+        if preset != "default" { throw_type_error(scope, &format!("Failed to read the 'sanitizer' property from 'SetHTMLOptions': The provided value '{preset}' is not a valid enum value of type SanitizerPresets.")); return None; }
+        DEFAULT_CONFIG.to_owned()
+    };
+    Some(crate::html_sanitizer::HtmlSanitizer::new(&serde_json::from_str(&config).unwrap_or_default()))
 }
 
 #[cfg(test)]

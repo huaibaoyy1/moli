@@ -44,4 +44,4 @@ pub(crate) fn invalidate_event_handler_content_attribute(
 pub(in crate::native_bridge::element) use generic::{event_handler_property_value_for_target, set_event_handler_property_for_target};
 pub(crate) use generic::{document_event_handler_getter_function, document_event_handler_setter_function};
 
-pub(crate) use generic::legacy_event_handler_receiver;
+pub(crate) use generic::{document_body_has_event_attribute, element_may_have_event_attribute, legacy_event_handler_receiver};

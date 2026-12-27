@@ -34,6 +34,10 @@ pub(super) fn ensure_window_reflecting_body_onerror_handler(scope: &mut v8::PinS
     {
         return;
     }
+    // body 没写 onerror 内容属性时不必读取它，避免网页看到多余的属性读取。
+    if context_host_ptr_from_global_bridge(scope).is_some_and(|host_ptr| !crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, "onerror")) {
+        return;
+    }
     set_private_value(
         scope,
         global,

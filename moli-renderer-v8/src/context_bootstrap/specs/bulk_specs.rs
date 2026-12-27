@@ -256,7 +256,7 @@ const BULK: &[ConstructorSpecData] = &[
     ConstructorSpecData { name: "PushSubscriptionOptions", length: 0 },
     ConstructorSpecData { name: "RTCCertificate", length: 0 },
     ConstructorSpecData { name: "RTCDTMFSender", length: 0 },
-    ConstructorSpecData { name: "RTCDTMFToneChangeEvent", length: 2 },
+    ConstructorSpecData { name: "RTCDTMFToneChangeEvent", length: 1 },
     ConstructorSpecData { name: "RTCDtlsTransport", length: 0 },
     ConstructorSpecData { name: "RTCEncodedAudioFrame", length: 1 },
     ConstructorSpecData { name: "RTCEncodedVideoFrame", length: 1 },

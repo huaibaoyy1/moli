@@ -13,6 +13,7 @@ mod media_element;
 mod origin;
 mod platform;
 mod sanitizer;
+pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
 mod timeline;
 mod xr;
 

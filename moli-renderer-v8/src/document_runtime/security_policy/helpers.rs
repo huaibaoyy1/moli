@@ -315,45 +315,33 @@ fn document_trusted_types_sink_policy_violation_from_document_policies(
     sample: &str,
     disposition: ContentSecurityPolicyDisposition,
 ) -> Option<DocumentContentSecurityPolicyViolation> {
-    iter_document_trusted_types_sink_policy_violations(
+    iter_document_trusted_types_policy_violations(
         policies,
         document_url,
-        sink,
-        sample,
+        TrustedTypesCheck::Sink { sink, sample },
         disposition,
     )
     .next()
 }
 
-fn iter_document_trusted_types_sink_policy_violations<'a>(
+fn iter_document_trusted_types_policy_violations<'a>(
     policies: Vec<DocumentContentSecurityPolicyString>,
     document_url: &'a Url,
-    sink: &'a str,
-    sample: &'a str,
+    check: TrustedTypesCheck<'a>,
     disposition: ContentSecurityPolicyDisposition,
 ) -> impl Iterator<Item = DocumentContentSecurityPolicyViolation> + 'a {
     policies.into_iter().filter_map(move |policy| {
         let single_policy = [policy.policy.clone()];
         let mut violation =
-            content_security_policy_trusted_types_sink_violation_with_disposition_and_reporting_endpoints(
+            content_security_policy_trusted_types_violation_with_disposition_and_reporting_endpoints(
                 &single_policy,
                 document_url,
-                sink,
-                sample,
+                check,
                 disposition,
                 &policy.reporting_endpoints,
             )?;
         apply_document_policy_reporting_flags(&mut violation, &policy);
         Some(violation)
-    })
-}
-
-fn document_policies_allow_trusted_type_policy_name(
-    policies: Vec<DocumentContentSecurityPolicyString>,
-    policy_name: &str,
-) -> bool {
-    policies.into_iter().all(|policy| {
-        content_security_policy_allows_trusted_type_policy_name(&[policy.policy], policy_name)
     })
 }
 

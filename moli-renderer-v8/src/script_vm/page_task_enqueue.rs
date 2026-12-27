@@ -251,7 +251,9 @@ impl ScriptVm {
                 let host_ptr: *mut JsContextHost = (*context_host).as_ptr();
                 let global = scope.get_current_context().global(scope);
                 let step_started = timing_enabled.then(Instant::now);
-                if let Some(document_value) = global.get(scope, v8str(scope, "document").into())
+                // 只有 body 写了 onload 内容属性才需要读取来编译它，否则网页会看到多余的属性读取。
+                if crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, "onload")
+                    && let Some(document_value) = global.get(scope, v8str(scope, "document").into())
                     && let Ok(document) = v8::Local::<v8::Object>::try_from(document_value)
                     && let Some(body_value) = document.get(scope, v8str(scope, "body").into())
                     && let Ok(body) = v8::Local::<v8::Object>::try_from(body_value)

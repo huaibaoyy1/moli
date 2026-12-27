@@ -75,7 +75,7 @@ pub(crate) fn style_sheet_getter_function<'s>(
     if !style_sheet_receiver_is_supported(scope, args.this()) {
         throw_type_error(
             scope,
-            "Failed to get 'sheet' on 'LinkStyle': Illegal invocation.",
+            "Illegal invocation",
         );
         return;
     }

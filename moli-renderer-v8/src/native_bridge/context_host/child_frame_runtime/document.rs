@@ -361,13 +361,18 @@ fn child_document_write_or_writeln_callback<'s>(
             return;
         };
         let document = args.this();
-        let mut chunk = String::new();
+        let mut texts = Vec::with_capacity(args.length() as usize);
         for index in 0..args.length() {
             let Some(value) = args.get(index).to_string(scope) else {
                 return;
             };
-            chunk.push_str(&value.to_rust_string_lossy(scope));
+            texts.push(value.to_rust_string_lossy(scope));
         }
+        let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
+        let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &texts, requirements, append_newline) else {
+            return;
+        };
+        let mut chunk = trusted.unwrap_or_else(|| texts.concat());
         if append_newline {
             chunk.push('\n');
         }

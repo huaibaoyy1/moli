@@ -309,11 +309,19 @@ pub(super) fn text_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local
 }
 
 /// 写入 `SVGAnimatedString.baseVal`；不是本模块创建时返回 false。
-pub(super) fn set_text_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, value: &str) -> bool {
+/// 写入反射对象对应的文字 attribute；`raw` 是网页传入的原值，供可信类型检查。普通对象返回 false。
+pub(super) fn set_text_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, raw: v8::Local<'s, v8::Value>, value: &str) -> bool {
     let Some((owner, key)) = binding(scope, object) else { return false };
     let Some((attribute, _)) = reflected(&key) else { return false };
     let attribute = text_attribute(scope, owner, attribute);
-    write_attribute(scope, owner, attribute, Some(value));
+    let (namespace, local_name) = match attribute.strip_prefix("xlink:") {
+        Some(local_name) => (Some("http://www.w3.org/1999/xlink"), local_name),
+        None => (None, attribute),
+    };
+    let Some(value) = crate::native_bridge::element::check_attribute_write_on_object(scope, owner, namespace, local_name, raw, value.to_owned(), "Failed to set the 'baseVal' property on 'SVGAnimatedString'") else {
+        return true;
+    };
+    write_attribute(scope, owner, attribute, Some(&value));
     true
 }
 
@@ -460,7 +468,7 @@ pub(in crate::context_bootstrap) fn set<'s>(scope: &mut v8::PinScope<'s, '_>, ob
     let Some((interface, member)) = key.split_once("::").filter(|(interface, _)| interface.starts_with("SVG")) else { return false };
     match (interface, member) {
         ("SVGAnimatedInteger", _) => { if let Some(value) = value.int32_value(scope) { set_number_value(scope, object, f64::from(value)); } }
-        ("SVGAnimatedBoolean", _) => { let text = if value.boolean_value(scope) { "true" } else { "false" }; set_text_value(scope, object, text); }
+        ("SVGAnimatedBoolean", _) => { let text = if value.boolean_value(scope) { "true" } else { "false" }; set_text_value(scope, object, value, text); }
         ("SVGPreserveAspectRatio", _) => set_aspect_ratio(scope, object, member, value),
         ("SVGPoint", "x" | "y") => set_point_member(scope, object, member, value),
         ("SVGSVGElement", "currentScale") => { if let Some(value) = float_argument(scope, value) && is_connected(scope, object) { let value = v8::Number::new(scope, f64::from(value)); set_state(scope, object, member, value.into()); } }
@@ -491,7 +499,8 @@ fn set_aspect_ratio<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, 
     let (target, limit, message) = if member == "align" { (&mut align, ALIGNS.len() as u32, "The alignment provided is invalid.") } else { (&mut slice, 2, "The meetOrSlice provided is invalid.") };
     if !(1..=limit).contains(&value) { return throw_dom_exception(scope, "NotSupportedError", 9, message); }
     *target = value;
-    set_text_value(scope, object, &format!("{} {}", ALIGNS[align as usize - 1], if slice == 1 { "meet" } else { "slice" }));
+    let raw = v8::undefined(scope).into();
+    set_text_value(scope, object, raw, &format!("{} {}", ALIGNS[align as usize - 1], if slice == 1 { "meet" } else { "slice" }));
 }
 
 /// 创建未挂到列表上的 `SVGPoint`。

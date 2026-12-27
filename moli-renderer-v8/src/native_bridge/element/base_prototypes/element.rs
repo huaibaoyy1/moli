@@ -325,6 +325,6 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     aria_notify: (),
     #[webapi(method = "pseudo", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element"))]
     pseudo: (),
-    #[webapi(method = "setHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element"))]
+    #[webapi(method = "setHTML", length = 1, callback = crate::native_bridge::element::node_set_html_callback)]
     set_h_t_m_l: (),
 }

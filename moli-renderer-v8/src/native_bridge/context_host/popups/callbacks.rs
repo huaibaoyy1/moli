@@ -750,13 +750,18 @@ fn lightweight_popup_document_write_or_writeln_callback<'s>(
         );
         set_lightweight_popup_document_write_session(scope, document, true);
     }
-    let mut html = String::new();
+    let mut texts = Vec::with_capacity(args.length() as usize);
     for index in 0..args.length() {
         let Some(value) = args.get(index).to_string(scope) else {
             return;
         };
-        html.push_str(&value.to_rust_string_lossy(scope));
+        texts.push(value.to_rust_string_lossy(scope));
     }
+    let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
+    let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &texts, requirements, append_newline) else {
+        return;
+    };
+    let mut html = trusted.unwrap_or_else(|| texts.concat());
     if append_newline {
         html.push('\n');
     }

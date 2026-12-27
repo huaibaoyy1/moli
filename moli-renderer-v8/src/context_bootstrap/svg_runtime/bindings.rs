@@ -133,7 +133,7 @@ fn svg_animated_string_anim_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
 fn svg_animated_string_base_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
     if !svg_animated_string_receiver(scope, args.this(), "baseVal setter") { return; }
     let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_default();
-    if super::reflected::set_text_value(scope, args.this(), &value) { return; }
+    if super::reflected::set_text_value(scope, args.this(), args.get(0), &value) { return; }
     let string = v8::String::new(scope, &value).unwrap_or_else(|| crate::util::v8str(scope, ""));
     crate::util::set_private_value(scope, args.this(), SVG_ANIMATED_STRING_BASE_SLOT, string.into());
 }
@@ -1133,7 +1133,7 @@ struct SvgLineElementPrototypeAccessorsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "SVGGraphicsBoxElement", enumerable)]
+#[webapi(name = "SVGGraphicsBoxElement", enumerable, receiver = web_api_interfaces::SVGGraphicsElement::is_instance)]
 struct SvgGraphicsBoxElementPrototypeAccessorsDeclaration {
     #[webapi(accessor_property = "x", getter = svg_box_animated_length_getter, data = callback_data_index_value(scope, 0))]
     x: (),

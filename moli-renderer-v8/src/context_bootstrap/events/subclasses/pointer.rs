@@ -320,10 +320,9 @@ fn pointer_event_sequence_callback<'s>(
     if super::super::event_subclass_kind(scope, args.this())
         != Some(EventSubclassKind::PointerEvent)
     {
-        throw_type_error(
-            scope,
-            &format!("Failed to execute '{method}' on 'PointerEvent': Illegal invocation"),
-        );
+        // Chrome 只在 getCoalescedEvents 上不带前缀。
+        let message = if method == "getCoalescedEvents" { "Illegal invocation".to_owned() } else { format!("Failed to execute '{method}' on 'PointerEvent': Illegal invocation") };
+        throw_type_error(scope, &message);
         return;
     }
     rv.set(pointer_event_sequence_copy(scope, args.this(), slot).into());

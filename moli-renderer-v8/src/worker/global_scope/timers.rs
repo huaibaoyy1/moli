@@ -177,9 +177,9 @@ fn worker_timer_callback_from_arg<'s>(
             &state.borrow().content_security_policies,
         )
     });
-    let sink = match timer_name {
-        "setInterval" => "WorkerGlobalScope setInterval",
-        _ => "WorkerGlobalScope setTimeout",
+    let (sink, error_prefix) = match timer_name {
+        "setInterval" => ("WorkerGlobalScope setInterval", "Failed to execute 'setInterval' on 'WorkerGlobalScope'"),
+        _ => ("WorkerGlobalScope setTimeout", "Failed to execute 'setTimeout' on 'WorkerGlobalScope'"),
     };
     let Some(source) = crate::context_bootstrap::trusted_script_string_or_type_error(
         scope,
@@ -188,7 +188,7 @@ fn worker_timer_callback_from_arg<'s>(
             require_trusted_types_for_script,
         ),
         sink,
-        timer_name,
+        error_prefix,
     ) else {
         return Err(());
     };

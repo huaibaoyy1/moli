@@ -32,7 +32,7 @@ const CONSTRUCTIBLE: &[(&str, i32)] = &[
     ("PageSwapEvent", 1), ("PageTransitionEvent", 1), ("PannerNode", 1), ("PasswordCredential", 1), ("Path2D", 0), ("PaymentMethodChangeEvent", 1), ("PaymentRequest", 1),
     ("PaymentRequestUpdateEvent", 1), ("PerformanceMark", 1), ("PerformanceObserver", 1), ("PeriodicWave", 1), ("PictureInPictureEvent", 2), ("PointerEvent", 1),
     ("PopStateEvent", 1), ("PresentationConnectionAvailableEvent", 2), ("PresentationConnectionCloseEvent", 2), ("PresentationRequest", 1), ("PressureObserver", 1),
-    ("Profiler", 1), ("ProgressEvent", 1), ("PromiseRejectionEvent", 2), ("QuotaExceededError", 0), ("RTCDTMFToneChangeEvent", 2), ("RTCDataChannelEvent", 2),
+    ("Profiler", 1), ("ProgressEvent", 1), ("PromiseRejectionEvent", 2), ("QuotaExceededError", 0), ("RTCDTMFToneChangeEvent", 1), ("RTCDataChannelEvent", 2),
     ("RTCEncodedAudioFrame", 1), ("RTCEncodedVideoFrame", 1), ("RTCError", 1), ("RTCErrorEvent", 2), ("RTCIceCandidate", 0), ("RTCPeerConnection", 0),
     ("RTCPeerConnectionIceErrorEvent", 2), ("RTCPeerConnectionIceEvent", 1), ("RTCRtpScriptTransform", 1), ("RTCSessionDescription", 0), ("RTCTrackEvent", 2),
     ("Range", 0), ("ReadableStream", 0), ("ReadableStreamBYOBReader", 1), ("ReadableStreamDefaultReader", 1), ("RelativeOrientationSensor", 0), ("ReportingObserver", 1),

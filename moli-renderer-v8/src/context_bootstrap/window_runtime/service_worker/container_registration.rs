@@ -72,7 +72,7 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_register_callback<'
         script_argument,
         requirements,
         "ServiceWorkerContainer register",
-        "register",
+        "Failed to execute 'register' on 'ServiceWorkerContainer'",
     ) else {
         return;
     };

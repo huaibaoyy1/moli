@@ -788,8 +788,7 @@ impl DocumentRuntime {
         document_trusted_types_sink_policy_violation_from_document_policies(
             policies,
             document_url,
-            sink,
-            sample,
+            check,
             ContentSecurityPolicyDisposition::Report,
         )
     }
@@ -834,15 +833,14 @@ impl DocumentRuntime {
         )
     }
 
-    pub(crate) fn trusted_types_sink_csp_violations_for_document(
+    pub(crate) fn trusted_types_csp_violations_for_document(
         &self,
         document_handle: Option<DomHandle>,
         document_url: &Url,
         response_policies: &[String],
         report_only_policies: &[String],
         reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        sink: &str,
-        sample: &str,
+        check: TrustedTypesCheck<'_>,
     ) -> Vec<DocumentContentSecurityPolicyViolation> {
         let report_only_policies = document_response_content_security_policy_strings(
             report_only_policies,
@@ -854,19 +852,17 @@ impl DocumentRuntime {
                 response_policies,
                 reporting_endpoints,
             );
-        let mut violations = iter_document_trusted_types_sink_policy_violations(
+        let mut violations = iter_document_trusted_types_policy_violations(
             enforced_policies,
             document_url,
-            sink,
-            sample,
+            check,
             ContentSecurityPolicyDisposition::Enforce,
         )
         .collect::<Vec<_>>();
-        violations.extend(iter_document_trusted_types_sink_policy_violations(
+        violations.extend(iter_document_trusted_types_policy_violations(
             report_only_policies,
             document_url,
-            sink,
-            sample,
+            check,
             ContentSecurityPolicyDisposition::Report,
         ));
         violations
@@ -893,20 +889,5 @@ impl DocumentRuntime {
             response_reporting_endpoints,
         );
         document_policies_allow_trusted_types_eval(&policies)
-    }
-
-    pub(crate) fn allows_trusted_type_policy_name_for_document(
-        &self,
-        document_handle: Option<DomHandle>,
-        response_policies: &[String],
-        response_reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        policy_name: &str,
-    ) -> bool {
-        let policies = self.document_content_security_policy_strings_for_optional_document(
-            document_handle,
-            response_policies,
-            response_reporting_endpoints,
-        );
-        document_policies_allow_trusted_type_policy_name(policies, policy_name)
     }
 }

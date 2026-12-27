@@ -101,7 +101,7 @@ pub(super) fn range_create_contextual_fragment_callback<'s>(
         parsed.markup,
         requirements,
         "Range createContextualFragment",
-        "createContextualFragment",
+        "Failed to execute 'createContextualFragment' on 'Range'",
     ) else {
         return;
     };

@@ -250,7 +250,7 @@ pub(crate) use self::canvas::{
 };
 use self::constructors::illegal_constructor_callback;
 pub(crate) use self::constructors::{
-    remember_animation_frame_time,
+    html_sanitizer_from_options, remember_animation_frame_time,
     add_exception_context_callback, with_exception_context, dom_exception_clone_fields, ensure_dom_implementation_singleton, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,
     quota_exceeded_error_clone_fields, throw_dom_exception_value,
@@ -468,7 +468,7 @@ pub(crate) use self::trusted_types::trusted_types_lazy_state_materialized;
 pub(crate) use self::trusted_types::{
     TrustedTypesCodeGenerationCheck, check_javascript_url_trusted_types,
     install_trusted_types_eval_runtime_state, install_trusted_types_runtime_state,
-    trusted_html_string_or_throw, trusted_html_value_string,
+    trusted_attribute, trusted_attribute_text_or_throw, trusted_document_write_text, trusted_html_string_or_throw, trusted_html_value_string,
     trusted_script_string_for_script_element_execution, trusted_script_string_or_type_error,
     trusted_script_url_string_or_throw, trusted_types_code_generation_check,
 };

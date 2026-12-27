@@ -139,7 +139,7 @@ pub(super) fn dom_parser_parse_from_string_callback<'s>(
                 value.into(),
                 requirements,
                 "DOMParser parseFromString",
-                "parseFromString",
+                "Failed to execute 'parseFromString' on 'DOMParser'",
             ) else {
                 return;
             };

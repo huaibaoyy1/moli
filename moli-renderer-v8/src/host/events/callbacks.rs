@@ -254,12 +254,23 @@ fn invoke_event_handler_property<'s>(
             return;
         }
         None => {
-            let Some(key) = v8_string(scope, &handler_name) else {
-                return;
+            // 没有登记过处理函数时，只有元素的 `on*` 内容属性还可能提供一个。
+            // 子窗口的处理函数另存一处，仍按属性读取。先查 DOM，避免无条件读取网页可见的 `on*` 属性：网页包装该属性就能看到多余的读取。
+            let has_content_attribute = match target {
+                EventTargetHandle::Node(handle) => crate::native_bridge::element::element_may_have_event_attribute(unsafe { &*host_ptr }, handle, &handler_name),
+                EventTargetHandle::ChildWindow(_) => true,
+                EventTargetHandle::Window => false,
             };
-            let handler = target_object
-                .get(scope, key.into())
-                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
+            let handler = if has_content_attribute {
+                let Some(key) = v8_string(scope, &handler_name) else {
+                    return;
+                };
+                target_object
+                    .get(scope, key.into())
+                    .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+            } else {
+                None
+            };
             let (handler, persistent) = match handler {
                 Some(handler) => (handler, false),
                 None if target == EventTargetHandle::Window && event_type == "messageerror" => {

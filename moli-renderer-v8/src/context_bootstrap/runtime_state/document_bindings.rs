@@ -165,7 +165,7 @@ pub(in crate::context_bootstrap) fn document_parse_html_unsafe_callback<'s>(
                 value.into(),
                 requirements,
                 "Document parseHTMLUnsafe",
-                "parseHTMLUnsafe",
+                "Failed to execute 'parseHTMLUnsafe' on 'Document'",
             ) else {
                 return;
             };

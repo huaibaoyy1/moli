@@ -94,7 +94,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             script_url_value,
             requirements,
             "Worker constructor",
-            "Worker",
+            "Failed to construct 'Worker'",
         ) else {
             return;
         };
@@ -424,7 +424,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 nested_context.require_trusted_types_for_script,
             ),
             "Worker constructor",
-            "Worker",
+            "Failed to construct 'Worker'",
         ) else {
             return;
         };

@@ -57,6 +57,8 @@ mod trusted_types;
 pub(crate) use script_execution::{
     inline_script_source_for_execution, prepare_inline_classic_frame_script_job_for_execution,
 };
+pub(crate) use trusted_types::check_attribute_write_on_object;
+pub(in crate::native_bridge) use trusted_types::check_attribute_write;
 use trusted_types::{
     TrustedScriptElementSink, trusted_script_element_sink_string, trusted_script_url_sink_string,
 };
@@ -209,7 +211,7 @@ pub(super) use content::{
     node_inner_html_setter_function, node_inner_text_getter_function,
     node_inner_text_setter_function, node_outer_html_getter_function,
     node_outer_html_setter_function, node_outer_text_getter_function,
-    node_outer_text_setter_function, node_set_html_unsafe_callback, title_text_getter_function,
+    node_outer_text_setter_function, node_set_html_callback, node_set_html_unsafe_callback, title_text_getter_function,
     title_text_setter_function,
 };
 pub(super) use dataset::{build_dom_string_map_wrapper_template, node_dataset_getter_function};
@@ -1492,4 +1494,4 @@ pub(crate) use geometry::read_client_rects;
 
 pub(crate) use event_handlers::{document_event_handler_getter_function, document_event_handler_setter_function};
 
-pub(crate) use event_handlers::legacy_event_handler_receiver;
+pub(crate) use event_handlers::{document_body_has_event_attribute, element_may_have_event_attribute, legacy_event_handler_receiver};

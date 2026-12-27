@@ -1026,7 +1026,36 @@ pub(in crate::native_bridge) fn node_set_html_unsafe_callback<'s>(
     };
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
         let runtime = unsafe { &mut *runtime_ptr };
-        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html);
+        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html, None);
+    });
+}
+
+/// `Element.setHTML()` 与 `ShadowRoot.setHTML()`：清洗后替换内容，配置不能放行脚本。
+pub(in crate::native_bridge) fn node_set_html_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, args.this()) else {
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    };
+    if !is_element_or_shadow_root_receiver(unsafe { &*runtime_ptr }, handle) {
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(html) = args.get(0).to_string(scope).map(|html| html.to_rust_string_lossy(scope)) else {
+        return;
+    };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_options(scope, args.get(1)) else {
+        return;
+    };
+    // 脚本元素的内容就是代码，标准要求直接忽略。
+    if unsafe { &*runtime_ptr }.dom_host().node(handle).and_then(|node| node.as_element()).is_some_and(|element| element.is_script_element()) {
+        return;
+    }
+    custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
+        let _ = unsafe { &mut *runtime_ptr }.set_html_unsafe(scope, runtime_ptr, handle, &html, Some(&sanitizer));
     });
 }
 

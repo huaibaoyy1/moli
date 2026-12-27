@@ -52,12 +52,15 @@ impl TrustedHtmlSink {
         }
     }
 
-    fn api_name(self) -> &'static str {
+    /// 报错前缀，与 Chrome 逐字一致。
+    fn error_prefix(self) -> &'static str {
         match self {
-            Self::ElementInnerHtml | Self::ShadowRootInnerHtml => "innerHTML",
-            Self::ElementOuterHtml => "outerHTML",
-            Self::ElementSetHtmlUnsafe | Self::ShadowRootSetHtmlUnsafe => "setHTMLUnsafe",
-            Self::ElementInsertAdjacentHtml => "insertAdjacentHTML",
+            Self::ElementInnerHtml => "Failed to set the 'innerHTML' property on 'Element'",
+            Self::ShadowRootInnerHtml => "Failed to set the 'innerHTML' property on 'ShadowRoot'",
+            Self::ElementOuterHtml => "Failed to set the 'outerHTML' property on 'Element'",
+            Self::ElementSetHtmlUnsafe => "Failed to execute 'setHTMLUnsafe' on 'Element'",
+            Self::ShadowRootSetHtmlUnsafe => "Failed to execute 'setHTMLUnsafe' on 'ShadowRoot'",
+            Self::ElementInsertAdjacentHtml => "Failed to execute 'insertAdjacentHTML' on 'Element'",
         }
     }
 
@@ -86,7 +89,7 @@ pub(in crate::native_bridge::element) fn trusted_html_sink_string<'s>(
         value,
         requirements,
         sink.name(),
-        sink.api_name(),
+        sink.error_prefix(),
     )
 }
 
@@ -107,7 +110,7 @@ pub(in crate::native_bridge::element) fn trusted_script_element_sink_string<'s>(
         value,
         requirements,
         sink.name(),
-        sink.api_name(),
+        &format!("Failed to set the '{}' property on 'HTMLScriptElement'", sink.api_name()),
     )
 }
 
@@ -122,8 +125,56 @@ pub(in crate::native_bridge::element) fn trusted_script_url_sink_string<'s>(
         value,
         requirements,
         "HTMLScriptElement src",
-        "src",
+        "Failed to set the 'src' property on 'HTMLScriptElement'",
     )
+}
+
+/// 检查对元素 attribute 的一次写入，返回应写入的文字；被拦下时已抛出异常，返回 None。
+///
+/// `raw` 为网页传入的原值，`text` 为它转换后的字符串，`api` 为报错前缀。
+/// `setAttribute` 是热点，因此先按名字排除普通属性，再读元素与页面策略。
+pub(in crate::native_bridge) fn check_attribute_write<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
+    namespace: Option<&str>,
+    name: &str,
+    raw: v8::Local<'s, v8::Value>,
+    text: String,
+    api: &str,
+) -> Option<String> {
+    let may_be_trusted = name.get(..2).is_some_and(|prefix| prefix.eq_ignore_ascii_case("on"))
+        || ["src", "srcdoc", "data", "codebase", "href"].iter().any(|known| name.eq_ignore_ascii_case(known));
+    if !may_be_trusted {
+        return Some(text);
+    }
+    let runtime = unsafe { &*runtime_ptr };
+    let Some(element) = runtime.dom_host().node(handle).and_then(|node| node.as_element()) else {
+        return Some(text);
+    };
+    // 不带命名空间的写入按元素规则归一化名称，HTML 元素会转成小写。
+    let name = if namespace.is_none() { runtime.dom_host().normalized_attribute_name(handle, name).unwrap_or_else(|| name.to_owned()) } else { name.to_owned() };
+    let Some(attribute) = crate::context_bootstrap::trusted_attribute(element.namespace(), element.local_name(), namespace, &name) else {
+        return Some(text);
+    };
+    let requirements = runtime.trusted_types_for_script_requirements(scope);
+    crate::context_bootstrap::trusted_attribute_text_or_throw(scope, attribute, &name, raw, &text, requirements, api)
+}
+
+/// 与 [`check_attribute_write`] 相同，按元素对象定位；对象不是可识别的元素时原样放行。
+pub(crate) fn check_attribute_write_on_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    element: v8::Local<'s, v8::Object>,
+    namespace: Option<&str>,
+    name: &str,
+    raw: v8::Local<'s, v8::Value>,
+    text: String,
+    api: &str,
+) -> Option<String> {
+    let Ok((runtime_ptr, handle)) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, element) else {
+        return Some(text);
+    };
+    check_attribute_write(scope, runtime_ptr, handle, namespace, name, raw, text, api)
 }
 
 pub(crate) fn trusted_script_source_for_execution(
@@ -133,7 +184,8 @@ pub(crate) fn trusted_script_source_for_execution(
     source: &str,
 ) -> Option<String> {
     let runtime = unsafe { &*runtime_ptr };
-    if !runtime.requires_trusted_types_for_script(scope) {
+    let requirements = runtime.trusted_types_for_script_requirements(scope);
+    if !requirements.requires_conversion() {
         return Some(source.to_owned());
     }
     let (trusted_source, sink) = runtime
@@ -152,7 +204,7 @@ pub(crate) fn trusted_script_source_for_execution(
     if source == trusted_source {
         return Some(source.to_owned());
     }
-    crate::context_bootstrap::trusted_script_string_for_script_element_execution(
-        scope, source, sink,
-    )
+    // 仅报告的策略只派发违规事件，脚本照常执行。
+    crate::context_bootstrap::trusted_script_string_for_script_element_execution(scope, source, sink)
+        .or_else(|| (!requirements.is_enforced()).then(|| source.to_owned()))
 }

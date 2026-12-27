@@ -1123,7 +1123,7 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DocumentFragment)]
+#[webapi(interface = web_api_interfaces::DocumentFragment, receiver)]
 struct DocumentFragmentCollectionQueryPrototypeDeclaration {
     #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),

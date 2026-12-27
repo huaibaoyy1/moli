@@ -81,8 +81,13 @@ fn node_document_write_or_writeln_callback<'s>(
         );
         return;
     }
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &parsed.text, requirements, append_newline) else {
+        return;
+    };
+    let texts = trusted.map_or(parsed.text, |text| vec![text]);
     if detached_native_handle_for_runtime(scope, runtime_ptr, args.this()).is_some() {
-        let mut html = parsed.text.concat();
+        let mut html = texts.concat();
         if append_newline {
             html.push('\n');
         }
@@ -102,7 +107,7 @@ fn node_document_write_or_writeln_callback<'s>(
     if implicit_replacement_session {
         JsContextHost::prepare_root_document_replacement(scope, runtime_ptr, handle);
     }
-    for chunk in parsed.text {
+    for chunk in texts {
         let _ = unsafe { &mut *runtime_ptr }.write_html(scope, runtime_ptr, handle, &chunk);
     }
     if append_newline {
@@ -431,6 +436,14 @@ pub(in crate::native_bridge) fn node_document_exec_command_callback<'s>(
     ) else {
         return;
     };
+    if command == "inserthtml" {
+        // 命令本身尚未实现，但要求可信类型的页面必须先拦下普通字符串。
+        let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+        let html = if args.length() > 2 { args.get(2) } else { v8::String::empty(scope).into() };
+        if requirements.requires_conversion() && crate::context_bootstrap::trusted_html_string_or_throw(scope, html, requirements, "Document execCommand", "Failed to execute 'execCommand' on 'Document'").is_none() {
+            return;
+        }
+    }
     let Some(command) = EditingCommand::parse(&command) else {
         rv.set(v8::Boolean::new(scope, false).into());
         return;

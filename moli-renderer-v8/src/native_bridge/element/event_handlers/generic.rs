@@ -709,6 +709,16 @@ fn event_handler_name_from_data<'s>(
         .map(|name| name.to_rust_string_lossy(scope))
 }
 
+/// 元素是否带有非空的事件处理内容属性，例如 `onload="…"`；只查 DOM，不执行网页代码。
+pub(crate) fn element_may_have_event_attribute(runtime: &super::super::super::JsContextHost, handle: crate::document_runtime::DomHandle, handler_name: &str) -> bool {
+    element_attribute(runtime, handle, handler_name).is_some_and(|source| !source.is_empty())
+}
+
+/// 当前文档的 body 是否带有该事件处理内容属性。
+pub(crate) fn document_body_has_event_attribute(runtime: &super::super::super::JsContextHost, handler_name: &str) -> bool {
+    runtime.dom_host().document_body_handle().is_some_and(|body| element_may_have_event_attribute(runtime, body, handler_name))
+}
+
 fn event_handler_slot_name(name: &str) -> String {
     format!("{EVENT_HANDLER_SLOT_PREFIX}{name}")
 }

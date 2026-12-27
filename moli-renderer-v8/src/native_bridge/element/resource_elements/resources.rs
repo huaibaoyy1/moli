@@ -535,7 +535,8 @@ fn embed_src_setter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    generic_src_setter_function(scope, args, "HTMLEmbedElement", &mut rv);
+    set_usv_string_attribute_property_on_object(scope, args.this(), "src", args.get(0), "HTMLEmbedElement", "src");
+    rv.set_undefined();
 }
 
 fn frame_src_setter_function<'s>(
@@ -676,8 +677,8 @@ fn iframe_srcdoc_setter_function<'s>(
     else {
         return;
     };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "HTMLIFrameElement", "srcdoc")
-    else {
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let Some(value) = crate::context_bootstrap::trusted_html_string_or_throw(scope, args.get(0), requirements, "HTMLIFrameElement srcdoc", "Failed to set the 'srcdoc' property on 'HTMLIFrameElement'") else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "srcdoc", &value);

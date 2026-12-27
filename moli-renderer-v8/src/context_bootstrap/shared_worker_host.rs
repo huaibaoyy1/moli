@@ -170,18 +170,13 @@ fn shared_worker_constructor_callback_inner<'s>(
         );
         return;
     };
-    let require_trusted_types_for_script =
-        crate::content_security_policy::content_security_policy_requires_trusted_types_for_script(
-            &context.document_content_security_policies,
-        );
+    let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
     let Some(script_url_input) = trusted_worker_script_url_string_or_throw(
         scope,
         args.get(0),
-        crate::content_security_policy::TrustedTypesForScriptRequirements::enforced_only(
-            require_trusted_types_for_script,
-        ),
+        requirements,
         "SharedWorker constructor",
-        "SharedWorker",
+        "Failed to construct 'SharedWorker'",
     ) else {
         return;
     };

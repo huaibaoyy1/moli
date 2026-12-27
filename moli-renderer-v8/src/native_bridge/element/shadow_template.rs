@@ -102,7 +102,7 @@ pub(super) struct ShadowRootPrototypeReflectionDeclaration {
     get_selection: (),
     #[webapi(method = "setHTMLUnsafe", enumerable, length = 1, callback = node_set_html_unsafe_callback)]
     set_html_unsafe: (),
-    #[webapi(method = "setHTML", enumerable, length = 1, callback = shadow_root_set_html_callback)]
+    #[webapi(method = "setHTML", enumerable, length = 1, callback = node_set_html_callback)]
     set_html: (),
     #[webapi(
         accessor_property = "referenceTarget",
@@ -196,20 +196,6 @@ fn shadow_root_picture_in_picture_element_getter<'s>(
 ) {
     if shadow_root_receiver(scope, args.this(), "pictureInPictureElement").is_some() {
         rv.set_null();
-    }
-}
-
-/// 为 ShadowRoot 的 setHTML 提供 receiver-safe 占位 method。
-/// 参数：`scope`、`args` 和 `rv` 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 返回 `undefined`，当前不修改 DOM。
-/// 异常：非法 receiver 抛出 WebIDL TypeError。
-fn shadow_root_set_html_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if shadow_root_receiver(scope, args.this(), "setHTML").is_some() {
-        rv.set_undefined();
     }
 }
 

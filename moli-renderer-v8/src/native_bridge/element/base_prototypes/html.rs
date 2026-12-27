@@ -520,7 +520,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "SVGElementGlobalAttributes")]
+#[webapi(name = "SVGElementGlobalAttributes", receiver = web_api_interfaces::SVGElement::is_instance)]
 pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {
     #[webapi(accessor_property = "dataset", enumerable, getter = node_dataset_getter_function)]
     dataset: (),
@@ -533,7 +533,7 @@ pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "SVGElementTrailingGlobalAttributes")]
+#[webapi(name = "SVGElementTrailingGlobalAttributes", receiver = web_api_interfaces::SVGElement::is_instance)]
 pub(super) struct SvgElementTrailingGlobalAttributesPrototypeDeclaration {
     #[webapi(accessor_property = "focusGroup", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "SVGElement.focusGroup"))]
     focus_group: (),
@@ -573,8 +573,16 @@ pub(super) const HTML_ALIGN_REFLECTION_INTERFACES: &[ElementReflectionInterface]
     ElementReflectionInterface::HtmlTableCaptionElement,
 ];
 
+/// `compact` 由四个列表元素接口共用一份声明，因此接受其中任意一种元素。
+fn is_compact_list_element<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> bool {
+    web_api_interfaces::HTMLUListElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLMenuElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLDListElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLDirectoryElement::is_instance(scope, receiver)
+}
+
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "Object", enumerable)]
+#[webapi(name = "Object", enumerable, receiver = is_compact_list_element)]
 pub(super) struct HtmlCompactPrototypeDeclaration {
     #[webapi(
         accessor_property,

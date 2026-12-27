@@ -1233,12 +1233,23 @@ pub(super) fn set_usv_string_attribute_property_on_object<'s>(
     owner: &'static str,
     property: &'static str,
 ) {
+    let raw = value;
     let Some(value) = property_usv_string_value(scope, value, owner, property) else {
         return;
     };
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, object)
     else {
         return;
+    };
+    // 只有这两个元素的 URL 属性要求可信类型，其余元素不拼报错前缀。
+    let value = if matches!(owner, "HTMLEmbedElement" | "HTMLObjectElement") {
+        let api = format!("Failed to set the '{property}' property on '{owner}'");
+        let Some(value) = super::trusted_types::check_attribute_write(scope, runtime_ptr, handle, None, name, raw, value, &api) else {
+            return;
+        };
+        value
+    } else {
+        value
     };
     set_reflected_attribute(scope, runtime_ptr, handle, name, &value);
 }

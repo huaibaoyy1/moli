@@ -128,11 +128,11 @@ fn prepare_window_timer_handler<'s>(
         return Some(WindowTimerHandler::Function(callback));
     }
     let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
-    let sink = match timer_name {
-        "setInterval" => "Window setInterval",
-        _ => "Window setTimeout",
+    let (sink, error_prefix) = match timer_name {
+        "setInterval" => ("Window setInterval", "Failed to execute 'setInterval' on 'Window'"),
+        _ => ("Window setTimeout", "Failed to execute 'setTimeout' on 'Window'"),
     };
-    let source = trusted_script_string_or_type_error(scope, value, requirements, sink, timer_name)?;
+    let source = trusted_script_string_or_type_error(scope, value, requirements, sink, error_prefix)?;
     let host = unsafe { &mut *host_ptr };
     let allow_trusted_types_eval =
         requirements.is_enforced() && host.allows_trusted_types_eval(scope);

@@ -153,7 +153,7 @@ fn require_node_context<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let context = web_audio_object_slot(scope, node, CONTEXT);
     if context.is_none() {
-        throw_type_error(scope, "Illegal invocation: expected an AudioNode.");
+        throw_type_error(scope, "Illegal invocation");
     }
     context
 }
