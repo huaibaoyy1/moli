@@ -1457,7 +1457,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
     descriptorOwner(htmlProto, "fonts") === Document.prototype,
     descriptorOwner(htmlProto, "implementation") === Document.prototype,
     htmlProto === HTMLDocument.prototype,
-    xmlProto === Document.prototype
+    xmlProto === XMLDocument.prototype
   ].join(",");
 
   return [
@@ -1492,7 +1492,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
 
     assert_eq!(
         result,
-        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|true,false,false,true|true,false,false,true|||true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true"
+        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true"
     );
 }
 

@@ -524,7 +524,6 @@ fn initialize_quota_exceeded_error<'s>(
     quota_exceeded_error_declaration(scope, message, quota, requested)
         .initialize(scope, exception)
         .expect("QuotaExceededError declaration should initialize");
-    capture_dom_exception_stack(scope, exception);
 }
 
 fn websocket_error_declaration<'s>(
@@ -719,7 +718,6 @@ pub(crate) fn initialize_websocket_error<'s>(
     websocket_error_declaration(scope, message, close_code, reason)
         .initialize(scope, exception)
         .expect("WebSocketError declaration should initialize");
-    capture_dom_exception_stack(scope, exception);
 }
 
 pub(crate) fn new_websocket_error_value<'s>(

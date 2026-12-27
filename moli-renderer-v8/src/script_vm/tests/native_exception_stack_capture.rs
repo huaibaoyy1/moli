@@ -14,10 +14,11 @@ fn native_exception_stacks_ignore_mutated_javascript_capture_helpers() {
   try {
    for(const error of [new realm.DOMException('message','AbortError'),new realm.QuotaExceededError('full'),new realm.WebSocketError('closed')]) {
     const descriptor=Object.getOwnPropertyDescriptor(error,'stack');
-    if(typeof error.stack!=='string'||!error.stack.startsWith(error.name+': '+error.message)||!descriptor||descriptor.enumerable)throw Error('native stack');
+    // Chrome 156：网页自己 new 出来的异常不带 stack。
+    if(descriptor||error.stack!==undefined)throw Error('constructed stack');
    }
    let error;try{realm.document.querySelector('[');}catch(caught){error=caught;}
-   if(!(error instanceof realm.DOMException)||typeof error.stack!=='string')throw Error('factory stack');
+   if(!(error instanceof realm.DOMException)||typeof error.stack!=='string'||!error.stack.startsWith(error.name+': '+error.message)||Object.getOwnPropertyDescriptor(error,'stack').enumerable)throw Error('factory stack');
   } finally {if(previous)Object.defineProperty(realm.Error,'captureStackTrace',previous);else delete realm.Error.captureStackTrace;}
  }
  return 'ok';
