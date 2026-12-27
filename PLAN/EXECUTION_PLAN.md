@@ -1246,3 +1246,11 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【性能】见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S393。
 - 【未验证】未编 linux-x64 与 Windows；Temporal 精度依据 Chromium 源码，未用真 Chrome 实测。linux-x64 发布前必须重跑 `.github/scripts/smoke-native-io.cjs`。编其余平台前先问用户。
 - 【回滚】还原 `53dde4864d` 至本节所在提交。
+
+## S394 与真 Chrome 的 trace 对照手册（20261227）
+
+- 【状态】手册已完成；trace 日志如何调整待用户决定；Rust 修复未开始。
+- 【前置】用户要求手册能让其他 AI 接手：发现不同时，用 `huaibao` 原生 hook 顶替实现，确认是缺陷后写入待修复清单，再由维护会话修 Rust。
+- 【文件】[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)、`scripts/chrome-diff/`（手册用到的脚本）、`AGENTS.md`、`CLAUDE.md`；清单在 [DEBT.md](DEBT.md)“与 Chrome 的差异：待修复清单”。
+- 【证据】手册命令用 Chrome 159.0.8154.112 与 S393 的 arm64 包实跑过；trace 只按源码核对，本机没有开发版可运行。
+- 【下一步】定 trace 调整范围；修复清单中的条目。

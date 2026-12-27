@@ -689,3 +689,23 @@
 - 【发现时间】：20261227。
 - 【清理代价】：小。
 - 【下次跟进】：改动 WebIDL 派生宏或参数转换时。
+
+## 与 Chrome 的差异：待修复清单
+
+按[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)确认后的缺陷登记在这里，新条目照手册的格式追加。
+
+### S394 Trusted Types 等行为差异
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/trusted_types.rs` 与各写入入口；`moli-renderer-v8/src/native_bridge/context_host/child_events.rs` 等事件派发处。
+- 【负债类型】：
+  - 要求 Trusted Types 的页面，下列入口没有检查、不触发违规事件、不调用默认策略：`setAttribute`、`setAttributeNS`、`setAttributeNode`、`document.write`、`execCommand('insertHTML')`、`iframe.srcdoc`、`embed.src`、`object.data`、SVG 脚本的 `href`；
+  - `createPolicy` 可以重复创建 `default` 并覆盖原策略；限定策略名时不拒绝重名，禁用的名字不触发 `securitypolicyviolation`；
+  - `TrustedHTML` 等多出 `valueOf`、成员顺序不同，`toString` 接受其他 Trusted 类型；`getAttributeType` 不区分命名空间；默认策略处理 `Function` 时源码少外层括号；多数报错文字不同；
+  - `setHTML('<b>1</b>')` 得到空字符串，Chrome 保留内容；
+  - 派发 `load`、`readystatechange` 时经网页可见的 `onload`、`onreadystatechange`、`document.body` 读取处理函数，网页包装这些属性就能看到多余调用，Chrome 没有；`new URL()` 内部同样会调用网页可见的 `URLSearchParams`；
+  - 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算；
+  - `SVGElement` 的 `tabIndex`、`HTMLUListElement` 的 `compact` 等手写成员不拒绝错误的 receiver，`AudioNode` 等报错文字多了后缀；完整清单用 `scripts/chrome-diff` 的 `scan` 生成。
+- 【确认状态】：已确认，与 Chrome 159.0.8154.112（Linux arm64）对照；除事件派发、`URLSearchParams` 与列号外，另用 156.0.8078.80 排除了版本差异。Trusted Types 的属性写入、`document.write`、`iframe.srcdoc`、`embed.src`、`object.data` 与 `createPolicy` 已用原生 hook 顶替确认，其余只有对照结果。
+- 【发现时间】：20261227。
+- 【清理代价】：中。
+- 【下次跟进】：用户已同意修复，等确认开始。

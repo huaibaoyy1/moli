@@ -1,0 +1,1 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Worker 录制示例</title></head><body><script>const w = new Worker('worker.js'); w.onmessage = e => { document.title = e.data; };</script></body></html>
