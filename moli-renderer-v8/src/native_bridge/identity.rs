@@ -169,6 +169,7 @@ pub(crate) enum DomTokenListKind {
 pub(super) enum CollectionKind {
     NodeList,
     HtmlCollection,
+    HtmlAllCollection,
     FormControlsCollection,
     OptionsCollection,
     RadioNodeList,
@@ -339,6 +340,7 @@ impl LiveCollectionDescriptor {
         } else if self.query_kind == LiveCollectionQueryKind::DocumentAllNamedItems {
             crate::native_bridge::named_access::document_all_named_item_handles(
                 host.dom_host(),
+                self.root,
                 self.query.as_deref().unwrap_or_default(),
             )
         } else {

@@ -527,6 +527,46 @@ impl JsContextHost {
         OwnerDispatchScope::Top
     }
 
+    /// 检查 `new Worker` 的脚本地址并派发违规事件；`creator_origin` 供 `about:` 文档匹配 `'self'`。
+    pub(crate) fn check_worker_script_csp_for_owner(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        owner: OwnerDispatchScope,
+        creator_origin: Option<url::Url>,
+        script_url: &url::Url,
+    ) -> DocumentCspOutcome {
+        let Some(document) = self.owner_document_policy_snapshot(owner) else {
+            return DocumentCspOutcome::Allowed;
+        };
+        // shortcut: about: 文档的违规事件里 documentURI 因此是创建者来源而非 "about"，有页面依赖时再把两者分开传。
+        let protected_url = match creator_origin {
+            Some(origin) if document.document_url.scheme() == "about" => origin,
+            _ => document.document_url,
+        };
+        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+        let (report_only_violation, enforced_violation) = unsafe { &*self.runtime }
+            .worker_script_csp_check_for_document(
+                document.document_handle,
+                &protected_url,
+                &document.policy_container,
+                script_url,
+            )
+            .into_violations();
+        let host_ptr: *mut JsContextHost = self;
+        if let Some(violation) = report_only_violation {
+            self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+                scope, host_ptr, owner, &violation,
+            );
+        }
+        let Some(violation) = enforced_violation else {
+            return DocumentCspOutcome::Allowed;
+        };
+        self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+            scope, host_ptr, owner, &violation,
+        );
+        DocumentCspOutcome::Blocked(violation)
+    }
+
     pub(crate) fn check_document_connect_csp_for_owner<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,

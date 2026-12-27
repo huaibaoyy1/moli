@@ -18,13 +18,6 @@ pub(crate) enum LegacyNamedAccessKind {
     DocumentAll,
 }
 
-pub(crate) fn html_element_name_attribute_is_exposed(
-    local_name: &str,
-    kind: LegacyNamedAccessKind,
-) -> bool {
-    name_elements(kind).contains(&local_name)
-}
-
 pub(crate) fn dom_element_name_attribute_is_exposed(
     dom: &DomHost,
     handle: DomHandle,
@@ -45,8 +38,15 @@ pub(crate) fn window_named_item_handles(
     })
 }
 
-pub(crate) fn document_all_named_item_handles(dom: &DomHost, name: &str) -> Vec<DomHandle> {
-    dom.element_handles_by_id_or_name_matching(name, |handle| {
+pub(crate) fn document_all_named_item_handles(
+    dom: &DomHost,
+    root: DomHandle,
+    name: &str,
+) -> Vec<DomHandle> {
+    if name.is_empty() {
+        return Vec::new();
+    }
+    dom.element_handles_by_id_or_name_matching_in_subtree(root, name, |handle| {
         dom_element_name_attribute_is_exposed(dom, handle, LegacyNamedAccessKind::DocumentAll)
     })
 }
@@ -140,31 +140,19 @@ mod tests {
     #[test]
     fn legacy_name_attribute_candidates_are_scoped_by_consumer() {
         for local_name in ["img", "form", "embed", "object"] {
-            assert!(html_element_name_attribute_is_exposed(
-                local_name,
-                LegacyNamedAccessKind::Window
-            ));
+            assert!(name_elements(LegacyNamedAccessKind::Window).contains(&local_name));
         }
         for local_name in ["a", "button", "iframe", "input", "meta", "applet", "div"] {
-            assert!(!html_element_name_attribute_is_exposed(
-                local_name,
-                LegacyNamedAccessKind::Window
-            ));
+            assert!(!name_elements(LegacyNamedAccessKind::Window).contains(&local_name));
         }
         for local_name in [
             "a", "button", "embed", "form", "frame", "frameset", "iframe", "img", "input", "map",
             "meta", "object", "select", "textarea",
         ] {
-            assert!(html_element_name_attribute_is_exposed(
-                local_name,
-                LegacyNamedAccessKind::DocumentAll
-            ));
+            assert!(name_elements(LegacyNamedAccessKind::DocumentAll).contains(&local_name));
         }
         for local_name in ["applet", "div", "svg"] {
-            assert!(!html_element_name_attribute_is_exposed(
-                local_name,
-                LegacyNamedAccessKind::DocumentAll
-            ));
+            assert!(!name_elements(LegacyNamedAccessKind::DocumentAll).contains(&local_name));
         }
     }
 }

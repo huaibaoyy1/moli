@@ -109,7 +109,12 @@ pub(crate) fn start_media_element_resource_fetch(
         "GET",
         credentials_mode,
     );
-    let request = Request::new("GET", request_url.as_str(), None, Vec::new())
+    // Chrome 的媒体加载器首个请求就要求开放区间；206 与忽略区间的 200 都算成功，且该值在 CORS 安全列表内，不触发预检。
+    let request_headers = moli_fetch::RequestHeaders::from(vec![(
+        "Range".to_owned(),
+        "bytes=0-".to_owned(),
+    )]);
+    let request = Request::new("GET", request_url.as_str(), None, request_headers.clone())
         .map_err(|error| error.to_string())?
         .with_initiator_url(&document_url)
         .with_request_origin(request_origin.clone())
@@ -140,7 +145,7 @@ pub(crate) fn start_media_element_resource_fetch(
             url: request_url.clone(),
             websocket_socket_id: None,
             method: "GET".to_owned(),
-            request_headers: Default::default(),
+            request_headers: request_headers.clone(),
             request_body: None,
             request_body_bytes: None,
             resource_type,
@@ -162,7 +167,7 @@ pub(crate) fn start_media_element_resource_fetch(
                 client_id,
                 request_url.clone(),
                 "GET".to_owned(),
-                Vec::new(),
+                request_headers,
                 None,
                 destination,
                 request_mode,
@@ -222,7 +227,7 @@ pub(crate) fn start_media_element_resource_fetch(
         },
         request_url,
         "GET".to_owned(),
-        Default::default(),
+        request_headers,
         None,
     );
     Ok(MediaElementResourceFetchStart::Pending)

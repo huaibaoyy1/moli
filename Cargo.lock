@@ -2767,6 +2767,7 @@ dependencies = [
  "crossbeam-channel",
  "curl",
  "curl-sys",
+ "libc",
  "moli-dns-resolver",
  "moli-header-field",
  "openssl-sys",

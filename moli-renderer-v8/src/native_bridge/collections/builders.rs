@@ -160,43 +160,32 @@ struct HtmlAllNamedItemArgs {
     name: String,
 }
 
-/// 读取两种 DDA 工厂共享的私有查找状态；scope/receiver 为作用域和实例，返回状态或 None，无新增错误，仅由已验证品牌的原型回调使用。
-fn html_all_data<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
-    get_private_value(scope, receiver, HTML_ALL_DATA_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-}
-
-/// 从原生集合状态读取长度；参数为作用域/回调/返回槽，返回长度，状态缺失抛 TypeError；DDA shell 不再保存公开 length 副本。
+/// 读取 `document.all` 当前的元素数；品牌已由声明校验，状态缺失时抛 TypeError。
 fn html_all_length_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    let items = html_all_data(scope, args.this()).and_then(|data| data.get(scope, crate::util::v8str(scope, "items").into())).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok());
-    match items { Some(items) => rv.set_uint32(items.length()), None => throw_type_error(scope, "Illegal invocation") }
+    match native_collection_length(scope, args.this()) { Some(length) => rv.set(length), None => throw_type_error(scope, "Illegal invocation") }
 }
 
-/// 按名称或下标读取 DDA 项；参数为作用域/标准参数/返回槽，返回匹配项或 null，字符串转换错误原样传播；数字与命名项不靠原型成员副本实现。
+/// `document.all(...)` 与 `item()` 共用：参数为下标或名称，省略或 undefined 返回 null，字符串转换错误原样传播。
 fn html_all_item_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    let Some(data) = html_all_data(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return; };
-    if args.length() == 0 || args.get(0).is_undefined() { rv.set_null(); return; }
+    if args.get(0).is_undefined() { rv.set_null(); return; }
     let Some(name) = callback_arg_string(scope, &args, 0) else { return; };
-    let value = if let Some(index) = array_index_property_name(&name) {
-        data.get(scope, crate::util::v8str(scope, "items").into()).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok()).and_then(|items| items.get_index(scope, index))
-    } else {
-        html_all_named_value(scope, data, &name)
+    let value = match array_index_property_name(&name) {
+        Some(index) => collection_value_at(scope, args.this(), index as usize),
+        None => html_all_named_value(scope, args.this(), name),
     };
-    rv.set(value.filter(|value| !value.is_null_or_undefined()).unwrap_or_else(|| v8::null(scope).into()));
+    rv.set(value.unwrap_or_else(|| v8::null(scope).into()));
 }
 
-/// 按命名属性查找并保留同名多元素集合语义；参数为作用域/必需名称/返回槽，返回元素或集合或 null，参数转换抛 WebIDL 错误；品牌由声明校验。
+/// 按名称查找元素；同名多个元素时返回新的实时 HTMLCollection，未命中返回 null。
 fn html_all_named_item_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    let Some(data) = html_all_data(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return; };
     let Some(parsed) = crate::webidl::parse_args::<HtmlAllNamedItemArgs>(scope, &args) else { return; };
-    rv.set(html_all_named_value(scope, data, &parsed.name).unwrap_or_else(|| v8::null(scope).into()));
+    rv.set(html_all_named_value(scope, args.this(), parsed.name).unwrap_or_else(|| v8::null(scope).into()));
 }
 
-/// 共享实时与detached工厂的命名数据，避免重建字典；scope/data/name 为作用域、私有数据和名称，返回元素/新集合或 None，无新增错误，不从公开 receiver 属性反查。
-fn html_all_named_value<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Value>> {
-    let named = data.get(scope, crate::util::v8str(scope, "named").into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let key = v8_string(scope, name)?;
-    let value = named.get(scope, key.into()).filter(|value| !value.is_null_or_undefined())?;
-    if is_document_all_named_collection_value(scope, value) { build_fresh_document_all_named_collection_value(scope, value) } else { Some(value) }
+/// 在参数转换之后再读取 DOM，转换期间对元素的修改会反映到结果里。
+fn html_all_named_value<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, name: String) -> Option<v8::Local<'s, v8::Value>> {
+    let (runtime_ptr, descriptor) = live_collection_descriptor_from_object(scope, receiver).ok()?;
+    live_collection_named_value(scope, receiver, runtime_ptr, &descriptor, name)
 }
 
 /// Build a static NodeList wrapper from a slice of DOM handles.
@@ -465,13 +454,19 @@ fn instantiate_live_collection_wrapper<'s>(
     collection_id: u32,
     collection_kind: CollectionKind,
 ) -> v8::Local<'s, v8::Object> {
-    let template = {
-        let host = unsafe { &mut *runtime_ptr };
-        host.native_bridge_mut().live_collection_wrapper_template()
-    };
-    let wrapper = template
-        .new_instance(scope)
-        .expect("failed to instantiate live collection wrapper");
+    let wrapper = if collection_kind == CollectionKind::HtmlAllCollection {
+        // 只有 document.all 可调用且 typeof 为 undefined，不能污染普通集合共用的模板。
+        let template = build_live_collection_wrapper_template(scope);
+        template.mark_as_undetectable();
+        template.set_call_as_function_handler_with_data(html_all_item_callback, None);
+        template.new_instance(scope)
+    } else {
+        unsafe { &mut *runtime_ptr }
+            .native_bridge_mut()
+            .live_collection_wrapper_template()
+            .new_instance(scope)
+    }
+    .expect("failed to instantiate live collection wrapper");
     let runtime_external = v8::External::new(scope, runtime_ptr as *mut c_void);
     assert!(
         wrapper.set_internal_field(0, runtime_external.into()),
@@ -485,41 +480,29 @@ fn instantiate_live_collection_wrapper<'s>(
     wrapper
 }
 
-fn document_all_named_collection_parts(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
-) -> Option<(*mut JsContextHost, u32)> {
-    let object = v8::Local::<v8::Object>::try_from(value).ok()?;
-    let (runtime_ptr, descriptor) = live_collection_descriptor_from_object(scope, object).ok()?;
-    if descriptor.collection_kind != CollectionKind::HtmlCollection
-        || descriptor.query_kind != LiveCollectionQueryKind::DocumentAllNamedItems
-    {
-        return None;
-    }
-    Some((runtime_ptr, object_collection_id(scope, object).ok()?))
-}
-
-pub(in crate::native_bridge) fn is_document_all_named_collection_value(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
-) -> bool {
-    document_all_named_collection_parts(scope, value).is_some()
-}
-
-pub(in crate::native_bridge) fn build_fresh_document_all_named_collection_value<'s>(
+/// 为 `document.all` 的同名多元素建立实时集合；每次访问都返回新对象，底层描述符按名称复用。
+pub(in crate::native_bridge::collections) fn build_document_all_named_collection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let (runtime_ptr, collection_id) = document_all_named_collection_parts(scope, value)?;
-    Some(
-        instantiate_live_collection_wrapper(
-            scope,
-            runtime_ptr,
-            collection_id,
-            CollectionKind::HtmlCollection,
-        )
-        .into(),
-    )
+    runtime_ptr: *mut JsContextHost,
+    root: DomHandle,
+    name: String,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let cached = build_live_collection_for_node(
+        scope,
+        runtime_ptr,
+        root,
+        CollectionKind::HtmlCollection,
+        LiveCollectionQueryKind::DocumentAllNamedItems,
+        Some(name),
+        false,
+    );
+    let collection_id = object_collection_id(scope, cached).ok()?;
+    Some(instantiate_live_collection_wrapper(
+        scope,
+        runtime_ptr,
+        collection_id,
+        CollectionKind::HtmlCollection,
+    ))
 }
 
 fn define_html_collection_named_properties(

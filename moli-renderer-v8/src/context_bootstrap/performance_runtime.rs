@@ -92,6 +92,8 @@ pub(super) const PERFORMANCE_LIFECYCLE_TIMESTAMPS_SLOT: &str =
     "__moliPerformanceLifecycleTimestamps";
 pub(super) const PERFORMANCE_PENDING_EVENT_COUNTS_SLOT: &str =
     "__moliPerformancePendingEventCounts";
+pub(super) const PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES_SLOT: &str =
+    "__moliPerformanceObserverSupportedEntryTypes";
 /// 当前全局对象支持的观察类型；Worker 没有文档，只有用户计时与资源条目。
 pub(in crate::context_bootstrap) fn performance_observer_supported_entry_types(scope: &mut v8::PinScope<'_, '_>) -> &'static [&'static str] {
     if context_host_ptr_from_global_bridge(scope).is_some() { PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES } else { &["mark", "measure", "resource"] }

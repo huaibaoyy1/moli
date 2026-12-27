@@ -52,9 +52,9 @@ pub(crate) fn start_stylesheet_subresource_fetch(
         .ok_or_else(|| "stylesheet Document request environment is unavailable".to_owned())?;
     let crate::network::context::SubresourceRequestEnvironment {
         document_url,
+        base_url,
         request_origin,
         frame_id,
-        ..
     } = environment;
     let resource_kind = resource.kind();
     if css_image.is_some() && resource_kind != StylesheetLoadBlockingResourceKind::Image {
@@ -184,9 +184,16 @@ pub(crate) fn start_stylesheet_subresource_fetch(
         "GET",
         credentials_mode,
     );
+    // Chrome 以声明字体的样式表为 Referer。内联样式的地址就是文档 base，仍以文档为来源。
+    let referrer_url = web_font
+        .as_ref()
+        .and_then(|font| font.stylesheet_url())
+        .filter(|url| **url != base_url)
+        .unwrap_or(&document_url);
     let request = Request::new("GET", request_url.as_str(), None, Vec::new())
         .map_err(|error| error.to_string())?
         .with_initiator_url(&document_url)
+        .with_referrer_url(referrer_url)
         .with_request_origin(request_origin.clone())
         .with_resource_type(request_resource_type)
         .with_page_network_policy()

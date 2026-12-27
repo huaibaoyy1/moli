@@ -558,7 +558,6 @@ pub(in crate::runtime) enum PageVmDocumentCommitPreparation {
 }
 
 pub(in crate::runtime) struct PageVmPreparedFollowedNavigationCommit {
-    initiator_url: Url,
     /// 新文档的 `document.referrer`，在加载完成、最终 URL 已知时计算。
     document_referrer: String,
     navigation_handoff: crate::page_task_queue::RendererTopLevelNavigationHandoff,
@@ -627,7 +626,6 @@ struct PreparedResponseBootstrapPayload {
 pub(in crate::runtime) struct PageVmCommittedNavigationBootstrap {
     payload: Option<PageVmCommittedNavigationBootstrapPayload>,
     browser_context_runtime: RendererBrowserContextRuntime,
-    initiator_url: Option<Url>,
     navigation_handoff: crate::page_task_queue::RendererTopLevelNavigationHandoff,
     reserved_service_worker_client_id: Option<crate::service_worker_runtime::ServiceWorkerClientId>,
     service_worker_client_navigate: Option<crate::types::ServiceWorkerClientNavigateContinuation>,
@@ -722,14 +720,12 @@ impl PageVmCommittedNavigationBootstrap {
                         .complete_pending_service_worker_client_navigate_after_follow(continuation);
                 }
                 self.reserved_service_worker_client_id = None;
-                self.initiator_url = None;
             }
             PageVmFollowedNavigationBuildOutcome::PendingPhaseOne(pending) => {
                 pending.metadata.service_worker_client_navigate =
                     self.service_worker_client_navigate.take();
                 pending.metadata.abort_reserved_service_worker_client_id =
                     self.reserved_service_worker_client_id.take();
-                pending.metadata.abort_navigation_initiator_url = self.initiator_url.take();
             }
             PageVmFollowedNavigationBuildOutcome::Download(download) => {
                 return Err(anyhow!(
@@ -748,11 +744,9 @@ impl PageVmCommittedNavigationBootstrap {
             ..PageVmFollowedNavigationMetadata::default()
         };
         metadata.reject(
-            None,
             &self.browser_context_runtime,
             format!("Cannot navigate to URL: {failure}"),
         );
-        self.initiator_url = None;
     }
 }
 
@@ -875,6 +869,16 @@ impl PageVm {
                 .map(|outcome| PageVmDocumentCommitPreparation::Uncommitted(Box::new(outcome)));
         }
 
+        // 采集失败时退回赋值当时的条目。
+        let navigation_bootstrap_entry = pending
+            .history_mutation
+            .and_then(|mutation| {
+                self.vm_mut()
+                    .capture_top_level_navigation_history(&url, mutation)
+                    .ok()
+                    .flatten()
+            })
+            .or(pending.entry_seed);
         let page_clock = self.vm().page_clock();
         let navigation_origin = page_clock.performance_time_origin();
         let loaded = match load_followed_location_navigation(
@@ -902,7 +906,6 @@ impl PageVm {
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.reject_failed_followed_location_navigation(
-                    &initiator_url,
                     reserved_service_worker_client_id,
                     service_worker_client_navigate,
                     &error,
@@ -918,7 +921,6 @@ impl PageVm {
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.abort_followed_navigation_without_document(
-                    &initiator_url,
                     reserved_service_worker_client_id,
                     service_worker_client_navigate,
                 );
@@ -933,7 +935,6 @@ impl PageVm {
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.abort_followed_navigation_without_document(
-                    &initiator_url,
                     reserved_service_worker_client_id,
                     service_worker_client_navigate,
                 );
@@ -960,11 +961,10 @@ impl PageVm {
 
         Ok(PageVmDocumentCommitPreparation::Prepared(Box::new(
             PageVmPreparedFollowedNavigationCommit {
-                initiator_url,
                 document_referrer,
                 navigation_handoff,
                 loaded,
-                navigation_bootstrap_entry: pending.entry_seed,
+                navigation_bootstrap_entry,
                 reserved_service_worker_client_id,
                 service_worker_client_navigate,
                 web_mcp_invocation,
@@ -980,7 +980,6 @@ impl PageVm {
         prepared: PageVmPreparedFollowedNavigationCommit,
     ) -> Result<PageVmFollowNavigationTurnOutcome> {
         let PageVmPreparedFollowedNavigationCommit {
-            initiator_url,
             loaded,
             navigation_bootstrap_entry,
             reserved_service_worker_client_id,
@@ -1003,7 +1002,6 @@ impl PageVm {
             Ok(outcome) => outcome,
             Err(error) => {
                 self.reject_failed_followed_location_navigation(
-                    &initiator_url,
                     reserved_service_worker_client_id,
                     service_worker_client_navigate,
                     &error,
@@ -1043,8 +1041,6 @@ impl PageVm {
                             client_id,
                         );
                 }
-                self.vm_mut()
-                    .restore_top_level_location_runtime_state(&initiator_url);
                 if let Some(continuation) = service_worker_client_navigate {
                     self.vm_mut()
                         .reject_pending_service_worker_client_navigate_after_follow(
@@ -1058,7 +1054,6 @@ impl PageVm {
                 pending.metadata.service_worker_client_navigate = service_worker_client_navigate;
                 pending.metadata.abort_reserved_service_worker_client_id =
                     reserved_service_worker_client_id;
-                pending.metadata.abort_navigation_initiator_url = Some(initiator_url);
                 let error = anyhow!(
                     "standalone PageVm navigation cannot retain an owner-owned pending phase-one residence"
                 );
@@ -1068,7 +1063,6 @@ impl PageVm {
                     .browser_context_runtime
                     .clone();
                 pending.metadata.reject(
-                    None,
                     &browser_context_runtime,
                     format!("Cannot navigate to URL: {error}"),
                 );
@@ -1091,7 +1085,6 @@ impl PageVm {
         prepared: PageVmPreparedFollowedNavigationCommit,
     ) -> Result<PageVmValidatedFollowedNavigationCommit> {
         let PageVmPreparedFollowedNavigationCommit {
-            initiator_url,
             document_referrer,
             navigation_handoff,
             loaded,
@@ -1142,7 +1135,6 @@ impl PageVm {
                     self.vm_mut().fail_web_mcp_navigation(id);
                 }
                 self.reject_failed_followed_location_navigation(
-                    &initiator_url,
                     reserved_service_worker_client_id,
                     service_worker_client_navigate,
                     &error,
@@ -1164,7 +1156,6 @@ impl PageVm {
                 }),
             )),
             browser_context_runtime,
-            initiator_url: Some(initiator_url),
             navigation_handoff,
             reserved_service_worker_client_id,
             service_worker_client_navigate,
@@ -1280,7 +1271,6 @@ impl PageVm {
                 }),
             )),
             browser_context_runtime,
-            initiator_url: None,
             navigation_handoff,
             reserved_service_worker_client_id: None,
             service_worker_client_navigate: None,
@@ -1305,7 +1295,6 @@ impl PageVm {
 
     fn abort_followed_navigation_without_document(
         &mut self,
-        initiator_url: &Url,
         reserved_service_worker_client_id: Option<
             crate::service_worker_runtime::ServiceWorkerClientId,
         >,
@@ -1317,8 +1306,6 @@ impl PageVm {
             self.vm_mut()
                 .unregister_reserved_service_worker_client_after_navigation_abort(client_id);
         }
-        self.vm_mut()
-            .restore_top_level_location_runtime_state(initiator_url);
         if let Some(continuation) = service_worker_client_navigate {
             self.vm_mut()
                 .reject_pending_service_worker_client_navigate_after_follow(
@@ -1330,7 +1317,6 @@ impl PageVm {
 
     fn reject_failed_followed_location_navigation(
         &mut self,
-        initiator_url: &Url,
         reserved_service_worker_client_id: Option<
             crate::service_worker_runtime::ServiceWorkerClientId,
         >,
@@ -1340,10 +1326,6 @@ impl PageVm {
         error: &anyhow::Error,
     ) {
         let navigation_committed = !self.has_live_script_vm();
-        if !navigation_committed {
-            self.vm_mut()
-                .restore_top_level_location_runtime_state(initiator_url);
-        }
         if let Some(client_id) = reserved_service_worker_client_id {
             if navigation_committed {
                 self.runtime_hooks
@@ -1448,8 +1430,6 @@ impl PageVm {
             source_len = source.len(),
             "executing pending javascript location navigation"
         );
-        self.vm_mut()
-            .restore_top_level_location_runtime_state(&initiator_url);
         if self.vm().script_execution_disabled() {
             return Ok(PageVmFollowNavigationTurnOutcome::Completed);
         }

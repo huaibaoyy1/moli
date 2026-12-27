@@ -582,6 +582,67 @@ fn live_html_collection_iterator_observes_mutations_between_steps() {
 }
 
 #[test]
+fn document_all_keeps_its_document_and_realm_across_mutations_and_borrowed_calls() {
+    let mut vm = new_parsed_test_vm(
+        "https://document-all.test/",
+        "<!doctype html><body><iframe></iframe>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const child = document.querySelector('iframe').contentWindow;
+  for (const [source, target] of [[window, child], [child, window]]) {
+    const p = source.HTMLAllCollection.prototype;
+    const length = Object.getOwnPropertyDescriptor(p, 'length').get;
+    let converted = false;
+    for (const method of [length, p.item, p.namedItem]) {
+      for (const receiver of [Object.create(p), target.document.forms, new Proxy(target.document.all, {})]) {
+        try {
+          method.call(receiver, {toString() { converted = true; return 'foo'; }});
+          return 'accepted incompatible receiver';
+        } catch (e) {
+          if (!(e instanceof source.TypeError)) return 'wrong error realm';
+        }
+      }
+    }
+    if (converted) return 'converted before brand check';
+    for (const doc of [target.document, target.document.implementation.createHTMLDocument(''),
+                       target.document.implementation.createDocument(null, 'root')]) {
+      const all = doc.all;
+      const parent = doc.body || doc.documentElement;
+      const initial = length.call(all);
+      const first = doc.createElement('div');
+      first.id = 'item';
+      parent.appendChild(first);
+      if (all !== doc.all || all.length !== initial + 1 || all[initial] !== first ||
+          Array.from(all).at(-1) !== first) return 'index after insertion';
+      if (typeof all.item !== 'function' || all.namedItem('item') !== first ||
+          all.item('toString') !== null) return 'prototype name collision';
+      if (p.item.call(all, {toString() { first.id = 'foo'; return 'foo'; }}) !== first ||
+          Reflect.apply(all, source.document.all, ['foo']) !== first) return 'lookup after conversion';
+      const second = first.cloneNode();
+      parent.appendChild(second);
+      const matches = p.namedItem.call(all, 'foo');
+      if (!(matches instanceof target.HTMLCollection) || matches === all.foo ||
+          matches.length !== 2 || matches[0] !== first || matches[1] !== second) return 'duplicates';
+      first.remove();
+      if (matches.length !== 1 || matches[0] !== second ||
+          all.foo !== second || all('foo') !== second) return 'single remaining match';
+      second.remove();
+      if (matches.length || all.length !== initial || 'foo' in all ||
+          all.item('foo') !== null || all[initial] !== undefined) return 'removal';
+    }
+  }
+  return 'ok';
+})()
+"#,
+        )
+        .expect("document.all queries should use the collection's document");
+    assert_eq!(result, "ok");
+}
+
+#[test]
 fn live_document_all_declared_members_ignore_public_data_spoofing() {
     let mut vm = new_parsed_test_vm(
         "https://example.com/",

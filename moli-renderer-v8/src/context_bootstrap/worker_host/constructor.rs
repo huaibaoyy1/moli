@@ -173,8 +173,22 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 }
             };
         if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
-        // 同源但已撤销的 blob 地址不在构造时抛错，而是像加载失败一样异步派发 error。
-        if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
+        // AudioWorklet 借用 Worker 承载，Chrome 不以 worker-src 约束它。
+        let blocked_by_csp = worker_options.audio_worklet_module_url.is_none() && {
+            let creator_origin = crate::context_bootstrap::current_runtime_message_origin(scope)
+                .and_then(|origin| Url::parse(&origin).ok());
+            host.check_worker_script_csp_for_owner(scope, dispatch_scope, creator_origin, &resolved_url)
+                .blocks_request()
+        };
+        // 被策略拒绝，或同源但已撤销的 blob 地址：不在构造时抛错，而是像加载失败一样异步派发 error。
+        let load_failure = if blocked_by_csp {
+            Some("Failed to load worker script: blocked by the document's Content Security Policy.")
+        } else if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
+            Some("Failed to load worker script: blob URL is unavailable.")
+        } else {
+            None
+        };
+        if let Some(load_failure) = load_failure {
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -195,21 +209,21 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 outside_settings_load,
                 execution_context_owner,
             );
-            let recorded = host.record_dedicated_worker_target_created(
-                worker_id,
-                base_url,
-                worker_script_resource_url(&resolved_url),
-                worker_options.name,
-            );
-            debug_assert!(
-                recorded,
-                "newly registered DedicatedWorker must publish its target before load failure"
-            );
-            let started = host.start_failed_worker_script_load(
-                worker_id,
-                resolved_url,
-                "Failed to load worker script: blob URL is unavailable.",
-            );
+            // 与 Chrome 一致，被策略拒绝的 Worker 不产生调试目标。
+            if !blocked_by_csp {
+                let recorded = host.record_dedicated_worker_target_created(
+                    worker_id,
+                    base_url,
+                    worker_script_resource_url(&resolved_url),
+                    worker_options.name,
+                );
+                debug_assert!(
+                    recorded,
+                    "newly registered DedicatedWorker must publish its target before load failure"
+                );
+            }
+            let started =
+                host.start_failed_worker_script_load(worker_id, resolved_url, load_failure);
             if !started {
                 host.forget_worker(worker_id);
                 throw_type_error(

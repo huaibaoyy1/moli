@@ -786,7 +786,7 @@ impl LivePageEntry {
             .clone();
         pending
             .metadata
-            .reject(None, &browser_context_runtime, message);
+            .reject(&browser_context_runtime, message);
         pending.page_vm_mut().close_for_context_teardown();
     }
 

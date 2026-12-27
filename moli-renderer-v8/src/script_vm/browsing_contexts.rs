@@ -242,16 +242,15 @@ impl ScriptVm {
         })
     }
 
-    pub(crate) fn restore_top_level_location_runtime_state(&mut self, url: &Url) {
-        let href = url.as_str().to_owned();
-        self.sync_top_level_location_runtime_state(&href);
-        if let Some((previous_target, next_target)) =
-            self.document_runtime.set_document_url(url.clone())
-        {
-            self._context_host
-                .borrow_mut()
-                .note_target_style_activity(previous_target, next_target);
-        }
+    /// 按当前历史条目重建主 Window 跨文档导航的种子。
+    pub(crate) fn capture_top_level_navigation_history(
+        &mut self,
+        url: &Url,
+        mutation: moli_page_types::NavigationHistoryMutation,
+    ) -> Result<Option<crate::native_bridge::NavigationHistoryEntrySeed>> {
+        self.with_default_context_scope(|scope, _| {
+            Ok(crate::context_bootstrap::capture_top_level_navigation_history(scope, url, mutation))
+        })
     }
 
     pub(super) fn same_document_fragment_url(current: &Url, candidate: &Url) -> bool {

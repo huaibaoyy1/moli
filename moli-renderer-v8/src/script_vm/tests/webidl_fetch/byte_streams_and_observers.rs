@@ -991,6 +991,34 @@ fn plain_data_surfaces_preserve_expected_shapes() {
 }
 
 #[test]
+fn supported_entry_types_is_a_frozen_same_object_attribute_per_realm() {
+    let mut vm = new_parsed_test_vm(
+        "https://performance-supported-entry-types.test/",
+        "<!doctype html><body>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const child = document.body.appendChild(document.createElement('iframe')).contentWindow;
+  const key = 'supportedEntryTypes';
+  for (const C of [PerformanceObserver, child.PerformanceObserver]) {
+    const d = Object.getOwnPropertyDescriptor(C, key);
+    if (!d.enumerable || !d.configurable || d.set !== undefined || typeof d.get !== 'function') return 'descriptor';
+    const types = C[key];
+    if (!Array.isArray(types) || !Object.isFrozen(types) || types !== C[key]) return 'identity';
+    if (Reflect.set(C, key, []) || Reflect.set(types, 0, 'changed')) return 'writable';
+    if (!types.includes('mark') || !types.includes('navigation')) return 'entries';
+  }
+  return child.PerformanceObserver[key] !== PerformanceObserver[key] ? 'ok' : 'shared array';
+})()
+"#,
+        )
+        .expect("supportedEntryTypes probe should evaluate");
+    assert_eq!(result, "ok");
+}
+
+#[test]
 fn performance_observer_callbacks_apply_webidl_conversion() {
     let mut vm = new_storage_test_vm("https://performance-observer-webidl.test/");
 
