@@ -12,6 +12,7 @@
  *   --failed            只看抛错和非法 receiver
  *   --hook              只看被 huaibao 接管过的调用
  *   --limit 200         最多输出多少条，默认 200；0 表示不限
+ *   --stats             不列记录，按函数统计条数；用来找出该用 `--trace_steps '…!函数名'` 排除的噪声
  */
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
@@ -19,7 +20,7 @@ import {pathToFileURL} from 'node:url';
 
 /** 解析命令行；未知筛选直接报错，避免拼错后看到未筛选的结果。 */
 export function parseArgs(argv) {
-  const files = [], options = {limit: 200}, flags = ['failed', 'hook'], valued = ['at', 'fn', 'object', 'op', 'kind', 'limit'];
+  const files = [], options = {limit: 200}, flags = ['failed', 'hook', 'stats'], valued = ['at', 'fn', 'object', 'op', 'kind', 'limit'];
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) { files.push(argv[i]); continue; }
     const name = argv[i].slice(2);
@@ -75,14 +76,20 @@ async function main() {
   const {files, options} = parseArgs(process.argv.slice(2));
   if (!files.length) { console.error('用法见文件头'); process.exit(2); }
   let shown = 0, total = 0, broken = 0;
+  const counts = new Map();
   for (const file of files) for await (const line of createInterface({input: createReadStream(file), crlfDelay: Infinity})) {
     if (!line) continue;
     let row; try { row = JSON.parse(line); } catch { broken++; continue; }
     total++;
+    if (options.stats) {
+      if (matches(row, options)) { shown++; const name = row.f || (kindOf(row) === 'native' ? '(原生调用)' : '(匿名)'); counts.set(name, (counts.get(name) ?? 0) + 1); }
+      continue;
+    }
     if (!matches(row, options) || (options.limit && shown >= options.limit)) { if (options.limit && shown >= options.limit && matches(row, options)) shown++; continue; }
     shown++; console.log(format(row));
   }
-  const hidden = options.limit ? Math.max(shown - options.limit, 0) : 0;
+  if (options.stats) for (const [name, count] of [...counts].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`${String(count).padStart(10)}  ${name}`);
+  const hidden = !options.stats && options.limit ? Math.max(shown - options.limit, 0) : 0;
   console.log(`共 ${total} 条，符合 ${shown} 条${hidden ? `，其中 ${hidden} 条未显示（用 --limit 0 查看全部）` : ''}${broken ? `，${broken} 行损坏已跳过` : ''}`);
 }
 

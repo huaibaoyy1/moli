@@ -236,7 +236,7 @@ pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
 pub(crate) fn html_element_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let active_constructor_name = args
         .data()

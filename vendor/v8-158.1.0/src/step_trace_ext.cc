@@ -74,7 +74,8 @@ State* StateOf(v8::Isolate* isolate) {
     std::snprintf(suffix, sizeof(suffix), "-%03d.jsonl", next_file++);
     state->file = std::fopen((*output_prefix + suffix).c_str(), "wb");
     if (state->file != nullptr) {
-      std::setvbuf(state->file, nullptr, _IOFBF, 1 << 20);
+      // glibc ignores the size unless it is given a buffer.
+      std::setvbuf(state->file, new char[1 << 20], _IOFBF, 1 << 20);
     }
   }
   return state;
@@ -326,11 +327,15 @@ void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
   State* state = StateOf(isolate);
   int realm = RealmNumber(isolate, state, context, event->script_name);
 
+  // Frame addresses do not compare across stack segments, so a frame that has
+  // finished must go whatever its address is.
   while (!state->stack.empty() &&
-         (state->stack.back().address < event->frame ||
+         (state->stack.back().done ||
+          state->stack.back().address < event->frame ||
+          (state->stack.back().returned &&
+           state->stack.back().address != event->frame) ||
           (state->stack.back().address == event->frame &&
-           (state->stack.back().done ||
-            (event->kind == kMoliTraceEnter && state->stack.back().entered))))) {
+           event->kind == kMoliTraceEnter && state->stack.back().entered))) {
     PopFrame(state, realm);
   }
   if (state->stack.empty() || state->stack.back().address != event->frame) {
@@ -420,11 +425,20 @@ void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
   }
 }
 
-// Filter syntax: "*" or "<script substring>[:first[-last]][@function]".
+// Filter syntax: "*" or "<script substring>[:first[-last]][@function]",
+// optionally followed by "!name,name" to leave out noisy functions.
 // Lines refer to where the function starts.
 int WantsSteps(const char* script, const char* function, int32_t line,
                int32_t column) {
   std::string filter = *step_filter;
+  size_t excluded = filter.find('!');
+  if (excluded != std::string::npos) {
+    std::string names = ',' + filter.substr(excluded + 1) + ',';
+    if (names.find(',' + std::string(function) + ',') != std::string::npos) {
+      return 0;
+    }
+    filter.resize(excluded);
+  }
   if (filter == "*") return 1;
   size_t at = filter.rfind('@');
   if (at != std::string::npos) {
