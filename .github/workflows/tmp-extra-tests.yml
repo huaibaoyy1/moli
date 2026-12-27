@@ -41,8 +41,8 @@ jobs:
       - name: moli-protocol
         if: always()
         shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol --lib -- font_referrer media_range history
+        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol --lib --features moli-core/devtools-protocol,moli-core/test-support,test-support -- font_referrer media_range history
       - name: moli-protocol-server
         if: always()
         shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol-server --lib -- cdp_dynamic_page
+        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol-server --lib --features moli-core/devtools-protocol,moli-core/test-support -- cdp_dynamic_page
