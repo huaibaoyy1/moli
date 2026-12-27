@@ -24,14 +24,16 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          ref: 1223ed66a2526ae0f4bfa2ac0892c368d7ef994d
       - name: Install pinned toolchains
         shell: bash
         run: |
           set -euo pipefail
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
+      - name: 补齐旧测试缺的字段
+        run: sed -i '257s/class_name: None, debug/class_name: None, interface: PROBE.interface, debug/' moli-webapi-declare/src/debug.rs
       - name: V8 绑定与平台
         if: always()
         shell: bash
         run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-v8-platform -p moli-v8-test-util -p moli-v8-util -p moli-webidl -p moli-webapi-declare --no-fail-fast
-# 重跑
