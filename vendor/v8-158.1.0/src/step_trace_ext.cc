@@ -21,6 +21,8 @@
 #include "v8-context.h"
 #include "v8-exception.h"
 #include "v8-function.h"
+#include "v8-internal.h"
+#include "v8-message.h"
 #include "v8-object.h"
 #include "v8-primitive.h"
 #include "v8-typed-array.h"
@@ -50,12 +52,15 @@ struct State {
   uint64_t next_line = 1;
   int next_object = 1;
   int next_realm = 1;
+  int message_type = 0;  // Instance type of V8's internal message objects.
   std::vector<Frame> stack;
 };
 
 std::string* output_prefix = nullptr;
 std::string* step_filter = nullptr;
 std::atomic<int> next_file{1};
+// Nonzero while the embedder runs one of its own scripts on this thread.
+thread_local int paused = 0;
 
 // One table per thread. States are leaked on purpose: the process is a
 // debugging tool and the files are flushed whenever the stack unwinds.
@@ -202,6 +207,9 @@ std::string DescribeObject(v8::Isolate* isolate, State* state,
   return text;
 }
 
+bool IsInternalObject(v8::Isolate* isolate, State* state,
+                      v8::Local<v8::Value> value);
+
 std::string Describe(v8::Isolate* isolate, State* state,
                      v8::Local<v8::Context> context,
                      v8::Local<v8::Value> value) {
@@ -218,9 +226,30 @@ std::string Describe(v8::Isolate* isolate, State* state,
     return "Symbol(" + (name->IsString() ? ToUtf8(isolate, name) : "") + ')';
   }
   if (value->IsObject()) {
+    if (IsInternalObject(isolate, state, value)) return "<internal>";
     return DescribeObject(isolate, state, context, value.As<v8::Object>());
   }
   return ToUtf8(isolate, value);  // undefined, null, true and false.
+}
+
+template <typename T>
+int InstanceType(v8::Local<T> value) {
+  return v8::internal::Internals::GetInstanceType(
+      v8::internal::ValueHelper::ValueAsAddress(*value));
+}
+
+// Exception handlers keep V8's internal message object in registers. It looks
+// like an object to the API, but its map is read-only, so it cannot carry a
+// number and scripts never see it.
+bool IsInternalObject(v8::Isolate* isolate, State* state,
+                      v8::Local<v8::Value> value) {
+  if (value->IsExternal()) return true;
+  if (state->message_type == 0) {
+    v8::Local<v8::Message> message =
+        v8::Exception::CreateMessage(isolate, v8::Undefined(isolate));
+    state->message_type = InstanceType(message);
+  }
+  return InstanceType(value) == state->message_type;
 }
 
 int RealmNumber(v8::Isolate* isolate, State* state,
@@ -287,6 +316,7 @@ std::string Location(const MoliTraceEvent* event) {
 }
 
 void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
+  if (paused > 0) return;
   v8::Local<v8::Context> context = isolate->GetCurrentContext();
   if (context.IsEmpty()) return;
   // Describing a value must neither run page code nor leave an exception.
@@ -343,6 +373,10 @@ void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
     line += "}\n";
     Write(state, line);
     frame.returned = true;
+    // The next event may be far away. Do not leave the end of the log behind.
+    if (state->stack.size() == 1 && state->file != nullptr) {
+      std::fflush(state->file);
+    }
     return;
   }
 
@@ -378,6 +412,12 @@ void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
   }
   frame.pending_writes = event->writes_accumulator;
   frame.has_pending = true;
+  if (frame.done) {
+    FinishPending(state, &frame, nullptr);
+    if (state->stack.size() == 1 && state->file != nullptr) {
+      std::fflush(state->file);
+    }
+  }
 }
 
 // Filter syntax: "*" or "<script substring>[:first[-last]][@function]".
@@ -416,11 +456,14 @@ void moli_step_trace_configure(const char* prefix, const char* filter) {
   moli_v8_set_trace(OnEvent, WantsSteps, step_filter->empty() ? 0 : 1);
 }
 
+// Nested calls add up; `delta` is 1 or -1.
+void moli_step_trace_pause(int delta) { paused += delta; }
+
 // Appends a native call reported by the Rust bindings. `fields` holds already
 // encoded JSON members.
 void moli_step_trace_native(const char* fields, size_t length) {
   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
-  if (isolate == nullptr || output_prefix == nullptr) return;
+  if (isolate == nullptr || output_prefix == nullptr || paused > 0) return;
   v8::HandleScope scope(isolate);
   v8::Local<v8::Context> context = isolate->GetCurrentContext();
   if (context.IsEmpty()) return;

@@ -149,11 +149,6 @@ pub(in crate::native_bridge) fn check_attribute_write<'s>(
         return Some(text);
     }
     let runtime = unsafe { &*runtime_ptr };
-    // 绝大多数页面没有这项要求，先问它，省掉后面的名称归一化。
-    let requirements = runtime.trusted_types_for_script_requirements(scope);
-    if !requirements.requires_conversion() {
-        return Some(text);
-    }
     let Some(element) = runtime.dom_host().node(handle).and_then(|node| node.as_element()) else {
         return Some(text);
     };
@@ -162,6 +157,11 @@ pub(in crate::native_bridge) fn check_attribute_write<'s>(
     let Some(attribute) = crate::context_bootstrap::trusted_attribute(element.namespace(), element.local_name(), namespace, &name) else {
         return Some(text);
     };
+    // 先确认是受管属性再查策略，`img.src` 这类写入不必付出查询代价。
+    let requirements = runtime.trusted_types_for_script_requirements(scope);
+    if !requirements.requires_conversion() {
+        return Some(text);
+    }
     crate::context_bootstrap::trusted_attribute_text_or_throw(scope, attribute, &name, raw, &text, requirements, api)
 }
 

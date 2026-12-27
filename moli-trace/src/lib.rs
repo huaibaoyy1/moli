@@ -13,9 +13,9 @@ pub use promise_hook::{
     PromiseHookStats, record_promise_hook_init, record_promise_hook_resolve,
     record_promise_reaction_after, record_promise_reaction_before, take_promise_hook_stats,
 };
-pub use webidl_trace::{WebidlCall, begin as webidl_trace_begin, call as webidl_trace_call, describe_value, end as webidl_trace_end};
+pub use webidl_trace::{WebidlCall, begin as webidl_trace_begin, call as webidl_trace_call, describe_value, end as webidl_trace_end, internal_script};
 #[cfg(debug_assertions)]
-pub use webidl_trace::{set_value_describer, set_webidl_sink};
+pub use webidl_trace::{set_pause_hook, set_value_describer, set_webidl_sink};
 
 #[cfg(test)]
 mod tests;

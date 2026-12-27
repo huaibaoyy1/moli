@@ -22,12 +22,25 @@ mod enabled {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     static SINK: OnceLock<fn(&str)> = OnceLock::new();
     static DESCRIBER: OnceLock<fn(*const ()) -> String> = OnceLock::new();
+    static PAUSE: OnceLock<fn(bool)> = OnceLock::new();
 
     /// 在 V8 启动前登记日志去向；参数收到的是一条记录的 JSON 成员，不含外层花括号。重复设置保留第一次。
     pub fn set_webidl_sink(sink: fn(&str)) { let _ = SINK.set(sink); }
 
     /// 登记值描述函数，让原生调用日志与逐步日志共用对象编号；参数是 V8 句柄地址，只在调用期间有效。
     pub fn set_value_describer(describer: fn(*const ()) -> String) { let _ = DESCRIBER.set(describer); }
+
+    /// 登记暂停函数；`true` 暂停，`false` 恢复。
+    pub fn set_pause_hook(pause: fn(bool)) { let _ = PAUSE.set(pause); }
+
+    /// 执行 Moli 自己的内部脚本，期间不写逐步日志，免得淹没网页的记录。
+    pub fn internal_script<R>(run: impl FnOnce() -> R) -> R {
+        /// 出错提前返回或展开时同样恢复记录。
+        struct Resume(fn(bool));
+        impl Drop for Resume { fn drop(&mut self) { (self.0)(false); } }
+        let _resume = PAUSE.get().map(|pause| { pause(true); Resume(*pause) });
+        run()
+    }
 
     /// 用已登记的函数描述句柄；未登记时返回 None。
     pub fn describe_value(value: *const ()) -> Option<String> { DESCRIBER.get().map(|describe| describe(value)) }
@@ -106,7 +119,12 @@ mod enabled {
 }
 
 #[cfg(debug_assertions)]
-pub use enabled::{begin, call, describe_value, end, set_value_describer, set_webidl_sink};
+pub use enabled::{begin, call, describe_value, end, internal_script, set_pause_hook, set_value_describer, set_webidl_sink};
+
+/// 发布构建直接执行。
+#[cfg(not(debug_assertions))]
+#[inline(always)]
+pub fn internal_script<R>(run: impl FnOnce() -> R) -> R { run() }
 
 /// 发布构建的空实现；无日志和分配。
 #[cfg(not(debug_assertions))]

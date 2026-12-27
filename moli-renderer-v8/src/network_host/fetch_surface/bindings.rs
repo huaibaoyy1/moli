@@ -164,7 +164,7 @@ fn install_body_stream_consumer_runtime(scope: &mut v8::PinScope<'_, '_>) -> any
     };
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| anyhow::anyhow!("failed to compile Fetch body stream consumer runtime"))?;
-    let value = crate::script_execution::execute_compiled_script(scope, script)
+    let value = moli_trace::internal_script(|| crate::script_execution::execute_compiled_script(scope, script))
         .ok_or_else(|| anyhow::anyhow!("failed to run Fetch body stream consumer runtime"))?;
     let helpers = v8::Local::<v8::Object>::try_from(value)
         .map_err(|_| anyhow::anyhow!("Fetch body stream consumer runtime returned a non-object"))?;

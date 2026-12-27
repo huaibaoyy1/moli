@@ -80,6 +80,7 @@ fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
         moli_trace::enable_slow_trace();
         moli_trace::set_webidl_sink(v8::step_trace::write_native);
         moli_trace::set_value_describer(v8::step_trace::describe);
+        moli_trace::set_pause_hook(v8::step_trace::pause);
         return Ok(());
     }
     webidl_file::open(prefix("webidl")).context("failed to create the WebIDL trace file")?;

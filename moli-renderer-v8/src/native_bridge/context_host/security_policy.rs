@@ -222,6 +222,17 @@ impl JsContextHost {
         &self,
         owner: OwnerDispatchScope,
     ) -> Option<TrustedTypesForScriptRequirements> {
+        // 每次写 `src`、`on*` 等属性都会查询，顶层文档直接借用策略，不复制整份快照。
+        if matches!(owner, OwnerDispatchScope::Top) {
+            let runtime = unsafe { &*self.runtime };
+            let policies = runtime.document_policy_container();
+            return Some(runtime.trusted_types_for_script_requirements_for_document(
+                Some(runtime.document_handle()),
+                &policies.response_content_security_policies,
+                &policies.response_content_security_report_only_policies,
+                &policies.content_security_reporting_endpoints,
+            ));
+        }
         let snapshot = self.owner_document_policy_snapshot(owner)?;
         // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
         Some(

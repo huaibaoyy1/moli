@@ -11,6 +11,7 @@ unsafe extern "C" {
   fn moli_step_trace_native(fields: *const c_char, length: usize);
   fn moli_step_trace_describe(value: *const Value) -> *mut c_char;
   fn moli_step_trace_free(text: *mut c_char);
+  fn moli_step_trace_pause(delta: i32);
 }
 
 /// 打开函数进出日志；`filter` 非空时另外记录匹配函数内的每一步。
@@ -34,6 +35,11 @@ pub fn configure(
 /// 把一次原生接口调用写进当前 isolate 的日志。`fields` 是已编码好的 JSON 成员，不含外层花括号。
 pub fn write_native(fields: &str) {
   unsafe { moli_step_trace_native(fields.as_ptr().cast(), fields.len()) };
+}
+
+/// 暂停或恢复当前线程的记录，可嵌套；用于运行宿主自己的脚本。`true` 与 `false` 必须成对。
+pub fn pause(on: bool) {
+  unsafe { moli_step_trace_pause(if on { 1 } else { -1 }) };
 }
 
 /// 用逐步日志的格式描述一个值，同一对象编号相同。`value` 是当前 isolate 中仍有效的句柄地址。
