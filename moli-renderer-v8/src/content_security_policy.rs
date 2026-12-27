@@ -908,6 +908,14 @@ fn content_security_policy_url_violation_for_checked_url_with_redirect_status_di
     policies.iter().find_map(|policy| {
         let (effective_directive, source_list) =
             effective_source_list_with_directive(policy, kind)?;
+        // Worker 只能由脚本创建，Chromium 只要看到 'strict-dynamic' 就放行，不再匹配地址。
+        if kind == ContentSecurityPolicyResourceKind::SharedWorkerScript
+            && source_list
+                .iter()
+                .any(|source| csp_keyword_eq(source, "strict-dynamic"))
+        {
+            return None;
+        }
         if source_list_allows_resource_request(
             source_list,
             protected_url,
