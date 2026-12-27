@@ -196,6 +196,22 @@ fn require_ios_artifacts() {
   verify_pinned_source(&archive, Some(&sha)).expect("arm64 iOS archive SHA-256 verification failed");
 }
 
+/// 逐步日志只供开发版 exe 使用：要求自编的 V8 静态库，并拒绝进入优化发布构建。
+fn step_trace_enabled() -> bool {
+  if env::var_os("CARGO_FEATURE_STEP_TRACE").is_none() {
+    return false;
+  }
+  assert!(
+    env::var("PROFILE").as_deref() == Ok("debug"),
+    "the step_trace feature is for development builds only"
+  );
+  assert!(
+    env::var_os("RUSTY_V8_ARCHIVE").is_some(),
+    "the step_trace feature needs RUSTY_V8_ARCHIVE from build-v8-trace.yml"
+  );
+  true
+}
+
 fn moli_v8_ext_sources() -> Vec<PathBuf> {
   let mut sources = fs::read_dir("src")
     .expect("vendored V8 src directory must exist")
@@ -204,7 +220,10 @@ fn moli_v8_ext_sources() -> Vec<PathBuf> {
       path
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("_ext.cc"))
+        .is_some_and(|name| {
+          name.ends_with("_ext.cc")
+            && (name != "step_trace_ext.cc" || step_trace_enabled())
+        })
     })
     .collect::<Vec<_>>();
   sources.sort();

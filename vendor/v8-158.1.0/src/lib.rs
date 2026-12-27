@@ -91,6 +91,8 @@ pub mod inspector;
 pub mod json;
 pub mod script_compiler;
 pub mod simdutf;
+#[cfg(feature = "step_trace")]
+pub mod step_trace;
 // This module is intentionally named "V8" rather than "v8" to match the
 // C++ namespace "v8::V8".
 #[allow(non_snake_case)]

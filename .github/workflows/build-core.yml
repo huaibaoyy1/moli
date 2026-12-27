@@ -14,13 +14,17 @@ on:
         description: 只在 linux-arm64 上编译并运行渲染核心单测，不打包
         type: boolean
         default: false
+      dev_exe:
+        description: 只编译 linux-arm64 开发版 moli，带函数与逐步日志，仅供调试
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   # 单测与打包分组，互不取消。
-  group: build-huaibao-${{ github.ref }}${{ inputs.unit_tests && '-unit-tests' || '' }}
+  group: build-huaibao-${{ github.ref }}${{ inputs.unit_tests && '-unit-tests' || '' }}${{ inputs.dev_exe && '-dev-exe' || '' }}
   cancel-in-progress: true
 
 env:
@@ -33,7 +37,7 @@ env:
 jobs:
   build:
     name: ${{ matrix.platform }}-${{ matrix.arch }}
-    if: ${{ !inputs.unit_tests }}
+    if: ${{ !inputs.unit_tests && !inputs.dev_exe }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -129,6 +133,16 @@ jobs:
           sh bindings/node/build-posix.sh release
           cp target/release/libhuaibao.so bindings/node/release/build/
 
+      # 逐步日志和原生调用日志只属于开发版 exe，混进正式包会拖慢每次原生调用。
+      - name: Reject debugging code in the release Core
+        shell: bash
+        run: |
+          core="bindings/node/release/build/${{ matrix.core }}"
+          test -s "$core"
+          if grep -a -o -m1 -e 'moli_step_trace' -e 'moli\.trace\.number' -e 'huaibao-original' "$core"; then
+            echo "::error::正式包里混入了开发版日志代码"; exit 1
+          fi
+
       # 先保留编译产物，再做运行检查；烟测崩溃不应迫使重新编译才能取包。
       - name: Upload compiled SDK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -184,7 +198,7 @@ jobs:
   # 开发版 EXE 与 DLL：同一提交、同一 quick-dev 配置，供 trace 日志互相对照；仅全平台构建时运行。
   windows-dev:
     name: win32-x64-dev-exe
-    if: ${{ inputs.platforms != 'linux-arm64' && !inputs.unit_tests }}
+    if: ${{ inputs.platforms != 'linux-arm64' && !inputs.unit_tests && !inputs.dev_exe }}
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
@@ -216,6 +230,62 @@ jobs:
           path: |
             target/quick-dev/moli.exe
             target/quick-dev/huaibao.dll
+            target/quick-dev/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # 手动勾选 dev_exe 时运行；链接 build-v8-trace.yml 编译的 V8，不影响正式包。
+  linux-dev:
+    name: linux-arm64-dev-exe
+    if: ${{ inputs.dev_exe }}
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CC: clang-22
+      CXX: clang++-22
+      LIBCLANG_PATH: /usr/lib/llvm-22/lib
+      RUSTFLAGS: -Clink-arg=-fuse-ld=lld -Clink-arg=-B/usr/lib/llvm-22/bin
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
+          bash .github/scripts/install-linux-clang.sh lld-22
+
+      - name: Fetch the tracing V8
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-v8-trace.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name rusty-v8-trace-linux-arm64 --dir "$RUNNER_TEMP/v8"
+          (cd "$RUNNER_TEMP/v8" && sha256sum -c SHA256SUMS && gunzip *.gz)
+          echo "V8_TRACE_RUN=$run" >> "$GITHUB_ENV"
+          echo "RUSTY_V8_ARCHIVE=$(ls "$RUNNER_TEMP"/v8/*.a)" >> "$GITHUB_ENV"
+
+      - name: Build development executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_BUILD_JOBS="$(nproc)"
+          cargo build --locked --profile quick-dev -p moli --features moli/protocol-server,moli/raster-pdf,moli/step-trace
+          target/quick-dev/moli serve --help | grep -q trace_steps
+          printf 'commit=%s\nprofile=quick-dev\nv8_trace_run=%s\n' "$GITHUB_SHA" "$V8_TRACE_RUN" > target/quick-dev/BUILD_INFO.txt
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: moli-dev-linux-arm64
+          path: |
+            target/quick-dev/moli
             target/quick-dev/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7

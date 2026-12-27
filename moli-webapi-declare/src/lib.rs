@@ -250,6 +250,7 @@ mod brand;
 #[doc(hidden)]
 pub mod debug;
 mod callback;
+#[cfg(debug_assertions)]
 mod trace;
 mod constructor_rules;
 mod declaration;
@@ -338,4 +339,6 @@ pub use prototype::{
     define_to_string_tag, define_to_string_tag_with_attributes, set_declared_prototype,
     set_interface_prototype, set_required_interface_prototype,
 };
+#[cfg(debug_assertions)]
+pub use trace::invoke_created_function;
 pub use value::{WebApiTemplateValue, WebApiValue, define_array_data_property};

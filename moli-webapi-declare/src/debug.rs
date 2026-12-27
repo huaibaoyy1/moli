@@ -201,6 +201,8 @@ fn take_forwarding(scope: &v8::PinScope<'_, '_>, map: v8::Local<'_, v8::Map>, ke
         v8::Local::new(scope, &target.registry).strict_equals(map.into()) && v8::Local::new(scope, &target.key).strict_equals(key.into())
     }) {
         slot.take();
+        #[cfg(debug_assertions)]
+        crate::trace::mark_forwarded();
         true
     } else {
         false

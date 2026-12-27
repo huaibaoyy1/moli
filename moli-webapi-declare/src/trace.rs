@@ -1,89 +1,94 @@
+//! 开发版原生接口日志：整个模块只编译进 debug 构建，描述值时不执行网页代码。
+
+use crate::v8;
+
 /// 一次回调的轻量快照，避免原生回调按值消费`FunctionCallbackArguments`后无法记录返回值。
-pub struct Context { interface: String, operation: String, callback: String, receiver: String, args: String, source: String }
+pub struct Context { operation: String, callback: String, by: &'static str, realm: String, receiver: String, args: Vec<String>, source: String }
 
-fn summary<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
-    if value.is_string() { return value.to_rust_string_lossy(scope).chars().take(256).collect(); }
-    if value.is_number() { return value.number_value(scope).map(|number| number.to_string()).unwrap_or_else(|| "number".to_owned()); }
-    if value.is_undefined() { return "undefined".to_owned(); }
-    if value.is_null() { return "null".to_owned(); }
-    if value.is_boolean() { return if value.is_true() { "true" } else { "false" }.to_owned(); }
-    if value.is_function() { return "function".to_owned(); }
-    if let Ok(array) = v8::Local::<v8::Array>::try_from(value) {
-        let length = array.length().min(8);
-        let mut items = Vec::with_capacity(length as usize);
-        for index in 0..length { let key: v8::Local<'s, v8::Value> = v8::Number::new(scope, index as f64).into(); items.push(array.get(scope, key).map(|item| summary(scope, item)).unwrap_or_else(|| "<missing>".to_owned())); }
-        let items = items.join(",");
-        return format!("Array[len={},items=[{}]]", array.length(), items);
-    }
-    if let Ok(object) = v8::Local::<v8::Object>::try_from(value) {
-        let constructor = object.get_constructor_name().to_rust_string_lossy(scope);
-        if constructor == "MediaQueryList" {
-            let media = v8::String::new(scope, "media").and_then(|key| object.get(scope, key.into())).map(|value| summary(scope, value)).unwrap_or_else(|| "unknown".to_owned());
-            let matches = v8::String::new(scope, "matches").and_then(|key| object.get(scope, key.into())).map(|value| summary(scope, value)).unwrap_or_else(|| "unknown".to_owned());
-            return format!("MediaQueryList{{media:{media},matches:{matches}}}");
-        }
-        return format!("{constructor}{{}}");
-    }
-    "other".to_owned()
+thread_local! {
+    /// 刚由 `webidlcalloriginal` 绕过接管进入原实现；分派返回后立即读取并清除。
+    static FORWARDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// 获取当前调用来源。无来源返回空，避免记录原生初始化内部调用。
+/// 登记当前原生调用来自 hook 内的 `webidlcalloriginal`，供 [`route`] 区分来源。
+pub(crate) fn mark_forwarded() { FORWARDED.set(true); }
+
+/// 标明结果由谁给出：`native` 为原实现，`huaibao-hook` 为接管函数，`huaibao-original` 为接管函数调回的原实现。
+///
+/// 必须在调试分派返回后立即调用；`patched` 为分派是否已由接管函数处理。
+pub fn route(context: &mut Option<Context>, patched: bool) {
+    let forwarded = FORWARDED.take();
+    if let Some(context) = context { context.by = if patched { "huaibao-hook" } else if forwarded { "huaibao-original" } else { "native" }; }
+}
+
+/// 执行 `createFunction` 造出的函数，日志里标为 `huaibao-hook`；`name` 为该函数的名字。
+pub fn invoke_created_function<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s>, name: &str, callback: impl for<'i> FnOnce(&mut v8::PinScope<'s, 'i>, v8::FunctionCallbackArguments<'s>, v8::ReturnValue<'s>)) {
+    let mut context = capture(scope, &args, "", name, "createFunction");
+    if let Some(context) = &mut context { context.by = "huaibao-hook"; }
+    v8::tc_scope!(let scope, scope);
+    callback(scope, args, rv);
+    let status = if !scope.can_continue() { "terminated" } else if scope.has_caught() { "threw" } else { "returned" };
+    let value = scope.exception().unwrap_or_else(|| rv.get(scope));
+    finish(scope, context, status, value);
+    if scope.has_caught() { scope.rethrow(); }
+}
+
+/// 描述一个值。逐步日志已打开时与其共用对象编号；否则只写基础值和对象类型，不读属性，避免触发 getter 或代理。
+fn describe<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
+    // 句柄在本次调用内有效，描述函数只在调用期间读取它。
+    if let Some(text) = moli_trace::describe_value((&raw const *value).cast()) { return text; }
+    if value.is_string() {
+        let text = value.to_rust_string_lossy(scope);
+        let short: String = text.chars().take(256).collect();
+        return if short.len() < text.len() { format!("\"{short}…\" ({} chars)", text.encode_utf16().count()) } else { format!("\"{text}\"") };
+    }
+    if value.is_symbol() { return "Symbol".to_owned(); }
+    if value.is_function() { return "function".to_owned(); }
+    if let Ok(array) = v8::Local::<v8::Array>::try_from(value) { return format!("Array({})", array.length()); }
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(value) { return object.get_constructor_name().to_rust_string_lossy(scope); }
+    value.to_rust_string_lossy(scope)
+}
+
+/// 描述已捕获的异常，形如 `TypeError: …`；由 V8 生成，不调用网页的 `toString`。
+fn describe_error<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
+    let text = v8::Exception::create_message(scope, value).get(scope).to_rust_string_lossy(scope);
+    text.strip_prefix("Uncaught ").map(str::to_owned).unwrap_or(text)
+}
+
+/// 当前执行环境：全局对象类型加 V8 身份哈希，同一 iframe 或 Worker 内不变。
+fn realm(scope: &mut v8::PinScope<'_, '_>) -> String {
+    let global = scope.get_current_context().global(scope);
+    let kind = global.get_constructor_name().to_rust_string_lossy(scope);
+    format!("{kind}#{:x}", global.get_identity_hash())
+}
+
+/// 获取当前调用来源，形如 `函数@脚本:行:列`，多帧用 `|` 分隔。没有脚本名的 eval 代码写成 `eval#编号`；引擎自己发起时为空。
 fn call_source(scope: &mut v8::PinScope<'_, '_>) -> String {
-    let mode = moli_trace::webidl_trace_stack_mode();
-    if mode == "off" { String::new() } else { let limit = if mode == "full" { 32 } else { 1 }; v8::StackTrace::current_stack_trace(scope, limit).map(|stack| (0..stack.get_frame_count()).filter_map(|index| stack.get_frame(scope, index)).filter_map(|frame| { let name = frame.get_function_name(scope).map(|text| text.to_rust_string_lossy(scope)).unwrap_or_default(); let url = frame.get_script_name_or_source_url(scope).map(|text| text.to_rust_string_lossy(scope)).unwrap_or_default(); if url.is_empty() { let line = frame.get_line_number(); let column = frame.get_column(); if line == 1 && column <= 12 { Some(format!("{}@console://anonymous:{}:{}", name, line, column)) } else { None } } else { Some(format!("{}@{}:{}:{}", name, url, frame.get_line_number(), frame.get_column())) } }).collect::<Vec<_>>().join("|")).unwrap_or_default() }
-}
-
-/// 手写回调只摘要基础值或类型，避免触发用户属性、代理或参数转换。
-#[cfg(debug_assertions)]
-fn shallow_summary<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
-    if value.is_number() { return value.number_value(scope).expect("numeric value").to_string(); }
-    if value.is_string() { return "string".to_owned(); }
-    if value.is_undefined() { return "undefined".to_owned(); }
-    if value.is_null() { return "null".to_owned(); }
-    if value.is_boolean() { return value.is_true().to_string(); }
-    if value.is_symbol() { return "symbol".to_owned(); }
-    if value.is_function() { return "function".to_owned(); }
-    if value.is_array() { return "array".to_owned(); }
-    if value.is_object() { return "object".to_owned(); }
-    "other".to_owned()
-}
-
-/// 采集原生手写入口的来源和参数；关闭 trace 或无来源时返回 None。
-#[cfg(debug_assertions)]
-pub(crate) fn capture_shallow<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, operation: &str, callback: &str) -> Option<Context> {
-    if !moli_trace::webidl_trace_enabled() { return None; }
-    let source = call_source(scope);
-    if source.is_empty() { return None; }
-    Some(Context {
-        interface: interface.to_owned(), operation: operation.to_owned(), callback: callback.to_owned(),
-        receiver: if operation == "constructor" && !args.is_construct_call() { "call" } else { "object" }.to_owned(),
-        args: (0..args.length()).map(|index| shallow_summary(scope, args.get(index))).collect::<Vec<_>>().join(","), source,
-    })
-}
-
-/// 写入原生调用状态及返回值摘要，失败时不读取异常对象。
-#[cfg(debug_assertions)]
-pub(crate) fn finish_shallow<'s>(scope: &mut v8::PinScope<'s, '_>, context: Context, status: &str, result: Option<v8::Local<'s, v8::Value>>) {
-    let value = result.map(|value| shallow_summary(scope, value)).unwrap_or_default();
-    emit(context, status, &value);
+    let limit = match moli_trace::webidl_trace_stack_mode() { "off" => return String::new(), "full" => 32, _ => 1 };
+    let Some(stack) = v8::StackTrace::current_stack_trace(scope, limit) else { return String::new(); };
+    (0..stack.get_frame_count()).filter_map(|index| stack.get_frame(scope, index)).map(|frame| {
+        let name = frame.get_function_name(scope).map(|text| text.to_rust_string_lossy(scope)).unwrap_or_default();
+        let url = frame.get_script_name_or_source_url(scope).map(|text| text.to_rust_string_lossy(scope)).filter(|url| !url.is_empty()).unwrap_or_else(|| format!("eval#{}", frame.get_script_id()));
+        format!("{name}@{url}:{}:{}", frame.get_line_number(), frame.get_column())
+    }).collect::<Vec<_>>().join("|")
 }
 
 /// 采集开启日志时的元数据；scope/args为当前原生调用，其他参数为静态身份，关闭时返回None且不读参数/栈；无日志错误，不改变正常回调流程。
 pub fn capture<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, operation: &str, callback: &str) -> Option<Context> {
     if !moli_trace::webidl_trace_enabled() { return None; }
-    let kind = |value: v8::Local<'s, v8::Value>| { if value.is_undefined() { "undefined" } else if value.is_null() { "null" } else if value.is_boolean() { "boolean" } else if value.is_number() { "number" } else if value.is_string() { "string" } else if value.is_symbol() { "symbol" } else if value.is_function() { "function" } else if value.is_object() { "object" } else { "other" } };
-    let source = call_source(scope);
-    Some(Context { interface: interface.to_owned(), operation: operation.to_owned(), callback: callback.to_owned(), receiver: kind(args.this().into()).to_owned(), args: (0..args.length()).map(|index| summary(scope, args.get(index))).collect::<Vec<_>>().join(","), source })
+    let operation = if interface.is_empty() { operation.to_owned() } else { format!("{interface}.{operation}") };
+    let receiver = if operation.ends_with(".constructor") && !args.is_construct_call() { "<called without new>".to_owned() } else { describe(scope, args.this().into()) };
+    let args = (0..args.length()).map(|index| describe(scope, args.get(index))).collect();
+    Some(Context { operation, callback: callback.to_owned(), by: "native", realm: realm(scope), receiver, args, source: call_source(scope) })
 }
 
-/// 完成已开启的事件；context为空时不读result，返回空，无日志错误；scope/status/result属于同次同步调用，不执行页面维护。
-pub fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, context: Option<Context>, status: &str, result: v8::Local<'s, v8::Value>) {
+/// 完成已开启的事件；context为空时不读value，返回空，无日志错误；value 在 `threw`、`illegal_receiver` 时是异常，其余是返回值。
+pub fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, context: Option<Context>, status: &str, value: v8::Local<'s, v8::Value>) {
     let Some(context) = context else { return; };
-    let value = summary(scope, result);
-    emit(context, status, &value);
-}
-
-fn emit(context: Context, status: &str, value: &str) {
-    let operation = if context.interface.is_empty() { context.operation } else { format!("{}.{}", context.interface, context.operation) };
-    moli_trace::webidl_trace_call("webidl", &operation, &context.callback, &context.receiver, &context.args, &context.source, status, value);
+    let failed = matches!(status, "threw" | "illegal_receiver");
+    let text = if failed { describe_error(scope, value) } else { describe(scope, value) };
+    moli_trace::webidl_trace_call(&moli_trace::WebidlCall {
+        operation: &context.operation, callback: &context.callback, by: context.by, realm: &context.realm, receiver: &context.receiver,
+        args: &context.args, source: &context.source, status, value: &text, failed,
+    });
 }

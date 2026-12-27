@@ -28,7 +28,7 @@ pub fn invoke_web_api_constructor<'s>(
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
     #[cfg(debug_assertions)]
-    let trace = crate::trace::capture_shallow(scope, &args, interface.name(), "constructor", _callback_name);
+    let trace = crate::trace::capture(scope, &args, interface.name(), "constructor", _callback_name);
     callback(scope, args, rv);
     if !scope.has_caught() && scope.can_continue()
         && let Some(object) = v8::Local::<v8::Object>::try_from(rv.get(scope)).ok().or(construct.then_some(receiver))
@@ -40,13 +40,11 @@ pub fn invoke_web_api_constructor<'s>(
         scope.throw_exception(exception);
     }
     #[cfg(debug_assertions)]
-    if let Some(trace) = trace {
+    if trace.is_some() {
         let status = if !scope.can_continue() { "terminated" } else if scope.has_caught() { "threw" } else { "returned" };
-        let value = (status == "returned").then(|| {
-            let result = rv.get(scope);
-            if construct && !result.is_object() { receiver.into() } else { result }
-        });
-        crate::trace::finish_shallow(scope, trace, status, value);
+        let result = rv.get(scope);
+        let value = scope.exception().unwrap_or(if construct && !result.is_object() { receiver.into() } else { result });
+        crate::trace::finish(scope, trace, status, value);
     }
     if scope.has_caught() {
         scope.rethrow();
@@ -65,16 +63,14 @@ pub fn invoke_traced_web_api_callback<'s>(
     callback: impl for<'i> FnOnce(&mut v8::PinScope<'s, 'i>, v8::FunctionCallbackArguments<'s>, v8::ReturnValue<'s>),
 ) {
     #[cfg(debug_assertions)]
-    if let Some(trace) = crate::trace::capture_shallow(scope, &args, _interface, _operation, _callback_name) {
+    if let Some(trace) = crate::trace::capture(scope, &args, _interface, _operation, _callback_name) {
         let construct_receiver = args.is_construct_call().then(|| args.this());
         v8::tc_scope!(let scope, scope);
         callback(scope, args, rv);
         let status = if !scope.can_continue() { "terminated" } else if scope.has_caught() { "threw" } else { "returned" };
-        let value = (status == "returned").then(|| {
-            let value = rv.get(scope);
-            if let Some(receiver) = construct_receiver && !value.is_object() { receiver.into() } else { value }
-        });
-        crate::trace::finish_shallow(scope, trace, status, value);
+        let result = rv.get(scope);
+        let value = scope.exception().unwrap_or(if let Some(receiver) = construct_receiver && !result.is_object() { receiver.into() } else { result });
+        crate::trace::finish(scope, Some(trace), status, value);
         if scope.has_caught() { scope.rethrow(); }
         return;
     }

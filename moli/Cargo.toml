@@ -14,6 +14,8 @@ default = ["jemalloc", "canvas-tiny-skia"]
 jemalloc = ["dep:tikv-jemalloc-sys", "dep:tikv-jemallocator"]
 protocol-server = ["dep:moli-protocol-server", "moli-core/devtools-protocol"]
 raster-pdf = []
+# 只给开发版 exe：记录每个 JS 函数和每一步，需要 build-v8-trace.yml 编译的 V8。
+step-trace = ["dep:v8", "v8/step_trace"]
 
 [dependencies]
 anyhow = "1.0.100"
@@ -40,6 +42,7 @@ tokio = { version = "1.51.0", features = ["macros", "net", "rt-multi-thread", "s
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "fmt"] }
 url = "2.5.7"
+v8 = { version = "158.1.0", optional = true }
 
 # Keep the existing jemalloc fallback only where rusty_v8 does not publish a
 # pointer-compressed PartitionAlloc archive. Windows keeps its system allocator.

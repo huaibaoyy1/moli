@@ -452,6 +452,16 @@ pub struct ServeArgs {
     #[arg(long = "trace_stack", value_enum, default_value = "top")]
     pub trace_stack: TraceStack,
 
+    /// Log every JavaScript function call with its arguments and result.
+    #[cfg(feature = "step-trace")]
+    #[arg(long = "trace_calls", action = clap::ArgAction::Set, value_parser = parse_trace_flag, default_value_t = false)]
+    pub trace_calls: bool,
+
+    /// Also log every executed step of matching functions: "*" or "<script>[:line[-line]][@function]".
+    #[cfg(feature = "step-trace")]
+    #[arg(long = "trace_steps", value_name = "FILTER", default_value = "")]
+    pub trace_steps: String,
+
     /// Set the screencast interval in milliseconds (default: 1000). Requires --layout.
     #[arg(
         long = "screencast-interval-ms",

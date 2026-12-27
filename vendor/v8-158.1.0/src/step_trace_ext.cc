@@ -1,0 +1,460 @@
+// Copyright 2026 the Moli authors. MIT license.
+//
+// Turns the events of the tracing V8 build into JSON Lines, one file per
+// isolate. Compiled only with the `step_trace` feature, which exists for the
+// development executable; release artifacts never contain this file.
+
+#include <algorithm>
+#include <atomic>
+#include <cinttypes>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "moli_build/step_trace/moli_trace.h"
+#include "support.h"
+#include "v8-array-buffer.h"
+#include "v8-container.h"
+#include "v8-context.h"
+#include "v8-exception.h"
+#include "v8-function.h"
+#include "v8-object.h"
+#include "v8-primitive.h"
+#include "v8-typed-array.h"
+
+namespace {
+
+constexpr int kLongString = 200;
+constexpr int kLongStringPrefix = 120;
+constexpr size_t kMaxHashedBytes = 1 << 20;
+
+struct Frame {
+  uintptr_t address = 0;
+  std::string function;
+  // The prologue runs a few bytecodes before the enter event arrives.
+  bool entered = false;
+  bool returned = false;
+  bool done = false;  // The final Return bytecode has started.
+  bool suspended = false;
+  // The bytecode that has started but whose result is not known yet.
+  bool has_pending = false;
+  bool pending_writes = false;
+  std::string pending;
+};
+
+struct State {
+  std::FILE* file = nullptr;
+  uint64_t next_line = 1;
+  int next_object = 1;
+  int next_realm = 1;
+  std::vector<Frame> stack;
+};
+
+std::string* output_prefix = nullptr;
+std::string* step_filter = nullptr;
+std::atomic<int> next_file{1};
+
+// One table per thread. States are leaked on purpose: the process is a
+// debugging tool and the files are flushed whenever the stack unwinds.
+State* StateOf(v8::Isolate* isolate) {
+  static thread_local std::map<v8::Isolate*, State*>* states = nullptr;
+  if (states == nullptr) states = new std::map<v8::Isolate*, State*>();
+  State*& state = (*states)[isolate];
+  if (state == nullptr) {
+    state = new State();
+    char suffix[32];
+    std::snprintf(suffix, sizeof(suffix), "-%03d.jsonl", next_file++);
+    state->file = std::fopen((*output_prefix + suffix).c_str(), "wb");
+    if (state->file != nullptr) {
+      std::setvbuf(state->file, nullptr, _IOFBF, 1 << 20);
+    }
+  }
+  return state;
+}
+
+void AppendEscaped(const std::string& text, std::string* out) {
+  for (unsigned char c : text) {
+    switch (c) {
+      case '"': *out += "\\\""; break;
+      case '\\': *out += "\\\\"; break;
+      case '\n': *out += "\\n"; break;
+      case '\r': *out += "\\r"; break;
+      case '\t': *out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char code[8];
+          std::snprintf(code, sizeof(code), "\\u%04x", c);
+          *out += code;
+        } else {
+          *out += static_cast<char>(c);
+        }
+    }
+  }
+}
+
+void AppendJsonString(const std::string& text, std::string* out) {
+  *out += '"';
+  AppendEscaped(text, out);
+  *out += '"';
+}
+
+void AppendField(const char* name, const std::string& text, std::string* out) {
+  *out += ",\"";
+  *out += name;
+  *out += "\":";
+  AppendJsonString(text, out);
+}
+
+std::string ToUtf8(v8::Isolate* isolate, v8::Local<v8::Value> value) {
+  v8::String::Utf8Value text(isolate, value);
+  return *text == nullptr ? std::string() : std::string(*text, text.length());
+}
+
+std::string HexHash(const uint8_t* bytes, size_t length) {
+  uint32_t hash = 2166136261u;
+  for (size_t i = 0; i < length; i++) hash = (hash ^ bytes[i]) * 16777619u;
+  char text[16];
+  std::snprintf(text, sizeof(text), "#%08x", hash);
+  return text;
+}
+
+std::string DescribeString(v8::Isolate* isolate, v8::Local<v8::String> value) {
+  std::string text = ToUtf8(isolate, value);
+  if (value->Length() <= kLongString) return '"' + text + '"';
+  std::string hash =
+      HexHash(reinterpret_cast<const uint8_t*>(text.data()),
+              std::min(text.size(), kMaxHashedBytes));
+  size_t cut = std::min<size_t>(text.size(), kLongStringPrefix);
+  // Do not cut a UTF-8 sequence in half.
+  while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xc0) == 0x80) {
+    cut--;
+  }
+  return '"' + text.substr(0, cut) + "…\" (" + std::to_string(value->Length()) +
+         " chars " + hash + ")";
+}
+
+// The number is stored under a private symbol, which scripts cannot observe.
+// Unlike an identity hash it is unique, and unlike a handle table it needs no
+// cleanup when the isolate goes away.
+int ObjectNumber(v8::Isolate* isolate, State* state,
+                 v8::Local<v8::Context> context, v8::Local<v8::Object> object) {
+  v8::Local<v8::Private> key = v8::Private::ForApi(
+      isolate, v8::String::NewFromUtf8Literal(isolate, "moli.trace.number"));
+  v8::Local<v8::Value> known;
+  if (object->GetPrivate(context, key).ToLocal(&known) && known->IsInt32()) {
+    return known.As<v8::Int32>()->Value();
+  }
+  int number = state->next_object++;
+  if (object->SetPrivate(context, key, v8::Integer::New(isolate, number))
+          .FromMaybe(false)) {
+    return number;
+  }
+  return 0;
+}
+
+std::string OwnErrorMessage(v8::Isolate* isolate,
+                            v8::Local<v8::Context> context,
+                            v8::Local<v8::Object> error) {
+  // Reads the own data property through its descriptor, so no accessor runs.
+  v8::Local<v8::Value> descriptor;
+  if (!error
+           ->GetOwnPropertyDescriptor(
+               context, v8::String::NewFromUtf8Literal(isolate, "message"))
+           .ToLocal(&descriptor) ||
+      !descriptor->IsObject()) {
+    return std::string();
+  }
+  v8::Local<v8::Value> message;
+  if (!descriptor.As<v8::Object>()
+           ->Get(context, v8::String::NewFromUtf8Literal(isolate, "value"))
+           .ToLocal(&message) ||
+      !message->IsString()) {
+    return std::string();
+  }
+  return ToUtf8(isolate, message);
+}
+
+std::string DescribeObject(v8::Isolate* isolate, State* state,
+                           v8::Local<v8::Context> context,
+                           v8::Local<v8::Object> object) {
+  std::string text =
+      '@' + std::to_string(ObjectNumber(isolate, state, context, object)) + ' ';
+  if (object->IsProxy()) return text + "Proxy";
+  if (object->IsFunction()) {
+    return text + "function " +
+           ToUtf8(isolate, object.As<v8::Function>()->GetDebugName());
+  }
+  text += ToUtf8(isolate, object->GetConstructorName());
+  if (object->IsArray()) {
+    text += '(' + std::to_string(object.As<v8::Array>()->Length()) + ')';
+  } else if (object->IsArrayBufferView()) {
+    auto view = object.As<v8::ArrayBufferView>();
+    std::vector<uint8_t> bytes(std::min(view->ByteLength(), kMaxHashedBytes));
+    size_t copied = view->CopyContents(bytes.data(), bytes.size());
+    text += '(' + std::to_string(view->ByteLength()) + " bytes " +
+            HexHash(bytes.data(), copied) + ')';
+  } else if (object->IsNativeError()) {
+    text += ": " + OwnErrorMessage(isolate, context, object);
+  }
+  return text;
+}
+
+std::string Describe(v8::Isolate* isolate, State* state,
+                     v8::Local<v8::Context> context,
+                     v8::Local<v8::Value> value) {
+  if (value.IsEmpty()) return "<internal>";
+  if (value->IsString()) return DescribeString(isolate, value.As<v8::String>());
+  if (value->IsNumber()) {
+    double number = value.As<v8::Number>()->Value();
+    if (number == 0 && 1 / number < 0) return "-0";
+    return ToUtf8(isolate, value);
+  }
+  if (value->IsBigInt()) return ToUtf8(isolate, value) + 'n';
+  if (value->IsSymbol()) {
+    v8::Local<v8::Value> name = value.As<v8::Symbol>()->Description(isolate);
+    return "Symbol(" + (name->IsString() ? ToUtf8(isolate, name) : "") + ')';
+  }
+  if (value->IsObject()) {
+    return DescribeObject(isolate, state, context, value.As<v8::Object>());
+  }
+  return ToUtf8(isolate, value);  // undefined, null, true and false.
+}
+
+int RealmNumber(v8::Isolate* isolate, State* state,
+                v8::Local<v8::Context> context, const char* script) {
+  v8::Local<v8::Private> key = v8::Private::ForApi(
+      isolate, v8::String::NewFromUtf8Literal(isolate, "moli.trace.realm"));
+  v8::Local<v8::Object> global = context->Global();
+  v8::Local<v8::Value> known;
+  if (global->GetPrivate(context, key).ToLocal(&known) && known->IsInt32()) {
+    return known.As<v8::Int32>()->Value();
+  }
+  int number = state->next_realm++;
+  (void)global->SetPrivate(context, key, v8::Integer::New(isolate, number));
+  std::string line = "{\"n\":" + std::to_string(state->next_line++) +
+                     ",\"k\":\"realm\",\"r\":" + std::to_string(number);
+  AppendField("global", ToUtf8(isolate, global->GetConstructorName()), &line);
+  AppendField("script", script == nullptr ? "" : script, &line);
+  line += "}\n";
+  if (state->file != nullptr) std::fputs(line.c_str(), state->file);
+  return number;
+}
+
+void BeginLine(State* state, const char* kind, int realm, std::string* out) {
+  *out += "{\"n\":" + std::to_string(state->next_line++) + ",\"k\":\"" + kind +
+          "\",\"r\":" + std::to_string(realm) +
+          ",\"d\":" + std::to_string(state->stack.size());
+}
+
+void Write(State* state, const std::string& line) {
+  if (state->file == nullptr) return;
+  std::fwrite(line.data(), 1, line.size(), state->file);
+}
+
+void FinishPending(State* state, Frame* frame, const std::string* result) {
+  if (!frame->has_pending) return;
+  frame->has_pending = false;
+  if (result != nullptr && frame->pending_writes) {
+    AppendField("out", *result, &frame->pending);
+  }
+  frame->pending += "}\n";
+  Write(state, frame->pending);
+}
+
+void PopFrame(State* state, int realm) {
+  Frame& frame = state->stack.back();
+  FinishPending(state, &frame, nullptr);
+  if (!frame.returned && !frame.suspended) {
+    // The function was left by an exception or its result was not reported.
+    std::string line;
+    BeginLine(state, "unwind", realm, &line);
+    AppendField("f", frame.function, &line);
+    line += "}\n";
+    Write(state, line);
+  }
+  state->stack.pop_back();
+  if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
+}
+
+std::string Location(const MoliTraceEvent* event) {
+  std::string name = event->script_name;
+  if (name.empty()) name = "eval#" + std::to_string(event->script_id);
+  return name + ':' + std::to_string(event->line) + ':' +
+         std::to_string(event->column);
+}
+
+void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
+  v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  if (context.IsEmpty()) return;
+  // Describing a value must neither run page code nor leave an exception.
+  v8::TryCatch try_catch(isolate);
+  v8::Isolate::DisallowJavascriptExecutionScope no_script(
+      isolate, v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
+  State* state = StateOf(isolate);
+  int realm = RealmNumber(isolate, state, context, event->script_name);
+
+  while (!state->stack.empty() &&
+         (state->stack.back().address < event->frame ||
+          (state->stack.back().address == event->frame &&
+           (state->stack.back().done ||
+            (event->kind == kMoliTraceEnter && state->stack.back().entered))))) {
+    PopFrame(state, realm);
+  }
+  if (state->stack.empty() || state->stack.back().address != event->frame) {
+    Frame frame;
+    frame.address = event->frame;
+    frame.function = event->function_name;
+    state->stack.push_back(std::move(frame));
+  }
+  Frame& frame = state->stack.back();
+
+  if (event->kind == kMoliTraceEnter) {
+    frame.entered = true;
+    std::string line;
+    BeginLine(state, "enter", realm, &line);
+    AppendField("f", event->function_name, &line);
+    AppendField("at", Location(event), &line);
+    if (event->is_construct) line += ",\"new\":true";
+    for (int i = 0; i < event->value_count; i++) {
+      if (i == 0) {
+        line += ",\"this\":";
+      } else if (i == 1) {
+        line += ",\"args\":[";
+      } else {
+        line += ',';
+      }
+      AppendJsonString(Describe(isolate, state, context, event->values[i]),
+                       &line);
+    }
+    line += event->value_count > 1 ? "]}\n" : "}\n";
+    Write(state, line);
+    return;
+  }
+
+  if (event->kind == kMoliTraceExit) {
+    std::string result = Describe(isolate, state, context, event->accumulator);
+    std::string line;
+    BeginLine(state, "exit", realm, &line);
+    AppendField("f", event->function_name, &line);
+    AppendField("ret", result, &line);
+    line += "}\n";
+    Write(state, line);
+    frame.returned = true;
+    return;
+  }
+
+  std::string accumulator;
+  if (frame.has_pending || event->reads_accumulator) {
+    accumulator = Describe(isolate, state, context, event->accumulator);
+  }
+  FinishPending(state, &frame, &accumulator);
+  std::string op = event->op;
+  if (op == "SuspendGenerator") frame.suspended = true;
+  if (op == "Return") frame.done = true;
+  if (event->is_plain_move) return;
+  frame.pending.clear();
+  BeginLine(state, "step", realm, &frame.pending);
+  AppendField("at", Location(event), &frame.pending);
+  AppendField("f", event->function_name, &frame.pending);
+  AppendField("op", op, &frame.pending);
+  if (event->detail != nullptr) {
+    AppendField("name", event->detail, &frame.pending);
+  }
+  if (event->value_count > 0 || event->reads_accumulator) {
+    frame.pending += ",\"in\":[";
+    for (int i = 0; i < event->value_count; i++) {
+      if (i > 0) frame.pending += ',';
+      AppendJsonString(Describe(isolate, state, context, event->values[i]),
+                       &frame.pending);
+    }
+    if (event->reads_accumulator) {
+      if (event->value_count > 0) frame.pending += ',';
+      AppendJsonString(accumulator, &frame.pending);
+    }
+    frame.pending += ']';
+  }
+  frame.pending_writes = event->writes_accumulator;
+  frame.has_pending = true;
+}
+
+// Filter syntax: "*" or "<script substring>[:first[-last]][@function]".
+// Lines refer to where the function starts.
+int WantsSteps(const char* script, const char* function, int32_t line,
+               int32_t column) {
+  std::string filter = *step_filter;
+  if (filter == "*") return 1;
+  size_t at = filter.rfind('@');
+  if (at != std::string::npos) {
+    if (filter.substr(at + 1) != function) return 0;
+    filter.resize(at);
+  }
+  size_t colon = filter.rfind(':');
+  if (colon != std::string::npos && colon + 1 < filter.size() &&
+      filter.find_first_not_of("0123456789-", colon + 1) == std::string::npos) {
+    const char* range = filter.c_str() + colon + 1;
+    char* rest = nullptr;
+    long first = std::strtol(range, &rest, 10);
+    long last = *rest == '-' ? std::strtol(rest + 1, nullptr, 10) : first;
+    if (line < first || line > last) return 0;
+    filter.resize(colon);
+  }
+  return std::string(script).find(filter) != std::string::npos;
+}
+
+}  // namespace
+
+extern "C" {
+
+// Must run before the first isolate is created. An empty filter records only
+// function calls.
+void moli_step_trace_configure(const char* prefix, const char* filter) {
+  output_prefix = new std::string(prefix);
+  step_filter = new std::string(filter);
+  moli_v8_set_trace(OnEvent, WantsSteps, step_filter->empty() ? 0 : 1);
+}
+
+// Appends a native call reported by the Rust bindings. `fields` holds already
+// encoded JSON members.
+void moli_step_trace_native(const char* fields, size_t length) {
+  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+  if (isolate == nullptr || output_prefix == nullptr) return;
+  v8::HandleScope scope(isolate);
+  v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  if (context.IsEmpty()) return;
+  v8::TryCatch try_catch(isolate);
+  State* state = StateOf(isolate);
+  std::string line;
+  BeginLine(state, "native", RealmNumber(isolate, state, context, nullptr),
+            &line);
+  line += ',';
+  line.append(fields, length);
+  line += "}\n";
+  Write(state, line);
+  if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
+}
+
+// Describes `value` like the step log does. The caller releases the result with
+// moli_step_trace_free.
+char* moli_step_trace_describe(const v8::Value* value) {
+  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+  std::string text = "<internal>";
+  if (isolate != nullptr && output_prefix != nullptr) {
+    v8::HandleScope scope(isolate);
+    v8::TryCatch try_catch(isolate);
+    v8::Local<v8::Context> context = isolate->GetCurrentContext();
+    if (!context.IsEmpty()) {
+      text = Describe(isolate, StateOf(isolate), context,
+                      support::ptr_to_local(value));
+    }
+  }
+  char* copy = static_cast<char*>(std::malloc(text.size() + 1));
+  if (copy != nullptr) std::copy_n(text.c_str(), text.size() + 1, copy);
+  return copy;
+}
+
+void moli_step_trace_free(char* text) { std::free(text); }
+
+}  // extern "C"

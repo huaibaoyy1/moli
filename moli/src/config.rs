@@ -23,6 +23,8 @@ pub struct AppConfig {
     pub log_filter: String,
     pub webidl_trace: bool,
     pub webidl_trace_stack: String,
+    pub trace_calls: bool,
+    pub trace_steps: String,
     pub browser: BrowserConfig,
     #[cfg(feature = "protocol-server")]
     pub server: ServerConfig,
@@ -72,6 +74,11 @@ impl AppConfig {
                 config.server.timeout_secs = args.timeout;
                 config.webidl_trace = args.trace;
                 config.webidl_trace_stack = args.trace_stack.as_str().to_owned();
+                #[cfg(feature = "step-trace")]
+                {
+                    config.trace_calls = args.trace_calls;
+                    config.trace_steps = args.trace_steps.clone();
+                }
                 if let Some(interval_ms) = args.screencast_interval {
                     config.server.screencast_interval_ms = interval_ms;
                 }
@@ -293,6 +300,8 @@ impl Default for AppConfig {
             log_filter: "info".to_owned(),
             webidl_trace: false,
             webidl_trace_stack: "top".to_owned(),
+            trace_calls: false,
+            trace_steps: String::new(),
             browser: BrowserConfig::default(),
             #[cfg(feature = "protocol-server")]
             server: ServerConfig::default(),

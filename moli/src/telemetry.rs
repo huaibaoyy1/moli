@@ -1,12 +1,4 @@
-use std::{
-    fs::{File, OpenOptions},
-    io::{self, Write},
-    path::PathBuf,
-    sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
-};
-use tracing::Metadata;
-use tracing_subscriber::{EnvFilter, filter::LevelFilter, fmt::MakeWriter};
+use tracing_subscriber::{EnvFilter, filter::LevelFilter};
 
 const DEFAULT_LOG_LEVEL: LevelFilter = LevelFilter::INFO;
 const FIRST_PARTY_TARGET_PREFIX: &str = "moli";
@@ -18,73 +10,99 @@ fn first_party_filter(log_level: &str) -> EnvFilter {
     EnvFilter::new(format!("off,{FIRST_PARTY_TARGET_PREFIX}={level}"))
 }
 
-const WEBIDL_TRACE_TARGET: &str = "moli_webidl_trace";
-const WEBIDL_TRACE_LINES: u64 = 200_000;
+/// 开发版原生接口日志的去向：每行一条 JSON，单个文件满 200000 行换下一个。
+#[cfg(debug_assertions)]
+mod webidl_file {
+    use std::{
+        fs::File,
+        io::{self, BufWriter, Write},
+        sync::Mutex,
+    };
 
-struct TraceFileState { file: File, lines: u64, part: u32, stamp: u128, dir: PathBuf }
+    const LINES_PER_FILE: u64 = 200_000;
 
-#[derive(Clone)]
-struct RoutingWriter { state: Arc<Mutex<Option<TraceFileState>>> }
+    struct TraceFile { prefix: String, part: u32, lines: u64, file: BufWriter<File> }
 
-struct TraceFileWriter { state: Arc<Mutex<Option<TraceFileState>>> }
+    static FILE: Mutex<Option<TraceFile>> = Mutex::new(None);
 
-fn trace_file_state() -> io::Result<TraceFileState> {
-    let dir = std::env::current_dir()?;
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let path = dir.join(format!("moli-webidl-{stamp}-001.log"));
-    Ok(TraceFileState { file: OpenOptions::new().create(true).append(true).open(path)?, lines: 0, part: 1, stamp, dir })
+    fn create(prefix: &str, part: u32) -> io::Result<BufWriter<File>> { Ok(BufWriter::new(File::create(format!("{prefix}-{part:03}.log"))?)) }
+
+    /// 建立第一个日志文件；`prefix` 是不含分片号的路径。
+    pub fn open(prefix: String) -> io::Result<()> {
+        let file = create(&prefix, 1)?;
+        *FILE.lock().unwrap_or_else(|error| error.into_inner()) = Some(TraceFile { prefix, part: 1, lines: 0, file });
+        Ok(())
+    }
+
+    /// 写入一条记录并立即落盘，进程被结束时不丢已完成的调用；写入失败只停止记录，不影响网页。
+    pub fn write(fields: &str) {
+        let mut guard = FILE.lock().unwrap_or_else(|error| error.into_inner());
+        let Some(state) = guard.as_mut() else { return; };
+        if append(state, fields).is_err() { *guard = None; }
+    }
+
+    fn append(state: &mut TraceFile, fields: &str) -> io::Result<()> {
+        if state.lines >= LINES_PER_FILE {
+            state.part += 1;
+            state.file = create(&state.prefix, state.part)?;
+            state.lines = 0;
+        }
+        writeln!(state.file, "{{{fields}}}")?;
+        state.lines += 1;
+        state.file.flush()
+    }
 }
 
-fn rotate_trace_file(state: &mut TraceFileState) -> io::Result<()> {
-    state.part = state.part.saturating_add(1);
-    let path = state.dir.join(format!("moli-webidl-{}-{:03}.log", state.stamp, state.part));
-    state.file = OpenOptions::new().create(true).append(true).open(path)?;
-    state.lines = 0;
+/// 日志相关启动参数。`calls` 与 `steps` 只在用 `step-trace` 编译的开发版 exe 中有效。
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub struct TraceOptions<'a> {
+    pub webidl: bool,
+    pub stack: &'a str,
+    pub calls: bool,
+    pub steps: &'a str,
+}
+
+/// 打开开发日志。必须早于 V8 初始化；日志文件建立失败时返回错误，避免跑完才发现没有记录。
+#[cfg(debug_assertions)]
+fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    if !options.webidl && !options.calls && options.steps.is_empty() { return Ok(()); }
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let dir = std::env::current_dir()?;
+    let prefix = |kind: &str| dir.join(format!("moli-{kind}-{stamp}")).to_string_lossy().into_owned();
+    if options.webidl { moli_trace::configure_webidl_trace(true, options.stack); }
+    #[cfg(feature = "step-trace")]
+    if options.calls || !options.steps.is_empty() {
+        // 原生接口、函数进出和逐步记录写进同一份文件，先后顺序才对得上。
+        v8::step_trace::configure(&prefix("steps"), options.steps).context("step trace arguments contain NUL")?;
+        moli_trace::set_webidl_sink(v8::step_trace::write_native);
+        moli_trace::set_value_describer(v8::step_trace::describe);
+        return Ok(());
+    }
+    webidl_file::open(prefix("webidl")).context("failed to create the WebIDL trace file")?;
+    moli_trace::set_webidl_sink(webidl_file::write);
     Ok(())
 }
 
-impl Write for TraceFileWriter {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let mut guard = self.state.lock().unwrap_or_else(|error| error.into_inner());
-        let state = guard.as_mut().ok_or_else(|| io::Error::other("WebIDL trace file is unavailable"))?;
-        let mut offset = 0;
-        while offset < buffer.len() {
-            if state.lines >= WEBIDL_TRACE_LINES { rotate_trace_file(state)?; }
-            let end = buffer[offset..].iter().position(|byte| *byte == b'\n').map_or(buffer.len(), |index| offset + index + 1);
-            state.file.write_all(&buffer[offset..end])?;
-            state.lines += buffer[offset..end].iter().filter(|byte| **byte == b'\n').count() as u64;
-            offset = end;
-        }
-        Ok(buffer.len())
-    }
+/// 发布构建没有开发日志。
+#[cfg(not(debug_assertions))]
+fn start_trace(_: &TraceOptions<'_>) -> anyhow::Result<()> { Ok(()) }
 
-    fn flush(&mut self) -> io::Result<()> { Ok(()) }
-}
-
-impl<'writer> MakeWriter<'writer> for RoutingWriter {
-    type Writer = Box<dyn Write + Send>;
-
-    fn make_writer(&'writer self) -> Self::Writer { Box::new(io::stderr()) }
-
-    fn make_writer_for(&'writer self, metadata: &Metadata<'_>) -> Self::Writer {
-        if metadata.target() == WEBIDL_TRACE_TARGET { Box::new(TraceFileWriter { state: Arc::clone(&self.state) }) } else { Box::new(io::stderr()) }
-    }
-}
-
-pub fn init(log_filter: &str, webidl_trace: bool, webidl_trace_stack: &str) {
+/// 初始化普通日志与开发日志；必须在创建浏览器运行时之前调用一次。
+pub fn init(log_filter: &str, trace: &TraceOptions<'_>) -> anyhow::Result<()> {
     // Rust crate targets use underscores, and EnvFilter target directives match
     // prefixes, so this includes every moli workspace crate but no dependency.
     let filter = first_party_filter(log_filter);
-
-    if webidl_trace { moli_trace::configure_webidl_trace(true, webidl_trace_stack); }
-    let writer = if webidl_trace { RoutingWriter { state: Arc::new(Mutex::new(trace_file_state().ok())) } } else { RoutingWriter { state: Arc::new(Mutex::new(None)) } };
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_ansi(false)
         .with_target(false)
-        .with_writer(writer)
+        .with_writer(std::io::stderr)
         .log_internal_errors(false)
         .try_init();
+    start_trace(trace)
 }
 
 #[cfg(test)]
