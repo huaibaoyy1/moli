@@ -6,17 +6,18 @@ const files={'/d.json':['application/json','{"a":[1,2]}'],'/s.css':['text/css','
  '/mod.js':['text/javascript','import d from "/d.json" with {type:"json"};import f,{n} from "/leaf.js";export const r=[d.a[1],f(),n];await 0;export const late=1'],
  '/tla.js':['text/javascript','await 0;throw new RangeError("tla")'],
  '/mw.js':['text/javascript','import {r} from "/mod.js";const j=await import("/d.json",{with:{type:"json"}});let w;try{w=(await import("/add.wasm")).add(2,3)}catch(e){w=e.name}postMessage([r,j.default.a[0],w])'],
- '/tw.js':['text/javascript','const a=[];for(let i=0;i<300;i++)a.push(String(Temporal.Now.instant().epochNanoseconds%5000n));postMessage([[...new Set(a)],Math.abs(Date.now()-Temporal.Now.instant().epochMilliseconds)<50])'],
- '/child':['text/html','<title>child</title><script>window.v={k:1};window.jn=JSON.stringify([1])</script>'],'/':['text/html','<title>t</title><body><p>x</p><iframe src="/child"></iframe>']};
-(async()=>{const srv=http.createServer((q,r)=>{const f=files[q.url];if(!f){r.statusCode=404;return r.end()}r.setHeader('content-type',f[0]);r.end(f[1])}).listen(0,'127.0.0.1');
+ '/tw.js':['text/javascript','const a=[];for(let i=0;i<300;i++)a.push(String(Temporal.Now.instant().epochNanoseconds%100000n));postMessage([[...new Set(a)],Math.abs(Date.now()-Temporal.Now.instant().epochMilliseconds)<50])'],
+ '/iso':['text/html','<title>iso</title>'],'/child':['text/html','<title>child</title><script>window.v={k:1};window.jn=JSON.stringify([1])</script>'],'/':['text/html','<title>t</title><body><p>x</p><iframe src="/child"></iframe>']};
+(async()=>{const srv=http.createServer((q,r)=>{const f=files[q.url];if(!f){r.statusCode=404;return r.end()}r.setHeader('content-type',f[0]);if(q.url==='/iso'){r.setHeader('cross-origin-opener-policy','same-origin');r.setHeader('cross-origin-embedder-policy','require-corp')}r.end(f[1])}).listen(0,'127.0.0.1');
 await new Promise(r=>srv.once('listening',r));const u='http://localhost:'+srv.address().port;const b=await S.createBrowser();let bad=0;
 const ck=(k,got,want)=>{const ok=JSON.stringify(got)===JSON.stringify(want);if(!ok)bad++;console.log(ok?'通过':'失败',k,ok?'':JSON.stringify(got)+' 期望 '+JSON.stringify(want))};
 const p=await b.newPage();await p.goto(u+'/');const t=async(k,code,want)=>{let g;try{g=await p.evaluate(code)}catch(e){g='抛错 '+e.message}ck(k,g,want)};
 const worker=(url,type)=>`new Promise(r=>{const w=new Worker('${url}',{type:'${type}'});w.onmessage=e=>r(e.data);w.onerror=e=>r('错误 '+e.message);setTimeout(()=>r('超时'),5000)})`;
-await t('Temporal 5 微秒档（页面）',`(()=>{const a=new Set();for(let i=0;i<2000;i++)a.add(String(Temporal.Now.instant().epochNanoseconds%5000n));return [...a]})()`,['0']);
-await t('Temporal 5 微秒档（Worker）',worker('/tw.js','classic'),[['0'],true]);
-await t('Temporal 仍有微秒精度',`(async()=>{const a=new Set();for(let i=0;i<40;i++){a.add(String(Temporal.Now.instant().epochNanoseconds%1000000n));await new Promise(r=>setTimeout(r,2))}return a.size>10})()`,true);
-await t('Date 与 Temporal 先后不倒退',`(()=>{let bad=0;for(let i=0;i<20000;i++){const a=Date.now(),b=Temporal.Now.instant().epochMilliseconds,c=Date.now();if(a>b||b>c)bad++}return [bad,Number.isInteger(Date.now())]})()`,[0,true]);
+await t('Temporal 100 微秒档（页面）',`(()=>{const a=new Set();for(let i=0;i<2000;i++)a.add(String(Temporal.Now.instant().epochNanoseconds%100000n));return [...a]})()`,['0']);
+await t('Temporal 100 微秒档（Worker）',worker('/tw.js','classic'),[['0'],true]);
+await p.goto(u+'/iso');await t('Temporal 5 微秒档（跨源隔离页面）',`(()=>{const a=new Set(),c=new Set();for(let i=0;i<20000;i++){const n=Temporal.Now.instant().epochNanoseconds;a.add(String(n%5000n));c.add(String(n%100000n))}return [crossOriginIsolated,typeof SharedArrayBuffer,[...a],c.size>1]})()`,[true,'function',['0'],true]);await p.goto(u+'/');
+await t('Temporal 仍有亚毫秒精度',`(async()=>{const a=new Set();for(let i=0;i<40;i++){a.add(String(Temporal.Now.instant().epochNanoseconds%1000000n));await new Promise(r=>setTimeout(r,2))}return a.size>4})()`,true);
+await t('Date 与 Temporal 相差不超过 1 毫秒',`(()=>{let bad=0;for(let i=0;i<20000;i++){const a=Date.now(),b=Temporal.Now.instant().epochMilliseconds,c=Date.now();if(b<a-1||b>c+1)bad++}return [bad,Number.isInteger(Date.now())]})()`,[0,true]);
 await t('JSON 与静态模块',`import('/mod.js').then(m=>[m.r,m.late])`,[[2,7,7],1]);
 await t('CSS 模块',`import('/s.css',{with:{type:'css'}}).then(m=>[m.default instanceof CSSStyleSheet,m.default.cssRules.length])`,[true,1]);
 await t('模块顶层 await 抛错',`import('/tla.js').then(()=>'未抛',e=>e.name+':'+e.message)`,'RangeError:tla');

@@ -40,3 +40,4 @@ jobs:
           for t in $("../$bin" --list | sed -n 's/: test$//p'); do "../$bin" --exact "$t" | grep '^test ' | grep -v 'test result' ; [ "${PIPESTATUS[0]}" = 0 ] || bad=1; done
           for i in $(seq 1 10); do "../$bin" --exact cpu_tracing::tests::real_isolate_profile_is_sampled_serialized_and_disposed | grep '^test cpu' ; [ "${PIPESTATUS[0]}" = 0 ] || bad=1; done
           exit $bad
+# 含 Temporal 精度档测试

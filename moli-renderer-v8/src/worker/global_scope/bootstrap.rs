@@ -250,7 +250,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
             state.secure_context && state.policy_context.cross_origin_isolated,
         )
     };
-    scope.get_current_context().install_shared_array_buffer(cross_origin_isolated);
+    moli_v8_platform::install_isolation_policy(&scope.get_current_context(), cross_origin_isolated);
     WorkerGlobalBootstrapPropertiesDeclaration::new(
         external,
         cross_origin_isolated,

@@ -44,7 +44,7 @@ class ClockPlatform final : public v8::Platform {
   std::unique_ptr<v8::ScopedBoostablePriority> CreateBoostablePriorityScope() override { return inner_->CreateBoostablePriorityScope(); }
   std::unique_ptr<v8::ScopedBlockingCall> CreateBlockingScope(v8::BlockingType type) override { return inner_->CreateBlockingScope(type); }
   double MonotonicallyIncreasingTime() override { return inner_->MonotonicallyIncreasingTime(); }
-  // The callback already clamps to 5us like gin::TimeClamper, so Date and Temporal share one reading.
+  // The callback already clamps to 5us like gin::TimeClamper. Temporal uses a per-context callback instead.
   double CurrentClockTimeMillis() override { return std::floor(CurrentClockTimeMillisecondsHighResolution()); }
   int64_t CurrentClockTimeMilliseconds() override { return static_cast<int64_t>(CurrentClockTimeMillis()); }
   double CurrentClockTimeMillisecondsHighResolution() override { double value=clock_(v8::Isolate::GetCurrent()); return std::isfinite(value) ? value : inner_->CurrentClockTimeMillisecondsHighResolution(); }
