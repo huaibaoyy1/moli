@@ -24,17 +24,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          ref: cdfebffb01793dbadba2237eeb00dbdc2bfbe1c2
       - name: Install pinned toolchains
         shell: bash
         run: |
           set -euo pipefail
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
-      - name: moli-protocol
-        if: always()
+      - name: baseline
         shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol --lib --features moli-core/devtools-protocol,moli-core/test-support,test-support -- font_referrer media_range history
-      - name: moli-protocol-server
-        if: always()
-        shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol-server --lib --features moli-core/devtools-protocol,moli-core/test-support -- cdp_dynamic_page
+        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-protocol-server --lib --features moli-core/devtools-protocol,moli-core/test-support -- popup_document_access_keeps_retained websocket_cdp_mouse_wheel_scrolls_page cdp_ordering_instrumentation_pause_only
