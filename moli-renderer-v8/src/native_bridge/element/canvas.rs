@@ -4,7 +4,7 @@ use crate::{
         build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
         build_webgl_context_object, build_webgl2_context_object, canvas_like_to_data_url,
     },
-    util::{get_own_static_property, object_own_static_string_property, v8_string, v8str},
+    util::{get_private_value, set_private_value, v8_string},
     webidl,
 };
 
@@ -173,15 +173,15 @@ pub(crate) fn canvas_get_context_callback<'s>(
     };
     let canvas = args.this();
     if let Some(existing_kind) =
-        object_own_static_string_property(scope, canvas, CANVAS_CONTEXT_KIND_SLOT)
-            .and_then(|value| CanvasContextKind::parse(&value))
+        get_private_value(scope, canvas, CANVAS_CONTEXT_KIND_SLOT)
+            .and_then(|value| CanvasContextKind::parse(&value.to_rust_string_lossy(scope)))
     {
         if existing_kind != kind {
             rv.set_null();
             return;
         }
         let slot = canvas_context_slot(kind);
-        if let Some(existing) = get_own_static_property(scope, canvas, slot) {
+        if let Some(existing) = get_private_value(scope, canvas, slot) {
             rv.set(existing);
             return;
         }
@@ -208,19 +208,8 @@ pub(crate) fn canvas_get_context_callback<'s>(
         rv.set_null();
         return;
     };
-    let _ = canvas.define_own_property(
-        scope,
-        v8str(scope, CANVAS_CONTEXT_KIND_SLOT).into(),
-        kind_value.into(),
-        v8::PropertyAttribute::DONT_ENUM,
-    );
-    let slot = canvas_context_slot(kind);
-    let _ = canvas.define_own_property(
-        scope,
-        v8str(scope, slot).into(),
-        value,
-        v8::PropertyAttribute::DONT_ENUM,
-    );
+    set_private_value(scope, canvas, CANVAS_CONTEXT_KIND_SLOT, kind_value.into());
+    set_private_value(scope, canvas, canvas_context_slot(kind), value);
     if let Ok(context) = v8::Local::<v8::Object>::try_from(value)
     {
         attach_canvas_like_context_object(scope, canvas, context);

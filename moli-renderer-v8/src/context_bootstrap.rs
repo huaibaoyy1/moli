@@ -555,13 +555,6 @@ pub(crate) fn child_browsing_context_handle_for_current_realm_scope(
     {
         return Some(handle);
     }
-    let key = v8str(scope, CHILD_BROWSING_CONTEXT_HANDLE_SLOT);
-    if let Some(handle) = global
-        .get(scope, key.into())
-        .and_then(|value| self::navigation_window::dom_handle_from_marker_value(scope, value))
-    {
-        return Some(handle);
-    }
     let owner = self::navigation_window::runtime_window_owner(scope, global);
     self::navigation_window::child_browsing_context_handle_for_runtime_owner(scope, owner)
 }

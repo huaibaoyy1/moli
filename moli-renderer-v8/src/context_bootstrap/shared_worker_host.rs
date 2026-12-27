@@ -482,27 +482,13 @@ fn child_context_handle_from_global<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Option<DomHandle> {
-    if let Some(handle) = get_private_value(scope, global, CHILD_BROWSING_CONTEXT_HANDLE_SLOT)
-        .and_then(|value| {
-            if let Ok(big) = v8::Local::<v8::BigInt>::try_from(value) {
-                let (index, lossless) = big.u64_value();
-                return lossless.then(|| DomHandle::new(index as usize));
-            }
-            value.number_value(scope).and_then(|n| {
-                (n.is_finite() && n >= 0.0 && n.fract() == 0.0).then(|| DomHandle::new(n as usize))
-            })
-        })
-    {
-        return Some(handle);
-    }
-    let key = v8str(scope, CHILD_BROWSING_CONTEXT_HANDLE_SLOT);
-    let value = global.get(scope, key.into())?;
-    let n = value.number_value(scope)?;
-    if n.is_finite() && n >= 0.0 && n.fract() == 0.0 {
-        Some(DomHandle::new(n as usize))
-    } else {
-        None
-    }
+    get_private_value(scope, global, CHILD_BROWSING_CONTEXT_HANDLE_SLOT).and_then(|value| {
+        if let Ok(big) = v8::Local::<v8::BigInt>::try_from(value) {
+            let (index, lossless) = big.u64_value();
+            return lossless.then(|| DomHandle::new(index as usize));
+        }
+        value.number_value(scope).and_then(|n| (n.is_finite() && n >= 0.0 && n.fract() == 0.0).then(|| DomHandle::new(n as usize)))
+    })
 }
 
 fn parse_shared_worker_options(

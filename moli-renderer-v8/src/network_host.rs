@@ -195,7 +195,6 @@ pub(crate) use self::xhr::{
     xhr_constructor_callback, xhr_dispatch_progress_event, xhr_ensure_send_allowed,
     xhr_state_bool_property, xhr_state_number_property, xhr_state_string_property,
 };
-pub(in crate::network_host) const NETWORK_BODY_SLOT: &str = "__lmBody";
 pub(in crate::network_host) const NETWORK_BODY_BYTES_SLOT: &str = "__lmBodyBytes";
 pub(in crate::network_host) const NETWORK_BODY_SOURCE_SLOT: &str = "__lmNetworkBodySource";
 pub(in crate::network_host) const NETWORK_BODY_SOURCE_KIND_SLOT: &str = "__lmNetworkBodySourceKind";

@@ -1032,16 +1032,7 @@ fn try_network_body_bytes_from_storage<'s>(
     if let Some(bytes) = network_body_source_bytes(scope, object) {
         return Ok(Some(bytes));
     }
-    Ok(object
-        .get(scope, v8str(scope, NETWORK_BODY_SLOT).into())
-        .and_then(|value| {
-            (!value.is_null_or_undefined()).then(|| {
-                value
-                    .to_string(scope)
-                    .map(|value| value.to_rust_string_lossy(scope).into_bytes())
-                    .unwrap_or_default()
-            })
-        }))
+    Ok(None)
 }
 
 pub(crate) fn try_network_body_bytes_from_object<'s>(
@@ -1095,7 +1086,6 @@ pub(in crate::network_host) fn try_network_body_value_from_object<'s>(
     }
     Ok(
         network_body_source_slot_value(scope, source, NETWORK_BODY_BYTES_SLOT)
-            .or_else(|| source.get(scope, v8str(scope, NETWORK_BODY_SLOT).into()))
             .filter(|value| !value.is_null_or_undefined()),
     )
 }
@@ -1427,8 +1417,7 @@ fn readable_body_stream_from_object<'s>(
         let value = request_slot_value(scope, object, REQUEST_BODY_SLOT)?;
         return readable_body_stream_from_value(scope, value);
     }
-    let value = object.get(scope, v8str(scope, REQUEST_BODY_SLOT).into())?;
-    readable_body_stream_from_value(scope, value)
+    None
 }
 
 fn readable_body_stream_from_value<'s>(
@@ -1528,9 +1517,7 @@ fn object_has_null_body_slot<'s>(
         return request_slot_value(scope, object, REQUEST_BODY_SLOT)
             .is_some_and(|value| value.is_null_or_undefined());
     }
-    object
-        .get(scope, v8str(scope, REQUEST_BODY_SLOT).into())
-        .is_some_and(|value| value.is_null_or_undefined())
+    false
 }
 
 fn inspect_pending_body_source_for_materialization<'s>(

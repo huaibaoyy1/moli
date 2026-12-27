@@ -53,7 +53,7 @@ impl DocumentRuntime {
         };
 
         let host_script_handle =
-            native_bridge::object_string_property(scope, wrapper, "__moliHandle").unwrap_or_else(
+            native_bridge::script_handle(scope, wrapper).unwrap_or_else(
                 || {
                     let handle = format!("document-write-script-native-{}", node.index());
                     self.script_lifecycle
@@ -63,15 +63,7 @@ impl DocumentRuntime {
                             node,
                             ScriptHandleSource::DocumentWriteOwned,
                         );
-                    if let Some(value) = v8::String::new(scope, &handle) {
-                        let key = v8str(scope, "__moliHandle");
-                        let _ = wrapper.define_own_property(
-                            scope,
-                            key.into(),
-                            value.into(),
-                            v8::PropertyAttribute::DONT_ENUM,
-                        );
-                    }
+                    native_bridge::set_script_handle(scope, wrapper, &handle);
                     handle
                 },
             );

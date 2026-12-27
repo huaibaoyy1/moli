@@ -576,20 +576,11 @@ pub(crate) fn css_module_sheet_for_url<'s>(
     css_text: Option<&str>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
-    let cache_key = v8str(scope, CSS_MODULE_SHEET_CACHE_SLOT);
-    let cache = global
-        .get(scope, cache_key.into())
+    let cache = get_private_value(scope, global, CSS_MODULE_SHEET_CACHE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .unwrap_or_else(|| {
             let cache = new_null_prototype_object(scope);
-            let _ = global.define_own_property(
-                scope,
-                cache_key.into(),
-                cache.into(),
-                v8::PropertyAttribute::DONT_ENUM
-                    | v8::PropertyAttribute::DONT_DELETE
-                    | v8::PropertyAttribute::READ_ONLY,
-            );
+            set_private_value(scope, global, CSS_MODULE_SHEET_CACHE_SLOT, cache.into());
             cache
         });
     let url_key = v8_string(scope, url)?;
