@@ -34,3 +34,4 @@ jobs:
         if: always()
         shell: bash
         run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-v8-platform -p moli-v8-test-util -p moli-v8-util -p moli-webidl -p moli-webapi-declare --no-fail-fast
+# 重跑
