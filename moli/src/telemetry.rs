@@ -77,6 +77,7 @@ fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
     if options.calls || !options.steps.is_empty() {
         // 原生接口、函数进出和逐步记录写进同一份文件，先后顺序才对得上。
         v8::step_trace::configure(&prefix("steps"), options.steps).context("step trace arguments contain NUL")?;
+        moli_trace::enable_slow_trace();
         moli_trace::set_webidl_sink(v8::step_trace::write_native);
         moli_trace::set_value_describer(v8::step_trace::describe);
         return Ok(());

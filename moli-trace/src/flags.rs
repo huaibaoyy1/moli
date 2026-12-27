@@ -74,6 +74,17 @@ pub fn webidl_trace_enabled() -> bool {
 #[inline(always)]
 pub const fn webidl_trace_enabled() -> bool { false }
 
+#[cfg(debug_assertions)]
+static SLOW_TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 声明本进程在记录函数或逐步日志；此时脚本慢几十倍，执行时限随之放宽。
+#[cfg(debug_assertions)]
+pub fn enable_slow_trace() { SLOW_TRACE.store(true, std::sync::atomic::Ordering::Relaxed); }
+
+/// 是否在记录函数或逐步日志。
+#[cfg(debug_assertions)]
+pub fn slow_trace_enabled() -> bool { SLOW_TRACE.load(std::sync::atomic::Ordering::Relaxed) }
+
 /// 在日志初始化前设置WebIDL诊断开关；enabled/mode为CLI解析结果，返回空；重复设置保留第一次，不允许运行中改变诊断语义。
 #[cfg(debug_assertions)]
 pub fn configure_webidl_trace(enabled: bool, mode: &str) {

@@ -1069,14 +1069,8 @@ fn trusted_type_policy_create_callback<'s>(
     }
     let value = match invoke_policy_callback(scope, policy, kind, &callback_arguments) {
         TrustedTypePolicyCallbackOutcome::Missing => {
-            throw_type_error(
-                scope,
-                &format!(
-                    "Policy {}'s TrustedTypePolicyOptions did not specify a '{}' member.",
-                    get_private_value(scope, policy, TRUSTED_TYPES_POLICY_NAME_SLOT).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default(),
-                    kind.create_method_name()
-                ),
-            );
+            let name = get_private_value(scope, policy, TRUSTED_TYPES_POLICY_NAME_SLOT).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+            throw_type_error(scope, &format!("Policy {name}'s TrustedTypePolicyOptions did not specify a '{}' member.", kind.create_method_name()));
             return;
         }
         TrustedTypePolicyCallbackOutcome::Returned(value) => value.unwrap_or_default(),

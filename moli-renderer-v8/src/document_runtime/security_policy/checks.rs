@@ -788,7 +788,8 @@ impl DocumentRuntime {
         document_trusted_types_sink_policy_violation_from_document_policies(
             policies,
             document_url,
-            check,
+            sink,
+            sample,
             ContentSecurityPolicyDisposition::Report,
         )
     }
