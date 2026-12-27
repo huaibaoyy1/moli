@@ -832,7 +832,7 @@ impl DocumentRuntime {
         new_value: Option<&str>,
         policy: AttributeChangedReactionPolicy,
     ) {
-        let retired_event_callback = self.sync_body_window_messageerror_content_attribute(
+        let retired_event_callback = self.sync_body_window_event_content_attribute(
             handle,
             name,
             namespace,

@@ -116,7 +116,18 @@ enum EventHandlerPropertyEntry {
         callback_id: crate::native_bridge::EventCallbackId,
         registration_id: u64,
     },
+    /// 写了 `on*` 内容属性但还没编译；只占住调用次序。
+    Attribute { registration_id: u64 },
     Null,
+}
+
+impl EventHandlerPropertyEntry {
+    fn registration_id(&self) -> Option<u64> {
+        match self {
+            Self::Callback { registration_id, .. } | Self::Attribute { registration_id } => Some(*registration_id),
+            Self::Null => None,
+        }
+    }
 }
 
 enum EventHandlerPropertyValue {
@@ -243,7 +254,6 @@ fn invoke_event_handler_property<'s>(
     host_ptr: *mut JsContextHost,
     target: EventTargetHandle,
     invocation_target_in_shadow_tree: bool,
-    target_object: v8::Local<'s, v8::Object>,
     event_type: &str,
     event: v8::Local<'s, v8::Object>,
 ) {
@@ -256,29 +266,30 @@ fn invoke_event_handler_property<'s>(
         None => {
             // 没有登记过处理函数时，只有元素的 `on*` 内容属性还可能提供一个。
             // 子窗口的处理函数另存一处，仍按属性读取。先查 DOM，避免无条件读取网页可见的 `on*` 属性：网页包装该属性就能看到多余的读取。
-            let has_content_attribute = match target {
+            let may_have_handler = match target {
                 EventTargetHandle::Node(handle) => crate::native_bridge::element::element_may_have_event_attribute(unsafe { &*host_ptr }, handle, &handler_name),
                 EventTargetHandle::ChildWindow(_) => true,
-                EventTargetHandle::Window => false,
+                // 这几个窗口处理函数另有存放处，不进登记表；其余来自 body 的内容属性，在下面直接编译。
+                EventTargetHandle::Window => {
+                    matches!(event_type, "error" | "unhandledrejection" | "rejectionhandled")
+                        || (event_type == "load" && crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, &handler_name))
+                }
             };
-            let handler = if has_content_attribute {
+            let handler = if may_have_handler {
                 let Some(key) = v8_string(scope, &handler_name) else {
                     return;
                 };
-                target_object
-                    .get(scope, key.into())
+                event_target_object(scope, host_ptr, target)
+                    .ok()
+                    .and_then(|target_object| target_object.get(scope, key.into()))
                     .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
             } else {
                 None
             };
             let (handler, persistent) = match handler {
                 Some(handler) => (handler, false),
-                None if target == EventTargetHandle::Window && event_type == "messageerror" => {
-                    let Some(handler) =
-                        crate::native_bridge::element::compile_window_body_onmessageerror_attribute(
-                            scope, host_ptr,
-                        )
-                    else {
+                None if target == EventTargetHandle::Window && crate::native_bridge::element::is_window_reflecting_body_event(event_type) => {
+                    let Some(handler) = crate::native_bridge::element::compile_window_body_event_attribute(scope, host_ptr, event_type) else {
                         return;
                     };
                     (handler, true)
@@ -414,31 +425,38 @@ fn invoke_event_handler_property<'s>(
     }
 }
 
-fn invoke_event_target_handler_property<'s>(
+/// 冒泡阶段：`on*` 处理函数与监听器按登记先后调用。
+///
+/// 处理函数第一次设为非空时占位，之后换成别的函数不改变位置；登记表之外的处理函数（内容属性、`window.onerror` 等）排在最前。
+fn call_bubble_listeners_with_handler<'s>(
     registry: &mut HostEventTargetRegistry,
     scope: &mut v8::PinScope<'s, '_>,
     host_ptr: *mut JsContextHost,
     target: EventTargetHandle,
     invocation_target_in_shadow_tree: bool,
-    target_object: v8::Local<'s, v8::Object>,
     event_type: &str,
     event: v8::Local<'s, v8::Object>,
-) {
-    if matches!(target, EventTargetHandle::ChildWindow(_)) {
-        // Child Window event-handler properties share the native listener
-        // registry and are invoked in registration order by the listener phase.
-        return;
+    at_target: bool,
+) -> std::result::Result<DispatchStatus, String> {
+    // 派发期间新登记的监听器不参与本次派发。
+    let end = registry.next_listener_id;
+    let position = registry.event_handler_position(target, event_type);
+    if position > 0 {
+        let status = registry.call_listeners_filtered(scope, host_ptr, target, invocation_target_in_shadow_tree, event_type, event, false, at_target, 0..position)?;
+        if status == DispatchStatus::StopImmediate {
+            return Ok(status);
+        }
     }
-    invoke_event_handler_property(
-        registry,
-        scope,
-        host_ptr,
-        target,
-        invocation_target_in_shadow_tree,
-        target_object,
-        event_type,
-        event,
-    );
+    invoke_event_handler_property(registry, scope, host_ptr, target, invocation_target_in_shadow_tree, event_type, event);
+    if event_internal_bool_flag(scope, event, EVENT_STOP_IMMEDIATE_SLOT) {
+        return Ok(DispatchStatus::StopImmediate);
+    }
+    let status = registry.call_listeners_filtered(scope, host_ptr, target, invocation_target_in_shadow_tree, event_type, event, false, at_target, position..end)?;
+    // 后半段没有监听器时上面直接返回 Continue，前面留下的停止传播标记要在这里认。
+    if status == DispatchStatus::Continue && event_internal_bool_flag(scope, event, EVENT_STOP_PROPAGATION_SLOT) {
+        return Ok(DispatchStatus::StopPropagation);
+    }
+    Ok(status)
 }
 
 fn call_event_target_listeners_filtered<'s>(
@@ -464,6 +482,9 @@ fn call_event_target_listeners_filtered<'s>(
             ),
         );
     }
+    if !capture_only {
+        return call_bubble_listeners_with_handler(registry, scope, host_ptr, target, invocation_target_in_shadow_tree, event_type, event, at_target);
+    }
     registry.call_listeners_filtered(
         scope,
         host_ptr,
@@ -473,6 +494,7 @@ fn call_event_target_listeners_filtered<'s>(
         event,
         capture_only,
         at_target,
+        0..u64::MAX,
     )
 }
 

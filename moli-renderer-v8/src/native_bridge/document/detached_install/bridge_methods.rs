@@ -121,6 +121,8 @@ fn document_fragment_get_element_by_id_callback<'s>(
 ) {
     if crate::native_bridge::node_runtime_and_handle_from_object(scope, args.this()).is_ok() {
         node_get_element_by_id_callback(scope, args, rv);
+    } else if crate::util::get_private_value(scope, args.this(), DETACHED_STATE_SLOT).is_none_or(|state| state.is_undefined()) {
+        crate::util::throw_type_error(scope, "Illegal invocation");
     } else {
         detached_get_element_by_id_method_callback(scope, args, rv);
     }

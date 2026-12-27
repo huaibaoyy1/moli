@@ -1185,12 +1185,13 @@ fn policy_allows_trusted_types_eval(policy: &str) -> bool {
 }
 
 /// 指令允许该名字，且不是未经 `'allow-duplicates'` 许可的重名时返回 true；没有 `trusted-types` 指令时不限制。
+/// 默认策略即使写了 `allow-duplicates` 也不能重复创建。
 fn policy_allows_trusted_type_policy_creation(policy: &str, policy_name: &str, duplicate: bool) -> bool {
     let directives = parsed_directives(policy);
     let Some(sources) = directive_source_list(&directives, TRUSTED_TYPES) else {
         return true;
     };
-    policy_allows_trusted_type_policy_name(policy, policy_name) && (!duplicate || sources.iter().any(|source| csp_keyword_eq(source, "allow-duplicates")))
+    policy_allows_trusted_type_policy_name(policy, policy_name) && (!duplicate || (policy_name != "default" && sources.iter().any(|source| csp_keyword_eq(source, "allow-duplicates"))))
 }
 
 fn policy_allows_trusted_type_policy_name(policy: &str, policy_name: &str) -> bool {

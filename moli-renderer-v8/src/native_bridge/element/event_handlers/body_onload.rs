@@ -203,6 +203,7 @@ pub(crate) fn initialize_parser_inserted_body_window_event_handlers(
             invalidate_body_window_event_attribute_handler(scope, runtime, handle, name);
         }
     }
+    super::body_window::mark_parser_inserted_attributes(runtime, handle);
 }
 
 pub(super) fn invalidate_body_window_event_attribute_handler(

@@ -13,8 +13,6 @@ use super::super::forms::form_associated_form_owner;
 use super::super::{element_attribute, queue_text_track_load_if_needed};
 use super::shared::compile_event_attribute_handler;
 
-const EVENT_HANDLER_SLOT_PREFIX: &str = "__moliEventHandler_";
-
 pub(crate) const GENERIC_EVENT_HANDLER_PROPERTIES: &[&str] = &[
     "onclick",
     "onauxclick",
@@ -494,23 +492,18 @@ pub(crate) fn node_event_handler_getter_function<'s>(
         return;
     }
     if let Some(event_type) = event_handler_event_type(&handler_name)
+        && super::body_window::reflects_to_window(unsafe { &*runtime_ptr }, handle, event_type)
+    {
+        rv.set(super::body_window::window_reflecting_handler_value(scope, runtime_ptr, event_type).unwrap_or_else(|| v8::null(scope).into()));
+        return;
+    }
+    if let Some(event_type) = event_handler_event_type(&handler_name)
         && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
         && let Some(current) = unsafe { &*host_ptr }.registered_event_handler_property_value(
             scope,
             EventTargetHandle::Node(handle),
             event_type,
         )
-    {
-        rv.set(current);
-        return;
-    }
-    let slot_name = event_handler_slot_name(&handler_name);
-    let Some(slot_key) = v8_string(scope, &slot_name) else {
-        rv.set_null();
-        return;
-    };
-    if let Some(current) = object.get(scope, slot_key.into())
-        && !current.is_undefined()
     {
         rv.set(current);
         return;
@@ -657,11 +650,6 @@ pub(crate) fn node_event_handler_setter_function<'s>(
         rv.set_undefined();
         return;
     };
-    let slot_name = event_handler_slot_name(&handler_name);
-    let Some(slot_key) = v8_string(scope, &slot_name) else {
-        rv.set_undefined();
-        return;
-    };
     let object = args.this();
     let value = args.get(0);
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, object)
@@ -673,14 +661,13 @@ pub(crate) fn node_event_handler_setter_function<'s>(
         handle_invalid_event_handler_receiver(scope, &mut rv, &handler_name);
         return;
     }
-    let stored = if value.is_function() {
-        value
-    } else {
-        v8::null(scope).into()
-    };
-    let _ = object.set(scope, slot_key.into(), stored);
     if let Some(event_type) = event_handler_event_type(&handler_name) {
         let handler = v8::Local::<v8::Function>::try_from(value).ok();
+        if super::body_window::reflects_to_window(unsafe { &*runtime_ptr }, handle, event_type) {
+            unsafe { &mut *runtime_ptr }.set_registered_event_handler_property(scope, EventTargetHandle::Window, event_type, handler);
+            rv.set_undefined();
+            return;
+        }
         if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
             unsafe { &mut *host_ptr }.set_registered_event_handler_property(
                 scope,
@@ -709,18 +696,15 @@ fn event_handler_name_from_data<'s>(
         .map(|name| name.to_rust_string_lossy(scope))
 }
 
-/// 元素是否带有非空的事件处理内容属性，例如 `onload="…"`；只查 DOM，不执行网页代码。
+/// 元素是否带有非空的事件处理内容属性，例如 `onload="…"`；只查 DOM，不执行网页代码。body 上转给窗口的不算。
 pub(crate) fn element_may_have_event_attribute(runtime: &super::super::super::JsContextHost, handle: crate::document_runtime::DomHandle, handler_name: &str) -> bool {
     element_attribute(runtime, handle, handler_name).is_some_and(|source| !source.is_empty())
+        && !event_handler_event_type(handler_name).is_some_and(|event_type| super::body_window::reflects_to_window(runtime, handle, event_type))
 }
 
-/// 当前文档的 body 是否带有该事件处理内容属性。
+/// 当前文档的 body 或 frameset 是否带有该事件处理内容属性。
 pub(crate) fn document_body_has_event_attribute(runtime: &super::super::super::JsContextHost, handler_name: &str) -> bool {
-    runtime.dom_host().document_body_handle().is_some_and(|body| element_may_have_event_attribute(runtime, body, handler_name))
-}
-
-fn event_handler_slot_name(name: &str) -> String {
-    format!("{EVENT_HANDLER_SLOT_PREFIX}{name}")
+    runtime.dom_host().document_body_or_frameset_handle().is_some_and(|body| element_may_have_event_attribute(runtime, body, handler_name))
 }
 
 fn event_handler_event_type(name: &str) -> Option<&str> {
@@ -753,7 +737,15 @@ pub(super) fn invalidate_node_event_attribute_handler(
     let Some(event_type) = event_handler_event_type(&normalized_name) else {
         return;
     };
-    runtime.clear_event_handler_property(EventTargetHandle::Node(handle), event_type);
+    let target = EventTargetHandle::Node(handle);
+    let retired = if element_may_have_event_attribute(runtime, handle, &normalized_name) {
+        runtime.mark_event_handler_attribute(target, event_type)
+    } else {
+        runtime.clear_event_handler_property(target, event_type)
+    };
+    if let Some(callback_id) = retired {
+        runtime.release_event_callback(callback_id);
+    }
 }
 
 /// 参数scope/receiver交由真实事件handler校验；返回true，让LegacyLenientThis由原回调处理，无额外错误；仅三个遗留事件属性使用。

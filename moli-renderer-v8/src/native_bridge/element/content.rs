@@ -1044,6 +1044,10 @@ pub(in crate::native_bridge) fn node_set_html_callback<'s>(
         crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
+    if args.length() == 0 {
+        crate::webidl::throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
     let Some(html) = args.get(0).to_string(scope).map(|html| html.to_rust_string_lossy(scope)) else {
         return;
     };

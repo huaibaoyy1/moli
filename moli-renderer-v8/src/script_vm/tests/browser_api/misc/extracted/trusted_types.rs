@@ -402,7 +402,7 @@ fn trusted_types_default_policy_receives_type_and_eval_sink_arguments() {
 
     assert_eq!(
         result,
-        r#"{"direct":4,"constructed":4,"calls":[[true,"2+2","TrustedScript","eval"],[true,"function anonymous(\n) {\nreturn 2+2\n}","TrustedScript","Function"]]}"#
+        r#"{"direct":4,"constructed":4,"calls":[[true,"2+2","TrustedScript","eval"],[true,"(function anonymous(\n) {\nreturn 2+2\n})","TrustedScript","Function"]]}"#
     );
 }
 #[test]
@@ -765,7 +765,7 @@ fn set_html_sanitizes_and_inserts_markup() {
   const box = document.createElement("div");
   box.setHTML('<b onclick="x()" title="t">1</b><script>2</' + 'script><a href="javascript:x()">3</a><a href="/ok">4</a><!--5--><custom-x>6</custom-x>');
   const first = box.innerHTML;
-  box.setHTML('<b id="i"><i>7</i></b><u>8</u>', { sanitizer: { elements: ["b"], replaceElementsWithChildren: ["u"], attributes: ["id"] } });
+  box.setHTML('<b id="i"><i>7</i></b><u>8</u>', { sanitizer: { elements: ["b"], replaceWithChildrenElements: ["u"], attributes: ["id"] } });
   return first + "\n" + box.innerHTML;
 })()
 "#,

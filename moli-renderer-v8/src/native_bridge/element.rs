@@ -226,7 +226,7 @@ pub(crate) use details_dialog::{
     queue_details_toggle_event_for_attribute_change, queue_parser_details_toggle_event,
     queue_parser_details_toggle_events_in_subtree,
 };
-pub(crate) use event_handlers::compile_window_body_onmessageerror_attribute;
+pub(crate) use event_handlers::{compile_window_body_event_attribute, is_window_reflecting_body_event, window_reflecting_handler_value};
 pub(crate) use event_handlers::{
     EventAttributeHandlerScope, compile_event_attribute_handler_for_owner,
     initialize_parser_inserted_body_window_event_handlers,
@@ -234,8 +234,7 @@ pub(crate) use event_handlers::{
 use event_handlers::{event_handler_property_value_for_target, set_event_handler_property_for_target};
 use event_handlers::{
     body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
-    body_onload_setter_function, body_onmessageerror_getter_function,
-    body_onmessageerror_setter_function,
+    body_onload_setter_function,
 };
 pub(in crate::native_bridge::element) use events::construct_event;
 pub(crate) use events::construct_focus_event;

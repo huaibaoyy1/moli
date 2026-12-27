@@ -668,7 +668,7 @@ pub(super) struct HtmlBodyElementCompositePrototypeDeclaration {
     onlanguagechange: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onmessage: (),
-    #[webapi(accessor_property, getter = body_onmessageerror_getter_function, setter = body_onmessageerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onmessageerror: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onoffline: (),
@@ -725,7 +725,7 @@ pub(super) struct HtmlFrameSetElementCompositePrototypeDeclaration {
     onlanguagechange: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onmessage: (),
-    #[webapi(accessor_property, getter = body_onmessageerror_getter_function, setter = body_onmessageerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onmessageerror: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
     onoffline: (),

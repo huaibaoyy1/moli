@@ -41,11 +41,7 @@ fn window_event_handler_value<'s>(
         Some(handle) => {
             host.child_window_event_handler_property_value(scope, handle, property_name)
         }
-        None => host.registered_event_handler_property_value(
-            scope,
-            EventTargetHandle::Window,
-            property_name.strip_prefix("on").unwrap_or(property_name),
-        ),
+        None => crate::native_bridge::element::window_reflecting_handler_value(scope, host_ptr, property_name.strip_prefix("on").unwrap_or(property_name)),
     }
 }
 

@@ -57,7 +57,7 @@ fn canonical_config(input: &Map<String, Value>) -> Result<Value, Invalid> {
     if has("elements") { insert("elements", Some(HTML_NAMESPACE))?; }
     if !has("attributes") { insert("removeAttributes", None)?; }
     if !has("elements") { insert("removeElements", Some(HTML_NAMESPACE))?; }
-    if input.get("replaceElementsWithChildren").and_then(Value::as_array).is_some_and(|list| !list.is_empty()) { insert("replaceElementsWithChildren", Some(HTML_NAMESPACE))?; }
+    if input.get("replaceWithChildrenElements").and_then(Value::as_array).is_some_and(|list| !list.is_empty()) { insert("replaceWithChildrenElements", Some(HTML_NAMESPACE))?; }
     output.insert("comments".into(), json!(input.get("comments").and_then(Value::as_bool).unwrap_or(true)));
     if has("attributes") { output.insert("dataAttributes".into(), json!(input.get("dataAttributes").and_then(Value::as_bool).unwrap_or(true))); }
     let instructions = if has("processingInstructions") { "processingInstructions" } else { "removeProcessingInstructions" };

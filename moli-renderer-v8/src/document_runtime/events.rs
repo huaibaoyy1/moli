@@ -395,16 +395,23 @@ impl DocumentRuntime {
         self.events.clear_event_handler_property(target, event_type)
     }
 
-    pub(crate) fn sync_body_window_messageerror_content_attribute(
+    pub(crate) fn mark_event_handler_attribute(&mut self, target: EventTargetHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        self.events.mark_event_handler_attribute(target, event_type)
+    }
+
+    /// body 或 frameset 上转给窗口的 `on*` 内容属性变化时，同步窗口的处理函数。
+    pub(crate) fn sync_body_window_event_content_attribute(
         &mut self,
         handle: DomHandle,
         name: &str,
         namespace: Option<&str>,
         present: bool,
     ) -> Option<crate::native_bridge::EventCallbackId> {
-        if namespace.is_some() || !name.eq_ignore_ascii_case("onmessageerror") {
+        if namespace.is_some() || !name.get(..2).is_some_and(|prefix| prefix.eq_ignore_ascii_case("on")) {
             return None;
         }
+        let name = name.to_ascii_lowercase();
+        let event_type = name.strip_prefix("on").filter(|event_type| crate::native_bridge::element::is_window_reflecting_body_event(event_type))?;
         let document_handle = self.document_handle();
         let dom = self.dom_host().dom();
         let body_handle = dom
@@ -415,9 +422,9 @@ impl DocumentRuntime {
             return None;
         }
         if present {
-            self.clear_event_handler_property(EventTargetHandle::Window, "messageerror")
+            self.mark_event_handler_attribute(EventTargetHandle::Window, event_type)
         } else {
-            self.set_event_handler_property(EventTargetHandle::Window, "messageerror", None)
+            self.set_event_handler_property(EventTargetHandle::Window, event_type, None)
         }
     }
 

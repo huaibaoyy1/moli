@@ -57,7 +57,7 @@ impl HtmlSanitizer {
                     .collect()
             }),
             removed_elements: names(config.get("removeElements")),
-            unwrapped_elements: names(config.get("replaceElementsWithChildren")),
+            unwrapped_elements: names(config.get("replaceWithChildrenElements")),
             attributes: config.get("attributes").map(|list| names(Some(list))),
             removed_attributes: names(config.get("removeAttributes")),
             comments: flag("comments"),
