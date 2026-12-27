@@ -29,6 +29,31 @@ pub fn isolate_clock(isolate: &v8::Isolate) -> Option<&PageClock> { isolate.get_
 /// 读取当前进入isolate的时钟；无参数，未进入返回None，无错误，不用于后台任务单调计时。
 pub fn current_clock() -> Option<PageClock> { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&v8::Platform::current_isolate_address()).cloned() }
 
-/// 平台Date取时回调；参数为当前isolate地址，返回epoch毫秒，未注册返回NaN由C++回退真实时钟。
-pub(super) extern "C" fn date_clock(isolate: *mut std::ffi::c_void) -> f64 { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&(isolate as usize)).map_or(f64::NAN, PageClock::now_epoch_millis) }
+/// 平台Date/Temporal取时回调；参数为当前isolate地址，返回按Chrome桌面版5微秒档收敛的epoch毫秒，未注册返回NaN由C++回退真实时钟。
+///
+/// Chrome的`gin::V8Platform`不论跨源隔离与否都用同一档，因此这里固定取高精度档。
+pub(super) extern "C" fn date_clock(isolate: *mut std::ffi::c_void) -> f64 { CLOCKS.lock().unwrap_or_else(|error| error.into_inner()).get(&(isolate as usize)).map_or(f64::NAN, |clock| moli_time::coarsened_epoch_millis(clock.now_epoch_millis(), true)) }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 无参数；验证Date/Temporal共用的取时回调落在5微秒档且冻结时稳定，未注册返回NaN；返回空，泄出未收敛的纳秒则断言失败。
+    #[test]
+    fn date_clock_is_clamped_to_five_microseconds() {
+        let address = usize::MAX;
+        let isolate = address as *mut std::ffi::c_void;
+        assert!(date_clock(isolate).is_nan());
+        let clock = PageClock::default();
+        let registration = ClockRegistration { address, clock: clock.clone() };
+        CLOCKS.lock().unwrap().insert(address, clock.clone());
+        for _ in 0..1000 {
+            assert_eq!((date_clock(isolate) * 1000.0).round() as i64 % 5, 0);
+        }
+        clock.freeze();
+        assert_eq!(date_clock(isolate), date_clock(isolate));
+        drop(registration);
+        assert!(date_clock(isolate).is_nan());
+    }
+}

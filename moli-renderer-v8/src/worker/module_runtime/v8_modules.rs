@@ -599,7 +599,7 @@ fn throw_worker_import_meta_resolve_type_error(scope: &mut v8::PinScope<'_, '_>,
 fn worker_synthetic_module_evaluation_steps<'s>(
     context: v8::Local<'s, v8::Context>,
     module: v8::Local<'s, v8::Module>,
-) -> Option<v8::Local<'s, v8::Value>> {
+) -> Option<v8::Local<'s, v8::Promise>> {
     v8::callback_scope!(unsafe scope, context);
     let synthetic = context
         .get_slot::<RefCell<WorkerModuleGraph>>()
@@ -607,7 +607,7 @@ fn worker_synthetic_module_evaluation_steps<'s>(
     match synthetic {
         WorkerSyntheticModuleRecord::Json(value) => {
             let value = v8::Local::new(scope, &value);
-            set_worker_synthetic_default_export(scope, module, value)
+            set_synthetic_default_export(scope, module, value)
         }
         WorkerSyntheticModuleRecord::WebAssembly(wasm_record) => {
             evaluate_wasm_synthetic_module(scope, module, &wasm_record, |scope, import| {
@@ -615,24 +615,6 @@ fn worker_synthetic_module_evaluation_steps<'s>(
             })
         }
     }
-}
-
-fn set_worker_synthetic_default_export<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    module: v8::Local<'s, v8::Module>,
-    value: v8::Local<'s, v8::Value>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let export_name = v8::String::new(scope, "default")?;
-    if module
-        .set_synthetic_module_export(scope, export_name, value)
-        .is_none_or(|ok| !ok)
-    {
-        return throw_worker_synthetic_module_error(
-            scope,
-            "failed to set worker synthetic module default export",
-        );
-    }
-    Some(v8::undefined(scope).into())
 }
 
 fn worker_wasm_import_value<'s>(
@@ -706,7 +688,7 @@ fn ensure_worker_dependency_module_namespace_ready<'s>(
             ) {
             Some(true) => Some(()),
             Some(false) => {
-                throw_wasm_synthetic_module_error(
+                throw_synthetic_module_error(
                     scope,
                     "worker module dependency instantiate returned false",
                 );
@@ -733,17 +715,6 @@ fn ensure_worker_dependency_module_namespace_ready<'s>(
             pending: "worker module dependency evaluation is pending",
         },
     )
-}
-
-fn throw_worker_synthetic_module_error<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    message: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let exception = v8::String::new(scope, message)
-        .map(|message| moli_v8_util::type_error(scope, message))
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    scope.throw_exception(exception);
-    None
 }
 
 fn worker_import_attributes_key(

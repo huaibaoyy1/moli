@@ -9,8 +9,9 @@ use crate::exception_reporting::{
 use crate::module_runtime::{
     ModuleAttributesKey, ModuleImportPhase, WasmDependencyModuleMessages, WasmImportRecord,
     WasmModuleRecord, ensure_wasm_dependency_module_namespace_ready,
-    evaluate_wasm_synthetic_module, preserve_current_v8_module_exception, throw_wasm_link_error,
-    throw_wasm_synthetic_module_error, wasm_dependency_export_value,
+    evaluate_wasm_synthetic_module, preserve_current_v8_module_exception,
+    set_synthetic_default_export, throw_synthetic_module_error, throw_wasm_link_error,
+    wasm_dependency_export_value,
 };
 use crate::util::{get_private_value, set_private_value, v8_string, v8str};
 use crate::wasm_module_support::{
