@@ -5,8 +5,8 @@
  */
 (() => {
   const w = huaibao.webidl, TT = trustedTypes, made = new Set(); let defaults = null;
-  // hook 读不到页面的 CSP，由测试环境名判断；录制页面 /page 固定按强制处理。
-  const mode = () => self.MODE || (location.pathname === '/page' ? 'enforce' : 'none'), enforced = () => ['enforce', 'names'].includes(mode()), reportOnly = () => mode() === 'report';
+  // hook 读不到页面的 CSP，由测试环境名判断。
+  const mode = () => self.MODE || 'none', enforced = () => ['enforce', 'names'].includes(mode()), reportOnly = () => mode() === 'report';
   const hook = (owner, key, slot, impl) => { const token = w.webidlinstall(Object.getOwnPropertyDescriptor(owner, key)[slot], function (...a) { return impl.call(this, (...b) => w.webidlcalloriginal(token, this, ...b), ...a); }); };
   const violate = (directive, uri, sample, policy) => setTimeout(() => document.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', {violatedDirective: directive, effectiveDirective: directive, blockedURI: uri, disposition: reportOnly() ? 'report' : 'enforce', sample, originalPolicy: policy, bubbles: true, composed: true})), 0);
   const is = {TrustedHTML: v => TT.isHTML(v), TrustedScript: v => TT.isScript(v), TrustedScriptURL: v => TT.isScriptURL(v)};

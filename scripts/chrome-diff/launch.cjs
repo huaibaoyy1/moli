@@ -23,6 +23,3 @@ exports.launch = async (engine, target, hook) => {
     x?.kill(); fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 300});
   }};
 };
-
-/** 把脚本放到网页最早的位置，但不能早于 doctype，否则页面会进入怪异模式。 */
-exports.inject = (html, tag) => { const m = /<head(\s[^>]*)?>/i.exec(html) || /<html(\s[^>]*)?>/i.exec(html) || /<!doctype[^>]*>/i.exec(html); const p = m ? m.index + m[0].length : 0; return html.slice(0, p) + tag + html.slice(p); };

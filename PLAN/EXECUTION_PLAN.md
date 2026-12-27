@@ -1249,9 +1249,10 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 ## S394 与真 Chrome 的 trace 对照手册（20261227）
 
-- 【状态】手册与全量记号工具已完成；trace 的 Rust 调整、清单修复未开始。
+- 【状态】手册与单接口对照脚本已完成；整页对照的方式待定；trace 的 Rust 调整、清单修复未开始。
 - 【前置】用户要求手册能让其他 AI 接手：发现不同时，用 `huaibao` 原生 hook 顶替实现，确认是缺陷后写入待修复清单，再由维护会话修 Rust。
-- 【文件】[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)、`scripts/chrome-diff/`（手册用到的脚本）、`AGENTS.md`、`CLAUDE.md`；清单在 [DEBT.md](DEBT.md)“与 Chrome 的差异：待修复清单”。
-- 【证据】手册命令用 Chrome 159.0.8154.112 与 S393 的 arm64 包实跑过；trace 只按源码核对，本机没有开发版可运行。全量记号 `marks.cjs` 的命中率与压力测试结果见手册“准不准”。
-- 【已定方案】全量记号找差异，trace 查原因，hook 确认，再登记。
-- 【下一步】trace 增加执行环境（页面、iframe、Worker）、报错类型与文字、是否来自 hook，并改为每行 JSON；构建增加 arm64 开发版；`marks.cjs` 支持 `moli.exe` 并按行号关联 trace；之后修复清单中的条目。
+- 【已否决】给网页 JS 插记号、注入脚本替换网页函数。用户 2026-12-27 认为侵入网页 JS 不可取；相关工具（`marks.cjs`、`record.js`）已删除，不要再提。
+- 【文件】[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)、`scripts/chrome-diff/`、`AGENTS.md`、`CLAUDE.md`；清单在 [DEBT.md](DEBT.md)“与 Chrome 的差异：待修复清单”。
+- 【证据】`trusted-types` 用例用 Chrome 159.0.8154.112 与 S393 的 arm64 包实跑过；trace 只按源码核对，本机没有开发版可运行。
+- 【候选方案】网页原样运行，两边都用 V8 自带的执行统计（`Profiler.takePreciseCoverage`）找走得不同的分支，用断点（`Debugger`）读那一行的值，再用 trace 看 Moli 内部。Moli 一侧要用带 CDP 的可执行文件，执行统计尚未实测。
+- 【下一步】用户确认候选方案后：构建增加 arm64 开发版，trace 增加执行环境、报错内容、是否来自 hook 并改为每行 JSON。

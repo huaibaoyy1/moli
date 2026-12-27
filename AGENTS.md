@@ -79,7 +79,7 @@
 
 ## 鼠标轨迹个人校准（长期入口）
 
-- 排查与真 Chrome 的行为差异、对照 trace 或录制复杂网页时，先读[对照手册](doc/references/CHROME_DIFF_HANDBOOK.md)：先找第一处不同，用 `huaibao.webidl` 原生 hook 顶替实现，确认是缺陷后写入 `PLAN/DEBT.md` 的待修复清单，不直接改 Rust。整页对照的主工具是 `scripts/chrome-diff/marks.cjs`。
+- 排查与真 Chrome 的行为差异、对照 trace 时，先读[对照手册](doc/references/CHROME_DIFF_HANDBOOK.md)：先找第一处不同，用 `huaibao.webidl` 原生 hook 顶替实现，确认是缺陷后写入 `PLAN/DEBT.md` 的待修复清单，不直接改 Rust。不得改写网页 JS 或替换网页函数来采集数据。
 - 涉及鼠标轨迹录制、拟合 profile/session、回放库、`perform` 或判别评估时，先读[任务入口](PLAN/S-mouse-trajectory-calibration.md)的“接手必读”，按其标准流程与用户已定决策继续；当前用法见[`HUAIBAO_INPUT.md`个人校准](Huaibao/HUAIBAO_INPUT.md#input-personal-profile)。
 - 录制文件与生成的 profile/session/回放库是用户个人行为数据，只放被忽略的`doc/evidence/mouse-calibration/`，不得提交或放入`Huaibao/`。
 - 现状、数据取舍和待办维护在该入口文档，不写进本文件。
