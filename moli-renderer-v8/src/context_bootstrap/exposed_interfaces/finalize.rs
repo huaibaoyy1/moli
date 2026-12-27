@@ -98,6 +98,23 @@ fn realm_dependent_finalizer(interface_name: &str) -> Option<RealmDependentFinal
         .find_map(|(name, finalizer)| (*name == interface_name).then_some(*finalizer))
 }
 
+/// 接口在 Worker 里可用、但这些成员只在窗口出现；第二项为 true 表示静态成员。取自 Chrome 156 的专用 Worker。
+const WINDOW_ONLY_MEMBERS: &[(&str, bool, &[&str])] = &[
+    ("CSSStyleValue", true, &["parse", "parseAll"]),
+    ("CSSNumericValue", true, &["parse"]),
+    ("IdleDetector", true, &["requestPermission"]),
+    ("Notification", true, &["requestPermission"]),
+    ("CropTarget", true, &["fromElement"]),
+    ("RestrictionTarget", true, &["fromElement"]),
+    ("StorageBucket", false, &["persist"]),
+    ("DOMMatrixReadOnly", false, &["toString"]),
+    ("DOMMatrix", false, &["setMatrixValue"]),
+    ("HID", false, &["requestDevice"]),
+    ("USB", false, &["requestDevice"]),
+    ("Serial", false, &["requestPort"]),
+    ("ServiceWorkerRegistration", false, &["cookies"]),
+];
+
 /// Completes bindings on unpublished realm-local objects. Taking the objects
 /// directly avoids reentrant lookups of the interface being initialized.
 ///
@@ -107,6 +124,7 @@ fn realm_dependent_finalizer(interface_name: &str) -> Option<RealmDependentFinal
 /// should continue moving to the reusable FunctionTemplate installer.
 pub(super) fn finalize_materialized_interface<'s>(
     scope: &mut v8::PinScope<'s, '_>,
+    profile: super::metadata::TemplateBuildProfile,
     interface_name: &str,
     constructor: v8::Local<'s, v8::Function>,
     prototype: v8::Local<'s, v8::Object>,
@@ -116,6 +134,12 @@ pub(super) fn finalize_materialized_interface<'s>(
         let global = scope.get_current_context().global(scope);
         if !crate::context_bootstrap::runtime_state::window_realm_secure_context_available(scope, global) && !crate::worker::worker_realm_secure_context_available(scope) {
             for name in *members { let _ = prototype.delete(scope, crate::util::v8str(scope, name).into()); }
+        }
+    }
+    if profile == super::metadata::TemplateBuildProfile::DedicatedWorker {
+        for (_, on_constructor, members) in WINDOW_ONLY_MEMBERS.iter().filter(|(name, ..)| *name == interface_name) {
+            let owner: v8::Local<v8::Object> = if *on_constructor { constructor.into() } else { prototype };
+            for name in *members { let _ = owner.delete(scope, crate::util::v8str(scope, name).into()); }
         }
     }
     let Some(finalizer) = realm_dependent_finalizer(interface_name) else {

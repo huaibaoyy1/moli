@@ -298,7 +298,7 @@ fn finish_materialized_interface<'s>(
     };
     // Like Blink's ConstructorForTypeSlowCase, finish every fallible binding
     // installation before publishing the interface in the per-context cache.
-    finalize_materialized_interface(scope, metadata.name, constructor, constructor_prototype)?;
+    finalize_materialized_interface(scope, registry.profile(), metadata.name, constructor, constructor_prototype)?;
     crate::context_bootstrap::constructor_lengths::apply_constructor_length(scope, metadata.name, constructor);
     realm.publish_ready(
         scope,

@@ -54,7 +54,7 @@ pub(in crate::native_bridge::document) fn build_detached_shadow_root_object_for_
     let object = new_detached_object_with_prototype(
         scope,
         "__detachedShadowRootPrototype",
-        Some("ShadowRoot"),
+        "ShadowRoot",
     )?;
     let state = new_detached_state_object(scope, "shadowRoot", 11, "#document-fragment")?;
     let _ = state.set(

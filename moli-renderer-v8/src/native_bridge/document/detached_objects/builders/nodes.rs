@@ -11,7 +11,7 @@ pub(in crate::native_bridge::document) fn build_detached_document_type_object<'s
     let object = new_detached_object_with_prototype(
         scope,
         "__detachedDocumentTypePrototype",
-        Some("DocumentType"),
+        "DocumentType",
     )?;
     let state = new_detached_state_object(scope, "doctype", 10, name)?;
     let _ = state.set(
@@ -45,7 +45,7 @@ pub(in crate::native_bridge::document) fn build_detached_document_fragment_objec
     let object = new_detached_object_with_prototype(
         scope,
         "__detachedDocumentFragmentPrototype",
-        Some("DocumentFragment"),
+        "DocumentFragment",
     )?;
     let state = new_detached_state_object(scope, "fragment", 11, "#document-fragment")?;
     let _ = state.set(
