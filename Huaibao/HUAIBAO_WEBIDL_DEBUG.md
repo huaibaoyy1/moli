@@ -157,6 +157,6 @@ $log = Get-ChildItem -File -Filter 'moli-webidl-*.log' | Sort-Object LastWriteTi
 Select-String -LiteralPath $log.FullName -Pattern '/probe\.js:'
 ```
 
-预期页面标题 `WebIDL debug: PASS`。在日志中查 `CSSCounterStyleRule.suffix`、`SVGAnimationElement.beginElement` 和 `Blob.text`，可看到 `returned`、`illegal_receiver` 与 `threw`。`Blob.text` 记录 `Promise{}`，日志这一行不展开其兑现值或拒绝原因。原生 `callback` 名仍保留，当前没有专门的接管状态字段。`top` 记录直接来源，`full` 展开最多 32 帧，`off` 在当前版本会过滤这些常规记录。结束后在前两个终端分别按 `Ctrl+C`。
+预期页面标题 `WebIDL debug: PASS`。在日志中查 `CSSCounterStyleRule.suffix`、`SVGAnimationElement.beginElement` 和 `Blob.text`，可看到 `returned`、`illegal_receiver` 与 `threw`，抛错的行带完整报错文字。`Blob.text` 只记录返回了 `Promise`，不展开其兑现值或拒绝原因。`by` 字段说明结果是谁给的：`huaibao-hook` 是接管函数，`huaibao-original` 是接管函数里调回的原实现，`native` 是没被接管。结束后在前两个终端分别按 `Ctrl+C`。
 
 更多配置见 [Moli 原生 WebIDL 日志](MOLI_CONFIGURATION.md#dev原生webidl调用日志)。

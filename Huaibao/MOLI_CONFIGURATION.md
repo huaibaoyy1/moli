@@ -424,21 +424,28 @@ page使用newPage返回的句柄，成功回调JSON为null；等提交完成后�
 
 ## Dev原生WebIDL调用日志
 
-仅quick/dev版支持这套诊断，默认关闭；启动Moli服务时直接使用：
+只有开发版 exe 支持，默认关闭。正式的 DLL 和 Node 包不包含这些代码。启动服务时按需要选档：
 
 ```powershell
-moli serve --http-proxy http://127.0.0.1:7897 --port 9223 --trace 1 --trace_stack top
+moli serve --port 9223 --trace 1 --trace_stack top                       # 每次原生接口调用
+moli serve --port 9223 --trace 1 --trace_calls 1                         # 再加每个 JS 函数的进出
+moli serve --port 9223 --trace 1 --trace_calls 1 --trace_steps app.js    # 再加该脚本里的每一步
 ```
 
-日志默认写入启动命令的当前工作目录，文件名为`moli-webidl-<启动时间戳>-001.log`；单个文件达到200000行后自动生成同一时间戳的`002`、`003`分片，不提供MAX或输出目录参数。`top`记录直接来源帧；`full`最多记录32帧。`off`使来源为空，当前常规 WebIDL 调用会被过滤。该功能不是PageOptions，不需要在Node/DLL配置对象中传字段。
+| 参数 | 说明 |
+| --- | --- |
+| `--trace 1` | 记录原生接口调用 |
+| `--trace_stack` | 调用来源：`top` 直接来源一帧（默认），`full` 最多 32 帧，`off` 不记 |
+| `--trace_calls 1` | 记录 JS 函数的参数、`this`、返回值 |
+| `--trace_steps` | 记录每一步的范围：`脚本名片段[:起始行[-结束行]][@函数名][!排除的函数,…]`，`*` 表示全部 |
 
-开发版页面通过 `huaibao.webidl.webidlinstall` 接管后，trace 仍记录原操作名和原生 `callback` 名。入口对所有 Window URL 生效，非法 receiver 记为 `illegal_receiver`，同步异常记为 `threw`，返回 Promise 时这一行记录 `Promise{}`。当前没有单独的接管标记，也不在这一行展开 Promise 后续结果。可用 [带日志的完整示例](HUAIBAO_WEBIDL_DEBUG.md#同时查看原生-trace) 对照。
+后两项要用带日志的 V8 编译，目前只有 Linux arm64 的 `moli-dev-linux-arm64`。
 
-每行是tracing结构化文本，事件包括`seq`、`kind`、`operation`、`callback`、`receiver`、`args`、`source`、`status`、`result`。`source`包含脚本URL、函数名、行列号；匿名控制台调用标成`console://anonymous`，没有可定位脚本来源的内部启动调用过滤。`args`和`result`保留截断后的基础值，数组记录长度和前8项摘要，复杂对象只记录原生类型及少量安全字段（例如`MediaQueryList`的`media/matches`）；非法receiver和被页面`try/catch`捕获的WebIDL异常按单条call事件记录，异常具体类型仍查看现有V8异常诊断。Cookie、响应正文和未截断对象内容不会写入。
+日志写在启动目录，每行一条 JSON。只开第一档时文件名是 `moli-webidl-<时间戳>-001.log`，每 200000 行换一个文件；开了后两项时是 `moli-steps-<时间戳>-NNN.jsonl`，页面和每个 Worker 各一份。
 
-日志覆盖经过WebApi声明生成器安装的原生WebIDL方法、getter/setter、constructor、参数转换、非法receiver、Promise/异常相关原生路径；手工安装且未经过该生成器的callback需要单独接入。不覆盖`typeof`、`instanceof`、普通V8数据属性读写、纯JS函数调用或网络wire层；纯JS的`try { f() } catch {}`不会经过WebIDL边界，不能由该日志捕获。对照时先固定JS/seed/profile SHA，再按`seq + operation + Realm + source + task`关联Moli与浏览器日志；调用栈表示调用来源，不自动等于最终77槽生产根因。调用来源日志不能单独证明业务最终结果；固定输入后按Realm、source、操作与任务关联验证。
+原生调用的主要字段：`operation`、`args`、`result` 或 `error`、`status`、`receiver`、`realm`、`source`、`by`。`by` 说明结果是谁给的：`native` 是 Moli 自己，`huaibao-hook` 是被 `huaibao.webidl` 接管后由 hook 给出，`huaibao-original` 是 hook 里调回的 Moli 原实现。
 
-使用共用 `web_api_constructor!` 适配器的构造器记录为 `<接口>.constructor`，例如 `OffscreenCanvas.constructor`。`ReadableStream`、`DOMMatrix`、`MessageEvent` 等原生事件子类构造器和 `Event.isTrusted` 的手写入口也已接入。数值参数可见，字符串、数组和对象仅记录类型，避免触发网页 getter 或记录构造数据正文。其他手写入口仍以是否接入原生日志适配器为准。文件日志使用 INFO 级别，排查调用时使用默认日志级别或显式 `--log-level info`。
+日志含字符串内容，可能有 Cookie、令牌，不要外发。字段含义、查看工具和排查步骤见[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)。
 
 release构建通过编译期debug边界移除日志实现、栈采集、文件writer和环境读取；默认关闭也不改变页面API、属性描述符、函数引用、返回值或调度时序。
 

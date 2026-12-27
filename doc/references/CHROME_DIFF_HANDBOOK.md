@@ -31,9 +31,11 @@
 | 原生调用 | `--trace 1` | 每次调用浏览器接口的参数、返回值、报错 | 41 ms |
 | 加函数进出 | `--trace 1 --trace_calls 1` | 再加每个 JS 函数的参数、`this`、返回值 | 46 ms |
 | 加指定范围的每一步 | `--trace 1 --trace_calls 1 --trace_steps 'app.js:120-180'` | 再加该范围内的函数每一次取值、运算、比较、判断 | 81 ms |
-| 全部每一步 | `--trace_steps '*'` | 所有网页代码 | 约 390 ms |
+| 全部每一步 | `--trace_steps '*'` | 所有网页代码 | 约 110 ms |
 
-`--trace_steps` 的写法是 `脚本名片段[:起始行[-结束行]][@函数名]`，行号指**函数开始**的那一行，例如 `app.js`、`app.js:120-180`、`app.js@check`。压缩成一行的混淆脚本直接写脚本名。加 `--trace_stack full` 时，原生调用记录整条调用栈。
+`--trace_steps` 的写法是 `脚本名片段[:起始行[-结束行]][@函数名][!排除的函数,…]`，行号指**函数开始**的那一行，例如 `app.js`、`app.js:120-180`、`app.js@check`。压缩成一行的混淆脚本直接写脚本名。加 `--trace_stack full` 时，原生调用记录整条调用栈。
+
+**重度混淆的脚本先排除解码函数。** 这类脚本的字符串解码函数会占掉绝大部分日志：实测一个 35 KB 的混淆脚本，全部记录是 913 万条、1.4 GB，排除 4 个解码函数后只有 2.4 万条。做法：先只开前三档跑一遍，用 `trace-view.mjs … --stats` 看哪几个函数条数最多，再写成 `--trace_steps 'app.js!_0x3878b0,_0x1f587a'`。被排除的函数仍记录参数和返回值，解出来的字符串照样看得到。
 
 ```bash
 ./moli serve --host 127.0.0.1 --port 8767 --http-no-proxy '*' --trace 1 --trace_calls 1 --trace_steps app.js
@@ -49,6 +51,7 @@ node scripts/trace-view.mjs <日志文件> --at app.js:120             # 某一�
 node scripts/trace-view.mjs <日志文件> --op CanvasRenderingContext2D   # 某类接口
 node scripts/trace-view.mjs <日志文件> --object 7                  # 只跟踪 @7 这一个对象
 node scripts/trace-view.mjs <日志文件> --hook                      # 只看被 hook 接管过的调用
+node scripts/trace-view.mjs <日志文件> --stats                     # 各函数的条数，用来找该排除谁
 ```
 
 混淆脚本解码字符串、再判断的过程，看起来是这样：
@@ -77,6 +80,17 @@ node scripts/trace-view.mjs <日志文件> --hook                      # 只看�
 2. 找到出问题的结果（例如某个字段的值），用 `--op` 或 `--object` 找是谁产生的。
 3. 记下那一行的位置，用 `--trace_steps` 只开那个脚本，重跑一遍，顺着编号往前看每个值从哪来。
 
+### 能不能信（2026-12-27 实测）
+
+拿一段脚本做重度混淆（控制流平坦化、死代码、rc4 字符串），再在 Moli 里埋 10 种差异，和没埋时的日志比：
+
+- 只开前三档：10 种全部找到，同一页面跑两遍没有任何不同。
+- 加每一步：按代码位置比，10 种全部找到，跑两遍同样没有不同。能直接看到 `typeof BroadcastChannel` 从函数变成 `undefined`。
+- 按先后顺序比时，有 3 种的“第一处不同”落在定时器先后上，不是埋入点。开了日志网页变慢，定时器先后会抖动，**比较两份日志要按代码位置分组，不要逐行对齐**。
+- 10 个 canvas 交叉画图，其中一个少画一笔，按对象编号统计就能看出是哪个、缺哪一轮。
+
+这是 Moli 与“埋了差异的 Moli”相比的结果，不是与 Chrome 相比。
+
 ### 日志看不到的
 
 - V8 自带函数的内部过程：`Math.cos(x)` 能看到传入和结果，看不到中间怎么算；正则、排序同理。
@@ -96,7 +110,24 @@ node scripts/chrome-diff/run.cjs moli <SDK目录> m.json --case <用例名>
 node scripts/chrome-diff/diff.cjs c.json m.json
 ```
 
-同一批测试会在普通页面、CSP、跨源隔离、iframe、Worker 里各跑一遍，`--env none,enforce` 可只跑几个。`--case scan` 不用写测试，自动把每个接口用错误方式各调一次。
+同一批测试会在普通页面、CSP、跨源隔离、iframe、Worker 里各跑一遍，`--env none,enforce` 可只跑几个。
+
+现成的用例，改动相关代码后直接跑：
+
+| 用例 | 查什么 |
+| --- | --- |
+| `scan` | 自动把每个接口用错误方式各调一次 |
+| `own-keys` | 造几千个对象，看它们自己身上有没有 Chrome 没有的属性 |
+| `engine-visible` | 引擎有没有多余地读取网页能看到的属性、事件处理函数的先后 |
+| `observable-array` | `adoptedStyleSheets`，以及文档、事件、异常对象的外形 |
+| `trusted-types`、`set-html` | 对应功能的完整行为 |
+
+`own-keys` 还可以配合陷阱，查引擎有没有按内部名字读写网页对象，正确结果是一次都不触发：
+
+```bash
+node scripts/chrome-diff/internal-names.cjs trap.js
+node scripts/chrome-diff/run.cjs moli <SDK目录> out.json --case own-keys --hook trap.js
+```
 
 先排除假差异：
 - 同一边连跑两遍，自己都不一样的不算；

@@ -702,6 +702,9 @@
 - `body.onunhandledrejection`、`body.onrejectionhandled` 恒为 `null`，Chrome 里读写的是 `window` 的同名属性。位置：同上，声明在 `base_prototypes/html.rs`。
 - `window.onerror`、`onunhandledrejection`、`onrejectionhandled` 总是先于同一事件的 `addEventListener` 监听器执行，Chrome 按登记先后。位置：`moli-renderer-v8/src/context_bootstrap/window_events/`。
 - `Sanitizer` 的 `replaceElementWithChildren`、`allowElement` 等修改方法不生效，返回 `false`；只有 `setComments`、`setDataAttributes` 有效。位置：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
+- `window.open` 打开的弹窗是简化实现：窗口只有 86 个自有属性，文档自己带 `URL`、`baseURI`、`write` 等。位置：`native_bridge/context_host/popups/`。
+- iframe 的 `WebAssembly` 缺 `compile`、`instantiate`、`validate` 等成员，只有构造器。位置：`native_bridge/child_window_surface/webassembly_realm.rs`。**网页在 iframe 里用 WebAssembly 会报错。**
+- 没有窗口的文档写 `location`，Chrome 抛 `TypeError`，Moli 不报错。
 - 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算。HTML 解析器只给行号，修复要改解析器。
 - `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`HTMLDocument`、`XMLDocument` 构造报错里写成 `Document`；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。
-- 复查方法：`scripts/chrome-diff` 的 `scan`、`engine-visible`、`set-html` 三个用例。`LanguageModel`、`Summarizer`、`Notification.requestPermission` 的不同来自 Chrome 要下载模型或等用户点允许，不算缺陷；`measureText` 返回 0 是按配置返回的设计，也不算。
+- 复查方法：`scripts/chrome-diff` 的 `scan`、`engine-visible`、`own-keys`、`set-html` 用例。`LanguageModel`、`Summarizer`、`Notification.requestPermission` 的不同来自 Chrome 要下载模型或等用户点允许，不算缺陷；`measureText` 返回 0 是按配置返回的设计，也不算。
