@@ -269,10 +269,9 @@ fn invoke_event_handler_property<'s>(
             let may_have_handler = match target {
                 EventTargetHandle::Node(handle) => crate::native_bridge::element::element_may_have_event_attribute(unsafe { &*host_ptr }, handle, &handler_name),
                 EventTargetHandle::ChildWindow(_) => true,
-                // 这几个窗口处理函数另有存放处，不进登记表；其余来自 body 的内容属性，在下面直接编译。
+                // `load`、`error` 由 body 的访问器编译；其余来自 body 的内容属性，在下面直接编译。
                 EventTargetHandle::Window => {
-                    matches!(event_type, "error" | "unhandledrejection" | "rejectionhandled")
-                        || (event_type == "load" && crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, &handler_name))
+                    matches!(event_type, "load" | "error") && crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, &handler_name)
                 }
             };
             let handler = if may_have_handler {
@@ -329,6 +328,14 @@ fn invoke_event_handler_property<'s>(
         }
         return;
     };
+
+    // 处理函数属性可以存任意对象，但只有函数会被调用。
+    if !prepared.is_callable() {
+        if temporary {
+            unsafe { &mut *host_ptr }.release_event_callback(callback_id);
+        }
+        return;
+    }
 
     let timing_started = moli_trace::cdp_nav_timing_enabled().then(Instant::now);
     if target == EventTargetHandle::Window
@@ -427,7 +434,7 @@ fn invoke_event_handler_property<'s>(
 
 /// 冒泡阶段：`on*` 处理函数与监听器按登记先后调用。
 ///
-/// 处理函数第一次设为非空时占位，之后换成别的函数不改变位置；登记表之外的处理函数（内容属性、`window.onerror` 等）排在最前。
+/// 处理函数第一次设为非空时占位，之后换成别的函数不改变位置；登记表之外的处理函数（子窗口）排在最前。
 fn call_bubble_listeners_with_handler<'s>(
     registry: &mut HostEventTargetRegistry,
     scope: &mut v8::PinScope<'s, '_>,

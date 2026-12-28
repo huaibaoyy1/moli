@@ -43,7 +43,7 @@ fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s
         "MediaSession::playbackState" => Some("none"),
         "File::webkitRelativePath" => Some(""),
         _ => None,
-    } { return v8str(scope, text).into(); }
+    } { return crate::util::v8str(scope, text).into(); }
     if key.ends_with("::label") || key == "PerformanceServerTiming::description" {
         v8::String::empty(scope).into()
     } else {

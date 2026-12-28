@@ -682,17 +682,17 @@ pub(super) struct HtmlBodyElementCompositePrototypeDeclaration {
     onpageshow: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpopstate"))]
     onpopstate: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onrejectionhandled"))]
     onrejectionhandled: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onstorage"))]
     onstorage: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunhandledrejection"))]
     onunhandledrejection: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunload"))]
     onunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepadconnected"))]
     ongamepadconnected: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepaddisconnected"))]
     ongamepaddisconnected: (),
 }
 
@@ -739,17 +739,17 @@ pub(super) struct HtmlFrameSetElementCompositePrototypeDeclaration {
     onpageshow: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpopstate"))]
     onpopstate: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onrejectionhandled"))]
     onrejectionhandled: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onstorage"))]
     onstorage: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunhandledrejection"))]
     onunhandledrejection: (),
     #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunload"))]
     onunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepadconnected"))]
     ongamepadconnected: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepaddisconnected"))]
     ongamepaddisconnected: (),
 }
 

@@ -414,7 +414,7 @@ pub(in crate::native_bridge::element) fn set_event_handler_property_for_target<'
     let Some(event_type) = event_handler_event_type(&handler_name) else {
         return;
     };
-    let handler = v8::Local::<v8::Function>::try_from(value).ok();
+    let handler = v8::Local::<v8::Object>::try_from(value).ok();
     unsafe { &mut *runtime_ptr }
         .set_registered_event_handler_property(scope, target, event_type, handler);
 }
@@ -494,11 +494,18 @@ pub(crate) fn node_event_handler_getter_function<'s>(
         handle_invalid_event_handler_receiver(scope, &mut rv, &handler_name);
         return;
     }
-    if let Some(event_type) = event_handler_event_type(&handler_name)
-        && super::body_window::reflects_to_window(unsafe { &*runtime_ptr }, handle, event_type)
-    {
-        rv.set(super::body_window::window_reflecting_handler_value(scope, runtime_ptr, event_type).unwrap_or_else(|| v8::null(scope).into()));
-        return;
+    if let Some(event_type) = event_handler_event_type(&handler_name) {
+        use super::body_window::BodyWindow;
+        let value = match super::body_window::body_window(unsafe { &*runtime_ptr }, handle, event_type, true) {
+            BodyWindow::Element => None,
+            BodyWindow::Top => Some(super::body_window::window_reflecting_handler_value(scope, runtime_ptr, event_type)),
+            BodyWindow::Child(child) => Some(unsafe { &mut *runtime_ptr }.child_window_handler_value(scope, child, &handler_name)),
+            BodyWindow::Detached => Some(None),
+        };
+        if let Some(value) = value {
+            rv.set(value.unwrap_or_else(|| v8::null(scope).into()));
+            return;
+        }
     }
     if let Some(event_type) = event_handler_event_type(&handler_name)
         && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
@@ -622,7 +629,7 @@ fn compile_node_event_attribute_handler<'s>(
                 scope,
                 EventTargetHandle::Node(handle),
                 event_type,
-                Some(handler),
+                Some(handler.into()),
                 target_context,
             );
         }
@@ -665,11 +672,16 @@ pub(crate) fn node_event_handler_setter_function<'s>(
         return;
     }
     if let Some(event_type) = event_handler_event_type(&handler_name) {
-        let handler = v8::Local::<v8::Function>::try_from(value).ok();
-        if super::body_window::reflects_to_window(unsafe { &*runtime_ptr }, handle, event_type) {
-            unsafe { &mut *runtime_ptr }.set_registered_event_handler_property(scope, EventTargetHandle::Window, event_type, handler);
-            rv.set_undefined();
-            return;
+        use super::body_window::BodyWindow;
+        let handler = v8::Local::<v8::Object>::try_from(value).ok();
+        match super::body_window::body_window(unsafe { &*runtime_ptr }, handle, event_type, true) {
+            BodyWindow::Element => {}
+            BodyWindow::Top => return unsafe { &mut *runtime_ptr }.set_registered_event_handler_property(scope, EventTargetHandle::Window, event_type, handler),
+            BodyWindow::Child(child) => {
+                let context = handler.and_then(|handler| handler.get_creation_context(scope)).unwrap_or_else(|| scope.get_current_context());
+                return unsafe { &mut *runtime_ptr }.set_child_window_event_handler_property(scope, child, &handler_name, handler, context);
+            }
+            BodyWindow::Detached => return,
         }
         if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
             unsafe { &mut *host_ptr }.set_registered_event_handler_property(
@@ -702,7 +714,7 @@ fn event_handler_name_from_data<'s>(
 /// 元素是否带有非空的事件处理内容属性，例如 `onload="…"`；只查 DOM，不执行网页代码。body 上转给窗口的不算。
 pub(crate) fn element_may_have_event_attribute(runtime: &super::super::super::JsContextHost, handle: crate::document_runtime::DomHandle, handler_name: &str) -> bool {
     element_attribute(runtime, handle, handler_name).is_some_and(|source| !source.is_empty())
-        && !event_handler_event_type(handler_name).is_some_and(|event_type| super::body_window::reflects_to_window(runtime, handle, event_type))
+        && !event_handler_event_type(handler_name).is_some_and(|event_type| !matches!(event_type, "load" | "error") && !matches!(super::body_window::body_window(runtime, handle, event_type, false), super::body_window::BodyWindow::Element))
 }
 
 /// 当前文档的 body 或 frameset 是否带有该事件处理内容属性。
@@ -740,6 +752,10 @@ pub(super) fn invalidate_node_event_attribute_handler(
     let Some(event_type) = event_handler_event_type(&normalized_name) else {
         return;
     };
+    if let super::body_window::BodyWindow::Child(child) = super::body_window::body_window(runtime, handle, event_type, false) {
+        runtime.reset_child_body_attribute_handler(child, event_type);
+        return;
+    }
     let target = EventTargetHandle::Node(handle);
     let retired = if element_may_have_event_attribute(runtime, handle, &normalized_name) {
         runtime.mark_event_handler_attribute(target, event_type)

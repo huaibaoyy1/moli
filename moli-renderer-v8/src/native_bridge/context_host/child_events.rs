@@ -4,7 +4,6 @@ use super::{
 use crate::{
     document_runtime::DomHandle,
     document_runtime::EventTargetHandle,
-    exception_reporting::invoke_event_handler,
     frame_owner_model::{FrameDocumentTaskOwner, LocalWindowId},
     host::{
         ChildWindowEventTarget, DispatchStatus, create_host_event, event_dispatch_status,
@@ -12,9 +11,8 @@ use crate::{
     },
     native_bridge::{
         ACTIVE_CHILD_WINDOW_HANDLE_SLOT, EventCallbackId, PreparedEventCallback,
-        element::EventAttributeHandlerScope, element::compile_event_attribute_handler_for_owner,
     },
-    util::{get_private_value, set_private_value, v8_string, v8str},
+    util::{get_private_value, set_private_value, v8str},
 };
 use std::{collections::HashSet, convert::TryFrom};
 
@@ -54,6 +52,8 @@ struct ReadyChildWindowEventListenerInvocation {
     once: bool,
     target: ChildWindowEventTarget,
     callback: PreparedEventCallback,
+    /// 存着不可调用对象的处理函数属性。
+    inert: bool,
 }
 
 impl JsContextHost {
@@ -71,22 +71,49 @@ impl JsContextHost {
         {
             return true;
         }
-        let body_attribute = match event_type {
-            "load" => "onload",
-            "storage" => "onstorage",
-            _ => return false,
-        };
-        self.child_browsing_context_document_handle(handle)
-            .into_iter()
-            .flat_map(|document| {
-                self.dom_host()
-                    .elements_by_tag_name(document, "body", false)
-            })
-            .any(|body| {
-                self.dom_host()
-                    .get_attribute(body, body_attribute)
-                    .is_some_and(|source| !source.trim().is_empty())
-            })
+        self.child_body_event_attribute(handle, event_type).is_some()
+    }
+
+    /// 子框架 body 或 frameset 上转给窗口的 `on*` 内容属性：元素与非空源码。
+    fn child_body_event_attribute(&self, handle: DomHandle, event_type: &str) -> Option<(DomHandle, String)> {
+        if !matches!(event_type, "load" | "error") && !crate::native_bridge::element::is_window_reflecting_body_event(event_type) {
+            return None;
+        }
+        let document = self.child_browsing_context_document_handle(handle)?;
+        let body = self.dom_host().document_body_handle_for_document(document)?;
+        let source = self.dom_host().get_attribute(body, &format!("on{event_type}")).filter(|source| !source.is_empty())?;
+        Some((body, source.to_string()))
+    }
+
+    /// 子框架窗口还没有处理函数时，编译 body 上对应的内容属性并登记；每次改写内容属性后只编译一次。
+    pub(crate) fn install_child_body_attribute_handler(&mut self, scope: &mut v8::PinScope<'_, '_>, handle: DomHandle, event_type: &str) {
+        let key = (handle, event_type.to_owned());
+        if self.child_body_handlers_resolved.contains(&key) {
+            return;
+        }
+        let Some((body, source)) = self.child_body_event_attribute(handle, event_type) else { return };
+        self.child_body_handlers_resolved.insert(key);
+        let Ok(context) = self.ensure_prebootstrapped_child_default_context(scope, handle) else { return };
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let host_ptr: *mut JsContextHost = self;
+        let Some(handler) = crate::native_bridge::element::compile_body_window_event_handler(scope, host_ptr, body, event_type, &source) else { return };
+        self.set_child_window_event_handler_property(scope, handle, &format!("on{event_type}"), Some(handler.into()), context);
+    }
+
+    /// 子框架窗口的 `on*` 处理函数，包含 body 内容属性提供的。
+    pub(crate) fn child_window_handler_value<'s>(&mut self, scope: &mut v8::PinScope<'s, '_>, handle: DomHandle, handler_name: &str) -> Option<v8::Local<'s, v8::Value>> {
+        if let Some(event_type) = child_window_event_type_from_handler_name(handler_name) {
+            self.install_child_body_attribute_handler(scope, handle, event_type);
+        }
+        self.child_window_event_handler_property_value(scope, handle, handler_name)
+    }
+
+    /// body 的内容属性新增、改写或移除后调用：丢弃旧处理函数，下次用到时重新编译。
+    pub(crate) fn reset_child_body_attribute_handler(&mut self, handle: DomHandle, event_type: &str) {
+        self.child_body_handlers_resolved.remove(&(handle, event_type.to_owned()));
+        if let Some(callback_id) = self.remove_child_window_event_handler_property(handle, event_type) {
+            self.release_event_callback(callback_id);
+        }
     }
 
     fn allocate_child_window_event_registration_id(&mut self) -> ChildWindowEventRegistrationId {
@@ -187,12 +214,14 @@ impl JsContextHost {
         scope: &mut v8::PinScope<'s, '_>,
         handle: DomHandle,
         handler_name: &str,
-        handler: Option<v8::Local<'s, v8::Function>>,
+        handler: Option<v8::Local<'s, v8::Object>>,
         callback_relevant_context: v8::Local<'s, v8::Context>,
     ) {
         let Some(event_type) = child_window_event_type_from_handler_name(handler_name) else {
             return;
         };
+        // 显式设置过之后，body 上的内容属性不再提供处理函数。
+        self.child_body_handlers_resolved.insert((handle, event_type.to_owned()));
         let Some(handler) = handler else {
             if let Some(callback_id) =
                 self.remove_child_window_event_handler_property(handle, event_type)
@@ -206,10 +235,9 @@ impl JsContextHost {
         let incumbent_context = scope
             .get_incumbent_context()
             .unwrap_or_else(|| scope.get_current_context());
-        let callback = v8::Local::<v8::Object>::from(handler);
         let callback_id = self.register_event_callback(
             scope,
-            callback,
+            handler,
             callback_relevant_context,
             incumbent_context,
         );
@@ -402,6 +430,9 @@ impl JsContextHost {
         if at_target && !capture_only {
             return DispatchStatus::Continue;
         }
+        if !capture_only {
+            self.install_child_body_attribute_handler(scope, target.child_handle(), event_type);
+        }
         let registration_kind =
             (!at_target && capture_only).then_some(ChildWindowEventRegistrationKind::EventListener);
         let capture = (!at_target).then_some(capture_only);
@@ -506,14 +537,7 @@ impl JsContextHost {
             window.into(),
         );
 
-        if event_type == "load" {
-            install_child_body_load_attribute_handler_if_needed(scope, self, handle);
-        }
-
-        if event_type == "storage" {
-            dispatch_child_body_storage_attribute(scope, window, event);
-        }
-
+        self.install_child_body_attribute_handler(scope, handle, event_type);
         let dispatch_slots = self.child_window_event_dispatch_slots(handle, event_type, None, None);
         for slot in dispatch_slots {
             let Some(ready) = self
@@ -608,12 +632,15 @@ impl JsContextHost {
             return None;
         }
         let callback = self.prepare_event_callback(scope, snapshot.callback_id)?;
+        // 处理函数属性可以存任意对象，但只有函数会被调用。
+        let inert = snapshot.registration_kind == ChildWindowEventRegistrationKind::EventHandlerProperty && !callback.is_callable();
         Some(ReadyChildWindowEventListenerInvocation {
             registration_id: entry.registration_id,
             registration_kind: snapshot.registration_kind,
             once: snapshot.once,
             target,
             callback,
+            inert,
         })
     }
 
@@ -626,6 +653,9 @@ impl JsContextHost {
     ) -> (bool, Option<v8::Global<v8::Value>>) {
         if !self.child_window_event_target_is_current(ready.target) {
             return (false, None);
+        }
+        if ready.inert {
+            return (true, None);
         }
         let arguments = child_window_event_callback_arguments(
             scope,
@@ -697,6 +727,7 @@ impl JsContextHost {
         &mut self,
         handle: DomHandle,
     ) {
+        self.child_body_handlers_resolved.retain(|(child, _)| *child != handle);
         let Some(target_map) = self.child_window_event_listeners.remove(&handle) else {
             return;
         };
@@ -803,50 +834,6 @@ fn apply_child_window_event_handler_return(
     }
 }
 
-fn install_child_body_load_attribute_handler_if_needed<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    host: &mut JsContextHost,
-    handle: DomHandle,
-) {
-    let Some(source) = host
-        .child_browsing_context_document_handle(handle)
-        .and_then(|document| {
-            host.dom_host()
-                .elements_by_tag_name(document, "body", false)
-                .into_iter()
-                .next()
-        })
-        .and_then(|body| host.dom_host().get_attribute(body, "onload"))
-        .filter(|source| !source.trim().is_empty())
-    else {
-        return;
-    };
-    let Ok(context) = host.ensure_prebootstrapped_child_default_context(scope, handle) else {
-        return;
-    };
-    let scope = &mut v8::ContextScope::new(scope, context);
-    let Some(window) = host.child_window_proxy_records.live_window(scope, handle) else {
-        return;
-    };
-    if let Some(current) = window.get(scope, v8str(scope, "onload").into())
-        && !current.is_null_or_undefined()
-    {
-        return;
-    }
-    let host_ptr: *mut JsContextHost = host;
-    let Some(handler) = compile_event_attribute_handler_for_owner(
-        scope,
-        host_ptr,
-        OwnerDispatchScope::Child(handle),
-        source.as_ref(),
-        EventAttributeHandlerScope::ChildWindow,
-    ) else {
-        let _ = window.set(scope, v8str(scope, "onload").into(), v8::null(scope).into());
-        return;
-    };
-    let _ = window.set(scope, v8str(scope, "onload").into(), handler.into());
-}
-
 fn enter_child_window_event_dispatch<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     handle: DomHandle,
@@ -870,67 +857,4 @@ fn restore_child_window_event_dispatch<'s>(
 ) {
     let global = scope.get_current_context().global(scope);
     set_private_value(scope, global, ACTIVE_CHILD_WINDOW_HANDLE_SLOT, previous);
-}
-
-fn dispatch_child_body_storage_attribute<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    window: v8::Local<'s, v8::Object>,
-    event: v8::Local<'s, v8::Object>,
-) {
-    let Some(document) = window
-        .get(scope, v8str(scope, "document").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        return;
-    };
-    let Some(body) = document
-        .get(scope, v8str(scope, "body").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        return;
-    };
-    let Some(get_attribute) = body
-        .get(scope, v8str(scope, "getAttribute").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let Some(source_value) =
-        get_attribute.call(scope, body.into(), &[v8str(scope, "onstorage").into()])
-    else {
-        return;
-    };
-    if source_value.is_null_or_undefined() {
-        return;
-    }
-    let Some(source) = source_value.to_string(scope) else {
-        return;
-    };
-    let source = source.to_rust_string_lossy(scope);
-    if source.trim().is_empty() {
-        return;
-    }
-    let wrapped = format!("(function(window){{with(window){{{source}}}}})");
-    let Some(script_source) = v8_string(scope, &wrapped) else {
-        return;
-    };
-    let Some(handler) = v8::Script::compile(scope, script_source, None)
-        .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let event_key = v8str(scope, "event");
-    let previous_event = window
-        .get(scope, event_key.into())
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    let _ = window.set(scope, event_key.into(), event.into());
-    let _ = invoke_event_handler(
-        scope,
-        "child body onstorage",
-        handler,
-        body.into(),
-        &[window.into()],
-    );
-    let _ = window.set(scope, event_key.into(), previous_event);
 }

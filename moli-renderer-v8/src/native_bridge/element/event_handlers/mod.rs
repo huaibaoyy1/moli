@@ -8,7 +8,7 @@ pub(super) use body_onload::{
     body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
     body_onload_setter_function,
 };
-pub(crate) use body_window::{compile_window_body_event_attribute, is_window_reflecting_body_event, window_reflecting_handler_value};
+pub(crate) use body_window::{compile_body_window_event_handler, compile_window_body_event_attribute, is_window_reflecting_body_event, window_reflecting_handler_value};
 pub(crate) use generic::{
     GlobalEventHandlerOwner, install_document_event_handler_template_bindings,
     install_global_event_handler_template_bindings, node_event_handler_getter_function,
@@ -16,7 +16,6 @@ pub(crate) use generic::{
     install_svg_element_late_event_handler_template_bindings,
     install_svg_element_final_event_handler_template_bindings,
 };
-pub(crate) use shared::{EventAttributeHandlerScope, compile_event_attribute_handler_for_owner};
 
 fn is_body_or_frameset_element(
     runtime: &super::super::JsContextHost,

@@ -8,6 +8,7 @@ use crate::{
 
 use super::super::super::node::node_runtime_and_handle_from_object_or_detached;
 use super::super::element_attribute;
+use super::body_window::BodyWindow;
 use super::shared::compile_event_attribute_handler;
 
 const BODY_ONLOAD_COMPILED_SLOT: &str = "__moliBodyOnloadCompiled";
@@ -89,9 +90,18 @@ fn body_window_event_handler_getter<'s>(
         rv.set_null();
         return;
     }
+    match super::body_window::body_window(runtime, handle, &handler_name[2..], false) {
+        BodyWindow::Child(child) => {
+            let value = runtime.child_window_handler_value(scope, child, handler_name).unwrap_or_else(|| v8::null(scope).into());
+            rv.set(value);
+            return;
+        }
+        BodyWindow::Detached => { rv.set_null(); return; }
+        BodyWindow::Top | BodyWindow::Element => {}
+    }
 
     if let Some(value) = body_window_event_handler(scope, handler_name)
-        && value.is_function()
+        && value.is_object()
     {
         rv.set(value);
         return;
@@ -158,9 +168,21 @@ fn body_window_event_handler_setter<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
     handler_name: &'static str,
 ) {
-    let _ = set_body_window_event_handler_compiled(scope, handler_name, true);
     let value = args.get(0);
-    if value.is_function() {
+    if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, args.this()) {
+        let runtime = unsafe { &mut *runtime_ptr };
+        match super::body_window::body_window(runtime, handle, &handler_name[2..], false) {
+            BodyWindow::Child(child) => {
+                let handler = v8::Local::<v8::Object>::try_from(value).ok();
+                let context = handler.and_then(|handler| handler.get_creation_context(scope)).unwrap_or_else(|| scope.get_current_context());
+                return runtime.set_child_window_event_handler_property(scope, child, handler_name, handler, context);
+            }
+            BodyWindow::Detached => return,
+            BodyWindow::Top | BodyWindow::Element => {}
+        }
+    }
+    let _ = set_body_window_event_handler_compiled(scope, handler_name, true);
+    if value.is_object() {
         body_window_event_handler_set(scope, handler_name, value);
     } else {
         body_window_event_handler_set(scope, handler_name, v8::null(scope).into());
@@ -176,10 +198,10 @@ fn body_window_event_handler<'s>(
     global.get(scope, v8str(scope, handler_name).into())
 }
 
-fn body_window_event_handler_set(
-    scope: &mut v8::PinScope<'_, '_>,
+fn body_window_event_handler_set<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     handler_name: &'static str,
-    value: v8::Local<'_, v8::Value>,
+    value: v8::Local<'s, v8::Value>,
 ) {
     if handler_name == "onerror" {
         set_window_onerror_handler_value(scope, value);
@@ -198,6 +220,13 @@ pub(crate) fn initialize_parser_inserted_body_window_event_handlers(
     if !super::is_body_or_frameset_element(runtime, handle) {
         return;
     }
+    if let BodyWindow::Child(child) = super::body_window::body_window(runtime, handle, "load", false) {
+        // 子框架的 Realm 已经建立时马上登记，与监听器的先后从 body 开始算起。
+        for name in super::super::element_attribute_names(runtime, handle) {
+            if let Some(event_type) = name.strip_prefix("on") { runtime.install_child_body_attribute_handler(scope, child, event_type); }
+        }
+        return;
+    }
     for name in ["onload", "onerror"] {
         if runtime.dom_host().get_attribute(handle, name).is_some() {
             invalidate_body_window_event_attribute_handler(scope, runtime, handle, name);
@@ -208,11 +237,14 @@ pub(crate) fn initialize_parser_inserted_body_window_event_handlers(
 
 pub(super) fn invalidate_body_window_event_attribute_handler(
     scope: &mut v8::PinScope<'_, '_>,
-    runtime: &crate::native_bridge::JsContextHost,
+    runtime: &mut crate::native_bridge::JsContextHost,
     handle: crate::document_runtime::DomHandle,
     name: &str,
 ) {
     if !super::is_body_or_frameset_element(runtime, handle) {
+        return;
+    }
+    if !matches!(super::body_window::body_window(runtime, handle, "load", false), BodyWindow::Top) {
         return;
     }
     let normalized_name = name.to_ascii_lowercase();
@@ -223,4 +255,10 @@ pub(super) fn invalidate_body_window_event_attribute_handler(
     };
     let _ = set_body_window_event_handler_compiled(scope, handler_name, false);
     body_window_event_handler_set(scope, handler_name, v8::null(scope).into());
+    if handler_name == "onerror"
+        && element_attribute(runtime, handle, handler_name).is_some_and(|source| !source.is_empty())
+        && let Some(callback_id) = runtime.mark_event_handler_attribute(crate::document_runtime::EventTargetHandle::Window, "error")
+    {
+        runtime.release_event_callback(callback_id);
+    }
 }

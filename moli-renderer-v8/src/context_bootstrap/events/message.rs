@@ -67,6 +67,7 @@ pub(super) fn parse_message_event_init<'s>(
                 origin: String::new(),
                 ports: Vec::new(),
                 source: None,
+                user_activation: None,
             }),
         });
     match parsed {
@@ -136,7 +137,8 @@ pub(super) fn initialize_message_event<'s>(
         &ports,
     );
     if let Some(activation) = init.user_activation {
-        super::define_event_property(scope, event_backing(scope, event), "userActivation", activation.into());
+        let state = event_backing(scope, event);
+        super::define_event_property(scope, state, "userActivation", activation.into());
     }
 }
 
@@ -221,6 +223,7 @@ pub(in crate::context_bootstrap) fn message_event_init_callback<'s>(
             origin: parsed.origin,
             ports: parsed.ports,
             source: parsed.source,
+            user_activation: None,
         },
     );
 }

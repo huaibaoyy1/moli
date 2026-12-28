@@ -992,6 +992,8 @@ pub(crate) struct JsContextHost {
     active_child_subresource_request_scopes: Vec<DomHandle>,
     child_window_event_listeners:
         HashMap<DomHandle, IndexMap<String, Vec<ChildWindowEventListenerEntry>>>,
+    /// 已用过 body 内容属性、或被网页显式设置过的子框架窗口处理函数。
+    child_body_handlers_resolved: std::collections::HashSet<(DomHandle, String)>,
     next_child_window_event_registration_id: u64,
     event_callbacks: event_callbacks::EventCallbackRegistry,
     browser_context_runtime: crate::runtime::RendererBrowserContextRuntime,

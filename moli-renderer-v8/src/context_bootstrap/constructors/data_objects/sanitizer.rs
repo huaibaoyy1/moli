@@ -1,6 +1,4 @@
-//! `Sanitizer` 的配置规整与读回。
-//!
-//! shortcut: 修改类方法只有 `setComments`、`setDataAttributes` 生效; 页面需要用其余方法改写配置时补全。
+//! `Sanitizer` 的配置规整、读回与修改；结果与 Chrome 156 逐项对照过。
 
 use super::*;
 use serde_json::{Map, Value, json};
@@ -8,6 +6,8 @@ use serde_json::{Map, Value, json};
 const CONFIG: &str = "Sanitizer::config";
 /// Chrome 154 中 `new Sanitizer().get()` 的结果。
 const DEFAULT_CONFIG: &str = include_str!("sanitizer_default.json");
+/// `removeUnsafe()` 移除的元素与事件属性，取自 Chrome 156。
+const UNSAFE: &str = include_str!("sanitizer_unsafe.json");
 const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
 /// 配置不合法的原因，内容即 Chrome 的报错文字。
@@ -53,6 +53,9 @@ fn canonical_config(input: &Map<String, Value>) -> Result<Value, Invalid> {
         output.insert(name.to_owned(), Value::Array(canonical_names(input.get(name).unwrap_or(&Value::Null), name, namespace)?));
         Ok(())
     };
+    // 没有全局允许列表时，单个元素不能同时给出允许与禁止列表。
+    let conflicting = |item: &Value| item.get("attributes").is_some() && item.get("removeAttributes").is_some();
+    if !has("attributes") && input.get("elements").and_then(Value::as_array).is_some_and(|list| list.iter().any(conflicting)) { return Err("Invalid Sanitizer configuration.".into()); }
     if has("attributes") { insert("attributes", None)?; }
     if has("elements") { insert("elements", Some(HTML_NAMESPACE))?; }
     if !has("attributes") { insert("removeAttributes", None)?; }
@@ -90,19 +93,210 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
     Some(())
 }
 
-/// `get()` 返回当前配置的新副本；`setComments`、`setDataAttributes` 改写配置并返回是否有变化。
+/// 执行实例方法：`get()` 返回配置的新副本，其余方法改写配置；参数转换失败时已抛出异常并返回 None。
 pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     let this = args.this();
     let config = bulk_value(scope, this, CONFIG)?.to_string(scope)?;
     if method == "get" { return v8::json::parse(scope, config); }
     if method != "removeUnsafe" && !require_arguments(scope, args, 1) { return None; }
-    let name = match method { "setComments" => "comments", "setDataAttributes" => "dataAttributes", _ => return Some(v8::Boolean::new(scope, false).into()) };
     let mut config = serde_json::from_str::<Map<String, Value>>(&config.to_rust_string_lossy(scope)).ok()?;
-    let value = args.get(0).boolean_value(scope);
-    let changed = config.insert(name.to_owned(), json!(value)) != Some(json!(value));
+    let changed = match method {
+        "setComments" | "setDataAttributes" => {
+            let value = args.get(0).boolean_value(scope);
+            if method == "setComments" { config.insert("comments".into(), json!(value)); } else { set_data_attributes(&mut config, value); }
+            None
+        }
+        "removeUnsafe" => { remove_unsafe(&mut config); None }
+        _ => {
+            let item = item_argument(scope, args.get(0), method)?;
+            Some(match method {
+                "allowElement" => allow_element(&mut config, item),
+                "removeElement" => remove_element(&mut config, item),
+                "replaceElementWithChildren" => replace_element(&mut config, item),
+                "allowAttribute" => allow_attribute(&mut config, item),
+                "removeAttribute" => remove_attribute(&mut config, item),
+                "allowProcessingInstruction" => edit_pair(&mut config, "processingInstructions", "removeProcessingInstructions", item, true),
+                "removeProcessingInstruction" => edit_pair(&mut config, "processingInstructions", "removeProcessingInstructions", item, false),
+                _ => return None,
+            })
+        }
+    };
     let config = text_value(scope, &Value::Object(config).to_string());
     set_bulk_value(scope, this, CONFIG, config);
-    Some(v8::Boolean::new(scope, changed).into())
+    Some(match changed { Some(changed) => v8::Boolean::new(scope, changed).into(), None => v8::undefined(scope).into() })
+}
+
+/// 把方法参数规整成配置里的条目；字典缺少必填成员时抛 TypeError。
+fn item_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, method: &str) -> Option<Value> {
+    let instruction = method.ends_with("Instruction");
+    let (key, dictionary) = if instruction { ("target", "SanitizerProcessingInstruction") } else if method.ends_with("Attribute") { ("name", "SanitizerAttributeNamespace") } else { ("name", "SanitizerElementNamespace") };
+    if value.is_null_or_undefined() {
+        let dictionary = if method == "allowElement" { "SanitizerElementNamespaceWithAttributes" } else { dictionary };
+        throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'."));
+        return None;
+    }
+    let input = if value.is_object() {
+        let json = v8::json::stringify(scope, value)?.to_rust_string_lossy(scope);
+        serde_json::from_str::<Value>(&json).unwrap_or_else(|_| json!({}))
+    } else { Value::String(value.to_string(scope)?.to_rust_string_lossy(scope)) };
+    if input.as_object().is_some_and(|input| !input.contains_key(key)) {
+        throw_type_error(scope, &format!("Failed to read the '{key}' property from '{dictionary}': Required member is undefined."));
+        return None;
+    }
+    if instruction { return Some(json!({ "target": text(input.get("target").unwrap_or(&input)) })); }
+    let namespace = if method.ends_with("Attribute") { None } else { Some(HTML_NAMESPACE) };
+    let mut entry = Map::new();
+    entry.insert("name".into(), Value::String(text(input.get("name").unwrap_or(&input))));
+    entry.insert("namespace".into(), input.get("namespace").cloned().unwrap_or_else(|| namespace.map_or(Value::Null, Value::from)));
+    if method == "allowElement" {
+        // 重复的属性名在修改方法里只保留一份，不算非法。
+        for list in ["attributes", "removeAttributes"] {
+            let Some(items) = input.get(list).and_then(Value::as_array) else { continue };
+            let mut unique: Vec<Value> = Vec::new();
+            for item in items {
+                let item = json!({ "name": text(item.get("name").unwrap_or(item)), "namespace": item.get("namespace").cloned().unwrap_or(Value::Null) });
+                if !contains(&unique, &item) { unique.push(item); }
+            }
+            sort(&mut unique);
+            entry.insert(list.into(), Value::Array(unique));
+        }
+        if !entry.contains_key("attributes") && !entry.contains_key("removeAttributes") { entry.insert("removeAttributes".into(), json!([])); }
+    }
+    Some(Value::Object(entry))
+}
+
+/// 两个条目是否指同一个名称；处理指令按 `target`，其余按名称与命名空间。
+fn same(left: &Value, right: &Value) -> bool {
+    ["name", "namespace", "target"].into_iter().all(|key| left.get(key).unwrap_or(&Value::Null) == right.get(key).unwrap_or(&Value::Null))
+}
+
+fn contains(list: &[Value], item: &Value) -> bool { list.iter().any(|entry| same(entry, item)) }
+
+fn sort(list: &mut [Value]) {
+    let key = |item: &Value| (item["namespace"].as_str().map(str::to_owned), item["name"].as_str().or(item["target"].as_str()).map(str::to_owned));
+    list.sort_by_cached_key(key);
+}
+
+fn list<'a>(config: &'a mut Map<String, Value>, name: &str) -> Option<&'a mut Vec<Value>> { config.get_mut(name)?.as_array_mut() }
+
+fn remove(config: &mut Map<String, Value>, name: &str, item: &Value) -> bool {
+    let Some(entries) = list(config, name) else { return false };
+    let before = entries.len();
+    entries.retain(|entry| !same(entry, item));
+    entries.len() != before
+}
+
+fn insert(config: &mut Map<String, Value>, name: &str, item: Value) {
+    if let Some(entries) = config.entry(name).or_insert_with(|| json!([])).as_array_mut() { entries.push(item); sort(entries); }
+}
+
+/// 从替换列表移除；列表空了就不再出现在配置里。
+fn remove_replacement(config: &mut Map<String, Value>, item: &Value) -> bool {
+    const NAME: &str = "replaceWithChildrenElements";
+    let changed = remove(config, NAME, item);
+    if list(config, NAME).is_some_and(|entries| entries.is_empty()) { config.remove(NAME); }
+    changed
+}
+
+fn is_data_attribute(item: &Value) -> bool { item["namespace"].is_null() && item["name"].as_str().is_some_and(|name| name.starts_with("data-")) }
+
+/// 允许列表与禁止列表成对出现：有允许列表时增删它，否则增删禁止列表。
+fn edit_pair(config: &mut Map<String, Value>, allowed: &str, removed: &str, item: Value, allow: bool) -> bool {
+    let (target, add) = if config.contains_key(allowed) { (allowed, allow) } else { (removed, !allow) };
+    if !add { return remove(config, target, &item); }
+    if list(config, target).is_some_and(|entries| contains(entries, &item)) { return false; }
+    insert(config, target, item);
+    true
+}
+
+fn allow_element(config: &mut Map<String, Value>, mut element: Value) -> bool {
+    if !config.contains_key("elements") {
+        if element.get("attributes").is_some() || element["removeAttributes"].as_array().is_some_and(|list| !list.is_empty()) { return false; }
+        let modified = remove_replacement(config, &element);
+        return remove(config, "removeElements", &element) || modified;
+    }
+    let modified = remove_replacement(config, &element);
+    let data = config.get("dataAttributes") == Some(&json!(true));
+    let global = config.get("attributes").and_then(Value::as_array).cloned();
+    let blocked = config.get("removeAttributes").and_then(Value::as_array).cloned().unwrap_or_default();
+    let own_removed = element.get("removeAttributes").and_then(Value::as_array).cloned().unwrap_or_default();
+    match global {
+        // 单个元素的列表不与全局列表重复。
+        Some(global) => {
+            if let Some(list) = element.get_mut("attributes").and_then(Value::as_array_mut) { list.retain(|item| !contains(&global, item) && !(data && is_data_attribute(item))); }
+            if let Some(list) = element.get_mut("removeAttributes").and_then(Value::as_array_mut) { list.retain(|item| contains(&global, item) || (data && is_data_attribute(item))); }
+        }
+        None if element.get("attributes").is_some() => {
+            if let Some(list) = element.get_mut("attributes").and_then(Value::as_array_mut) { list.retain(|item| !contains(&own_removed, item) && !contains(&blocked, item)); }
+            if let Some(element) = element.as_object_mut() { element.remove("removeAttributes"); }
+        }
+        None => if let Some(list) = element.get_mut("removeAttributes").and_then(Value::as_array_mut) { list.retain(|item| !contains(&blocked, item)); },
+    }
+    if list(config, "elements").is_some_and(|entries| entries.contains(&element)) { return modified; }
+    remove(config, "elements", &element);
+    insert(config, "elements", element);
+    true
+}
+
+fn remove_element(config: &mut Map<String, Value>, element: Value) -> bool {
+    let modified = remove_replacement(config, &element);
+    edit_pair(config, "elements", "removeElements", element, false) || modified
+}
+
+fn replace_element(config: &mut Map<String, Value>, element: Value) -> bool {
+    const NAME: &str = "replaceWithChildrenElements";
+    if element["namespace"] == HTML_NAMESPACE && element["name"] == "html" { return false; }
+    if list(config, NAME).is_some_and(|entries| contains(entries, &element)) { return false; }
+    remove(config, "removeElements", &element);
+    remove(config, "elements", &element);
+    insert(config, NAME, element);
+    true
+}
+
+/// 从每个允许元素自己的列表里去掉该属性；返回允许列表里是否有过。
+fn strip_from_elements(config: &mut Map<String, Value>, attribute: &Value) -> bool {
+    let mut allowed = false;
+    for element in list(config, "elements").into_iter().flatten().filter_map(Value::as_object_mut) {
+        allowed |= remove(element, "attributes", attribute);
+        remove(element, "removeAttributes", attribute);
+    }
+    allowed
+}
+
+fn allow_attribute(config: &mut Map<String, Value>, attribute: Value) -> bool {
+    if !config.contains_key("attributes") { return remove(config, "removeAttributes", &attribute); }
+    if config.get("dataAttributes") == Some(&json!(true)) && is_data_attribute(&attribute) { return false; }
+    if list(config, "attributes").is_some_and(|entries| contains(entries, &attribute)) { return false; }
+    for element in list(config, "elements").into_iter().flatten().filter_map(Value::as_object_mut) { remove(element, "attributes", &attribute); }
+    insert(config, "attributes", attribute);
+    true
+}
+
+fn remove_attribute(config: &mut Map<String, Value>, attribute: Value) -> bool {
+    if config.contains_key("attributes") {
+        let modified = remove(config, "attributes", &attribute);
+        return strip_from_elements(config, &attribute) || modified;
+    }
+    if list(config, "removeAttributes").is_some_and(|entries| contains(entries, &attribute)) { return false; }
+    strip_from_elements(config, &attribute);
+    insert(config, "removeAttributes", attribute);
+    true
+}
+
+/// 全局允许 `data-*` 后，各处单独列出的 `data-*` 不再需要。
+fn set_data_attributes(config: &mut Map<String, Value>, allow: bool) {
+    config.insert("dataAttributes".into(), json!(allow));
+    if !allow { return; }
+    if let Some(entries) = list(config, "attributes") { entries.retain(|item| !is_data_attribute(item)); }
+    for element in list(config, "elements").into_iter().flatten().filter_map(Value::as_object_mut) {
+        if let Some(entries) = list(element, "attributes") { entries.retain(|item| !is_data_attribute(item)); }
+    }
+}
+
+fn remove_unsafe(config: &mut Map<String, Value>) {
+    let unsafe_items = serde_json::from_str::<Value>(UNSAFE).expect("内置列表是合法 JSON");
+    for element in unsafe_items["elements"].as_array().into_iter().flatten() { remove_element(config, element.clone()); }
+    for name in unsafe_items["attributes"].as_array().into_iter().flatten() { remove_attribute(config, json!({ "name": name, "namespace": null })); }
 }
 
 /// 读取 `setHTML(html, {sanitizer})` 的配置；省略时用默认配置。转换失败时已抛出异常，返回 None。
@@ -134,7 +328,7 @@ pub(crate) fn from_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Lo
 #[cfg(test)]
 mod tests {
     use super::canonical_config;
-    use serde_json::{Value, json};
+    use serde_json::{Map, Value, json};
 
     fn canonical(input: Value) -> Result<Value, String> {
         canonical_config(input.as_object().expect("测试输入是对象"))
@@ -148,6 +342,24 @@ mod tests {
         assert_eq!(canonical(json!({"comments":false,"processingInstructions":["x"]})), Ok(json!({"comments":false,"processingInstructions":[{"target":"x"}],"removeAttributes":[],"removeElements":[]})));
         assert!(canonical(json!({"elements":["b"],"removeElements":["i"]})).is_err());
         assert!(canonical(json!({"elements":["b","a","b"]})).is_err());
+        assert!(canonical(json!({"elements":[{"name":"p","attributes":["a"],"removeAttributes":["b"]}],"removeAttributes":["c"]})).is_err());
         assert!(canonical(json!({"elements":[{}]})).is_err_and(|message| message.contains("'SanitizerElementNamespace'")));
+    }
+
+    /// 期望值取自 Chrome 156。
+    #[test]
+    fn edits_match_chrome() {
+        let element = |name: &str| json!({"name":name,"namespace":super::HTML_NAMESPACE});
+        let attribute = |name: &str| json!({"name":name,"namespace":null});
+        let edit = |input: Value, run: &dyn Fn(&mut Map<String, Value>) -> bool| { let mut config = canonical(input).unwrap().as_object().unwrap().clone(); let changed = run(&mut config); (changed, Value::Object(config)) };
+        let (changed, config) = edit(json!({"elements":["b"],"replaceWithChildrenElements":["i"]}), &|config| super::remove_element(config, element("i")));
+        assert!(changed && config.get("replaceWithChildrenElements").is_none());
+        let (changed, config) = edit(json!({"elements":[{"name":"p","attributes":["id"]}],"attributes":["class"]}), &|config| super::allow_attribute(config, attribute("id")));
+        assert!(changed); assert_eq!(config["elements"][0]["attributes"], json!([])); assert_eq!(config["attributes"], json!([attribute("class"), attribute("id")]));
+        assert!(!edit(json!({}), &|config| super::allow_attribute(config, attribute("id"))).0);
+        assert!(!edit(json!({"attributes":[]}), &|config| super::allow_attribute(config, attribute("data-x"))).0);
+        assert!(!edit(json!({}), &|config| super::replace_element(config, element("html"))).0);
+        let (_, config) = edit(json!({}), &|config| { super::remove_unsafe(config); true });
+        assert_eq!(config["removeElements"].as_array().map(Vec::len), Some(8));
     }
 }
