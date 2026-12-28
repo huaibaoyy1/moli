@@ -410,7 +410,7 @@ fn font_face_constructor_source_arg<'s>(
     if v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok()
         || v8::Local::<v8::ArrayBufferView>::try_from(value).is_ok()
     {
-        if let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") { return Err(webidl::WebIdlError::custom_message(message)); }
+        if let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") { return Err(webidl::WebIdlError::custom(message)); }
         return webidl::convert::<webidl::BufferSource>(scope, value, context)
             .map(|source| FontFaceConstructorSource::Binary(source.into_bytes()));
     }

@@ -473,7 +473,7 @@ fn redirect_child_document_open_to_window_open<'s>(
             scope,
             "InvalidAccessError",
             15,
-            "Document has no associated window.",
+            "The document has no window associated.",
         );
         return;
     };

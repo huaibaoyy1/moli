@@ -681,7 +681,7 @@ pub(in crate::context_bootstrap) fn build_profiled_exposed_interface_template<'s
         "EventSource" => build_constructor_template_with_callback(
             scope,
             spec,
-            worker_unsupported_constructor_callback,
+            crate::network_host::worker_event_source_constructor_callback,
         )?,
         _ => build_constructor_template(scope, spec)?,
     };
@@ -691,19 +691,6 @@ pub(in crate::context_bootstrap) fn build_profiled_exposed_interface_template<'s
         opfs::install_file_system_file_handle_sync_template_binding(scope, template);
     }
     Ok(template)
-}
-
-fn worker_unsupported_constructor_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let exception = crate::native_bridge::abort::dom_exception_value(
-        scope,
-        "This constructor is not implemented in dedicated workers yet.",
-        "NotSupportedError",
-    );
-    scope.throw_exception(exception);
 }
 
 #[derive(Default, WebApiObject)]

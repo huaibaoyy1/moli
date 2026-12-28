@@ -35,7 +35,7 @@ fn reject_denied_clipboard_access<'s>(
     }
     let reason = super::super::new_dom_exception_value(
         scope,
-        "Clipboard permission denied.",
+        if permission == "clipboard-write" { "Write permission denied." } else { "Read permission denied." },
         "NotAllowedError",
     );
     set_rejected_promise(scope, rv, reason);

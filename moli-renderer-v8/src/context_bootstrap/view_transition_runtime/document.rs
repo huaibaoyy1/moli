@@ -44,7 +44,7 @@ pub(crate) fn document_start_view_transition_callback<'s>(
         return;
     };
     if let Some(active) = active_view_transition(scope, args.this()) {
-        skip_view_transition(scope, active);
+        skip_view_transition(scope, active, "Transition was skipped. New ViewTransition started");
     }
 
     let Some(transition) = new_view_transition(scope, args.this(), &options.types) else {
@@ -56,7 +56,7 @@ pub(crate) fn document_start_view_transition_callback<'s>(
     if has_live_document {
         set_active_view_transition(scope, args.this(), transition.into());
     } else {
-        skip_view_transition(scope, transition);
+        skip_view_transition(scope, transition, "Transition was skipped");
     }
 
     if !unsafe { &mut *host_ptr }.queue_view_transition_update_callback(

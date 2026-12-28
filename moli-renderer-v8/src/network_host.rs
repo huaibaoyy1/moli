@@ -80,7 +80,7 @@ pub(crate) use self::event_source::{
     dispatch_event_source_message, event_source_constructor_callback, event_source_last_event_id,
     event_source_ready_state, event_source_reconnect_delay_ms, event_source_response_error,
     fail_event_source_connection, install_event_source_bindings, open_event_source_connection,
-    update_event_source_stream_state,
+    update_event_source_stream_state, worker_event_source_constructor_callback,
 };
 pub(crate) use self::fetch::{FAILED_TO_FETCH, fetch_cache_mode, validate_no_cors_http_redirect_mode, window_fetch_callback};
 pub(crate) use self::fetch_surface::set_response_slot_string;

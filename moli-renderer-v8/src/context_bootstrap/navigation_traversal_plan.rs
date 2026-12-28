@@ -73,12 +73,12 @@ pub(super) fn navigation_delta_traversal_plan<'s>(
     let owner = runtime_window_owner(scope, navigation);
     if !navigation_document_is_active(scope, owner) {
         return Some(NavigationTraversalPlan::RejectInvalidState(
-            "Cannot traverse a non-fully-active document",
+            if delta < 0 { "Cannot go back" } else { "Cannot go forward" },
         ));
     }
     if navigation_document_has_opaque_origin(scope, owner) {
         return Some(NavigationTraversalPlan::RejectInvalidState(
-            "Cannot traverse an opaque origin document",
+            if delta < 0 { "Cannot go back" } else { "Cannot go forward" },
         ));
     }
     let history = window_history_for_holder(scope, owner)?;
@@ -130,12 +130,12 @@ pub(super) fn navigation_index_traversal_plan<'s>(
     let owner = runtime_window_owner(scope, navigation);
     if !navigation_document_is_active(scope, owner) {
         return Some(NavigationTraversalPlan::RejectInvalidState(
-            "Cannot traverse a non-fully-active document",
+            "traverseTo()/back()/forward() cannot be called when the Window is detached.",
         ));
     }
     if navigation_document_has_opaque_origin(scope, owner) {
         return Some(NavigationTraversalPlan::RejectInvalidState(
-            "Cannot traverse an opaque origin document",
+            "Invalid key",
         ));
     }
     let history = window_history_for_holder(scope, owner)?;

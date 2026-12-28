@@ -909,7 +909,7 @@ pub(crate) fn subtle_buffer_source_value_after_preflight<'s>(
     detached_empty_if_preflighted: bool,
 ) -> Result<Vec<u8>, webidl::WebIdlError> {
     if !detached_empty_if_preflighted && let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") {
-        return Err(webidl::WebIdlError::custom_message(message));
+        return Err(webidl::WebIdlError::custom(message));
     }
     match webidl::convert::<webidl::BufferSource>(scope, value, context) {
         Ok(value) => Ok(value.into_bytes()),

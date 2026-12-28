@@ -74,7 +74,7 @@ pub(in crate::network_host) fn body_init<'s>(
     }
     // BodyInit 允许共享内存上的视图，只拒绝可变长 buffer；SharedArrayBuffer 本身按字符串处理。
     if let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView").filter(|message| message.ends_with("resizable.")) {
-        return Err(webidl::WebIdlError::custom_message(message));
+        return Err(webidl::WebIdlError::custom(message));
     }
     if let Some(bytes) = blob::buffer_source_bytes_from_value(scope, value) {
         return Ok(Some(PreparedBodyInit::new(bytes, None)));

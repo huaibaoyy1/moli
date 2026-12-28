@@ -18,24 +18,6 @@ pub(super) const STORAGE_OWNER_CHILD_HANDLE_SLOT: &str = "__moliStorageOwnerChil
 #[webapi(plain)]
 struct StoragePrototypeIndexDescriptorStoreDeclaration {}
 
-const STORAGE_INTERNAL_NAME_UNITS: &[u16] = &[
-    b'_' as u16,
-    b'_' as u16,
-    b'l' as u16,
-    b'm' as u16,
-    b'S' as u16,
-    b't' as u16,
-    b'o' as u16,
-    b'r' as u16,
-    b'a' as u16,
-    b'g' as u16,
-    b'e' as u16,
-    b'K' as u16,
-    b'i' as u16,
-    b'n' as u16,
-    b'd' as u16,
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WebStorageOwner {
     ActiveDocument,
@@ -194,9 +176,6 @@ pub(super) fn storage_put_utf16(
     key: &[u16],
     value: &[u16],
 ) -> bool {
-    if storage_internal_name_utf16(key) {
-        return false;
-    }
     let is_session = this_storage_kind(scope, storage);
     let owner = storage_owner(scope, storage);
     let previous = with_storage_store(scope, storage, |store, origin| {
@@ -239,9 +218,6 @@ pub(super) fn storage_remove_utf16(
     storage: v8::Local<'_, v8::Object>,
     key: &[u16],
 ) -> bool {
-    if storage_internal_name_utf16(key) {
-        return false;
-    }
     let is_session = this_storage_kind(scope, storage);
     let owner = storage_owner(scope, storage);
     let previous = with_storage_store(scope, storage, |store, origin| {
@@ -352,10 +328,6 @@ fn queue_storage_event(
     let source = WindowTaskTarget::new(source_scope, source_owner);
     let data = RendererPageStorageEventData::new(url, is_session, key, old_value, new_value);
     host.queue_storage_event_deliveries(source, &origin, &area_key, data);
-}
-
-pub(super) fn storage_internal_name_utf16(key: &[u16]) -> bool {
-    key == STORAGE_INTERNAL_NAME_UNITS
 }
 
 pub(super) fn storage_key_is_shadowed_by_prototype(

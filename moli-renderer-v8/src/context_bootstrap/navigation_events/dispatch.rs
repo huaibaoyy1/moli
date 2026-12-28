@@ -56,6 +56,8 @@ const NAVIGATE_EVENT_PRECOMMIT_TRANSITION_DESTINATION_SLOT: &str =
     "__lmNavigateEventPrecommitTransitionDestination";
 const NAVIGATE_EVENT_PRECOMMIT_TRANSITION_TYPE_SLOT: &str =
     "__lmNavigateEventPrecommitTransitionType";
+/// 拦截的导航已提交；与“滚动状态仍有效”合起来区分“提交前”和“过渡已结束”。
+pub(in crate::context_bootstrap) const NAVIGATE_EVENT_COMMITTED_SLOT: &str = "__moliNavigateEventCommitted";
 pub(super) const NAVIGATE_EVENT_SCROLL_CALLED_SLOT: &str = "__lmNavigateEventScrollCalled";
 const NAVIGATION_ACTIVE_NAVIGATE_EVENT_SLOT: &str = "__lmNavigationActiveNavigateEvent";
 pub(super) const NAVIGATION_FOCUS_RESET_EPOCH_SLOT: &str = "__lmNavigationFocusResetEpoch";
@@ -482,6 +484,7 @@ fn set_navigation_scroll_state<'s>(
         NAVIGATION_ACTIVE_SCROLL_EVENT_SLOT,
         event.into(),
     );
+    crate::context_bootstrap::set_event_private_value(scope, event, NAVIGATE_EVENT_COMMITTED_SLOT, v8::Boolean::new(scope, true).into());
     if navigate_event_private_bool(
         scope,
         event,

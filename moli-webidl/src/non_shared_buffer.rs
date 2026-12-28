@@ -37,7 +37,7 @@ impl<'s> WebIdlConverter<'s> for NonSharedBufferSource<'s> {
         context: Context,
         _options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
-        if let Some(message) = fixed_buffer_error(value, "ArrayBufferView") { return Err(WebIdlError::custom_message(message)); }
+        if let Some(message) = fixed_buffer_error(value, "ArrayBufferView") { return Err(WebIdlError::custom(message)); }
         if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) {
             return Ok(Self::View(view));
         }

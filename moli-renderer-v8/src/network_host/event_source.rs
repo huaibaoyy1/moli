@@ -20,7 +20,7 @@ pub(crate) use bindings::{
     update_event_source_stream_state,
 };
 pub(crate) use parser::{EventSourceMessage, EventSourceParser};
-pub(crate) use request::event_source_constructor_callback;
+pub(crate) use request::{event_source_constructor_callback, worker_event_source_constructor_callback};
 
 const EVENT_SOURCE_URL_SLOT: &str = "__lmEventSourceUrl";
 const EVENT_SOURCE_WITH_CREDENTIALS_SLOT: &str = "__lmEventSourceWithCredentials";

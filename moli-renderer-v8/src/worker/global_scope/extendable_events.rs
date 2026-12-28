@@ -331,7 +331,7 @@ fn extendable_event_type_argument<'s>(
     if args.length() == 0 {
         throw_type_error(
             scope,
-            &format!("Failed to construct '{constructor_name}': 1 argument required."),
+            &format!("Failed to construct '{constructor_name}': 1 argument required, but only 0 present."),
         );
         return None;
     }
@@ -508,7 +508,7 @@ fn extendable_message_event_source<'s>(
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member source is not of type Client, ServiceWorker, or MessagePort.",
+            "Failed to read the 'source' property from 'ExtendableMessageEventInit': The provided value is not of type '(Client or MessagePort or ServiceWorker)'.",
         );
         return None;
     };
@@ -517,7 +517,7 @@ fn extendable_message_event_source<'s>(
     } else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member source is not of type Client, ServiceWorker, or MessagePort.",
+            "Failed to read the 'source' property from 'ExtendableMessageEventInit': The provided value is not of type '(Client or MessagePort or ServiceWorker)'.",
         );
         None
     }
@@ -558,7 +558,7 @@ fn extendable_message_event_ports<'s>(
     let Ok(source) = v8::Local::<v8::Array>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member ports is not a sequence<MessagePort>.",
+            "Failed to read the 'ports' property from 'ExtendableMessageEventInit': The provided value cannot be converted to a sequence.",
         );
         return None;
     };
@@ -568,14 +568,14 @@ fn extendable_message_event_ports<'s>(
         let Ok(port_object) = v8::Local::<v8::Object>::try_from(port) else {
             throw_type_error(
                 scope,
-                "Failed to construct 'ExtendableMessageEvent': member ports contains a non-MessagePort value.",
+                "Failed to read the 'ports' property from 'ExtendableMessageEventInit': Failed to convert value to 'MessagePort'.",
             );
             return None;
         };
         if crate::context_bootstrap::message_port_id_from_object(scope, port_object).is_none() {
             throw_type_error(
                 scope,
-                "Failed to construct 'ExtendableMessageEvent': member ports contains a non-MessagePort value.",
+                "Failed to read the 'ports' property from 'ExtendableMessageEventInit': Failed to convert value to 'MessagePort'.",
             );
             return None;
         }

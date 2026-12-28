@@ -133,7 +133,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         resolve_navigation_navigate_target(scope, owner, &current_href, raw_url.clone())
     else {
         rv.set(
-            navigation_rejected_dom_exception_result(scope, "Invalid URL", "SyntaxError").into(),
+            navigation_rejected_dom_exception_result(scope, &format!("Invalid URL '{raw_url}'."), "SyntaxError").into(),
         );
         return;
     };
@@ -153,7 +153,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation current entry cannot be updated for a non-fully-active document.",
+                "navigate() cannot be called when the Window is detached.",
                 "InvalidStateError",
             )
             .into(),
@@ -168,7 +168,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "navigate() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -1843,7 +1843,7 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
             scope,
             "InvalidStateError",
             11,
-            "Navigation current entry cannot be updated for a non-fully-active document.",
+            "updateCurrent() cannot be called when navigation.current is null.",
         );
         return;
     }
@@ -1854,7 +1854,7 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
             scope,
             "InvalidStateError",
             11,
-            "Navigation current entry cannot be updated for an opaque origin document.",
+            "updateCurrent() cannot be called when navigation.current is null.",
         );
         return;
     }

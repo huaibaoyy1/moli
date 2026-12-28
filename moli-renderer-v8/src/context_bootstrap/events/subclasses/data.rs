@@ -72,6 +72,7 @@ const NAVIGATE_EVENT_REDIRECTED_SLOT: &str = "__lmNavigateEventRedirected";
 const NAVIGATE_EVENT_REDIRECT_HISTORY_SLOT: &str = "__lmNavigateEventRedirectHistory";
 const NAVIGATE_EVENT_FOCUS_RESET_SLOT: &str = "__lmNavigateEventFocusReset";
 const NAVIGATE_EVENT_SCROLL_CALLED_SLOT: &str = "__lmNavigateEventScrollCalled";
+use crate::context_bootstrap::navigation_events::NAVIGATE_EVENT_COMMITTED_SLOT;
 const NAVIGATE_EVENT_SCROLL_AFTER_TRANSITION_SLOT: &str = "__lmNavigateEventScrollAfterTransition";
 const NAVIGATE_EVENT_PRECOMMIT_TRANSITION_NAVIGATION_SLOT: &str =
     "__lmNavigateEventPrecommitTransitionNavigation";
@@ -786,32 +787,38 @@ fn set_navigate_event_private_bool<'s>(
     );
 }
 
-fn navigate_event_can_use_navigation_api<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
-) -> bool {
-    let synthetic = navigate_event_private_bool(scope, event, NAVIGATE_EVENT_SYNTHETIC_SLOT, true);
-    let can_intercept =
-        crate::context_bootstrap::event_bool_attribute(scope, event, "canIntercept");
-    !synthetic && can_intercept
+/// 事件是否由真实导航派发；页面自己 `new` 出来的不是。
+fn navigate_event_is_synthetic<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> bool {
+    navigate_event_private_bool(scope, event, NAVIGATE_EVENT_SYNTHETIC_SLOT, true)
 }
 
-fn navigate_event_throw_synthetic_security_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "SecurityError",
-        18,
-        "This NavigateEvent was not created by an ongoing navigation.",
-    );
+fn navigate_event_throw_invalid_state(scope: &mut v8::PinScope<'_, '_>, message: &str) {
+    throw_dom_exception(scope, "InvalidStateError", 11, message);
 }
 
-fn navigate_event_throw_invalid_state(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "InvalidStateError",
-        11,
-        "This NavigateEvent is no longer dispatching or its navigation target is detached.",
-    );
+/// 事件所属窗口的来源与当前地址，用于跨源报错文字。
+fn navigate_event_window_origin_and_url<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> Option<(String, String)> {
+    let target = crate::context_bootstrap::event_backing(scope, event).get(scope, v8str(scope, "target").into())?;
+    let owner = runtime_window_owner(scope, v8::Local::<v8::Object>::try_from(target).ok()?);
+    let child = if runtime_window_is_global(scope, owner) { None } else { child_browsing_context_handle_for_runtime_owner(scope, owner) };
+    // SAFETY: bridge 在当前回调期间持有 host。
+    let host = unsafe { &*context_host_ptr_from_global_bridge(scope)? };
+    Some(match child {
+        Some(child) => (
+            host.child_document_security_origin(child).map(|origin| origin.ascii_serialization()).unwrap_or_else(|| "null".to_owned()),
+            host.document_url_for_child_context(child).to_string(),
+        ),
+        None => (host.document_security_origin(host.document_handle()).ascii_serialization(), host.document_url().to_string()),
+    })
+}
+
+fn navigate_event_destination_url<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> String {
+    crate::context_bootstrap::event_backing(scope, event)
+        .get(scope, v8str(scope, "destination").into())
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+        .and_then(|destination| destination.get(scope, v8str(scope, "url").into()))
+        .map(|url| url.to_rust_string_lossy(scope))
+        .unwrap_or_default()
 }
 
 fn navigate_event_is_dispatching<'s>(
@@ -844,18 +851,33 @@ fn navigate_event_target_is_connected(
     unsafe { &*host_ptr }.dom_host().is_connected(child_handle)
 }
 
-fn navigate_event_can_intercept_now<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
-) -> bool {
-    if !navigate_event_is_dispatching(scope, event) {
+/// `intercept()` 的前置检查，顺序与报错文字同 Chrome；`precommit` 表示传了 `precommitHandler`。返回 false 时已抛出异常。
+fn navigate_event_require_interceptable<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>, precommit: bool) -> bool {
+    if navigate_event_is_synthetic(scope, event) {
+        throw_dom_exception(scope, "SecurityError", 18, "intercept() may only be called on a trusted event.");
         return false;
     }
     if crate::context_bootstrap::event_bool_attribute(scope, event, "defaultPrevented") {
+        navigate_event_throw_invalid_state(scope, "intercept() may not be called if the event has been canceled.");
         return false;
     }
-    navigate_event_target_is_connected(scope, event)
-        || navigate_event_private_bool(scope, event, NAVIGATE_EVENT_INTERCEPTED_SLOT, false)
+    if !crate::context_bootstrap::event_bool_attribute(scope, event, "canIntercept") {
+        let destination = navigate_event_destination_url(scope, event);
+        let (origin, url) = navigate_event_window_origin_and_url(scope, event).unwrap_or_default();
+        throw_dom_exception(scope, "SecurityError", 18, format!("A navigation with URL '{destination}' cannot be intercepted by in a window with origin '{origin}' and URL '{url}'."));
+        return false;
+    }
+    let attached = navigate_event_target_is_connected(scope, event) || navigate_event_private_bool(scope, event, NAVIGATE_EVENT_INTERCEPTED_SLOT, false);
+    if !navigate_event_is_dispatching(scope, event) || !attached {
+        navigate_event_throw_invalid_state(scope, "intercept() may only be called while the navigate event is being dispatched.");
+        return false;
+    }
+    if precommit && !crate::context_bootstrap::event_bool_attribute(scope, event, "cancelable") {
+        // Chrome 原文就少一个空格。
+        navigate_event_throw_invalid_state(scope, "intercept() may only be called with a precommitHandler when thenavigate event is cancelable.");
+        return false;
+    }
+    true
 }
 
 fn navigate_event_intercept_callback<'s>(
@@ -877,18 +899,7 @@ fn navigate_event_intercept_callback<'s>(
             return;
         }
     };
-    if !navigate_event_can_use_navigation_api(scope, event) {
-        navigate_event_throw_synthetic_security_error(scope);
-        return;
-    }
-    if !navigate_event_can_intercept_now(scope, event) {
-        navigate_event_throw_invalid_state(scope);
-        return;
-    }
-    if options.precommit_handler.is_some()
-        && !crate::context_bootstrap::event_bool_attribute(scope, event, "cancelable")
-    {
-        navigate_event_throw_invalid_state(scope);
+    if !navigate_event_require_interceptable(scope, event, options.precommit_handler.is_some()) {
         return;
     }
     set_navigate_event_private_bool(scope, event, NAVIGATE_EVENT_INTERCEPTED_SLOT, true);
@@ -1055,13 +1066,13 @@ fn precommit_controller_event<'s>(
     if !get_private_value(scope, backing, PRECOMMIT_CONTROLLER_ACTIVE_SLOT)
         .is_some_and(|value| value.is_true())
     {
-        navigate_event_throw_invalid_state(scope);
+        navigate_event_throw_invalid_state(scope, "navigation has already committed.");
         return None;
     }
     let event = get_private_value(scope, controller, PRECOMMIT_CONTROLLER_EVENT_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     if !navigate_event_target_is_connected(scope, event) {
-        navigate_event_throw_invalid_state(scope);
+        navigate_event_throw_invalid_state(scope, "navigation has already committed.");
         return None;
     }
     Some(event)
@@ -1131,14 +1142,14 @@ fn precommit_controller_redirect_callback<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();
     if matches!(navigation_type.as_str(), "reload" | "traverse") {
-        navigate_event_throw_invalid_state(scope);
+        navigate_event_throw_invalid_state(scope, "redirect() may only be used on push and replace navigations.");
         return;
     }
     let Some(destination) = crate::context_bootstrap::event_backing(scope, event)
         .get(scope, v8str(scope, "destination").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else {
-        navigate_event_throw_invalid_state(scope);
+        navigate_event_throw_invalid_state(scope, "navigation has already committed.");
         return;
     };
     let base = destination
@@ -1153,7 +1164,7 @@ fn precommit_controller_redirect_callback<'s>(
     let base_url = match Url::parse(&base) {
         Ok(url) => url,
         Err(_) => {
-            navigate_event_throw_invalid_state(scope);
+            navigate_event_throw_invalid_state(scope, "navigation has already committed.");
             return;
         }
     };
@@ -1164,18 +1175,14 @@ fn precommit_controller_redirect_callback<'s>(
                 scope,
                 "SyntaxError",
                 12,
-                "Failed to execute 'redirect' on 'NavigationPrecommitController': Invalid URL.",
+                format!("Invalid URL '{raw_url}'."),
             );
             return;
         }
     };
     if !moli_url::same_origin(&base_url, &redirected) {
-        throw_dom_exception(
-            scope,
-            "SecurityError",
-            18,
-            "Failed to execute 'redirect' on 'NavigationPrecommitController': Cannot redirect to a cross-origin URL.",
-        );
+        let (origin, url) = navigate_event_window_origin_and_url(scope, event).unwrap_or_default();
+        throw_dom_exception(scope, "SecurityError", 18, format!("Cannot redirect to '{redirected}' in a document with origin '{origin}' and URL '{url}'."));
         return;
     }
     let options_value = args.get(1);
@@ -1237,13 +1244,7 @@ fn navigate_event_defer_page_swap_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let event = args.this();
-    if !navigate_event_can_use_navigation_api(scope, event) {
-        navigate_event_throw_synthetic_security_error(scope);
-        return;
-    }
-    if !navigate_event_can_intercept_now(scope, event) {
-        navigate_event_throw_invalid_state(scope);
-    }
+    navigate_event_require_interceptable(scope, event, false);
 }
 
 fn navigate_event_scroll_callback<'s>(
@@ -1252,27 +1253,30 @@ fn navigate_event_scroll_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let event = args.this();
-    if !navigate_event_can_use_navigation_api(scope, event) {
-        navigate_event_throw_synthetic_security_error(scope);
+    if navigate_event_is_synthetic(scope, event) {
+        throw_dom_exception(scope, "SecurityError", 18, "scroll() may only be called on a trusted event.");
         return;
     }
-    let intercepted =
-        navigate_event_private_bool(scope, event, NAVIGATE_EVENT_INTERCEPTED_SLOT, false);
-    let default_prevented =
-        crate::context_bootstrap::event_bool_attribute(scope, event, "defaultPrevented");
-    let already_scrolled =
-        navigate_event_private_bool(scope, event, NAVIGATE_EVENT_SCROLL_CALLED_SLOT, false);
     let active = crate::context_bootstrap::event_backing(scope, event)
         .get(scope, v8str(scope, "target").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .is_some_and(|navigation| navigation_scroll_event_is_active(scope, navigation, event));
-    if !intercepted
-        || default_prevented
-        || already_scrolled
-        || !active
-        || navigate_event_is_dispatching(scope, event)
-    {
-        navigate_event_throw_invalid_state(scope);
+    // 顺序与文字同 Chrome：已取消、未拦截、未提交、已结束、重复调用。
+    let problem = if crate::context_bootstrap::event_bool_attribute(scope, event, "defaultPrevented") {
+        "scroll() may not be called if the event has been canceled."
+    } else if !navigate_event_private_bool(scope, event, NAVIGATE_EVENT_INTERCEPTED_SLOT, false) {
+        "intercept() must be called before scroll()"
+    } else if !navigate_event_private_bool(scope, event, NAVIGATE_EVENT_COMMITTED_SLOT, false) {
+        "scroll() may not be called before commit."
+    } else if !active {
+        "scroll() may not be called after transition completes"
+    } else if navigate_event_private_bool(scope, event, NAVIGATE_EVENT_SCROLL_CALLED_SLOT, false) {
+        "scroll() already called"
+    } else {
+        ""
+    };
+    if !problem.is_empty() {
+        navigate_event_throw_invalid_state(scope, problem);
         return;
     }
     set_navigate_event_private_bool(scope, event, NAVIGATE_EVENT_SCROLL_CALLED_SLOT, true);

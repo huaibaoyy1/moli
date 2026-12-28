@@ -32,16 +32,12 @@ pub(in crate::context_bootstrap) fn submit_event_respond_with_callback<'s>(
     let event = args.this();
     let agent_invoked = event_private_value(scope, event, SUBMIT_EVENT_AGENT_INVOKED_SLOT)
         .is_some_and(|value| value.is_true());
-    if !agent_invoked
-        || !event_bool_attribute(scope, event, "defaultPrevented")
-        || !event_is_dispatching(scope, event)
-    {
-        crate::native_bridge::throw_dom_exception(
-            scope,
-            "InvalidStateError",
-            11,
-            "respondWith requires an agent-invoked submit event during dispatch after preventDefault()",
-        );
+    let problem = if !agent_invoked { "You can only call respondWith on an submit event that has agentInvoked == true." }
+        else if !event_bool_attribute(scope, event, "defaultPrevented") { "To call respondWith, you must first call preventDefault." }
+        else if !event_is_dispatching(scope, event) { "To call respondWith, the event must be currently being dispatched." }
+        else { "" };
+    if !problem.is_empty() {
+        crate::native_bridge::throw_dom_exception(scope, "InvalidStateError", 11, problem);
         return;
     }
     set_event_private_value(

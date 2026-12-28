@@ -68,7 +68,7 @@ pub(super) fn service_worker_registration_show_notification_callback<'s>(
                 scope,
                 v8str(
                     scope,
-                    "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': notification permission has not been granted.",
+                    "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': No notification permission has been granted for this origin.",
                 ),
             ),
         );
@@ -223,7 +223,7 @@ pub(super) fn service_worker_sync_manager_register_callback<'s>(
     if permission_state != "granted" {
         let reason = worker_dom_exception_value(
             scope,
-            "Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         let _ = resolver.reject(scope, reason);
@@ -351,7 +351,7 @@ pub(super) fn service_worker_periodic_sync_manager_register_callback<'s>(
     if permission_state != "granted" {
         let reason = worker_dom_exception_value(
             scope,
-            "Periodic Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         let _ = resolver.reject(scope, reason);

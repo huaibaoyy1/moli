@@ -126,7 +126,7 @@ pub(super) fn navigation_back_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -150,7 +150,7 @@ pub(super) fn navigation_forward_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -177,7 +177,7 @@ pub(super) fn navigation_traverse_to_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -197,7 +197,8 @@ pub(super) fn navigation_traverse_to_callback<'s>(
         .position(|entry| entry.borrow().key.as_str() == target_key)
         .map(|index| index as u32);
     let Some(target_index) = target_index else {
-        rv.set(navigation_rejected_invalid_state_result(scope, "Invalid key").into());
+        let message = if navigation_document_is_active(scope, owner) { "Invalid key" } else { "traverseTo()/back()/forward() cannot be called when the Window is detached." };
+        rv.set(navigation_rejected_invalid_state_result(scope, message).into());
         return;
     };
     let info = navigation_traversal_info_arg(scope, &args, 1);
@@ -236,7 +237,7 @@ pub(super) fn navigation_reload_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation current entry cannot be updated for a non-fully-active document.",
+                "reload() cannot be called when the Window is detached.",
             )
             .into(),
         );
@@ -246,7 +247,7 @@ pub(super) fn navigation_reload_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "reload() cannot be called during unload or beforeunload.",
             )
             .into(),
         );

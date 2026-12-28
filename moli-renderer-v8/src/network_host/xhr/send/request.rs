@@ -230,7 +230,7 @@ pub(crate) fn convert_xhr_send_body_from_args<'s>(
 fn validate_xhr_buffer_source(
     value: v8::Local<'_, v8::Value>,
 ) -> Result<(), crate::webidl::WebIdlError> {
-    crate::webidl::fixed_buffer_error(value, "ArrayBufferView").map_or(Ok(()), |message| Err(crate::webidl::WebIdlError::custom_message(message)))
+    crate::webidl::fixed_buffer_error(value, "ArrayBufferView").map_or(Ok(()), |message| Err(crate::webidl::WebIdlError::custom(message)))
 }
 
 fn xhr_request_headers(

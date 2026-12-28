@@ -20,7 +20,7 @@ pub(in crate::context_bootstrap) fn require_fully_active_history_owner<'s>(
     }
     throw_dom_exception_value(
         scope,
-        "The associated Document is not fully active.",
+        "May not use a History object associated with a Document that is not fully active",
         "SecurityError",
     );
     None

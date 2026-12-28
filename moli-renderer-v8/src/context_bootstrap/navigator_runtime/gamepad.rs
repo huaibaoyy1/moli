@@ -25,7 +25,7 @@ pub(super) fn navigator_get_gamepads_callback<'s>(
                 return;
             }
             if host.document_permissions_policy_for_owner(identity.dispatch_scope()).is_some_and(|policy| !policy.gamepad_enabled()) {
-                webidl::throw_dom_exception(scope, "SecurityError", "Access to gamepads is disallowed by permissions policy.");
+                webidl::throw_dom_exception(scope, "SecurityError", "Access to the feature \"gamepad\" is disallowed by permissions policy.");
                 return;
             }
         }

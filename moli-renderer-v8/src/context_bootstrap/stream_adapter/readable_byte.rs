@@ -1410,7 +1410,7 @@ fn validate_respond<'s>(
     let Some(descriptor) = head_descriptor(scope, stream) else {
         return Err(byte_stream_type_error(
             scope,
-            "The BYOB request has been invalidated",
+            "Cannot respond to an invalidated ReadableStreamBYOBRequest",
         ));
     };
     let state = descriptor
@@ -1636,7 +1636,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_request_respond_callbac
         }
     };
     let Some(mut descriptor) = controller_snapshot.live_head(scope, stream, plan.source()) else {
-        throw_type_error(scope, "The BYOB request has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     };
     if let Err(error) = transfer_descriptor_buffer(scope, &mut descriptor)

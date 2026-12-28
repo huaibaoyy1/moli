@@ -87,7 +87,7 @@ fn feature_name(
     args: &v8::FunctionCallbackArguments<'_>,
 ) -> Option<String> {
     if args.length() == 0 {
-        throw_type_error(scope, "1 argument required");
+        throw_type_error(scope, "1 argument required, but only 0 present.");
         return None;
     }
     args.get(0)

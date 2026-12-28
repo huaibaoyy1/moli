@@ -199,7 +199,7 @@ fn clipboard_item_write_validation_promise<'s>(
     if custom_format_count > 100 {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "The ClipboardItem contains too many custom formats.",
+            "Number of custom formats exceeds the max limit which is set to 100.",
             "NotAllowedError",
         );
         return rejected_promise(scope, reason);
@@ -282,9 +282,10 @@ fn clipboard_validate_write_entry_callback<'s>(
         return;
     }
     if blob::blob_mime_type_from_object(scope, object).as_deref() != Some(mime_type.as_str()) {
+        let actual = blob::blob_mime_type_from_object(scope, object).unwrap_or_default();
         throw_dom_exception(
             scope,
-            "The ClipboardItem representation type does not match its Blob type.",
+            &format!("Type {mime_type} does not match the blob's type {actual}"),
             "NotAllowedError",
         );
     }
@@ -367,7 +368,7 @@ fn clipboard_store_validated_item_callback<'s>(
     if clipboard_permission_denied(scope, clipboard, "clipboard-write") {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "Clipboard write permission denied.",
+            "Write permission denied.",
             "NotAllowedError",
         );
         let _ = resolver.reject(scope, reason);
