@@ -287,11 +287,13 @@ pub(crate) fn html_element_constructor_callback<'s>(
         &active_constructor_name,
     ) {
         let definition = unsafe { &*host_ptr }.custom_element_definition_for_constructor(scope, new_target);
-        throw_type_error(scope, match definition {
+        let reason = match definition {
             Some((registry, _, None)) if !registry.is_scoped() => "Illegal constructor: autonomous custom elements must extend HTMLElement",
             Some((registry, _, Some(_))) if !registry.is_scoped() => "Illegal constructor: localName does not match the HTML element interface",
             _ => "Illegal constructor",
-        });
+        };
+        // `Illegal ` 开头的正文不会自动补前缀，这里写全。
+        throw_type_error(scope, &format!("Failed to construct '{active_constructor_name}': {reason}"));
         return;
     }
     match unsafe { &mut *host_ptr }.take_pending_custom_element_wrapper_for(scope, new_target) {

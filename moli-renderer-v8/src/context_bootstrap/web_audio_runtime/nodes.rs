@@ -682,6 +682,7 @@ fn write_frequency_response<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Fun
             throw_type_error(scope, &format!("parameter {} is not of type 'Float32Array'.", index + 1));
             return;
         };
+        if let Some(message) = webidl::fixed_buffer_error(array.into(), "Float32Array") { throw_type_error(scope, &message); return; }
         arrays.push(array);
     }
     let length = arrays[0].length();
@@ -708,7 +709,7 @@ pub(super) fn biquad_frequency_response<'s>(scope: &mut v8::PinScope<'s, '_>, ar
     let nyquist = audio_context_sample_rate(scope, context) / 2.0;
     let kind = bulk_value(scope, node, "BiquadFilterNode::type").map(|kind| kind.to_rust_string_lossy(scope)).unwrap_or_default();
     let mut value = |name| param_value(scope, node, INTERFACE, name).unwrap_or(0.0);
-    let frequency = value("frequency") / nyquist * (value("detune") / 1200.0).exp2();
+    let frequency = value("frequency") / nyquist * super::response::power(2.0, value("detune") / 1200.0);
     let filter = biquad(&kind, frequency, value("Q"), value("gain"));
     write_frequency_response(scope, &args, nyquist, &filter);
 }

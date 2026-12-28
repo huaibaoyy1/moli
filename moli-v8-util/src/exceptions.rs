@@ -7,7 +7,7 @@ use crate::strings::{v8_string, v8str};
 const CONTEXT_PENDING_SLOT: &str = "__moliExceptionContextPending";
 
 /// 已经写明操作对象的开头；`Failed to parse …`、`Failed to read the 'x' property from …` 等仍是正文，需要再补外层。
-const COMPLETE_PREFIXES: [&str; 9] = ["Failed to execute '", "Failed to construct '", "Failed to set the '", "Failed to read a", "Failed to set a", "Failed to enumerate", "Failed to delete", "Failed to register", "Failed to fetch"];
+const COMPLETE_PREFIXES: [&str; 10] = ["Failed to execute '", "Failed to construct '", "Failed to set the '", "Failed to read a", "Failed to set a", "Failed to enumerate", "Failed to delete a", "Failed to delete the '", "Failed to register", "Failed to fetch"];
 
 /// 去掉各层“Failed to execute 'x' on 'Y': ”之类的位置前缀，返回最内层原文。
 ///

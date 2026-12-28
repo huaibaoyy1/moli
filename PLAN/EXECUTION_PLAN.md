@@ -1273,3 +1273,11 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - Streams 报错改为 Chrome 156 原文：代码已写，**未编译、未测试**。
 - 待改清单：`doc/evidence/s395/error-text-{window,worker}.txt`（C 为 Chrome，M 为 Moli 旧包；基于第二批正式包）。依次为 Cache/StorageBucket、Worker 选项、structuredClone/postMessage、OPFS、SubtleCrypto、其余零散项，再改 `graph` 用例查到的接口不符。
 - 恢复条件：先看上述单测结果，再编译 Streams 改动，修完后用新包重跑 `scripts/chrome-diff` 的 error-text、graph、call-errors、bad-receiver、own-keys 与全套回归。
+
+## S396 WebRTC 应答方模拟（待开始，2026-12-28 用户批准，排在 S395 验收之后）
+
+- 目标：应答方与连接过程全部在 Rust 里模拟，不访问网卡、真实 IP、STUN，不发 UDP。
+- 范围：`setRemoteDescription` 保存并校验描述、`createAnswer`、信令状态机、`addTrack`/`removeTrack`/`setConfiguration`/`restartIce`、`getStats`；同一页里的两个连接互相接通（ICE、DTLS、连接状态依次变化，数据通道打开并互发消息）；对端不在本页时停在 `checking` 后变 `failed`。
+- 依据：Chrome 156 实录 `doc/evidence/s396/`，事件顺序、SDP、统计字段以它为准。
+- 恢复条件：S395 单测全过、arm64 包对照验收通过。
+

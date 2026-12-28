@@ -17,7 +17,10 @@ impl Coefficients {
     }
 
     /// 返回归一化频率（1 为奈奎斯特频率）处的幅度与相位；超出 0 到 1 时均为 NaN。
+    ///
+    /// Chrome 先把归一化频率存成单精度再计算，这里同样取舍，否则末位不同。
     pub(super) fn response(&self, frequency: f64) -> (f32, f32) {
+        let frequency = f64::from(frequency as f32);
         if !(0.0..=1.0).contains(&frequency) { return (f32::NAN, f32::NAN); }
         let (sin, cos) = (-std::f64::consts::PI * frequency).sin_cos();
         let (top_re, top_im) = polynomial(&self.numerator, cos, sin);
@@ -34,17 +37,20 @@ fn polynomial(coefficients: &[f64], re: f64, im: f64) -> (f64, f64) {
     coefficients.iter().rev().fold((0.0, 0.0), |(sum_re, sum_im), coefficient| (sum_re * re - sum_im * im + coefficient, sum_re * im + sum_im * re))
 }
 
+/// 单精度结果的幂；Chrome 对失谐、增益和 Q 的换算都用单精度。
+pub(super) fn power(base: f64, exponent: f64) -> f64 { f64::from(base.powf(exponent) as f32) }
+
 /// 计算二阶滤波器系数；`frequency` 为归一化频率，`q` 在低通与高通中以分贝计，`gain` 以分贝计。
 pub(super) fn biquad(kind: &str, frequency: f64, q: f64, gain: f64) -> Coefficients {
     let frequency = frequency.clamp(0.0, 1.0);
     let edge = frequency == 0.0 || frequency == 1.0;
     let (sin, cos) = (std::f64::consts::PI * frequency).sin_cos();
-    let amplitude = 10_f64.powf(gain / 40.0);
+    let amplitude = power(10.0, gain / 40.0);
     match kind {
         "lowpass" if edge => Coefficients::gain(frequency),
         "highpass" if edge => Coefficients::gain(1.0 - frequency),
         "lowpass" | "highpass" => {
-            let alpha = sin / (2.0 * 10_f64.powf(q / 20.0));
+            let alpha = sin / (2.0 * power(10.0, q / 20.0));
             let (middle, outer) = if kind == "lowpass" { (1.0 - cos, (1.0 - cos) / 2.0) } else { (-1.0 - cos, (1.0 + cos) / 2.0) };
             Coefficients::new([outer, middle, outer], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
         }
@@ -87,7 +93,7 @@ mod tests {
     /// 期望值取自 Chrome 156：频率 1000 Hz、detune 100、Q 2、gain 6、采样率 44100，在 100、1000、5000 Hz 处的幅度。
     #[test]
     fn biquad_response_matches_chrome() {
-        let frequency = 1000.0 / 22050.0 * (100.0_f64 / 1200.0).exp2();
+        let frequency = 1000.0 / 22050.0 * super::power(2.0, 100.0 / 1200.0);
         for (kind, expected) in [
             ("lowpass", [1.006_091_2, 1.320_059_2, 0.042_488_45]),
             ("highpass", [0.008_929_537, 1.175_550_6, 1.028_604_4]),

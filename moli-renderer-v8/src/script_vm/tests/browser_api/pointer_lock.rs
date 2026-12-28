@@ -117,6 +117,6 @@ async fn activated_pointer_lock_reports_unsupported_after_observable_option_conv
     assert_eq!(
         vm.eval("__pointerLockUnsupported.join('|')")
             .expect("unsupported pointer lock result should evaluate"),
-        "error|NotSupportedError",
+        "error|WrongDocumentError",
     );
 }

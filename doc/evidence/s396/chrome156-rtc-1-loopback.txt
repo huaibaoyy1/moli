@@ -1,0 +1,50 @@
+negotiationneeded a sig=stable gath=new ice=new conn=new
+offer
+signalingstatechange a sig=have-local-offer gath=new ice=new conn=new
+aSLD
+icegatheringstatechange a sig=have-local-offer gath=gathering ice=new conn=new
+signalingstatechange b sig=have-remote-offer gath=new ice=new conn=new
+bSRD true
+answer
+signalingstatechange b sig=stable gath=new ice=new conn=new
+bSLD
+icegatheringstatechange b sig=stable gath=gathering ice=new conn=new
+signalingstatechange a sig=stable gath=gathering ice=new conn=new
+aSRD
+candidate a host/udp
+added a
+candidate b host/udp
+added b
+iceconnectionstatechange b sig=stable gath=gathering ice=checking conn=new
+connectionstatechange b sig=stable gath=gathering ice=checking conn=connecting
+iceconnectionstatechange a sig=stable gath=gathering ice=checking conn=new
+iceconnectionstatechange b sig=stable gath=gathering ice=connected conn=connecting
+iceconnectionstatechange a sig=stable gath=gathering ice=connected conn=new
+connectionstatechange a sig=stable gath=gathering ice=connected conn=connecting
+icegatheringstatechange a sig=stable gath=complete ice=connected conn=connecting
+candidate a null
+added a
+icegatheringstatechange b sig=stable gath=complete ice=connected conn=connecting
+candidate b null
+added b
+connectionstatechange b sig=stable gath=complete ice=connected conn=connected
+dc a open open 
+datachannel b sig=stable gath=complete ice=connected conn=connected
+got x 1 open arraybuffer
+dc b open open 
+dc a bufferedamountlow open 
+connectionstatechange a sig=stable gath=complete ice=connected conn=connected
+dc b message open string:hi
+dc b message open object:[object ArrayBuffer]
+dc b bufferedamountlow open 
+dc a message open string:yo
+STATS [{"id":"CF15:D8:FE:F0:B2:0E:6A:B2:67:35:7C:C3:67:D7:16:2B:8A:52:F7:DC:A2:6A:AC:4A:5C:8E:BC:24:C0:B9:13:06","timestamp":1798442784818.526,"type":"certificate","base64Certificate":"MIIBFDCBvKADAgECAghFxyWjZtku4DAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAZXZWJSVEMwHhcNMjYxMjI3MDcyNjI0WhcNMjcwMTI3MDcyNjI0WjARMQ8wDQYDVQQDDAZXZWJSVEMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARjjWw1bFZfMC0SWyM5EIZN2cQRabLjOB1etbdDUMbSu2SFULEEqyGvGBPzD8QbSpGJ0xdtc/wRuwDfU5izUGcFMAoGCCqGSM49BAMCA0cAMEQCIBy0qxljT087TZ8sKmk+yQvCbltKIwXkLd9Bg6bIR251AiBJWGljwgySwTXtNFtvZOuG86lL9gBRzkslgIDMPjCjXQ==","fingerprint":"15:D8:FE:F0:B2:0E:6A:B2:67:35:7C:C3:67:D7:16:2B:8A:52:F7:DC:A2:6A:AC:4A:5C:8E:BC:24:C0:B9:13:06","fingerprintAlgorithm":"sha-256"},{"id":"CFB8:1D:1E:C2:7B:8B:A1:63:DD:4A:96:5F:77:1A:40:10:A3:81:43:B5:AD:69:CD:D1:71:5B:20:0B:3D:EF:CD:BF","timestamp":1798442784818.526,"type":"certificate","base64Certificate":"MIIBFTCBvKADAgECAghX1Vzv4AARQjAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAZXZWJSVEMwHhcNMjYxMjI3MDcyNjI0WhcNMjcwMTI3MDcyNjI0WjARMQ8wDQYDVQQDDAZXZWJSVEMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAStcCzTH4tfeL854MIyHQcunL6DrPj1BMF5aeJPdO1hlJGPx0xSH0ht9E8JPFZ/dOFr38XvPDpiiWzyOzW0v30ZMAoGCCqGSM49BAMCA0gAMEUCIBD2aHIe/TycF5CzZy/XI9aLdrq0b1aivElqTT54dizUAiEArWS1niWmKROQwRT0CGEUJr5n9iKc/Izs1AUQ//Lv4QM=","fingerprint":"B8:1D:1E:C2:7B:8B:A1:63:DD:4A:96:5F:77:1A:40:10:A3:81:43:B5:AD:69:CD:D1:71:5B:20:0B:3D:EF:CD:BF","fingerprintAlgorithm":"sha-256"},{"id":"CPUhSgCTFo_wyjnZDQ9","timestamp":1798442784818.526,"type":"candidate-pair","bytesDiscardedOnSend":0,"bytesReceived":2433,"bytesSent":2289,"consentRequestsSent":2,"currentRoundTripTime":0,"lastPacketReceivedTimestamp":1798442784618,"lastPacketSentTimestamp":1798442784319,"localCandidateId":"IUhSgCTFo","nominated":true,"packetsDiscardedOnSend":0,"packetsReceived":11,"packetsSent":11,"priority":9079290933572287000,"remoteCandidateId":"IwyjnZDQ9","requestsReceived":3,"requestsSent":3,"responsesReceived":3,"responsesSent":3,"state":"succeeded","totalRoundTripTime":0.006,"transportId":"T01","writable":true},{"id":"D1","timestamp":1798442784818.526,"type":"data-channel","bytesReceived":2,"bytesSent":4,"dataChannelIdentifier":1,"label":"x","messagesReceived":1,"messagesSent":2,"protocol":"","state":"open"},{"id":"IUhSgCTFo","timestamp":1798442784818.526,"type":"local-candidate","address":"","candidateType":"host","foundation":"373440710","ip":"","isRemote":false,"networkType":"unknown","port":48644,"priority":2113937151,"protocol":"udp","transportId":"T01","usernameFragment":"uLEg"},{"id":"IcvuBsrTR","timestamp":1798442784818.526,"type":"local-candidate","address":"","candidateType":"host","foundation":"3573750978","ip":"","isRemote":false,"networkType":"unknown","port":50099,"priority":2113939711,"protocol":"udp","transportId":"T01","usernameFragment":"uLEg"},{"id":"IwyjnZDQ9","timestamp":1798442784818.526,"type":"remote-candidate","address":"","candidateType":"host","foundation":"1320643933","ip":"","isRemote":true,"port":37161,"priority":2113937151,"protocol":"udp","transportId":"T01","usernameFragment":"6b1W"},{"id":"P","timestamp":1798442784818.526,"type":"peer-connection","dataChannelsClosed":0,"dataChannelsOpened":1},{"id":"T01","timestamp":1798442784818.526,"type":"transport","bytesReceived":2433,"bytesSent":2289,"dtlsCipher":"TLS_AES_128_GCM_SHA256","dtlsRole":"server","dtlsState":"connected","iceLocalUsernameFragment":"uLEg","iceRole":"controlling","iceState":"connected","localCertificateId":"CFB8:1D:1E:C2:7B:8B:A1:63:DD:4A:96:5F:77:1A:40:10:A3:81:43:B5:AD:69:CD:D1:71:5B:20:0B:3D:EF:CD:BF","packetsReceived":11,"packetsSent":11,"remoteCertificateId":"CF15:D8:FE:F0:B2:0E:6A:B2:67:35:7C:C3:67:D7:16:2B:8A:52:F7:DC:A2:6A:AC:4A:5C:8E:BC:24:C0:B9:13:06","selectedCandidatePairChanges":1,"selectedCandidatePairId":"CPUhSgCTFo_wyjnZDQ9","srtpCipher":"SRTP_AES128_CM_HMAC_SHA1_80","tlsVersion":"FEFC"}]
+SCTP connected,262144,65535,connected,connected,,
+dc b closing closing 
+dc a close closed 
+dc b close closed 
+a sig=closed gath=complete ice=closed conn=closed
+b sig=stable gath=complete ice=connected conn=connected
+OFFER "v=0\r\no=- 8375288813462792570 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:uLEg\r\na=ice-pwd:Vm5DmnvN/xvWTYyIc2qgMJV0\r\na=ice-options:trickle\r\na=fingerprint:sha-256 B8:1D:1E:C2:7B:8B:A1:63:DD:4A:96:5F:77:1A:40:10:A3:81:43:B5:AD:69:CD:D1:71:5B:20:0B:3D:EF:CD:BF\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"
+ANSWER "v=0\r\no=- 7531586223004146655 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:6b1W\r\na=ice-pwd:zlU7o7sC48lvgL7Eogx5V0xa\r\na=ice-options:trickle\r\na=fingerprint:sha-256 15:D8:FE:F0:B2:0E:6A:B2:67:35:7C:C3:67:D7:16:2B:8A:52:F7:DC:A2:6A:AC:4A:5C:8E:BC:24:C0:B9:13:06\r\na=setup:active\r\na=mid:0\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"
+LOCAL "v=0\r\no=- 8375288813462792570 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=candidate:373440710 1 udp 2113937151 769add1d-42a3-4367-9376-54ffff8cdc44.local 48644 typ host generation 0 network-cost 999\r\na=ice-ufrag:uLEg\r\na=ice-pwd:Vm5DmnvN/xvWTYyIc2qgMJV0\r\na=ice-options:trickle\r\na=fingerprint:sha-256 B8:1D:1E:C2:7B:8B:A1:63:DD:4A:96:5F:77:1A:40:10:A3:81:43:B5:AD:69:CD:D1:71:5B:20:0B:3D:EF:CD:BF\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"

@@ -362,6 +362,7 @@ pub(super) fn connect<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let source = args.this();
     let context = require_node_context(scope, source)?;
+    if args.length() == 0 { throw_type_error(scope, "1 argument required, but only 0 present."); return None; }
     let Some(target) = target(scope, args.get(0)) else {
         throw_type_error(scope, if args.length() > 2 { "parameter 1 is not of type 'AudioNode'." } else { "Overload resolution failed." });
         return None;

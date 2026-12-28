@@ -1,5 +1,5 @@
 use super::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, global_constructor_object,
+    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
     simple_event_target_add_event_listener_callback, simple_event_target_dispatch_event_callback,
     simple_event_target_remove_event_listener_callback, simple_object_event_set_ordered_handler,
     structured_clone_value_for_storage,
@@ -869,20 +869,20 @@ pub(crate) fn build_notification_object_from_snapshot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     snapshot: &ServiceWorkerNotificationSnapshot,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let constructor = global_constructor_object(scope, "Notification")
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let title = v8_string(scope, &snapshot.title)?;
+    // ServiceWorker 里页面不能构造 `Notification`，因此直接建对象，不经构造函数。
+    let notification = super::constructors::data_objects::new_interface_object(scope, "Notification")?;
     let data = crate::context_bootstrap::structured_deserialize_value(scope, &snapshot.data)
         .unwrap_or_else(|| v8::null(scope).into());
-    let init = ObjectLiteralDeclaration::bind(scope);
-    init.set_string_property(scope, "data", data);
-    if let Some(tag) = v8_string(scope, &snapshot.tag) {
-        init.set_string_property(scope, "tag", tag.into());
-    }
-    apply_notification_metadata_init(scope, &init, &snapshot.metadata);
-    let notification = constructor.new_instance(scope, &[title.into(), init.into_value()])?;
-    set_notification_actions_slot(scope, notification, &snapshot.actions);
-    set_notification_record_slots(scope, notification, snapshot.registration_id, snapshot.id);
+    initialize_notification_object(
+        scope,
+        notification,
+        snapshot.title.clone(),
+        snapshot.tag.clone(),
+        snapshot.metadata.clone(),
+        data,
+        snapshot.actions.clone(),
+        Some((snapshot.registration_id, snapshot.id)),
+    );
     Some(notification)
 }
 
@@ -933,54 +933,6 @@ fn initialize_notification_object<'s>(
     }
 }
 
-fn apply_notification_metadata_init<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    init: &ObjectLiteralDeclaration<'s>,
-    metadata: &ServiceWorkerNotificationMetadata,
-) {
-    set_string_property(scope, init, "dir", &metadata.dir);
-    set_string_property(scope, init, "lang", &metadata.lang);
-    set_string_property(scope, init, "body", &metadata.body);
-    set_string_property(scope, init, "icon", &metadata.icon);
-    set_string_property(scope, init, "image", &metadata.image);
-    set_string_property(scope, init, "badge", &metadata.badge);
-    let vibrate = notification_vibrate_array(scope, &metadata.vibrate);
-    init.set_string_property(scope, "vibrate", vibrate.into());
-    if let Some(timestamp) = metadata.timestamp {
-        init.set_string_property(
-            scope,
-            "timestamp",
-            v8::Number::new(scope, timestamp as f64).into(),
-        );
-    }
-    init.set_string_property(
-        scope,
-        "renotify",
-        v8::Boolean::new(scope, metadata.renotify).into(),
-    );
-    let silent = metadata
-        .silent
-        .map(|silent| v8::Boolean::new(scope, silent).into())
-        .unwrap_or_else(|| v8::null(scope).into());
-    init.set_string_property(scope, "silent", silent);
-    init.set_string_property(
-        scope,
-        "requireInteraction",
-        v8::Boolean::new(scope, metadata.require_interaction).into(),
-    );
-}
-
-fn set_string_property<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: &ObjectLiteralDeclaration<'s>,
-    name: &'static str,
-    value: &str,
-) {
-    if let Some(value) = v8_string(scope, value) {
-        object.set_string_property(scope, name, value.into());
-    }
-}
-
 fn notification_vibrate_array<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     vibrate: &[u32],
@@ -995,15 +947,6 @@ fn notification_vibrate_array<'s>(
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
-}
-
-fn set_notification_actions_slot<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    notification: v8::Local<'s, v8::Object>,
-    actions: &[ServiceWorkerNotificationAction],
-) {
-    let actions: v8::Local<'_, v8::Value> = notification_actions_array(scope, actions).into();
-    set_private_value(scope, notification, NOTIFICATION_ACTIONS_SLOT, actions);
 }
 
 fn notification_actions_array<'s>(

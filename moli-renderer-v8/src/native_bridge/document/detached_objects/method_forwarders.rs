@@ -692,8 +692,10 @@ pub(in crate::native_bridge::document) fn detached_create_html_element_method_ca
         rv.set_null();
         return;
     };
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Document",
+        "createElement",
         "__detachedCreateElement",
         &[
             args.this().into(),
@@ -721,8 +723,10 @@ pub(in crate::native_bridge::document) fn detached_create_xml_element_method_cal
         rv.set_null();
         return;
     };
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Document",
+        "createElement",
         "__detachedCreateElement",
         &[
             args.this().into(),
@@ -756,8 +760,10 @@ pub(in crate::native_bridge::document) fn detached_create_html_element_ns_method
         .as_deref()
         .and_then(|namespace| v8_string(scope, namespace).map(Into::into))
         .unwrap_or_else(|| v8::null(scope).into());
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Document",
+        "createElementNS",
         "__detachedCreateElement",
         &[
             args.this().into(),
@@ -791,8 +797,10 @@ pub(in crate::native_bridge::document) fn detached_create_xml_element_ns_method_
         .as_deref()
         .and_then(|namespace| v8_string(scope, namespace).map(Into::into))
         .unwrap_or_else(|| v8::null(scope).into());
-    match call_global_bridge_method(
+    match call_global_bridge_method_as(
         scope,
+        "Document",
+        "createElementNS",
         "__detachedCreateElement",
         &[
             args.this().into(),

@@ -106,9 +106,9 @@ fn resolve_source<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallb
     let source = v8::Local::<v8::Object>::try_from(args.get(0)).map_err(|_| wrong_type())?;
     let is_offscreen = offscreen_canvas_receiver_branded(scope, source);
     if is_offscreen || web_api_interfaces::HTMLCanvasElement::is_instance(scope, source) {
-        if is_offscreen && !canvas_like_has_context(scope, source) { return Err(("InvalidStateError", prefixed("The ImageBitmap could not be allocated."))); }
         let (width, height) = super::backing_store::canvas_like_dimensions(scope, source).ok_or_else(unusable)?;
         for (size, label) in [(width, "width"), (height, "height")] { if size == 0 { return Err(("InvalidStateError", prefixed(&format!("The image source's {label} is 0.")))); } }
+        if is_offscreen && !canvas_like_has_context(scope, source) { return Err(("InvalidStateError", prefixed("The ImageBitmap could not be allocated."))); }
         return Ok((canvas_like_pixels_copy(scope, source).map(|copy| copy.0), width, height));
     }
     if image_bitmap_receiver_branded(scope, source) {

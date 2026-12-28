@@ -714,7 +714,7 @@
 - 音频：`decodeAudioData` 不解码真实音频；非振荡器音源按静音渲染；`ended` 不派发；`AudioWorkletNode.parameters` 为空；`AudioContext` 初始状态不受自动播放策略约束。位置：`context_bootstrap/web_audio_runtime/`。清理代价：大（要接真实解码与渲染）。
 - 动画没有时间推进：`animate(null)` 这类零时长动画 Chrome 同步变 `finished`，Moli 先是 `running`。位置：`context_bootstrap/constructors/data_objects/`。
 - Worker 里的 `EventSource` 只建立对象、不发起连接，状态一直是 0。位置：`network_host/event_source/request.rs` 的 `worker_event_source_constructor_callback`。跟进条件：Worker 接入流式请求。
-- `RTCPeerConnection` 多个方法静默成功、不建立连接；`setRemoteDescription` 不保存描述，`addIceCandidate` 因此总是拒绝。`MediaRecorder` 不可构造。
+- `RTCPeerConnection` 多个方法静默成功、不建立连接；`setRemoteDescription` 只记录调用过，`remoteDescription` 仍为空，`createAnswer`、`addTrack`、`getStats` 返回空，数据通道不会打开。`MediaRecorder` 不可构造。
 - `transformer.cancel` 是死代码：`stream_adapter/transform_finish.rs` 的 `invoke_transform_stream_cancel_algorithm`、`TRANSFORM_CANCEL_INDEX` 与 `moli-streams` 的 `TransformCancelAlgorithm`。已确认 Chrome 156 不读取该成员，可直接删。
 - 加密：ML-KEM、ML-DSA 没有后端但 `SubtleCrypto.supports` 返回 `true`；Ed448、X448 是死代码。
 - `OffscreenCanvas` 转移与上下文互斥未实现；`DOMMatrix.fromMatrix({is2D: false})` 传入二维元素时 `is2D` 应为 `false`，Moli 为 `true`。
@@ -723,3 +723,4 @@
 - 缺写入方法：`CSSCounterStyleRule.name`、`RTCDataChannel.binaryType`、`RTCSessionDescription.type` 和 `sdp`。
 - OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
 - 平台特性保留不删：`navigator.bluetooth`、`share`、`canShare` 与蓝牙接口在 Linux 版 Chrome 没有，Windows 版有。
+- `requestPointerLock()` 总是失败；Chrome 156 在有焦点和手势时成功并派发 `pointerlockchange`。

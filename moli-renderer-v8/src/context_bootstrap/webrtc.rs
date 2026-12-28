@@ -21,6 +21,8 @@ pub(in crate::context_bootstrap) use ice_candidate::rtc_ice_candidate_constructo
 pub(in crate::context_bootstrap) use transceiver::{rtc_transceiver_direction_setter, rtc_transceiver_getter};
 pub(in crate::context_bootstrap) use session_description::rtc_session_description_constructor_callback;
 
+/// 页面是否已成功设置过远端描述。
+const RTC_PEER_CONNECTION_HAS_REMOTE_SLOT: &str = "__moliRtcPeerConnectionHasRemote";
 const RTC_PEER_CONNECTION_CONFIGURATION_SLOT: &str = "__moliRtcPeerConnectionConfiguration";
 const RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT: &str = "__moliRtcPeerConnectionSignalingState";
 const RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT: &str =
@@ -232,7 +234,7 @@ struct RtcPeerConnectionPrototypeDeclaration {
     set_configuration: (),
     #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback, returns_promise)]
     set_local_description: (),
-    #[webapi(method = "setRemoteDescription", length = 1, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "setRemoteDescription", length = 1, callback = rtc_set_remote_description_callback, returns_promise)]
     set_remote_description: (),
 }
 
@@ -395,11 +397,22 @@ fn rtc_data_channel_reliable_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     rv.set_bool(!limited);
 }
 
-/// `addIceCandidate()`：Moli 不保存远端描述（`remoteDescription` 恒为 null），因此总按 Chrome 在没有远端描述时的方式拒绝。
+/// `setRemoteDescription()`：只记下“已有远端描述”，不解析 SDP，也不访问网络。
+///
+/// shortcut: `remoteDescription` 仍为 null、信令状态不变；补全应答一侧的模拟时改为保存描述。
+fn rtc_set_remote_description_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if let Err(error) = webidl::dictionary_value(args.get(0), "RTCSessionDescriptionInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }
+    set_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_REMOTE_SLOT, v8::Boolean::new(scope, true).into());
+}
+
+/// `addIceCandidate()`：没有远端描述时与 Chrome 一样拒绝；有远端描述时接受候选，不发起连接。
 fn rtc_add_ice_candidate_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     if let Err(error) = webidl::dictionary_value(args.get(0), "RTCIceCandidateInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }
-    let message = if gathering::is_closed(scope, args.this()) { "The RTCPeerConnection's signalingState is 'closed'." } else { "The remote description was null" };
+    let message = if gathering::is_closed(scope, args.this()) { "The RTCPeerConnection's signalingState is 'closed'." }
+        else if get_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_REMOTE_SLOT).is_some_and(|value| value.is_true()) { return }
+        else { "The remote description was null" };
     crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
 }
 

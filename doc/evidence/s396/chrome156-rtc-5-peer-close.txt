@@ -1,0 +1,10 @@
+0.1s checking new
+0.1s checking connecting
+0.1s connected connecting
+0.1s connected connected
+open
+err sctp-failure User-Initiated Abort, reason=Close called
+0.1s dc close
+5.2s disconnected connected
+5.2s disconnected disconnected
+15.2s disconnected failed

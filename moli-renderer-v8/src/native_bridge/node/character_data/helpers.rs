@@ -53,7 +53,7 @@ fn utf16_index_or_throw<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'
     let start = match webidl::convert::<webidl::UnsignedLong>(scope, value, context) {
         Ok(value) => value.0 as usize,
         Err(error) => {
-            throw_type_error(scope, &error.to_string());
+            webidl::throw_error(scope, &error);
             return None;
         }
     };
@@ -72,7 +72,7 @@ pub(in crate::native_bridge) fn utf16_count_value<'s>(
     match webidl::convert::<webidl::UnsignedLong>(scope, value, context) {
         Ok(value) => Some(value.0 as usize),
         Err(error) => {
-            throw_type_error(scope, &error.to_string());
+            webidl::throw_error(scope, &error);
             None
         }
     }
@@ -86,7 +86,7 @@ pub(in crate::native_bridge) fn dom_string_value_or_throw<'s>(
     match webidl::convert::<webidl::DomString>(scope, value, context) {
         Ok(value) => Some(value.0),
         Err(error) => {
-            throw_type_error(scope, &error.to_string());
+            webidl::throw_error(scope, &error);
             None
         }
     }
