@@ -9,8 +9,8 @@ pub(in crate::context_bootstrap::indexed_db) fn parse_key_range_from_value<'s>(
         return None;
     }
     Some(IdbKeyRangeQuery {
-        lower: parse_idb_key(scope, idb_attribute_value(scope, object, "lower")?).ok()?,
-        upper: parse_idb_key(scope, idb_attribute_value(scope, object, "upper")?).ok()?,
+        lower: parse_idb_key(scope, crate::context_bootstrap::indexed_db::idb_attribute_value(scope, object, "lower")?).ok()?,
+        upper: parse_idb_key(scope, crate::context_bootstrap::indexed_db::idb_attribute_value(scope, object, "upper")?).ok()?,
         lower_open: object_bool_property(scope, object, "lowerOpen").unwrap_or(false),
         upper_open: object_bool_property(scope, object, "upperOpen").unwrap_or(false),
     })

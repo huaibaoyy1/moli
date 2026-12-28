@@ -89,7 +89,7 @@ pub(in crate::context_bootstrap::indexed_db) fn derive_object_store_key_from_val
     store: v8::Local<'s, v8::Object>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<Key> {
-    let key_path = idb_attribute_value(scope, store, "keyPath")
+    let key_path = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value))?;
     extract_index_keys_from_value(scope, value, &key_path, false)
         .into_iter()

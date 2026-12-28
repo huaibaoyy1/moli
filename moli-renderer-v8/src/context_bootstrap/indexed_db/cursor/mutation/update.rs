@@ -27,7 +27,7 @@ fn cursor_update_preserves_primary_key<'s>(
     let Some(store) = cursor_store_object(scope, cursor) else {
         return true;
     };
-    let Some(key_path) = idb_attribute_value(scope, store, "keyPath")
+    let Some(key_path) = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value))
     else {
         return true;
