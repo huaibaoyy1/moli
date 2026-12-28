@@ -1038,9 +1038,9 @@ pub(crate) fn subtle_key_usages_arg<'s>(
 }
 
 /// 读取必填的 `hash` 成员；`owner` 为报错中显示的参数字典名。
-pub(crate) fn required_hash_algorithm(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn required_hash_algorithm<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
     owner: &'static str,
 ) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
     let hash = algorithm_object.get(scope, v8str(scope, "hash").into()).ok_or(WebCryptoRejection::Thrown)?;
@@ -1153,17 +1153,17 @@ pub(crate) fn usages_rejection(algorithm: WebCryptoKeyAlgorithm, key_type: &str,
     if key_usages_contain_invalid(algorithm, key_type, usages) { WebCryptoRejection::InvalidUsages } else { WebCryptoRejection::EmptyUsages }
 }
 
-pub(crate) fn optional_hmac_length_bits(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn optional_hmac_length_bits<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
     context: &'static str,
 ) -> Result<Option<usize>, WebCryptoRejection> {
     optional_numeric_member(scope, algorithm_object, context, "length", u32::MAX).map(|length| length.map(|length| length as usize))
 }
 
-pub(crate) fn hmac_generate_key_length_bits(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn hmac_generate_key_length_bits<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
     hash: WebCryptoHashAlgorithm,
 ) -> Result<usize, WebCryptoRejection> {
     let Some(length_bits) = optional_hmac_length_bits(scope, algorithm_object, "HmacKeyGenParams")?
@@ -1176,9 +1176,9 @@ pub(crate) fn hmac_generate_key_length_bits(
     Ok(length_bits)
 }
 
-pub(crate) fn hmac_derived_key_length_bits(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn hmac_derived_key_length_bits<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
     hash: WebCryptoHashAlgorithm,
 ) -> Result<usize, WebCryptoRejection> {
     let Some(length_bits) = optional_hmac_length_bits(scope, algorithm_object, "HmacImportParams")?
@@ -1213,9 +1213,9 @@ pub(crate) fn hmac_import_params_rejection<'s>(
     Ok(HmacImportParams { hash, length_bits })
 }
 
-pub(crate) fn aes_key_length_bits(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn aes_key_length_bits<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
     context: &'static str,
 ) -> Result<usize, WebCryptoRejection> {
     match required_numeric_member(scope, algorithm_object, context, "length", u16::MAX.into())? {

@@ -1,6 +1,6 @@
 use super::*;
 use crate::util::{
-    callback_data_index_value, get_private_value, serialize_v8_iter_array, set_private_value,
+    callback_data_index_value, get_private_value, serialize_v8_iter_array,
 };
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};

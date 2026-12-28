@@ -207,9 +207,9 @@ pub(crate) fn kdf_derive_params<'s>(
     }
 }
 
-pub(crate) fn required_pbkdf2_iterations(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
+pub(crate) fn required_pbkdf2_iterations<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    algorithm_object: v8::Local<'s, v8::Object>,
 ) -> Result<u32, WebCryptoRejection> {
     required_numeric_member(scope, algorithm_object, "Pbkdf2Params", "iterations", u32::MAX)
 }

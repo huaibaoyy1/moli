@@ -172,7 +172,7 @@ fn file_system_handle_get_unique_id_callback<'s>(
         }
     };
     let mut random_bytes = [0_u8; 16];
-    if let Err(error) = fill_secure_random(&mut random_bytes) {
+    if fill_secure_random(&mut random_bytes).is_err() {
         reject_dom_exception(
             scope,
             resolver,

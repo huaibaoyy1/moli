@@ -1,4 +1,5 @@
 use super::*;
+use crate::webidl;
 
 pub(super) fn is_crypto_integer_typed_array(value: v8::Local<'_, v8::Value>) -> bool {
     value.is_int8_array()
@@ -14,9 +15,9 @@ pub(super) fn is_crypto_integer_typed_array(value: v8::Local<'_, v8::Value>) -> 
 
 const SYMBOL_NAME: WebCryptoRejection = WebCryptoRejection::Type.argument("Cannot convert a Symbol value to a string");
 
-pub(super) fn crypto_algorithm_name(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
+pub(super) fn crypto_algorithm_name<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
 ) -> Result<String, WebCryptoRejection> {
     // Chromium's WebCrypto lookup is ASCII-case-insensitive but length-exact:
     // names with leading/trailing whitespace do not match registered
@@ -37,9 +38,9 @@ pub(super) fn crypto_algorithm_name(
     js_value_to_rust_string_lossy(scope, value).map(|value| value.to_ascii_lowercase()).ok_or(WebCryptoRejection::Thrown)
 }
 
-fn js_value_to_rust_string_lossy(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
+fn js_value_to_rust_string_lossy<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
 ) -> Option<String> {
     if let Ok(string) = v8::Local::<v8::String>::try_from(value) {
         return Some(string.to_rust_string_lossy(scope));
