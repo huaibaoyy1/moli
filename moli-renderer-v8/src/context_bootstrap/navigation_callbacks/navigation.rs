@@ -189,7 +189,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation was canceled.",
+                "Navigation was aborted",
                 "AbortError",
             )
             .into(),
@@ -294,7 +294,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -318,7 +318,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
                 rv.set(
                     navigation_rejected_dom_exception_result(
                         scope,
-                        "Navigation was canceled",
+                        "Navigation was aborted",
                         "AbortError",
                     )
                     .into(),
@@ -346,7 +346,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
                 rv.set(
                     navigation_rejected_dom_exception_result(
                         scope,
-                        "Navigation was canceled",
+                        "Navigation was aborted",
                         "AbortError",
                     )
                     .into(),
@@ -524,7 +524,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -666,7 +666,7 @@ fn navigation_canceled_after_dispatch_result<'s>(
     outcome: &NavigationDispatchOutcome<'s>,
     href: &str,
 ) -> v8::Local<'s, v8::Object> {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     super::super::navigation_events::mark_navigation_outcome_default_prevented(scope, outcome);
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
@@ -973,7 +973,7 @@ pub(in crate::context_bootstrap) fn cancel_pending_precommit_same_document_navig
         return;
     };
     let error =
-        navigation_dom_exception(scope, "Navigation was canceled before commit", "AbortError");
+        navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = data.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }
@@ -1550,7 +1550,7 @@ pub(in crate::context_bootstrap) fn cancel_active_intercepted_same_document_navi
     else {
         return false;
     };
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }

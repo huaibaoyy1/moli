@@ -164,7 +164,7 @@ pub(super) fn svg_value_list_replace_item_callback<'s>(
     };
     let items = svg_value_list_items(scope, args.this(), kind);
     if parsed.index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let item = svg_value_list_item_or_default(scope, parsed.item, kind);
@@ -211,7 +211,7 @@ pub(super) fn svg_value_list_remove_item_callback<'s>(
     let items = svg_value_list_items(scope, args.this(), kind);
     let length = items.length();
     if index >= length {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(removed) = svg_list_item_or_throw(scope, items, index) else {
@@ -366,7 +366,7 @@ pub(super) fn svg_transform_list_replace_item_callback<'s>(
     };
     let items = svg_transform_list_items(scope, args.this());
     if parsed.index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(item) = svg_transform_value_or_throw(scope, parsed.item) else {
@@ -398,7 +398,7 @@ pub(super) fn svg_transform_list_remove_item_callback<'s>(
     let items = svg_transform_list_items(scope, args.this());
     let length = items.length();
     if index >= length {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(removed) = svg_list_item_or_throw(scope, items, index) else {
@@ -1037,10 +1037,15 @@ fn text_layout<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::
     }
 }
 
+/// 列表下标越界；`length` 为当前项数。
+pub(super) fn throw_list_index_error(scope: &mut v8::PinScope<'_, '_>, index: u32, length: u32) {
+    throw_dom_exception(scope, "IndexSizeError", 1, format!("The index provided ({index}) is greater than or equal to the maximum bound ({length})."));
+}
+
 /// 校验字符下标；越界抛 IndexSizeError 并返回 None。
 fn text_glyph<'a>(scope: &mut v8::PinScope<'_, '_>, layout: &'a SvgTextLayout, index: u32) -> Option<&'a SvgTextGlyph> {
     let glyph = layout.chars.get(index as usize);
-    if glyph.is_none() { throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is greater than the maximum bound ({}).", layout.chars.len())); }
+    if glyph.is_none() { throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is greater than or equal to the maximum bound ({}).", layout.chars.len())); }
     glyph
 }
 

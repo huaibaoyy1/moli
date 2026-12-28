@@ -46,11 +46,11 @@ impl PointerLockFailure {
             ),
             Self::NotAllowed => (
                 "NotAllowedError",
-                "Pointer lock requires transient user activation.",
+                "A user gesture is required to request Pointer Lock.",
             ),
             Self::NotSupported => (
-                "NotSupportedError",
-                "Pointer lock is not supported by this headless platform.",
+                "WrongDocumentError",
+                "The root document of this element is not valid for pointer lock.",
             ),
         }
     }

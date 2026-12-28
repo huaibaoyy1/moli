@@ -58,10 +58,8 @@ pub(super) fn history_go_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if args.length() > 0 && (args.get(0).is_symbol() || args.get(0).is_big_int()) {
-        throw_history_type_error(
-            scope,
-            "Failed to execute 'go' on 'History': The provided value cannot be converted to a number.",
-        );
+        let kind = if args.get(0).is_symbol() { "Symbol" } else { "BigInt" };
+        throw_history_type_error(scope, &format!("Failed to execute 'go' on 'History': Cannot convert a {kind} value to a number"));
         return;
     }
     let action = if args.length() == 0 {
@@ -295,7 +293,7 @@ pub(super) fn navigation_reload_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -382,7 +380,7 @@ fn reload_canceled_after_dispatch_result<'s>(
     outcome: &super::navigation_events::NavigationDispatchOutcome<'s>,
     href: &str,
 ) -> v8::Local<'s, v8::Object> {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     super::navigation_events::mark_navigation_outcome_default_prevented(scope, outcome);
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);

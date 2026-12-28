@@ -139,7 +139,7 @@ mod storage_buckets;
 pub(crate) use self::storage_access::request_storage_access_with_types;
 pub(crate) use self::window_runtime::{
     LegacyStorageQuotaCallbackOutcome, LegacyStorageQuotaCallbackTask,
-    LegacyStorageQuotaCallbackTaskEffect, window_close_callback, window_noop_callback,
+    LegacyStorageQuotaCallbackTaskEffect, push_denied_reason, window_close_callback, window_noop_callback,
 };
 
 pub use moli_storage_service::DEFAULT_ORIGIN_STORAGE_QUOTA_BYTES;

@@ -1,6 +1,6 @@
 use super::super::super::{
     custom_elements,
-    util::{call_global_bridge_method, v8str},
+    util::{call_global_bridge_method, throw_type_error, v8str},
 };
 use super::super::node::{
     node_arg_handle, node_is_document, node_or_foreign_arg_handle_allow_detached,

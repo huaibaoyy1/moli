@@ -221,7 +221,8 @@ pub(super) fn drawing_path<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Func
         state.concatenate_transform(a, b, c, d, e, f);
         return Some(state);
     }
-    if accepts_rule { fill_rule(scope, receiver, args.get(0), method)?; } else if !args.get(0).is_undefined() {
+    // 传了两个参数时只剩 `(Path2D, 规则)` 这一种重载。
+    if accepts_rule && args.length() < 2 { fill_rule(scope, receiver, args.get(0), method)?; } else if accepts_rule || !args.get(0).is_undefined() {
         let interface = interface_name(scope, receiver);
         throw_type_error(scope, &format!("Failed to execute '{method}' on '{interface}': parameter 1 is not of type 'Path2D'."));
         return None;

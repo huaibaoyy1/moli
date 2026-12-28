@@ -8,7 +8,7 @@ use crate::{
     {
         document_runtime::DomHandle,
         native_bridge::{JsContextHost, WindowExecutionContextIdentity},
-        util::throw_type_error,
+        util::v8str,
         webidl,
     },
 };

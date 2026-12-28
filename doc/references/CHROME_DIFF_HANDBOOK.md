@@ -125,6 +125,8 @@ node scripts/chrome-diff/diff.cjs c.json m.json
 | `leak-text` | 函数源码、报错文字、堆栈、地址里有没有内部名字或自造文字 |
 | `bad-receiver` | 用错误的 `this` 调每个访问器和方法，核对报错；Worker 三种环境要单独跑：`--env worker,shared,service` |
 | `idb-errors`、`idb-keys` | IndexedDB 的报错文字与键的比较、排序 |
+| `graph` | 从 `window` 出发走遍能到达的对象，找只有一边才有的成员、描述符与函数外形的差别 |
+| `call-errors`、`error-text` | 用错误参数调用各接口，比较报错的类型与全文；前者自动生成，后者是手写的重点条目 |
 | `popup` | `window.open` 弹窗；Chrome 一侧加 `--chrome-arg --disable-popup-blocking` |
 
 `own-keys` 还可以配合陷阱，查引擎有没有按内部名字读写网页对象，正确结果是一次都不触发：
@@ -133,6 +135,12 @@ node scripts/chrome-diff/diff.cjs c.json m.json
 node scripts/chrome-diff/internal-names.cjs trap.js
 node scripts/chrome-diff/run.cjs moli <SDK目录> out.json --case own-keys --hook trap.js
 ```
+
+用例多时加 `--shard 0/4`、`--shard 1/4`……分成几个进程同时跑。
+
+不启动浏览器也能先粗查一遍自造报错：`strings -n 6 <chrome可执行文件> > chrome.txt`，再运行 `python3 scripts/chrome-diff/static-text.py chrome.txt`，列出的是源码里有、Chrome 二进制里没有的文字。
+
+报错文字的固定回归在 `script_vm/tests/browser_api/error_text_chrome156.txt`，每行是“表达式、制表符、Chrome 的报错全文”，新发现的条目直接加一行，期望值必须来自真实 Chrome。
 
 先排除假差异：
 - 同一边连跑两遍，自己都不一样的不算；

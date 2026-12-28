@@ -1014,7 +1014,7 @@ fn service_worker_registration_show_notification_callback<'s>(
         reject_service_worker_promise_with_type_error(
             scope,
             resolver,
-            "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': notification permission has not been granted.",
+            "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': No notification permission has been granted for this origin.",
         );
         return;
     }

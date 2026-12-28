@@ -1,0 +1,201 @@
+document.createElement('canvas').getContext('2d').putImageData({},0,0)	TypeError: Failed to execute 'putImageData' on 'CanvasRenderingContext2D': parameter 1 is not of type 'ImageData'.
+document.createElement('canvas').getContext('2d').setTransform(1,2)	TypeError: Failed to execute 'setTransform' on 'CanvasRenderingContext2D': The provided value is not of type 'DOMMatrixInit'.
+document.createElement('canvas').getContext('2d').setTransform(1)	TypeError: Failed to execute 'setTransform' on 'CanvasRenderingContext2D': The provided value is not of type 'DOMMatrixInit'.
+document.createElement('canvas').getContext('2d').setTransform(1,2,3,4,5)	TypeError: Failed to execute 'setTransform' on 'CanvasRenderingContext2D': The provided value is not of type 'DOMMatrixInit'.
+document.createElement('canvas').getContext('2d').transform(1,2)	TypeError: Failed to execute 'transform' on 'CanvasRenderingContext2D': 6 arguments required, but only 2 present.
+customElements.upgrade(1)	TypeError: Failed to execute 'upgrade' on 'CustomElementRegistry': parameter 1 is not of type 'Node'.
+customElements.upgrade()	TypeError: Failed to execute 'upgrade' on 'CustomElementRegistry': 1 argument required, but only 0 present.
+customElements.initialize(1)	TypeError: Failed to execute 'initialize' on 'CustomElementRegistry': parameter 1 is not of type 'Node'.
+customElements.initialize(document.implementation.createHTMLDocument('a'))	NotSupportedError: Failed to execute 'initialize' on 'CustomElementRegistry': The registry provided is a global registry from another document
+new HTMLElement()	TypeError: Failed to construct 'HTMLElement': Illegal constructor
+(()=>{class A extends HTMLElement{};return new A})()	TypeError: Failed to construct 'HTMLElement': Illegal constructor
+(()=>{class A extends HTMLButtonElement{};customElements.define('zz-q1',A);return new A})()	TypeError: Failed to construct 'HTMLButtonElement': Illegal constructor: autonomous custom elements must extend HTMLElement
+new TextEncoder().encodeInto('a',new Uint8Array(new ArrayBuffer(8,{maxByteLength:16})))	TypeError: Failed to execute 'encodeInto' on 'TextEncoder': The provided Uint8Array value must not be resizable.
+new TextDecoder().decode(new Uint8Array(new ArrayBuffer(8,{maxByteLength:16})))	TypeError: Failed to execute 'decode' on 'TextDecoder': The provided ArrayBuffer value must not be resizable
+new FontFaceSetLoadEvent('a',{fontfaces:[1]})	TypeError: Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.
+new FontFaceSetLoadEvent('a',{fontfaces:1})	TypeError: Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': The provided value cannot be converted to a sequence.
+(()=>{const f=new FontFace('a','url(a)');f.style='x'})()	SyntaxError: Failed to set the 'style' property on 'FontFace': Failed to set 'x' as a property value.
+(()=>{const f=new FontFace('a','url(a)');f.weight=''})()	SyntaxError: Failed to set the 'weight' property on 'FontFace': Failed to set '' as a property value.
+(()=>{const f=new FontFace('a','url(a)');f.unicodeRange='x'})()	SyntaxError: Failed to set the 'unicodeRange' property on 'FontFace': Failed to set 'x' as a property value.
+CSS.escape(Symbol())	TypeError: Failed to execute 'escape' on 'CSS': Cannot convert a Symbol value to a string
+(()=>{CSS.registerProperty({name:'--q1',inherits:false});CSS.registerProperty({name:'--q1',inherits:false})})()	InvalidModificationError: Failed to execute 'registerProperty' on 'CSS': The name provided has already been registered.
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{}');s.cssRules[0].insertRule('zzz')})()	SyntaxError: Failed to execute 'insertRule' on 'CSSGroupingRule': the rule 'zzz' is invalid and cannot be parsed.
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{}');s.cssRules[0].insertRule('@import "a"')})()	HierarchyRequestError: Failed to execute 'insertRule' on 'CSSGroupingRule': '@import' rules cannot be inserted inside a group rule.
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{}');s.cssRules[0].insertRule('@namespace a "b"')})()	HierarchyRequestError: Failed to execute 'insertRule' on 'CSSGroupingRule': '@namespace' rules cannot be inserted inside a group rule.
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{}');s.cssRules[0].insertRule('a{}',3)})()	IndexSizeError: Failed to execute 'insertRule' on 'CSSGroupingRule': the index 3 must be less than or equal to the length of the rule list.
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{}');s.cssRules[0].insertRule('')})()	SyntaxError: Failed to execute 'insertRule' on 'CSSGroupingRule': the rule '' is invalid and cannot be parsed.
+(()=>{const s=new CSSStyleSheet({media:'print'});s.media.deleteMedium('screen')})()	NotFoundError: Failed to execute 'deleteMedium' on 'MediaList': Failed to delete 'screen'.
+(()=>{const e=document.createElement('style');e.textContent='@namespace a "b";p{}';document.head.append(e);try{e.sheet.deleteRule(0)}finally{e.remove()}})()	InvalidStateError: Failed to execute 'deleteRule' on 'CSSStyleSheet': Failed to delete rule
+(()=>{const e=document.createEvent('Event');document.dispatchEvent(e)})()	InvalidStateError: Failed to execute 'dispatchEvent' on 'EventTarget': The event provided is uninitialized.
+(()=>{const e=new Event('a');let r;const t=new EventTarget;t.addEventListener('a',()=>{try{t.dispatchEvent(e)}catch(x){r=x}});t.dispatchEvent(e);throw r})()	InvalidStateError: Failed to execute 'dispatchEvent' on 'EventTarget': The event is already being dispatched.
+document.createEvent('zz')	NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('zz') is invalid.
+document.featurePolicy.allowsFeature()	TypeError: Failed to execute 'allowsFeature' on 'PermissionsPolicy': 1 argument required, but only 0 present.
+(()=>{const d=new DataTransfer;d.items.add('a','text/plain');d.items.add('b','text/plain')})()	NotSupportedError: Failed to execute 'add' on 'DataTransferItemList': An item already exists for type 'text/plain'.
+(()=>{const f=document.createElement('form');let r;f.addEventListener('formdata',()=>{try{new FormData(f)}catch(e){r=e}});new FormData(f);throw r})()	InvalidStateError: Failed to construct 'FormData': The form is constructing entry list.
+new DOMMatrix([1,2,3])	TypeError: Failed to construct 'DOMMatrix': The sequence must contain 6 elements for a 2D matrix or 16 elements for a 3D matrix.
+new DOMMatrix(1)	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse '1'.
+DOMMatrix.fromFloat32Array([1])	TypeError: Failed to execute 'fromFloat32Array' on 'DOMMatrix': parameter 1 is not of type 'Float32Array'.
+DOMMatrix.fromFloat32Array(new Float32Array(3))	TypeError: Failed to execute 'fromFloat32Array' on 'DOMMatrix': The sequence must contain 6 elements for a 2D matrix or 16 elements for a 3D matrix.
+new ImageData(1,1,1)	TypeError: Failed to construct 'ImageData': The provided value is not of type 'ImageDataSettings'.
+new ImageData(new Uint8ClampedArray(4),1,1,1)	TypeError: Failed to construct 'ImageData': The provided value is not of type 'ImageDataSettings'.
+new ImageData(1,1,{colorSpace:'x'})	TypeError: Failed to construct 'ImageData': Failed to read the 'colorSpace' property from 'ImageDataSettings': The provided value 'x' is not a valid enum value of type PredefinedColorSpace.
+(()=>{location.protocol='1a'})()	SyntaxError: Failed to set the 'protocol' property on 'Location': '1a' is an invalid protocol.
+(()=>{location.protocol='::'})()	SyntaxError: Failed to set the 'protocol' property on 'Location': '::' is an invalid protocol.
+new MediaQueryListEvent()	TypeError: Failed to construct 'MediaQueryListEvent': 1 argument required, but only 0 present.
+new MediaQueryListEvent('a',1)	TypeError: Failed to construct 'MediaQueryListEvent': The provided value is not of type 'MediaQueryListEventInit'.
+new ClipboardItem({})	TypeError: Failed to construct 'ClipboardItem': Empty dictionary argument
+getSelection().getComposedRanges(1)	TypeError: Failed to execute 'getComposedRanges' on 'Selection': The provided value is not of type 'GetComposedRangesOptions'.
+getSelection().getComposedRanges({shadowRoots:1})	TypeError: Failed to execute 'getComposedRanges' on 'Selection': Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': The provided value cannot be converted to a sequence.
+getSelection().getComposedRanges({shadowRoots:[1]})	TypeError: Failed to execute 'getComposedRanges' on 'Selection': Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': Failed to convert value to 'ShadowRoot'.
+getSelection().getComposedRanges(1,2)	TypeError: Failed to execute 'getComposedRanges' on 'Selection': The provided value is not of type 'GetComposedRangesOptions'.
+document.caretPositionFromPoint(1,1,1)	TypeError: Failed to execute 'caretPositionFromPoint' on 'Document': The provided value is not of type 'CaretPositionFromPointOptions'.
+document.caretPositionFromPoint(1,1,{shadowRoots:1})	TypeError: Failed to execute 'caretPositionFromPoint' on 'Document': Failed to read the 'shadowRoots' property from 'CaretPositionFromPointOptions': The provided value cannot be converted to a sequence.
+document.caretPositionFromPoint(1,1,{shadowRoots:[1]})	TypeError: Failed to execute 'caretPositionFromPoint' on 'Document': Failed to read the 'shadowRoots' property from 'CaretPositionFromPointOptions': Failed to convert value to 'ShadowRoot'.
+(()=>{const r=document.createElementNS('http://www.w3.org/2000/svg','svg').createSVGRect();r.x=1e300})()	TypeError: Failed to set the 'x' property on 'SVGRect': The provided float value is non-finite.
+(()=>{const r=document.createElementNS('http://www.w3.org/2000/svg','svg').createSVGRect();r.x=NaN})()	TypeError: Failed to set the 'x' property on 'SVGRect': The provided float value is non-finite.
+new OfflineAudioContext(1,1,44100).createAnalyser().getFloatTimeDomainData(new Float32Array(new WebAssembly.Memory({initial:1,maximum:2,shared:true}).buffer))	TypeError: Failed to execute 'getFloatTimeDomainData' on 'AnalyserNode': The provided Float32Array value must not be shared.
+new OfflineAudioContext(1,1,44100).createAnalyser().getFloatTimeDomainData(new Float32Array(new ArrayBuffer(8,{maxByteLength:16})))	TypeError: Failed to execute 'getFloatTimeDomainData' on 'AnalyserNode': The provided Float32Array value must not be resizable.
+new AudioWorkletNode(new OfflineAudioContext(1,1,44100),'zz')	InvalidStateError: Failed to construct 'AudioWorkletNode': AudioWorkletNode cannot be created: AudioWorklet does not have a valid AudioWorkletGlobalScope. Load a script via audioWorklet.addModule() first.
+new AudioWorkletNode(new OfflineAudioContext(1,1,44100))	TypeError: Failed to construct 'AudioWorkletNode': 2 arguments required, but only 1 present.
+(()=>{const a=new OfflineAudioContext(1,1,44100);return a.createBuffer(1,1,44100).getChannelData(-1)})()	IndexSizeError: Failed to execute 'getChannelData' on 'AudioBuffer': channel index (4294967295) exceeds number of channels (1)
+new RTCDataChannelEvent('a',{channel:1})	TypeError: Failed to construct 'RTCDataChannelEvent': Failed to read the 'channel' property from 'RTCDataChannelEventInit': Failed to convert value to 'RTCDataChannel'.
+new RTCDataChannelEvent('a',{})	TypeError: Failed to construct 'RTCDataChannelEvent': Failed to read the 'channel' property from 'RTCDataChannelEventInit': Required member is undefined.
+new RTCTrackEvent('a',{receiver:1})	TypeError: Failed to construct 'RTCTrackEvent': Failed to read the 'receiver' property from 'RTCTrackEventInit': Failed to convert value to 'RTCRtpReceiver'.
+new RTCPeerConnectionIceEvent('a',{candidate:1})	TypeError: Failed to construct 'RTCPeerConnectionIceEvent': Failed to read the 'candidate' property from 'RTCPeerConnectionIceEventInit': Failed to convert value to 'RTCIceCandidate'.
+new RTCIceCandidate({candidate:'a',sdpMid:Symbol()})	TypeError: Failed to construct 'RTCIceCandidate': Failed to read the 'sdpMid' property from 'RTCIceCandidateInit': Cannot convert a Symbol value to a string
+new RTCIceCandidate({candidate:Symbol(),sdpMid:'0'})	TypeError: Failed to construct 'RTCIceCandidate': Failed to read the 'candidate' property from 'RTCIceCandidateInit': Cannot convert a Symbol value to a string
+new RTCIceCandidate({candidate:'a'})	TypeError: Failed to construct 'RTCIceCandidate': sdpMid and sdpMLineIndex are both null.
+new RTCIceCandidate()	TypeError: Failed to construct 'RTCIceCandidate': sdpMid and sdpMLineIndex are both null.
+new WebSocketError('a',1)	TypeError: Failed to construct 'WebSocketError': The provided value is not of type 'WebSocketCloseInfo'.
+document.createElement('template').attachShadow({mode:'open'}).cloneNode()	NotSupportedError: Failed to execute 'attachShadow' on 'Element': This element does not support attachShadow
+(()=>{const e=document.createElement('div');return e.attachShadow({mode:'open'}).cloneNode()})()	NotSupportedError: Failed to execute 'cloneNode' on 'Node': ShadowRoot nodes are not clonable.
+document.implementation.createHTMLDocument('a').createTextNode('a').splitText(3)	IndexSizeError: Failed to execute 'splitText' on 'Text': The offset 3 is larger than the Text node's length.
+document.implementation.createHTMLDocument('a').createElement('a').setAttribute('a')	TypeError: Failed to execute 'setAttribute' on 'Element': 2 arguments required, but only 1 present.
+document.implementation.createHTMLDocument('a').createElement('a').getAttribute()	TypeError: Failed to execute 'getAttribute' on 'Element': 1 argument required, but only 0 present.
+document.implementation.createHTMLDocument('a').createElement('a').setAttributeNS('a','b')	TypeError: Failed to execute 'setAttributeNS' on 'Element': 3 arguments required, but only 2 present.
+document.body.moveBefore(document.createElement('a'),document.createElement('b'))	HierarchyRequestError: Failed to execute 'moveBefore' on 'Element': State-preserving atomic move cannot be performed on nodes participating in an invalid hierarchy.
+document.body.moveBefore()	TypeError: Failed to execute 'moveBefore' on 'Element': 2 arguments required, but only 0 present.
+(()=>{const d=document.implementation.createHTMLDocument('a');const x=d.evaluate('//*',d,null,4,null);d.body.append(d.createElement('a'));return x.iterateNext()})()	InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned.
+(()=>{const i=document.createElement('input');i.type='file';i.files=1})()	TypeError: Failed to set the 'files' property on 'HTMLInputElement': Failed to convert value to 'FileList'.
+(()=>{const i=document.createElement('input');i.type='file';i.files={length:1,0:1}})()	TypeError: Failed to set the 'files' property on 'HTMLInputElement': Failed to convert value to 'FileList'.
+(()=>{const i=document.createElement('div');i.contentEditable='x'})()	SyntaxError: Failed to set the 'contentEditable' property on 'HTMLElement': The value provided ('x') is not one of 'true', 'false', 'plaintext-only', or 'inherit'.
+(()=>{const d=document.createElement('div');d.popover='';d.showPopover()})()	InvalidStateError: Failed to execute 'showPopover' on 'HTMLElement': Invalid on disconnected popover elements.
+document.createElement('div').hidePopover()	NotSupportedError: Failed to execute 'hidePopover' on 'HTMLElement': Not supported on elements that are not popovers. This might have been the result of the "beforetoggle" event handler changing the state of this popover.
+(()=>{class A extends HTMLElement{static formAssociated=true};customElements.define('zz-q2',A);const a=new A,i=a.attachInternals();i.setValidity({valueMissing:true},'a',1)})()	TypeError: Failed to execute 'setValidity' on 'ElementInternals': parameter 3 is not of type 'HTMLElement'.
+(()=>{class A extends HTMLElement{static formAssociated=true};customElements.define('zz-q3',A);const a=new A,i=a.attachInternals();i.setValidity({valueMissing:true},'a',document.createElementNS('a','b'))})()	TypeError: Failed to execute 'setValidity' on 'ElementInternals': parameter 3 is not of type 'HTMLElement'.
+(()=>{class A extends HTMLElement{static formAssociated=true};customElements.define('zz-q4',A);const a=new A,i=a.attachInternals();i.setValidity({valueMissing:true},'a',document.createElement('b'))})()	NotFoundError: Failed to execute 'setValidity' on 'ElementInternals': The Element argument should be a shadow-including inclusive descendant of the target element.
+(()=>{class A extends HTMLElement{static formAssociated=true};customElements.define('zz-q5',A);const a=new A,i=a.attachInternals();i.setValidity({valueMissing:true})})()	TypeError: Failed to execute 'setValidity' on 'ElementInternals': The second argument should not be empty if one or more flags in the first argument are true.
+document.createElement('slot').assign(1)	TypeError: Failed to execute 'assign' on 'HTMLSlotElement': The provided value is not of type '(Element or Text)'.
+(()=>{getComputedStyle(document.body).cssText='a'})()	NoModificationAllowedError: Failed to set the 'cssText' property on 'CSSStyleDeclaration': These styles are computed, and therefore read-only.
+getComputedStyle(document.body).setProperty('color','red')	NoModificationAllowedError: Failed to execute 'setProperty' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+getComputedStyle(document.body).removeProperty('color')	NoModificationAllowedError: Failed to execute 'removeProperty' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+(()=>{getComputedStyle(document.body).color='red'})()	NoModificationAllowedError: Failed to set a named property 'color' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+(()=>{getComputedStyle(document.body).cssFloat='left'})()	NoModificationAllowedError: Failed to set the 'cssFloat' property on 'CSSStyleDeclaration': These styles are computed, and therefore the 'float' property is read-only.
+(()=>{getComputedStyle(document.body)['background-color']='red'})()	NoModificationAllowedError: Failed to set a named property 'background-color' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'background-color' property is read-only.
+document.appendChild(document.createElement('a'))	HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Only one element on document allowed.
+document.appendChild(document.createTextNode('a'))	HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Nodes of type '#text' may not be inserted inside nodes of type '#document'.
+document.body.replaceChild(document.createElement('a'))	TypeError: Failed to execute 'replaceChild' on 'Node': 2 arguments required, but only 1 present.
+(()=>{const n=document.createNodeIterator(document,-1,()=>{n.nextNode();return 1});return n.nextNode()})()	InvalidStateError: Failed to execute 'nextNode' on 'NodeIterator': Filter function can't be recursive
+(()=>{const n=document.createTreeWalker(document,-1,()=>{n.nextNode();return 1});return n.nextNode()})()	InvalidStateError: Failed to execute 'nextNode' on 'TreeWalker': Filter function can't be recursive
+new Response(new Uint8Array(new ArrayBuffer(8,{maxByteLength:16}))).text()	TypeError: Failed to construct 'Response': The provided ArrayBufferView value must not be resizable.
+new Blob([new WebAssembly.Memory({initial:1,maximum:2,shared:true}).buffer]).text()	TypeError: Failed to construct 'Blob': Failed to convert value to 'ArrayBuffer'.
+new Blob([new Uint8Array(new WebAssembly.Memory({initial:1,maximum:2,shared:true}).buffer)]).text()	TypeError: Failed to construct 'Blob': The provided ArrayBufferView value must not be shared.
+new Blob([new Uint8Array(new ArrayBuffer(8,{maxByteLength:16}))]).text().then(t=>t.length)	TypeError: Failed to construct 'Blob': The provided ArrayBufferView value must not be resizable.
+(()=>{document.xmlVersion='x'})()	NotSupportedError: Failed to set the 'xmlVersion' property on 'Document': This document does not support the XML version 'x'.
+(()=>{new Document().xmlVersion='x'})()	NotSupportedError: Failed to set the 'xmlVersion' property on 'Document': This document does not support the XML version 'x'.
+new Text('a').splitText(Symbol())	TypeError: Failed to execute 'splitText' on 'Text': Cannot convert a Symbol value to a number
+new Text('a').appendData(Symbol())	TypeError: Failed to execute 'appendData' on 'CharacterData': Cannot convert a Symbol value to a string
+self.structuredClone(1,1)	TypeError: Failed to execute 'structuredClone' on 'Window': The provided value is not of type 'StructuredSerializeOptions'.
+new MessageChannel().port1.postMessage(1,1)	TypeError: Failed to execute 'postMessage' on 'MessagePort': Overload resolution failed.
+new RTCError({errorDetail:'x'},'a')	TypeError: Failed to construct 'RTCError': Failed to read the 'errorDetail' property from 'RTCErrorInit': The provided value 'x' is not a valid enum value of type RTCErrorDetailType.
+(()=>{const t=document.createElement('table');t.caption=document.createElement('tbody')})()	TypeError: Failed to set the 'caption' property on 'HTMLTableElement': Failed to convert value to 'HTMLTableCaptionElement'.
+(()=>{const t=document.createElement('table');t.tHead=document.createElement('tbody')})()	HierarchyRequestError: Failed to set the 'tHead' property on 'HTMLTableElement': Not a thead element.
+(()=>{const t=document.createElement('table');t.caption=1})()	TypeError: Failed to set the 'caption' property on 'HTMLTableElement': Failed to convert value to 'HTMLTableCaptionElement'.
+(()=>{const t=document.createElement('table');t.tFoot=document.createElement('thead')})()	HierarchyRequestError: Failed to set the 'tFoot' property on 'HTMLTableElement': Not a tfoot element.
+(()=>{const e=document.createElement('div');e.style=Symbol()})()	TypeError: Failed to set the 'cssText' property on 'CSSStyleDeclaration': Cannot convert a Symbol value to a string
+document.createElement('a').computedStyleMap().get()	TypeError: Failed to execute 'get' on 'StylePropertyMapReadOnly': 1 argument required, but only 0 present.
+(()=>{const e=document.createElement('div');return e.attributeStyleMap.set('zz','a')})()	TypeError: Failed to execute 'set' on 'StylePropertyMap': Invalid propertyName: zz
+new WebAssembly.Global({value:'v128'}).value	TypeError: WebAssembly.Global(): A global of type 'v128' cannot be created in JavaScript
+new Highlight(1)	TypeError: Failed to construct 'Highlight': parameter 1 is not of type 'AbstractRange'.
+CSS.highlights.highlightsFromPoint(1,1,1)	TypeError: Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': The provided value is not of type 'HighlightsFromPointOptions'.
+new Blob([new ArrayBuffer(8,{maxByteLength:16})])	TypeError: Failed to construct 'Blob': The provided ArrayBuffer value must not be resizable.
+new Response(new ArrayBuffer(8,{maxByteLength:16}))	TypeError: Failed to construct 'Response': The provided ArrayBuffer value must not be resizable.
+new Request('http://a/',{method:'POST',body:new ArrayBuffer(8,{maxByteLength:16})})	TypeError: Failed to construct 'Request': The provided ArrayBuffer value must not be resizable.
+new TextDecoder().decode(new ArrayBuffer(8,{maxByteLength:16}))	TypeError: Failed to execute 'decode' on 'TextDecoder': The provided ArrayBuffer value must not be resizable
+new TextDecoder().decode(new DataView(new ArrayBuffer(8,{maxByteLength:16})))	TypeError: Failed to execute 'decode' on 'TextDecoder': The provided ArrayBuffer value must not be resizable
+new File([new Uint8Array(new ArrayBuffer(8,{maxByteLength:16}))],'a')	TypeError: Failed to construct 'File': The provided ArrayBufferView value must not be resizable.
+new FontFace('a',new ArrayBuffer(8,{maxByteLength:16}))	TypeError: Failed to construct 'FontFace': The provided ArrayBuffer value must not be resizable.
+new OfflineAudioContext(1,1,44100).createBiquadFilter().getFrequencyResponse(new Float32Array(new ArrayBuffer(8,{maxByteLength:16})),new Float32Array(1),new Float32Array(1))	TypeError: Failed to execute 'getFrequencyResponse' on 'BiquadFilterNode': The provided Float32Array value must not be resizable.
+new ImageData(new Uint8ClampedArray(new ArrayBuffer(8,{maxByteLength:16})),1)	TypeError: Failed to construct 'ImageData': The provided Uint8ClampedArray value must not be resizable.
+new ImageData(new Uint8ClampedArray(new WebAssembly.Memory({initial:1,maximum:2,shared:true}).buffer),1)	TypeError: Failed to construct 'ImageData': The provided Uint8ClampedArray value must not be shared.
+new OfflineAudioContext(1,1,44100).createBuffer(1,1,44100).copyToChannel(new Float32Array(new ArrayBuffer(8,{maxByteLength:16})),0)	TypeError: Failed to execute 'copyToChannel' on 'AudioBuffer': The provided Float32Array value must not be resizable.
+(()=>{const s=new CSSStyleSheet;s.insertRule('a{}');s.deleteRule(3)})()	IndexSizeError: Failed to execute 'deleteRule' on 'CSSStyleSheet': The index provided (3) is larger than the maximum index (0).
+(()=>{const s=new CSSStyleSheet;s.insertRule('@media print{a{}}');s.cssRules[0].deleteRule(3)})()	IndexSizeError: Failed to execute 'deleteRule' on 'CSSGroupingRule': the index 3 is greated than the length of the rule list.
+CSS.registerProperty({name:'a',inherits:false})	SyntaxError: Failed to execute 'registerProperty' on 'CSS': Custom property names must start with '--'.
+CSS.registerProperty({name:'--q3',syntax:'zz',inherits:false})	SyntaxError: Failed to execute 'registerProperty' on 'CSS': An initial value must be provided if the syntax is not '*'
+CSS.registerProperty({name:'--q3',syntax:'<length>',inherits:false})	SyntaxError: Failed to execute 'registerProperty' on 'CSS': An initial value must be provided if the syntax is not '*'
+CSS.registerProperty({name:'--q3',syntax:'<length>',inherits:false,initialValue:'red'})	SyntaxError: Failed to execute 'registerProperty' on 'CSS': The initial value provided does not parse for the given syntax.
+(()=>{const d=document.createElement('div');d.popover='';document.body.append(d);let r;d.addEventListener('beforetoggle',()=>{d.remove()});try{d.showPopover()}finally{d.remove()}})()	InvalidStateError: Failed to execute 'showPopover' on 'HTMLElement': Invalid on disconnected popover elements. This might have been the result of the "beforetoggle" event handler changing the state of this popover.
+document.createElement('div').showPopover()	NotSupportedError: Failed to execute 'showPopover' on 'HTMLElement': Not supported on elements that are not popovers.
+document.createElement('div').togglePopover()	NotSupportedError: Failed to execute 'togglePopover' on 'HTMLElement': Not supported on elements that are not popovers.
+document.body.attachShadow()	TypeError: Failed to execute 'attachShadow' on 'Element': 1 argument required, but only 0 present.
+document.createElement('input').attachInternals()	NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.
+document.body.attachInternals()	NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.
+new MediaStreamTrackEvent('a',{track:1})	TypeError: Failed to construct 'MediaStreamTrackEvent': Failed to read the 'track' property from 'MediaStreamTrackEventInit': Failed to convert value to 'MediaStreamTrack'.
+document.body.append(Symbol())	TypeError: Failed to execute 'append' on 'Element': Cannot convert a Symbol value to a string
+document.createTextNode(Symbol())	TypeError: Failed to execute 'createTextNode' on 'Document': Cannot convert a Symbol value to a string
+document.createComment(Symbol())	TypeError: Failed to execute 'createComment' on 'Document': Cannot convert a Symbol value to a string
+(()=>{document.title=Symbol()})()	TypeError: Failed to set the 'title' property on 'Document': Cannot convert a Symbol value to a string
+(()=>{document.body.innerHTML=Symbol()})()	TypeError: Failed to set the 'innerHTML' property on 'Element': Cannot convert a Symbol value to a string
+(()=>{document.body.textContent=Symbol()})()	TypeError: Failed to set the 'textContent' property on 'Node': Cannot convert a Symbol value to a string
+(()=>{document.body.outerHTML=Symbol()})()	TypeError: Failed to set the 'outerHTML' property on 'Element': Cannot convert a Symbol value to a string
+document.write(Symbol())	TypeError: Failed to execute 'write' on 'Document': Cannot convert a Symbol value to a string
+document.body.insertAdjacentHTML('x','a')	SyntaxError: Failed to execute 'insertAdjacentHTML' on 'Element': The value provided ('x') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'.
+document.body.insertAdjacentHTML('beforeend',Symbol())	TypeError: Failed to execute 'insertAdjacentHTML' on 'Element': Cannot convert a Symbol value to a string
+document.body.moveBefore(document.body.appendChild(document.createElement('a')),document.createElement('b'))	NotFoundError: Failed to execute 'moveBefore' on 'Element': The node before which the new node is to be inserted is not a child of this node.
+document.body.insertBefore(document.createElement('a'),document.createElement('b'))	NotFoundError: Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.
+document.createElement('zz-a',{customElementRegistry:1})	TypeError: Failed to execute 'createElement' on 'Document': Failed to read the 'customElementRegistry' property from 'ElementCreationOptions': Failed to convert value to 'CustomElementRegistry'.
+document.createElement('zz-a',{is:Symbol()})	TypeError: Failed to execute 'createElement' on 'Document': Failed to read the 'is' property from 'ElementCreationOptions': Cannot convert a Symbol value to a string
+document.implementation.createHTMLDocument('a').createElement('zz-a',{customElementRegistry:customElements})	NotSupportedError: Failed to execute 'createElement' on 'Document': The registry provided is a global registry from another document
+DOMMatrix.fromMatrix({a:1,m11:2})	TypeError: Failed to execute 'fromMatrix' on 'DOMMatrix': Property mismatch on matrix initialization.
+new DOMMatrix({length:6})	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse '[object Object]'.
+new DOMMatrix({a:1})	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse '[object Object]'.
+document.featurePolicy.getAllowlistForFeature()	TypeError: Failed to execute 'getAllowlistForFeature' on 'PermissionsPolicy': 1 argument required, but only 0 present.
+new SubmitEvent('a',{submitter:1})	TypeError: Failed to construct 'SubmitEvent': Failed to read the 'submitter' property from 'SubmitEventInit': Failed to convert value to 'HTMLElement'.
+document.startViewTransition(1)	TypeError: Failed to execute 'startViewTransition' on 'Document': Overload resolution failed.
+Object.defineProperty(window,'location',{value:1})	TypeError: Cannot redefine property: location
+(()=>{const s=document.createElement('div');s.attachShadow({mode:'open'});s.attachShadow({mode:'open'})})()	NotSupportedError: Failed to execute 'attachShadow' on 'Element': Shadow root cannot be created on a host which already hosts a shadow tree.
+document.createElement('input').attachShadow({mode:'open'})	NotSupportedError: Failed to execute 'attachShadow' on 'Element': This element does not support attachShadow
+document.createElement('div').attachShadow({mode:'x'})	TypeError: Failed to execute 'attachShadow' on 'Element': Failed to read the 'mode' property from 'ShadowRootInit': The provided value 'x' is not a valid enum value of type ShadowRootMode.
+document.createElement('div').attachShadow({})	TypeError: Failed to execute 'attachShadow' on 'Element': Failed to read the 'mode' property from 'ShadowRootInit': Required member is undefined.
+Element.prototype.attachShadow.call(1,{mode:'open'})	TypeError: Illegal invocation
+new Headers([['a']])	TypeError: Failed to construct 'Headers': Invalid value
+new Headers().append('a','\u0100')	TypeError: Failed to execute 'append' on 'Headers': String contains non ISO-8859-1 code point.
+new Response('',{status:99})	RangeError: Failed to construct 'Response': The status provided (99) is outside the range [200, 599].
+new Response('a',{status:204})	TypeError: Failed to construct 'Response': Response with null body status cannot have body
+new Response('',{statusText:'\n'})	TypeError: Failed to construct 'Response': Invalid statusText
+Response.redirect('/a',200)	RangeError: Failed to execute 'redirect' on 'Response': Invalid status code
+Response.json(undefined)	TypeError: Failed to execute 'json' on 'Response': The data is not JSON serializable
+new Request('/a',{signal:1})	TypeError: Failed to construct 'Request': Failed to read the 'signal' property from 'RequestInit': Failed to convert value to 'AbortSignal'.
+new Request('/a',{duplex:'x'})	TypeError: Failed to construct 'Request': Failed to read the 'duplex' property from 'RequestInit': The provided value 'x' is not a valid enum value of type RequestDuplex.
+new Request('/a',{method:'POST',body:new ReadableStream})	TypeError: Failed to construct 'Request': The `duplex` member must be specified for a request with a streaming body
+new DOMMatrix('translate(1em)')	SyntaxError: Failed to construct 'DOMMatrix': Values must be resolvable at parse time
+new DOMMatrix(' ')	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse ' '.
+(()=>{const s=new WritableStream();s.getWriter();s.getWriter()})()	TypeError: Failed to execute 'getWriter' on 'WritableStream': Cannot create writer when WritableStream is locked
+(()=>{const s=new ReadableStream();s.getReader();s.getReader()})()	TypeError: Failed to execute 'getReader' on 'ReadableStream': ReadableStreamDefaultReader constructor can only accept readable streams that are not yet locked to a reader
+(()=>{const s=new ReadableStream();s.getReader();return s.tee()})()	TypeError: Failed to execute 'tee' on 'ReadableStream': ReadableStreamDefaultReader constructor can only accept readable streams that are not yet locked to a reader
+document.createElement('zz-a',Symbol())	TypeError: Failed to execute 'createElement' on 'Document': Cannot convert a Symbol value to a string
+document.createElementNS('http://www.w3.org/1999/xhtml','zz-a',{customElementRegistry:{}})	TypeError: Failed to execute 'createElementNS' on 'Document': Failed to read the 'customElementRegistry' property from 'ElementCreationOptions': Failed to convert value to 'CustomElementRegistry'.
+document.createElementNS('http://www.w3.org/1999/xhtml','zz-a',{get is(){throw new RangeError('q')}})	RangeError: q
+document.importNode(document.createElement('a'),{customElementRegistry:1})	TypeError: Failed to execute 'importNode' on 'Document': Failed to read the 'customElementRegistry' property from 'ImportNodeOptions': Failed to convert value to 'CustomElementRegistry'.
+document.importNode(document.createElement('a'),{customElementRegistry:null})+''	TypeError: Failed to execute 'importNode' on 'Document': Failed to read the 'customElementRegistry' property from 'ImportNodeOptions': Failed to convert value to 'CustomElementRegistry'.
+DOMMatrix.fromMatrix({m11:1,m13:2,is2D:true})	TypeError: Failed to execute 'fromMatrix' on 'DOMMatrix': The is2D member is set to true but the input matrix is a 3d matrix.
+DOMMatrix.fromMatrix({a:NaN,m11:NaN})+''	InvalidStateError: Failed to execute 'toString' on 'DOMMatrixReadOnly': DOMMatrix cannot be serialized with NaN or Infinity values.
+DOMMatrix.fromMatrix(1)	TypeError: Failed to execute 'fromMatrix' on 'DOMMatrix': The provided value is not of type 'DOMMatrixInit'.
+new DOMMatrix('initial')	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse 'initial'.
+new DOMMatrix('translate(10%)')	SyntaxError: Failed to construct 'DOMMatrix': Values must be resolvable at parse time
+new DOMMatrix('translate(calc(1px + 1em))')	SyntaxError: Failed to construct 'DOMMatrix': Values must be resolvable at parse time
+new DOMMatrix('foo(1)')	SyntaxError: Failed to construct 'DOMMatrix': Failed to parse 'foo(1)'.
+new DOMMatrix().setMatrixValue('foo')	SyntaxError: Failed to execute 'setMatrixValue' on 'DOMMatrix': Failed to parse 'foo'.
+new DOMMatrix().setMatrixValue('translate(1rem)')	SyntaxError: Failed to execute 'setMatrixValue' on 'DOMMatrix': Values must be resolvable at parse time
+new OffscreenCanvas(1,1).transferToImageBitmap()	InvalidStateError: Failed to execute 'transferToImageBitmap' on 'OffscreenCanvas': Cannot transfer an ImageBitmap from an OffscreenCanvas with no context

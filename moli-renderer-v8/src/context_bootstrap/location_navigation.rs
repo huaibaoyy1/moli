@@ -1002,7 +1002,7 @@ fn finish_location_navigation_canceled<'s>(
     outcome: &NavigationDispatchOutcome<'s>,
     href: &str,
 ) {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }

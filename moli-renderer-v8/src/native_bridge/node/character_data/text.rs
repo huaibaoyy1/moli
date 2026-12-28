@@ -3,7 +3,7 @@ use super::helpers::{
     split_text_offset_or_throw,
 };
 use super::*;
-use crate::{native_bridge::document, util::utf16_len, webidl};
+use crate::{native_bridge::document, util::utf16_len};
 use moli_dom::native::NodeType;
 
 pub(in crate::native_bridge) fn node_whole_text_utf16_units_from_object<'s>(
@@ -64,7 +64,7 @@ pub(in crate::native_bridge) fn node_split_text_callback<'s>(
         throw_named_error(
             scope,
             "TypeError",
-            "Text.splitText requires a Text node",
+            "Illegal invocation",
             None,
         );
         return;

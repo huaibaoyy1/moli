@@ -264,8 +264,8 @@ fn copy_analyser_data<'s>(
         throw_type_error(scope, message);
         return;
     };
-    let kind = if matches!(kind, AnalyserData::FloatFrequency | AnalyserData::FloatTimeDomain) { "Float32Array" } else { "Uint8Array" };
-    if let Some(message) = webidl::fixed_buffer_error(array.into(), kind) {
+    let array_kind = if matches!(kind, AnalyserData::FloatFrequency | AnalyserData::FloatTimeDomain) { "Float32Array" } else { "Uint8Array" };
+    if let Some(message) = webidl::fixed_buffer_error(array.into(), array_kind) {
         throw_type_error(scope, &message);
         return;
     }

@@ -38,7 +38,7 @@ fn service_worker_sync_manager_register_callback<'s>(
         reject_service_worker_promise_with_dom_exception(
             scope,
             resolver,
-            "Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         return;
@@ -137,7 +137,7 @@ fn service_worker_periodic_sync_manager_register_callback<'s>(
         reject_service_worker_promise_with_dom_exception(
             scope,
             resolver,
-            "Periodic Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         return;
@@ -331,12 +331,8 @@ fn service_worker_push_manager_subscribe_callback<'s>(
     rv.set(promise.into());
 
     if service_worker_push_permission_state(scope) != "granted" {
-        reject_service_worker_promise_with_dom_exception(
-            scope,
-            resolver,
-            "Push permission has not been granted.",
-            "NotAllowedError",
-        );
+        let (message, name) = push_denied_reason(scope, args.get(0));
+        reject_service_worker_promise_with_dom_exception(scope, resolver, message, name);
         return;
     }
     let Some(scope_url) = service_worker_push_manager_scope_from_this(scope, args.this()) else {
@@ -425,6 +421,15 @@ fn service_worker_push_manager_permission_state_callback<'s>(
         .map(v8::Local::into)
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.resolve(scope, value);
+}
+
+/// 没有推送权限时 `subscribe()` 的拒绝原因；Chrome 先检查有没有给 `applicationServerKey`。
+pub(crate) fn push_denied_reason<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> (&'static str, &'static str) {
+    let has_key = v8::Local::<v8::Object>::try_from(options).ok()
+        .and_then(|options| options.get(scope, v8str(scope, "applicationServerKey").into()))
+        .is_some_and(|key| !key.is_null_or_undefined());
+    if has_key { ("Registration failed - permission denied", "NotAllowedError") }
+    else { ("Registration failed - missing applicationServerKey, and gcm_sender_id not found in manifest", "AbortError") }
 }
 
 fn service_worker_push_permission_state(scope: &mut v8::PinScope<'_, '_>) -> String {

@@ -3,6 +3,7 @@ use crate::util::{
     callback_data_index_value, callback_data_item, get_private_value, set_private_value,
 };
 use crate::web_api_interfaces;
+use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 mod events;
@@ -394,7 +395,7 @@ fn rtc_data_channel_reliable_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     rv.set_bool(!limited);
 }
 
-/// `addIceCandidate()`：没有远端描述时与 Chrome 一样拒绝；有远端描述时接受候选但不建立连接。
+/// `addIceCandidate()`：Moli 不保存远端描述（`remoteDescription` 恒为 null），因此总按 Chrome 在没有远端描述时的方式拒绝。
 fn rtc_add_ice_candidate_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     if let Err(error) = webidl::dictionary_value(args.get(0), "RTCIceCandidateInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }

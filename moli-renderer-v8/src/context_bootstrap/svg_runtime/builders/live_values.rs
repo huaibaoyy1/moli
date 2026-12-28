@@ -26,13 +26,13 @@ pub(super) fn svg_list_item_or_throw<'s>(
     index: u32,
 ) -> Option<v8::Local<'s, v8::Value>> {
     if index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        super::callbacks::throw_list_index_error(scope, index, items.length());
         return None;
     }
     match items.get_index(scope, index) {
         Some(value) => Some(value),
         None => {
-            webidl::throw_index_size_error(scope);
+            super::callbacks::throw_list_index_error(scope, index, items.length());
             None
         }
     }

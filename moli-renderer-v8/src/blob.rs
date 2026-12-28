@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use super::{
     resource_owner::{ResourceOwnerId, current_resource_owner_id},
     runtime::RendererStoragePartitionIdentity,
-    util::{get_private_value, throw_type_error, v8_string},
+    util::{get_private_value, v8_string},
     webidl,
 };
 

@@ -593,7 +593,7 @@ pub(super) fn cancel_active_navigation_event<'s>(
             Default::default(),
         );
     }
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     crate::context_bootstrap::set_event_private_value(
         scope,
         event,
@@ -918,6 +918,20 @@ pub(super) fn dispatch_navigation_navigate_event_with_outcome<'s>(
     )
 }
 
+/// HTML“文档的 URL 能否被改写成目标地址”：决定 `NavigateEvent.canIntercept`，跨源导航不可拦截。
+fn document_url_can_be_rewritten(current: &str, target: &str) -> bool {
+    let (Ok(current), Ok(target)) = (url::Url::parse(current), url::Url::parse(target)) else { return false };
+    if current.scheme() != target.scheme() || current.username() != target.username() || current.password() != target.password()
+        || current.host_str() != target.host_str() || current.port() != target.port() {
+        return false;
+    }
+    match target.scheme() {
+        "http" | "https" => true,
+        "file" => current.path() == target.path(),
+        _ => current.path() == target.path() && current.query() == target.query(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn dispatch_navigation_navigate_event_with_form_data_and_outcome<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -949,6 +963,8 @@ pub(super) fn dispatch_navigation_navigate_event_with_form_data_and_outcome<'s>(
     else {
         return NavigationDispatchOutcome::proceed();
     };
+    let current_href = window_location_for_holder(scope, owner).and_then(|location| location_href_slot(scope, location)).unwrap_or_default();
+    let can_intercept = can_intercept && document_url_can_be_rewritten(&current_href, href);
     let destination = create_navigation_destination(scope, href, same_document, -1, state);
     let signal = create_navigation_abort_signal(scope);
     let signal_object = v8::Local::<v8::Object>::try_from(signal).ok();
@@ -1182,6 +1198,7 @@ fn dispatch_cross_document_navigation_navigate_event_for_window_with_type_form_d
     let current_href = window_location_for_holder(scope, owner)
         .and_then(|location| location_href_slot(scope, location))
         .unwrap_or_default();
+    let can_intercept = can_intercept && document_url_can_be_rewritten(&current_href, href);
     let next_url = url::Url::parse(href).ok();
     let current_url = url::Url::parse(&current_href).ok();
     let same_document = if navigation_type == "reload" {

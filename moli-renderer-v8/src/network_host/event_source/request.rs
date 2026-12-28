@@ -128,7 +128,7 @@ pub(crate) fn worker_event_source_constructor_callback<'s>(
 ) {
     let Some(parsed) = webidl::parse_args::<EventSourceConstructorArgs<'s>>(scope, &args) else { return };
     let Some(options) = event_source_options(scope, parsed.options) else { return };
-    let base = crate::worker::get_worker_state(scope).and_then(|state| state.borrow().current_script_url.clone());
+    let base = crate::worker::worker_current_script_url(scope);
     let resolved = match base {
         Some(base) => resolve_context_url(&base, &parsed.url, None).ok(),
         None => url::Url::parse(&parsed.url).ok(),

@@ -126,7 +126,7 @@ pub(in crate::context_bootstrap) fn route_history_traversal_task(
     if results.is_empty() {
         return;
     }
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     reject_pending_navigation_results(scope, results, error);
 }
 
@@ -159,7 +159,7 @@ pub(in crate::context_bootstrap) fn apply_pending_history_traversal(
         super::super::navigation_traversal_plan::JointTraversalPlan::resolve(scope, owner, step)
     });
     let Some(plan) = plan else {
-        let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+        let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
         reject_pending_navigation_results(scope, &traversal.results, error);
         return;
     };
@@ -475,7 +475,7 @@ pub(in crate::context_bootstrap) fn cancel_active_history_traversal_intercept_se
         return false;
     };
     set_traversal_intercept_inactive(scope, navigation, data.into());
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }
@@ -497,7 +497,7 @@ fn traversal_intercept_fulfilled_callback<'s>(
     set_traversal_intercept_inactive(scope, navigation, args.data());
     let owner = runtime_window_owner(scope, navigation);
     if !navigation_document_is_active(scope, owner) {
-        let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+        let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
         if let Some(signal) = signal {
             crate::native_bridge::abort::abort_signal(scope, signal, error);
         }

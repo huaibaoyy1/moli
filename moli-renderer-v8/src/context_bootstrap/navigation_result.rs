@@ -309,7 +309,7 @@ pub(super) fn cancel_pending_same_document_navigation_finishes<'s>(
     canceled = true;
     for result in pending {
         unsafe { &mut *host_ptr }.cancel_navigation_lifecycle_attempt(result.attempt_id);
-        let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+        let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
         if let Some(signal) = result.signal {
             let signal = v8::Local::new(scope, signal);
             crate::native_bridge::abort::abort_signal(scope, signal, error);
@@ -361,7 +361,7 @@ pub(super) fn cancel_active_cross_document_navigation<'s>(
         v8::Boolean::new(scope, false).into(),
     );
     clear_active_cross_document_navigation(scope, navigation);
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
         // Remove the old load before abort listeners can start a successor.
         unsafe { &mut *host_ptr }.clear_pending_location_navigation();
@@ -636,7 +636,7 @@ fn navigation_result_with_task_finished<'s>(
         }
     } else {
         host.cancel_navigation_lifecycle_attempt(attempt_id);
-        let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+        let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
         if let Some(signal) = signal {
             crate::native_bridge::abort::abort_signal(scope, signal, error);
         }
@@ -707,7 +707,7 @@ fn reject_pending_navigation_api_task<'s>(
                 unsafe { &mut *host_ptr }.cancel_navigation_lifecycle_attempt(result.attempt_id);
             }
             let navigation = v8::Local::new(scope, result.navigation);
-            let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+            let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
             if let Some(signal) = result.signal {
                 let signal = v8::Local::new(scope, signal);
                 crate::native_bridge::abort::abort_signal(scope, signal, error);

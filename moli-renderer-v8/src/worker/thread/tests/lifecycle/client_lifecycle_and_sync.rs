@@ -1386,7 +1386,7 @@ self.addEventListener("message", event => {
     }
     if (!caught ||
         caught.name !== "NotAllowedError" ||
-        caught.message !== "Background Sync permission has not been granted." ||
+        caught.message !== "Permission denied." ||
         caught.isDomException !== true) {
       throw new Error("unexpected sync permission result:" + JSON.stringify(caught));
     }
@@ -1476,7 +1476,7 @@ self.addEventListener("message", event => {
     }
     if (!caught ||
         caught.name !== "NotAllowedError" ||
-        caught.message !== "Periodic Background Sync permission has not been granted." ||
+        caught.message !== "Permission denied." ||
         caught.isDomException !== true) {
       throw new Error("unexpected periodic sync permission result:" + JSON.stringify(caught));
     }

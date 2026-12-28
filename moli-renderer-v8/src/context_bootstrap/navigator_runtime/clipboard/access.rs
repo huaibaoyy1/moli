@@ -265,19 +265,13 @@ fn clipboard_validate_write_entry_callback<'s>(
     let value = args.get(0);
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         if mime_type == "image/png" {
-            throw_type_error(
-                scope,
-                "The image/png clipboard representation must be a Blob.",
-            );
+            throw_dom_exception(scope, "Failed to read or decode ClipboardItemData for type image/png.", "DataError");
         }
         return;
     };
     if !blob::is_blob_object(scope, object) {
         if mime_type == "image/png" {
-            throw_type_error(
-                scope,
-                "The image/png clipboard representation must be a Blob.",
-            );
+            throw_dom_exception(scope, "Failed to read or decode ClipboardItemData for type image/png.", "DataError");
         }
         return;
     }

@@ -93,11 +93,8 @@ pub(super) fn service_worker_push_manager_subscribe_callback<'s>(
     rv.set(promise.into());
 
     if service_worker_push_permission_state(scope) != "granted" {
-        let reason = worker_dom_exception_value(
-            scope,
-            "Push permission has not been granted.",
-            "NotAllowedError",
-        );
+        let (message, name) = crate::context_bootstrap::push_denied_reason(scope, args.get(0));
+        let reason = worker_dom_exception_value(scope, message, name);
         let _ = resolver.reject(scope, reason);
         return;
     }
