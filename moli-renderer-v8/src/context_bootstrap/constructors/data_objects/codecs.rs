@@ -177,7 +177,10 @@ fn take_flushes<'s>(scope: &mut v8::PinScope<'s, '_>, codec: Object<'s>, interfa
     let Some(list) = get(scope, codec, interface, "flushes").and_then(|list| v8::Local::<v8::Array>::try_from(list).ok()) else { return Vec::new() };
     let null = v8::null(scope).into();
     set(scope, codec, interface, "flushes", null);
-    (0..list.length()).filter_map(|index| list.get_index(scope, index).and_then(|value| v8::Local::<v8::PromiseResolver>::try_from(value).ok())).collect()
+    (0..list.length()).filter_map(|index| list.get_index(scope, index).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()))
+        // SAFETY: 该列表是私有槽，只由 `flush()` 写入自己创建的 PromiseResolver。
+        .map(|object| unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(object) })
+        .collect()
 }
 
 /// 放弃排队的工作并进入 `state`；等待中的 `flush()` 以 `reason` 拒绝。

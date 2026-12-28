@@ -88,7 +88,10 @@ pub(in crate::context_bootstrap) fn replace_entries<'s>(scope: &mut v8::PinScope
 pub(in crate::context_bootstrap) fn buffer_keys<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> Vec<Vec<u8>> {
     let Some(collections) = collections(scope, object) else { return Vec::new() };
     let keys = collections.names.as_array(scope);
-    (0..keys.length()).filter_map(|index| keys.get_index(scope, index)).filter_map(|key| crate::blob::buffer_source_bytes_from_value(scope, key)).collect()
+    (0..keys.length()).filter_map(|index| {
+        let key = keys.get_index(scope, index)?;
+        crate::blob::buffer_source_bytes_from_value(scope, key)
+    }).collect()
 }
 
 /// 把参数转换成映射的键：缓冲区按内容查找已有键，没有时返回 undefined；类型不符时抛错并返回 `None`。

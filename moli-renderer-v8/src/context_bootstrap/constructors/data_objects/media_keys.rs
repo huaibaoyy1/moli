@@ -112,7 +112,9 @@ pub(super) fn call_session<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Func
         }
         "close" => {
             set_phase(scope, session, "closed");
-            let resolver = v8::Local::<v8::PromiseResolver>::try_from(bulk_value(scope, session, CLOSED)?).ok()?;
+            let resolver = v8::Local::<v8::Object>::try_from(bulk_value(scope, session, CLOSED)?).ok()?;
+            // SAFETY: 该私有槽只在创建会话时写入 PromiseResolver。
+            let resolver = unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) };
             let reason = v8str(scope, "closed-by-application").into();
             let _ = resolver.resolve(scope, reason);
             queue_statuses(scope, session, &[], "");

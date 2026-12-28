@@ -51,7 +51,7 @@ fn schedule(scope: &mut v8::PinScope<'_, '_>, task: Option<u64>, delay_ms: u64) 
 }
 
 /// 把内部回调放进页面或 Worker 的任务队列；环境已销毁时返回 `false`。
-pub(in crate::context_bootstrap) fn queue_task(scope: &mut v8::PinScope<'_, '_>, callback: v8::Local<'_, v8::Function>, delay_ms: u64) -> bool {
+pub(in crate::context_bootstrap) fn queue_task<'s>(scope: &mut v8::PinScope<'s, '_>, callback: v8::Local<'s, v8::Function>, delay_ms: u64) -> bool {
     match context_host_ptr_from_global_bridge(scope) {
         Some(host) => unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay_ms),
         None => crate::worker::queue_worker_internal_task_after(scope, callback, delay_ms),
