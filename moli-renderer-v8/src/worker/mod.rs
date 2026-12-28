@@ -17,6 +17,7 @@ mod global_scope;
 pub(crate) mod global_count;
 pub(crate) mod init_scripts;
 pub(crate) use global_scope::build_worker_performance_template;
+pub(crate) use global_scope::service_worker_cookie_source;
 mod handle;
 #[cfg(feature = "devtools-protocol")]
 mod inspector_task_runner;

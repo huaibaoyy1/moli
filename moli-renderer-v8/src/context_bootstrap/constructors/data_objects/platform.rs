@@ -7,7 +7,7 @@ use super::*;
 
 /// 本模块负责的接口。
 pub(super) fn handles(interface: &str) -> bool {
-    matches!(interface, "Navigator" | "GPU" | "HID" | "USB" | "Serial" | "Ink" | "NavigatorLogin" | "NavigatorManagedData" | "WakeLock" | "WakeLockSentinel" | "WindowControlsOverlay" | "XRSystem" | "MediaDevices" | "EyeDropper" | "CredentialsContainer" | "PublicKeyCredential" | "Credential" | "PaymentRequest" | "ImageDecoder" | "MediaKeySystemAccess" | "Element" | "Document" | "LanguageModel" | "Summarizer" | "Translator" | "LanguageDetector")
+    matches!(interface, "Navigator" | "WorkerNavigator" | "GPU" | "HID" | "USB" | "Serial" | "Ink" | "NavigatorLogin" | "NavigatorManagedData" | "WakeLock" | "WakeLockSentinel" | "WindowControlsOverlay" | "XRSystem" | "MediaDevices" | "EyeDropper" | "CredentialsContainer" | "PublicKeyCredential" | "Credential" | "PaymentRequest" | "ImageDecoder" | "MediaKeySystemAccess" | "Element" | "Document" | "LanguageModel" | "Summarizer" | "Translator" | "LanguageDetector")
 }
 
 /// `PublicKeyCredential.getClientCapabilities()` 的结果，取自没有平台认证器的桌面 Chrome 154。
@@ -17,7 +17,7 @@ const CLIENT_CAPABILITIES: &str = r#"{"conditionalCreate":true,"conditionalGet":
 pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     let first = args.get(0);
     Some(match (interface, method) {
-        ("Navigator", "setAppBadge") => {
+        ("Navigator" | "WorkerNavigator", "setAppBadge") => {
             if !first.is_undefined() {
                 let count = first.number_value(scope)?.trunc();
                 if !(0.0..=9_007_199_254_740_991.0).contains(&count) { throw_type_error(scope, "Value is outside the 'unsigned long long' value range."); return None; }

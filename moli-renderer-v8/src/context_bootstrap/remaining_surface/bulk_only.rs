@@ -348,6 +348,8 @@ struct MIDIInputMapPrototypeDeclaration {
     keys: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIInputMap"), enumerable)]
     values: (),
+    #[webapi(alias = "entries", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -374,6 +376,8 @@ struct MIDIOutputMapPrototypeDeclaration {
     keys: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIOutputMap"), enumerable)]
     values: (),
+    #[webapi(alias = "entries", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

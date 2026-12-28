@@ -27,14 +27,15 @@ struct CookieListItemDeclaration<'s> {
 type Failure = Option<String>;
 
 /// 按操作名执行并把结果写入 Promise；非法 receiver 与参数错误都以 TypeError 拒绝。
-fn respond<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, operation: &str, run: impl FnOnce(&mut v8::PinScope<'s, '_>, v8::Local<'s, v8::Object>) -> Result<v8::Local<'s, v8::Value>, Failure>) {
+fn respond<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, operation: &str, run: impl FnOnce(&mut v8::PinScope<'s, '_>, Option<v8::Local<'s, v8::Object>>) -> Result<v8::Local<'s, v8::Value>, Failure>) {
     let Some(resolver) = v8::PromiseResolver::new(scope) else { return; };
     rv.set(resolver.get_promise(scope).into());
     let result = if web_api_interfaces::CookieStore::is_instance(scope, args.this()) {
         let global = scope.get_current_context().global(scope);
         let key = v8str(scope, "document");
         match global.get(scope, key.into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) {
-            Some(document) => run(scope, document),
+            Some(document) => run(scope, Some(document)),
+            None if crate::worker::service_worker_cookie_source(scope).is_some() => run(scope, None),
             None => Err(Some("The document is not available.".to_owned())),
         }
     } else { Err(Some("Illegal invocation".to_owned())) };
@@ -63,11 +64,17 @@ fn query_name<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackA
 }
 
 /// 列出脚本可见的 Cookie；可见性以 `document.cookie` 为准，属性从存储中取回。
-fn visible_cookies<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>, name: Option<&str>) -> Vec<v8::Local<'s, v8::Value>> {
-    let text = document_cookie_for_receiver(scope, document).unwrap_or_default();
-    let stored = context_host_ptr_from_global_bridge(scope)
-        .and_then(|host| unsafe { &*host }.host_document().cookie_store.as_ref().map(|store| store.lock().cookies()))
-        .unwrap_or_default();
+fn visible_cookies<'s>(scope: &mut v8::PinScope<'s, '_>, document: Option<v8::Local<'s, v8::Object>>, name: Option<&str>) -> Vec<v8::Local<'s, v8::Value>> {
+    let (text, stored) = match document {
+        Some(document) => {
+            let stored = context_host_ptr_from_global_bridge(scope).and_then(|host| unsafe { &*host }.host_document().cookie_store.as_ref().map(|store| store.lock().cookies()));
+            (document_cookie_for_receiver(scope, document).unwrap_or_default(), stored.unwrap_or_default())
+        }
+        None => match crate::worker::service_worker_cookie_source(scope) {
+            Some((store, url)) => { let mut store = store.lock(); (store.document_cookie(&url), store.cookies()) }
+            None => Default::default(),
+        },
+    };
     let mut items = Vec::new();
     for pair in text.split("; ").filter(|pair| !pair.is_empty()) {
         let (cookie_name, value) = pair.split_once('=').unwrap_or(("", pair));
@@ -81,6 +88,12 @@ fn visible_cookies<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s,
         if let Ok(item) = item.bind(scope) { items.push(item.into()); }
     }
     items
+}
+
+/// 写入一条脚本 Cookie；`document` 为 None 时写到 ServiceWorker 作用域对应的存储。
+fn store_cookie<'s>(scope: &mut v8::PinScope<'s, '_>, document: Option<v8::Local<'s, v8::Object>>, cookie: &str) {
+    if let Some(document) = document { set_document_cookie_for_receiver(scope, document, cookie); return; }
+    if let Some((store, url)) = crate::worker::service_worker_cookie_source(scope) { store.lock().set_document_cookie(&url, cookie); }
 }
 
 /// `CookieStore.get`：返回首个同名 Cookie，没有时为 null。
@@ -140,7 +153,7 @@ pub(in crate::context_bootstrap) fn set_callback<'s>(scope: &mut v8::PinScope<'s
         };
         let (name, value) = (checked(name)?, checked(value)?);
         if name.contains('=') { return Err(Some("Cookie name cannot contain '='".to_owned())); }
-        set_document_cookie_for_receiver(scope, document, &format!("{name}={value}{attributes}; Secure"));
+        store_cookie(scope, document, &format!("{name}={value}{attributes}; Secure"));
         Ok(v8::undefined(scope).into())
     });
 }
@@ -155,7 +168,7 @@ pub(in crate::context_bootstrap) fn delete_callback<'s>(scope: &mut v8::PinScope
             if let Some(value) = text_member(scope, options, "path")? { path = checked(value)?; }
         }
         let name = checked(query_name(scope, &args)?.ok_or_else(|| Some("Failed to read the 'name' property from 'CookieStoreDeleteOptions': Required member is undefined.".to_owned()))?)?;
-        set_document_cookie_for_receiver(scope, document, &format!("{name}=; Max-Age=0; Path={path}{domain}; Secure"));
+        store_cookie(scope, document, &format!("{name}=; Max-Age=0; Path={path}{domain}; Secure"));
         Ok(v8::undefined(scope).into())
     });
 }

@@ -141,6 +141,7 @@ pub(crate) fn install_xml_http_request_template_surface<'s>(
             );
             XmlHttpRequestConstantsDeclaration::initialize_template(scope, template);
             XmlHttpRequestConstantsDeclaration::initialize_prototype_template(scope, prototype);
+            XmlHttpRequestExperimentalMethodsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "XMLHttpRequestEventTarget" => {
             XmlHttpRequestEventTargetPrototypeAccessorsDeclaration::initialize_prototype_template(
@@ -168,7 +169,6 @@ pub(crate) fn install_window_xml_http_request_template_bindings<'s>(
         scope,
         template.prototype_template(scope),
     );
-    XmlHttpRequestExperimentalMethodsDeclaration::initialize_prototype_template(scope, template.prototype_template(scope));
 }
 
 fn xhr_number_getter(

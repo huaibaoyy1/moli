@@ -47,6 +47,44 @@ const WORKER_GLOBAL_SCOPE_ORDER: &[&str] = &[
     "atob", "btoa", "queueMicrotask", "reportError", "structuredClone", "clearInterval", "clearTimeout", "setInterval", "setTimeout",
 ];
 
+/// 三种 Worker 全局对象自身成员的顺序，取自 Chrome 156。
+const DEDICATED_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "name", "onmessage", "onmessageerror", "cancelAnimationFrame", "close", "postMessage", "requestAnimationFrame", "onrtctransform",
+    "webkitRequestFileSystem", "webkitRequestFileSystemSync", "webkitResolveLocalFileSystemSyncURL", "webkitResolveLocalFileSystemURL",
+];
+const SHARED_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "name", "onconnect", "close", "webkitRequestFileSystem", "webkitRequestFileSystemSync", "webkitResolveLocalFileSystemSyncURL", "webkitResolveLocalFileSystemURL",
+];
+const SERVICE_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "clients", "registration", "serviceWorker", "onactivate", "onfetch", "oninstall", "onmessage", "onmessageerror", "onsync", "cookieStore", "oncookiechange", "skipWaiting",
+    "onbackgroundfetchsuccess", "onbackgroundfetchfail", "onbackgroundfetchabort", "onbackgroundfetchclick", "onperiodicsync", "onnotificationclick", "onnotificationclose", "onabortpayment",
+    "oncanmakepayment", "onpaymentrequest", "onpush", "onpushsubscriptionchange",
+];
+
+/// 旧文件系统接口：方法名与必填参数个数。
+const WORKER_LEGACY_FILE_SYSTEM_METHODS: &[(&str, i32)] = &[
+    ("webkitRequestFileSystem", 2), ("webkitRequestFileSystemSync", 2), ("webkitResolveLocalFileSystemSyncURL", 1), ("webkitResolveLocalFileSystemURL", 2),
+];
+
+/// 在专用与共享 Worker 的全局对象上安装旧文件系统方法。
+fn install_worker_legacy_file_system_methods<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>) {
+    for (name, length) in WORKER_LEGACY_FILE_SYSTEM_METHODS {
+        let data = v8str(scope, name).into();
+        let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, v8::MapFnTo::map_fn_to(worker_legacy_file_system_callback), *length, Some(data), "WorkerGlobalScope", name, 2) else { continue };
+        let _ = global.define_own_property(scope, v8str(scope, name).into(), function.into(), v8::PropertyAttribute::NONE);
+    }
+}
+
+/// shortcut: 没有真实的旧文件系统，异步方法不回调、同步方法抛 SecurityError；页面真正用到时再接 OPFS。
+fn worker_legacy_file_system_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    let required = WORKER_LEGACY_FILE_SYSTEM_METHODS.iter().find(|(method, _)| *method == name).map_or(0, |(_, length)| *length);
+    if args.length() < required { moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length()); return; }
+    if name.contains("Sync") {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.", "SecurityError");
+    }
+}
+
 /// 给可替换的成员（`performance`、`scheduler`）赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象；`data` 为属性名。
 fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
@@ -66,6 +104,7 @@ fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     if !this.strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
     let slot = match args.data().to_rust_string_lossy(scope).as_str() {
         "self" => { rv.set(global.into()); return; }
+        "name" => return rv.set(get_private_value(scope, global, WORKER_GLOBAL_NAME_SLOT).unwrap_or_else(|| v8::String::empty(scope).into())),
         "location" => return rv.set(get_private_value(scope, global, crate::context_bootstrap::WORKER_GLOBAL_LOCATION_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
         "performance" => return rv.set(get_private_value(scope, global, performance::WORKER_GLOBAL_PERFORMANCE_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
         "indexedDB" => { if let Some(factory) = crate::context_bootstrap::ensure_indexed_db_runtime_state(scope) { rv.set(factory.into()); } return; }
@@ -90,16 +129,21 @@ fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     rv.set_bool(get_private_value(scope, global, slot).is_some_and(|value| value.is_true()));
 }
 
+/// Worker 全局对象上保存名字的私有槽。
+const WORKER_GLOBAL_NAME_SLOT: &str = "__moliWorkerGlobalName";
+
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct WorkerGlobalNameDeclaration {
-    #[webapi(data_property, enumerable)]
-    name: String,
+    #[webapi(slot = WORKER_GLOBAL_NAME_SLOT)]
+    value: String,
+    #[webapi(accessor_property, enumerable, getter = worker_global_state_getter, setter = worker_global_replaceable_setter, data = v8str(scope, "name"))]
+    name: (),
 }
 
 #[derive(Default, WebApiObject)]
 #[webapi(plain, enumerable)]
-struct DedicatedWorkerGlobalMethodsDeclaration {
+struct ClosableWorkerGlobalMethodsDeclaration {
     #[webapi(method, callback = worker_close_callback, length = 0)]
     close: (),
 }
@@ -111,13 +155,6 @@ struct DedicatedWorkerStorageConstantsDeclaration {
     temporary: (),
     #[webapi(constant = "PERSISTENT", value = 1u32)]
     persistent: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "SharedWorkerGlobalScope", enumerable)]
-struct SharedWorkerGlobalMethodsDeclaration {
-    #[webapi(method, callback = worker_close_callback, length = 0)]
-    close: (),
 }
 
 #[derive(Default, WebApiObject)]
@@ -344,20 +381,20 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     match &global_kind {
         crate::worker::thread::WorkerGlobalKind::Dedicated { name } => {
             set_worker_global_name_prop(scope, global, name)?;
-            DedicatedWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
+            ClosableWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
             DedicatedWorkerGlobalPostMessageDeclaration::default()
                 .initialize(scope, global)
                 .map_err(|error| anyhow!("failed to initialize worker postMessage: {error}"))?;
         }
         crate::worker::thread::WorkerGlobalKind::Shared { name, .. } => {
             set_worker_global_name_prop(scope, global, name)?;
+            ClosableWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
         }
         crate::worker::thread::WorkerGlobalKind::Service {
             registration_id,
             version_id,
             scope_url,
         } => {
-            set_worker_global_name_prop(scope, global, "")?;
             install_service_worker_global_runtime(
                 scope,
                 global,
@@ -391,6 +428,20 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     for name in WORKER_GLOBAL_SCOPE_ORDER {
         crate::util::move_own_property(scope, worker_prototype, worker_prototype, v8str(scope, name).into());
     }
+    let own_order = match &global_kind {
+        crate::worker::thread::WorkerGlobalKind::Dedicated { .. } => {
+            install_worker_legacy_file_system_methods(scope, global);
+            DEDICATED_WORKER_OWN_ORDER
+        }
+        crate::worker::thread::WorkerGlobalKind::Shared { .. } => {
+            install_worker_legacy_file_system_methods(scope, global);
+            SHARED_WORKER_OWN_ORDER
+        }
+        crate::worker::thread::WorkerGlobalKind::Service { .. } => SERVICE_WORKER_OWN_ORDER,
+    };
+    for name in own_order {
+        crate::util::move_own_property(scope, global, global, v8str(scope, name).into());
+    }
 
     crate::context_bootstrap::exposed_interfaces::capture_eager_intrinsic_interfaces(
         scope, global, realm_kind,
@@ -403,9 +454,7 @@ fn set_worker_global_name_prop<'s>(
     global: v8::Local<'s, v8::Object>,
     name: &str,
 ) -> Result<()> {
-    // WorkerGlobalScope.name is [Replaceable] readonly in IDL. Browsers expose
-    // an own global property whose assignment becomes a normal enumerable data
-    // property, which WPT observes through Object.getOwnPropertyDescriptor.
+    // [Replaceable] 只读属性：初始是访问器，赋值后变成普通数据属性。
     WorkerGlobalNameDeclaration::new(name.to_owned())
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize worker global `name`: {error}"))
@@ -506,9 +555,10 @@ fn worker_global_scope_template<'s>(
     name: &'static str,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
     let template =
-        v8::FunctionTemplate::builder(worker_global_scope_constructor_callback).build(scope);
+        v8::FunctionTemplate::builder(worker_global_scope_constructor_callback).data(v8str(scope, name).into()).build(scope);
     template.set_class_name(v8str(scope, name));
-    if name == "DedicatedWorkerGlobalScope" {
+    template.read_only_prototype();
+    if name == "DedicatedWorkerGlobalScope" || name == "SharedWorkerGlobalScope" {
         DedicatedWorkerStorageConstantsDeclaration::initialize_template(scope, template);
         let prototype = template.prototype_template(scope);
         DedicatedWorkerStorageConstantsDeclaration::initialize_prototype_template(scope, prototype);
@@ -565,7 +615,6 @@ fn install_worker_global_scope_constructors<'s>(
                 .initialize(scope, global)?;
         }
         crate::worker::thread::WorkerGlobalKind::Shared { .. } => {
-            SharedWorkerGlobalMethodsDeclaration::default().initialize(scope, specific_proto)?;
             SharedWorkerGlobalScopeConstructorGlobalDeclaration::new(specific_ctor)
                 .initialize(scope, global)?;
         }
@@ -608,6 +657,7 @@ fn worker_scope_constructor<'s>(
     name: &'static str,
 ) -> Result<v8::Local<'s, v8::Function>> {
     let constructor = v8::Function::builder(worker_global_scope_constructor_callback)
+        .data(v8str(scope, name).into())
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build {name} constructor"))?;
     constructor.set_name(v8str(scope, name));
@@ -640,10 +690,11 @@ pub(super) fn set_worker_to_string_tag<'s>(
 
 fn worker_global_scope_constructor_callback(
     scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
+    args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    throw_type_error(scope, "Illegal constructor");
+    let name = args.data().to_rust_string_lossy(scope);
+    throw_type_error(scope, &if args.is_construct_call() { format!("Failed to construct '{name}': Illegal constructor") } else { "Illegal constructor".to_owned() });
 }
 
 fn set_prop(

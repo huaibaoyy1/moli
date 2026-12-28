@@ -58,6 +58,7 @@ mod export_import;
 mod key_gen;
 mod params;
 mod supports;
+mod supports_query;
 mod tasks;
 mod stubs;
 
@@ -67,5 +68,6 @@ pub(crate) use export_import::*;
 pub(crate) use key_gen::*;
 pub(crate) use params::*;
 pub(crate) use supports::*;
+pub(crate) use supports_query::*;
 pub(crate) use tasks::*;
 pub(crate) use stubs::*;

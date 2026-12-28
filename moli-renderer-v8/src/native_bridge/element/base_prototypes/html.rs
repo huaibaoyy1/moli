@@ -558,6 +558,8 @@ pub(super) fn install_html_align_template_binding<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set align"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "align").into(),
         Some(getter),

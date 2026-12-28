@@ -1137,6 +1137,8 @@ pub(super) fn install_html_rel_template_bindings<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set rel"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "rel").into(),
         Some(getter),
@@ -1156,6 +1158,8 @@ pub(super) fn install_html_rel_template_bindings<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set relList"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "relList").into(),
         Some(getter),
@@ -1181,6 +1185,8 @@ pub(super) fn install_html_name_template_binding<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set name"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "name").into(),
         Some(getter),

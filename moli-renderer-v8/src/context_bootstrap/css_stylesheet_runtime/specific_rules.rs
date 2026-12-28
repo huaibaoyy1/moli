@@ -1890,20 +1890,6 @@ pub(crate) fn css_font_face_rule_style_getter_callback<'s>(
     rv.set(style.into());
 }
 
-pub(crate) fn css_font_face_rule_style_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    css_descriptor_rule_style_setter_callback(
-        scope,
-        args,
-        rv,
-        "CSSFontFaceRule",
-        CSS_RULE_FONT_FACE_RULE_TYPE,
-    );
-}
-
 pub(crate) fn css_page_rule_style_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -2306,10 +2292,35 @@ pub(crate) fn css_counter_style_rule_name_getter_callback<'s>(
     if !ensure_css_rule_object(scope, args.this(), "CSSCounterStyleRule", "name") {
         return;
     }
+    if let Some(name) = get_private_value(scope, args.this(), COUNTER_STYLE_NAME_SLOT) {
+        rv.set(name);
+        return;
+    }
     let name = css_counter_style_rule_view_from_object(scope, args.this())
         .map(|view| view.name)
         .unwrap_or_default();
     rv.set(v8_dynamic_string_value(scope, &name));
+}
+
+/// 网页改写过的计数样式名。
+/// shortcut: 只影响 `name` 的读取, `cssText` 不跟着变; 需要计数样式真正参与排版时补全。
+const COUNTER_STYLE_NAME_SLOT: &str = "__moliCounterStyleName";
+
+pub(crate) fn css_counter_style_rule_name_setter_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !ensure_css_rule_object(scope, args.this(), "CSSCounterStyleRule", "name") {
+        return;
+    }
+    let Some(name) = args.get(0).to_string(scope) else { return };
+    let text = name.to_rust_string_lossy(scope);
+    // 非法标识符与保留名按规范忽略。
+    let valid = text.starts_with(|ch: char| ch.is_alphabetic() || ch == '_' || ch == '-') && text.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-'));
+    if valid && !matches!(text.to_ascii_lowercase().as_str(), "none" | "decimal" | "disc" | "square" | "circle" | "disclosure-open" | "disclosure-closed" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default") {
+        set_private_value(scope, args.this(), COUNTER_STYLE_NAME_SLOT, name.into());
+    }
 }
 
 pub(crate) fn css_style_rule_style_getter_callback<'s>(

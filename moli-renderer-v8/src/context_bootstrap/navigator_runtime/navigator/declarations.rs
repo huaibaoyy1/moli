@@ -368,6 +368,10 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     gpu: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
     storage_buckets: (),
+    #[webapi(method = "clearAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WorkerNavigator"), returns_promise)]
+    clear_app_badge: (),
+    #[webapi(method = "setAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WorkerNavigator"), returns_promise)]
+    set_app_badge: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]

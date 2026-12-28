@@ -164,29 +164,29 @@ struct RtcPeerConnectionPrototypeDeclaration {
     connection_state: (),
     #[webapi(accessor_property = "canTrickleIceCandidates", getter = rtc_unimplemented_getter)]
     can_trickle_ice_candidates: (),
-    #[webapi(accessor_property = "onnegotiationneeded", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onnegotiationneeded", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onnegotiationneeded: (),
     #[webapi(accessor_property = "onicecandidate", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 0))]
     onicecandidate: (),
-    #[webapi(accessor_property = "onsignalingstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onsignalingstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onsignalingstatechange: (),
-    #[webapi(accessor_property = "oniceconnectionstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "oniceconnectionstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     oniceconnectionstatechange: (),
-    #[webapi(accessor_property = "onconnectionstatechange", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onconnectionstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onconnectionstatechange: (),
     #[webapi(accessor_property = "onicegatheringstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 1))]
     onicegatheringstatechange: (),
-    #[webapi(accessor_property = "onicecandidateerror", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onicecandidateerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onicecandidateerror: (),
-    #[webapi(accessor_property = "ontrack", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "ontrack", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     ontrack: (),
     #[webapi(accessor_property = "sctp", getter = rtc_unimplemented_getter)]
     sctp: (),
-    #[webapi(accessor_property = "ondatachannel", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "ondatachannel", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     ondatachannel: (),
-    #[webapi(accessor_property = "onaddstream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onaddstream", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onaddstream: (),
-    #[webapi(accessor_property = "onremovestream", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onremovestream", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onremovestream: (),
 
     #[webapi(method = "addIceCandidate", length = 0, callback = rtc_unimplemented_method, returns_promise)]
@@ -238,8 +238,14 @@ struct RtcPeerConnectionPrototypeDeclaration {
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCPeerConnection)]
 struct RtcPeerConnectionConstructorDeclaration {
-    #[webapi(static_method = "generateCertificate", enumerable, length = 1, callback = rtc_unimplemented_static_method)]
+    #[webapi(static_method = "generateCertificate", enumerable, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "RTCPeerConnection::generateCertificate"), returns_promise)]
     generate_certificate: (),
+    #[webapi(static_method = "cancelDiagnosticLogging", enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "RTCPeerConnection::cancelDiagnosticLogging"))]
+    cancel_diagnostic_logging: (),
+    #[webapi(static_method = "startDiagnosticLogging", enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "RTCPeerConnection::startDiagnosticLogging"))]
+    start_diagnostic_logging: (),
+    #[webapi(static_method = "stopDiagnosticLogging", enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "RTCPeerConnection::stopDiagnosticLogging"))]
+    stop_diagnostic_logging: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -270,23 +276,23 @@ struct RtcDataChannelPrototypeDeclaration {
     ready_state: (),
     #[webapi(accessor_property = "bufferedAmount", getter = rtc_data_channel_value_getter, data = callback_data_index_value(scope, 8))]
     buffered_amount: (),
-    #[webapi(accessor_property = "bufferedAmountLowThreshold", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "bufferedAmountLowThreshold", getter = rtc_low_threshold_getter, setter = rtc_low_threshold_setter)]
     buffered_amount_low_threshold: (),
-    #[webapi(accessor_property = "onopen", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onopen", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onopen: (),
-    #[webapi(accessor_property = "onbufferedamountlow", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onbufferedamountlow", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onbufferedamountlow: (),
-    #[webapi(accessor_property = "onerror", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onerror: (),
-    #[webapi(accessor_property = "onclosing", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onclosing", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onclosing: (),
-    #[webapi(accessor_property = "onclose", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onclose", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onclose: (),
-    #[webapi(accessor_property = "onmessage", getter = rtc_unimplemented_getter, setter = rtc_unimplemented_setter)]
+    #[webapi(accessor_property = "onmessage", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
     onmessage: (),
-    #[webapi(accessor_property = "binaryType", getter = rtc_data_channel_value_getter, data = callback_data_index_value(scope, 9))]
+    #[webapi(accessor_property = "binaryType", getter = rtc_data_channel_value_getter, setter = rtc_data_channel_binary_type_setter, data = callback_data_index_value(scope, 9))]
     binary_type: (),
-    #[webapi(accessor_property, getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property, getter = rtc_data_channel_reliable_getter)]
     reliable: (),
     #[webapi(method, length = 0, callback = rtc_data_channel_close_callback)]
     close: (),
@@ -363,17 +369,29 @@ fn rtc_unimplemented_getter<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set(v8::undefined(scope).into());
+    // 尚未协商，Chrome 中这些只读属性都是 null。
+    rv.set_null();
 }
 
-fn rtc_unimplemented_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
-        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
-    if !valid { throw_type_error(scope, "Illegal invocation"); }
+const RTC_LOW_THRESHOLD_SLOT: &str = "__moliRtcBufferedAmountLowThreshold";
+
+fn rtc_low_threshold_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    match get_private_value(scope, args.this(), RTC_LOW_THRESHOLD_SLOT) { Some(value) => rv.set(value), None => rv.set_uint32(0) }
+}
+
+fn rtc_low_threshold_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some(value) = args.get(0).uint32_value(scope) else { return };
+    let value = v8::Integer::new_from_unsigned(scope, value).into();
+    set_private_value(scope, args.this(), RTC_LOW_THRESHOLD_SLOT, value);
+}
+
+/// 旧属性 `reliable`：没有限制重传次数和存活时间时为 true。
+fn rtc_data_channel_reliable_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let limited = [RTC_DATA_CHANNEL_VALUE_SLOTS[2], RTC_DATA_CHANNEL_VALUE_SLOTS[3]].into_iter().any(|slot| get_private_value(scope, args.this(), slot).is_some_and(|value| value.is_number()));
+    rv.set_bool(!limited);
 }
 
 fn rtc_unimplemented_method<'s>(
@@ -388,14 +406,6 @@ fn rtc_unimplemented_method<'s>(
         return;
     }
     rv.set(v8::undefined(scope).into());
-}
-
-fn rtc_unimplemented_static_method<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    rv.set(v8::undefined(_scope).into());
 }
 
 pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>(
@@ -715,6 +725,23 @@ fn rtc_data_channel_value_getter<'s>(
     rv.set(
         get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()),
     );
+}
+
+/// `binaryType`：非法枚举值静默忽略。
+fn rtc_data_channel_binary_type_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    if !rtc_data_channel_receiver_branded(scope, args.this()) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(slot) = callback_data_item(scope, &args, RTC_DATA_CHANNEL_VALUE_SLOTS, "RTCDataChannel value slots") else { return };
+    let Some(value) = args.get(0).to_string(scope) else { return };
+    if matches!(value.to_rust_string_lossy(scope).as_str(), "blob" | "arraybuffer") {
+        set_private_value(scope, args.this(), slot, value.into());
+    }
 }
 
 fn rtc_data_channel_close_callback<'s>(

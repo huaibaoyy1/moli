@@ -104,6 +104,13 @@ struct SubtleCryptoPrototypeOperationsDeclaration {
     _get_public_key: (),
 }
 
+#[derive(Default, WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::SubtleCrypto)]
+struct SubtleCryptoConstructorDeclaration {
+    #[webapi(static_method = "supports", enumerable, length = 2, callback = crypto_subtle_supports_callback)]
+    supports: (),
+}
+
 pub(in crate::context_bootstrap) fn install_crypto_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -115,6 +122,7 @@ pub(in crate::context_bootstrap) fn install_crypto_template_bindings<'s>(
             CryptoPrototypeOperationsDeclaration::initialize_prototype_template(scope, prototype);
         }
         "SubtleCrypto" => {
+            SubtleCryptoConstructorDeclaration::initialize_template(scope, template);
             SubtleCryptoPrototypeOperationsDeclaration::initialize_prototype_template(
                 scope, prototype,
             );

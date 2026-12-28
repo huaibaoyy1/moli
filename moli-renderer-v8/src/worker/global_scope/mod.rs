@@ -141,6 +141,7 @@ pub(super) use self::service_worker_api::{
     build_service_worker_global_service_worker,
 };
 pub(crate) use self::service_worker_api::{
+    service_worker_cookie_source,
     service_worker_runtime_identity, worker_notification_permission_state,
 };
 
@@ -186,6 +187,7 @@ pub(crate) use extendable_events::new_service_worker_extendable_message_event;
 pub(crate) use extendable_events::new_service_worker_extendable_event;
 pub(crate) use extendable_events::service_worker_extendable_event_prototype;
 pub(super) use extendable_events::{
+    initialize_extendable_event_object,
     PendingServiceWorkerFetchEvent, PendingServiceWorkerLifecycleEvent,
     PendingServiceWorkerMessageEvent, PendingServiceWorkerNavigationPreload,
     PendingServiceWorkerNotificationEvent, PendingServiceWorkerPeriodicSyncEvent,

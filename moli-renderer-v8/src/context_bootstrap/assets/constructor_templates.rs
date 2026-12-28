@@ -976,7 +976,16 @@ fn finalize_constructor_template<'s>(
     spec: ConstructorSpec,
     template: v8::Local<'s, v8::FunctionTemplate>,
 ) -> Result<v8::Local<'s, v8::FunctionTemplate>> {
-    let class_name = v8_string(scope, spec.interface.name()).ok_or_else(|| {
+    // 带 webkit 前缀的语音接口，函数名用的是没有前缀的正式名。
+    let function_name = match spec.interface.name() {
+        "webkitSpeechGrammar" => "SpeechGrammar",
+        "webkitSpeechGrammarList" => "SpeechGrammarList",
+        "webkitSpeechRecognition" => "SpeechRecognition",
+        "webkitSpeechRecognitionError" => "SpeechRecognitionErrorEvent",
+        "webkitSpeechRecognitionEvent" => "SpeechRecognitionEvent",
+        name => name,
+    };
+    let class_name = v8_string(scope, function_name).ok_or_else(|| {
         anyhow!(
             "failed to allocate context bootstrap class `{}`",
             spec.interface.name()
@@ -993,8 +1002,9 @@ fn finalize_constructor_template<'s>(
         template.read_only_prototype();
     }
 
-    install_constructor_template_bindings(scope, template, spec);
+    // 与 Chrome 一致：`Symbol.toStringTag` 排在 `Symbol.iterator`、`Symbol.unscopables` 之前。
     install_interface_template_metadata(scope, template, spec.interface.name());
+    install_constructor_template_bindings(scope, template, spec);
 
     Ok(template)
 }

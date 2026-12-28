@@ -12,6 +12,7 @@ mod media;
 mod media_element;
 mod origin;
 mod platform;
+mod rtc;
 mod sanitizer;
 pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
 mod timeline;
@@ -204,7 +205,8 @@ fn read_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::O
     let Some(value) = member(scope, object, name)? else { return Some(None) };
     let context = webidl::Context::member(dictionary, name);
     let nullable = matches!(kind, Kind::Element | Kind::Boolean) || dictionary == "VideoColorSpaceInit";
-    if nullable && value.is_null() { return Some(Some(value)); }
+    // `ViewTimelineOptions.subject` 是不可空的 Element。
+    if nullable && value.is_null() && dictionary != "ViewTimelineOptions" { return Some(Some(value)); }
     let converted: Result<v8::Local<'s, v8::Value>, webidl::WebIdlError> = match kind {
         Kind::State => Ok(value),
         Kind::Text => return value.to_string(scope).map(|text| Some(text.into())),
@@ -339,6 +341,8 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
+        "RTCPeerConnection" | "RTCCertificate" => rtc::call(scope, args, interface, method),
+        "XMLHttpRequest" => call_xml_http_request(scope, args, method),
         "DOMPointReadOnly" | "DOMQuad" => xr::call(scope, args, method),
         "EditContext" => call_edit_context(scope, args, method),
         "CloseWatcher" => call_close_watcher(scope, args, method),
@@ -362,6 +366,19 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
     };
     if let Some(result) = result { rv.set(result); }
     true
+}
+
+/// XHR 的归因与私有令牌方法：只做 Chrome 的参数与状态检查，请求本身不附带这些数据。
+fn call_xml_http_request<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
+    if !require_arguments(scope, args, 1) { return None; }
+    let undefined = v8::undefined(scope).into();
+    if method == "setAttributionReporting" { dictionary_object(scope, args.get(0), "AttributionReportingRequestOptions")?; return Some(undefined); }
+    let options = dictionary_object(scope, args.get(0), "PrivateToken")?;
+    let operation = match options { Some(options) => read_member(scope, options, "PrivateToken", "operation", Kind::Enum("OperationType", &["token-request", "send-redemption-record", "token-redemption"]))?, None => None };
+    if operation.is_none() { throw_type_error(scope, "Failed to read the 'operation' property from 'PrivateToken': Required member is undefined."); return None; }
+    let state = args.this().get(scope, v8str(scope, "readyState").into())?;
+    if state.uint32_value(scope) != Some(1) { throw_dom_exception_value(scope, "Failed to execute 'setPrivateToken' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError"); return None; }
+    Some(undefined)
 }
 
 /// 批量属性写入前的转换与校验；返回 `None` 表示不处理（按原值保存），`Some(None)` 表示已处理完毕或已抛错。

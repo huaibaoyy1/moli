@@ -1008,6 +1008,12 @@ pub(crate) fn utf16_units_contain_unpaired_surrogate(units: &[u16]) -> bool {
     false
 }
 
+/// 把构造器的 `prototype` 定为只读、不可枚举、不可删除，与 WebIDL 接口对象一致。
+pub(crate) fn seal_constructor_prototype(scope: &mut v8::PinScope<'_, '_>, constructor: v8::Local<'_, v8::Object>, prototype: v8::Local<'_, v8::Object>) {
+    let attributes = v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::DONT_DELETE;
+    let _ = constructor.define_own_property(scope, v8str(scope, "prototype").into(), prototype.into(), attributes);
+}
+
 /// 把 `from` 的自有属性 `key` 原样移到 `to` 的末尾；两者相同时只改变枚举顺序，没有该属性时不做事。
 ///
 /// 只能在页面脚本运行前调用，且属性必须可配置。

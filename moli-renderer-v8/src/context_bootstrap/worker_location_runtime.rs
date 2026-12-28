@@ -170,6 +170,12 @@ fn install_worker_location_prototype_bindings<'s>(
     prototype: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     WorkerLocationPrototypeDeclaration::default().initialize(scope, prototype)?;
+    // Chrome 的 `href` 排在 `hash` 之后。
+    for name in ["href", "toString"] {
+        let key = v8str(scope, name);
+        crate::util::move_own_property(scope, prototype, prototype, key.into());
+    }
+    crate::context_bootstrap::exposed_interfaces::settle_member_order(scope, prototype, "WorkerLocation");
     Ok(())
 }
 

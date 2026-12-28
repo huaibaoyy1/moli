@@ -72,6 +72,59 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
 /// Chrome 在接口建好后才补装部分成员，因此它们排在 `constructor` 之后；值为第一个这样的成员。
 const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirective"), ("Navigator", "cpuPerformance"), ("Screen", "onchange"), ("WorkerNavigator", "hid")];
 
+/// 同上，但这些成员在 Moli 的声明里不相邻，逐个按此顺序移到 `constructor` 之后。取自 Chrome 156。
+const LATE_MEMBERS: &[(&str, &[&str])] = &[
+    ("MediaSource", &["handle"]),
+    ("XMLHttpRequest", &["responseXML", "setAttributionReporting", "setPrivateToken"]),
+    ("Worker", &["onerror"]),
+    ("WebGLRenderingContext", &["makeXRCompatible"]),
+    ("WebGL2RenderingContext", &["makeXRCompatible"]),
+    ("UIEvent", &["pseudoTarget"]),
+    ("TransitionEvent", &["pseudoTarget"]),
+    ("ShadowRoot", &["referenceTarget"]),
+    ("SVGElement", &["onpointerrawupdate"]),
+    ("ReadableStreamDefaultReader", &["closed", "cancel"]),
+    ("ReadableStreamBYOBReader", &["closed", "cancel"]),
+    ("PerformanceSoftNavigation", &["paintTime", "presentationTime"]),
+    ("PerformancePaintTiming", &["paintTime", "presentationTime"]),
+    ("PerformanceNavigationTiming", &["notRestoredReasons"]),
+    ("PerformanceElementTiming", &["paintTime", "presentationTime"]),
+    ("Performance", &["timing", "navigation", "memory", "eventCounts", "interactionCount"]),
+    ("MathMLElement", &["onpointerrawupdate"]),
+    ("LargestContentfulPaint", &["paintTime", "presentationTime"]),
+    ("InteractionContentfulPaint", &["paintTime", "presentationTime"]),
+    ("HTMLTemplateElement", &["shadowRootReferenceTarget"]),
+    ("HTMLScriptElement", &["attributionSrc"]),
+    ("HTMLMediaElement", &["mediaKeys", "setMediaKeys"]),
+    ("HTMLImageElement", &["browsingTopics", "attributionSrc"]),
+    ("HTMLIFrameElement", &["privateToken", "browsingTopics", "adAuctionHeaders"]),
+    ("HTMLElement", &["onpointerrawupdate"]),
+    ("HTMLAreaElement", &["attributionSrc"]),
+    ("HTMLAnchorElement", &["hrefTranslate", "attributionSrc"]),
+    ("DOMMatrixReadOnly", &["toString"]),
+    ("DOMMatrix", &["setMatrixValue"]),
+    ("BaseAudioContext", &["renderQuantumSize", "audioWorklet"]),
+    ("AudioContext", &["sinkId", "onsinkchange", "setSinkId"]),
+    ("AnimationEvent", &["pseudoTarget"]),
+    ("CookieStore", &["onchange"]),
+    ("MediaKeys", &["getStatusForPolicy"]),
+    ("ServiceWorkerRegistration", &["backgroundFetch", "periodicSync", "sync", "cookies", "pushManager", "getNotifications", "showNotification"]),
+    ("StorageManager", &["getDirectory", "persist"]),
+    ("ServiceWorker", &["onerror"]),
+    ("HID", &["requestDevice"]),
+    ("IdentityCredential", &["configURL"]),
+    ("Serial", &["requestPort"]),
+    ("StorageBucket", &["persist"]),
+    ("USB", &["requestDevice"]),
+    ("XRDepthInformation", &["projectionMatrix", "transform"]),
+    ("XRFrame", &["detectedPlanes"]),
+    ("XRSession", &["initiateRoomCapture"]),
+    ("XRView", &["projectionMatrix", "transform"]),
+    ("PerformanceLongAnimationFrameTiming", &["paintTime", "presentationTime"]),
+    ("PerformanceScriptTiming", &["windowAttribution", "window"]),
+    ("SharedWorker", &["onerror"]),
+];
+
 /// Chrome 只在安全上下文提供的原型成员；`Navigator` 的 `bluetooth`、`canShare`、`share` 按规范补入（Linux 版没有）。
 const SECURE_CONTEXT_MEMBERS: &[(&str, &[&str])] = &[
     ("BaseAudioContext", &["audioWorklet"]),
@@ -104,6 +157,7 @@ const WINDOW_ONLY_MEMBERS: &[(&str, bool, &[&str])] = &[
     ("CSSNumericValue", true, &["parse"]),
     ("IdleDetector", true, &["requestPermission"]),
     ("Notification", true, &["requestPermission"]),
+    ("CookieStore", false, &["onchange"]),
     ("CropTarget", true, &["fromElement"]),
     ("RestrictionTarget", true, &["fromElement"]),
     ("StorageBucket", false, &["persist"]),
@@ -114,6 +168,27 @@ const WINDOW_ONLY_MEMBERS: &[(&str, bool, &[&str])] = &[
     ("Serial", false, &["requestPort"]),
     ("ServiceWorkerRegistration", false, &["cookies"]),
 ];
+
+/// SharedWorker 与 ServiceWorker 里没有的成员（专用 Worker 有）：接口名、是否在构造器上、成员名、是否只针对 ServiceWorker。
+const NOT_IN_SHARED_OR_SERVICE_WORKER: &[(&str, bool, &[&str], bool)] = &[
+    ("WorkerNavigator", false, &["hid", "serial", "usb"], false),
+    ("URL", true, &["createObjectURL", "revokeObjectURL"], true),
+];
+
+fn move_late_members<'s>(scope: &mut v8::PinScope<'s, '_>, prototype: v8::Local<'s, v8::Object>, interface_name: &str) {
+    let Some((_, members)) = LATE_MEMBERS.iter().find(|(name, _)| *name == interface_name) else { return };
+    for name in *members {
+        let name = crate::util::v8str(scope, name);
+        crate::util::move_own_property(scope, prototype, prototype, name.into());
+    }
+}
+
+/// 给不走模板安装成员的原型排序：`constructor` 移到普通成员之后，后加入的成员再移到它后面，与 Chrome 一致。
+pub(crate) fn settle_member_order<'s>(scope: &mut v8::PinScope<'s, '_>, prototype: v8::Local<'s, v8::Object>, interface_name: &str) {
+    let constructor = crate::util::v8str(scope, "constructor");
+    crate::util::move_own_property(scope, prototype, prototype, constructor.into());
+    move_late_members(scope, prototype, interface_name);
+}
 
 /// Completes bindings on unpublished realm-local objects. Taking the objects
 /// directly avoids reentrant lookups of the interface being initialized.
@@ -130,14 +205,30 @@ pub(super) fn finalize_materialized_interface<'s>(
     prototype: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     if let Some((_, first)) = MEMBERS_AFTER_CONSTRUCTOR.iter().find(|(name, _)| *name == interface_name) { move_members_after_constructor(scope, prototype, first); }
+    move_late_members(scope, prototype, interface_name);
     if let Some((_, members)) = SECURE_CONTEXT_MEMBERS.iter().find(|(name, _)| *name == interface_name) {
         let global = scope.get_current_context().global(scope);
         if !crate::context_bootstrap::runtime_state::window_realm_secure_context_available(scope, global) && !crate::worker::worker_realm_secure_context_available(scope) {
             for name in *members { let _ = prototype.delete(scope, crate::util::v8str(scope, name).into()); }
         }
     }
-    if profile == super::metadata::TemplateBuildProfile::DedicatedWorker {
+    use super::metadata::TemplateBuildProfile as Profile;
+    // 徽标方法只在 ServiceWorker 的 `WorkerNavigator` 上。
+    if interface_name == "WorkerNavigator" && profile != Profile::ServiceWorker {
+        for name in ["clearAppBadge", "setAppBadge"] { let _ = prototype.delete(scope, v8str(scope, name).into()); }
+    }
+    // `MediaSource.handle` 只在专用 Worker 里有。
+    if interface_name == "MediaSource" && profile == Profile::Window {
+        let _ = prototype.delete(scope, v8str(scope, "handle").into());
+    }
+    if profile != Profile::Window {
         for (_, on_constructor, members) in WINDOW_ONLY_MEMBERS.iter().filter(|(name, ..)| *name == interface_name) {
+            let owner: v8::Local<v8::Object> = if *on_constructor { constructor.into() } else { prototype };
+            for name in *members { let _ = owner.delete(scope, crate::util::v8str(scope, name).into()); }
+        }
+    }
+    if matches!(profile, Profile::SharedWorker | Profile::ServiceWorker) {
+        for (_, on_constructor, members, _) in NOT_IN_SHARED_OR_SERVICE_WORKER.iter().filter(|(name, _, _, service_only)| *name == interface_name && (!service_only || profile == Profile::ServiceWorker)) {
             let owner: v8::Local<v8::Object> = if *on_constructor { constructor.into() } else { prototype };
             for name in *members { let _ = owner.delete(scope, crate::util::v8str(scope, name).into()); }
         }

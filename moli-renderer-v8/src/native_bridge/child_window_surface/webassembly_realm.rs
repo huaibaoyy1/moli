@@ -1,8 +1,8 @@
 use crate::{
     native_bridge::helpers::set_object_slot,
-    util::{callable_relevant_context, v8_string, v8str},
+    util::{callable_relevant_context, get_private_value, set_private_value, v8_string, v8str},
 };
-use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
+use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
 #[webapi(plain, data_properties, enumerable)]
@@ -11,6 +11,7 @@ struct ChildWindowWebAssemblyConstructorDataDeclaration<'scope> {
     native_constructor: v8::Local<'scope, v8::Function>,
 }
 
+const CHILD_WEBASSEMBLY_ADAPTED_SLOT: &str = "__moliChildWebAssemblyAdapted";
 const CHILD_WEBASSEMBLY_CONSTRUCTOR_NAMES: &[(&str, i32)] = &[
     ("Module", 1),
     ("Instance", 1),
@@ -38,8 +39,12 @@ pub(super) fn install_child_webassembly_realm_adapter(
     else {
         return;
     };
-    let child_webassembly = ObjectLiteralDeclaration::bind(scope).into_object();
-    let _ = child_webassembly.set_prototype(scope, native_webassembly.into());
+    // 直接在原对象上换掉构造器，成员和原型与 Chrome 的 `WebAssembly` 一致；每个 Realm 只换一次。
+    if get_private_value(scope, native_webassembly, CHILD_WEBASSEMBLY_ADAPTED_SLOT).is_some() {
+        return;
+    }
+    set_private_value(scope, native_webassembly, CHILD_WEBASSEMBLY_ADAPTED_SLOT, v8::Boolean::new(scope, true).into());
+    let child_webassembly = native_webassembly;
     for (name, length) in CHILD_WEBASSEMBLY_CONSTRUCTOR_NAMES {
         install_child_webassembly_constructor(
             scope,

@@ -281,11 +281,11 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
 pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     #[webapi(method = "setTimeout", callback = worker_set_timeout_callback, length = 1)]
     set_timeout: (),
-    #[webapi(method = "clearTimeout", callback = worker_clear_timeout_callback, length = 1)]
+    #[webapi(method = "clearTimeout", callback = worker_clear_timeout_callback, length = 0)]
     clear_timeout: (),
     #[webapi(method = "setInterval", callback = worker_set_interval_callback, length = 1)]
     set_interval: (),
-    #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 1)]
+    #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 0)]
     clear_interval: (),
     #[webapi(
         method = "queueMicrotask",

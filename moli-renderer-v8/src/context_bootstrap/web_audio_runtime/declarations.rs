@@ -701,13 +701,6 @@ struct GainNodePrototypeDeclaration {
     gain: (),
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::ScriptProcessorNode, enumerable)]
-struct ScriptProcessorNodePrototypeDeclaration {
-    #[webapi(accessor_property = "bufferSize", getter = script_processor_buffer_size_getter)]
-    buffer_size: (),
-}
-
 pub(in crate::context_bootstrap) fn build_audio_context_constructor_template<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
@@ -761,12 +754,6 @@ pub(in crate::context_bootstrap) fn install_web_audio_template_bindings<'s>(
         }
         "GainNode" => {
             GainNodePrototypeDeclaration::initialize_prototype_template(
-                scope,
-                template.prototype_template(scope),
-            );
-        }
-        "ScriptProcessorNode" => {
-            ScriptProcessorNodePrototypeDeclaration::initialize_prototype_template(
                 scope,
                 template.prototype_template(scope),
             );

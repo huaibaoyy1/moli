@@ -29,9 +29,9 @@ struct SessionDescriptionJsonDeclaration<'scope> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCSessionDescription, enumerable)]
 struct SessionDescriptionPrototypeDeclaration {
-    #[webapi(accessor_property, getter = description_attribute_getter, data = callback_data_index_value(scope, 0))]
+    #[webapi(accessor_property, getter = description_attribute_getter, setter = description_attribute_setter, data = callback_data_index_value(scope, 0))]
     r#type: (),
-    #[webapi(accessor_property, getter = description_attribute_getter, data = callback_data_index_value(scope, 1))]
+    #[webapi(accessor_property, getter = description_attribute_getter, setter = description_attribute_setter, data = callback_data_index_value(scope, 1))]
     sdp: (),
     #[webapi(method = "toJSON", length = 0, callback = description_to_json_callback)]
     to_json: (),
@@ -100,6 +100,24 @@ fn description_attribute_getter<'s>(
     } else {
         throw_type_error(scope, "Illegal invocation");
     }
+}
+
+/// `type` 只接受合法枚举值，非法值按 WebIDL 规定静默忽略；`sdp` 转成字符串保存。
+fn description_attribute_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let Some(slot) = callback_data_item(scope, &args, DESCRIPTION_SLOTS, "RTCSessionDescription attribute") else { return };
+    if get_private_value(scope, args.this(), slot).is_none() {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    let Some(value) = args.get(0).to_string(scope) else { return };
+    if slot == DESCRIPTION_TYPE_SLOT && !matches!(value.to_rust_string_lossy(scope).as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+        return;
+    }
+    crate::util::set_private_value(scope, args.this(), slot, value.into());
 }
 
 fn description_to_json_callback<'s>(

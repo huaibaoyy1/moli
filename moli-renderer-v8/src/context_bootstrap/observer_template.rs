@@ -37,14 +37,14 @@ struct MutationObserverTemplateMethodsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IntersectionObserver, receiver)]
 struct IntersectionObserverTemplateMethodsDeclaration {
-    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_observe_callback)]
-    observe: (),
-    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_unobserve_callback)]
-    unobserve: (),
     #[webapi(enumerable, method, length = 0, callback = observer_runtime::intersection_observer_disconnect_callback)]
     disconnect: (),
-    #[webapi(method, length = 0, callback = observer_runtime::intersection_observer_take_records_callback)]
+    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_observe_callback)]
+    observe: (),
+    #[webapi(enumerable, method, length = 0, callback = observer_runtime::intersection_observer_take_records_callback)]
     take_records: (),
+    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_unobserve_callback)]
+    unobserve: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

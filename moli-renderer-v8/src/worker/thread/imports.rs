@@ -45,7 +45,7 @@ mod runtime_loop;
 mod timers;
 
 pub(crate) use dispatch::dispatch_current_worker_callback_exception;
-pub(in crate::worker) use dispatch::service_worker_wait_until_callback;
+pub(in crate::worker) use dispatch::{install_service_worker_event_interfaces, service_worker_wait_until_callback};
 
 use bootstrap::*;
 use dispatch::{

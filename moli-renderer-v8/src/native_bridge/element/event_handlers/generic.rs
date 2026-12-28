@@ -372,6 +372,9 @@ fn install_event_handler_properties<'s>(
         if let Some(function_name) = v8_string(scope, &format!("set {name}")) {
             setter.set_class_name(function_name);
         }
+        // 访问器函数在 Chrome 里没有自己的 `prototype`。
+        getter.remove_prototype();
+        setter.remove_prototype();
         prototype.set_accessor_property(
             v8str(scope, name).into(),
             Some(getter),

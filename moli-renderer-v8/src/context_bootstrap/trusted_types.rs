@@ -647,11 +647,12 @@ fn build_trusted_type_constructor<'s>(
             scope,
             v8::Symbol::get_to_string_tag(scope).into(),
             v8str(scope, name).into(),
-            v8::PropertyAttribute::DONT_ENUM,
+            v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY,
         )
         .unwrap_or(false)
         .then_some(())
         .ok_or_else(|| anyhow!("failed to install {name} @@toStringTag"))?;
+    crate::util::seal_constructor_prototype(scope, constructor.into(), prototype);
     Ok(TrustedTypeConstructorBinding {
         kind,
         constructor,

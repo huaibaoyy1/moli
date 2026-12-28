@@ -113,6 +113,9 @@ pub(crate) fn install_worker_gpu_constants<'s>(scope: &mut v8::PinScope<'s, '_>,
     }
 }
 
+/// 为 ServiceWorker 全局创建 `cookieStore`；缓存由调用方负责。
+pub(crate) fn build_worker_cookie_store<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { build_member(scope, "cookieStore") }
+
 /// 为 Worker 全局创建 `scheduler`；缓存由调用方负责，接口原型创建失败时返回错误。
 pub(crate) fn build_worker_scheduler<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { build_member(scope, "scheduler") }
 

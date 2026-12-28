@@ -233,9 +233,6 @@ struct NotificationPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Notification, enumerable)]
 struct NotificationConstructorDeclaration {
-    #[webapi(constant = "maxActions", value = NOTIFICATION_MAX_ACTIONS)]
-    max_actions: (),
-
     #[webapi(static_method, length = 0, callback = notification_request_permission_callback)]
     request_permission: (),
 }
@@ -280,6 +277,10 @@ pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
     rv.set(notification.into());
 }
 
+fn notification_max_actions_getter(_scope: &mut v8::PinScope<'_, '_>, _args: v8::FunctionCallbackArguments<'_>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    rv.set_uint32(NOTIFICATION_MAX_ACTIONS as u32);
+}
+
 pub(in crate::context_bootstrap) fn install_notification_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -288,6 +289,9 @@ pub(in crate::context_bootstrap) fn install_notification_template_bindings<'s>(
     let getter = v8::FunctionTemplate::builder(notification_permission_getter_callback).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
     getter.set_class_name(v8str(scope, "get permission"));
     template.set_accessor_property(v8str(scope, "permission").into(), Some(getter), None, v8::PropertyAttribute::NONE);
+    let getter = v8::FunctionTemplate::builder(notification_max_actions_getter).length(0).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+    getter.set_class_name(v8str(scope, "get maxActions"));
+    template.set_accessor_property(v8str(scope, "maxActions").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     NotificationConstructorDeclaration::initialize_template(scope, template);
     NotificationPrototypeDeclaration::initialize_prototype_template(scope, prototype);
 }

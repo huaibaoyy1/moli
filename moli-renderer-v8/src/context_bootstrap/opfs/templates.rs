@@ -139,20 +139,20 @@ struct FileSystemSyncAccessHandleObjectDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemSyncAccessHandle, enumerable)]
 struct FileSystemSyncAccessHandlePrototypeDeclaration {
-    #[webapi(accessor_property, getter = file_system_sync_access_mode_getter_callback)]
-    mode: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_close_callback)]
     close: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_flush_callback)]
     flush: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_get_size_callback)]
     get_size: (),
-    #[webapi(method, length = 1, callback = file_system_sync_access_truncate_callback)]
-    truncate: (),
     #[webapi(method, length = 1, callback = file_system_sync_access_read_callback)]
     read: (),
+    #[webapi(method, length = 1, callback = file_system_sync_access_truncate_callback)]
+    truncate: (),
     #[webapi(method, length = 1, callback = file_system_sync_access_write_callback)]
     write: (),
+    #[webapi(accessor_property, getter = file_system_sync_access_mode_getter_callback)]
+    mode: (),
 }
 
 #[derive(WebApiObject)]

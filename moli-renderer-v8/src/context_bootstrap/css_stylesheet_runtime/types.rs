@@ -625,8 +625,7 @@ pub struct CssImportRulePrototypeDeclaration {
 pub struct CssFontFaceRulePrototypeDeclaration {
     #[webapi(
         accessor_property,
-        getter = css_font_face_rule_style_getter_callback,
-        setter = css_font_face_rule_style_setter_callback
+        getter = css_font_face_rule_style_getter_callback
     )]
     pub style: (),
 }
@@ -761,7 +760,7 @@ pub struct CssNamespaceRulePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSCounterStyleRule, enumerable)]
 pub struct CssCounterStyleRulePrototypeDeclaration {
-    #[webapi(accessor_property, getter = css_counter_style_rule_name_getter_callback)]
+    #[webapi(accessor_property, getter = css_counter_style_rule_name_getter_callback, setter = css_counter_style_rule_name_setter_callback)]
     pub name: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "CSSCounterStyleRule"))]
     pub system: (),

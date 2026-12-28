@@ -111,7 +111,8 @@ pub(in crate::context_bootstrap) fn document_location_setter<'s>(
     let Some(location) = object_location_slot_value(scope, receiver)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else {
-        rv.set_undefined();
+        // 没有窗口的文档 `location` 为 null，Chrome 的转发写入因此抛错。
+        crate::util::throw_type_error(scope, "The attribute value is not an object");
         return;
     };
     let value = args.get(0);

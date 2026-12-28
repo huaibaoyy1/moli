@@ -11,12 +11,12 @@ const [engine, target, outFile, ...rest] = process.argv.slice(2), opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 if (!['chrome', 'moli'].includes(engine) || !outFile || !opt.case) { console.error('用法见文件头'); process.exit(2); }
 const SINK = "require-trusted-types-for 'script'";
-/** 每个环境是一次独立的顶层导航；worker 开头的把测试放进 Dedicated Worker，iframe 放进同源子框架。 */
+/** 每个环境是一次独立的顶层导航；worker 开头的把测试放进 Dedicated Worker，shared、service 放进对应的 Worker，iframe 放进同源子框架。 */
 const ENVS = {
   none: {}, enforce: {csp: SINK}, names: {csp: `trusted-types a dup default n1 'allow-duplicates'; ${SINK}`}, names2: {csp: 'trusted-types a dup'}, report: {reportOnly: SINK},
-  isolated: {isolated: true}, iframe: {}, worker: {}, workerEnforce: {csp: SINK},
+  isolated: {isolated: true}, iframe: {}, worker: {}, workerEnforce: {csp: SINK}, shared: {}, service: {},
 };
-const envs = (opt.env ? opt.env.split(',') : opt.case === 'scan' ? ['none'] : Object.keys(ENVS));
+const envs = (opt.env ? opt.env.split(',') : opt.case === 'scan' ? ['none'] : Object.keys(ENVS).filter(e => !['shared', 'service'].includes(e)));
 const bad = envs.filter(e => !ENVS[e]); if (bad.length) { console.error('未知环境', bad.join()); process.exit(2); }
 const here = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), results = {}, waiters = {};
 const done = env => new Promise(r => { if (results[env]) r(); else waiters[env] = r; });
@@ -29,6 +29,9 @@ const server = http.createServer((req, res) => {
   if (name === 'empty.js') return send(TYPES['.js'], '');
   if (name === '__tests.js') {
     const env = url.searchParams.get('env'), body = `self.MODE='${env}';\n${here('lib.js')};\n${here(`cases/${opt.case}.js`)}`;
+    // 回复都带上 ports[0]：SharedWorker 是连接端口，ServiceWorker 是页面传来的端口。
+    if (env === 'shared') return send(TYPES['.js'], body + ';\nconst ready=runAll(TESTS);onconnect=e=>ready.then(r=>e.ports[0].postMessage(r))');
+    if (env === 'service') return send(TYPES['.js'], body + ';\nlet ready;onmessage=e=>e.waitUntil((ready??=runAll(TESTS)).then(r=>e.ports[0].postMessage(r)))');
     if (!env.startsWith('worker')) return send(TYPES['.js'], body);
     if (ENVS[env].csp) res.setHeader('content-security-policy', ENVS[env].csp);
     return send(TYPES['.js'], body + ';\nrunAll(TESTS).then(r=>postMessage(r))');
@@ -39,6 +42,8 @@ const server = http.createServer((req, res) => {
   if (env.reportOnly) res.setHeader('content-security-policy-report-only', env.reportOnly);
   if (env.isolated) { res.setHeader('cross-origin-opener-policy', 'same-origin'); res.setHeader('cross-origin-embedder-policy', 'require-corp'); }
   const body = name.startsWith('worker') ? `<script>const w=new Worker('/__tests.js?env=${name}');w.onmessage=e=>(${report(name, next)})(e.data);w.onerror=e=>(${report(name, next)})({'Worker 失败':e.message})</script>`
+    : name === 'shared' ? `<script>const w=new SharedWorker('/__tests.js?env=shared');w.port.onmessage=e=>(${report(name, next)})(e.data);w.onerror=e=>(${report(name, next)})({'Worker 失败':String(e.message)})</script>`
+    : name === 'service' ? `<script>navigator.serviceWorker.register('/__tests.js?env=service').then(async g=>{const w=g.installing??g.waiting??g.active,c=new MessageChannel();c.port1.onmessage=e=>(${report(name, next)})(e.data);if(w.state!=='activated')await new Promise(r=>w.addEventListener('statechange',()=>w.state==='activated'&&r()));w.postMessage(1,[c.port2])}).catch(e=>(${report(name, next)})({'Worker 失败':String(e)}))</script>`
     : name === 'iframe' && !inChild ? `<script>self.finish=${report(name, next)}</script><iframe src="/iframe?child"></iframe>`
     : `<script src="/__tests.js?env=${name}"></script><script>runAll(TESTS).then(${inChild ? 'r=>parent.finish(r)' : report(name, next)})</script>`;
   send('text/html', `<!doctype html><body>${body}`);

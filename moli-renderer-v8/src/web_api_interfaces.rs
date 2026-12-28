@@ -988,6 +988,14 @@ interfaces! {
     WindowControlsOverlay: EventTarget;
     WindowControlsOverlayGeometryChangeEvent: Event;
     XSLTProcessor;
+    AbortPaymentEvent: ExtendableEvent;
+    BackgroundFetchEvent: ExtendableEvent;
+    BackgroundFetchUpdateUIEvent: BackgroundFetchEvent;
+    CanMakePaymentEvent: ExtendableEvent;
+    ExtendableCookieChangeEvent: ExtendableEvent;
+    InstallEvent: ExtendableEvent;
+    PaymentRequestEvent: ExtendableEvent;
+    PushSubscriptionChangeEvent: ExtendableEvent;
 }
 
 /// Resolve dynamic native factory choices through the same catalog as derives.

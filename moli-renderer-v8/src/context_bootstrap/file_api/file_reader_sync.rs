@@ -7,14 +7,6 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileReaderSync, enumerable)]
 struct FileReaderSyncPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = file_reader_sync_read_as_text_callback)]
-    read_as_text: (),
-    #[webapi(
-        method = "readAsDataURL",
-        length = 1,
-        callback = file_reader_sync_read_as_data_url_callback
-    )]
-    read_as_data_url: (),
     #[webapi(method, length = 1, callback = file_reader_sync_read_as_array_buffer_callback)]
     read_as_array_buffer: (),
     #[webapi(
@@ -23,6 +15,14 @@ struct FileReaderSyncPrototypeDeclaration {
         callback = file_reader_sync_read_as_binary_string_callback
     )]
     read_as_binary_string: (),
+    #[webapi(
+        method = "readAsDataURL",
+        length = 1,
+        callback = file_reader_sync_read_as_data_url_callback
+    )]
+    read_as_data_url: (),
+    #[webapi(method, length = 1, callback = file_reader_sync_read_as_text_callback)]
+    read_as_text: (),
 }
 
 #[derive(webidl::WebIdlArgs)]

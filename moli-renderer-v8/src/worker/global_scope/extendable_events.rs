@@ -12,6 +12,7 @@ const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPor
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
     interface = web_api_interfaces::ExtendableEvent,
+    enumerable,
     constructor_callback = extendable_event_constructor_callback,
     constructor_length = 1
 )]
@@ -23,6 +24,7 @@ struct ExtendableEventTemplateDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
     interface = web_api_interfaces::ExtendableMessageEvent,
+    enumerable,
     constructor_callback = extendable_message_event_constructor_callback,
     constructor_length = 1
 )]
@@ -149,6 +151,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     let extendable_template = ExtendableEventTemplateDeclaration::build(scope);
+    extendable_template.read_only_prototype();
     let extendable_ctor = extendable_template
         .get_function(scope)
         .ok_or_else(|| anyhow!("failed to build ExtendableEvent constructor"))?;
@@ -166,6 +169,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     crate::util::set_private_value(scope, global, EXTENDABLE_EVENT_CONSTRUCTOR_SLOT, extendable_ctor.into());
 
     let message_template = ExtendableMessageEventTemplateDeclaration::build(scope);
+    message_template.read_only_prototype();
     let message_ctor = message_template
         .get_function(scope)
         .ok_or_else(|| anyhow!("failed to build ExtendableMessageEvent constructor"))?;
@@ -178,6 +182,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
         .map_err(|error| anyhow!("failed to initialize ExtendableMessageEvent global: {error}"))?;
     crate::util::set_private_value(scope, global, EXTENDABLE_MESSAGE_EVENT_CONSTRUCTOR_SLOT, message_ctor.into());
 
+    crate::worker::thread::install_service_worker_event_interfaces(scope, global)?;
     ensure_worker_interface_constructor(scope, "ServiceWorker")?;
     web_api_interfaces::WindowClient::DESCRIPTOR.register(scope)?;
     ensure_worker_interface_constructor(scope, "Client")?;
@@ -402,7 +407,7 @@ fn extendable_event_bool_member<'s>(
         )
 }
 
-fn initialize_extendable_event_object<'s>(
+pub(in crate::worker) fn initialize_extendable_event_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     wrapper: v8::Local<'s, v8::Object>,
     interface: &'static str,

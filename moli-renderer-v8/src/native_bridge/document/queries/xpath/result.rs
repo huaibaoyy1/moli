@@ -53,18 +53,23 @@ struct XPathResultBaseDeclaration<'scope> {
 struct XPathResultPrototypeDeclaration {
     #[webapi(accessor_property, getter = xpath_result_result_type_getter_callback)]
     result_type: (),
-    #[webapi(accessor_property, getter = xpath_result_invalid_iterator_state_getter_callback)]
-    invalid_iterator_state: (),
-    #[webapi(accessor_property, getter = xpath_result_string_value_getter_callback)]
-    string_value: (),
     #[webapi(accessor_property, getter = xpath_result_number_value_getter_callback)]
     number_value: (),
+    #[webapi(accessor_property, getter = xpath_result_string_value_getter_callback)]
+    string_value: (),
     #[webapi(accessor_property, getter = xpath_result_boolean_value_getter_callback)]
     boolean_value: (),
     #[webapi(accessor_property, getter = xpath_result_single_node_value_getter_callback)]
     single_node_value: (),
+    #[webapi(accessor_property, getter = xpath_result_invalid_iterator_state_getter_callback)]
+    invalid_iterator_state: (),
     #[webapi(accessor_property, getter = xpath_result_snapshot_length_getter_callback)]
     snapshot_length: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::XPathResult, enumerable)]
+struct XPathResultMethodsDeclaration {
     #[webapi(method, length = 0, callback = xpath_result_iterate_next_callback)]
     iterate_next: (),
     #[webapi(method, length = 1, callback = xpath_result_snapshot_item_callback)]
@@ -129,8 +134,9 @@ pub(super) fn install_xpath_result_template_bindings<'s>(
 ) {
     let prototype = template.prototype_template(scope);
     XPathResultConstantsDeclaration::initialize_template(scope, template);
-    XPathResultConstantsDeclaration::initialize_prototype_template(scope, prototype);
     XPathResultPrototypeDeclaration::initialize_prototype_template(scope, prototype);
+    XPathResultConstantsDeclaration::initialize_prototype_template(scope, prototype);
+    XPathResultMethodsDeclaration::initialize_prototype_template(scope, prototype);
 }
 
 fn set_xpath_result_slot(

@@ -131,7 +131,6 @@ pub(in crate::worker) fn build_service_worker_client_object<'s>(
             url,
             client_type,
             frame_type,
-            lifecycle_state: "active",
             visibility_state,
             focused,
         }
@@ -142,6 +141,7 @@ pub(in crate::worker) fn build_service_worker_client_object<'s>(
             id: exposed_client_id.to_owned(),
             url,
             client_type,
+            frame_type,
         }
         .initialize(scope, client)
         .ok()?;
