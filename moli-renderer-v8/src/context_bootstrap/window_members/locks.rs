@@ -69,10 +69,7 @@ fn reject_inactive_document(scope: &mut v8::PinScope<'_, '_>) -> bool {
 /// 安排一次授予检查；与 Chrome 一致，锁回调总在新任务中执行，不会与 `request()` 同步。
 fn schedule(scope: &mut v8::PinScope<'_, '_>) {
     let Some(callback) = v8::Function::builder(grant_callback).build(scope) else { return; };
-    match context_host_ptr_from_global_bridge(scope) {
-        Some(host) => unsafe { &mut *host }.queue_internal_task_after(scope, callback, 0),
-        None => crate::worker::queue_worker_internal_task_after(scope, callback, 0),
-    };
+    super::scheduler::queue_task(scope, callback, 0);
 }
 
 /// 从回调 data 取回请求编号。

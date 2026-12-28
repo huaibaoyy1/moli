@@ -598,7 +598,7 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
         }
     };
     if permission_name == PUSH_WITHOUT_USER_VISIBLE {
-        let error = moli_v8_util::dom_exception_value(scope, "NotSupportedError", "Failed to execute 'query' on 'Permissions': Push Permission without userVisibleOnly:true isn't supported yet.");
+        let error = crate::context_bootstrap::new_dom_exception_value(scope, "Failed to execute 'query' on 'Permissions': Push Permission without userVisibleOnly:true isn't supported yet.", "NotSupportedError");
         let _ = resolver.reject(scope, error);
         rv.set(resolver.get_promise(scope).into());
         return;

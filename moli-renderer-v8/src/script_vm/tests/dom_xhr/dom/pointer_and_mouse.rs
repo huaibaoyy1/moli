@@ -687,7 +687,7 @@ fn release_pointer_capture_clears_pending_capture_before_got_event() {
         .expect("release capture log should evaluate");
     assert_eq!(
         result,
-        "inactive:NotFoundError|pointerdown@target0|has:false|pointermove@target1|pointerup@target1"
+        "gotpointercapture@target0|pointerdown@target0|has:false|lostpointercapture@target0|pointermove@target1|pointerup@target1"
     );
 }
 

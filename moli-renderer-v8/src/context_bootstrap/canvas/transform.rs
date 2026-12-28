@@ -57,11 +57,17 @@ pub(super) fn set_transform_arguments<'s>(
     transform_init(scope, args.get(0), PREFIX)
 }
 
+/// `CanvasPattern.setTransform()`。画布不真实绘制，参数校验后不再使用。
+pub(in crate::context_bootstrap) fn canvas_pattern_set_transform_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let _ = transform_init(scope, args.get(0), "CanvasPattern.setTransform");
+}
+
 /// 解析 `DOMMatrix2DInit`；缺省为单位矩阵，别名冲突或转换失败已抛出异常时返回 None。
 pub(super) fn transform_init<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, prefix: &'static str) -> Option<[f64; 6]> {
     // `setTransform` 声明的参数是 `DOMMatrixInit`，只有成员按 `DOMMatrix2DInit` 报错。
     if prefix.ends_with(".setTransform") && !value.is_null_or_undefined() && !value.is_object() {
-        throw_type_error(scope, "The provided value is not of type 'DOMMatrixInit'.");
+        let dictionary = if prefix.starts_with("CanvasPattern") { "DOMMatrix2DInit" } else { "DOMMatrixInit" };
+        throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'."));
         return None;
     }
     let init = match webidl::parse_dictionary::<TransformInit>(

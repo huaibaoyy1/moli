@@ -706,21 +706,38 @@
 - iframe 的 `WebAssembly` 缺 `compile`、`instantiate`、`validate` 等成员，只有构造器。位置：`native_bridge/child_window_surface/webassembly_realm.rs`。**网页在 iframe 里用 WebAssembly 会报错。**
 - 没有窗口的文档写 `location`，Chrome 抛 `TypeError`，Moli 不报错。
 - 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算。HTML 解析器只给行号，修复要改解析器。
-- `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`HTMLDocument`、`XMLDocument` 构造报错里写成 `Document`；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。
+- `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。
 - 复查方法：`scripts/chrome-diff` 的 `scan`、`engine-visible`、`own-keys`、`set-html` 用例。`LanguageModel`、`Summarizer`、`Notification.requestPermission` 的不同来自 Chrome 要下载模型或等用户点允许，不算缺陷；`measureText` 返回 0 是按配置返回的设计，也不算。
 
-## S395 与 Chrome 156 的剩余差异（发现日期 20261228，均待确认是否处理）
+## S395/S396 与 Chrome 156 的剩余差异（发现日期 20261228，均待确认是否处理）
 
-- 音频：`decodeAudioData` 不解码真实音频；非振荡器音源按静音渲染；`ended` 不派发；`AudioWorkletNode.parameters` 为空；`AudioContext` 初始状态不受自动播放策略约束。位置：`context_bootstrap/web_audio_runtime/`。清理代价：大（要接真实解码与渲染）。
-- 动画没有时间推进：`animate(null)` 这类零时长动画 Chrome 同步变 `finished`，Moli 先是 `running`。位置：`context_bootstrap/constructors/data_objects/`。
-- Worker 里的 `EventSource` 只建立对象、不发起连接，状态一直是 0。位置：`network_host/event_source/request.rs` 的 `worker_event_source_constructor_callback`。跟进条件：Worker 接入流式请求。
-- `RTCPeerConnection` 多个方法静默成功、不建立连接；`setRemoteDescription` 只记录调用过，`remoteDescription` 仍为空，`createAnswer`、`addTrack`、`getStats` 返回空，数据通道不会打开。`MediaRecorder` 不可构造。
-- `transformer.cancel` 是死代码：`stream_adapter/transform_finish.rs` 的 `invoke_transform_stream_cancel_algorithm`、`TRANSFORM_CANCEL_INDEX` 与 `moli-streams` 的 `TransformCancelAlgorithm`。已确认 Chrome 156 不读取该成员，可直接删。
-- 加密：ML-KEM、ML-DSA 没有后端但 `SubtleCrypto.supports` 返回 `true`；Ed448、X448 是死代码。
-- `OffscreenCanvas` 转移与上下文互斥未实现；`DOMMatrix.fromMatrix({is2D: false})` 传入二维元素时 `is2D` 应为 `false`，Moli 为 `true`。
-- 弹窗：`document.write('<script>')` 不执行；弹窗没有独立 Realm，`arguments` 可见。
-- IndexedDB：升级取消时 `name` 不回滚；监听器不支持 `once` 与 `handleEvent` 对象。
-- 缺写入方法：`CSSCounterStyleRule.name`、`RTCDataChannel.binaryType`、`RTCSessionDescription.type` 和 `sdp`。
-- OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
+有意不做的（跟进条件：有网站因此失败）：
+
+- 音频：`decodeAudioData` 不解码真实音频，非振荡器音源按静音渲染；AudioWorklet 能注册、收发消息，但没有真实渲染，后续 `addModule` 沿用首次的 `credentials`。位置：`context_bootstrap/web_audio_runtime/`。
+- WebRTC：全部在 Rust 里模拟，只有同一窗口里的两个连接能互通；没有真实媒体，轨道不会 `unmute`；页面自备的证书指纹不使用；ICE 重启后不重走 `checking`；统计是固定的合成值。位置：`context_bootstrap/webrtc/`。
+- `MediaRecorder` 没有编码器；画布轨道不产出画面；`applyConstraints` 只保存约束。`VideoFrame.copyTo` 不写像素；ImageData 与位图只记录颜色空间，不换算像素。
+- `fetchLater()` 只返回未激活的结果，不真正发送，也不检查配额。位置：`network_host/beacon.rs`。
+- SVG 的 `getIntersectionList`、`checkEnclosure` 等不计算几何，返回空或 `false`。
+- 动画插值不换算单位，也不影响布局；`document.getAnimations()` 不含样式表动画。
+- 自动播放策略（`play()`、`AudioContext`）与剪贴板焦点检查没有对齐；没有用户手势时 `open()` 仍会打开弹窗，Chrome 返回 `null`。`requestPointerLock()` 总是失败。
+- 可信 `input` 事件的 `getTargetRanges()` 为空；`transferControlToOffscreen()` 之后不回写占位画布的尺寸。
+
+待修的：
+
+- 脱离文档的旧式节点仍有按名字读写属性的回退路径，网页改写标准属性时理论上能看到。位置：`native_bridge/document/detached_objects/`、`detached_surface/`、`attributes/attr_object/`、`queries/xpath/snapshot.rs`。清理代价：大，要先去掉游离节点的 JS 对象表示。
+- 弹窗脚本用 `with (this) {…}` 包装执行，弹窗没有独立 Realm。位置：`native_bridge/context_host/popups/script_execution.rs`。
+- 克隆或导入的 `<body>` 不设置窗口处理函数。
+- 被 CSP 拦下的 WebAssembly 编译，报错文字仍是 V8 默认内容。
+- `NodeFilter`、`EventListener` 回调不可调用时，报错缺最外层的调用位置前缀。
+- `transformer.cancel` 是死代码：`stream_adapter/transform_finish.rs` 与 `moli-streams` 的 `TransformCancelAlgorithm`。Chrome 156 不读取该成员，可直接删。
+- 加密：ML-KEM、ML-DSA 没有后端，但 `SubtleCrypto.supports` 返回 `true`；Ed448、X448 是死代码。
+- Worker 里的 `EventSource` 只建立对象、不发起连接。位置：`network_host/event_source/request.rs`。跟进条件：Worker 接入流式请求。
+- IndexedDB：升级取消时 `name` 不回滚。OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
+- 空壳接口：`MIDI*`、`PaymentResponse`（页面拿不到实例）、`CSSNumericValue` 的运算方法。
+- `cookieStore` 不派发 `change` 事件。位置：`context_bootstrap/window_members/cookie_store.rs`。
+- `ProcessingInstruction.getAttributeNames()` 按书写次序返回；Chrome 按内部哈希表的次序，例如 `href type` 返回 `type href`。位置：`native_bridge/node/character_data/pi_attributes.rs`。
+
+只作记录：
+
+- Chrome 里子窗口的 `Temporal` 与父窗口是同一个对象；`Response('a').text()` 是普通任务完成；Blob 正文的 JSON 错误没有前缀和堆栈。
 - 平台特性保留不删：`navigator.bluetooth`、`share`、`canShare` 与蓝牙接口在 Linux 版 Chrome 没有，Windows 版有。
-- `requestPointerLock()` 总是失败；Chrome 156 在有焦点和手势时成功并派发 `pointerlockchange`。

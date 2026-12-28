@@ -1,5 +1,5 @@
 use moli_web_errors::dom_exception_legacy_code;
-use v8::{Exception, Function, Local, PinScope};
+use v8::{Exception, Local, PinScope};
 
 use crate::strings::{v8_string, v8str};
 
@@ -100,8 +100,8 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
         Some(detail) if detail.is_string() => detail.to_rust_string_lossy(scope),
         _ => conversion_error_message(scope, exception)?,
     };
-    // DocumentFragment 与 CharacterData 的混入成员由共享声明安装，报错要写实际接口。
-    let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", "HTMLDocument" | "XMLDocument" => "Document", interface => interface };
+    // 文档成员由共享声明安装，报错写定义它的接口；构造时才写接口自己。
+    let interface = match interface { "HTMLDocument" | "XMLDocument" if context != 1 => "Document", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
     let prefix = match context {
         1 => format!("Failed to construct '{interface}': "),
@@ -162,21 +162,24 @@ pub fn throw_error(scope: &mut PinScope<'_, '_>, message: &str) {
     scope.throw_exception(Exception::error(scope, message));
 }
 
-pub fn dom_exception_value<'s>(
+/// 按正文与名称创建当前 Realm 的 `DOMException`。
+pub type DomExceptionFactory = for<'s, 'i> fn(&mut PinScope<'s, 'i>, &str, &str) -> Local<'s, v8::Value>;
+
+static DOM_EXCEPTION_FACTORY: std::sync::OnceLock<DomExceptionFactory> = std::sync::OnceLock::new();
+
+/// 登记渲染层的 `DOMException` 创建函数；登记后不再读取网页可改写的全局构造器，重复登记无效果。
+pub fn set_dom_exception_factory(factory: DomExceptionFactory) {
+    let _ = DOM_EXCEPTION_FACTORY.set(factory);
+}
+
+fn dom_exception_value<'s>(
     scope: &mut PinScope<'s, '_>,
     name: &'static str,
     message: &str,
 ) -> Local<'s, v8::Value> {
+    if let Some(factory) = DOM_EXCEPTION_FACTORY.get() { return factory(scope, message, name); }
+    // 没有渲染层的独立 V8 环境没有 `DOMException`，用带名称和代码的普通错误代替。
     let message_value = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    let global = scope.get_current_context().global(scope);
-    if let Some(constructor_value) = global.get(scope, v8str(scope, "DOMException").into())
-        && let Ok(constructor) = Local::<Function>::try_from(constructor_value)
-    {
-        let args: [Local<'_, v8::Value>; 2] = [message_value.into(), v8str(scope, name).into()];
-        if let Some(exception) = constructor.new_instance(scope, &args) {
-            return exception.into();
-        }
-    }
     let fallback = Exception::error(scope, message_value);
     if let Some(object) = fallback.to_object(scope) {
         let name_value = v8str(scope, name);

@@ -183,7 +183,7 @@ struct DataTransferItemListTemplateMethodsDeclaration {
 
     #[webapi(
         method = "add",
-        length = 2,
+        length = 1,
         callback = super::super::file_api::data_transfer_item_list_add_callback
     )]
     add: (),

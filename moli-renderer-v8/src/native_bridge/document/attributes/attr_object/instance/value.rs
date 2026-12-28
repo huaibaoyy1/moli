@@ -9,15 +9,20 @@ pub(super) fn attr_owner_element_object<'s>(
         .and_then(|state| object_property_as_object(scope, state, "ownerElement"))
 }
 
+/// 元素所属的文档；直接查原生节点，不读网页可改写的 `ownerDocument`。
+pub(super) fn element_owner_document<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, element).ok()?;
+    let document = unsafe { &*runtime_ptr }.dom_host().owner_document_handle(handle)?;
+    let document = crate::native_bridge::wrapped_handle_value(scope, runtime_ptr, document)?;
+    v8::Local::<v8::Object>::try_from(document).ok()
+}
+
 pub(super) fn attr_owner_document_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     attr: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     if let Some(owner) = attr_owner_element_object(scope, attr)
-        && let Ok((runtime_ptr, handle)) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, owner)
-        && let Some(document) = unsafe { &*runtime_ptr }.dom_host().owner_document_handle(handle)
-        && let Some(document) = crate::native_bridge::wrapped_handle_value(scope, runtime_ptr, document)
-        && let Ok(document) = v8::Local::<v8::Object>::try_from(document)
+        && let Some(document) = element_owner_document(scope, owner)
     {
         return Some(document);
     }

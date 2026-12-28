@@ -342,6 +342,7 @@ fn select_html_element_proxy_set_callback<'s>(
             select_handle,
             index,
             args.get(2),
+            "HTMLSelectElement",
         )
     {
         rv.set(v8::Boolean::new(scope, true).into());

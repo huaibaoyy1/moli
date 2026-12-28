@@ -1,6 +1,6 @@
 use super::events::reinitialize_event_object;
 use super::*;
-use crate::util::{context_host_ptr_from_window_object, throw_type_error};
+
 use crate::webidl;
 use moli_webapi_declare::WebApiObject;
 
@@ -70,8 +70,13 @@ struct InitUiEventArgs<'s> {
     bubbles: bool,
     #[webidl(default = false)]
     cancelable: bool,
-    #[webidl(index = 3, converter = "raw")]
-    view: Option<v8::Local<'s, v8::Value>>,
+    #[webidl(
+        index = 3,
+        nullable,
+        interface = crate::web_api_interfaces::Window,
+        brand_check = is_window_receiver
+    )]
+    view: Option<v8::Local<'s, v8::Object>>,
     #[webidl(default = 0, index = 4)]
     detail: i32,
 }
@@ -131,8 +136,13 @@ struct InitKeyboardEventArgs<'s> {
     bubbles: bool,
     #[webidl(default = false)]
     cancelable: bool,
-    #[webidl(index = 3, converter = "raw")]
-    view: Option<v8::Local<'s, v8::Value>>,
+    #[webidl(
+        index = 3,
+        nullable,
+        interface = crate::web_api_interfaces::Window,
+        brand_check = is_window_receiver
+    )]
+    view: Option<v8::Local<'s, v8::Object>>,
     #[webidl(default = "", index = 4)]
     key: String,
     #[webidl(default = 0, index = 5)]
@@ -157,8 +167,13 @@ struct InitTextEventArgs<'s> {
     bubbles: bool,
     #[webidl(default = false)]
     cancelable: bool,
-    #[webidl(index = 3, converter = "raw")]
-    view: Option<v8::Local<'s, v8::Value>>,
+    #[webidl(
+        index = 3,
+        nullable,
+        interface = crate::web_api_interfaces::Window,
+        brand_check = is_window_receiver
+    )]
+    view: Option<v8::Local<'s, v8::Object>>,
     #[webidl(default = "undefined", index = 4)]
     data: String,
 }
@@ -175,8 +190,13 @@ struct InitCompositionEventArgs<'s> {
     bubbles: bool,
     #[webidl(default = false)]
     cancelable: bool,
-    #[webidl(index = 3, converter = "raw")]
-    view: Option<v8::Local<'s, v8::Value>>,
+    #[webidl(
+        index = 3,
+        nullable,
+        interface = crate::web_api_interfaces::Window,
+        brand_check = is_window_receiver
+    )]
+    view: Option<v8::Local<'s, v8::Object>>,
     #[webidl(default = "", index = 4)]
     data: String,
 }
@@ -270,36 +290,9 @@ struct LegacyCustomEventInitDeclaration<'scope> {
     detail: v8::Local<'scope, v8::Value>,
 }
 
-fn legacy_event_view_or_global<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    view: Option<v8::Local<'s, v8::Value>>,
-) -> v8::Local<'s, v8::Value> {
-    view.filter(|value| !value.is_null_or_undefined())
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into())
-}
-
-fn legacy_text_event_view_or_null<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    view: Option<v8::Local<'s, v8::Value>>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let Some(view) = view.filter(|value| !value.is_null_or_undefined()) else {
-        return Some(v8::null(scope).into());
-    };
-    let Ok(window) = v8::Local::<v8::Object>::try_from(view) else {
-        throw_type_error(
-            scope,
-            "Failed to execute 'initTextEvent': parameter 4 is not of type 'Window'.",
-        );
-        return None;
-    };
-    if context_host_ptr_from_window_object(scope, window).is_none() {
-        throw_type_error(
-            scope,
-            "Failed to execute 'initTextEvent': parameter 4 is not of type 'Window'.",
-        );
-        return None;
-    }
-    Some(view)
+/// 传给 `initXxxEvent` 的窗口；省略或 null 时事件的 `view` 是 null。
+fn legacy_event_view<'s>(scope: &mut v8::PinScope<'s, '_>, view: Option<v8::Local<'s, v8::Object>>) -> v8::Local<'s, v8::Value> {
+    view.map(Into::into).unwrap_or_else(|| v8::null(scope).into())
 }
 
 pub(super) fn event_init_event_callback<'s>(
@@ -329,7 +322,7 @@ pub(super) fn ui_event_init_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InitUiEventArgs>(scope, &args) else {
         return;
     };
-    let view = legacy_event_view_or_global(scope, parsed.view);
+    let view = legacy_event_view(scope, parsed.view);
     if !reinitialize_event_object(
         scope,
         event,
@@ -353,9 +346,7 @@ pub(super) fn text_event_init_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InitTextEventArgs>(scope, &args) else {
         return;
     };
-    let Some(view) = legacy_text_event_view_or_null(scope, parsed.view) else {
-        return;
-    };
+    let view = legacy_event_view(scope, parsed.view);
     if !reinitialize_event_object(
         scope,
         event,
@@ -380,10 +371,7 @@ pub(super) fn mouse_event_init_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InitMouseEventArgs>(scope, &args) else {
         return;
     };
-    let view = parsed
-        .view
-        .map(Into::into)
-        .unwrap_or_else(|| v8::null(scope).into());
+    let view = legacy_event_view(scope, parsed.view);
     let related_target = parsed
         .related_target
         .map(Into::into)
@@ -428,7 +416,7 @@ pub(super) fn keyboard_event_init_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InitKeyboardEventArgs>(scope, &args) else {
         return;
     };
-    let view = legacy_event_view_or_global(scope, parsed.view);
+    let view = legacy_event_view(scope, parsed.view);
     if !reinitialize_event_object(
         scope,
         event,
@@ -454,7 +442,7 @@ pub(super) fn composition_event_init_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InitCompositionEventArgs>(scope, &args) else {
         return;
     };
-    let view = legacy_event_view_or_global(scope, parsed.view);
+    let view = legacy_event_view(scope, parsed.view);
     if !reinitialize_event_object(
         scope,
         event,

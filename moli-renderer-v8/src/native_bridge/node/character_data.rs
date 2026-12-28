@@ -5,6 +5,7 @@ use super::*;
 mod data;
 mod edits;
 mod helpers;
+mod pi_attributes;
 mod prototype;
 mod text;
 

@@ -32,7 +32,7 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
         ("Navigator", "requestMIDIAccess") => pending_promise(scope)?,
         ("Navigator", "requestMediaKeySystemAccess") => return super::encrypted_media::request_access(scope, args),
         ("MediaKeySystemAccess", "getConfiguration") => return super::encrypted_media::configuration(scope, args.this()),
-        ("MediaKeySystemAccess", "createMediaKeys") => new_interface_object(scope, "MediaKeys")?.into(),
+        ("MediaKeySystemAccess", "createMediaKeys") => return media_keys::create(scope, args.this()),
         // Windows 与 macOS 版 Chrome 的首选画布格式。
         ("GPU", "getPreferredCanvasFormat") => v8str(scope, "bgra8unorm").into(),
         ("HID", "requestDevice") => { require_filters(scope, first, "HIDDeviceRequestOptions")?; return reject_without_gesture(scope); }
@@ -134,7 +134,7 @@ fn request_credential<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
 }
 
 /// 未决的 Promise。
-fn pending_promise<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Value>> {
+pub(super) fn pending_promise<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Value>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     Some(resolver.get_promise(scope).into())
 }

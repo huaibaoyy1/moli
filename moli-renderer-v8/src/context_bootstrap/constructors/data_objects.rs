@@ -6,10 +6,13 @@ use super::*;
 use crate::context_bootstrap::bulk_surface::{bulk_value, set_bulk_value};
 use crate::{web_api_interfaces, webidl};
 
+mod audio_data;
+mod codecs;
 mod css_values;
 mod encrypted_media;
 pub(in crate::context_bootstrap) mod media;
 mod media_element;
+mod media_keys;
 mod methods;
 mod observable;
 mod origin;
@@ -117,6 +120,7 @@ pub(in crate::context_bootstrap) fn construct<'s>(scope: &mut v8::PinScope<'s, '
         "IdentityCredentialError" => construct_dom_exception_subclass(scope, args, "IdentityCredentialError"),
         "DOMPointReadOnly" | "DOMQuad" | "XRRay" | "XRRigidTransform" => xr::construct(scope, args, interface),
         "Sanitizer" => sanitizer::construct(scope, args),
+        "AudioData" => audio_data::construct(scope, args),
         "VideoFrame" => video_frame::construct(scope, args),
         "TimelineTrigger" => timeline::construct_trigger(scope, args),
         "CSSUnparsedValue" => css_values::construct_unparsed(scope, args),
@@ -408,10 +412,14 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
+        "MediaKeys" => media_keys::call_keys(scope, args, method),
+        "MediaKeySession" => media_keys::call_session(scope, args, method),
+        "AudioData" => audio_data::call(scope, args, method),
+        _ if codecs::handles(interface) => codecs::call(scope, args, interface, method),
         "VideoFrame" => video_frame::call(scope, args, method),
         "RTCPeerConnection" | "RTCCertificate" => rtc::call(scope, args, interface, method),
         "RTCRtpSender" | "RTCRtpReceiver" | "RTCRtpTransceiver" | "RTCIceTransport" | "RTCDtlsTransport" => crate::context_bootstrap::webrtc::call(scope, args, interface, method),
-        "RTCStatsReport" | "AudioParamMap" => crate::context_bootstrap::readonly_maplike::call(scope, args, interface, method),
+        "RTCStatsReport" | "AudioParamMap" | "MediaKeyStatusMap" => crate::context_bootstrap::readonly_maplike::call(scope, args, interface, method),
         "XMLHttpRequest" => call_xml_http_request(scope, args, method),
         "DOMPointReadOnly" | "DOMQuad" => xr::call(scope, args, method),
         "EditContext" => call_edit_context(scope, args, method),

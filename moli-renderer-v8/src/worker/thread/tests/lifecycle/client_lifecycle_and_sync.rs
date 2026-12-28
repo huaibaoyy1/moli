@@ -660,6 +660,7 @@ self.addEventListener("message", event => {
     lang: "fr",
     vibrate: [5, 6],
     timestamp: 777,
+    tag: "worker-tag",
     renotify: true,
     silent: false,
     requireInteraction: true,

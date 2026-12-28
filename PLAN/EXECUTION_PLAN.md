@@ -1266,18 +1266,17 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
   - 日志命中：重度混淆脚本里埋 10 种差异，全部找到，重复运行无差异；10 个 canvas 交叉画图能指出是哪个、缺哪一轮。
 - 【下一步】用户决定：合并并编译 linux-x64、Windows；是否继续做 Chrome 一侧的日志；Windows 开发版要逐步日志时，需另编一份 Windows 的带日志 V8。
 
-## S395 清理 Moli 自造报错与接口不符（进行中，2026-12-28）
+## S395 清理内部残留、内嵌 JS 与接口不符（进行中，2026-12-28）
 
 - 分支 `claude/webidl-template-leak`，未合并、未发布，只编过 linux-arm64。CSS 差异按用户要求不处理，半成品在本地引用 `refs/wip/css-chrome156`。
-- 第三批前半 `4e353a5382`（IndexedDB 事件回归、参数转换前缀）：单测 52212503935 仅 1 项失败，为测试假字典名不合命名习惯，已改断言。
-- Streams 报错改为 Chrome 156 原文：代码已写，**未编译、未测试**。
-- 待改清单：`doc/evidence/s395/error-text-{window,worker}.txt`（C 为 Chrome，M 为 Moli 旧包；基于第二批正式包）。依次为 Cache/StorageBucket、Worker 选项、structuredClone/postMessage、OPFS、SubtleCrypto、其余零散项，再改 `graph` 用例查到的接口不符。
-- 恢复条件：先看上述单测结果，再编译 Streams 改动，修完后用新包重跑 `scripts/chrome-diff` 的 error-text、graph、call-errors、bad-receiver、own-keys 与全套回归。
+- 已写完：标准 API 不再内嵌 JS（`huaibao` 与 `workerGlobalCount` 按用户决定保留）；事件处理函数统一按登记先后派发；动画、AudioWorklet、URLPattern、VideoFrame、`Observable` 改为 Rust；各接口的参数校验与报错按 Chrome 156 原文；内部不再读取网页可改写的属性。
+- 最近一次通过的正式包：52327535138（`3af1b88d94`）。之后的提交以 `f2617d172c` 为最新，单测 52339345959 进行中。
+- 对照用例：`scripts/chrome-diff` 的 error-text、call-errors、graph、own-keys、bad-receiver；同步报错回归 `script_vm/tests/browser_api/error_text_chrome156.txt`，事件初始化 `event_init_*`，`Observable` 用 `observable*`。
+- 恢复条件：单测全过 → 编 arm64 正式包 → 重跑上述对照与全套回归 → 编开发版 exe → 更新本节与更新记录。
 
-## S396 WebRTC 应答方模拟（待开始，2026-12-28 用户批准，排在 S395 验收之后）
+## S396 WebRTC 应答方模拟（代码已完成，待最终包验收，2026-12-28 用户批准）
 
-- 目标：应答方与连接过程全部在 Rust 里模拟，不访问网卡、真实 IP、STUN，不发 UDP。
-- 范围：`setRemoteDescription` 保存并校验描述、`createAnswer`、信令状态机、`addTrack`/`removeTrack`/`setConfiguration`/`restartIce`、`getStats`；同一页里的两个连接互相接通（ICE、DTLS、连接状态依次变化，数据通道打开并互发消息）；对端不在本页时停在 `checking` 后变 `failed`。
-- 依据：Chrome 156 实录 `doc/evidence/s396/`，事件顺序、SDP、统计字段以它为准。
-- 恢复条件：S395 单测全过、arm64 包对照验收通过。
-
+- 应答方与连接过程全部在 Rust 里模拟，不访问网卡、真实 IP、STUN，不发 UDP。
+- 已完成：描述的保存与校验、信令状态机、`addTrack`、`getStats`、同一窗口内两个连接互通（ICE、DTLS、连接状态依次变化，数据通道收发消息）；对端不在本页时停在 `checking` 后变 `failed`。限制见 [DEBT.md](DEBT.md)。
+- 依据：Chrome 156 实录 `doc/evidence/s396/`。
+- 恢复条件：最终包上用 `probe-*.js` 与 Chrome 各跑一遍，并跑 `scripts/webrtc-gathering-regression.mjs`。

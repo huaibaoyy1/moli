@@ -153,7 +153,7 @@ fn call_page<'s>(scope: &mut v8::PinScope<'s, '_>, function: Any<'s>, receiver: 
     })
 }
 
-fn call_callback<'s>(scope: &mut v8::PinScope<'s, '_>, function: Any<'s>, arguments: &[Any<'s>]) -> Completion<'s, Any<'s>> {
+pub(super) fn call_callback<'s>(scope: &mut v8::PinScope<'s, '_>, function: Any<'s>, arguments: &[Any<'s>]) -> Completion<'s, Any<'s>> {
     let receiver = undefined(scope);
     call_page(scope, function, receiver, arguments)
 }
@@ -180,7 +180,7 @@ fn type_error<'s>(scope: &mut v8::PinScope<'s, '_>, text: &str) -> Any<'s> {
 }
 
 /// 按未捕获异常上报，派发全局 `error` 事件。
-fn report<'s>(scope: &mut v8::PinScope<'s, '_>, error: Any<'s>) {
+pub(super) fn report<'s>(scope: &mut v8::PinScope<'s, '_>, error: Any<'s>) {
     let global = scope.get_current_context().global(scope);
     let _ = if crate::context_bootstrap::context_host_ptr_from_global_bridge(scope).is_some() {
         crate::util::call_native_callback(scope, crate::context_bootstrap::window_events::window_report_error_callback, global, &[error])

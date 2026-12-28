@@ -250,3 +250,36 @@ new Notification('a',{silent:true,vibrate:1})	TypeError: Failed to construct 'No
 new Notification('a',{renotify:true})	TypeError: Failed to construct 'Notification': Notifications which set the renotify flag must specify a non-empty tag.
 new Notification('a',{actions:[{}]})	TypeError: Failed to construct 'Notification': Failed to read the 'actions' property from 'NotificationOptions': Failed to read the 'action' property from 'NotificationAction': Required member is undefined.
 new URLPattern('(')	TypeError: Failed to construct 'URLPattern': Relative constructor string '(' must have a base URL passed as the second argument.
+new EncodedVideoChunk({type:'key',timestamp:5,data:new Uint8Array(3)}).copyTo(new Uint8Array(2))	TypeError: Failed to execute 'copyTo' on 'EncodedVideoChunk': destination is not large enough.
+new EncodedVideoChunk({type:'key',timestamp:5,data:new Uint8Array(3)}).copyTo(1)	TypeError: Failed to execute 'copyTo' on 'EncodedVideoChunk': The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.
+new PressureObserver(()=>{}).unobserve('x')	TypeError: Failed to execute 'unobserve' on 'PressureObserver': The provided value 'x' is not a valid enum value of type PressureSource.
+new DataTransfer().setDragImage(1,1,1)	TypeError: Failed to execute 'setDragImage' on 'DataTransfer': parameter 1 is not of type 'Element'.
+(()=>{const s=document.createElement('select');s.options[0]=1})()	TypeError: Failed to set an indexed property [0] on 'HTMLOptionsCollection': parameter 2 is not of type 'HTMLOptionElement'.
+(()=>{const s=document.createElement('select');s[0]={}})()	TypeError: Failed to set an indexed property [0] on 'HTMLSelectElement': parameter 2 is not of type 'HTMLOptionElement'.
+document.createElement('canvas').getContext('2d').createPattern(Object.assign(document.createElement('canvas'),{width:2,height:2}),'').setTransform(1)	TypeError: Failed to execute 'setTransform' on 'CanvasPattern': The provided value is not of type 'DOMMatrix2DInit'.
+document.createElement('canvas').getContext('2d').createPattern(Object.assign(document.createElement('canvas'),{width:2,height:2}),'').setTransform({a:1,m11:2})	TypeError: Failed to execute 'setTransform' on 'CanvasPattern': Property mismatch on matrix initialization.
+new PressureObserver(()=>{}).unobserve()	TypeError: Failed to execute 'unobserve' on 'PressureObserver': 1 argument required, but only 0 present.
+new Observable(1)	TypeError: Failed to construct 'Observable': parameter 1 is not of type 'Function'.
+new Observable()	TypeError: Failed to construct 'Observable': 1 argument required, but only 0 present.
+new Observable(()=>{}).subscribe(1)	TypeError: Failed to execute 'subscribe' on 'Observable': The provided value is not of type '(Observer or ObserverCallback)'.
+new Observable(()=>{}).subscribe({next:1})	TypeError: Failed to execute 'subscribe' on 'Observable': Failed to read the 'next' property from 'Observer': The given value is not a function.
+new Observable(()=>{}).subscribe({},{signal:1})	TypeError: Failed to execute 'subscribe' on 'Observable': Failed to read the 'signal' property from 'SubscribeOptions': Failed to convert value to 'AbortSignal'.
+new Observable(()=>{}).map()	TypeError: Failed to execute 'map' on 'Observable': 1 argument required, but only 0 present.
+new Observable(()=>{}).takeUntil(1)	TypeError: Failed to execute 'takeUntil' on 'Observable': parameter 1 is not of type 'Observable'.
+new Observable(()=>{}).inspect(1)	TypeError: Failed to execute 'inspect' on 'Observable': The provided value is not of type '(ObservableInspector or ObserverCallback)'.
+Observable.from(1)	TypeError: Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.
+Observable.from({[Symbol.iterator]:1})	TypeError: Failed to execute 'from' on 'Observable': @@iterator must be a callable.
+new Subscriber	TypeError: Failed to construct 'Subscriber': Illegal constructor
+document.when('a',1)	TypeError: Failed to execute 'when' on 'EventTarget': The provided value is not of type 'ObservableEventListenerOptions'.
+document.when()	TypeError: Failed to execute 'when' on 'EventTarget': 1 argument required, but only 0 present.
+document.createProcessingInstruction('t','').toggleAttribute('a b')	InvalidCharacterError: Failed to execute 'toggleAttribute' on 'ProcessingInstruction': Invalid attribute name: a b
+document.createAttribute('a').dispatchEvent({})	TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.
+document.createAttribute('a').isDefaultNamespace(Symbol())	TypeError: Failed to execute 'isDefaultNamespace' on 'Node': Cannot convert a Symbol value to a string
+document.createElement('div').before(Symbol())	TypeError: Failed to execute 'before' on 'Element': Cannot convert a Symbol value to a string
+document.createTextNode('a').after(Symbol())	TypeError: Failed to execute 'after' on 'CharacterData': Cannot convert a Symbol value to a string
+document.createElement('div').classList.value=Symbol()	TypeError: Failed to set the 'value' property on 'DOMTokenList': Cannot convert a Symbol value to a string
+document.createElement('link').relList=Symbol()	TypeError: Failed to set the 'value' property on 'DOMTokenList': Cannot convert a Symbol value to a string
+document.createTextNode('').appendData.call({})	TypeError: Illegal invocation
+document.createDocumentFragment().getElementById.call({})	TypeError: Illegal invocation
+new HTMLDocument	TypeError: Failed to construct 'HTMLDocument': Illegal constructor
+new XMLDocument	TypeError: Failed to construct 'XMLDocument': Illegal constructor

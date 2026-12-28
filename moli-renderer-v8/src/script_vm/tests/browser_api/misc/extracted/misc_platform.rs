@@ -1174,6 +1174,7 @@ fn notification_options_project_metadata_fields() {
                 vibrate: [1, 2],
                 timestamp: 1234,
                 renotify: true,
+                tag: "rich-tag",
                 silent: false,
                 requireInteraction: true,
                 data: { answer: 42 }

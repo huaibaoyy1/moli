@@ -70,6 +70,11 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::TypedWebIdlAdapter,
     ),
     allowed(
+        "context_bootstrap/constructors/data_objects/observable.rs",
+        1,
+        DirectCallOwner::TypedWebIdlAdapter,
+    ),
+    allowed(
         "context_bootstrap/navigation_handler_callbacks.rs",
         1,
         DirectCallOwner::TypedWebIdlAdapter,

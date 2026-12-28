@@ -372,7 +372,7 @@ struct CookieStoreManagerSurfaceDeclaration {
 struct CrashReportContextSurfaceDeclaration {
     #[webapi(method, name = "delete", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     delete: (),
-    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::window_members::crash_report_initialize_callback, enumerable, returns_promise)]
+    #[webapi(method, name = "initialize", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable, returns_promise)]
     initialize: (),
     #[webapi(method, name = "set", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CrashReportContext"), enumerable)]
     set: (),

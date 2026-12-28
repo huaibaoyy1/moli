@@ -145,14 +145,13 @@ fn parameters(interface: &str) -> Option<&'static [Parameter]> {
         "MediaStreamAudioDestinationNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("AudioNodeOptions", &[])],
         "MediaStreamAudioSourceNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("MediaStreamAudioSourceOptions", &[("MediaStreamAudioSourceOptions", "mediaStream", Instance("MediaStream"), REQUIRED)])],
         "MediaElementAudioSourceNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("MediaElementAudioSourceOptions", &[("MediaElementAudioSourceOptions", "mediaElement", Instance("HTMLMediaElement"), REQUIRED)])],
-        "ReportingObserver" => &[Value("", Function, REQUIRED), Options("ReportingObserverOptions", &[])],
+        "ReportingObserver" => &[Value("", Function, REQUIRED), Options("ReportingObserverOptions", &[("ReportingObserverOptions", "buffered", Boolean, NO), ("ReportingObserverOptions", "types", SequenceOfText, MISSING)])],
         "FileSystemObserver" | "PressureObserver" => &[Value("", Function, REQUIRED)],
         "RTCError" => &[Options("RTCErrorInit", &[("RTCErrorInit", "errorDetail", Enum("RTCErrorDetailType", &["data-channel-failure", "dtls-failure", "fingerprint-failure", "hardware-encoder-error", "hardware-encoder-not-available", "sctp-failure", "sdp-syntax-error"]), REQUIRED), ("RTCErrorInit", "httpRequestStatusCode", Long, NULL), ("RTCErrorInit", "receivedAlert", UnsignedLong, NULL), ("RTCErrorInit", "sctpCauseCode", Long, NULL), ("RTCErrorInit", "sdpLineNumber", Long, NULL), ("RTCErrorInit", "sentAlert", UnsignedLong, NULL)]), Value("", Text, EMPTY)],
         "MediaStreamTrackProcessor" => &[Options("MediaStreamTrackProcessorInit", &[("MediaStreamTrackProcessorInit", "maxBufferSize", UnsignedLong, NULL), ("MediaStreamTrackProcessorInit", "track", Instance("MediaStreamTrack"), REQUIRED)])],
         "MediaStreamTrackGenerator" => &[Options("MediaStreamTrackGeneratorInit", &[("MediaStreamTrackGeneratorInit", "kind", Enum("MediaStreamTrackGeneratorKind", &["audio", "video"]), REQUIRED)])],
-        "EncodedVideoChunk" => &[Options("EncodedVideoChunkInit", &[("EncodedVideoChunkInit", "data", BufferSource, REQUIRED), ("EncodedVideoChunkInit", "duration", DURATION, NULL), ("EncodedVideoChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedVideoChunkInit", "type", Enum("EncodedVideoChunkType", CHUNK_TYPE), REQUIRED)])],
-        "EncodedAudioChunk" => &[Options("EncodedAudioChunkInit", &[("EncodedAudioChunkInit", "data", BufferSource, REQUIRED), ("EncodedAudioChunkInit", "duration", DURATION, NULL), ("EncodedAudioChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedAudioChunkInit", "type", Enum("EncodedAudioChunkType", CHUNK_TYPE), REQUIRED)])],
-        "AudioData" => &[Options("AudioDataInit", &[("AudioDataInit", "data", BufferSource, REQUIRED), ("AudioDataInit", "format", Enum("AudioSampleFormat", &["u8", "s16", "s32", "f32", "u8-planar", "s16-planar", "s32-planar", "f32-planar"]), REQUIRED), ("AudioDataInit", "numberOfChannels", UnsignedLong, REQUIRED), ("AudioDataInit", "numberOfFrames", UnsignedLong, REQUIRED), ("AudioDataInit", "sampleRate", Double, REQUIRED), ("AudioDataInit", "timestamp", Double, REQUIRED)])],
+        "EncodedVideoChunk" => &[Options("EncodedVideoChunkInit", &[("EncodedVideoChunkInit", "data", BufferSource, REQUIRED), ("EncodedVideoChunkInit", "duration", DURATION, NULL), ("EncodedVideoChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedVideoChunkInit", "transfer", Sequence, MISSING), ("EncodedVideoChunkInit", "type", Enum("EncodedVideoChunkType", CHUNK_TYPE), REQUIRED)])],
+        "EncodedAudioChunk" => &[Options("EncodedAudioChunkInit", &[("EncodedAudioChunkInit", "data", BufferSource, REQUIRED), ("EncodedAudioChunkInit", "duration", DURATION, NULL), ("EncodedAudioChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedAudioChunkInit", "transfer", Sequence, MISSING), ("EncodedAudioChunkInit", "type", Enum("EncodedAudioChunkType", CHUNK_TYPE), REQUIRED)])],
         "AudioDecoder" => &[Options("AudioDecoderInit", &[("AudioDecoderInit", "error", Function, REQUIRED), ("AudioDecoderInit", "output", Function, REQUIRED)])],
         "AudioEncoder" => &[Options("AudioEncoderInit", &[("AudioEncoderInit", "error", Function, REQUIRED), ("AudioEncoderInit", "output", Function, REQUIRED)])],
         "VideoDecoder" => &[Options("VideoDecoderInit", &[("VideoDecoderInit", "error", Function, REQUIRED), ("VideoDecoderInit", "output", Function, REQUIRED)])],
@@ -331,14 +330,23 @@ fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCal
         let (context, source) = (object(0)?, object(1));
         return crate::context_bootstrap::web_audio_runtime::nodes::initialize_media_node(scope, this, context, source);
     }
-    for (key, value) in values { set_bulk_value(scope, this, &key, value); }
+    for (key, value) in values {
+        // 编码块持有自己的一份数据；移交的缓冲区随后脱离。
+        let value = if matches!(key.as_str(), "EncodedVideoChunk::data" | "EncodedAudioChunk::data") {
+            let bytes = crate::blob::buffer_source_bytes_from_value(scope, value).unwrap_or_default();
+            let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+            v8::ArrayBuffer::with_backing_store(scope, &store).into()
+        } else { value };
+        if matches!(key.as_str(), "EncodedVideoChunk::transfer" | "EncodedAudioChunk::transfer") { detach_buffers(scope, value); continue; }
+        set_bulk_value(scope, this, &key, value);
+    }
     if let Some(length) = matches!(interface, "EncodedVideoChunk" | "EncodedAudioChunk").then(|| bulk_value(scope, this, &format!("{interface}::data"))).flatten().and_then(buffer_length) {
         let length = v8::Number::new(scope, length as f64).into();
         set_bulk_value(scope, this, &format!("{interface}::byteLength"), length);
     }
     let two_dimensional = match interface { "CSSTranslate" | "CSSScale" => Some(args.get(2).is_undefined()), "CSSSkew" | "CSSSkewX" | "CSSSkewY" => Some(true), _ => None };
     if let Some(value) = two_dimensional { let value = v8::Boolean::new(scope, value).into(); set_bulk_value(scope, this, "CSSTransformComponent::is2D", value); }
-    if matches!(interface, "AudioDecoder" | "AudioEncoder" | "VideoDecoder" | "VideoEncoder") { let state = v8str(scope, "unconfigured").into(); set_bulk_value(scope, this, &format!("{interface}::state"), state); }
+    if codecs::handles(interface) { codecs::initialize(scope, this, interface); }
     Some(())
 }
 
@@ -364,6 +372,14 @@ fn is_instance<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Va
     // 窗口代理对象不一定带接口品牌，另按宿主指针识别。
     v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| moli_webapi_declare::implements_interface(scope, object, interface)
         || (matches!(interface, "EventTarget" | "Window") && crate::util::context_host_ptr_from_window_object(scope, object).is_some()))
+}
+
+/// 让 `transfer` 列表里的缓冲区脱离。
+pub(super) fn detach_buffers<'s>(scope: &mut v8::PinScope<'s, '_>, list: v8::Local<'s, v8::Value>) {
+    let Ok(list) = v8::Local::<v8::Array>::try_from(list) else { return };
+    for index in 0..list.length() {
+        if let Some(Ok(buffer)) = list.get_index(scope, index).map(v8::Local::<v8::ArrayBuffer>::try_from) { let _ = buffer.detach(None); }
+    }
 }
 
 pub(super) fn buffer_length(value: v8::Local<'_, v8::Value>) -> Option<usize> {

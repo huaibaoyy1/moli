@@ -165,7 +165,7 @@ struct EncodedVideoChunkPrototypeDeclaration {
     duration: (),
     #[webapi(accessor_property, name = "byteLength", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     byte_length: (),
-    #[webapi(method, name = "copyTo", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(method, name = "copyTo", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     copy_to: (),
 }
 
@@ -205,9 +205,9 @@ struct ContentVisibilityAutoStateChangeEventPrototypeDeclaration {
 
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::CanvasPattern, enumerable)]
+#[webapi(interface = web_api_interfaces::CanvasPattern, enumerable, receiver)]
 struct CanvasPatternPrototypeDeclaration {
-    #[webapi(method, name = "setTransform", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "CanvasPattern"), enumerable)]
+    #[webapi(method, name = "setTransform", length = 0, callback = crate::context_bootstrap::canvas::canvas_pattern_set_transform_callback, enumerable)]
     set_transform: (),
 }
 
@@ -414,13 +414,13 @@ struct PaymentResponsePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PressureObserver, enumerable)]
 struct PressureObserverPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     disconnect: (),
-    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable, returns_promise)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable, returns_promise)]
     observe: (),
-    #[webapi(method, name = "takeRecords", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, name = "takeRecords", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     take_records: (),
-    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     unobserve: (),
 }
 

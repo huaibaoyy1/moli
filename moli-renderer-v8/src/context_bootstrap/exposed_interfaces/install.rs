@@ -213,6 +213,7 @@ pub(crate) fn capture_eager_intrinsic_interfaces<'s>(
     let registry = ExposedInterfaceTemplateRegistry::current(scope)
         .ok_or_else(|| anyhow!("exposed interface template registry is unavailable"))?;
     initialize_ecmascript_intrinsic_registry(scope, global);
+    moli_v8_util::set_dom_exception_factory(crate::context_bootstrap::new_dom_exception_value);
     capture_ecmascript_intrinsic(scope, global, "Error")?;
     let realm = IntrinsicInterfaceRegistry::initialize_for_current_context(
         scope,

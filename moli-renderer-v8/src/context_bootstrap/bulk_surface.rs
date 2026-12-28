@@ -38,7 +38,6 @@ fn bulk_default<'s>(scope: &mut v8::PinScope<'s, '_>, key: &str) -> v8::Local<'s
     if matches!(key, "Screen::isExtended" | "Navigator::deprecatedRunAdAuctionEnforcesKAnonymity" | "ContentVisibilityAutoStateChangeEvent::skipped" | "MIDIAccess::sysexEnabled" | "HTMLGeolocationElement::isValid" | "HTMLGeolocationElement::autolocate" | "HTMLGeolocationElement::watch") { return v8::Boolean::new(scope, false).into(); }
     if matches!(key, "MIDIInputMap::size" | "MIDIOutputMap::size") { return v8::Integer::new(scope, 0).into(); }
     if let Some(text) = match key {
-        "Animation::rangeStart" | "Animation::rangeEnd" => Some("normal"),
         "Animation::replaceState" => Some("active"),
         "MediaSession::playbackState" => Some("none"),
         "File::webkitRelativePath" => Some(""),

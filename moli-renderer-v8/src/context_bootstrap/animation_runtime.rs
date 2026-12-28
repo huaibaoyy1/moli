@@ -11,6 +11,7 @@ use crate::util::{get_private_object, get_private_value, set_private_value};
 mod effect;
 mod effect_input;
 mod playback;
+mod range;
 mod state;
 
 pub(crate) use effect::{animation_effect_get_computed_timing, animation_effect_get_timing, animation_effect_update_timing};
@@ -53,16 +54,16 @@ struct AnimationPrototypeMethodsDeclaration {
     playback_rate: (),
     #[webapi(
         accessor_property = "rangeStart",
-        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
-        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
-        data = crate::util::v8str(scope, "Animation")
+        getter = range::getter,
+        setter = range::setter,
+        data = v8::Boolean::new(scope, false)
     )]
     range_start: (),
     #[webapi(
         accessor_property = "rangeEnd",
-        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
-        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
-        data = crate::util::v8str(scope, "Animation")
+        getter = range::getter,
+        setter = range::setter,
+        data = v8::Boolean::new(scope, true)
     )]
     range_end: (),
     #[webapi(
@@ -494,6 +495,7 @@ pub(crate) fn element_animate_callback<'s>(
     }
     let Some(input) = effect_input::convert_effect_input(scope, args.get(0), 1, args.get(1)) else { return };
     let (mut timeline, mut id) = (v8::undefined(scope).into(), None);
+    let mut ranges = [None, None];
     if let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(1)) {
         id = match crate::webidl::optional_member::<crate::webidl::DomString>(scope, options, "id", crate::webidl::Context::member("KeyframeAnimationOptions", "id")) {
             Ok(id) => id.map(|id| id.0),
@@ -502,6 +504,13 @@ pub(crate) fn element_animate_callback<'s>(
                 return;
             }
         };
+        for (end, name) in [(true, "rangeEnd"), (false, "rangeStart")] {
+            let Some(value) = options.get(scope, v8str(scope, name).into()) else { return };
+            // 选项里没给或给 undefined 是 `normal`；省略终点偏移量时取 100%。
+            if value.is_undefined() { continue; }
+            let Some(range) = range::convert(scope, value, if end { 100.0 } else { 0.0 }, true) else { return };
+            ranges[usize::from(end)] = range;
+        }
         let Some(value) = options.get(scope, v8str(scope, "timeline").into()) else { return };
         if !is_timeline_or_nullish(scope, value) {
             throw_type_error(scope, "Failed to read the 'timeline' property from 'KeyframeAnimationOptions': Failed to convert value to 'AnimationTimeline'.");
@@ -513,6 +522,7 @@ pub(crate) fn element_animate_callback<'s>(
     effect::initialize(scope, effect, args.this().into(), input);
     let Some(animation) = super::constructors::data_objects::new_interface_object(scope, "Animation") else { return };
     initialize_animation(scope, animation, effect.into(), timeline);
+    for (end, range) in [false, true].into_iter().zip(ranges) { if range.is_some() { range::store(scope, animation, end, range); } }
     if let Some(id) = id.and_then(|id| v8_string(scope, &id)) { set_private_value(scope, animation, ANIMATION_ID_SLOT, id.into()); }
     // 时间线为 null 的动画没有当前时间，保持 idle。
     if !timeline.is_null() && !playback::play(scope, animation, true) { return; }

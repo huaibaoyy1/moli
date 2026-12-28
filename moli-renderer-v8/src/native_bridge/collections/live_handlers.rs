@@ -143,7 +143,7 @@ pub(in crate::native_bridge::collections) fn live_collection_indexed_definer(
     } else {
         v8::undefined(scope).into()
     };
-    if set_select_indexed_option(scope, runtime_ptr, collection.root, index, value) {
+    if set_select_indexed_option(scope, runtime_ptr, collection.root, index, value, "HTMLOptionsCollection") {
         v8::Intercepted::kYes
     } else {
         v8::Intercepted::kNo

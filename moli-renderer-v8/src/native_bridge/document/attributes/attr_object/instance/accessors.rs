@@ -28,7 +28,7 @@ pub(crate) fn attr_property_value<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8
         "ownerDocument" => Some(attr_owner_document_object(scope, attr).map(Into::into).unwrap_or_else(|| v8::null(scope).into())),
         "baseURI" => {
             let document = attr_owner_document_object(scope, attr)?;
-            document.get(scope, v8str(scope, "baseURI").into())
+            crate::util::call_native_callback(scope, crate::native_bridge::node::node_base_uri_getter_function, document, &[])
         }
         "parentNode" | "parentElement" | "firstChild" | "lastChild" | "previousSibling" | "nextSibling" => Some(v8::null(scope).into()),
         "childNodes" => {

@@ -79,6 +79,7 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
     let display = display_size(scope, &values)?;
     let (_, size) = plane_layout(scope, &values, &planes(&format, width, height))?;
     if (length as u64) < size { throw_type_error(scope, "data is not large enough."); return None; }
+    if let Some(list) = value_of(&values, "transfer") { signatures::detach_buffers(scope, list); }
     let is_rgb = is_rgb(&format);
     let color_space = match value_of(&values, "colorSpace") {
         Some(init) => color_space_from(scope, v8::Local::<v8::Object>::try_from(init).ok()?)?,
@@ -251,7 +252,7 @@ fn copy_frame<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Ob
     Some(())
 }
 
-fn is_closed<'s>(scope: &mut v8::PinScope<'s, '_>, frame: v8::Local<'s, v8::Object>) -> bool {
+pub(super) fn is_closed<'s>(scope: &mut v8::PinScope<'s, '_>, frame: v8::Local<'s, v8::Object>) -> bool {
     bulk_value(scope, frame, "VideoFrame::format").is_none_or(|format| format.is_null())
 }
 

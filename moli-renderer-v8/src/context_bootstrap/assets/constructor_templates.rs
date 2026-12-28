@@ -994,7 +994,8 @@ fn finalize_constructor_template<'s>(
     }
 
     // 与 Chrome 一致：`Symbol.toStringTag` 排在 `Symbol.iterator`、`Symbol.unscopables` 之前。
-    install_interface_template_metadata(scope, template, spec.interface.name());
+    // `FormData`、`URLSearchParams` 的迭代器随模板一起建立，标签已由声明先行写入。
+    if !matches!(spec.kind, ConstructorKind::FormData | ConstructorKind::UrlSearchParams) { install_interface_template_metadata(scope, template, spec.interface.name()); }
     install_constructor_template_bindings(scope, template, spec);
 
     Ok(template)

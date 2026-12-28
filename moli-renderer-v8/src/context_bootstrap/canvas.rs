@@ -193,6 +193,7 @@ mod path;
 mod profile;
 mod state;
 mod transform;
+pub(in crate::context_bootstrap) use transform::canvas_pattern_set_transform_callback;
 mod webgl;
 mod webgl_glsl;
 mod webgl_state;

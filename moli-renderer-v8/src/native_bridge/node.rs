@@ -152,60 +152,31 @@ struct NodePrototypeDeclaration {
     replace_child: (),
 }
 
-macro_rules! declare_parent_node_prototype {
-    ($declaration:ident, $($binding:tt)*) => {
-        #[derive(WebApiFunctionTemplate)]
-        #[webapi($($binding)*)]
-        struct $declaration {
-            #[webapi(accessor_property, getter = parent_node_children_getter_function)]
-            children: (),
-            #[webapi(accessor_property, getter = parent_node_first_element_child_getter_function)]
-            first_element_child: (),
-            #[webapi(accessor_property, getter = parent_node_last_element_child_getter_function)]
-            last_element_child: (),
-            #[webapi(accessor_property, getter = parent_node_child_element_count_getter_function)]
-            child_element_count: (),
-            #[webapi(method, length = 0, callback = node_prepend_callback)]
-            prepend: (),
-            #[webapi(method, length = 0, callback = node_append_callback)]
-            append: (),
-            #[webapi(method, length = 0, callback = node_replace_children_callback)]
-            replace_children: (),
-            #[webapi(method = "moveBefore", length = 2, callback = node_move_before_callback)]
-            move_before: (),
-            #[webapi(method, length = 1, enumerable, callback = super::element::node_query_selector_callback)]
-            query_selector: (),
-            #[webapi(method, length = 1, enumerable, callback = super::element::node_query_selector_all_callback)]
-            query_selector_all: (),
-        }
-    };
-}
-
-declare_parent_node_prototype!(
-    ParentNodePrototypeDeclaration,
-    name = "ParentNode",
-    enumerable
-);
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "ChildNode", enumerable)]
-struct ChildNodePrototypeDeclaration {
-    #[webapi(method, length = 0, callback = node_before_callback)]
-    before: (),
-    #[webapi(method, length = 0, callback = node_after_callback)]
-    after: (),
-    #[webapi(method, length = 0, callback = node_replace_with_callback)]
-    replace_with: (),
-    #[webapi(method, length = 0, callback = node_remove_callback)]
-    remove: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(name = "NonDocumentTypeChildNode", enumerable)]
-struct NonDocumentTypeChildNodePrototypeDeclaration {
-    #[webapi(accessor_property, getter = non_document_type_child_node_previous_element_sibling_getter_function)]
-    previous_element_sibling: (),
-    #[webapi(accessor_property, getter = non_document_type_child_node_next_element_sibling_getter_function)]
-    next_element_sibling: (),
+#[webapi(interface = web_api_interfaces::DocumentFragment, enumerable)]
+struct DocumentFragmentPrototypeDeclaration {
+    #[webapi(accessor_property, getter = parent_node_children_getter_function)]
+    children: (),
+    #[webapi(accessor_property, getter = parent_node_first_element_child_getter_function)]
+    first_element_child: (),
+    #[webapi(accessor_property, getter = parent_node_last_element_child_getter_function)]
+    last_element_child: (),
+    #[webapi(accessor_property, getter = parent_node_child_element_count_getter_function)]
+    child_element_count: (),
+    #[webapi(method, length = 0, callback = node_append_callback)]
+    append: (),
+    #[webapi(method, length = 1, callback = super::document::node_get_element_by_id_callback, receiver = web_api_interfaces::DocumentFragment::is_instance)]
+    get_element_by_id: (),
+    #[webapi(method = "moveBefore", length = 2, callback = node_move_before_callback)]
+    move_before: (),
+    #[webapi(method, length = 0, callback = node_prepend_callback)]
+    prepend: (),
+    #[webapi(method, length = 1, callback = super::element::node_query_selector_callback)]
+    query_selector: (),
+    #[webapi(method, length = 1, callback = super::element::node_query_selector_all_callback)]
+    query_selector_all: (),
+    #[webapi(method, length = 0, callback = node_replace_children_callback)]
+    replace_children: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -682,7 +653,7 @@ fn node_owner_document_getter_function<'s>(
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), owner);
 }
 
-fn node_base_uri_getter_function<'s>(
+pub(in crate::native_bridge) fn node_base_uri_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -1355,7 +1326,7 @@ fn node_replace_child_prototype_callback<'s>(
 /// 参数：`scope` 为当前 V8 作用域，`template` 为待实例化接口模板，`interface_name` 为接口名。
 /// 返回：无；Node 同一份声明安装构造器常量及原型，DocumentType 合并自己的 ChildNode 成员。
 /// 错误：沿用 derive 的模板绑定错误处理，不吞掉 V8 异常。
-/// 注意：Element/CharacterData 仍使用原 mixin 路径；不得重复安装 DocumentType 的 ChildNode 成员。
+/// 注意：Element、CharacterData 在各自的声明里包含 mixin 成员，不经过这里。
 pub(crate) fn install_node_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -1366,16 +1337,8 @@ pub(crate) fn install_node_template_bindings<'s>(
         NodePrototypeDeclaration::initialize_template(scope, template);
         NodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
-    if matches!(interface_name, "DocumentFragment" | "Element") {
-        ParentNodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if matches!(interface_name, "Element" | "CharacterData") {
-        ChildNodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if matches!(interface_name, "Element" | "CharacterData") {
-        NonDocumentTypeChildNodePrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
+    if interface_name == "DocumentFragment" {
+        DocumentFragmentPrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
     if interface_name == "DocumentType" {
         DocumentTypePrototypeDeclaration::initialize_prototype_template(scope, prototype);

@@ -16,6 +16,7 @@ const PREVIOUS_PRIORITY_SLOT: &str = "__moliTaskPriorityChangePrevious";
 
 /// 把页面传入的值转为优先级序号；值不在枚举内时返回带 `context` 的错误，转换抛错时返回“异常已挂起”。
 pub(super) fn priority_from_value<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, context: webidl::Context) -> Result<u8, webidl::WebIdlError> {
+    if value.is_symbol() { return Err(webidl::WebIdlError::cannot_convert(context, "DOMString")); }
     let name = value.to_string(scope).ok_or_else(|| webidl::WebIdlError::pending_exception(context))?.to_rust_string_lossy(scope);
     PRIORITIES.iter().position(|item| *item == name).map(|index| index as u8).ok_or_else(|| webidl::WebIdlError::new(context, webidl::WebIdlErrorKind::InvalidEnum { kind: "TaskPriority", value: name }))
 }

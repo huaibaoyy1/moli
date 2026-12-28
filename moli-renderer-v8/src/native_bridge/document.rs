@@ -1136,13 +1136,6 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
     );
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DocumentFragment, receiver)]
-struct DocumentFragmentCollectionQueryPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
-    get_element_by_id: (),
-}
-
 /// 参数为接口名、作用域与模板；返回无值，不抛异常；ShadowRoot 从 DocumentFragment 继承 getElementById，不重复安装。
 pub(crate) fn install_document_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
@@ -1153,11 +1146,6 @@ pub(crate) fn install_document_template_bindings<'s>(
     if interface_name == "Document" {
         DocumentLegacyStaticMethodsDeclaration::initialize_template(scope, template);
         DocumentCompositePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if interface_name == "DocumentFragment" {
-        DocumentFragmentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
     }
 }
 

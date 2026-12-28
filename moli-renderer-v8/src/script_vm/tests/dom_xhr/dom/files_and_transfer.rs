@@ -836,7 +836,8 @@ fn data_transfer_types_snapshot_tracks_file_and_failed_item_mutations() {
     duplicateError = error.name;
   }
   const afterDuplicate = transfer.types;
-  const invalidAdd = transfer.items.add({});
+  let invalidAdd = '';
+  try { transfer.items.add({}); } catch (error) { invalidAdd = error.name; }
   const afterInvalidAdd = transfer.types;
   transfer.items.remove(99);
   const afterInvalidRemoval = transfer.types;
@@ -875,7 +876,7 @@ fn data_transfer_types_snapshot_tracks_file_and_failed_item_mutations() {
       afterFirstRemoval,
       afterLastFileRemoval
     ].every(Object.isFrozen),
-    failures: [duplicateError, invalidAdd === null],
+    failures: [duplicateError, invalidAdd === 'TypeError'],
     liveFiles: [transfer.files === files, files.length]
   });
 })()

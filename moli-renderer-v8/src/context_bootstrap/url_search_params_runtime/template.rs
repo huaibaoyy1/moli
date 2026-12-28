@@ -15,6 +15,7 @@ use moli_webapi_declare::{WebApiFunctionTemplate, v8};
     interface = web_api_interfaces::URLSearchParams,
     constructor_callback = url_search_params_constructor_callback,
     constructor_length = 0,
+    prototype_to_string_tag = "URLSearchParams",
     enumerable
 )]
 struct UrlSearchParamsTemplateDeclaration {

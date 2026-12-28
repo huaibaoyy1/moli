@@ -745,13 +745,6 @@ struct WorkerAbortSignalTemplateDeclaration {
     abort_static: (),
 
     #[webapi(
-        static_method = "timeout",
-        length = 1,
-        callback = crate::worker::abort::worker_abort_signal_timeout_callback
-    )]
-    timeout: (),
-
-    #[webapi(
         static_method = "any",
         length = 1,
         callback = crate::worker::abort::worker_abort_signal_any_callback
@@ -759,11 +752,11 @@ struct WorkerAbortSignalTemplateDeclaration {
     any: (),
 
     #[webapi(
-        method = "throwIfAborted",
-        length = 0,
-        callback = crate::worker::abort::worker_abort_signal_throw_if_aborted_callback
+        static_method = "timeout",
+        length = 1,
+        callback = crate::worker::abort::worker_abort_signal_timeout_callback
     )]
-    throw_if_aborted: (),
+    timeout: (),
 
     #[webapi(accessor_property, getter = crate::worker::abort::worker_abort_signal_aborted_getter_function)]
     aborted: (),
@@ -777,6 +770,13 @@ struct WorkerAbortSignalTemplateDeclaration {
         setter = abort_signal_events::onabort_setter
     )]
     onabort: (),
+
+    #[webapi(
+        method = "throwIfAborted",
+        length = 0,
+        callback = crate::worker::abort::worker_abort_signal_throw_if_aborted_callback
+    )]
+    throw_if_aborted: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

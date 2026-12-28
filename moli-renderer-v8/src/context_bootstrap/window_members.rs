@@ -141,13 +141,6 @@ pub(super) fn viewport_segments_getter<'s>(scope: &mut v8::PinScope<'s, '_>, arg
     rv.set(segments.into());
 }
 
-/// `CrashReportContext.initialize`：缺参时拒绝，否则完成；内容只供浏览器崩溃上报使用，页面无法读回。
-pub(super) fn crash_report_initialize_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    let error = if !web_api_interfaces::CrashReportContext::is_instance(scope, args.this()) { Some("Illegal invocation") } else if args.length() == 0 { Some("1 argument required, but only 0 present.") } else { None };
-    let error = error.map(|message| type_error(scope, &format!("Failed to execute 'initialize' on 'CrashReportContext': {message}")));
-    settle(scope, &mut rv, error);
-}
-
 /// `DocumentPictureInPicture.requestWindow`。
 ///
 /// shortcut: 不创建画中画窗口，始终按缺少用户激活拒绝；有页面在真实点击后使用它时再接入弹窗。

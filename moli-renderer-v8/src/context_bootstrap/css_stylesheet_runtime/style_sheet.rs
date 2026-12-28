@@ -1041,10 +1041,10 @@ pub(crate) fn rejected_css_style_sheet_not_allowed_promise<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
-    let reason = moli_v8_util::dom_exception_value(
+    let reason = crate::context_bootstrap::new_dom_exception_value(
         scope,
-        "NotAllowedError",
         "Can't call replaceSync on non-constructed CSSStyleSheets.",
+        "NotAllowedError",
     );
     let _ = resolver.reject(scope, reason);
     Some(promise.into())

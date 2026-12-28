@@ -35,19 +35,6 @@ struct MutationObserverTemplateMethodsDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::IntersectionObserver, receiver)]
-struct IntersectionObserverTemplateMethodsDeclaration {
-    #[webapi(enumerable, method, length = 0, callback = observer_runtime::intersection_observer_disconnect_callback)]
-    disconnect: (),
-    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_observe_callback)]
-    observe: (),
-    #[webapi(enumerable, method, length = 0, callback = observer_runtime::intersection_observer_take_records_callback)]
-    take_records: (),
-    #[webapi(enumerable, method, length = 1, callback = observer_runtime::intersection_observer_unobserve_callback)]
-    unobserve: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaQueryList, enumerable, receiver)]
 struct MediaQueryListTemplateMethodsDeclaration {
     #[webapi(method, length = 1, callback = media_query_list_add_listener_callback)]
@@ -158,12 +145,6 @@ pub(super) fn install_observer_template_bindings<'s>(
         "MutationObserver" => {
             let proto = template.prototype_template(scope);
             MutationObserverTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
-        }
-        "IntersectionObserver" => {
-            let proto = template.prototype_template(scope);
-            IntersectionObserverTemplateMethodsDeclaration::initialize_prototype_template(
-                scope, proto,
-            );
         }
         "MediaQueryList" => {
             let proto = template.prototype_template(scope);

@@ -13,6 +13,7 @@ const FULLSCREEN: &[Parameter] = &[Parameter::Options("FullscreenOptions", &[("F
 const ISSUER: &[Parameter] = &[Parameter::Value("", Type::UsvText, REQUIRED)];
 const ELEMENT: &[Parameter] = &[Parameter::Value("", Type::Instance("Element"), REQUIRED)];
 const TEXT: &[Parameter] = &[Parameter::Value("", Type::Text, REQUIRED)];
+const PRESSURE_SOURCE: Type = Type::Enum("PressureSource", &["cpu"]);
 const COUNT: &[Parameter] = &[Parameter::Value("", Type::UnsignedLong, REQUIRED)];
 const START: Type = Type::EnumOrInstance("WellKnownDirectory", &["desktop", "documents", "downloads", "music", "pictures", "videos"], "FileSystemHandle");
 const ACCEPT_TYPES: Type = Type::SequenceOfDictionary("FilePickerAcceptType", &[("FilePickerAcceptType", "accept", Type::TextListRecord, MISSING), ("FilePickerAcceptType", "description", Type::Text, MISSING)]);
@@ -35,7 +36,7 @@ const REQUEST: &str = "PublicKeyCredentialRequestOptionsJSON";
 /// 方法的参数表；`key` 为“接口::方法”，不在表里返回 `None`。必填参数个数由声明层检查。
 fn parameters(key: &str) -> Option<&'static [Parameter]> {
     use Parameter::{Options, Value};
-    use Type::{Any, Boolean, Enum, Float, Instance, Long, Sequence, SequenceOfText, Text, UnrestrictedDouble, UnsignedShort, UsvText};
+    use Type::{Any, Boolean, Enum, Float, Instance, Long, Sequence, SequenceOfText, Text, UnrestrictedDouble, UnsignedLong, UnsignedShort, UsvText};
     Some(match key {
         "SpeechRecognition::available" | "SpeechRecognition::install" => SPEECH,
         "Element::ariaNotify" | "Document::ariaNotify" => NOTIFY,
@@ -45,6 +46,22 @@ fn parameters(key: &str) -> Option<&'static [Parameter]> {
         "Document::browsingTopics" => &[Options("BrowsingTopicsOptions", &[("BrowsingTopicsOptions", "skipObservation", Boolean, NO)])],
         "CropTarget::fromElement" | "RestrictionTarget::fromElement" => ELEMENT,
         "XRWebGLLayer::getNativeFramebufferScaleFactor" => &[Value("", Instance("XRSession"), REQUIRED)],
+        "DataTransfer::setDragImage" => &[Value("", Instance("Element"), REQUIRED), Value("", Long, REQUIRED), Value("", Long, REQUIRED)],
+        "EncodedVideoChunk::copyTo" | "EncodedAudioChunk::copyTo" => &[Value("", Any, REQUIRED)],
+        "PressureObserver::observe" => &[Value("", PRESSURE_SOURCE, REQUIRED), Options("PressureObserverOptions", &[("PressureObserverOptions", "sampleInterval", Type::EnforceRange("unsigned long", 0.0, 4_294_967_295.0), MISSING)])],
+        "PressureObserver::unobserve" => &[Value("", PRESSURE_SOURCE, REQUIRED)],
+        "PressureObserver::takeRecords" | "ReportingObserver::takeRecords" => &[],
+        "XSLTProcessor::clearParameters" | "XSLTProcessor::reset" => &[],
+        "XSLTProcessor::getParameter" | "XSLTProcessor::removeParameter" => &[Value("", Any, REQUIRED), Value("", Text, REQUIRED)],
+        "XSLTProcessor::setParameter" => &[Value("", Any, REQUIRED), Value("", Text, REQUIRED), Value("", Text, REQUIRED)],
+        "XSLTProcessor::importStylesheet" | "XSLTProcessor::transformToDocument" => &[Value("", Instance("Node"), REQUIRED)],
+        "XSLTProcessor::transformToFragment" => &[Value("", Instance("Node"), REQUIRED), Value("", Instance("Document"), REQUIRED)],
+        "RTCDTMFSender::insertDTMF" => &[Value("", Text, REQUIRED), Value("", UnsignedLong, MISSING), Value("", UnsignedLong, MISSING)],
+        "SVGImageElement::decode" => &[],
+        "CrashReportContext::initialize" => COUNT,
+        "CrashReportContext::set" => &[Value("", Text, REQUIRED), Value("", Text, REQUIRED)],
+        "CrashReportContext::delete" => TEXT,
+        "ImageCapture::getPhotoCapabilities" | "ImageCapture::getPhotoSettings" | "ImageCapture::takePhoto" | "ImageCapture::grabFrame" => &[],
         "HTMLVideoElement::cancelVideoFrameCallback" => &[Value("", Long, REQUIRED)],
         "SVGSVGElement::getEnclosureList" | "SVGSVGElement::getIntersectionList" => SVG_LIST,
         "SVGSVGElement::checkEnclosure" | "SVGSVGElement::checkIntersection" => SVG_CHECK,
@@ -109,6 +126,42 @@ fn run<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, ke
             v8::Boolean::new(scope, false).into()
         }
         "Document::browsingTopics" => { throw_dom_exception_value(scope, "document.browsingTopics() is deprecated and has been removed.", "NotSupportedError"); return None; }
+        "EncodedVideoChunk::copyTo" | "EncodedAudioChunk::copyTo" => {
+            let source = bulk_value(scope, this, &format!("{}::data", key.trim_end_matches("::copyTo")))?;
+            let Some(capacity) = signatures::buffer_length(values[0]) else { throw_type_error(scope, "The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'."); return None; };
+            let bytes = crate::blob::buffer_source_bytes_from_value(scope, source)?;
+            if bytes.len() > capacity { throw_type_error(scope, "destination is not large enough."); return None; }
+            if !crate::context_bootstrap::opfs::copy_sync_bytes_to_buffer_source(scope, values[0], &bytes) { return None; }
+            v8::undefined(scope).into()
+        }
+        // 压力始终不变化，因此没有记录。
+        "PressureObserver::takeRecords" | "ReportingObserver::takeRecords" => v8::Array::new(scope, 0).into(),
+        "XSLTProcessor::getParameter" => { let parameters = xslt_parameters(scope, this); parameters.get(scope, values[1]).filter(|value| !value.is_undefined()).unwrap_or_else(|| v8::null(scope).into()) }
+        "XSLTProcessor::setParameter" => { xslt_parameters(scope, this).set(scope, values[1], values[2]); v8::undefined(scope).into() }
+        "XSLTProcessor::removeParameter" => { xslt_parameters(scope, this).delete(scope, values[1]); v8::undefined(scope).into() }
+        "XSLTProcessor::clearParameters" | "XSLTProcessor::reset" => { xslt_parameters(scope, this).clear(); v8::undefined(scope).into() }
+        // shortcut: 没有 XSLT 引擎, 转换一律返回 null（与样式表无效时相同）; 页面依赖转换结果时接入引擎。
+        "XSLTProcessor::transformToDocument" | "XSLTProcessor::transformToFragment" => v8::null(scope).into(),
+        "RTCDTMFSender::insertDTMF" => {
+            if !bulk_value(scope, this, "RTCDTMFSender::canInsertDTMF").is_some_and(|value| value.is_true()) {
+                throw_dom_exception_value(scope, "The 'canInsertDTMF' attribute is false: this sender cannot send DTMF.", "InvalidStateError");
+                return None;
+            }
+            set_bulk_value(scope, this, "RTCDTMFSender::toneBuffer", values[0]);
+            v8::undefined(scope).into()
+        }
+        "CrashReportContext::initialize" | "CrashReportContext::set" | "CrashReportContext::delete" => return crash_report(scope, this, key, values),
+        // 只区分有没有图像地址：没有时按无法解码拒绝。
+        "SVGImageElement::decode" => {
+            let linked = crate::native_bridge::node_runtime_and_handle_from_object(scope, this).is_ok_and(|(runtime, handle)| ["href", "xlink:href"].iter().any(|name| unsafe { &*runtime }.dom_host().get_attribute(handle, name).is_some()));
+            if !linked { throw_plain(scope, "The source image cannot be decoded.", "EncodingError"); return None; }
+            v8::undefined(scope).into()
+        }
+        // 画布轨道没有拍照参数，也拍不了照片；没有新帧时取帧保持未决。
+        "ImageCapture::getPhotoCapabilities" => { let text = v8str(scope, r#"{"redEyeReduction":"never"}"#); v8::json::parse(scope, text)? }
+        "ImageCapture::getPhotoSettings" => { let text = v8str(scope, r#"{"imageHeight":0,"imageWidth":0}"#); v8::json::parse(scope, text)? }
+        "ImageCapture::takePhoto" => { throw_plain(scope, "setPhotoOptions failed", "UnknownError"); return None; }
+        "ImageCapture::grabFrame" => platform::pending_promise(scope)?,
         "CropTarget::fromElement" => new_instance(scope, "CropTarget")?.into(),
         "RestrictionTarget::fromElement" => new_instance(scope, "RestrictionTarget")?.into(),
         "XRWebGLLayer::getNativeFramebufferScaleFactor" | "SVGSVGElement::suspendRedraw" => v8::Integer::new(scope, 1).into(),
@@ -155,6 +208,47 @@ fn run<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, ke
         }
         _ => v8::undefined(scope).into(),
     })
+}
+
+/// `XSLTProcessor` 的参数表；Chrome 忽略命名空间，只按本地名保存。
+fn xslt_parameters<'s>(scope: &mut v8::PinScope<'s, '_>, processor: v8::Local<'s, v8::Object>) -> v8::Local<'s, v8::Map> {
+    const PARAMETERS: &str = "XSLTProcessor::parameters";
+    if let Some(parameters) = bulk_value(scope, processor, PARAMETERS).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok()) { return parameters; }
+    let parameters = v8::Map::new(scope);
+    set_bulk_value(scope, processor, PARAMETERS, parameters.into());
+    parameters
+}
+
+/// `crashReport` 的三个方法：只初始化一次，写入内容按 JSON 长度计入申请的容量；内容只供浏览器上报崩溃，页面读不回。
+fn crash_report<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, key: &str, values: &[v8::Local<'s, v8::Value>]) -> Option<v8::Local<'s, v8::Value>> {
+    const CAPACITY: &str = "CrashReportContext::capacity";
+    const DATA: &str = "CrashReportContext::data";
+    const MAX_CAPACITY: f64 = 65_536.0;
+    let undefined = v8::undefined(scope).into();
+    let capacity = bulk_value(scope, this, CAPACITY).and_then(|value| value.number_value(scope));
+    if key.ends_with("initialize") {
+        if capacity.is_some() { throw_dom_exception_value(scope, "The initialize() method has already been called.", "InvalidStateError"); return None; }
+        // 申请失败也算调用过，此后一直是未初始化状态。
+        let accepted = values[0].number_value(scope)? <= MAX_CAPACITY;
+        let capacity = if accepted { values[0] } else { v8::Number::new(scope, f64::NAN).into() };
+        set_bulk_value(scope, this, CAPACITY, capacity);
+        if accepted { return Some(undefined); }
+        throw_plain(scope, "The requested size is too large.", "NotAllowedError");
+        return None;
+    }
+    let Some(capacity) = capacity.filter(|capacity| !capacity.is_nan()) else {
+        throw_dom_exception_value(scope, "CrashReportContext is not initialized. Call initialize() and wait for it to resolve.", "InvalidStateError");
+        return None;
+    };
+    let text = bulk_value(scope, this, DATA).map(|text| text.to_rust_string_lossy(scope)).unwrap_or_default();
+    let mut data = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).unwrap_or_default();
+    let name = values[0].to_rust_string_lossy(scope);
+    if key.ends_with("delete") { data.remove(&name); } else { data.insert(name, values[1].to_rust_string_lossy(scope).into()); }
+    let text = serde_json::Value::Object(data).to_string();
+    if text.len() as f64 > capacity { throw_dom_exception_value(scope, "The crash report data is too large to be stored in the requested buffer.", "NotAllowedError"); return None; }
+    let text = text_value(scope, &text);
+    set_bulk_value(scope, this, DATA, text);
+    Some(undefined)
 }
 
 /// 文件选择器选项的取值检查，返回第一个不合法处的报错正文。

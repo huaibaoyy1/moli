@@ -159,6 +159,20 @@ pub fn webcodecs_video_support(codec_name: &str, encode_size: Option<(u32, u32)>
     width % 2 == 0 && height % 2 == 0 && u8::from_str_radix(&codec_name[9..11], 16).is_ok_and(|level| blocks <= avc_max_frame_blocks(level))
 }
 
+/// WebCodecs 是否认得该编码名且写法完整；`video` 指明视频还是音频，认得不代表支持。
+pub fn webcodecs_codec_is_known(codec_name: &str, video: bool) -> bool {
+    // HEVC、杜比视界与杜比音频认得但默认构建没有解码器。
+    let unavailable: &[&str] = if video { &["hvc1.", "hev1.", "dvh1.", "dvhe."] } else { &["ac-3", "ec-3", "mp4a.a5", "mp4a.a6"] };
+    unavailable.iter().any(|prefix| codec_name.starts_with(prefix)) || if video { codec(codec_name).is_some_and(|codec| codec.video && codec.exact && codec.family != "vp9") } else { webcodecs_audio_decoder_support(codec_name) }
+}
+
+/// H.264 编码名中的级别与该级别允许的最大像素数；不是 H.264 时返回 `None`。
+pub fn webcodecs_avc_level(codec_name: &str) -> Option<(u8, u64)> {
+    codec(codec_name).filter(|codec| codec.family == "avc" && codec.exact)?;
+    let level = u8::from_str_radix(codec_name.get(9..11)?, 16).ok()?;
+    Some((level, avc_max_frame_blocks(level) * 256))
+}
+
 /// H.264 各级别允许的最大帧大小（单位为 16×16 宏块），取自标准附录 A 的级别表。
 fn avc_max_frame_blocks(level: u8) -> u64 {
     match level {

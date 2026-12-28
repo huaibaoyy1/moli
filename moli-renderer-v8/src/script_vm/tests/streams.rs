@@ -3448,7 +3448,7 @@ fn transform_stream_strategy_size_error_keeps_controller_error_reason() {
         .expect("strategy size first error result should evaluate");
     assert_eq!(
         result,
-        r#"["enqueue:false:controller reason","readableClosed:true:URIError:controller reason","write:fulfilled","writerClosed:true:URIError:controller reason"]"#
+        r#"["enqueue:false:Failed to execute 'enqueue' on 'TransformStreamDefaultController': controller reason","readableClosed:true:URIError:Failed to execute 'enqueue' on 'TransformStreamDefaultController': controller reason","write:fulfilled","writerClosed:true:URIError:Failed to execute 'enqueue' on 'TransformStreamDefaultController': controller reason"]"#
     );
 }
 
@@ -3485,7 +3485,7 @@ fn transform_stream_strategy_size_uncaught_error_rethrows_size_error() {
         )
         .expect("strategy size uncaught error probe should evaluate");
 
-    assert_eq!(result, "false:URIError:controller reason");
+    assert_eq!(result, "false:URIError:Failed to execute 'enqueue' on 'TransformStreamDefaultController': controller reason");
 }
 
 #[test]

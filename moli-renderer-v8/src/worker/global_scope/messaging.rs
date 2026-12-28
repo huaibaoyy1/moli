@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::message_port_runtime::MessagePortTask;
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
+#[webapi(plain, error_context = "DedicatedWorkerGlobalScope", receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct DedicatedWorkerGlobalPostMessageDeclaration {
     #[webapi(method = "postMessage", enumerable, callback = worker_post_message_callback, length = 1)]
     post_message: (),
@@ -263,13 +263,6 @@ fn worker_post_message_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         return;
     };
-    if args.length() == 0 {
-        throw_type_error(
-            scope,
-            "Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': 1 argument required, but only 0 present.",
-        );
-        return;
-    }
     let val = args.get(0);
     let transfer_arg = (args.length() > 1).then(|| args.get(1));
     let Some(data) = crate::context_bootstrap::structured_serialize_value_for_post_message(

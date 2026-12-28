@@ -23,7 +23,7 @@ struct IntersectionObserverEntryDeclaration<'scope> {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IntersectionObserver, enumerable, receiver)]
-struct IntersectionObserverPrototypeAccessorsDeclaration {
+struct IntersectionObserverPrototypeDeclaration {
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 0))]
     root: (),
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 1))]
@@ -36,6 +36,14 @@ struct IntersectionObserverPrototypeAccessorsDeclaration {
     delay: (),
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 5))]
     track_visibility: (),
+    #[webapi(method, length = 0, callback = intersection_observer_disconnect_callback)]
+    disconnect: (),
+    #[webapi(method, length = 1, callback = intersection_observer_observe_callback)]
+    observe: (),
+    #[webapi(method, length = 0, callback = intersection_observer_take_records_callback)]
+    take_records: (),
+    #[webapi(method, length = 1, callback = intersection_observer_unobserve_callback)]
+    unobserve: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -75,7 +83,7 @@ pub(crate) fn install_intersection_observer_template_accessors<'s>(
     let prototype = template.prototype_template(scope);
     match interface_name {
         "IntersectionObserver" => {
-            IntersectionObserverPrototypeAccessorsDeclaration::initialize_prototype_template(
+            IntersectionObserverPrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }

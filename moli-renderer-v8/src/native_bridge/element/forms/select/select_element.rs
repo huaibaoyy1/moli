@@ -237,7 +237,7 @@ pub(in crate::native_bridge) fn select_indexed_setter<'s>(
     else {
         return v8::Intercepted::kNo;
     };
-    if set_select_indexed_option(scope, runtime_ptr, select_handle, index, value) {
+    if set_select_indexed_option(scope, runtime_ptr, select_handle, index, value, "HTMLSelectElement") {
         v8::Intercepted::kYes
     } else {
         v8::Intercepted::kNo
@@ -363,7 +363,7 @@ pub(in crate::native_bridge) fn select_indexed_definer<'s>(
     } else {
         v8::undefined(scope).into()
     };
-    if set_select_indexed_option(scope, runtime_ptr, select_handle, index, value) {
+    if set_select_indexed_option(scope, runtime_ptr, select_handle, index, value, "HTMLSelectElement") {
         v8::Intercepted::kYes
     } else {
         v8::Intercepted::kNo
@@ -812,9 +812,10 @@ pub(in crate::native_bridge) fn set_select_indexed_option(
     select_handle: DomHandle,
     index: u32,
     value: v8::Local<'_, v8::Value>,
+    interface: &str,
 ) -> bool {
     let runtime = unsafe { &mut *runtime_ptr };
-    if value.is_null() {
+    if value.is_null_or_undefined() {
         if let Some(option) = runtime
             .dom_host()
             .select_option_elements(select_handle)
@@ -826,17 +827,13 @@ pub(in crate::native_bridge) fn set_select_indexed_option(
         }
         return true;
     }
-    let Some(next_option) = current_or_live_delegate_node_arg_handle(scope, runtime_ptr, value)
+    let next_option = current_or_live_delegate_node_arg_handle(scope, runtime_ptr, value)
         .or_else(|| callback_value_dom_handle(scope, value))
-    else {
-        return false;
+        .filter(|option| runtime.dom_host().is_html_element_named(*option, "option"));
+    let Some(next_option) = next_option else {
+        throw_type_error(scope, &format!("Failed to set an indexed property [{index}] on '{interface}': parameter 2 is not of type 'HTMLOptionElement'."));
+        return true;
     };
-    if !runtime
-        .dom_host()
-        .is_html_element_named(next_option, "option")
-    {
-        return false;
-    }
     let index = index as usize;
     let options = runtime.dom_host().select_option_elements(select_handle);
     if let Some(current) = options.get(index).copied() {

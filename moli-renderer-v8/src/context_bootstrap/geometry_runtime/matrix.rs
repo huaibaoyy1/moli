@@ -16,6 +16,9 @@ pub(super) fn dom_matrix_constructor_callback<'s>(
             let Some(text) = init.to_string(scope) else { return };
             init = text.into();
         }
+    } else if !init.is_undefined() {
+        let Some(text) = init.to_string(scope) else { return };
+        init = text.into();
     }
     let in_window = matches!(crate::context_bootstrap::exposed_interfaces::current_realm_kind(scope), None | Some(crate::context_bootstrap::exposed_interfaces::RealmKind::Window));
     if init.is_string() && !in_window {

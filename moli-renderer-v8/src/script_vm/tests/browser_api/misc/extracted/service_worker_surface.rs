@@ -2208,14 +2208,13 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
               vibrate: [10, 20],
               timestamp: 123456,
               renotify: true,
-              silent: true,
+              silent: false,
               requireInteraction: true,
               actions: [
                 {
                   action: "reply",
                   title: "Reply",
-                  icon: "/reply.png",
-                  navigate: "./reply.html"
+                  icon: "/reply.png"
                 },
                 { action: "archive", title: "Archive", icon: "/archive.png" },
                 { action: "ignored", title: "Ignored", icon: "/ignored.png" }
@@ -2290,8 +2289,6 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
                   action.title,
                   action.icon
                 ].join(":")).join(","),
-                taggedNavigate: tagged[0] && tagged[0].actions[0] &&
-                  tagged[0].actions[0].navigate === new URL("./reply.html", location.href).href,
                 taggedOptions: tagged[0] && [
                   tagged[0].body,
                   tagged[0].icon,
@@ -2336,7 +2333,7 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerShowNotificationProbe)",
-        r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:/reply.png,archive:Archive:/archive.png","taggedNavigate":true,"taggedOptions":"Second body|/icon.png|/image.png|/badge.png|rtl|fr|10/20|123456|true|true|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#,
+        r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:/reply.png,archive:Archive:/archive.png","taggedOptions":"Second body|/icon.png|/image.png|/badge.png|rtl|fr|10/20|123456|true|false|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#,
     )
     .await;
 

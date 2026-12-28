@@ -498,7 +498,8 @@ fn buffer_source_is_resizable(value: v8::Local<'_, v8::Value>) -> bool {
         .is_some_and(|backing_store| backing_store.is_resizable_by_user_javascript())
 }
 
-fn copy_sync_bytes_to_buffer_source(
+/// 把字节写入缓冲区来源的开头；调用方先确认容量足够。
+pub(in crate::context_bootstrap) fn copy_sync_bytes_to_buffer_source(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
     bytes: &[u8],

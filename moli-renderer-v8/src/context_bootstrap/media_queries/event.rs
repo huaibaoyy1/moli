@@ -54,6 +54,9 @@ fn media_member<'s>(
     else {
         return Ok(v8str(scope, ""));
     };
+    if value.is_symbol() {
+        return Err(webidl::WebIdlError::cannot_convert(context, "DOMString"));
+    }
     // Keep the DOMString as UTF-16, including unpaired surrogates.
     value
         .to_string(scope)

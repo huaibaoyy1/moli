@@ -13,7 +13,7 @@ use live_attribute_bridge::install_live_attribute_bridge_methods;
 use node::{install_detached_node_methods, install_detached_parent_node_move_before};
 
 #[derive(WebApiObject)]
-#[webapi(fragment, prototype = "ParentNode")]
+#[webapi(fragment, prototype = "DocumentFragment")]
 struct DocumentFragmentParentNodeQueryMethodsDeclaration {
     #[webapi(method, length = 1, enumerable, callback = node_query_selector_callback)]
     query_selector: (),

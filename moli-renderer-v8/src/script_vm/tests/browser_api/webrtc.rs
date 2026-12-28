@@ -103,7 +103,8 @@ async fn webrtc_negotiation_errors_match_chrome() {
         await T('rollback', () => a.setLocalDescription({ type: 'rollback' }));
         await T('sld foreign', () => a.setLocalDescription(offer));
         await T('sld answer', () => a.setLocalDescription({ type: 'answer' }));
-        await T('ice early', () => a.addIceCandidate(null));
+        await T('ice end', () => a.addIceCandidate(null));
+        await T('ice early', () => a.addIceCandidate({ candidate: 'x', sdpMid: '0' }));
         await T('srd', async () => { await a.setRemoteDescription(offer); return [a.signalingState, a.remoteDescription.type, a.currentRemoteDescription, a.canTrickleIceCandidates, a.sctp.maxMessageSize]; });
         await T('ice bad', () => a.addIceCandidate({ candidate: 'x', sdpMid: '0' }));
         await T('ice no mid', () => a.addIceCandidate({ candidate: 'x' }));
@@ -122,6 +123,7 @@ async fn webrtc_negotiation_errors_match_chrome() {
         "rollback InvalidStateError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': Called in wrong signalingState: stable",
         "sld foreign InvalidModificationError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The SDP does not match the previously generated SDP for this type",
         "sld answer InvalidStateError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The type of the description does not match the expected signaling state.",
+        "ice end undefined",
         "ice early InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null",
         "srd have-remote-offer,offer,,true,Infinity",
         "ice bad OperationError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': Error processing ICE candidate",
