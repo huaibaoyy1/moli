@@ -941,7 +941,7 @@ fn set_table_slot_for_handles_preserving_identity<'s>(
     local_name: &str,
     placement: TableSlotPlacement,
 ) {
-    if value.is_null() {
+    if value.is_null_or_undefined() {
         delete_direct_html_child(scope, runtime_ptr, table, local_name);
         return;
     }

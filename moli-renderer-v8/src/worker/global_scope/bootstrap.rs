@@ -171,7 +171,7 @@ struct WorkerGlobalCommonOperationsDeclaration {
 }
 
 /// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；receiver 与参数个数由声明校验。
-fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+pub(crate) fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let message = v8::Exception::create_message(scope, args.get(0));
     let mut report = crate::exception_reporting::build_exception_report_without_stack(scope, Some(args.get(0)), Some(message));
     report.exception.get_or_insert_with(|| v8::Global::new(scope, args.get(0)));

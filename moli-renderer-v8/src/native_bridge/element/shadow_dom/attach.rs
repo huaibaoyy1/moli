@@ -46,7 +46,7 @@ pub(in crate::native_bridge) fn shadow_root_init_from_attach_shadow_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<(v8::Local<'s, v8::Object>, ShadowRootInit)> {
-    let init = if value.is_null_or_undefined() { v8::Object::new(scope) } else if let Ok(init) = v8::Local::<v8::Object>::try_from(value) { init } else {
+    let Ok(init) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(scope, "The provided value is not of type 'ShadowRootInit'.");
         return None;
     };

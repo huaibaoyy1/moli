@@ -69,13 +69,55 @@ fn canonical_config(input: &Map<String, Value>) -> Result<Value, Invalid> {
     Ok(Value::Object(output))
 }
 
+/// 读取名称条目：字符串原样返回，对象按字典读取已给出的成员；转换抛错时返回 `None`。
+///
+/// `instruction` 表示处理指令条目（成员为 `target`），`nested` 表示元素条目可带属性列表。
+fn read_item<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, instruction: bool, nested: bool) -> Option<Value> {
+    if value.is_null_or_undefined() { return Some(json!({})); }
+    let Ok(object) = v8::Local::<v8::Object>::try_from(value) else { return Some(Value::String(value.to_string(scope)?.to_rust_string_lossy(scope))) };
+    let mut item = Map::new();
+    let names: &[&'static str] = if instruction { &["target"] } else { &["name", "namespace"] };
+    for &name in names {
+        let value = object.get(scope, v8str(scope, name).into())?;
+        if value.is_undefined() { continue; }
+        let value = if name == "namespace" && value.is_null() { Value::Null } else { Value::String(value.to_string(scope)?.to_rust_string_lossy(scope)) };
+        item.insert(name.to_owned(), value);
+    }
+    if nested {
+        for name in ["attributes", "removeAttributes"] { read_list(scope, object, name, &mut item, false, false)?; }
+    }
+    Some(Value::Object(item))
+}
+
+/// 读取字典里的条目列表并写入 `output`；成员省略时不写。
+fn read_list<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str, output: &mut Map<String, Value>, instruction: bool, nested: bool) -> Option<()> {
+    let list = object.get(scope, v8str(scope, name).into())?;
+    if list.is_undefined() { return Some(()); }
+    let items = convert_iterable(scope, list, "The provided value cannot be converted to a sequence.", |scope, item| read_item(scope, item, instruction, nested))?;
+    output.insert(name.to_owned(), Value::Array(items));
+    Some(())
+}
+
+/// 按成员名顺序读取 `SanitizerConfig`。
+fn read_config<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> Option<Map<String, Value>> {
+    let mut config = Map::new();
+    for name in ["attributes", "comments", "dataAttributes", "elements", "processingInstructions", "removeAttributes", "removeElements", "removeProcessingInstructions", "replaceWithChildrenElements"] {
+        if matches!(name, "comments" | "dataAttributes") {
+            let value = object.get(scope, v8str(scope, name).into())?;
+            if !value.is_undefined() { config.insert(name.to_owned(), Value::Bool(value.boolean_value(scope))); }
+        } else {
+            read_list(scope, object, name, &mut config, name.ends_with("Instructions"), name == "elements")?;
+        }
+    }
+    Some(config)
+}
+
 /// `new Sanitizer(configOrPreset)`。
 pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<()> {
     let value = args.get(0);
     let config = if value.is_undefined() { DEFAULT_CONFIG.to_owned() } else if value.is_object() || value.is_null() {
         let input = if value.is_null() { Map::new() } else {
-            let json = v8::json::stringify(scope, value)?.to_rust_string_lossy(scope);
-            serde_json::from_str::<Value>(&json).ok().and_then(|value| value.as_object().cloned()).unwrap_or_default()
+            read_config(scope, v8::Local::<v8::Object>::try_from(value).ok()?)?
         };
         match canonical_config(&input) {
             Ok(config) => config.to_string(),
@@ -157,10 +199,7 @@ fn item_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::
         throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'."));
         return None;
     }
-    let input = if value.is_object() {
-        let json = v8::json::stringify(scope, value)?.to_rust_string_lossy(scope);
-        serde_json::from_str::<Value>(&json).unwrap_or_else(|_| json!({}))
-    } else { Value::String(value.to_string(scope)?.to_rust_string_lossy(scope)) };
+    let input = read_item(scope, value, instruction, method == "allowElement")?;
     if input.as_object().is_some_and(|input| !input.contains_key(key)) {
         throw_type_error(scope, &format!("Failed to read the '{key}' property from '{dictionary}': Required member is undefined."));
         return None;
@@ -350,8 +389,7 @@ fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8:
     };
     let config = if sanitizer.is_undefined() || options.is_null_or_undefined() { DEFAULT_CONFIG.to_owned() } else if let Ok(object) = v8::Local::<v8::Object>::try_from(sanitizer) {
         if let Some(config) = bulk_value(scope, object, CONFIG) { config.to_rust_string_lossy(scope) } else {
-            let json = v8::json::stringify(scope, object.into())?.to_rust_string_lossy(scope);
-            let input = serde_json::from_str::<Value>(&json).ok().and_then(|value| value.as_object().cloned()).unwrap_or_default();
+            let input = read_config(scope, object)?;
             match canonical_config(&input) {
                 Ok(config) => config.to_string(),
                 Err(message) => { throw_type_error(scope, &message); return None }

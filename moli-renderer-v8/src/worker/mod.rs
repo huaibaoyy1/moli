@@ -19,6 +19,7 @@ pub(crate) mod init_scripts;
 pub(crate) use global_scope::{WORKER_GLOBAL_PERFORMANCE_SLOT, build_worker_performance_template};
 pub(crate) use global_scope::service_worker_cookie_source;
 pub(crate) use global_scope::worker_fetch_callback;
+pub(crate) use global_scope::worker_report_error_callback;
 mod handle;
 #[cfg(feature = "devtools-protocol")]
 mod inspector_task_runner;

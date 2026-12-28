@@ -85,7 +85,8 @@ fn document_xml_version_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::F
 
 fn document_xml_version_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
-    let Some(value) = args.get(0).to_string(scope) else { return };
+    // 可为空的字符串：null 与 undefined 按空串处理。
+    let value = if args.get(0).is_null_or_undefined() { v8::String::empty(scope) } else { let Some(value) = args.get(0).to_string(scope) else { return }; value };
     let text = value.to_rust_string_lossy(scope);
     let reason = if text != "1.0" || crate::native_bridge::document::is_html_document(unsafe { &*runtime_ptr }, handle) { format!("This document does not support the XML version '{text}'.") }
         else { set_private_value(scope, args.this(), DOCUMENT_XML_VERSION_SLOT, value.into()); return };

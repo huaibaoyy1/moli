@@ -203,9 +203,14 @@ fn resolve_callback_operation<'s, 'a, E>(
         return Ok(callable);
     }
     if scope.exception().is_none() {
+        let interface = match operation_name {
+            "acceptNode" => "NodeFilter",
+            "lookupNamespaceURI" => "XPathNSResolver",
+            _ => "EventListener",
+        };
         let message = v8::String::new(
             &scope,
-            &format!("The provided callback has no callable {operation_name} property."),
+            &format!("Failed to execute '{operation_name}' on '{interface}': The provided callback is not callable."),
         )
         .expect("short callback TypeError message should allocate");
         let exception = moli_v8_util::type_error(&scope, message);

@@ -48,7 +48,9 @@ pub(crate) fn ensure_simple_event_target_slot<'s>(
     if let Some(slot) = simple_event_target_slot_name(scope, target) {
         return Some(slot);
     }
-    if !EventTarget::is_instance(scope, target) || Node::is_instance(scope, target) || Window::is_instance(scope, target) {
+    // Attr 不在节点树里，没有树句柄，监听器只能存在对象自己身上。
+    let in_tree = Node::is_instance(scope, target) && !crate::web_api_interfaces::Attr::is_instance(scope, target);
+    if !EventTarget::is_instance(scope, target) || in_tree || Window::is_instance(scope, target) {
         return None;
     }
     super::mark_simple_event_target_slot(scope, target, DEFAULT_LISTENERS_SLOT);

@@ -11,6 +11,7 @@ mod encrypted_media;
 pub(in crate::context_bootstrap) mod media;
 mod media_element;
 mod methods;
+mod observable;
 mod origin;
 mod payment;
 mod platform;
@@ -107,6 +108,7 @@ pub(in crate::context_bootstrap) fn construct<'s>(scope: &mut v8::PinScope<'s, '
     let _ = match interface {
         "MediaStream" => media::construct_stream(scope, args),
         "MediaMetadata" => media::construct_metadata(scope, args),
+        "Observable" => observable::construct(scope, args),
         "MediaRecorder" => recorder::construct(scope, args),
         "PaymentRequest" => payment::construct_payment(scope, args),
         "PresentationRequest" => payment::construct_presentation(scope, args),
@@ -139,6 +141,16 @@ fn construct_from_table<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s
         let explicit = value.is_some();
         let value = match value { Some(value) => value, None => initial_value(scope, *initial) };
         values.push((*key, value, explicit));
+    }
+    if interface == "ViewTimeline" && let Some(options) = options {
+        let inset = options.get(scope, v8str(scope, "inset").into())?;
+        if !inset.is_undefined() && !inset.is_object() {
+            let text = inset.to_string(scope)?.to_rust_string_lossy(scope);
+            // 只核对写法：一到两个 `auto`、零、百分比或带单位的长度，函数写法放行。
+            let valid = |part: &str| part == "auto" || part.contains('(') || part.starts_with(|first: char| first.is_ascii_digit() || matches!(first, '-' | '+' | '.')) && (part.parse::<f64>() == Ok(0.0) || part.ends_with(|last: char| last == '%' || last.is_ascii_alphabetic()));
+            let parts = text.split_ascii_whitespace().collect::<Vec<_>>();
+            if parts.is_empty() || !text.contains('(') && parts.len() > 2 || !parts.iter().all(|part| valid(part) || text.contains('(')) { throw_type_error(scope, "Invalid inset"); return None; }
+        }
     }
     initialize_instance(scope, this, interface);
     for (key, value, _) in values.iter().filter(|(key, ..)| !key.is_empty()) { set_bulk_value(scope, this, key, *value); }
@@ -385,6 +397,7 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
         "PaymentRequest" if matches!(method, "canMakePayment" | "hasEnrolledInstrument" | "abort" | "show") => payment::call_payment(scope, args, method),
         "Navigator" if matches!(method, "registerProtocolHandler" | "unregisterProtocolHandler") => session::protocol_handler(scope, args),
         _ if platform::handles(interface) => platform::call(scope, args, interface, method),
+        "Observable" | "Subscriber" | "EventTarget" => observable::call(scope, args, interface, method),
         "MediaStream" => media::call_stream(scope, args, method),
         "MediaStreamTrack" | "CanvasCaptureMediaStreamTrack" => media::call_track(scope, args, method),
         "MediaRecorder" => recorder::call(scope, args, method),
@@ -443,7 +456,7 @@ pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinSco
     if let Some(value) = crate::context_bootstrap::web_audio_runtime::nodes::convert_attribute(scope, this, key, value) { return Some(value); }
     Some(match key {
         "MediaMetadata::title" | "MediaMetadata::artist" | "MediaMetadata::album" | "SpeechGrammar::src" | "SpeechRecognition::lang" => value.to_string(scope).map(Into::into),
-        "MediaMetadata::artwork" => media::artwork_list(scope, value).map(Into::into),
+        "MediaMetadata::artwork" => media::artwork_list(scope, value, "").map(Into::into),
         "SpeechRecognition::continuous" | "SpeechRecognition::interimResults" | "SpeechRecognition::processLocally" | "SpeechRecognition::unspokenPunctuation" => Some(v8::Boolean::new(scope, value.boolean_value(scope)).into()),
         "SpeechRecognition::maxAlternatives" => value.uint32_value(scope).map(|value| v8::Integer::new_from_unsigned(scope, value).into()),
         "SpeechRecognition::quality" => value.to_string(scope).filter(|text| matches!(text.to_rust_string_lossy(scope).as_str(), "command" | "dictation" | "conversation")).map(Into::into),

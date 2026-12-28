@@ -249,7 +249,7 @@ pub(super) fn keyframe_effect_constructor_callback<'s>(
             throw_type_error(scope, "parameter 1 is not of type 'Element'.");
             return;
         }
-        let Some(input) = effect_input::convert_effect_input(scope, args.get(1), args.get(2)) else { return };
+        let Some(input) = effect_input::convert_effect_input(scope, args.get(1), 2, args.get(2)) else { return };
         effect::initialize(scope, args.this(), args.get(0), input);
     }
     rv.set(args.this().into());
@@ -492,7 +492,7 @@ pub(crate) fn element_animate_callback<'s>(
         throw_type_error(scope, "1 argument required, but only 0 present.");
         return;
     }
-    let Some(input) = effect_input::convert_effect_input(scope, args.get(0), args.get(1)) else { return };
+    let Some(input) = effect_input::convert_effect_input(scope, args.get(0), 1, args.get(1)) else { return };
     let (mut timeline, mut id) = (v8::undefined(scope).into(), None);
     if let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(1)) {
         id = match crate::webidl::optional_member::<crate::webidl::DomString>(scope, options, "id", crate::webidl::Context::member("KeyframeAnimationOptions", "id")) {
@@ -563,7 +563,7 @@ pub(crate) fn animations_in_root<'s>(scope: &mut v8::PinScope<'s, '_>, root: cra
 fn new_css_animation<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
     let effect = super::constructors::data_objects::new_interface_object(scope, "KeyframeEffect")?;
     let undefined = v8::undefined(scope).into();
-    let mut input = effect_input::convert_effect_input(scope, undefined, undefined)?;
+    let mut input = effect_input::convert_effect_input(scope, undefined, 1, undefined)?;
     input.timing.duration = Some(f64::INFINITY);
     effect::initialize(scope, effect, target.into(), input);
     let animation = super::constructors::data_objects::new_interface_object(scope, "Animation")?;

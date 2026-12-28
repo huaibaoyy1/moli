@@ -344,10 +344,12 @@ fn resolve_url(scope: &mut v8::PinScope<'_, '_>, raw: &str) -> Option<String> {
 }
 
 /// 转换 `sequence<MediaImage>`，返回冻结的数组与冻结的图片对象；地址非法抛 TypeError。
-pub(super) fn artwork_list<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Array>> {
+pub(super) fn artwork_list<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, prefix: &str) -> Option<v8::Local<'s, v8::Array>> {
     let mut images = Vec::new();
-    for value in iterable_values(scope, value, "")? {
-        let source = dictionary_object(scope, value, "MediaImage")?;
+    let missing = if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." };
+    for value in iterable_values(scope, value, &format!("{prefix}{missing}"))? {
+        if !value.is_object() && !value.is_null_or_undefined() { throw_type_error(scope, &format!("{prefix}The provided value is not of type 'MediaImage'.")); return None; }
+        let source = v8::Local::<v8::Object>::try_from(value).ok();
         let mut texts = [String::new(), String::new(), String::new()];
         let mut has_source = false;
         if let Some(source) = source {
@@ -357,7 +359,7 @@ pub(super) fn artwork_list<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Loca
                 has_source |= name == "src";
             }
         }
-        if !has_source { throw_type_error(scope, "Failed to read the 'src' property from 'MediaImage': Required member is undefined."); return None; }
+        if !has_source { throw_type_error(scope, &format!("{prefix}Failed to read the 'src' property from 'MediaImage': Required member is undefined.")); return None; }
         let Some(url) = resolve_url(scope, &texts[1]) else { throw_type_error(scope, &format!("'{}' can't be resolved to a valid URL.", texts[1])); return None };
         texts[1] = url;
         let image = v8::Object::new(scope);
@@ -383,7 +385,7 @@ pub(super) fn construct_metadata<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8
     if let Some(options) = options {
         if let Some(value) = member(scope, options, "album")? { album = value.to_string(scope)?.into(); }
         if let Some(value) = member(scope, options, "artist")? { artist = value.to_string(scope)?.into(); }
-        if let Some(value) = member(scope, options, "artwork")? { artwork = Some(artwork_list(scope, value)?); }
+        if let Some(value) = member(scope, options, "artwork")? { artwork = Some(artwork_list(scope, value, "Failed to read the 'artwork' property from 'MediaMetadataInit': ")?); }
         if let Some(value) = member(scope, options, "title")? { title = value.to_string(scope)?.into(); }
     }
     let artwork = artwork.unwrap_or_else(|| v8::Array::new(scope, 0));

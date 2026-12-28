@@ -1403,10 +1403,12 @@ pub(crate) fn data_transfer_item_list_add_callback<'s>(
         }
         build_data_transfer_item_for_string(scope, &mime_type, &data)
     } else {
-        v8::Local::<v8::Object>::try_from(data)
-            .ok()
-            .filter(|file| selected_file_from_object(scope, *file).is_some())
-            .and_then(|file| build_data_transfer_item_for_file(scope, file))
+        let file = v8::Local::<v8::Object>::try_from(data).ok().filter(|file| selected_file_from_object(scope, *file).is_some());
+        let Some(file) = file else {
+            throw_type_error(scope, "parameter 1 is not of type 'File'.");
+            return;
+        };
+        build_data_transfer_item_for_file(scope, file)
     };
 
     let Some(item) = item else {

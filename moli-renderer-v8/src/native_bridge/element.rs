@@ -1266,7 +1266,7 @@ fn element_class_list_setter_function<'s>(
     else {
         return;
     };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "Element", "classList") else {
+    let Some(value) = property_dom_string_value(scope, args.get(0), "DOMTokenList", "value") else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "class", &value);
@@ -1300,7 +1300,7 @@ fn element_part_setter_function<'s>(
     let Some((runtime_ptr, handle)) = element_setter_receiver(scope, args.this(), "part") else {
         return;
     };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "Element", "part") else {
+    let Some(value) = property_dom_string_value(scope, args.get(0), "DOMTokenList", "value") else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "part", &value);

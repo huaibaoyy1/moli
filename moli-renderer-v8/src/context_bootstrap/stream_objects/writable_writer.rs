@@ -22,8 +22,8 @@ struct WritableStreamWriterObjectDeclaration<'scope> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "WritableStreamDefaultWriter")]
 struct WritableStreamWriterConstructorArgs<'s> {
-    #[webidl(required)]
-    stream: v8::Local<'s, v8::Object>,
+    #[webidl(required, converter = "raw")]
+    stream: v8::Local<'s, v8::Value>,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -50,14 +50,12 @@ pub(in crate::context_bootstrap) fn writable_stream_default_writer_constructor_c
     else {
         return;
     };
-    if !is_writable_stream_object(scope, parsed.stream) {
-        throw_type_error(
-            scope,
-            "parameter 1 is not of type 'WritableStream'.",
-        );
+    let stream = v8::Local::<v8::Object>::try_from(parsed.stream).ok().filter(|stream| is_writable_stream_object(scope, *stream));
+    let Some(stream) = stream else {
+        throw_type_error(scope, "parameter 1 is not of type 'WritableStream'.");
         return;
-    }
-    if writable_stream_snapshot(scope, parsed.stream).plan_acquire_writer()
+    };
+    if writable_stream_snapshot(scope, stream).plan_acquire_writer()
         == AcquireWriterPlan::RejectLocked
     {
         throw_type_error(
@@ -66,10 +64,10 @@ pub(in crate::context_bootstrap) fn writable_stream_default_writer_constructor_c
         );
         return;
     }
-    WritableStreamWriterObjectDeclaration::new(parsed.stream)
+    WritableStreamWriterObjectDeclaration::new(stream)
         .initialize(scope, args.this())
         .expect("WritableStreamDefaultWriter declaration should initialize constructed object");
-    acquire_writable_stream_writer(scope, args.this(), parsed.stream);
+    acquire_writable_stream_writer(scope, args.this(), stream);
     rv.set(args.this().into());
 }
 

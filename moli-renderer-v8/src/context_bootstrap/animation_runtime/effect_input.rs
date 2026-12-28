@@ -78,16 +78,20 @@ pub(super) struct EffectInput<'s> {
 
 /// 转换时间参数与关键帧；失败时已抛出异常并返回 `None`。
 ///
-/// `keyframes` 可为 null、属性索引对象或可迭代对象；`options` 为数值时按 `duration` 处理。
+/// `position` 是关键帧在公开方法里的参数序号，用于报错。`keyframes` 可为 null、属性索引对象或可迭代对象；`options` 为数值时按 `duration` 处理。
 /// 异常不带外层前缀，由传播回调按公开成员补全。
-pub(super) fn convert_effect_input<'s>(scope: &mut v8::PinScope<'s, '_>, keyframes: v8::Local<'s, v8::Value>, options: v8::Local<'s, v8::Value>) -> Option<EffectInput<'s>> {
+pub(super) fn convert_effect_input<'s>(scope: &mut v8::PinScope<'s, '_>, keyframes: v8::Local<'s, v8::Value>, position: u32, options: v8::Local<'s, v8::Value>) -> Option<EffectInput<'s>> {
     if !keyframes.is_object() && !keyframes.is_null_or_undefined() {
-        throw_type_error(scope, "parameter 1 is not of type 'object'.");
+        throw_type_error(scope, &format!("parameter {position} is not of type 'object'."));
         return None;
     }
     let mut input = EffectInput { timing: EffectTiming::default(), keyframes: Vec::new(), composite: "replace", iteration_composite: None, pseudo_element: None };
     let result = convert_options(scope, options, &mut input).and_then(|()| convert_keyframes(scope, keyframes));
     input.keyframes = finish(scope, result)?;
+    if let Some(text) = input.pseudo_element.map(|value| value.to_rust_string_lossy(scope)).filter(|text| !text.starts_with(':')) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, &format!("{text} is a syntactically invalid pseudo-element"), "SyntaxError");
+        return None;
+    }
     Some(input)
 }
 

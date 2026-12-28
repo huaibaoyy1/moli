@@ -422,6 +422,11 @@ pub(super) fn disconnect<'s>(
         return;
     };
     let target = target(scope, args.get(0));
+    // 两个参数时可以是节点或参数，三个参数只剩节点这一种重载。
+    if target.is_none() && args.length() >= 2 {
+        throw_type_error(scope, if args.length() == 2 { "Overload resolution failed." } else { "parameter 1 is not of type 'AudioNode'." });
+        return;
+    }
     // 首个实参不是节点或参数时，它就是输出端口。
     let output_index = if target.is_some() { 1 } else { 0 };
     let port = |index: i32| if args.length() > index { args.get(index).uint32_value(scope).map(Some) } else { Some(None) };

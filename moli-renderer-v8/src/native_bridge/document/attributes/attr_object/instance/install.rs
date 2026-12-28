@@ -43,7 +43,7 @@ pub(crate) fn attr_lookup_namespace_uri_callback<'a>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(owner) = attr_owner_element_object(scope, args.this()) else {
-        rv.set_null();
+        if args.get(0).is_null_or_undefined() || args.get(0).to_string(scope).is_some() { rv.set_null(); }
         return;
     };
     let Some(value) = crate::util::call_native_callback(scope, crate::native_bridge::node::node_lookup_namespace_uri_callback, owner, &[args.get(0)]) else {

@@ -101,7 +101,7 @@ pub(in crate::native_bridge) fn node_get_attribute_node_ns_callback<'s>(
 }
 
 /// 要求参数是 `Attr`，否则抛 TypeError 并返回 `false`。
-fn require_attr_argument(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>) -> bool {
+fn require_attr_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> bool {
     let valid = v8::Local::<v8::Object>::try_from(value).is_ok_and(|attr| crate::web_api_interfaces::Attr::is_instance(scope, attr));
     if !valid { crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'."); }
     valid

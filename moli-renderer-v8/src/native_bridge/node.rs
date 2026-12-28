@@ -599,9 +599,8 @@ fn node_node_value_setter_function<'s>(
     let Some(node) = runtime.dom_host().node(handle) else {
         return;
     };
-    if node.node_value().is_none() {
-        return;
-    }
+    // 文档、元素等没有节点值的类型也要先转换参数，转换异常照样抛出。
+    let has_value = node.node_value().is_some();
     let value = if raw_value.is_null_or_undefined() {
         String::new()
     } else {
@@ -617,6 +616,7 @@ fn node_node_value_setter_function<'s>(
             }
         }
     };
+    if !has_value { return; }
     let runtime = unsafe { &mut *runtime_ptr };
     let removed_count = runtime
         .character_data_utf16_units(handle)
@@ -1004,9 +1004,7 @@ fn node_text_content_setter_function<'s>(
     let Some(node) = runtime.dom_host().node(handle) else {
         return;
     };
-    if node.is_document() || node.as_document_type().is_some() {
-        return;
-    }
+    let has_content = !node.is_document() && node.as_document_type().is_none();
     let value = if raw_value.is_null_or_undefined() {
         String::new()
     } else {
@@ -1015,6 +1013,7 @@ fn node_text_content_setter_function<'s>(
         };
         value.to_rust_string_lossy(scope)
     };
+    if !has_content { return; }
     let removed_count = runtime
         .character_data_utf16_units(handle)
         .map(|units| units.len() as u32);

@@ -14,7 +14,9 @@ pub(super) fn attr_owner_document_object<'s>(
     attr: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     if let Some(owner) = attr_owner_element_object(scope, attr)
-        && let Some(document) = owner.get(scope, v8str(scope, "ownerDocument").into())
+        && let Ok((runtime_ptr, handle)) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, owner)
+        && let Some(document) = unsafe { &*runtime_ptr }.dom_host().owner_document_handle(handle)
+        && let Some(document) = crate::native_bridge::wrapped_handle_value(scope, runtime_ptr, document)
         && let Ok(document) = v8::Local::<v8::Object>::try_from(document)
     {
         return Some(document);
@@ -112,4 +114,17 @@ fn nullable_attr_state_string<'s>(
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
         .filter(|value| !value.is_empty())
+}
+
+/// 两个 Attr 的命名空间、本地名与值都相同时为相等节点。
+pub(in crate::native_bridge) fn attrs_are_equal<'s>(scope: &mut v8::PinScope<'s, '_>, left: v8::Local<'s, v8::Object>, right: v8::Local<'s, v8::Object>) -> bool {
+    let (Some(left_state), Some(right_state)) = (attr_state_object(scope, left), attr_state_object(scope, right)) else { return false };
+    nullable_attr_state_string(scope, left_state, "namespaceURI") == nullable_attr_state_string(scope, right_state, "namespaceURI")
+        && object_string_property(scope, left_state, "localName") == object_string_property(scope, right_state, "localName")
+        && attr_current_value(scope, left) == attr_current_value(scope, right)
+}
+
+/// 所属元素；没有挂到元素上时返回 `None`。
+pub(in crate::native_bridge) fn attr_owner_element<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    attr_owner_element_object(scope, attr)
 }

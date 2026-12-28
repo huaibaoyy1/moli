@@ -171,6 +171,7 @@ pub(crate) use async_tasks::{
 use bootstrap::{
     constructor_prototype, ensure_worker_interface_constructor, set_worker_to_string_tag,
 };
+pub(crate) use bootstrap::worker_report_error_callback;
 pub(super) use bootstrap::{install_worker_global_scope, prepare_worker_global_scope_templates};
 use console::install_console;
 pub(super) use content_security_policy::{

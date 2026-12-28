@@ -150,6 +150,8 @@ pub(crate) fn setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCal
             let Some((runtime_ptr, handle)) = element_reflection_receiver_or_throw(scope, args.this()) else { return };
             forms::set_element_reflection(scope, runtime_ptr, handle, value, entry.interface, entry.member, entry.attribute);
         }
+        // 令牌列表的赋值转发到 `DOMTokenList.value`，报错也写它的名字。
+        Kind::Tokens(_) => set_dom_string_attribute_property_on_object(scope, args.this(), entry.attribute, value, "DOMTokenList", "value"),
         _ => set_dom_string_attribute_property_on_object(scope, args.this(), entry.attribute, value, entry.interface, entry.member),
     }
 }

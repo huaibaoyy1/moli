@@ -1852,8 +1852,7 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
     };
     let previous_entry = current_entry;
     let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        let message = if args.get(0).is_null_or_undefined() { "Failed to read the 'state' property from 'NavigationUpdateCurrentEntryOptions': Required member is undefined." } else { "The provided value is not of type 'NavigationUpdateCurrentEntryOptions'." };
-        throw_navigation_type_error(scope, &format!("Failed to execute 'updateCurrentEntry' on 'Navigation': {message}"));
+        throw_navigation_type_error(scope, "Failed to execute 'updateCurrentEntry' on 'Navigation': The provided value is not of type 'NavigationUpdateCurrentEntryOptions'.");
         return;
     };
     let Some(requested_state) = options.get(scope, v8str(scope, "state").into()) else {

@@ -78,7 +78,7 @@ struct DomImplementationCreateDocumentArgs<'s> {
         converter = "raw"
     )]
     qualified_name: v8::Local<'s, v8::Value>,
-    #[webidl(index = 2, converter = "raw", nullable)]
+    #[webidl(index = 2, nullable, interface = crate::web_api_interfaces::DocumentType)]
     doctype: Option<v8::Local<'s, v8::Object>>,
 }
 

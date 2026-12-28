@@ -46,6 +46,14 @@ fn legacy_callbacks<'s>(args: &v8::FunctionCallbackArguments<'s>, start: i32) ->
     Some([v8::Local::<v8::Function>::try_from(args.get(start)).ok()?, v8::Local::<v8::Function>::try_from(args.get(start + 1)).ok()?])
 }
 
+/// 检查带回调的旧式重载：参数个数达到 `length` 时从 `start` 起必须是函数；否则已抛出 TypeError。
+fn legacy_overload_is_valid<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, start: i32, length: i32) -> bool {
+    if args.length() < length { return true; }
+    let invalid = (start..length).find(|index| !args.get(*index).is_function());
+    if let Some(index) = invalid { throw_type_error(scope, &format!("parameter {} is not of type 'Function'.", index + 1)); }
+    invalid.is_none()
+}
+
 /// 取出排队操作的 Promise 控制器；不是本模块创建的操作对象时返回 `None`。
 fn job_resolver<'s>(scope: &mut v8::PinScope<'s, '_>, job: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::PromiseResolver>> {
     let resolver = get_private_value(scope, job, JOB_RESOLVER).filter(|value| value.is_object())?;
@@ -127,6 +135,7 @@ fn clear_negotiation_mark<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<
 /// `createOffer(options)` 与旧式 `createOffer(success, failure, options)`。
 pub(super) fn create_offer_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if args.length() < 2 && !crate::util::is_dictionary_argument(scope, args.get(0), "RTCOfferOptions") || !legacy_overload_is_valid(scope, &args, 0, 2) { return; }
     let callbacks = legacy_callbacks(&args, 0);
     let options = v8::Local::<v8::Object>::try_from(args.get(if callbacks.is_some() { 2 } else { 0 })).ok();
     let mut flags = 0;
@@ -142,6 +151,7 @@ pub(super) fn create_offer_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 /// `createAnswer(options)` 与旧式 `createAnswer(success, failure)`。
 pub(super) fn create_answer_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if args.length() < 2 && !crate::util::is_dictionary_argument(scope, args.get(0), "RTCAnswerOptions") || !legacy_overload_is_valid(scope, &args, 0, 2) { return; }
     let none = v8::null(scope).into();
     enqueue(scope, &args, &mut rv, "createAnswer", none, none, legacy_callbacks(&args, 0));
 }
@@ -150,6 +160,7 @@ fn set_description_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Fun
     if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     if kind == "setRemoteDescription" && args.length() == 0 { throw_type_error(scope, "1 argument required, but only 0 present."); return; }
     let Some((description, sdp)) = session_description::read_init(scope, args.get(0)) else { return };
+    if !legacy_overload_is_valid(scope, args, 1, 2) { return; }
     enqueue(scope, args, rv, kind, description, sdp, legacy_callbacks(args, 1));
 }
 
@@ -165,6 +176,7 @@ pub(super) fn add_ice_candidate_callback<'s>(scope: &mut v8::PinScope<'s, '_>, a
         Err(error) => { webidl::throw_error(scope, &error); return; }
     };
     let Some(values) = ice_candidate::parse_candidate_init(scope, dictionary) else { return };
+    if !legacy_overload_is_valid(scope, &args, 1, 3) { return; }
     let text = values[0].to_rust_string_lossy(scope);
     if !text.is_empty() && values[1].is_null() && values[2].is_null() { throw_type_error(scope, "Candidate missing values for both sdpMid and sdpMLineIndex"); return; }
     // mid 优先于段序号。
@@ -229,7 +241,10 @@ pub(super) fn append_candidate<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::L
 
 fn add_candidate<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>, target: v8::Local<'s, v8::Value>, text: &str) -> Result<v8::Local<'s, v8::Value>, Failure> {
     let done = v8::undefined(scope).into();
-    let Some(remote) = current_sdp(scope, peer, false) else { return failure("InvalidStateError", "The remote description was null") };
+    let Some(remote) = current_sdp(scope, peer, false) else {
+        // 空候选只表示收集结束，还没有远端描述时也直接完成。
+        return if text.is_empty() { Ok(done) } else { failure("InvalidStateError", "The remote description was null") };
+    };
     if text.is_empty() { return Ok(done); }
     let invalid = || failure("OperationError", "Error processing ICE candidate");
     let Ok(remote) = sdp::parse(&remote) else { return invalid() };
