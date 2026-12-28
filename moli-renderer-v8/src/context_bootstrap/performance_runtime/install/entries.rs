@@ -555,7 +555,7 @@ fn set_performance_lifecycle_timestamp<'s>(
         timestamps
     });
     let timestamp = v8::Number::new(scope, timestamp);
-    let _ = timestamps.set_index(scope, index as u32, timestamp.into());
+    let _ = timestamps.set_own_index(scope, index as u32, timestamp.into());
 }
 
 fn performance_lifecycle_timestamps<'s>(

@@ -257,8 +257,13 @@ pub(crate) fn expand_webapi_object(input: DeriveInput) -> Result<proc_macro2::To
         .or_else(|| match role {
             ObjectRole::Instance(interface) => Some(quote!(<#interface>::DESCRIPTOR.name())),
             ObjectRole::Plain => Some(quote!("Object")),
-            ObjectRole::Fragment => None,
+            ObjectRole::Dictionary | ObjectRole::Fragment => None,
         });
+    let new_object = if matches!(role, ObjectRole::Dictionary) {
+        quote!(::moli_webapi_declare::__private::new_null_prototype_object(scope))
+    } else {
+        quote!(::moli_webapi_declare::v8::Object::new(scope))
+    };
     let own_to_string_tag = match attrs.own_to_string_tag.as_ref() {
         Some(tag) => quote!(::std::option::Option::Some(#tag)),
         None => quote!(::std::option::Option::None),
@@ -431,7 +436,7 @@ pub(crate) fn expand_webapi_object(input: DeriveInput) -> Result<proc_macro2::To
                 ::moli_webapi_declare::v8::Local<#method_scope_lifetime, ::moli_webapi_declare::v8::Object>,
                 ::moli_webapi_declare::BindError,
             > {
-                let object = ::moli_webapi_declare::v8::Object::new(scope);
+                let object = #new_object;
                 self.bind_into(scope, object)?;
                 ::std::result::Result::Ok(object)
             }

@@ -18,7 +18,6 @@ use crate::native_bridge::{JsContextHost, element::queue_revealed_lazy_media_loa
 use crate::page_task_queue::{PostParseLifecycleWork, PostParsePageOwnedWork};
 use crate::planning::PreparedScript;
 use crate::script_vm::ImmediateRuntimeScriptWorkSignal;
-use crate::util::v8str;
 use crate::v8_execution_watchdog::{
     V8ExecutionWatchdog, V8ExecutionWatchdogKind, V8ExecutionWatchdogOutcome,
 };

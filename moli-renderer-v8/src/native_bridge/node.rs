@@ -17,7 +17,7 @@ use super::super::{
 use super::{
     CollectionKind, JsContextHost, LiveCollectionQueryKind, callback_arg_string,
     runtime_ptr_from_object, set_wrapped_handle_or_null, set_wrapped_handle_or_null_for_receiver,
-    throw_dom_exception,
+    throw_dom_exception, wrapped_handle_value_for_receiver,
 };
 
 mod arguments;
@@ -740,7 +740,9 @@ fn node_base_uri_getter_function<'s>(
     rv.set(value.into());
 }
 
-enum NodeTreeRelation {
+/// 节点在树中的一个相邻关系。
+#[derive(Clone, Copy)]
+pub(crate) enum NodeTreeRelation {
     ParentNode,
     ParentElement,
     FirstChild,
@@ -755,6 +757,17 @@ fn node_tree_relation_getter<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
     relation: NodeTreeRelation,
 ) {
+    match node_tree_relation_value(scope, args.this(), relation) {
+        Some(value) => rv.set(value),
+        None => {
+            throw_incompatible_getter_receiver(scope, "Node", "");
+            rv.set_null();
+        }
+    }
+}
+
+/// 相邻节点的包装对象，没有时为 null；`receiver` 不是节点时返回 `None`。
+fn node_tree_relation_value<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, relation: NodeTreeRelation) -> Option<v8::Local<'s, v8::Value>> {
     let (property, detached_slot) = match relation {
         NodeTreeRelation::ParentNode => ("parentNode", "__detachedParentNode"),
         NodeTreeRelation::ParentElement => ("parentElement", "__detachedParentElement"),
@@ -763,17 +776,9 @@ fn node_tree_relation_getter<'s>(
         NodeTreeRelation::PreviousSibling => ("previousSibling", "__detachedPreviousSibling"),
         NodeTreeRelation::NextSibling => ("nextSibling", "__detachedNextSibling"),
     };
-    if let Some(value) = super::document::attr_property_value(scope, args.this(), property) { rv.set(value); return; }
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        if let Some(value) = detached_bridge_value_for_this(scope, args.this(), detached_slot) {
-            rv.set(value);
-            return;
-        }
-        throw_incompatible_getter_receiver(scope, "Node", property);
-        rv.set_null();
-        return;
+    if let Some(value) = super::document::attr_property_value(scope, receiver, property) { return Some(value); }
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) else {
+        return detached_bridge_value_for_this(scope, receiver, detached_slot);
     };
     let runtime = unsafe { &*runtime_ptr };
     let related = runtime
@@ -789,7 +794,50 @@ fn node_tree_relation_getter<'s>(
             NodeTreeRelation::PreviousSibling => node.prev_sibling(),
             NodeTreeRelation::NextSibling => node.next_sibling(),
         });
-    set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), related);
+    Some(related.and_then(|related| wrapped_handle_value_for_receiver(scope, runtime_ptr, receiver, related)).unwrap_or_else(|| v8::null(scope).into()))
+}
+
+/// 引擎内部取相邻节点；与原型访问器同源，但不经过网页可改写的属性。
+pub(crate) fn related_node<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, relation: NodeTreeRelation) -> Option<v8::Local<'s, v8::Object>> {
+    v8::Local::<v8::Object>::try_from(node_tree_relation_value(scope, node, relation)?).ok()
+}
+
+/// `nodeType` 的数值；`receiver` 不是节点时返回 `None`。
+pub(crate) fn node_type_number<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<u32> {
+    if let Some(value) = super::document::attr_property_value(scope, receiver, "nodeType") { return value.uint32_value(scope); }
+    if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) {
+        return unsafe { &*runtime_ptr }.dom_host().node(handle).map(|node| u32::from(node.node_type() as u8));
+    }
+    detached_bridge_value_for_this(scope, receiver, "__detachedNodeType")?.uint32_value(scope)
+}
+
+/// 节点所属的文档；文档节点自身没有所属文档，返回 `None`。
+pub(crate) fn node_owner_document<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let value = if let Some(value) = super::document::attr_property_value(scope, receiver, "ownerDocument") {
+        value
+    } else if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) {
+        let owner = unsafe { &*runtime_ptr }.dom_host().node(handle).and_then(Node::owner_document)?;
+        wrapped_handle_value_for_receiver(scope, runtime_ptr, receiver, owner)?
+    } else {
+        detached_bridge_value_for_this(scope, receiver, "__detachedOwnerDocument")?
+    };
+    v8::Local::<v8::Object>::try_from(value).ok()
+}
+
+/// 字符数据节点的正文；其他节点返回 `None`。
+pub(crate) fn character_data_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Option<String> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    let node = unsafe { &*runtime_ptr }.dom_host().node(handle)?;
+    matches!(node.node_type() as u8, 3 | 4 | 7 | 8).then(|| node.node_value().unwrap_or_default().to_owned())
+}
+
+/// `nodeName` 的文本；`node` 不是节点时返回空串。
+pub(crate) fn node_name_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> String {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, node) else {
+        return super::document::attr_property_value(scope, node, "nodeName").map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+    };
+    let runtime = unsafe { &*runtime_ptr };
+    element_name_for_owner_document(runtime, handle).or_else(|| runtime.dom_host().node(handle).map(|node| node.node_name())).unwrap_or_default()
 }
 
 fn node_parent_node_getter_function<'s>(

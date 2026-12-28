@@ -258,7 +258,7 @@ impl<'scope> PipeOwner<'scope> {
                 errors
             });
         errors
-            .set_index(scope, shutdown_operation_index(operation), error)
+            .set_own_index(scope, shutdown_operation_index(operation), error)
             .expect("PipeOwner shutdown action error must publish");
     }
 

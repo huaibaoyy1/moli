@@ -1131,7 +1131,7 @@ pub(crate) fn set_style_sheet_list_contents<'s>(
 ) {
     let old_length = style_sheet_list_length(scope, list);
     for (index, value) in values.iter().enumerate() {
-        let _ = list.set_index(scope, index as u32, *value);
+        let _ = list.set_own_index(scope, index as u32, *value);
     }
     for index in values.len() as u32..old_length {
         let _ = list.delete_index(scope, index);

@@ -7,8 +7,7 @@ pub(in crate::context_bootstrap) fn callback_arg_node_object<'s>(
     index: i32,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let object = v8::Local::<v8::Object>::try_from(args.get(index)).ok()?;
-    let node_type = object_number_property(scope, object, "nodeType")?;
-    (node_type > 0.0).then_some(object)
+    crate::web_api_interfaces::Node::is_instance(scope, object).then_some(object)
 }
 
 pub(in crate::context_bootstrap) fn webidl_node_arg<'s>(

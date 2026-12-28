@@ -109,7 +109,7 @@ struct TouchListPrototypeDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TouchUiEventInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
@@ -370,7 +370,7 @@ pub(in crate::context_bootstrap) fn build_touch_list<'s>(
         .expect("TouchList declaration should bind");
     for index in 0..length {
         if let Some(item) = source.and_then(|source| source.get_index(scope, index)) {
-            let _ = list.set_index(scope, index, item);
+            let _ = list.set_own_index(scope, index, item);
         }
     }
 

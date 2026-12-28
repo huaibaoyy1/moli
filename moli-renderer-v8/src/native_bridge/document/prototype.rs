@@ -644,7 +644,7 @@ struct DocumentCompositePrototypeDeclaration {
     exit_picture_in_picture: (),
     #[webapi(method = "exitPointerLock", length = 0, callback = crate::native_bridge::pointer_lock::document_exit_pointer_lock_callback)]
     exit_pointer_lock: (),
-    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method, length = 0, callback = document_get_animations_callback)]
     get_animations: (),
     #[webapi(method = "getElementById", length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
@@ -722,4 +722,10 @@ struct DocumentCompositePrototypeDeclaration {
     onscrollsnapchanging: (),
     #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
     aria_notify: (),
+}
+
+/// `Document.getAnimations()`：文档内有效的脚本动画，按创建先后。
+fn document_get_animations_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some((_, document)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    rv.set(crate::context_bootstrap::animations_in_root(scope, document).into());
 }

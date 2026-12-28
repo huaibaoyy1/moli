@@ -1,7 +1,6 @@
 use crate::selector::SelectorError;
 
 use super::*;
-use crate::native_bridge::abort::dom_exception_value;
 
 pub(super) fn throw_named_error(
     scope: &mut v8::PinScope<'_, '_>,

@@ -164,7 +164,7 @@ fn save<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>
         Some(stack) => stack,
         None => { let stack = v8::Array::new(scope, 0); set_private_value(scope, context, STACK_SLOT, stack.into()); stack }
     };
-    let _ = stack.set_index(scope, stack.length(), snapshot.into());
+    let _ = stack.set_own_index(scope, stack.length(), snapshot.into());
 }
 
 /// 恢复最近一次保存的状态；栈为空时按标准不做任何事。当前路径不属于保存内容。

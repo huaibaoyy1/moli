@@ -390,7 +390,7 @@ fn build_profiled_speech_voices<'s>(
         set_private_value(scope, object, SPEECH_VOICE_LANG_SLOT, lang_value.into());
         set_private_value(scope, object, SPEECH_VOICE_LOCAL_SERVICE_SLOT, v8::Boolean::new(scope, local_service).into());
         set_private_value(scope, object, SPEECH_VOICE_DEFAULT_SLOT, v8::Boolean::new(scope, is_default).into());
-        let _ = result.set_index(scope, index, object.into());
+        let _ = result.set_own_index(scope, index, object.into());
         index += 1;
     }
     result

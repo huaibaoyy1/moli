@@ -73,7 +73,7 @@ pub fn array_push_value(
     array: Local<'_, Array>,
     value: Local<'_, Value>,
 ) {
-    let _ = array.set_index(scope, array.length(), value);
+    let _ = array.set_own_index(scope, array.length(), value);
 }
 
 #[cfg(test)]

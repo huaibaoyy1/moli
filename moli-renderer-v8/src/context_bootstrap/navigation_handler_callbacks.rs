@@ -19,7 +19,7 @@
 
 use super::*;
 use crate::{
-    util::{context_host_ptr_from_global_bridge, serialize_v8_iter_array, set_private_value},
+    util::{context_host_ptr_from_global_bridge, set_private_value},
     window_webidl_callback::{
         PreparedWindowWebIdlCallbackFunctionOutcome, V8TracedWindowWebIdlCallbackFunction,
     },
@@ -60,7 +60,7 @@ pub(in crate::context_bootstrap) fn push_navigation_handler<'s>(
             crate::context_bootstrap::set_event_private_value(scope, event, slot, handlers.into());
             handlers
         });
-    let result = navigation_handler_residence_write_result(handlers.set_index(
+    let result = navigation_handler_residence_write_result(handlers.set_own_index(
         scope,
         handlers.length(),
         callback.into(),
@@ -286,17 +286,49 @@ fn combined_navigation_handler_result<'s>(
     if let [promise] = promises {
         return Some(*promise);
     }
-    let array = serialize_v8_iter_array(scope, promises.iter().copied())
-        .unwrap_or_else(|| v8::Array::new(scope, 0));
-    let promise = scope
-        .get_current_context()
-        .global(scope)
-        .get(scope, v8str(scope, "Promise").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let all = promise
-        .get(scope, v8str(scope, "all").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    all.call(scope, promise.into(), &[array.into()])
+    let resolver = v8::PromiseResolver::new(scope)?;
+    let remaining = v8::Integer::new(scope, promises.len() as i32);
+    let state = v8::Array::new_with_elements(scope, &[resolver.into(), remaining.into()]);
+    let fulfilled = v8::Function::builder(navigation_handler_fulfilled).data(state.into()).build(scope)?;
+    let rejected = v8::Function::builder(navigation_handler_rejected).data(state.into()).build(scope)?;
+    for value in promises {
+        let promise = match v8::Local::<v8::Promise>::try_from(*value) {
+            Ok(promise) => promise,
+            Err(_) => {
+                let wrapped = v8::PromiseResolver::new(scope)?;
+                wrapped.resolve(scope, *value)?;
+                wrapped.get_promise(scope)
+            }
+        };
+        promise.then2(scope, fulfilled, rejected)?;
+    }
+    Some(resolver.get_promise(scope).into())
+}
+
+fn navigation_handler_state<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<(v8::Local<'s, v8::Array>, v8::Local<'s, v8::PromiseResolver>)> {
+    let state = v8::Local::<v8::Array>::try_from(args.data()).ok()?;
+    let resolver = state.get_index(scope, 0)?;
+    // SAFETY: 第 0 项由 `navigation_handler_promise` 写入，始终是 PromiseResolver。
+    Some((state, unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) }))
+}
+
+/// 一个处理函数完成；全部完成后兑现合并的 Promise。
+fn navigation_handler_fulfilled<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some((state, resolver)) = navigation_handler_state(scope, &args) else { return };
+    let remaining = state.get_index(scope, 1).and_then(|value| value.int32_value(scope)).unwrap_or(1) - 1;
+    let value = v8::Integer::new(scope, remaining).into();
+    let _ = state.set_own_index(scope, 1, value);
+    if remaining == 0 {
+        let undefined = v8::undefined(scope).into();
+        let _ = resolver.resolve(scope, undefined);
+    }
+}
+
+/// 任一处理函数拒绝时，合并的 Promise 以同一原因拒绝。
+fn navigation_handler_rejected<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if let Some((_, resolver)) = navigation_handler_state(scope, &args) {
+        let _ = resolver.reject(scope, args.get(0));
+    }
 }
 
 fn navigation_handler_host_error<'s>(

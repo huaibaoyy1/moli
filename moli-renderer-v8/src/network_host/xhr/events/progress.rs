@@ -2,7 +2,7 @@ use super::super::*;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct ProgressEventInitDeclaration {
     length_computable: bool,
     loaded: f64,

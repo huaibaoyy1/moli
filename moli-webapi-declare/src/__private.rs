@@ -4,7 +4,7 @@ pub use crate::callback::{
 };
 #[cfg(debug_assertions)]
 pub use crate::trace::{capture as webidl_trace_capture, finish as webidl_trace_finish, route as webidl_trace_route};
-pub use moli_v8_util::{global_constructor_prototype, v8_string, v8str};
+pub use moli_v8_util::{global_constructor_prototype, new_null_prototype_object, v8_string, v8str};
 
 /// Complete description of one function installed by
 /// `WebApiFunctionTemplate`.

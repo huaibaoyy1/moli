@@ -9,8 +9,7 @@ use crate::document_runtime::DomHandle;
 use crate::native_bridge::{JsContextHost, set_wrapped_handle_or_null_for_receiver};
 use crate::util::{
     context_host_ptr_from_global_bridge, get_private_value, node_wrapper_from_handle,
-    serialize_v8_array, throw_type_error, v8_string, v8str,
-};
+    serialize_v8_array, throw_type_error, v8_string};
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 

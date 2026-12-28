@@ -1,5 +1,5 @@
 use super::{ABORT_CONTROLLER_SIGNAL_SLOT, AbortStore, abort_error_value, create_signal};
-use crate::util::{context_host_ptr_from_global_bridge, get_private_value, v8str};
+use crate::util::{context_host_ptr_from_global_bridge, get_private_value};
 
 pub(crate) fn abort_controller_constructor_callback(
     scope: &mut v8::PinScope<'_, '_>,

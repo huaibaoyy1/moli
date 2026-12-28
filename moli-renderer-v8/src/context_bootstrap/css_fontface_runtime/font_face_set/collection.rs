@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) fn font_face_set_add_callback<'s>(
             return;
         }
     }
-    let _ = faces.set_index(scope, faces.length(), candidate);
+    let _ = faces.set_own_index(scope, faces.length(), candidate);
     rebuild_font_face_set_faces(scope, this);
     rv.set(this.into());
 }
@@ -72,7 +72,7 @@ pub(in crate::context_bootstrap) fn font_face_set_delete_callback<'s>(
             removed = true;
             continue;
         }
-        let _ = next.set_index(scope, next.length(), existing);
+        let _ = next.set_own_index(scope, next.length(), existing);
     }
     if removed {
         set_font_face_set_slot_value(

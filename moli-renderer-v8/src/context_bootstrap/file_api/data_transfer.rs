@@ -660,7 +660,7 @@ impl<'s> DataTransferItemStore<'s> {
                     removed_item = true;
                     continue;
                 }
-                let _ = next.set_index(scope, next_index, item.into());
+                let _ = next.set_own_index(scope, next_index, item.into());
                 next_index += 1;
             }
             if !removed_item {
@@ -694,7 +694,7 @@ impl<'s> DataTransferItemStore<'s> {
                     }
                     continue;
                 }
-                let _ = next.set_index(scope, next_index, value);
+                let _ = next.set_own_index(scope, next_index, value);
                 next_index += 1;
             }
             set_private_value(
@@ -996,7 +996,7 @@ fn clone_array<'s>(
     let clone = v8::Array::new(scope, array.length() as i32);
     for index in 0..array.length() {
         if let Some(item) = array.get_index(scope, index) {
-            let _ = clone.set_index(scope, index, item);
+            let _ = clone.set_own_index(scope, index, item);
         }
     }
     clone
@@ -1008,7 +1008,7 @@ fn append_item<'s>(
     item: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let next_index = item_array.length();
-    (item_array.set_index(scope, next_index, item.into()) == Some(true)).then_some(item)
+    (item_array.set_own_index(scope, next_index, item.into()) == Some(true)).then_some(item)
 }
 
 fn append_string_item<'s>(
@@ -1076,7 +1076,7 @@ fn data_transfer_item_list_did_change<'s>(
         let Ok(item) = v8::Local::<v8::Object>::try_from(value) else {
             continue;
         };
-        let _ = item_list.set_index(scope, index, item.into());
+        let _ = item_list.set_own_index(scope, index, item.into());
         if item_kind(scope, item).as_deref() == Some("file")
             && let Some(file) = item_file_object(scope, item)
         {

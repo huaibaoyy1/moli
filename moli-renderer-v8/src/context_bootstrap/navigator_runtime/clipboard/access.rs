@@ -116,9 +116,9 @@ fn clipboard_write_callback<'s>(
         return;
     };
     let callback_data = v8::Array::new(scope, 3);
-    let _ = callback_data.set_index(scope, 0, args.this().into());
-    let _ = callback_data.set_index(scope, 1, item.into());
-    let _ = callback_data.set_index(scope, 2, resolver.into());
+    let _ = callback_data.set_own_index(scope, 0, args.this().into());
+    let _ = callback_data.set_own_index(scope, 1, item.into());
+    let _ = callback_data.set_own_index(scope, 2, resolver.into());
     let Some(store_callback) = v8::Function::builder(clipboard_store_validated_item_callback)
         .data(callback_data.into())
         .build(scope)
@@ -192,8 +192,8 @@ fn clipboard_item_write_validation_promise<'s>(
         let raw = clipboard_item_raw_data_promise(scope, item, &mime_type)?;
         let normalized = clipboard_item_data_promise(scope, item, &mime_type)?;
         let validation_data = v8::Array::new(scope, 2);
-        let _ = validation_data.set_index(scope, 0, key);
-        let _ = validation_data.set_index(scope, 1, normalized.into());
+        let _ = validation_data.set_own_index(scope, 0, key);
+        let _ = validation_data.set_own_index(scope, 1, normalized.into());
         entries.push((validation_data, raw));
     }
     if custom_format_count > 100 {
@@ -211,13 +211,13 @@ fn clipboard_item_write_validation_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let state = v8::Array::new(scope, 3);
-    let _ = state.set_index(scope, 0, resolver.into());
-    let _ = state.set_index(
+    let _ = state.set_own_index(scope, 0, resolver.into());
+    let _ = state.set_own_index(
         scope,
         1,
         v8::Integer::new_from_unsigned(scope, entries.len() as u32).into(),
     );
-    let _ = state.set_index(scope, 2, v8::Boolean::new(scope, false).into());
+    let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, false).into());
 
     for (validation_data, raw) in entries {
         let validator = v8::Function::builder(clipboard_validate_write_entry_callback)
@@ -304,10 +304,10 @@ fn clipboard_validation_fulfilled_callback<'s>(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(1);
     if remaining <= 1 {
-        let _ = state.set_index(scope, 2, v8::Boolean::new(scope, true).into());
+        let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, true).into());
         let _ = resolver.resolve(scope, v8::undefined(scope).into());
     } else {
-        let _ = state.set_index(
+        let _ = state.set_own_index(
             scope,
             1,
             v8::Integer::new_from_unsigned(scope, remaining - 1).into(),
@@ -329,7 +329,7 @@ fn clipboard_validation_rejected_callback<'s>(
     {
         return;
     }
-    let _ = state.set_index(scope, 2, v8::Boolean::new(scope, true).into());
+    let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, true).into());
     let _ = resolver.reject(scope, args.get(0));
 }
 

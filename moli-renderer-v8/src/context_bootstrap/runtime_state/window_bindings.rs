@@ -278,26 +278,8 @@ fn hidden_slot_value_for_receiver<'s>(
     {
         return Some(value);
     }
-    if window_surface_slot_uses_legacy_hidden_fallback(slot)
-        && let Some(value) =
-            object_hidden_value(scope, receiver, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
     let global = scope.get_current_context().global(scope);
-    if let Some(value) =
-        get_private_value(scope, global, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
-    if window_surface_slot_uses_legacy_hidden_fallback(slot) {
-        return global_hidden_value(scope, slot).filter(|value| !value.is_undefined());
-    }
-    None
-}
-
-fn window_surface_slot_uses_legacy_hidden_fallback(slot: &str) -> bool {
-    matches!(slot, WINDOW_CUSTOM_ELEMENTS_SLOT | WINDOW_PERFORMANCE_SLOT)
+    get_private_value(scope, global, slot).filter(|value| !value.is_undefined())
 }
 
 fn window_surface_slot_getter<'s>(
@@ -677,7 +659,7 @@ pub(super) fn update_window_surface_detached_fallback<'s>(
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
         .unwrap_or_else(|| panic!("missing Window callback data for `{slot}`"));
     assert_eq!(
-        data.set_index(scope, 2, value),
+        data.set_own_index(scope, 2, value),
         Some(true),
         "failed to update detached Window fallback for `{slot}`"
     );
@@ -776,7 +758,7 @@ fn child_window_eval_base_url<'s>(
     // normal page lifecycle yet. The child Window shell still carries the
     // location state we need for eval/module resolution, including after the
     // iframe has been detached and author script only holds contentWindow.
-    let location = object_own_hidden_value(scope, window, WINDOW_LOCATION_SLOT)
+    let location = get_private_value(scope, window, WINDOW_LOCATION_SLOT)
         .filter(|value| !value.is_undefined())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     location_href_slot(scope, location).and_then(|href| url::Url::parse(&href).ok())

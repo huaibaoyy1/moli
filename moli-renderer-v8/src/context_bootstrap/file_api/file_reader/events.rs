@@ -2,7 +2,7 @@ use super::*;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties)]
+#[webapi(dictionary, data_properties)]
 struct FileReaderProgressInitDeclaration {
     bubbles: bool,
     cancelable: bool,

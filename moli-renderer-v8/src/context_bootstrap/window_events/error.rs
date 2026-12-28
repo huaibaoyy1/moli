@@ -2,7 +2,7 @@ use super::*;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct ErrorEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     cancelable: bool,

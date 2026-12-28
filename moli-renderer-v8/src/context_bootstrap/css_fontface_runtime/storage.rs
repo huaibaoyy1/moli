@@ -255,7 +255,7 @@ fn add_font_face_set_owner<'s>(
         return;
     };
     if !array_contains_value(scope, owners, owner.into()) {
-        let _ = owners.set_index(scope, owners.length(), owner.into());
+        let _ = owners.set_own_index(scope, owners.length(), owner.into());
     }
 }
 
@@ -273,7 +273,7 @@ fn remove_font_face_set_owner<'s>(
             continue;
         };
         if !candidate.strict_equals(owner.into()) {
-            let _ = next.set_index(scope, next.length(), candidate);
+            let _ = next.set_own_index(scope, next.length(), candidate);
         }
     }
     let Ok(face) = v8::Local::<v8::Object>::try_from(face) else {

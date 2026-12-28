@@ -6,7 +6,7 @@ use crate::{
     web_api_interfaces, webidl,
 };
 
-use super::util::{throw_type_error, v8_string, v8str};
+use super::util::{v8_string, v8str};
 
 const VOID_HTML: &[&str] = &[
     "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input",

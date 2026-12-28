@@ -66,6 +66,6 @@ fn refresh_named_node_map_wrapper<'s>(
         let Some(attr) = attribute_node_for_index(scope, element, index) else {
             continue;
         };
-        let _ = wrapper.set_index(scope, index as u32, attr);
+        let _ = wrapper.set_own_index(scope, index as u32, attr);
     }
 }

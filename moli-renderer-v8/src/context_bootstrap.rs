@@ -2,7 +2,10 @@ pub(crate) mod abort_signal;
 pub(crate) mod abort_signal_events;
 mod animation_runtime;
 pub(crate) mod feature_policy_profile;
-pub(crate) use animation_runtime::{element_animate_callback, element_get_animations_callback};
+pub(crate) use animation_runtime::{
+    animation_effect_get_computed_timing, animation_effect_get_timing, animation_effect_update_timing, animations_in_root,
+    element_animate_callback, element_get_animations_callback, update_animations_for_frame,
+};
 pub(crate) use css_runtime::{attribute_style_map_getter, element_computed_style_map_callback};
 mod assets;
 pub(crate) mod bridge_descriptor;
@@ -417,7 +420,7 @@ pub(crate) use self::shared::structured_deserialize_value;
 pub(crate) use self::shared::structured_serialize_value;
 pub(in crate::context_bootstrap) use self::shared::*;
 pub(crate) use self::shared::{
-    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT, GLOBAL_SECURE_CONTEXT_SLOT,
+    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, GLOBAL_SECURE_CONTEXT_SLOT,
     READABLE_STREAM_CHILD_REALM_HANDLED_REJECTION_SLOT, WINDOW_CUSTOM_ELEMENTS_SLOT,
     WINDOW_NAME_SLOT,
 };

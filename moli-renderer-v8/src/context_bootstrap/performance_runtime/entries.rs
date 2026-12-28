@@ -606,7 +606,7 @@ fn configured_server_timing<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'
     let _ = timing.create_data_property(scope, v8str(scope, "description").into(), description_value.into());
     let _ = timing.create_data_property(scope, v8str(scope, "duration").into(), v8::Number::new(scope, duration).into());
     let result = v8::Array::new(scope, 1);
-    let _ = result.set_index(scope, 0, timing.into());
+    let _ = result.set_own_index(scope, 0, timing.into());
     result
 }
 
@@ -868,7 +868,7 @@ pub(super) fn append_performance_entry<'s>(
     let Some(entries) = performance_slot_array(scope, performance, PERFORMANCE_ENTRIES_SLOT) else {
         return;
     };
-    let _ = entries.set_index(scope, entries.length(), entry.into());
+    let _ = entries.set_own_index(scope, entries.length(), entry.into());
 }
 
 pub(in crate::context_bootstrap) fn initialize_resource_timing_slots<'s>(

@@ -128,10 +128,10 @@ pub(super) fn svg_value_list_insert_item_before_callback<'s>(
             old_index + 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
-    let _ = next.set_index(scope, index, item.into());
+    let _ = next.set_own_index(scope, index, item.into());
     set_svg_value_list_items(scope, args.this(), next, kind);
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
     rv.set(item.into());
@@ -175,7 +175,7 @@ pub(super) fn svg_value_list_replace_item_callback<'s>(
         clear_svg_value_list_item_owner_list(scope, replaced);
     }
     if parsed.index < items.length() {
-        let _ = items.set_index(scope, parsed.index, item.into());
+        let _ = items.set_own_index(scope, parsed.index, item.into());
         set_svg_value_list_item_owner_list(scope, item, args.this());
     }
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
@@ -228,7 +228,7 @@ pub(super) fn svg_value_list_remove_item_callback<'s>(
             old_index - 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
     set_svg_value_list_items(scope, args.this(), next, kind);
@@ -264,7 +264,7 @@ pub(super) fn svg_value_list_append_item_callback<'s>(
     let item = svg_value_list_item_or_default(scope, parsed.item, kind);
     let items = svg_value_list_items(scope, args.this(), kind);
     set_svg_value_list_item_owner_list(scope, item, args.this());
-    let _ = items.set_index(scope, items.length(), item.into());
+    let _ = items.set_own_index(scope, items.length(), item.into());
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
     rv.set(item.into());
 }
@@ -347,10 +347,10 @@ pub(super) fn svg_transform_list_insert_item_before_callback<'s>(
             old_index + 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
-    let _ = next.set_index(scope, index, item.into());
+    let _ = next.set_own_index(scope, index, item.into());
     set_svg_transform_list_items(scope, args.this(), next);
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
     rv.set(item.into());
@@ -379,7 +379,7 @@ pub(super) fn svg_transform_list_replace_item_callback<'s>(
         clear_svg_transform_item_owner_list(scope, replaced);
     }
     if parsed.index < items.length() {
-        let _ = items.set_index(scope, parsed.index, item.into());
+        let _ = items.set_own_index(scope, parsed.index, item.into());
         set_svg_transform_item_owner_list(scope, item, args.this());
     }
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
@@ -415,7 +415,7 @@ pub(super) fn svg_transform_list_remove_item_callback<'s>(
             old_index - 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
     set_svg_transform_list_items(scope, args.this(), next);
@@ -436,7 +436,7 @@ pub(super) fn svg_transform_list_append_item_callback<'s>(
     };
     let items = svg_transform_list_items(scope, args.this());
     set_svg_transform_item_owner_list(scope, item, args.this());
-    let _ = items.set_index(scope, items.length(), item.into());
+    let _ = items.set_own_index(scope, items.length(), item.into());
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
     rv.set(item.into());
 }

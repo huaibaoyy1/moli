@@ -2,7 +2,6 @@ use super::*;
 use crate::context_bootstrap::exposed_interfaces::build_intrinsic_interface_instance;
 use crate::util::{get_private_object, get_private_value, set_private_value};
 use crate::web_api_interfaces;
-use moli_webapi_declare::WebApiObject;
 use std::rc::Rc;
 
 const INDEXED_DB_RUNTIME_STATE_SLOT: &str = "moli.IndexedDb.runtimeState";

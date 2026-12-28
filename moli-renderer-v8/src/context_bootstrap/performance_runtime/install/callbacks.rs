@@ -246,7 +246,7 @@ pub(crate) fn increment_performance_event_count(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
     let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(1));
-    let _ = values.set_index(scope, index as u32, next.into());
+    let _ = values.set_own_index(scope, index as u32, next.into());
 }
 
 fn increment_pending_performance_event_count<'s>(
@@ -260,7 +260,7 @@ fn increment_pending_performance_event_count<'s>(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
     let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(1));
-    let _ = values.set_index(scope, index as u32, next.into());
+    let _ = values.set_own_index(scope, index as u32, next.into());
 }
 
 fn merge_pending_performance_event_counts<'s>(
@@ -281,7 +281,7 @@ fn merge_pending_performance_event_counts<'s>(
             .and_then(|value| value.uint32_value(scope))
             .unwrap_or(0);
         let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(count));
-        let _ = values.set_index(scope, index as u32, next.into());
+        let _ = values.set_own_index(scope, index as u32, next.into());
     }
 }
 

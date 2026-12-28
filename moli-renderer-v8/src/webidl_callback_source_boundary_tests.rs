@@ -71,7 +71,7 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     allowed(
         "context_bootstrap/navigation_handler_callbacks.rs",
-        2,
+        1,
         DirectCallOwner::TypedWebIdlAdapter,
     ),
     allowed(
@@ -101,21 +101,9 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     // Browser-created functions, Promise capabilities, and algorithm steps.
     allowed(
-        "context_bootstrap/animation_runtime.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "context_bootstrap/history_runtime/traversal.rs",
-        // Post-commit settlement invokes the intercepted result's then method.
-        // Precommit adoption now uses PromiseResolver in the shared coordinator.
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
         "context_bootstrap/navigation_callbacks/navigation.rs",
         // Three settlement calls now go through the existing shared helpers.
-        8,
+        6,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
@@ -154,7 +142,7 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     allowed(
         "context_bootstrap/websocket/stream.rs",
-        2,
+        1,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
@@ -164,11 +152,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     allowed(
         "network_host/fetch/bindings.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "network_host/fetch_surface/response.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
     ),

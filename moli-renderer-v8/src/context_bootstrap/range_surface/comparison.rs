@@ -238,7 +238,7 @@ pub(super) fn range_intersects_node_callback<'s>(
         return;
     }
 
-    let Some(parent) = object_property_as_object(scope, node, "parentNode") else {
+    let Some(parent) = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode) else {
         rv.set(v8::Boolean::new(scope, true).into());
         return;
     };

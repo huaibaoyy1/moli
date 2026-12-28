@@ -213,7 +213,7 @@ fn encode_rule_snapshots<'s>(
     let array = v8::Array::new(scope, snapshots.len() as i32);
     for (index, snapshot) in snapshots.iter().enumerate() {
         let encoded = encode_rule_snapshot(scope, snapshot);
-        let _ = array.set_index(scope, index as u32, encoded.into());
+        let _ = array.set_own_index(scope, index as u32, encoded.into());
     }
     array
 }
@@ -230,12 +230,12 @@ fn encode_rule_snapshot<'s>(
     let selector_text = optional_snapshot_string(scope, snapshot.selector_text.as_deref());
     let declaration_text = optional_snapshot_string(scope, snapshot.declaration_text.as_deref());
     let children = encode_rule_snapshots(scope, &snapshot.child_rules);
-    let _ = encoded.set_index(scope, SNAPSHOT_RULE_TYPE_INDEX, rule_type.into());
-    let _ = encoded.set_index(scope, SNAPSHOT_CSS_TEXT_INDEX, css_text);
-    let _ = encoded.set_index(scope, SNAPSHOT_PRELUDE_TEXT_INDEX, prelude_text);
-    let _ = encoded.set_index(scope, SNAPSHOT_SELECTOR_TEXT_INDEX, selector_text);
-    let _ = encoded.set_index(scope, SNAPSHOT_DECLARATION_TEXT_INDEX, declaration_text);
-    let _ = encoded.set_index(scope, SNAPSHOT_CHILDREN_INDEX, children.into());
+    let _ = encoded.set_own_index(scope, SNAPSHOT_RULE_TYPE_INDEX, rule_type.into());
+    let _ = encoded.set_own_index(scope, SNAPSHOT_CSS_TEXT_INDEX, css_text);
+    let _ = encoded.set_own_index(scope, SNAPSHOT_PRELUDE_TEXT_INDEX, prelude_text);
+    let _ = encoded.set_own_index(scope, SNAPSHOT_SELECTOR_TEXT_INDEX, selector_text);
+    let _ = encoded.set_own_index(scope, SNAPSHOT_DECLARATION_TEXT_INDEX, declaration_text);
+    let _ = encoded.set_own_index(scope, SNAPSHOT_CHILDREN_INDEX, children.into());
     encoded
 }
 

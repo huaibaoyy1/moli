@@ -355,17 +355,17 @@ fn install_transform_stream_readable_pull_algorithm<'s>(
     ) else {
         return;
     };
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_SOURCE_INDEX,
         writable.into(),
     );
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_PULL_INDEX,
         pull_algorithm.into(),
     );
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_CANCEL_INDEX,
         cancel_algorithm.into(),
@@ -935,68 +935,68 @@ fn initialize_writable_stream_object_fields<'s>(
         .map(|value| value.into())
         .unwrap_or_else(|| v8::null(scope).into());
     let strategy = v8::Array::new(scope, 13);
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_HIGH_WATER_MARK_INDEX,
         v8::Number::new(scope, high_water_mark).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_SIZE_ALGORITHM_INDEX,
         size_algorithm,
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_TOTAL_SIZE_INDEX,
         v8::Number::new(scope, 0.0).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_STORED_ERROR_INDEX,
         v8::undefined(scope).into(),
     );
     let pending_writes = v8::Array::new(scope, 0);
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_WRITES_INDEX,
         pending_writes.into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_START_PENDING_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_ERRORED_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_QUEUE_PUMP_STATE_INDEX,
         v8::Integer::new_from_unsigned(scope, 0).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_WRITES_HEAD_INDEX,
         v8::Integer::new_from_unsigned(scope, 0).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_CLOSE_REQUESTED_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_ERRORING_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_ABORT_INDEX,
         v8::undefined(scope).into(),
     );
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_CLOSE_INDEX,
         v8::undefined(scope).into(),
@@ -1020,7 +1020,7 @@ fn new_writable_stream_algorithms<'s>(
 ) -> v8::Local<'s, v8::Array> {
     let algorithms = v8::Array::new(scope, 6);
     for index in 0..6 {
-        let _ = algorithms.set_index(scope, index, v8::undefined(scope).into());
+        let _ = algorithms.set_own_index(scope, index, v8::undefined(scope).into());
     }
     algorithms
 }
@@ -1032,5 +1032,5 @@ fn set_callback_algorithm<'s>(
     callback: Option<crate::webidl::WebIdlCallbackFunction>,
 ) {
     let callback = callback_carrier_value(scope, callback);
-    let _ = algorithms.set_index(scope, index, callback);
+    let _ = algorithms.set_own_index(scope, index, callback);
 }

@@ -214,7 +214,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
             let array = v8::Array::new(scope, components.len() as i32);
             for (index, component) in components.iter().enumerate() {
                 if let Some(component) = v8_string(scope, component) {
-                    let _ = array.set_index(scope, index as u32, component.into());
+                    let _ = array.set_own_index(scope, index as u32, component.into());
                 }
             }
             let _ = resolver.resolve(scope, array.into());

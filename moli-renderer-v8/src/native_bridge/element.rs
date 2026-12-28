@@ -136,7 +136,7 @@ pub(crate) use shadow_dom::{
     ensure_shadow_root_adopted_style_sheets_initialized,
 };
 pub(crate) use styles::{
-    StyleMode, active_css_animation_transform_value, is_valid_timing_function,
+    StyleMode, active_css_animation_transform_value, normalize_timing_function_value,
     computed_style_properties_for_inspector_handle,
     computed_style_property_values_for_document_snapshot, css_animation_start_applies,
     cssom_style_entry_requires_structured_parser,

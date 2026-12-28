@@ -137,7 +137,7 @@ fn follow_signal<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8:
         created
     });
     let index = dependents.length();
-    let _ = dependents.set_index(scope, index, dependent.into());
+    let _ = dependents.set_own_index(scope, index, dependent.into());
 }
 
 /// `TaskSignal.priority`：返回当前优先级名称；接收者不是 TaskSignal 时抛 TypeError。

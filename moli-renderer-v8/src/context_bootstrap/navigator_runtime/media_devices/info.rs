@@ -68,7 +68,7 @@ pub(super) fn configured_devices<'s>(scope: &mut v8::PinScope<'s, '_>, receiver:
             if let Some(value) = v8_string(scope, text(key)) { set_private_value(scope, device, slot, value.into()); }
         }
         let index = devices.length();
-        let _ = devices.set_index(scope, index, device.into());
+        let _ = devices.set_own_index(scope, index, device.into());
     }
     devices
 }

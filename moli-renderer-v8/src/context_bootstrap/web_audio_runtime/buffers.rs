@@ -123,7 +123,7 @@ fn remember_context_compressor<'s>(
         .get(scope, v8str(scope, "length").into())
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
-    let _ = compressors.set_index(scope, length, node.into());
+    let _ = compressors.set_own_index(scope, length, node.into());
 }
 
 fn mark_context_compressors_rendered<'s>(
@@ -300,7 +300,7 @@ fn copy_analyser_data<'s>(
             AnalyserData::ByteTimeDomain => 128.0,
         };
         let value = v8::Number::new(scope, fill);
-        if array.set_index(scope, index as u32, value.into()).is_none() {
+        if array.set_own_index(scope, index as u32, value.into()).is_none() {
             return;
         }
     }
@@ -373,7 +373,7 @@ fn build_audio_buffer<'s>(
     let channel_data = v8::Array::new(scope, channel_count as i32);
     for channel in 0..channel_count {
         let data = build_channel_data_view(scope, length, has_input && channel == 0, channel == 0);
-        let _ = channel_data.set_index(scope, channel as u32, data.into());
+        let _ = channel_data.set_own_index(scope, channel as u32, data.into());
     }
     AudioBufferObjectDeclaration::new(
         length as f64,

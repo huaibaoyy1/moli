@@ -8,8 +8,7 @@ use crate::context_bootstrap::{
 };
 use crate::util::{
     callback_data_index_value, callback_data_item, context_host_ptr_from_global_bridge,
-    get_private_value, set_private_value, throw_type_error, v8_string, v8str,
-};
+    get_private_value, set_private_value, throw_type_error, v8_string};
 
 pub(crate) use bindings::{
     EventSourceTerminalMode, dispatch_event_source_message, event_source_active_request_id,

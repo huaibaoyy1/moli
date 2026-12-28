@@ -179,7 +179,7 @@ fn cache_add_fetched_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
         reject_type_error(scope, resolver, &format!("Failed to execute '{method}' on 'Cache': {reason}"));
         return;
     }
-    let _ = responses.set_index(scope, index, response.into());
+    let _ = responses.set_own_index(scope, index, response.into());
     if finish_cache_add_step(scope, job) {
         store_cache_add_responses(scope, job, resolver, requests, responses);
     }

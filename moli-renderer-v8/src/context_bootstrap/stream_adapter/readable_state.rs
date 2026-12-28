@@ -377,7 +377,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn enqueue_pending_read<'s>(
     let Some(pending) = pending_read_resolvers_array(scope, stream) else {
         return;
     };
-    let _ = pending.set_index(scope, pending.length(), entry.into());
+    let _ = pending.set_own_index(scope, pending.length(), entry.into());
 }
 
 pub(in crate::context_bootstrap) fn reject_pending_read_requests<'s>(
@@ -413,7 +413,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn enqueue_pending_closed_promi
     let Some(pending) = pending_closed_resolvers_array(scope, stream) else {
         return;
     };
-    let _ = pending.set_index(scope, pending.length(), entry.into());
+    let _ = pending.set_own_index(scope, pending.length(), entry.into());
 }
 
 pub(in crate::context_bootstrap) fn remove_pending_closed_promise<'s>(
@@ -432,7 +432,7 @@ pub(in crate::context_bootstrap) fn remove_pending_closed_promise<'s>(
         if candidate.strict_equals(entry.into()) {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     set_stream_slot_value(
         scope,
@@ -468,7 +468,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn dequeue_first_pending_read<'
     let next = v8::Array::new(scope, 0);
     for index in 1..pending.length() {
         if let Some(entry) = pending.get_index(scope, index) {
-            let _ = next.set_index(scope, next.length(), entry);
+            let _ = next.set_own_index(scope, next.length(), entry);
         }
     }
     set_stream_slot_value(

@@ -302,7 +302,7 @@ pub(in crate::context_bootstrap) fn finished_resolver_array<'s>(
     let finished = v8::Array::new(scope, results.len() as i32);
     for (index, result) in results.iter().enumerate() {
         let finished_resolver = v8::Local::new(scope, &result.finished_resolver);
-        let _ = finished.set_index(scope, index as u32, finished_resolver.into());
+        let _ = finished.set_own_index(scope, index as u32, finished_resolver.into());
     }
     finished
 }
@@ -330,9 +330,7 @@ fn queue_pending_traversal_intercept_settlement<'s>(
     let Some(result_object) = v8::Local::<v8::Object>::try_from(result).ok() else {
         return false;
     };
-    let Some(then) = result_object
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(then) = crate::context_bootstrap::navigation_result::HandlerThenable::new(scope, result_object)
     else {
         return false;
     };
@@ -360,7 +358,7 @@ fn queue_pending_traversal_intercept_settlement<'s>(
     else {
         return false;
     };
-    then.call(scope, result, &[on_fulfilled.into(), on_rejected.into()])
+    then.settle(scope, on_fulfilled, on_rejected)
         .is_some()
 }
 

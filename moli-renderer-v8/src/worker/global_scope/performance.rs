@@ -6,7 +6,7 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 const WORKER_PERFORMANCE_TIME_ORIGIN_SLOT: &str = crate::context_bootstrap::PERFORMANCE_TIME_ORIGIN_SLOT;
 
 /// Worker 全局对象上保存 `performance` 的私有槽，由原型访问器读取。
-pub(super) const WORKER_GLOBAL_PERFORMANCE_SLOT: &str = "__moliWorkerGlobalPerformance";
+pub(crate) const WORKER_GLOBAL_PERFORMANCE_SLOT: &str = "__moliWorkerGlobalPerformance";
 
 #[derive(WebApiObject)]
 #[webapi(plain)]

@@ -10,7 +10,7 @@ pub(in crate::context_bootstrap) fn throw_named_dom_exception(
 ///
 /// 参数：`node` 为边界容器，`offset` 为越界的偏移。前缀由异常传播回调补全，无返回值。
 pub(in crate::context_bootstrap) fn throw_boundary_offset_error<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, offset: u32) {
-    let node_type = crate::util::object_number_property(scope, node, "nodeType").unwrap_or(0.0) as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, node).unwrap_or(0);
     let length = matches!(node_type, 3 | 4 | 7 | 8).then(|| super::range_node_length(scope, node)).flatten();
     let message = match length {
         Some(length) => format!("The offset {offset} is larger than the node's length ({length})."),
@@ -21,6 +21,6 @@ pub(in crate::context_bootstrap) fn throw_boundary_offset_error<'s>(scope: &mut 
 
 /// 抛出“文档类型节点不能作边界”的 `InvalidNodeTypeError`；`node` 为页面传入的节点。
 pub(in crate::context_bootstrap) fn throw_boundary_node_type_error<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) {
-    let name = node.get(scope, crate::util::v8str(scope, "nodeName").into()).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+    let name = crate::native_bridge::node_name_text(scope, node);
     throw_named_dom_exception(scope, "InvalidNodeTypeError", &format!("The node provided is of type '{name}'."));
 }

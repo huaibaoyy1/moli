@@ -131,6 +131,7 @@ mod web_storage_handles;
 pub(crate) mod webidl;
 #[cfg(test)]
 mod webidl_callback_source_boundary_tests;
+mod web_animations;
 mod webidl_iterator;
 mod window_document_identity;
 mod window_host;

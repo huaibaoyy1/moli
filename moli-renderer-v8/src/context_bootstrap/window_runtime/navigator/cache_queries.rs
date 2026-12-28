@@ -380,7 +380,7 @@ fn cache_entries_to_request_array<'s>(
         let headers = headers_entries_to_init_array(scope, &entry.request.headers);
         init.set_string_property(scope, "headers", headers.into());
         let request = constructor.new_instance(scope, &[request_url.into(), init.into_value()])?;
-        if requests.set_index(scope, index as u32, request.into()) != Some(true) {
+        if requests.set_own_index(scope, index as u32, request.into()) != Some(true) {
             return None;
         }
     }
@@ -395,12 +395,12 @@ fn headers_entries_to_init_array<'s>(
     for (index, (name, value)) in entries.iter().enumerate() {
         let pair = v8::Array::new(scope, 2);
         if let Some(name) = v8_string(scope, name) {
-            let _ = pair.set_index(scope, 0, name.into());
+            let _ = pair.set_own_index(scope, 0, name.into());
         }
         if let Some(value) = v8_string(scope, value) {
-            let _ = pair.set_index(scope, 1, value.into());
+            let _ = pair.set_own_index(scope, 1, value.into());
         }
-        let _ = array.set_index(scope, index as u32, pair.into());
+        let _ = array.set_own_index(scope, index as u32, pair.into());
     }
     array
 }

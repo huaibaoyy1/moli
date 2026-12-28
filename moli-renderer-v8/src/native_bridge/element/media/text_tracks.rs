@@ -188,7 +188,7 @@ struct TextTrackTemplateDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TrackEventInitDeclaration<'scope> {
     track: v8::Local<'scope, v8::Object>,
 }
@@ -642,7 +642,7 @@ pub(in crate::native_bridge) fn media_add_text_track_callback<'s>(
     let media = args.this();
     let manual = manual_text_track_array(scope, media);
     let index = manual.length();
-    let _ = manual.set_index(scope, index, track.into());
+    let _ = manual.set_own_index(scope, index, track.into());
     if let Some(list) = get_private_value(scope, media, TEXT_TRACKS_CACHE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     {

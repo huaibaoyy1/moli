@@ -260,22 +260,8 @@ pub(super) fn window_request_animation_frame_callback<'s>(
         return;
     };
 
-    let global = scope.get_current_context().global(scope);
-    let now = current_animation_frame_time_ms(scope);
-    let target_timestamp =
-        get_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT)
-            .and_then(|value| value.number_value(scope))
-            .filter(|timestamp| *timestamp > now)
-            .unwrap_or_else(|| {
-                let timestamp = now + WINDOW_REQUEST_ANIMATION_FRAME_DELAY_MS as f64;
-                set_private_value(
-                    scope,
-                    global,
-                    WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT,
-                    v8::Number::new(scope, timestamp).into(),
-                );
-                timestamp
-            });
+    let now = crate::context_bootstrap::current_dom_time_millis(scope);
+    let target_timestamp = next_animation_frame_time(scope, now);
     let delay_ms = (target_timestamp - now).ceil().clamp(0.0, u32::MAX as f64) as u32;
     let runtime = unsafe { &mut *host_ptr };
     let timeout_id = runtime.queue_window_animation_frame_callback(

@@ -166,7 +166,7 @@ pub(crate) fn v8_string_array<'s>(
     let array = v8::Array::new(scope, values.len() as i32);
     for (index, value) in values.iter().enumerate() {
         if let Some(value) = v8_string(scope, value) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);

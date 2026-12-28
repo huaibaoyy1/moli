@@ -13,6 +13,7 @@ pub(crate) fn parse_object_attrs(attrs: &[syn::Attribute]) -> Result<ObjectAttrs
             }
             if meta.path.is_ident("interface")
                 || meta.path.is_ident("plain")
+                || meta.path.is_ident("dictionary")
                 || meta.path.is_ident("fragment")
             {
                 if parsed.role.is_some() {
@@ -22,6 +23,8 @@ pub(crate) fn parse_object_attrs(attrs: &[syn::Attribute]) -> Result<ObjectAttrs
                     ObjectRole::Instance(meta.value()?.parse()?)
                 } else if meta.path.is_ident("plain") {
                     ObjectRole::Plain
+                } else if meta.path.is_ident("dictionary") {
+                    ObjectRole::Dictionary
                 } else {
                     ObjectRole::Fragment
                 });

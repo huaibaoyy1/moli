@@ -110,58 +110,58 @@ fn tee_readable_stream_in_current_realm<'s>(
     let unset: v8::Local<v8::Value> = v8::undefined(scope).into();
     let tee_state = v8::Array::new_with_elements(scope, &[unset; 16]);
     let clone_flag = v8::Boolean::new(scope, clone_second);
-    let _ = tee_state.set_index(scope, STREAM_TEE_CLONE_SECOND_INDEX, clone_flag.into());
-    let _ = tee_state.set_index(scope, STREAM_TEE_BRANCH1_INDEX, branch1.into());
-    let _ = tee_state.set_index(scope, STREAM_TEE_BRANCH2_INDEX, branch2.into());
-    let _ = tee_state.set_index(scope, STREAM_TEE_ORIGINAL_INDEX, stream.into());
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_CLONE_SECOND_INDEX, clone_flag.into());
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_BRANCH1_INDEX, branch1.into());
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_BRANCH2_INDEX, branch2.into());
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_ORIGINAL_INDEX, stream.into());
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCEL_PROMISE_INDEX,
         cancel_promise.into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCEL_PENDING_INDEX,
         cancel_pending.into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCELED1_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCELED2_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = tee_state.set_index(scope, STREAM_TEE_REASON1_INDEX, v8::undefined(scope).into());
-    let _ = tee_state.set_index(scope, STREAM_TEE_REASON2_INDEX, v8::undefined(scope).into());
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_REASON1_INDEX, v8::undefined(scope).into());
+    let _ = tee_state.set_own_index(scope, STREAM_TEE_REASON2_INDEX, v8::undefined(scope).into());
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCEL_SETTLED_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_BYTE_STREAM_INDEX,
         v8::Boolean::new(scope, matches!(kind, TeeKind::Byte)).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_READING_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_BYOB_BRANCH_INDEX,
         v8::Integer::new_from_unsigned(scope, 0).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_READ_AGAIN1_INDEX,
         v8::Boolean::new(scope, false).into(),
     );
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_READ_AGAIN2_INDEX,
         v8::Boolean::new(scope, false).into(),
@@ -247,7 +247,7 @@ fn set_tee_read_again(
     branch: TeeBranch,
     value: bool,
 ) {
-    let _ = state.set_index(
+    let _ = state.set_own_index(
         scope,
         tee_read_again_slot(branch),
         v8::Boolean::new(scope, value).into(),
@@ -260,7 +260,7 @@ fn clear_tee_read_again(scope: &mut v8::PinScope<'_, '_>, state: v8::Local<'_, v
 }
 
 fn set_tee_reading(scope: &mut v8::PinScope<'_, '_>, state: v8::Local<'_, v8::Array>, value: bool) {
-    let _ = state.set_index(
+    let _ = state.set_own_index(
         scope,
         STREAM_TEE_READING_INDEX,
         v8::Boolean::new(scope, value).into(),
@@ -420,7 +420,7 @@ fn resolve_teed_readable_stream_cancel_promise<'s>(
     else {
         return;
     };
-    let _ = state.set_index(
+    let _ = state.set_own_index(
         scope,
         STREAM_TEE_CANCEL_SETTLED_INDEX,
         v8::Boolean::new(scope, true).into(),
@@ -464,12 +464,12 @@ fn install_readable_stream_tee_branch_cancel_algorithm<'s>(
         return;
     };
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(
+    let _ = data.set_own_index(
         scope,
         TEE_BRANCH_ALGORITHM_DATA_STATE_INDEX,
         tee_state.into(),
     );
-    let _ = data.set_index(
+    let _ = data.set_own_index(
         scope,
         TEE_BRANCH_ALGORITHM_DATA_BRANCH_INDEX,
         v8::Integer::new_from_unsigned(scope, branch_index).into(),
@@ -488,17 +488,17 @@ fn install_readable_stream_tee_branch_cancel_algorithm<'s>(
     ) else {
         return;
     };
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_SOURCE_INDEX,
         tee_state.into(),
     );
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_PULL_INDEX,
         pull_algorithm.into(),
     );
-    let _ = algorithms.set_index(
+    let _ = algorithms.set_own_index(
         scope,
         READABLE_STREAM_ALGORITHM_CANCEL_INDEX,
         cancel_algorithm.into(),
@@ -606,8 +606,8 @@ fn readable_default_stream_tee_chunk_steps<'s>(
         return;
     };
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(scope, TEE_READ_MICROTASK_STATE_INDEX, tee_state.into());
-    let _ = data.set_index(scope, TEE_READ_MICROTASK_CHUNK_INDEX, args.get(0));
+    let _ = data.set_own_index(scope, TEE_READ_MICROTASK_STATE_INDEX, tee_state.into());
+    let _ = data.set_own_index(scope, TEE_READ_MICROTASK_CHUNK_INDEX, args.get(0));
     let StreamOwnerPublication::Published(callback) = build_required_stream_callback(
         scope,
         v8::Function::builder(readable_default_stream_tee_chunk_microtask).data(data.into()),
@@ -820,7 +820,7 @@ fn start_readable_byte_stream_tee_read<'s>(
             let Some(view) = readable_byte_stream_pending_byob_view(scope, branch_stream) else {
                 return;
             };
-            let _ = tee_state.set_index(
+            let _ = tee_state.set_own_index(
                 scope,
                 STREAM_TEE_BYOB_BRANCH_INDEX,
                 v8::Integer::new_from_unsigned(scope, branch.index() + 1).into(),
@@ -829,7 +829,7 @@ fn start_readable_byte_stream_tee_read<'s>(
             perform_read_into_byte_stream(scope, original, view, 1, request)
         }
         ByteReadMode::Default => {
-            let _ = tee_state.set_index(
+            let _ = tee_state.set_own_index(
                 scope,
                 STREAM_TEE_BYOB_BRANCH_INDEX,
                 v8::Integer::new_from_unsigned(scope, 0).into(),
@@ -853,8 +853,8 @@ fn readable_byte_stream_tee_chunk_steps<'s>(
         return;
     };
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(scope, TEE_READ_MICROTASK_STATE_INDEX, tee_state.into());
-    let _ = data.set_index(scope, TEE_READ_MICROTASK_CHUNK_INDEX, args.get(0));
+    let _ = data.set_own_index(scope, TEE_READ_MICROTASK_STATE_INDEX, tee_state.into());
+    let _ = data.set_own_index(scope, TEE_READ_MICROTASK_CHUNK_INDEX, args.get(0));
     let StreamOwnerPublication::Published(callback) = build_required_stream_callback(
         scope,
         v8::Function::builder(readable_byte_stream_tee_chunk_microtask).data(data.into()),
@@ -1118,8 +1118,8 @@ fn readable_stream_tee_branch_cancel_callback<'s>(
         TeeBranch::First => (STREAM_TEE_CANCELED1_INDEX, STREAM_TEE_REASON1_INDEX),
         TeeBranch::Second => (STREAM_TEE_CANCELED2_INDEX, STREAM_TEE_REASON2_INDEX),
     };
-    let _ = tee_state.set_index(scope, canceled_index, v8::Boolean::new(scope, true).into());
-    let _ = tee_state.set_index(scope, reason_index, reason);
+    let _ = tee_state.set_own_index(scope, canceled_index, v8::Boolean::new(scope, true).into());
+    let _ = tee_state.set_own_index(scope, reason_index, reason);
 
     if matches!(plan, BranchCancelPlan::RecordReasonAndCancelSource) {
         resolve_readable_stream_tee_cancel_from_original(scope, tee_state);
@@ -1154,7 +1154,7 @@ fn resolve_readable_stream_tee_cancel_from_original<'s>(
         .unwrap_or_else(|| v8::undefined(scope).into());
     // 组合取消原因按规范用 CreateArrayFromList 建立自有元素，页面改写的 Array.prototype 下标访问器无法替换原因。
     let composite_reason = v8::Array::new_with_elements(scope, &[reason1, reason2]);
-    let _ = tee_state.set_index(
+    let _ = tee_state.set_own_index(
         scope,
         STREAM_TEE_CANCEL_SETTLED_INDEX,
         v8::Boolean::new(scope, true).into(),

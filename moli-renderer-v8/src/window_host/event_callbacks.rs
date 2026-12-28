@@ -63,16 +63,6 @@ pub(super) fn event_target_add_event_listener_callback<'s>(
     ) else {
         return;
     };
-    if call.event_type == "selectionchange"
-        && target == EventTargetHandle::Node(host.document_handle())
-    {
-        define_non_enumerable_static_bool_property(
-            scope,
-            args.this(),
-            DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT,
-            true,
-        );
-    }
     if let Some(signal) = signal {
         host.register_abort_target_listener(
             scope,

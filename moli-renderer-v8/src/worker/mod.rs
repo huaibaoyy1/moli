@@ -16,7 +16,7 @@ mod file_reading_tasks;
 mod global_scope;
 pub(crate) mod global_count;
 pub(crate) mod init_scripts;
-pub(crate) use global_scope::build_worker_performance_template;
+pub(crate) use global_scope::{WORKER_GLOBAL_PERFORMANCE_SLOT, build_worker_performance_template};
 pub(crate) use global_scope::service_worker_cookie_source;
 pub(crate) use global_scope::worker_fetch_callback;
 mod handle;

@@ -26,7 +26,7 @@ fn snapshots(scope:&mut v8::PinScope<'_,'_>) -> Option<Vec<TimerControlSnapshot>
 fn list<'s>(scope:&mut v8::PinScope<'s,'_>,_args:v8::FunctionCallbackArguments<'s>,mut rv:v8::ReturnValue<'s,v8::Value>) {
     let Some(timers)=snapshots(scope) else { throw_type_error(scope,"timer owner is unavailable"); return; };
     let result=v8::Array::new(scope,timers.len() as i32);
-    for (index,timer) in timers.into_iter().enumerate() { let object=v8::Object::new(scope); for (key,value) in [("id",timer.id as f64),("remainingMs",timer.remaining_ms)] { let value=v8::Number::new(scope,value); object.create_data_property(scope,v8str(scope,key).into(),value.into()); } for (key,value) in [("interval",timer.interval),("paused",timer.paused)] { let value=v8::Boolean::new(scope,value); object.create_data_property(scope,v8str(scope,key).into(),value.into()); } result.set_index(scope,index as u32,object.into()); }
+    for (index,timer) in timers.into_iter().enumerate() { let object=v8::Object::new(scope); for (key,value) in [("id",timer.id as f64),("remainingMs",timer.remaining_ms)] { let value=v8::Number::new(scope,value); object.create_data_property(scope,v8str(scope,key).into(),value.into()); } for (key,value) in [("interval",timer.interval),("paused",timer.paused)] { let value=v8::Boolean::new(scope,value); object.create_data_property(scope,v8str(scope,key).into(),value.into()); } result.set_own_index(scope,index as u32,object.into()); }
     rv.set(result.into());
 }
 /// 校验并控制timer；参数为action及是否批量，返回bool或数量，非法ID报TypeError，已取消ID返回false。

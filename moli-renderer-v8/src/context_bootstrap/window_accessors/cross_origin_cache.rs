@@ -55,7 +55,7 @@ pub(crate) fn cached_cross_origin_window_surface<'s>(
             let map = constructor
                 .new_instance(scope, &[])
                 .expect("intrinsic WeakMap construction");
-            assert_eq!(cache.set_index(scope, 0, map.into()), Some(true));
+            assert_eq!(cache.set_own_index(scope, 0, map.into()), Some(true));
             map
         } else {
             v8::Local::<v8::Object>::try_from(value).expect("Window surface WeakMap")

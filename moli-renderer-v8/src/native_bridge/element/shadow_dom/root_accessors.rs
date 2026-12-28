@@ -68,7 +68,7 @@ fn set_array_contents<'s>(
     values: &[v8::Local<'s, v8::Value>],
 ) {
     for (index, value) in values.iter().enumerate() {
-        let _ = array.set_index(scope, index as u32, *value);
+        let _ = array.set_own_index(scope, index as u32, *value);
     }
     let mut index = values.len() as u32;
     while index < array.length() {

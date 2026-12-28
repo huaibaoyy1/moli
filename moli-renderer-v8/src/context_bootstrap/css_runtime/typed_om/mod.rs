@@ -27,3 +27,8 @@ pub(in crate::context_bootstrap) fn install_css_typed_om_template_bindings<'s>(
     map::install_computed_style_map_template_bindings(scope, template, interface_name);
     values::install_typed_value_template_bindings(scope, template, interface_name);
 }
+
+/// `CSSUnitValue` 的数值与单位；其他 CSS 数值类型返回 `None`。
+pub(in crate::context_bootstrap) fn css_unit_value<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Object>) -> Option<(f64, String)> {
+    Some((values::css_unit_value_number(scope, value)?, values::css_unit_value_unit(scope, value)?))
+}

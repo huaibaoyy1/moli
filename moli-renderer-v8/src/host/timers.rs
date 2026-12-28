@@ -27,7 +27,7 @@ use moli_time::{TimerId, TimerScheduler};
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TimerErrorEventInitDeclaration<'scope> {
     cancelable: bool,
     bubbles: bool,

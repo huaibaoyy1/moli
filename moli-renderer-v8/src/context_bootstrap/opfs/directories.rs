@@ -437,9 +437,9 @@ fn settle_directory_iterator_next<'s>(
         IteratorMode::Entries => {
             let pair = v8::Array::new(scope, 2);
             if let Some(name) = v8_string(scope, &entry.name) {
-                let _ = pair.set_index(scope, 0, name.into());
+                let _ = pair.set_own_index(scope, 0, name.into());
             }
-            let _ = pair.set_index(scope, 1, handle.into());
+            let _ = pair.set_own_index(scope, 1, handle.into());
             pair.into()
         }
         IteratorMode::Keys => v8_string(scope, &entry.name)

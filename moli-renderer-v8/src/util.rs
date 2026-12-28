@@ -3,13 +3,13 @@ use super::native_bridge::JsContextHost;
 pub use moli_v8_util::{
     array_contains_strict, array_push_value, call_object_method, callback_data_index_value,
     callback_data_item, constructor_object, constructor_prototype, constructor_prototype_object,
-    define_non_enumerable_static_bool_property, define_non_enumerable_static_property,
+    define_non_enumerable_static_property,
     get_own_static_property, get_private_object, get_private_value, get_property,
     global_constructor_object, global_constructor_prototype,
     initialize_ecmascript_intrinsic_registry, new_null_prototype_object, object_bool_property,
     object_chain_contains, object_defined_string_property, object_non_empty_string_property,
-    object_number_property, object_own_static_bool_property, object_own_static_property_as_array,
-    object_own_static_string_property, object_property_as_array, object_property_as_object,
+    object_number_property, 
+    object_property_as_array, object_property_as_object,
     object_string_property, private_key, register_ecmascript_intrinsic,
     registered_ecmascript_constructor, registered_ecmascript_prototype, set_null_prototype,
     set_private_value, throw_range_error, throw_type_error, v8_json_parse, v8_string, v8str,
@@ -108,7 +108,7 @@ impl RealmObjectHandle {
                 set_private_value(scope, anchor, ROOTS, roots.into());
                 roots
             });
-        roots.set_index(scope, roots.length(), object.into());
+        roots.set_own_index(scope, roots.length(), object.into());
         Self::Traced(v8::Weak::new(scope, object))
     }
 

@@ -17,7 +17,7 @@ use crate::structured_clone::V8StructuredClonePayload;
 use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct FetchAbortListenerOptionsDeclaration {
     #[webapi(init = true)]
     once: (),

@@ -318,7 +318,7 @@ pub(in crate::native_bridge) fn build_collection_wrapper<'s>(
         let item = v8::Local::new(scope, item_global);
         assert!(
             wrapper
-                .set_index(scope, index as u32, item)
+                .set_own_index(scope, index as u32, item)
                 .is_some_and(|updated| updated),
             "failed to install static collection index `{index}`"
         );

@@ -57,12 +57,12 @@ pub(super) fn post_to_port<'s>(
     let port_id = message_port_id_from_object(scope, port)
         .ok_or(MessageError::State("missing transfer port id"))?;
     let envelope = v8::Array::new(scope, 2);
-    let _ = envelope.set_index(
+    let _ = envelope.set_own_index(
         scope,
         0,
         v8::Integer::new_from_unsigned(scope, kind.wire_code()).into(),
     );
-    let _ = envelope.set_index(scope, 1, value);
+    let _ = envelope.set_own_index(scope, 1, value);
     let payload: V8StructuredClonePayload = {
         let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
         let mut scope = try_catch.init();

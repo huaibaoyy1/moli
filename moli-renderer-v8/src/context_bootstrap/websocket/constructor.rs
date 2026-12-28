@@ -89,7 +89,7 @@ struct WebSocketStreamAbortListenerDataDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct WebSocketStreamAbortListenerOptionsDeclaration {
     #[webapi(data_property, enumerable)]
     once: bool,

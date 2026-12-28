@@ -128,7 +128,7 @@ mod nested_workers;
 mod network_state;
 mod origin;
 mod performance;
-pub(crate) use performance::build_worker_performance_template;
+pub(crate) use performance::{WORKER_GLOBAL_PERFORMANCE_SLOT, build_worker_performance_template};
 mod service_worker_api;
 mod service_worker_results;
 mod state;
@@ -185,7 +185,6 @@ pub(super) use event_handlers::{WORKER_GLOBAL_LISTENERS_SLOT, service_worker_fet
 use extendable_events::install_service_worker_extendable_event_constructors;
 pub(crate) use extendable_events::new_service_worker_extendable_message_event;
 pub(crate) use extendable_events::new_service_worker_extendable_event;
-pub(crate) use extendable_events::service_worker_extendable_event_prototype;
 pub(super) use extendable_events::{
     initialize_extendable_event_object,
     PendingServiceWorkerFetchEvent, PendingServiceWorkerLifecycleEvent,

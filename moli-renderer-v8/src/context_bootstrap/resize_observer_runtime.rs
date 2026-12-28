@@ -230,7 +230,7 @@ pub(super) fn resize_observer_observe_callback<'s>(
     };
     let record = build_observed_record(scope, parsed.target, parsed.options.observed_box);
     let index = observed_record_index(scope, targets, parsed.target.into()).unwrap_or_else(|| targets.length());
-    let _ = targets.set_index(scope, index, record.into());
+    let _ = targets.set_own_index(scope, index, record.into());
     push_object_to_global_registry(scope, RESIZE_OBSERVER_REGISTRY_SLOT, args.this());
     queue_resize_observer_delivery(scope, args.this());
     rv.set_undefined();
@@ -257,7 +257,7 @@ pub(super) fn resize_observer_unobserve_callback<'s>(
         if observed_record_matches_target(scope, candidate, target) {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     set_resize_observer_targets(scope, args.this(), next);
     if next.length() == 0 {
@@ -761,7 +761,7 @@ fn remove_resize_observer_from_registry(
         if candidate.strict_equals(observer.into()) {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     let global = scope.get_current_context().global(scope);
     set_private_value(scope, global, RESIZE_OBSERVER_REGISTRY_SLOT, next.into());

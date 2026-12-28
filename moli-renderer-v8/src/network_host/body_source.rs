@@ -5,7 +5,7 @@ use crate::context_bootstrap::{
 };
 use crate::protocol_types::SubresourceResponseBody;
 use crate::types::NetworkBodySourceId;
-use crate::util::{PendingPromiseResolver, RealmObjectHandle, get_private_value, set_private_value};
+use crate::util::{PendingPromiseResolver, get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use crate::worker::get_worker_state;
 use std::collections::{HashMap, HashSet};
@@ -1501,8 +1501,8 @@ fn body_settlement_data<'s>(scope: &mut v8::PinScope<'s, '_>, resolver: v8::Loca
 /// 正文流读完或失败；转换与兑现放到微任务，错误因此没有页面堆栈帧，与 Chrome 一致。
 fn body_stream_finished_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let Ok(data) = v8::Local::<v8::Array>::try_from(args.data()) else { return };
-    let _ = data.set_index(scope, SETTLEMENT_RESULT, args.get(0));
-    let _ = data.set_index(scope, SETTLEMENT_REASON, args.get(1));
+    let _ = data.set_own_index(scope, SETTLEMENT_RESULT, args.get(0));
+    let _ = data.set_own_index(scope, SETTLEMENT_REASON, args.get(1));
     if let Some(settle) = v8::Function::builder(body_settlement_callback).data(data.into()).build(scope) { scope.enqueue_microtask(settle); }
 }
 
@@ -1530,7 +1530,7 @@ fn resolve_body_materialization_later<'s>(scope: &mut v8::PinScope<'s, '_>, reso
     let settle = body_settlement_data(scope, resolver, &kind, false).and_then(|data| {
         let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
         let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
-        data.set_index(scope, SETTLEMENT_RESULT, buffer.into())?;
+        data.set_own_index(scope, SETTLEMENT_RESULT, buffer.into())?;
         v8::Function::builder(body_settlement_callback).data(data.into()).build(scope)
     });
     if let Some(settle) = settle { scope.enqueue_microtask(settle); }

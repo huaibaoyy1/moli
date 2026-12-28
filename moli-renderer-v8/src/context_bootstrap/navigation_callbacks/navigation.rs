@@ -861,9 +861,7 @@ pub(in crate::context_bootstrap) fn queue_pending_precommit_same_document_naviga
     let Some(result_object) = v8::Local::<v8::Object>::try_from(precommit_result).ok() else {
         return false;
     };
-    let Some(then) = result_object
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(then) = crate::context_bootstrap::navigation_result::HandlerThenable::new(scope, result_object)
     else {
         return false;
     };
@@ -940,13 +938,7 @@ pub(in crate::context_bootstrap) fn queue_pending_precommit_same_document_naviga
         }
         return false;
     };
-    let queued = then
-        .call(
-            scope,
-            precommit_result,
-            &[on_fulfilled.into(), on_rejected.into()],
-        )
-        .is_some();
+    let queued = then.settle(scope, on_fulfilled, on_rejected).is_some();
     if !queued {
         cancel_precommit_commit_attempt(scope, data);
         set_pending_precommit_commit_active(scope, navigation, data, false);
@@ -1458,9 +1450,7 @@ pub(in crate::context_bootstrap) fn settle_intercepted_same_document_navigation<
         );
         return;
     };
-    let Some(then) = result_object
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(then) = crate::context_bootstrap::navigation_result::HandlerThenable::new(scope, result_object)
     else {
         complete_intercept_settlement_attempt(scope, data);
         set_intercept_settlement_active(scope, navigation, data, false);
@@ -1515,8 +1505,7 @@ pub(in crate::context_bootstrap) fn settle_intercepted_same_document_navigation<
         );
         return;
     };
-    if then
-        .call(scope, result, &[on_fulfilled.into(), on_rejected.into()])
+    if then.settle(scope, on_fulfilled, on_rejected)
         .is_none()
     {
         cancel_intercept_settlement_attempt(scope, data);

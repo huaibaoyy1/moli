@@ -696,7 +696,7 @@ fn write_frequency_response<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Fun
         let (magnitude, phase) = filter.response(f64::from(frequency) / nyquist);
         for (array, value) in [(arrays[1], magnitude), (arrays[2], phase)] {
             let value = number(scope, f64::from(value));
-            if array.set_index(scope, index as u32, value).is_none() { return; }
+            if array.set_own_index(scope, index as u32, value).is_none() { return; }
         }
     }
 }

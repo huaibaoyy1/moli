@@ -40,7 +40,6 @@ use crate::types::{
     SubresourceRequestInitiatorType, SubresourceResourceType, SubresourceResponseBody,
     SubresourceResponseBodyWriter,
 };
-use crate::util::v8_string;
 
 #[derive(Clone, Copy)]
 enum WorkerOwnedFetchTarget {

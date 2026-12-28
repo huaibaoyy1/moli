@@ -227,7 +227,7 @@ fn initialize_clipboard_item<'s>(
         };
         if raw_data.create_data_property(scope, key.into(), promise.into()) != Some(true)
             || data.create_data_property(scope, key.into(), normalized.into()) != Some(true)
-            || types.set_index(scope, index as u32, key.into()) != Some(true)
+            || types.set_own_index(scope, index as u32, key.into()) != Some(true)
         {
             return false;
         }

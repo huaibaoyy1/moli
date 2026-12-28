@@ -79,7 +79,7 @@ pub(crate) fn set_media_list_from_text<'s>(
     );
     for (index, item) in items.iter().enumerate() {
         if let Some(value) = v8_string(scope, item) {
-            let _ = list.set_index(scope, index as u32, value.into());
+            let _ = list.set_own_index(scope, index as u32, value.into());
         }
     }
     if sync_rule {

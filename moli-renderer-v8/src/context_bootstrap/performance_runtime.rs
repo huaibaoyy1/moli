@@ -150,10 +150,9 @@ pub(super) fn ensure_current_performance_for_api<'s>(
     if window_state::current_window_performance_time_origin_seed(scope).is_some() {
         return ensure_current_window_performance(scope).ok();
     }
+    // Worker 没有窗口的惰性槽，直接取它自己的原生对象，不读网页可改写的 `performance`。
     let global = scope.get_current_context().global(scope);
-    global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    crate::util::get_private_object(scope, global, crate::worker::WORKER_GLOBAL_PERFORMANCE_SLOT)
 }
 
 pub(in crate::context_bootstrap) struct WindowNavigationTimingSnapshot {
@@ -198,13 +197,8 @@ pub(crate) fn current_performance_time_origin(scope: &mut v8::PinScope<'_, '_>) 
     if let Some(time_origin) = window_state::current_window_performance_time_origin_seed(scope) {
         return time_origin;
     }
-    let global = scope.get_current_context().global(scope);
-    global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .and_then(|performance| {
-            performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT)
-        })
+    ensure_current_performance_for_api(scope)
+        .and_then(|performance| performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT))
         .unwrap_or(0.0)
 }
 

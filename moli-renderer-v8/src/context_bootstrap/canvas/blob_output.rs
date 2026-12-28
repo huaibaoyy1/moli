@@ -22,7 +22,7 @@ pub(super) fn to_blob_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::F
     let mime = if args.get(1).is_undefined() { None } else { let Some(value)=args.get(1).to_string(scope) else { return; }; Some(value.to_rust_string_lossy(scope).to_ascii_lowercase()) };
     let canvas=args.this(); let Some(realm)=canvas.get_creation_context(scope) else { return; }; let scope=&mut v8::ContextScope::new(scope,realm);
     let value = if canvas_like_dimensions(scope,canvas).is_some_and(|(w,h)|w==0||h==0) { v8::null(scope).into() } else { let (bytes,mime)=blob_bytes(scope,canvas,mime.as_deref()); let Some(blob)=build_blob_object(scope,bytes,mime) else { return; }; blob.into() };
-    let data=v8::Array::new(scope,2);let _=data.set_index(scope,0,callback.into());let _=data.set_index(scope,1,value);
+    let data=v8::Array::new(scope,2);let _=data.set_own_index(scope,0,callback.into());let _=data.set_own_index(scope,1,value);
     let Some(task)=v8::Function::builder(deliver_blob).data(data.into()).build(scope) else { return; };
     let _=super::super::file_api::queue_file_reading_task(scope,crate::page_task_queue::RendererPageFileReadingTaskKind::BlobRead,task);
 }

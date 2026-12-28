@@ -19,7 +19,7 @@ pub(crate) use signal::{
     abort_signal_throw_if_aborted_callback,
 };
 pub(crate) use statics::{
-    abort_signal_any_callback, abort_signal_static_abort_callback, abort_signal_timeout_callback,
+    abort_signal_any_callback, abort_signal_static_abort_callback, abort_signal_timeout_callback, new_dependent_signal,
 };
 
 const ABORT_SIGNAL_ID_SLOT: &str = "__lmAbortSignalId";

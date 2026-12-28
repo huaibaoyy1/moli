@@ -74,41 +74,27 @@ pub(crate) fn abort_signal_any_callback<'s>(
     let Some(parsed) = webidl::parse_args::<abort_signal::AnyArgs<'s>>(scope, &args) else {
         return;
     };
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        rv.set_null();
-        return;
-    };
-    let host = unsafe { &mut *host_ptr };
-    let Some(signal) = create_signal(scope, host, false, None) else {
-        rv.set_null();
-        return;
-    };
-    let Some(composite_signal_id) = AbortStore::signal_id_from_object(scope, signal) else {
-        rv.set_null();
-        return;
-    };
-
-    let signals = parsed.signals;
-
-    for source_signal in &signals {
-        if !AbortStore::signal_aborted_from_object(scope, *source_signal) {
-            continue;
-        }
-        let reason = AbortStore::signal_reason_from_object(scope, *source_signal)
-            .unwrap_or_else(|| v8::undefined(scope).into());
-        crate::native_bridge::abort::abort_signal(scope, signal, reason);
-        rv.set(signal.into());
-        return;
+    match new_dependent_signal(scope, parsed.signals) {
+        Some(signal) => rv.set(signal.into()),
+        None => rv.set_null(),
     }
+}
 
-    host.native_bridge_mut().abort.set_signal_sources(
-        composite_signal_id,
-        signals
-            .into_iter()
-            .filter_map(|signal| AbortStore::signal_id_from_object(scope, signal)),
-    );
-
-    rv.set(signal.into());
+/// 创建依赖 `sources` 的信号：任一来源中止时随之中止，没有来源时就是普通信号。
+pub(crate) fn new_dependent_signal<'s>(scope: &mut v8::PinScope<'s, '_>, sources: Vec<v8::Local<'s, v8::Object>>) -> Option<v8::Local<'s, v8::Object>> {
+    let host = unsafe { &mut *context_host_ptr_from_global_bridge(scope)? };
+    let signal = create_signal(scope, host, false, None)?;
+    let signal_id = AbortStore::signal_id_from_object(scope, signal)?;
+    if let Some(source) = sources.iter().find(|source| AbortStore::signal_aborted_from_object(scope, **source)) {
+        let reason = AbortStore::signal_reason_from_object(scope, *source).unwrap_or_else(|| v8::undefined(scope).into());
+        crate::native_bridge::abort::abort_signal(scope, signal, reason);
+        return Some(signal);
+    }
+    let sources = sources.into_iter().filter_map(|source| AbortStore::signal_id_from_object(scope, source)).collect::<Vec<_>>();
+    if !sources.is_empty() {
+        host.native_bridge_mut().abort.set_signal_sources(signal_id, sources);
+    }
+    Some(signal)
 }
 
 fn abort_signal_timeout_fire_native_callback(

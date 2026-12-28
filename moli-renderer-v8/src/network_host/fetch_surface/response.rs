@@ -401,31 +401,3 @@ fn clone_response_readable_stream_body<'s>(
     Ok(Some(clone_branch.into()))
 }
 
-pub(in crate::network_host) fn new_abort_signal_for_request<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let ctor =
-        crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "AbortController")
-            .ok()?;
-    let controller = ctor.new_instance(scope, &[])?;
-    controller.get(scope, v8str(scope, "signal").into())
-}
-
-pub(in crate::network_host) fn new_abort_signal_for_request_with_source<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    source: Option<v8::Local<'s, v8::Object>>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let Some(source) = source else {
-        return new_abort_signal_for_request(scope);
-    };
-    let abort_signal_ctor =
-        crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "AbortSignal")
-            .ok()?;
-    let any = abort_signal_ctor
-        .get(scope, v8str(scope, "any").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let signals = v8::Array::new(scope, 1);
-    let _ = signals.set_index(scope, 0, source.into());
-    any.call(scope, abort_signal_ctor.into(), &[signals.into()])
-}
-

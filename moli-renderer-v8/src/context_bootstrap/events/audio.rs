@@ -5,7 +5,7 @@ use super::{
     initialize_event_wrapper, new_event_state, set_event_private_value,
 };
 use crate::{
-    util::{new_null_prototype_object, throw_type_error, v8str},
+    util::{new_null_prototype_object, v8str},
     web_api_interfaces, webidl,
 };
 use moli_webapi_declare::WebApiFunctionTemplate;

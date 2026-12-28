@@ -1,7 +1,6 @@
 use super::{
     SIMPLE_EVENT_TARGET_SLOT,
-    simple_event_target_add_event_listener_callback, simple_event_target_dispatch_event_callback,
-    simple_event_target_remove_event_listener_callback, simple_object_event_set_ordered_handler,
+    simple_object_event_set_ordered_handler,
     structured_clone_value_for_storage,
 };
 use crate::web_api_interfaces;
@@ -936,7 +935,7 @@ fn notification_vibrate_array<'s>(
 ) -> v8::Local<'s, v8::Array> {
     let array = v8::Array::new(scope, vibrate.len() as i32);
     for (index, value) in vibrate.iter().copied().enumerate() {
-        let _ = array.set_index(
+        let _ = array.set_own_index(
             scope,
             index as u32,
             v8::Integer::new_from_unsigned(scope, value).into(),
@@ -967,7 +966,7 @@ fn notification_actions_array<'s>(
         {
             object.set_string_property(scope, "navigate", value.into());
         }
-        let _ = array.set_index(scope, index as u32, object.into_value());
+        let _ = array.set_own_index(scope, index as u32, object.into_value());
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array

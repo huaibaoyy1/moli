@@ -356,13 +356,7 @@ pub(in crate::context_bootstrap) fn new_writable_stream_controller_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Object> {
-    let abort_controller = crate::context_bootstrap::native_interface_constructor(scope, "AbortController")
-        .and_then(|constructor| constructor.new_instance(scope, &[]))
-        .expect("AbortController must be installed before WritableStream");
-    let signal = abort_controller
-        .get(scope, v8str(scope, "signal").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .expect("AbortController must expose its signal");
+    let signal = crate::abort_signal_route::new_abort_signal(scope, Vec::new()).expect("AbortSignal must be installed before WritableStream");
     WritableStreamControllerObjectDeclaration::new(stream, signal)
         .bind(scope)
         .expect("WritableStreamDefaultController declaration should bind")

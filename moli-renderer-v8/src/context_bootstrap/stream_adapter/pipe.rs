@@ -569,13 +569,13 @@ fn pipe_shutdown_action_reaction_data<'s>(
     operation: PipeShutdownOperation,
 ) -> v8::Local<'s, v8::Array> {
     let data = v8::Array::new(scope, 2);
-    data.set_index(scope, 0, owner.object().into())
+    data.set_own_index(scope, 0, owner.object().into())
         .expect("pipe shutdown reaction owner must publish");
     let operation = match operation {
         PipeShutdownOperation::Destination => 0,
         PipeShutdownOperation::Source => 1,
     };
-    data.set_index(
+    data.set_own_index(
         scope,
         1,
         v8::Integer::new_from_unsigned(scope, operation).into(),

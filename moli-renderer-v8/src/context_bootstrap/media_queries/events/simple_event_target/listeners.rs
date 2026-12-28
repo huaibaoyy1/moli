@@ -268,7 +268,7 @@ fn simple_object_event_target_register_resolved_listener<'s>(
             options.once,
             options.passive.unwrap_or(false),
         );
-        let _ = listeners.set_index(scope, listeners.length(), entry.into());
+        let _ = listeners.set_own_index(scope, listeners.length(), entry.into());
         Some(entry)
     } else {
         None
@@ -662,7 +662,7 @@ pub(crate) fn simple_object_event_set_ordered_handler<'s>(
             incumbent_context_anchor,
         );
         set_private_value(scope, entry, HANDLER_TARGET_SLOT, target.into());
-        let _ = listeners.set_index(scope, listeners.length(), entry.into());
+        let _ = listeners.set_own_index(scope, listeners.length(), entry.into());
         ensure_simple_object_event_type_order(scope, target, slot_name, event_type);
         return;
     }
@@ -678,7 +678,7 @@ pub(crate) fn simple_object_event_set_ordered_handler<'s>(
         {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     if let Some(registry) = simple_object_event_listener_registry(scope, target, slot_name, false)
         && let Some(key) = v8_string(scope, event_type)
@@ -728,7 +728,7 @@ pub(crate) fn simple_object_event_remove_listener_value_for_type<'s>(
             unregister_simple_object_event_listener_abort_algorithm(scope, candidate);
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     if let Some(key) = v8_string(scope, event_type) {
         let _ = registry.set(scope, key.into(), next.into());
@@ -823,7 +823,7 @@ fn ensure_simple_object_event_type_order<'s>(
         }
     }
     if let Some(event_type) = v8_string(scope, event_type) {
-        let _ = order.set_index(scope, order.length(), event_type.into());
+        let _ = order.set_own_index(scope, order.length(), event_type.into());
     }
 }
 
@@ -846,7 +846,7 @@ fn remove_simple_object_event_type_order<'s>(
         {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     set_private_value(
         scope,

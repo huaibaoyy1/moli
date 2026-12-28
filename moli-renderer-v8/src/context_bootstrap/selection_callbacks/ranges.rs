@@ -240,7 +240,7 @@ pub(in crate::context_bootstrap) fn selection_get_composed_ranges_callback<'s>(
         return;
     };
     let ranges = v8::Array::new(scope, 1);
-    let _ = ranges.set_index(scope, 0, static_range.into());
+    let _ = ranges.set_own_index(scope, 0, static_range.into());
     rv.set(ranges.into());
 }
 

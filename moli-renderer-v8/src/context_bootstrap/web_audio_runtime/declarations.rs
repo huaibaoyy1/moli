@@ -98,14 +98,14 @@ struct AudioWorkletWorkerCallbackDataDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct AudioWorkletBlobOptionsDeclaration {
     #[webapi(data_property = "type")]
     kind: &'static str,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct AudioWorkletWorkerOptionsDeclaration {
     #[webapi(data_property = "type")]
     kind: &'static str,

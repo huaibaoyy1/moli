@@ -60,7 +60,7 @@ pub(crate) enum PopupClassicScriptLoadApplication {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct LightweightPopupPopStateInitDeclaration<'scope> {
     #[webapi(data_property)]
     state: v8::Local<'scope, v8::Value>,

@@ -19,7 +19,7 @@ use crate::{
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct FormDataEventInitDeclaration<'scope> {
     form_data: v8::Local<'scope, v8::Object>,
     bubbles: bool,

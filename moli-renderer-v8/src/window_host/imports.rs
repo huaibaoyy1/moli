@@ -1,6 +1,5 @@
 use super::{
     context_bootstrap::CHILD_BROWSING_CONTEXT_HANDLE_SLOT as WINDOW_CHILD_CONTEXT_HANDLE_SLOT,
-    context_bootstrap::DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT,
     context_bootstrap::PERFORMANCE_TIME_ORIGIN_SLOT,
     context_bootstrap::current_performance_time_origin,
     context_bootstrap::dom_time_since_origin_millis,
@@ -41,7 +40,7 @@ use super::{
     script_provenance::CompiledStringProvenance,
     util::{
         context_host_from_global_bridge, context_host_ptr_from_global_bridge,
-        context_host_ptr_from_window_object, define_non_enumerable_static_bool_property,
+        context_host_ptr_from_window_object, 
         get_private_value, script_base_url_from_continuation_data,
         script_base_url_from_host_defined_options, set_private_value, throw_type_error, v8_string,
         v8str,
@@ -64,11 +63,12 @@ const IDLE_DEADLINE_DID_TIMEOUT_SLOT: &str = "__moliIdleDeadlineDidTimeout";
 const IDLE_DEADLINE_MS_SLOT: &str = "__moliIdleDeadlineMs";
 const IDLE_DEADLINE_TIME_ORIGIN_SLOT: &str = "__moliIdleDeadlineTimeOrigin";
 const IDLE_OPPORTUNITY_DELAY_MS: u32 = 1;
-const WINDOW_REQUEST_ANIMATION_FRAME_DELAY_MS: u32 = 16;
+/// 动画帧间隔，单位毫秒。
+pub(crate) const ANIMATION_FRAME_INTERVAL_MS: f64 = 16.0;
 pub(crate) const TOP_WINDOW_MESSAGE_ENDPOINT_SLOT: &str = "__moliTopWindowMessageEndpoint";
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct WindowDocumentEventInitDeclaration {
     bubbles: bool,
     cancelable: bool,

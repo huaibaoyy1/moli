@@ -3,36 +3,36 @@ fn service_worker_registration_scope_from_this(
     registration: v8::Local<'_, v8::Object>,
 ) -> Option<url::Url> {
     let value =
-        object_own_hidden_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)?;
+        get_private_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)?;
     let scope_string = value.to_string(scope)?.to_rust_string_lossy(scope);
     url::Url::parse(&scope_string).ok()
 }
 
-fn service_worker_sync_manager_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    sync_manager: v8::Local<'_, v8::Object>,
+fn service_worker_sync_manager_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    sync_manager: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
     let value =
-        object_own_hidden_value(scope, sync_manager, SERVICE_WORKER_SYNC_MANAGER_SCOPE_SLOT)?;
+        get_private_value(scope, sync_manager, SERVICE_WORKER_SYNC_MANAGER_SCOPE_SLOT)?;
     let scope_string = value.to_string(scope)?.to_rust_string_lossy(scope);
     url::Url::parse(&scope_string).ok()
 }
 
-fn service_worker_push_manager_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    push_manager: v8::Local<'_, v8::Object>,
+fn service_worker_push_manager_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    push_manager: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
     let value =
-        object_own_hidden_value(scope, push_manager, SERVICE_WORKER_PUSH_MANAGER_SCOPE_SLOT)?;
+        get_private_value(scope, push_manager, SERVICE_WORKER_PUSH_MANAGER_SCOPE_SLOT)?;
     let scope_string = value.to_string(scope)?.to_rust_string_lossy(scope);
     url::Url::parse(&scope_string).ok()
 }
 
-fn service_worker_push_subscription_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    subscription: v8::Local<'_, v8::Object>,
+fn service_worker_push_subscription_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    subscription: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
-    let value = object_own_hidden_value(
+    let value = get_private_value(
         scope,
         subscription,
         SERVICE_WORKER_PUSH_SUBSCRIPTION_SCOPE_SLOT,
@@ -243,7 +243,7 @@ fn service_worker_worker_set_version_id<'s>(
     version_id: crate::service_worker_runtime::ServiceWorkerVersionId,
 ) {
     if let Some(value) = v8_string(scope, &version_id.as_u64().to_string()) {
-        define_non_enumerable_value_property(
+        set_private_value(
             scope,
             worker,
             SERVICE_WORKER_WORKER_VERSION_ID_SLOT,
@@ -300,11 +300,11 @@ fn service_worker_owner_scope_from_object<'s>(
     OwnerDispatchScope::Top
 }
 
-fn service_worker_worker_version_id(
-    scope: &mut v8::PinScope<'_, '_>,
-    worker: v8::Local<'_, v8::Object>,
+fn service_worker_worker_version_id<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    worker: v8::Local<'s, v8::Object>,
 ) -> Option<String> {
-    object_own_hidden_value(scope, worker, SERVICE_WORKER_WORKER_VERSION_ID_SLOT)
+    get_private_value(scope, worker, SERVICE_WORKER_WORKER_VERSION_ID_SLOT)
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
 }
@@ -332,7 +332,7 @@ fn service_worker_registration_worker_cache<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     registration: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Array> {
-    if let Some(cache) = object_own_hidden_value(
+    if let Some(cache) = get_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKERS_SLOT,
@@ -342,7 +342,7 @@ fn service_worker_registration_worker_cache<'s>(
         return cache;
     }
     let cache = v8::Array::new(scope, 0);
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKERS_SLOT,
@@ -402,8 +402,7 @@ fn service_worker_registration_active_worker<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     registration: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    registration
-        .get(scope, v8str(scope, "active").into())
+    get_private_value(scope, registration, "__moliServiceWorkerRegistrationActive")
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
@@ -411,7 +410,7 @@ fn service_worker_registration_hidden_worker<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     registration: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    object_own_hidden_value(scope, registration, SERVICE_WORKER_REGISTRATION_WORKER_SLOT)
+    get_private_value(scope, registration, SERVICE_WORKER_REGISTRATION_WORKER_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 

@@ -292,7 +292,7 @@ fn add_edge<'s>(
         set_private_value(scope, node, slot, array.into());
         array
     });
-    let _ = array.set_index(scope, array.length(), other.into());
+    let _ = array.set_own_index(scope, array.length(), other.into());
 }
 
 fn remove_edge<'s>(

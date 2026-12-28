@@ -149,13 +149,13 @@ fn serialize_navigation_activation_seed<'s>(
     let history_entries = serialize_history_entries(scope, history);
     let activation = navigation_activation_value(scope, navigation)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let entry = get_own_static_property(scope, activation, "entry")
+    let entry = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_ENTRY_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .map(|entry| serialize_navigation_entry_object(scope, entry, &history_entries))?;
-    let from = get_own_static_property(scope, activation, "from")
+    let from = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_FROM_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .map(|entry| serialize_navigation_entry_object(scope, entry, &history_entries));
-    let navigation_type = get_own_static_property(scope, activation, "navigationType")
+    let navigation_type = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_TYPE_SLOT)
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
         .filter(|value| !value.is_empty() && value != "null");

@@ -179,7 +179,7 @@ fn frozen_font_face_array<'s>(
 ) -> v8::Local<'s, v8::Array> {
     let array = v8::Array::new(scope, 0);
     for value in values {
-        let _ = array.set_index(scope, array.length(), value);
+        let _ = array.set_own_index(scope, array.length(), value);
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
@@ -302,7 +302,7 @@ pub(super) fn notify_font_face_set_owners_of_load<'s>(
         return;
     }
     let loaded_faces = v8::Array::new(scope, 1);
-    let _ = loaded_faces.set_index(scope, 0, face.into());
+    let _ = loaded_faces.set_own_index(scope, 0, face.into());
     let completion_event_type = if font_face_load_failed(scope, face) {
         "loadingerror"
     } else {

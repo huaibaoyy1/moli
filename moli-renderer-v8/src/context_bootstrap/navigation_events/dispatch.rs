@@ -69,7 +69,7 @@ const ACTIVE_NAVIGATE_EVENT_SIGNAL_SLOT: &str = "__lmActiveNavigateEventSignal";
 const ACTIVE_NAVIGATE_EVENT_HREF_SLOT: &str = "__lmActiveNavigateEventHref";
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct NavigationCurrentEntryChangeEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     from: v8::Local<'scope, v8::Value>,
@@ -78,7 +78,7 @@ struct NavigationCurrentEntryChangeEventInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct NavigationErrorEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     message: v8::Local<'scope, v8::String>,
@@ -109,7 +109,7 @@ struct HashChangeEventStateDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct NavigateEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     navigation_type: v8::Local<'scope, v8::Value>,
@@ -1039,11 +1039,7 @@ pub(super) fn dispatch_navigation_navigate_event_with_form_data_and_outcome<'s>(
     let redirected =
         navigate_event_private_bool(scope, event, NAVIGATE_EVENT_REDIRECTED_SLOT, false);
     let redirected_url = redirected.then(|| {
-        destination
-            .get(scope, v8str(scope, "url").into())
-            .and_then(|value| value.to_string(scope))
-            .map(|value| value.to_rust_string_lossy(scope))
-            .unwrap_or_else(|| href.to_owned())
+        navigation_destination_url(scope, destination)
     });
     let redirected_history = if redirected {
         navigate_event_private_value(scope, event, NAVIGATE_EVENT_REDIRECT_HISTORY_SLOT)
@@ -1301,18 +1297,14 @@ pub(super) fn dispatch_navigation_traverse_event_with_outcome<'s>(
     let owner = runtime_window_owner(scope, navigation);
     let entry = entry_wrappers::for_window(scope, owner, entry.clone());
     let destination = create_navigation_destination_for_entry(scope, navigation, entry);
-    let target_href = destination
-        .get(scope, v8str(scope, "url").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
+    let target_href = navigation_destination_url(scope, destination);
     let owner = runtime_window_owner(scope, navigation);
     let current_href = window_location_for_holder(scope, owner)
         .and_then(|location| location_href_slot(scope, location))
         .unwrap_or_default();
     let hash_change = should_dispatch_hash_change(&current_href, &target_href);
     let destination_same_document =
-        object_bool_property(scope, destination, "sameDocument").unwrap_or(true);
+        navigation_destination_same_document(scope, destination).unwrap_or(true);
     let signal = create_navigation_abort_signal(scope);
     let signal_object = v8::Local::<v8::Object>::try_from(signal).ok();
     let cancelable = runtime_window_is_global(scope, owner);
@@ -1346,11 +1338,7 @@ pub(super) fn dispatch_navigation_traverse_event_with_outcome<'s>(
         true,
     );
     install_precommit_transition_seed(scope, navigation, event, destination, "traverse");
-    let href = destination
-        .get(scope, v8str(scope, "url").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
+    let href = navigation_destination_url(scope, destination);
     let active_data = create_active_navigate_event_data(scope, event, signal_object, &href);
     set_navigation_active_navigate_event(scope, navigation, active_data);
     let owner = runtime_window_owner(scope, navigation);

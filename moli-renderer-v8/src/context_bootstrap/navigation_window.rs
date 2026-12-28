@@ -198,7 +198,7 @@ pub(super) fn navigation_unload_event_active<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> bool {
-    object_bool_property(scope, owner, WINDOW_UNLOAD_EVENT_ACTIVE_SLOT).unwrap_or(false)
+    get_private_value(scope, owner, WINDOW_UNLOAD_EVENT_ACTIVE_SLOT).is_some_and(|active| active.is_true())
 }
 
 pub(super) fn set_navigation_unload_event_active<'s>(
@@ -206,7 +206,8 @@ pub(super) fn set_navigation_unload_event_active<'s>(
     owner: v8::Local<'s, v8::Object>,
     active: bool,
 ) {
-    define_non_enumerable_bool_property(scope, owner, WINDOW_UNLOAD_EVENT_ACTIVE_SLOT, active);
+    let active = v8::Boolean::new(scope, active).into();
+    set_private_value(scope, owner, WINDOW_UNLOAD_EVENT_ACTIVE_SLOT, active);
 }
 
 pub(super) fn url_is_about_blank_document(url: &url::Url) -> bool {

@@ -24,6 +24,7 @@ pub(in crate::context_bootstrap) use media_element::initial_media_value;
 pub(in crate::context_bootstrap) use origin::origin_from_callback;
 pub(in crate::context_bootstrap) use timeline::animation_timeline_getter;
 pub(crate) use timeline::remember_animation_frame_time;
+pub(in crate::context_bootstrap) use timeline::document_timeline_time;
 pub(in crate::context_bootstrap) use xr::{dom_point_read_only_from_point_callback, dom_quad_static_callback};
 
 /// 属性的初始值，也是选项缺省时的值。

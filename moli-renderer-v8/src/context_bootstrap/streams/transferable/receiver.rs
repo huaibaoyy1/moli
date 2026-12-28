@@ -69,9 +69,9 @@ fn install_algorithms<'s>(
     ) else {
         return None;
     };
-    let _ = algorithms.set_index(scope, READABLE_STREAM_ALGORITHM_SOURCE_INDEX, port.into());
-    let _ = algorithms.set_index(scope, READABLE_STREAM_ALGORITHM_PULL_INDEX, pull.into());
-    let _ = algorithms.set_index(scope, READABLE_STREAM_ALGORITHM_CANCEL_INDEX, cancel.into());
+    let _ = algorithms.set_own_index(scope, READABLE_STREAM_ALGORITHM_SOURCE_INDEX, port.into());
+    let _ = algorithms.set_own_index(scope, READABLE_STREAM_ALGORITHM_PULL_INDEX, pull.into());
+    let _ = algorithms.set_own_index(scope, READABLE_STREAM_ALGORITHM_CANCEL_INDEX, cancel.into());
     Some(())
 }
 

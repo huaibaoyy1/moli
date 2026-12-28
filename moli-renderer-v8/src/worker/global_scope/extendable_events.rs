@@ -579,7 +579,7 @@ fn extendable_message_event_ports<'s>(
             );
             return None;
         }
-        let _ = ports.set_index(scope, index, port);
+        let _ = ports.set_own_index(scope, index, port);
     }
     let _ = ports.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     Some(ports)

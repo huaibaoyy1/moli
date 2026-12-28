@@ -138,7 +138,7 @@ pub(super) fn storage_named_enumerator(
     let array = v8::Array::new(scope, keys.len() as i32);
     for (index, key) in keys.iter().enumerate() {
         if let Some(value) = v8_string_from_utf16_units(scope, key) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     rv.set(array);

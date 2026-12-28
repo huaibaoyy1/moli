@@ -19,7 +19,6 @@ use crate::types::DedicatedWorkerId;
 use crate::webidl;
 use crate::worker::{NestedWorkerContext, WorkerScriptKind};
 use moli_encoding::{encode_url_query_for_legacy_web, form_output_encoding_for_label};
-use moli_v8_util::v8_string;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 

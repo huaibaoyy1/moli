@@ -515,7 +515,7 @@ fn take_captured_resolver<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Funct
     let data = v8::Local::<v8::Array>::try_from(args.data()).ok()?;
     let resolver = data.get_index(scope, 0).filter(|value| value.is_object())?;
     let used = v8::undefined(scope).into();
-    let _ = data.set_index(scope, 0, used);
+    let _ = data.set_own_index(scope, 0, used);
     // SAFETY: 该数组只由 `captured_promise` 创建，元素来自 `PromiseResolver::new`。
     Some(unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) })
 }
@@ -726,13 +726,35 @@ pub(super) fn suppress_unhandled_rejection(
     let Some(noop) = v8::Function::builder(noop_rejection_handler).build(scope) else {
         return;
     };
-    let Some(catch) = promise
-        .get(scope, v8str(scope, "catch").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let _ = catch.call(scope, promise.into(), &[noop.into()]);
+    // 直接用 V8 的内部 `catch`，不查找网页可改写的 `Promise.prototype.catch`。
+    let _ = promise.catch(scope, noop);
+}
+
+/// 导航处理函数返回的可 `then` 对象。
+pub(super) enum HandlerThenable<'s> {
+    /// 真正的 Promise：用 V8 内部的 `then`，不查找网页可改写的 `Promise.prototype.then`。
+    Promise(v8::Local<'s, v8::Promise>),
+    /// 页面自己的 thenable：按规范调用它的 `then`。
+    Thenable(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Function>),
+}
+
+impl<'s> HandlerThenable<'s> {
+    /// `result` 没有可调用的 `then` 时返回 `None`。
+    pub(super) fn new(scope: &mut v8::PinScope<'s, '_>, result: v8::Local<'s, v8::Object>) -> Option<Self> {
+        if let Ok(promise) = v8::Local::<v8::Promise>::try_from(result) {
+            return Some(Self::Promise(promise));
+        }
+        let then = result.get(scope, v8str(scope, "then").into())?;
+        v8::Local::<v8::Function>::try_from(then).ok().map(|then| Self::Thenable(result, then))
+    }
+
+    /// 登记兑现与拒绝的处理函数；`then` 抛出异常时返回 `None`。
+    pub(super) fn settle(self, scope: &mut v8::PinScope<'s, '_>, fulfilled: v8::Local<'s, v8::Function>, rejected: v8::Local<'s, v8::Function>) -> Option<()> {
+        match self {
+            Self::Promise(promise) => promise.then2(scope, fulfilled, rejected).map(|_| ()),
+            Self::Thenable(object, then) => then.call(scope, object.into(), &[fulfilled.into(), rejected.into()]).map(|_| ()),
+        }
+    }
 }
 
 fn noop_rejection_handler<'s>(

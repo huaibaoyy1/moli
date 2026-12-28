@@ -32,5 +32,4 @@ pub(crate) use listeners::{
     simple_object_event_target_add_listener, simple_object_event_target_register_webidl_listener,
     simple_object_event_target_remove_listener,
 };
-pub(in crate::context_bootstrap::media_queries::events::simple_event_target) use state::simple_event_target_private_value;
 pub(crate) use state::{ensure_simple_event_target_slot, simple_event_target_slot_name};

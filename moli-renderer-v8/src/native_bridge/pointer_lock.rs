@@ -163,9 +163,9 @@ fn queue_pointer_lock_failure<'s>(
     let data = v8::Array::new(scope, 3);
     let document = v8::BigInt::new_from_u64(scope, document.index() as u64);
     let failure = v8::Integer::new(scope, failure as i32);
-    if data.set_index(scope, 0, document.into()) != Some(true)
-        || data.set_index(scope, 1, resolver.into()) != Some(true)
-        || data.set_index(scope, 2, failure.into()) != Some(true)
+    if data.set_own_index(scope, 0, document.into()) != Some(true)
+        || data.set_own_index(scope, 1, resolver.into()) != Some(true)
+        || data.set_own_index(scope, 2, failure.into()) != Some(true)
     {
         reject_pointer_lock_promise(scope, resolver, PointerLockFailure::NotSupported);
         return;

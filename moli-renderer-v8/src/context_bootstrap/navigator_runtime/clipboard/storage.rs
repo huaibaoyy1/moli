@@ -71,7 +71,7 @@ fn copy_clipboard_items<'s>(
             entries.push((mime_type, promise));
         }
         let item = build_clipboard_item(scope, entries)?;
-        result.set_index(scope, 0, item.into())?;
+        result.set_own_index(scope, 0, item.into())?;
     }
     Some(result)
 }

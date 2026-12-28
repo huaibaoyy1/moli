@@ -7,6 +7,8 @@ pub(crate) type ReceiverAttr = Path;
 pub(crate) enum ObjectRole {
     Instance(Path),
     Plain,
+    /// 传给内部构造器的字典：没有原型，缺少的成员不会读到页面放在 `Object.prototype` 上的值。
+    Dictionary,
     Fragment,
 }
 
@@ -14,7 +16,7 @@ impl ObjectRole {
     pub(crate) fn interface(&self) -> Option<&Path> {
         match self {
             Self::Instance(interface) => Some(interface),
-            Self::Plain | Self::Fragment => None,
+            Self::Plain | Self::Dictionary | Self::Fragment => None,
         }
     }
 }

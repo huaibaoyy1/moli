@@ -1284,7 +1284,7 @@ pub(crate) fn deserialize_message_event_from_wire<'s>(
     let ports = v8::Array::new(scope, payload.transferred_message_ports().len() as i32);
     for (index, port_id) in payload.transferred_message_ports().iter().enumerate() {
         if let Some(port) = ensure_message_port_wrapper_for_id(scope, *port_id) {
-            let _ = ports.set_index(scope, index as u32, v8::Local::<v8::Value>::from(port));
+            let _ = ports.set_own_index(scope, index as u32, v8::Local::<v8::Value>::from(port));
         }
     }
     let _ = ports.set_integrity_level(scope, v8::IntegrityLevel::Frozen);

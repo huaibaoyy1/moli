@@ -85,7 +85,7 @@ pub(super) fn stage_chunk<'s>(
     value: v8::Local<'s, v8::Value>,
 ) {
     let staged = v8::Array::new(scope, 1);
-    let _ = staged.set_index(scope, 0, value);
+    let _ = staged.set_own_index(scope, 0, value);
     set_stream_slot_value(scope, state, STAGED_CHUNK_SLOT, staged.into());
 }
 

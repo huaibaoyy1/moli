@@ -59,7 +59,7 @@ pub(crate) fn build_file_list_object<'s>(
         .ok()?;
     for (index, file) in files.iter().enumerate() {
         let index = u32::try_from(index).ok()?;
-        if object.set_index(scope, index, (*file).into()) != Some(true) {
+        if object.set_own_index(scope, index, (*file).into()) != Some(true) {
             return None;
         }
     }
@@ -89,7 +89,7 @@ pub(crate) fn sync_file_list_contents<'s>(
         let _ = object.delete_index(scope, index);
     }
     for (index, file) in files.iter().enumerate() {
-        let _ = object.set_index(scope, index as u32, (*file).into());
+        let _ = object.set_own_index(scope, index as u32, (*file).into());
     }
     set_private_value(scope, object, FILE_LIST_FILES_SLOT, contents.into());
     let length = v8::Number::new(scope, f64::from(length));

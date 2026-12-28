@@ -96,15 +96,8 @@ pub(crate) fn request_constructor_callback<'s>(
     if let Ok(input) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         mark_request_input_body_used_for_fetch(scope, input);
     }
-    let signal_source = state
-        .signal
-        .as_ref()
-        .map(|signal| v8::Local::new(scope, signal));
-    let signal = match new_abort_signal_for_request_with_source(scope, signal_source) {
-        Some(signal) => signal,
-        None if state.signal.is_some() => return,
-        None => v8::undefined(scope).into(),
-    };
+    let signal_sources = state.signal.as_ref().map(|signal| v8::Local::new(scope, signal)).into_iter().collect();
+    let signal = crate::abort_signal_route::new_abort_signal(scope, signal_sources).map_or_else(|| v8::undefined(scope).into(), Into::into);
     RequestInstanceDeclaration::new(
         state.method,
         state.url,

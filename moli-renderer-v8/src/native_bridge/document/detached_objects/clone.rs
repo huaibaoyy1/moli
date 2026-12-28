@@ -6,7 +6,7 @@ use crate::{
 use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct CloneShadowRootInitDeclaration<'scope> {
     mode: String,
     delegates_focus: Option<v8::Local<'scope, v8::Value>>,

@@ -312,7 +312,7 @@ fn audio_worklet_node_constructor_callback<'s>(
                 .bind(scope)
                 .expect("AudioWorklet processor construct message declaration should bind");
         let transfer = v8::Array::new(scope, 1);
-        let _ = transfer.set_index(scope, 0, port2.into());
+        let _ = transfer.set_own_index(scope, 0, port2.into());
         let _ = call_object_method(
             scope,
             worker,

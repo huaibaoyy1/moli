@@ -129,17 +129,17 @@ fn read<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32) -> Option<Val
 }
 
 fn write<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32, value: Value<'s>) {
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_number(scope: Scope<'_, '_, '_>, table: v8::Local<'_, v8::Object>, key: u32, value: f64) {
     let value = v8::Number::new(scope, value).into();
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_bool(scope: Scope<'_, '_, '_>, table: v8::Local<'_, v8::Object>, key: u32, value: bool) {
     let value = v8::Boolean::new(scope, value).into();
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_numbers<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32, values: &[f64]) {

@@ -3,7 +3,7 @@ use moli_webapi_declare::WebApiObject;
 
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct WebSocketCloseEventInitDeclaration<'scope> {
     code: u16,
     reason: v8::Local<'scope, v8::String>,

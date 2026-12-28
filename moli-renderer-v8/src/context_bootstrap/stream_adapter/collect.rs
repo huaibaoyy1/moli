@@ -38,7 +38,7 @@ pub(crate) fn collect_readable_stream<'s>(scope: &mut v8::PinScope<'s, '_>, stre
         v8::Function::builder(error_steps).data(data).build(scope),
     ) else { return false };
     let request = new_internal_read_request(scope, chunk, close, error);
-    let _ = state.set_index(scope, REQUEST, request.into());
+    let _ = state.set_own_index(scope, REQUEST, request.into());
     if !lock_readable_stream(scope, stream) { return false; }
     pump(scope, state);
     true
@@ -50,7 +50,7 @@ fn phase(scope: &mut v8::PinScope<'_, '_>, state: State<'_>) -> i32 {
 
 fn set_phase(scope: &mut v8::PinScope<'_, '_>, state: State<'_>, phase: i32) {
     let phase = v8::Integer::new(scope, phase);
-    let _ = state.set_index(scope, PHASE, phase.into());
+    let _ = state.set_own_index(scope, PHASE, phase.into());
 }
 
 fn object_at<'s>(scope: &mut v8::PinScope<'s, '_>, state: State<'s>, index: u32) -> Option<v8::Local<'s, v8::Object>> {

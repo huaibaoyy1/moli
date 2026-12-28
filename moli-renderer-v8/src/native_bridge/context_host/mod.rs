@@ -140,6 +140,7 @@ mod resource_loading;
 mod resource_timing;
 pub(crate) use resource_timing::ResourceTimingBufferId;
 mod rendering_updates;
+mod script_animations;
 pub(crate) use rendering_updates::PostParseAutofocusAdmission;
 #[cfg(feature = "devtools-protocol")]
 mod runtime_bindings;
@@ -995,6 +996,8 @@ pub(crate) struct JsContextHost {
     active_child_subresource_request_scopes: Vec<DomHandle>,
     child_window_event_listeners:
         HashMap<DomHandle, IndexMap<String, Vec<ChildWindowEventListenerEntry>>>,
+    /// 脚本动画对元素计算样式的影响，按动画创建先后排列。
+    script_animation_styles: HashMap<DomHandle, Vec<crate::web_animations::AnimatedStyle>>,
     /// 已用过 body 内容属性、或被网页显式设置过的子框架窗口处理函数。
     child_body_handlers_resolved: std::collections::HashSet<(DomHandle, String)>,
     next_child_window_event_registration_id: u64,

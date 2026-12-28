@@ -48,7 +48,7 @@ const STORAGE_EVENT_NEW_VALUE_SLOT: &str = "__moliStorageEventNewValue";
 const STORAGE_EVENT_URL_SLOT: &str = "__moliStorageEventUrl";
 const STORAGE_EVENT_STORAGE_AREA_SLOT: &str = "__moliStorageEventStorageArea";
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct PageTransitionEventInitDeclaration {
     #[webapi(data_property, enumerable)]
     bubbles: bool,

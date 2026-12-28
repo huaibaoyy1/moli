@@ -1,5 +1,5 @@
 use super::super::specs::ConstructorSpec;
-use crate::{context_bootstrap::events, util::throw_type_error, web_api_interfaces};
+use crate::{context_bootstrap::events, web_api_interfaces};
 use moli_webapi_declare::{WebApiFunctionTemplate, v8};
 
 #[derive(WebApiFunctionTemplate)]

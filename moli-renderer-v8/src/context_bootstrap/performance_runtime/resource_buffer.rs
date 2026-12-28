@@ -196,7 +196,7 @@ fn clear_primary_resource_timings<'s>(
             .as_deref()
             == Some("resource");
         if !is_resource {
-            let _ = retained.set_index(scope, retained.length(), value);
+            let _ = retained.set_own_index(scope, retained.length(), value);
         }
     }
     set_performance_slot_value(

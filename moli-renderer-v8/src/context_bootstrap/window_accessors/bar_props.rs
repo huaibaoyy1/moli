@@ -39,7 +39,7 @@ fn bars_in_realm<'s>(scope: &mut v8::PinScope<'s, '_>, window: v8::Local<'s, v8:
         if bar.set_prototype(scope, prototype.into()) != Some(true) { return Err(anyhow!("failed to set BarProp prototype")); }
         web_api_interfaces::BarProp::DESCRIPTOR.initialize(scope, bar).map_err(|e| anyhow!(e.to_string()))?;
         set_private_value(scope, bar, OWNER, window.into());
-        if array.set_index(scope, index as u32, bar.into()) != Some(true) { return Err(anyhow!("failed to cache BarProp")); }
+        if array.set_own_index(scope, index as u32, bar.into()) != Some(true) { return Err(anyhow!("failed to cache BarProp")); }
     }
     set_private_value(scope, window, CACHE, array.into());
     Ok(array.into())

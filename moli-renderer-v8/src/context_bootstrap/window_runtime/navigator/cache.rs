@@ -91,7 +91,7 @@ fn storage_bucket_cache_match_all_callback<'s>(
                     reject_storage_internal_error(scope, resolver);
                     return;
                 };
-                if responses.set_index(scope, index as u32, response.into()) != Some(true) {
+                if responses.set_own_index(scope, index as u32, response.into()) != Some(true) {
                     reject_storage_internal_error(scope, resolver);
                     return;
                 }

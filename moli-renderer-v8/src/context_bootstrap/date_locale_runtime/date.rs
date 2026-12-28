@@ -198,11 +198,11 @@ fn retain_date_intrinsics<'s>(
     let retained = v8::Array::new(scope, DateIntrinsic::COUNT);
     for &(intrinsic, name) in DATE_STATIC_INTRINSICS {
         let value = constructor.get(scope, v8str(scope, name).into())?;
-        let _ = retained.set_index(scope, intrinsic.index(), value);
+        let _ = retained.set_own_index(scope, intrinsic.index(), value);
     }
     for &(intrinsic, name) in DATE_PROTOTYPE_INTRINSICS {
         let value = prototype.get(scope, v8str(scope, name).into())?;
-        let _ = retained.set_index(scope, intrinsic.index(), value);
+        let _ = retained.set_own_index(scope, intrinsic.index(), value);
     }
     Some(retained)
 }

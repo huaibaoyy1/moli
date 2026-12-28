@@ -214,26 +214,26 @@ pub(in crate::context_bootstrap) fn install_navigate_event_template_bindings<'s>
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct DragEventInitDeclaration<'scope> {
     data_transfer: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct ClipboardEventInitDeclaration<'scope> {
     clipboard_data: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct CapturedMouseEventInitDeclaration {
     surface_x: i32,
     surface_y: i32,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct InputEventInitDeclaration<'scope> {
     data: v8::Local<'scope, v8::Value>,
     input_type: v8::Local<'scope, v8::String>,
@@ -242,14 +242,14 @@ struct InputEventInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct CommandEventInitDeclaration<'scope> {
     source: v8::Local<'scope, v8::Value>,
     command: String,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct InterestEventInitDeclaration<'scope> {
     source: v8::Local<'scope, v8::Value>,
 }
@@ -266,7 +266,7 @@ struct ToggleEventStateDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct PopStateEventInitDeclaration<'scope> {
     state: v8::Local<'scope, v8::Value>,
     #[webapi(data_property = "hasUAVisualTransition")]
@@ -274,7 +274,7 @@ struct PopStateEventInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct HashChangeEventInitDeclaration {
     #[webapi(data_property = "oldURL")]
     old_url: String,
@@ -293,13 +293,13 @@ struct HashChangeEventInitMembers {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct PageTransitionEventOwnInitDeclaration {
     persisted: bool,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct PromiseRejectionEventInitDeclaration<'scope> {
     promise: v8::Local<'scope, v8::Value>,
     reason: v8::Local<'scope, v8::Value>,
@@ -315,14 +315,14 @@ struct PromiseRejectionEventInitMembers<'s> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct NavigationCurrentEntryChangeEventInitDeclaration<'scope> {
     from: v8::Local<'scope, v8::Value>,
     navigation_type: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct NavigateEventInitDeclaration<'scope> {
     navigation_type: v8::Local<'scope, v8::String>,
     destination: v8::Local<'scope, v8::Value>,
@@ -816,8 +816,7 @@ fn navigate_event_destination_url<'s>(scope: &mut v8::PinScope<'s, '_>, event: v
     crate::context_bootstrap::event_backing(scope, event)
         .get(scope, v8str(scope, "destination").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .and_then(|destination| destination.get(scope, v8str(scope, "url").into()))
-        .map(|url| url.to_rust_string_lossy(scope))
+        .map(|destination| crate::context_bootstrap::navigation_events::navigation_destination_url(scope, destination))
         .unwrap_or_default()
 }
 
@@ -1152,11 +1151,7 @@ fn precommit_controller_redirect_callback<'s>(
         navigate_event_throw_invalid_state(scope, "navigation has already committed.");
         return;
     };
-    let base = destination
-        .get(scope, v8str(scope, "url").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
+    let base = crate::context_bootstrap::navigation_events::navigation_destination_url(scope, destination);
     let Some(raw_url) = args.get(0).to_string(scope) else {
         return;
     };
@@ -1283,9 +1278,7 @@ fn navigate_event_scroll_callback<'s>(
     let Some(target_url) = crate::context_bootstrap::event_backing(scope, event)
         .get(scope, v8str(scope, "destination").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .and_then(|destination| destination.get(scope, v8str(scope, "url").into()))
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
+        .map(|destination| crate::context_bootstrap::navigation_events::navigation_destination_url(scope, destination))
     else {
         return;
     };

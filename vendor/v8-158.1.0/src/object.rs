@@ -435,6 +435,22 @@ impl Object {
     .into()
   }
 
+  /// Defines an own element, as `CreateDataProperty` does for an array index.
+  ///
+  /// Unlike [`Object::set_index`], this never consults the prototype chain, so
+  /// accessors or read-only elements placed on `Array.prototype` by page script
+  /// are not observed.
+  #[inline(always)]
+  pub fn set_own_index(
+    &self,
+    scope: &PinScope<'_, '_>,
+    index: u32,
+    value: Local<Value>,
+  ) -> Option<bool> {
+    let key = crate::String::new(scope, &index.to_string())?;
+    self.create_data_property(scope, key.into(), value)
+  }
+
   /// Set the prototype object. This does not skip objects marked to be
   /// skipped by proto and it does not consult the security handler.
   #[inline(always)]

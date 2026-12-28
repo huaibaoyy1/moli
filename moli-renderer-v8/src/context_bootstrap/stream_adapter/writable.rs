@@ -636,7 +636,7 @@ fn schedule_writable_sink_write_queue_continuation<'s>(
     };
     set_writable_queue_pump_state(scope, stream, next.stored());
     let data = v8::Array::new(scope, 1);
-    let _ = data.set_index(
+    let _ = data.set_own_index(
         scope,
         WRITABLE_QUEUE_CONTINUATION_STREAM_INDEX,
         stream.into(),
@@ -785,7 +785,7 @@ fn schedule_transform_writable_queue_continuation<'s>(
     };
     set_writable_queue_pump_state(scope, writable, next.stored());
     let data = v8::Array::new(scope, 1);
-    let _ = data.set_index(
+    let _ = data.set_own_index(
         scope,
         WRITABLE_QUEUE_CONTINUATION_STREAM_INDEX,
         writable.into(),
@@ -1029,7 +1029,7 @@ fn set_transform_stream_start_pending<'s>(
     pending: bool,
 ) {
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_START_PENDING_INDEX,
             v8::Boolean::new(scope, pending).into(),
@@ -1169,7 +1169,7 @@ fn transform_write_result_promise<'s>(
     let promise = normalize_stream_algorithm_result(scope, Some(result))?;
     let data = transform_promise_reaction_data(scope, stream, readable);
     if let Some(write_size) = write_size {
-        let _ = data.set_index(scope, 2, v8::Number::new(scope, write_size).into());
+        let _ = data.set_own_index(scope, 2, v8::Number::new(scope, write_size).into());
     }
     match publish_required_stream_promise_reactions(
         scope,
@@ -1306,14 +1306,14 @@ fn enqueue_pending_transform_write<'s>(
         return;
     };
     let entry = v8::Array::new(scope, 4);
-    let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
-    let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
-    let _ = entry.set_index(
+    let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
+    let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
+    let _ = entry.set_own_index(
         scope,
         TRANSFORM_PENDING_WRITE_SIZE_INDEX,
         v8::Number::new(scope, size).into(),
     );
-    let _ = queue.set_index(scope, queue.length(), entry.into());
+    let _ = queue.set_own_index(scope, queue.length(), entry.into());
 }
 
 fn enqueue_pending_transform_close<'s>(
@@ -1325,19 +1325,19 @@ fn enqueue_pending_transform_close<'s>(
         return;
     };
     let entry = v8::Array::new(scope, 4);
-    let _ = entry.set_index(
+    let _ = entry.set_own_index(
         scope,
         TRANSFORM_PENDING_WRITE_CHUNK_INDEX,
         v8::undefined(scope).into(),
     );
-    let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
+    let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
     if let Some(kind) = v8_string(scope, TRANSFORM_PENDING_WRITE_CLOSE_KIND) {
-        let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
+        let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
     }
-    let _ = queue.set_index(scope, queue.length(), entry.into());
+    let _ = queue.set_own_index(scope, queue.length(), entry.into());
     let strategy = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)
         .expect("an initialized writable stream must retain strategy storage");
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_CLOSE_INDEX,
         pending.into(),
@@ -1355,17 +1355,17 @@ fn enqueue_pending_writable_sink_write<'s>(
         return;
     };
     let entry = v8::Array::new(scope, 4);
-    let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
-    let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
+    let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
+    let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
     if let Some(kind) = v8_string(scope, TRANSFORM_PENDING_WRITE_SINK_KIND) {
-        let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
+        let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
     }
-    let _ = entry.set_index(
+    let _ = entry.set_own_index(
         scope,
         TRANSFORM_PENDING_WRITE_SIZE_INDEX,
         v8::Number::new(scope, size).into(),
     );
-    let _ = queue.set_index(scope, queue.length(), entry.into());
+    let _ = queue.set_own_index(scope, queue.length(), entry.into());
 }
 
 fn set_pending_transform_write_kind<'s>(
@@ -1374,7 +1374,7 @@ fn set_pending_transform_write_kind<'s>(
     kind: &str,
 ) {
     if let Some(kind) = v8_string(scope, kind) {
-        let _ = entry.set_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
+        let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_KIND_INDEX, kind.into());
     }
 }
 
@@ -1407,7 +1407,7 @@ fn dequeue_pending_transform_write<'s>(
             if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)
             {
                 let empty = v8::Array::new(scope, 0);
-                let _ = strategy.set_index(
+                let _ = strategy.set_own_index(
                     scope,
                     WRITABLE_STREAM_STRATEGY_PENDING_WRITES_INDEX,
                     empty.into(),
@@ -1416,7 +1416,7 @@ fn dequeue_pending_transform_write<'s>(
             set_pending_transform_write_head(scope, stream, 0);
         }
         QueueRemainderPlan::AdvanceHead(next_head) => {
-            let _ = queue.set_index(scope, plan.index() as u32, v8::undefined(scope).into());
+            let _ = queue.set_own_index(scope, plan.index() as u32, v8::undefined(scope).into());
             set_pending_transform_write_head(scope, stream, next_head as u32);
         }
     }
@@ -1476,11 +1476,11 @@ fn pending_transform_write_continuation_data<'s>(
     pending: Option<v8::Local<'s, v8::Object>>,
 ) -> v8::Local<'s, v8::Array> {
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(scope, 0, writable.into());
+    let _ = data.set_own_index(scope, 0, writable.into());
     let pending_value = pending
         .map(|pending| pending.into())
         .unwrap_or_else(|| v8::undefined(scope).into());
-    let _ = data.set_index(scope, 1, pending_value);
+    let _ = data.set_own_index(scope, 1, pending_value);
     data
 }
 
@@ -1591,7 +1591,7 @@ fn reject_pending_transform_writes<'s>(
     }
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
         let empty = v8::Array::new(scope, 0);
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_PENDING_WRITES_INDEX,
             empty.into(),
@@ -2025,7 +2025,7 @@ fn set_writable_stream_strategy_number<'s>(
 ) {
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
         let value = v8::Number::new(scope, value);
-        let _ = strategy.set_index(scope, index, value.into());
+        let _ = strategy.set_own_index(scope, index, value.into());
     }
 }
 
@@ -2190,8 +2190,8 @@ fn transform_promise_reaction_data<'s>(
     readable: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Array> {
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(scope, 0, writable.into());
-    let _ = data.set_index(scope, 1, readable.into());
+    let _ = data.set_own_index(scope, 0, writable.into());
+    let _ = data.set_own_index(scope, 1, readable.into());
     data
 }
 
@@ -2374,7 +2374,7 @@ pub(in crate::context_bootstrap) fn error_writable_stream_with_value<'s>(
             if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)
             {
                 let _ =
-                    strategy.set_index(scope, WRITABLE_STREAM_STRATEGY_STORED_ERROR_INDEX, error);
+                    strategy.set_own_index(scope, WRITABLE_STREAM_STRATEGY_STORED_ERROR_INDEX, error);
             }
             reject_current_writer_ready(scope, stream, error);
             if finish_immediately {
@@ -2492,7 +2492,7 @@ fn mark_writable_stream_closed<'s>(
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)
         && clear_stored_error
     {
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_STORED_ERROR_INDEX,
             v8::undefined(scope).into(),
@@ -2551,7 +2551,7 @@ fn set_writable_stream_close_requested<'s>(
     value: bool,
 ) {
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_CLOSE_REQUESTED_INDEX,
             v8::Boolean::new(scope, value).into(),
@@ -2565,7 +2565,7 @@ fn set_writable_stream_errored<'s>(
     value: bool,
 ) {
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_ERRORED_INDEX,
             v8::Boolean::new(scope, value).into(),
@@ -2579,7 +2579,7 @@ fn set_writable_stream_erroring<'s>(
     value: bool,
 ) {
     if let Some(strategy) = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT) {
-        let _ = strategy.set_index(
+        let _ = strategy.set_own_index(
             scope,
             WRITABLE_STREAM_STRATEGY_ERRORING_INDEX,
             v8::Boolean::new(scope, value).into(),
@@ -2693,8 +2693,8 @@ fn run_writable_stream_abort_algorithm<'s>(
     let promise = v8::Local::<v8::Promise>::try_from(result)
         .expect("a normalized writable abort result must be a promise");
     let data = v8::Array::new(scope, 2);
-    let _ = data.set_index(scope, 0, stream.into());
-    let _ = data.set_index(scope, 1, residence.into());
+    let _ = data.set_own_index(scope, 0, stream.into());
+    let _ = data.set_own_index(scope, 1, residence.into());
     publish_required_stream_promise_reactions(
         scope,
         promise,
@@ -2764,7 +2764,7 @@ fn take_writable_stream_pending_close<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let residence = writable_stream_pending_close(scope, stream)?;
     let strategy = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)?;
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_CLOSE_INDEX,
         v8::undefined(scope).into(),
@@ -2834,21 +2834,21 @@ fn store_writable_stream_pending_abort<'s>(
     was_already_erroring: bool,
 ) {
     let record = v8::Array::new(scope, 4);
-    let _ = record.set_index(scope, WRITABLE_PENDING_ABORT_PROMISE_INDEX, promise.into());
-    let _ = record.set_index(
+    let _ = record.set_own_index(scope, WRITABLE_PENDING_ABORT_PROMISE_INDEX, promise.into());
+    let _ = record.set_own_index(
         scope,
         WRITABLE_PENDING_ABORT_RESIDENCE_INDEX,
         residence.into(),
     );
-    let _ = record.set_index(scope, WRITABLE_PENDING_ABORT_REASON_INDEX, reason);
-    let _ = record.set_index(
+    let _ = record.set_own_index(scope, WRITABLE_PENDING_ABORT_REASON_INDEX, reason);
+    let _ = record.set_own_index(
         scope,
         WRITABLE_PENDING_ABORT_ALREADY_ERRORING_INDEX,
         v8::Boolean::new(scope, was_already_erroring).into(),
     );
     let strategy = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)
         .expect("an initialized writable stream must retain strategy storage");
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_ABORT_INDEX,
         record.into(),
@@ -2861,7 +2861,7 @@ fn take_writable_stream_pending_abort<'s>(
 ) -> Option<v8::Local<'s, v8::Array>> {
     let record = writable_stream_pending_abort_record(scope, stream)?;
     let strategy = stream_slot_array(scope, stream, WRITABLE_STREAM_STRATEGY_SLOT)?;
-    let _ = strategy.set_index(
+    let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_PENDING_ABORT_INDEX,
         v8::undefined(scope).into(),

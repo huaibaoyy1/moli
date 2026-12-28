@@ -75,7 +75,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_factory_databases_callback<'
         }
         let version = v8::Number::new(scope, info.version as f64);
         object.set_string_property(scope, "version", version.into());
-        let _ = array.set_index(scope, index as u32, object.into_value());
+        let _ = array.set_own_index(scope, index as u32, object.into_value());
     }
     schedule_databases_promise_settlement(
         scope,

@@ -14,9 +14,9 @@ use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
-const NAVIGATION_ACTIVATION_ENTRY_SLOT: &str = "__moliNavigationActivationEntry";
-const NAVIGATION_ACTIVATION_FROM_SLOT: &str = "__moliNavigationActivationFrom";
-const NAVIGATION_ACTIVATION_TYPE_SLOT: &str = "__moliNavigationActivationType";
+pub(super) const NAVIGATION_ACTIVATION_ENTRY_SLOT: &str = "__moliNavigationActivationEntry";
+pub(super) const NAVIGATION_ACTIVATION_FROM_SLOT: &str = "__moliNavigationActivationFrom";
+pub(super) const NAVIGATION_ACTIVATION_TYPE_SLOT: &str = "__moliNavigationActivationType";
 pub(super) const NAVIGATION_TRANSITION_TYPE_SLOT: &str = "__moliNavigationTransitionType";
 pub(super) const NAVIGATION_TRANSITION_FROM_SLOT: &str = "__moliNavigationTransitionFrom";
 pub(super) const NAVIGATION_TRANSITION_TO_SLOT: &str = "__moliNavigationTransitionTo";
@@ -401,7 +401,7 @@ pub(super) fn navigation_transition_matches_resolver<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> bool {
     let current_finished = navigation_transition_object(scope, navigation)
-        .and_then(|transition| transition.get(scope, v8str(scope, "finished").into()));
+        .and_then(|transition| get_private_value(scope, transition, NAVIGATION_TRANSITION_FINISHED_SLOT));
     current_finished
         .is_some_and(|finished| finished.strict_equals(resolver.get_promise(scope).into()))
 }

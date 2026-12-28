@@ -195,6 +195,7 @@ impl JsContextHost {
         drop(std::mem::take(&mut self.text_track_default_modes));
         self.child_window_event_listeners.clear();
         self.child_body_handlers_resolved.clear();
+        self.script_animation_styles.clear();
         drop(std::mem::take(&mut self.event_callbacks));
         self.bridge.abort.clear_for_context_teardown();
     }

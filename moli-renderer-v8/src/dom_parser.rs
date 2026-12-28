@@ -14,7 +14,7 @@ use super::{
         build_detached_document_object_from_dom_host,
         build_detached_document_object_from_dom_host_with_content_type,
     },
-    util::{context_host_ptr_from_global_bridge, get_private_object, throw_type_error},
+    util::{context_host_ptr_from_global_bridge, get_private_object},
 };
 
 pub(crate) const DOM_PARSER_FOREIGN_NODE_SLOT: &str = "__moliDomParserForeignNode";

@@ -280,11 +280,11 @@ struct AnimationPlaybackEventPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AnimationEffect, enumerable)]
 struct AnimationEffectPrototypeDeclaration {
-    #[webapi(method, name = "getComputedTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "getComputedTiming", length = 0, callback = crate::context_bootstrap::animation_effect_get_computed_timing, enumerable)]
     get_computed_timing: (),
-    #[webapi(method, name = "getTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "getTiming", length = 0, callback = crate::context_bootstrap::animation_effect_get_timing, enumerable)]
     get_timing: (),
-    #[webapi(method, name = "updateTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "updateTiming", length = 0, callback = crate::context_bootstrap::animation_effect_update_timing, enumerable)]
     update_timing: (),
 }
 
