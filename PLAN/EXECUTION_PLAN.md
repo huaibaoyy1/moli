@@ -1281,9 +1281,10 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 依据：Chrome 156 实录 `doc/evidence/s396/`。
 - 恢复条件：最终包上用 `probe-*.js` 与 Chrome 各跑一遍，并跑 `scripts/webrtc-gathering-regression.mjs`。
 
-### S396 断点（2026-12-28，额度不足暂停）
+### S396 断点（2026-12-28 更新）
 
-- 状态：进行中。`af117d2afa` 的单测 run 52344833739 当时仍在运行；其后的一次提交**尚未编译**，内容为 DOM 插入报错顺序、画布数值、dataset/Range/DOMMatrix/Worker 报错前缀、WebRTC 描述先解析，以及 IndexedDB 升级取消回滚与未完成请求读 `result`/`error` 报错。
-- 恢复步骤：1. 看上述单测结果并修失败；2. 触发一次 arm64 单测和正式包，修编译错误与旧断言；3. 用新包重跑 `scripts/chrome-diff` 全部用例和回归；4. 补 IndexedDB 回滚的回归测试。
-- 已知未改：内部仍会按名调用网页可改写的函数（`ReadableStream.locked`、XHR 的 `getAttributeNames/contentType/prefix`、`DOMException.name/message`、`AbortSignal.addEventListener`、画布宽高、WebGL 自调、`caches` 内部 `new Request`、`Response` 静态方法、流策略 `size/highWaterMark` 未读取）；`new HTMLDocument/XMLDocument` 报错接口名；`<input type=image>.willValidate`；body 的 `ongamepad*` 转发；Trusted Types 的 `createParserOptions`。
-- 待补文档：`MOLI_IMPROVEMENTS.md` 的 S395、S396 条目，`PLAN/DEBT.md` 新增项。
+- 状态：进行中，代码在 `claude/webidl-template-leak` 的 `b4f8b74317`；未合并、未发布、只编过 linux-arm64。
+- 已验证：`07812277cd` 单测全部通过（run 52353056616）。正式包 `a741c3e02d` 对照 Chrome 156：结构 19396 项只差保留的蓝牙与分享接口，其余见下。
+- 待验证：`b4f8b74317` 的单测 run 52379766917 与正式包 run 52379771861。内容为 IndexedDB 事务提交规则（只读不回写、读写只写回自己的仓库）、`close()` 等待未完成事务、`createParserOptions`、图片按钮 `willValidate`。
+- 恢复步骤：1. 处理上述单测结果；2. 用新包重跑 `scripts/chrome-diff` 全部用例；3. 跑 WebRTC、性能、内存与音频回归；4. 补 `MOLI_IMPROVEMENTS.md` 的 S395、S396 条目。
+- 已知未改：画布宽高、WebGL 自调、XML 解析仍按名读取网页可改写的成员；流策略的 `size`、`highWaterMark` 未按规范读取；body 的 `ongamepad*` 转发。

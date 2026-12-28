@@ -721,6 +721,7 @@
 - 动画插值不换算单位，也不影响布局；`document.getAnimations()` 不含样式表动画。
 - 自动播放策略（`play()`、`AudioContext`）与剪贴板焦点检查没有对齐；没有用户手势时 `open()` 仍会打开弹窗，Chrome 返回 `null`。`requestPointerLock()` 总是失败。
 - 可信 `input` 事件的 `getTargetRanges()` 为空；`transferControlToOffscreen()` 之后不回写占位画布的尺寸。
+- 编解码器只有状态机，不产生编码块或解码帧；XSLT 不做转换；Clear Key 会话不解析 cenc 初始化数据；`AudioData`、`VideoFrame` 不能 `structuredClone`。位置：`constructors/data_objects/{codecs,audio_data,media_keys,methods}.rs`。
 
 待修的：
 
@@ -732,10 +733,12 @@
 - `transformer.cancel` 是死代码：`stream_adapter/transform_finish.rs` 与 `moli-streams` 的 `TransformCancelAlgorithm`。Chrome 156 不读取该成员，可直接删。
 - 加密：ML-KEM、ML-DSA 没有后端，但 `SubtleCrypto.supports` 返回 `true`；Ed448、X448 是死代码。
 - Worker 里的 `EventSource` 只建立对象、不发起连接。位置：`network_host/event_source/request.rs`。跟进条件：Worker 接入流式请求。
-- IndexedDB：升级取消时 `name` 不回滚。OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
+- OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
 - 空壳接口：`MIDI*`、`PaymentResponse`（页面拿不到实例）、`CSSNumericValue` 的运算方法。
 - `cookieStore` 不派发 `change` 事件。位置：`context_bootstrap/window_members/cookie_store.rs`。
 - `ProcessingInstruction.getAttributeNames()` 按书写次序返回；Chrome 按内部哈希表的次序，例如 `href type` 返回 `type href`。位置：`native_bridge/node/character_data/pi_attributes.rs`。
+- 通知操作的 `navigate` 链路是死代码，Chrome 不读取该成员，页面已无法触发。位置：`service_worker_runtime/events.rs`、`page_task_queue/service_worker_tasks.rs`、`notification_runtime.rs`。发现日期 20261228，待确认后删除。
+- 画布宽高、WebGL 扩展与参数、XML 解析结果仍按名读取网页可改写的成员；流策略的 `size`、`highWaterMark` 未按规范读取。发现日期 20261228。
 
 只作记录：
 
