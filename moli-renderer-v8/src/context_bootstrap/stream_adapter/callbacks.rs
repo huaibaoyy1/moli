@@ -230,8 +230,10 @@ impl<'s> QueuingStrategyValues<'s> {
         scope: &mut v8::PinScope<'s, '_>,
         value: v8::Local<'s, v8::Value>,
     ) -> Result<Self, webidl::WebIdlError> {
-        let Some(object) = stream_argument_object(scope, value)? else {
-            return Ok(Self { size: None, high_water_mark: None });
+        // 省略策略时 Chrome 仍从空对象读取两个成员。
+        let object = match stream_argument_object(scope, value)? {
+            Some(object) => object,
+            None => v8::Object::new(scope),
         };
         let size = stream_member(scope, object, "size")?;
         let high_water_mark = stream_member(scope, object, "highWaterMark")?;

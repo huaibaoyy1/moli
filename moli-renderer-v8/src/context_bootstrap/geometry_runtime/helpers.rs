@@ -471,10 +471,19 @@ fn apply_dom_matrix_init<'s>(
 
 /// 按 `DOMMatrixInit` 字典写入矩阵；数组等其他对象也只当字典读取。转换失败或别名冲突时已抛出异常并返回 false。
 fn apply_dom_matrix_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, matrix: v8::Local<'s, v8::Object>, object: v8::Local<'s, v8::Object>) -> bool {
+    // 字典按继承次序读取：先 `DOMMatrix2DInit`，再 `DOMMatrixInit`，各自按字母序。
+    const TWO_D: [&str; 12] = ["a", "b", "c", "d", "e", "f", "m11", "m12", "m21", "m22", "m41", "m42"];
     let mut given: Vec<(&str, f64)> = Vec::new();
-    for attribute in DOM_MATRIX_MUTABLE_ATTRIBUTES {
-        if let DomMatrixAttributeKind::Number(slot) = attribute.kind {
-            match property_number(scope, object, attribute.name, "DOMMatrixInit") {
+    let mut is_2d = false;
+    for (dictionary, two_d) in [("DOMMatrix2DInit", true), ("DOMMatrixInit", false)] {
+        if !two_d {
+            let Some(value) = object.get(scope, v8str(scope, "is2D").into()) else { return false };
+            is_2d = value.boolean_value(scope);
+        }
+        for attribute in DOM_MATRIX_MUTABLE_ATTRIBUTES {
+            let DomMatrixAttributeKind::Number(slot) = attribute.kind else { continue };
+            if TWO_D.contains(&attribute.name) != two_d { continue; }
+            match property_number(scope, object, attribute.name, dictionary) {
                 Some(Some(value)) => {
                     given.push((attribute.name, value));
                     set_dom_matrix_slot(scope, matrix, slot, value);
@@ -493,13 +502,12 @@ fn apply_dom_matrix_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, matrix: v8:
         throw_type_error(scope, "Property mismatch on matrix initialization.");
         return false;
     }
-    let Some(is_2d) = object.get(scope, v8str(scope, "is2D").into()) else { return false };
     let is_3d = given.iter().any(|(name, value)| match *name {
         "m13" | "m14" | "m23" | "m24" | "m31" | "m32" | "m34" | "m43" => *value != 0.0,
         "m33" | "m44" => *value != 1.0,
         _ => false,
     });
-    if is_2d.is_true() && is_3d {
+    if is_2d && is_3d {
         throw_type_error(scope, "The is2D member is set to true but the input matrix is a 3d matrix.");
         return false;
     }

@@ -11,7 +11,7 @@ use super::runtime_bindings::perform_microtask_checkpoint_and_report_pending_pro
 use crate::context_bootstrap::dispatch_window_error_event_with_details;
 use crate::dynamic_script_owner::{DynamicScriptOwnerPoll, DynamicScriptRunnable};
 use crate::exception_reporting::{
-    V8ExceptionReport, build_event_handler_exception_report, uncaught_script_error,
+    V8ExceptionReport, build_exception_report, host_script_exception_stack, uncaught_script_error,
 };
 use crate::network::ResourceRequestClient;
 use crate::script_provenance::CompiledStringProvenance;
@@ -221,9 +221,7 @@ fn execute_source_text_on_current_stack_with_completion(
     let script = v8::Script::compile(&scope, source, origin.as_ref()).ok_or_else(|| {
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        let report =
-            build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+        let report = build_exception_report(&mut scope, exception, message);
         script_exception_error(&mut scope, report, "compile", report_target)
     })?;
     let previous_continuation_data = scope.get_continuation_preserved_embedder_data();
@@ -251,9 +249,10 @@ fn execute_source_text_on_current_stack_with_completion(
         }
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        let report =
-            build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+        let mut report = build_exception_report(&mut scope, exception, message);
+        if report_target == UncaughtScriptReportTarget::LogOnly {
+            report.stack = host_script_exception_stack(&mut scope, exception);
+        }
         script_exception_error(&mut scope, report, "execute", report_target)
     })?;
     let completion = match completion_mode {
@@ -871,25 +870,15 @@ impl ScriptVm {
                     let script = kind.compile(&scope, source).ok_or_else(|| {
                         let exception = scope.exception();
                         let message = scope.message();
-                        let stack_trace = scope.stack_trace();
-                        let report = build_event_handler_exception_report(
-                            &mut scope,
-                            exception,
-                            message,
-                            stack_trace,
-                        );
+                        let mut report = build_exception_report(&mut scope, exception, message);
+                        report.stack = host_script_exception_stack(&mut scope, exception);
                         uncaught_script_error(report, "compile")
                     })?;
                     let value = crate::script_execution::execute_compiled_script(&mut scope, script).ok_or_else(|| {
                         let exception = scope.exception();
                         let message = scope.message();
-                        let stack_trace = scope.stack_trace();
-                        let report = build_event_handler_exception_report(
-                            &mut scope,
-                            exception,
-                            message,
-                            stack_trace,
-                        );
+                        let mut report = build_exception_report(&mut scope, exception, message);
+                        report.stack = host_script_exception_stack(&mut scope, exception);
                         uncaught_script_error(report, "execute")
                     })?;
                     if kind == ContextStringEvaluationKind::PageScript {

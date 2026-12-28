@@ -517,3 +517,9 @@ mod tests {
         require_internal_stream_value::<()>(None, "callback creation", "test reaction");
     }
 }
+
+/// 每格都是 `undefined` 的内部数组；留空的格子会读到网页加在 `Array.prototype` 上的访问器。
+pub(super) fn undefined_array<'s, const N: usize>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Array> {
+    let undefined: v8::Local<'s, v8::Value> = v8::undefined(scope).into();
+    v8::Array::new_with_elements(scope, &[undefined; N])
+}

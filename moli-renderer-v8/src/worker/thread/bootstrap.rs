@@ -731,12 +731,10 @@ pub(super) fn evaluate_classic_worker_bootstrap_script(
             if scope.has_caught() {
                 let exception = scope.exception();
                 let message = scope.message();
-                let stack_trace = scope.stack_trace();
-                let report = build_event_handler_exception_report(
+                let report = build_exception_report(
                     &mut scope,
                     exception,
-                    message,
-                    stack_trace,
+                    message
                 );
                 Some((
                     (
@@ -753,9 +751,8 @@ pub(super) fn evaluate_classic_worker_bootstrap_script(
         None => {
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
             let report =
-                build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+                build_exception_report(&mut scope, exception, message);
             Some((
                 (
                     report,

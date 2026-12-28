@@ -39,26 +39,6 @@ impl V8ExceptionReport {
     }
 }
 
-fn fill_location_from_stack_trace(
-    scope: &mut v8::PinScope<'_, '_>,
-    report: &mut V8ExceptionReport,
-    stack_trace: v8::Local<'_, v8::StackTrace>,
-) {
-    // Do not query stack-frame location metadata here.
-    //
-    // We previously tried to backfill `report.source` from the top frame via
-    // `StackFrame::GetScriptNameOrSourceURL()`, but some promise-rejection
-    // paths can surface a stack frame object that crashes inside V8 when that
-    // metadata accessor runs. The Feishu article crash reproduced this as a
-    // native SIGSEGV during unhandled promise rejection reporting.
-    //
-    // Stable location data should come from `v8::Message` when available. When
-    // it is not, we still keep the textual stack trace, but we intentionally
-    // skip best-effort frame metadata probing rather than crash the process
-    // while trying to print an error.
-    let _ = (scope, report, stack_trace);
-}
-
 fn local_value_to_string<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -68,51 +48,37 @@ fn local_value_to_string<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
-fn exception_property_string<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-    key: &str,
-) -> Option<String> {
-    let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let scope = try_catch.init();
-    let key = v8_string(&scope, key)?;
-    let value = object.get(&scope, key.into())?;
-    if value.is_null_or_undefined() {
+/// 异常的诊断文字。不得执行网页代码：平台异常读内部槽，其余用 V8 无副作用的转换，不碰 `toString`、`name`、`message` 或代理。
+fn exception_text<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Value>) -> Option<String> {
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception)
+        && let Some((name, message)) = crate::context_bootstrap::dom_exception_clone_fields(scope, object)
+    {
+        return Some(if message.is_empty() { name } else { format!("{name}: {message}") });
+    }
+    exception.to_detail_string(scope).map(|text| text.to_rust_string_lossy(scope))
+}
+
+/// 宿主执行的脚本抛错时附带的堆栈。只读引擎自己的数据属性；网页设置过 `Error.prepareStackTrace` 或改写了 `stack` 时不读。
+///
+/// 网页自己的回调与脚本不得使用：Chrome 不读取它们的 `stack`，读取会被网页察觉。
+pub(super) fn host_script_exception_stack<'s>(scope: &mut v8::PinScope<'s, '_>, exception: Option<v8::Local<'s, v8::Value>>) -> Option<String> {
+    let exception = exception.filter(|exception| exception.is_native_error())?;
+    if crate::context_bootstrap::error_prepare_stack_trace_has_page_hook(scope) {
         return None;
     }
-    value
-        .to_string(&scope)
-        .map(|value| value.to_rust_string_lossy(&scope))
-}
-
-fn exception_summary_override<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-) -> Option<String> {
-    let message =
-        exception_property_string(scope, exception, "message").filter(|value| !value.is_empty())?;
-    if let Some(name) =
-        exception_property_string(scope, exception, "name").filter(|value| !value.is_empty())
-    {
-        Some(format!("Uncaught {name}: {message}"))
-    } else {
-        Some(format!("Uncaught {message}"))
-    }
-}
-
-fn exception_stack_property<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-) -> Option<String> {
     let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
-    let stack_key = v8str(scope, "stack");
-    let stack = object.get(scope, stack_key.into())?;
-    local_value_to_string(scope, stack).filter(|stack| !stack.is_empty())
+    let descriptor = object.get_own_property_descriptor(scope, v8str(scope, "stack").into())?;
+    let descriptor = v8::Local::<v8::Object>::try_from(descriptor).ok()?;
+    let key = v8str(scope, "value").into();
+    if descriptor.has_own_property(scope, key) != Some(true) {
+        return None;
+    }
+    let stack = descriptor.get(scope, key).filter(|stack| stack.is_string())?;
+    Some(stack.to_rust_string_lossy(scope)).filter(|stack| !stack.is_empty())
 }
 
-/// Build parse-error diagnostics without evaluating author-provided stack hooks.
-pub(super) fn build_exception_report_without_stack<'s>(
+/// 生成异常报告；不执行网页代码，`stack` 留空。
+pub(super) fn build_exception_report<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     exception: Option<v8::Local<'s, v8::Value>>,
     message: Option<v8::Local<'s, v8::Message>>,
@@ -121,11 +87,12 @@ pub(super) fn build_exception_report_without_stack<'s>(
     // assume it is present or complete for every exception path.
     let summary = message
         .map(|message| message.get(scope).to_rust_string_lossy(scope))
-        .or_else(|| exception.and_then(|exception| local_value_to_string(scope, exception)))
+        .or_else(|| exception.and_then(|exception| exception_text(scope, exception)))
         .unwrap_or_else(|| "Uncaught exception".to_owned());
     let summary = if summary.trim() == "Uncaught" {
         exception
-            .and_then(|exception| exception_summary_override(scope, exception))
+            .and_then(|exception| exception_text(scope, exception))
+            .map(|text| format!("Uncaught {text}"))
             .unwrap_or(summary)
     } else {
         summary
@@ -154,24 +121,6 @@ pub(super) fn build_exception_report_without_stack<'s>(
         stack: None,
         exception: exception.map(|exception| v8::Global::new(scope, exception)),
     }
-}
-
-pub(super) fn build_event_handler_exception_report<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: Option<v8::Local<'s, v8::Value>>,
-    message: Option<v8::Local<'s, v8::Message>>,
-    stack_value: Option<v8::Local<'s, v8::Value>>,
-) -> V8ExceptionReport {
-    let mut report = build_exception_report_without_stack(scope, exception, message);
-    report.stack = stack_value
-        .and_then(|value| local_value_to_string(scope, value))
-        .filter(|stack| !stack.is_empty())
-        .or_else(|| exception.and_then(|exception| exception_stack_property(scope, exception)));
-    if let Some(stack_trace) = v8::StackTrace::current_stack_trace(scope, 32) {
-        // Preserve the existing diagnostic fallback for callers that request a stack.
-        fill_location_from_stack_trace(scope, &mut report, stack_trace);
-    }
-    report
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -313,7 +262,7 @@ pub(super) unsafe extern "C" fn v8_message_listener<'s>(
     let scope = &mut scope.init();
     v8::scope!(let scope, scope);
 
-    let report = build_event_handler_exception_report(scope, Some(exception), Some(message), None);
+    let report = build_exception_report(scope, Some(exception), Some(message));
     log_v8_message_report(message.error_level(), &report);
 }
 
@@ -321,7 +270,7 @@ pub(super) fn log_unhandled_promise_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     reason: Option<v8::Local<'s, v8::Value>>,
 ) {
-    let report = build_event_handler_exception_report(scope, reason, None, None);
+    let report = build_exception_report(scope, reason, None);
     let fields = DiagnosticLogFields::from_report(&report);
     error!(
         message = &*fields.message,
@@ -426,9 +375,8 @@ fn invoke_callback_with_report_inner<'s>(
             }
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
             let exception_report =
-                build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+                build_exception_report(&mut scope, exception, message);
             if let Some((log_label, log_level)) = log {
                 log_callback_exception(log_level, log_label, callback_name, &exception_report);
             }

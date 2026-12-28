@@ -1329,16 +1329,14 @@ fn run_window_timer_source(
     let Some(script) = v8::Script::compile(&scope, source_value, Some(&origin)) else {
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        return Err(Box::new(window_timer_source_report(&mut scope, source, exception, message, stack_trace)));
+        return Err(Box::new(window_timer_source_report(&mut scope, source, exception, message)));
     };
     if crate::script_execution::execute_compiled_script(&mut scope, script).is_some() {
         Ok(())
     } else {
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        Err(Box::new(window_timer_source_report(&mut scope, source, exception, message, stack_trace)))
+        Err(Box::new(window_timer_source_report(&mut scope, source, exception, message)))
     }
 }
 
@@ -1348,9 +1346,8 @@ fn window_timer_source_report<'s>(
     source: &ScheduledTimerSource,
     exception: Option<v8::Local<'s, v8::Value>>,
     message: Option<v8::Local<'s, v8::Message>>,
-    stack_trace: Option<v8::Local<'s, v8::Value>>,
 ) -> V8ExceptionReport {
-    let mut report = build_event_handler_exception_report(scope, exception, message, stack_trace);
+    let mut report = build_exception_report(scope, exception, message);
     if report.source.as_deref().is_none_or(str::is_empty) {
         report.source = Some(source.provenance.source_url().to_string());
     }

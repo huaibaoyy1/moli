@@ -11,7 +11,10 @@ fn console_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Funct
     let Some(name) = crate::context_bootstrap::shared::console_method_name(scope, &args) else { return; };
     if name == "assert" && args.get(0).boolean_value(scope) { rv.set_undefined(); return; }
     if matches!(name, "debug" | "error" | "info" | "log" | "warn" | "dir" | "dirxml" | "table" | "trace" | "group" | "groupCollapsed" | "assert") { append_console_message(scope, &args, name); }
-    if let Some(value) = call_original_console_method(scope, &args, name) { rv.set(value); }
+    if let Some(value) = call_original_console_method(scope, &args, name) {
+        rv.set(value);
+        crate::context_bootstrap::observe_console_arguments(scope, &args, name);
+    }
 }
 
 /// 调用启动时保存的V8 console；参数为作用域、原始参数和固定方法名，返回原生值或None；异常保持pending，调用Error栈时禁止运行页面prepareStackTrace钩子。
@@ -27,7 +30,8 @@ fn call_original_console_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8:
     result
 }
 
-fn error_prepare_stack_trace_has_page_hook(scope: &mut v8::PinScope<'_, '_>) -> bool {
+/// 网页是否设置了 `Error.prepareStackTrace`；只看描述符，不触发访问器或代理。
+pub(crate) fn error_prepare_stack_trace_has_page_hook(scope: &mut v8::PinScope<'_, '_>) -> bool {
     let global = scope.get_current_context().global(scope);
     let Some(descriptor) = own_property_descriptor(scope, global, "Error") else {
         return false;

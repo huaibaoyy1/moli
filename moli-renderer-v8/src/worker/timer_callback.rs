@@ -10,7 +10,7 @@
 use moli_webidl_callback::{WebIdlCallbackFunction, invoke_webidl_callback_function};
 
 use crate::exception_reporting::{
-    CallbackExceptionLogLevel, V8ExceptionReport, build_event_handler_exception_report,
+    CallbackExceptionLogLevel, V8ExceptionReport, build_exception_report,
     invoke_callback_with_report,
 };
 
@@ -51,8 +51,7 @@ macro_rules! caught_outcome {
     ($scope:ident) => {{
         let exception = $scope.exception();
         let message = $scope.message();
-        let stack_trace = $scope.stack_trace();
-        WorkerTimerCallbackOutcome::Threw(Box::new(build_event_handler_exception_report(&mut $scope, exception, message, stack_trace)))
+        WorkerTimerCallbackOutcome::Threw(Box::new(build_exception_report(&mut $scope, exception, message)))
     }};
 }
 

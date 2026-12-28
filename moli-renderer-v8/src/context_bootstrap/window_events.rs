@@ -89,6 +89,7 @@ pub(super) use accessors::{
     window_event_handler_setter_function, window_event_setter,
 };
 pub(super) use console::build_window_console_object;
+pub(crate) use console::error_prepare_stack_trace_has_page_hook;
 pub(super) use error::window_report_error_callback;
 pub(crate) use error::{
     dispatch_window_error_event_with_details, dispatch_window_report_error_message,

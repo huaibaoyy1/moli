@@ -738,7 +738,7 @@
 - `cookieStore` 不派发 `change` 事件。位置：`context_bootstrap/window_members/cookie_store.rs`。
 - `ProcessingInstruction.getAttributeNames()` 按书写次序返回；Chrome 按内部哈希表的次序，例如 `href type` 返回 `type href`。位置：`native_bridge/node/character_data/pi_attributes.rs`。
 - 通知操作的 `navigate` 链路是死代码，Chrome 不读取该成员，页面已无法触发。位置：`service_worker_runtime/events.rs`、`page_task_queue/service_worker_tasks.rs`、`notification_runtime.rs`。发现日期 20261228，待确认后删除。
-- 画布宽高、WebGL 扩展与参数、XML 解析结果仍按名读取网页可改写的成员；流策略的 `size`、`highWaterMark` 未按规范读取。发现日期 20261228。
+- 抛出的平台异常（`DOMException`）没有像 Chrome 那样调用 `Error.prototype.toString` 与 `name`、`message`；`console.context()` 返回的对象不转换参数。发现日期 20261228。
 
 只作记录：
 

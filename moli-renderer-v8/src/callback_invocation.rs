@@ -1,6 +1,6 @@
 use crate::exception_reporting::{
     CallbackExceptionLogLevel, V8ExceptionReport,
-    build_event_handler_exception_report, invoke_callback_with_report, log_callback_exception,
+    build_exception_report, invoke_callback_with_report, log_callback_exception,
 };
 use crate::{
     host::WINDOW_EVENT_SLOT,
@@ -120,11 +120,10 @@ pub(crate) fn invoke_synchronous_webidl_callback_interface<'s, R>(
                     convert_return(scope, value).ok_or(Failure::Pending)
                 },
                 |scope, failure| {
-                    Failure::Captured(Box::new(build_event_handler_exception_report(
+                    Failure::Captured(Box::new(build_exception_report(
                         scope,
                         failure.exception(),
-                        failure.message(),
-                        failure.stack_trace(),
+                        failure.message()
                     )))
                 },
             )
@@ -136,12 +135,10 @@ pub(crate) fn invoke_synchronous_webidl_callback_interface<'s, R>(
         Err(Failure::Pending) if scope.exception().is_some() => {
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
-            SynchronousWebIdlCallbackOutcome::Threw(Box::new(build_event_handler_exception_report(
+            SynchronousWebIdlCallbackOutcome::Threw(Box::new(build_exception_report(
                 &mut scope,
                 exception,
-                message,
-                stack_trace,
+                message
             )))
         }
         Err(Failure::Pending) => SynchronousWebIdlCallbackOutcome::Terminated,
@@ -337,11 +334,10 @@ fn capture_callback_resolution_failure<'s>(
     callback_name: &str,
     failure: WebIdlCallbackResolutionFailure<'s, '_>,
 ) -> Box<V8ExceptionReport> {
-    let captured = build_event_handler_exception_report(
+    let captured = build_exception_report(
         scope,
         failure.exception(),
-        failure.message(),
-        failure.stack_trace(),
+        failure.message()
     );
     log_callback_exception(log_level, log_label, callback_name, &captured);
     Box::new(captured)

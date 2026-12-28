@@ -96,11 +96,16 @@ pub(in crate::native_bridge::document) fn detached_validate_document_children<'s
     true
 }
 
-fn detached_document_is_html(
-    scope: &mut v8::PinScope<'_, '_>,
-    document: v8::Local<'_, v8::Object>,
+/// 所属文档是否为 HTML；直接读原生文档类型，不经过网页可改写的 `contentType`。
+fn detached_document_is_html<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    document: v8::Local<'s, v8::Object>,
 ) -> bool {
-    object_string_property(scope, document, "contentType").as_deref() == Some("text/html")
+    use crate::native_bridge::document::detached_surface::detached_document_content_type_value;
+    detached_document_content_type_value(scope, document).or_else(|| {
+        let (runtime_ptr, handle) = node_runtime_and_handle_from_object(scope, document).ok()?;
+        unsafe { &*runtime_ptr }.dom_host().document_content_type_for_handle(handle).map(str::to_owned)
+    }).as_deref() == Some("text/html")
 }
 
 fn string_or_null<'s>(
@@ -141,9 +146,7 @@ fn define_detached_attribute_maps_for_live_element<'s>(
         namespace_attributes.into(),
     );
 
-    if let Some(snapshot) =
-        live_native_attribute_snapshot(scope, element).filter(|snapshot| !snapshot.is_empty())
-    {
+    if let Some(snapshot) = live_native_attribute_snapshot(scope, element) {
         for attribute in snapshot {
             detached_map_set(scope, attributes, &attribute.name, &attribute.value);
             if attribute.namespace_uri.is_some()
@@ -421,14 +424,14 @@ fn adopt_live_node_as_detached_with_parent<'s>(
                 .or_else(|| object_string_property(scope, node, "localName"))
                 .or_else(|| object_string_property(scope, node, "tagName"))
                 .unwrap_or_else(|| node_name.clone());
-            let namespace_uri = native_snapshot
-                .as_ref()
-                .and_then(|snapshot| snapshot.namespace_uri.clone())
-                .or_else(|| object_string_property(scope, node, "namespaceURI"));
-            let prefix = native_snapshot
-                .as_ref()
-                .and_then(|snapshot| snapshot.prefix.clone())
-                .or_else(|| object_string_property(scope, node, "prefix"));
+            // 有原生快照时，缺少命名空间或前缀就是结果本身，不再回读网页可改写的属性。
+            let (namespace_uri, prefix) = match native_snapshot.as_ref() {
+                Some(snapshot) => (snapshot.namespace_uri.clone(), snapshot.prefix.clone()),
+                None => (
+                    object_string_property(scope, node, "namespaceURI"),
+                    object_string_property(scope, node, "prefix"),
+                ),
+            };
             let raw_namespace_uri = namespace_uri.clone();
             let raw_prefix = prefix.clone();
             let qualified_name = match prefix.as_deref() {

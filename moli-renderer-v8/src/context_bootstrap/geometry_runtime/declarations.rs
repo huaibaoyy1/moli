@@ -451,14 +451,15 @@ struct DomMatrixConstructorDeclaration {
 #[derive(Clone, Copy, webidl::WebIdlDictionary)]
 #[webidl(prefix = "DOMPointInit")]
 pub(super) struct DomPointInit {
+    // 按 WebIDL 的字母序读取。
+    #[webidl(default = 1.0)]
+    pub(super) w: f64,
     #[webidl(default = 0.0)]
     pub(super) x: f64,
     #[webidl(default = 0.0)]
     pub(super) y: f64,
     #[webidl(default = 0.0)]
     pub(super) z: f64,
-    #[webidl(default = 1.0)]
-    pub(super) w: f64,
 }
 
 impl Default for DomPointInit {

@@ -441,7 +441,7 @@ pub(crate) use self::shared::{
     wasm_module_message_allowed_for_target, wasm_module_message_allowed_for_target_origin,
 };
 pub(crate) use self::shared::SIMPLE_EVENT_TARGET_SLOT;
-pub(crate) use self::shared::{build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
+pub(crate) use self::shared::{observe_console_arguments, build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
 pub(crate) use self::events::stamp_native_event_now;
 pub(crate) use self::shared_worker_host::dispatch_shared_worker_client_error;
 use self::specs::constructor_specs;
@@ -492,6 +492,7 @@ pub use self::web_storage::{
 pub(crate) use self::webassembly_runtime::webassembly_default_prototype_for_context;
 pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_event};
 pub(crate) use self::window_events::{
+    error_prepare_stack_trace_has_page_hook,
     dispatch_window_error_event_with_details,
     clear_standalone_window_event_handlers, dispatch_window_promise_rejection_event,
     dispatch_window_report_error_message, install_standalone_window_event_handlers, is_window_event_handler_property,

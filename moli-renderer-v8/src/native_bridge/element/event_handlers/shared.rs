@@ -1,7 +1,7 @@
 use crate::{
     context_bootstrap::dispatch_window_error_event_with_details,
     document_runtime::DomHandle,
-    exception_reporting::build_exception_report_without_stack,
+    exception_reporting::build_exception_report,
     native_bridge::{JsContextHost, OwnerDispatchScope},
     util::{create_script_origin_with_base_url, v8_string},
 };
@@ -86,7 +86,7 @@ fn compile_event_attribute_function<'s>(
     let message = scope.message();
     // Reporting a parse error must not invoke an author's Error.prepareStackTrace
     // hook. ErrorEvent only needs the exception and its native source location.
-    let report = build_exception_report_without_stack(&mut scope, exception, message);
+    let report = build_exception_report(&mut scope, exception, message);
     scope.reset();
 
     let error_value = report

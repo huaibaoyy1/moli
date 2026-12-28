@@ -4,7 +4,7 @@ use std::pin::pin;
 use std::rc::Rc;
 
 use crate::exception_reporting::{
-    V8ExceptionReport, build_event_handler_exception_report, build_exception_report_without_stack,
+    V8ExceptionReport, build_exception_report,
 };
 use crate::module_runtime::{
     ModuleAttributesKey, ModuleImportPhase, WasmDependencyModuleMessages, WasmImportRecord,
@@ -618,9 +618,8 @@ fn finish_worker_module_bootstrap(
         None => {
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
             let report =
-                build_event_handler_exception_report(scope, exception, message, stack_trace);
+                build_exception_report(scope, exception, message);
             return Err(Box::new((
                 report,
                 exception.map(|value| v8::Global::new(scope, value)),
@@ -632,8 +631,7 @@ fn finish_worker_module_bootstrap(
     let Some(value) = crate::script_execution::evaluate_module(scope, root_module) else {
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        let report = build_event_handler_exception_report(scope, exception, message, stack_trace);
+        let report = build_exception_report(scope, exception, message);
         return Err(Box::new((
             report,
             exception.map(|value| v8::Global::new(scope, value)),

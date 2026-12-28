@@ -1023,9 +1023,12 @@ pub(crate) fn seal_constructor_prototype(scope: &mut v8::PinScope<'_, '_>, const
 
 /// 把 `from` 的自有属性 `key` 原样移到 `to` 的末尾；两者相同时只改变枚举顺序，没有该属性时不做事。
 ///
-/// 只能在页面脚本运行前调用，且属性必须可配置。
+/// 属性必须可配置，且目标接口还没有暴露给页面脚本。
 pub(crate) fn move_own_property<'s>(scope: &mut v8::PinScope<'s, '_>, from: v8::Local<'s, v8::Object>, to: v8::Local<'s, v8::Object>, key: v8::Local<'s, v8::Name>) {
     let Some(source) = from.get_own_property_descriptor(scope, key).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { return };
+    // 描述符对象去掉原型：按需安装的接口在网页脚本之后才走到这里，不能读到 `Object.prototype` 上的值。
+    let null = v8::null(scope).into();
+    let _ = source.set_prototype(scope, null);
     let field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
     let (getter, setter, value, writable, enumerable) = (field("get"), field("set"), field("value"), field("writable").is_true(), field("enumerable").is_true());
     let mut descriptor = if getter.is_function() || setter.is_function() { v8::PropertyDescriptor::new_from_get_set(getter, setter) } else { v8::PropertyDescriptor::new_from_value_writable(value, writable) };

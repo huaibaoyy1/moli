@@ -129,7 +129,8 @@ fn writable_controller_snapshot<'s>(
     let storage_len = queue.map_or(0, |queue| queue.length() as usize);
     let bounds = QueueBounds::new(head, storage_len)
         .unwrap_or_else(|_| QueueBounds::new(storage_len, storage_len).unwrap());
-    let head_kind = queue.and_then(|queue| {
+    // 空队列不能按下标读取，否则会落到网页可改写的 `Array.prototype`。
+    let head_kind = queue.filter(|_| bounds.head() < storage_len).and_then(|queue| {
         queue
             .get_index(scope, bounds.head() as u32)
             .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
@@ -1308,7 +1309,7 @@ fn enqueue_pending_transform_write<'s>(
     let Some(queue) = pending_transform_write_queue(scope, stream) else {
         return;
     };
-    let entry = v8::Array::new(scope, 4);
+    let entry = super::utils::undefined_array::<4>(scope);
     let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
     let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
     let _ = entry.set_own_index(
@@ -1327,7 +1328,7 @@ fn enqueue_pending_transform_close<'s>(
     let Some(queue) = pending_transform_write_queue(scope, stream) else {
         return;
     };
-    let entry = v8::Array::new(scope, 4);
+    let entry = super::utils::undefined_array::<4>(scope);
     let _ = entry.set_own_index(
         scope,
         TRANSFORM_PENDING_WRITE_CHUNK_INDEX,
@@ -1357,7 +1358,7 @@ fn enqueue_pending_writable_sink_write<'s>(
     let Some(queue) = pending_transform_write_queue(scope, stream) else {
         return;
     };
-    let entry = v8::Array::new(scope, 4);
+    let entry = super::utils::undefined_array::<4>(scope);
     let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_CHUNK_INDEX, chunk);
     let _ = entry.set_own_index(scope, TRANSFORM_PENDING_WRITE_PROMISE_INDEX, pending.into());
     if let Some(kind) = v8_string(scope, TRANSFORM_PENDING_WRITE_SINK_KIND) {
@@ -1386,7 +1387,8 @@ fn peek_pending_transform_write<'s>(
     stream: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Array>> {
     let head = pending_transform_write_head(scope, stream);
-    pending_transform_write_queue(scope, stream)?
+    pending_transform_write_queue(scope, stream)
+        .filter(|queue| head < queue.length())?
         .get_index(scope, head)
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
 }
@@ -2815,7 +2817,7 @@ fn store_writable_stream_pending_abort<'s>(
     reason: v8::Local<'s, v8::Value>,
     was_already_erroring: bool,
 ) {
-    let record = v8::Array::new(scope, 4);
+    let record = super::utils::undefined_array::<4>(scope);
     let _ = record.set_own_index(scope, WRITABLE_PENDING_ABORT_PROMISE_INDEX, promise.into());
     let _ = record.set_own_index(
         scope,

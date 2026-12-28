@@ -21,9 +21,7 @@ fn response_static_error_callback<'s>(
     _args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let init = ResponseInitObjectDeclaration::new(None, None, None)
-        .bind(scope)
-        .expect("Response error init declaration should bind");
+    let init = response_init_object(scope, None, None, None);
     let Some(response) = new_response_instance(scope, v8::null(scope).into(), init.into()) else {
         rv.set_undefined();
         return;
@@ -202,18 +200,21 @@ fn build_response_init_object<'s>(
         }
     }
 
-    let init = ResponseInitObjectDeclaration::new(
-        Some(parsed.status as f64),
-        (!parsed.status_text.is_empty()).then_some(parsed.status_text),
-        if parsed.headers.is_empty() {
-            None
-        } else {
-            Some(build_headers_object(scope, &parsed.headers).into())
-        },
-    )
-    .bind(scope)
-    .expect("Response init declaration should bind");
-    // 去掉原型，未写入的成员不会读到网页加在 `Object.prototype` 上的值。
+    let headers = (!parsed.headers.is_empty()).then(|| build_headers_object(scope, &parsed.headers).into());
+    let status_text = (!parsed.status_text.is_empty()).then_some(parsed.status_text);
+    response_init_object(scope, Some(parsed.status as f64), status_text, headers)
+}
+
+/// 内部构造 `Response` 用的选项字典；去掉原型，缺省成员不会读到网页加在 `Object.prototype` 上的值。
+fn response_init_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    status: Option<f64>,
+    status_text: Option<String>,
+    headers: Option<v8::Local<'s, v8::Value>>,
+) -> v8::Local<'s, v8::Object> {
+    let init = ResponseInitObjectDeclaration::new(status, status_text, headers)
+        .bind(scope)
+        .expect("Response init declaration should bind");
     let null = v8::null(scope).into();
     let _ = init.set_prototype(scope, null);
     init
@@ -297,13 +298,10 @@ pub(in crate::network_host) fn response_clone_callback<'s>(
         return;
     };
 
-    let init = ResponseInitObjectDeclaration::new(
-        response_slot_number(scope, this, RESPONSE_STATUS_SLOT),
-        response_slot_string(scope, this, RESPONSE_STATUS_TEXT_SLOT),
-        response_slot_value(scope, this, RESPONSE_HEADERS_SLOT),
-    )
-    .bind(scope)
-    .expect("Response clone init declaration should bind");
+    let status = response_slot_number(scope, this, RESPONSE_STATUS_SLOT);
+    let status_text = response_slot_string(scope, this, RESPONSE_STATUS_TEXT_SLOT);
+    let headers = response_slot_value(scope, this, RESPONSE_HEADERS_SLOT);
+    let init = response_init_object(scope, status, status_text, headers);
 
     if let Some(source) = network_body_source_from_object(scope, this) {
         let clone = ResponseCloneShellDeclaration::new(None)

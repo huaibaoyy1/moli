@@ -11,12 +11,13 @@ pub(super) fn response_body_init<'s>(
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "ResponseInit")]
 pub(in crate::network_host) struct ParsedResponseInit {
+    // 按 WebIDL 的字母序读取。
+    #[webidl(with = response_init_headers_member)]
+    pub(in crate::network_host) headers: Vec<(String, String)>,
     #[webidl(default = 200)]
     pub(in crate::network_host) status: u16,
     #[webidl(converter = "byte_string", default = "")]
     pub(in crate::network_host) status_text: String,
-    #[webidl(with = response_init_headers_member)]
-    pub(in crate::network_host) headers: Vec<(String, String)>,
 }
 
 pub(in crate::network_host) fn parse_response_init<'s>(

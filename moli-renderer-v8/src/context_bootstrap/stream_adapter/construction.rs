@@ -818,6 +818,7 @@ pub(in crate::context_bootstrap) fn initialize_writable_stream_object<'s>(
 ) {
     let controller =
         super::super::stream_objects::new_writable_stream_controller_object(scope, stream);
+    let has_sink = sink.is_some();
     let sink = sink.unwrap_or_else(|| v8::Object::new(scope));
     let size_algorithm = size_algorithm
         .map(Into::into)
@@ -834,7 +835,9 @@ pub(in crate::context_bootstrap) fn initialize_writable_stream_object<'s>(
         high_water_mark,
         size_algorithm,
     );
-    let _ = call_named_method(scope, sink, "start", &[controller.into()]);
+    if has_sink {
+        let _ = call_named_method(scope, sink, "start", &[controller.into()]);
+    }
 }
 
 pub(in crate::context_bootstrap) fn initialize_webidl_writable_stream_object<'s>(
@@ -937,7 +940,7 @@ fn initialize_writable_stream_object_fields<'s>(
     let sink_value = sink
         .map(|value| value.into())
         .unwrap_or_else(|| v8::null(scope).into());
-    let strategy = v8::Array::new(scope, 13);
+    let strategy = super::utils::undefined_array::<13>(scope);
     let _ = strategy.set_own_index(
         scope,
         WRITABLE_STREAM_STRATEGY_HIGH_WATER_MARK_INDEX,

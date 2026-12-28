@@ -91,9 +91,8 @@ fn compile_worker_module_record(
         let exception = scope.exception();
         mark_original_module_error(&mut scope, exception);
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
         let report =
-            build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+            build_exception_report(&mut scope, exception, message);
         return Err(Box::new((
             report,
             exception.map(|value| v8::Global::new(&scope, value)),
@@ -139,7 +138,7 @@ fn compile_worker_synthetic_module_record(
         let exception = scope.exception();
         mark_original_module_error(&mut scope, exception);
         let message = scope.message();
-        let mut report = build_exception_report_without_stack(&mut scope, exception, message);
+        let mut report = build_exception_report(&mut scope, exception, message);
         report.source = Some(source_url.as_str().to_owned());
         return Err(Box::new((report, exception.map(|value| v8::Global::new(&scope, value)), WorkerParentErrorEventKind::Event)));
     };

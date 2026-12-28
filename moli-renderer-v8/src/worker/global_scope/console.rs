@@ -73,7 +73,10 @@ fn console_log_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Function
         let stack = crate::context_bootstrap::current_console_stack(scope);
         if let Some(state) = get_worker_state(scope) { let parent = state.borrow().parent_tx.clone(); let _ = parent.send(WorkerToParentMessage::Console(WorkerConsoleMessage { message, args: snapshots, stack })); }
     }
-    if let Some(value) = call_original_worker_console_method(scope, &args, level) { rv.set(value); }
+    if let Some(value) = call_original_worker_console_method(scope, &args, level) {
+        rv.set(value);
+        crate::context_bootstrap::observe_console_arguments(scope, &args, level);
+    }
 }
 
 fn call_original_worker_console_method<'s>(
