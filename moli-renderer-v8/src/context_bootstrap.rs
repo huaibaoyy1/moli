@@ -441,7 +441,9 @@ pub(crate) use self::shared::{
     wasm_module_message_allowed_for_target, wasm_module_message_allowed_for_target_origin,
 };
 pub(crate) use self::shared::SIMPLE_EVENT_TARGET_SLOT;
-pub(crate) use self::shared::{observe_console_arguments, build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
+#[cfg(not(feature = "devtools-protocol"))]
+pub(crate) use self::shared::observe_console_arguments;
+pub(crate) use self::shared::{build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
 pub(crate) use self::events::stamp_native_event_now;
 pub(crate) use self::shared_worker_host::dispatch_shared_worker_client_error;
 use self::specs::constructor_specs;

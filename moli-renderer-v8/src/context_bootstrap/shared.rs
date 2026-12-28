@@ -1,6 +1,7 @@
 mod buffers;
 mod clone;
 mod console;
+#[cfg(not(feature = "devtools-protocol"))]
 mod console_text;
 mod console_object;
 mod console_task;
@@ -21,6 +22,7 @@ pub(crate) use clone::*;
 pub(in crate::context_bootstrap) use console::*;
 pub(crate) use console_object::{build_console_object, console_method_name};
 pub(crate) use console::{console_arg_remote_object_json, current_console_stack};
+#[cfg(not(feature = "devtools-protocol"))]
 pub(crate) use console_text::observe_console_arguments;
 #[cfg(feature = "devtools-protocol")]
 pub(crate) use console::{

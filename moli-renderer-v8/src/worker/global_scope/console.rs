@@ -75,6 +75,7 @@ fn console_log_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Function
     }
     if let Some(value) = call_original_worker_console_method(scope, &args, level) {
         rv.set(value);
+        #[cfg(not(feature = "devtools-protocol"))]
         crate::context_bootstrap::observe_console_arguments(scope, &args, level);
     }
 }

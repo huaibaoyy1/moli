@@ -13,6 +13,7 @@ fn console_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Funct
     if matches!(name, "debug" | "error" | "info" | "log" | "warn" | "dir" | "dirxml" | "table" | "trace" | "group" | "groupCollapsed" | "assert") { append_console_message(scope, &args, name); }
     if let Some(value) = call_original_console_method(scope, &args, name) {
         rv.set(value);
+        #[cfg(not(feature = "devtools-protocol"))]
         crate::context_bootstrap::observe_console_arguments(scope, &args, name);
     }
 }
