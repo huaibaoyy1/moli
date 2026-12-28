@@ -70,8 +70,8 @@ fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
 
     if !options.webidl && !options.calls && options.steps.is_empty() { return Ok(()); }
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let dir = std::env::current_dir()?;
-    let prefix = |kind: &str| dir.join(format!("moli-{kind}-{stamp}")).to_string_lossy().into_owned();
+    // 用相对路径：逐步日志由 C++ 打开文件，Windows 上绝对路径含中文会打不开。
+    let prefix = |kind: &str| format!("moli-{kind}-{stamp}");
     if options.webidl { moli_trace::configure_webidl_trace(true, options.stack); }
     #[cfg(feature = "step-trace")]
     if options.calls || !options.steps.is_empty() {

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: 测试阶段只构建 linux-arm64；验收通过并经维护者同意后再选 all
+        description: 测试阶段只构建 linux-arm64；验收通过并经维护者同意后再选 all；win32-x64-dev 只编译 Windows 开发版
         type: choice
-        options: [linux-arm64, all]
+        options: [linux-arm64, all, win32-x64-dev]
         default: linux-arm64
       unit_tests:
         description: 只在 linux-arm64 上编译并运行渲染核心单测，不打包
@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   # 单测与打包分组，互不取消。
-  group: build-huaibao-${{ github.ref }}${{ inputs.unit_tests && '-unit-tests' || '' }}${{ inputs.dev_exe && '-dev-exe' || '' }}
+  group: build-huaibao-${{ github.ref }}${{ inputs.unit_tests && '-unit-tests' || '' }}${{ inputs.dev_exe && '-dev-exe' || '' }}${{ inputs.platforms == 'win32-x64-dev' && '-win-dev' || '' }}
   cancel-in-progress: true
 
 env:
@@ -37,7 +37,7 @@ env:
 jobs:
   build:
     name: ${{ matrix.platform }}-${{ matrix.arch }}
-    if: ${{ !inputs.unit_tests && !inputs.dev_exe }}
+    if: ${{ inputs.platforms != 'win32-x64-dev' && !inputs.unit_tests && !inputs.dev_exe }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -195,12 +195,16 @@ jobs:
           if-no-files-found: warn
           include-hidden-files: true
 
-  # 开发版 EXE 与 DLL：同一提交、同一 quick-dev 配置，供 trace 日志互相对照；仅全平台构建时运行。
+  # 开发版 EXE 与 DLL：同一提交、同一 quick-dev 配置，供 trace 日志互相对照。
+  # 链接 build-v8-trace.yml 编译的 V8，带函数与逐步日志，不影响正式包。
   windows-dev:
     name: win32-x64-dev-exe
     if: ${{ inputs.platforms != 'linux-arm64' && !inputs.unit_tests && !inputs.dev_exe }}
     runs-on: windows-2025
     timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -212,15 +216,30 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           rustup toolchain install (Get-Content rust-toolchain -Raw).Trim() --profile minimal --no-self-update
 
+      - name: Fetch the tracing V8
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=rusty-v8-trace-win32-x64&per_page=100" --jq '[.artifacts[] | select(.expired | not)] | max_by(.id) | .workflow_run.id // empty')
+          test -n "$run" || { echo "::error::没有可用的带日志 V8（产物保留 90 天），先运行 build-v8-trace.yml"; exit 1; }
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name rusty-v8-trace-win32-x64 --dir v8-trace
+          (cd v8-trace && sha256sum -c SHA256SUMS && gunzip *.gz)
+          echo "V8_TRACE_RUN=$run" >> "$GITHUB_ENV"
+          echo "RUSTY_V8_ARCHIVE=$(cygpath -w "$(ls "$PWD"/v8-trace/*.lib)")" >> "$GITHUB_ENV"
+
       - name: Build development EXE and DLL
         shell: pwsh
+        env:
+          MOLI_STEP_TRACE: "1"
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           if (!(Get-Command nasm -ErrorAction SilentlyContinue)) {
             choco install nasm --yes --no-progress
           }
           .\build-windows.bat quick all
-          "commit=$env:GITHUB_SHA`nprofile=quick-dev" | Set-Content -LiteralPath target/quick-dev/BUILD_INFO.txt
+          "commit=$env:GITHUB_SHA`nprofile=quick-dev`nv8_trace_run=$env:V8_TRACE_RUN" | Set-Content -LiteralPath target/quick-dev/BUILD_INFO.txt
           target/quick-dev/moli.exe --help | Out-Null
 
       - name: Upload development EXE and DLL
@@ -233,6 +252,10 @@ jobs:
             target/quick-dev/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
+
+      # 放在上传之后：没通过时产物仍可下载分析。
+      - name: Check every log level on a real page
+        run: node scripts/step-trace-regression.mjs target/quick-dev/moli.exe
 
   # 手动勾选 dev_exe 时运行；链接 build-v8-trace.yml 编译的 V8，不影响正式包。
   linux-dev:
@@ -266,7 +289,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-v8-trace.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=rusty-v8-trace-linux-arm64&per_page=100" --jq '[.artifacts[] | select(.expired | not)] | max_by(.id) | .workflow_run.id // empty')
+          test -n "$run" || { echo "::error::没有可用的带日志 V8（产物保留 90 天），先运行 build-v8-trace.yml"; exit 1; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name rusty-v8-trace-linux-arm64 --dir "$RUNNER_TEMP/v8"
           (cd "$RUNNER_TEMP/v8" && sha256sum -c SHA256SUMS && gunzip *.gz)
           echo "V8_TRACE_RUN=$run" >> "$GITHUB_ENV"
@@ -289,6 +313,9 @@ jobs:
             target/quick-dev/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
+
+      - name: Check every log level on a real page
+        run: node scripts/step-trace-regression.mjs target/quick-dev/moli
 
   # 手动勾选 unit_tests 时运行；`renderer-heavy-tests` 不打开时约一半测试不参与编译。
   unit-tests:

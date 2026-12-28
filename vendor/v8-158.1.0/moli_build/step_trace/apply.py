@@ -11,15 +11,27 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(sys.argv[1])
 
+# Windows 默认按本地编码读写并改写换行，统一成 UTF-8 与 LF。
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def write(path, text):
+    path.write_bytes(text.encode("utf-8"))
+
 
 def edit(name, *pairs):
     path = ROOT / name
-    text = path.read_text()
+    text = read(path)
     for old, new in pairs:
         if text.count(old) != 1:
             sys.exit(f"{name}：锚点出现 {text.count(old)} 次，应为 1 次：{old[:80]!r}")
         text = text.replace(old, new)
-    path.write_text(text)
+    write(path, text)
 
 
 shutil.copy(HERE / "moli_trace.h", ROOT / "src/runtime/moli_trace.h")
@@ -118,7 +130,7 @@ edit(
     (
         "namespace v8 {\nnamespace internal {\n",
         "namespace v8 {\nnamespace internal {\n\n"
-        + (HERE / "moli_trace.inc").read_text()
+        + read(HERE / "moli_trace.inc")
         + "\n",
     ),
     (
@@ -135,8 +147,9 @@ edit(
     ),
 )
 path = ROOT / trace
-path.write_text(
-    path.read_text()
+write(
+    path,
+    read(path)
     + """
 extern "C" void moli_v8_set_trace(MoliTraceCallback callback,
                                   MoliTraceFilter filter, int steps) {
@@ -144,6 +157,6 @@ extern "C" void moli_v8_set_trace(MoliTraceCallback callback,
   v8::internal::moli_trace_filter = filter;
   v8::internal::moli_trace_steps = callback != nullptr && steps != 0;
 }
-"""
+""",
 )
 print("V8 逐步日志补丁已应用")

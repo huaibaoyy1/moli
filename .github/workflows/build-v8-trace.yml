@@ -8,7 +8,7 @@ on:
       platforms:
         description: 编译哪些平台
         type: choice
-        options: [linux-arm64, linux-x64, windows-x64]
+        options: [linux-arm64, win32-x64]
         default: linux-arm64
   push:
     branches: ["claude/**"]
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: v8-trace-${{ github.ref }}
+  group: v8-trace-${{ github.ref }}-${{ inputs.platforms || 'linux-arm64' }}
   cancel-in-progress: true
 
 env:
@@ -107,6 +107,106 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rusty-v8-trace-linux-arm64
+          path: out/
+          if-no-files-found: error
+          retention-days: 90
+
+  win32-x64:
+    if: ${{ inputs.platforms == 'win32-x64' }}
+    # 步骤与 rusty_v8 官方的 Windows 构建相同，只多打一次补丁和两个 GN 参数。
+    runs-on: windows-2022
+    timeout-minutes: 350
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      SCCACHE_DIR: C:\sccache
+      SCCACHE_CACHE_SIZE: 4G
+      SCCACHE_IDLE_TIMEOUT: "0"
+    steps:
+      - name: Configure git
+        shell: bash
+        run: |
+          git config --global core.symlinks true
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+          df -h
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: moli
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.11.x
+
+      - name: Clone rusty_v8
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$RUSTY_V8_TAG" https://github.com/denoland/rusty_v8.git rusty_v8
+          cd rusty_v8
+          bash tools/clone_submodules.sh
+          mkdir -p tools/win
+          curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/tools-win.tar.gz" \
+            https://chromium.googlesource.com/chromium/src/tools/win/+archive/d72db9e3040567a7589e00c0ad7ddf25c3b070bc.tar.gz
+          tar --force-local -xzf "$RUNNER_TEMP/tools-win.tar.gz" -C tools/win
+          rustup show
+
+      - name: Apply step trace patch
+        shell: bash
+        run: python "moli/$RUSTY_V8_VENDOR/moli_build/step_trace/apply.py" rusty_v8/v8
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: C:\sccache
+          key: v8-trace-${{ env.TARGET }}-${{ env.RUSTY_V8_TAG }}-${{ github.run_id }}
+          restore-keys: v8-trace-${{ env.TARGET }}-${{ env.RUSTY_V8_TAG }}-
+
+      - name: Build V8
+        shell: pwsh
+        working-directory: rusty_v8
+        env:
+          V8_FROM_SOURCE: "1"
+          GN_ARGS: v8_enable_trace_ignition=true treat_warnings_as_errors=false
+          PRINT_GN_ARGS: "1"
+        run: |
+          $name = "sccache-v0.8.2-x86_64-pc-windows-msvc"
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\sccache.tar.gz" "https://github.com/mozilla/sccache/releases/download/v0.8.2/$name.tar.gz"
+          if ($LASTEXITCODE) { throw "sccache download failed" }
+          C:\Windows\System32\tar.exe -xzf "$env:RUNNER_TEMP\sccache.tar.gz" -C $env:RUNNER_TEMP
+          $env:SCCACHE = "$env:RUNNER_TEMP\$name\sccache.exe"
+          & $env:SCCACHE --start-server
+          cargo build --release --target $env:TARGET -vv 2>&1 | Tee-Object "$env:RUNNER_TEMP\build.log" | Where-Object { "$_" -notmatch '^\[v8 .*(ACTION|STAMP|CXX|CC) ' }
+          $code = $LASTEXITCODE
+          & $env:SCCACHE --show-stats
+          & $env:SCCACHE --stop-server
+          exit $code
+
+      # 失败或超时也保存，重跑时从断点继续。
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: C:\sccache
+          key: v8-trace-${{ env.TARGET }}-${{ env.RUSTY_V8_TAG }}-${{ github.run_id }}
+
+      - name: Pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          lib="rusty_v8/target/$TARGET/release/gn_out/obj/rusty_v8.lib"
+          grep -a -q moli_v8_set_trace "$lib"
+          mkdir out
+          gzip -c "$lib" > "out/rusty_v8_trace_release_$TARGET.lib.gz"
+          (cd out && sha256sum *.gz | tee SHA256SUMS)
+
+      - name: Show compiler errors
+        if: failure()
+        shell: bash
+        run: grep -a -n -A12 'error:\|error\[\|FAILED:\|panicked' "$RUNNER_TEMP/build.log" | head -200
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rusty-v8-trace-win32-x64
           path: out/
           if-no-files-found: error
           retention-days: 90
