@@ -130,7 +130,7 @@ pub(crate) fn request_constructor_callback<'s>(
 }
 
 /// 拒绝带用户名或密码的请求地址；`url` 为已解析的地址，合法时返回空，否则返回不带调用前缀的报错正文。
-fn reject_url_credentials(url: &str) -> Result<(), String> {
+pub(crate) fn reject_url_credentials(url: &str) -> Result<(), String> {
     let has_credentials = url::Url::parse(url).is_ok_and(|url| !url.username().is_empty() || url.password().is_some());
     if has_credentials { Err(format!("Request cannot be constructed from a URL that includes credentials: {url}")) } else { Ok(()) }
 }

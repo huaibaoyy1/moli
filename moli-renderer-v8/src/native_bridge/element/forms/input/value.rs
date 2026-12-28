@@ -285,7 +285,7 @@ fn input_value_as_number_setter_on_object<'s>(
         }
     };
     if number.is_infinite() {
-        let Some(message) = v8::String::new(scope, "valueAsNumber must be a finite number.") else {
+        let Some(message) = v8::String::new(scope, "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite.") else {
             return;
         };
         scope.throw_exception(moli_v8_util::type_error(scope, message));
@@ -304,7 +304,7 @@ fn input_value_as_number_setter_on_object<'s>(
             scope,
             "InvalidStateError",
             11,
-            "This input type does not support valueAsNumber.",
+            "This input element does not support Number values.",
         );
         return;
     };
@@ -391,7 +391,7 @@ fn input_value_as_date_setter_on_object<'s>(
             scope,
             "InvalidStateError",
             11,
-            "This input type does not support valueAsDate.",
+            "This input element does not support Date values.",
         );
         return;
     }
@@ -506,7 +506,7 @@ fn input_step_by(
                 scope,
                 "InvalidStateError",
                 11,
-                "This input type has no allowed value step.",
+                "This form element does not have an allowed value step.",
             );
             return;
         }

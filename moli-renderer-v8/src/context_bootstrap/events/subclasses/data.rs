@@ -419,14 +419,14 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_drag_event<'s
                 let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
                     throw_type_error(
                         scope,
-                        "Failed to construct 'DragEvent': member dataTransfer is not of type DataTransfer.",
+                        "Failed to construct 'DragEvent': Failed to read the 'dataTransfer' property from 'DragEventInit': Failed to convert value to 'DataTransfer'.",
                     );
                     return false;
                 };
                 if !is_branded_data_transfer_object(scope, object) {
                     throw_type_error(
                         scope,
-                        "Failed to construct 'DragEvent': member dataTransfer is not of type DataTransfer.",
+                        "Failed to construct 'DragEvent': Failed to read the 'dataTransfer' property from 'DragEventInit': Failed to convert value to 'DataTransfer'.",
                     );
                     return false;
                 }
@@ -1376,14 +1376,14 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_form_data_eve
     let Ok(form_data_object) = v8::Local::<v8::Object>::try_from(form_data) else {
         throw_type_error(
             scope,
-            "Failed to construct 'FormDataEvent': formData must be a FormData object.",
+            "Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Failed to convert value to 'FormData'.",
         );
         return false;
     };
     if !crate::context_bootstrap::form_data_runtime::form_data_is_object(scope, form_data_object) {
         throw_type_error(
             scope,
-            "Failed to construct 'FormDataEvent': formData must be a FormData object.",
+            "Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Failed to convert value to 'FormData'.",
         );
         return false;
     }
@@ -1439,14 +1439,14 @@ fn submit_event_submitter<'s>(
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to construct 'SubmitEvent': submitter must be an HTMLElement.",
+            "Failed to construct 'SubmitEvent': Failed to read the 'submitter' property from 'SubmitEventInit': Failed to convert value to 'HTMLElement'.",
         );
         return None;
     };
     if !submitter_is_html_element(scope, object) {
         throw_type_error(
             scope,
-            "Failed to construct 'SubmitEvent': submitter must be an HTMLElement.",
+            "Failed to construct 'SubmitEvent': Failed to read the 'submitter' property from 'SubmitEventInit': Failed to convert value to 'HTMLElement'.",
         );
         return None;
     }

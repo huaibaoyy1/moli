@@ -1236,7 +1236,7 @@ pub(in crate::native_bridge) fn node_outer_text_setter_function<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot set outerText on a detached element.",
+            "The element has no parent.",
         );
         return;
     };

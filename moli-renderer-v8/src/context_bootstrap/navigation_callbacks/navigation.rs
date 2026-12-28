@@ -178,7 +178,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation to javascript: URLs is not supported.",
+                "The javascript: protocol is not supported",
                 "NotSupportedError",
             )
             .into(),

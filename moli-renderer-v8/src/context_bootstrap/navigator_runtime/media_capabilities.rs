@@ -466,7 +466,7 @@ fn validate_decoding_configuration(
     )?;
     if let Some(key_system) = configuration.key_system_configuration.as_ref() {
         if configuration.decoding_type == MediaDecodingType::Webrtc {
-            return Err("keySystemConfiguration is not valid for WebRTC decoding");
+            return Err("The keySystemConfiguration object cannot be set for webrtc MediaDecodingType.");
         }
         if key_system.audio.is_some() && configuration.audio.is_none() {
             return Err("The keySystemConfiguration object contains an audio property but the root configuration has no audio configuration.");
@@ -524,7 +524,7 @@ fn validate_media_configuration(
     }
     if let Some(video) = video {
         if !video.framerate.is_finite() || video.framerate <= 0.0 {
-            return Err("The video configuration framerate must be finite and positive");
+            return Err("The video configuration dictionary is not valid.");
         }
         if !valid_media_content_type(&video.content_type, "video/", is_webrtc) {
             return Err("The video configuration dictionary is not valid.");
@@ -533,7 +533,7 @@ fn validate_media_configuration(
             return Err("scalabilityMode is only valid for WebRTC encoding");
         }
         if (!is_webrtc || !is_decoding) && video.spatial_scalability.is_some() {
-            return Err("spatialScalability is only valid for WebRTC decoding");
+            return Err("The video configuration dictionary is not valid.");
         }
     }
     Ok(())

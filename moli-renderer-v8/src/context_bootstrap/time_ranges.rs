@@ -123,10 +123,12 @@ fn endpoint<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let ranges = native_ranges(scope, receiver);
-    if index >= ranges.length() / 2 {
+    let bound = ranges.length() / 2;
+    if index >= bound {
+        let relation = if index == bound { "greater than or equal to" } else { "greater than" };
         super::constructors::throw_dom_exception_value(
             scope,
-            "The index is outside the time ranges.",
+            &format!("The index provided ({index}) is {relation} the maximum bound ({bound})."),
             "IndexSizeError",
         );
         return;

@@ -132,10 +132,10 @@ fn throw_css_property_registration_error(
             "CSS.registerProperty syntax is invalid or unsupported."
         }
         RegisterCustomPropertyResult::NoInitialValue => {
-            "CSS.registerProperty requires initialValue for non-universal syntax."
+            "An initial value must be provided if the syntax is not '*'"
         }
         RegisterCustomPropertyResult::InvalidInitialValue => {
-            "CSS.registerProperty initialValue does not match syntax."
+            "The initial value provided does not parse for the given syntax."
         }
         RegisterCustomPropertyResult::InitialValueNotComputationallyIndependent => {
             "CSS.registerProperty initialValue must be computationally independent."

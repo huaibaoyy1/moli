@@ -191,6 +191,7 @@ pub(crate) use child_frame_snapshots::{
     ChildBrowsingContextSnapshot, DetachedChildBrowsingContextDocumentSnapshot,
 };
 use child_frames::ChildBrowsingContextEntry;
+pub(crate) use child_frames::StorageDenial;
 pub(in crate::native_bridge::context_host) use child_frames::ChildParserClassicScriptCandidate;
 pub(crate) use event_callbacks::{EventCallbackId, PreparedEventCallback};
 pub(crate) use host_loads::ChildFrameAttachmentSnapshot;

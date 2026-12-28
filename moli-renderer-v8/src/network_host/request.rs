@@ -8,7 +8,7 @@ use super::headers::{
 };
 use super::*;
 
-pub(crate) use self::bindings::{RequestConstructionState, convert_request_arguments, request_constructor_callback, resolve_fetch_url};
+pub(crate) use self::bindings::{RequestConstructionState, convert_request_arguments, reject_url_credentials, request_constructor_callback, resolve_fetch_url};
 pub(crate) use self::error::RequestUrlError;
 pub(crate) use self::init::convert_fetch_arguments;
 pub(crate) use self::init::{parse_request_redirect_mode_label, request_redirect_mode_label};

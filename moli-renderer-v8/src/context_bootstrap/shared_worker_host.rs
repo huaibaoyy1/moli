@@ -14,7 +14,7 @@ use super::{
         document_query_encoding_override, ensure_worker_script_origin,
         resolve_worker_script_url, throw_worker_dom_exception,
         trusted_worker_script_url_string_or_throw, worker_constructor_base_url,
-        worker_script_resource_url,
+        worker_option_enum, worker_option_string, worker_script_resource_url,
     },
 };
 use crate::web_api_interfaces;
@@ -35,6 +35,7 @@ use crate::{
         context_host_ptr_from_global_bridge, get_private_value, set_private_value,
         throw_type_error, v8_string, v8str,
     },
+    webidl,
     worker::{WorkerNetworkPolicy, WorkerScriptKind, worker_secure_context_for_script_url},
 };
 use moli_shared_worker::{
@@ -491,82 +492,46 @@ fn child_context_handle_from_global<'s>(
     })
 }
 
-fn parse_shared_worker_options(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: &v8::FunctionCallbackArguments<'_>,
+fn parse_shared_worker_options<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<SharedWorkerOptions> {
-    if args.length() < 2 {
-        return Some(SharedWorkerOptions::default());
+    match read_shared_worker_options(scope, args.get(1)) {
+        Ok(options) => Some(options),
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            None
+        }
     }
-    let value = args.get(1);
-    if value.is_undefined() || value.is_null() {
-        return Some(SharedWorkerOptions::default());
+}
+
+/// 第二个参数是名称字符串或选项字典；字典先读 `WorkerOptions` 的成员，再读自己的成员。
+fn read_shared_worker_options<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+) -> Result<SharedWorkerOptions, webidl::WebIdlError> {
+    if value.is_null_or_undefined() {
+        return Ok(SharedWorkerOptions::default());
     }
-    if value.is_string() {
-        return Some(SharedWorkerOptions {
-            name: value.to_string(scope)?.to_rust_string_lossy(scope),
-            ..SharedWorkerOptions::default()
-        });
-    }
-    if !value.is_object() {
-        return Some(SharedWorkerOptions {
-            name: value.to_string(scope)?.to_rust_string_lossy(scope),
-            ..SharedWorkerOptions::default()
-        });
-    }
+    let context = webidl::Context::argument("SharedWorker", 2);
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'SharedWorker': options must be a string or object.",
-        );
-        return None;
+        let name = webidl::convert::<webidl::DomString>(scope, value, context)?.0;
+        return Ok(SharedWorkerOptions { name, ..SharedWorkerOptions::default() });
     };
-    let name = optional_string_property(scope, object, "name")?.unwrap_or_default();
-    let script_kind = match optional_string_property(scope, object, "type")? {
-        Some(value) if value == "classic" => WorkerScriptKind::Classic,
-        Some(value) if value == "module" => WorkerScriptKind::Module,
-        Some(_) => {
-            throw_type_error(
-                scope,
-                "Failed to construct 'SharedWorker': the provided worker type is invalid.",
-            );
-            return None;
-        }
-        None => WorkerScriptKind::Classic,
-    };
-    let credentials_mode = match optional_string_property(scope, object, "credentials")? {
-        Some(value) if value == "omit" => SharedWorkerCredentialsMode::Omit,
-        Some(value) if value == "same-origin" => SharedWorkerCredentialsMode::SameOrigin,
-        Some(value) if value == "include" => SharedWorkerCredentialsMode::Include,
-        Some(_) => {
-            throw_type_error(
-                scope,
-                "Failed to construct 'SharedWorker': the provided credentials mode is invalid.",
-            );
-            return None;
-        }
-        None => SharedWorkerCredentialsMode::SameOrigin,
-    };
-    let extended_lifetime = boolean_property(scope, object, "extendedLifetime")?;
-    let same_site_cookies = match optional_string_property(scope, object, "sameSiteCookies")? {
-        Some(value) if value == "all" => Some(SharedWorkerSameSiteCookies::All),
-        Some(value) if value == "none" => Some(SharedWorkerSameSiteCookies::None),
-        Some(_) => {
-            throw_type_error(
-                scope,
-                "Failed to construct 'SharedWorker': the provided sameSiteCookies mode is invalid.",
-            );
-            return None;
-        }
-        None => None,
-    };
-    Some(SharedWorkerOptions {
-        name,
-        script_kind,
-        credentials_mode,
-        extended_lifetime,
-        same_site_cookies,
-    })
+    let credentials_mode = worker_option_enum(scope, object, "WorkerOptions", "credentials", "RequestCredentials", &[
+        ("omit", SharedWorkerCredentialsMode::Omit),
+        ("same-origin", SharedWorkerCredentialsMode::SameOrigin),
+        ("include", SharedWorkerCredentialsMode::Include),
+    ])?.unwrap_or(SharedWorkerCredentialsMode::SameOrigin);
+    let name = worker_option_string(scope, object, "WorkerOptions", "name")?.unwrap_or_default();
+    let script_kind = worker_option_enum(scope, object, "WorkerOptions", "type", "WorkerType", &[
+        ("classic", WorkerScriptKind::Classic), ("module", WorkerScriptKind::Module),
+    ])?.unwrap_or(WorkerScriptKind::Classic);
+    let extended_lifetime = boolean_property(scope, object, "extendedLifetime").ok_or_else(|| webidl::WebIdlError::pending_exception(context))?;
+    let same_site_cookies = worker_option_enum(scope, object, "SharedWorkerOptions", "sameSiteCookies", "SharedWorkerSameSiteCookies", &[
+        ("all", SharedWorkerSameSiteCookies::All), ("none", SharedWorkerSameSiteCookies::None),
+    ])?;
+    Ok(SharedWorkerOptions { name, script_kind, credentials_mode, extended_lifetime, same_site_cookies })
 }
 
 fn boolean_property(
@@ -578,19 +543,6 @@ fn boolean_property(
     object
         .get(scope, key.into())
         .map(|value| value.boolean_value(scope))
-}
-
-fn optional_string_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<Option<String>> {
-    let key = v8_string(scope, key)?;
-    let value = object.get(scope, key.into())?;
-    if value.is_undefined() {
-        return Some(None);
-    }
-    Some(Some(value.to_string(scope)?.to_rust_string_lossy(scope)))
 }
 
 fn prepare_shared_worker_script_load(

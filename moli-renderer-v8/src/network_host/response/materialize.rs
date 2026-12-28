@@ -743,6 +743,29 @@ fn js_value_string<'s>(
         .unwrap_or_else(|| "unknown rejection".to_owned())
 }
 
+/// 响应不能写入缓存时返回 Chrome 的报错正文：部分响应、`Vary: *`、正文已读或被锁定。
+pub(crate) fn response_cache_rejection<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    response: v8::Local<'s, v8::Object>,
+) -> Option<&'static str> {
+    let vary_all = response_slot_object(scope, response, RESPONSE_HEADERS_SLOT).is_some_and(|headers| {
+        headers_list(scope, headers).iter().any(|(name, value)| name.eq_ignore_ascii_case("vary") && value.split(',').any(|item| item.trim() == "*"))
+    });
+    if vary_all { return Some("Vary header contains *"); }
+    if response_slot_number(scope, response, RESPONSE_STATUS_SLOT) == Some(206.0) { return Some("Partial response (status code 206) is unsupported"); }
+    (response_slot_bool(scope, response, RESPONSE_BODY_USED_SLOT) || response_body_locked(scope, response)).then_some("Response body is already used")
+}
+
+/// 响应状态是否为 2xx；`Cache.add()` 与 `addAll()` 只接受成功响应。
+pub(crate) fn response_is_ok<'s>(scope: &mut v8::PinScope<'s, '_>, response: v8::Local<'s, v8::Object>) -> bool {
+    response_slot_number(scope, response, RESPONSE_STATUS_SLOT).is_some_and(|status| (200.0..300.0).contains(&status))
+}
+
+/// 是否为 `Response.error()` 这样的网络错误响应。
+pub(crate) fn response_is_network_error<'s>(scope: &mut v8::PinScope<'s, '_>, response: v8::Local<'s, v8::Object>) -> bool {
+    response_slot_string(scope, response, RESPONSE_TYPE_SLOT).as_deref() == Some("error")
+}
+
 fn response_body_locked<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     response: v8::Local<'s, v8::Object>,

@@ -82,7 +82,7 @@ pub(crate) use self::event_source::{
     fail_event_source_connection, install_event_source_bindings, open_event_source_connection,
     update_event_source_stream_state,
 };
-pub(crate) use self::fetch::{FAILED_TO_FETCH, fetch_cache_mode, validate_no_cors_http_redirect_mode};
+pub(crate) use self::fetch::{FAILED_TO_FETCH, fetch_cache_mode, validate_no_cors_http_redirect_mode, window_fetch_callback};
 pub(crate) use self::fetch_surface::set_response_slot_string;
 pub(in crate::network_host) use self::fetch_surface::{
     REQUEST_BODY_SLOT, REQUEST_BODY_USED_SLOT, REQUEST_CACHE_SLOT, REQUEST_CREDENTIALS_SLOT,
@@ -128,7 +128,7 @@ pub(crate) use self::media::{
 };
 pub(in crate::network_host) use self::preflight_events::CorsPreflightNetworkObserver;
 pub(in crate::network_host) use self::request::normalize_request_method;
-pub(crate) use self::request::request_constructor_callback;
+pub(crate) use self::request::{reject_url_credentials, request_constructor_callback};
 pub(crate) use self::request::{RequestConstructionState, RequestUrlError, convert_fetch_arguments, convert_request_arguments, resolve_fetch_url};
 pub(crate) use self::request::{
     mark_request_input_body_used_for_fetch,
@@ -159,7 +159,8 @@ pub(crate) use self::response::{
     is_cors_policy_failure_message, materialize_response_object_body,
     materialize_response_object_body_with_chunk_callback, materialize_response_object_head,
     materialize_response_object_head_for_service_worker_respond_with,
-    materialized_body_bytes_from_value, network_response_filter, response_constructor_callback,
+    materialized_body_bytes_from_value, network_response_filter, response_cache_rejection,
+    response_is_network_error, response_is_ok, response_constructor_callback,
     validate_cors_preflight_response, validate_cors_response_chain,
     validate_cross_origin_embedder_and_document_isolation_policy,
     validate_cross_origin_resource_policy, validate_fetch_response_security_policy,

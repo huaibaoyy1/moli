@@ -504,10 +504,10 @@ fn notification_options_dir<'s>(
     match dir.as_str() {
         "auto" | "ltr" | "rtl" => Some(dir),
         _ => {
-            throw_type_error(
-                scope,
-                "Failed to read the 'dir' property from 'NotificationOptions': the provided value is not a valid enum value.",
-            );
+            webidl::throw_error(scope, &webidl::WebIdlError::new(
+                webidl::Context::member("NotificationOptions", "dir"),
+                webidl::WebIdlErrorKind::InvalidEnum { kind: "NotificationDirection", value: dir },
+            ));
             None
         }
     }
@@ -695,30 +695,16 @@ fn notification_options_vibrate<'s>(
     }
 }
 
+/// 页面构造的通知不支持操作按钮：先按同一规则转换列表，非空才抛错。
 fn notification_constructor_actions<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     options: v8::Local<'s, v8::Object>,
 ) -> Option<Vec<ServiceWorkerNotificationAction>> {
-    let actions = match webidl::property_result(
-        scope,
-        options,
-        "actions",
-        webidl::Context::member("NotificationOptions", "actions"),
-    ) {
-        Ok(Some(actions)) if !actions.is_undefined() => actions,
-        Ok(_) => return Some(Vec::new()),
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return None;
-        }
-    };
-    if actions.is_null_or_undefined() {
-        return Some(Vec::new());
+    let actions = notification_options_actions(scope, options)?;
+    if actions.is_empty() {
+        return Some(actions);
     }
-    throw_type_error(
-        scope,
-        "Failed to construct 'Notification': non-persistent notifications do not support actions.",
-    );
+    throw_type_error(scope, "Actions are only supported for persistent notifications shown using ServiceWorkerRegistration.showNotification().");
     None
 }
 
@@ -726,40 +712,31 @@ fn notification_options_actions<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     options: v8::Local<'s, v8::Object>,
 ) -> Option<Vec<ServiceWorkerNotificationAction>> {
-    let actions = match webidl::property_result(
-        scope,
-        options,
-        "actions",
-        webidl::Context::member("NotificationOptions", "actions"),
-    ) {
-        Ok(Some(actions)) if !actions.is_undefined() && !actions.is_null() => actions,
+    let context = webidl::Context::member("NotificationOptions", "actions");
+    let actions = match webidl::property_result(scope, options, "actions", context) {
+        Ok(Some(actions)) if !actions.is_undefined() => actions,
         Ok(_) => return Some(Vec::new()),
         Err(error) => {
             webidl::throw_error(scope, &error);
             return None;
         }
     };
-    let Some(actions) = v8::Local::<v8::Array>::try_from(actions).ok() else {
-        throw_type_error(
-            scope,
-            "Failed to read the 'actions' property from 'NotificationOptions': the provided value is not an array.",
-        );
-        return None;
+    let actions = match webidl::convert::<webidl::Sequence<v8::Local<'s, v8::Value>>>(scope, actions, context) {
+        Ok(actions) => actions.0,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
+        }
     };
     let mut parsed = Vec::new();
-    for index in 0..actions.length().min(NOTIFICATION_MAX_ACTIONS as u32) {
-        let Some(action_value) = actions.get_index(scope, index) else {
-            continue;
-        };
-        let Some(action_object) = v8::Local::<v8::Object>::try_from(action_value).ok() else {
-            throw_type_error(
-                scope,
-                "Failed to read a NotificationAction entry: the provided value is not an object.",
-            );
+    for action in actions {
+        let Ok(action) = v8::Local::<v8::Object>::try_from(action) else {
+            webidl::throw_error(scope, &webidl::WebIdlError::new(context, webidl::WebIdlErrorKind::NotDictionary("NotificationAction")));
             return None;
         };
-        parsed.push(notification_action_from_options(scope, action_object)?);
+        parsed.push(notification_action_from_options(scope, action)?);
     }
+    parsed.truncate(NOTIFICATION_MAX_ACTIONS);
     Some(parsed)
 }
 

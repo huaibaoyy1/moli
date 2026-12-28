@@ -70,6 +70,10 @@ fn navigator_runtime_data_getter_callback<'s>(
             _ => unreachable!(),
         }
     }
+    if key == "serviceWorker" && let Some(denial) = crate::context_bootstrap::storage_buckets::current_storage_denial(scope) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, &denial.message("Service worker is disabled"), "SecurityError");
+        return;
+    }
     if let Some(subobject) = NavigatorSubobject::from_key(key) {
         match ensure_navigator_subobject(scope, backing, subobject) {
             Ok(value) => rv.set(value),

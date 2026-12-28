@@ -860,10 +860,10 @@ fn readable_byte_stream_webidl_dictionary_conversion_matches_chromium() {
                   controller.close();
                 }
               });
-              const result = await stream
+              await stream
                 .getReader({ mode: "byob" })
-                .read(new Uint8Array(2), options);
-              primitiveResults.push([Array.from(result.value), result.done]);
+                .read(new Uint8Array(2), options)
+                .then(() => primitiveResults.push("resolved"), error => primitiveResults.push(error.name));
             }
 
             const inheritedOptions = Object.create({ min: 2 });
@@ -908,7 +908,7 @@ fn readable_byte_stream_webidl_dictionary_conversion_matches_chromium() {
         .expect("byte stream Web IDL conversion result should evaluate");
     assert_eq!(
         result,
-        r#"{"primitiveResults":[[[9],false],[[9],false],[[9],false],[[9],false]],"inherited":[[1,2],false],"autoAllocateZero":["constructed","TypeError"]}"#
+        r#"{"primitiveResults":["TypeError","TypeError","TypeError","TypeError"],"inherited":[[1,2],false],"autoAllocateZero":["constructed","TypeError"]}"#
     );
 }
 

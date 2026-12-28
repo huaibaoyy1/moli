@@ -61,7 +61,7 @@ pub(in crate::native_bridge::document) fn parse_import_node_options(
         Some(value) if value.is_null() => {
             throw_type_error(
                 scope,
-                "Document.importNode customElementRegistry cannot be null.",
+                "Failed to read the 'customElementRegistry' property from 'ImportNodeOptions': Failed to convert value to 'CustomElementRegistry'.",
             );
             return None;
         }

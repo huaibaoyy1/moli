@@ -19,11 +19,16 @@ fn clipboard_read_callback<'s>(
         return;
     };
     if let Some(formats) = parsed.formats.unsanitized {
-        let invalid = formats.len() > 1 || formats.iter().any(|format| format != "text/html");
-        if invalid {
+        let message = match formats.as_slice() {
+            [] => None,
+            [format] if format == "text/html" => None,
+            [format] => Some(format!("The unsanitized type {format} is not supported.")),
+            _ => Some("Reading multiple unsanitized formats is not supported.".to_owned()),
+        };
+        if let Some(message) = message {
             let reason = super::super::new_dom_exception_value(
                 scope,
-                "The requested unsanitized clipboard format is not allowed.",
+                &format!("Failed to execute 'read' on 'Clipboard': {message}"),
                 "NotAllowedError",
             );
             set_rejected_promise(scope, &mut rv, reason);

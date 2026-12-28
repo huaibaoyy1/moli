@@ -47,6 +47,7 @@ fn ensure_popover_supported(
     scope: &mut v8::PinScope<'_, '_>,
     runtime: &JsContextHost,
     handle: DomHandle,
+    hiding: bool,
 ) -> bool {
     if element_has_attribute(runtime, handle, "popover") {
         return true;
@@ -55,7 +56,11 @@ fn ensure_popover_supported(
         scope,
         "NotSupportedError",
         9,
-        "Popover methods require a popover attribute.",
+        if hiding {
+            "Not supported on elements that are not popovers. This might have been the result of the \"beforetoggle\" event handler changing the state of this popover."
+        } else {
+            "Not supported on elements that are not popovers."
+        },
     );
     false
 }
@@ -72,7 +77,7 @@ fn ensure_popover_connected(
         scope,
         "InvalidStateError",
         11,
-        "Popover methods require a connected element.",
+        "Invalid on disconnected popover elements.",
     );
     false
 }
@@ -409,11 +414,11 @@ fn parse_popover_invocation<'s>(
     let source = if source_value.is_undefined() {
         None
     } else if source_value.is_null() {
-        throw_type_error(scope, "Popover source must be an Element.");
+        throw_type_error(scope, "Failed to read the 'source' property from 'ShowPopoverOptions': Failed to convert value to 'HTMLElement'.");
         return None;
     } else {
         let Some(handle) = callback_value_dom_handle(scope, source_value) else {
-            throw_type_error(scope, "Popover source must be an Element.");
+            throw_type_error(scope, "Failed to read the 'source' property from 'ShowPopoverOptions': Failed to convert value to 'HTMLElement'.");
             return None;
         };
         Some(handle)
@@ -484,7 +489,7 @@ pub(in crate::native_bridge) fn node_show_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
+    if !ensure_popover_supported(scope, runtime, handle, false)
         || !ensure_popover_connected(scope, runtime, handle)
     {
         rv.set_undefined();
@@ -510,7 +515,7 @@ pub(in crate::native_bridge) fn node_hide_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
+    if !ensure_popover_supported(scope, runtime, handle, true)
         || !ensure_popover_connected(scope, runtime, handle)
     {
         rv.set_undefined();
@@ -540,7 +545,7 @@ pub(in crate::native_bridge) fn node_toggle_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
+    if !ensure_popover_supported(scope, runtime, handle, false)
         || !ensure_popover_connected(scope, runtime, handle)
     {
         rv.set_bool(false);

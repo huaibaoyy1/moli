@@ -79,7 +79,7 @@ fn parse_caret_shadow_roots_argument(
     if !options.is_object() {
         throw_type_error(
             scope,
-            "Document.caretPositionFromPoint options must be an object.",
+            "The provided value is not of type 'CaretPositionFromPointOptions'.",
         );
         return None;
     }

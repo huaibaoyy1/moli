@@ -425,7 +425,7 @@ pub(super) fn build_xpath_scalar_result<'s>(
         },
         XPATH_STRING_TYPE | XPATH_NUMBER_TYPE | XPATH_BOOLEAN_TYPE => requested_result_type,
         _ => {
-            throw_type_error(scope, "The XPath result is not a node set.");
+            throw_type_error(scope, "The result is not a node set, and therefore cannot be converted to the desired type.");
             return None;
         }
     };

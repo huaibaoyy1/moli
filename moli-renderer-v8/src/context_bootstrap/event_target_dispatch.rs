@@ -14,7 +14,7 @@ pub(crate) fn prepare_script_dispatch<'s>(
     let Some((event, initialized)) =
         event.and_then(|event| event_initialized(scope, event).map(|flag| (event, flag)))
     else {
-        throw_type_error(scope, "EventTarget.dispatchEvent requires an Event.");
+        throw_type_error(scope, "parameter 1 is not of type 'Event'.");
         return None;
     };
     if !initialized || event_is_dispatching(scope, event) {

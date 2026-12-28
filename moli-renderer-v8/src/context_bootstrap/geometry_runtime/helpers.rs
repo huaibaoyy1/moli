@@ -533,7 +533,7 @@ fn dom_matrix_css_text<'s>(
             scope,
             "InvalidStateError",
             11,
-            "DOMMatrix contains non-finite values.",
+            "DOMMatrix cannot be serialized with NaN or Infinity values.",
         );
         return None;
     };

@@ -765,7 +765,7 @@ fn storage_bucket_caches_are_bucket_scoped_usage_metadata() {
 
     assert_eq!(
         result,
-        r#"{"cachesSameObject":true,"cacheStorageTag":"[object CacheStorage]","keysInitial":[],"cacheTag":"[object Cache]","cacheMatchLength":1,"keysAfterOpen":["attachments"],"forgedPut":"TypeError:false","receiptResponseBodyUsedAfterPut":true,"reusedResponsePut":"TypeError:false","usageIncreased":true,"cacheUsageDetail":true,"usageDetailsKeys":"caches","cachePutPendingPayloadHits":[],"matchedStatus":201,"matchedStatusText":"Created","matchedHeader":"stored","matchedText":"bread x 2","responseInitSetterHits":[],"missingMatchType":"undefined","siblingKeys":[],"siblingUsage":0,"deletedCache":true,"keysAfterCacheDelete":[],"usageAfterCacheDelete":0,"stalePut":"UnknownError:true","staleMatch":"UnknownError:true","recreatedKeys":[],"recreatedUsage":0}"#
+        r#"{"cachesSameObject":true,"cacheStorageTag":"[object CacheStorage]","keysInitial":[],"cacheTag":"[object Cache]","cacheMatchLength":1,"keysAfterOpen":["attachments"],"forgedPut":"TypeError:false","receiptResponseBodyUsedAfterPut":true,"reusedResponsePut":"TypeError:false","usageIncreased":true,"cacheUsageDetail":true,"usageDetailsKeys":"caches","cachePutPendingPayloadHits":[],"matchedStatus":201,"matchedStatusText":"Created","matchedHeader":"stored","matchedText":"bread x 2","responseInitSetterHits":[],"missingMatchType":"undefined","siblingKeys":[],"siblingUsage":0,"deletedCache":true,"keysAfterCacheDelete":[],"usageAfterCacheDelete":0,"stalePut":"NotFoundError:true","staleMatch":"NotFoundError:true","recreatedKeys":[],"recreatedUsage":0}"#
     );
 }
 #[test]
@@ -951,7 +951,7 @@ fn storage_bucket_durability_is_bucket_metadata() {
 
     assert_eq!(
         result,
-        r#"{"strictInitial":"strict","strictReopened":"strict","staleAfterDelete":"UnknownError:true","oldAfterRecreate":"UnknownError:true","recreatedDurability":"relaxed","explicitRelaxedDurability":"relaxed","invalidDurability":"TypeError:true"}"#
+        r#"{"strictInitial":"strict","strictReopened":"strict","staleAfterDelete":"UnknownError:true","oldAfterRecreate":"UnknownError:true","recreatedDurability":"relaxed","explicitRelaxedDurability":"relaxed","invalidDurability":"resolved"}"#
     );
 }
 #[test]
@@ -1482,7 +1482,7 @@ fn storage_bucket_methods_preserve_stale_error_contracts_after_delete_and_recrea
 
     assert_eq!(
         result,
-        r#"{"beforeDeleteMatches":true,"persistAfterDelete":"UnknownError:true","persistedAfterDelete":"UnknownError:true","estimateAfterDelete":"UnknownError:true","expiresAfterDelete":"UnknownError:true","setExpiresAfterDelete":"UnknownError:true","getDirectoryAfterDelete":"InvalidStateError:true","oldAfterRecreate":"UnknownError:true","oldFactoryOpenAfterRecreate":"UnknownError:true","oldFactoryDeleteAfterRecreate":"UnknownError:true","recreatedFactoryOpen":"success","recreatedFactoryDelete":"success","recreatedExpiresMatches":true}"#
+        r#"{"beforeDeleteMatches":true,"persistAfterDelete":"resolved","persistedAfterDelete":"UnknownError:true","estimateAfterDelete":"UnknownError:true","expiresAfterDelete":"UnknownError:true","setExpiresAfterDelete":"UnknownError:true","getDirectoryAfterDelete":"InvalidStateError:true","oldAfterRecreate":"UnknownError:true","oldFactoryOpenAfterRecreate":"UnknownError:true","oldFactoryDeleteAfterRecreate":"UnknownError:true","recreatedFactoryOpen":"success","recreatedFactoryDelete":"success","recreatedExpiresMatches":true}"#
     );
 }
 #[test]

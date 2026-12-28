@@ -150,7 +150,7 @@ pub(super) fn normalize_form_data_value<'s>(
     }
     if filename.is_some() {
         return Err(webidl::WebIdlError::custom_message(
-            "FormData: Argument 2 can not be converted to Blob",
+            "parameter 2 is not of type 'Blob'.",
         ));
     }
     let value = webidl::convert::<webidl::UsvString>(scope, value, value_context)?.0;

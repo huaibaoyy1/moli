@@ -342,7 +342,7 @@ fn clipboard_item_get_type_callback<'s>(
     }
     let reason = super::super::new_dom_exception_value(
         scope,
-        "The requested clipboard type was not found.",
+        "Failed to execute 'getType' on 'ClipboardItem': The type was not found",
         "NotFoundError",
     );
     set_rejected_promise(scope, &mut rv, reason);

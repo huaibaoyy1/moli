@@ -42,7 +42,7 @@ pub(crate) fn response_constructor_callback<'s>(
     if body_stream.is_some_and(|stream| readable_stream_body_locked(scope, stream)) {
         throw_type_error(
             scope,
-            "Failed to construct 'Response': ReadableStream body is locked.",
+            "Failed to construct 'Response': Response body object should not be disturbed or locked",
         );
         return;
     }

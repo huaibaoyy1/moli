@@ -216,7 +216,7 @@ pub(super) fn connect<'s>(
     let Ok(destination) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         throw_type_error(
             scope,
-            "AudioNode.connect requires an AudioNode destination.",
+            "Overload resolution failed.",
         );
         return None;
     };
@@ -226,7 +226,7 @@ pub(super) fn connect<'s>(
             scope,
             "InvalidAccessError",
             15,
-            "Audio nodes must belong to the same context.",
+            "cannot connect to an AudioNode belonging to a different audio context.",
         );
         return None;
     }
@@ -284,7 +284,7 @@ pub(super) fn disconnect<'s>(
                 scope,
                 "InvalidAccessError",
                 15,
-                "The audio nodes are not connected.",
+                "the given destination is not connected.",
             );
             return;
         }

@@ -758,6 +758,19 @@ impl JsContextHost {
         self.top_window_can_access_child(handle)
     }
 
+    /// 文档不能使用存储的原因；`child` 为子框架，`None` 表示顶层文档。来源不受限时返回 `None`。
+    pub(crate) fn storage_denial(&self, child: Option<DomHandle>) -> Option<StorageDenial> {
+        let (sandboxed, url) = match child {
+            Some(child) => (
+                self.child_browsing_contexts.get(&child).is_some_and(|entry| entry.document_sandbox_forces_opaque_origin()),
+                self.child_browsing_context_current_url(child),
+            ),
+            None => (self.document_sandbox_policy().forces_opaque_origin, Some(self.document_url().clone())),
+        };
+        if sandboxed { return Some(StorageDenial::Sandboxed); }
+        url.is_some_and(|url| url.scheme() == "data").then_some(StorageDenial::DataUrl)
+    }
+
     pub(crate) fn child_browsing_context_has_opaque_origin(&self, handle: DomHandle) -> bool {
         if self
             .child_browsing_contexts
@@ -938,6 +951,33 @@ fn site_for_serialized_storage_origin(origin: &str) -> Option<String> {
         return Some("file://".to_owned());
     }
     Url::parse(origin).ok().map(|url| site_for_url(&url))
+}
+
+/// 文档来源不透明、不能使用存储类接口的原因，决定报错文字。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StorageDenial {
+    /// 沙盒没有 `allow-same-origin`。
+    Sandboxed,
+    /// 文档地址是 `data:`。
+    DataUrl,
+}
+
+impl StorageDenial {
+    /// 接口级文字，`subject` 形如 `Cache storage is disabled`。
+    pub(crate) fn message(self, subject: &str) -> String {
+        match self {
+            Self::Sandboxed => format!("{subject} because the context is sandboxed and lacks the 'allow-same-origin' flag."),
+            Self::DataUrl => format!("{subject} inside 'data:' URLs."),
+        }
+    }
+
+    /// 文档级文字；`subject` 只用于 `data:` 文档，形如 `Cookies are disabled`。
+    pub(crate) fn document_message(self, subject: &str) -> String {
+        match self {
+            Self::Sandboxed => "The document is sandboxed and lacks the 'allow-same-origin' flag.".to_owned(),
+            Self::DataUrl => self.message(subject),
+        }
+    }
 }
 
 pub(in crate::native_bridge::context_host) fn sandbox_attribute_forces_opaque_origin(

@@ -2591,7 +2591,9 @@ fn text_decode_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     error: TextDecodeError,
 ) -> v8::Local<'s, v8::Value> {
-    moli_v8_util::type_error(scope, v8str(scope, error.message()))
+    // 流式解码的措辞与 `TextDecoder.decode()` 不同（is / was），与 Chrome 一致。
+    let TextDecodeError::MalformedInput = error;
+    moli_v8_util::type_error(scope, v8str(scope, "The encoded data is not valid."))
 }
 
 fn text_decoder_stream_type_error_value<'s>(
@@ -2599,7 +2601,7 @@ fn text_decoder_stream_type_error_value<'s>(
 ) -> v8::Local<'s, v8::Value> {
     moli_v8_util::type_error(
         scope,
-        v8str(scope, "TextDecoderStream chunk must be a BufferSource"),
+        v8str(scope, "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."),
     )
 }
 

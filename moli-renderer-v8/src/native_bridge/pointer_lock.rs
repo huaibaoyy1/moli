@@ -42,7 +42,7 @@ impl PointerLockFailure {
         match self {
             Self::WrongDocument => (
                 "WrongDocumentError",
-                "Pointer lock cannot be requested for an element outside the active document.",
+                "Failed to execute 'requestPointerLock' on 'Element': Target Element removed from DOM",
             ),
             Self::NotAllowed => (
                 "NotAllowedError",

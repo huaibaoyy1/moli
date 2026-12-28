@@ -22,17 +22,11 @@ use crate::{
     },
 };
 
-/// Members are declared in Web IDL lexicographic order. The non-callback
-/// members are retained so their getters and conversions happen at the
-/// standard-defined point even though byte-stream behavior remains owned by
-/// the existing stream implementation.
+/// 字节流的底层源按字典读取，成员按名称顺序转换；普通流由 [`stream_member`] 逐个读取。
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "UnderlyingSource")]
-struct UnderlyingSourceMembers {
-    #[webidl(
-        name = "autoAllocateChunkSize",
-        converter = "enforce_range_unsigned_long_long"
-    )]
+struct UnderlyingByteSourceMembers {
+    #[webidl(name = "autoAllocateChunkSize", converter = "enforce_range_unsigned_long_long")]
     auto_allocate_chunk_size: Option<u64>,
     #[webidl(converter = "callback_function")]
     cancel: Option<webidl::WebIdlCallbackFunction>,
@@ -40,53 +34,61 @@ struct UnderlyingSourceMembers {
     pull: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(converter = "callback_function")]
     start: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(name = "type", converter = "dom_string")]
-    stream_type: Option<String>,
 }
 
-/// Members are declared in Web IDL lexicographic order.
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "UnderlyingSink")]
-struct UnderlyingSinkMembers<'s> {
-    #[webidl(converter = "callback_function")]
-    abort: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(converter = "callback_function")]
-    close: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(converter = "callback_function")]
-    start: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(name = "type", converter = "raw")]
-    sink_type: Option<v8::Local<'s, v8::Value>>,
-    #[webidl(converter = "callback_function")]
-    write: Option<webidl::WebIdlCallbackFunction>,
+/// 已读取但尚未校验的排队策略；Chrome 先读两个成员，再读底层对象的类型，最后才校验。
+pub(in crate::context_bootstrap) struct QueuingStrategyValues<'s> {
+    size: Option<v8::Local<'s, v8::Value>>,
+    high_water_mark: Option<v8::Local<'s, v8::Value>>,
 }
 
-/// Members are declared in Web IDL lexicographic order.
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "Transformer")]
-struct TransformerMembers<'s> {
-    #[webidl(converter = "callback_function")]
-    cancel: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(converter = "callback_function")]
-    flush: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(name = "readableType", converter = "raw")]
-    readable_type: Option<v8::Local<'s, v8::Value>>,
-    #[webidl(converter = "callback_function")]
-    start: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(converter = "callback_function")]
-    transform: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(name = "writableType", converter = "raw")]
-    writable_type: Option<v8::Local<'s, v8::Value>>,
+/// 流构造已抛出异常时使用的占位错误。
+fn stream_exception_pending() -> webidl::WebIdlError {
+    webidl::WebIdlError::pending_exception(webidl::Context::argument("ReadableStream", 1))
 }
 
-/// The two queuing-strategy members are also read in lexicographic order:
-/// `highWaterMark` before `size`.
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "QueuingStrategy")]
-pub(in crate::context_bootstrap) struct QueuingStrategyMembers {
-    #[webidl(name = "highWaterMark", converter = "unrestricted_double")]
-    high_water_mark: Option<f64>,
-    #[webidl(converter = "callback_function")]
-    size: Option<webidl::WebIdlCallbackFunction>,
+/// 读取底层对象或策略的一个成员；缺省与 `undefined` 都返回 `None`。
+fn stream_member<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    name: &'static str,
+) -> Result<Option<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    let key = v8str(scope, name);
+    let value = object.get(scope, key.into()).ok_or_else(stream_exception_pending)?;
+    Ok((!value.is_undefined()).then_some(value))
+}
+
+/// 读取一个回调成员；不是函数时按 Chrome 的措辞抛 TypeError，`null` 同样不接受。
+fn stream_callback_member<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    name: &'static str,
+) -> Result<Option<webidl::WebIdlCallbackFunction>, webidl::WebIdlError> {
+    let Some(value) = stream_member(scope, object, name)? else { return Ok(None) };
+    if !value.is_function() {
+        return Err(webidl::WebIdlError::custom(format!("{owner}.{name} must be a function or undefined")));
+    }
+    stream_callback(scope, value).map(Some)
+}
+
+fn stream_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+) -> Result<webidl::WebIdlCallbackFunction, webidl::WebIdlError> {
+    <webidl::WebIdlCallbackFunction as webidl::WebIdlConverter>::convert(scope, value, webidl::Context::argument("ReadableStream", 1), &Default::default())
+}
+
+/// 把流构造参数转成对象：缺省为 `None`，原始值装箱，`null` 抛 TypeError。
+pub(in crate::context_bootstrap) fn stream_argument_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+) -> Result<Option<v8::Local<'s, v8::Object>>, webidl::WebIdlError> {
+    if value.is_undefined() { return Ok(None) }
+    if value.is_null() {
+        return Err(webidl::WebIdlError::custom_message("Cannot convert undefined or null to object"));
+    }
+    value.to_object(scope).map(Some).ok_or_else(stream_exception_pending)
 }
 
 pub(in crate::context_bootstrap) struct WebIdlReadableStreamSource<'s> {
@@ -116,7 +118,6 @@ pub(in crate::context_bootstrap) struct WebIdlTransformStreamTransformer<'s> {
 
 pub(in crate::context_bootstrap) struct StreamQueuingStrategy {
     pub(in crate::context_bootstrap) high_water_mark: f64,
-    pub(in crate::context_bootstrap) high_water_mark_provided: bool,
     pub(in crate::context_bootstrap) size: Option<webidl::WebIdlCallbackFunction>,
 }
 
@@ -155,101 +156,117 @@ pub(in crate::context_bootstrap) fn callback_carrier_value<'s>(
         .unwrap_or_else(|| v8::undefined(scope).into())
 }
 
+/// 读取可读流的 `type`；`bytes` 返回真，其余非缺省值抛 RangeError。
+pub(in crate::context_bootstrap) fn read_readable_stream_type<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+) -> Result<bool, webidl::WebIdlError> {
+    let Some(value) = stream_member(scope, object, "type")? else { return Ok(false) };
+    let kind = value.to_string(scope).ok_or_else(stream_exception_pending)?.to_rust_string_lossy(scope);
+    if kind == "bytes" { return Ok(true) }
+    crate::util::throw_range_error(scope, "Invalid type is specified");
+    Err(stream_exception_pending())
+}
+
 pub(in crate::context_bootstrap) fn parse_readable_stream_source_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
+    byte_stream: bool,
 ) -> Result<WebIdlReadableStreamSource<'s>, webidl::WebIdlError> {
-    let members = webidl::parse_dictionary_object::<UnderlyingSourceMembers>(scope, object)?;
-    // Chrome 把 `type` 当普通字符串读取，非法值报 RangeError 而不是枚举错误。
-    let byte_stream = match members.stream_type.as_deref() {
-        None => false,
-        Some("bytes") => true,
-        Some(_) => {
-            crate::util::throw_range_error(scope, "Invalid type is specified");
-            return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("ReadableStream", 1)));
-        }
-    };
-    Ok(WebIdlReadableStreamSource {
-        object,
-        start: members.start,
-        pull: members.pull,
-        cancel: members.cancel,
-        auto_allocate_chunk_size: members.auto_allocate_chunk_size,
-        byte_stream,
-    })
+    if byte_stream {
+        let members = webidl::parse_dictionary_object::<UnderlyingByteSourceMembers>(scope, object)?;
+        return Ok(WebIdlReadableStreamSource {
+            object,
+            start: members.start,
+            pull: members.pull,
+            cancel: members.cancel,
+            auto_allocate_chunk_size: members.auto_allocate_chunk_size,
+            byte_stream,
+        });
+    }
+    let pull = stream_callback_member(scope, object, "underlyingSource", "pull")?;
+    let cancel = stream_callback_member(scope, object, "underlyingSource", "cancel")?;
+    let start = stream_callback_member(scope, object, "underlyingSource", "start")?;
+    Ok(WebIdlReadableStreamSource { object, start, pull, cancel, auto_allocate_chunk_size: None, byte_stream })
+}
+
+/// 流类型成员是保留字段，只要给出就抛 RangeError。
+pub(in crate::context_bootstrap) fn reject_reserved_stream_type<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    name: &'static str,
+) -> Result<(), webidl::WebIdlError> {
+    if stream_member(scope, object, name)?.is_none() { return Ok(()) }
+    let message = if name == "type" { "Invalid type is specified".to_owned() } else { format!("Invalid {name} was specified") };
+    crate::util::throw_range_error(scope, &message);
+    Err(stream_exception_pending())
 }
 
 pub(in crate::context_bootstrap) fn parse_writable_stream_sink_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
 ) -> Result<WebIdlWritableStreamSink<'s>, webidl::WebIdlError> {
-    let context = webidl::Context::argument("WritableStream", 1);
-    let members = webidl::parse_dictionary_object::<UnderlyingSinkMembers<'s>>(scope, object)?;
-    if members.sink_type.is_some() {
-        crate::util::throw_range_error(
-            scope,
-            "Invalid type is specified",
-        );
-        return Err(webidl::WebIdlError::pending_exception(context));
-    }
-    Ok(WebIdlWritableStreamSink {
-        object,
-        start: members.start,
-        write: members.write,
-        close: members.close,
-        abort: members.abort,
-    })
+    let write = stream_callback_member(scope, object, "underlyingSink", "write")?;
+    let close = stream_callback_member(scope, object, "underlyingSink", "close")?;
+    let abort = stream_callback_member(scope, object, "underlyingSink", "abort")?;
+    let start = stream_callback_member(scope, object, "underlyingSink", "start")?;
+    Ok(WebIdlWritableStreamSink { object, start, write, close, abort })
 }
 
 pub(in crate::context_bootstrap) fn parse_transform_stream_transformer_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
 ) -> Result<WebIdlTransformStreamTransformer<'s>, webidl::WebIdlError> {
-    let context = webidl::Context::argument("TransformStream", 1);
-    let members = webidl::parse_dictionary_object::<TransformerMembers<'s>>(scope, object)?;
-    if members.readable_type.is_some() {
-        crate::util::throw_range_error(
-            scope,
-            "Invalid readableType was specified",
-        );
-        return Err(webidl::WebIdlError::pending_exception(context));
-    }
-    if members.writable_type.is_some() {
-        crate::util::throw_range_error(
-            scope,
-            "Invalid writableType was specified",
-        );
-        return Err(webidl::WebIdlError::pending_exception(context));
-    }
-    Ok(WebIdlTransformStreamTransformer {
-        object,
-        start: members.start,
-        transform: members.transform,
-        flush: members.flush,
-        cancel: members.cancel,
-    })
+    // Chrome 156 不读取 `cancel`。
+    let transform = stream_callback_member(scope, object, "transformer", "transform")?;
+    let flush = stream_callback_member(scope, object, "transformer", "flush")?;
+    let start = stream_callback_member(scope, object, "transformer", "start")?;
+    Ok(WebIdlTransformStreamTransformer { object, start, transform, flush, cancel: None })
 }
 
-impl QueuingStrategyMembers {
+impl<'s> QueuingStrategyValues<'s> {
+    /// 按 `size`、`highWaterMark` 的顺序读取，不做校验。
+    pub(in crate::context_bootstrap) fn read(
+        scope: &mut v8::PinScope<'s, '_>,
+        value: v8::Local<'s, v8::Value>,
+    ) -> Result<Self, webidl::WebIdlError> {
+        let Some(object) = stream_argument_object(scope, value)? else {
+            return Ok(Self { size: None, high_water_mark: None });
+        };
+        let size = stream_member(scope, object, "size")?;
+        let high_water_mark = stream_member(scope, object, "highWaterMark")?;
+        Ok(Self { size, high_water_mark })
+    }
+
+    pub(in crate::context_bootstrap) const fn has_size(&self) -> bool {
+        self.size.is_some()
+    }
+
+    /// 校验并转换；先查 `size` 再查 `highWaterMark`。
     pub(in crate::context_bootstrap) fn resolve(
         self,
-        scope: &mut v8::PinScope<'_, '_>,
-        context: webidl::Context,
+        scope: &mut v8::PinScope<'s, '_>,
         default_high_water_mark: f64,
     ) -> Result<StreamQueuingStrategy, webidl::WebIdlError> {
-        let high_water_mark = self.high_water_mark.unwrap_or(default_high_water_mark);
+        let size = match self.size {
+            Some(size) if !size.is_function() => {
+                return Err(webidl::WebIdlError::custom_message("A queuing strategy's size property must be a function"));
+            }
+            Some(size) => Some(stream_callback(scope, size)?),
+            None => None,
+        };
+        let high_water_mark = match self.high_water_mark {
+            Some(value) => value.number_value(scope).ok_or_else(stream_exception_pending)?,
+            None => default_high_water_mark,
+        };
         if moli_streams::numeric::validate_high_water_mark(high_water_mark).is_err() {
             crate::util::throw_range_error(
                 scope,
                 "A queuing strategy's highWaterMark property must be a nonnegative, non-NaN number",
             );
-            return Err(webidl::WebIdlError::pending_exception(context));
+            return Err(stream_exception_pending());
         }
-        Ok(StreamQueuingStrategy {
-            high_water_mark,
-            high_water_mark_provided: self.high_water_mark.is_some(),
-            size: self.size,
-        })
+        Ok(StreamQueuingStrategy { high_water_mark, size })
     }
 }
 

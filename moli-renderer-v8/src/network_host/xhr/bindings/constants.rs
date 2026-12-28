@@ -250,7 +250,7 @@ fn xhr_response_text_getter(
     ) {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.responseText is only available when responseType is '' or 'text'.",
+            &format!("The value is only accessible if the object's 'responseType' is '' or 'text' (was '{}').", <&'static str>::from(response_type)),
         );
         return;
     }
@@ -275,7 +275,7 @@ fn xhr_response_xml_getter(
     ) {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.responseXML is only available when responseType is '' or 'document'.",
+            &format!("The value is only accessible if the object's 'responseType' is '' or 'document' (was '{}').", <&'static str>::from(response_type)),
         );
         return;
     }
@@ -395,7 +395,7 @@ fn xhr_response_type_setter<'s>(
     if matches!(ready_state as u32, 3 | 4) {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.responseType cannot be changed once loading has started.",
+            "The response type cannot be set if the object's state is LOADING or DONE.",
         );
         return;
     }
@@ -423,7 +423,7 @@ fn xhr_with_credentials_setter<'s>(
     if ready_state as u32 != 0 && (ready_state as u32 != 1 || send_flag) {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.withCredentials cannot be changed in the current state.",
+            "The value may only be set if the object's state is UNSENT or OPENED.",
         );
         return;
     }

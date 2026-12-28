@@ -159,7 +159,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         };
@@ -168,7 +168,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         else {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         };
@@ -186,7 +186,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         }

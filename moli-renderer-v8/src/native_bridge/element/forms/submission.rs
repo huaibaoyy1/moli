@@ -341,11 +341,11 @@ pub(in crate::native_bridge) fn form_request_submit_callback<'s>(
         let Some(submitter) =
             node_or_foreign_arg_handle_allow_detached(scope, runtime_ptr, document_handle, value)
         else {
-            throw_type_error(scope, "requestSubmit submitter must be a submit button");
+            throw_type_error(scope, "parameter 1 is not of type 'HTMLElement'.");
             return;
         };
         if !is_valid_submit_button(runtime, submitter) {
-            throw_type_error(scope, "requestSubmit submitter must be a submit button");
+            throw_type_error(scope, "The specified element is not a submit button.");
             return;
         }
         if form_associated_form_owner(runtime, submitter) != Some(form_handle) {

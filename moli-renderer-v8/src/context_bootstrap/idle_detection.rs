@@ -283,7 +283,7 @@ fn validate_idle_options<'s>(
     .map_err(|error| error.to_string())?
     .0;
     if threshold < MINIMUM_IDLE_THRESHOLD_MS {
-        return Err("Minimum threshold is 1 minute.".to_owned());
+        return Err("Failed to execute 'start' on 'IdleDetector': Minimum threshold is 1 minute.".to_owned());
     }
     Ok(())
 }

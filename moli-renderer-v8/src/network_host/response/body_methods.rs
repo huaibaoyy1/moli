@@ -302,7 +302,7 @@ fn reject_body_materialization_failure<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) {
-    reject_body_type_error(scope, resolver, "Failed to materialize response body");
+    reject_body_type_error(scope, resolver, "Failed to fetch");
 }
 
 fn reject_body_type_error<'s>(

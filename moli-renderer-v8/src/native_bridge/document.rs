@@ -815,7 +815,8 @@ fn document_domain_setter_function<'s>(
         rv.set_undefined();
         return;
     }
-    throw_document_domain_security_error(scope);
+    let current = unsafe { &*runtime_ptr }.document_domain_value_for_document_handle(handle);
+    throw_document_domain_security_error(scope, &value, Some(&current));
     rv.set_undefined();
 }
 

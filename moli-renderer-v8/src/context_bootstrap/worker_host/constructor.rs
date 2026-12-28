@@ -79,7 +79,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
     let worker_options = match parse_worker_options(scope, &args) {
         Ok(worker_options) => worker_options,
         Err(error) => {
-            throw_type_error(scope, &error);
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -701,12 +701,8 @@ fn worker_event_handler_setter<'s>(
 fn parse_worker_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-) -> Result<WorkerOptionsMembers, String> {
-    let options = webidl::dictionary_arg(args, 1, "WorkerOptions", webidl::Context::argument("Worker", 2))
-        .map_err(|_| {
-            "Failed to construct 'Worker': the provided options are invalid.".to_owned()
-        })?;
-    let Some(options) = options else {
+) -> Result<WorkerOptionsMembers, webidl::WebIdlError> {
+    let Some(options) = webidl::dictionary_arg(args, 1, "WorkerOptions", webidl::Context::argument("Worker", 2))? else {
         return Ok(WorkerOptionsMembers {
             worker_type: WorkerScriptKind::Classic,
             name: String::new(),
@@ -714,27 +710,14 @@ fn parse_worker_options<'s>(
             audio_worklet_module_url: None,
         });
     };
-    let worker_type = webidl::optional_member_or::<webidl::EnumValue<WorkerScriptKind>>(
-        scope,
-        options,
-        "type",
-        webidl::Context::member("WorkerOptions", "type"),
-        webidl::EnumValue(WorkerScriptKind::Classic),
-    )
-    .map(|value| value.0)
-    .map_err(|_| "Failed to construct 'Worker': the provided worker type is invalid.".to_owned())?;
-    let name = webidl::optional_member_or::<webidl::DomString>(
-        scope,
-        options,
-        "name",
-        webidl::Context::member("WorkerOptions", "name"),
-        webidl::DomString(String::new()),
-    )
-    .map(|value| value.0)
-    .map_err(|_| {
-        "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
-    })?;
-    let credentials_mode = worker_options_credentials_mode(scope, options)?;
+    use moli_fetch::RequestCredentialsMode as Credentials;
+    let credentials_mode = worker_option_enum(scope, options, "WorkerOptions", "credentials", "RequestCredentials", &[
+        ("omit", Credentials::Omit), ("same-origin", Credentials::SameOrigin), ("include", Credentials::Include),
+    ])?.unwrap_or(Credentials::SameOrigin);
+    let name = worker_option_string(scope, options, "WorkerOptions", "name")?.unwrap_or_default();
+    let worker_type = worker_option_enum(scope, options, "WorkerOptions", "type", "WorkerType", &[
+        ("classic", WorkerScriptKind::Classic), ("module", WorkerScriptKind::Module),
+    ])?.unwrap_or(WorkerScriptKind::Classic);
     let audio_worklet_module_url = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
         .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok());
     Ok(WorkerOptionsMembers {
@@ -745,33 +728,33 @@ fn parse_worker_options<'s>(
     })
 }
 
-fn worker_options_credentials_mode(
-    scope: &mut v8::PinScope<'_, '_>,
-    options: v8::Local<'_, v8::Object>,
-) -> Result<moli_fetch::RequestCredentialsMode, String> {
-    let key = v8_string(scope, "credentials").ok_or_else(|| {
-        "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
-    })?;
-    let Some(value) = options.get(scope, key.into()) else {
-        return Err(
-            "Failed to construct 'Worker': the provided worker options are invalid.".to_owned(),
-        );
-    };
-    if value.is_undefined() {
-        return Ok(moli_fetch::RequestCredentialsMode::SameOrigin);
+/// 读取 Worker 选项的字符串成员；`owner` 为声明该成员的字典名。
+pub(in crate::context_bootstrap) fn worker_option_string<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    options: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    name: &'static str,
+) -> Result<Option<String>, webidl::WebIdlError> {
+    let context = webidl::Context::member(owner, name);
+    match webidl::property_result(scope, options, name, context)? {
+        Some(value) if !value.is_undefined() => webidl::convert::<webidl::DomString>(scope, value, context).map(|value| Some(value.0)),
+        _ => Ok(None),
     }
-    let Some(value) = value.to_string(scope) else {
-        return Err(
-            "Failed to construct 'Worker': the provided worker options are invalid.".to_owned(),
-        );
-    };
-    match value.to_rust_string_lossy(scope).as_str() {
-        "omit" => Ok(moli_fetch::RequestCredentialsMode::Omit),
-        "same-origin" => Ok(moli_fetch::RequestCredentialsMode::SameOrigin),
-        "include" => Ok(moli_fetch::RequestCredentialsMode::Include),
-        _ => Err(
-            "Failed to construct 'Worker': the provided credentials mode is invalid.".to_owned(),
-        ),
+}
+
+/// 读取 Worker 选项的枚举成员；`kind` 是报错中显示的枚举类型名。
+pub(in crate::context_bootstrap) fn worker_option_enum<'s, T: Copy>(
+    scope: &mut v8::PinScope<'s, '_>,
+    options: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    name: &'static str,
+    kind: &'static str,
+    values: &[(&str, T)],
+) -> Result<Option<T>, webidl::WebIdlError> {
+    let Some(value) = worker_option_string(scope, options, owner, name)? else { return Ok(None) };
+    match values.iter().find(|(text, _)| *text == value) {
+        Some((_, parsed)) => Ok(Some(*parsed)),
+        None => Err(webidl::WebIdlError::new(webidl::Context::member(owner, name), webidl::WebIdlErrorKind::InvalidEnum { kind, value })),
     }
 }
 

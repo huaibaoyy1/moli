@@ -461,7 +461,7 @@ fn copy_analyser_data<'s>(
     let Some(array) = array else {
         let message = match kind {
             AnalyserData::FloatFrequency | AnalyserData::FloatTimeDomain => {
-                "AnalyserNode data argument must be a Float32Array."
+                "parameter 1 is not of type 'Float32Array'."
             }
             AnalyserData::ByteFrequency | AnalyserData::ByteTimeDomain => {
                 "AnalyserNode data argument must be a Uint8Array."

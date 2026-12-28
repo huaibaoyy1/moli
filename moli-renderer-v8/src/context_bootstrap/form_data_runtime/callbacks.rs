@@ -118,7 +118,7 @@ pub(super) fn form_data_constructor_callback<'s>(
         let Ok((form_runtime_ptr, form_handle)) =
             node_runtime_and_handle_from_object_or_detached(scope, form)
         else {
-            throw_type_error(scope, "FormData constructor requires an HTMLFormElement");
+            throw_type_error(scope, "parameter 1 is not of type 'HTMLFormElement'.");
             return;
         };
         if let Some(submitter) = submitter {
@@ -127,7 +127,7 @@ pub(super) fn form_data_constructor_callback<'s>(
             else {
                 throw_type_error(
                     scope,
-                    "FormData constructor submitter must be a submit button",
+                    "parameter 2 is not of type 'HTMLElement'.",
                 );
                 return;
             };
@@ -135,7 +135,7 @@ pub(super) fn form_data_constructor_callback<'s>(
             if !is_valid_submit_button(runtime, submitter_handle) {
                 throw_type_error(
                     scope,
-                    "FormData constructor submitter must be a submit button",
+                    "The specified element is not a submit button.",
                 );
                 return;
             }

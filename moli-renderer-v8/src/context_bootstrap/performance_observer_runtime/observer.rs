@@ -121,7 +121,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
     if has_entry_types_member && has_type_member {
         throw_type_error(
             scope,
-            "PerformanceObserver.observe options must not include both type and entryTypes.",
+            "An observe() call must not include both entryTypes and type arguments.",
         );
         return;
     }
@@ -141,7 +141,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
         webidl::throw_dom_exception(
             scope,
             "InvalidModificationError",
-            "This PerformanceObserver has performed observe({type: ...}) and cannot observe entryTypes.",
+            "This PerformanceObserver has performed observe({type:...}, therefore it cannot perform observe({entryTypes:...})",
         );
         return;
     }
@@ -149,7 +149,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
         webidl::throw_dom_exception(
             scope,
             "InvalidModificationError",
-            "This PerformanceObserver has performed observe({entryTypes: ...}) and cannot observe type.",
+            "This observer has performed observe({entryTypes:...}, therefore it cannot perform observe({type:...})",
         );
         return;
     }

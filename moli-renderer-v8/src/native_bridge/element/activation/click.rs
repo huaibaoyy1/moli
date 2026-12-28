@@ -56,7 +56,7 @@ pub(in crate::native_bridge) fn input_show_picker_callback(
             scope,
             "InvalidStateError",
             11,
-            "showPicker() cannot be used on disabled controls.",
+            "HTMLInputElement::showPicker() cannot be used on immutable controls.",
         );
         return;
     }

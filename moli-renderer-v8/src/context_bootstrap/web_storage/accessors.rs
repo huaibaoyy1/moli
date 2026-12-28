@@ -59,10 +59,7 @@ pub(in crate::context_bootstrap) fn window_session_storage_getter<'s>(
 }
 
 fn throw_web_storage_security_error(scope: &mut v8::PinScope<'_, '_>, _property: &str) {
-    crate::native_bridge::throw_dom_exception(
-        scope,
-        "SecurityError",
-        18,
-        "Access to WebStorage is denied for this document's storage origin.",
-    );
+    let message = crate::context_bootstrap::storage_buckets::current_storage_denial(scope)
+        .map_or_else(|| "Access is denied for this document.".to_owned(), |denial| denial.document_message("Storage is disabled"));
+    crate::context_bootstrap::throw_dom_exception_value(scope, &message, "SecurityError");
 }

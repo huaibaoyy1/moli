@@ -287,7 +287,7 @@ fn string_sequence<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8
 }
 
 /// 把可迭代对象展开为值列表；`missing` 是不可迭代时的报错。
-fn iterable_values<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, missing: &str) -> Option<Vec<v8::Local<'s, v8::Value>>> {
+pub(in crate::context_bootstrap) fn iterable_values<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, missing: &str) -> Option<Vec<v8::Local<'s, v8::Value>>> {
     let object = v8::Local::<v8::Object>::try_from(value).ok();
     let iterator = match object { Some(object) => { let symbol = v8::Symbol::get_iterator(scope); object.get(scope, symbol.into())? } None => v8::undefined(scope).into() };
     let (Some(object), Ok(method)) = (object, v8::Local::<v8::Function>::try_from(iterator)) else {

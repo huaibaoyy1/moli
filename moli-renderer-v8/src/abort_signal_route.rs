@@ -170,7 +170,7 @@ pub(crate) fn event_listener_signal_from_options_value<'s>(
         .and_then(|signal| ResolvedAbortSignal::resolve(scope, signal))
         .ok_or_else(|| {
             webidl::WebIdlError::custom_message(
-                "Failed to execute 'addEventListener': options.signal must be an AbortSignal.",
+                "Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'.",
             )
         })?;
     Ok(Some(signal))

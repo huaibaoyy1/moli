@@ -365,7 +365,7 @@ fn file_system_sync_access_write_callback<'s>(
     if args.length() < 1 {
         throw_type_error(
             scope,
-            "FileSystemSyncAccessHandle.write requires a BufferSource.",
+            "parameter 1 is not of type 'ArrayBuffer'.",
         );
         return;
     }
@@ -373,7 +373,7 @@ fn file_system_sync_access_write_callback<'s>(
     let Some(bytes) = blob::buffer_source_bytes_from_value(scope, buffer) else {
         throw_type_error(
             scope,
-            "FileSystemSyncAccessHandle.write requires a BufferSource.",
+            "parameter 1 is not of type 'ArrayBuffer'.",
         );
         return;
     };
@@ -449,7 +449,7 @@ fn sync_buffer_source_length<'s>(
     if args.length() < 1 {
         throw_type_error(
             scope,
-            "FileSystemSyncAccessHandle.read requires a BufferSource.",
+            "The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.",
         );
         return None;
     }
@@ -474,7 +474,7 @@ fn sync_buffer_source_length<'s>(
         if backing_store.is_resizable_by_user_javascript() {
             throw_type_error(
                 scope,
-                "FileSystemSyncAccessHandle.read does not accept a resizable BufferSource.",
+                "The provided ArrayBufferView value must not be resizable.",
             );
             return None;
         }
@@ -482,7 +482,7 @@ fn sync_buffer_source_length<'s>(
     }
     throw_type_error(
         scope,
-        "FileSystemSyncAccessHandle.read requires a BufferSource.",
+        "The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.",
     );
     None
 }

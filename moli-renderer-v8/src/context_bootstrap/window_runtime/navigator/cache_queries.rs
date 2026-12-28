@@ -8,7 +8,7 @@ fn storage_bucket_handle_is_current<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     handle: &StorageBucketHandle,
     resolver: v8::Local<'s, v8::PromiseResolver>,
-    method: &'static str,
+    method: &str,
     stale_error: StorageBucketStaleError,
 ) -> bool {
     let expired = with_storage_bucket_store_entry(scope, |store| {
@@ -20,21 +20,20 @@ fn storage_bucket_handle_is_current<'s>(
     });
     match expired {
         Some(Ok(Some(cleanup))) => {
-            if let Err(error) = complete_storage_bucket_deletion(scope, &cleanup) {
-                reject_type_error(scope, resolver, &error.to_string());
+            if let Err(_) = complete_storage_bucket_deletion(scope, &cleanup) {
+                reject_storage_internal_error(scope, resolver);
                 return false;
             }
             reject_storage_bucket_stale_error(scope, resolver, method, stale_error);
             return false;
         }
         Some(Ok(None)) => {}
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return false;
         }
         None => {
-            let message = format!("StorageBucket.{method} storage bucket store is unavailable.");
-            reject_type_error(scope, resolver, &message);
+            reject_storage_internal_error(scope, resolver);
             return false;
         }
     }
@@ -47,8 +46,7 @@ fn storage_bucket_handle_is_current<'s>(
             false
         }
         None => {
-            let message = format!("StorageBucket.{method} storage bucket store is unavailable.");
-            reject_type_error(scope, resolver, &message);
+            reject_storage_internal_error(scope, resolver);
             false
         }
     }
@@ -143,8 +141,8 @@ fn storage_bucket_cached_response_from_value<'s>(
     let (head, response) =
         match crate::network_host::materialize_response_object_head(scope, value, "Cache.put") {
             Ok(result) => result,
-            Err(error) => {
-                reject_type_error(scope, resolver, &error);
+            Err(_) => {
+                reject_type_error(scope, resolver, "Failed to fetch");
                 return None;
             }
         };
@@ -154,8 +152,8 @@ fn storage_bucket_cached_response_from_value<'s>(
             crate::network_host::MaterializedResponseBody::Pending(promise) => {
                 return Some(StorageBucketCachedResponseMaterialization::Pending { head, promise });
             }
-            crate::network_host::MaterializedResponseBody::Failure(error) => {
-                reject_type_error(scope, resolver, &error);
+            crate::network_host::MaterializedResponseBody::Failure(_) => {
+                reject_type_error(scope, resolver, "Failed to fetch");
                 return None;
             }
         };
@@ -190,7 +188,14 @@ fn cache_request_info_argument<'s>(
     if args.length() <= index {
         return Ok(None);
     }
-    let value = args.get(index);
+    cache_request_info(scope, args.get(index))
+}
+
+/// 把一个 `RequestInfo` 值转换为缓存键；字符串转换抛出异常时返回 `Ok(None)`。
+fn cache_request_info<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+) -> Result<Option<CacheRequestInfo>, crate::network_host::RequestUrlError> {
     if let Ok(object) = v8::Local::<v8::Object>::try_from(value)
         && crate::network_host::is_branded_request_object(scope, object)
         && let Some(url) = crate::network_host::request_slot_string(
@@ -222,48 +227,76 @@ fn cache_request_info_argument<'s>(
     })
 }
 
+/// 把 `cache_request_info_argument` 的地址错误抛成 `TypeError`；转换过程已有异常时保留原异常。
+fn throw_cache_request_error(scope: &mut v8::PinScope<'_, '_>, error: &crate::network_host::RequestUrlError) {
+    throw_type_error(scope, &error.to_string());
+}
+
+/// 检查缓存键能否写入：协议必须是 http(s)、方法必须是 GET；不合法时返回报错正文。
+fn validate_cache_request(request: &CacheRequestInfo) -> Result<(), String> {
+    let scheme = request.url.split(':').next().unwrap_or_default();
+    if !matches!(scheme, "http" | "https") {
+        return Err(format!("Request scheme '{scheme}' is unsupported"));
+    }
+    if !request.method.eq_ignore_ascii_case("GET") {
+        return Err(format!("Request method '{}' is unsupported", request.method));
+    }
+    Ok(())
+}
+
+/// `CacheQueryOptions` 的成员，按名称顺序读取。
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "CacheQueryOptions")]
+struct CacheQueryOptionsInit {
+    #[webidl(default = false)]
+    ignore_method: bool,
+    #[webidl(default = false)]
+    ignore_search: bool,
+    #[webidl(default = false)]
+    ignore_vary: bool,
+}
+
+/// `MultiCacheQueryOptions` 自己的成员。
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "MultiCacheQueryOptions")]
+struct MultiCacheQueryOptionsInit {
+    cache_name: Option<String>,
+}
+
+/// 读取第 `index` 个参数的查询选项；`dictionary` 为字典名，只有 `MultiCacheQueryOptions` 带 `cacheName`。
+/// 转换失败时抛出异常并返回 `None`。
 fn cache_query_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
+    dictionary: &'static str,
 ) -> Option<CacheQueryOptions> {
-    if args.length() <= index || args.get(index).is_null_or_undefined() {
-        return Some(CacheQueryOptions::default());
+    let parsed = (|| {
+        let context = webidl::Context::argument("Cache", (index + 1) as usize);
+        let Some(options) = webidl::dictionary_arg(args, index, dictionary, context)? else {
+            return Ok(CacheQueryOptions::default());
+        };
+        let members = webidl::parse_dictionary_object::<CacheQueryOptionsInit>(scope, options)?;
+        let cache_name = if dictionary == "MultiCacheQueryOptions" {
+            webidl::parse_dictionary_object::<MultiCacheQueryOptionsInit>(scope, options)?.cache_name
+        } else {
+            None
+        };
+        Ok(CacheQueryOptions {
+            ignore_search: members.ignore_search,
+            ignore_method: members.ignore_method,
+            ignore_vary: members.ignore_vary,
+            cache_name,
+        })
+    })();
+    match parsed {
+        Ok(options) => Some(options),
+        Err(error) => {
+            let error: webidl::WebIdlError = error;
+            webidl::throw_error(scope, &error);
+            None
+        }
     }
-    let options = args.get(index).to_object(scope)?;
-    let cache_name = cache_query_cache_name_option(scope, options)?;
-    let ignore_method = cache_query_boolean_option(scope, options, "ignoreMethod")?;
-    let ignore_search = cache_query_boolean_option(scope, options, "ignoreSearch")?;
-    let ignore_vary = cache_query_boolean_option(scope, options, "ignoreVary")?;
-    Some(CacheQueryOptions {
-        ignore_search,
-        ignore_method,
-        ignore_vary,
-        cache_name,
-    })
-}
-
-fn cache_query_boolean_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    options: v8::Local<'_, v8::Object>,
-    name: &str,
-) -> Option<bool> {
-    options
-        .get(scope, v8_string(scope, name)?.into())
-        .map(|value| value.boolean_value(scope))
-}
-
-fn cache_query_cache_name_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    options: v8::Local<'_, v8::Object>,
-) -> Option<Option<String>> {
-    let value = options.get(scope, v8str(scope, "cacheName").into())?;
-    if value.is_undefined() {
-        return Some(None);
-    }
-    value
-        .to_string(scope)
-        .map(|value| Some(value.to_rust_string_lossy(scope)))
 }
 
 fn storage_bucket_cache_query(
@@ -428,140 +461,71 @@ fn valid_storage_bucket_name(name: &str) -> bool {
     })
 }
 
+/// `StorageBucketOptions` 的成员，按名称顺序读取。
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "StorageBucketOptions")]
+struct StorageBucketOptionsInit {
+    #[webidl(nullable, converter = "double")]
+    expires: Option<f64>,
+    #[webidl(converter = "boolean")]
+    persisted: Option<bool>,
+    #[webidl(converter = "enforce_range_unsigned_long_long")]
+    quota: Option<u64>,
+}
+
+/// 读取 `StorageBucketManager.open()` 的选项；转换失败时抛出异常并返回 `None`。
 fn storage_bucket_open_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Option<StorageBucketOpenOptions> {
-    if args.length() <= 1 || args.get(1).is_null_or_undefined() {
-        return Some(StorageBucketOpenOptions::default());
-    }
-    let Some(options) = args.get(1).to_object(scope) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open options must be an object.",
-        );
-        return None;
+    let context = webidl::Context::argument("StorageBucketManager.open", 2);
+    let parsed = match webidl::dictionary_arg(args, 1, "StorageBucketOptions", context) {
+        Ok(None) => return Some(StorageBucketOpenOptions::default()),
+        Ok(Some(options)) => webidl::parse_dictionary_object::<StorageBucketOptionsInit>(scope, options).map(|members| (options, members)),
+        Err(error) => Err(error),
     };
+    let (options, members) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
+        }
+    };
+    if members.quota == Some(0) {
+        throw_unprefixed_type_error(scope, "The bucket's quota cannot equal zero.");
+        return None;
+    }
+    if members.expires.is_some_and(|expires| expires <= storage_bucket_now_ms()) {
+        throw_unprefixed_type_error(scope, "The bucket expiration is invalid.");
+        return None;
+    }
     Some(StorageBucketOpenOptions {
-        expires: storage_bucket_open_expires_option(scope, options, resolver)?,
-        durability: storage_bucket_open_durability_option(scope, options, resolver)?,
-        quota: storage_bucket_open_quota_option(scope, options, resolver)?,
-        persisted: storage_bucket_open_persisted_option(scope, options, resolver)?,
+        expires: members.expires,
+        durability: storage_bucket_open_durability_option(scope, options),
+        quota: members.quota,
+        persisted: members.persisted,
     })
 }
 
-fn storage_bucket_open_expires_option<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    options: v8::Local<'s, v8::Object>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) -> Option<Option<f64>> {
-    let Some(expires) = options.get(scope, v8str(scope, "expires").into()) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open could not read options.expires.",
-        );
-        return None;
-    };
-    if expires.is_undefined() || expires.is_null() {
-        return Some(None);
-    }
-    let expires = expires.number_value(scope).unwrap_or(f64::NAN);
-    if !expires.is_finite() {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open options.expires must be a finite timestamp.",
-        );
-        return None;
-    }
-    Some(Some(expires))
+/// 抛出不带“Failed to execute”前缀的 `TypeError`，对应 Chrome 异步校验产生的错误。
+fn throw_unprefixed_type_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
+    let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
+    let error = moli_v8_util::type_error(scope, message);
+    scope.throw_exception(error);
 }
 
-fn storage_bucket_open_durability_option<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    options: v8::Local<'s, v8::Object>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) -> Option<Option<StorageBucketDurability>> {
-    let Some(durability) = options.get(scope, v8str(scope, "durability").into()) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open could not read options.durability.",
-        );
-        return None;
-    };
-    if durability.is_undefined() {
-        return Some(None);
-    }
-    let Some(durability) = durability.to_string(scope) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open options.durability must be a string.",
-        );
-        return None;
-    };
-    match durability.to_rust_string_lossy(scope).as_str() {
-        "relaxed" => Some(Some(StorageBucketDurability::Relaxed)),
-        "strict" => Some(Some(StorageBucketDurability::Strict)),
-        _ => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucketManager.open options.durability must be 'strict' or 'relaxed'.",
-            );
-            None
-        }
+/// Chrome 156 没有 `durability` 选项，正式构建不读取它；内部测试用它检查桶元数据。
+#[cfg(any(test, feature = "test-support"))]
+fn storage_bucket_open_durability_option<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Object>) -> Option<StorageBucketDurability> {
+    let value = options.get(scope, v8str(scope, "durability").into())?;
+    match value.to_rust_string_lossy(scope).as_str() {
+        "relaxed" => Some(StorageBucketDurability::Relaxed),
+        "strict" => Some(StorageBucketDurability::Strict),
+        _ => None,
     }
 }
 
-fn storage_bucket_open_quota_option<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    options: v8::Local<'s, v8::Object>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) -> Option<Option<u64>> {
-    let Some(quota) = options.get(scope, v8str(scope, "quota").into()) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open could not read options.quota.",
-        );
-        return None;
-    };
-    if quota.is_undefined() {
-        return Some(None);
-    }
-    let quota = quota.number_value(scope).unwrap_or(f64::NAN);
-    if !quota.is_finite() || !(1.0..=MAX_STORAGE_BUCKET_QUOTA_BYTES).contains(&quota) {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open options.quota must be between 1 and Number.MAX_SAFE_INTEGER.",
-        );
-        return None;
-    }
-    Some(Some(quota.floor() as u64))
+#[cfg(not(any(test, feature = "test-support")))]
+fn storage_bucket_open_durability_option<'s>(_scope: &mut v8::PinScope<'s, '_>, _options: v8::Local<'s, v8::Object>) -> Option<StorageBucketDurability> {
+    None
 }
-
-fn storage_bucket_open_persisted_option<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    options: v8::Local<'s, v8::Object>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-) -> Option<Option<bool>> {
-    let Some(persisted) = options.get(scope, v8str(scope, "persisted").into()) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open could not read options.persisted.",
-        );
-        return None;
-    };
-    if persisted.is_undefined() {
-        return Some(None);
-    }
-    Some(Some(persisted.boolean_value(scope)))
-}
-

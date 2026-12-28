@@ -433,7 +433,7 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
             None
         }
         NetworkBodyConsumption::Failed => {
-            throw_type_error(scope, "Failed to materialize response body");
+            throw_type_error(scope, "Failed to fetch");
             None
         }
     }

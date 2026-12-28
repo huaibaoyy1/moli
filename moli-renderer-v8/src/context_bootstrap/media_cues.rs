@@ -825,7 +825,7 @@ fn text_track_cue_line_setter<'s>(
         set_private_string(scope, receiver, TEXT_TRACK_CUE_LINE_SLOT, "auto");
         return;
     }
-    let Some(value) = finite_double_property(scope, value, "TextTrackCue", "line") else {
+    let Some(value) = auto_or_double(scope, value, "line") else {
         return;
     };
     set_private_number(scope, receiver, TEXT_TRACK_CUE_LINE_SLOT, value);
@@ -860,7 +860,7 @@ fn text_track_cue_position_setter<'s>(
         set_private_string(scope, receiver, TEXT_TRACK_CUE_POSITION_SLOT, "auto");
         return;
     }
-    let Some(value) = finite_double_property(scope, value, "TextTrackCue", "position") else {
+    let Some(value) = auto_or_double(scope, value, "position") else {
         return;
     };
     if !(0.0..=100.0).contains(&value) {
@@ -868,7 +868,7 @@ fn text_track_cue_position_setter<'s>(
             scope,
             "IndexSizeError",
             1,
-            "VTTCue position must be between 0 and 100.",
+            format!("The value provided ({value}) is outside the range [0, 100]."),
         );
         return;
     }
@@ -903,7 +903,7 @@ fn text_track_cue_size_setter<'s>(
             scope,
             "IndexSizeError",
             1,
-            "VTTCue size must be between 0 and 100.",
+            format!("The value provided ({value}) is outside the range [0, 100]."),
         );
         return;
     }
@@ -1041,6 +1041,24 @@ fn event_handler_setter<'s>(
     } else {
         set_private_value(scope, receiver, slot, v8::null(scope).into());
     }
+}
+
+/// 转换 `(double or AutoKeyword)`；数字按 double 转换，其余只能是已处理过的 `auto`。
+fn auto_or_double<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+    property: &'static str,
+) -> Option<f64> {
+    if value.is_number() {
+        return finite_double_property(scope, value, "TextTrackCue", property);
+    }
+    let context = webidl::Context::member("TextTrackCue", property);
+    let error = match webidl::convert::<webidl::DomString>(scope, value, context) {
+        Ok(value) => webidl::WebIdlError::new(context, webidl::WebIdlErrorKind::InvalidEnum { kind: "AutoKeyword", value: value.0 }),
+        Err(error) => error,
+    };
+    webidl::throw_error(scope, &error);
+    None
 }
 
 fn finite_double_property<'s>(

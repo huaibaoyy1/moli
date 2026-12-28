@@ -518,6 +518,10 @@ pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
     let Some(parsed) = webidl::parse_args::<TextControlSetRangeTextArgs>(scope, &args) else {
         return;
     };
+    if let Some(mode) = parsed.selection_mode.as_deref().filter(|mode| !matches!(*mode, "select" | "start" | "end" | "preserve")) {
+        throw_type_error(scope, &format!("The provided value '{mode}' is not a valid enum value of type SelectionMode."));
+        return;
+    }
     let runtime = unsafe { &*runtime_ptr };
     if !supports_variable_length_selection(runtime, handle) {
         throw_invalid_selection_state(scope, unsafe { &*runtime_ptr }, handle);
@@ -553,10 +557,6 @@ pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
     );
 
     let mode = parsed.selection_mode.as_deref().unwrap_or("preserve");
-    if !matches!(mode, "select" | "start" | "end" | "preserve") {
-        throw_type_error(scope, "Invalid selectionMode.");
-        return;
-    }
 
     let runtime = unsafe { &mut *runtime_ptr };
     let _ = runtime.set_input_value(handle, &next_value);

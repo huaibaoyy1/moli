@@ -394,7 +394,7 @@ pub(super) fn dialog_show_callback<'s>(
                 scope,
                 "InvalidStateError",
                 11,
-                "The dialog is already open as a modal dialog.",
+                "The dialog is already open as a modal dialog, and therefore cannot be opened as a non-modal dialog.",
             );
         }
         return;
@@ -418,7 +418,7 @@ pub(super) fn dialog_show_modal_callback<'s>(
                 scope,
                 "InvalidStateError",
                 11,
-                "The dialog is already open as a non-modal dialog.",
+                "The dialog is already open as a non-modal dialog, and therefore cannot be opened as a modal dialog.",
             );
         }
         return;
@@ -428,7 +428,7 @@ pub(super) fn dialog_show_modal_callback<'s>(
             scope,
             "InvalidStateError",
             11,
-            "The dialog is not connected to a fully active document.",
+            "The element is not in a Document.",
         );
         return;
     }

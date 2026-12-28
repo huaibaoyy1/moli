@@ -57,11 +57,13 @@ pub(in crate::context_bootstrap) fn document_is_inactive(scope: &mut v8::PinScop
     context_host_ptr_from_global_bridge(scope).is_some_and(|host| unsafe { &*host }.current_runtime_window_execution_context_identity(scope).is_none())
 }
 
-/// 文档已失效时抛出 `InvalidStateError` 并返回 `true`。
+/// 文档已失效或来源不透明时抛出对应的 `DOMException` 并返回 `true`。
 fn reject_inactive_document(scope: &mut v8::PinScope<'_, '_>) -> bool {
     let inactive = document_is_inactive(scope);
-    if inactive { crate::context_bootstrap::throw_dom_exception_value(scope, "The document is not active.", "InvalidStateError"); }
-    inactive
+    if inactive { crate::context_bootstrap::throw_dom_exception_value(scope, "The document is not active.", "InvalidStateError"); return true; }
+    let denied = crate::context_bootstrap::storage_buckets::current_storage_denial(scope).is_some();
+    if denied { crate::context_bootstrap::throw_dom_exception_value(scope, "Access to the Locks API is denied in this context.", "SecurityError"); }
+    denied
 }
 
 /// 安排一次授予检查；与 Chrome 一致，锁回调总在新任务中执行，不会与 `request()` 同步。

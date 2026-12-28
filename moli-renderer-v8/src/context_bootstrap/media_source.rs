@@ -137,7 +137,7 @@ fn media_source_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionC
     match method.as_str() {
         "addSourceBuffer" => {
             let Some(kind) = args.get(0).to_string(scope).map(|kind| kind.to_rust_string_lossy(scope)) else { return };
-            if kind.is_empty() { throw_type_error(scope, "The type provided is empty."); return; }
+            if kind.is_empty() { throw_type_error(scope, "The type provided is empty"); return; }
             if !is_media_source_type_supported(&kind) {
                 super::throw_dom_exception_value(scope, &format!("Failed to execute 'addSourceBuffer' on 'MediaSource': The type provided ('{kind}') is unsupported."), "NotSupportedError");
                 return;

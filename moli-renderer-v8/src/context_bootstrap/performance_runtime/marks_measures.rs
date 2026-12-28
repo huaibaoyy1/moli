@@ -405,14 +405,14 @@ fn parse_performance_measure_arguments<'s>(
         if legacy_end.is_some() {
             webidl::throw_type_error(
                 scope,
-                "If a non-empty PerformanceMeasureOptions object was passed, endMark must not be passed.",
+                "If a non-empty PerformanceMeasureOptions object was passed, |end_mark| must not be passed.",
             );
             return None;
         }
         if start.is_none() && end.is_none() {
             webidl::throw_type_error(
                 scope,
-                "A non-empty PerformanceMeasureOptions object must contain start or end.",
+                "If a non-empty PerformanceMeasureOptions object was passed, at least one of its 'start' or 'end' properties must be present.",
             );
             return None;
         }
@@ -533,7 +533,7 @@ fn resolve_named_measure_boundary<'s>(
     if !install::is_window_performance(scope, performance) {
         webidl::throw_type_error(
             scope,
-            "PerformanceTiming names can only be resolved in a Window global.",
+            &format!("When converting a mark name ('{name}') to a timestamp given a name that is a read only attribute in the PerformanceTiming interface, the global object has to be a Window object."),
         );
         return Err(());
     }
@@ -566,7 +566,7 @@ fn resolve_named_measure_boundary<'s>(
         webidl::throw_dom_exception(
             scope,
             "InvalidAccessError",
-            &format!("'{name}' is empty because the event has not happened or is unavailable."),
+            &format!("'{name}' is empty: either the event hasn't happened yet, or it would provide cross-origin timing information."),
         );
         return Err(());
     }

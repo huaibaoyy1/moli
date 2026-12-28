@@ -9,7 +9,6 @@ fn storage_bucket_cache_storage_open_callback<'s>(
     };
     let Some(cache_name) = required_dom_string_argument(scope, &args, 0, "open", "CacheStorage")
     else {
-        reject_type_error(scope, resolver, "CacheStorage.open requires a cache name.");
         return;
     };
     let Some(handle) =
@@ -26,14 +25,10 @@ fn storage_bucket_cache_storage_open_callback<'s>(
             let _ = resolver.resolve(scope, cache.into());
         }
         Some(Ok(None)) => reject_storage_bucket_unknown_error(scope, resolver, "caches.open"),
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
         }
-        None => reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.open storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -48,23 +43,13 @@ fn storage_bucket_cache_storage_match_callback<'s>(
     };
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(Some(request)) => request,
-        Ok(None) => {
-            reject_type_error(
-                scope,
-                resolver,
-                "CacheStorage.match requires a request key.",
-            );
-            return;
-        }
+        Ok(None) => return,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    let Some(options) = cache_query_options(scope, &args, 1) else {
-        reject_type_error(scope, resolver, "CacheStorage.match options are invalid.");
-        return;
-    };
+    let Some(options) = cache_query_options(scope, &args, 1, "MultiCacheQueryOptions") else { return };
     let query = storage_bucket_cache_query(request, &options);
     let Some(handle) =
         storage_bucket_cache_storage_live_handle(scope, args.this(), resolver, "match")
@@ -92,11 +77,7 @@ fn storage_bucket_cache_storage_match_callback<'s>(
         Some(Some(Some(response))) => {
             let Some(response) = build_storage_bucket_cached_response_object(scope, response)
             else {
-                reject_type_error(
-                    scope,
-                    resolver,
-                    "CacheStorage.match failed to build a Response.",
-                );
+                reject_storage_internal_error(scope, resolver);
                 return;
             };
             let _ = resolver.resolve(scope, response.into());
@@ -105,11 +86,7 @@ fn storage_bucket_cache_storage_match_callback<'s>(
             let _ = resolver.resolve(scope, v8::undefined(scope).into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "caches.match"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.match storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -123,7 +100,6 @@ fn storage_bucket_cache_storage_has_callback<'s>(
     };
     let Some(cache_name) = required_dom_string_argument(scope, &args, 0, "has", "CacheStorage")
     else {
-        reject_type_error(scope, resolver, "CacheStorage.has requires a cache name.");
         return;
     };
     let Some(handle) =
@@ -140,11 +116,7 @@ fn storage_bucket_cache_storage_has_callback<'s>(
             let _ = resolver.resolve(scope, v8::Boolean::new(scope, exists).into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "caches.has"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.has storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -171,11 +143,7 @@ fn storage_bucket_cache_storage_keys_callback<'s>(
             let _ = resolver.resolve(scope, array.into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "caches.keys"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.keys storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -190,11 +158,6 @@ fn storage_bucket_cache_storage_delete_callback<'s>(
     };
     let Some(cache_name) = required_dom_string_argument(scope, &args, 0, "delete", "CacheStorage")
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.delete requires a cache name.",
-        );
         return;
     };
     let Some(handle) =
@@ -210,14 +173,10 @@ fn storage_bucket_cache_storage_delete_callback<'s>(
             let _ = resolver.resolve(scope, v8::Boolean::new(scope, deleted).into());
         }
         Some(Ok(None)) => reject_storage_bucket_unknown_error(scope, resolver, "caches.delete"),
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
         }
-        None => reject_type_error(
-            scope,
-            resolver,
-            "CacheStorage.delete storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -231,37 +190,51 @@ fn storage_bucket_cache_put_callback<'s>(
     };
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(Some(request)) => request,
-        Ok(None) => {
-            reject_type_error(scope, resolver, "Cache.put requires a request key.");
-            return;
-        }
+        Ok(None) => return,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    if !request.method.eq_ignore_ascii_case("GET") {
-        reject_type_error(scope, resolver, "Cache.put only accepts GET requests.");
-        return;
-    }
-    if args.length() <= 1 || args.get(1).is_null_or_undefined() {
-        reject_type_error(scope, resolver, "Cache.put requires a response.");
-        return;
-    }
-    let Some(response) = storage_bucket_cached_response_from_value(scope, args.get(1), resolver)
-    else {
+    let response = v8::Local::<v8::Object>::try_from(args.get(1))
+        .ok()
+        .filter(|response| crate::network_host::is_branded_response_object(scope, *response));
+    let Some(response) = response else {
+        throw_type_error(scope, "parameter 2 is not of type 'Response'.");
         return;
     };
+    let rejection = validate_cache_request(&request).err().or_else(|| crate::network_host::response_cache_rejection(scope, response).map(str::to_owned));
+    if let Some(message) = rejection {
+        throw_type_error(scope, &message);
+        return;
+    }
+    // shortcut: 网络错误响应不落库、只按成功返回；页面依赖取回 `Response.error()` 时再支持。
+    if crate::network_host::response_is_network_error(scope, response) {
+        let _ = resolver.resolve(scope, v8::undefined(scope).into());
+        return;
+    }
     let Some(handle) = storage_bucket_cache_live_handle(scope, args.this(), resolver, "put") else {
         return;
     };
-    match response {
-        StorageBucketCachedResponseMaterialization::Ready(response) => {
+    put_cache_response(scope, resolver, handle, request, response.into());
+}
+
+/// 读取已通过检查的响应并写入缓存；正文未到齐时挂在正文 Promise 上继续，结果写入 `resolver`。
+fn put_cache_response<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    resolver: v8::Local<'s, v8::PromiseResolver>,
+    handle: StorageBucketCacheHandle,
+    request: CacheRequestInfo,
+    response: v8::Local<'s, v8::Value>,
+) {
+    match storage_bucket_cached_response_from_value(scope, response, resolver) {
+        Some(StorageBucketCachedResponseMaterialization::Ready(response)) => {
             storage_bucket_cache_put_store_response(scope, resolver, handle, request, response);
         }
-        StorageBucketCachedResponseMaterialization::Pending { head, promise } => {
+        Some(StorageBucketCachedResponseMaterialization::Pending { head, promise }) => {
             storage_bucket_cache_put_pending_body(scope, resolver, handle, request, head, promise);
         }
+        None => {}
     }
 }
 
@@ -293,8 +266,8 @@ fn storage_bucket_cache_put_store_response<'s>(
     let _quota_reservation = quota_owner.reserve_commit();
     let (_, non_cache_usage) = match quota_owner.quota_and_non_cache_usage() {
         Ok(usage) => usage,
-        Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Err(_) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
@@ -323,14 +296,10 @@ fn storage_bucket_cache_put_store_response<'s>(
         Some(Ok(StorageBucketCachePutOutcome::QuotaExceeded { quota, requested })) => {
             reject_storage_bucket_quota_exceeded(scope, resolver, quota, requested);
         }
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
         }
-        None => reject_type_error(
-            scope,
-            resolver,
-            "Cache.put storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -372,30 +341,18 @@ fn storage_bucket_cache_put_pending_body<'s>(
             .data(data.into())
             .build(scope)
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "Cache.put failed to attach response body reactions.",
-        );
+        reject_storage_internal_error(scope, resolver);
         return;
     };
     let Some(on_rejected) = v8::Function::builder(storage_bucket_cache_put_body_rejected_callback)
         .data(data.into())
         .build(scope)
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "Cache.put failed to attach response body reactions.",
-        );
+        reject_storage_internal_error(scope, resolver);
         return;
     };
     if promise.then2(scope, on_fulfilled, on_rejected).is_none() {
-        reject_type_error(
-            scope,
-            resolver,
-            "Cache.put failed to attach response body reactions.",
-        );
+        reject_storage_internal_error(scope, resolver);
     }
 }
 
@@ -415,8 +372,8 @@ fn storage_bucket_cache_put_body_fulfilled_callback<'s>(
     };
     let body = match crate::network_host::materialized_body_bytes_from_value(scope, args.get(0)) {
         Ok(body) => body,
-        Err(error) => {
-            reject_type_error(scope, pending.resolver, &format!("Cache.put {error}"));
+        Err(_) => {
+            reject_type_error(scope, pending.resolver, "Failed to fetch");
             return;
         }
     };
@@ -446,17 +403,8 @@ fn storage_bucket_cache_put_body_rejected_callback<'s>(
     let Some(pending) = storage_bucket_cache_put_pending_data(scope, args.data()) else {
         return;
     };
-    let reason = args
-        .get(0)
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "unknown rejection".to_owned());
-    reject_type_error(
-        scope,
-        pending.resolver,
-        &format!("Cache.put failed to materialize Response body: {reason}"),
-    );
+    // 正文读取失败时 Chrome 把流自己的错误原样传出。
+    let _ = pending.resolver.reject(scope, args.get(0));
 }
 
 struct StorageBucketCachePutPendingData<'scope> {

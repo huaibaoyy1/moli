@@ -30,6 +30,12 @@ type Failure = Option<String>;
 fn respond<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, operation: &str, run: impl FnOnce(&mut v8::PinScope<'s, '_>, Option<v8::Local<'s, v8::Object>>) -> Result<v8::Local<'s, v8::Value>, Failure>) {
     let Some(resolver) = v8::PromiseResolver::new(scope) else { return; };
     rv.set(resolver.get_promise(scope).into());
+    if crate::context_bootstrap::storage_buckets::current_storage_denial(scope).is_some() {
+        let message = format!("Failed to execute '{operation}' on 'CookieStore': Access to the CookieStore API is denied in this context.");
+        let error = crate::context_bootstrap::new_dom_exception_value(scope, &message, "SecurityError");
+        let _ = resolver.reject(scope, error);
+        return;
+    }
     let result = if web_api_interfaces::CookieStore::is_instance(scope, args.this()) {
         let global = scope.get_current_context().global(scope);
         let key = v8str(scope, "document");

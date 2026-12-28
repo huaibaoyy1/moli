@@ -291,7 +291,7 @@ fn text_encoder_encode_into_callback<'s>(
     {
         throw_type_error(
             scope,
-            "TextEncoder.encodeInto does not accept a resizable or growable destination buffer.",
+            "The provided Uint8Array value must not be resizable.",
         );
         return;
     }

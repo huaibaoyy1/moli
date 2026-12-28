@@ -114,9 +114,9 @@ struct StorageBucketCacheObjectDeclaration<'scope> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Cache, enumerable)]
 struct CachePrototypeDeclaration {
-    #[webapi(method, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 1, returns_promise, data = crate::util::v8str(scope, "Cache"))]
+    #[webapi(method, callback = storage_bucket_cache_add_callback, length = 1, returns_promise)]
     add: (),
-    #[webapi(method = "addAll", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 1, returns_promise, data = crate::util::v8str(scope, "Cache"))]
+    #[webapi(method = "addAll", callback = storage_bucket_cache_add_all_callback, length = 1, returns_promise)]
     add_all: (),
     #[webapi(method, callback = storage_bucket_cache_delete_callback, length = 1, returns_promise)]
     delete: (),
@@ -455,7 +455,6 @@ struct StorageBucketOpenOptions {
     persisted: Option<bool>,
 }
 
-const MAX_STORAGE_BUCKET_QUOTA_BYTES: f64 = 9_007_199_254_740_991.0;
 
 pub(in crate::context_bootstrap) fn navigator_send_beacon_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,

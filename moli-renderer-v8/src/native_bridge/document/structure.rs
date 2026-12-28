@@ -3,19 +3,24 @@ use crate::native_bridge::node::node_or_foreign_arg_handle_allow_detached;
 use crate::native_bridge::throw_dom_exception;
 use crate::util::throw_type_error;
 
-fn throw_document_body_hierarchy_request_error(scope: &mut v8::PinScope<'_, '_>) {
+/// `rejected` 为传入元素的节点名；传入空值时为 `None`。
+fn throw_document_body_hierarchy_request_error(scope: &mut v8::PinScope<'_, '_>, rejected: Option<String>) {
+    let message = match rejected {
+        Some(name) => format!("The new body element is of type '{name}'. It must be either a 'BODY' or 'FRAMESET' element."),
+        None => "The 1st argument provided is either null, or an invalid HTMLElement object.".to_owned(),
+    };
     throw_dom_exception(
         scope,
         "HierarchyRequestError",
         3,
-        "Document.body must be set to a body or frameset element.",
+        message,
     );
 }
 
 fn throw_document_body_type_error(scope: &mut v8::PinScope<'_, '_>) {
     throw_type_error(
         scope,
-        "Failed to set 'body' on 'Document': The provided value is not of type 'HTMLElement'.",
+        "Failed to convert value to 'HTMLElement'.",
     );
 }
 
@@ -29,7 +34,7 @@ pub(in crate::native_bridge::document) fn set_document_body_for_native_handle_ap
         node_or_foreign_arg_handle_allow_detached(scope, runtime_ptr, Some(document_handle), value)
     else {
         if value.is_null_or_undefined() {
-            throw_document_body_hierarchy_request_error(scope);
+            throw_document_body_hierarchy_request_error(scope, None);
         } else {
             throw_document_body_type_error(scope);
         }
@@ -50,7 +55,8 @@ pub(in crate::native_bridge::document) fn set_document_body_for_native_handle_ap
         return false;
     }
     if !new_body_element.is_html_element("body") && !new_body_element.is_html_element("frameset") {
-        throw_document_body_hierarchy_request_error(scope);
+        let name = new_body_element.node_name();
+        throw_document_body_hierarchy_request_error(scope, Some(name));
         return false;
     }
 
@@ -64,7 +70,7 @@ pub(in crate::native_bridge::document) fn set_document_body_for_native_handle_ap
             scope,
             "HierarchyRequestError",
             3,
-            "Document has no documentElement.",
+            "No document element exists.",
         );
         return false;
     };

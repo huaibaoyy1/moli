@@ -23,7 +23,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_factory_databases_callback<'
     let Some(owner) = idb_factory_effective_execution_owner(scope, args.this()) else {
         let exception = dom_exception_value(
             scope,
-            "Failed to execute 'databases' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
+            "Failed to execute 'databases' on 'IDBFactory': Access to the IndexedDB API is denied in this context.",
             "SecurityError",
         );
         let _ = resolver.reject(scope, exception);
@@ -32,7 +32,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_factory_databases_callback<'
     let Some(storage_scope) = idb_factory_effective_storage_scope(scope, args.this(), owner) else {
         let exception = dom_exception_value(
             scope,
-            "Failed to execute 'databases' on 'IDBFactory': access to the Indexed Database API is denied in this context.",
+            "Failed to execute 'databases' on 'IDBFactory': Access to the IndexedDB API is denied in this context.",
             "SecurityError",
         );
         schedule_databases_promise_settlement(scope, owner, None, resolver, exception, true);

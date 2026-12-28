@@ -84,7 +84,7 @@ pub(super) fn transform_init<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Lo
             && a != b
             && !(a.is_nan() && b.is_nan())
         {
-            throw_type_error(scope, "DOMMatrix2DInit contains inconsistent aliases");
+            throw_type_error(scope, "Property mismatch on matrix initialization.");
             return None;
         }
         *value = alias.or(component).unwrap_or(default);

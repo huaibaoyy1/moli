@@ -36,7 +36,7 @@ const NETWORK_BODY_SOURCE_OWNER_SLOT: &str = "__lmNetworkBodySourceOwner";
 const NETWORK_BODY_SOURCE_CHUNK_SIZE: usize = 64 * 1024;
 const NETWORK_BODY_SOURCE_MEMORY_LIMIT: usize = 1024 * 1024;
 pub(in crate::network_host) const BODY_FORM_DATA_UNSUPPORTED_CONTENT_TYPE_ERROR_TEXT: &str =
-    "Body.formData only supports application/x-www-form-urlencoded or multipart/form-data bodies";
+    "Failed to fetch";
 
 static NEXT_NETWORK_BODY_SOURCE_ID: AtomicU64 = AtomicU64::new(1);
 static NETWORK_BODY_SOURCES: OnceLock<Mutex<HashMap<NetworkBodySourceId, NetworkBodySourceState>>> =
@@ -1363,7 +1363,7 @@ fn consume_network_body_value_from_source_inner<'s>(
             );
         } else {
             rejected = Some(PendingBodyRejection::Message(
-                "Failed to materialize response body".to_owned(),
+                "Failed to fetch".to_owned(),
             ));
         }
         if let Some(rejection) = rejected {
@@ -1549,7 +1549,7 @@ fn inspect_pending_body_source_for_materialization<'s>(
         }
     } else {
         *rejected = Some(PendingBodyRejection::Message(
-            "Failed to materialize response body".to_owned(),
+            "Failed to fetch".to_owned(),
         ));
     }
 }
@@ -1907,14 +1907,14 @@ fn body_materialization_value<'s>(
                     scope, bytes, boundary,
                 )
                 .ok_or_else(|| {
-                    v8_string(scope, "Failed to materialize response body")
+                    v8_string(scope, "Failed to fetch")
                         .map(|message| moli_v8_util::type_error(scope, message))
                         .unwrap_or_else(|| v8::undefined(scope).into())
                 })
             } else if is_form_urlencoded_mime(&content_type) {
                 crate::context_bootstrap::form_data_object_from_urlencoded_bytes(scope, bytes)
                     .ok_or_else(|| {
-                        v8_string(scope, "Failed to materialize response body")
+                        v8_string(scope, "Failed to fetch")
                             .map(|message| moli_v8_util::type_error(scope, message))
                             .unwrap_or_else(|| v8::undefined(scope).into())
                     })

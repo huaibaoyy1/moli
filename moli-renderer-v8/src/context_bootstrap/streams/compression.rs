@@ -163,7 +163,7 @@ fn process<'s>(
         maybe_pull_stream(scope, readable);
     }
     if let Err(error) = result {
-        throw_type_error(scope, error);
+        throw_type_error(scope, &error);
     }
 }
 

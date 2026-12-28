@@ -16,7 +16,7 @@ pub(super) fn svg_transform_value_or_throw<'s>(
     {
         return Some(object);
     }
-    webidl::throw_type_error(scope, "Argument 1 can not be converted to SVGTransform");
+    webidl::throw_type_error(scope, "parameter 1 is not of type 'SVGTransform'.");
     None
 }
 
@@ -48,7 +48,7 @@ pub(super) fn svg_matrix_value_or_throw<'s>(
     {
         return Some(object);
     }
-    webidl::throw_type_error(scope, "Argument 1 can not be converted to SVGMatrix");
+    webidl::throw_type_error(scope, "parameter 1 is not of type 'SVGMatrix'.");
     None
 }
 

@@ -34,7 +34,7 @@ pub(in crate::context_bootstrap) fn range_surround_contents<'s>(
         return None;
     }
     if surround_new_parent_type_is_invalid(scope, new_parent) {
-        throw_surround_invalid_node_type_error(scope);
+        crate::context_bootstrap::range::throw_boundary_node_type_error(scope, new_parent);
         return None;
     }
 
@@ -524,15 +524,6 @@ fn throw_surround_invalid_state_error(scope: &mut v8::PinScope<'_, '_>) {
         "InvalidStateError",
         11,
         "The Range has partially selected a non-Text node.",
-    );
-}
-
-fn throw_surround_invalid_node_type_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "InvalidNodeTypeError",
-        24,
-        "The node provided is not a valid Range.surroundContents parent.",
     );
 }
 

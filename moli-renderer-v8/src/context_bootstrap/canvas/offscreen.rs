@@ -263,7 +263,7 @@ pub(crate) fn offscreen_canvas_convert_to_blob_callback<'s>(
         if value.is_undefined() { None } else { let Some(value)=value.to_string(scope) else { return; };Some(value.to_rust_string_lossy(scope).to_ascii_lowercase()) }
     } else { throw_type_error(scope,"Failed to execute 'convertToBlob' on 'OffscreenCanvas': parameter 1 is not of type 'ImageEncodeOptions'.");return; };
     if super::backing_store::canvas_like_dimensions(scope,canvas).is_some_and(|(w,h)|w==0||h==0) {
-        let error=crate::context_bootstrap::new_dom_exception_value(scope,"The size of OffscreenCanvas is zero.","IndexSizeError");
+        let error=crate::context_bootstrap::new_dom_exception_value(scope,"Failed to execute 'convertToBlob' on 'OffscreenCanvas': The size of the OffscreenCanvas is zero.","IndexSizeError");
         let _=resolver.reject(scope,error);rv.set(promise.into());return;
     }
     let (bytes,mime)=super::blob_output::blob_bytes(scope,canvas,mime.as_deref());

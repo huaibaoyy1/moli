@@ -562,19 +562,18 @@ pub(in crate::native_bridge) fn element_attach_internals_callback<'s>(
             scope,
             "NotSupportedError",
             9,
-            "ElementInternals has already been attached.",
+            "ElementInternals for the specified element was already attached.",
         );
         return;
     }
-    if !unsafe { &*runtime_ptr }
-        .custom_elements_for_node_handle(handle)
-        .is_some_and(|store| store.definition_allows_internals_for_handle(runtime_ptr, handle))
-    {
+    let store = unsafe { &*runtime_ptr }.custom_elements_for_node_handle(handle);
+    if !store.is_some_and(|store| store.definition_allows_internals_for_handle(runtime_ptr, handle)) {
+        let disabled = store.is_some_and(|store| store.definition_disables_internals_for_handle(runtime_ptr, handle));
         throw_dom_exception(
             scope,
             "NotSupportedError",
             9,
-            "ElementInternals cannot be attached to this element.",
+            if disabled { "ElementInternals is disabled by disabledFeature static field." } else { "Unable to attach ElementInternals to non-custom elements." },
         );
         return;
     }
@@ -1148,7 +1147,7 @@ fn element_internals_set_validity_callback<'s>(
     if !valid && args.get(1).is_undefined() {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity requires a message for invalid state.",
+            "The second argument should not be empty if one or more flags in the first argument are true.",
         );
         return;
     }
@@ -1400,7 +1399,7 @@ fn validate_set_validity_anchor(
             scope,
             "NotFoundError",
             8,
-            "The validation anchor is not a descendant of the target element.",
+            "The Element argument should be a shadow-including inclusive descendant of the target element.",
         );
         return false;
     }
@@ -1422,7 +1421,7 @@ fn validate_set_validity_anchor(
             scope,
             "NotFoundError",
             8,
-            "The validation anchor is not a descendant of the target element.",
+            "The Element argument should be a shadow-including inclusive descendant of the target element.",
         );
         return false;
     }

@@ -341,7 +341,7 @@ fn writable_command_from_chunk<'s>(
 ) -> Result<WritableSinkCommand, WritableSinkError> {
     if chunk.is_null() {
         return Err(WritableSinkError::Type(
-            "FileSystemWritableFileStream.write requires non-null data.".to_owned(),
+            "Failed to execute 'write' on 'FileSystemWritableFileStream': The provided value is not of type 'WriteParams'.".to_owned(),
         ));
     }
     if let Ok(object) = v8::Local::<v8::Object>::try_from(chunk) {
@@ -391,7 +391,7 @@ fn writable_command_from_params<'s>(
             })
             .ok_or_else(|| WritableSinkError::Dom {
                 name: "SyntaxError",
-                message: "Invalid params passed. truncate requires a size argument.".to_owned(),
+                message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. truncate requires a size argument".to_owned(),
             }),
         FileSystemWriteCommandType::Seek => params
             .position
@@ -401,18 +401,18 @@ fn writable_command_from_params<'s>(
             })
             .ok_or_else(|| WritableSinkError::Dom {
                 name: "SyntaxError",
-                message: "Invalid params passed. seek requires a position argument.".to_owned(),
+                message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. seek requires a position argument".to_owned(),
             }),
         FileSystemWriteCommandType::Write => {
             let Some(data) = params.data else {
                 return Err(WritableSinkError::Dom {
                     name: "SyntaxError",
-                    message: "Invalid params passed. write requires a data argument.".to_owned(),
+                    message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a data argument".to_owned(),
                 });
             };
             if data.is_null() {
                 return Err(WritableSinkError::Type(
-                    "Invalid params passed. write requires non-null data.".to_owned(),
+                    "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a non-null data".to_owned(),
                 ));
             }
             let data = writable_data_bytes(scope, data)?;

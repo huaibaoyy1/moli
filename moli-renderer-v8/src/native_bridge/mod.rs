@@ -6,6 +6,7 @@ mod child_window_surface;
 mod collections;
 mod context_host;
 mod current_input;
+pub(crate) use context_host::StorageDenial;
 pub(crate) use context_host::{
     default_permission_state,
     JsContextHost, JsContextHostPageTaskCapabilities, PendingScrollObservableEffects,

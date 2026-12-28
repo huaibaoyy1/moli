@@ -395,10 +395,10 @@ fn parse_intersection_observer_options<'s>(
     }
 
     options.root_margin = normalize_root_margin(&init.root_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Syntax("rootMargin must be specified in pixels or percent.")
+        IntersectionObserverOptionsError::Syntax("rootMargin must be specified in absolute length units or percent.")
     })?;
     options.scroll_margin = normalize_root_margin(&init.scroll_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Syntax("scrollMargin must be specified in pixels or percent.")
+        IntersectionObserverOptionsError::Syntax("scrollMargin must be specified in absolute length units or percent.")
     })?;
 
     if let Some(thresholds) = threshold_option(scope, init.threshold)? {
@@ -411,19 +411,6 @@ fn parse_intersection_observer_options<'s>(
     }
 
     Ok(options)
-}
-
-pub(super) fn bool_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> bool {
-    let Some(key) = v8_string(scope, key) else {
-        return false;
-    };
-    object
-        .get(scope, key.into())
-        .is_some_and(|value| value.boolean_value(scope))
 }
 
 fn threshold_option<'s>(
@@ -475,23 +462,6 @@ fn validate_intersection_threshold(number: f64) -> Result<f64, IntersectionObser
         ));
     }
     Ok(number)
-}
-
-pub(super) fn string_set_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<HashSet<String>> {
-    let key = v8_string(scope, key)?;
-    let value = object.get(scope, key.into())?;
-    let array = v8::Local::<v8::Array>::try_from(value).ok()?;
-    let mut result = HashSet::new();
-    for index in 0..array.length() {
-        let entry = array.get_index(scope, index)?;
-        let text = entry.to_string(scope)?.to_rust_string_lossy(scope);
-        result.insert(text);
-    }
-    Some(result)
 }
 
 fn define_intersection_observer_slots(

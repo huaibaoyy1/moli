@@ -105,7 +105,7 @@ fn selection_collapse_node_arg<'s>(
     if value.is_null() {
         return Ok(None);
     }
-    selection_required_node_arg(args, index, "Selection.collapse requires a Node or null").map(Some)
+    selection_required_node_arg(args, index, "parameter 1 is not of type 'Node'.").map(Some)
 }
 
 fn selection_extend_focus_node_arg<'s>(
@@ -121,7 +121,7 @@ fn selection_select_all_children_node_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.selectAllChildren requires a Node")
+    selection_required_node_arg(args, index, "parameter 1 is not of type 'Node'.")
 }
 
 fn selection_anchor_node_arg<'s>(
@@ -132,7 +132,7 @@ fn selection_anchor_node_arg<'s>(
     selection_required_node_arg(
         args,
         index,
-        "Selection.setBaseAndExtent requires anchorNode",
+        "parameter 1 is not of type 'Node'.",
     )
 }
 
@@ -261,7 +261,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_start_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+        throw_invalid_state_error(scope, "there is no selection.");
         return;
     };
     let Some(start_node) = range_boundary_container_object(scope, range, RangeBoundarySide::Start)
@@ -280,7 +280,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_end_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+        throw_invalid_state_error(scope, "there is no selection.");
         return;
     };
     let Some(end_node) = range_boundary_container_object(scope, range, RangeBoundarySide::End)

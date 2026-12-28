@@ -42,7 +42,7 @@ pub(in crate::native_bridge) fn node_clone_node_callback<'s>(
     let deep = args.get(0).boolean_value(scope);
     let runtime = unsafe { &mut *runtime_ptr };
     let Some(clone) = runtime.clone_node(scope, runtime_ptr, handle, deep) else {
-        throw_dom_exception(scope, "NotSupportedError", 9, "Not supported");
+        throw_dom_exception(scope, "NotSupportedError", 9, "ShadowRoot nodes are not clonable.");
         return;
     };
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), Some(clone));

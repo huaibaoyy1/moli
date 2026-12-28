@@ -179,7 +179,7 @@ pub(super) fn xhr_override_mime_type_callback<'s>(
     if matches!(ready_state as u32, 3 | 4) {
         xhr_throw_invalid_state(
             scope,
-            "XMLHttpRequest.overrideMimeType() cannot be called once loading has started.",
+            "MimeType cannot be overridden when the state is LOADING or DONE.",
         );
         return;
     }

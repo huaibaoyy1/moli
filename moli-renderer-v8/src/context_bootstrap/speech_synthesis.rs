@@ -725,7 +725,7 @@ fn speech_utterance_float_setter<'s>(
     if !number.is_finite() {
         throw_type_error(
             scope,
-            "Failed to set SpeechSynthesisUtterance float property: The provided float value is non-finite.",
+            "The provided float value is non-finite.",
         );
         return;
     }

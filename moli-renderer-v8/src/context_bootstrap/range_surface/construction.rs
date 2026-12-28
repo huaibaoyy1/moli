@@ -62,7 +62,7 @@ pub(super) fn static_range_constructor_callback<'s>(
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",
-            "StaticRange endpoints cannot be Attr or DocumentType nodes.",
+            "Neither startContainer nor endContainer can be a DocumentType or Attribute node.",
         );
         return;
     }
@@ -103,14 +103,10 @@ fn static_range_node_member<'s>(
         return Err(webidl::WebIdlError::missing_required(context));
     }
     let Ok(node) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(webidl::WebIdlError::custom_message(
-            "StaticRangeInit member is not a Node.",
-        ));
+        return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     };
     if object_number_property(scope, node, "nodeType").is_none() {
-        return Err(webidl::WebIdlError::custom_message(
-            "StaticRangeInit member is not a Node.",
-        ));
+        return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     }
     Ok(node)
 }

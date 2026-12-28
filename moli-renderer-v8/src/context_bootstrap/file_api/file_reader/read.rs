@@ -186,7 +186,7 @@ fn ensure_file_reader_can_start_read<'s>(
         scope,
         "InvalidStateError",
         11,
-        "The FileReader is already loading.",
+        "The object is already busy reading Blobs.",
     );
     rv.set_undefined();
     false

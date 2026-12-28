@@ -621,7 +621,7 @@ fn text_decoder_stream_fatal_errors_reject_write_and_read() {
         .expect("fatal TextDecoderStream promises should settle");
     assert_eq!(
         settled,
-        r#"["read:TypeError:The encoded data was not valid.","write:TypeError:The encoded data was not valid."]"#
+        r#"["read:TypeError:The encoded data is not valid.","write:TypeError:The encoded data is not valid."]"#
     );
 }
 

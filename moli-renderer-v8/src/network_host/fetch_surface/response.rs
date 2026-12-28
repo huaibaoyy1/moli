@@ -165,7 +165,7 @@ fn response_json_body<'s>(
         Ok(None) => {
             throw_type_error(
                 scope,
-                "Failed to execute 'json' on 'Response': Value is not JSON serializable.",
+                "The data is not JSON serializable",
             );
             None
         }
@@ -176,7 +176,7 @@ fn response_json_body<'s>(
         Err(None) => {
             throw_type_error(
                 scope,
-                "Failed to execute 'json' on 'Response': Value is not JSON serializable.",
+                "The data is not JSON serializable",
             );
             None
         }
@@ -340,7 +340,7 @@ pub(in crate::network_host) fn response_clone_callback<'s>(
             }
         },
         Err(_) => {
-            throw_type_error(scope, "Failed to materialize response body");
+            throw_type_error(scope, "Failed to fetch");
             return;
         }
     };

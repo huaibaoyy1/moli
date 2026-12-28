@@ -369,7 +369,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 else {
                     throw_data_clone_exception(
                         scope,
-                        "MessagePort must be listed in the postMessage transfer list.",
+                        "A MessagePort could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -408,7 +408,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "ReadableStream must be listed in the postMessage transfer list.",
+                        "A ReadableStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -429,7 +429,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "WritableStream must be listed in the postMessage transfer list.",
+                        "A WritableStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -450,7 +450,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "TransformStream must be listed in the postMessage transfer list.",
+                        "A TransformStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -524,7 +524,9 @@ impl v8::ValueSerializerImpl for WireSerializer {
             _ => {}
         }
         let kind = object.get_constructor_name().to_rust_string_lossy(scope);
-        throw_data_clone_exception(scope, &format!("{kind} object could not be cloned."));
+        let message = if kind == "OffscreenCanvas" { "An OffscreenCanvas could not be cloned because it was not transferred.".to_owned() }
+            else { format!("{kind} object could not be cloned.") };
+        throw_data_clone_exception(scope, &message);
         None
     }
 
@@ -1213,7 +1215,7 @@ fn serialize_for_wire_with_policy<'s>(
             }
             WireTransfer::MessagePort(port) => {
                 let Some(port_id) = message_port_id_from_object(scope, port) else {
-                    throw_data_clone_exception(scope, "A transferred MessagePort is detached.");
+                    throw_data_clone_exception(scope, &format!("Port at index {} is already neutered.", transferred_message_ports.len()));
                     return None;
                 };
                 detach_message_port_owner_for_transfer(scope, port_id);

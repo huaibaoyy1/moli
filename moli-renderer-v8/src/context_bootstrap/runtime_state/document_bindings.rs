@@ -44,6 +44,14 @@ pub(crate) fn document_all_runtime_getter<'s>(
     }
 }
 
+/// 沙盒或 `data:` 文档不能访问 Cookie；此时抛出 `SecurityError` 并返回 `true`。
+fn throw_cookie_denial(scope: &mut v8::PinScope<'_, '_>) -> bool {
+    let Some(denial) = crate::context_bootstrap::storage_buckets::current_storage_denial(scope) else { return false; };
+    let message = denial.document_message("Cookies are disabled");
+    crate::context_bootstrap::throw_dom_exception_value(scope, &message, "SecurityError");
+    true
+}
+
 /// 读取当前 Document 的 cookie 字符串。
 ///
 /// # 参数
@@ -62,6 +70,7 @@ pub(crate) fn document_cookie_runtime_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if throw_cookie_denial(scope) { return; }
     let receiver = args.this();
     let cookie = document_cookie_for_receiver(scope, receiver).unwrap_or_default();
     let value = v8_string(scope, &cookie).unwrap_or_else(|| v8::String::empty(scope));
@@ -90,6 +99,7 @@ pub(crate) fn document_cookie_runtime_setter<'s>(
     let Some(value) = args.get(0).to_string(scope) else {
         return;
     };
+    if throw_cookie_denial(scope) { return; }
     let _ = set_document_cookie_for_receiver(scope, receiver, &value.to_rust_string_lossy(scope));
 }
 

@@ -521,7 +521,7 @@ fn throw_broadcast_channel_invalid_state(scope: &mut v8::PinScope<'_, '_>) {
         scope,
         "InvalidStateError",
         11,
-        "Failed to execute 'postMessage' on 'BroadcastChannel': This BroadcastChannel is closed.",
+        "Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed",
     );
 }
 
