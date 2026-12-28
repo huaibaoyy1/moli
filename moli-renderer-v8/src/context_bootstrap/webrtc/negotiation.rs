@@ -46,8 +46,15 @@ fn legacy_callbacks<'s>(args: &v8::FunctionCallbackArguments<'s>, start: i32) ->
     Some([v8::Local::<v8::Function>::try_from(args.get(start)).ok()?, v8::Local::<v8::Function>::try_from(args.get(start + 1)).ok()?])
 }
 
+/// 取出排队操作的 Promise 控制器；不是本模块创建的操作对象时返回 `None`。
+fn job_resolver<'s>(scope: &mut v8::PinScope<'s, '_>, job: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::PromiseResolver>> {
+    let resolver = get_private_value(scope, job, JOB_RESOLVER).filter(|value| value.is_object())?;
+    // SAFETY: 该私有槽只由本模块写入，值来自 `PromiseResolver::new`。
+    Some(unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) })
+}
+
 fn reject<'s>(scope: &mut v8::PinScope<'s, '_>, job: v8::Local<'s, v8::Object>, name: &'static str, message: &str) {
-    let Some(resolver) = get_private_value(scope, job, JOB_RESOLVER).and_then(|value| v8::Local::<v8::PromiseResolver>::try_from(value).ok()) else { return };
+    let Some(resolver) = job_resolver(scope, job) else { return };
     // 旧式回调收到的错误不带方法前缀。
     let message = if get_private_value(scope, job, JOB_LEGACY).is_some_and(|value| value.is_true()) { message.to_owned() } else { format!("Failed to execute '{}' on 'RTCPeerConnection': {message}", slot_text(scope, job, JOB_KIND)) };
     let error = if name == "TypeError" {
@@ -76,7 +83,7 @@ fn run<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments
     match result {
         Ok(value) => {
             if is_closed(scope, peer) { return; }
-            if let Some(resolver) = get_private_value(scope, job, JOB_RESOLVER).and_then(|value| v8::Local::<v8::PromiseResolver>::try_from(value).ok()) { let _ = resolver.resolve(scope, value); }
+            if let Some(resolver) = job_resolver(scope, job) { let _ = resolver.resolve(scope, value); }
             if kind.starts_with("set") { settle(scope, peer, kind == "setLocalDescription"); }
             if kind == "addIceCandidate" { link::evaluate(scope, peer); }
         }

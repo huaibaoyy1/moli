@@ -395,12 +395,12 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
     let Some(response) = webassembly_streaming_response_object(scope, value) else {
         throw_type_error(
             scope,
-            "An argument must be provided, which must be a Response or Promise<Response> object",
+            "Failed to execute 'compile' on 'WebAssembly': An argument must be provided, which must be a Response or Promise<Response> object",
         );
         return None;
     };
     if !response_ok(scope, response) {
-        throw_type_error(scope, "HTTP status code is not ok");
+        throw_type_error(scope, "Failed to execute 'compile' on 'WebAssembly': HTTP status code is not ok");
         return None;
     }
     if !response_content_type(scope, response)
@@ -408,14 +408,14 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
     {
         throw_type_error(
             scope,
-            "Incorrect response MIME type. Expected 'application/wasm'.",
+            "Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.",
         );
         return None;
     }
     if body_already_used(scope, response, RESPONSE_BODY_USED_SLOT) {
         throw_type_error(
             scope,
-            "Cannot compile WebAssembly.Module from an already read Response",
+            "Failed to execute 'compile' on 'WebAssembly': Cannot compile WebAssembly.Module from an already read Response",
         );
         return None;
     }

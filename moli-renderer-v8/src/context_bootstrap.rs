@@ -482,9 +482,7 @@ pub use self::web_storage::{
     new_shared_json_web_storage_store, new_shared_web_storage_store,
     web_storage_area_key_for_storage_key, web_storage_partitioned_area_key,
 };
-pub(crate) use self::webassembly_runtime::{
-    set_current_context_webassembly_default_prototype, webassembly_default_prototype_for_context,
-};
+pub(crate) use self::webassembly_runtime::webassembly_default_prototype_for_context;
 pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_event};
 pub(crate) use self::window_events::{
     WINDOW_EVENT_HANDLER_PROPERTIES, dispatch_window_error_event_with_details,

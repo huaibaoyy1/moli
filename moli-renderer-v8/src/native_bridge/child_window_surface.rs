@@ -7,7 +7,6 @@
 
 mod environment;
 mod indexed_db;
-mod webassembly_realm;
 
 pub(super) use environment::{
     initialize_child_window_realm_environment, rebind_child_window_document_environment,

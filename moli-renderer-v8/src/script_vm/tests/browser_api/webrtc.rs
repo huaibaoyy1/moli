@@ -154,12 +154,12 @@ async fn webrtc_answerer_exposes_tracks_parameters_and_statistics() {
     )
     .await;
     assert_eq!(lines, [
-        "empty [["id","timestamp","type","dataChannelsClosed","dataChannelsOpened"]]",
+        r#"empty [["id","timestamp","type","dataChannelsClosed","dataChannelsOpened"]]"#,
         "track RTCTrackEvent,true,audio,remote audio,true,0,0,recvonly,true,true",
         "0,sendrecv,sendonly,true | 1,recvonly,inactive,true",
         "0,recvonly,recvonly,true | 1,recvonly,inactive,true",
-        "sender codecs,headerExtensions,rtcp,encodings,transactionId,8,{"channels":2,"clockRate":48000,"mimeType":"audio/opus","sdpFmtpLine":"minptime=10;useinbandfec=1","payloadType":111},{"encrypted":false,"id":3,"uri":"http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"},true",
-        "receiver {"codecs":[],"headerExtensions":[],"rtcp":{"reducedSize":false},"encodings":[]}",
+        r#"sender codecs,headerExtensions,rtcp,encodings,transactionId,8,{"channels":2,"clockRate":48000,"mimeType":"audio/opus","sdpFmtpLine":"minptime=10;useinbandfec=1","payloadType":111},{"encrypted":false,"id":3,"uri":"http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"},true"#,
+        r#"receiver {"codecs":[],"headerExtensions":[],"rtcp":{"reducedSize":false},"encodings":[]}"#,
         "types candidate-pair,certificate,certificate,codec,data-channel,local-candidate,outbound-rtp,peer-connection,remote-candidate,transport",
         "report 10,false,false,,true,[object RTCStatsReport Iterator]",
         "receiver report 0",

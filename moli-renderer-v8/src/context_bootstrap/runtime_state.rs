@@ -50,6 +50,8 @@ use moli_webapi_declare::WebApiObject;
 #[cfg(test)]
 mod tests;
 
+/// 本 Realm 原生 `WebAssembly.Module` 构造器的私有槽，流式编译用它，不受页面改写影响。
+pub(crate) const ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT: &str = "__moliOriginalWebAssemblyModuleConstructor";
 pub(crate) const ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT: &str =
     "__moliOriginalWebAssemblyInstanceConstructor";
 pub(crate) const ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT: &str =
@@ -468,6 +470,7 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
         return Ok(());
     };
     for (name, slot) in [
+        ("Module", ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT),
         ("Instance", ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT),
         (
             "CompileError",
