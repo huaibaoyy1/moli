@@ -1,8 +1,9 @@
 // 零散接口的调用结果：静态方法、参数检查、报错原文。
 self.TESTS = (() => {
-  const msg = async f => { try { const v = await f(); return typeof v === 'object' && v ? Object.prototype.toString.call(v) : String(v); } catch (e) { return `${e?.name}: ${e?.message}`; } };
-  const kind = f => { try { return f() instanceof Promise ? 'Promise' : '值'; } catch { return '抛出'; } };
-  const t = [], a = (n, f) => { t.push([n, () => msg(f)], [n + ' 形式', () => { const k = kind(f); return k; }]); };
+  // 每项只调用一次；同步抛出与返回 Promise 分开标明。
+  const show = v => typeof v === 'object' && v ? Object.prototype.toString.call(v) : String(v), text = e => `${e?.name}: ${e?.message}`;
+  const call = async f => { let v; try { v = f(); } catch (e) { return '抛出 ' + text(e); } if (!(v instanceof Promise)) return show(v); try { return 'Promise ' + show(await v); } catch (e) { return 'Promise 拒绝 ' + text(e); } };
+  const t = [], a = (n, f) => t.push([n, () => call(f)]);
   if (self.SubtleCrypto?.supports) for (const [op, alg, x] of [['digest', 'SHA-256'], ['digest', 'MD5'], ['digest', 'SHA3-256'], ['digest', 'TurboSHAKE128'], ['encrypt', 'AES-GCM'], ['encrypt', { name: 'AES-GCM', iv: new Uint8Array(12) }], ['encrypt', { name: 'AES-CBC', iv: new Uint8Array(16) }], ['encrypt', { name: 'AES-CBC', iv: new Uint8Array(3) }], ['sign', 'HMAC'], ['sign', 'Ed25519'], ['sign', { name: 'ECDSA', hash: 'SHA-256' }], ['sign', 'ECDSA'], ['generateKey', { name: 'AES-GCM', length: 256 }], ['generateKey', { name: 'AES-GCM', length: 1 }], ['generateKey', 'X25519'], ['generateKey', 'Ed25519'], ['generateKey', { name: 'ECDSA', namedCurve: 'P-256' }], ['generateKey', { name: 'HMAC', hash: 'SHA-1' }], ['importKey', 'HKDF'], ['importKey', 'PBKDF2'], ['importKey', 'Ed25519'], ['importKey', 'ML-DSA-44'], ['deriveBits', 'HKDF', 8], ['exportKey', 'AES-GCM'], ['exportKey', 'HKDF'], ['wrapKey', 'AES-KW'], ['unwrapKey', 'AES-KW'], ['encapsulateBits', 'ML-KEM-768'], ['getPublicKey', 'Ed25519'], ['nope', 'SHA-1'], ['digest', {}], ['verify', 'HMAC'], ['decrypt', 'RSA-OAEP'], ['digest', 5]])
     a(`supports ${op} ${JSON.stringify(alg)}`, () => SubtleCrypto.supports(op, alg, x));
   if (self.SubtleCrypto?.supports) { a('supports 0', () => SubtleCrypto.supports()); a('supports 1', () => SubtleCrypto.supports('digest')); }

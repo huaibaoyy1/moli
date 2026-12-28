@@ -71,7 +71,7 @@ fn visible_cookies<'s>(scope: &mut v8::PinScope<'s, '_>, document: Option<v8::Lo
             (document_cookie_for_receiver(scope, document).unwrap_or_default(), stored.unwrap_or_default())
         }
         None => match crate::worker::service_worker_cookie_source(scope) {
-            Some((store, url)) => { let mut store = store.lock(); (store.document_cookie(&url), store.cookies()) }
+            Some((store, url)) => { let mut store = store.lock(); (store.document_cookie_with_context(&url, &Default::default()), store.cookies()) }
             None => Default::default(),
         },
     };
@@ -93,7 +93,7 @@ fn visible_cookies<'s>(scope: &mut v8::PinScope<'s, '_>, document: Option<v8::Lo
 /// 写入一条脚本 Cookie；`document` 为 None 时写到 ServiceWorker 作用域对应的存储。
 fn store_cookie<'s>(scope: &mut v8::PinScope<'s, '_>, document: Option<v8::Local<'s, v8::Object>>, cookie: &str) {
     if let Some(document) = document { set_document_cookie_for_receiver(scope, document, cookie); return; }
-    if let Some((store, url)) = crate::worker::service_worker_cookie_source(scope) { store.lock().set_document_cookie(&url, cookie); }
+    if let Some((store, url)) = crate::worker::service_worker_cookie_source(scope) { let _ = store.lock().set_document_cookie_with_context_report(&url, cookie, &Default::default()); }
 }
 
 /// `CookieStore.get`：返回首个同名 Cookie，没有时为 null。
