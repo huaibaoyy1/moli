@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::message_port_runtime::MessagePortTask;
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain)]
+#[webapi(plain, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct DedicatedWorkerGlobalPostMessageDeclaration {
     #[webapi(method = "postMessage", enumerable, callback = worker_post_message_callback, length = 1)]
     post_message: (),

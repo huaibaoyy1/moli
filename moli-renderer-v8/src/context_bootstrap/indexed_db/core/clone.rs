@@ -275,7 +275,7 @@ pub(in crate::context_bootstrap::indexed_db) fn serialize_js_value(
     let external_objects = Rc::new(RefCell::new(Vec::new()));
     let serialized = {
         let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-        let scope = try_catch.init();
+        let mut scope = try_catch.init();
         let context = scope.get_current_context();
         let serializer = v8::ValueSerializer::new(
             &scope,

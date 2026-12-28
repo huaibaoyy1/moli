@@ -5,6 +5,14 @@ use crate::{
     native_bridge::element::parse_cssom_style_property_entries_for_write,
 };
 
+/// 只能写在 `@font-face`、`@counter-style`、`@property` 等规则里的描述符；样式对象上有同名成员，但不是属性。
+const AT_RULE_DESCRIPTORS: &[&str] = &[
+    "additive-symbols", "ascent-override", "base-palette", "descent-override", "fallback", "font-display",
+    "inherits", "initial-value", "line-gap-override", "navigation", "negative", "override-colors", "pad",
+    "prefix", "range", "size-adjust", "speak-as", "src", "suffix", "symbols", "syntax", "system", "types",
+    "unicode-range",
+];
+
 pub(crate) fn css_supports_property_value(
     property: &str,
     value: &str,
@@ -24,7 +32,7 @@ pub(crate) fn css_supports_property_value(
     }
 
     let property_lower = property_trimmed.to_ascii_lowercase();
-    if property_lower == "-moz-appearance" {
+    if property_lower == "-moz-appearance" || AT_RULE_DESCRIPTORS.contains(&property_lower.as_str()) {
         return false;
     }
     let canonical_property = moli_css_parse::canonical_style_property_name(property_trimmed);

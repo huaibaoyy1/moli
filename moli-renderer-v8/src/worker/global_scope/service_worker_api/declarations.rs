@@ -30,13 +30,13 @@ struct ServiceWorkerClientsDeclaration {
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "Clients", enumerable)]
 struct WorkerClientsPrototypeDeclaration {
-    #[webapi(method = "claim", callback = service_worker_clients_claim_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "claim", callback = service_worker_clients_claim_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     claim: (),
-    #[webapi(method = "get", callback = service_worker_clients_get_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "get", callback = service_worker_clients_get_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     get: (),
-    #[webapi(method = "matchAll", callback = service_worker_clients_match_all_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "matchAll", callback = service_worker_clients_match_all_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     match_all: (),
-    #[webapi(method = "openWindow", callback = service_worker_clients_open_window_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "openWindow", callback = service_worker_clients_open_window_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     open_window: (),
 }
 
@@ -210,7 +210,7 @@ struct WorkerServiceWorkerRegistrationPrototypeDeclaration {
     onupdatefound: (),
     #[webapi(method = "unregister", callback = service_worker_registration_unregister_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerRegistration::is_instance, returns_promise)]
     unregister: (),
-    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, data = v8str(scope, "ServiceWorkerRegistration"))]
+    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerRegistration::is_instance, returns_promise, data = v8str(scope, "ServiceWorkerRegistration"))]
     update: (),
     #[webapi(accessor_property = "paymentManager", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "ServiceWorkerRegistration"))]
     payment_manager: (),
@@ -267,9 +267,9 @@ struct WorkerWindowClientPrototypeDeclaration {
     visibility_state: (),
     #[webapi(accessor_property = "focused", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::WindowClient::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_FOCUSED_SLOT))]
     focused: (),
-    #[webapi(method = "focus", callback = service_worker_window_client_focus_callback, length = 0, receiver = web_api_interfaces::WindowClient::is_instance)]
+    #[webapi(method = "focus", callback = service_worker_window_client_focus_callback, length = 0, receiver = web_api_interfaces::WindowClient::is_instance, returns_promise)]
     focus: (),
-    #[webapi(method = "navigate", callback = service_worker_window_client_navigate_callback, length = 1, receiver = web_api_interfaces::WindowClient::is_instance)]
+    #[webapi(method = "navigate", callback = service_worker_window_client_navigate_callback, length = 1, receiver = web_api_interfaces::WindowClient::is_instance, returns_promise)]
     navigate: (),
 }
 

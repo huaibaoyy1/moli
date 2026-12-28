@@ -997,6 +997,8 @@ impl RendererDocumentIsolateHolder {
         }
         isolate.set_promise_reject_callback(promise_reject_callback);
         isolate.set_failed_access_check_callback_function(failed_access_check_callback);
+        #[cfg(any(test, feature = "test-support"))]
+        crate::style_engine::expose_ua_sheet_only_selectors();
         isolate.set_exception_propagation_callback(crate::context_bootstrap::add_exception_context_callback);
 
         let inspector_start = timing_enabled.then(std::time::Instant::now);

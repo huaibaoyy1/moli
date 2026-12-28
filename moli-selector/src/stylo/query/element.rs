@@ -595,17 +595,21 @@ impl SelectorsElement for QueryElement<'_> {
         _context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
         match pc {
-            NonTSPseudoClass::Link | NonTSPseudoClass::AnyLink => self.is_link(),
+            NonTSPseudoClass::Link
+            | NonTSPseudoClass::AnyLink
+            | NonTSPseudoClass::WebkitAnyLink => self.is_link(),
             NonTSPseudoClass::Visited => false,
             NonTSPseudoClass::Hover => self.host.element_matches_hover(self.handle),
             NonTSPseudoClass::Active
             | NonTSPseudoClass::Fullscreen
+            | NonTSPseudoClass::WebkitFullScreen
+            | NonTSPseudoClass::Inert(_)
             | NonTSPseudoClass::Open
             | NonTSPseudoClass::ServoNonZeroBorder
             | NonTSPseudoClass::MozMeterOptimum
             | NonTSPseudoClass::MozMeterSubOptimum
             | NonTSPseudoClass::MozMeterSubSubOptimum => false,
-            NonTSPseudoClass::Autofill => self.element().autofilled(),
+            NonTSPseudoClass::Autofill | NonTSPseudoClass::WebkitAutofill => self.element().autofilled(),
             NonTSPseudoClass::Modal => {
                 self.element().dialog_modal()
                     && self.element().attribute("open").is_some()

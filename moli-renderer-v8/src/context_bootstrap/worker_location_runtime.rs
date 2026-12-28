@@ -27,7 +27,7 @@ struct WorkerLocationGlobalDeclaration<'scope> {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerLocation", enumerable)]
+#[webapi(fragment, prototype = "WorkerLocation", enumerable, receiver = web_api_interfaces::WorkerLocation::is_instance)]
 struct WorkerLocationPrototypeDeclaration {
     #[webapi(
         accessor_property,

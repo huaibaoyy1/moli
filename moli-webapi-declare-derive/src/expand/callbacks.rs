@@ -72,6 +72,15 @@ fn debug_member(callback: &syn::Path, attrs: &FieldAttrs, is_setter: bool) -> Op
     })
 }
 
+/// 没有声明接口的片段从 `接口::is_instance` 形式的 receiver 取接口路径，供 Promise 拒绝文字使用；其他谓词返回 `None`。
+fn receiver_interface(receiver: &syn::Path) -> Option<syn::Path> {
+    if receiver.segments.last()?.ident != "is_instance" || receiver.segments.len() < 2 {
+        return None;
+    }
+    let segments = receiver.segments.iter().take(receiver.segments.len() - 1).cloned().collect();
+    Some(syn::Path { leading_colon: receiver.leading_colon, segments })
+}
+
 /// 生成原生 callback 适配器，使非法 receiver 检查始终早于参数转换。
 ///
 /// 参数：`callback` 为原回调；`attrs` 为接口成员元数据；`is_setter` 区分 setter。
@@ -86,9 +95,10 @@ fn expand_callback(
 ) -> proc_macro2::TokenStream {
     let returns_promise = attrs.returns_promise && !is_setter;
     let operation = webapi_field_name_literal(attrs.name.as_ref()).map(|name| name.value()).unwrap_or_else(|| "<unknown>".to_owned());
-    let interface = attrs.interface.as_ref().map(|interface| quote!(<#interface>::DESCRIPTOR.name())).unwrap_or_else(|| quote!(""));
+    let interface_path = attrs.interface.clone().or_else(|| attrs.receiver.as_ref().and_then(receiver_interface));
+    let interface = interface_path.as_ref().map(|interface| quote!(<#interface>::DESCRIPTOR.name())).unwrap_or_else(|| quote!(""));
     let callback_name = callback.to_token_stream().to_string();
-    let receiver_error = match (returns_promise, attrs.interface.as_ref(), webapi_field_name_literal(attrs.name.as_ref())) {
+    let receiver_error = match (returns_promise, interface_path.as_ref(), webapi_field_name_literal(attrs.name.as_ref())) {
         (true, Some(interface), Some(member)) => {
             let getter = matches!(attrs.kind, FieldKind::AccessorProperty);
             quote! {

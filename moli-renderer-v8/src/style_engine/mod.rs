@@ -1135,9 +1135,17 @@ impl MoliStyleEngine {
     }
 }
 
+/// 让测试页面能用 Chrome 156 还不认识的选择器（`:playing`、`:tool-form-active` 等），正式构建不含此函数。
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn expose_ua_sheet_only_selectors() {
+    style::selector_parser::EXPOSE_UA_SHEET_ONLY_NAMES.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub(crate) fn ensure_stylo_browser_compat_prefs() {
     static ENABLE: Once = Once::new();
     ENABLE.call_once(|| {
+        #[cfg(any(test, feature = "test-support"))]
+        expose_ua_sheet_only_selectors();
         stylo_static_prefs::set_pref!("layout.container-queries.enabled", true);
         stylo_static_prefs::set_pref!("layout.columns.enabled", true);
         stylo_static_prefs::set_pref!("layout.css.at-scope.enabled", true);

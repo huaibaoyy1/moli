@@ -20,7 +20,7 @@ const WORKER_CROSS_ORIGIN_ISOLATED_SLOT: &str = "__moliWorkerCrossOriginIsolated
 
 /// `WorkerGlobalScope.prototype` 上的只读访问器；`self` 须排在最前，与浏览器的属性顺序一致。
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalStatePrototypeDeclaration {
     #[webapi(accessor_property = "self", getter = worker_global_state_getter, data = v8str(scope, "self"))]
     self_value: (),
@@ -88,7 +88,6 @@ fn worker_legacy_file_system_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args
 /// 给可替换的成员（`performance`、`scheduler`）赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象；`data` 为属性名。
 fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    if !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Ok(name) = v8::Local::<v8::Name>::try_from(args.data()) else { return };
     let _ = global.define_own_property(scope, name, args.get(0), v8::PropertyAttribute::NONE);
 }
@@ -96,12 +95,9 @@ fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 /// `WorkerGlobalScope.scheduler` 的缓存槽，首次读取时创建。
 const WORKER_SCHEDULER_SLOT: &str = "__moliWorkerScheduler";
 
-/// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 不是当前全局对象时抛 TypeError。
+/// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 由声明校验。
 fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    let this = args.this();
-    // 直接写变量名读取时 receiver 可能是 undefined 对应的全局代理，二者严格相等。
-    if !this.strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
     let slot = match args.data().to_rust_string_lossy(scope).as_str() {
         "self" => { rv.set(global.into()); return; }
         "name" => return rv.set(get_private_value(scope, global, WORKER_GLOBAL_NAME_SLOT).unwrap_or_else(|| v8::String::empty(scope).into())),
@@ -133,7 +129,7 @@ fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
 const WORKER_GLOBAL_NAME_SLOT: &str = "__moliWorkerGlobalName";
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(plain, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalNameDeclaration {
     #[webapi(slot = WORKER_GLOBAL_NAME_SLOT)]
     value: String,
@@ -142,7 +138,7 @@ struct WorkerGlobalNameDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct ClosableWorkerGlobalMethodsDeclaration {
     #[webapi(method, callback = worker_close_callback, length = 0)]
     close: (),
@@ -158,7 +154,7 @@ struct DedicatedWorkerStorageConstantsDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalCommonOperationsDeclaration {
     #[webapi(
         method = "structuredClone",
@@ -166,7 +162,7 @@ struct WorkerGlobalCommonOperationsDeclaration {
         length = 1
     )]
     structured_clone: (),
-    #[webapi(method, callback = worker_fetch_callback, length = 1)]
+    #[webapi(method, callback = worker_fetch_callback, length = 1, returns_promise)]
     fetch: (),
     #[webapi(method = "reportError", callback = worker_report_error_callback, length = 1)]
     report_error: (),
@@ -174,11 +170,8 @@ struct WorkerGlobalCommonOperationsDeclaration {
     import_scripts: (),
 }
 
-/// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；缺参数或 receiver 不对时抛 TypeError。
+/// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；receiver 与参数个数由声明校验。
 fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let global = scope.get_current_context().global(scope);
-    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if args.length() == 0 { throw_type_error(scope, "Failed to execute 'reportError' on 'WorkerGlobalScope': 1 argument required, but only 0 present."); return; }
     let message = v8::Exception::create_message(scope, args.get(0));
     let mut report = crate::exception_reporting::build_exception_report_without_stack(scope, Some(args.get(0)), Some(message));
     report.exception.get_or_insert_with(|| v8::Global::new(scope, args.get(0)));
@@ -189,16 +182,15 @@ fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 const WORKER_FONTS_SLOT: &str = "__moliWorkerFonts";
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalFontsDeclaration {
     #[webapi(accessor_property, getter = worker_fonts_getter_callback)]
     fonts: (),
 }
 
-/// `WorkerGlobalScope.fonts`：返回当前 Worker 唯一的 FontFaceSet；receiver 不是 Worker 全局时抛 TypeError。
+/// `WorkerGlobalScope.fonts`：返回当前 Worker 唯一的 FontFaceSet；receiver 由声明校验。
 fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
     let fonts = get_private_value(scope, global, WORKER_FONTS_SLOT).or_else(|| {
         let fonts = crate::context_bootstrap::new_font_face_set(scope)?;
         set_private_value(scope, global, WORKER_FONTS_SLOT, fonts.into());
@@ -208,12 +200,13 @@ fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalCreateImageBitmapDeclaration {
     #[webapi(
         method = "createImageBitmap",
         callback = worker_create_image_bitmap_callback,
-        length = 1
+        length = 1,
+        returns_promise
     )]
     create_image_bitmap: (),
 }

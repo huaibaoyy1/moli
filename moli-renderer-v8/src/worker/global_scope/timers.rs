@@ -277,7 +277,7 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     #[webapi(method = "setTimeout", callback = worker_set_timeout_callback, length = 1)]
     set_timeout: (),
@@ -297,7 +297,7 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
 
 /// 只有专用 Worker 有动画帧回调，且是全局对象自身的成员。
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct DedicatedWorkerAnimationFrameDeclaration {
     #[webapi(
         method = "requestAnimationFrame",
