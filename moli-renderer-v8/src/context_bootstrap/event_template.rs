@@ -630,7 +630,7 @@ struct InputEventPrototypeDeclaration {
     input_type: (),
     #[webapi(accessor_property, name = "dataTransfer", getter = super::events::event_projected_attribute_getter, data = crate::util::v8str(scope, "dataTransfer"), enumerable)]
     data_transfer: (),
-    #[webapi(method, name = "getTargetRanges", length = 0, callback = super::remaining_surface::remaining_surface_method, data = crate::util::v8str(scope, "InputEvent"), enumerable)]
+    #[webapi(method, name = "getTargetRanges", length = 0, callback = super::events::input_event_get_target_ranges_callback, enumerable)]
     get_target_ranges: (),
 }
 

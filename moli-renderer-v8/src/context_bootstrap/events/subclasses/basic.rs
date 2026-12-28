@@ -91,8 +91,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_composition_e
         return false;
     };
     let detail = init_number_property(scope, init, "detail", 0.0);
-    let data = init_string_property(scope, init, "data", "");
-    let data = v8_string(scope, &data).expect("composition event data");
+    let data = members::text(scope, init, "data");
     TextEventInitDeclaration::new(view, detail, data)
         .initialize(scope, event)
         .expect("CompositionEvent init declaration should initialize");

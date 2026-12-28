@@ -11,8 +11,8 @@ use crate::webidl;
 pub(super) struct SecurityPolicyViolationEventInit {
     #[webidl(name = "bubbles", default = false)]
     _bubbles: bool,
-    #[webidl(default = false)]
-    cancelable: bool,
+    #[webidl(name = "cancelable", default = false)]
+    _cancelable: bool,
     #[webidl(name = "composed", default = false)]
     _composed: bool,
     #[webidl(name = "blockedURI", default = "", converter = "usv_string")]
@@ -45,7 +45,7 @@ impl Default for SecurityPolicyViolationEventInit {
     fn default() -> Self {
         Self {
             _bubbles: false,
-            cancelable: false,
+            _cancelable: false,
             _composed: false,
             blocked_uri: String::new(),
             column_number: 0,
@@ -88,8 +88,8 @@ pub(super) fn parse_security_policy_violation_event_init<'s>(
 
 impl SecurityPolicyViolationEventInit {
     pub(super) fn event_flags(&self) -> (bool, bool, bool) {
-        // Chrome 忽略字典里的这两项，始终冒泡且可穿过影子边界。
-        (true, self.cancelable, true)
+        // Chrome 忽略字典里的这三项：始终冒泡、不可取消、可穿过影子边界。
+        (true, false, true)
     }
 
     pub(super) fn initialize<'s>(

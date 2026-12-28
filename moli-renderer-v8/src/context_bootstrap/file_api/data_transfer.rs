@@ -62,13 +62,6 @@ struct DataTransferObjectDeclaration<'s> {
     effect_allowed: &'static str,
 }
 
-pub(crate) fn is_branded_data_transfer_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-) -> bool {
-    web_api_interfaces::DataTransfer::is_instance(scope, object)
-}
-
 #[derive(Default, WebApiObject)]
 #[webapi(interface = web_api_interfaces::DataTransfer, require_prototype)]
 struct DataTransferShellDeclaration {

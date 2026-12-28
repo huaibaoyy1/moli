@@ -120,7 +120,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         ConstructorKind::UrlPattern => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
                 web_api_interfaces::URLPattern,
-                stub_surface::url_pattern_constructor_callback
+                crate::context_bootstrap::url_pattern::url_pattern_constructor_callback
             ))
             .length(0)
             .build(scope)

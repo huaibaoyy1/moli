@@ -32,10 +32,8 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_keyboard_even
         return false;
     };
     let detail = init_number_property(scope, init, "detail", 0.0);
-    let key = init_string_property(scope, init, "key", "");
-    let code = init_string_property(scope, init, "code", "");
-    let key = v8_string(scope, &key).expect("KeyboardEvent key");
-    let code = v8_string(scope, &code).expect("KeyboardEvent code");
+    let key = members::text(scope, init, "key");
+    let code = members::text(scope, init, "code");
     let location = init_number_property(scope, init, "location", 0.0);
     let key_code = init_number_property(scope, init, "keyCode", 0.0);
     KeyboardEventInitDeclaration::new(
@@ -46,7 +44,8 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_keyboard_even
         location,
         init_number_property(scope, init, "charCode", 0.0),
         key_code,
-        key_code,
+        // `which` 是无符号数，负的 `keyCode` 在这里回绕。
+        f64::from(key_code as i32 as u32),
         init_bool_property(scope, init, "repeat", false),
         init_bool_property(scope, init, "isComposing", false),
         init_bool_property(scope, init, "ctrlKey", false),

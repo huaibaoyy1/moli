@@ -13,7 +13,7 @@ mod install;
 
 pub(super) use data_transfer::data_transfer_constructor_callback;
 pub(crate) use data_transfer::{
-    apply_drag_modifier_drop_effect, build_data_transfer_object, data_transfer_effects, data_transfer_files, data_transfer_string, is_branded_data_transfer_object,
+    apply_drag_modifier_drop_effect, build_data_transfer_object, data_transfer_effects, data_transfer_files, data_transfer_string,
 };
 pub(crate) use data_transfer::{
     data_transfer_clear_data_callback, data_transfer_get_data_callback,

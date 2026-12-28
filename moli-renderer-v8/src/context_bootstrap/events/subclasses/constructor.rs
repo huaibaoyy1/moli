@@ -88,7 +88,7 @@ fn construct_event_subclass<'s>(
     } else {
         None
     };
-    let (bubbles, cancelable, composed) = security_policy_init
+    let Ok((bubbles, cancelable, composed)) = security_policy_init
         .as_ref()
         .map(security_policy::SecurityPolicyViolationEventInit::event_flags)
         .or_else(|| error_init.as_ref().map(error::ErrorEventInit::event_flags))
@@ -102,7 +102,9 @@ fn construct_event_subclass<'s>(
                 .as_ref()
                 .map(message::MessageEventInit::event_flags)
         })
-        .unwrap_or_else(|| read_event_init(scope, &args));
+        .map_or_else(|| super::super::init::parse_event_init(scope, init), Ok)
+        .map_err(|error| webidl::throw_error(scope, &error)) else { return };
+    let Some(init) = members::normalize(scope, kind, init) else { return };
 
     initialize_event_object_with_type(scope, event, event_type, bubbles, cancelable);
     define_event_property(
@@ -111,6 +113,7 @@ fn construct_event_subclass<'s>(
         "composed",
         v8::Boolean::new(scope, composed).into(),
     );
+    if let Some(capabilities) = init_value_property(scope, init, "sourceCapabilities") { define_event_property(scope, event, "sourceCapabilities", capabilities); }
 
     match kind {
         EventSubclassKind::UiEvent => {

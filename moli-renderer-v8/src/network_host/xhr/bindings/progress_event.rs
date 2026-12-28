@@ -26,10 +26,12 @@ struct ProgressEventInitArgs {
     #[webidl(default = false)]
     cancelable: bool,
     #[webidl(default = false)]
+    composed: bool,
+    #[webidl(default = false)]
     length_computable: bool,
-    #[webidl(default = 0.0)]
+    #[webidl(converter = "double", default = 0.0)]
     loaded: f64,
-    #[webidl(default = 0.0)]
+    #[webidl(converter = "double", default = 0.0)]
     total: f64,
 }
 
@@ -61,6 +63,8 @@ pub(crate) fn progress_event_constructor_callback<'s>(
         parsed.init.bubbles,
         parsed.init.cancelable,
     );
+    let composed = v8::Boolean::new(scope, parsed.init.composed).into();
+    crate::context_bootstrap::define_event_property(scope, obj, "composed", composed);
     ProgressEventStateDeclaration::new(
         parsed.init.length_computable,
         parsed.init.loaded,

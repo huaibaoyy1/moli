@@ -476,9 +476,6 @@ pub(crate) fn rsa_key_gen_params<'s>(
 ) -> Result<(usize, Vec<u8>, WebCryptoHashAlgorithm), WebCryptoRejection> {
     const OWNER: &str = "RsaHashedKeyGenParams";
     let modulus_length_bits = required_numeric_member(scope, algorithm_object, OWNER, "modulusLength", u32::MAX)? as usize;
-    if !(MIN_RSA_MODULUS_LENGTH_BITS..=MAX_RSA_MODULUS_LENGTH_BITS).contains(&modulus_length_bits) {
-        return Err(WebCryptoRejection::Operation.text("The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"));
-    }
     let public_exponent = algorithm_object.get(scope, v8str(scope, "publicExponent").into()).ok_or(WebCryptoRejection::Thrown)?;
     let missing = WebCryptoRejection::Type.member(OWNER, "publicExponent", "Missing or not a Uint8Array");
     if !public_exponent.is_uint8_array() {
@@ -491,6 +488,9 @@ pub(crate) fn rsa_key_gen_params<'s>(
         buffer_source_value_can_be_detached_to_empty(public_exponent),
     )
     .map_err(|_| missing)?;
+    if !(MIN_RSA_MODULUS_LENGTH_BITS..=MAX_RSA_MODULUS_LENGTH_BITS).contains(&modulus_length_bits) {
+        return Err(WebCryptoRejection::Operation.text("The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"));
+    }
     if public_exponent.is_empty() || public_exponent.len() > MAX_RSA_PUBLIC_EXPONENT_BYTES {
         return Err(WebCryptoRejection::Operation.text("The \"publicExponent\" must be either 3 or 65537"));
     }

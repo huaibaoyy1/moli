@@ -12,7 +12,7 @@ mod message;
 pub(crate) use message::construct_original_message_event;
 mod methods;
 mod subclasses;
-pub(in crate::context_bootstrap) use subclasses::install_event_data_template_bindings;
+pub(in crate::context_bootstrap) use subclasses::{input_event_get_target_ranges_callback, install_event_data_template_bindings};
 mod submit;
 mod value;
 mod wrappers;

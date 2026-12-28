@@ -3,12 +3,12 @@ use crate::util::{v8_string, v8_string_from_utf16_units};
 use crate::{web_api_interfaces, webidl};
 use moli_webapi_declare::WebApiObject;
 
-// Interface metadata for the Window | MessagePort | ServiceWorker union.
+// Interface metadata for the Window | MessagePort | ServiceWorker union; Chrome names it EventTarget in errors.
 // The derives handle nullable conversion and retain the original object.
 struct MessageEventSource;
 
 impl MessageEventSource {
-    const NAME: &'static str = "MessageEventSource";
+    const NAME: &'static str = "EventTarget";
 
     fn is_instance<'s>(
         scope: &mut v8::PinScope<'s, '_>,

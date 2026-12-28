@@ -771,10 +771,9 @@ pub(super) fn dispatch_navigation_currententrychange<'s>(
     ) else {
         return;
     };
+    let Some(from) = from.or_else(|| navigation_current_entry(scope, owner)) else { return };
     let init = NavigationCurrentEntryChangeEventInitDeclaration {
-        from: from
-            .map(v8::Local::<v8::Value>::from)
-            .unwrap_or_else(|| v8::null(scope).into()),
+        from: from.into(),
         navigation_type: navigation_type
             .and_then(|value| v8_string(scope, value))
             .map(v8::Local::<v8::Value>::from)

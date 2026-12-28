@@ -43,7 +43,6 @@ struct PageTransitionEventPrototypeDeclaration {
     persisted: (),
 }
 
-use crate::context_bootstrap::file_api::is_branded_data_transfer_object;
 use crate::context_bootstrap::navigation_activation::install_navigation_transition;
 use crate::context_bootstrap::navigation_events::navigation_scroll_event_is_active;
 use crate::context_bootstrap::navigation_handler_callbacks::{
@@ -245,7 +244,7 @@ struct InputEventInitDeclaration<'scope> {
 #[webapi(dictionary, data_properties, enumerable)]
 struct CommandEventInitDeclaration<'scope> {
     source: v8::Local<'scope, v8::Value>,
-    command: String,
+    command: v8::Local<'scope, v8::String>,
 }
 
 #[derive(WebApiObject)]
@@ -402,39 +401,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_drag_event<'s
     if !pointer::initialize_mouse_event(scope, event, init) {
         return false;
     }
-    let data_transfer = match init {
-        None => v8::null(scope).into(),
-        Some(init) => match webidl::property_result(
-            scope,
-            init,
-            "dataTransfer",
-            webidl::Context::member("DragEventInit", "dataTransfer"),
-        ) {
-            Err(error) => {
-                webidl::throw_error(scope, &error);
-                return false;
-            }
-            Ok(None) => v8::null(scope).into(),
-            Ok(Some(value)) if value.is_null_or_undefined() => v8::null(scope).into(),
-            Ok(Some(value)) => {
-                let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
-                    throw_type_error(
-                        scope,
-                        "Failed to construct 'DragEvent': Failed to read the 'dataTransfer' property from 'DragEventInit': Failed to convert value to 'DataTransfer'.",
-                    );
-                    return false;
-                };
-                if !is_branded_data_transfer_object(scope, object) {
-                    throw_type_error(
-                        scope,
-                        "Failed to construct 'DragEvent': Failed to read the 'dataTransfer' property from 'DragEventInit': Failed to convert value to 'DataTransfer'.",
-                    );
-                    return false;
-                }
-                value
-            }
-        },
-    };
+    let data_transfer = init_value_property(scope, init, "dataTransfer").unwrap_or_else(|| v8::null(scope).into());
     DragEventInitDeclaration::new(data_transfer)
         .initialize(scope, event)
         .expect("DragEvent init declaration should initialize");
@@ -528,6 +495,16 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_storage_event
     );
 }
 
+/// Chrome 认识的 `inputType`；构造时传入其他值得到空串。
+const INPUT_TYPES: &[&str] = &[
+    "insertText", "insertLineBreak", "insertParagraph", "insertOrderedList", "insertUnorderedList", "insertHorizontalRule", "insertFromPaste", "insertFromDrop",
+    "insertFromYank", "insertTranspose", "insertReplacementText", "insertCompositionText", "insertLink", "deleteWordBackward", "deleteWordForward",
+    "deleteSoftLineBackward", "deleteSoftLineForward", "deleteHardLineBackward", "deleteHardLineForward", "deleteContentBackward", "deleteContentForward",
+    "deleteByCut", "deleteByDrag", "historyUndo", "historyRedo", "formatBold", "formatItalic", "formatUnderline", "formatStrikeThrough", "formatSuperscript",
+    "formatSubscript", "formatJustifyFull", "formatJustifyCenter", "formatJustifyRight", "formatJustifyLeft", "formatIndent", "formatOutdent", "formatRemove",
+    "formatSetBlockTextDirection",
+];
+
 pub(in crate::context_bootstrap::events::subclasses) fn initialize_input_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
@@ -535,8 +512,11 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_input_event<'
 ) {
     basic::initialize_ui_event(scope, event, init);
     let data = init_value_property(scope, init, "data").unwrap_or_else(|| v8::null(scope).into());
+    // 不认识的类型按空串处理，与 Chrome 一致。
     let input_type = init_string_property(scope, init, "inputType", "");
-    let input_type_value = v8_string(scope, &input_type).expect("input event inputType");
+    let input_type_value = v8_string(scope, if INPUT_TYPES.contains(&input_type.as_str()) { &input_type } else { "" }).expect("input event inputType");
+    let target_ranges = members::sequence(scope, init, "targetRanges");
+    pointer::store_event_sequence(scope, event, pointer::INPUT_EVENT_TARGET_RANGES_SLOT, &target_ranges);
     let is_composing = init_bool_property(scope, init, "isComposing", false);
     let data_transfer = init_value_property(scope, init, "dataTransfer").unwrap_or_else(|| v8::null(scope).into());
     InputEventInitDeclaration::new(data, input_type_value, is_composing, data_transfer)
@@ -550,7 +530,8 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pop_state_eve
     init: Option<v8::Local<'s, v8::Object>>,
 ) {
     let state = init_value_property(scope, init, "state").unwrap_or_else(|| v8::null(scope).into());
-    PopStateEventInitDeclaration::new(state, false)
+    let has_ua_visual_transition = init_bool_property(scope, init, "hasUAVisualTransition", false);
+    PopStateEventInitDeclaration::new(state, has_ua_visual_transition)
         .initialize(scope, event)
         .expect("PopStateEvent init declaration should initialize");
 }
@@ -647,28 +628,14 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_promise_rejec
     true
 }
 
-pub(in crate::context_bootstrap::events::subclasses) fn initialize_navigation_current_entry_change_event<
-    's,
->(
+pub(in crate::context_bootstrap::events::subclasses) fn initialize_navigation_current_entry_change_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) -> bool {
-    let Some(init) = init else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'NavigationCurrentEntryChangeEvent': Failed to read the 'from' property from 'NavigationCurrentEntryChangeEventInit': Required member is undefined.",
-        );
-        return false;
-    };
-    let Some(from) = init_value_property(scope, Some(init), "from") else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'NavigationCurrentEntryChangeEvent': Failed to read the 'from' property from 'NavigationCurrentEntryChangeEventInit': Required member is undefined.",
-        );
-        return false;
-    };
-    let navigation_type = init_value_property(scope, Some(init), "navigationType")
+    // 必填成员已由成员表校验。
+    let Some(from) = init_value_property(scope, init, "from") else { return false };
+    let navigation_type = init_value_property(scope, init, "navigationType")
         .unwrap_or_else(|| v8::null(scope).into());
     NavigationCurrentEntryChangeEventInitDeclaration::new(from, navigation_type)
         .initialize(scope, event)
@@ -681,43 +648,17 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_navigate_even
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) -> bool {
-    let Some(init) = init else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'NavigateEvent': Failed to read the 'destination' property from 'NavigateEventInit': Required member is undefined.",
-        );
-        return false;
-    };
-    let Some(destination) = init_value_property(scope, Some(init), "destination") else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'NavigateEvent': Failed to read the 'destination' property from 'NavigateEventInit': Required member is undefined.",
-        );
-        return false;
-    };
-    let Some(signal) = init_value_property(scope, Some(init), "signal") else {
-        throw_type_error(
-            scope,
-            "Failed to construct 'NavigateEvent': Failed to read the 'signal' property from 'NavigateEventInit': Required member is undefined.",
-        );
-        return false;
-    };
-
-    let navigation_type = init_string_property(scope, Some(init), "navigationType", "push");
-    let can_intercept = init_bool_property(scope, Some(init), "canIntercept", false);
-    let user_initiated = init_bool_property(scope, Some(init), "userInitiated", false);
-    let hash_change = init_bool_property(scope, Some(init), "hashChange", false);
-    let has_ua_visual_transition =
-        init_bool_property(scope, Some(init), "hasUAVisualTransition", false);
-    let form_data = init_value_property(scope, Some(init), "formData")
-        .unwrap_or_else(|| v8::null(scope).into());
-    let download_request = init_value_property(scope, Some(init), "downloadRequest")
-        .unwrap_or_else(|| v8::null(scope).into());
-    let info = init
-        .get(scope, v8str(scope, "info").into())
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    let source_element = init_value_property(scope, Some(init), "sourceElement")
-        .unwrap_or_else(|| v8::null(scope).into());
+    // 必填成员已由成员表校验。
+    let (Some(destination), Some(signal)) = (init_value_property(scope, init, "destination"), init_value_property(scope, init, "signal")) else { return false };
+    let navigation_type = init_string_property(scope, init, "navigationType", "push");
+    let can_intercept = init_bool_property(scope, init, "canIntercept", false);
+    let user_initiated = init_bool_property(scope, init, "userInitiated", false);
+    let hash_change = init_bool_property(scope, init, "hashChange", false);
+    let has_ua_visual_transition = init_bool_property(scope, init, "hasUAVisualTransition", false);
+    let form_data = init_value_property(scope, init, "formData").unwrap_or_else(|| v8::null(scope).into());
+    let download_request = init_value_property(scope, init, "downloadRequest").unwrap_or_else(|| v8::null(scope).into());
+    let info = init_value_property(scope, init, "info").unwrap_or_else(|| v8::undefined(scope).into());
+    let source_element = init_value_property(scope, init, "sourceElement").unwrap_or_else(|| v8::null(scope).into());
 
     let navigation_type = v8_string(scope, &navigation_type).expect("NavigateEvent navigationType");
     NavigateEventInitDeclaration::new(
@@ -1303,8 +1244,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_close_event<'
 ) {
     let was_clean = init_bool_property(scope, init, "wasClean", false);
     let code = init_number_property(scope, init, "code", 0.0);
-    let reason = init_string_property(scope, init, "reason", "");
-    let reason_value = v8_string(scope, &reason).unwrap().into();
+    let reason_value = members::text(scope, init, "reason").into();
     crate::context_bootstrap::set_event_private_value(
         scope,
         event,
@@ -1400,7 +1340,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_command_event
 ) {
     let source =
         init_value_property(scope, init, "source").unwrap_or_else(|| v8::null(scope).into());
-    let command = init_string_property(scope, init, "command", "");
+    let command = members::text(scope, init, "command");
     let _ = CommandEventInitDeclaration::new(source, command).initialize(scope, event);
 }
 

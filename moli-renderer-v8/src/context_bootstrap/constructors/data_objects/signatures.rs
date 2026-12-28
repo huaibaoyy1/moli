@@ -6,10 +6,12 @@ use super::*;
 
 /// 参数或字典成员的类型。
 #[derive(Clone, Copy)]
-enum Type {
+pub(in crate::context_bootstrap) enum Type {
     Any,
     Text,
     Boolean,
+    Short,
+    UnsignedShort,
     UnsignedLong,
     Long,
     Double,
@@ -23,6 +25,10 @@ enum Type {
     Instance(&'static str),
     /// 可迭代对象，保存为冻结数组。
     Sequence,
+    /// 元素都是指定接口实例的可迭代对象，保存为数组。
+    SequenceOf(&'static str),
+    /// 音频、文本或视频轨道。
+    Track,
     CssNumeric,
 }
 
@@ -283,7 +289,9 @@ fn check_overloads<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
 }
 
 fn is_instance<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, interface: &str) -> bool {
-    v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| moli_webapi_declare::implements_interface(scope, object, interface))
+    // 窗口代理对象不一定带接口品牌，另按宿主指针识别。
+    v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| moli_webapi_declare::implements_interface(scope, object, interface)
+        || (matches!(interface, "EventTarget" | "Window") && crate::util::context_host_ptr_from_window_object(scope, object).is_some()))
 }
 
 fn buffer_length(value: v8::Local<'_, v8::Value>) -> Option<usize> {
@@ -291,12 +299,22 @@ fn buffer_length(value: v8::Local<'_, v8::Value>) -> Option<usize> {
 }
 
 /// 转换一个值；`prefix` 是字典成员的报错前缀，`position` 是位置参数的序号。
-fn convert<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, kind: Type, prefix: &str, position: Option<usize>) -> Option<v8::Local<'s, v8::Value>> {
+pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, kind: Type, prefix: &str, position: Option<usize>) -> Option<v8::Local<'s, v8::Value>> {
     let mismatch = |expected: &str| match position { Some(position) => format!("parameter {position} is not of type '{expected}'."), None => format!("Failed to convert value to '{expected}'.") };
+    // 引擎的转换错误不带成员位置，这里直接给出 Chrome 的完整正文。
+    let target = match kind {
+        Type::Text | Type::Enum(..) if value.is_symbol() => Some("Symbol value to a string"),
+        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::Float if value.is_symbol() => Some("Symbol value to a number"),
+        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::Float if value.is_big_int() => Some("BigInt value to a number"),
+        _ => None,
+    };
+    if let Some(target) = target { throw_type_error(scope, &format!("{prefix}Cannot convert a {target}")); return None; }
     let reason = match kind {
         Type::Any => return Some(value),
         Type::Text => return value.to_string(scope).map(Into::into),
         Type::Boolean => return Some(v8::Boolean::new(scope, value.boolean_value(scope)).into()),
+        Type::Short => return value.int32_value(scope).map(|value| v8::Integer::new(scope, i32::from(value as i16)).into()),
+        Type::UnsignedShort => return value.int32_value(scope).map(|value| v8::Integer::new(scope, i32::from(value as u16)).into()),
         Type::UnsignedLong => return value.uint32_value(scope).map(|value| v8::Integer::new_from_unsigned(scope, value).into()),
         Type::Long => return value.int32_value(scope).map(|value| v8::Integer::new(scope, value).into()),
         Type::Double => {
@@ -318,13 +336,20 @@ fn convert<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>
             if allowed.contains(&raw.as_str()) { return Some(text.into()); }
             format!("The provided value '{raw}' is not a valid enum value of type {label}.")
         }
+        Type::Track => { if ["TextTrack", "AudioTrack", "VideoTrack"].iter().any(|expected| is_instance(scope, value, expected)) { return Some(value); } "The provided value is not of type '(AudioTrack or TextTrack or VideoTrack)'.".to_owned() }
         Type::Instance(expected) => { if is_instance(scope, value, expected) { return Some(value); } mismatch(expected) }
         Type::CssNumeric => {
             if is_instance(scope, value, "CSSNumericValue") { return Some(value); }
             mismatch("CSSNumericValue")
         }
+        Type::SequenceOf(expected) => {
+            let object = v8::Local::<v8::Object>::try_from(value).ok();
+            let items = iterable_values(scope, value, &format!("{prefix}{}", if object.is_some() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." }))?;
+            if items.iter().all(|item| is_instance(scope, *item, expected)) { return Some(v8::Array::new_with_elements(scope, &items).into()); }
+            format!("Failed to convert value to '{expected}'.")
+        }
         Type::Sequence => {
-            let items = iterable_values(scope, value, "")?;
+            let items = iterable_values(scope, value, &if prefix.is_empty() { String::new() } else { format!("{prefix}{}", if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." }) })?;
             let array = v8::Array::new_with_elements(scope, &items);
             array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
             return Some(array.into());

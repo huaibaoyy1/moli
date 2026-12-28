@@ -6,6 +6,7 @@ use crate::util::{throw_type_error, v8str};
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
 const OLD_VERSION_SLOT: &str = "__moli_idb_event_old_version";
+const DATA_LOSS_SLOT: &str = "__moli_idb_event_data_loss";
 const NEW_VERSION_SLOT: &str = "__moli_idb_event_new_version";
 
 #[derive(WebApiObject)]
@@ -71,7 +72,8 @@ fn data_loss_getter<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set(v8str(scope, "none").into());
+    let value = events::event_private_value(scope, args.this(), DATA_LOSS_SLOT).unwrap_or_else(|| v8str(scope, "none").into());
+    rv.set(value);
 }
 
 fn data_loss_message_getter<'s>(
@@ -95,17 +97,28 @@ struct IdbVersionChangeEventConstructorArgs {
     init: IdbVersionChangeEventInit,
 }
 
+#[derive(Clone, Copy, Default, webidl::WebIdlEnum)]
+#[webidl(name = "IDBDataLossAmount", rename_all = "lowercase")]
+enum IdbDataLossAmount {
+    #[default]
+    None,
+    Total,
+}
+
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "IDBVersionChangeEventInit")]
 struct IdbVersionChangeEventInit {
     // WebIDL reads inherited EventInit members first, then this dictionary's
     // members in lexicographic order. The derive preserves declaration order.
-    #[webidl(default = false)]
-    bubbles: bool,
-    #[webidl(default = false)]
-    cancelable: bool,
-    #[webidl(default = false)]
-    composed: bool,
+    // Chrome 读取前三项但不采用：事件始终不冒泡、不可取消、不穿过影子边界。
+    #[webidl(name = "bubbles", default = false)]
+    _bubbles: bool,
+    #[webidl(name = "cancelable", default = false)]
+    _cancelable: bool,
+    #[webidl(name = "composed", default = false)]
+    _composed: bool,
+    #[webidl(name = "dataLoss", converter = "enum", default = IdbDataLossAmount::None)]
+    data_loss: IdbDataLossAmount,
     #[webidl(nullable)]
     new_version: Option<u64>,
     #[webidl(default = 0)]
@@ -123,18 +136,19 @@ pub(in crate::context_bootstrap) fn idb_version_change_event_constructor_callbac
     };
     let wrapper = args.this();
     let event = events::new_event_state(scope);
+    if matches!(parsed.init.data_loss, IdbDataLossAmount::Total) { let total = v8str(scope, "total").into(); events::set_event_private_value(scope, event, DATA_LOSS_SLOT, total); }
     events::initialize_event_object(
         scope,
         event,
         &parsed.event_type,
-        parsed.init.bubbles,
-        parsed.init.cancelable,
+        false,
+        false,
     );
     events::define_event_property(
         scope,
         event,
         "composed",
-        v8::Boolean::new(scope, parsed.init.composed).into(),
+        v8::Boolean::new(scope, false).into(),
     );
     IdbVersionChangeEventFieldsDeclaration::new(
         parsed.init.old_version,

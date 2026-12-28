@@ -3,24 +3,9 @@ use moli_webapi_declare::WebApiObject;
 
 use crate::webidl;
 
+pub(super) const INPUT_EVENT_TARGET_RANGES_SLOT: &str = "__moliInputEventTargetRanges";
 const POINTER_EVENT_COALESCED_EVENTS_SLOT: &str = "__moliPointerEventCoalescedEvents";
 const POINTER_EVENT_PREDICTED_EVENTS_SLOT: &str = "__moliPointerEventPredictedEvents";
-
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "PointerEventInit")]
-struct PointerEventSequences<'scope> {
-    #[webidl(sequence, interface = crate::web_api_interfaces::PointerEvent, brand_check = is_pointer_event_sequence_item, default = Vec::new())]
-    coalesced_events: Vec<v8::Local<'scope, v8::Object>>,
-    #[webidl(sequence, interface = crate::web_api_interfaces::PointerEvent, brand_check = is_pointer_event_sequence_item, default = Vec::new())]
-    predicted_events: Vec<v8::Local<'scope, v8::Object>>,
-}
-
-fn is_pointer_event_sequence_item<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
-) -> bool {
-    super::super::event_subclass_kind(scope, event) == Some(EventSubclassKind::PointerEvent)
-}
 
 #[derive(WebApiObject)]
 #[webapi(dictionary, data_properties, enumerable)]
@@ -285,7 +270,7 @@ fn pointer_event_angle_init<'s>(
     Ok(angles)
 }
 
-fn store_pointer_event_sequence<'s>(
+pub(super) fn store_event_sequence<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
     slot: &'static str,
@@ -297,6 +282,12 @@ fn store_pointer_event_sequence<'s>(
         .collect::<Vec<_>>();
     let values = v8::Array::new_with_elements(scope, &entries);
     set_private_value(scope, event, slot, values.into());
+}
+
+/// `InputEvent.getTargetRanges()`：每次返回新数组，内容为构造时传入的范围。
+pub(in crate::context_bootstrap) fn input_event_get_target_ranges_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let ranges = pointer_event_sequence_copy(scope, args.this(), INPUT_EVENT_TARGET_RANGES_SLOT);
+    rv.set(ranges.into());
 }
 
 fn pointer_event_sequence_copy<'s>(
@@ -479,18 +470,9 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) -> bool {
-    let pointer_type = init_string_property(scope, init, "pointerType", "");
-    let pointer_type = v8_string(scope, &pointer_type).expect("PointerEvent pointerType");
-    let sequences = match init
-        .map(|init| webidl::parse_dictionary_object::<PointerEventSequences>(scope, init))
-        .transpose()
-    {
-        Ok(sequences) => sequences.unwrap_or_default(),
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return false;
-        }
-    };
+    let pointer_type = members::text(scope, init, "pointerType");
+    let coalesced_events = members::sequence(scope, init, "coalescedEvents");
+    let predicted_events = members::sequence(scope, init, "predictedEvents");
     let Some(related_target) = define_mouse_event_base_fields(scope, event, init, "PointerEvent")
     else {
         return false;
@@ -525,17 +507,17 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
     .initialize(scope, event)
     .expect("PointerEvent tail init declaration should initialize");
     define_mouse_event_related_target(scope, event, related_target);
-    store_pointer_event_sequence(
+    store_event_sequence(
         scope,
         event,
         POINTER_EVENT_COALESCED_EVENTS_SLOT,
-        &sequences.coalesced_events,
+        &coalesced_events,
     );
-    store_pointer_event_sequence(
+    store_event_sequence(
         scope,
         event,
         POINTER_EVENT_PREDICTED_EVENTS_SLOT,
-        &sequences.predicted_events,
+        &predicted_events,
     );
     true
 }
