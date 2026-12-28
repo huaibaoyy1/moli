@@ -592,8 +592,9 @@ fn node_node_value_setter_function<'s>(
     let removed_count = runtime
         .character_data_utf16_units(handle)
         .map(|units| units.len() as u32);
-    let inserted_count = value.encode_utf16().count() as u32;
-    let _ = runtime.set_text_content(scope, runtime_ptr, handle, &value);
+    let units = value.encode_utf16().collect::<Vec<_>>();
+    let inserted_count = units.len() as u32;
+    let _ = runtime.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, &units);
     if let Some(removed_count) = removed_count {
         context_bootstrap::live_ranges_character_data_reset(
             scope,

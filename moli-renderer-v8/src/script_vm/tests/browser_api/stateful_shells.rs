@@ -14,3 +14,36 @@ fn stateful_interfaces_match_chrome() {
     assert!(failures.is_empty(), "{} 处与 Chrome 不同：\n{}", failures.len(), failures.join("\n"));
     assert_eq!(actual.lines().count(), EXPECTED.trim_end().lines().count());
 }
+
+/// 引擎内部不得经过网页可改写的成员：回调抛异常、取消请求、注册自定义元素都不触发网页的访问器。
+#[test]
+fn engine_internals_do_not_touch_page_members() {
+    let mut vm = new_storage_test_vm("https://engine-internals.test/");
+    let result = vm
+        .eval(
+            r#"(() => {
+                const hits = [];
+                const watch = (target, name, original) => Object.defineProperty(target, name, { configurable: true, get() { hits.push(name); return original; } });
+                for (const name of ['page', 'sSession']) watch(globalThis, name);
+                class Plain extends HTMLElement {}
+                const add = EventTarget.prototype.addEventListener, text = Function.prototype.toString;
+                EventTarget.prototype.addEventListener = function (...list) { hits.push('addEventListener'); return add.apply(this, list); };
+                Function.prototype.toString = function () { hits.push('toString'); return text.call(this); };
+                customElements.define('x-plain', Plain);
+                for (const callback of [() => {}, { method() {} }.method, async function () {}, function* () {}]) {
+                    try { customElements.define('x-bad', callback); hits.push('未报错'); } catch (error) { if (!(error instanceof TypeError)) hits.push(error.name); }
+                }
+                const node = document.createElement('div');
+                watch(node, 'id', 'x'); watch(node, 'className', 'y');
+                add.call(node, 'x', () => { throw new Error('回调异常'); });
+                node.dispatchEvent(new Event('x'));
+                const controller = new AbortController();
+                fetch('/', { signal: controller.signal }).catch(() => {});
+                controller.abort();
+                Function.prototype.toString = text; EventTarget.prototype.addEventListener = add;
+                return hits.join();
+            })()"#,
+        )
+        .expect("内部调用检查应可执行");
+    assert_eq!(result, "");
+}

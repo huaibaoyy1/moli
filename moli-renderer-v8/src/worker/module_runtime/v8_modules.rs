@@ -397,7 +397,6 @@ fn worker_bootstrap_error(
             column: Some(1),
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: None,
         },
         exception.map(|value| v8::Global::new(scope, value)),
@@ -422,7 +421,6 @@ fn worker_bootstrap_value_error(
         column: details.get_start_column().checked_add(1),
         source_line: None,
         stack: None,
-        callback_context: None,
         exception: None,
     };
     (report, Some(v8::Global::new(scope, value)), event_kind)

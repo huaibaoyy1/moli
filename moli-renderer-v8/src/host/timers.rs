@@ -1315,7 +1315,6 @@ fn run_window_timer_source(
             column: None,
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: None,
         }));
     };

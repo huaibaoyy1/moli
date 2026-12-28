@@ -102,6 +102,12 @@ impl<'s> ObjectLiteralDeclaration<'s> {
         }
     }
 
+    /// 建立没有原型的对象，供内部拼装的选项字典使用：缺省成员不会读到网页加在 `Object.prototype` 上的值。
+    pub fn bind_without_prototype(scope: &mut v8::PinScope<'s, '_>) -> Self {
+        let null = v8::null(scope).into();
+        Self { object: v8::Object::with_prototype_and_properties(scope, null, &[], &[]) }
+    }
+
     pub fn set_value_property(
         &self,
         scope: &mut v8::PinScope<'s, '_>,

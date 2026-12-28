@@ -856,7 +856,6 @@ pub(super) async fn run(state: WorkerExecutionState) {
                         column: Some(error.colno as usize),
                         source_line: None,
                         stack: None,
-                        callback_context: None,
                         exception: None,
                     };
                     if !dispatch_worker_error_event(scope, global, &report, None, &script_url)

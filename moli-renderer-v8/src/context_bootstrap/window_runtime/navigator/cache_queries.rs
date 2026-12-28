@@ -330,7 +330,7 @@ fn build_storage_bucket_cached_response_object<'s>(
     } else {
         crate::blob::array_buffer_from_bytes(scope, response.body)?.into()
     };
-    let init = ObjectLiteralDeclaration::bind(scope);
+    let init = ObjectLiteralDeclaration::bind_without_prototype(scope);
     init.set_string_property(
         scope,
         "status",
@@ -374,7 +374,7 @@ fn cache_entries_to_request_array<'s>(
     let requests = v8::Array::new(scope, entries.len() as i32);
     for (index, entry) in entries.iter().enumerate() {
         let request_url = v8_string(scope, &entry.request_url)?;
-        let init = ObjectLiteralDeclaration::bind(scope);
+        let init = ObjectLiteralDeclaration::bind_without_prototype(scope);
         let method = v8_string(scope, &entry.request.method)?;
         init.set_string_property(scope, "method", method.into());
         let headers = headers_entries_to_init_array(scope, &entry.request.headers);

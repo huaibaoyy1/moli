@@ -13,8 +13,6 @@ pub const ENV_CDP_RUNTIME_TRACE: &str = "MOLI_CDP_RUNTIME_TRACE";
 #[cfg(debug_assertions)]
 pub const ENV_CMD_PROBE: &str = "MOLI_CMD_PROBE";
 #[cfg(debug_assertions)]
-pub const ENV_V8_EXCEPTION_PROBE: &str = "MOLI_V8_EXCEPTION_PROBE";
-#[cfg(debug_assertions)]
 pub const ENV_DOM_BINDING_TIMING: &str = "MOLI_DOM_BINDING_TIMING";
 #[cfg(debug_assertions)]
 pub const ENV_DEFER_WAIT_PROBE: &str = "MOLI_DEFER_WAIT_PROBE";
@@ -55,7 +53,6 @@ macro_rules! diagnostic_flag {
 diagnostic_flag!(cdp_nav_timing_enabled, ENV_CDP_NAV_TIMING, false);
 diagnostic_flag!(cdp_runtime_trace_enabled, ENV_CDP_RUNTIME_TRACE, false);
 diagnostic_flag!(command_probe_enabled, ENV_CMD_PROBE, true);
-diagnostic_flag!(v8_exception_probe_enabled, ENV_V8_EXCEPTION_PROBE, false);
 diagnostic_flag!(dom_binding_timing_enabled, ENV_DOM_BINDING_TIMING, false);
 diagnostic_flag!(defer_wait_probe_enabled, ENV_DEFER_WAIT_PROBE, false);
 diagnostic_flag!(dcl_wait_probe_enabled, ENV_DCL_WAIT_PROBE, false);

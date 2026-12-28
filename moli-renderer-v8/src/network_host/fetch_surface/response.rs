@@ -202,7 +202,7 @@ fn build_response_init_object<'s>(
         }
     }
 
-    ResponseInitObjectDeclaration::new(
+    let init = ResponseInitObjectDeclaration::new(
         Some(parsed.status as f64),
         (!parsed.status_text.is_empty()).then_some(parsed.status_text),
         if parsed.headers.is_empty() {
@@ -212,7 +212,11 @@ fn build_response_init_object<'s>(
         },
     )
     .bind(scope)
-    .expect("Response init declaration should bind")
+    .expect("Response init declaration should bind");
+    // 去掉原型，未写入的成员不会读到网页加在 `Object.prototype` 上的值。
+    let null = v8::null(scope).into();
+    let _ = init.set_prototype(scope, null);
+    init
 }
 
 fn new_response_instance<'s>(

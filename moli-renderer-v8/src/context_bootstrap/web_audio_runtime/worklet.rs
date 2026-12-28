@@ -466,8 +466,8 @@ fn new_message_channel_ports<'s>(
 ) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Object>)> {
     let constructor = crate::context_bootstrap::native_interface_constructor(scope, "MessageChannel")?;
     let channel = constructor.new_instance(scope, &[])?;
-    let port1 = object_property_as_object(scope, channel, "port1")?;
-    let port2 = object_property_as_object(scope, channel, "port2")?;
+    let port1 = v8::Local::<v8::Object>::try_from(get_private_value(scope, channel, MESSAGE_CHANNEL_PORT1_SLOT)?).ok()?;
+    let port2 = v8::Local::<v8::Object>::try_from(get_private_value(scope, channel, MESSAGE_CHANNEL_PORT2_SLOT)?).ok()?;
     Some((port1, port2))
 }
 

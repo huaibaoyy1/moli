@@ -1,5 +1,5 @@
 use crate::exception_reporting::{
-    CallbackExceptionLogLevel, V8ExceptionReport, build_callback_context,
+    CallbackExceptionLogLevel, V8ExceptionReport,
     build_event_handler_exception_report, invoke_callback_with_report, log_callback_exception,
 };
 use crate::{
@@ -337,17 +337,12 @@ fn capture_callback_resolution_failure<'s>(
     callback_name: &str,
     failure: WebIdlCallbackResolutionFailure<'s, '_>,
 ) -> Box<V8ExceptionReport> {
-    let mut captured = build_event_handler_exception_report(
+    let captured = build_event_handler_exception_report(
         scope,
         failure.exception(),
         failure.message(),
         failure.stack_trace(),
     );
-    captured.callback_context = Some(build_callback_context(
-        scope,
-        failure.callback().into(),
-        failure.arguments(),
-    ));
     log_callback_exception(log_level, log_label, callback_name, &captured);
     Box::new(captured)
 }

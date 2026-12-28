@@ -14,14 +14,7 @@ use super::promise::{FAILED_TO_FETCH, make_rejected_promise, make_rejected_promi
 use super::*;
 use crate::native_bridge::abort::abort_error_value;
 use crate::structured_clone::V8StructuredClonePayload;
-use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
-
-#[derive(Default, WebApiObject)]
-#[webapi(dictionary, data_properties, enumerable)]
-struct FetchAbortListenerOptionsDeclaration {
-    #[webapi(init = true)]
-    once: (),
-}
+use moli_webapi_declare::ObjectLiteralDeclaration;
 
 fn window_fetch_abort_listener_id(
     scope: &mut v8::PinScope<'_, '_>,
@@ -76,13 +69,17 @@ fn error_name_message_snapshot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    let global = scope.get_current_context().global(scope);
-    let error_constructor = crate::util::registered_ecmascript_constructor(scope, global, "Error")?;
-    if !value.instance_of(scope, error_constructor).unwrap_or(false) {
-        return None;
-    }
     let object = v8::Local::<v8::Object>::try_from(value).ok()?;
     let snapshot = ObjectLiteralDeclaration::bind(scope);
+    // DOMException 的名字与文字直接取内部值，不触发网页可改写的访问器。
+    if let Some((message, name)) = crate::context_bootstrap::dom_exception_clone_fields(scope, object) {
+        for (key, text) in [("name", name), ("message", message)] {
+            let text = crate::util::v8_string(scope, &text)?;
+            snapshot.set_value_property(scope, v8str(scope, key).into(), text.into());
+        }
+        return Some(snapshot.into_value());
+    }
+    if !value.is_native_error() { return None; }
     for key in ["name", "message"] {
         let key_value = v8str(scope, key);
         if let Some(value) = object.get(scope, key_value.into()) {
@@ -342,22 +339,8 @@ fn install_window_fetch_abort_listener<'s>(
     else {
         return;
     };
-    let Some(add_event_listener) = signal
-        .get(scope, v8str(scope, "addEventListener").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let options = FetchAbortListenerOptionsDeclaration::default()
-        .bind(scope)
-        .expect("fetch abort listener options declaration should bind");
-    let _ = add_event_listener.call(
-        scope,
-        signal.into(),
-        &[
-            v8str(scope, "abort").into(),
-            listener.into(),
-            options.into(),
-        ],
-    );
+    // 登记为信号的中止算法，不经过网页可改写的 `addEventListener`；算法先于 `abort` 事件执行，与规范一致。
+    if let Some(route) = crate::abort_signal_route::ResolvedAbortSignal::resolve(scope, signal) {
+        let _ = route.register_algorithm(scope, listener);
+    }
 }

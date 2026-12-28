@@ -782,7 +782,5 @@ fn response_body_locked<'s>(
     if !web_api_interfaces::ReadableStream::is_instance(scope, stream) {
         return false;
     }
-    stream
-        .get(scope, crate::util::v8str(scope, "locked").into())
-        .is_some_and(move |value| value.boolean_value(scope))
+    crate::context_bootstrap::readable_stream_locked(scope, stream)
 }

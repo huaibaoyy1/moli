@@ -413,7 +413,7 @@ pub(super) async fn worker_main(
             Err(error) => {
                 let summary = error.to_string();
                 let exception = v8::String::new(scope, &summary).map(|message| v8::Exception::error(scope, message));
-                let report = V8ExceptionReport { summary, source: Some(script_url.clone()), line: None, column: None, source_line: None, stack: None, callback_context: None, exception: None };
+                let report = V8ExceptionReport { summary, source: Some(script_url.clone()), line: None, column: None, source_line: None, stack: None, exception: None };
                 WorkerBootstrapStart::Failed { error: Box::new((report, exception.map(|value| v8::Global::new(scope, value)), WorkerParentErrorEventKind::ErrorEvent)), phase: WorkerErrorPhase::Bootstrap }
             }
         };
@@ -626,7 +626,6 @@ pub(super) fn worker_bootstrap_error(
             column: Some(1),
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: None,
         },
         exception.map(|value| v8::Global::new(scope, value)),

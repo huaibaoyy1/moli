@@ -429,6 +429,9 @@ fn new_lazy_readable_stream_object_with_kind<'s>(
     size_algorithm: Option<v8::Local<'s, v8::Function>>,
     byte_stream: bool,
 ) -> v8::Local<'s, v8::Object> {
+    // 来源对象都由引擎内部拼装；去掉原型，缺省的 `start` 等成员不会读到网页加在 `Object.prototype` 上的值。
+    let null = v8::null(scope).into();
+    let _ = source.set_prototype(scope, null);
     let stream = new_readable_stream_shell_object(scope);
     let pull_algorithm = resolve_callable_property_result(scope, source, "pull")
         .ok()
