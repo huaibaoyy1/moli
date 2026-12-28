@@ -4,6 +4,7 @@
  *   node scripts/chrome-diff/run.cjs chrome <chrome可执行文件> <输出.json> --case trusted-types
  *   node scripts/chrome-diff/run.cjs moli <SDK目录> <输出.json> --case trusted-types [--hook <hook.js>]
  *
+ * 可选 --chrome-arg '--disable-popup-blocking' 给 Chrome 加启动参数；
  * 可选 --env none,enforce,... 只跑指定环境。只监听 127.0.0.1；Chrome 用 Xvfb 有界面、临时 profile，不挂 CDP，结束后关闭并删除。
  */
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), {launch, withTimeout} = require('./launch.cjs');
@@ -52,7 +53,7 @@ const server = http.createServer((req, res) => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`; let side, failed = false;
   try {
-    side = await launch(engine, target, opt.hook);
+    side = await launch(engine, target, opt.hook, opt['chrome-arg'] ? opt['chrome-arg'].split(' ') : []);
     // Chrome 由页面自己跳到下一个环境；Moli 逐个打开。
     for (const e of envs) { if (engine === 'moli' || e === envs[0]) await side.open(base + e); await withTimeout(done(e), 60000, e); }
   } catch (e) { failed = true; console.error('失败：' + e.message); }

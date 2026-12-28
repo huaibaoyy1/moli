@@ -186,7 +186,7 @@ pub(in crate::context_bootstrap) fn clipboard_item_constructor_callback<'s>(
     if parsed.items.0.is_empty() {
         throw_type_error(
             scope,
-            "Failed to construct 'ClipboardItem': The items record must not be empty.",
+            "Empty dictionary argument",
         );
         return;
     }

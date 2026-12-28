@@ -326,6 +326,10 @@ jobs:
           test -x "$bin"
           echo "TEST_BIN=$PWD/$bin" >> "$GITHUB_ENV"
 
+      - name: Run storage unit tests
+        shell: bash
+        run: cargo test --locked -p moli-indexeddb
+
       - name: Run renderer unit tests
         shell: bash
         env:

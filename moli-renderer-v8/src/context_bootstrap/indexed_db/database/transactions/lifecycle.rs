@@ -26,6 +26,7 @@ pub(in crate::context_bootstrap::indexed_db) fn finish_transaction_abort<'s>(
         v8::Boolean::new(scope, true).into(),
     );
     abort_queued_transaction_requests(scope, transaction, error);
+    forget_idb_children(scope, transaction);
     let db_key = transaction_db_key(scope, transaction);
     unregister_readwrite_transaction(scope, transaction);
     if let Some(db_key) = db_key {

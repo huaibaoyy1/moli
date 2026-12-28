@@ -709,6 +709,13 @@ fn node_base_uri_getter_function<'s>(
         rv.set_undefined();
         return;
     };
+    if document_handle == handle
+        && document_handle != runtime.dom_host().document_handle()
+        && let Some(base) = get_private_value(scope, args.this(), crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT)
+    {
+        rv.set(base);
+        return;
+    }
     let url = if document_handle == runtime.dom_host().document_handle() {
         runtime
             .dom_host()

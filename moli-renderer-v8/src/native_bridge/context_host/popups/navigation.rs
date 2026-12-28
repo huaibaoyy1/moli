@@ -137,17 +137,12 @@ impl JsContextHost {
             let base_url = self
                 .lightweight_popup_base_url(scope, popup_id)
                 .unwrap_or_else(|| target_url.clone());
-            let document_referrer = self
-                .lightweight_popup_document_record(popup_id)
-                .map(|document| document.state.policy_container.document_referrer.clone())
-                .unwrap_or_default();
             let _ = self.set_lightweight_popup_same_document_url(popup_id, target_url.clone());
             sync_lightweight_popup_window_location(
                 scope,
                 window,
                 target_url.as_str(),
                 &base_url,
-                &document_referrer,
             );
             if let Some(previous_url) = previous_url {
                 self.dispatch_lightweight_popup_same_document_navigation_events(
@@ -167,10 +162,6 @@ impl JsContextHost {
             let base_url = self
                 .lightweight_popup_base_url(scope, popup_id)
                 .unwrap_or_else(|| target_url.clone());
-            let document_referrer = self
-                .lightweight_popup_document_record(popup_id)
-                .map(|document| document.state.policy_container.document_referrer.clone())
-                .unwrap_or_default();
             if let Some(record) = self.lightweight_popup_record_mut(popup_id) {
                 record.location_url = target_url.clone();
             }
@@ -180,7 +171,6 @@ impl JsContextHost {
                 window,
                 target_url.as_str(),
                 &base_url,
-                &document_referrer,
             );
             self.dispatch_lightweight_popup_same_document_navigation_events(
                 scope,
@@ -320,13 +310,11 @@ impl JsContextHost {
         let base_url = self
             .lightweight_popup_base_url(scope, popup_id)
             .unwrap_or_else(|| target_url.clone());
-        let document_referrer = navigation_state.policy_container.document_referrer.clone();
         sync_lightweight_popup_window_location(
             scope,
             window,
             target_url.as_str(),
             &base_url,
-            &document_referrer,
         );
         if moli_url::is_about_blank(&target_url) {
             navigation_state.reset_for_empty_document(target_url.clone());
@@ -789,13 +777,9 @@ impl JsContextHost {
         let base_url = self
             .lightweight_popup_base_url(scope, popup_id)
             .unwrap_or_else(|| document_url.clone());
-        let document_referrer =
-            if let Some(document) = self.lightweight_popup_document_record_mut(popup_id) {
-                document.state.base_url = base_url.clone();
-                document.state.policy_container.document_referrer.clone()
-            } else {
-                String::new()
-            };
+        if let Some(document) = self.lightweight_popup_document_record_mut(popup_id) {
+            document.state.base_url = base_url.clone();
+        }
         let Some(document) =
             crate::dom_parser::parse_browsing_context_document_projection_from_source(
                 scope,
@@ -825,7 +809,6 @@ impl JsContextHost {
             document,
             window,
             &base_url,
-            &document_referrer,
         );
         set_object_slot(scope, window, "document", document.into());
         let _ =

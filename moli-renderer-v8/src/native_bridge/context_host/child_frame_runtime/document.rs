@@ -299,7 +299,7 @@ pub(in crate::native_bridge) fn call_child_document_stream_method<'s>(
     method: DocumentStreamMethod,
 ) -> bool {
     let Some(handle) = child_document_stream_handle(scope, args.this()) else {
-        return false;
+        return crate::native_bridge::context_host::call_lightweight_popup_document_stream_method(scope, args, rv, method);
     };
     match method {
         DocumentStreamMethod::Open => child_document_open(scope, args, rv, handle),

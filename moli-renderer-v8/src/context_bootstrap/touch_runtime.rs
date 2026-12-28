@@ -318,6 +318,10 @@ pub(in crate::context_bootstrap) fn touch_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let touch = args.this();
+    if args.length() > 0 && !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'TouchInit'.");
+        return;
+    }
     let Some(parsed_args) = webidl::parse_args::<TouchConstructorArgs>(scope, &args) else {
         return;
     };

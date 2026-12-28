@@ -52,7 +52,7 @@ pub(in crate::context_bootstrap) fn writable_stream_default_writer_constructor_c
     if !is_writable_stream_object(scope, parsed.stream) {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter constructor requires a WritableStream",
+            "parameter 1 is not of type 'WritableStream'.",
         );
         return;
     }

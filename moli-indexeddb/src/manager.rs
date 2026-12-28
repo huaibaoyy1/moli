@@ -501,6 +501,67 @@ impl IndexedDbManager {
         Ok(())
     }
 
+    /// 在版本升级事务内给对象仓库改名；新名字已存在时返回 `Constraint`。记录与索引原样保留。
+    pub fn rename_object_store(
+        &mut self,
+        transaction: TransactionHandle,
+        name: &str,
+        new_name: &str,
+    ) -> Result<(), IndexedDbError> {
+        let tx = self.active_transaction_mut(transaction)?;
+        if tx.mode != TransactionMode::VersionChange {
+            return Err(IndexedDbError::InvalidState(
+                "rename_object_store requires a versionchange transaction".to_owned(),
+            ));
+        }
+        if name == new_name {
+            return Ok(());
+        }
+        if tx.working_copy.stores.contains_key(new_name) {
+            return Err(IndexedDbError::Constraint(format!(
+                "object store `{new_name}` already exists"
+            )));
+        }
+        let store = tx.working_copy.stores.remove(name).ok_or_else(|| {
+            IndexedDbError::NotFound(format!("object store `{name}` was not found"))
+        })?;
+        tx.working_copy.stores.insert(new_name.to_owned(), store);
+        tx.stores.remove(name);
+        tx.stores.insert(new_name.to_owned());
+        Ok(())
+    }
+
+    /// 在版本升级事务内给索引改名；新名字已存在时返回 `Constraint`。
+    pub fn rename_index(
+        &mut self,
+        transaction: TransactionHandle,
+        store_name: &str,
+        name: &str,
+        new_name: &str,
+    ) -> Result<(), IndexedDbError> {
+        let tx = self.active_transaction_mut(transaction)?;
+        if tx.mode != TransactionMode::VersionChange {
+            return Err(IndexedDbError::InvalidState(
+                "rename_index requires a versionchange transaction".to_owned(),
+            ));
+        }
+        let store = transaction_store_mut(tx, store_name)?;
+        if name == new_name {
+            return Ok(());
+        }
+        if store.indexes.contains_key(new_name) {
+            return Err(IndexedDbError::Constraint(format!(
+                "index `{new_name}` already exists"
+            )));
+        }
+        let index = store
+            .indexes
+            .remove(name)
+            .ok_or_else(|| IndexedDbError::NotFound(format!("index `{name}` was not found")))?;
+        store.indexes.insert(new_name.to_owned(), index);
+        Ok(())
+    }
+
     pub fn index_info(
         &self,
         database: DatabaseHandle,

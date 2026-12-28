@@ -28,6 +28,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_delete_object_store
     };
     match with_indexed_db_manager(scope, |manager| manager.delete_object_store(handle, &name)) {
         Ok(()) => {
+            forget_idb_child(scope, transaction, &name);
             let _ = remove_database_store_metadata(scope, database, &name);
             sync_transaction_object_store_names_from_database(scope, transaction, database);
             rv.set_undefined();

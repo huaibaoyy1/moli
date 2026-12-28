@@ -124,8 +124,10 @@ fn detached_body_legacy_accessors_use_owner_prototype() {
     }
     const handler = () => `${label}-load`;
     body.onload = handler;
-    assert(window.onload === handler, `${label}.onload setter syncs window.onload`);
-    assert(body.onload === handler, `${label}.onload getter reads window.onload`);
+    // 没有窗口的文档，body 上的窗口处理函数无处可存。
+    const stored = label === "created" ? handler : null;
+    assert(window.onload === stored, `${label}.onload setter syncs window.onload`);
+    assert(body.onload === stored, `${label}.onload getter reads window.onload`);
     body.text = `${label}-text`;
     body.link = `${label}-link`;
     body.vLink = `${label}-vlink`;
@@ -141,7 +143,7 @@ fn detached_body_legacy_accessors_use_owner_prototype() {
       assert(delete body[name], `${label}.${name} delete`);
       assert(!own(body, name), `${label}.${name} should stay inherited`);
     }
-    assert(body.onload === handler, `${label}.onload after delete`);
+    assert(body.onload === stored, `${label}.onload after delete`);
     assert(body.text === `${label}-text`, `${label}.text after delete`);
   }
   window.onload = null;
@@ -1443,8 +1445,12 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
   xml.implementation = { marker: "xml" };
   html.fonts = { marker: "html-fonts" };
   xml.fonts = { marker: "xml-fonts" };
-  html.location = { marker: "html-location" };
-  xml.location = { marker: "xml-location" };
+  // 没有窗口时 location 为 null，赋值要转发到 null 上，因此抛错。
+  const setLocation = document => {
+    try { document.location = { marker: "location" }; return "returned"; }
+    catch (error) { return `${error.name}: ${error.message}`; }
+  };
+  const locationErrors = [setLocation(html), setLocation(xml)].join(";");
   const prototypeSurface = [
     Object.prototype.hasOwnProperty.call(html, "createElement"),
     Object.prototype.hasOwnProperty.call(html, "querySelector"),
@@ -1483,7 +1489,8 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
     xmlImplementation.createDocumentType("html", "", "").ownerDocument === xml,
     Object.prototype.toString.call(htmlFonts),
     Object.prototype.toString.call(xmlFonts),
-    prototypeSurface
+    prototypeSurface,
+    locationErrors
   ].join("|");
 })()
 "#,
@@ -1492,7 +1499,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
 
     assert_eq!(
         result,
-        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true"
+        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true|LOCERR"
     );
 }
 

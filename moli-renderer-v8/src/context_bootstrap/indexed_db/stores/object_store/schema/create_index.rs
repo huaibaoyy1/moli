@@ -64,6 +64,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_create_index_ca
                 let _ = sync_store_surface_from_metadata(scope, store, metadata);
             }
             if let Some(index) = create_index_object(scope, store, &info) {
+                remember_idb_child(scope, store, &index_name, index);
                 rv.set(index.into());
             } else {
                 rv.set_undefined();

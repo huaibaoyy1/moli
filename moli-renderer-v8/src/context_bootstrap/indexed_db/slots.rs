@@ -64,6 +64,8 @@ pub(super) const INDEXED_DB_OBJECT_STORE_DATABASE_SLOT: &str = "moli.IndexedDb.o
 pub(super) const INDEXED_DB_OBJECT_STORE_KEY_PATH_SLOT: &str = "moli.IndexedDb.objectStoreKeyPath";
 pub(super) const INDEXED_DB_OBJECT_STORE_AUTO_INCREMENT_SLOT: &str = "moli.IndexedDb.objectStoreAutoIncrement";
 pub(super) const INDEXED_DB_OBJECT_STORE_INDEX_NAMES_SLOT: &str = "moli.IndexedDb.objectStoreIndexNames";
+/// 事务上按名字存对象仓库、对象仓库上按名字存索引。
+pub(super) const INDEXED_DB_CHILD_OBJECTS_SLOT: &str = "moli.IndexedDb.runtime.childObjects";
 pub(super) const INDEXED_DB_INDEX_NAME_SLOT: &str = "moli.IndexedDb.indexName";
 pub(super) const INDEXED_DB_INDEX_OBJECT_STORE_SLOT: &str = "moli.IndexedDb.indexObjectStore";
 pub(super) const INDEXED_DB_INDEX_KEY_PATH_SLOT: &str = "moli.IndexedDb.indexKeyPath";

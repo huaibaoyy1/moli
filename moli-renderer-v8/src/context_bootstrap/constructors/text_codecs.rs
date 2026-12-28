@@ -349,7 +349,7 @@ pub(in crate::context_bootstrap) fn text_decoder_constructor_callback<'s>(
     let Some(encoding) = text_decoder_encoding_for_label(&label) else {
         throw_range_error(
             scope,
-            &format!("Failed to construct 'TextDecoder': The encoding label provided ('{label}') is invalid."),
+            &format!("Failed to construct 'TextDecoder': The encoding label provided ('{}') is invalid.", parsed.label),
         );
         return;
     };

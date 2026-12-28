@@ -26,6 +26,8 @@ use super::{
     idb_object_store_get_all_keys_callback as idb_object_store_get_all_keys_callback_in_current_context,
     idb_object_store_get_callback as idb_object_store_get_callback_in_current_context,
     idb_object_store_get_key_callback as idb_object_store_get_key_callback_in_current_context,
+    idb_index_name_setter as idb_index_name_setter_in_current_context,
+    idb_object_store_name_setter as idb_object_store_name_setter_in_current_context,
     idb_object_store_index_callback as idb_object_store_index_callback_in_current_context,
     idb_object_store_open_cursor_callback as idb_object_store_open_cursor_callback_in_current_context,
     idb_object_store_open_key_cursor_callback as idb_object_store_open_key_cursor_callback_in_current_context,
@@ -139,6 +141,15 @@ indexed_db_receiver_realm_callback!(
 indexed_db_receiver_realm_callback!(
     idb_object_store_put_callback,
     idb_object_store_put_callback_in_current_context
+);
+
+indexed_db_receiver_realm_callback!(
+    idb_index_name_setter,
+    idb_index_name_setter_in_current_context
+);
+indexed_db_receiver_realm_callback!(
+    idb_object_store_name_setter,
+    idb_object_store_name_setter_in_current_context
 );
 
 mod constructors;

@@ -272,12 +272,12 @@ fn audio_worklet_node_constructor_callback<'s>(
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "AudioWorkletNode") { return; }
     let Ok(context) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        throw_type_error(scope, "AudioWorkletNode requires an AudioContext.");
+        throw_type_error(scope, "parameter 1 is not of type 'BaseAudioContext'.");
         return;
     };
     let Some(processors) = web_audio_object_slot(scope, context, AUDIO_CONTEXT_PROCESSORS_SLOT)
     else {
-        throw_type_error(scope, "AudioWorkletNode requires an AudioContext.");
+        throw_type_error(scope, "parameter 1 is not of type 'BaseAudioContext'.");
         return;
     };
     let name = args

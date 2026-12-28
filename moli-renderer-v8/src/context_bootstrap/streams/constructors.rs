@@ -345,7 +345,7 @@ pub(in crate::context_bootstrap) fn text_decoder_stream_constructor_callback<'s>
             scope,
             &format!(
                 "Failed to construct 'TextDecoderStream': The encoding label provided ('{}') is invalid.",
-                label
+                parsed.label
             ),
         );
         return;

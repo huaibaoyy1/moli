@@ -64,6 +64,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_create_object_store
             let _ = set_database_store_metadata(scope, database, &info, &[]);
             sync_transaction_object_store_names_from_database(scope, transaction, database);
             if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
+                remember_idb_child(scope, transaction, &name, store);
                 rv.set(store.into());
             } else {
                 rv.set_undefined();

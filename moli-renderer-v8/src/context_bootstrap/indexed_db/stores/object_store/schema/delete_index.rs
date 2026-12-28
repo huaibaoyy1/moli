@@ -28,6 +28,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_index_ca
         manager.delete_index(handle, &store_name, &index_name)
     }) {
         Ok(()) => {
+            forget_idb_child(scope, store, &index_name);
             let _ = remove_database_index_metadata(scope, database, &store_name, &index_name);
             if let Some(metadata) = indexed_db_database_store_metadata(scope, database, &store_name)
             {

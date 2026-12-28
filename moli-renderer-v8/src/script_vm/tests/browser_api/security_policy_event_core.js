@@ -22,7 +22,7 @@
     });
     for (const [i, init] of [undefined, null, {}, [], function() {}, new Date(0)].entries()) attempt(prefix + '/default-' + i, () => {
       const e = new Ctor('violation', init);
-      record(prefix + '/default-' + i, {strings: [...urls, ...strings].every(f => e[f] === ''), numbers: numbers.every(f => e[f] === 0), disposition: e.disposition === 'enforce', flags: !e.bubbles && !e.cancelable && !e.composed});
+      record(prefix + '/default-' + i, {strings: [...urls, ...strings].every(f => e[f] === ''), numbers: numbers.every(f => e[f] === 0), disposition: e.disposition === 'enforce', flags: e.bubbles && !e.cancelable && e.composed});
     });
     for (const [i, value] of [1, '', false, Symbol('init'), 1n].entries()) attempt(prefix + '/dictionary-' + i, () => {
       let error; try { new Ctor('x', value); } catch (e) { error = e; }

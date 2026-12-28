@@ -51,14 +51,14 @@ pub(in crate::context_bootstrap) fn readable_stream_default_reader_constructor_c
     let Ok(stream) = v8::Local::<v8::Object>::try_from(parsed.stream) else {
         throw_type_error(
             scope,
-            "ReadableStreamDefaultReader constructor can only accept readable streams",
+            "parameter 1 is not of type 'ReadableStream'.",
         );
         return;
     };
     if !is_readable_stream_object(scope, stream) {
         throw_type_error(
             scope,
-            "ReadableStreamDefaultReader constructor can only accept readable streams",
+            "parameter 1 is not of type 'ReadableStream'.",
         );
         return;
     }
@@ -98,14 +98,14 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_constructor_call
     let Ok(stream) = v8::Local::<v8::Object>::try_from(parsed.stream) else {
         throw_type_error(
             scope,
-            "ReadableStreamBYOBReader constructor requires a readable byte stream",
+            "parameter 1 is not of type 'ReadableStream'.",
         );
         return;
     };
     if !is_readable_stream_object(scope, stream) {
         throw_type_error(
             scope,
-            "ReadableStreamBYOBReader constructor requires a readable byte stream",
+            "parameter 1 is not of type 'ReadableStream'.",
         );
         return;
     }

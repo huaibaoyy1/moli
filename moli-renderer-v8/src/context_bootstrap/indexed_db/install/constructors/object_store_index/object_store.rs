@@ -10,7 +10,7 @@ use crate::context_bootstrap::indexed_db::slots::{
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IDBObjectStore, enumerable)]
 struct IdbObjectStorePrototypeDeclaration {
-    #[webapi(accessor_property, getter = idb_object_store_attribute_getter, data = crate::util::callback_data_index_value(scope, 0))]
+    #[webapi(accessor_property, getter = idb_object_store_attribute_getter, setter = idb_object_store_name_setter, data = crate::util::callback_data_index_value(scope, 0))]
     name: (),
     #[webapi(accessor_property = "keyPath", getter = idb_object_store_attribute_getter, data = crate::util::callback_data_index_value(scope, 1))]
     key_path: (),

@@ -601,6 +601,12 @@ fn document_url_getter_function<'s>(
         rv.set_undefined();
         return;
     };
+    if handle != unsafe { &*runtime_ptr }.document_handle()
+        && let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT)
+    {
+        rv.set(url);
+        return;
+    }
     let url = unsafe { &*runtime_ptr }
         .document_url_for_handle(handle)
         .to_string();
@@ -621,6 +627,12 @@ fn document_uri_getter_function<'s>(
         rv.set_undefined();
         return;
     };
+    if handle != unsafe { &*runtime_ptr }.document_handle()
+        && let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT)
+    {
+        rv.set(url);
+        return;
+    }
     let url = unsafe { &*runtime_ptr }
         .document_url_for_handle(handle)
         .to_string();

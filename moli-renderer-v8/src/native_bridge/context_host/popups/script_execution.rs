@@ -26,19 +26,11 @@ impl JsContextHost {
         if let Some(document_record) = self.lightweight_popup_document_record_mut(popup_id) {
             document_record.state.base_url = document_base_url.clone();
         }
-        // The committed record owns the navigation-derived referrer. The
-        // response policy container only carries response-derived policy and
-        // can still have an empty referrer here.
-        let document_referrer = self
-            .lightweight_popup_document_record(popup_id)
-            .map(|document| document.state.policy_container.document_referrer.clone())
-            .unwrap_or_default();
         sync_lightweight_popup_document_window_slots(
             scope,
             document,
             window,
             &document_base_url,
-            &document_referrer,
         );
         set_object_slot(scope, window, "document", document.into());
         self.forget_lightweight_popup_document_handle(popup_id);

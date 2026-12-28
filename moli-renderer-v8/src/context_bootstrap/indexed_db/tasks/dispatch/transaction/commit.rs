@@ -92,6 +92,7 @@ fn finish_transaction<'s>(
         INDEXED_DB_TRANSACTION_FINISHED_SLOT,
         v8::Boolean::new(scope, true).into(),
     );
+    forget_idb_children(scope, transaction);
     let db_key = transaction_db_key(scope, transaction);
     unregister_readwrite_transaction(scope, transaction);
     if let Some(db_key) = db_key {

@@ -1167,8 +1167,7 @@ fn element_aria_element_reference_reflection_preserves_assigned_value() {
               element.ariaControlsElements = [target];
               element.ariaActiveDescendantElement = target;
               return [
-                Array.isArray(defaultReferences),
-                defaultReferences.length,
+                defaultReferences === null,
                 element.getAttribute("aria-controls") === "",
                 element.ariaControlsElements[0] === target,
                 element.getAttribute("aria-activedescendant") === "",
@@ -1179,7 +1178,7 @@ fn element_aria_element_reference_reflection_preserves_assigned_value() {
         )
         .expect("ARIA element reference reflection probe should evaluate");
 
-    assert_eq!(result, "true|0|true|true|true|true");
+    assert_eq!(result, "true|true|true|true|true");
 }
 
 #[test]

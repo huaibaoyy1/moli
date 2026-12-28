@@ -24,7 +24,10 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_index_callback<
         scope.throw_exception(error);
         return;
     };
-    if let Some(index) = create_index_object(scope, store, &info) {
+    if let Some(index) = cached_idb_child(scope, store, &index_name) {
+        rv.set(index.into());
+    } else if let Some(index) = create_index_object(scope, store, &info) {
+        remember_idb_child(scope, store, &index_name, index);
         rv.set(index.into());
     } else {
         rv.set_undefined();

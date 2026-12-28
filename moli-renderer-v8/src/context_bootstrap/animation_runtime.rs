@@ -319,6 +319,10 @@ pub(super) fn animation_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !args.get(0).is_null_or_undefined() && !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|effect| web_api_interfaces::AnimationEffect::is_instance(scope, effect)) {
+        crate::util::throw_type_error(scope, "parameter 1 is not of type 'AnimationEffect'.");
+        return;
+    }
     let effect = if args.get(0).is_null_or_undefined() {
         v8::null(scope).into()
     } else {
@@ -339,6 +343,14 @@ pub(super) fn keyframe_effect_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    // 一个参数是复制已有效果，否则第一个参数是目标元素或 null。
+    let target = v8::Local::<v8::Object>::try_from(args.get(0)).ok();
+    let copying = args.length() == 1;
+    let valid = if copying { target.is_some_and(|target| web_api_interfaces::KeyframeEffect::is_instance(scope, target)) } else { args.get(0).is_null_or_undefined() || target.is_some_and(|target| web_api_interfaces::Element::is_instance(scope, target)) };
+    if !valid {
+        crate::util::throw_type_error(scope, if copying { "parameter 1 is not of type 'KeyframeEffect'." } else { "parameter 1 is not of type 'Element'." });
+        return;
+    }
     let Some(keyframes) = effect_input::convert_effect_input(scope, args.get(1), args.get(2)) else { return };
     KeyframeEffectObjectDeclaration::new(args.get(0), keyframes)
         .initialize(scope, args.this())

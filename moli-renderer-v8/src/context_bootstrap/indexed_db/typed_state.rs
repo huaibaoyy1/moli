@@ -421,6 +421,12 @@ impl IndexedDbObjectStoreMetadata {
         Self { info, indexes }
     }
 
+    /// 换成新名字，键路径与索引不变。
+    pub(super) fn renamed(mut self, name: &str) -> Self {
+        self.info.name = name.to_owned();
+        self
+    }
+
     pub(super) fn info(&self) -> &ObjectStoreInfo {
         &self.info
     }
@@ -440,6 +446,7 @@ impl IndexedDbObjectStoreMetadata {
     fn set_index(&mut self, info: IndexInfo) {
         if !self.info.index_names.iter().any(|name| name == &info.name) {
             self.info.index_names.push(info.name.clone());
+            self.info.index_names.sort_unstable();
         }
         self.indexes.insert(info.name.clone(), info);
     }
@@ -1577,6 +1584,17 @@ pub(super) fn indexed_db_index_info(
         .indexes
         .get(&id)
         .map(|index| index.info.clone())
+}
+
+pub(super) fn set_indexed_db_index_info(
+    scope: &mut v8::PinScope<'_, '_>,
+    index: v8::Local<'_, v8::Object>,
+    info: IndexInfo,
+) -> Option<()> {
+    let id = indexed_db_typed_state_id(scope, index)?;
+    let table = indexed_db_runtime_state_table_for_object(scope, index);
+    table.borrow_mut().indexes.get_mut(&id)?.info = info;
+    Some(())
 }
 
 pub(super) fn set_indexed_db_object_store_metadata<'s>(

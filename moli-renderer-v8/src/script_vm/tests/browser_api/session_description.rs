@@ -92,7 +92,7 @@ fn rtc_session_description_converts_members_in_order_and_preserves_exceptions() 
 }
 
 #[test]
-fn rtc_session_description_has_readonly_branded_attributes_and_default_json() {
+fn rtc_session_description_has_writable_branded_attributes_and_default_json() {
     let mut vm = new_storage_test_vm("https://session-description-prototype.test/");
     let result = vm.eval(r#"
       (() => {
@@ -110,12 +110,16 @@ fn rtc_session_description_has_readonly_branded_attributes_and_default_json() {
           const descriptor = Object.getOwnPropertyDescriptor(RTCSessionDescription.prototype, name);
           if (!descriptor) return 'missing:' + name;
           checks.push(descriptor.get.name === 'get ' + name, descriptor.get.length === 0,
-            descriptor.set === undefined, descriptor.enumerable, descriptor.configurable);
-          const original = description[name];
-          description[name] = 'changed';
-          checks.push(description[name] === original,
-            rejects(() => { 'use strict'; description[name] = 'changed'; }));
-          for (const fake of fakes) checks.push(rejects(() => descriptor.get.call(fake)));
+            descriptor.set.name === 'set ' + name, descriptor.set.length === 1,
+            descriptor.enumerable, descriptor.configurable);
+          const original = description[name], next = name === 'type' ? 'answer' : 'changed';
+          description[name] = next;
+          checks.push(description[name] === next);
+          if (name === 'type') checks.push(rejects(() => { description.type = 'changed'; }), description.type === next);
+          description[name] = original;
+          for (const fake of fakes) {
+            checks.push(rejects(() => descriptor.get.call(fake)), rejects(() => descriptor.set.call(fake, next)));
+          }
         }
         const method = Object.getOwnPropertyDescriptor(RTCSessionDescription.prototype, 'toJSON');
         checks.push(method.value.name === 'toJSON', method.value.length === 0,
@@ -135,7 +139,7 @@ fn rtc_session_description_has_readonly_branded_attributes_and_default_json() {
         checks.push(JSON.stringify(description.toJSON()) === '{"type":"offer","sdp":"original"}');
         return checks.every(Boolean);
       })()
-    "#).expect("RTCSessionDescription should expose readonly IDL attributes and serialize only internal values");
+    "#).expect("RTCSessionDescription should expose writable IDL attributes and serialize only internal values");
     assert_eq!(result, "true");
 }
 

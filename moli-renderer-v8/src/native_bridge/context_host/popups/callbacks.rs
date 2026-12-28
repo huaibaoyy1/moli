@@ -345,7 +345,6 @@ fn sync_lightweight_popup_document_window_slots<'s>(
     document: v8::Local<'s, v8::Object>,
     window: v8::Local<'s, v8::Object>,
     base_url: &Url,
-    referrer: &str,
 ) {
     sync_document_location_runtime_state_from_window(scope, document, window);
     if let Some(href) = window
@@ -353,29 +352,12 @@ fn sync_lightweight_popup_document_window_slots<'s>(
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .and_then(|location| location.get(scope, v8str(scope, "href").into()))
     {
-        set_object_slot(scope, document, "URL", href);
-        set_object_slot(scope, document, "documentURI", href);
+        set_private_value(scope, document, LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT, href);
     }
     if let Some(base_uri) = v8_string(scope, base_url.as_str()) {
-        set_object_slot(scope, document, "baseURI", base_uri.into());
-    }
-    if let Some(referrer) = v8_string(scope, referrer) {
-        set_object_slot(scope, document, "referrer", referrer.into());
+        set_private_value(scope, document, LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT, base_uri.into());
     }
     set_document_associated_window(scope, document, window);
-    install_lightweight_popup_document_stream_methods(scope, document, window);
-}
-
-fn install_lightweight_popup_document_stream_methods<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    document: v8::Local<'s, v8::Object>,
-    window: v8::Local<'s, v8::Object>,
-) {
-    let Some(popup_id) = lightweight_popup_id_from_window(scope, window) else {
-        return;
-    };
-    let data = v8::BigInt::new_from_u64(scope, popup_id);
-    let _ = LightweightPopupDocumentStreamMethodsDeclaration::new(data).initialize(scope, document);
 }
 
 fn install_lightweight_popup_get_computed_style<'s>(
@@ -594,14 +576,13 @@ fn sync_lightweight_popup_window_location<'s>(
     window: v8::Local<'s, v8::Object>,
     href: &str,
     base_url: &Url,
-    referrer: &str,
 ) {
     sync_window_location_runtime_state(scope, window, href);
     if let Some(document) = window
         .get(scope, v8str(scope, "document").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     {
-        sync_lightweight_popup_document_window_slots(scope, document, window, base_url, referrer);
+        sync_lightweight_popup_document_window_slots(scope, document, window, base_url);
     }
 }
 
@@ -687,60 +668,45 @@ fn set_lightweight_popup_document_write_session<'s>(
     );
 }
 
-fn lightweight_popup_document_open_callback<'s>(
+/// 接收者是弹窗的文档时由这里处理并返回 true，否则返回 false。
+pub(in crate::native_bridge) fn call_lightweight_popup_document_stream_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    method: super::DocumentStreamMethod,
+) -> bool {
+    use super::DocumentStreamMethod;
     let document = args.this();
-    if let Some((host_ptr, document_handle)) =
-        lightweight_popup_document_handle_for_callback(scope, document)
-    {
-        crate::native_bridge::document::set_detached_html_document_body_html(
-            scope,
-            host_ptr,
-            document_handle,
-            "",
-        );
-        set_lightweight_popup_document_write_session(scope, document, true);
+    let Some((host_ptr, handle)) = lightweight_popup_document_handle_for_callback(scope, document) else {
+        return false;
+    };
+    let Some(popup_id) = unsafe { &*host_ptr }.lightweight_popup_id_for_document_handle(handle) else {
+        return false;
+    };
+    match method {
+        DocumentStreamMethod::Open => {
+            crate::native_bridge::document::set_detached_html_document_body_html(scope, host_ptr, handle, "");
+            set_lightweight_popup_document_write_session(scope, document, true);
+            rv.set(document.into());
+        }
+        DocumentStreamMethod::Write => write_lightweight_popup_document(scope, args, host_ptr, handle, popup_id, false),
+        DocumentStreamMethod::Writeln => write_lightweight_popup_document(scope, args, host_ptr, handle, popup_id, true),
+        DocumentStreamMethod::Close => set_lightweight_popup_document_write_session(scope, document, false),
     }
-    rv.set(document.into());
+    true
 }
 
-fn lightweight_popup_document_write_callback<'s>(
+fn write_lightweight_popup_document<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    lightweight_popup_document_write_or_writeln_callback(scope, args, rv, false);
-}
-
-fn lightweight_popup_document_writeln_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    lightweight_popup_document_write_or_writeln_callback(scope, args, rv, true);
-}
-
-fn lightweight_popup_document_write_or_writeln_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    args: &v8::FunctionCallbackArguments<'s>,
+    host_ptr: *mut JsContextHost,
+    document_handle: DomHandle,
+    popup_id: u64,
     append_newline: bool,
 ) {
     let document = args.this();
-    let Some((host_ptr, document_handle)) =
-        lightweight_popup_document_handle_for_callback(scope, document)
-    else {
-        rv.set_undefined();
-        return;
-    };
-    let popup_id = lightweight_popup_id_from_value(scope, args.data());
-    let writing_during_load = popup_id.is_some_and(|popup_id| {
-        active_lightweight_popup_id(scope) == Some(popup_id)
-            && !lightweight_popup_document_write_session_active(scope, document)
-    });
+    let writing_during_load = active_lightweight_popup_id(scope) == Some(popup_id)
+        && !lightweight_popup_document_write_session_active(scope, document);
     if writing_during_load {
         crate::native_bridge::document::set_detached_html_document_body_html(
             scope,
@@ -758,7 +724,7 @@ fn lightweight_popup_document_write_or_writeln_callback<'s>(
         texts.push(value.to_rust_string_lossy(scope));
     }
     let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
-    let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &texts, requirements, append_newline) else {
+    let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, args, &texts, requirements, append_newline) else {
         return;
     };
     let mut html = trusted.unwrap_or_else(|| texts.concat());
@@ -771,16 +737,6 @@ fn lightweight_popup_document_write_or_writeln_callback<'s>(
         document_handle,
         &html,
     );
-    rv.set_undefined();
-}
-
-fn lightweight_popup_document_close_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    set_lightweight_popup_document_write_session(scope, args.this(), false);
-    rv.set_undefined();
 }
 
 fn lightweight_popup_javascript_url_callback<'s>(

@@ -35,7 +35,7 @@ pub(in crate::context_bootstrap) fn compression_stream_constructor_callback<
         return;
     };
     let Some(format) = codec::Format::parse(&parsed.format) else {
-        throw_type_error(scope, "Unsupported compression format");
+        throw_type_error(scope, &format!("Unsupported compression format: '{}'", parsed.format));
         return;
     };
     let transformer = v8::Object::new(scope);

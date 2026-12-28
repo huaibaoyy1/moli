@@ -7,9 +7,19 @@ pub(super) fn dom_matrix_constructor_callback<'s>(
     let interface = args.data().to_rust_string_lossy(scope);
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, &interface) { return; }
     initialize_dom_matrix_identity_object(scope, args.this());
+    let mut init = args.get(0);
+    // `(DOMString or sequence<double>)`：不可迭代的对象按字符串解析。
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(init) {
+        let symbol = v8::Symbol::get_iterator(scope);
+        let Some(iterator) = object.get(scope, symbol.into()) else { return };
+        if iterator.is_null_or_undefined() {
+            let Some(text) = init.to_string(scope) else { return };
+            init = text.into();
+        }
+    }
     if args.length() > 0
-        && !args.get(0).is_undefined()
-        && !apply_dom_matrix_init(scope, args.this(), args.get(0))
+        && !init.is_undefined()
+        && !apply_dom_matrix_init(scope, args.this(), init)
     {
         return;
     }

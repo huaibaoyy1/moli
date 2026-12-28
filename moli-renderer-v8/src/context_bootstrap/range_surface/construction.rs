@@ -11,14 +11,14 @@ struct StaticRangeConstructorArgs<'s> {
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "StaticRangeInit")]
 struct StaticRangeInitMembers<'s> {
-    #[webidl(required, name = "startContainer", with = static_range_node_member)]
-    start_container: v8::Local<'s, v8::Object>,
-    #[webidl(required, name = "startOffset")]
-    start_offset: u32,
     #[webidl(required, name = "endContainer", with = static_range_node_member)]
     end_container: v8::Local<'s, v8::Object>,
     #[webidl(required, name = "endOffset")]
     end_offset: u32,
+    #[webidl(required, name = "startContainer", with = static_range_node_member)]
+    start_container: v8::Local<'s, v8::Object>,
+    #[webidl(required, name = "startOffset")]
+    start_offset: u32,
 }
 
 pub(super) fn range_constructor_callback<'s>(
@@ -41,6 +41,10 @@ pub(super) fn static_range_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "StaticRange") { return; }
+    if !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'StaticRangeInit'.");
+        return;
+    }
     let Some(parsed) = webidl::parse_args::<StaticRangeConstructorArgs<'s>>(scope, &args) else {
         return;
     };

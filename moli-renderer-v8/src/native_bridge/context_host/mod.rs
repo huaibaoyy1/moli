@@ -209,6 +209,8 @@ pub(crate) use moli_session_history::{NavigationHistoryDocumentId, NavigationHis
 pub(crate) use navigation::{
     PendingLocationNavigation, PendingLocationNavigationKind, PendingTopLevelNavigation,
 };
+pub(in crate::native_bridge) use popups::call_lightweight_popup_document_stream_method;
+pub(crate) use popups::{LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT, LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT};
 pub(crate) use popups::{
     LightweightPopupClassicScriptFetchTarget, LightweightPopupDocumentFetchTarget,
     LightweightPopupNavigationTaskToken, PopupClassicScriptLoadApplication,

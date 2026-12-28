@@ -34,7 +34,10 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
         crate::context_bootstrap::throw_dom_exception_value(scope, "The requested object store was not found.", "NotFoundError");
         return;
     };
-    if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
+    if let Some(store) = cached_idb_child(scope, transaction, &name) {
+        rv.set(store.into());
+    } else if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
+        remember_idb_child(scope, transaction, &name, store);
         rv.set(store.into());
     } else {
         rv.set_undefined();
