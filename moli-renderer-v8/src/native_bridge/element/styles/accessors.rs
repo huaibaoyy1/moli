@@ -101,7 +101,7 @@ pub(crate) fn style_css_text_setter_callback<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot modify a read-only CSSStyleDeclaration.",
+            "These styles are computed, and therefore read-only.",
         );
         return;
     }

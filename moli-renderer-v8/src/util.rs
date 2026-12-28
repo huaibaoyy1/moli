@@ -867,7 +867,7 @@ pub(crate) fn v8_value_to_dom_string_u16<'s>(
         return Some(U16String::new());
     }
     if value.is_symbol() {
-        throw_type_error(scope, "Failed to convert value to DOMString.");
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
         return None;
     }
 
@@ -884,7 +884,7 @@ pub(crate) fn v8_value_to_dom_string_u16<'s>(
         }
     };
     if converted.is_none() {
-        throw_type_error(scope, "Failed to convert value to DOMString.");
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
     }
     converted
 }

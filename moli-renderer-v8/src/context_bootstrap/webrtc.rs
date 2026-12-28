@@ -189,7 +189,7 @@ struct RtcPeerConnectionPrototypeDeclaration {
     #[webapi(accessor_property = "onremovestream", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
     onremovestream: (),
 
-    #[webapi(method = "addIceCandidate", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "addIceCandidate", length = 0, callback = rtc_add_ice_candidate_callback, returns_promise)]
     add_ice_candidate: (),
     #[webapi(method = "addStream", length = 1, callback = rtc_unimplemented_method)]
     add_stream: (),
@@ -394,6 +394,14 @@ fn rtc_data_channel_reliable_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     rv.set_bool(!limited);
 }
 
+/// `addIceCandidate()`：没有远端描述时与 Chrome 一样拒绝；有远端描述时接受候选但不建立连接。
+fn rtc_add_ice_candidate_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if let Err(error) = webidl::dictionary_value(args.get(0), "RTCIceCandidateInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }
+    let message = if gathering::is_closed(scope, args.this()) { "The RTCPeerConnection's signalingState is 'closed'." } else { "The remote description was null" };
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
+}
+
 fn rtc_unimplemented_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -562,21 +570,27 @@ fn rtc_peer_connection_set_local_description_callback<'s>(
         return;
     }
     if gathering::is_closed(scope, args.this()) {
-        let error = new_dom_exception_value(scope, "The RTCPeerConnection is closed.", "InvalidStateError");
-        set_rejected_promise(scope, &mut rv, error);
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The RTCPeerConnection's signalingState is 'closed'.", "InvalidStateError");
         return;
     }
-    let Ok(description) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        let reason = moli_v8_util::type_error(
-            scope,
-            v8str(
-                scope,
-                "Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The provided value is not a session description.",
-            ),
-        );
-        set_rejected_promise(scope, &mut rv, reason);
-        return;
+    let description = match webidl::dictionary_value(args.get(0), "RTCSessionDescriptionInit", webidl::Context::argument("", 1)) {
+        Ok(Some(description)) => description,
+        // 不带参数时由浏览器生成 offer。
+        Ok(None) => {
+            let data = get_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT).is_some_and(|value| value.boolean_value(scope));
+            let Some(sdp) = transceiver::create_offer(scope, args.this(), false, false, data).and_then(|sdp| v8_string(scope, &sdp)) else { return };
+            RtcSessionDescriptionInitDeclaration::new(sdp, v8str(scope, "offer")).bind(scope).expect("RTC offer declaration should bind")
+        }
+        Err(error) => { webidl::throw_error(scope, &error); return; }
     };
+    let Some(kind) = description.get(scope, v8str(scope, "type").into()) else { return };
+    if !kind.is_undefined() {
+        let Some(kind) = kind.to_string(scope).map(|kind| kind.to_rust_string_lossy(scope)) else { return };
+        if !matches!(kind.as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+            throw_type_error(scope, &format!("Failed to read the 'type' property from 'RTCSessionDescriptionInit': The provided value '{kind}' is not a valid enum value of type RTCSdpType."));
+            return;
+        }
+    }
     // 保存为新的 RTCSessionDescription，页面之后改动传入对象不影响连接。
     let Some(description) = session_description::copy_description(scope, description) else { return; };
     let sdp = session_description::description_sdp(scope, description);

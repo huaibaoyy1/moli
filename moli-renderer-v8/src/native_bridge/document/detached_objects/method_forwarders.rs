@@ -243,7 +243,7 @@ pub(in crate::native_bridge) fn detached_clone_node_method_callback<'a>(
             scope,
             "NotSupportedError",
             9,
-            "ShadowRoot cannot be cloned.",
+            "ShadowRoot nodes are not clonable.",
         );
         return;
     }

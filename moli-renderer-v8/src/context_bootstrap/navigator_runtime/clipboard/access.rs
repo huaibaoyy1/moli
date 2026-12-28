@@ -90,10 +90,14 @@ fn clipboard_write_callback<'s>(
     if clipboard_browser_context(scope, args.this()).is_none() {
         return;
     }
+    if parsed.data.is_empty() {
+        set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
+        return;
+    }
     if parsed.data.len() != 1 {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "Only one ClipboardItem can be written at a time.",
+            "Failed to execute 'write' on 'Clipboard': Support for multiple ClipboardItems is not implemented.",
             "NotAllowedError",
         );
         set_rejected_promise(scope, &mut rv, reason);
@@ -248,7 +252,7 @@ fn clipboard_validate_write_entry_callback<'s>(
     if !clipboard_item_type_supported(&mime_type) {
         throw_dom_exception(
             scope,
-            "The ClipboardItem contains an unsupported representation type.",
+            &format!("Failed to execute 'write' on 'Clipboard': Type {mime_type} not supported on write."),
             "NotAllowedError",
         );
         return;

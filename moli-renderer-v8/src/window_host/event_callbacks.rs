@@ -222,7 +222,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
                 scope,
                 "InvalidStateError",
                 11,
-                "Failed to execute 'dispatchEvent': event is not initialized.",
+                "The event provided is uninitialized.",
             );
             return;
         }
@@ -239,7 +239,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
             scope,
             "InvalidStateError",
             11,
-            "Failed to execute 'dispatchEvent': event is already being dispatched.",
+            "The event is already being dispatched.",
         );
         return;
     }

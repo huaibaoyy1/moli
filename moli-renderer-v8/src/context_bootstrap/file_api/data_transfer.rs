@@ -1409,7 +1409,7 @@ pub(crate) fn data_transfer_item_list_add_callback<'s>(
                 scope,
                 "NotSupportedError",
                 9,
-                "DataTransferItemList already contains a string item with this type.",
+                format!("An item already exists for type '{mime_type}'."),
             );
             return;
         }

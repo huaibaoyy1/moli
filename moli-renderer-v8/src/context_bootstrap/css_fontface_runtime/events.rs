@@ -212,7 +212,7 @@ fn font_face_values_from_init<'s>(
     {
         throw_type_error(
             scope,
-            "Failed to construct 'FontFaceSetLoadEvent': member fontfaces is not a sequence of FontFace objects.",
+            "Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.",
         );
         return None;
     }

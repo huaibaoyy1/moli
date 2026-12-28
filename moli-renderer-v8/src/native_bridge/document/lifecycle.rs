@@ -261,7 +261,7 @@ fn redirect_document_open_to_window_open(
             scope,
             "InvalidAccessError",
             15,
-            "Document has no associated window.",
+            "The document has no window associated.",
         );
         return;
     }
@@ -270,7 +270,7 @@ fn redirect_document_open_to_window_open(
             scope,
             "InvalidAccessError",
             15,
-            "Document has no associated window.",
+            "The document has no window associated.",
         );
         return;
     };

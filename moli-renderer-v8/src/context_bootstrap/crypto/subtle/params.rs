@@ -908,10 +908,8 @@ pub(crate) fn subtle_buffer_source_value_after_preflight<'s>(
     context: webidl::Context,
     detached_empty_if_preflighted: bool,
 ) -> Result<Vec<u8>, webidl::WebIdlError> {
-    if !detached_empty_if_preflighted && buffer_source_value_is_shared(value) {
-        return Err(webidl::WebIdlError::custom_message(
-            "SharedArrayBuffer-backed BufferSource values are not accepted",
-        ));
+    if !detached_empty_if_preflighted && let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") {
+        return Err(webidl::WebIdlError::custom_message(message));
     }
     match webidl::convert::<webidl::BufferSource>(scope, value, context) {
         Ok(value) => Ok(value.into_bytes()),
@@ -929,8 +927,8 @@ pub(crate) fn subtle_buffer_source_value_with_max_rejection<'s>(
     max_bytes: usize,
     detached_empty_if_preflighted: bool,
 ) -> Result<Vec<u8>, WebCryptoRejection> {
-    if !detached_empty_if_preflighted && buffer_source_value_is_shared(value) {
-        return Err(WebCryptoRejection::BufferArgument);
+    if !detached_empty_if_preflighted && let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") {
+        return Err(WebCryptoRejection::fixed_buffer(&message));
     }
     let byte_length = match buffer_source_value_byte_length(value) {
         Some(byte_length) => byte_length,

@@ -387,7 +387,11 @@ pub(super) fn define_event_is_trusted_accessor<'s>(
 ) {
     let interface = moli_webapi_declare::web_api_object_type(scope, event).map_or("Event", |interface| interface.name());
     if let Some(getter) = event_is_trusted_getter(scope, interface) {
-        event.set_accessor_property(v8str(scope, "isTrusted").into(), Some(getter), None, v8::PropertyAttribute::DONT_DELETE);
+        let setter = v8::undefined(scope).into();
+        let mut descriptor = v8::PropertyDescriptor::new_from_get_set(getter.into(), setter);
+        descriptor.set_enumerable(true);
+        descriptor.set_configurable(false);
+        let _ = event.define_property(scope, v8str(scope, "isTrusted").into(), &descriptor);
     }
 }
 

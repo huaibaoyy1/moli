@@ -28,7 +28,7 @@ fn tree_walker_begin_or_throw(
         scope,
         "InvalidStateError",
         11,
-        "TreeWalker filter recursion",
+        "Filter function can't be recursive",
     );
     false
 }

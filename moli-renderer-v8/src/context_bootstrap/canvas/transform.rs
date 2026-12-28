@@ -3,7 +3,7 @@
 use crate::{util::throw_type_error, webidl};
 
 #[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "DOMMatrix2DInit")]
+#[webidl(prefix = "DOMMatrixInit")]
 struct TransformInit {
     a: Option<f64>,
     b: Option<f64>,
@@ -25,7 +25,7 @@ pub(super) fn transform_arguments<'s>(
     prefix: &'static str,
 ) -> Option<[f64; 6]> {
     if args.length() < 6 {
-        throw_type_error(scope, &format!("{prefix} requires six arguments"));
+        throw_type_error(scope, &format!("6 arguments required, but only {} present.", args.length()));
         return None;
     }
     let mut values = [0.0; 6];
@@ -51,7 +51,7 @@ pub(super) fn set_transform_arguments<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<[f64; 6]> {
     const PREFIX: &str = "CanvasRenderingContext2D.setTransform";
-    if args.length() > 1 {
+    if args.length() >= 6 {
         return transform_arguments(scope, args, PREFIX);
     }
     transform_init(scope, args.get(0), PREFIX)

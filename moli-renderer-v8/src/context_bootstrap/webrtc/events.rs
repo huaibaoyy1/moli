@@ -143,17 +143,9 @@ fn construct_event<'s>(
                 }
             });
         if !branded {
-            throw_type_error(
-                scope,
-                &format!(
-                    "{name}.{member} must be a genuine {} object.",
-                    if is_data_channel_event {
-                        "RTCDataChannel"
-                    } else {
-                        "RTCIceCandidate"
-                    }
-                ),
-            );
+            let reason = if value.is_undefined() { "Required member is undefined.".to_owned() }
+                else { format!("Failed to convert value to '{}'.", if is_data_channel_event { "RTCDataChannel" } else { "RTCIceCandidate" }) };
+            throw_type_error(scope, &format!("Failed to read the '{member}' property from '{name}Init': {reason}"));
             return;
         }
         value

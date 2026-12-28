@@ -611,7 +611,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
     if args.length() < 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'replaceChild' on 'Node': 2 arguments required.",
+            "Failed to execute 'replaceChild' on 'Node': 2 arguments required, but only 1 present.",
         );
         return;
     }

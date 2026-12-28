@@ -67,47 +67,28 @@ struct DocumentElementsFromPointArgs {
     y: f64,
 }
 
-fn parse_caret_shadow_roots_argument(
-    scope: &mut v8::PinScope<'_, '_>,
+fn parse_caret_shadow_roots_argument<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime: &JsContextHost,
-    args: &v8::FunctionCallbackArguments<'_>,
+    args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<Vec<DomHandle>> {
     if args.length() < 3 || args.get(2).is_null_or_undefined() {
         return Some(Vec::new());
     }
-    let options = args.get(2);
-    if !options.is_object() {
-        throw_type_error(
-            scope,
-            "The provided value is not of type 'CaretPositionFromPointOptions'.",
-        );
-        return None;
-    }
-    let options = v8::Local::<v8::Object>::try_from(options).ok()?;
-    let Some(shadow_roots_value) = options.get(scope, v8str(scope, "shadowRoots").into()) else {
-        return Some(Vec::new());
-    };
-    if shadow_roots_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Some(shadow_roots) = v8::Local::<v8::Array>::try_from(shadow_roots_value).ok() else {
-        throw_type_error(
-            scope,
-            "Document.caretPositionFromPoint shadowRoots must be a sequence.",
-        );
-        return None;
-    };
-
-    let mut handles = Vec::new();
-    for index in 0..shadow_roots.length() {
-        let Some(value) = shadow_roots.get_index(scope, index) else {
-            continue;
-        };
-        if let Some(handle) = crate::native_bridge::callback_value_dom_handle(scope, value)
-            && runtime.dom_host().is_shadow_root(handle)
-        {
-            handles.push(handle);
+    let values = match crate::context_bootstrap::composed_shadow_roots(scope, args.get(2), "CaretPositionFromPointOptions") {
+        Ok(values) => values,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
         }
+    };
+    let mut handles = Vec::with_capacity(values.len());
+    for value in values {
+        let Some(handle) = crate::native_bridge::callback_value_dom_handle(scope, value).filter(|handle| runtime.dom_host().is_shadow_root(*handle)) else {
+            throw_type_error(scope, "Failed to read the 'shadowRoots' property from 'CaretPositionFromPointOptions': Failed to convert value to 'ShadowRoot'.");
+            return None;
+        };
+        handles.push(handle);
     }
     Some(handles)
 }

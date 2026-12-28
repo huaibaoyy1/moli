@@ -146,9 +146,7 @@ fn constructor_base_url_option<'s>(
         .parse(&base_url_text)
     {
         Ok(url) if url.username().is_empty() && url.password().is_none() => Some(Some(url)),
-        _ => {
-            webidl::throw_dom_exception(scope, "NotAllowedError", "Invalid CSSStyleSheet baseURL.");
-            None
-        }
+        // Chrome 忽略无效的 baseURL，按未提供处理。
+        _ => Some(None),
     }
 }

@@ -66,7 +66,7 @@ fn constructor<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     if args.length() == 0 {
-        throw_type_error(scope, "MediaQueryListEvent requires an event type.");
+        throw_type_error(scope, "1 argument required, but only 0 present.");
         return;
     }
     let Some(event_type) = args.get(0).to_string(scope) else {

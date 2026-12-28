@@ -298,7 +298,7 @@ pub(in crate::native_bridge) fn detached_text_split_text_callback<'a>(
     let this = args.this();
     let kind = detached_state_kind(scope, this);
     if !matches!(kind.as_deref(), Some("text" | "cdataSection")) {
-        throw_type_error(scope, "Text.splitText requires a Text node");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     if !require_argument_count(scope, &args, "Text", "splitText", 1) {

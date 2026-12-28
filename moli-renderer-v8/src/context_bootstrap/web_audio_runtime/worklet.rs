@@ -285,14 +285,14 @@ fn audio_worklet_node_constructor_callback<'s>(
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
         .unwrap_or_default();
-    let Some(module_state) = map_get_object(scope, processors, &name) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
+    let module_state = map_get_object(scope, processors, &name).filter(|module| audio_worklet_module_bool_slot(scope, *module, AUDIO_WORKLET_MODULE_LOADED_SLOT));
+    let Some(module_state) = module_state else {
+        let loaded = audio_worklet_has_loaded_module(scope, context);
+        let message = if loaded { format!("AudioWorkletNode cannot be created: The node name '{name}' is not defined in AudioWorkletGlobalScope.") }
+            else { "AudioWorkletNode cannot be created: AudioWorklet does not have a valid AudioWorkletGlobalScope. Load a script via audioWorklet.addModule() first.".to_owned() };
+        crate::context_bootstrap::throw_dom_exception_value(scope, &message, "InvalidStateError");
         return;
     };
-    if !audio_worklet_module_bool_slot(scope, module_state, AUDIO_WORKLET_MODULE_LOADED_SLOT) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The processor name is not registered.", "InvalidStateError");
-        return;
-    }
     let Some((port1, port2)) = new_message_channel_ports(scope) else {
         rv.set_undefined();
         return;
@@ -348,6 +348,16 @@ fn error_value<'s>(
 
 fn new_web_audio_map_object<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Object> {
     v8::Map::new(scope).into()
+}
+
+/// 上下文是否已有模块加载成功，即 `AudioWorkletGlobalScope` 已可用。
+fn audio_worklet_has_loaded_module<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>) -> bool {
+    let modules = web_audio_object_slot(scope, context, AUDIO_CONTEXT_MODULES_SLOT).and_then(|modules| v8::Local::<v8::Map>::try_from(v8::Local::<v8::Value>::from(modules)).ok());
+    let Some(entries) = modules.map(|modules| modules.as_array(scope)) else { return false };
+    (0..entries.length()).skip(1).step_by(2).any(|index| {
+        let module = entries.get_index(scope, index).and_then(|module| v8::Local::<v8::Object>::try_from(module).ok());
+        module.is_some_and(|module| audio_worklet_module_bool_slot(scope, module, AUDIO_WORKLET_MODULE_LOADED_SLOT))
+    })
 }
 
 fn map_get_object<'s>(

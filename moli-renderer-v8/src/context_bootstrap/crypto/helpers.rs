@@ -103,6 +103,16 @@ impl WebCryptoRejection {
     pub(crate) const JwkForBytes: Self = Self::Type.argument("Key data must be a BufferSource for non-JWK formats");
     pub(crate) const BufferArgument: Self = Self::Type.argument("The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.");
 
+    /// 缓冲区是共享的或可变长的；`message` 来自 `webidl::fixed_buffer_error`。
+    pub(crate) fn fixed_buffer(message: &str) -> Self {
+        Self::Type.argument(match message {
+            "The provided ArrayBufferView value must not be shared." => "The provided ArrayBufferView value must not be shared.",
+            "The provided ArrayBufferView value must not be resizable." => "The provided ArrayBufferView value must not be resizable.",
+            "The provided ArrayBuffer value must not be resizable." => "The provided ArrayBuffer value must not be resizable.",
+            _ => "Failed to convert value to 'ArrayBuffer'.",
+        })
+    }
+
     const fn plain(name: &'static str) -> Self {
         Self { name, detail: RejectionDetail::Plain("") }
     }

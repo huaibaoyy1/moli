@@ -216,6 +216,7 @@ fn coerce<'s>(scope: &mut v8::PinScope<'s, '_>, member: Member, value: v8::Local
         Member::Curve if value.is_null_or_undefined() => v8::null(scope).into(),
         Member::Curve => {
             let array = v8::Local::<v8::Float32Array>::try_from(value).map_err(|_| WebIdlError::cannot_convert(context, "Float32Array"))?;
+            if let Some(message) = webidl::fixed_buffer_error(value, "Float32Array") { return Err(WebIdlError::custom_message(message)); }
             let samples = float_samples(array);
             float32_array(scope, &samples).ok_or_else(|| WebIdlError::pending_exception(context))?.into()
         }

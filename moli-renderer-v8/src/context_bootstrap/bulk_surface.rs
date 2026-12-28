@@ -75,7 +75,7 @@ pub(crate) fn frozen_strings_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_
     let global = scope.get_current_context().global(scope);
     let slot = format!("__moliFrozenStrings::{text}");
     let list = get_private_value(scope, global, &slot).unwrap_or_else(|| {
-        let list = crate::util::serialize_v8_array(scope, text.split(',')).unwrap_or_else(|| v8::Array::new(scope, 0));
+        let list = crate::util::serialize_v8_array(scope, text.split(',').map(str::to_owned).collect::<Vec<_>>()).unwrap_or_else(|| v8::Array::new(scope, 0));
         let _ = list.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
         set_private_value(scope, global, &slot, list.into());
         list.into()

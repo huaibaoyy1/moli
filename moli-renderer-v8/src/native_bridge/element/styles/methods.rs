@@ -48,7 +48,7 @@ pub(crate) fn style_set_property_callback<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot modify a read-only CSSStyleDeclaration.",
+            format!("These styles are computed, and therefore the '{}' property is read-only.", parsed.property),
         );
         return;
     }
@@ -298,7 +298,7 @@ pub(crate) fn style_remove_property_callback<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot modify a read-only CSSStyleDeclaration.",
+            format!("These styles are computed, and therefore the '{}' property is read-only.", parsed.property),
         );
         return;
     }

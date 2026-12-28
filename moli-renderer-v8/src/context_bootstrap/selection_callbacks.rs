@@ -28,6 +28,7 @@ pub(super) use collapse::{
     selection_set_position_callback,
 };
 pub(super) use edit::{selection_delete_from_document_callback, selection_modify_callback};
+pub(crate) use ranges::composed_shadow_roots;
 pub(super) use ranges::{
     selection_add_range_callback, selection_contains_node_callback,
     selection_get_composed_ranges_callback, selection_get_range_at_callback,

@@ -568,7 +568,7 @@ pub(in crate::native_bridge) fn bridge_detached_move_before_callback<'a>(
             scope,
             "NotFoundError",
             8,
-            "The node before which the node is to be moved is not a child of this node.",
+            "The node before which the new node is to be inserted is not a child of this node.",
         );
         return;
     }

@@ -18,7 +18,8 @@ pub(crate) fn prepare_script_dispatch<'s>(
         return None;
     };
     if !initialized || event_is_dispatching(scope, event) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The event is uninitialized or already being dispatched.", "InvalidStateError");
+        let message = if initialized { "The event is already being dispatched." } else { "The event provided is uninitialized." };
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
         return None;
     }
     // Retaining a target keeps synthetic dispatch available. Each listener's

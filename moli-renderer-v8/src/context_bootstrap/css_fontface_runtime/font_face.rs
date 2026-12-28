@@ -278,8 +278,9 @@ fn font_face_attribute_setter_callback<'s>(
     let value = if descriptor.slot == FONT_FACE_FAMILY_SLOT {
         value
     } else {
-        let Some(parsed) = descriptor.parse(&value.to_rust_string_lossy(scope)) else {
-            webidl::throw_dom_exception(scope, "SyntaxError", "Invalid FontFace descriptor.");
+        let text = value.to_rust_string_lossy(scope);
+        let Some(parsed) = descriptor.parse(&text) else {
+            webidl::throw_dom_exception(scope, "SyntaxError", &format!("Failed to set '{text}' as a property value."));
             return;
         };
         let Some(value) = v8_string(scope, &parsed) else {
@@ -409,6 +410,7 @@ fn font_face_constructor_source_arg<'s>(
     if v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok()
         || v8::Local::<v8::ArrayBufferView>::try_from(value).is_ok()
     {
+        if let Some(message) = webidl::fixed_buffer_error(value, "ArrayBufferView") { return Err(webidl::WebIdlError::custom_message(message)); }
         return webidl::convert::<webidl::BufferSource>(scope, value, context)
             .map(|source| FontFaceConstructorSource::Binary(source.into_bytes()));
     }

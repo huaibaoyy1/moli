@@ -126,6 +126,7 @@ mod constructor_lengths;
 mod runtime_state;
 mod selection;
 mod selection_callbacks;
+pub(crate) use selection_callbacks::composed_shadow_roots;
 mod selection_modify;
 mod selection_surface;
 mod shared;

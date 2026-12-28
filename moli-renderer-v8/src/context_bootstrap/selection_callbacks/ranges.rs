@@ -159,14 +159,14 @@ pub(in crate::context_bootstrap) fn selection_get_composed_ranges_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let Some(shadow_roots) = selection_get_composed_range_shadow_roots(scope, &args) else {
+        return;
+    };
     let empty = v8::Array::new(scope, 0);
     if !selection_has_range(scope, args.this()) {
         rv.set(empty.into());
         return;
     }
-    let Some(shadow_roots) = selection_get_composed_range_shadow_roots(scope, &args) else {
-        return;
-    };
 
     let (start_container, start_offset, end_container, end_offset) =
         if let (Some(start_node), Some(end_node)) = (
@@ -244,6 +244,13 @@ pub(in crate::context_bootstrap) fn selection_get_composed_ranges_callback<'s>(
     rv.set(ranges.into());
 }
 
+/// 读取 `{ shadowRoots: sequence<ShadowRoot> }` 选项里的原始序列；`dictionary` 是报错用的字典名。
+pub(crate) fn composed_shadow_roots<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>, dictionary: &'static str) -> Result<Vec<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    let Some(options) = webidl::dictionary_value(options, dictionary, webidl::Context::argument("", 1))? else { return Ok(Vec::new()) };
+    let values = webidl::optional_member::<webidl::Sequence<v8::Local<'s, v8::Value>>>(scope, options, "shadowRoots", webidl::Context::member(dictionary, "shadowRoots"))?;
+    Ok(values.map(|values| values.0).unwrap_or_default())
+}
+
 fn selection_get_composed_range_shadow_roots<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
@@ -251,49 +258,29 @@ fn selection_get_composed_range_shadow_roots<'s>(
     if args.length() == 0 {
         return Some(Vec::new());
     }
-    let options_value = args.get(0);
-    if options_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Ok(options) = v8::Local::<v8::Object>::try_from(options_value) else {
-        throw_type_error(
-            scope,
-            "Selection.getComposedRanges options must be an object.",
-        );
-        return None;
-    };
-    let Some(shadow_roots_value) = options.get(scope, v8str(scope, "shadowRoots").into()) else {
-        return Some(Vec::new());
-    };
-    if shadow_roots_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Ok(shadow_roots_array) = v8::Local::<v8::Array>::try_from(shadow_roots_value) else {
-        throw_type_error(
-            scope,
-            "Selection.getComposedRanges shadowRoots must be a sequence.",
-        );
-        return None;
+    let values = match composed_shadow_roots(scope, args.get(0), "GetComposedRangesOptions") {
+        Ok(values) => values,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
+        }
     };
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return Some(Vec::new());
     };
-    let mut roots = Vec::with_capacity(shadow_roots_array.length() as usize);
-    for index in 0..shadow_roots_array.length() {
-        let Some(value) = shadow_roots_array.get_index(scope, index) else {
-            continue;
-        };
+    let mut roots = Vec::with_capacity(values.len());
+    for value in values {
         let Some(handle) = callback_value_dom_handle(scope, value) else {
             throw_type_error(
                 scope,
-                "Selection.getComposedRanges shadowRoots must contain ShadowRoot objects.",
+                "Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': Failed to convert value to 'ShadowRoot'.",
             );
             return None;
         };
         if !unsafe { &*host_ptr }.dom_host().is_shadow_root(handle) {
             throw_type_error(
                 scope,
-                "Selection.getComposedRanges shadowRoots must contain ShadowRoot objects.",
+                "Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': Failed to convert value to 'ShadowRoot'.",
             );
             return None;
         }

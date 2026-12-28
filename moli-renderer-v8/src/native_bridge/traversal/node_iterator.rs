@@ -104,7 +104,7 @@ pub(super) fn node_iterator_next_node_callback(
             scope,
             "InvalidStateError",
             11,
-            "NodeIterator filter recursion",
+            "Filter function can't be recursive",
         );
         return;
     }
@@ -146,7 +146,7 @@ pub(super) fn node_iterator_previous_node_callback(
             scope,
             "InvalidStateError",
             11,
-            "NodeIterator filter recursion",
+            "Filter function can't be recursive",
         );
         return;
     }

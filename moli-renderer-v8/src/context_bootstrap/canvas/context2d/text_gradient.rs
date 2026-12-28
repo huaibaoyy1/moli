@@ -140,7 +140,7 @@ pub(crate) fn canvas_context_set_line_dash_callback<'s>(
     if canvas_owner_from_context(scope, args.this()).is_none() {
         throw_type_error(
             scope,
-            "CanvasRenderingContext2D.setLineDash: Illegal invocation",
+            "Illegal invocation",
         );
         return;
     }
@@ -192,7 +192,7 @@ pub(crate) fn canvas_context_get_line_dash_callback<'s>(
     if canvas_owner_from_context(scope, args.this()).is_none() {
         throw_type_error(
             scope,
-            "CanvasRenderingContext2D.getLineDash: Illegal invocation",
+            "Illegal invocation",
         );
         return;
     }

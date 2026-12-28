@@ -172,6 +172,10 @@ fn image_data_constructor_parts<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<(v8::Local<'s, v8::Uint8ClampedArray>, u32, u32, String)> {
     if let Ok(data) = v8::Local::<v8::Uint8ClampedArray>::try_from(args.get(0)) {
+        if let Some(message) = webidl::fixed_buffer_error(args.get(0), "Uint8ClampedArray") {
+            throw_type_error(scope, &message);
+            return None;
+        }
         // 检查顺序与 Blink `ImageData::ValidateConstructorArguments` 一致：先长度，再宽，再整除，最后高。
         let length = data.byte_length();
         let length_error = if length == 0 { Some("The input data has zero elements.") } else if length % 4 != 0 { Some("The input data length is not a multiple of 4.") } else { None };
@@ -227,7 +231,7 @@ fn image_data_color_space_arg<'s>(
         Err(_) => {
             throw_type_error(
                 scope,
-                "Failed to construct 'ImageData': settings must be an object",
+                "The provided value is not of type 'ImageDataSettings'.",
             );
             return None;
         }

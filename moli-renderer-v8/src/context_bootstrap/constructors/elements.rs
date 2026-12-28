@@ -266,7 +266,7 @@ pub(crate) fn html_element_constructor_callback<'s>(
         return;
     };
     let Ok(new_target) = v8::Local::<v8::Function>::try_from(args.new_target()) else {
-        throw_type_error(scope, "Invalid custom element constructor target");
+        throw_type_error(scope, "Illegal constructor");
         return;
     };
     if custom_elements::is_direct_builtin_html_constructor(
@@ -286,10 +286,12 @@ pub(crate) fn html_element_constructor_callback<'s>(
         new_target,
         &active_constructor_name,
     ) {
-        throw_type_error(
-            scope,
-            "Invalid custom element construction outside document.createElement()",
-        );
+        let definition = unsafe { &*host_ptr }.custom_element_definition_for_constructor(scope, new_target);
+        throw_type_error(scope, match definition {
+            Some((registry, _, None)) if !registry.is_scoped() => "Illegal constructor: autonomous custom elements must extend HTMLElement",
+            Some((registry, _, Some(_))) if !registry.is_scoped() => "Illegal constructor: localName does not match the HTML element interface",
+            _ => "Illegal constructor",
+        });
         return;
     }
     match unsafe { &mut *host_ptr }.take_pending_custom_element_wrapper_for(scope, new_target) {
@@ -316,7 +318,7 @@ pub(crate) fn html_element_constructor_callback<'s>(
                 None => {
                     throw_type_error(
                         scope,
-                        "Invalid custom element construction outside document.createElement()",
+                        "Illegal constructor",
                     );
                 }
             }

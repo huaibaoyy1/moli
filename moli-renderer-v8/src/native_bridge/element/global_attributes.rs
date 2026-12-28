@@ -919,7 +919,8 @@ pub(in crate::native_bridge) fn node_content_editable_setter_function<'s>(
     else {
         return;
     };
-    let value = value.to_ascii_lowercase();
+    let original = value;
+    let value = original.to_ascii_lowercase();
     match value.as_str() {
         "true" | "false" | "plaintext-only" => {
             set_reflected_attribute(scope, runtime_ptr, handle, "contenteditable", &value);
@@ -932,7 +933,7 @@ pub(in crate::native_bridge) fn node_content_editable_setter_function<'s>(
                 scope,
                 "SyntaxError",
                 12,
-                "The value provided is not one of 'true', 'false', 'plaintext-only', or 'inherit'.",
+                format!("The value provided ('{original}') is not one of 'true', 'false', 'plaintext-only', or 'inherit'."),
             );
             return;
         }

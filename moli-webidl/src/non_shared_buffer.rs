@@ -6,6 +6,15 @@
 
 use crate::{Context, WebIdlConverter, WebIdlError};
 
+/// 值不满足“非共享、固定长度”时的报错正文，合法时返回 None；`view_kind` 是 IDL 里的视图类型名，联合类型写 `ArrayBufferView`。
+pub fn fixed_buffer_error(value: v8::Local<'_, v8::Value>, view_kind: &str) -> Option<String> {
+    if value.is_shared_array_buffer() { return Some("Failed to convert value to 'ArrayBuffer'.".to_owned()); }
+    let (store, kind) = if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) { (view.get_backing_store()?, view_kind) }
+        else { (v8::Local::<v8::ArrayBuffer>::try_from(value).ok()?.get_backing_store(), "ArrayBuffer") };
+    let problem = if store.is_shared() { "shared" } else if store.is_resizable_by_user_javascript() { "resizable" } else { return None };
+    Some(format!("The provided {kind} value must not be {problem}."))
+}
+
 /// 已通过 WebIDL 转换、尚未读取的非共享固定长度 buffer。
 pub enum NonSharedBufferSource<'s> {
     /// `ArrayBuffer` 本身。
@@ -23,22 +32,16 @@ impl<'s> WebIdlConverter<'s> for NonSharedBufferSource<'s> {
     /// shortcut: 可变长判断读 BackingStore；已转移（detached）的可变长 ArrayBuffer 换成了固定长度的空存储，会被当作合法空 buffer
     /// 接受（Chrome 抛 TypeError）。vendor 补上 `ArrayBuffer::is_resizable_by_user_javascript` 时改为按对象判断。
     fn convert(
-        scope: &mut v8::PinScope<'s, '_>,
+        _scope: &mut v8::PinScope<'s, '_>,
         value: v8::Local<'s, v8::Value>,
         context: Context,
         _options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
-        let rejects = |store: &v8::BackingStore| store.is_shared() || store.is_resizable_by_user_javascript();
+        if let Some(message) = fixed_buffer_error(value, "ArrayBufferView") { return Err(WebIdlError::custom_message(message)); }
         if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) {
-            if view.buffer(scope).is_some_and(|buffer| rejects(&buffer.get_backing_store())) {
-                return Err(WebIdlError::cannot_convert(context, "non-shared BufferSource"));
-            }
             return Ok(Self::View(view));
         }
         if let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(value) {
-            if rejects(&buffer.get_backing_store()) {
-                return Err(WebIdlError::cannot_convert(context, "non-shared BufferSource"));
-            }
             return Ok(Self::Buffer(buffer));
         }
         Err(WebIdlError::cannot_convert(context, "BufferSource"))

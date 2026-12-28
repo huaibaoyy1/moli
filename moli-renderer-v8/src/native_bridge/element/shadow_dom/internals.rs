@@ -1381,7 +1381,7 @@ fn validate_set_validity_anchor(
     let Some(anchor) = v8::Local::<v8::Object>::try_from(anchor).ok() else {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be an element.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     };
@@ -1390,7 +1390,7 @@ fn validate_set_validity_anchor(
     else {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be an element.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     };
@@ -1412,7 +1412,7 @@ fn validate_set_validity_anchor(
     if !is_html_element {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be a HTMLElement.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     }

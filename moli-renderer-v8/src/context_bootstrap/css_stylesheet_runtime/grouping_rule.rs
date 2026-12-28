@@ -339,18 +339,14 @@ pub(crate) fn css_grouping_rule_insert_rule_callback<'s>(
         &selector_context,
         style_rule_context,
     ) {
-        webidl::throw_dom_exception(scope, "SyntaxError", "Invalid CSS rule.");
+        throw_insert_rule_error(scope, CssRuleInsertError::Syntax, &parsed.rule, true);
         return;
     }
     if matches!(
         css_rule_text_order_kind(&parsed.rule),
         CssRuleOrderKind::Import | CssRuleOrderKind::Namespace
     ) {
-        webidl::throw_dom_exception(
-            scope,
-            "HierarchyRequestError",
-            "CSS rule cannot be inserted into this grouping rule.",
-        );
+        throw_insert_rule_error(scope, CssRuleInsertError::HierarchyRequest, &parsed.rule, true);
         return;
     }
     insert_css_rule_list_rule_with_selector_context_and_rule_context(

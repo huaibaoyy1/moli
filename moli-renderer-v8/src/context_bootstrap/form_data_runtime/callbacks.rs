@@ -179,7 +179,7 @@ pub(crate) fn construct_form_data_entries_for_form<'s>(
             scope,
             "InvalidStateError",
             11,
-            "Cannot construct FormData while the form data set is already being constructed.",
+            "The form is constructing entry list.",
         );
         return None;
     }

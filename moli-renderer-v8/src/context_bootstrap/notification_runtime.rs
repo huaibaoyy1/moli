@@ -242,7 +242,7 @@ pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if exposed_interfaces::current_realm_kind(scope) == Some(exposed_interfaces::RealmKind::ServiceWorker) {
+    if crate::context_bootstrap::exposed_interfaces::current_realm_kind(scope) == Some(crate::context_bootstrap::exposed_interfaces::RealmKind::ServiceWorker) {
         throw_type_error(scope, "Failed to construct 'Notification': Illegal constructor.");
         return;
     }

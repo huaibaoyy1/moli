@@ -163,7 +163,7 @@ pub(in crate::native_bridge) fn detached_attach_shadow_method_callback<'s>(
 ) {
     let host = args.this();
     if detached_state_kind(scope, host).as_deref() != Some("element") {
-        throw_type_error(scope, "Element.attachShadow receiver must be an element.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     let Some((init, shadow_init)) = shadow_root_init_from_attach_shadow_value(scope, args.get(0))

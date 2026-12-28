@@ -178,7 +178,8 @@ fn parse_candidate_init<'s>(
         if raw.is_undefined() || (index != 0 && raw.is_null()) {
             continue;
         }
-        let context = webidl::Context::member("RTCLocalIceCandidateInit", name);
+        let dictionary_name = if index >= 14 { "RTCLocalIceCandidateInit" } else { "RTCIceCandidateInit" };
+        let context = webidl::Context::member(dictionary_name, name);
         if index == 2 {
             let value = match webidl::UnsignedShort::convert(scope, raw, context, &()) {
                 Ok(value) => value.0,
@@ -199,7 +200,7 @@ fn parse_candidate_init<'s>(
             values[index] = v8::String::new(scope, &value)?.into();
         } else {
             if raw.is_symbol() {
-                throw_type_error(scope, "Cannot convert a Symbol to a DOMString.");
+                throw_type_error(scope, &format!("Failed to read the '{name}' property from '{dictionary_name}': Cannot convert a Symbol value to a string"));
                 return None;
             }
             let value = raw.to_string(scope)?;
@@ -209,7 +210,8 @@ fn parse_candidate_init<'s>(
                     "udp" | "tcp" | "tls"
                 )
             {
-                throw_type_error(scope, "Invalid RTCIceServerTransportProtocol.");
+                let text = value.to_rust_string_lossy(scope);
+                throw_type_error(scope, &format!("Failed to read the 'relayProtocol' property from 'RTCLocalIceCandidateInit': The provided value '{text}' is not a valid enum value of type RTCIceServerTransportProtocol."));
                 return None;
             }
             values[index] = value.into();

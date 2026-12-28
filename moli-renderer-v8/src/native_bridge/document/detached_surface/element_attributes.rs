@@ -24,7 +24,7 @@ fn required_callback_arg_string(
     if args.length() <= index {
         throw_type_error(
             scope,
-            &format!("Failed to execute '{method}' on 'Element': 1 argument required."),
+            &format!("Failed to execute '{method}' on 'Element': 1 argument required, but only 0 present."),
         );
         return None;
     }
@@ -230,7 +230,7 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_callback<'a>(
     if args.length() <= 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'setAttribute' on 'Element': 2 arguments required.",
+            &format!("2 arguments required, but only {} present.", args.length().saturating_sub(1)),
         );
         return;
     }
@@ -293,7 +293,7 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_ns_callback<'a>(
     if args.length() <= 3 {
         throw_type_error(
             scope,
-            "Failed to execute 'setAttributeNS' on 'Element': 3 arguments required.",
+            &format!("3 arguments required, but only {} present.", args.length().saturating_sub(1)),
         );
         return;
     }

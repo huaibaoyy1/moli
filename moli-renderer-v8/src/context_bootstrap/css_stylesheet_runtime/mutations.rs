@@ -60,7 +60,8 @@ fn sync_css_rule_pdb_style_wrapper_from_snapshot<'s>(
 pub(crate) fn throw_insert_rule_error(scope: &mut v8::PinScope<'_, '_>, error: CssRuleInsertError, rule: &str, grouping: bool) {
     match error {
         CssRuleInsertError::Syntax => {
-            webidl::throw_dom_exception(scope, "SyntaxError", &format!("Failed to parse the rule '{rule}'."));
+            let message = if grouping { format!("the rule '{rule}' is invalid and cannot be parsed.") } else { format!("Failed to parse the rule '{rule}'.") };
+            webidl::throw_dom_exception(scope, "SyntaxError", &message);
         }
         CssRuleInsertError::IndexSize => {
             webidl::throw_index_size_error(scope);
@@ -69,7 +70,8 @@ pub(crate) fn throw_insert_rule_error(scope: &mut v8::PinScope<'_, '_>, error: C
             webidl::throw_dom_exception(
                 scope,
                 "HierarchyRequestError",
-                if grouping && rule.trim_start().to_ascii_lowercase().starts_with("@import") { "'@import' rules cannot be inserted inside a group rule." } else { "Failed to insert the rule." },
+                if grouping && rule.trim_start().to_ascii_lowercase().starts_with("@import") { "'@import' rules cannot be inserted inside a group rule." }
+                    else if grouping && rule.trim_start().to_ascii_lowercase().starts_with("@namespace") { "'@namespace' rules cannot be inserted inside a group rule." } else { "Failed to insert the rule." },
             );
         }
         CssRuleInsertError::InvalidState => {
@@ -270,18 +272,18 @@ pub(crate) fn throw_delete_rule_error(scope: &mut v8::PinScope<'_, '_>, error: C
             webidl::throw_dom_exception(
                 scope,
                 "InvalidStateError",
-                "@namespace rules cannot be removed while style rules remain.",
+                "Failed to delete rule",
             );
         }
         CssRuleInsertError::HierarchyRequest => {
             webidl::throw_dom_exception(
                 scope,
                 "HierarchyRequestError",
-                "CSS rule cannot be deleted from this stylesheet.",
+                "Failed to delete rule",
             );
         }
         CssRuleInsertError::Syntax => {
-            webidl::throw_dom_exception(scope, "SyntaxError", "Invalid CSS rule.");
+            webidl::throw_dom_exception(scope, "SyntaxError", "Failed to delete rule");
         }
     }
 }

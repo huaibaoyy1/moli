@@ -360,7 +360,7 @@ pub(crate) fn media_list_delete_medium_callback<'s>(
     let Some(media_text) =
         delete_media_query_list_medium(&media_list_text(scope, list), &parsed.medium)
     else {
-        webidl::throw_dom_exception(scope, "NotFoundError", "Medium was not found.");
+        webidl::throw_dom_exception(scope, "NotFoundError", &format!("Failed to delete '{}'.", parsed.medium));
         return;
     };
     set_media_list_from_text(scope, list, &media_text, true);

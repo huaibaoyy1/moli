@@ -59,7 +59,7 @@ pub(crate) fn canvas_context_put_image_data_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "CanvasRenderingContext2D.putImageData: argument 1 is not an ImageData object.",
+            "parameter 1 is not of type 'ImageData'.",
         );
         return;
     };

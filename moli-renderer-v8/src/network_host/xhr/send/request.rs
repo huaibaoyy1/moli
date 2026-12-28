@@ -230,14 +230,7 @@ pub(crate) fn convert_xhr_send_body_from_args<'s>(
 fn validate_xhr_buffer_source(
     value: v8::Local<'_, v8::Value>,
 ) -> Result<(), crate::webidl::WebIdlError> {
-    if value.is_shared_array_buffer()
-        || blob::buffer_source_has_shared_or_resizable_backing_store(value)
-    {
-        return Err(crate::webidl::WebIdlError::custom_message(
-            "XMLHttpRequest.send does not accept shared or resizable BufferSource backing stores",
-        ));
-    }
-    Ok(())
+    crate::webidl::fixed_buffer_error(value, "ArrayBufferView").map_or(Ok(()), |message| Err(crate::webidl::WebIdlError::custom_message(message)))
 }
 
 fn xhr_request_headers(

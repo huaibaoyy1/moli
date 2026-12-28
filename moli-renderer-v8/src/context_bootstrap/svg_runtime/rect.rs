@@ -135,7 +135,7 @@ fn set_field<'s>(
     // SVGRect uses restricted WebIDL float: round to binary32, reject both
     // non-finite input and finite doubles which overflow that representation.
     if !value.is_finite() {
-        webidl::throw_type_error(scope, "SVGRect value is outside the finite float range.");
+        webidl::throw_type_error(scope, "The provided float value is non-finite.");
         return;
     }
     let index = FIELDS.iter().position(|(_, field)| *field == slot).unwrap_or(0);

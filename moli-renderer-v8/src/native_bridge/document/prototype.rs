@@ -87,8 +87,7 @@ fn document_xml_version_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::F
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
     let Some(value) = args.get(0).to_string(scope) else { return };
     let text = value.to_rust_string_lossy(scope);
-    let reason = if crate::native_bridge::document::is_html_document(unsafe { &*runtime_ptr }, handle) { "This document does not support XML.".to_owned() }
-        else if text != "1.0" { format!("This document does not support the XML version '{text}'.") }
+    let reason = if text != "1.0" || crate::native_bridge::document::is_html_document(unsafe { &*runtime_ptr }, handle) { format!("This document does not support the XML version '{text}'.") }
         else { set_private_value(scope, args.this(), DOCUMENT_XML_VERSION_SLOT, value.into()); return };
     crate::context_bootstrap::throw_dom_exception_value(scope, &format!("Failed to set the 'xmlVersion' property on 'Document': {reason}"), "NotSupportedError");
 }

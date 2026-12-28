@@ -27,18 +27,8 @@ pub(super) fn crypto_get_random_values_callback<'s>(
         );
         return;
     };
-    let Some(backing_store) = view.get_backing_store() else {
-        throw_type_error(
-            scope,
-            "crypto.getRandomValues requires a valid ArrayBufferView argument",
-        );
-        return;
-    };
-    if backing_store.is_shared() {
-        throw_type_error(
-            scope,
-            "crypto.getRandomValues does not accept SharedArrayBuffer-backed views",
-        );
+    if let Some(message) = crate::webidl::fixed_buffer_error(target, "ArrayBufferView") {
+        throw_type_error(scope, &message);
         return;
     }
 

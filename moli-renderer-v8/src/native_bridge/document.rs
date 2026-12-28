@@ -1230,7 +1230,7 @@ fn document_storage_access_resolver<'s>(
         reject_document_storage_access_dom_exception(
             scope,
             resolver,
-            "Storage access is not available for a non-fully-active document.",
+            &format!("{method}: Cannot be used unless the document is fully active."),
             "InvalidStateError",
         );
         return None;

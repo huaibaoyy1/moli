@@ -80,12 +80,13 @@ pub(in crate::context_bootstrap) fn audio_buffer_get_channel_data_callback<'s>(
     let Some(parsed) = webidl::parse_args::<AudioBufferGetChannelDataArgs>(scope, &args) else {
         return;
     };
-    let requested_channel = parsed.channel.trunc();
+    // WebIDL `unsigned long`：非有限值为 0，其余按 2^32 取模。
+    let requested_channel = if parsed.channel.is_finite() { parsed.channel.trunc().rem_euclid(4_294_967_296.0) } else { 0.0 };
     let Some(channels) = web_audio_array_slot(scope, buffer, OFFLINE_AUDIO_BUFFER_SLOT) else {
         throw_type_error(scope, "Illegal invocation");
         return;
     };
-    if !requested_channel.is_finite() || requested_channel < 0.0 || requested_channel >= channels.length() as f64 {
+    if requested_channel >= f64::from(channels.length()) {
         throw_dom_exception(
             scope,
             "IndexSizeError",
@@ -263,13 +264,9 @@ fn copy_analyser_data<'s>(
         throw_type_error(scope, message);
         return;
     };
-    if let Some(store) = array.get_backing_store()
-        && (store.is_shared() || store.is_resizable_by_user_javascript())
-    {
-        throw_type_error(
-            scope,
-            "AnalyserNode data requires a non-shared, fixed-length buffer.",
-        );
+    let kind = if matches!(kind, AnalyserData::FloatFrequency | AnalyserData::FloatTimeDomain) { "Float32Array" } else { "Uint8Array" };
+    if let Some(message) = webidl::fixed_buffer_error(array.into(), kind) {
+        throw_type_error(scope, &message);
         return;
     }
     let Some(realm) = args.this().get_creation_context(scope) else { return; };
@@ -424,6 +421,7 @@ fn audio_buffer_copy_channel_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args
     let Some(channels) = web_audio_array_slot(scope, args.this(), OFFLINE_AUDIO_BUFFER_SLOT) else { throw_type_error(scope, "Illegal invocation"); return; };
     if args.length() < 2 { throw_type_error(scope, &format!("{prefix} 2 arguments required, but only {} present.", args.length())); return; }
     let Ok(array) = v8::Local::<v8::Float32Array>::try_from(args.get(0)) else { throw_type_error(scope, &format!("{prefix} parameter 1 is not of type 'Float32Array'.")); return; };
+    if let Some(message) = webidl::fixed_buffer_error(array.into(), "Float32Array") { throw_type_error(scope, &message); return; }
     let (Some(channel), Some(start)) = (args.get(1).int32_value(scope), args.get(2).uint32_value(scope)) else { return; };
     let data = u32::try_from(channel).ok().filter(|channel| *channel < channels.length()).and_then(|channel| channels.get_index(scope, channel)).and_then(|data| v8::Local::<v8::Float32Array>::try_from(data).ok());
     let Some(data) = data else {

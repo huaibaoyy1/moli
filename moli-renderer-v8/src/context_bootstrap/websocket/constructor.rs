@@ -186,7 +186,7 @@ pub(in crate::context_bootstrap) fn websocket_error_constructor_callback<'s>(
             Err(_) => {
                 throw_type_error(
                     scope,
-                    "Failed to construct 'WebSocketError': the provided init value is not an object.",
+                    "The provided value is not of type 'WebSocketCloseInfo'.",
                 );
                 return;
             }

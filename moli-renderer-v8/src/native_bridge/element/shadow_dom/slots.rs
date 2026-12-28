@@ -175,7 +175,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         if argument_runtime_ptr != runtime_ptr {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must belong to this realm.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         }

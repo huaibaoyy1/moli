@@ -518,7 +518,7 @@ fn xpath_result_iterate_next_callback<'s>(
             scope,
             "InvalidStateError",
             11,
-            "The document has mutated since this XPath iterator was created.",
+            "The document has mutated since the result was returned.",
         );
         return;
     }

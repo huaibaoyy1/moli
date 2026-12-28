@@ -157,6 +157,7 @@ pub(in crate::context_bootstrap) fn sink_type_getter<'s>(scope: &mut v8::PinScop
 pub(super) fn decode_audio_data_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !require_base_audio_context(scope, args.this()) { return; }
     let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(args.get(0)) else { throw_type_error(scope, "parameter 1 is not of type 'ArrayBuffer'."); return };
+    if let Some(message) = webidl::fixed_buffer_error(args.get(0), "ArrayBuffer") { throw_type_error(scope, &message); return; }
     for index in 1..3 {
         let callback = args.get(index);
         if !callback.is_null_or_undefined() && !callback.is_function() { throw_type_error(scope, &format!("parameter {} is not of type 'Function'.", index + 1)); return; }
