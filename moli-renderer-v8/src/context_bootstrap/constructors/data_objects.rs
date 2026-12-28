@@ -20,6 +20,7 @@ mod session;
 mod signatures;
 pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
 mod timeline;
+mod video_frame;
 mod xr;
 
 pub(in crate::context_bootstrap) use css_values::unparsed_value_text;
@@ -33,7 +34,7 @@ pub(in crate::context_bootstrap) use xr::{dom_point_read_only_from_point_callbac
 
 /// 属性的初始值，也是选项缺省时的值。
 #[derive(Clone, Copy)]
-enum Initial {
+pub(in crate::context_bootstrap) enum Initial {
     Null,
     Bool(bool),
     Number(f64),
@@ -93,7 +94,7 @@ fn specification(interface: &str) -> Option<(Option<&'static str>, &'static [Fie
 }
 
 /// 处理 `new interface(...)`；返回 `false` 表示本模块不负责该接口。参数错误时抛出与 Chrome 相同的异常。
-pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, interface: &str) -> bool {
+pub(in crate::context_bootstrap) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, interface: &str) -> bool {
     if let Some(node) = crate::context_bootstrap::web_audio_runtime::nodes::construct(scope, args, interface) {
         if let Some(node) = node { rv.set(node.into()); }
         return true;
@@ -113,6 +114,7 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
         "IdentityCredentialError" => construct_dom_exception_subclass(scope, args, "IdentityCredentialError"),
         "DOMPointReadOnly" | "DOMQuad" | "XRRay" | "XRRigidTransform" => xr::construct(scope, args, interface),
         "Sanitizer" => sanitizer::construct(scope, args),
+        "VideoFrame" => video_frame::construct(scope, args),
         "TimelineTrigger" => timeline::construct_trigger(scope, args),
         "CSSUnparsedValue" => css_values::construct_unparsed(scope, args),
         "CSSVariableReferenceValue" => css_values::construct_variable_reference(scope, args),
@@ -206,6 +208,13 @@ fn dictionary_object<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, 
     Some(v8::Local::<v8::Object>::try_from(value).ok())
 }
 
+/// 含必填成员的字典参数：缺省、null 与其他非对象都抛 TypeError 并返回 `None`。
+fn required_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, dictionary: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let object = v8::Local::<v8::Object>::try_from(value).ok();
+    if object.is_none() { throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'.")); }
+    object
+}
+
 /// 读取字典成员的原值；成员缺省返回 `Some(None)`，getter 抛错返回 `None`。
 fn member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str) -> Option<Option<v8::Local<'s, v8::Value>>> {
     object.get(scope, v8str(scope, name).into()).map(|value| (!value.is_undefined()).then_some(value))
@@ -297,6 +306,11 @@ fn string_sequence<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8
 
 /// 把可迭代对象展开为值列表；`missing` 是不可迭代时的报错。
 pub(in crate::context_bootstrap) fn iterable_values<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, missing: &str) -> Option<Vec<v8::Local<'s, v8::Value>>> {
+    convert_iterable(scope, value, missing, |_, item| Some(item))
+}
+
+/// 同 [`iterable_values`]，每取出一个元素立即用 `convert` 转换；转换返回 `None` 时不再读取后面的元素。
+fn convert_iterable<'s, T>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, missing: &str, mut convert: impl FnMut(&mut v8::PinScope<'s, '_>, v8::Local<'s, v8::Value>) -> Option<T>) -> Option<Vec<T>> {
     let object = v8::Local::<v8::Object>::try_from(value).ok();
     let iterator = match object { Some(object) => { let symbol = v8::Symbol::get_iterator(scope); object.get(scope, symbol.into())? } None => v8::undefined(scope).into() };
     let (Some(object), Ok(method)) = (object, v8::Local::<v8::Function>::try_from(iterator)) else {
@@ -309,7 +323,8 @@ pub(in crate::context_bootstrap) fn iterable_values<'s>(scope: &mut v8::PinScope
     loop {
         let step = v8::Local::<v8::Object>::try_from(next.call(scope, iterator.into(), &[])?).ok()?;
         if step.get(scope, v8str(scope, "done").into())?.boolean_value(scope) { return Some(values); }
-        values.push(step.get(scope, v8str(scope, "value").into())?);
+        let item = step.get(scope, v8str(scope, "value").into())?;
+        values.push(convert(scope, item)?);
     }
 }
 
@@ -360,6 +375,7 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
+        "VideoFrame" => video_frame::call(scope, args, method),
         "RTCPeerConnection" | "RTCCertificate" => rtc::call(scope, args, interface, method),
         "RTCRtpSender" | "RTCRtpReceiver" | "RTCRtpTransceiver" | "RTCIceTransport" | "RTCDtlsTransport" => crate::context_bootstrap::webrtc::call(scope, args, interface, method),
         "RTCStatsReport" | "AudioParamMap" => crate::context_bootstrap::readonly_maplike::call(scope, args, interface, method),

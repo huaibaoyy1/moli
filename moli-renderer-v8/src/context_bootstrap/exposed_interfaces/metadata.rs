@@ -208,7 +208,7 @@ const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
 /// 对象会返回给页面、但 Chrome 不在全局对象上公开的接口（IDL 中的 `[LegacyNoInterfaceObject]` 与未上线接口）。
 const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[
     "CSSFontFeatureValuesMap", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
-    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageAccessHandle", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
+    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
     "WEBGL_lose_context", "WebMCPEvent",
 ];
 

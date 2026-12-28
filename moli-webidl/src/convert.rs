@@ -386,7 +386,7 @@ where
         }
         let object = dictionary_value(value, T::NAME, context)?
             .unwrap_or_else(|| moli_v8_util::new_null_prototype_object(scope));
-        T::parse_dictionary(scope, object).map(Self)
+        T::parse_dictionary(scope, object).map(Self).map_err(|error| error.within(context))
     }
 }
 
@@ -421,7 +421,7 @@ where
     let mut values = Vec::new();
     while let Some(item) = sequence_iterator_next(scope, iterator, next_method, context)? {
         // WebIDL sequence conversion propagates errors without IteratorClose.
-        values.push(T::convert(scope, item, context, options)?);
+        values.push(T::convert(scope, item, context.element(), options)?);
     }
     Ok(Some(Sequence(values)))
 }
@@ -1119,6 +1119,8 @@ fn string_value_utf16<'s>(
     context: Context,
     kind: &'static str,
 ) -> Result<Vec<u16>, WebIdlError> {
+    // Symbol 必然失败，直接给出带成员位置的报错，不经过引擎异常。
+    if value.is_symbol() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("DOMString"))); }
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     match value.to_string(&scope) {
@@ -1179,6 +1181,9 @@ fn number_value<'s>(
     context: Context,
     kind: &'static str,
 ) -> Result<f64, WebIdlError> {
+    // 这两类原始值必然失败，直接给出带成员位置的报错，不经过引擎异常。
+    if value.is_symbol() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("[Symbol] number"))); }
+    if value.is_big_int() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("[BigInt] number"))); }
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     match value.number_value(&scope) {

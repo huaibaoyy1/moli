@@ -15,7 +15,6 @@ struct FocusEventInitDeclaration<'scope> {
     detail: f64,
     #[webapi(data_property = "relatedTarget")]
     related_target: v8::Local<'scope, v8::Value>,
-    composed: bool,
 }
 
 #[derive(WebApiObject)]
@@ -58,8 +57,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_focus_event<'
     let detail = init_number_property(scope, init, "detail", 0.0);
     let related_target =
         init_value_property(scope, init, "relatedTarget").unwrap_or_else(|| v8::null(scope).into());
-    let composed = init_bool_property(scope, init, "composed", false);
-    FocusEventInitDeclaration::new(view, detail, related_target, composed)
+    FocusEventInitDeclaration::new(view, detail, related_target)
         .initialize(scope, event)
         .expect("FocusEvent init declaration should initialize");
     true

@@ -482,7 +482,7 @@ fn file_system_file_create_writable_callback<'s>(
     ) {
         Ok(value) => value,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -491,9 +491,8 @@ fn file_system_file_create_writable_callback<'s>(
             match webidl::parse_dictionary_object::<FileSystemCreateWritableOptions>(scope, options)
             {
                 Ok(options) => options,
-                Err(error) if error.is_pending_exception() => return,
                 Err(error) => {
-                    reject_type_error(scope, resolver, &error.to_string());
+                    webidl::throw_error(scope, &error);
                     return;
                 }
             }

@@ -386,7 +386,6 @@ pub(crate) fn finish_context_bootstrap(
         ("NavigatorUAData", "NavigatorUAData"),
         ("StorageManager", "StorageManager"),
         ("StorageEstimate", "StorageEstimate"),
-        ("StorageAccessHandle", "StorageAccessHandle"),
         ("StorageBucketManager", "StorageBucketManager"),
         ("StorageBucket", "StorageBucket"),
         ("FileSystemHandle", "FileSystemHandle"),

@@ -203,6 +203,7 @@ pub(crate) use backing_store::{
     reset_html_canvas_backing_store_for_dimension_assignment,
 };
 pub(crate) use constructors::offscreen_canvas_constructor_callback;
+pub(in crate::context_bootstrap) use context2d::is_canvas_image_source;
 pub(crate) use context2d::{
     canvas_context_arc_callback, canvas_context_arc_to_callback,
     canvas_context_canvas_getter_callback,
@@ -242,7 +243,7 @@ pub(crate) use context2d::{
     canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback,
     canvas_gradient_add_color_stop_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback,
 };
-pub(crate) use image_bitmap::{build_image_bitmap_object, detach_image_bitmap, image_bitmap_clone_payload, window_create_image_bitmap_callback};
+pub(crate) use image_bitmap::{build_image_bitmap_object, image_source_size, detach_image_bitmap, image_bitmap_clone_payload, window_create_image_bitmap_callback};
 pub(crate) use offscreen::{build_transferred_offscreen_canvas, detach_offscreen_canvas, offscreen_canvas_transfer_size, OffscreenCanvasTransferError};
 pub(crate) use objects::{
     build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,

@@ -1278,7 +1278,7 @@ fn progress_event_constructor_applies_webidl_init_conversion() {
     cancelable: '',
     lengthComputable: 1,
     loaded: 1.9,
-    total: NaN
+    total: 2.5
   });
   const empty = new ProgressEvent('empty', null);
   const ownSlots = Object.getOwnPropertyNames(event)
@@ -1298,6 +1298,7 @@ fn progress_event_constructor_applies_webidl_init_conversion() {
     empty.total,
     probe(() => new ProgressEvent()),
     probe(() => new ProgressEvent('x', 1)),
+    probe(() => new ProgressEvent('x', { total: NaN })),
     ownSlots,
     probe(() => loadedGetter.call(fake))
   ].join('|');
@@ -1308,7 +1309,7 @@ fn progress_event_constructor_applies_webidl_init_conversion() {
 
     assert_eq!(
         result,
-        "progress|true|false|true|1.9|NaN|0|0|throw:TypeError|throw:TypeError||throw:TypeError"
+        "progress|true|false|true|1.9|2.5|0|0|throw:TypeError|throw:TypeError|throw:TypeError||throw:TypeError"
     );
 }
 #[test]

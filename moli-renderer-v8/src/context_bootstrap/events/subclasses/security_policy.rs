@@ -18,7 +18,7 @@ pub(super) struct SecurityPolicyViolationEventInit {
     #[webidl(name = "blockedURI", default = "", converter = "usv_string")]
     blocked_uri: String,
     #[webidl(name = "columnNumber", default = 0)]
-    column_number: u32,
+    column_number: i32,
     #[webidl(converter = "enum", default = ContentSecurityPolicyDisposition::Enforce)]
     disposition: ContentSecurityPolicyDisposition,
     #[webidl(name = "documentURI", default = "", converter = "usv_string")]
@@ -26,7 +26,7 @@ pub(super) struct SecurityPolicyViolationEventInit {
     #[webidl(name = "effectiveDirective", default = webidl::DomString16(Vec::new()), converter = "raw")]
     effective_directive: webidl::DomString16,
     #[webidl(name = "lineNumber", default = 0)]
-    line_number: u32,
+    line_number: i32,
     #[webidl(name = "originalPolicy", default = webidl::DomString16(Vec::new()), converter = "raw")]
     original_policy: webidl::DomString16,
     #[webidl(default = "", converter = "usv_string")]

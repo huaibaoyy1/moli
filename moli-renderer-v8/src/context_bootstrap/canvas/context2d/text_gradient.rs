@@ -63,10 +63,16 @@ pub(crate) fn canvas_context_draw_image_callback<'s>(
     let Some(canvas) = canvas_owner_from_context(scope, args.this()) else {
         return;
     };
-    if super::extended::pattern_source(scope, args.get(0)).is_none() {
-        crate::util::throw_type_error(scope, super::extended::IMAGE_SOURCE_TYPE_ERROR);
+    if matches!(args.length(), 4 | 6..=8) {
+        crate::util::throw_type_error(scope, "Overload resolution failed.");
         return;
     }
+    let Some(image) = super::extended::pattern_source(scope, args.get(0)) else {
+        crate::util::throw_type_error(scope, super::extended::IMAGE_SOURCE_TYPE_ERROR);
+        return;
+    };
+    let Some(numbers) = draw_image_numbers(scope, &args) else { return; };
+    if !super::extended::image_source_usable(scope, args.get(0), image) { return; }
     let Ok(source) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
         return;
     };
@@ -76,7 +82,7 @@ pub(crate) fn canvas_context_draw_image_callback<'s>(
         return;
     };
     let Some(blit) =
-        normalized_draw_image_args(scope, &args, source_width as f64, source_height as f64)
+        draw_image_blit(&numbers, source_width as f64, source_height as f64)
     else {
         return;
     };

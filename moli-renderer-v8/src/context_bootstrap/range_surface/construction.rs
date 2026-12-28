@@ -4,8 +4,8 @@ use crate::webidl;
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "StaticRange")]
 struct StaticRangeConstructorArgs<'s> {
-    #[webidl(required, name = "init")]
-    init: v8::Local<'s, v8::Object>,
+    #[webidl(required, dictionary)]
+    init: StaticRangeInitMembers<'s>,
 }
 
 #[derive(webidl::WebIdlDictionary)]
@@ -48,14 +48,7 @@ pub(super) fn static_range_constructor_callback<'s>(
     let Some(parsed) = webidl::parse_args::<StaticRangeConstructorArgs<'s>>(scope, &args) else {
         return;
     };
-    let init =
-        match webidl::parse_dictionary_object::<StaticRangeInitMembers<'s>>(scope, parsed.init) {
-            Ok(init) => init,
-            Err(error) => {
-                webidl::throw_error(scope, &error);
-                return;
-            }
-        };
+    let init = parsed.init;
     if static_range_endpoint_type_is_invalid(scope, init.start_container)
         || static_range_endpoint_type_is_invalid(scope, init.end_container)
     {

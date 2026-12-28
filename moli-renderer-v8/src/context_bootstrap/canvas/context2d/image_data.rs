@@ -9,17 +9,18 @@ pub(crate) fn canvas_context_create_image_data_callback<'s>(
         crate::util::throw_type_error(scope, "parameter 1 is not of type 'ImageData'.");
         return;
     }
-    let dimensions = if let Ok(object) = v8::Local::<v8::Object>::try_from(args.get(0)) {
-        image_data_dimensions_from_object(scope, object)
-            .or_else(|| image_data_width_height_from_webidl_args(scope, &args))
+    // 单参数重载复制另一个 ImageData 的尺寸与格式，其余按宽、高、设置解析。
+    let source = v8::Local::<v8::Object>::try_from(args.get(0)).ok().filter(|_| args.length() == 1);
+    let parsed = if let Some(source) = source {
+        image_data_dimensions_from_object(scope, source).map(|(width, height)| (width, height, image_data_object_settings(scope, source)))
     } else {
         image_data_width_height_from_webidl_args(scope, &args)
     };
-    let Some((width, height)) = dimensions else {
+    let Some((width, height, settings)) = parsed else {
         rv.set(v8::undefined(scope).into());
         return;
     };
-    if let Some(image_data) = build_image_data_object(scope, width, height) {
+    if let Some(image_data) = build_image_data_object(scope, width, height, None, settings) {
         rv.set(image_data.into());
     } else {
         rv.set(v8::undefined(scope).into());
@@ -34,6 +35,10 @@ pub(crate) fn canvas_context_put_image_data_callback<'s>(
     let Some(canvas) = canvas_owner_from_context(scope, args.this()) else {
         return;
     };
+    if (4..=6).contains(&args.length()) {
+        throw_type_error(scope, "Overload resolution failed.");
+        return;
+    }
     let (image_data, dx, dy, dirty_rect) = if args.length() >= 7 {
         let Some(parsed) = webidl::parse_args::<CanvasContextPutImageDataDirtyArgs>(scope, &args)
         else {
@@ -66,6 +71,10 @@ pub(crate) fn canvas_context_put_image_data_callback<'s>(
     let Some(bytes) = image_data_bytes_from_object(scope, image_data) else {
         return;
     };
+    if bytes.is_empty() {
+        webidl::throw_dom_exception(scope, "InvalidStateError", "The source data has been detached.");
+        return;
+    }
 
     let (dirty_x, dirty_y, dirty_width, dirty_height) = if args.length() >= 7 {
         dirty_rect.unwrap_or((0, 0, 0, 0))
@@ -100,6 +109,7 @@ pub(crate) fn canvas_context_get_image_data_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
+    let Some(settings) = image_data_settings(scope, args.get(4)) else { return; };
     let Some(width) = image_data_dimension_from_long(scope, parsed.sw, "The source width is 0.") else {
         rv.set(v8::undefined(scope).into());
         return;
@@ -138,9 +148,7 @@ pub(crate) fn canvas_context_get_image_data_callback<'s>(
     } else {
         blank_image_data(width, height)
     };
-    let Some(image_data) = build_image_data_object_with_bytes(scope, width, height, bytes)
-        .or_else(|| build_image_data_object(scope, width, height))
-    else {
+    let Some(image_data) = build_image_data_object(scope, width, height, Some(bytes), settings) else {
         rv.set(v8::undefined(scope).into());
         return;
     };
@@ -181,8 +189,9 @@ fn profile_image_data_bytes<'s>(
 fn image_data_width_height_from_webidl_args<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-) -> Option<(u32, u32)> {
+) -> Option<(u32, u32, ImageDataSettings)> {
     let parsed = webidl::parse_args::<CanvasContextCreateImageDataSizeArgs>(scope, args)?;
+    let settings = image_data_settings(scope, args.get(2))?;
     let width = image_data_dimension_from_long(scope, parsed.sw, "The source width is zero or not a number.")?;
     let height = image_data_dimension_from_long(scope, parsed.sh, "The source height is zero or not a number.")?;
     if byte_len(width, height).is_none() {
@@ -191,7 +200,7 @@ fn image_data_width_height_from_webidl_args<'s>(
         crate::util::throw_range_error(scope, if overflowed { "Out of memory at ImageData creation." } else { "Out of memory at ImageData creation" });
         return None;
     }
-    Some((width, height))
+    Some((width, height, settings))
 }
 
 /// 校验 `getImageData`/`createImageData` 的边长并取绝对值（负值表示反向取区域）；`zero_message` 为边长为 0 时的正文。
@@ -244,49 +253,19 @@ fn normalized_dirty_axis(
     )
 }
 
-pub(super) fn normalized_draw_image_args<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    source_width: f64,
-    source_height: f64,
-) -> Option<DrawImageBlit> {
-    if args.length() >= 9 {
-        return DrawImageBlit::new(
-            canvas_unrestricted_double_arg(scope, args, 1, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 2, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 3, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 4, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 5, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 6, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 7, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 8, "CanvasRenderingContext2D.drawImage")?,
-        );
+/// 转换 `drawImage` 图像源之后的坐标参数；返回两个（位置）、四个（位置与尺寸）或八个（裁剪与目标）数，转换抛错时返回 `None`。
+pub(super) fn draw_image_numbers<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<Vec<f64>> {
+    (1..args.length().min(9)).map(|index| canvas_unrestricted_double_arg(scope, args, index, "CanvasRenderingContext2D.drawImage")).collect()
+}
+
+/// 由坐标参数与图像源尺寸得到绘制区域；含非有限值时返回 `None`，按标准不绘制。
+pub(super) fn draw_image_blit(numbers: &[f64], source_width: f64, source_height: f64) -> Option<DrawImageBlit> {
+    match *numbers {
+        [dx, dy] => DrawImageBlit::new(0.0, 0.0, source_width, source_height, dx, dy, source_width, source_height),
+        [dx, dy, width, height] => DrawImageBlit::new(0.0, 0.0, source_width, source_height, dx, dy, width, height),
+        [sx, sy, sw, sh, dx, dy, width, height] => DrawImageBlit::new(sx, sy, sw, sh, dx, dy, width, height),
+        _ => None,
     }
-    if args.length() >= 5 {
-        return DrawImageBlit::new(
-            0.0,
-            0.0,
-            source_width,
-            source_height,
-            canvas_unrestricted_double_arg(scope, args, 1, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 2, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 3, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 4, "CanvasRenderingContext2D.drawImage")?,
-        );
-    }
-    if args.length() >= 3 {
-        return DrawImageBlit::new(
-            0.0,
-            0.0,
-            source_width,
-            source_height,
-            canvas_unrestricted_double_arg(scope, args, 1, "CanvasRenderingContext2D.drawImage")?,
-            canvas_unrestricted_double_arg(scope, args, 2, "CanvasRenderingContext2D.drawImage")?,
-            source_width,
-            source_height,
-        );
-    }
-    None
 }
 
 fn blank_image_data(width: u32, height: u32) -> Vec<u8> {

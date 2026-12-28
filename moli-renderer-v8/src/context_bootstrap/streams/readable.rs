@@ -43,8 +43,8 @@ struct ReadableStreamCancelArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "ReadableStream.pipeThrough")]
 struct ReadableStreamPipeThroughArgs<'s> {
-    #[webidl(required, name = "transform")]
-    transform: v8::Local<'s, v8::Object>,
+    #[webidl(required, name = "transform", converter = "raw")]
+    transform: v8::Local<'s, v8::Value>,
     #[webidl(index = 1, converter = "raw")]
     options: Option<v8::Local<'s, v8::Value>>,
 }
@@ -237,10 +237,14 @@ pub(in crate::context_bootstrap) fn readable_stream_pipe_through_callback<'s>(
     let Some(parsed) = webidl::parse_args::<ReadableStreamPipeThroughArgs<'s>>(scope, &args) else {
         return;
     };
-    let Some(readable) = readable_writable_pair_readable(scope, parsed.transform) else {
+    let Ok(pair) = v8::Local::<v8::Object>::try_from(parsed.transform) else {
+        throw_type_error(scope, "The provided value is not of type 'ReadableWritablePair'.");
         return;
     };
-    let Some(writable) = readable_writable_pair_writable(scope, parsed.transform) else {
+    let Some(readable) = readable_writable_pair_readable(scope, pair) else {
+        return;
+    };
+    let Some(writable) = readable_writable_pair_writable(scope, pair) else {
         return;
     };
     let options = match parse_stream_pipe_options(scope, "pipeThrough", parsed.options) {

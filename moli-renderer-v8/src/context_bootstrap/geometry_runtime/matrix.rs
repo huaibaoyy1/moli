@@ -134,13 +134,9 @@ fn dom_matrix_readonly_from_matrix_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let Some(components) = dom_matrix_argument_components(scope, &args, 0) else { return };
     let matrix = build_dom_matrix_readonly_identity_object(scope);
-    if args.length() > 0
-        && !args.get(0).is_undefined()
-        && !apply_dom_matrix_init(scope, matrix, args.get(0))
-    {
-        return;
-    }
+    set_dom_matrix_components(scope, matrix, components);
     rv.set(matrix.into());
 }
 

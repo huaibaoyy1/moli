@@ -72,47 +72,26 @@ struct ClipboardItemConstructorDeclaration {
     supports: (),
 }
 
-#[derive(Clone, Copy, Debug, Default, webidl::WebIdlEnum)]
-#[webidl(name = "PresentationStyle", rename_all = "kebab-case")]
-enum PresentationStyle {
-    #[default]
-    Unspecified,
-    Inline,
-    Attachment,
-}
-
-/// Chrome 154 会校验 `presentationStyle`，但不提供读取入口，因此转换后不保存。
 #[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "ClipboardItemOptions")]
-struct ClipboardItemOptions {
-    #[webidl(converter = "enum", default = PresentationStyle::Unspecified)]
-    #[allow(dead_code)]
-    presentation_style: PresentationStyle,
-}
-
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "ClipboardUnsanitizedFormats")]
-struct ClipboardUnsanitizedFormats {
+#[webidl(prefix = "ClipboardReadOptions")]
+struct ClipboardReadOptions {
     #[webidl(sequence)]
     unsanitized: Option<Vec<String>>,
 }
 
+/// Chrome 156 忽略第二个参数 `ClipboardItemOptions`。
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "ClipboardItem")]
 struct ClipboardItemConstructorArgs<'scope> {
     #[webidl(required, converter = "raw")]
     items: webidl::Record<webidl::DomString, v8::Local<'scope, v8::Promise>>,
-
-    #[webidl(dictionary)]
-    #[allow(dead_code)]
-    options: ClipboardItemOptions,
 }
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Clipboard.read")]
 struct ClipboardReadArgs {
     #[webidl(dictionary)]
-    formats: ClipboardUnsanitizedFormats,
+    formats: ClipboardReadOptions,
 }
 
 #[derive(webidl::WebIdlArgs)]

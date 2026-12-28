@@ -426,14 +426,19 @@ pub(in crate::context_bootstrap) fn invoke_stored_stream_size_algorithm<'s>(
         |scope, callback, receiver, arguments| {
             let result = call_function_result(scope, callback, receiver, arguments)?
                 .unwrap_or_else(|| v8::undefined(scope).into());
-            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-            let scope = try_catch.init();
-            match result.number_value(&scope) {
-                Some(number) => Ok(Some(v8::Number::new(&scope, number).into())),
-                None => Err(scope
-                    .exception()
-                    .unwrap_or_else(|| v8::undefined(&scope).into())),
-            }
+            let converted = {
+                let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+                let scope = try_catch.init();
+                match result.number_value(&scope) {
+                    Some(number) => Ok(Some(v8::Number::new(&scope, number).into())),
+                    None => Err(scope
+                        .exception()
+                        .unwrap_or_else(|| v8::undefined(&scope).into())),
+                }
+            };
+            // 转换失败的报错由调用方补方法前缀。
+            if let Err(error) = converted { moli_v8_util::mark_conversion_error(scope, error, ""); }
+            converted
         },
     )
 }

@@ -113,7 +113,8 @@ fn construct_event_subclass<'s>(
         "composed",
         v8::Boolean::new(scope, composed).into(),
     );
-    if let Some(capabilities) = init_value_property(scope, init, "sourceCapabilities") { define_event_property(scope, event, "sourceCapabilities", capabilities); }
+    // 只有 `UIEventInit` 及其子字典有这个成员；其他字典不能读它。
+    if members::has_ui_members(kind) && let Some(capabilities) = init_value_property(scope, init, "sourceCapabilities") { define_event_property(scope, event, "sourceCapabilities", capabilities); }
 
     match kind {
         EventSubclassKind::UiEvent => {

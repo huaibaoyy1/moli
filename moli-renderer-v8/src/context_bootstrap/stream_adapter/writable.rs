@@ -279,6 +279,9 @@ fn writable_stream_write_with_owner<'s>(
     let write_size = match writable_stream_write_size(scope, stream, chunk) {
         Ok(size) => size,
         Err(error) => {
+            if writer.is_some() && let Ok(object) = v8::Local::<v8::Object>::try_from(error) {
+                moli_v8_util::apply_exception_context(scope, object, "WritableStreamDefaultWriter", "write", 2);
+            }
             if let Some(readable) =
                 stream_slot_object(scope, stream, WRITABLE_STREAM_TARGET_READABLE_SLOT)
                 && !readable.is_null_or_undefined()
@@ -1925,28 +1928,7 @@ fn writable_stream_write_size<'s>(
     chunk: v8::Local<'s, v8::Value>,
 ) -> Result<f64, v8::Local<'s, v8::Value>> {
     let size = writable_stream_chunk_size(scope, stream, chunk)?;
-    let size = match size.to_number(scope) {
-        Some(size) => size.value(),
-        None => {
-            return Err(moli_v8_util::type_error(
-                scope,
-                v8str(
-                    scope,
-                    "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-                ),
-            ));
-        }
-    };
-    if moli_streams::numeric::validate_queue_size(size).is_err() {
-        return Err(moli_v8_util::range_error(
-            scope,
-            v8str(
-                scope,
-                "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-            ),
-        ));
-    }
-    Ok(size)
+    super::readable_state::validated_queue_size(scope, size)
 }
 
 fn record_writable_stream_write_size<'s>(

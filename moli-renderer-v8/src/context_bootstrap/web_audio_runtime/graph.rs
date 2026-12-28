@@ -130,7 +130,8 @@ pub(super) fn set_channel_count<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::
         "ChannelMergerNode" => (count != current).then(|| ("InvalidStateError", 11, format!("ChannelMerger: channelCount cannot be changed from {current}"))),
         "ScriptProcessorNode" => (count != current).then(|| ("NotSupportedError", 9, format!("channelCount cannot be changed from {current} to {count}"))),
         "ConvolverNode" | "DynamicsCompressorNode" | "PannerNode" | "StereoPannerNode" => (!(1..=2).contains(&count)).then(|| ("NotSupportedError", 9, format!("The channelCount provided ({count}) is outside the range [1, 2]."))),
-        "AudioDestinationNode" => {
+        // 只有实时上下文受输出设备限制，离线上下文按普通节点的范围检查。
+        "AudioDestinationNode" if !is_offline_destination(scope, node) => {
             let maximum = max_channel_count(scope, node);
             if count == 0 { Some(("NotSupportedError", 9, "The channel count cannot be set to 0.".to_owned())) }
             else { (count > maximum).then(|| ("IndexSizeError", 1, format!("The channel count provided ({count}) is outside the range [1, {maximum}]."))) }
@@ -169,6 +170,11 @@ pub(super) fn set_channel_interpretation<'s>(scope: &mut v8::PinScope<'s, '_>, n
     let interpretation = v8_string(scope, interpretation)?;
     set_private_value(scope, node, CHANNEL_INTERPRETATION, interpretation.into());
     Some(())
+}
+
+/// 目标节点是否属于离线上下文。
+fn is_offline_destination<'s>(scope: &mut v8::PinScope<'s, '_>, destination: v8::Local<'s, v8::Object>) -> bool {
+    web_audio_object_slot(scope, destination, CONTEXT).is_some_and(|context| web_audio_number_slot(scope, context, OFFLINE_AUDIO_CHANNEL_COUNT_SLOT).is_some())
 }
 
 /// 目标节点可用的最大声道数：离线上下文为渲染声道数，实时上下文按双声道设备处理。

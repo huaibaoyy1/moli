@@ -364,14 +364,9 @@ fn navigate_event_internal_flags_are_not_script_writable() {
         .eval(
             r##"
             (() => {
-              const destination = {
-                url: location.href,
-                key: "",
-                id: "",
-                index: 0,
-                sameDocument: true,
-                getState() { return null; }
-              };
+              let destination;
+              navigation.addEventListener("navigate", event => { destination = event.destination; event.preventDefault(); }, { once: true });
+              location.hash = "probe";
               const event = new NavigateEvent("navigate", {
                 destination,
                 signal: new AbortController().signal,

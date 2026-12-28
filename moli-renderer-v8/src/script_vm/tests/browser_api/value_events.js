@@ -15,9 +15,9 @@
       const blob = new realm.Blob(['value']);
       for (const [name, member, init, expected, order] of [
         ['AnimationEvent', 'animationName', {animationName:'name\uD800', elapsedTime:-0, pseudoElement:'::\uDC00'}, 'name\uD800',
-          ['bubbles','cancelable','composed','animationName','elapsedTime','pseudoElement']],
+          ['bubbles','cancelable','composed','animation','animationName','elapsedTime','pseudoElement']],
         ['TransitionEvent', 'propertyName', {propertyName:'name\uD800', elapsedTime:2.5, pseudoElement:'::\uDC00'}, 'name\uD800',
-          ['bubbles','cancelable','composed','elapsedTime','propertyName','pseudoElement']],
+          ['bubbles','cancelable','composed','animation','elapsedTime','propertyName','pseudoElement']],
         ['BlobEvent', 'data', {data:blob, timecode:123}, blob,
           ['bubbles','cancelable','composed','data','timecode']]
       ]) {
@@ -56,12 +56,12 @@
         try {
           new C('x', new Proxy(values,{get(target,key,receiver) {
             failedReads.push(key);
-            if (key === order[3]) throw marker;
+            if (key === member) throw marker;
             return Reflect.get(target,key,receiver);
           }}));
           throw new Error('not thrown');
         } catch(error) { assert(error === marker, name + ': exception identity'); }
-        assert(failedReads.join(',') === order.slice(0,4).join(','), name + ': short-circuit');
+        assert(failedReads.join(',') === order.slice(0, order.indexOf(member) + 1).join(','), name + ': short-circuit');
         if (name !== 'BlobEvent') {
           assert(event.pseudoElement === '::\uDC00', name + ': pseudo-element UTF-16');
           assert(Object.is(event.elapsedTime,init.elapsedTime), name + ': signed zero');

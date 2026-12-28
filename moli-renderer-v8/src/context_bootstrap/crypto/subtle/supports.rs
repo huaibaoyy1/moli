@@ -54,7 +54,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
                 promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
                 return;
             }
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -120,7 +120,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
             promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(name), "generateKey"));
         }
         WebCryptoKeyAlgorithm::Hmac => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -165,7 +165,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         WebCryptoKeyAlgorithm::RsaOaep
         | WebCryptoKeyAlgorithm::RsaPss
         | WebCryptoKeyAlgorithm::RsassaPkcs1V15 => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -225,7 +225,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
             resolve_crypto_key_pair_payloads(scope, &promise, private_key, public_key);
         }
         WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };

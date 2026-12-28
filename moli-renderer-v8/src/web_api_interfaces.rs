@@ -471,7 +471,6 @@ interfaces! {
     SpeechSynthesisVoice;
     StaticRange: NodeRange;
     Storage;
-    StorageAccessHandle;
     StorageBucket;
     StorageBucketManager;
     StorageEstimate;

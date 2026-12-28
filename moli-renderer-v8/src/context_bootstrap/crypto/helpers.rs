@@ -38,6 +38,11 @@ pub(super) fn crypto_algorithm_name<'s>(
     js_value_to_rust_string_lossy(scope, value).map(|value| value.to_ascii_lowercase()).ok_or(WebCryptoRejection::Thrown)
 }
 
+/// 读取算法参数所用的对象：字符串算法名没有任何参数，得到空对象，不把字符串自己的 `length` 当成参数。
+pub(super) fn algorithm_parameters<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Object>> {
+    v8::Local::<v8::Object>::try_from(value).ok().or_else(|| Some(moli_v8_util::new_null_prototype_object(scope)))
+}
+
 fn js_value_to_rust_string_lossy<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,

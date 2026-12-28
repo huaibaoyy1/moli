@@ -295,7 +295,7 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
         WebCryptoKeyAlgorithm::X448 => DeriveKeySource::X448,
         WebCryptoKeyAlgorithm::Ecdh => DeriveKeySource::Ecdh,
         WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -330,7 +330,7 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
             return;
         }
     };
-    let Some(derived_algorithm_object) = args.get(2).to_object(scope) else {
+    let Some(derived_algorithm_object) = algorithm_parameters(scope, args.get(2)) else {
         promise.reject_webcrypto(scope, WebCryptoRejection::Type);
         return;
     };

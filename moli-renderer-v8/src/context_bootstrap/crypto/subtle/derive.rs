@@ -29,7 +29,7 @@ pub(crate) fn derive_public_key_parameter<'s>(
     algorithm_value: v8::Local<'s, v8::Value>,
 ) -> Result<v8::Local<'s, v8::Object>, WebCryptoRejection> {
     const OWNER: &str = "EcdhKeyDeriveParams";
-    let algorithm_object = algorithm_value.to_object(scope).ok_or(WebCryptoRejection::Type)?;
+    let algorithm_object = algorithm_parameters(scope, algorithm_value).ok_or(WebCryptoRejection::Type)?;
     let public_key = algorithm_member(scope, algorithm_object, "public")?
         .ok_or(WebCryptoRejection::Type.member(OWNER, "public", "Missing required property"))?;
     subtle_crypto_key_value(scope, public_key).map_err(|_| WebCryptoRejection::Type.member(OWNER, "public", "Must be a CryptoKey"))
@@ -466,7 +466,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
             resolve_derived_bits(scope, &promise, bytes);
         }
         WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };

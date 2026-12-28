@@ -201,7 +201,7 @@ impl Default for ServiceWorkerNotificationMetadata {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ServiceWorkerNotificationAction {
     pub(crate) action: String,
     pub(crate) title: String,

@@ -217,10 +217,6 @@ pub(crate) fn crypto_subtle_wrap_operation_callback<'s>(
         }
     };
     let format = format.0;
-    if !subtle_key_format_is_valid(&format) {
-        throw_invalid_key_format(scope, &format);
-        return;
-    }
     let Ok(key) = subtle_crypto_key_arg(scope, args, 1) else {
         set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(1));
         return;
@@ -229,6 +225,11 @@ pub(crate) fn crypto_subtle_wrap_operation_callback<'s>(
         set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(2));
         return;
     };
+    // 两个密钥参数的类型检查先于密钥格式的取值检查。
+    if !subtle_key_format_is_valid(&format) {
+        throw_invalid_key_format(scope, &format);
+        return;
+    }
     let Some(promise) = PendingCryptoPromise::new(scope, rv) else {
         rv.set(v8::undefined(scope).into());
         return;
@@ -552,7 +553,7 @@ pub(crate) fn normalize_key_import_task<'s>(
             hash: rsa_import_hash_rejection(scope, algorithm)?,
         },
         WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa => {
-            let Some(algorithm_object) = algorithm.to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, algorithm) else {
                 return Err(WebCryptoRejection::Type);
             };
             KeyImportAlgorithm::Ec {

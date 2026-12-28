@@ -283,7 +283,7 @@ pub(crate) fn normalize_symmetric_operation_params_rejection<'s>(
     algorithm_value: v8::Local<'s, v8::Value>,
     algorithm: WebCryptoKeyAlgorithm,
 ) -> Result<NormalizedCipherOperationParams, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm_value) else {
         return Err(WebCryptoRejection::Type);
     };
     match algorithm {
@@ -488,6 +488,7 @@ pub(crate) fn rsa_key_gen_params<'s>(
         buffer_source_value_can_be_detached_to_empty(public_exponent),
     )
     .map_err(|_| missing)?;
+    let hash = required_hash_algorithm(scope, algorithm_object, OWNER)?;
     if !(MIN_RSA_MODULUS_LENGTH_BITS..=MAX_RSA_MODULUS_LENGTH_BITS).contains(&modulus_length_bits) {
         return Err(WebCryptoRejection::Operation.text("The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"));
     }
@@ -505,7 +506,6 @@ pub(crate) fn rsa_key_gen_params<'s>(
     ) {
         return Err(WebCryptoRejection::Operation.text("The \"publicExponent\" must be either 3 or 65537"));
     }
-    let hash = required_hash_algorithm(scope, algorithm_object, OWNER)?;
     Ok((modulus_length_bits, public_exponent, hash))
 }
 
@@ -513,7 +513,7 @@ pub(crate) fn rsa_import_hash_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
 ) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm_value) else {
         return Err(WebCryptoRejection::Type);
     };
     required_hash_algorithm(scope, algorithm_object, "RsaHashedImportParams")
@@ -523,7 +523,7 @@ pub(crate) fn rsa_pss_salt_length_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
 ) -> Result<usize, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm_value) else {
         return Err(WebCryptoRejection::Type);
     };
     required_numeric_member(scope, algorithm_object, "RsaPssParams", "saltLength", u32::MAX).map(|length| length as usize)
@@ -533,7 +533,7 @@ pub(crate) fn rsa_oaep_operation_label_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
 ) -> Result<Vec<u8>, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm_value) else {
         return Err(WebCryptoRejection::Type);
     };
     optional_buffer_source_member_with_max_rejection(
@@ -549,7 +549,7 @@ pub(crate) fn ecdsa_operation_hash_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
 ) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm_value) else {
         return Err(WebCryptoRejection::Type);
     };
     required_hash_algorithm(scope, algorithm_object, "EcdsaParams")
@@ -1203,7 +1203,7 @@ pub(crate) fn hmac_import_params_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm: v8::Local<'s, v8::Value>,
 ) -> Result<HmacImportParams, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm.to_object(scope) else {
+    let Some(algorithm_object) = algorithm_parameters(scope, algorithm) else {
         return Err(WebCryptoRejection::Type);
     };
     let hash = required_hash_algorithm(scope, algorithm_object, "HmacImportParams")?;

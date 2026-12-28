@@ -1582,8 +1582,7 @@ async fn network_dedicated_worker_storage_access_opfs_handle_clone_reuses_partit
         r#"
         globalThis.__opfsWorkerCloneProbe = "pending";
         (async () => {
-          const access = await document.requestStorageAccess({ getDirectory: true });
-          const root = await access.getDirectory();
+          const root = await navigator.storage.getDirectory();
           const file = await root.getFileHandle("worker-clone.txt", { create: true });
           const writer = await file.createWritable();
           await writer.write("page bytes");

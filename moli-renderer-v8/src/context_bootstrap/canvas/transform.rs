@@ -3,7 +3,7 @@
 use crate::{util::throw_type_error, webidl};
 
 #[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "DOMMatrixInit")]
+#[webidl(prefix = "DOMMatrix2DInit")]
 struct TransformInit {
     a: Option<f64>,
     b: Option<f64>,
@@ -59,6 +59,11 @@ pub(super) fn set_transform_arguments<'s>(
 
 /// 解析 `DOMMatrix2DInit`；缺省为单位矩阵，别名冲突或转换失败已抛出异常时返回 None。
 pub(super) fn transform_init<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, prefix: &'static str) -> Option<[f64; 6]> {
+    // `setTransform` 声明的参数是 `DOMMatrixInit`，只有成员按 `DOMMatrix2DInit` 报错。
+    if prefix.ends_with(".setTransform") && !value.is_null_or_undefined() && !value.is_object() {
+        throw_type_error(scope, "The provided value is not of type 'DOMMatrixInit'.");
+        return None;
+    }
     let init = match webidl::parse_dictionary::<TransformInit>(
         scope,
         value,

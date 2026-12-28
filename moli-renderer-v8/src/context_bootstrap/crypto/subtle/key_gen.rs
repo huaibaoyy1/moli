@@ -23,6 +23,12 @@ pub(crate) fn crypto_subtle_digest_callback<'s>(
         return;
     };
     let data_preflight = buffer_source_value_can_be_detached_to_empty(args.get(1));
+    // 数据的类型检查先于算法解析，内容则在算法解析之后读取。
+    if !data_preflight {
+        let rejection = webidl::fixed_buffer_error(args.get(1), "ArrayBufferView").map_or(WebCryptoRejection::BufferArgument, |message| WebCryptoRejection::fixed_buffer(&message));
+        promise.reject_webcrypto(scope, rejection);
+        return;
+    }
     let algorithm = match crypto_algorithm_name(scope, args.get(0)) {
         Ok(name) => name,
         Err(rejection) => {

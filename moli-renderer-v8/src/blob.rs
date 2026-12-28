@@ -16,9 +16,7 @@ const BLOB_ID_SLOT: &str = "__lmBlobId";
 
 mod parts;
 mod read;
-pub(crate) use parts::{
-    BlobLineEndingsWebIdl, BlobParts, BlobPropertyBag, required_blob_parts_argument,
-};
+pub(crate) use parts::{BlobParts, BlobPropertyBag, required_blob_parts_argument};
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Blob")]

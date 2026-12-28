@@ -199,3 +199,54 @@ new DOMMatrix('foo(1)')	SyntaxError: Failed to construct 'DOMMatrix': Failed to 
 new DOMMatrix().setMatrixValue('foo')	SyntaxError: Failed to execute 'setMatrixValue' on 'DOMMatrix': Failed to parse 'foo'.
 new DOMMatrix().setMatrixValue('translate(1rem)')	SyntaxError: Failed to execute 'setMatrixValue' on 'DOMMatrix': Values must be resolvable at parse time
 new OffscreenCanvas(1,1).transferToImageBitmap()	InvalidStateError: Failed to execute 'transferToImageBitmap' on 'OffscreenCanvas': Cannot transfer an ImageBitmap from an OffscreenCanvas with no context
+new File([],'b',{lastModified:Symbol()})	TypeError: Failed to construct 'File': Failed to read the 'lastModified' property from 'FilePropertyBag': Cannot convert a Symbol value to a number
+new File([],'b',{type:Symbol()})	TypeError: Failed to construct 'File': Failed to read the 'type' property from 'BlobPropertyBag': Cannot convert a Symbol value to a string
+new Touch({identifier:Symbol(),target:document})	TypeError: Failed to construct 'Touch': Failed to read the 'identifier' property from 'TouchInit': Cannot convert a Symbol value to a number
+new Touch({identifier:1,target:1})	TypeError: Failed to construct 'Touch': Failed to read the 'target' property from 'TouchInit': Failed to convert value to 'EventTarget'.
+new Touch({})	TypeError: Failed to construct 'Touch': Failed to read the 'identifier' property from 'TouchInit': Required member is undefined.
+new StaticRange({})	TypeError: Failed to construct 'StaticRange': Failed to read the 'endContainer' property from 'StaticRangeInit': Required member is undefined.
+new StaticRange(null)	TypeError: Failed to construct 'StaticRange': The provided value is not of type 'StaticRangeInit'.
+new MediaStreamEvent('a',{stream:1})	TypeError: Failed to construct 'MediaStreamEvent': Failed to read the 'stream' property from 'MediaStreamEventInit': Failed to convert value to 'MediaStream'.
+new PictureInPictureEvent('a',{})	TypeError: Failed to construct 'PictureInPictureEvent': Failed to read the 'pictureInPictureWindow' property from 'PictureInPictureEventInit': Required member is undefined.
+new PictureInPictureEvent('a',null)	TypeError: Failed to construct 'PictureInPictureEvent': The provided value is not of type 'PictureInPictureEventInit'.
+new PictureInPictureEvent('a',{pictureInPictureWindow:1})	TypeError: Failed to construct 'PictureInPictureEvent': Failed to read the 'pictureInPictureWindow' property from 'PictureInPictureEventInit': Failed to convert value to 'PictureInPictureWindow'.
+AbortSignal.any([1])	TypeError: Failed to execute 'any' on 'AbortSignal': Failed to convert value to 'AbortSignal'.
+new Path2D().addPath(new Path2D(),1)	TypeError: Failed to execute 'addPath' on 'Path2D': The provided value is not of type 'DOMMatrix2DInit'.
+new Path2D().addPath(new Path2D(),{a:1,m11:2})	TypeError: Failed to execute 'addPath' on 'Path2D': Property mismatch on matrix initialization.
+new DOMMatrix().multiply('x')	TypeError: Failed to execute 'multiply' on 'DOMMatrixReadOnly': The provided value is not of type 'DOMMatrixInit'.
+DOMMatrix.fromMatrix('x')	TypeError: Failed to execute 'fromMatrix' on 'DOMMatrix': The provided value is not of type 'DOMMatrixInit'.
+DOMMatrixReadOnly.fromMatrix('x')	TypeError: Failed to execute 'fromMatrix' on 'DOMMatrixReadOnly': The provided value is not of type 'DOMMatrixInit'.
+new DOMPoint().matrixTransform(1)	TypeError: Failed to execute 'matrixTransform' on 'DOMPointReadOnly': The provided value is not of type 'DOMMatrixInit'.
+(()=>{const o=new OfflineAudioContext(1,1,8000);o.destination.channelCount=0})()	NotSupportedError: Failed to set the 'channelCount' property on 'AudioNode': The channel count provided (0) is outside the range [1, 32].
+(()=>{const o=new OfflineAudioContext(1,1,8000);o.destination.channelCount=33})()	NotSupportedError: Failed to set the 'channelCount' property on 'AudioNode': The channel count provided (33) is outside the range [1, 32].
+new OffscreenCanvas(4,4).getContext('2d').createImageData(0,0,{colorSpace:'x'})	TypeError: Failed to execute 'createImageData' on 'OffscreenCanvasRenderingContext2D': Failed to read the 'colorSpace' property from 'ImageDataSettings': The provided value 'x' is not a valid enum value of type PredefinedColorSpace.
+new OffscreenCanvas(4,4).getContext('2d').getImageData(0,0,1)	TypeError: Failed to execute 'getImageData' on 'OffscreenCanvasRenderingContext2D': 4 arguments required, but only 3 present.
+new OffscreenCanvas(4,4).getContext('2d').getImageData(0,0,1,1,1)	TypeError: Failed to execute 'getImageData' on 'OffscreenCanvasRenderingContext2D': The provided value is not of type 'ImageDataSettings'.
+new OffscreenCanvas(4,4).getContext('2d').putImageData(1,1,1,1,1)	TypeError: Failed to execute 'putImageData' on 'OffscreenCanvasRenderingContext2D': Overload resolution failed.
+new OffscreenCanvas(4,4).getContext('2d').isPointInPath(1,1,1,1)	TypeError: Failed to execute 'isPointInPath' on 'OffscreenCanvasRenderingContext2D': parameter 1 is not of type 'Path2D'.
+new OffscreenCanvas(4,4).getContext('2d').stroke(undefined)	TypeError: Failed to execute 'stroke' on 'OffscreenCanvasRenderingContext2D': parameter 1 is not of type 'Path2D'.
+new ImageData(0,1)	IndexSizeError: Failed to construct 'ImageData': The source width is zero or not a number.
+new ImageData(1,1,{pixelFormat:'x'})	TypeError: Failed to construct 'ImageData': Failed to read the 'pixelFormat' property from 'ImageDataSettings': The provided value 'x' is not a valid enum value of type ImageDataPixelFormat.
+new ImageData(new Uint8ClampedArray(3),1)	InvalidStateError: Failed to construct 'ImageData': The input data length is not a multiple of 4.
+new VideoFrame(new OffscreenCanvas(1,1),{timestamp:1})	InvalidStateError: Failed to construct 'VideoFrame': Invalid source state
+new VideoFrame({})	TypeError: Failed to construct 'VideoFrame': The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'.
+new VideoFrame({},{})	TypeError: Failed to construct 'VideoFrame': Overload resolution failed.
+new VideoFrame(new Uint8Array(4),1)	TypeError: Failed to construct 'VideoFrame': The provided value is not of type 'VideoFrameBufferInit'.
+new VideoFrame(new Uint8Array(4),{})	TypeError: Failed to construct 'VideoFrame': Failed to read the 'codedHeight' property from 'VideoFrameBufferInit': Required member is undefined.
+new VideoFrame(new Uint8Array(4),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1})	TypeError: Failed to construct 'VideoFrame': data is not large enough.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:0,codedHeight:4,timestamp:1})	TypeError: Failed to construct 'VideoFrame': codedWidth must be nonzero.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:40000,codedHeight:4,timestamp:1})	TypeError: Failed to construct 'VideoFrame': Coded size 40000 x 4 exceeds implementation limit.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:NaN})	TypeError: Failed to construct 'VideoFrame': Failed to read the 'timestamp' property from 'VideoFrameBufferInit': Value is not of type 'long long'.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1,colorSpace:{matrix:'x'}})	TypeError: Failed to construct 'VideoFrame': Failed to read the 'colorSpace' property from 'VideoFrameBufferInit': Failed to read the 'matrix' property from 'VideoColorSpaceInit': The provided value 'x' is not a valid enum value of type VideoMatrixCoefficients.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1,layout:[{}]})	TypeError: Failed to construct 'VideoFrame': Failed to read the 'layout' property from 'VideoFrameBufferInit': Failed to read the 'offset' property from 'PlaneLayout': Required member is undefined.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1,layout:[]})	TypeError: Failed to construct 'VideoFrame': Invalid layout. Expected 1 planes, found 0.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1,visibleRect:{x:0,y:0,width:9,height:2}})	TypeError: Failed to construct 'VideoFrame': Invalid visibleRect. right 9 exceeds codedWidth 4.
+new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1,displayWidth:1})	TypeError: Failed to construct 'VideoFrame': displayWidth specified without displayHeight.
+(()=>{const f=new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1});f.close();f.clone()})()	InvalidStateError: Failed to execute 'clone' on 'VideoFrame': Cannot clone closed VideoFrame.
+(()=>{const f=new VideoFrame(new Uint8Array(64),{format:'RGBA',codedWidth:4,codedHeight:4,timestamp:1});f.allocationSize({format:'I420'})})()	NotSupportedError: Failed to execute 'allocationSize' on 'VideoFrame': copyTo() doesn't support explicit copy to non-RGB formats. Remove format parameter to use VideoFrame's pixel format.
+new EncodedVideoChunk({type:'key',timestamp:NaN,data:new Uint8Array(1)})	TypeError: Failed to construct 'EncodedVideoChunk': Failed to read the 'timestamp' property from 'EncodedVideoChunkInit': Value is not of type 'long long'.
+new EncodedAudioChunk({type:'key',timestamp:0,duration:-1,data:new Uint8Array(1)})	TypeError: Failed to construct 'EncodedAudioChunk': Failed to read the 'duration' property from 'EncodedAudioChunkInit': Value is outside the 'unsigned long long' value range.
+new Notification('a',{silent:true,vibrate:1})	TypeError: Failed to construct 'Notification': Silent notifications must not specify vibration patterns.
+new Notification('a',{renotify:true})	TypeError: Failed to construct 'Notification': Notifications which set the renotify flag must specify a non-empty tag.
+new Notification('a',{actions:[{}]})	TypeError: Failed to construct 'Notification': Failed to read the 'actions' property from 'NotificationOptions': Failed to read the 'action' property from 'NotificationAction': Required member is undefined.
+new URLPattern('(')	TypeError: Failed to construct 'URLPattern': Relative constructor string '(' must have a base URL passed as the second argument.

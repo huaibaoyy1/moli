@@ -69,12 +69,12 @@ pub(in crate::context_bootstrap) fn dom_matrix_argument_components<'s>(
     if index >= args.length() || args.get(index).is_null_or_undefined() {
         return Some(DomMatrixComponents::identity());
     }
-    if !args.get(index).is_object() {
+    let Ok(init) = v8::Local::<v8::Object>::try_from(args.get(index)) else {
         crate::util::throw_type_error(scope, "The provided value is not of type 'DOMMatrixInit'.");
         return None;
-    }
+    };
     let matrix = build_dom_matrix_identity_object(scope);
-    if !apply_dom_matrix_init(scope, matrix, args.get(index)) {
+    if !apply_dom_matrix_dictionary(scope, matrix, init) {
         return None;
     }
     Some(dom_matrix_components(scope, matrix))
@@ -452,42 +452,7 @@ fn apply_dom_matrix_init<'s>(
         set_dom_matrix_components(scope, matrix, components);
         return true;
     }
-    if let Ok(object) = v8::Local::<v8::Object>::try_from(init) {
-        let mut given: Vec<(&str, f64)> = Vec::new();
-        for attribute in DOM_MATRIX_MUTABLE_ATTRIBUTES {
-            if let DomMatrixAttributeKind::Number(slot) = attribute.kind {
-                match property_number(scope, object, attribute.name, "DOMMatrixInit") {
-                    Some(Some(value)) => {
-                        given.push((attribute.name, value));
-                        set_dom_matrix_slot(scope, matrix, slot, value);
-                    }
-                    Some(None) => {}
-                    None => return false,
-                }
-            }
-        }
-        let member = |name: &str| given.iter().find(|(given, _)| *given == name).map(|(_, value)| *value);
-        // 同一元素的两种写法必须同值（SameValueZero）。
-        let mismatched = [("a", "m11"), ("b", "m12"), ("c", "m21"), ("d", "m22"), ("e", "m41"), ("f", "m42")].iter().any(|(short, long)| {
-            matches!((member(short), member(long)), (Some(short), Some(long)) if short != long && !(short.is_nan() && long.is_nan()))
-        });
-        if mismatched {
-            throw_type_error(scope, "Property mismatch on matrix initialization.");
-            return false;
-        }
-        let Some(is_2d) = object.get(scope, v8str(scope, "is2D").into()) else { return false };
-        let is_3d = given.iter().any(|(name, value)| match *name {
-            "m13" | "m14" | "m23" | "m24" | "m31" | "m32" | "m34" | "m43" => *value != 0.0,
-            "m33" | "m44" => *value != 1.0,
-            _ => false,
-        });
-        if is_2d.is_true() && is_3d {
-            throw_type_error(scope, "The is2D member is set to true but the input matrix is a 3d matrix.");
-            return false;
-        }
-        return true;
-    }
-
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(init) { return apply_dom_matrix_dictionary(scope, matrix, object); }
     match webidl::convert::<webidl::DomString>(
         scope,
         init,
@@ -502,6 +467,43 @@ fn apply_dom_matrix_init<'s>(
             false
         }
     }
+}
+
+/// 按 `DOMMatrixInit` 字典写入矩阵；数组等其他对象也只当字典读取。转换失败或别名冲突时已抛出异常并返回 false。
+fn apply_dom_matrix_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, matrix: v8::Local<'s, v8::Object>, object: v8::Local<'s, v8::Object>) -> bool {
+    let mut given: Vec<(&str, f64)> = Vec::new();
+    for attribute in DOM_MATRIX_MUTABLE_ATTRIBUTES {
+        if let DomMatrixAttributeKind::Number(slot) = attribute.kind {
+            match property_number(scope, object, attribute.name, "DOMMatrixInit") {
+                Some(Some(value)) => {
+                    given.push((attribute.name, value));
+                    set_dom_matrix_slot(scope, matrix, slot, value);
+                }
+                Some(None) => {}
+                None => return false,
+            }
+        }
+    }
+    let member = |name: &str| given.iter().find(|(given, _)| *given == name).map(|(_, value)| *value);
+    // 同一元素的两种写法必须同值（SameValueZero）。
+    let mismatched = [("a", "m11"), ("b", "m12"), ("c", "m21"), ("d", "m22"), ("e", "m41"), ("f", "m42")].iter().any(|(short, long)| {
+        matches!((member(short), member(long)), (Some(short), Some(long)) if short != long && !(short.is_nan() && long.is_nan()))
+    });
+    if mismatched {
+        throw_type_error(scope, "Property mismatch on matrix initialization.");
+        return false;
+    }
+    let Some(is_2d) = object.get(scope, v8str(scope, "is2D").into()) else { return false };
+    let is_3d = given.iter().any(|(name, value)| match *name {
+        "m13" | "m14" | "m23" | "m24" | "m31" | "m32" | "m34" | "m43" => *value != 0.0,
+        "m33" | "m44" => *value != 1.0,
+        _ => false,
+    });
+    if is_2d.is_true() && is_3d {
+        throw_type_error(scope, "The is2D member is set to true but the input matrix is a 3d matrix.");
+        return false;
+    }
+    true
 }
 
 /// 文本里是否有百分比或相对长度单位（数字后面紧跟非绝对单位）。

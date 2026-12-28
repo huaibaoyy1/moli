@@ -222,7 +222,7 @@ pub(super) fn drawing_path<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Func
         return Some(state);
     }
     // 传了两个参数时只剩 `(Path2D, 规则)` 这一种重载。
-    if accepts_rule && args.length() < 2 { fill_rule(scope, receiver, args.get(0), method)?; } else if accepts_rule || !args.get(0).is_undefined() {
+    if accepts_rule && args.length() < 2 { fill_rule(scope, receiver, args.get(0), method)?; } else if args.length() > 0 {
         let interface = interface_name(scope, receiver);
         throw_type_error(scope, &format!("Failed to execute '{method}' on '{interface}': parameter 1 is not of type 'Path2D'."));
         return None;
@@ -235,6 +235,11 @@ fn point_test<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackA
     let method = if stroke { "isPointInStroke" } else { "isPointInPath" };
     let receiver = args.this();
     let path = path_argument(scope, args.get(0));
+    // 参数多到只剩带路径的重载时，第一个参数必须是 Path2D。
+    if path.is_none() && args.length() >= if stroke { 3 } else { 4 } {
+        throw_type_error(scope, "parameter 1 is not of type 'Path2D'.");
+        return None;
+    }
     let shift = i32::from(path.is_some());
     let (x, y) = (args.get(shift).number_value(scope)?, args.get(shift + 1).number_value(scope)?);
     let even_odd = if stroke { false } else { fill_rule(scope, receiver, args.get(shift + 2), method)? };
@@ -277,6 +282,22 @@ pub(super) fn pattern_source<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Lo
     known.then_some(("an image", false))
 }
 
+/// 是否为 `CanvasImageSource`。
+pub(in crate::context_bootstrap) fn is_canvas_image_source<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> bool {
+    pattern_source(scope, object.into()).is_some()
+}
+
+/// 检查图像源是否还有内容：已转移或关闭的、尺寸为 0 的画布抛 InvalidStateError 并返回 false。`source` 是 `pattern_source` 的结果。
+pub(super) fn image_source_usable<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, (label, empty): (&'static str, bool)) -> bool {
+    let detached = v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| {
+        super::super::offscreen::offscreen_canvas_is_detached(scope, object)
+            || web_api_interfaces::ImageBitmap::is_instance(scope, object) && super::super::image_bitmap::image_bitmap_dimensions(scope, object) == (0, 0)
+    });
+    let message = if detached { "The image source is detached".to_owned() } else if empty { format!("The image argument is {label} element with a width or height of 0.") } else { return true };
+    webidl::throw_dom_exception(scope, "InvalidStateError", &message);
+    false
+}
+
 fn create_pattern<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'_, v8::Value>) {
     let interface = interface_name(scope, args.this());
     let Some((label, empty)) = pattern_source(scope, args.get(0)) else {
@@ -288,10 +309,7 @@ fn create_pattern<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallb
         webidl::throw_dom_exception(scope, "SyntaxError", &format!("The provided type ('{kind}') is not one of 'repeat', 'no-repeat', 'repeat-x', or 'repeat-y'."));
         return;
     }
-    if empty {
-        webidl::throw_dom_exception(scope, "InvalidStateError", &format!("The image argument is {label} element with a width or height of 0."));
-        return;
-    }
+    if !image_source_usable(scope, args.get(0), (label, empty)) { return; }
     let pattern = v8::Object::new(scope);
     if let Some(prototype) = global_constructor_prototype(scope, "CanvasPattern") { pattern.set_prototype(scope, prototype.into()); }
     if web_api_interfaces::CanvasPattern::DESCRIPTOR.initialize(scope, pattern).is_ok() { rv.set(pattern.into()); }

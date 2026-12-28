@@ -255,31 +255,6 @@ pub(in crate::context_bootstrap) fn resolve_opfs_root<'s>(
     );
 }
 
-pub(in crate::context_bootstrap) fn resolve_opfs_root_with_handle_access<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-    locator: StorageBucketLocator,
-    handle_access: OpfsHandleAccessContext,
-) {
-    let (service, key, _) =
-        match service_for_locator_with_handle_access(scope, &locator, &handle_access) {
-            Ok(values) => values,
-            Err(error) => {
-                reject_handle_access_error(scope, resolver, error);
-                return;
-            }
-        };
-    dispatch_opfs_task(
-        scope,
-        resolver,
-        locator,
-        service,
-        Some(handle_access),
-        move |opfs| opfs.ensure_root(&key),
-        OpfsTaskResult::GetRoot,
-    );
-}
-
 fn build_handle_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     locator: &StorageBucketLocator,

@@ -144,6 +144,11 @@ fn readable_stream_controller_enqueue_callback<'s>(
                     stream_slot_object(scope, args.this(), STREAM_CONTROLLER_WRITABLE_STREAM_SLOT)
                 {
                     error = readable_stream_error(scope, stream).unwrap_or(error);
+                    // Chrome 先在内部入队步骤补一次前缀，再由外层方法补一次。
+                    if let Ok(object) = v8::Local::<v8::Object>::try_from(error) {
+                        moli_v8_util::apply_exception_context(scope, object, "TransformStreamDefaultController", "enqueue", 2);
+                        moli_v8_util::mark_error_context_pending(scope, error);
+                    }
                     error_transform_stream_with_value(scope, writable, stream, error);
                 }
                 scope.throw_exception(error);

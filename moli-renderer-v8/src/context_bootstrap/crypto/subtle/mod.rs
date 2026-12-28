@@ -36,7 +36,7 @@ use crate::{
 };
 
 use super::helpers::{
-    PendingCryptoPromise, WebCryptoRejection, crypto_algorithm_name, set_rejected_webcrypto_promise,
+    PendingCryptoPromise, WebCryptoRejection, algorithm_parameters, crypto_algorithm_name, set_rejected_webcrypto_promise,
 };
 use super::keys::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, build_hmac_algorithm_object,

@@ -76,34 +76,24 @@ fn readable_stream_enqueue_size<'s>(
             return Err(EnqueueChunkError::Strategy(error));
         }
     };
-    let size = match size.to_number(scope) {
-        Some(size) => size.value(),
-        None => {
-            let fallback_error = moli_v8_util::type_error(
-                scope,
-                v8str(
-                    scope,
-                    "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-                ),
-            );
-            let stream_error = readable_stream_error(scope, stream).unwrap_or(fallback_error);
-            error_stream(scope, stream, stream_error);
-            return Err(EnqueueChunkError::Strategy(fallback_error));
-        }
-    };
-    if moli_streams::numeric::validate_queue_size(size).is_err() {
-        let fallback_error = moli_v8_util::range_error(
-            scope,
-            v8str(
-                scope,
-                "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-            ),
-        );
-        let stream_error = readable_stream_error(scope, stream).unwrap_or(fallback_error);
+    validated_queue_size(scope, size).map_err(|error| {
+        let stream_error = readable_stream_error(scope, stream).unwrap_or(error);
         error_stream(scope, stream, stream_error);
-        return Err(EnqueueChunkError::Strategy(fallback_error));
-    };
-    Ok(size)
+        EnqueueChunkError::Strategy(error)
+    })
+}
+
+/// 检查排队策略 `size()` 的返回值；非法时返回尚未补方法前缀的错误，由抛出或拒绝的一方补全。
+pub(in crate::context_bootstrap::stream_adapter) fn validated_queue_size<'s>(scope: &mut v8::PinScope<'s, '_>, size: v8::Local<'s, v8::Value>) -> Result<f64, v8::Local<'s, v8::Value>> {
+    // 策略回调的结果已转换为数字，这里只需检查范围。
+    let size = size.number_value(scope).unwrap_or(f64::NAN);
+    if moli_streams::numeric::validate_queue_size(size).is_ok() { return Ok(size); }
+    let error = moli_v8_util::range_error(
+        scope,
+        v8str(scope, "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"),
+    );
+    moli_v8_util::mark_error_context_pending(scope, error);
+    Err(error)
 }
 
 /// 控制器不能再入队或关闭时的报错正文，与 Chrome 一致；`closing` 表示正在调用 `close()`。

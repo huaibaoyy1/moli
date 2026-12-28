@@ -67,7 +67,7 @@ fn dictionaries(kind: EventSubclassKind) -> &'static [Dictionary] {
             ("navigationType", Enum("NavigationType", NAVIGATION_TYPES), Optional), ("signal", Instance("AbortSignal"), Required),
             ("sourceElement", Instance("Element"), Nullable), ("userInitiated", Boolean, Optional),
         ])],
-        Kind::CloseEvent => &[("CloseEventInit", &[("code", UnsignedShort, Optional), ("reason", Text, Optional), ("wasClean", Boolean, Optional)])],
+        Kind::CloseEvent => &[("CloseEventInit", &[("code", UnsignedShort, Optional), ("reason", UsvText, Optional), ("wasClean", Boolean, Optional)])],
         Kind::CommandEvent => &[("CommandEventInit", &[("command", Text, Optional), ("source", Instance("Element"), Nullable)])],
         Kind::ToggleEvent => &[("ToggleEventInit", &[("newState", Text, Optional), ("oldState", Text, Optional), ("source", Instance("Element"), Nullable)])],
         Kind::InterestEvent => &[("InterestEventInit", &[("source", Instance("Element"), Nullable)])],
@@ -75,6 +75,11 @@ fn dictionaries(kind: EventSubclassKind) -> &'static [Dictionary] {
         Kind::TrackEvent => &[("TrackEventInit", &[("track", Track, Nullable)])],
         _ => &[],
     }
+}
+
+/// 事件的初始化字典是否继承 `UIEventInit`。
+pub(super) fn has_ui_members(kind: EventSubclassKind) -> bool {
+    dictionaries(kind).first().is_some_and(|(name, _)| *name == UI.0)
 }
 
 const NAVIGATION_TYPES: &[&str] = &["push", "replace", "reload", "traverse"];

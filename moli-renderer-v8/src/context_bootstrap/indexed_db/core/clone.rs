@@ -9,6 +9,7 @@ use crate::{
     structured_clone::{
         BlobClonePayload, HOST_OBJECT_TAG_BLOB, HOST_OBJECT_TAG_CRYPTO_KEY,
         HOST_OBJECT_TAG_FILE_SYSTEM_HANDLE, HOST_OBJECT_TAG_IMAGE_DATA,
+        HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16,
         blob_clone_payload_from_object, build_blob_object_from_clone_payload,
         read_crypto_key_payload, read_image_data_payload, write_crypto_key_payload,
         write_image_data_payload,
@@ -135,7 +136,8 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
             return None;
         }
         match tag {
-            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer),
+            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer, false),
+            HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 => read_image_data_payload(scope, deserializer, true),
             HOST_OBJECT_TAG_CRYPTO_KEY => {
                 read_crypto_key_payload(scope, deserializer).or_else(|| {
                     crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB CryptoKey.", "DataCloneError");

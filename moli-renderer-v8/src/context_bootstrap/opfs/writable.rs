@@ -527,7 +527,7 @@ fn writable_error_value<'s>(
             crate::context_bootstrap::new_dom_exception_value(scope, &message, name),
         ),
         WritableSinkError::WebIdl(error) if error.is_pending_exception() => None,
-        WritableSinkError::WebIdl(error) => v8::String::new(scope, &error.to_string())
+        WritableSinkError::WebIdl(error) => v8::String::new(scope, &format!("Failed to execute 'write' on 'FileSystemWritableFileStream': {error}"))
             .map(|message| moli_v8_util::type_error(scope, message)),
         WritableSinkError::Access(error) => Some(handle_access_error_value(scope, error)),
         WritableSinkError::Backend(OpfsError::InvalidState) => {

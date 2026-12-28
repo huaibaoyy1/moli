@@ -51,6 +51,8 @@ const HOST_OBJECT_TAG_TRANSFORM_STREAM: u32 = 10;
 const HOST_OBJECT_TAG_GEOMETRY: u32 = 11;
 const HOST_OBJECT_TAG_OFFSCREEN_CANVAS: u32 = 12;
 const HOST_OBJECT_TAG_IMAGE_BITMAP: u32 = 13;
+/// 16 位浮点像素的 `ImageData`；8 位格式沿用原标签，已存储的数据仍可读取。
+pub(crate) const HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16: u32 = 14;
 const HOST_OBJECT_TAG_TRANSFERRED_MESSAGE_PORT: u32 = 22;
 const GEOMETRY_KIND_DOM_RECT_READONLY: u32 = 2;
 const GEOMETRY_KIND_DOM_RECT: u32 = 3;
@@ -674,7 +676,8 @@ impl v8::ValueDeserializerImpl for WireDeserializer {
                 }
                 Some(build_dom_rect_clone_object(scope, mutable, values))
             }
-            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer),
+            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer, false),
+            HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 => read_image_data_payload(scope, deserializer, true),
             HOST_OBJECT_TAG_CRYPTO_KEY => {
                 read_crypto_key_payload(scope, deserializer).or_else(|| {
                     throw_data_clone_exception(
@@ -883,7 +886,7 @@ pub(crate) fn write_image_data_payload(
     serializer: &dyn v8::ValueSerializerHelper,
     payload: ImageDataClonePayload,
 ) {
-    serializer.write_uint32(HOST_OBJECT_TAG_IMAGE_DATA);
+    serializer.write_uint32(if payload.float16 { HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 } else { HOST_OBJECT_TAG_IMAGE_DATA });
     serializer.write_uint32(payload.width);
     serializer.write_uint32(payload.height);
     write_raw_vec(serializer, payload.color_space.as_bytes());
@@ -893,6 +896,7 @@ pub(crate) fn write_image_data_payload(
 pub(crate) fn read_image_data_payload<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     deserializer: &dyn v8::ValueDeserializerHelper,
+    float16: bool,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let mut width = 0;
     let mut height = 0;
@@ -913,6 +917,7 @@ pub(crate) fn read_image_data_payload<'s>(
             width,
             height,
             color_space,
+            float16,
             bytes,
         },
     )

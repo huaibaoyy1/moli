@@ -402,6 +402,8 @@ pub(crate) fn cancel_readable_stream<'s>(
         finish_readable_stream_close(scope, stream);
     } else {
         close_stream(scope, stream);
+        // 由取消而关闭，不是控制器请求的，之后入队的报错不同。
+        set_readable_stream_pull_state_bit(scope, stream, READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER, false);
     }
     if let Some(cancel_algorithm) = readable_stream_controller_algorithm_value(
         scope,

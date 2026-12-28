@@ -9,12 +9,18 @@ use super::*;
 pub(in crate::context_bootstrap) enum Type {
     Any,
     Text,
+    /// `USVString`：孤立代理项换成 U+FFFD。
+    UsvText,
     Boolean,
     Short,
     UnsignedShort,
     UnsignedLong,
     Long,
     Double,
+    /// 允许 NaN 与无穷大的双精度浮点数。
+    UnrestrictedDouble,
+    /// 带 `[EnforceRange]` 的整数：类型名、最小值、最大值。
+    EnforceRange(&'static str, f64, f64),
     /// 单精度浮点数。
     Float,
     Function,
@@ -30,22 +36,28 @@ pub(in crate::context_bootstrap) enum Type {
     /// 音频、文本或视频轨道。
     Track,
     CssNumeric,
+    /// 嵌套字典：字典名与成员；保存为只含已转换成员的新对象。
+    Dictionary(&'static str, &'static [Member]),
+    /// 元素都是指定字典的可迭代对象，保存为数组。
+    SequenceOfDictionary(&'static str, &'static [Member]),
 }
 
 /// 缺省时的取值；`Required` 表示必填。
 #[derive(Clone, Copy)]
-enum Absent { Required, Value(Initial) }
+pub(in crate::context_bootstrap) enum Absent { Required, Value(Initial) }
 
 /// 字典成员：声明它的字典、成员名、类型、缺省值；同一字典内按字母序。
-type Member = (&'static str, &'static str, Type, Absent);
+pub(in crate::context_bootstrap) type Member = (&'static str, &'static str, Type, Absent);
 
-const NULL: Absent = Absent::Value(Initial::Null);
-const ZERO: Absent = Absent::Value(Initial::Number(0.0));
-const EMPTY: Absent = Absent::Value(Initial::Text(""));
-const NO: Absent = Absent::Value(Initial::Bool(false));
-const LIST: Absent = Absent::Value(Initial::List);
-const REQUIRED: Absent = Absent::Required;
+pub(super) const NULL: Absent = Absent::Value(Initial::Null);
+pub(super) const ZERO: Absent = Absent::Value(Initial::Number(0.0));
+pub(super) const EMPTY: Absent = Absent::Value(Initial::Text(""));
+pub(super) const NO: Absent = Absent::Value(Initial::Bool(false));
+pub(super) const LIST: Absent = Absent::Value(Initial::List);
+pub(super) const REQUIRED: Absent = Absent::Required;
 const USB_STATUS: Type = Type::Enum("USBTransferStatus", &["ok", "stall", "babble"]);
+pub(super) const TIMESTAMP: Type = Type::EnforceRange("long long", -9_007_199_254_740_991.0, 9_007_199_254_740_991.0);
+pub(super) const DURATION: Type = Type::EnforceRange("unsigned long long", 0.0, 9_007_199_254_740_991.0);
 const CHUNK_TYPE: &[&str] = &["key", "delta"];
 
 /// 事件接口：初始化字典名与成员。
@@ -64,6 +76,8 @@ fn event_members(interface: &str) -> Option<(&'static str, &'static [Member])> {
         "TextFormatUpdateEvent" => ("TextFormatUpdateEventInit", &[("TextFormatUpdateEventInit", "textFormats", Sequence, LIST)]),
         "CharacterBoundsUpdateEvent" => ("CharacterBoundsUpdateEventInit", &[("CharacterBoundsUpdateEventInit", "rangeEnd", UnsignedLong, ZERO), ("CharacterBoundsUpdateEventInit", "rangeStart", UnsignedLong, ZERO)]),
         "RTCTrackEvent" => ("RTCTrackEventInit", &[("RTCTrackEventInit", "receiver", Instance("RTCRtpReceiver"), REQUIRED), ("RTCTrackEventInit", "streams", Sequence, LIST), ("RTCTrackEventInit", "track", Instance("MediaStreamTrack"), REQUIRED), ("RTCTrackEventInit", "transceiver", Instance("RTCRtpTransceiver"), REQUIRED)]),
+        "MediaStreamEvent" => ("MediaStreamEventInit", &[("MediaStreamEventInit", "stream", Instance("MediaStream"), NULL)]),
+        "PictureInPictureEvent" => ("PictureInPictureEventInit", &[("PictureInPictureEventInit", "pictureInPictureWindow", Instance("PictureInPictureWindow"), REQUIRED)]),
         "RTCErrorEvent" => ("RTCErrorEventInit", &[("RTCErrorEventInit", "error", Instance("RTCError"), REQUIRED)]),
         "RTCDTMFToneChangeEvent" => ("RTCDTMFToneChangeEventInit", &[("RTCDTMFToneChangeEventInit", "tone", Text, EMPTY)]),
         "PageRevealEvent" => ("PageRevealEventInit", &[("PageRevealEventInit", "viewTransition", Instance("ViewTransition"), NULL)]),
@@ -127,8 +141,8 @@ fn parameters(interface: &str) -> Option<&'static [Parameter]> {
         "RTCError" => &[Options("RTCErrorInit", &[("RTCErrorInit", "errorDetail", Enum("RTCErrorDetailType", &["data-channel-failure", "dtls-failure", "fingerprint-failure", "hardware-encoder-error", "hardware-encoder-not-available", "sctp-failure", "sdp-syntax-error"]), REQUIRED), ("RTCErrorInit", "httpRequestStatusCode", Long, NULL), ("RTCErrorInit", "receivedAlert", UnsignedLong, NULL), ("RTCErrorInit", "sctpCauseCode", Long, NULL), ("RTCErrorInit", "sdpLineNumber", Long, NULL), ("RTCErrorInit", "sentAlert", UnsignedLong, NULL)]), Value("", Text, EMPTY)],
         "MediaStreamTrackProcessor" => &[Options("MediaStreamTrackProcessorInit", &[("MediaStreamTrackProcessorInit", "maxBufferSize", UnsignedLong, NULL), ("MediaStreamTrackProcessorInit", "track", Instance("MediaStreamTrack"), REQUIRED)])],
         "MediaStreamTrackGenerator" => &[Options("MediaStreamTrackGeneratorInit", &[("MediaStreamTrackGeneratorInit", "kind", Enum("MediaStreamTrackGeneratorKind", &["audio", "video"]), REQUIRED)])],
-        "EncodedVideoChunk" => &[Options("EncodedVideoChunkInit", &[("EncodedVideoChunkInit", "data", BufferSource, REQUIRED), ("EncodedVideoChunkInit", "duration", Double, NULL), ("EncodedVideoChunkInit", "timestamp", Double, REQUIRED), ("EncodedVideoChunkInit", "type", Enum("EncodedVideoChunkType", CHUNK_TYPE), REQUIRED)])],
-        "EncodedAudioChunk" => &[Options("EncodedAudioChunkInit", &[("EncodedAudioChunkInit", "data", BufferSource, REQUIRED), ("EncodedAudioChunkInit", "duration", Double, NULL), ("EncodedAudioChunkInit", "timestamp", Double, REQUIRED), ("EncodedAudioChunkInit", "type", Enum("EncodedAudioChunkType", CHUNK_TYPE), REQUIRED)])],
+        "EncodedVideoChunk" => &[Options("EncodedVideoChunkInit", &[("EncodedVideoChunkInit", "data", BufferSource, REQUIRED), ("EncodedVideoChunkInit", "duration", DURATION, NULL), ("EncodedVideoChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedVideoChunkInit", "type", Enum("EncodedVideoChunkType", CHUNK_TYPE), REQUIRED)])],
+        "EncodedAudioChunk" => &[Options("EncodedAudioChunkInit", &[("EncodedAudioChunkInit", "data", BufferSource, REQUIRED), ("EncodedAudioChunkInit", "duration", DURATION, NULL), ("EncodedAudioChunkInit", "timestamp", TIMESTAMP, REQUIRED), ("EncodedAudioChunkInit", "type", Enum("EncodedAudioChunkType", CHUNK_TYPE), REQUIRED)])],
         "AudioData" => &[Options("AudioDataInit", &[("AudioDataInit", "data", BufferSource, REQUIRED), ("AudioDataInit", "format", Enum("AudioSampleFormat", &["u8", "s16", "s32", "f32", "u8-planar", "s16-planar", "s32-planar", "f32-planar"]), REQUIRED), ("AudioDataInit", "numberOfChannels", UnsignedLong, REQUIRED), ("AudioDataInit", "numberOfFrames", UnsignedLong, REQUIRED), ("AudioDataInit", "sampleRate", Double, REQUIRED), ("AudioDataInit", "timestamp", Double, REQUIRED)])],
         "AudioDecoder" => &[Options("AudioDecoderInit", &[("AudioDecoderInit", "error", Function, REQUIRED), ("AudioDecoderInit", "output", Function, REQUIRED)])],
         "AudioEncoder" => &[Options("AudioEncoderInit", &[("AudioEncoderInit", "error", Function, REQUIRED), ("AudioEncoderInit", "output", Function, REQUIRED)])],
@@ -165,7 +179,7 @@ fn parameters(interface: &str) -> Option<&'static [Parameter]> {
         "RTCRtpScriptTransform" => &[Value("", Instance("Worker"), REQUIRED)],
         "RTCEncodedVideoFrame" => &[Value("", Instance("RTCEncodedVideoFrame"), REQUIRED)],
         "RTCEncodedAudioFrame" => &[Value("", Instance("RTCEncodedAudioFrame"), REQUIRED)],
-        "CSSPerspective" | "CSSRotate" | "VideoFrame" => &[],
+        "CSSPerspective" | "CSSRotate" => &[],
         _ => return None,
     })
 }
@@ -179,7 +193,10 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
 fn construct_event<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, dictionary: &str, members: &[Member]) -> Option<()> {
     let event_type = args.get(0).to_string(scope)?.to_rust_string_lossy(scope);
     // 字典名为空表示该构造函数忽略第二个参数。
-    let options = if dictionary.is_empty() { None } else { dictionary_object(scope, args.get(1), dictionary)? };
+    let options = if dictionary.is_empty() { None }
+        // 有必填成员的初始化字典不接受 undefined 与 null。
+        else if args.length() > 1 && members.iter().any(|(.., absent)| matches!(absent, Absent::Required)) { Some(required_dictionary(scope, args.get(1), dictionary)?) }
+        else { dictionary_object(scope, args.get(1), dictionary)? };
     let mut flags = [false; 3];
     if let Some(options) = options {
         for (flag, name) in flags.iter_mut().zip(["bubbles", "cancelable", "composed"]) { *flag = member(scope, options, name)?.is_some_and(|value| value.boolean_value(scope)); }
@@ -202,19 +219,35 @@ fn construct_event<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
 }
 
 /// 依次读取字典成员；缺少必填成员或类型不符时已抛出异常并返回 `None`。
-fn read_members<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>, members: &[Member]) -> Option<Vec<(&'static str, v8::Local<'s, v8::Value>)>> {
+pub(super) fn read_members<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>, members: &[Member]) -> Option<Vec<(&'static str, v8::Local<'s, v8::Value>)>> {
+    read_nested_members(scope, options, members, "")
+}
+
+/// 同 [`read_members`]；`outer` 是外层字典成员的报错前缀。
+fn read_nested_members<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>, members: &[Member], outer: &str) -> Option<Vec<(&'static str, v8::Local<'s, v8::Value>)>> {
     let mut values = Vec::with_capacity(members.len());
     for (dictionary, name, kind, absent) in members {
         let value = match options { Some(options) => member(scope, options, name)?, None => None };
         let value = match (value, absent) {
-            (None, Absent::Required) => { throw_type_error(scope, &format!("Failed to read the '{name}' property from '{dictionary}': Required member is undefined.")); return None; }
+            (None, Absent::Required) => { throw_type_error(scope, &format!("{outer}Failed to read the '{name}' property from '{dictionary}': Required member is undefined.")); return None; }
             (None, Absent::Value(initial)) => initial_value(scope, *initial),
-            (Some(value), Absent::Value(Initial::Null)) if value.is_null() => value,
-            (Some(value), _) => convert(scope, value, *kind, &format!("Failed to read the '{name}' property from '{dictionary}': "), None)?,
+            // 字典类型的成员没有 null 值：null 等于空字典。
+            (Some(value), Absent::Value(Initial::Null)) if value.is_null() && !matches!(kind, Type::Dictionary(..)) => value,
+            (Some(value), _) => convert(scope, value, *kind, &format!("{outer}Failed to read the '{name}' property from '{dictionary}': "), None)?,
         };
         values.push((*name, value));
     }
     Some(values)
+}
+
+/// 把值转换成只含已声明成员的普通对象，之后读取它不会再触发页面代码。
+fn convert_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, dictionary: &str, members: &[Member], prefix: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let has_required = members.iter().any(|(.., absent)| matches!(absent, Absent::Required));
+    let options = v8::Local::<v8::Object>::try_from(value).ok();
+    if options.is_none() && (has_required || !value.is_null_or_undefined()) { throw_type_error(scope, &format!("{prefix}The provided value is not of type '{dictionary}'.")); return None; }
+    let result = moli_v8_util::new_null_prototype_object(scope);
+    for (name, value) in read_nested_members(scope, options, members, prefix)? { let _ = result.create_data_property(scope, v8str(scope, name).into(), value); }
+    Some(result)
 }
 
 fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, parameters: &[Parameter]) -> Option<()> {
@@ -274,8 +307,6 @@ fn check_overloads<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
     let first = args.get(0);
     let reason = match interface {
         "RTCEncodedVideoFrame" | "RTCEncodedAudioFrame" if args.length() == 1 && first.is_object() && !is_instance(scope, first, interface) => "Overload resolution failed.",
-        "VideoFrame" if !first.is_object() => "Overload resolution failed.",
-        "VideoFrame" => "The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'.",
         "MediaStreamTrackProcessor" if !first.is_object() => "parameter 1 is not of type 'MediaStreamTrack'.",
         "MediaStreamTrackGenerator" if !first.is_object() => "Invalid track generator kind",
         "PasswordCredential" if !first.is_object() => "Overload resolution failed.",
@@ -294,7 +325,7 @@ fn is_instance<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Va
         || (matches!(interface, "EventTarget" | "Window") && crate::util::context_host_ptr_from_window_object(scope, object).is_some()))
 }
 
-fn buffer_length(value: v8::Local<'_, v8::Value>) -> Option<usize> {
+pub(super) fn buffer_length(value: v8::Local<'_, v8::Value>) -> Option<usize> {
     v8::Local::<v8::ArrayBufferView>::try_from(value).map(|view| view.byte_length()).or_else(|_| v8::Local::<v8::ArrayBuffer>::try_from(value).map(|buffer| buffer.byte_length())).ok()
 }
 
@@ -303,15 +334,16 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
     let mismatch = |expected: &str| match position { Some(position) => format!("parameter {position} is not of type '{expected}'."), None => format!("Failed to convert value to '{expected}'.") };
     // 引擎的转换错误不带成员位置，这里直接给出 Chrome 的完整正文。
     let target = match kind {
-        Type::Text | Type::Enum(..) if value.is_symbol() => Some("Symbol value to a string"),
-        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::Float if value.is_symbol() => Some("Symbol value to a number"),
-        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::Float if value.is_big_int() => Some("BigInt value to a number"),
+        Type::Text | Type::UsvText | Type::Enum(..) if value.is_symbol() => Some("Symbol value to a string"),
+        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::UnrestrictedDouble | Type::EnforceRange(..) | Type::Float if value.is_symbol() => Some("Symbol value to a number"),
+        Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::UnrestrictedDouble | Type::EnforceRange(..) | Type::Float if value.is_big_int() => Some("BigInt value to a number"),
         _ => None,
     };
     if let Some(target) = target { throw_type_error(scope, &format!("{prefix}Cannot convert a {target}")); return None; }
     let reason = match kind {
         Type::Any => return Some(value),
         Type::Text => return value.to_string(scope).map(Into::into),
+        Type::UsvText => { let text = value.to_string(scope)?.to_rust_string_lossy(scope); return Some(text_value(scope, &text)); }
         Type::Boolean => return Some(v8::Boolean::new(scope, value.boolean_value(scope)).into()),
         Type::Short => return value.int32_value(scope).map(|value| v8::Integer::new(scope, i32::from(value as i16)).into()),
         Type::UnsignedShort => return value.int32_value(scope).map(|value| v8::Integer::new(scope, i32::from(value as u16)).into()),
@@ -321,6 +353,19 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
             let number = value.number_value(scope)?;
             if number.is_finite() { return Some(v8::Number::new(scope, number).into()); }
             "The provided double value is non-finite.".to_owned()
+        }
+        Type::UnrestrictedDouble => return value.number_value(scope).map(|value| v8::Number::new(scope, value).into()),
+        Type::EnforceRange(label, minimum, maximum) => {
+            let number = value.number_value(scope)?;
+            let whole = number.trunc();
+            if (minimum..=maximum).contains(&whole) { return Some(v8::Number::new(scope, whole + 0.0).into()); }
+            if number.is_nan() { format!("Value is not of type '{label}'.") } else if number.is_infinite() { format!("Value is infinite and not of type '{label}'.") } else { format!("Value is outside the '{label}' value range.") }
+        }
+        Type::Dictionary(dictionary, members) => return convert_dictionary(scope, value, dictionary, members, prefix).map(Into::into),
+        Type::SequenceOfDictionary(dictionary, members) => {
+            let missing = if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." };
+            let converted: Vec<v8::Local<v8::Value>> = convert_iterable(scope, value, &format!("{prefix}{missing}"), |scope, item| convert_dictionary(scope, item, dictionary, members, prefix).map(Into::into))?;
+            return Some(v8::Array::new_with_elements(scope, &converted).into());
         }
         Type::Float => {
             let number = value.number_value(scope)? as f32;
@@ -344,9 +389,13 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
         }
         Type::SequenceOf(expected) => {
             let object = v8::Local::<v8::Object>::try_from(value).ok();
-            let items = iterable_values(scope, value, &format!("{prefix}{}", if object.is_some() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." }))?;
-            if items.iter().all(|item| is_instance(scope, *item, expected)) { return Some(v8::Array::new_with_elements(scope, &items).into()); }
-            format!("Failed to convert value to '{expected}'.")
+            let missing = format!("{prefix}{}", if object.is_some() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." });
+            let items = convert_iterable(scope, value, &missing, |scope, item| {
+                if is_instance(scope, item, expected) { return Some(item); }
+                throw_type_error(scope, &format!("{prefix}Failed to convert value to '{expected}'."));
+                None
+            })?;
+            return Some(v8::Array::new_with_elements(scope, &items).into());
         }
         Type::Sequence => {
             let items = iterable_values(scope, value, &if prefix.is_empty() { String::new() } else { format!("{prefix}{}", if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." }) })?;

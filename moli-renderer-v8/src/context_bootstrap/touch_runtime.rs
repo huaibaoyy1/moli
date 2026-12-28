@@ -156,10 +156,8 @@ struct TouchEventPrototypeDeclaration {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Touch")]
 struct TouchConstructorArgs<'s> {
-    #[webidl(
-        required
-    )]
-    init: v8::Local<'s, v8::Object>,
+    #[webidl(required, dictionary)]
+    init: TouchInitMembers<'s>,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -172,18 +170,14 @@ struct TouchListItemArgs {
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "TouchInit")]
 struct TouchInitMembers<'s> {
-    #[webidl(required)]
-    identifier: i32,
-    #[webidl(required, interface = web_api_interfaces::EventTarget)]
-    target: v8::Local<'s, v8::Object>,
-    #[webidl(converter = "double", default = 0.0)]
-    screen_x: f64,
-    #[webidl(converter = "double", default = 0.0)]
-    screen_y: f64,
     #[webidl(converter = "double", default = 0.0)]
     client_x: f64,
     #[webidl(converter = "double", default = 0.0)]
     client_y: f64,
+    #[webidl(converter = "double", default = 0.0)]
+    force: f64,
+    #[webidl(required)]
+    identifier: i32,
     #[webidl(converter = "double", default = 0.0)]
     page_x: f64,
     #[webidl(converter = "double", default = 0.0)]
@@ -195,7 +189,11 @@ struct TouchInitMembers<'s> {
     #[webidl(converter = "double", default = 0.0)]
     rotation_angle: f64,
     #[webidl(converter = "double", default = 0.0)]
-    force: f64,
+    screen_x: f64,
+    #[webidl(converter = "double", default = 0.0)]
+    screen_y: f64,
+    #[webidl(required, interface = web_api_interfaces::EventTarget)]
+    target: v8::Local<'s, v8::Object>,
 }
 
 fn touch_getter<'s>(
@@ -325,13 +323,7 @@ pub(in crate::context_bootstrap) fn touch_constructor_callback<'s>(
     let Some(parsed_args) = webidl::parse_args::<TouchConstructorArgs>(scope, &args) else {
         return;
     };
-    let init = match webidl::parse_dictionary_object::<TouchInitMembers>(scope, parsed_args.init) {
-        Ok(init) => init,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
+    let init = parsed_args.init;
 
     TouchObjectDeclaration::new(
         f64::from(init.identifier),

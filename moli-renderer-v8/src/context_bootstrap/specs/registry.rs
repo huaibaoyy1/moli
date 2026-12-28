@@ -537,10 +537,6 @@ const CONSTRUCTOR_SPECS_BEFORE_STREAMS: &[ConstructorSpec] = &[
         kind: ConstructorKind::StorageEstimate,
     },
     ConstructorSpec {
-        interface: web_api_interfaces::StorageAccessHandle::DESCRIPTOR,
-        kind: ConstructorKind::Illegal,
-    },
-    ConstructorSpec {
         interface: web_api_interfaces::StorageBucketManager::DESCRIPTOR,
         kind: ConstructorKind::StorageBucketManager,
     },

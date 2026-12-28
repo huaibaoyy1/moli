@@ -58,9 +58,20 @@ const SOURCE_TYPES: &str = "(Blob or HTMLCanvasElement or HTMLImageElement or HT
 /// 图像源的像素（可能没有）与尺寸。
 pub(crate) type Source = (Option<Vec<u8>>, u32, u32);
 /// 失败时的异常名与正文；名称为 `TypeError`、`RangeError` 或 DOMException 名称。
-type SourceError = (&'static str, String);
+type SourceError = (&'static str, &'static str);
 
-/// 窗口与 Worker 共用的 `createImageBitmap()`；所有参数错误都按标准以拒绝的 Promise 返回，不同步抛出。
+/// 已完成转换的 `createImageBitmap()` 参数。
+struct Request<'s> {
+    source: v8::Local<'s, v8::Object>,
+    /// 裁剪矩形 `sx, sy, sw, sh`。
+    crop: Option<[i32; 4]>,
+    /// `resizeWidth` 与 `resizeHeight`。
+    resize: [Option<u32>; 2],
+    flip: bool,
+    pixelated: bool,
+}
+
+/// 窗口与 Worker 共用的 `createImageBitmap()`；抛出的错误由返回 Promise 的包装补前缀并转为拒绝。
 pub(crate) fn window_create_image_bitmap_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -70,92 +81,155 @@ pub(crate) fn window_create_image_bitmap_callback<'s>(
         throw_type_error(scope, "createImageBitmap is not a constructor");
         return;
     }
-    let Some(resolver) = v8::PromiseResolver::new(scope) else { return; };
-    rv.set(resolver.get_promise(scope).into());
-    let bitmap = resolve_source(scope, &args).and_then(|source| apply_crop_and_resize(scope, &args, source)).and_then(|(pixels, width, height)| {
-        build_image_bitmap_object(scope, width, height, pixels).ok_or_else(|| ("InvalidStateError", prefixed("The ImageBitmap could not be allocated.")))
+    let Some(request) = parse_request(scope, &args) else { return; };
+    let bitmap = check_request(&request).and_then(|()| resolve_source(scope, request.source)).and_then(|source| {
+        let (pixels, width, height) = crop_and_resize(&request, source);
+        build_image_bitmap_object(scope, width, height, pixels).ok_or(("InvalidStateError", "The ImageBitmap could not be allocated."))
     });
+    let Some(resolver) = v8::PromiseResolver::new(scope) else { return; };
     match bitmap {
         Ok(bitmap) => { let _ = resolver.resolve(scope, bitmap.into()); }
-        Err((name, message)) => {
-            let in_window = crate::context_bootstrap::exposed_interfaces::current_realm_kind(scope).is_none_or(|kind| kind == crate::context_bootstrap::exposed_interfaces::RealmKind::Window);
-            let message = if in_window { message } else { message.replace("' on 'Window'", "' on 'WorkerGlobalScope'") };
-            let error = image_error_value(scope, name, &message);
+        Err((name, message)) if message == UNDECODABLE => {
+            // 解码在后台进行，失败时的错误没有调用位置前缀。
+            let error = new_dom_exception_value(scope, message, name);
             let _ = resolver.reject(scope, error);
         }
+        Err(("TypeError", message)) => { throw_type_error(scope, message); return; }
+        Err(("RangeError", message)) => { crate::util::throw_range_error(scope, message); return; }
+        Err((name, message)) => { webidl::throw_dom_exception(scope, name, message); return; }
     }
+    rv.set(resolver.get_promise(scope).into());
 }
 
-fn prefixed(message: &str) -> String { format!("Failed to execute 'createImageBitmap' on 'Window': {message}") }
+const UNDECODABLE: &str = "The source image could not be decoded.";
+const UNUSABLE: SourceError = ("InvalidStateError", "The image source is not usable.");
 
-fn image_error_value<'s>(scope: &mut v8::PinScope<'s, '_>, name: &'static str, message: &str) -> v8::Local<'s, v8::Value> {
-    let text = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    match name {
-        "TypeError" => moli_v8_util::type_error(scope, text),
-        "RangeError" => moli_v8_util::range_error(scope, text),
-        _ => new_dom_exception_value(scope, message, name),
-    }
+/// 按 WebIDL 顺序转换参数：图像源类型、裁剪矩形、选项；失败时异常已抛出。
+fn parse_request<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<Request<'s>> {
+    let reason = match args.length() {
+        0 => "1 argument required, but only 0 present.".to_owned(),
+        3 | 4 => "Overload resolution failed.".to_owned(),
+        _ => match v8::Local::<v8::Object>::try_from(args.get(0)).ok().filter(|source| is_bitmap_source(scope, *source)) {
+            Some(source) => return parse_options(scope, args, source),
+            None => format!("The provided value is not of type '{SOURCE_TYPES}'."),
+        },
+    };
+    throw_type_error(scope, &reason);
+    None
 }
 
-/// 读取图像源；错误文本与真 Chrome 154 一致。
-fn resolve_source<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Result<Source, SourceError> {
-    if args.length() == 0 { return Err(("TypeError", prefixed("1 argument required, but only 0 present."))); }
-    if (3..=4).contains(&args.length()) { return Err(("TypeError", prefixed("Overload resolution failed."))); }
-    let wrong_type = || ("TypeError", prefixed(&format!("The provided value is not of type '{SOURCE_TYPES}'.")));
-    let unusable = || ("InvalidStateError", prefixed("The image source is not usable."));
-    let source = v8::Local::<v8::Object>::try_from(args.get(0)).map_err(|_| wrong_type())?;
+fn is_bitmap_source<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8::Object>) -> bool {
+    super::context2d::is_canvas_image_source(scope, source) || web_api_interfaces::Blob::is_instance(scope, source) || web_api_interfaces::ImageData::is_instance(scope, source)
+}
+
+fn parse_options<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, source: v8::Local<'s, v8::Object>) -> Option<Request<'s>> {
+    let mut request = Request { source, crop: None, resize: [None, None], flip: false, pixelated: false };
+    let options = if args.length() >= 5 {
+        let mut crop = [0; 4];
+        for (index, value) in crop.iter_mut().enumerate() { *value = args.get(index as i32 + 1).int32_value(scope)?; }
+        request.crop = Some(crop);
+        args.get(5)
+    } else {
+        args.get(1)
+    };
+    if options.is_null_or_undefined() { return Some(request); }
+    let Ok(options) = v8::Local::<v8::Object>::try_from(options) else {
+        throw_type_error(scope, "The provided value is not of type 'ImageBitmapOptions'.");
+        return None;
+    };
+    // shortcut: 颜色空间与预乘选项只校验，像素始终按 sRGB、非预乘保存; 画布支持广色域时再处理。
+    const MEMBERS: [(&str, &str, &[&str]); 6] = [
+        ("colorSpaceConversion", "ColorSpaceConversion", &["none", "default"]),
+        ("imageOrientation", "ImageOrientation", &["none", "from-image", "flipY"]),
+        ("premultiplyAlpha", "PremultiplyAlpha", &["none", "premultiply", "default"]),
+        ("resizeHeight", "", &[]),
+        ("resizeQuality", "ResizeQuality", &["pixelated", "low", "medium", "high"]),
+        ("resizeWidth", "", &[]),
+    ];
+    for (name, label, allowed) in MEMBERS {
+        let value = options.get(scope, crate::util::v8str(scope, name).into())?;
+        if value.is_undefined() { continue; }
+        if allowed.is_empty() {
+            match webidl::convert::<webidl::EnforceRangeUnsignedLong>(scope, value, webidl::Context::member("ImageBitmapOptions", name)) {
+                Ok(size) => request.resize[usize::from(name == "resizeHeight")] = Some(size.0),
+                Err(error) => { webidl::throw_error(scope, &error); return None; }
+            }
+            continue;
+        }
+        let kind = crate::context_bootstrap::constructors::data_objects::Type::Enum(label, allowed);
+        let value = crate::context_bootstrap::constructors::data_objects::convert(scope, value, kind, &format!("Failed to read the '{name}' property from 'ImageBitmapOptions': "), None)?.to_rust_string_lossy(scope);
+        request.flip |= value == "flipY";
+        request.pixelated |= value == "pixelated";
+    }
+    Some(request)
+}
+
+/// 与图像源内容无关的取值检查；先裁剪矩形，后缩放尺寸。
+fn check_request(request: &Request<'_>) -> Result<(), SourceError> {
+    if let Some([_, _, width, height]) = request.crop {
+        if width == 0 { return Err(("RangeError", "The crop rect width is 0.")); }
+        if height == 0 { return Err(("RangeError", "The crop rect height is 0.")); }
+    }
+    if request.resize.contains(&Some(0)) { return Err(("InvalidStateError", "The options's resizeWidth or resizeHeight is 0.")); }
+    Ok(())
+}
+
+/// 读取图像源的像素与尺寸；没有可用内容时返回与 Chrome 相同的错误。
+fn resolve_source<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8::Object>) -> Result<Source, SourceError> {
     let is_offscreen = offscreen_canvas_receiver_branded(scope, source);
     if is_offscreen || web_api_interfaces::HTMLCanvasElement::is_instance(scope, source) {
-        let (width, height) = super::backing_store::canvas_like_dimensions(scope, source).ok_or_else(unusable)?;
-        for (size, label) in [(height, "height"), (width, "width")] { if size == 0 { return Err(("InvalidStateError", prefixed(&format!("The image source's {label} is 0.")))); } }
-        if is_offscreen && !canvas_like_has_context(scope, source) { return Err(("InvalidStateError", prefixed("The ImageBitmap could not be allocated."))); }
+        let (width, height) = super::backing_store::canvas_like_dimensions(scope, source).ok_or(UNUSABLE)?;
+        if height == 0 { return Err(("InvalidStateError", "The image source's height is 0.")); }
+        if width == 0 { return Err(("InvalidStateError", "The image source's width is 0.")); }
+        if is_offscreen && !canvas_like_has_context(scope, source) { return Err(("InvalidStateError", "The ImageBitmap could not be allocated.")); }
         return Ok((canvas_like_pixels_copy(scope, source).map(|copy| copy.0), width, height));
     }
-    if image_bitmap_receiver_branded(scope, source) {
-        let [width, height] = [IMAGE_BITMAP_WIDTH_SLOT, IMAGE_BITMAP_HEIGHT_SLOT].map(|slot| get_private_value(scope, source, slot).and_then(|value| value.uint32_value(scope)).unwrap_or(0));
-        if width == 0 || height == 0 { return Err(unusable()); }
-        return Ok((image_bitmap_pixels(scope, source), width, height));
-    }
+    if image_bitmap_receiver_branded(scope, source) { return image_bitmap_clone_payload(scope, source).ok_or(UNUSABLE); }
     if web_api_interfaces::ImageData::is_instance(scope, source) {
-        let (width, height) = crate::context_bootstrap::image_data::image_data_dimensions_from_object(scope, source).ok_or_else(unusable)?;
+        let (width, height) = crate::context_bootstrap::image_data::image_data_dimensions_from_object(scope, source).ok_or(UNUSABLE)?;
         return Ok((crate::context_bootstrap::image_data::image_data_bytes_from_object(scope, source), width, height));
     }
     if web_api_interfaces::Blob::is_instance(scope, source) {
         let bytes = crate::blob::blob_bytes_from_object(scope, source).unwrap_or_default();
-        let (width, height) = moli_canvas::image_dimensions_from_bytes(&bytes).ok_or_else(|| ("InvalidStateError", "The source image could not be decoded.".to_owned()))?;
+        let (width, height) = moli_canvas::image_dimensions_from_bytes(&bytes).ok_or(("InvalidStateError", UNDECODABLE))?;
         return Ok((None, width, height));
     }
     if web_api_interfaces::HTMLImageElement::is_instance(scope, source) {
         let size = crate::native_bridge::node_runtime_and_handle_from_object(scope, source).ok().and_then(|(runtime, handle)| crate::native_bridge::element::image_intrinsic_dimensions(unsafe { &*runtime }, handle));
-        return size.filter(|(width, height)| *width > 0 && *height > 0).map(|(width, height)| (None, width, height)).ok_or_else(unusable);
+        return size.filter(|(width, height)| *width > 0 && *height > 0).map(|(width, height)| (None, width, height)).ok_or(UNUSABLE);
     }
-    if web_api_interfaces::SVGImageElement::is_instance(scope, source) || web_api_interfaces::HTMLVideoElement::is_instance(scope, source) { return Err(unusable()); }
-    Err(wrong_type())
+    Err(UNUSABLE)
 }
 
-/// 应用裁剪矩形与 `resizeWidth`/`resizeHeight`；尺寸变化时不再保留像素，后续绘制由配置提供。
-fn apply_crop_and_resize<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, source: Source) -> Result<Source, SourceError> {
-    let (pixels, mut width, mut height) = source;
-    let original = (width, height);
-    let options = if args.length() >= 5 {
-        for (index, label) in [(3, "width"), (4, "height")] {
-            let size = args.get(index).int32_value(scope).unwrap_or(0);
-            if size == 0 { return Err(("RangeError", prefixed(&format!("The crop rect {label} is 0.")))); }
-            if label == "width" { width = size.unsigned_abs(); } else { height = size.unsigned_abs(); }
-        }
-        args.get(5)
-    } else { args.get(1) };
-    let mut requested = [None, None];
-    if let Ok(options) = v8::Local::<v8::Object>::try_from(options) {
-        for (slot, name) in requested.iter_mut().zip(["resizeWidth", "resizeHeight"]) {
-            *slot = options.get(scope, crate::util::v8str(scope, name).into()).filter(|value| !value.is_undefined()).and_then(|value| value.uint32_value(scope));
-            if *slot == Some(0) { return Err(("InvalidStateError", prefixed("The options's resizeWidth or resizeHeight is 0."))); }
-        }
-    }
-    let scaled = |size: u32, numerator: u32, denominator: u32| (f64::from(size) * f64::from(numerator) / f64::from(denominator)).ceil() as u32;
-    (width, height) = match requested { [Some(w), Some(h)] => (w, h), [Some(w), None] => (w, scaled(height, w, width)), [None, Some(h)] => (scaled(width, h, height), h), [None, None] => (width, height) };
-    let kept = args.length() < 5 && (width, height) == original;
-    Ok((pixels.filter(|_| kept), width, height))
+/// 图像源的宽高；没有可用内容时返回 None。
+pub(crate) fn image_source_size<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8::Object>) -> Option<(u32, u32)> {
+    resolve_source(scope, source).ok().map(|(_, width, height)| (width, height))
+}
+
+/// 应用裁剪矩形、缩放与上下翻转；图像源没有真实像素时只计算尺寸。
+fn crop_and_resize(request: &Request<'_>, (pixels, source_width, source_height): Source) -> Source {
+    // 负的宽高表示矩形向左、向上延伸。
+    let [x, y, crop_width, crop_height] = request.crop.map_or([0.0, 0.0, f64::from(source_width), f64::from(source_height)], |[x, y, width, height]| {
+        [f64::from(x) + f64::from(width.min(0)), f64::from(y) + f64::from(height.min(0)), f64::from(width).abs(), f64::from(height).abs()]
+    });
+    let scaled = |size: f64, numerator: u32, denominator: f64| (size * f64::from(numerator) / denominator).ceil() as u32;
+    let (width, height) = match request.resize {
+        [Some(width), Some(height)] => (width, height),
+        [Some(width), None] => (width, scaled(crop_height, width, crop_width)),
+        [None, Some(height)] => (scaled(crop_width, height, crop_height), height),
+        [None, None] => (crop_width as u32, crop_height as u32),
+    };
+    if request.crop.is_none() && (width, height) == (source_width, source_height) && !request.flip { return (pixels, width, height); }
+    let pixels = pixels.and_then(|source| {
+        let mut target = vec![0; moli_canvas::byte_len(width, height)?];
+        let unscaled = (f64::from(width), f64::from(height)) == (crop_width, crop_height);
+        let filter = if unscaled || request.pixelated { moli_canvas::ScaleFilter::Nearest } else { moli_canvas::ScaleFilter::Bilinear };
+        let blit = moli_canvas::DrawImageBlit::new(x, y, crop_width, crop_height, 0.0, 0.0, f64::from(width), f64::from(height))?;
+        moli_canvas::blit_draw_image_filtered(&mut target, width, height, &source, source_width, source_height, blit, filter);
+        if request.flip { target = target.chunks_exact(width as usize * 4).rev().flatten().copied().collect(); }
+        Some(target)
+    });
+    (pixels, width, height)
 }
 
 /// 位图保存的 RGBA 像素；没有真实像素时返回 None。

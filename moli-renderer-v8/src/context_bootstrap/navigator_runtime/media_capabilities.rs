@@ -452,7 +452,7 @@ fn track_configuration<'s, T: webidl::WebIdlDictionary<'s>>(
     let context = webidl::Context::member("MediaConfiguration", name);
     let Some(value) = webidl::property_result(scope, object, name, context)?.filter(|value| !value.is_undefined()) else { return Ok(None) };
     let Ok(value) = v8::Local::<v8::Object>::try_from(value) else { return Err(webidl::WebIdlError::new(context, webidl::WebIdlErrorKind::NotDictionary(T::NAME))) };
-    T::parse_dictionary(scope, value).map(Some)
+    T::parse_dictionary(scope, value).map(Some).map_err(|error| error.within(context))
 }
 
 fn validate_decoding_configuration(

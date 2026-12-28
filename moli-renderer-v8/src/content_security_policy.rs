@@ -209,8 +209,8 @@ pub(crate) struct ContentSecurityPolicyViolationEventDeclaration<'scope> {
     disposition: v8::Local<'scope, v8::String>,
     source_file: v8::Local<'scope, v8::String>,
     sample: v8::Local<'scope, v8::String>,
-    line_number: u32,
-    column_number: u32,
+    line_number: i32,
+    column_number: i32,
     status_code: u16,
 }
 
@@ -273,10 +273,9 @@ fn security_policy_violation_event_declaration<'s>(
         disposition,
         source_file,
         sample,
-        // Native locations use zero when unavailable. Synthetic events enter
-        // this shared state with their already converted unsigned IDL values.
-        line_number: fields.line_number.try_into().unwrap_or_default(),
-        column_number: fields.column_number.try_into().unwrap_or_default(),
+        // Native locations use zero when unavailable.
+        line_number: fields.line_number,
+        column_number: fields.column_number,
         status_code: fields.status_code.try_into().unwrap_or_default(),
     })
 }

@@ -72,14 +72,17 @@ struct FileConstructorArgs<'s> {
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "FilePropertyBag")]
 struct FilePropertyBag {
-    #[webidl(converter = "enum", default = blob::BlobLineEndingsWebIdl::Transparent)]
-    endings: blob::BlobLineEndingsWebIdl,
-    #[webidl(default = String::new())]
-    r#type: String,
+    /// 继承自父字典的 `endings` 与 `type`，报错写父字典名。
+    #[webidl(with = inherited_blob_options)]
+    blob: blob::BlobPropertyBag,
     /// WebIDL `long long`：NaN/±Infinity 为 0，超出范围按 2^64 取模（上游 `785d6da551`）。
     /// 本地 webidl 没有有符号 64 位转换器；有符号 long long 等于无符号结果按补码解释，所以用 `unsigned_long_long` 再 `as i64`。
     #[webidl(converter = "unsigned_long_long")]
     last_modified: Option<u64>,
+}
+
+fn inherited_blob_options<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _name: &'static str) -> Result<blob::BlobPropertyBag, webidl::WebIdlError> {
+    webidl::parse_dictionary_object(scope, object)
 }
 
 pub(super) fn install_file_template_bindings<'s>(
@@ -177,10 +180,7 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
     };
     let bytes = match parsed
         .file_bits
-        .into_bytes(scope, match parsed.options.endings {
-            blob::BlobLineEndingsWebIdl::Transparent => moli_file_api::BlobLineEndings::Transparent,
-            blob::BlobLineEndingsWebIdl::Native => moli_file_api::BlobLineEndings::Native,
-        })
+        .into_bytes(scope, parsed.options.blob.line_endings())
     {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -188,7 +188,7 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
             return;
         }
     };
-    let mime_type = moli_file_api::normalize_blob_mime_type(&parsed.options.r#type);
+    let mime_type = moli_file_api::normalize_blob_mime_type(&parsed.options.blob.r#type);
     blob::init_blob_object(scope, args.this(), bytes, mime_type);
 
     let last_modified = parsed

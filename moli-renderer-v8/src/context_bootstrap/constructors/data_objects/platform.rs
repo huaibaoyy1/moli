@@ -116,7 +116,12 @@ fn request_credential<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
             throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': The provided value is not of type '{public_key_dictionary}'."));
             return None;
         };
-        if member(scope, public_key, "challenge")?.is_none() {
+        let challenge = member(scope, public_key, "challenge")?;
+        if challenge.is_some_and(|challenge| !challenge.is_array_buffer() && !challenge.is_array_buffer_view()) {
+            throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': Failed to read the 'challenge' property from '{public_key_dictionary}': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."));
+            return None;
+        }
+        if challenge.is_none() {
             throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': Failed to read the 'challenge' property from '{public_key_dictionary}': Required member is undefined."));
             return None;
         }

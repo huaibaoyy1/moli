@@ -39,7 +39,6 @@ use super::super::{
     },
     specs::ConstructorSpec,
     speech_synthesis::install_speech_synthesis_template_bindings,
-    storage_access::install_storage_access_template_bindings,
     streams::install_stream_template_bindings,
     style_font_template::install_style_font_template_bindings,
     svg_runtime::install_svg_template_bindings,
@@ -459,7 +458,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
     );
     install_visual_viewport_template_bindings(scope, template, spec.interface.name());
     install_speech_synthesis_template_bindings(scope, template, spec.interface.name());
-    install_storage_access_template_bindings(scope, template, spec.interface.name());
     install_touch_template_bindings(scope, template, spec.interface.name());
     if spec.interface.name() != "Document" { install_view_transition_template_bindings(scope, template, spec.interface.name()); }
     install_web_audio_template_bindings(scope, template, spec.interface.name());
