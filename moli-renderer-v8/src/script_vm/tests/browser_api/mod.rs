@@ -58,6 +58,7 @@ mod traversal;
 mod traversal_coordinator;
 mod trusted_types;
 mod value_events;
+mod interface_identity;
 mod web_audio;
 mod web_audio_nodes;
 mod web_mcp;

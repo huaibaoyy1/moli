@@ -328,11 +328,12 @@ pub(super) fn animation_constructor_callback<'s>(
     } else {
         args.get(0)
     };
-    let timeline = if args.get(1).is_null_or_undefined() {
-        v8::null(scope).into()
-    } else {
-        args.get(1)
-    };
+    let timeline = args.get(1);
+    if !is_timeline_or_nullish(scope, timeline) {
+        crate::util::throw_type_error(scope, "parameter 2 is not of type 'AnimationTimeline'.");
+        return;
+    }
+    let timeline = if timeline.is_undefined() { default_timeline(scope) } else { timeline };
     initialize_animation_object(scope, args.this(), effect, timeline);
     set_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT, v8::Number::new(scope, 1.0).into());
     rv.set(args.this().into());
@@ -410,6 +411,18 @@ fn keyframe_effect_composite_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_else(|| "replace".to_owned());
     let string = v8::String::new(scope, &value).unwrap_or_else(|| v8str(scope, "replace"));
     set_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT, string.into());
+}
+
+/// 是否为 `AnimationTimeline` 或空值。
+fn is_timeline_or_nullish<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> bool {
+    value.is_null_or_undefined() || v8::Local::<v8::Object>::try_from(value).is_ok_and(|timeline| web_api_interfaces::AnimationTimeline::is_instance(scope, timeline))
+}
+
+/// 未指定时间线时使用当前文档的 `document.timeline`。
+fn default_timeline<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Value> {
+    crate::context_bootstrap::range::current_document_object(scope)
+        .and_then(|document| crate::native_bridge::document::document_object(scope, document, "timeline"))
+        .unwrap_or_else(|| v8::null(scope).into())
 }
 
 fn initialize_animation_object<'s>(
@@ -541,6 +554,10 @@ pub(super) fn animation_timeline_setter<'s>(
     if !require_animation_receiver(scope, args.this()) {
         return;
     }
+    if !is_timeline_or_nullish(scope, args.get(0)) {
+        crate::util::throw_type_error(scope, "Failed to convert value to 'AnimationTimeline'.");
+        return;
+    }
     set_animation_timeline_value(scope, args.this(), args.get(0));
     rv.set_undefined();
 }
@@ -670,25 +687,25 @@ pub(crate) fn element_animate_callback<'s>(
         return;
     }
     let Some(keyframes) = effect_input::convert_effect_input(scope, args.get(0), args.get(1)) else { return };
-    let Some(constructor) = global_constructor_object(scope, "Animation")
-        .and_then(|constructor| v8::Local::<v8::Function>::try_from(constructor).ok())
-    else {
+    let mut timeline = v8::undefined(scope).into();
+    if let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(1)) {
+        let Some(value) = options.get(scope, v8str(scope, "timeline").into()) else { return };
+        if !is_timeline_or_nullish(scope, value) {
+            throw_type_error(scope, "Failed to read the 'timeline' property from 'KeyframeAnimationOptions': Failed to convert value to 'AnimationTimeline'.");
+            return;
+        }
+        timeline = value;
+    }
+    let Ok(constructor) = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "Animation") else { return };
+    let effect = new_keyframe_effect_for_target(scope, args.this(), keyframes)
+        .map(v8::Local::<v8::Value>::from)
+        .unwrap_or_else(|| v8::null(scope).into());
+    let Some(animation) = constructor.new_instance(scope, &[effect, timeline]) else {
         rv.set_undefined();
         return;
     };
-    let effect = if args.get(0).is_null_or_undefined() && args.get(1).is_null_or_undefined() {
-        v8::null(scope).into()
-    } else {
-        new_keyframe_effect_for_target(scope, args.this(), keyframes)
-            .map(v8::Local::<v8::Value>::from)
-            .unwrap_or_else(|| v8::null(scope).into())
-    };
-    let timeline = v8::null(scope);
-    let Some(animation) = constructor.new_instance(scope, &[effect, timeline.into()]) else {
-        rv.set_undefined();
-        return;
-    };
-    if !args.get(0).is_null_or_undefined() || !args.get(1).is_null_or_undefined() {
+    // 时间线为 null 的动画没有当前时间，保持 idle。
+    if !timeline.is_null() {
         animation_play(scope, animation);
     }
     rv.set(animation.into());

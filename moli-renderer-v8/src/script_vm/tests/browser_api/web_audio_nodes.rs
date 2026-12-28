@@ -3,8 +3,8 @@
 use super::*;
 
 /// 在页面里执行片段，返回其（兑现后的）字符串结果。
-fn evaluate(script: &str) -> String {
-    let mut vm = new_storage_test_vm("https://audio-nodes.test/");
+pub(super) fn evaluate(script: &str) -> String {
+    let mut vm = new_parsed_test_vm("https://audio-nodes.test/", "<!doctype html><body></body>");
     vm.exec(&format!("(async () => {{ globalThis.__audioResult = String(await (async () => {{ {script}\n }})()); }})().catch(error => {{ globalThis.__audioResult = 'rejected ' + error; }});"), None)
         .expect("audio probe should execute");
     for _ in 0..8 {

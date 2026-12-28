@@ -265,11 +265,13 @@ const BULK: &[ConstructorSpecData] = &[
     ConstructorSpecData { name: "RTCIceTransport", length: 0 },
     ConstructorSpecData { name: "RTCPeerConnectionIceErrorEvent", length: 2 },
     ConstructorSpecData { name: "RTCRtpScriptTransform", length: 1 },
+    ConstructorSpecData { name: "RTCRtpScriptTransformer", length: 0 },
     ConstructorSpecData { name: "RTCRtpSender", length: 0 },
     ConstructorSpecData { name: "RTCRtpTransceiver", length: 0 },
     ConstructorSpecData { name: "RTCSctpTransport", length: 0 },
     ConstructorSpecData { name: "RTCStatsReport", length: 0 },
     ConstructorSpecData { name: "RTCTrackEvent", length: 2 },
+    ConstructorSpecData { name: "RTCTransformEvent", length: 0 },
     ConstructorSpecData { name: "RelativeOrientationSensor", length: 0 },
     ConstructorSpecData { name: "ReportBody", length: 0 },
     ConstructorSpecData { name: "ReportingObserver", length: 1 },
@@ -440,11 +442,6 @@ const BULK: &[ConstructorSpecData] = &[
     ConstructorSpecData { name: "XRWebGLLayer", length: 2 },
     ConstructorSpecData { name: "XRWebGLSubImage", length: 0 },
     ConstructorSpecData { name: "XSLTProcessor", length: 0 },
-    ConstructorSpecData { name: "webkitSpeechGrammar", length: 0 },
-    ConstructorSpecData { name: "webkitSpeechGrammarList", length: 0 },
-    ConstructorSpecData { name: "webkitSpeechRecognition", length: 0 },
-    ConstructorSpecData { name: "webkitSpeechRecognitionError", length: 1 },
-    ConstructorSpecData { name: "webkitSpeechRecognitionEvent", length: 1 },
 ];
 
 pub(super) fn append_bulk_constructor_specs(specs: &mut Vec<ConstructorSpec>) {

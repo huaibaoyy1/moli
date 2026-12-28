@@ -106,6 +106,7 @@ interfaces! {
     CustomEvent: Event;
     CustomStateSet;
     CustomStateSetIterator = "CustomStateSet Iterator";
+    WGSLLanguageFeaturesIterator = "WGSLLanguageFeatures Iterator";
     DOMError;
     DOMException;
     DOMImplementation;
@@ -767,11 +768,6 @@ interfaces! {
     XRWebGLDepthInformation: XRDepthInformation;
     XRWebGLLayer: XRLayer;
     XRWebGLSubImage: XRSubImage;
-    WebkitSpeechGrammar = "webkitSpeechGrammar";
-    WebkitSpeechGrammarList = "webkitSpeechGrammarList";
-    WebkitSpeechRecognition = "webkitSpeechRecognition": EventTarget;
-    WebkitSpeechRecognitionError = "webkitSpeechRecognitionError": Event;
-    WebkitSpeechRecognitionEvent = "webkitSpeechRecognitionEvent": Event;
     AnimationTrigger;
     AudioBufferSourceNode: AudioScheduledSourceNode;
     AudioData;
@@ -904,11 +900,13 @@ interfaces! {
     RTCIceTransport: EventTarget;
     RTCPeerConnectionIceErrorEvent: Event;
     RTCRtpScriptTransform;
+    RTCRtpScriptTransformer;
     RTCRtpSender;
     RTCRtpTransceiver;
     RTCSctpTransport: EventTarget;
     RTCStatsReport;
     RTCTrackEvent: Event;
+    RTCTransformEvent: Event;
     ReportBody;
     ReportingObserver;
     RestrictionTarget;

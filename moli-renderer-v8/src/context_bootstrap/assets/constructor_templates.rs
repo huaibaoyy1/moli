@@ -976,16 +976,7 @@ fn finalize_constructor_template<'s>(
     spec: ConstructorSpec,
     template: v8::Local<'s, v8::FunctionTemplate>,
 ) -> Result<v8::Local<'s, v8::FunctionTemplate>> {
-    // 带 webkit 前缀的语音接口，函数名用的是没有前缀的正式名。
-    let function_name = match spec.interface.name() {
-        "webkitSpeechGrammar" => "SpeechGrammar",
-        "webkitSpeechGrammarList" => "SpeechGrammarList",
-        "webkitSpeechRecognition" => "SpeechRecognition",
-        "webkitSpeechRecognitionError" => "SpeechRecognitionErrorEvent",
-        "webkitSpeechRecognitionEvent" => "SpeechRecognitionEvent",
-        name => name,
-    };
-    let class_name = v8_string(scope, function_name).ok_or_else(|| {
+    let class_name = v8_string(scope, spec.interface.name()).ok_or_else(|| {
         anyhow!(
             "failed to allocate context bootstrap class `{}`",
             spec.interface.name()

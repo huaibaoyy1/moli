@@ -17,10 +17,6 @@ fn remaining_surface_static_method<'s>(scope: &mut v8::PinScope<'s, '_>, _args: 
     rv.set(v8::undefined(scope).into());
 }
 
-fn remaining_surface_static_getter<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    rv.set(v8::undefined(scope).into());
-}
-
 fn remaining_surface_receiver_ok<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> bool {
     let interface = args.data().to_rust_string_lossy(scope);
     if implements_interface(scope, args.this(), &interface) { return true; }
@@ -623,7 +619,7 @@ pub(crate) fn install_remaining_surface_bindings<'s>(scope: &mut v8::PinScope<'s
         _ => {}
     }
     if interface == "PressureObserver" {
-        let getter = v8::FunctionTemplate::builder(remaining_surface_static_getter).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+        let getter = v8::FunctionTemplate::builder(crate::context_bootstrap::bulk_surface::frozen_strings_getter_callback).data(v8str(scope, "cpu").into()).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
         getter.set_class_name(v8str(scope, "get knownSources"));
         template.set_accessor_property(v8str(scope, "knownSources").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     }

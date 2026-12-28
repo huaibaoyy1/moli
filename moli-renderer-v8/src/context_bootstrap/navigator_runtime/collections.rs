@@ -450,7 +450,7 @@ fn build_plugin<'s>(
             scope,
             v8str(scope, type_name).into(),
             mime_type.into(),
-            v8::PropertyAttribute::DONT_ENUM,
+            v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM,
         );
     }
 
@@ -481,7 +481,7 @@ fn build_mime_type_array<'s>(
             scope,
             v8str(scope, type_name).into(),
             mime_type.into(),
-            v8::PropertyAttribute::DONT_ENUM,
+            v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM,
         );
     }
     Some(array)
@@ -502,7 +502,7 @@ fn build_plugin_array<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<
             scope,
             v8str(scope, name).into(),
             plugin.into(),
-            v8::PropertyAttribute::DONT_ENUM,
+            v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM,
         );
     }
     Some(array)
@@ -515,7 +515,7 @@ fn define_collection_indices<'s>(
 ) -> Option<()> {
     for (index, item) in items.into_iter().enumerate() {
         let key = v8_string(scope, &index.to_string())?;
-        if collection.create_data_property(scope, key.into(), item.into()) != Some(true) {
+        if collection.define_own_property(scope, key.into(), item.into(), v8::PropertyAttribute::READ_ONLY) != Some(true) {
             return None;
         }
     }

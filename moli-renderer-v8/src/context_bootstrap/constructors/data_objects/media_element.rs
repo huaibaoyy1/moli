@@ -18,7 +18,17 @@ pub(in crate::context_bootstrap) fn initial_media_value<'s>(scope: &mut v8::PinS
             remote.into()
         }
         "RemotePlayback::state" => v8str(scope, "disconnected").into(),
-        "HTMLInputElement::webkitEntries" => v8::Array::new(scope, 0).into(),
+        "HTMLInputElement::webkitEntries" => {
+            let entries = v8::Array::new(scope, 0);
+            let _ = entries.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+            entries.into()
+        }
+        "ServiceWorkerRegistration::paymentManager" | "ServiceWorkerRegistration::backgroundFetch" | "ServiceWorkerRegistration::cookies" => {
+            let interface = match key.rsplit("::").next()? { "paymentManager" => "PaymentManager", "backgroundFetch" => "BackgroundFetchManager", _ => "CookieStoreManager" };
+            let manager = new_instance(scope, interface)?;
+            set_bulk_value(scope, this, key, manager.into());
+            manager.into()
+        }
         _ => return crate::context_bootstrap::web_audio_runtime::nodes::initial_value(scope, this, key),
     })
 }

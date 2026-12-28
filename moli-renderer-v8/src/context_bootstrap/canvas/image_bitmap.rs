@@ -60,7 +60,7 @@ pub(super) type Source = (Option<Vec<u8>>, u32, u32);
 /// 失败时的异常名与正文；名称为 `TypeError`、`RangeError` 或 DOMException 名称。
 type SourceError = (&'static str, String);
 
-/// `createImageBitmap()`；所有参数错误都按标准以拒绝的 Promise 返回，不同步抛出。
+/// 窗口与 Worker 共用的 `createImageBitmap()`；所有参数错误都按标准以拒绝的 Promise 返回，不同步抛出。
 pub(crate) fn window_create_image_bitmap_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -78,6 +78,8 @@ pub(crate) fn window_create_image_bitmap_callback<'s>(
     match bitmap {
         Ok(bitmap) => { let _ = resolver.resolve(scope, bitmap.into()); }
         Err((name, message)) => {
+            let in_window = crate::context_bootstrap::exposed_interfaces::current_realm_kind(scope).is_none_or(|kind| kind == crate::context_bootstrap::exposed_interfaces::RealmKind::Window);
+            let message = if in_window { message } else { message.replace("' on 'Window'", "' on 'WorkerGlobalScope'") };
             let error = image_error_value(scope, name, &message);
             let _ = resolver.reject(scope, error);
         }
@@ -205,7 +207,7 @@ fn build_image_bitmap_object<'s>(
     height: u32,
     pixels: Option<Vec<u8>>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let prototype = global_constructor_prototype(scope, "ImageBitmap")?;
+    let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, "ImageBitmap").ok()?;
     let bitmap = v8::Object::new(scope);
     if bitmap.set_prototype(scope, prototype.into()) != Some(true) {
         return None;

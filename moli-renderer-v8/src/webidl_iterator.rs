@@ -26,6 +26,7 @@ const FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliFontFaceSetIteratorPr
 const VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliViewTransitionTypeSetIteratorPrototype";
 const HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightIteratorPrototype";
+const WGSL_LANGUAGE_FEATURES_ITERATOR_PROTOTYPE_SLOT: &str = "__moliWgslLanguageFeaturesIteratorPrototype";
 const CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliCustomStateSetIteratorPrototype";
 const CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliCssFontFeatureValuesMapIteratorPrototype";
@@ -83,6 +84,7 @@ pub(crate) enum SetlikeWebIdlIteratorKind {
     Highlight,
     ViewTransitionTypeSet,
     CustomStateSet,
+    WgslLanguageFeatures,
 }
 
 impl SetlikeWebIdlIteratorKind {
@@ -91,6 +93,7 @@ impl SetlikeWebIdlIteratorKind {
             Self::Highlight => "Highlight Iterator",
             Self::ViewTransitionTypeSet => "ViewTransitionTypeSet Iterator",
             Self::CustomStateSet => "CustomStateSet Iterator",
+            Self::WgslLanguageFeatures => "WGSLLanguageFeatures Iterator",
         }
     }
 
@@ -99,6 +102,7 @@ impl SetlikeWebIdlIteratorKind {
             Self::Highlight => HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT,
             Self::ViewTransitionTypeSet => VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT,
             Self::CustomStateSet => CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT,
+            Self::WgslLanguageFeatures => WGSL_LANGUAGE_FEATURES_ITERATOR_PROTOTYPE_SLOT,
         }
     }
 
@@ -112,6 +116,7 @@ impl SetlikeWebIdlIteratorKind {
                 ViewTransitionTypeSetIteratorPrototypeDeclaration::build(scope)
             }
             Self::CustomStateSet => CustomStateSetIteratorPrototypeDeclaration::build(scope),
+            Self::WgslLanguageFeatures => WgslLanguageFeaturesIteratorPrototypeDeclaration::build(scope),
         }
     }
 }
@@ -243,6 +248,23 @@ struct ViewTransitionTypeSetIteratorPrototypeDeclaration {
     enumerable
 )]
 struct CustomStateSetIteratorPrototypeDeclaration {
+    #[webapi(
+        method,
+        length = 0,
+        callback = native_collection_webidl_iterator_next_callback
+    )]
+    next: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(
+    interface = web_api_interfaces::WGSLLanguageFeaturesIterator,
+    intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
+    prototype_to_string_tag = "WGSLLanguageFeatures Iterator",
+    readonly_prototype,
+    enumerable
+)]
+struct WgslLanguageFeaturesIteratorPrototypeDeclaration {
     #[webapi(
         method,
         length = 0,

@@ -346,7 +346,7 @@ struct WorkerPushSubscriptionOptionsPrototypeDeclaration {
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "Function", enumerable)]
 struct WorkerPushManagerConstructorDeclaration {
-    #[webapi(accessor_property = "supportedContentEncodings", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "PushManager"))]
+    #[webapi(accessor_property = "supportedContentEncodings", getter = crate::context_bootstrap::bulk_surface::frozen_strings_getter_callback, data = v8str(scope, "aes128gcm,aesgcm"))]
     supported_content_encodings: (),
 }
 

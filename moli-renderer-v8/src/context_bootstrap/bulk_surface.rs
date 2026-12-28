@@ -69,6 +69,20 @@ pub(crate) fn bulk_static_method_callback<'s>(scope: &mut v8::PinScope<'s, '_>, 
     if !super::constructors::data_objects::call_method(scope, &args, &mut rv, &key) { rv.set_undefined(); }
 }
 
+/// 恒定的 `FrozenArray<DOMString>` 静态属性：`data` 为逗号分隔的内容，同一 Realm 始终返回同一数组。
+pub(crate) fn frozen_strings_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
+    let text = args.data().to_rust_string_lossy(scope);
+    let global = scope.get_current_context().global(scope);
+    let slot = format!("__moliFrozenStrings::{text}");
+    let list = get_private_value(scope, global, &slot).unwrap_or_else(|| {
+        let list = crate::util::serialize_v8_array(scope, text.split(',')).unwrap_or_else(|| v8::Array::new(scope, 0));
+        let _ = list.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+        set_private_value(scope, global, &slot, list.into());
+        list.into()
+    });
+    rv.set(list);
+}
+
 /// `navigator.scheduling.isInputPending()`：没有真实输入队列，恒为 `false`；参数不是字典时抛 TypeError。
 pub(crate) fn is_input_pending_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
     if !bulk_receiver_ok(scope, &args) { throw_type_error(scope, "Illegal invocation"); return; }

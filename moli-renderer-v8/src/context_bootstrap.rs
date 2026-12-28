@@ -244,7 +244,7 @@ pub(crate) use self::broadcast_channel::{
     dispatch_authorized_page_broadcast_channel_event, dispatch_broadcast_channel_events_for_channel,
 };
 pub(crate) use self::canvas::{
-    CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
+    window_create_image_bitmap_callback, CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
     build_bitmap_renderer_context_object, build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
     canvas_like_to_data_url, initialize_2d_context_attributes, initialize_webgl_context_attributes, reset_html_canvas_backing_store_for_dimension_assignment,
 };

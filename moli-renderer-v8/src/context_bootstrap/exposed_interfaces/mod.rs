@@ -34,4 +34,9 @@ pub(in crate::context_bootstrap) use template_registry::ExposedInterfaceTemplate
 
 pub(crate) use realm_registry::retain_intrinsic_interfaces_in_realm;
 
+/// 当前 Realm 的种类（窗口或某一类 Worker）。
+pub(crate) fn current_realm_kind(scope: &mut v8::PinScope<'_, '_>) -> Option<RealmKind> {
+    realm_registry::IntrinsicInterfaceRegistry::current_realm_kind(scope)
+}
+
 pub(super) use materialize::debug_interface_for_prototype;

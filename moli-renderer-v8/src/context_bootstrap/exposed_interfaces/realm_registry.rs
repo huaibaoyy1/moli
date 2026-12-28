@@ -70,6 +70,11 @@ impl IntrinsicInterfaceRegistry {
         Ok(registry)
     }
 
+    /// 当前 Realm 的种类；尚未登记接口表时返回 None。
+    pub(super) fn current_realm_kind(scope: &mut v8::PinScope<'_, '_>) -> Option<RealmKind> {
+        scope.get_current_context().get_slot::<Self>().map(|registry| registry.realm_kind)
+    }
+
     fn validate_size(&self, interface_count: usize) -> Result<()> {
         let current_count = self.entries.borrow().len();
         if current_count != interface_count {

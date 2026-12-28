@@ -185,17 +185,23 @@ fn document_object_getter<'s>(
         return;
     };
     let key = args.data().to_rust_string_lossy(scope);
-    if let Some(value) = get_private_value(scope, receiver, &key) {
+    if let Some(value) = document_object(scope, receiver, &key) {
         rv.set(value);
-        return;
     }
-    let interface = match key.as_str() {
+}
+
+/// 文档持有的单例对象（`timeline`、`featurePolicy`、`fragmentDirective`），首次读取时创建；失败时已抛出异常。
+pub(crate) fn document_object<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, key: &str) -> Option<v8::Local<'s, v8::Value>> {
+    if let Some(value) = get_private_value(scope, receiver, key) {
+        return Some(value);
+    }
+    let interface = match key {
         "featurePolicy" => "PermissionsPolicy",
         "timeline" => "DocumentTimeline",
         "fragmentDirective" => "FragmentDirective",
         _ => {
             throw_type_error(scope, "Unknown Document object property");
-            return;
+            return None;
         }
     };
     let object = v8::Object::new(scope);
@@ -204,13 +210,13 @@ fn document_object_getter<'s>(
     }
     if let Err(error) = web_api_interfaces::initialize(scope, object, interface) {
         throw_type_error(scope, &format!("Failed to create {interface}: {error}"));
-        return;
+        return None;
     }
     if key == "featurePolicy" && let Some((runtime, handle)) = document_receiver_runtime_and_handle(scope, receiver) {
         bind_feature_policy_origin(scope, object, runtime, handle);
     }
-    set_private_value(scope, receiver, &key, object.into());
-    rv.set(object.into());
+    set_private_value(scope, receiver, key, object.into());
+    Some(object.into())
 }
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]

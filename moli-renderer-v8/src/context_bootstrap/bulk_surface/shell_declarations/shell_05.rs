@@ -1,16 +1,55 @@
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, v8};
 
-fn wgsl_features_size<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !web_api_interfaces::WGSLLanguageFeatures::is_instance(scope, args.this()) {
+/// Chrome 156 支持的 WGSL 语言特性，按其迭代顺序排列。
+const WGSL_LANGUAGE_FEATURES: [&str; 13] = [
+    "packed_4x8_integer_dot_product", "subgroup_uniformity", "immediate_address_space", "subgroup_id", "linear_indexing",
+    "readonly_and_readwrite_storage_textures", "swizzle_assignment", "unrestricted_pointer_parameters", "buffer_view",
+    "pointer_composite_access", "texture_and_sampler_let", "texture_formats_tier1", "uniform_buffer_standard_layout",
+];
+const WGSL_FEATURES_SLOT: &str = "__moliWgslLanguageFeatures";
+const WGSL_FEATURE_SET_SLOT: &str = "__moliWgslLanguageFeatureSet";
+
+/// `navigator.gpu.wgslLanguageFeatures`：同一个 `GPU` 对象始终返回同一实例。
+pub(super) fn wgsl_language_features<'s>(scope: &mut v8::PinScope<'s, '_>, gpu: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    if let Some(features) = crate::util::get_private_object(scope, gpu, WGSL_FEATURES_SLOT) { return Some(features); }
+    let features = crate::context_bootstrap::constructors::data_objects::new_interface_object(scope, "WGSLLanguageFeatures")?;
+    let set = v8::Set::new(scope);
+    for name in WGSL_LANGUAGE_FEATURES {
+        let name = crate::util::v8str(scope, name).into();
+        set.add(scope, name)?;
+    }
+    crate::util::set_private_value(scope, features, WGSL_FEATURE_SET_SLOT, set.into());
+    crate::util::set_private_value(scope, gpu, WGSL_FEATURES_SLOT, features.into());
+    Some(features)
+}
+
+/// `WGSLLanguageFeatures` 的全部成员；`data` 为成员名。
+fn wgsl_features_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    use crate::webidl_iterator::{SetlikeWebIdlIteratorKind, SetlikeWebIdlIteratorMethod, call_setlike_webidl_for_each, new_setlike_webidl_iterator};
+    let set = web_api_interfaces::WGSLLanguageFeatures::is_instance(scope, args.this())
+        .then(|| crate::util::get_private_value(scope, args.this(), WGSL_FEATURE_SET_SLOT))
+        .flatten()
+        .and_then(|set| v8::Local::<v8::Set>::try_from(set).ok());
+    let Some(set) = set else {
         crate::util::throw_type_error(scope, "Illegal invocation");
         return;
-    }
-    rv.set_uint32(0);
+    };
+    let method = match args.data().to_rust_string_lossy(scope).as_str() {
+        "size" => return rv.set_uint32(set.size() as u32),
+        "has" => {
+            let Some(name) = args.get(0).to_string(scope) else { return };
+            return rv.set_bool(set.has(scope, name.into()).unwrap_or(false));
+        }
+        "forEach" => {
+            if let Some(result) = call_setlike_webidl_for_each(scope, set, args.this(), args.get(0), args.get(1), "WGSLLanguageFeatures forEach") { rv.set(result); }
+            return;
+        }
+        "entries" => SetlikeWebIdlIteratorMethod::Entries,
+        "keys" => SetlikeWebIdlIteratorMethod::Keys,
+        _ => SetlikeWebIdlIteratorMethod::Values,
+    };
+    if let Some(iterator) = new_setlike_webidl_iterator(scope, set, SetlikeWebIdlIteratorKind::WgslLanguageFeatures, method) { rv.set(iterator.into()); }
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -679,7 +718,7 @@ fn virtual_keyboard_bounding_rect_getter<'s>(
     }
     let rect = crate::util::get_private_value(scope, args.this(), VIRTUAL_KEYBOARD_RECT_SLOT)
         .unwrap_or_else(|| {
-            let value: v8::Local<'s, v8::Value> = v8::Object::new(scope).into();
+            let value: v8::Local<'s, v8::Value> = crate::context_bootstrap::dom_rect::build_dom_rect_object(scope, 0.0, 0.0, 0.0, 0.0).into();
             crate::util::set_private_value(scope, args.this(), VIRTUAL_KEYBOARD_RECT_SLOT, value);
             value
         });
@@ -717,17 +756,17 @@ fn virtual_keyboard_overlays_setter<'s>(
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WGSLLanguageFeatures)]
 struct WGSLLanguageFeaturesSurfaceDeclaration {
-    #[webapi(accessor_property, name = "size", getter = wgsl_features_size, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(accessor_property, name = "size", getter = wgsl_features_callback, data = crate::util::v8str(scope, "size"), enumerable)]
     size: (),
-    #[webapi(method, name = "entries", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(method, name = "entries", length = 0, callback = wgsl_features_callback, data = crate::util::v8str(scope, "entries"), enumerable)]
     entries: (),
-    #[webapi(method, name = "forEach", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(method, name = "forEach", length = 1, callback = wgsl_features_callback, data = crate::util::v8str(scope, "forEach"), enumerable)]
     for_each: (),
-    #[webapi(method, name = "has", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(method, name = "has", length = 1, callback = wgsl_features_callback, data = crate::util::v8str(scope, "has"), enumerable)]
     has: (),
-    #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(method, name = "keys", length = 0, callback = wgsl_features_callback, data = crate::util::v8str(scope, "keys"), enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WGSLLanguageFeatures"), enumerable)]
+    #[webapi(method, name = "values", length = 0, callback = wgsl_features_callback, data = crate::util::v8str(scope, "values"), enumerable)]
     values: (),
     #[webapi(alias = "values", symbol = "iterator")]
     iterator: (),

@@ -23,6 +23,11 @@ const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitRTCPeerConnection", "RTCPeerConnection"),
     ("WebKitMutationObserver", "MutationObserver"),
     ("FeaturePolicy", "PermissionsPolicy"),
+    ("webkitSpeechGrammar", "SpeechGrammar"),
+    ("webkitSpeechGrammarList", "SpeechGrammarList"),
+    ("webkitSpeechRecognition", "SpeechRecognition"),
+    ("webkitSpeechRecognitionError", "SpeechRecognitionErrorEvent"),
+    ("webkitSpeechRecognitionEvent", "SpeechRecognitionEvent"),
 ];
 
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(

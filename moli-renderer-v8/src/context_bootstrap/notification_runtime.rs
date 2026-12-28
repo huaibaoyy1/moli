@@ -242,6 +242,10 @@ pub(in crate::context_bootstrap) fn notification_constructor_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if exposed_interfaces::current_realm_kind(scope) == Some(exposed_interfaces::RealmKind::ServiceWorker) {
+        throw_type_error(scope, "Failed to construct 'Notification': Illegal constructor.");
+        return;
+    }
     if args.length() < 1 {
         throw_type_error(
             scope,
@@ -989,6 +993,7 @@ fn notification_vibrate_array<'s>(
             v8::Integer::new_from_unsigned(scope, value).into(),
         );
     }
+    let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
 }
 
@@ -1024,6 +1029,7 @@ fn notification_actions_array<'s>(
         }
         let _ = array.set_index(scope, index as u32, object.into_value());
     }
+    let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
 }
 

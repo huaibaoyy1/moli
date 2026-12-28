@@ -13,7 +13,6 @@ pub(crate) const EVENT_COMPOSED_PATH_SLOT: &str = "__lmCp";
 const EVENT_INITIALIZED_SLOT: &str = "__moliEventInitialized";
 const EVENT_TRUSTED_PRIVATE_SLOT: &str = "__moliEventTrusted";
 const EVENT_TIMESTAMP_PRIVATE_SLOT: &str = "__moliEventTimeStamp";
-const EVENT_IS_TRUSTED_GETTER_FUNCTION_SLOT: &str = "__moliEventIsTrustedGetterFunction";
 pub(super) const EVENT_BACKING_SLOT: &str = "__moliEventBacking";
 
 pub(crate) fn event_backing<'s>(
@@ -54,18 +53,6 @@ struct InitializedEventStateDeclaration {
     trusted_slot: (),
     #[webapi(slot = EVENT_INITIALIZED_SLOT, init = true)]
     initialized: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(plain)]
-struct InitializedEventIsTrustedAccessorDeclaration {
-    #[webapi(
-        accessor_property,
-        getter_value = shared_event_is_trusted_getter_function(scope)?,
-        enumerable,
-        dont_delete
-    )]
-    is_trusted: (),
 }
 
 #[derive(WebApiObject)]
@@ -262,7 +249,8 @@ fn event_is_trusted_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if event_initialized(scope, args.this()).is_none() {
+    let interface = args.data().to_rust_string_lossy(scope);
+    if !moli_webapi_declare::implements_interface(scope, args.this(), &interface) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
@@ -397,35 +385,28 @@ pub(super) fn define_event_is_trusted_accessor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
 ) {
-    InitializedEventIsTrustedAccessorDeclaration::default()
-        .initialize(scope, event)
-        .expect("initialized event isTrusted accessor declaration should initialize");
+    let interface = moli_webapi_declare::web_api_object_type(scope, event).map_or("Event", |interface| interface.name());
+    if let Some(getter) = event_is_trusted_getter(scope, interface) {
+        event.set_accessor_property(v8str(scope, "isTrusted").into(), Some(getter), None, v8::PropertyAttribute::DONT_DELETE);
+    }
 }
 
-fn shared_event_is_trusted_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Result<v8::Local<'s, v8::Function>, moli_webapi_declare::BindError> {
+/// `isTrusted` 的取值函数：Chrome 每个事件接口各有一个，同一 Realm 内同接口的实例共用，只接受该接口的实例。
+fn event_is_trusted_getter<'s>(scope: &mut v8::PinScope<'s, '_>, interface: &'static str) -> Option<v8::Local<'s, v8::Function>> {
     let global = scope.get_current_context().global(scope);
-    if let Some(getter) = get_private_value(scope, global, EVENT_IS_TRUSTED_GETTER_FUNCTION_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    {
-        return Ok(getter);
+    let slot = format!("__moliEventIsTrustedGetter::{interface}");
+    if let Some(getter) = get_private_value(scope, global, &slot).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) {
+        return Some(getter);
     }
-
+    let data = v8str(scope, interface).into();
     let getter = v8::Function::builder(moli_webapi_declare::trace_web_api_callback!("Event", "isTrusted", event_is_trusted_getter_function))
+        .data(data)
         .length(0)
-        .build(scope)
-        .ok_or_else(|| {
-            moli_webapi_declare::BindError::new("failed to build Event.isTrusted getter")
-        })?;
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
+        .build(scope)?;
     getter.set_name(v8str(scope, "get isTrusted"));
-    set_private_value(
-        scope,
-        global,
-        EVENT_IS_TRUSTED_GETTER_FUNCTION_SLOT,
-        getter.into(),
-    );
-    Ok(getter)
+    set_private_value(scope, global, &slot, getter.into());
+    Some(getter)
 }
 
 fn event_has_own_property(

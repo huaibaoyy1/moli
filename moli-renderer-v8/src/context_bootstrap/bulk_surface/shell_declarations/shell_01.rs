@@ -24,7 +24,7 @@ fn gpu_receiver<'s>(
     true
 }
 
-fn gpu_empty_set_getter<'s>(
+fn gpu_language_features_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -32,7 +32,9 @@ fn gpu_empty_set_getter<'s>(
     if !gpu_receiver(scope, &args, "GPU") {
         return;
     }
-    rv.set(v8::Set::new(scope).into());
+    if let Some(features) = super::shell_05::wgsl_language_features(scope, args.this()) {
+        rv.set(features.into());
+    }
 }
 
 fn gpu_adapter_empty_set_getter<'s>(
@@ -611,7 +613,7 @@ struct FontDataSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::GPU)]
 struct GPUSurfaceDeclaration {
-    #[webapi(accessor_property, name = "wgslLanguageFeatures", getter = gpu_empty_set_getter, data = crate::util::v8str(scope, "GPU"), enumerable)]
+    #[webapi(accessor_property, name = "wgslLanguageFeatures", getter = gpu_language_features_getter, data = crate::util::v8str(scope, "GPU"), enumerable)]
     wgsl_language_features: (),
     #[webapi(method, name = "getPreferredCanvasFormat", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "GPU::getPreferredCanvasFormat"), enumerable)]
     get_preferred_canvas_format: (),
