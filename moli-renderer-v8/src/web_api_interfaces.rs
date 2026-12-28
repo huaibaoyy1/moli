@@ -905,6 +905,7 @@ interfaces! {
     RTCRtpTransceiver;
     RTCSctpTransport: EventTarget;
     RTCStatsReport;
+    RTCStatsReportIterator = "RTCStatsReport Iterator";
     RTCTrackEvent: Event;
     RTCTransformEvent: Event;
     ReportBody;

@@ -39,7 +39,7 @@ struct AudioSinkInfoStubDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaStreamEvent, enumerable)]
 struct MediaStreamEventStubDeclaration {
-    #[webapi(accessor_property, getter = stub_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamEvent"))]
     stream: (),
 }
 

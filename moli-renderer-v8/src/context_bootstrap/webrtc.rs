@@ -1,28 +1,38 @@
 use super::*;
 use crate::util::{
-    callback_data_index_value, callback_data_item, get_private_value, set_private_value,
+    callback_data_index_value, callback_data_item, get_private_object, get_private_value, set_private_value,
 };
 use crate::web_api_interfaces;
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
+mod certificate;
+mod configuration;
+mod data_channel;
 mod events;
 mod gathering;
 mod ice_candidate;
 mod ice_candidate_parser;
-mod configuration;
+mod link;
+mod negotiation;
 mod offer;
-mod transceiver;
+mod sdp;
 mod session_description;
+mod stats;
+mod transceiver;
+mod transports;
 pub(in crate::context_bootstrap) use events::{
     rtc_data_channel_event_constructor_callback, rtc_peer_connection_ice_event_constructor_callback,
 };
 pub(in crate::context_bootstrap) use ice_candidate::rtc_ice_candidate_constructor_callback;
 pub(in crate::context_bootstrap) use transceiver::{rtc_transceiver_direction_setter, rtc_transceiver_getter};
 pub(in crate::context_bootstrap) use session_description::rtc_session_description_constructor_callback;
+pub(in crate::context_bootstrap) use transports::{
+    rtc_dtls_transport_ice_transport_getter, rtc_dtls_transport_state_getter, rtc_ice_transport_gathering_state_getter,
+    rtc_ice_transport_state_getter, rtc_sctp_transport_max_message_size_getter, rtc_sctp_transport_state_getter,
+    rtc_sctp_transport_transport_getter,
+};
 
-/// 页面是否已成功设置过远端描述。
-const RTC_PEER_CONNECTION_HAS_REMOTE_SLOT: &str = "__moliRtcPeerConnectionHasRemote";
 const RTC_PEER_CONNECTION_CONFIGURATION_SLOT: &str = "__moliRtcPeerConnectionConfiguration";
 const RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT: &str = "__moliRtcPeerConnectionSignalingState";
 const RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT: &str =
@@ -30,11 +40,12 @@ const RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT: &str =
 const RTC_PEER_CONNECTION_ICE_CONNECTION_STATE_SLOT: &str =
     "__moliRtcPeerConnectionIceConnectionState";
 const RTC_PEER_CONNECTION_CONNECTION_STATE_SLOT: &str = "__moliRtcPeerConnectionConnectionState";
-const RTC_PEER_CONNECTION_LOCAL_DESCRIPTION_SLOT: &str = "__moliRtcPeerConnectionLocalDescription";
 const RTC_PEER_CONNECTION_CURRENT_LOCAL_DESCRIPTION_SLOT: &str =
     "__moliRtcPeerConnectionCurrentLocalDescription";
 const RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT: &str =
     "__moliRtcPeerConnectionPendingLocalDescription";
+const RTC_PEER_CONNECTION_CURRENT_REMOTE_DESCRIPTION_SLOT: &str = "__moliRtcPeerConnectionCurrentRemoteDescription";
+const RTC_PEER_CONNECTION_PENDING_REMOTE_DESCRIPTION_SLOT: &str = "__moliRtcPeerConnectionPendingRemoteDescription";
 const RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT: &str = "__moliRtcPeerConnectionHasDataChannel";
 const RTC_PEER_CONNECTION_LISTENERS_SLOT: &str = "__moliRtcPeerConnectionListeners";
 
@@ -57,10 +68,14 @@ const RTC_PEER_CONNECTION_STATE_SLOTS: &[&str] = &[
     RTC_PEER_CONNECTION_CONNECTION_STATE_SLOT,
 ];
 
-const RTC_PEER_CONNECTION_DESCRIPTION_SLOTS: &[&str] = &[
-    RTC_PEER_CONNECTION_LOCAL_DESCRIPTION_SLOT,
-    RTC_PEER_CONNECTION_CURRENT_LOCAL_DESCRIPTION_SLOT,
-    RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT,
+/// 描述属性读取的槽，按顺序取第一个非空的：`localDescription` 先看待定的，再看已生效的。
+const RTC_PEER_CONNECTION_DESCRIPTION_SLOTS: &[&[&str]] = &[
+    &[RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT, RTC_PEER_CONNECTION_CURRENT_LOCAL_DESCRIPTION_SLOT],
+    &[RTC_PEER_CONNECTION_CURRENT_LOCAL_DESCRIPTION_SLOT],
+    &[RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT],
+    &[RTC_PEER_CONNECTION_PENDING_REMOTE_DESCRIPTION_SLOT, RTC_PEER_CONNECTION_CURRENT_REMOTE_DESCRIPTION_SLOT],
+    &[RTC_PEER_CONNECTION_CURRENT_REMOTE_DESCRIPTION_SLOT],
+    &[RTC_PEER_CONNECTION_PENDING_REMOTE_DESCRIPTION_SLOT],
 ];
 
 const RTC_DATA_CHANNEL_VALUE_SLOTS: &[&str] = &[
@@ -89,12 +104,6 @@ struct RtcPeerConnectionObjectDeclaration<'scope> {
     ice_connection_state: v8::Local<'scope, v8::String>,
     #[webapi(slot = RTC_PEER_CONNECTION_CONNECTION_STATE_SLOT)]
     connection_state: v8::Local<'scope, v8::String>,
-    #[webapi(slot = RTC_PEER_CONNECTION_LOCAL_DESCRIPTION_SLOT, init = "null")]
-    local_description: (),
-    #[webapi(slot = RTC_PEER_CONNECTION_CURRENT_LOCAL_DESCRIPTION_SLOT, init = "null")]
-    current_local_description: (),
-    #[webapi(slot = RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT, init = "null")]
-    pending_local_description: (),
     #[webapi(slot = RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT, init = false)]
     has_data_channel: (),
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = RTC_PEER_CONNECTION_LISTENERS_SLOT)]
@@ -150,11 +159,11 @@ struct RtcPeerConnectionPrototypeDeclaration {
     current_local_description: (),
     #[webapi(accessor_property = "pendingLocalDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 2))]
     pending_local_description: (),
-    #[webapi(accessor_property = "remoteDescription", getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property = "remoteDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 3))]
     remote_description: (),
-    #[webapi(accessor_property = "currentRemoteDescription", getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property = "currentRemoteDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 4))]
     current_remote_description: (),
-    #[webapi(accessor_property = "pendingRemoteDescription", getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property = "pendingRemoteDescription", getter = rtc_peer_connection_description_getter, data = callback_data_index_value(scope, 5))]
     pending_remote_description: (),
 
     #[webapi(accessor_property, getter = rtc_peer_connection_state_getter, data = callback_data_index_value(scope, 0))]
@@ -165,76 +174,76 @@ struct RtcPeerConnectionPrototypeDeclaration {
     ice_connection_state: (),
     #[webapi(accessor_property = "connectionState", getter = rtc_peer_connection_state_getter, data = callback_data_index_value(scope, 3))]
     connection_state: (),
-    #[webapi(accessor_property = "canTrickleIceCandidates", getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property = "canTrickleIceCandidates", getter = rtc_peer_connection_can_trickle_getter)]
     can_trickle_ice_candidates: (),
-    #[webapi(accessor_property = "onnegotiationneeded", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onnegotiationneeded", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 2))]
     onnegotiationneeded: (),
     #[webapi(accessor_property = "onicecandidate", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 0))]
     onicecandidate: (),
-    #[webapi(accessor_property = "onsignalingstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onsignalingstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 3))]
     onsignalingstatechange: (),
-    #[webapi(accessor_property = "oniceconnectionstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "oniceconnectionstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 4))]
     oniceconnectionstatechange: (),
-    #[webapi(accessor_property = "onconnectionstatechange", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onconnectionstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 5))]
     onconnectionstatechange: (),
     #[webapi(accessor_property = "onicegatheringstatechange", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 1))]
     onicegatheringstatechange: (),
-    #[webapi(accessor_property = "onicecandidateerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onicecandidateerror", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 6))]
     onicecandidateerror: (),
-    #[webapi(accessor_property = "ontrack", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "ontrack", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 7))]
     ontrack: (),
-    #[webapi(accessor_property = "sctp", getter = rtc_unimplemented_getter)]
+    #[webapi(accessor_property = "sctp", getter = rtc_peer_connection_sctp_getter)]
     sctp: (),
-    #[webapi(accessor_property = "ondatachannel", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "ondatachannel", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 8))]
     ondatachannel: (),
-    #[webapi(accessor_property = "onaddstream", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onaddstream", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 9))]
     onaddstream: (),
-    #[webapi(accessor_property = "onremovestream", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCPeerConnection"))]
+    #[webapi(accessor_property = "onremovestream", getter = gathering::handler_getter, setter = gathering::handler_setter, data = callback_data_index_value(scope, 10))]
     onremovestream: (),
 
-    #[webapi(method = "addIceCandidate", length = 0, callback = rtc_add_ice_candidate_callback, returns_promise)]
+    #[webapi(method = "addIceCandidate", length = 0, callback = negotiation::add_ice_candidate_callback, returns_promise)]
     add_ice_candidate: (),
-    #[webapi(method = "addStream", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "addStream", length = 1, callback = transceiver::legacy_stream_callback, data = v8str(scope, "add"))]
     add_stream: (),
-    #[webapi(method = "addTrack", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "addTrack", length = 1, callback = transceiver::add_track_callback)]
     add_track: (),
     #[webapi(method = "addTransceiver", length = 1, callback = transceiver::add_transceiver_callback)]
     add_transceiver: (),
     #[webapi(method, length = 0, callback = rtc_peer_connection_close_callback)]
     close: (),
-    #[webapi(method = "createAnswer", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "createAnswer", length = 0, callback = negotiation::create_answer_callback, returns_promise)]
     create_answer: (),
-    #[webapi(method = "createDTMFSender", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "createDTMFSender", length = 1, callback = transceiver::create_dtmf_sender_callback)]
     create_dtmf_sender: (),
-    #[webapi(method = "createDataChannel", length = 1, callback = rtc_peer_connection_create_data_channel_callback)]
+    #[webapi(method = "createDataChannel", length = 1, callback = data_channel::create_callback)]
     create_data_channel: (),
-    #[webapi(method = "createOffer", length = 0, callback = rtc_peer_connection_create_offer_callback, returns_promise)]
+    #[webapi(method = "createOffer", length = 0, callback = negotiation::create_offer_callback, returns_promise)]
     create_offer: (),
     #[webapi(method = "getConfiguration", length = 0, callback = rtc_peer_connection_get_configuration_callback)]
     get_configuration: (),
-    #[webapi(method = "getLocalStreams", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "getLocalStreams", length = 0, callback = transceiver::stream_list_callback, data = v8str(scope, "local"))]
     get_local_streams: (),
     #[webapi(method = "getReceivers", length = 0, callback = transceiver::list_callback, data = v8str(scope, "receiver"))]
     get_receivers: (),
-    #[webapi(method = "getRemoteStreams", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "getRemoteStreams", length = 0, callback = transceiver::stream_list_callback, data = v8str(scope, "remote"))]
     get_remote_streams: (),
     #[webapi(method = "getSenders", length = 0, callback = transceiver::list_callback, data = v8str(scope, "sender"))]
     get_senders: (),
-    #[webapi(method = "getStats", length = 0, callback = rtc_unimplemented_method, returns_promise)]
+    #[webapi(method = "getStats", length = 0, callback = stats::get_stats_callback, returns_promise)]
     get_stats: (),
     #[webapi(method = "getTransceivers", length = 0, callback = transceiver::list_callback, data = v8str(scope, ""))]
     get_transceivers: (),
-    #[webapi(method = "removeStream", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "removeStream", length = 1, callback = transceiver::legacy_stream_callback, data = v8str(scope, "remove"))]
     remove_stream: (),
-    #[webapi(method = "removeTrack", length = 1, callback = rtc_unimplemented_method)]
+    #[webapi(method = "removeTrack", length = 1, callback = transceiver::remove_track_callback)]
     remove_track: (),
-    #[webapi(method = "restartIce", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "restartIce", length = 0, callback = negotiation::restart_ice_callback)]
     restart_ice: (),
-    #[webapi(method = "setConfiguration", length = 0, callback = rtc_unimplemented_method)]
+    #[webapi(method = "setConfiguration", length = 0, callback = negotiation::set_configuration_callback)]
     set_configuration: (),
-    #[webapi(method = "setLocalDescription", length = 0, callback = rtc_peer_connection_set_local_description_callback, returns_promise)]
+    #[webapi(method = "setLocalDescription", length = 0, callback = negotiation::set_local_description_callback, returns_promise)]
     set_local_description: (),
-    #[webapi(method = "setRemoteDescription", length = 1, callback = rtc_set_remote_description_callback, returns_promise)]
+    #[webapi(method = "setRemoteDescription", length = 1, callback = negotiation::set_remote_description_callback, returns_promise)]
     set_remote_description: (),
 }
 
@@ -279,27 +288,27 @@ struct RtcDataChannelPrototypeDeclaration {
     ready_state: (),
     #[webapi(accessor_property = "bufferedAmount", getter = rtc_data_channel_value_getter, data = callback_data_index_value(scope, 8))]
     buffered_amount: (),
-    #[webapi(accessor_property = "bufferedAmountLowThreshold", getter = rtc_low_threshold_getter, setter = rtc_low_threshold_setter)]
+    #[webapi(accessor_property = "bufferedAmountLowThreshold", getter = data_channel::low_threshold_getter, setter = data_channel::low_threshold_setter)]
     buffered_amount_low_threshold: (),
-    #[webapi(accessor_property = "onopen", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onopen", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 0))]
     onopen: (),
-    #[webapi(accessor_property = "onbufferedamountlow", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onbufferedamountlow", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 1))]
     onbufferedamountlow: (),
-    #[webapi(accessor_property = "onerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onerror", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 2))]
     onerror: (),
-    #[webapi(accessor_property = "onclosing", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onclosing", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 3))]
     onclosing: (),
-    #[webapi(accessor_property = "onclose", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onclose", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 4))]
     onclose: (),
-    #[webapi(accessor_property = "onmessage", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "RTCDataChannel"))]
+    #[webapi(accessor_property = "onmessage", getter = data_channel::handler_getter, setter = data_channel::handler_setter, data = callback_data_index_value(scope, 5))]
     onmessage: (),
     #[webapi(accessor_property = "binaryType", getter = rtc_data_channel_value_getter, setter = rtc_data_channel_binary_type_setter, data = callback_data_index_value(scope, 9))]
     binary_type: (),
     #[webapi(accessor_property, getter = rtc_data_channel_reliable_getter)]
     reliable: (),
-    #[webapi(method, length = 0, callback = rtc_data_channel_close_callback)]
+    #[webapi(method, length = 0, callback = data_channel::close_callback)]
     close: (),
-    #[webapi(method, length = 1, callback = rtc_data_channel_send_callback)]
+    #[webapi(method, length = 1, callback = data_channel::send_callback)]
     send: (),
 }
 
@@ -361,33 +370,19 @@ pub(in crate::context_bootstrap) fn install_webrtc_template_bindings<'s>(
     }
 }
 
-fn rtc_unimplemented_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
-        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
-    if !valid {
-        throw_type_error(scope, "Illegal invocation");
-        return;
+/// `sctp`：没有协商数据段时为 null。
+fn rtc_peer_connection_sctp_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(transports::sctp(scope, args.this()).map_or_else(|| v8::null(scope).into(), Into::into));
+}
+
+/// `canTrickleIceCandidates`：没有远端描述时为 null，否则看对端是否声明 `trickle`。
+fn rtc_peer_connection_can_trickle_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    match negotiation::current_sdp(scope, args.this(), false) {
+        Some(sdp) => rv.set_bool(sdp.lines().any(|line| line.strip_prefix("a=ice-options:").is_some_and(|options| options.split(' ').any(|option| option == "trickle")))),
+        None => rv.set_null(),
     }
-    // 尚未协商，Chrome 中这些只读属性都是 null。
-    rv.set_null();
-}
-
-const RTC_LOW_THRESHOLD_SLOT: &str = "__moliRtcBufferedAmountLowThreshold";
-
-fn rtc_low_threshold_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    match get_private_value(scope, args.this(), RTC_LOW_THRESHOLD_SLOT) { Some(value) => rv.set(value), None => rv.set_uint32(0) }
-}
-
-fn rtc_low_threshold_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(value) = args.get(0).uint32_value(scope) else { return };
-    let value = v8::Integer::new_from_unsigned(scope, value).into();
-    set_private_value(scope, args.this(), RTC_LOW_THRESHOLD_SLOT, value);
 }
 
 /// 旧属性 `reliable`：没有限制重传次数和存活时间时为 true。
@@ -395,39 +390,6 @@ fn rtc_data_channel_reliable_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     if !rtc_data_channel_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let limited = [RTC_DATA_CHANNEL_VALUE_SLOTS[2], RTC_DATA_CHANNEL_VALUE_SLOTS[3]].into_iter().any(|slot| get_private_value(scope, args.this(), slot).is_some_and(|value| value.is_number()));
     rv.set_bool(!limited);
-}
-
-/// `setRemoteDescription()`：只记下“已有远端描述”，不解析 SDP，也不访问网络。
-///
-/// shortcut: `remoteDescription` 仍为 null、信令状态不变；补全应答一侧的模拟时改为保存描述。
-fn rtc_set_remote_description_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if let Err(error) = webidl::dictionary_value(args.get(0), "RTCSessionDescriptionInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }
-    set_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_REMOTE_SLOT, v8::Boolean::new(scope, true).into());
-}
-
-/// `addIceCandidate()`：没有远端描述时与 Chrome 一样拒绝；有远端描述时接受候选，不发起连接。
-fn rtc_add_ice_candidate_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    if !rtc_peer_connection_receiver_branded(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if let Err(error) = webidl::dictionary_value(args.get(0), "RTCIceCandidateInit", webidl::Context::argument("", 1)) { webidl::throw_error(scope, &error); return; }
-    let message = if gathering::is_closed(scope, args.this()) { "The RTCPeerConnection's signalingState is 'closed'." }
-        else if get_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_REMOTE_SLOT).is_some_and(|value| value.is_true()) { return }
-        else { "The remote description was null" };
-    crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
-}
-
-fn rtc_unimplemented_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let valid = web_api_interfaces::RTCPeerConnection::is_instance(scope, args.this())
-        || web_api_interfaces::RTCDataChannel::is_instance(scope, args.this());
-    if !valid {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set(v8::undefined(scope).into());
 }
 
 pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>(
@@ -444,9 +406,6 @@ pub(in crate::context_bootstrap) fn rtc_peer_connection_constructor_callback<'s>
         ice_gathering_state: v8str(scope, "new"),
         ice_connection_state: v8str(scope, "new"),
         connection_state: v8str(scope, "new"),
-        local_description: (),
-        current_local_description: (),
-        pending_local_description: (),
         has_data_channel: (),
         event_target_slot: (),
         ordered_handlers: (),
@@ -490,7 +449,7 @@ fn rtc_peer_connection_description_getter<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    let Some(slot) = callback_data_item(
+    let Some(slots) = callback_data_item(
         scope,
         &args,
         RTC_PEER_CONNECTION_DESCRIPTION_SLOTS,
@@ -499,140 +458,8 @@ fn rtc_peer_connection_description_getter<'s>(
         rv.set_null();
         return;
     };
-    rv.set(get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
-}
-
-fn rtc_peer_connection_create_data_channel_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !rtc_peer_connection_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    if args.length() == 0 {
-        throw_type_error(
-            scope,
-            "Failed to execute 'createDataChannel' on 'RTCPeerConnection': 1 argument required, but only 0 present.",
-        );
-        return;
-    }
-    let Some(label) = args.get(0).to_string(scope) else {
-        return;
-    };
-    let Some(channel) = build_rtc_data_channel(scope, label) else {
-        rv.set_undefined();
-        return;
-    };
-    set_private_value(
-        scope,
-        args.this(),
-        RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT,
-        v8::Boolean::new(scope, true).into(),
-    );
-    rv.set(channel.into());
-}
-
-fn rtc_peer_connection_create_offer_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !rtc_peer_connection_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    let options = v8::Local::<v8::Object>::try_from(args.get(0)).ok();
-    let audio = options
-        .and_then(|options| options.get(scope, v8str(scope, "offerToReceiveAudio").into()))
-        .is_some_and(|value| value.boolean_value(scope));
-    let video = options
-        .and_then(|options| options.get(scope, v8str(scope, "offerToReceiveVideo").into()))
-        .is_some_and(|value| value.boolean_value(scope));
-    let data = get_private_value(
-        scope,
-        args.this(),
-        RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT,
-    )
-    .is_some_and(|value| value.boolean_value(scope));
-    if gathering::is_closed(scope, args.this()) {
-        let error = new_dom_exception_value(scope, "Failed to execute 'createOffer' on 'RTCPeerConnection': The RTCPeerConnection's signalingState is 'closed'.", "InvalidStateError");
-        set_rejected_promise(scope, &mut rv, error);
-        return;
-    }
-    let sdp = transceiver::create_offer(scope, args.this(), audio, video, data);
-    let Some(sdp) = sdp.and_then(|sdp| v8_string(scope, &sdp)) else {
-        let error = new_dom_exception_value(scope, "Failed to create the offer.", "OperationError");
-        set_rejected_promise(scope, &mut rv, error);
-        return;
-    };
-    let offer = RtcSessionDescriptionInitDeclaration::new(sdp, v8str(scope, "offer"))
-        .bind(scope)
-        .expect("RTC offer declaration should bind");
-    set_resolved_promise(scope, &mut rv, offer.into());
-}
-
-/// 保存本地描述并启动所属Realm的有限候选轮次；scope/args为WebIDL调用，rv为Promise；关闭时拒绝InvalidStateError，排队失败拒绝OperationError；不承诺网络传输。
-fn rtc_peer_connection_set_local_description_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !rtc_peer_connection_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    if gathering::is_closed(scope, args.this()) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The RTCPeerConnection's signalingState is 'closed'.", "InvalidStateError");
-        return;
-    }
-    let description = match webidl::dictionary_value(args.get(0), "RTCSessionDescriptionInit", webidl::Context::argument("", 1)) {
-        Ok(Some(description)) => description,
-        // 不带参数时由浏览器生成 offer。
-        Ok(None) => {
-            let data = get_private_value(scope, args.this(), RTC_PEER_CONNECTION_HAS_DATA_CHANNEL_SLOT).is_some_and(|value| value.boolean_value(scope));
-            let Some(sdp) = transceiver::create_offer(scope, args.this(), false, false, data).and_then(|sdp| v8_string(scope, &sdp)) else { return };
-            RtcSessionDescriptionInitDeclaration::new(sdp, v8str(scope, "offer")).bind(scope).expect("RTC offer declaration should bind")
-        }
-        Err(error) => { webidl::throw_error(scope, &error); return; }
-    };
-    let Some(kind) = description.get(scope, v8str(scope, "type").into()) else { return };
-    if !kind.is_undefined() {
-        let Some(kind) = kind.to_string(scope).map(|kind| kind.to_rust_string_lossy(scope)) else { return };
-        if !matches!(kind.as_str(), "offer" | "pranswer" | "answer" | "rollback") {
-            throw_type_error(scope, &format!("Failed to read the 'type' property from 'RTCSessionDescriptionInit': The provided value '{kind}' is not a valid enum value of type RTCSdpType."));
-            return;
-        }
-    }
-    // 保存为新的 RTCSessionDescription，页面之后改动传入对象不影响连接。
-    let Some(description) = session_description::copy_description(scope, description) else { return; };
-    let sdp = session_description::description_sdp(scope, description);
-    if transceiver::apply_local_description(scope, args.this(), &sdp).is_none() { tracing::warn!("RTC local description state was not updated"); }
-    set_private_value(
-        scope,
-        args.this(),
-        RTC_PEER_CONNECTION_LOCAL_DESCRIPTION_SLOT,
-        description.into(),
-    );
-    set_private_value(
-        scope,
-        args.this(),
-        RTC_PEER_CONNECTION_PENDING_LOCAL_DESCRIPTION_SLOT,
-        description.into(),
-    );
-    set_string_slot(
-        scope,
-        args.this(),
-        RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT,
-        "have-local-offer",
-    );
-    if !gathering::start(scope, args.this(), description) {
-        let error = new_dom_exception_value(scope, "ICE gathering owner is unavailable.", "OperationError");
-        set_rejected_promise(scope, &mut rv, error);
-        return;
-    }
-    set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
+    let description = slots.iter().find_map(|slot| get_private_object(scope, args.this(), slot));
+    rv.set(description.map_or_else(|| v8::null(scope).into(), Into::into));
 }
 
 fn rtc_peer_connection_get_configuration_callback<'s>(
@@ -660,6 +487,7 @@ fn rtc_peer_connection_close_callback<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
+    if is_closed(scope, args.this()) { return; }
     for (slot, state) in [
         (RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT, "closed"),
         (RTC_PEER_CONNECTION_ICE_CONNECTION_STATE_SLOT, "closed"),
@@ -667,6 +495,8 @@ fn rtc_peer_connection_close_callback<'s>(
     ] {
         set_string_slot(scope, args.this(), slot, state);
     }
+    transceiver::stop_all(scope, args.this());
+    link::close(scope, args.this());
     rv.set_undefined();
 }
 
@@ -695,41 +525,6 @@ fn rtc_rtp_receiver_get_capabilities_callback<'s>(
 /// 参数为 V8 作用域、调用参数和返回槽；复用接收端能力实现，直接传递其返回值与错误，不额外修改返回槽。
 pub(in crate::context_bootstrap) fn rtc_rtp_sender_get_capabilities_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     rtc_rtp_receiver_get_capabilities_callback(scope, args, rv);
-}
-
-pub(in crate::context_bootstrap) fn rtc_dtls_transport_ice_transport_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCDtlsTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set_null();
-}
-
-pub(in crate::context_bootstrap) fn rtc_dtls_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCDtlsTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set(v8str(scope, "new").into());
-}
-
-pub(in crate::context_bootstrap) fn rtc_ice_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCIceTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set(v8str(scope, "new").into());
-}
-
-/// 参数为 V8 作用域、调用参数和返回槽；复用状态 getter 的结果及品牌校验，非法接收者抛出 TypeError。
-pub(in crate::context_bootstrap) fn rtc_ice_transport_gathering_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
-    rtc_ice_transport_state_getter(scope, args, rv);
-}
-
-pub(in crate::context_bootstrap) fn rtc_sctp_transport_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set(v8str(scope, "new").into());
-}
-
-pub(in crate::context_bootstrap) fn rtc_sctp_transport_transport_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set_null();
-}
-
-pub(in crate::context_bootstrap) fn rtc_sctp_transport_max_message_size_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::RTCSctpTransport::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set(v8::Integer::new(scope, 262_144).into());
 }
 
 fn rtc_data_channel_value_getter<'s>(
@@ -772,51 +567,6 @@ fn rtc_data_channel_binary_type_setter<'s>(
     }
 }
 
-fn rtc_data_channel_close_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !rtc_data_channel_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    set_string_slot(
-        scope,
-        args.this(),
-        RTC_DATA_CHANNEL_READY_STATE_SLOT,
-        "closed",
-    );
-    rv.set_undefined();
-}
-
-fn rtc_data_channel_send_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !rtc_data_channel_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_undefined();
-}
-
-fn build_rtc_data_channel<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    label: v8::Local<'s, v8::String>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let prototype = global_constructor_prototype(scope, "RTCDataChannel")?;
-    let channel = v8::Object::new(scope);
-    if channel.set_prototype(scope, prototype.into()) != Some(true) {
-        return None;
-    }
-    RtcDataChannelObjectDeclaration::new(label)
-        .initialize(scope, channel)
-        .ok()?;
-    Some(channel)
-}
-
 fn set_string_slot<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
@@ -826,32 +576,51 @@ fn set_string_slot<'s>(
     set_private_value(scope, object, slot, v8str(scope, value).into());
 }
 
-fn set_resolved_promise<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    rv: &mut v8::ReturnValue<'_, v8::Value>,
-    value: v8::Local<'s, v8::Value>,
-) {
-    let Some(resolver) = v8::PromiseResolver::new(scope) else {
-        rv.set_undefined();
-        return;
-    };
-    let promise = resolver.get_promise(scope);
-    let _ = resolver.resolve(scope, value);
-    rv.set(promise.into());
+/// 私有槽里的文本；没有写入过或为 null 时为空串。
+fn slot_text<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, slot: &str) -> String {
+    get_private_value(scope, object, slot).filter(|value| value.is_string()).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default()
 }
 
-fn set_rejected_promise<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    rv: &mut v8::ReturnValue<'_, v8::Value>,
-    reason: v8::Local<'s, v8::Value>,
-) {
-    let Some(resolver) = v8::PromiseResolver::new(scope) else {
-        rv.set_undefined();
-        return;
-    };
-    let promise = resolver.get_promise(scope);
-    let _ = resolver.reject(scope, reason);
-    rv.set(promise.into());
+/// 连接是否已关闭。
+fn is_closed<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>) -> bool { slot_text(scope, peer, RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT) == "closed" }
+
+/// 在连接所属 Realm 排入一个内部任务，`data` 作为回调数据；窗口已销毁时返回 `false`。页面看不到计时器编号。
+fn later<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>, task: impl v8::MapFnTo<v8::FunctionCallback>, data: v8::Local<'s, v8::Object>, delay_ms: u64) -> bool {
+    let Some(context) = peer.get_creation_context(scope) else { return false };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let Some(callback) = v8::Function::builder(task).data(data.into()).build(scope) else { return false };
+    let Some(host) = context_host_ptr_from_global_bridge(scope) else { return false };
+    unsafe { &mut *host }.queue_internal_task_after(scope, callback, delay_ms)
+}
+
+/// 派发一个受信的普通事件。
+fn fire<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>, listeners: &'static str, event_type: &'static str) {
+    let Some(event) = construct_original_event(scope, event_type) else { return };
+    mark_event_trusted(scope, event);
+    dispatch_simple_event_target_event(scope, target, listeners, event_type, event);
+}
+
+/// 派发带成员的受信事件；`members` 的键为“接口::属性”。
+fn fire_with<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>, listeners: &'static str, interface: &'static str, event_type: &'static str, members: &[(&str, v8::Local<'s, v8::Value>)]) {
+    let Some(event) = events::native_event(scope, interface, event_type, |scope, state| web_api_interfaces::initialize(scope, state, interface).is_ok()) else { return };
+    for (key, value) in members { crate::context_bootstrap::bulk_surface::set_bulk_value(scope, event, key, *value); }
+    dispatch_simple_event_target_event(scope, target, listeners, event_type, event);
+}
+
+/// 已兑现的 Promise。
+fn resolved<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Value>> {
+    let resolver = v8::PromiseResolver::new(scope)?;
+    resolver.resolve(scope, value)?;
+    Some(resolver.get_promise(scope).into())
+}
+
+/// 收发端、传输对象与统计报告的方法；抛错时返回 `None`。
+pub(in crate::context_bootstrap) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, method: &str) -> Option<v8::Local<'s, v8::Value>> {
+    match interface {
+        "RTCStatsReport" => stats::call(scope, args, method),
+        "RTCIceTransport" | "RTCDtlsTransport" => transports::call(scope, args, method),
+        _ => transceiver::call(scope, args, method),
+    }
 }
 
 fn rtc_peer_connection_receiver_branded<'s>(

@@ -24,9 +24,9 @@ export async function probeRtcGathering() {
         check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.local$/.test(c.address), 'synthetic UUID local address');
         const parts = c.candidate.split(' ');
         check(parts[0] === 'candidate:' + c.foundation && parts[1] === '1' && parts[2] === c.protocol && Number(parts[3]) === c.priority && parts[4] === c.address && Number(parts[5]) === c.port && parts[7] === c.type, 'candidate fields derive from same string');
-        check(c.component === 'rtp' && c.protocol === 'udp' && c.type === 'host' && c.sdpMid === '2' && c.sdpMLineIndex === 0, 'candidate transport and SDP fields');
+        check(c.component === 'rtp' && c.protocol === 'udp' && c.type === 'host' && c.sdpMid === '0' && c.sdpMLineIndex === 0, 'candidate transport and SDP fields');
         check([c.relatedAddress,c.relatedPort,c.relayProtocol,c.tcpType,c.url].every(value => value === null), 'unavailable candidate fields are null');
-        check(c.candidate.endsWith('ufrag ' + c.usernameFragment), 'candidate username fragment matches');
+        check(c.candidate.endsWith('ufrag ' + c.usernameFragment + ' network-cost 999'), 'candidate username fragment matches');
         check(Object.keys(c).length === 0 && !Object.getOwnPropertyNames(c).some(key => key.startsWith('__moli')), 'candidate private state stays private');
         const json = saved.candidate.prototype.toJSON.call(c);
         check(json.candidate === c.candidate && json.sdpMid === c.sdpMid && json.sdpMLineIndex === c.sdpMLineIndex && json.usernameFragment === c.usernameFragment, 'factory candidate toJSON works');
@@ -91,7 +91,8 @@ export async function probeRtcGathering() {
     const childPeer = make(retired.contentWindow); let retiredEvents = 0;
     childPeer.onicecandidate = () => retiredEvents++;
     const childOffer = await childPeer.createOffer(), childPending = childPeer.setLocalDescription(childOffer); retired.remove();
-    await childPending; await wait(); check(retiredEvents === 0, 'retired iframe cancels queued candidates');
+    // 窗口销毁后操作不再有结果，Promise 保持未决。
+    await Promise.race([childPending, wait()]); await wait(); check(retiredEvents === 0, 'retired iframe cancels queued candidates');
     return { checks, candidate: seen[0], stateSequence: states, listenerOrder: order };
   } finally { for (const peer of peers) peer.close(); globalThis.RTCIceCandidate = saved.candidate; globalThis.RTCPeerConnectionIceEvent = saved.event; globalThis.setTimeout = saved.timer; }
 }

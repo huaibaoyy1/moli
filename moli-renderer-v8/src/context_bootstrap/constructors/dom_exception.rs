@@ -468,7 +468,12 @@ fn initialize_dom_exception<'s>(
 
 /// 初始化 DOMException 的派生实例，名称即接口名；不记录调用栈，与 Chrome 的这类实例一致。
 pub(super) fn initialize_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Object>, message: &str, interface: &str) {
-    dom_exception_declaration(scope, message, interface).initialize(scope, exception).expect("DOMException declaration should initialize");
+    initialize_named_dom_exception(scope, exception, message, interface, interface);
+}
+
+/// 同 [`initialize_dom_exception_subclass`]，但 `name` 与接口名不同，例如 `RTCError` 的 `OperationError`。
+pub(in crate::context_bootstrap) fn initialize_named_dom_exception<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Object>, message: &str, name: &str, interface: &str) {
+    dom_exception_declaration(scope, message, name).initialize(scope, exception).expect("DOMException declaration should initialize");
     let _ = crate::web_api_interfaces::initialize(scope, exception, interface);
 }
 

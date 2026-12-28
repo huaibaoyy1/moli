@@ -174,11 +174,21 @@ fn construct_event<'s>(
 
 /// 构造当前Realm的原生候选事件；scope为PC所属Realm，candidate为原生候选或结束None，返回受信RTC事件；分配/品牌失败返回None，不调用页面可替换构造器。
 pub(super) fn new_native_ice_event<'s>(scope: &mut v8::PinScope<'s, '_>, candidate: Option<v8::Local<'s, v8::Object>>) -> Option<v8::Local<'s, v8::Object>> {
-    let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, "RTCPeerConnectionIceEvent").ok()?;
-    let state = new_event_state(scope);
-    crate::context_bootstrap::events::initialize_event_object(scope, state, "icecandidate", false, false);
     let candidate = candidate.map(Into::into).unwrap_or_else(|| v8::null(scope).into());
-    IceEventObjectDeclaration::new(candidate).initialize(scope, state).ok()?;
+    native_event(scope, "RTCPeerConnectionIceEvent", "icecandidate", |scope, state| IceEventObjectDeclaration::new(candidate).initialize(scope, state).is_ok())
+}
+
+/// 构造交付对端通道的 `datachannel` 事件。
+pub(super) fn new_native_channel_event<'s>(scope: &mut v8::PinScope<'s, '_>, channel: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    native_event(scope, "RTCDataChannelEvent", "datachannel", |scope, state| DataChannelEventObjectDeclaration::new(channel.into()).initialize(scope, state).is_ok())
+}
+
+/// 构造受信事件，不经过页面可替换的构造函数；`initialize` 负责给事件状态写入接口品牌与成员。
+pub(super) fn native_event<'s, 'p>(scope: &mut v8::PinScope<'s, 'p>, interface: &'static str, event_type: &'static str, initialize: impl FnOnce(&mut v8::PinScope<'s, 'p>, v8::Local<'s, v8::Object>) -> bool) -> Option<v8::Local<'s, v8::Object>> {
+    let prototype = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_prototype(scope, interface).ok()?;
+    let state = new_event_state(scope);
+    crate::context_bootstrap::events::initialize_event_object(scope, state, event_type, false, false);
+    if !initialize(scope, state) { return None; }
     let event = v8::Object::new(scope);
     if event.set_prototype(scope, prototype.into()) != Some(true) { return None; }
     initialize_event_wrapper(scope, event, state)?;

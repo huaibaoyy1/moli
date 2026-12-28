@@ -5,12 +5,14 @@
 //! owner (`moli-webcrypto` or the renderer subsystem using the primitive).
 
 mod digest;
+mod ecdsa;
 mod ed25519;
 mod hkdf;
 mod legacy;
 mod random;
 
 pub use digest::{DigestAlgorithm, Sha256Context, sha1_digest, sha256_digest, sha256_hex};
+pub use ecdsa::{EcdsaP256Error, EcdsaP256SigningKey};
 pub use ed25519::{Ed25519Error, Ed25519SigningKey};
 pub use hkdf::{HkdfError, derive_hkdf_bytes};
 pub use legacy::{

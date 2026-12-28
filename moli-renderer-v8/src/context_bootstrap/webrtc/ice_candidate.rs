@@ -155,7 +155,8 @@ pub(super) fn new_native_candidate<'s>(scope: &mut v8::PinScope<'s, '_>, text: &
     Some(candidate)
 }
 
-fn parse_candidate_init<'s>(
+/// 按 WebIDL 顺序读取候选字典；转换失败时异常已抛出并返回 `None`。
+pub(super) fn parse_candidate_init<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     dictionary: Option<v8::Local<'s, v8::Object>>,
 ) -> Option<[v8::Local<'s, v8::Value>; 16]> {

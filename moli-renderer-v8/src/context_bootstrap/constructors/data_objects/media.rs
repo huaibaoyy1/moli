@@ -4,7 +4,8 @@ use super::*;
 
 const TRACKS: &str = "MediaStream::tracks";
 
-fn stream_tracks<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>) -> Vec<v8::Local<'s, v8::Object>> {
+/// 流中的轨道，按加入顺序。
+pub(in crate::context_bootstrap) fn stream_tracks<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>) -> Vec<v8::Local<'s, v8::Object>> {
     let Some(array) = bulk_value(scope, stream, TRACKS).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok()) else { return Vec::new() };
     (0..array.length()).filter_map(|index| array.get_index(scope, index)).filter_map(|value| v8::Local::<v8::Object>::try_from(value).ok()).collect()
 }
@@ -19,7 +20,7 @@ fn object_array<'s>(scope: &mut v8::PinScope<'s, '_>, values: &[v8::Local<'s, v8
 }
 
 /// 覆盖轨道列表并同步 `active`。
-fn set_stream_tracks<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>, tracks: &[v8::Local<'s, v8::Object>]) {
+pub(in crate::context_bootstrap) fn set_stream_tracks<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>, tracks: &[v8::Local<'s, v8::Object>]) {
     let active = tracks.iter().any(|track| track_text(scope, *track, "readyState") == "live");
     let (tracks, active) = (object_array(scope, tracks), v8::Boolean::new(scope, active));
     set_bulk_value(scope, stream, TRACKS, tracks.into());
@@ -61,6 +62,24 @@ fn new_media_stream_track<'s>(scope: &mut v8::PinScope<'s, '_>, kind: &'static s
         set_bulk_value(scope, track, key, value);
     }
     Some(track)
+}
+
+/// 创建接收端的远端轨道：尚未收到媒体，保持静音；`id` 缺省时随机生成。
+pub(in crate::context_bootstrap) fn new_remote_track<'s>(scope: &mut v8::PinScope<'s, '_>, video: bool, id: Option<&str>) -> Option<v8::Local<'s, v8::Object>> {
+    let (kind, label) = if video { ("video", "remote video") } else { ("audio", "remote audio") };
+    let track = new_media_stream_track(scope, kind, label)?;
+    if let Some(id) = id { let id = text_value(scope, id); set_bulk_value(scope, track, "MediaStreamTrack::id", id); }
+    let muted = v8::Boolean::new(scope, true).into();
+    set_bulk_value(scope, track, "MediaStreamTrack::muted", muted);
+    Some(track)
+}
+
+/// 创建指定标识、不含轨道的流。
+pub(in crate::context_bootstrap) fn new_stream_with_id<'s>(scope: &mut v8::PinScope<'s, '_>, id: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let stream = new_stream(scope)?;
+    let id = text_value(scope, id);
+    set_bulk_value(scope, stream, "MediaStream::id", id);
+    Some(stream)
 }
 
 /// 创建音频目标节点的输出流，含一条实时音频轨道。

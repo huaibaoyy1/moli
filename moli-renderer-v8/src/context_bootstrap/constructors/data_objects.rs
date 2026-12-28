@@ -155,7 +155,8 @@ fn initialize_instance<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'
     if web_api_interfaces::EventTarget::is_instance(scope, object) { crate::context_bootstrap::media_queries::mark_simple_event_target_slot(scope, object, LISTENERS_SLOT); }
 }
 
-const LISTENERS_SLOT: &str = "__moliEventTargetListeners";
+/// 本模块所建事件目标的监听器槽。
+pub(in crate::context_bootstrap) const LISTENERS_SLOT: &str = "__moliEventTargetListeners";
 
 /// 创建带原型与品牌的实例，不运行页面可见的构造函数；接口未安装时返回 `None`。
 pub(in crate::context_bootstrap) fn new_instance<'s>(scope: &mut v8::PinScope<'s, '_>, interface: &'static str) -> Option<v8::Local<'s, v8::Object>> {
@@ -345,6 +346,7 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
         "RTCPeerConnection" | "RTCCertificate" => rtc::call(scope, args, interface, method),
+        "RTCRtpSender" | "RTCRtpReceiver" | "RTCRtpTransceiver" | "RTCIceTransport" | "RTCDtlsTransport" | "RTCStatsReport" => crate::context_bootstrap::webrtc::call(scope, args, interface, method),
         "XMLHttpRequest" => call_xml_http_request(scope, args, method),
         "DOMPointReadOnly" | "DOMQuad" => xr::call(scope, args, method),
         "EditContext" => call_edit_context(scope, args, method),
