@@ -32,18 +32,25 @@ impl Context {
         }
     }
 
-    /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”。
-    fn member_prefix(&self) -> String {
-        const DICTIONARY_SUFFIXES: [&str; 22] = ["Init", "Config", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
-        if self.prefix.is_empty() { return String::new(); }
-        if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
-        else if DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix)) { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
-        else { format!("{}: {}: ", self.prefix, self.member) }
+    /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”，其他位置没有前缀。
+    pub(crate) fn member_prefix(&self) -> String {
+        if self.is_dictionary_member() { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
+        else if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
+        else { String::new() }
     }
 
-    /// 是否为 DOM 接口的属性写入；字典名不会以这些接口族开头。
+    /// 是否为字典成员；字典按 IDL 命名习惯以这些后缀结尾。
+    pub(crate) fn is_dictionary_member(&self) -> bool {
+        const DICTIONARY_SUFFIXES: [&str; 22] = ["Init", "Config", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
+        self.index == 0 && DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix))
+    }
+
+    /// 是否为接口属性的写入；回调返回值、序列元素等借用成员写法的位置不算。
     fn is_setter(&self) -> bool {
-        self.index == 0 && !self.prefix.ends_with("Init") && ["HTML", "SVG", "Canvas", "WebGL", "Offscreen", "DOM", "CSS", "TextTrack"].iter().any(|family| self.prefix.starts_with(family))
+        const OTHER: [&str; 8] = ["BlobPart", "NodeFilter", "XPathNSResolver", "SubtleCrypto", "ExtendableMessageEvent", "ModelContext", "ModelContextTool", "RegisteredTool"];
+        let is_name = |name: &str| !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+        self.index == 0 && !self.is_dictionary_member() && is_name(self.member) && is_name(self.prefix)
+            && self.prefix.starts_with(|ch: char| ch.is_ascii_uppercase()) && !OTHER.contains(&self.prefix)
     }
 }
 
@@ -131,7 +138,7 @@ impl WebIdlError {
     /// 不含“Failed to execute/construct”外层前缀的正文，与 Chrome 逐字一致；外层由异常传播回调按真实接口补全。
     pub fn detail(&self) -> String {
         let text = self.reason();
-        if self.context.index > 0 || matches!(self.kind, WebIdlErrorKind::CustomMessage(_)) || self.context.is_setter() { text } else { self.context.member_prefix() + &text }
+        if self.context.is_dictionary_member() && !matches!(self.kind, WebIdlErrorKind::CustomMessage(_)) { self.context.member_prefix() + &text } else { text }
     }
 
     /// 错误原因本身，不带任何位置信息。

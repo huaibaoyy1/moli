@@ -70,6 +70,7 @@ pub(super) fn parse_security_policy_violation_event_init<'s>(
     let parsed = webidl::dictionary_arg(
         args,
         1,
+        "SecurityPolicyViolationEventInit",
         webidl::Context::argument("SecurityPolicyViolationEvent", 2),
     )
     .and_then(|object| match object {

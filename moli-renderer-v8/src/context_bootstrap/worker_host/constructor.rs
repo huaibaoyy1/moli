@@ -702,7 +702,7 @@ fn parse_worker_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Result<WorkerOptionsMembers, String> {
-    let options = webidl::dictionary_arg(args, 1, webidl::Context::argument("WorkerOptions", 2))
+    let options = webidl::dictionary_arg(args, 1, "WorkerOptions", webidl::Context::argument("Worker", 2))
         .map_err(|_| {
             "Failed to construct 'Worker': the provided options are invalid.".to_owned()
         })?;

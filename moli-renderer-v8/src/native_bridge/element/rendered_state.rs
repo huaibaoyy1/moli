@@ -418,7 +418,7 @@ fn parse_check_visibility_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Result<CheckVisibilityOptions, webidl::WebIdlError> {
     let context = webidl::Context::argument("Element.checkVisibility", 1);
-    webidl::dictionary_arg(args, 0, context)?
+    webidl::dictionary_arg(args, 0, "CheckVisibilityOptions", context)?
         .map(|object| webidl::parse_dictionary_object(scope, object))
         .transpose()
         .map(|options| options.unwrap_or_default())

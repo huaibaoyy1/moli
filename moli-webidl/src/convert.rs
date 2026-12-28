@@ -383,8 +383,7 @@ where
         if T::HAS_REQUIRED && value.is_null_or_undefined() {
             return Err(WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)));
         }
-        let object = dictionary_value(value, context)
-            .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)))?
+        let object = dictionary_value(value, T::NAME, context)?
             .unwrap_or_else(|| moli_v8_util::new_null_prototype_object(scope));
         T::parse_dictionary(scope, object).map(Self)
     }
@@ -954,7 +953,7 @@ pub fn parse_dictionary<'s, T>(
 where
     T: WebIdlDictionary<'s>,
 {
-    dictionary_value(value, context)?
+    dictionary_value(value, T::NAME, context)?
         .map(|object| T::parse_dictionary(scope, object))
         .transpose()
 }
@@ -1128,6 +1127,12 @@ fn string_value_utf16<'s>(
             Ok(buffer)
         }
         None if scope.has_caught() => {
+            // 字典成员转换失败时把成员位置登记到引擎抛出的错误上；页面代码抛出的异常保持原样。
+            if context.is_dictionary_member()
+                && let Some(exception) = scope.exception()
+            {
+                moli_v8_util::mark_conversion_error(&mut scope, exception, &context.member_prefix());
+            }
             let _ = scope.rethrow();
             Err(WebIdlError::pending_exception(context))
         }
@@ -1178,6 +1183,12 @@ fn number_value<'s>(
     match value.number_value(&scope) {
         Some(value) => Ok(value),
         None if scope.has_caught() => {
+            // 字典成员转换失败时把成员位置登记到引擎抛出的错误上；页面代码抛出的异常保持原样。
+            if context.is_dictionary_member()
+                && let Some(exception) = scope.exception()
+            {
+                moli_v8_util::mark_conversion_error(&mut scope, exception, &context.member_prefix());
+            }
             let _ = scope.rethrow();
             Err(WebIdlError::pending_exception(context))
         }

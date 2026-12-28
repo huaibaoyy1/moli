@@ -607,7 +607,7 @@ fn service_worker_registration_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<ServiceWorkerRegistrationOptions> {
     let context = webidl::Context::argument("ServiceWorkerContainer.register", 2);
-    match webidl::dictionary_arg(args, 1, context) {
+    match webidl::dictionary_arg(args, 1, "RegistrationOptions", context) {
         Ok(Some(options)) => {
             match webidl::parse_dictionary_object::<ServiceWorkerRegistrationOptions>(
                 scope, options,

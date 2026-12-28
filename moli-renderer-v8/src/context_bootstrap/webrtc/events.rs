@@ -107,7 +107,7 @@ fn construct_event<'s>(
     let Some(event_type) = args.get(0).to_string(scope) else {
         return;
     };
-    let init = match webidl::dictionary_arg(&args, 1, webidl::Context::argument(name, 2)) {
+    let init = match webidl::dictionary_arg(&args, 1, if is_data_channel_event { "RTCDataChannelEventInit" } else { "RTCPeerConnectionIceEventInit" }, webidl::Context::argument(name, 2)) {
         Ok(init) => init,
         Err(error) => {
             webidl::throw_error(scope, &error);

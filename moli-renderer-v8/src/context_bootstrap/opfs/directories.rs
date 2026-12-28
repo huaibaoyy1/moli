@@ -481,6 +481,7 @@ fn file_system_file_create_writable_callback<'s>(
     let options_object = match webidl::dictionary_arg(
         &args,
         0,
+        "FileSystemCreateWritableOptions",
         webidl::Context::argument("FileSystemFileHandle.createWritable", 1),
     ) {
         Ok(value) => value,

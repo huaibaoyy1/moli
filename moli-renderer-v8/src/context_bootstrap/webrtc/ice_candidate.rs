@@ -83,6 +83,7 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
 ) {
     let dictionary = match webidl::dictionary_value(
         args.get(0),
+        "RTCIceCandidateInit",
         webidl::Context::argument("RTCIceCandidate", 1),
     ) {
         Ok(dictionary) => dictionary,

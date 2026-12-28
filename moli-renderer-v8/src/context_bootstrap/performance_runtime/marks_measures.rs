@@ -143,7 +143,7 @@ fn parse_performance_mark_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     context: webidl::Context,
 ) -> Option<PerformanceMarkOptions<'s>> {
-    match webidl::dictionary_arg(args, 1, context) {
+    match webidl::dictionary_arg(args, 1, "PerformanceMarkOptions", context) {
         Ok(Some(options)) => {
             match webidl::parse_dictionary_object::<PerformanceMarkOptions>(scope, options) {
                 Ok(options) => Some(options),

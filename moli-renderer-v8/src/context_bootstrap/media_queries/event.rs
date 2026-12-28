@@ -75,6 +75,7 @@ fn constructor<'s>(
     let parsed = webidl::dictionary_arg(
         &args,
         1,
+        "MediaQueryListEventInit",
         webidl::Context::argument("MediaQueryListEvent", 2),
     )
     .and_then(|object| match object {

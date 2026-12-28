@@ -147,7 +147,7 @@ fn pointer_lock_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Result<PointerLockOptions, webidl::WebIdlError> {
     let context = webidl::Context::argument("Element.requestPointerLock", 1);
-    webidl::dictionary_arg(args, 0, context)?
+    webidl::dictionary_arg(args, 0, "PointerLockOptions", context)?
         .map(|object| webidl::parse_dictionary_object(scope, object))
         .transpose()
         .map(|options| options.unwrap_or_default())

@@ -30,6 +30,19 @@ pub(in crate::context_bootstrap) enum ValueEventKind {
 }
 
 impl ValueEventKind {
+    /// 构造参数所用的 IDL 字典名。
+    fn init_name(self) -> &'static str {
+        match self {
+            Self::Animation => "AnimationEventInit",
+            Self::Transition => "TransitionEventInit",
+            Self::Blob => "BlobEventInit",
+            Self::WebGlContext => "WebGLContextEventInit",
+            Self::ToolActivated => "ToolActivatedEventInit",
+            Self::ToolCancel => "ToolCancelEventInit",
+            Self::TaskPriorityChange => "TaskPriorityChangeEventInit",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Animation => "AnimationEvent",
@@ -290,7 +303,7 @@ fn value_event_constructor<'s>(
     let state = new_event_state(scope);
     let result = (|| -> Result<(), webidl::WebIdlError> {
         let dictionary =
-            webidl::dictionary_arg(&args, 1, webidl::Context::argument(kind.name(), 2))?
+            webidl::dictionary_arg(&args, 1, kind.init_name(), webidl::Context::argument(kind.name(), 2))?
                 .unwrap_or_else(|| new_null_prototype_object(scope));
         let (bubbles, cancelable, composed) = match kind {
             ValueEventKind::Animation => {

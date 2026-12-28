@@ -12,6 +12,7 @@ fn file_system_file_create_sync_access_handle_callback<'s>(
     let options_object = match webidl::dictionary_arg(
         &args,
         0,
+        "FileSystemCreateSyncAccessHandleOptions",
         webidl::Context::argument("FileSystemFileHandle.createSyncAccessHandle", 1),
     ) {
         Ok(value) => value,
@@ -532,6 +533,7 @@ fn sync_read_write_options<'s>(
     let object = match webidl::dictionary_arg(
         args,
         1,
+        "FileSystemReadWriteOptions",
         webidl::Context::argument("FileSystemSyncAccessHandle.read/write", 2),
     ) {
         Ok(value) => value,

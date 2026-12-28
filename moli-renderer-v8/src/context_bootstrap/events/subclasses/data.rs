@@ -379,7 +379,7 @@ pub(super) fn parse_storage_event_init<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<StorageEventInitMembers<'s>> {
-    let parsed = webidl::dictionary_arg(args, 1, webidl::Context::argument("StorageEvent", 2))
+    let parsed = webidl::dictionary_arg(args, 1, "StorageEventInit", webidl::Context::argument("StorageEvent", 2))
         .and_then(|object| match object {
             Some(object) => webidl::parse_dictionary_object(scope, object),
             None => Ok(StorageEventInitMembers::default()),

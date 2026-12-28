@@ -33,7 +33,11 @@ fn parse_idb_key_with_depth(
     if let Ok(date) = v8::Local::<v8::Date>::try_from(value) {
         return Key::from_date(date.value_of()).map(Some).ok_or(INVALID_KEY);
     }
-    if v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok_and(|buffer| buffer.was_detached()) {
+    let buffer = match v8::Local::<v8::ArrayBufferView>::try_from(value) {
+        Ok(view) => view.buffer(scope),
+        Err(_) => v8::Local::<v8::ArrayBuffer>::try_from(value).ok(),
+    };
+    if buffer.is_some_and(|buffer| buffer.was_detached()) {
         return Err(INVALID_KEY);
     }
     if let Some(bytes) = crate::blob::buffer_source_bytes_from_value(scope, value) {

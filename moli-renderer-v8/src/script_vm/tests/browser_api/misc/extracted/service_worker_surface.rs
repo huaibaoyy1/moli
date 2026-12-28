@@ -1862,8 +1862,10 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
                 delete Object.prototype[name];
               }
             }
+            const normalize = (endpoint) => /^https:\/\/fcm\.googleapis\.com\/fcm\/send\/[\w-]{11}:APA91b[\w-]{134}$/.test(endpoint) ? "fcm" : endpoint;
             const jsonEndpointDescriptor =
               Object.getOwnPropertyDescriptor(subscriptionJson, "endpoint");
+            jsonEndpointDescriptor.value = normalize(jsonEndpointDescriptor.value);
             const unsubscribed = await subscription.unsubscribe();
             const after = await pushManager.getSubscription();
             globalThis.__serviceWorkerPushManagerProbe = JSON.stringify({
@@ -1873,17 +1875,17 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
               permissionState: typeof pushManager.permissionState,
               permission,
               before,
-              endpoint: subscription.endpoint,
+              endpoint: normalize(subscription.endpoint),
               expirationTime: subscription.expirationTime,
               userVisibleOnly: subscription.options.userVisibleOnly,
               applicationServerKey: subscription.options.applicationServerKey,
-              toJSONEndpoint: subscriptionJson.endpoint,
+              toJSONEndpoint: normalize(subscriptionJson.endpoint),
               toJSONEndpointDescriptor: jsonEndpointDescriptor,
               toJSONSetterHits: pushJsonSetterHits
                 .filter(hit => hit.startsWith("plain:")),
               unsubscribe: typeof subscription.unsubscribe,
               unsubscribed,
-              beforeUnsubscribeEndpoint: beforeUnsubscribe && beforeUnsubscribe.endpoint,
+              beforeUnsubscribeEndpoint: beforeUnsubscribe && normalize(beforeUnsubscribe.endpoint),
               beforeUnsubscribeUserVisibleOnly:
                 beforeUnsubscribe && beforeUnsubscribe.options.userVisibleOnly,
               after
@@ -1897,7 +1899,7 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
     )
     .expect("service worker push manager probe should evaluate");
 
-    let expected = r#"{"hasPushManager":true,"subscribe":"function","getSubscription":"function","permissionState":"function","permission":"granted","before":null,"endpoint":"https://moli.invalid/service-worker/push/1","expirationTime":null,"userVisibleOnly":true,"applicationServerKey":null,"toJSONEndpoint":"https://moli.invalid/service-worker/push/1","toJSONEndpointDescriptor":{"value":"https://moli.invalid/service-worker/push/1","writable":true,"enumerable":true,"configurable":true},"toJSONSetterHits":[],"unsubscribe":"function","unsubscribed":true,"beforeUnsubscribeEndpoint":"https://moli.invalid/service-worker/push/1","beforeUnsubscribeUserVisibleOnly":true,"after":null}"#;
+    let expected = r#"{"hasPushManager":true,"subscribe":"function","getSubscription":"function","permissionState":"function","permission":"granted","before":null,"endpoint":"fcm","expirationTime":null,"userVisibleOnly":true,"applicationServerKey":null,"toJSONEndpoint":"fcm","toJSONEndpointDescriptor":{"value":"fcm","writable":true,"enumerable":true,"configurable":true},"toJSONSetterHits":[],"unsubscribe":"function","unsubscribed":true,"beforeUnsubscribeEndpoint":"fcm","beforeUnsubscribeUserVisibleOnly":true,"after":null}"#;
     drain_service_worker_test_until_eval_equals(
         &mut vm,
         &browser_context_runtime,

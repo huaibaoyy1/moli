@@ -60,6 +60,7 @@ fn file_system_handle_permission_callback<'s>(
     let descriptor_object = match webidl::dictionary_arg(
         &args,
         0,
+        "FileSystemHandlePermissionDescriptor",
         webidl::Context::argument(
             match method {
                 "queryPermission" => "FileSystemHandle.queryPermission",

@@ -1,10 +1,10 @@
-pub(super) const INDEXED_DB_TRANSACTION_DURABILITY_SLOT: &str = "moli.IndexedDb.transactionDurability";
+pub(super) const INDEXED_DB_TRANSACTION_DURABILITY_SLOT: &str = "moli.IndexedDb.runtime.transactionDurability";
 /// 升级事务对应的 `open()` 请求；升级里的请求全部完成后才能提交并派发 `success`。
-pub(super) const INDEXED_DB_TRANSACTION_OPEN_REQUEST_SLOT: &str = "moli.IndexedDb.transactionOpenRequest";
+pub(super) const INDEXED_DB_TRANSACTION_OPEN_REQUEST_SLOT: &str = "moli.IndexedDb.runtime.transactionOpenRequest";
 /// 仓库或索引已在升级事务里删除。
-pub(super) const INDEXED_DB_DELETED_SLOT: &str = "moli.IndexedDb.deleted";
+pub(super) const INDEXED_DB_DELETED_SLOT: &str = "moli.IndexedDb.runtime.deleted";
 /// 网页已调用 `commit()`，事务不再接受新请求。
-pub(super) const INDEXED_DB_TRANSACTION_COMMITTING_SLOT: &str = "moli.IndexedDb.transactionCommitting";
+pub(super) const INDEXED_DB_TRANSACTION_COMMITTING_SLOT: &str = "moli.IndexedDb.runtime.transactionCommitting";
 pub(super) const INDEXED_DB_TYPED_STATE_ID_SLOT: &str = "moli.IndexedDb.typedStateId";
 pub(super) const INDEXED_DB_TYPED_TASK_ID_SLOT: &str = "moli.IndexedDb.typedTaskId";
 pub(super) const INDEXED_DB_EVENT_LISTENERS_SLOT: &str = "moli.IndexedDb.eventListeners";

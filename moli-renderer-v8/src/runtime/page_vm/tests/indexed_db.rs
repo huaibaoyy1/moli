@@ -129,7 +129,7 @@ async fn indexed_db_task_body_leaves_reactions_and_transaction_deactivation_for_
   globalThis.__indexedDbTaskBodyBoundary = [];
   const open = indexedDB.open("body-boundary", 1);
   open.onupgradeneeded = () => {
-    open.result.createObjectStore("kv").put("value", 1);
+    open.result.createObjectStore("kv");
     __indexedDbTaskBodyBoundary.push("upgrade");
   };
   open.onsuccess = () => {

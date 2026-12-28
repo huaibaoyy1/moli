@@ -81,11 +81,13 @@ pub(super) fn dictionary<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
+    name: &'static str,
     prefix: &'static str,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
     webidl::dictionary_arg(
         args,
         index,
+        name,
         webidl::Context::argument(prefix, (index + 1) as usize),
     )
     .map(|value| value.unwrap_or_else(|| crate::util::new_null_prototype_object(scope)))

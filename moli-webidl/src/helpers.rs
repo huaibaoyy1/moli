@@ -22,37 +22,31 @@ pub fn throw_error(scope: &mut v8::PinScope<'_, '_>, error: &WebIdlError) {
 /// Reads a positional argument as an optional dictionary object.
 ///
 /// Missing, `undefined`, and `null` arguments return `Ok(None)`. Non-object
-/// values fail with a dictionary conversion error.
+/// values fail with `The provided value is not of type 'name'.`
 pub fn dictionary_arg<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
+    name: &'static str,
     context: Context,
 ) -> Result<Option<v8::Local<'s, v8::Object>>, crate::WebIdlError> {
     if args.length() <= index {
         return Ok(None);
     }
-    dictionary_value(args.get(index), context)
+    dictionary_value(args.get(index), name, context)
 }
 
-/// Converts one JavaScript value into an optional dictionary object.
+/// Converts one JavaScript value into an optional dictionary object; `name` is the IDL dictionary name.
 pub fn dictionary_value<'s>(
     value: v8::Local<'s, v8::Value>,
+    name: &'static str,
     context: Context,
 ) -> Result<Option<v8::Local<'s, v8::Object>>, crate::WebIdlError> {
     if is_nullish(value) {
         return Ok(None);
     }
-    if !value.is_object() {
-        return Err(crate::WebIdlError::new(
-            context,
-            crate::WebIdlErrorKind::CannotConvert("dictionary"),
-        ));
-    }
     v8::Local::<v8::Object>::try_from(value)
         .map(Some)
-        .map_err(|_| {
-            crate::WebIdlError::new(context, crate::WebIdlErrorKind::CannotConvert("dictionary"))
-        })
+        .map_err(|_| crate::WebIdlError::new(context, crate::WebIdlErrorKind::NotDictionary(name)))
 }
 
 /// Best-effort object extraction for legacy call sites.

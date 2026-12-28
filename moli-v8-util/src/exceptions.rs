@@ -65,6 +65,30 @@ pub fn mark_error_context_pending(scope: &mut PinScope<'_, '_>, exception: Local
     if let Some(detail) = detail { let detail = detail.to_rust_string_lossy(scope); mark_pending_context(scope, exception, &detail); }
 }
 
+/// 引擎在原生代码里做类型转换时抛出的错误正文；不是这类错误时返回 `None`。
+///
+/// 页面自己的 `toString`、getter 或回调里抛出的同样文字不算：Chrome 只给原生代码直接触发的转换错误补前缀。
+/// 两者靠抛出位置区分，原生代码没有脚本栈帧，因此错误位置就是当前最上层脚本帧。读取过程不执行页面代码。
+fn conversion_error_message<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>) -> Option<String> {
+    if !exception.is_native_error() { return None; }
+    let descriptor = Local::<v8::Object>::try_from(exception.get_own_property_descriptor(scope, v8str(scope, "message").into())?).ok()?;
+    let value = descriptor.get(scope, v8str(scope, "value").into()).filter(|value| value.is_string())?;
+    let message = value.to_rust_string_lossy(scope);
+    if !message.starts_with("Cannot convert ") && !message.starts_with("Cannot perform '") { return None; }
+    let thrown = Exception::create_message(scope, exception.into());
+    let frame = v8::StackTrace::current_stack_trace(scope, 1)?.get_frame(scope, 0)?;
+    (thrown.get_line_number(scope) == Some(frame.get_line_number()) && thrown.get_start_column() + 1 == frame.get_column()).then_some(message)
+}
+
+/// 给原生转换错误登记带位置的正文，例如 `Failed to read the 'x' property from 'YInit': `；其他异常不改动。
+///
+/// `prefix` 为内层位置前缀，外层的接口与方法名仍由传播回调补上。
+pub fn mark_conversion_error(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::Value>, prefix: &str) {
+    let exception = Local::new(scope, exception);
+    let Ok(object) = Local::<v8::Object>::try_from(exception) else { return };
+    if let Some(message) = conversion_error_message(scope, object) { mark_pending_context(scope, exception, &(prefix.to_owned() + &message)); }
+}
+
 /// 取走异常的待补正文，并按接口、成员与种类拼出 Chrome 的完整文本。
 ///
 /// `context` 为 V8 `ExceptionContext` 数值，`member` 可带 `get `/`set ` 前缀。
@@ -72,7 +96,10 @@ pub fn mark_error_context_pending(scope: &mut PinScope<'_, '_>, exception: Local
 fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>, interface: &str, member: &str, context: u32) -> Option<String> {
     // 内部桥接函数的名称不能外露；登记保留，由外层公开方法补上前缀。
     if interface.is_empty() || interface.starts_with("NativeBridge") || member.contains("__") { return None; }
-    let detail = crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT).filter(|detail| detail.is_string())?.to_rust_string_lossy(scope);
+    let detail = match crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT) {
+        Some(detail) if detail.is_string() => detail.to_rust_string_lossy(scope),
+        _ => conversion_error_message(scope, exception)?,
+    };
     // DocumentFragment 与 CharacterData 的混入成员由共享声明安装，报错要写实际接口。
     let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", "HTMLDocument" | "XMLDocument" => "Document", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);

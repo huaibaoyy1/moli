@@ -21,6 +21,8 @@ const envs = (opt.env ? opt.env.split(',') : opt.case === 'scan' ? ['none'] : Ob
 const bad = envs.filter(e => !ENVS[e]); if (bad.length) { console.error('未知环境', bad.join()); process.exit(2); }
 const here = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), results = {}, waiters = {};
 const done = env => new Promise(r => { if (results[env]) r(); else waiters[env] = r; });
+// --shard k/n：只跑第 k 片（从 0 起），用例多时分几个进程并行。
+const [part, parts] = (opt.shard || '0/1').split('/').map(Number), shard = parts > 1 ? `;\nself.TESTS=self.TESTS.filter((_,i)=>i%${parts}===${part});` : '';
 const TYPES = {'.js': 'text/javascript'};
 const report = (env, next) => `r=>fetch('/__result',{method:'POST',body:JSON.stringify({env:'${env}',result:r})}).then(()=>{${engine === 'chrome' && next ? `setTimeout(()=>{location.href='/${next}'},50)` : ''}})`;
 const server = http.createServer((req, res) => {
@@ -29,7 +31,7 @@ const server = http.createServer((req, res) => {
   if (name === '__result') { let b = ''; req.setEncoding('utf8').on('data', c => b += c).on('end', () => { const j = JSON.parse(b); results[j.env] = j.result; res.end('ok'); waiters[j.env]?.(); }); return; }
   if (name === 'empty.js') return send(TYPES['.js'], '');
   if (name === '__tests.js') {
-    const env = url.searchParams.get('env'), body = `self.MODE='${env}';\n${here('lib.js')};\n${here(`cases/${opt.case}.js`)}`;
+    const env = url.searchParams.get('env'), body = `self.MODE='${env}';\n${here('lib.js')};\n${here(`cases/${opt.case}.js`)}${shard}`;
     // 回复都带上 ports[0]：SharedWorker 是连接端口，ServiceWorker 是页面传来的端口。
     if (env === 'shared') return send(TYPES['.js'], body + ';\nconst ready=runAll(TESTS);onconnect=e=>ready.then(r=>e.ports[0].postMessage(r))');
     if (env === 'service') return send(TYPES['.js'], body + ';\nlet ready;onmessage=e=>e.waitUntil((ready??=runAll(TESTS)).then(r=>e.ports[0].postMessage(r)))');

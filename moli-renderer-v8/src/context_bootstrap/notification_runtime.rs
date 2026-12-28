@@ -301,7 +301,7 @@ fn notification_options<'s>(
     options: v8::Local<'s, v8::Value>,
 ) -> Option<NotificationObjectOptions<'s>> {
     let options =
-        match webidl::dictionary_value(options, webidl::Context::argument("Notification", 2)) {
+        match webidl::dictionary_value(options, "NotificationOptions", webidl::Context::argument("Notification", 2)) {
             Ok(Some(options)) => options,
             Ok(None) => {
                 return Some(NotificationObjectOptions {
@@ -359,7 +359,7 @@ pub(crate) fn notification_options_payload<'s>(
     options: v8::Local<'s, v8::Value>,
 ) -> Option<NotificationOptionsPayload> {
     let options =
-        match webidl::dictionary_value(options, webidl::Context::argument("Notification", 2)) {
+        match webidl::dictionary_value(options, "NotificationOptions", webidl::Context::argument("Notification", 2)) {
             Ok(Some(options)) => options,
             Ok(None) => {
                 let null_value: v8::Local<'_, v8::Value> = v8::null(scope).into();
@@ -421,6 +421,7 @@ pub(crate) fn notification_get_options_tag<'s>(
 ) -> Option<Option<String>> {
     let options = match webidl::dictionary_value(
         options,
+        "GetNotificationOptions",
         webidl::Context::argument("ServiceWorkerRegistration.getNotifications", 1),
     ) {
         Ok(Some(options)) => options,
