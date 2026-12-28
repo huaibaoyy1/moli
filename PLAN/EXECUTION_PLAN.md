@@ -1283,8 +1283,11 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 ### S396 断点（2026-12-28 更新）
 
-- 状态：进行中，代码在 `claude/webidl-template-leak` 的 `b4f8b74317`；未合并、未发布、只编过 linux-arm64。
-- 已验证：`07812277cd` 单测全部通过（run 52353056616）。正式包 `a741c3e02d` 对照 Chrome 156：结构 19396 项只差保留的蓝牙与分享接口，其余见下。
-- 待验证：`b4f8b74317` 的单测 run 52379766917 与正式包 run 52379771861。内容为 IndexedDB 事务提交规则（只读不回写、读写只写回自己的仓库）、`close()` 等待未完成事务、`createParserOptions`、图片按钮 `willValidate`。
-- 恢复步骤：1. 处理上述单测结果；2. 用新包重跑 `scripts/chrome-diff` 全部用例；3. 跑 WebRTC、性能、内存与音频回归；4. 补 `MOLI_IMPROVEMENTS.md` 的 S395、S396 条目。
-- 已知未改：画布宽高、WebGL 自调、XML 解析仍按名读取网页可改写的成员；流策略的 `size`、`highWaterMark` 未按规范读取；body 的 `ongamepad*` 转发。
+- 状态：linux-arm64 已验收，代码在 `claude/webidl-template-leak` 的 `30d37532de`；未合并、未发布，linux-x64 与 Windows 未编译。
+- 单测：run 52387720475 全部通过。
+- 正式包：run 52385701559（`5e43635f93`）。之后的 `30d37532de` 只改带调试协议的构建，不影响正式包。
+- 对照 Chrome 156：结构 19396 项差 132，基本是保留的蓝牙与分享接口；约 4500 个对象的自有属性里没有 Moli 内部名字；IndexedDB、Trusted Types、ServiceWorker 事件、脱离文档的节点为 0 差异；内部调用探测 161 项差 12。
+- WebRTC 探针 11 组：9 组一致，1 组只差随机凭据，1 组只差两端事件的先后。
+- 时钟、内存、输入与隔离回归脚本全部通过；性能与 2026-12-27 的包相比最多慢 2%。
+- 未做：`scripts/audio-ownership-probe.js`、`scripts/webrtc-gathering-regression.mjs`、本阶段最终代码的开发版 exe、部分新接口的回归单测。
+- 剩余差异见 [DEBT.md](DEBT.md)。
