@@ -151,11 +151,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
-        "network_host/fetch/bindings.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
         "worker/timer_callback.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
