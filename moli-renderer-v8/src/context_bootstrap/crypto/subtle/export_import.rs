@@ -68,7 +68,7 @@ pub(crate) fn derived_key_target<'s>(
         | WebCryptoKeyAlgorithm::AesKw => {
             let length_bits = aes_key_length_bits(scope, algorithm_object, "AesDerivedKeyParams")?;
             if !key_usages_are_valid(algorithm, "secret", usages) {
-                return Err(WebCryptoRejection::Syntax);
+                return Err(usages_rejection(algorithm, "secret", usages));
             }
             Ok(DerivedKeyTarget::Aes {
                 algorithm,
@@ -76,24 +76,29 @@ pub(crate) fn derived_key_target<'s>(
             })
         }
         WebCryptoKeyAlgorithm::Hmac => {
-            let hash = required_hmac_hash_algorithm(scope, algorithm_object)?;
+            let hash = required_hash_algorithm(scope, algorithm_object, "HmacImportParams")?;
             let length_bits = hmac_derived_key_length_bits(scope, algorithm_object, hash)?;
             if !key_usages_are_valid(WebCryptoKeyAlgorithm::Hmac, "secret", usages) {
-                return Err(WebCryptoRejection::Syntax);
+                return Err(usages_rejection(WebCryptoKeyAlgorithm::Hmac, "secret", usages));
             }
             Ok(DerivedKeyTarget::Hmac { hash, length_bits })
         }
         WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => {
             if extractable {
-                return Err(WebCryptoRejection::Syntax);
+                return Err(WebCryptoRejection::ExtractableKdf);
             }
             if !key_usages_are_valid(algorithm, "secret", usages) {
-                return Err(WebCryptoRejection::Syntax);
+                return Err(usages_rejection(algorithm, "secret", usages));
             }
             Ok(DerivedKeyTarget::Kdf { algorithm })
         }
         WebCryptoKeyAlgorithm::Chacha20Poly1305 => Err(WebCryptoRejection::NotSupported),
-        _ => Err(WebCryptoRejection::NotSupported),
+        _ => {
+            if matches!(algorithm, WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa) {
+                ec_named_curve_param(scope, algorithm_object, "EcKeyImportParams")?;
+            }
+            Err(WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "get key length"))
+        }
     }
 }
 
@@ -174,6 +179,20 @@ pub(crate) fn derived_key_clone_payload(
     }
 }
 
+/// 检查来源密钥能否给出目标所需的位数；没有固定长度的目标取来源的全部输出。
+fn check_source_length(source: &DeriveKeySourceMaterial, length_bits: Option<usize>) -> Result<(), WebCryptoRejection> {
+    match source {
+        DeriveKeySourceMaterial::X25519 { .. } if length_bits > Some(256) => {
+            Err(WebCryptoRejection::Operation.text("The length provided for X25519 is too large."))
+        }
+        DeriveKeySourceMaterial::Ecdh { curve, .. } if length_bits > Some(curve.coordinate_len_bytes() * 8) => {
+            Err(WebCryptoRejection::derive_length("ECDH", curve.coordinate_len_bytes() * 8))
+        }
+        DeriveKeySourceMaterial::Kdf { algorithm, params, .. } => kdf_length_bits(*algorithm, length_bits, params.hash).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn derive_source_material_bytes(
     source: DeriveKeySourceMaterial,
     target_length_bits: Option<usize>,
@@ -235,31 +254,41 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
     // baseKey is a WebIDL CryptoKey argument, so Chromium rejects a bad key
     // before any source or target algorithm normalization can run.
     let Ok(base_key) = subtle_crypto_key_arg(scope, &args, 1) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(1));
         return;
     };
-    let Ok(extractable) =
-        subtle_required_arg::<webidl::Boolean>(scope, &args, 3, "SubtleCrypto.deriveKey")
-    else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    let extractable = match subtle_required_arg::<webidl::Boolean>(scope, &args, 3, "SubtleCrypto.deriveKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
-    let Ok(usages) = subtle_key_usages_arg(scope, &args, 4, "SubtleCrypto.deriveKey") else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    let usages = match subtle_key_usages_arg(scope, &args, 4, "SubtleCrypto.deriveKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
         rv.set(v8::undefined(scope).into());
         return;
     };
     let extractable = extractable.0;
-    let Some(source_name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let source_name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(source_algorithm) = source_name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let source_algorithm = match key_algorithm(&source_name, "deriveBits") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
     let source = match source_algorithm {
         WebCryptoKeyAlgorithm::X25519 => DeriveKeySource::X25519,
@@ -283,20 +312,26 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
             }
         }
         _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
+            promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(source_algorithm), "deriveBits"));
+            return;
+        }
+    };
+    let derived_name = match crypto_algorithm_name(scope, args.get(2)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+        return;
+        }
+    };
+    let derived_algorithm = match key_algorithm(&derived_name, "importKey") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
             return;
         }
     };
     let Some(derived_algorithm_object) = args.get(2).to_object(scope) else {
         promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    let Some(derived_name) = crypto_algorithm_name(scope, args.get(2)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    let Ok(derived_algorithm) = derived_name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
         return;
     };
     // For ECDH/X* sources, Blink validates the source public/private key pair
@@ -366,6 +401,14 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
             }
         }
     };
+    // KDF 不能派生 KDF 密钥：目标没有固定长度，先于用途与可导出检查报错。
+    if let DeriveKeySourceMaterial::Kdf { algorithm, params, .. } = &source
+        && matches!(derived_algorithm, WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2)
+        && let Err(rejection) = kdf_length_bits(*algorithm, None, params.hash)
+    {
+        promise.reject_webcrypto(scope, rejection);
+        return;
+    }
     let target = match derived_key_target(
         scope,
         derived_algorithm_object,
@@ -380,6 +423,10 @@ pub(crate) fn crypto_subtle_derive_key_callback<'s>(
         }
     };
     let target_length_bits = target.length_bits();
+    if let Err(rejection) = check_source_length(&source, target_length_bits) {
+        promise.reject_webcrypto(scope, rejection);
+        return;
+    }
 
     if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
         let usages = usages.clone();
@@ -408,34 +455,40 @@ pub(crate) fn crypto_subtle_export_key_callback<'s>(
     if !subtle_crypto_receiver_is_valid(scope, &args, &mut rv) {
         return;
     }
-    let Ok(format) =
-        subtle_required_arg::<webidl::DomString>(scope, &args, 0, "SubtleCrypto.exportKey")
-    else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+    let format = match subtle_required_arg::<webidl::DomString>(scope, &args, 0, "SubtleCrypto.exportKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
+    };
+    let Ok(key) = subtle_crypto_key_arg(scope, &args, 1) else {
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(1));
         return;
     };
     let Some(format) = SubtleKeyFormat::parse(&format.0) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
-    };
-    let Ok(key) = subtle_crypto_key_arg(scope, &args, 1) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        throw_invalid_key_format(scope, &format.0);
         return;
     };
     let Some(key_type) = crypto_key_kind(scope, key) else {
         set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
         return;
     };
-    if !crypto_key_extractable(scope, key).unwrap_or(false) {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::InvalidAccess);
-        return;
-    }
     let Some(algorithm) = crypto_key_algorithm_name(scope, key)
         .and_then(|name| name.parse::<WebCryptoKeyAlgorithm>().ok())
     else {
         set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::NotSupported);
         return;
     };
+    if matches!(algorithm, WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2) {
+        let rejection = WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "exportKey");
+        set_rejected_webcrypto_promise(scope, &mut rv, rejection);
+        return;
+    }
+    if !crypto_key_extractable(scope, key).unwrap_or(false) {
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::InvalidAccess.argument("key is not extractable"));
+        return;
+    }
     if let Some(rejection) = key_export_format_error(format, algorithm, &key_type) {
         set_rejected_webcrypto_promise(scope, &mut rv, rejection);
         return;
@@ -722,13 +775,13 @@ pub(crate) fn export_key_material(
         ),
         ("jwk", WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa, "public") => {
             json_web_key_material(
-                export_ec_jwk_public_key(&key_bytes, algorithm, usages, true)
+                export_ec_jwk_public_key(&key_bytes, usages, true)
                     .map_err(WebCryptoRejection::from)?,
             )
         }
         ("jwk", WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa, "private") => {
             json_web_key_material(
-                export_ec_jwk_private_key(&key_bytes, algorithm, usages, true)
+                export_ec_jwk_private_key(&key_bytes, usages, true)
                     .map_err(WebCryptoRejection::from)?,
             )
         }
@@ -783,7 +836,7 @@ pub(crate) fn export_key_material(
         ("raw" | "raw-public", WebCryptoKeyAlgorithm::X25519, "private")
         | ("spki", WebCryptoKeyAlgorithm::X25519, "private")
         | ("pkcs8", WebCryptoKeyAlgorithm::X25519, "public") => {
-            Err(WebCryptoRejection::InvalidAccess)
+            Err(WebCryptoRejection::InvalidAccess.text("The key is not of the expected type"))
         }
         _ => Err(key_export_format_error(format, algorithm, &key_type)
             .unwrap_or(WebCryptoRejection::NotSupported)),
@@ -850,189 +903,68 @@ pub(crate) fn crypto_subtle_import_key_callback<'s>(
     if !subtle_crypto_receiver_is_valid(scope, &args, &mut rv) {
         return;
     }
-    let Ok(format) =
-        subtle_required_arg::<webidl::DomString>(scope, &args, 0, "SubtleCrypto.importKey")
-    else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    // 顺序与 Chrome 156 一致：先按声明转换全部参数（JWK 字典的成员在此读取），
+    // 再查格式、规范化算法，最后才核对数据形态并复制缓冲区内容。
+    let format = match subtle_required_arg::<webidl::DomString>(scope, &args, 0, "SubtleCrypto.importKey") {
+        Ok(value) => value.0,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
-    let format = format.0;
+    let key_data = args.get(1);
+    let is_buffer = buffer_source_value_is_acceptable(key_data);
+    let jwk = if is_buffer {
+        None
+    } else {
+        match parse_json_web_key(scope, key_data) {
+            Ok(jwk) => Some(jwk),
+            Err(rejection) => {
+                set_rejected_webcrypto_promise(scope, &mut rv, rejection);
+                return;
+            }
+        }
+    };
+    let extractable = match subtle_required_arg::<webidl::Boolean>(scope, &args, 3, "SubtleCrypto.importKey") {
+        Ok(value) => value.0,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
+    };
+    let usages = match subtle_key_usages_arg(scope, &args, 4, "SubtleCrypto.importKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
+    };
     if !subtle_key_format_is_valid(&format) {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        throw_invalid_key_format(scope, &format);
         return;
     }
-    let Ok(extractable) =
-        subtle_required_arg::<webidl::Boolean>(scope, &args, 3, "SubtleCrypto.importKey")
-    else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
-    };
-    let Ok(usages) = subtle_key_usages_arg(scope, &args, 4, "SubtleCrypto.importKey") else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
-    };
+    let payload = normalize_key_import_task(scope, &format, args.get(2), extractable, usages).and_then(|task| {
+        let key_data = match (jwk, format.as_str()) {
+            (Some(jwk), "jwk") => ImportKeyData::Jwk(Box::new(jwk)),
+            (Some(_), _) => return Err(WebCryptoRejection::JwkForBytes),
+            (None, "jwk") => return Err(WebCryptoRejection::BytesForJwk),
+            (None, format) => ImportKeyData::Bytes(subtle_buffer_source_value_with_max_rejection(
+                scope,
+                key_data,
+                webidl::Context::argument("SubtleCrypto.importKey", 2),
+                if matches!(format, "spki" | "pkcs8") { MAX_DER_KEY_BYTES } else { MAX_RAW_KEY_IMPORT_BYTES },
+                true,
+            )?),
+        };
+        import_key_payload(task, key_data)
+    });
     let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let key_data = match format.as_str() {
-        // After KeyFormat and KeyUsage validation, WebCrypto copies
-        // BufferSource key data before normalizing the algorithm. Chromium has
-        // regression coverage where an algorithm.name getter mutates the
-        // original typed array; imported raw bytes must still reflect the
-        // pre-normalization value. Chromium treats the modern raw-* KeyFormat
-        // extensions as byte-form inputs at the same boundary.
-        "raw" | "raw-public" | "raw-private" | "raw-seed" | "raw-secret" => {
-            match subtle_buffer_source_value_with_max_rejection(
-                scope,
-                args.get(1),
-                webidl::Context::argument("SubtleCrypto.importKey", 2),
-                MAX_RAW_KEY_IMPORT_BYTES,
-                false,
-            ) {
-                Ok(bytes) => ImportKeyData::Bytes(bytes),
-                Err(rejection) => {
-                    promise.reject_webcrypto(scope, rejection);
-                    return;
-                }
-            }
-        }
-        "spki" | "pkcs8" => match subtle_buffer_source_value_with_max_rejection(
-            scope,
-            args.get(1),
-            webidl::Context::argument("SubtleCrypto.importKey", 2),
-            MAX_DER_KEY_BYTES,
-            false,
-        ) {
-            Ok(bytes) => ImportKeyData::Bytes(bytes),
-            Err(rejection) => {
-                promise.reject_webcrypto(scope, rejection);
-                return;
-            }
-        },
-        "jwk" => match parse_json_web_key(scope, args.get(1)) {
-            Ok(jwk) => ImportKeyData::Jwk(Box::new(jwk)),
-            Err(rejection) => {
-                promise.reject_webcrypto(scope, rejection);
-                return;
-            }
-        },
-        _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-    };
-    let Some(name) = crypto_algorithm_name(scope, args.get(2)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    let Ok(algorithm_name) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
-    };
-
-    match algorithm_name {
-        WebCryptoKeyAlgorithm::AesCbc
-        | WebCryptoKeyAlgorithm::AesCtr
-        | WebCryptoKeyAlgorithm::AesGcm
-        | WebCryptoKeyAlgorithm::AesKw => import_aes_key(
-            scope,
-            key_data,
-            &format,
-            algorithm_name,
-            extractable.0,
-            &usages,
-            &promise,
-        ),
-        WebCryptoKeyAlgorithm::Chacha20Poly1305 => {
-            import_chacha20_poly1305_key(scope, key_data, &format, extractable.0, &usages, &promise)
-        }
-        WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => import_kdf_key(
-            scope,
-            key_data,
-            &format,
-            algorithm_name,
-            extractable.0,
-            &usages,
-            &promise,
-        ),
-        WebCryptoKeyAlgorithm::Hmac => import_hmac_key(
-            scope,
-            args.get(2),
-            key_data,
-            &format,
-            extractable.0,
-            &usages,
-            &promise,
-        ),
-        WebCryptoKeyAlgorithm::X25519 => {
-            import_x25519_key(scope, key_data, &format, extractable.0, &usages, &promise)
-        }
-        WebCryptoKeyAlgorithm::RsaOaep
-        | WebCryptoKeyAlgorithm::RsaPss
-        | WebCryptoKeyAlgorithm::RsassaPkcs1V15 => {
-            let hash = match rsa_import_hash_rejection(scope, args.get(2)) {
-                Ok(hash) => hash,
-                Err(rejection) => {
-                    promise.reject_webcrypto(scope, rejection);
-                    return;
-                }
-            };
-            import_rsa_key(
-                scope,
-                key_data,
-                &format,
-                algorithm_name,
-                hash,
-                extractable.0,
-                &usages,
-                &promise,
-            )
-        }
-        WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa => {
-            let Some(algorithm_object) = args.get(2).to_object(scope) else {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            };
-            let curve = match ec_named_curve_param(scope, algorithm_object) {
-                Ok(curve) => curve,
-                Err(rejection) => {
-                    promise.reject_webcrypto(scope, rejection);
-                    return;
-                }
-            };
-            import_ec_key(
-                scope,
-                key_data,
-                &format,
-                algorithm_name,
-                curve,
-                extractable.0,
-                &usages,
-                &promise,
-            )
-        }
-        WebCryptoKeyAlgorithm::Ed25519
-        | WebCryptoKeyAlgorithm::Ed448
-        | WebCryptoKeyAlgorithm::X448 => {
-            let curve = match required_okp_curve_for_algorithm_rejection(algorithm_name) {
-                Ok(curve) => curve,
-                Err(rejection) => {
-                    promise.reject_webcrypto(scope, rejection);
-                    return;
-                }
-            };
-            import_okp_key(
-                scope,
-                key_data,
-                &format,
-                algorithm_name,
-                curve,
-                extractable.0,
-                &usages,
-                &promise,
-            )
-        }
+    match payload {
+        Ok(payload) => resolve_crypto_key_payload(scope, &promise, payload),
+        Err(rejection) => promise.reject_webcrypto(scope, rejection),
     }
 }
 
@@ -1047,368 +979,6 @@ pub(crate) fn subtle_key_format_is_valid(format: &str) -> bool {
 pub(crate) enum ImportKeyData {
     Bytes(Vec<u8>),
     Jwk(Box<ParsedJsonWebKey>),
-}
-
-pub(crate) fn import_aes_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    algorithm_name: WebCryptoKeyAlgorithm,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    // Chromium's per-algorithm ImportKey entrypoint rejects unsupported key
-    // formats before running key-creation usage checks.
-    let key_bytes = match format {
-        "raw" | "raw-secret" => match key_data {
-            ImportKeyData::Bytes(bytes) => {
-                if key_usages_contain_invalid(algorithm_name, "secret", usages) {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                bytes
-            }
-            ImportKeyData::Jwk(_) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            }
-        },
-        "jwk" => match key_data {
-            ImportKeyData::Jwk(value) => {
-                if key_usages_contain_invalid(algorithm_name, "secret", usages) {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                match import_aes_jwk(*value, algorithm_name, extractable, usages) {
-                    Ok(bytes) => bytes,
-                    Err(rejection) => {
-                        promise.reject_webcrypto(scope, rejection);
-                        return;
-                    }
-                }
-            }
-            ImportKeyData::Bytes(_) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            }
-        },
-        "spki" | "pkcs8" => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-        _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-    };
-
-    // Chromium rejects non-empty invalid AES usages before key material, but
-    // reports backend key-length failures before the final empty-usages check.
-    let length_bits = match validate_aes_key_bytes(&key_bytes) {
-        Ok(length_bits) => length_bits,
-        Err(error) => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::from(error));
-            return;
-        }
-    };
-    if usages.is_empty() {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-        return;
-    }
-    let algorithm = build_symmetric_algorithm_object(
-        scope,
-        webcrypto_algorithm_display_name(algorithm_name),
-        length_bits,
-    );
-    let Some(key) =
-        new_crypto_key_object(scope, "secret", algorithm, extractable, usages, &key_bytes)
-    else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    promise.resolve(scope, key.into());
-}
-
-pub(crate) fn import_kdf_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    algorithm_name: WebCryptoKeyAlgorithm,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    // KDF keys only support raw import. Unsupported formats should therefore
-    // surface as NotSupportedError before KDF-specific creation checks such as
-    // usage validation or the non-extractable requirement.
-    let key_bytes = match format {
-        "raw" | "raw-secret" => match key_data {
-            ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "secret", usages) {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                if extractable {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                bytes
-            }
-            ImportKeyData::Jwk(_) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            }
-        },
-        "jwk" | "spki" | "pkcs8" => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-        _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-    };
-    let algorithm =
-        build_named_algorithm_object(scope, webcrypto_algorithm_display_name(algorithm_name));
-    let Some(key) = new_crypto_key_object(scope, "secret", algorithm, false, usages, &key_bytes)
-    else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    promise.resolve(scope, key.into());
-}
-
-pub(crate) fn import_hmac_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    algorithm: v8::Local<'s, v8::Value>,
-    key_data: ImportKeyData,
-    format: &str,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    let params = match hmac_import_params_rejection(scope, algorithm) {
-        Ok(params) => params,
-        Err(rejection) => {
-            promise.reject_webcrypto(scope, rejection);
-            return;
-        }
-    };
-    import_hmac_key_with_params(
-        scope,
-        params,
-        key_data,
-        format,
-        extractable,
-        usages,
-        promise,
-    );
-}
-
-pub(crate) fn import_hmac_key_with_params<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    params: HmacImportParams,
-    key_data: ImportKeyData,
-    format: &str,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    // HMAC algorithm parameters are normalized before the backend ImportKey
-    // switch, but unsupported key formats still reject before usage checks.
-    let key_bytes = match format {
-        "raw" | "raw-secret" => match key_data {
-            ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::Hmac, "secret", usages) {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                bytes
-            }
-            ImportKeyData::Jwk(_) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            }
-        },
-        "jwk" => match key_data {
-            ImportKeyData::Jwk(value) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::Hmac, "secret", usages) {
-                    promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
-                    return;
-                }
-                match import_hmac_jwk(*value, params.hash, extractable, usages) {
-                    Ok(bytes) => bytes,
-                    Err(rejection) => {
-                        promise.reject_webcrypto(scope, rejection);
-                        return;
-                    }
-                }
-            }
-            ImportKeyData::Bytes(_) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-                return;
-            }
-        },
-        "spki" | "pkcs8" => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-        _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-            return;
-        }
-    };
-    let (key_bytes, length_bits) =
-        match validate_hmac_import_key_bytes(key_bytes, params.length_bits) {
-            Ok(imported) => imported,
-            Err(error) => {
-                promise.reject_webcrypto(scope, WebCryptoRejection::from(error));
-                return;
-            }
-        };
-
-    let algorithm = build_hmac_algorithm_object(scope, params.hash.as_ref(), length_bits);
-    let Some(key) =
-        new_crypto_key_object(scope, "secret", algorithm, extractable, usages, &key_bytes)
-    else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
-        return;
-    };
-    promise.resolve(scope, key.into());
-}
-
-pub(crate) fn import_x25519_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    if let Some((handle, completion_tx)) = register_webcrypto_task(scope, promise) {
-        let format = format.to_owned();
-        let usages = usages.to_vec();
-        spawn_webcrypto_key_task(handle, completion_tx, move || {
-            import_x25519_key_payload(key_data, &format, extractable, usages)
-        });
-        return;
-    }
-
-    match import_x25519_key_payload(key_data, format, extractable, usages.to_vec()) {
-        Ok(payload) => resolve_crypto_key_payload(scope, promise, payload),
-        Err(rejection) => promise.reject_webcrypto(scope, rejection),
-    }
-}
-
-pub(crate) fn import_rsa_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    algorithm_name: WebCryptoKeyAlgorithm,
-    hash: WebCryptoHashAlgorithm,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    if let Some((handle, completion_tx)) = register_webcrypto_task(scope, promise) {
-        let format = format.to_owned();
-        let usages = usages.to_vec();
-        spawn_webcrypto_key_task(handle, completion_tx, move || {
-            import_rsa_key_payload(key_data, &format, algorithm_name, hash, extractable, usages)
-        });
-        return;
-    }
-
-    match import_rsa_key_payload(
-        key_data,
-        format,
-        algorithm_name,
-        hash,
-        extractable,
-        usages.to_vec(),
-    ) {
-        Ok(payload) => resolve_crypto_key_payload(scope, promise, payload),
-        Err(rejection) => promise.reject_webcrypto(scope, rejection),
-    }
-}
-
-pub(crate) fn import_ec_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    algorithm_name: WebCryptoKeyAlgorithm,
-    curve: WebCryptoEcNamedCurve,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    if let Some((handle, completion_tx)) = register_webcrypto_task(scope, promise) {
-        let format = format.to_owned();
-        let usages = usages.to_vec();
-        spawn_webcrypto_key_task(handle, completion_tx, move || {
-            import_ec_key_payload(
-                key_data,
-                &format,
-                algorithm_name,
-                curve,
-                extractable,
-                usages,
-            )
-        });
-        return;
-    }
-
-    match import_ec_key_payload(
-        key_data,
-        format,
-        algorithm_name,
-        curve,
-        extractable,
-        usages.to_vec(),
-    ) {
-        Ok(payload) => resolve_crypto_key_payload(scope, promise, payload),
-        Err(rejection) => promise.reject_webcrypto(scope, rejection),
-    }
-}
-
-pub(crate) fn import_okp_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    algorithm_name: WebCryptoKeyAlgorithm,
-    curve: WebCryptoOkpCurve,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    if let Some((handle, completion_tx)) = register_webcrypto_task(scope, promise) {
-        let format = format.to_owned();
-        let usages = usages.to_vec();
-        spawn_webcrypto_key_task(handle, completion_tx, move || {
-            import_okp_key_payload(
-                key_data,
-                &format,
-                algorithm_name,
-                curve,
-                extractable,
-                usages,
-            )
-        });
-        return;
-    }
-
-    match import_okp_key_payload(
-        key_data,
-        format,
-        algorithm_name,
-        curve,
-        extractable,
-        usages.to_vec(),
-    ) {
-        Ok(payload) => resolve_crypto_key_payload(scope, promise, payload),
-        Err(rejection) => promise.reject_webcrypto(scope, rejection),
-    }
 }
 
 pub(crate) fn import_hmac_jwk(
@@ -1582,30 +1152,42 @@ impl ParsedJsonWebKey {
     }
 }
 
+/// 按声明转换 `JsonWebKey` 字典。成员按名称顺序读取，页面的取值函数能看到这个顺序。
 pub(crate) fn parse_json_web_key<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> Result<ParsedJsonWebKey, WebCryptoRejection> {
-    // JsonWebKey is a WebIDL dictionary argument. Blink converts/copies its
-    // members before NormalizeAlgorithm, so later algorithm getter side effects
-    // cannot change what importKey sees.
-    let kty = json_web_key_dom_string_member(scope, value, "kty")?;
-    let public_key_use = json_web_key_dom_string_member(scope, value, "use")?;
-    let key_ops = json_web_key_key_ops_member(scope, value)?;
-    let alg = json_web_key_dom_string_member(scope, value, "alg")?;
-    let ext = json_web_key_boolean_member(scope, value, "ext")?;
-    let crv = json_web_key_dom_string_member(scope, value, "crv")?;
-    let x = json_web_key_dom_string_member(scope, value, "x")?;
-    let y = json_web_key_dom_string_member(scope, value, "y")?;
-    let d = json_web_key_dom_string_member(scope, value, "d")?;
-    let n = json_web_key_dom_string_member(scope, value, "n")?;
-    let e = json_web_key_dom_string_member(scope, value, "e")?;
-    let p = json_web_key_dom_string_member(scope, value, "p")?;
-    let q = json_web_key_dom_string_member(scope, value, "q")?;
-    let dp = json_web_key_dom_string_member(scope, value, "dp")?;
-    let dq = json_web_key_dom_string_member(scope, value, "dq")?;
-    let qi = json_web_key_dom_string_member(scope, value, "qi")?;
-    let k = json_web_key_dom_string_member(scope, value, "k")?;
+    let object = if value.is_null_or_undefined() {
+        None
+    } else {
+        Some(v8::Local::<v8::Object>::try_from(value).map_err(|_| {
+            WebCryptoRejection::Type.argument("The provided value is not of type '(ArrayBuffer or ArrayBufferView or JsonWebKey)'.")
+        })?)
+    };
+    let alg = json_web_key_string(scope, object, "alg")?;
+    let crv = json_web_key_string(scope, object, "crv")?;
+    let d = json_web_key_string(scope, object, "d")?;
+    let dp = json_web_key_string(scope, object, "dp")?;
+    let dq = json_web_key_string(scope, object, "dq")?;
+    let e = json_web_key_string(scope, object, "e")?;
+    let ext = json_web_key_member::<webidl::Boolean>(scope, object, "ext")?.map(|value| value.0);
+    let k = json_web_key_string(scope, object, "k")?;
+    let key_ops = json_web_key_member::<webidl::Sequence<webidl::DomString>>(scope, object, "key_ops")?
+        .map(|values| values.0.into_iter().map(|value| value.0).collect::<Vec<_>>());
+    if let Some(key_ops) = key_ops.as_ref()
+        && (key_ops.len() > MAX_JWK_KEY_OPS || key_ops.iter().any(|usage| usage.len() > MAX_JWK_MEMBER_BYTES))
+    {
+        return Err(WebCryptoRejection::Operation);
+    }
+    let kty = json_web_key_string(scope, object, "kty")?;
+    let n = json_web_key_string(scope, object, "n")?;
+    json_web_key_other_primes(scope, object)?;
+    let p = json_web_key_string(scope, object, "p")?;
+    let q = json_web_key_string(scope, object, "q")?;
+    let qi = json_web_key_string(scope, object, "qi")?;
+    let public_key_use = json_web_key_string(scope, object, "use")?;
+    let x = json_web_key_string(scope, object, "x")?;
+    let y = json_web_key_string(scope, object, "y")?;
     Ok(ParsedJsonWebKey {
         kty,
         public_key_use,
@@ -1627,82 +1209,47 @@ pub(crate) fn parse_json_web_key<'s>(
     })
 }
 
-pub(crate) fn json_web_key_object<'s>(
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<v8::Local<'s, v8::Object>>, WebCryptoRejection> {
-    if value.is_null_or_undefined() {
-        return Ok(None);
-    }
-    v8::Local::<v8::Object>::try_from(value)
-        .map(Some)
-        .map_err(|_| WebCryptoRejection::Type)
-}
-
-pub(crate) fn json_web_key_dom_string_member<'s>(
+/// 转换 `JsonWebKey` 的一个成员；失败时抛出带 “Failed to read …” 说明的错误。
+fn json_web_key_member<'s, T: webidl::WebIdlConverter<'s>>(
     scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
+    object: Option<v8::Local<'s, v8::Object>>,
     member: &'static str,
-) -> Result<Option<String>, WebCryptoRejection> {
-    let Some(object) = json_web_key_object(value)? else {
+) -> Result<Option<T>, WebCryptoRejection> {
+    let Some(object) = object else {
         return Ok(None);
     };
-    let value = webidl::optional_member::<webidl::DomString>(
-        scope,
-        object,
-        member,
-        webidl::Context::member("JsonWebKey", member),
-    )
-    .map(|value| value.map(Into::into))
-    .map_err(|_| WebCryptoRejection::Type)?;
-    if value
-        .as_ref()
-        .is_some_and(|value: &String| value.len() > MAX_JWK_MEMBER_BYTES)
-    {
+    webidl::optional_member::<T>(scope, object, member, webidl::Context::member("JsonWebKey", member)).map_err(|error| {
+        webidl::throw_error(scope, &error);
+        WebCryptoRejection::Thrown
+    })
+}
+
+fn json_web_key_string<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: Option<v8::Local<'s, v8::Object>>,
+    member: &'static str,
+) -> Result<Option<String>, WebCryptoRejection> {
+    let value = json_web_key_member::<webidl::DomString>(scope, object, member)?.map(|value| value.0);
+    if value.as_ref().is_some_and(|value| value.len() > MAX_JWK_MEMBER_BYTES) {
         return Err(WebCryptoRejection::Operation);
     }
     Ok(value)
 }
 
-pub(crate) fn json_web_key_boolean_member<'s>(
+/// 校验 `oth` 成员的形状；多素数 RSA 密钥不受支持，内容不使用。
+fn json_web_key_other_primes<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-    member: &'static str,
-) -> Result<Option<bool>, WebCryptoRejection> {
-    let Some(object) = json_web_key_object(value)? else {
-        return Ok(None);
+    object: Option<v8::Local<'s, v8::Object>>,
+) -> Result<(), WebCryptoRejection> {
+    let Some(primes) = json_web_key_member::<webidl::Sequence<v8::Local<'s, v8::Value>>>(scope, object, "oth")? else {
+        return Ok(());
     };
-    webidl::optional_member::<webidl::Boolean>(
-        scope,
-        object,
-        member,
-        webidl::Context::member("JsonWebKey", member),
-    )
-    .map(|value| value.map(|value| value.0))
-    .map_err(|_| WebCryptoRejection::Type)
-}
-
-pub(crate) fn json_web_key_key_ops_member<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> Result<Option<Vec<String>>, WebCryptoRejection> {
-    let Some(object) = json_web_key_object(value)? else {
-        return Ok(None);
-    };
-    let key_ops = webidl::optional_member::<webidl::Sequence<webidl::DomString>>(
-        scope,
-        object,
-        "key_ops",
-        webidl::Context::member("JsonWebKey", "key_ops"),
-    )
-    .map(|value| value.map(|value| value.0.into_iter().map(|value| value.0).collect::<Vec<_>>()))
-    .map_err(|_| WebCryptoRejection::Type)?;
-    if let Some(key_ops) = key_ops.as_ref()
-        && (key_ops.len() > MAX_JWK_KEY_OPS
-            || key_ops
-                .iter()
-                .any(|usage| usage.len() > MAX_JWK_MEMBER_BYTES))
-    {
-        return Err(WebCryptoRejection::Operation);
+    for prime in primes.0 {
+        if !prime.is_null_or_undefined() && !prime.is_object() {
+            let error = webidl::WebIdlError::cannot_convert(webidl::Context::member("JsonWebKey", "oth"), "RsaOtherPrimesInfo");
+            webidl::throw_error(scope, &error);
+            return Err(WebCryptoRejection::Thrown);
+        }
     }
-    Ok(key_ops)
+    Ok(())
 }

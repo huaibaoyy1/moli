@@ -8,7 +8,7 @@ use super::subtle::{
     crypto_subtle_import_key_callback, crypto_subtle_sign_callback,
     crypto_subtle_unwrap_key_callback,
     crypto_subtle_verify_callback, crypto_subtle_wrap_key_callback,
-    crypto_subtle_promise_stub_callback,
+    crypto_subtle_decapsulate_callback, crypto_subtle_encapsulate_callback,
 };
 use super::*;
 use crate::util::{
@@ -92,13 +92,13 @@ struct SubtleCryptoPrototypeOperationsDeclaration {
     verify: (),
     #[webapi(method = "wrapKey", enumerable, length = 4, callback = crypto_subtle_wrap_key_callback, returns_promise)]
     _wrap_key: (),
-    #[webapi(method = "decapsulateBits", enumerable, length = 3, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    #[webapi(method = "decapsulateBits", enumerable, length = 3, callback = crypto_subtle_decapsulate_callback, returns_promise)]
     _decapsulate_bits: (),
-    #[webapi(method = "decapsulateKey", enumerable, length = 6, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    #[webapi(method = "decapsulateKey", enumerable, length = 6, callback = crypto_subtle_decapsulate_callback, returns_promise)]
     _decapsulate_key: (),
-    #[webapi(method = "encapsulateBits", enumerable, length = 2, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    #[webapi(method = "encapsulateBits", enumerable, length = 2, callback = crypto_subtle_encapsulate_callback, returns_promise)]
     _encapsulate_bits: (),
-    #[webapi(method = "encapsulateKey", enumerable, length = 5, callback = crypto_subtle_promise_stub_callback, returns_promise)]
+    #[webapi(method = "encapsulateKey", enumerable, length = 5, callback = crypto_subtle_encapsulate_callback, returns_promise)]
     _encapsulate_key: (),
     #[webapi(method = "getPublicKey", enumerable, length = 2, callback = crypto_subtle_get_public_key_callback, returns_promise)]
     _get_public_key: (),

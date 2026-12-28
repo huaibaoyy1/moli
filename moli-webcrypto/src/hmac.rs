@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use openssl::{memcmp, pkey::PKey, rand::rand_bytes, sign::Signer};
 
-use crate::jwk::{decode_jwk_base64url, jwk_key_ops_allow_usages, jwk_use_allows_algorithm};
+use crate::jwk::{JWK_ALG_MISMATCH, decode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_ext, require_jwk_kty};
 use crate::limits::{ensure_raw_key_import_bytes, ensure_signature_operation_bytes};
 use crate::{HmacJsonWebKeyExport, HmacJsonWebKeyImport, WebCryptoError, WebCryptoHashAlgorithm};
 
@@ -68,7 +68,7 @@ pub fn validate_hmac_import_key_bytes(
     length_bits: Option<usize>,
 ) -> Result<(Vec<u8>, usize), WebCryptoError> {
     if key_bytes.is_empty() {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::Data.text("HMAC key data must not be empty"));
     }
     ensure_raw_key_import_bytes(&key_bytes)?;
     let Some(length_bits) = length_bits else {
@@ -76,7 +76,7 @@ pub fn validate_hmac_import_key_bytes(
         return Ok((key_bytes, length_bits));
     };
     if length_bits.div_ceil(8) != key_bytes.len() {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::Data.text("The optional HMAC key length must be shorter than the key data, and by no more than 7 bits."));
     }
     truncate_key_bits(&mut key_bytes, length_bits);
     Ok((key_bytes, length_bits))
@@ -98,28 +98,22 @@ pub fn import_hmac_jwk_key(
     usages: &[String],
 ) -> Result<Vec<u8>, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("oct") {
-        return Err(WebCryptoError::Data);
-    }
-    if let Some(alg) = jwk.alg.as_deref() {
-        match hmac_hash_from_jwk_alg(alg) {
-            Some(jwk_hash) if jwk_hash == expected_hash => {}
-            _ => return Err(WebCryptoError::Data),
-        }
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
-    jwk_use_allows_algorithm(jwk.public_key_use.as_deref(), "sig")?;
+    require_jwk_kty(jwk.kty.as_deref(), "oct", "The JWK \"kty\" member was not \"oct\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
     jwk_key_ops_allow_usages(
         jwk.key_ops.as_deref(),
         usages,
         jwk.public_key_use.as_deref(),
     )?;
-    let Some(k) = jwk.k.as_deref() else {
-        return Err(WebCryptoError::Data);
-    };
-    decode_jwk_base64url(k)
+    let k = jwk.k.as_deref().ok_or(WebCryptoError::jwk_missing("k"))?;
+    let key_bytes = decode_jwk_base64url(k, "k")?;
+    if let Some(alg) = jwk.alg.as_deref() {
+        match hmac_hash_from_jwk_alg(alg) {
+            Some(jwk_hash) if jwk_hash == expected_hash => {}
+            _ => return Err(JWK_ALG_MISMATCH),
+        }
+    }
+    Ok(key_bytes)
 }
 
 pub fn export_hmac_jwk(

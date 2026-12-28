@@ -31,7 +31,7 @@ fn buffer_length<'s>(scope: &mut v8::PinScope<'s, '_>, algorithm: v8::Local<'s, 
 fn is_digest(name: &str) -> bool { matches!(name, "sha-1" | "sha-256" | "sha-384" | "sha-512") }
 
 fn has_hash<'s>(scope: &mut v8::PinScope<'s, '_>, algorithm: v8::Local<'s, v8::Value>) -> bool {
-    member(scope, algorithm, "hash").and_then(|hash| crypto_algorithm_name(scope, hash)).is_some_and(|hash| is_digest(&hash))
+    member(scope, algorithm, "hash").and_then(|hash| crypto_algorithm_name(scope, hash).ok()).is_some_and(|hash| is_digest(&hash))
 }
 
 fn has_curve<'s>(scope: &mut v8::PinScope<'s, '_>, algorithm: v8::Local<'s, v8::Value>) -> bool {
@@ -53,7 +53,7 @@ fn has_common_exponent<'s>(scope: &mut v8::PinScope<'s, '_>, algorithm: v8::Loca
 
 /// 取不到算法名时返回 `None`。
 fn is_supported<'s>(scope: &mut v8::PinScope<'s, '_>, operation: &str, algorithm: v8::Local<'s, v8::Value>, extra: v8::Local<'s, v8::Value>) -> Option<bool> {
-    let name = crypto_algorithm_name(scope, algorithm)?;
+    let name = crypto_algorithm_name(scope, algorithm).ok()?;
     let name = name.as_str();
     let signature = matches!(name, "ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87");
     let encapsulation = matches!(name, "ml-kem-768" | "ml-kem-1024");
@@ -122,7 +122,7 @@ fn derived_length_is_valid<'s>(scope: &mut v8::PinScope<'s, '_>, operation: &str
     if extra.is_number() { return extra.number_value(scope).is_some_and(|length| length >= 0.0 && length % 8.0 == 0.0); }
     if operation == "deriveBits" { return extra.is_null_or_undefined() && matches!(name, "ecdh" | "x25519"); }
     if !extra.is_object() { return false; }
-    match crypto_algorithm_name(scope, extra).as_deref() {
+    match crypto_algorithm_name(scope, extra).as_deref().ok() {
         Some("aes-cbc" | "aes-ctr" | "aes-gcm" | "aes-kw") => has_aes_key_length(scope, extra),
         Some("hmac") => has_hash(scope, extra),
         Some("chacha20-poly1305") => true,

@@ -6,41 +6,8 @@ pub(crate) fn x25519_derive_material<'s>(
     base_key: v8::Local<'s, v8::Object>,
     required_usage: &str,
 ) -> Result<([u8; 32], [u8; 32]), WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(name) = crypto_algorithm_name(scope, algorithm_value) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if name.parse::<WebCryptoKeyAlgorithm>() != Ok(WebCryptoKeyAlgorithm::X25519) {
-        return Err(WebCryptoRejection::NotSupported);
-    }
-    let Some(public_key_value) = algorithm_object.get(scope, v8str(scope, "public").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Ok(public_key) = subtle_crypto_key_value(scope, public_key_value) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(base_key_kind) = crypto_key_kind(scope, base_key) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(public_key_kind) = crypto_key_kind(scope, public_key) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(base_key_algorithm) = crypto_key_algorithm_name(scope, base_key) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(public_key_algorithm) = crypto_key_algorithm_name(scope, public_key) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if base_key_kind != "private"
-        || base_key_algorithm != "x25519"
-        || !crypto_key_has_usage(scope, base_key, required_usage)
-        || public_key_kind != "public"
-        || public_key_algorithm != "x25519"
-    {
-        return Err(WebCryptoRejection::InvalidAccess);
-    }
+    let public_key = derive_public_key_parameter(scope, algorithm_value)?;
+    check_agreement_keys(scope, base_key, public_key, WebCryptoKeyAlgorithm::X25519, required_usage)?;
     let Some(private_bytes) = crypto_key_bytes(scope, base_key) else {
         return Err(WebCryptoRejection::Type);
     };
@@ -56,24 +23,51 @@ pub(crate) fn x25519_derive_material<'s>(
     Ok((private_bytes, public_bytes))
 }
 
+/// 读取密钥协商的 `public` 成员；`algorithm` 为已确认的协商算法。
 pub(crate) fn derive_public_key_parameter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
-    algorithm: WebCryptoKeyAlgorithm,
 ) -> Result<v8::Local<'s, v8::Object>, WebCryptoRejection> {
-    let Some(algorithm_object) = algorithm_value.to_object(scope) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Some(name) = crypto_algorithm_name(scope, algorithm_value) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if name.parse::<WebCryptoKeyAlgorithm>() != Ok(algorithm) {
-        return Err(WebCryptoRejection::NotSupported);
+    const OWNER: &str = "EcdhKeyDeriveParams";
+    let algorithm_object = algorithm_value.to_object(scope).ok_or(WebCryptoRejection::Type)?;
+    let public_key = algorithm_member(scope, algorithm_object, "public")?
+        .ok_or(WebCryptoRejection::Type.member(OWNER, "public", "Missing required property"))?;
+    subtle_crypto_key_value(scope, public_key).map_err(|_| WebCryptoRejection::Type.member(OWNER, "public", "Must be a CryptoKey"))
+}
+
+/// 检查协商双方的密钥：先查己方私钥，再查对方公钥。
+fn check_agreement_keys<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    base_key: v8::Local<'s, v8::Object>,
+    public_key: v8::Local<'s, v8::Object>,
+    algorithm: WebCryptoKeyAlgorithm,
+    required_usage: &str,
+) -> Result<(), WebCryptoRejection> {
+    let name = crypto_algorithm_name_for_match(algorithm);
+    if crypto_key_kind(scope, base_key).as_deref() != Some("private")
+        || crypto_key_algorithm_name(scope, base_key).as_deref() != Some(name)
+        || !crypto_key_has_usage(scope, base_key, required_usage)
+    {
+        return Err(key_mismatch_rejection(scope, base_key, algorithm));
     }
-    let Some(public_key_value) = algorithm_object.get(scope, v8str(scope, "public").into()) else {
-        return Err(WebCryptoRejection::Type);
+    let [not_public, other_algorithm] = match algorithm {
+        WebCryptoKeyAlgorithm::Ecdh => [
+            "The public parameter for ECDH key derivation is not a public EC key",
+            "The public parameter for ECDH key derivation must be for ECDH",
+        ],
+        WebCryptoKeyAlgorithm::X25519 => [
+            "The public parameter for X25519 key derivation is not a public key",
+            "The public parameter for X25519 key derivation must be for X25519",
+        ],
+        _ => ["", ""],
     };
-    subtle_crypto_key_value(scope, public_key_value).map_err(|_| WebCryptoRejection::Type)
+    if crypto_key_kind(scope, public_key).as_deref() != Some("public") {
+        return Err(WebCryptoRejection::InvalidAccess.text(not_public));
+    }
+    if crypto_key_algorithm_name(scope, public_key).as_deref() != Some(name) {
+        return Err(WebCryptoRejection::InvalidAccess.text(other_algorithm));
+    }
+    Ok(())
 }
 
 pub(crate) fn x448_derive_material<'s>(
@@ -82,16 +76,8 @@ pub(crate) fn x448_derive_material<'s>(
     base_key: v8::Local<'s, v8::Object>,
     required_usage: &str,
 ) -> Result<(Vec<u8>, Vec<u8>), WebCryptoRejection> {
-    let public_key =
-        derive_public_key_parameter(scope, algorithm_value, WebCryptoKeyAlgorithm::X448)?;
-    if crypto_key_kind(scope, base_key).as_deref() != Some("private")
-        || crypto_key_algorithm_name(scope, base_key).as_deref() != Some("x448")
-        || !crypto_key_has_usage(scope, base_key, required_usage)
-        || crypto_key_kind(scope, public_key).as_deref() != Some("public")
-        || crypto_key_algorithm_name(scope, public_key).as_deref() != Some("x448")
-    {
-        return Err(WebCryptoRejection::InvalidAccess);
-    }
+    let public_key = derive_public_key_parameter(scope, algorithm_value)?;
+    check_agreement_keys(scope, base_key, public_key, WebCryptoKeyAlgorithm::X448, required_usage)?;
     let private_bytes = crypto_key_bytes(scope, base_key).ok_or(WebCryptoRejection::Type)?;
     let public_bytes = crypto_key_bytes(scope, public_key).ok_or(WebCryptoRejection::Type)?;
     if private_bytes.len() != 56 || public_bytes.len() != 56 {
@@ -106,21 +92,13 @@ pub(crate) fn ecdh_derive_material<'s>(
     base_key: v8::Local<'s, v8::Object>,
     required_usage: &str,
 ) -> Result<(Vec<u8>, Vec<u8>, WebCryptoEcNamedCurve), WebCryptoRejection> {
-    let public_key =
-        derive_public_key_parameter(scope, algorithm_value, WebCryptoKeyAlgorithm::Ecdh)?;
-    if crypto_key_kind(scope, base_key).as_deref() != Some("private")
-        || crypto_key_algorithm_name(scope, base_key).as_deref() != Some("ecdh")
-        || !crypto_key_has_usage(scope, base_key, required_usage)
-        || crypto_key_kind(scope, public_key).as_deref() != Some("public")
-        || crypto_key_algorithm_name(scope, public_key).as_deref() != Some("ecdh")
-    {
-        return Err(WebCryptoRejection::InvalidAccess);
-    }
+    let public_key = derive_public_key_parameter(scope, algorithm_value)?;
+    check_agreement_keys(scope, base_key, public_key, WebCryptoKeyAlgorithm::Ecdh, required_usage)?;
     let base_curve = crypto_key_ec_named_curve(scope, base_key).ok_or(WebCryptoRejection::Type)?;
     let public_curve =
         crypto_key_ec_named_curve(scope, public_key).ok_or(WebCryptoRejection::Type)?;
     if base_curve != public_curve {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(WebCryptoRejection::InvalidAccess.text("The public parameter for ECDH key derivation is for a different named curve"));
     }
     let private_bytes = crypto_key_bytes(scope, base_key).ok_or(WebCryptoRejection::Type)?;
     let public_bytes = crypto_key_bytes(scope, public_key).ok_or(WebCryptoRejection::Type)?;
@@ -150,7 +128,7 @@ pub(crate) fn kdf_base_key_bytes<'s>(
         || base_key_algorithm != crypto_algorithm_name_for_match(algorithm)
         || !crypto_key_has_usage(scope, base_key, required_usage)
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, base_key, algorithm));
     }
     crypto_key_bytes(scope, base_key).ok_or(WebCryptoRejection::Type)
 }
@@ -187,17 +165,17 @@ pub(crate) fn kdf_derive_params<'s>(
             // Blink's HKDF dictionary parser reads members in WebCrypto order:
             // hash, salt, then info. Keep the observable getter/error order in
             // sync with NormalizeAlgorithm().
-            let hash = required_kdf_hash_algorithm(scope, algorithm_object)?;
+            let hash = required_hash_algorithm(scope, algorithm_object, "HkdfParams")?;
             let salt = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "salt",
+                "HkdfParams", "salt",
                 MAX_KDF_PARAMETER_BYTES,
             )?;
             let info = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "info",
+                "HkdfParams", "info",
                 MAX_KDF_PARAMETER_BYTES,
             )?;
             Ok(KdfDeriveParams {
@@ -213,182 +191,103 @@ pub(crate) fn kdf_derive_params<'s>(
             let salt = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "salt",
+                "Pbkdf2Params", "salt",
                 MAX_KDF_PARAMETER_BYTES,
             )?;
             let iterations = required_pbkdf2_iterations(scope, algorithm_object)?;
-            let hash = required_kdf_hash_algorithm(scope, algorithm_object)?;
+            let hash = required_hash_algorithm(scope, algorithm_object, "Pbkdf2Params")?;
             Ok(KdfDeriveParams {
                 hash,
                 salt,
                 info: Vec::new(),
-                iterations,
+                iterations: checked_pbkdf2_iterations(iterations)?,
             })
         }
         _ => Err(WebCryptoRejection::NotSupported),
     }
 }
 
-pub(crate) fn required_kdf_hash_algorithm(
-    scope: &mut v8::PinScope<'_, '_>,
-    algorithm_object: v8::Local<'_, v8::Object>,
-) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
-    // KDF params use the same required HashAlgorithmIdentifier contract as
-    // HMAC params: a missing or malformed `hash` member is a WebIDL TypeError,
-    // while a well-formed but unregistered digest name is NotSupportedError.
-    let Some(hash_value) = algorithm_object.get(scope, v8str(scope, "hash").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if hash_value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    let Some(hash_name) = crypto_algorithm_name(scope, hash_value) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    hash_name
-        .parse::<WebCryptoHashAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)
-}
-
 pub(crate) fn required_pbkdf2_iterations(
     scope: &mut v8::PinScope<'_, '_>,
     algorithm_object: v8::Local<'_, v8::Object>,
 ) -> Result<u32, WebCryptoRejection> {
-    let Some(value) = algorithm_object.get(scope, v8str(scope, "iterations").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
+    required_numeric_member(scope, algorithm_object, "Pbkdf2Params", "iterations", u32::MAX)
+}
+
+/// 检查 PBKDF2 的迭代次数；在全部参数读完之后进行。
+fn checked_pbkdf2_iterations(iterations: u32) -> Result<u32, WebCryptoRejection> {
+    if iterations == 0 {
+        return Err(WebCryptoRejection::Operation.text("PBKDF2 requires iterations > 0"));
     }
-    let iterations = webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        value,
-        webidl::Context::member("Pbkdf2Params", "iterations"),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?
-    .0;
-    if iterations == 0 || iterations > MAX_PBKDF2_ITERATIONS {
+    if iterations > MAX_PBKDF2_ITERATIONS {
         return Err(WebCryptoRejection::Operation);
     }
     Ok(iterations)
 }
 
-pub(crate) fn required_buffer_source_member_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    member: &'static str,
-) -> Result<Vec<u8>, WebCryptoRejection> {
-    let Some(value) = object.get(scope, v8str(scope, member).into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    subtle_buffer_source_value_after_preflight(
-        scope,
-        value,
-        webidl::Context::member("SubtleCrypto", member),
-        buffer_source_value_can_be_detached_to_empty(value),
-    )
-    .map_err(|_| WebCryptoRejection::Type)
-}
-
+/// 读取必填的缓冲区成员。
 pub(crate) fn required_buffer_source_member_with_max_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
     member: &'static str,
     max_bytes: usize,
 ) -> Result<Vec<u8>, WebCryptoRejection> {
-    let Some(value) = object.get(scope, v8str(scope, member).into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    subtle_buffer_source_value_with_max_rejection(
-        scope,
-        value,
-        webidl::Context::member("SubtleCrypto", member),
-        max_bytes,
-        false,
-    )
+    optional_buffer_source_member_with_max_rejection(scope, object, owner, member, max_bytes)?
+        .ok_or(WebCryptoRejection::Type.member(owner, member, "Missing required property"))
 }
 
+/// 读取可选的缓冲区成员。
 pub(crate) fn optional_buffer_source_member_with_max_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
     member: &'static str,
     max_bytes: usize,
 ) -> Result<Option<Vec<u8>>, WebCryptoRejection> {
-    let key = v8str(scope, member);
-    if !object.has(scope, key.into()).unwrap_or(false) {
+    let Some(value) = algorithm_member(scope, object, member)? else {
         return Ok(None);
-    }
-    let Some(value) = object.get(scope, key.into()) else {
-        return Err(WebCryptoRejection::Type);
     };
-    if value.is_undefined() {
-        return Ok(None);
-    }
-    subtle_buffer_source_value_with_max_rejection(
-        scope,
-        value,
-        webidl::Context::member("SubtleCrypto", member),
-        max_bytes,
-        false,
-    )
-    .map(Some)
+    subtle_buffer_source_value_with_max_rejection(scope, value, webidl::Context::member(owner, member), max_bytes, false)
+        .map(Some)
+        .map_err(|rejection| buffer_member_rejection(rejection, owner, member))
 }
 
-pub(crate) fn required_enforce_range_octet_member_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    member: &'static str,
-) -> Result<u32, WebCryptoRejection> {
-    let Some(value) = object.get(scope, v8str(scope, member).into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    enforce_range_octet_member_rejection(scope, value, member)
+/// 把缓冲区参数的错误改写成字典成员的错误，超长等其他原因不变。
+fn buffer_member_rejection(rejection: WebCryptoRejection, owner: &'static str, member: &'static str) -> WebCryptoRejection {
+    if rejection == WebCryptoRejection::BufferArgument { WebCryptoRejection::Type.member(owner, member, "Not a BufferSource") } else { rejection }
 }
 
-pub(crate) fn optional_enforce_range_octet_member_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    member: &'static str,
-) -> Result<Option<u32>, WebCryptoRejection> {
-    let key = v8str(scope, member);
-    if !object.has(scope, key.into()).unwrap_or(false) {
-        return Ok(None);
-    }
-    let Some(value) = object.get(scope, key.into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Ok(None);
-    }
-    enforce_range_octet_member_rejection(scope, value, member).map(Some)
-}
-
-pub(crate) fn enforce_range_octet_member_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-    member: &'static str,
-) -> Result<u32, WebCryptoRejection> {
-    let value = webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        value,
-        webidl::Context::member("SubtleCrypto", member),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?
-    .0;
-    if value <= u32::from(u8::MAX) {
-        Ok(value)
+/// 检查 KDF 的输出位数：必须指定、按字节对齐，HKDF 还不得超过 255 个摘要长度。
+pub(crate) fn kdf_length_bits(
+    algorithm: WebCryptoKeyAlgorithm,
+    length_bits: Option<usize>,
+    hash: WebCryptoHashAlgorithm,
+) -> Result<usize, WebCryptoRejection> {
+    let hkdf = algorithm == WebCryptoKeyAlgorithm::Hkdf;
+    let operation = WebCryptoRejection::Operation;
+    let length_bits = length_bits.ok_or(operation.text(if hkdf {
+        "No length was specified for the HKDF Derive Bits operation."
     } else {
-        Err(WebCryptoRejection::Type)
+        "No length was specified for the PBKDF2 Derive Bits operation."
+    }))?;
+    if !length_bits.is_multiple_of(8) {
+        return Err(operation.text(if hkdf {
+            "The length provided for HKDF is not a multiple of 8 bits."
+        } else {
+            "Length for PBKDF2 key derivation must be a multiple of 8 bits."
+        }));
     }
+    let digest_bytes = match hash {
+        WebCryptoHashAlgorithm::Sha1 => 20,
+        WebCryptoHashAlgorithm::Sha256 => 32,
+        WebCryptoHashAlgorithm::Sha384 => 48,
+        WebCryptoHashAlgorithm::Sha512 => 64,
+    };
+    if hkdf && length_bits / 8 > 255 * digest_bytes {
+        return Err(operation.text("The length provided for HKDF is too large."));
+    }
+    Ok(length_bits)
 }
 
 pub(crate) fn derive_kdf_bytes(
@@ -428,7 +327,7 @@ pub(crate) fn optional_derive_bits_length<'s>(
         args.get(2),
         webidl::Context::argument("SubtleCrypto.deriveBits", 3),
     )
-    .map_err(|_| WebCryptoRejection::Type)?;
+    .map_err(WebCryptoRejection::from)?;
     Ok(Some(length.0 as usize))
 }
 
@@ -444,7 +343,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
     // the implementation normalizes algorithm.name. Preserve that observable
     // ordering so invalid base keys cannot trigger algorithm getter effects.
     let Ok(base_key) = subtle_crypto_key_arg(scope, &args, 1) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(1));
         return;
     };
     // The nullable length is a WebIDL argument, so Chromium converts it before
@@ -462,13 +361,19 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(algorithm) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let algorithm = match key_algorithm(&name, "deriveBits") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
 
     match algorithm {
@@ -483,7 +388,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
                     }
                 };
             if length_bits > 256 {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Operation);
+                promise.reject_webcrypto(scope, WebCryptoRejection::Operation.text("The length provided for X25519 is too large."));
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -512,7 +417,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
                     }
                 };
             if length_bits > 448 {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Operation);
+                promise.reject_webcrypto(scope, WebCryptoRejection::derive_length("X448", 448));
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -542,7 +447,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
             let max_bits = curve.coordinate_len_bytes() * 8;
             let length_bits = length_bits.unwrap_or(max_bits);
             if length_bits > max_bits {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Operation);
+                promise.reject_webcrypto(scope, WebCryptoRejection::derive_length("ECDH", max_bits));
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -565,14 +470,6 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
-            let Some(length_bits) = length_bits else {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Operation);
-                return;
-            };
-            if !length_bits.is_multiple_of(8) {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Operation);
-                return;
-            }
             let params = match kdf_derive_params(scope, algorithm_object, algorithm) {
                 Ok(params) => params,
                 Err(rejection) => {
@@ -582,6 +479,13 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
             };
             let base_key = match kdf_base_key_bytes(scope, base_key, algorithm, "deriveBits") {
                 Ok(bytes) => bytes,
+                Err(rejection) => {
+                    promise.reject_webcrypto(scope, rejection);
+                    return;
+                }
+            };
+            let length_bits = match kdf_length_bits(algorithm, length_bits, params.hash) {
+                Ok(length_bits) => length_bits,
                 Err(rejection) => {
                     promise.reject_webcrypto(scope, rejection);
                     return;
@@ -606,7 +510,7 @@ pub(crate) fn crypto_subtle_derive_bits_callback<'s>(
             };
             resolve_derived_bits(scope, &promise, bytes);
         }
-        _ => promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported),
+        _ => promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "deriveBits")),
     }
 }
 

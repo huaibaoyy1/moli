@@ -232,11 +232,14 @@ fn crypto_key_attribute_getter_callback<'s>(
         return;
     };
     let receiver = args.this();
+    // 每次读取都返回新副本：页面改动副本不影响密钥，`key.algorithm === key.algorithm` 为假。
     let value = match slot {
-        CRYPTO_KEY_ALGORITHM_SLOT => {
-            crypto_key_visible_algorithm_object(scope, receiver).map(Into::into)
-        }
-        CRYPTO_KEY_USAGES_SLOT => crypto_key_visible_usages_array(scope, receiver).map(Into::into),
+        CRYPTO_KEY_ALGORITHM_SLOT => crypto_key_algorithm_object(scope, receiver)
+            .and_then(|algorithm| cloned_algorithm_object(scope, algorithm))
+            .map(Into::into),
+        CRYPTO_KEY_USAGES_SLOT => crypto_key_usages_array(scope, receiver)
+            .and_then(|usages| cloned_usages_array(scope, usages))
+            .map(Into::into),
         _ => get_private_value(scope, receiver, slot),
     };
     match value {
@@ -484,45 +487,6 @@ fn crypto_key_usages_array<'s>(
 ) -> Option<v8::Local<'s, v8::Array>> {
     get_private_value(scope, key, CRYPTO_KEY_USAGES_SLOT)
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-}
-
-fn crypto_key_visible_algorithm_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    // WebCrypto marks CryptoKey.algorithm as SameObject-like observable state:
-    // repeated getter calls return the same ECMAScript object for a given key.
-    // Keep that visible wrapper separate from the immutable internal algorithm
-    // slot so page mutations to key.algorithm never affect crypto operations.
-    if let Some(cached) = get_private_value(scope, key, CRYPTO_KEY_VISIBLE_ALGORITHM_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        return Some(cached);
-    }
-    let algorithm = crypto_key_algorithm_object(scope, key)?;
-    let visible = cloned_algorithm_object(scope, algorithm)?;
-    set_private_value(
-        scope,
-        key,
-        CRYPTO_KEY_VISIBLE_ALGORITHM_SLOT,
-        visible.into(),
-    );
-    Some(visible)
-}
-
-fn crypto_key_visible_usages_array<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Array>> {
-    if let Some(cached) = get_private_value(scope, key, CRYPTO_KEY_VISIBLE_USAGES_SLOT)
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-    {
-        return Some(cached);
-    }
-    let usages = crypto_key_usages_array(scope, key)?;
-    let visible = cloned_usages_array(scope, usages)?;
-    set_private_value(scope, key, CRYPTO_KEY_VISIBLE_USAGES_SLOT, visible.into());
-    Some(visible)
 }
 
 pub(super) fn cloned_algorithm_object<'s>(

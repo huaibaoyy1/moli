@@ -4,7 +4,10 @@ use openssl::{
 };
 use zeroize::Zeroizing;
 
-use crate::jwk::{decode_jwk_base64url, encode_jwk_base64url, jwk_key_ops_allow_usages};
+use crate::jwk::{
+    JWK_ALG_MISMATCH, decode_jwk_base64url, encode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext,
+    require_jwk_kty,
+};
 use crate::limits::{ensure_der_key_bytes, ensure_signature_operation_bytes};
 use crate::{OkpJsonWebKeyExport, OkpJsonWebKeyImport, WebCryptoError};
 
@@ -99,7 +102,7 @@ pub fn import_okp_raw_public_key(
     curve: WebCryptoOkpCurve,
 ) -> Result<OkpPublicKey, WebCryptoError> {
     if bytes.len() != curve.raw_len() {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::Data.text(if curve == WebCryptoOkpCurve::Ed25519 { "Ed25519 key data must be 256 bits" } else { "" }));
     }
     let key_bytes = match curve {
         WebCryptoOkpCurve::Ed25519 => PKey::public_key_from_raw_bytes(bytes, Id::ED25519)
@@ -197,25 +200,22 @@ pub fn import_okp_jwk_key(
     usages: &[String],
 ) -> Result<OkpImportedKey, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("OKP") || jwk.crv.as_deref() != Some(curve.as_str()) {
-        return Err(WebCryptoError::Data);
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
+    require_jwk_kty(jwk.kty.as_deref(), "OKP", "The JWK \"kty\" member was not \"OKP\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
+    jwk_key_ops_allow_usages(
+        jwk.key_ops.as_deref(),
+        usages,
+        jwk.public_key_use.as_deref(),
+    )?;
     if matches!(curve, WebCryptoOkpCurve::Ed25519 | WebCryptoOkpCurve::Ed448)
         && jwk
             .alg
             .as_deref()
             .is_some_and(|alg| alg != curve.as_str() && alg != "EdDSA")
     {
-        return Err(WebCryptoError::Data);
+        return Err(JWK_ALG_MISMATCH);
     }
-    jwk_key_ops_allow_usages(
-        jwk.key_ops.as_deref(),
-        usages,
-        jwk.public_key_use.as_deref(),
-    )?;
+    require_jwk_crv(jwk.crv.as_deref(), curve.as_str())?;
     let public_key = decode_okp_jwk_public_member(jwk.x.as_deref(), curve)?;
     let Some(d) = jwk.d.as_deref() else {
         return Ok(OkpImportedKey::Public(OkpPublicKey {
@@ -441,10 +441,8 @@ fn decode_okp_jwk_public_member(
     value: Option<&str>,
     curve: WebCryptoOkpCurve,
 ) -> Result<Vec<u8>, WebCryptoError> {
-    let Some(value) = value else {
-        return Err(WebCryptoError::Data);
-    };
-    let decoded = decode_okp_jwk_value(value, curve)?;
+    let value = value.ok_or(WebCryptoError::jwk_missing("x"))?;
+    let decoded = decode_okp_jwk_value(value, "x", curve)?;
     Ok(import_okp_raw_public_key(&decoded, curve)?.key_bytes)
 }
 
@@ -452,7 +450,7 @@ fn decode_okp_jwk_private_value(
     value: &str,
     curve: WebCryptoOkpCurve,
 ) -> Result<Vec<u8>, WebCryptoError> {
-    let decoded = decode_okp_jwk_value(value, curve)?;
+    let decoded = decode_okp_jwk_value(value, "d", curve)?;
     if curve == WebCryptoOkpCurve::Ed25519 {
         let _ = PKey::private_key_from_raw_bytes(&decoded, Id::ED25519)
             .map_err(|_| WebCryptoError::Data)?;
@@ -460,10 +458,10 @@ fn decode_okp_jwk_private_value(
     Ok(decoded)
 }
 
-fn decode_okp_jwk_value(value: &str, curve: WebCryptoOkpCurve) -> Result<Vec<u8>, WebCryptoError> {
-    let decoded = decode_jwk_base64url(value)?;
+fn decode_okp_jwk_value(value: &str, member: &'static str, curve: WebCryptoOkpCurve) -> Result<Vec<u8>, WebCryptoError> {
+    let decoded = decode_jwk_base64url(value, member)?;
     if decoded.len() != curve.raw_len() {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::jwk_length(member, decoded.len(), curve.raw_len()));
     }
     Ok(decoded)
 }

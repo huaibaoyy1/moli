@@ -17,7 +17,7 @@ fn file_system_file_create_sync_access_handle_callback<'s>(
     ) {
         Ok(value) => value,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -27,9 +27,8 @@ fn file_system_file_create_sync_access_handle_callback<'s>(
         >(scope, options)
         {
             Ok(options) => options,
-            Err(error) if error.is_pending_exception() => return,
             Err(error) => {
-                reject_type_error(scope, resolver, &error.to_string());
+                webidl::throw_error(scope, &error);
                 return;
             }
         },
@@ -126,20 +125,26 @@ fn sync_access_is_closed<'s>(
         .is_some_and(|value| value.boolean_value(scope))
 }
 
+/// 已关闭句柄的报错；读写与其余方法的措辞在 Chrome 里不同。
+const SYNC_FILE_CLOSED: &str = "The file was already closed";
+const SYNC_ACCESS_CLOSED: &str = "The access handle was already closed";
+
+/// 取出仍打开的句柄；已关闭时以 `closed` 抛 `InvalidStateError`。
 fn open_sync_access_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
+    closed: &'static str,
 ) -> Option<(FileSystemSyncAccessHandleState, OpfsSyncAccessHandleId)> {
     let Some(state) = sync_access_state(scope, object) else {
         throw_type_error(scope, "Illegal invocation");
         return None;
     };
     if sync_access_is_closed(scope, object) {
-        throw_sync_access_closed(scope);
+        crate::context_bootstrap::throw_dom_exception_value(scope, closed, "InvalidStateError");
         return None;
     }
     let Some(handle_id) = state.handle_id() else {
-        throw_sync_access_closed(scope);
+        crate::context_bootstrap::throw_dom_exception_value(scope, closed, "InvalidStateError");
         return None;
     };
     Some((state, handle_id))
@@ -216,7 +221,7 @@ fn file_system_sync_access_flush_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((state, handle_id)) = open_sync_access_state(scope, args.this()) else {
+    let Some((state, handle_id)) = open_sync_access_state(scope, args.this(), SYNC_FILE_CLOSED) else {
         return;
     };
     let (service, _, quota, _) =
@@ -251,7 +256,7 @@ fn file_system_sync_access_get_size_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((state, handle_id)) = open_sync_access_state(scope, args.this()) else {
+    let Some((state, handle_id)) = open_sync_access_state(scope, args.this(), SYNC_FILE_CLOSED) else {
         return;
     };
     let (service, _, _, _) =
@@ -273,7 +278,7 @@ fn file_system_sync_access_truncate_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((state, handle_id)) = open_sync_access_state(scope, args.this()) else {
+    let Some((state, handle_id)) = open_sync_access_state(scope, args.this(), SYNC_FILE_CLOSED) else {
         return;
     };
     let Some(parsed) = webidl::parse_args::<FileSystemSyncAccessHandleTruncateArgs>(scope, &args)
@@ -316,7 +321,7 @@ fn file_system_sync_access_read_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((state, handle_id)) = open_sync_access_state(scope, args.this()) else {
+    let Some((state, handle_id)) = open_sync_access_state(scope, args.this(), SYNC_ACCESS_CLOSED) else {
         return;
     };
     let buffer = args.get(0);
@@ -359,7 +364,7 @@ fn file_system_sync_access_write_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((state, handle_id)) = open_sync_access_state(scope, args.this()) else {
+    let Some((state, handle_id)) = open_sync_access_state(scope, args.this(), SYNC_ACCESS_CLOSED) else {
         return;
     };
     if args.length() < 1 {
@@ -382,7 +387,7 @@ fn file_system_sync_access_write_callback<'s>(
     {
         throw_type_error(
             scope,
-            "FileSystemSyncAccessHandle.write does not accept a resizable BufferSource.",
+            "The provided ArrayBuffer value must not be resizable",
         );
         return;
     }
@@ -454,10 +459,10 @@ fn sync_buffer_source_length<'s>(
         return None;
     }
     if let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(value) {
-        if buffer.was_detached() || buffer.get_backing_store().is_resizable_by_user_javascript() {
+        if !buffer.was_detached() && buffer.get_backing_store().is_resizable_by_user_javascript() {
             throw_type_error(
                 scope,
-                "FileSystemSyncAccessHandle.read requires a fixed, attached BufferSource.",
+                "The provided [AllowShared] ArrayBuffer value must not be resizable.",
             );
             return None;
         }
@@ -465,11 +470,7 @@ fn sync_buffer_source_length<'s>(
     }
     if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) {
         let Some(backing_store) = view.get_backing_store() else {
-            throw_type_error(
-                scope,
-                "FileSystemSyncAccessHandle.read received a detached view.",
-            );
-            return None;
+            return Some(0);
         };
         if backing_store.is_resizable_by_user_javascript() {
             throw_type_error(
@@ -516,7 +517,7 @@ fn copy_sync_bytes_to_buffer_source(
     let Some(target) = target else {
         throw_type_error(
             scope,
-            "FileSystemSyncAccessHandle.read received a detached BufferSource.",
+            "Cannot read at given offset",
         );
         return false;
     };
@@ -538,7 +539,7 @@ fn sync_read_write_options<'s>(
     ) {
         Ok(value) => value,
         Err(error) => {
-            throw_type_error(scope, &error.to_string());
+            webidl::throw_error(scope, &error);
             return None;
         }
     };
@@ -548,17 +549,13 @@ fn sync_read_write_options<'s>(
                 Ok(options) => Some(options),
                 Err(error) if error.is_pending_exception() => None,
                 Err(error) => {
-                    throw_type_error(scope, &error.to_string());
+                    webidl::throw_error(scope, &error);
                     None
                 }
             }
         }
         None => Some(FileSystemReadWriteOptions::default()),
     }
-}
-
-fn throw_sync_access_closed(scope: &mut v8::PinScope<'_, '_>) {
-    crate::context_bootstrap::throw_dom_exception_value(scope, "The access handle was already closed.", "InvalidStateError");
 }
 
 fn throw_handle_access_error(scope: &mut v8::PinScope<'_, '_>, error: HandleAccessError) {

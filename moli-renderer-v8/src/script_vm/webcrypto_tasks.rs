@@ -5,7 +5,6 @@ use crate::{
     context_bootstrap::{WebCryptoRejection, WebCryptoTaskResult},
     page_task_queue::RendererPageWebCryptoTaskOwner,
     runtime::AuthorizedCurrentPageWebCryptoTask,
-    util::{v8_string, v8str},
 };
 use moli_webapi_declare::WebApiObject;
 
@@ -188,12 +187,5 @@ pub(crate) fn reject_webcrypto_task<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
     rejection: WebCryptoRejection,
 ) {
-    let name = rejection.name();
-    let exception = if name == "TypeError" {
-        let name = v8_string(scope, name).unwrap_or_else(|| v8str(scope, "TypeError"));
-        moli_v8_util::type_error(scope, name)
-    } else {
-        crate::context_bootstrap::new_dom_exception_value(scope, name, name)
-    };
-    let _ = resolver.reject(scope, exception);
+    rejection.settle(scope, resolver);
 }

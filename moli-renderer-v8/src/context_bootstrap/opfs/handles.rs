@@ -71,7 +71,7 @@ fn file_system_handle_permission_callback<'s>(
     ) {
         Ok(value) => value,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -81,9 +81,8 @@ fn file_system_handle_permission_callback<'s>(
                 scope, object,
             ) {
                 Ok(descriptor) => descriptor,
-                Err(error) if error.is_pending_exception() => return,
                 Err(error) => {
-                    reject_type_error(scope, resolver, &error.to_string());
+                    webidl::throw_error(scope, &error);
                     return;
                 }
             }
@@ -111,20 +110,12 @@ fn file_system_handle_is_same_entry_callback<'s>(
         reject_type_error(scope, resolver, "Illegal invocation");
         return;
     };
-    if args.length() < 1 {
-        reject_type_error(
-            scope,
-            resolver,
-            "FileSystemHandle.isSameEntry requires a handle.",
-        );
-        return;
-    }
     let Ok(other) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        reject_type_error(scope, resolver, "The argument is not a FileSystemHandle.");
+        throw_type_error(scope, "parameter 1 is not of type 'FileSystemHandle'.");
         return;
     };
     let Some(right) = handle_state(scope, other) else {
-        reject_type_error(scope, resolver, "The argument is not a FileSystemHandle.");
+        throw_type_error(scope, "parameter 1 is not of type 'FileSystemHandle'.");
         return;
     };
     if left.locator != right.locator {
@@ -144,7 +135,7 @@ fn file_system_handle_is_same_entry_callback<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "The compared file system handle is no longer active.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     };
@@ -186,7 +177,7 @@ fn file_system_handle_get_unique_id_callback<'s>(
             scope,
             resolver,
             "UnknownError",
-            &format!("Failed to generate an OPFS unique ID: {error}"),
+            UNKNOWN_FAILURE,
         );
         return;
     }
@@ -221,7 +212,7 @@ fn file_system_handle_remove_callback<'s>(
         reject_type_error(scope, resolver, "Illegal invocation");
         return;
     };
-    let Some(recursive) = boolean_option(scope, &args, 0, "recursive", resolver) else {
+    let Some(recursive) = boolean_option(scope, &args, 0, "FileSystemRemoveOptions", "recursive") else {
         return;
     };
     let (service, key, path, handle_access) = match service_for_handle(scope, args.this(), &state) {
@@ -248,7 +239,7 @@ fn file_system_handle_remove_callback<'s>(
                     .map(|lease| Some(StorageOpfsMutationLease::new(mutation_lease_service, lease)))
             }
         },
-        OpfsTaskResult::Remove,
+        |result| OpfsTaskResult::Remove { from_directory: false, result },
     );
 }
 
@@ -293,15 +284,6 @@ fn file_system_handle_move_callback<'s>(
             return;
         }
     };
-    if args.length() < 1 {
-        reject_type_error(
-            scope,
-            resolver,
-            "FileSystemHandle.move requires a name or destination directory.",
-        );
-        return;
-    }
-
     let destination_state = v8::Local::<v8::Object>::try_from(args.get(0))
         .ok()
         .and_then(|object| handle_state(scope, object))
@@ -323,11 +305,7 @@ fn file_system_handle_move_callback<'s>(
     };
     let target = if args.length() >= 2 {
         let Some(destination_state) = destination_state else {
-            reject_type_error(
-                scope,
-                resolver,
-                "FileSystemHandle.move destination must be a directory handle.",
-            );
+            throw_type_error(scope, "parameter 1 is not of type 'FileSystemDirectoryHandle'.");
             return;
         };
         if destination_state.locator != state.locator {
@@ -335,11 +313,11 @@ fn file_system_handle_move_callback<'s>(
                 scope,
                 resolver,
                 "InvalidModificationError",
-                "An entry cannot be moved between different file systems.",
+                "The object can not be modified in this way.",
             );
             return;
         }
-        let Some(new_name) = name_argument(scope, &args, 1, resolver) else {
+        let Some(new_name) = name_argument(scope, &args, 1, resolver, true) else {
             return;
         };
         let destination_parent = match destination_state.opfs_path() {
@@ -359,7 +337,7 @@ fn file_system_handle_move_callback<'s>(
                 scope,
                 resolver,
                 "InvalidModificationError",
-                "An entry cannot be moved between different file systems.",
+                "The object can not be modified in this way.",
             );
             return;
         }
@@ -375,7 +353,7 @@ fn file_system_handle_move_callback<'s>(
             new_name: None,
         }
     } else {
-        let Some(new_name) = name_argument(scope, &args, 0, resolver) else {
+        let Some(new_name) = name_argument(scope, &args, 0, resolver, true) else {
             return;
         };
         FileSystemHandleMoveTarget::Rename(new_name)
@@ -387,7 +365,7 @@ fn file_system_handle_move_callback<'s>(
             scope,
             resolver,
             "NoModificationAllowedError",
-            "The file system handle already has a pending mutation.",
+            NO_MODIFICATION_ALLOWED,
         );
         return;
     };
@@ -480,7 +458,7 @@ fn file_system_handle_move_callback<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to dispatch the OPFS move to the storage owner.",
+            UNKNOWN_FAILURE,
         );
     }
 }

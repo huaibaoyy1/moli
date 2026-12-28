@@ -600,7 +600,7 @@ fn dispatch_opfs_task<'s, T, Operation, Wrap>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to dispatch the OPFS operation to the storage owner.",
+            UNKNOWN_FAILURE,
         );
     }
 }
@@ -696,7 +696,7 @@ fn dispatch_opfs_quota_mutation_task<'s, T, Operation, Wrap>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to dispatch the OPFS mutation to the storage owner.",
+            UNKNOWN_FAILURE,
         );
     }
 }

@@ -14,6 +14,57 @@ pub(crate) fn subtle_crypto_receiver_is_valid<'s>(
     }
 }
 
+/// 按已规范化的名称查找密钥算法；`method` 为当前方法名，用于说明已登记但不支持的算法。
+///
+/// Chrome 156 没有启用 Ed448 与 X448，按未登记处理。
+pub(crate) fn key_algorithm(name: &str, method: &'static str) -> Result<WebCryptoKeyAlgorithm, WebCryptoRejection> {
+    match name.parse::<WebCryptoKeyAlgorithm>() {
+        Ok(WebCryptoKeyAlgorithm::Ed448 | WebCryptoKeyAlgorithm::X448) => Err(WebCryptoRejection::UnknownName),
+        Ok(algorithm) => Ok(algorithm),
+        Err(_) => Err(match name.parse::<WebCryptoHashAlgorithm>() {
+            Ok(hash) => WebCryptoRejection::unsupported(hash_display_name(hash), method),
+            Err(_) => WebCryptoRejection::UnknownName,
+        }),
+    }
+}
+
+/// 按已规范化的名称查找摘要算法。
+pub(crate) fn digest_algorithm(name: &str) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
+    name.parse::<WebCryptoHashAlgorithm>().map_err(|_| match key_algorithm(name, "digest") {
+        Ok(algorithm) => WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "digest"),
+        Err(rejection) => rejection,
+    })
+}
+
+fn hash_display_name(hash: WebCryptoHashAlgorithm) -> &'static str {
+    match hash {
+        WebCryptoHashAlgorithm::Sha1 => "SHA-1",
+        WebCryptoHashAlgorithm::Sha256 => "SHA-256",
+        WebCryptoHashAlgorithm::Sha384 => "SHA-384",
+        WebCryptoHashAlgorithm::Sha512 => "SHA-512",
+    }
+}
+
+/// 抛出未知密钥格式的错误，正文带页面传入的原值。
+pub(crate) fn throw_invalid_key_format(scope: &mut v8::PinScope<'_, '_>, format: &str) {
+    webidl::throw_error(scope, &webidl::WebIdlError::custom(format!("Invalid keyFormat argument: {format}")));
+}
+
+/// 参数无误但运算无法进行时，密钥不匹配的说明优先于参数取值的说明。
+pub(crate) fn symmetric_operation_rejection<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    key: v8::Local<'s, v8::Object>,
+    algorithm: WebCryptoKeyAlgorithm,
+    usage: &str,
+    rejection: WebCryptoRejection,
+) -> WebCryptoRejection {
+    if rejection.is_operation_error() && !crypto_key_can_run_symmetric_operation(scope, key, algorithm, usage) {
+        key_mismatch_rejection(scope, key, algorithm)
+    } else {
+        rejection
+    }
+}
+
 pub(crate) fn subtle_crypto_key_arg<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
@@ -52,8 +103,13 @@ pub(crate) fn snapshot_key_material_for_wrap_rejection<'s>(
     format: &str,
 ) -> Result<ExportKeySnapshot, WebCryptoRejection> {
     let format = SubtleKeyFormat::parse(format).ok_or(WebCryptoRejection::Type)?;
+    match crypto_key_algorithm_name(scope, key).as_deref() {
+        Some("hkdf") => return Err(WebCryptoRejection::NotSupported.text("HKDF: Unsupported operation: exportKey")),
+        Some("pbkdf2") => return Err(WebCryptoRejection::NotSupported.text("PBKDF2: Unsupported operation: exportKey")),
+        _ => {}
+    }
     if !crypto_key_extractable(scope, key).unwrap_or(false) {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(WebCryptoRejection::InvalidAccess.text("key is not extractable"));
     }
     let key_type = crypto_key_kind(scope, key).ok_or(WebCryptoRejection::Type)?;
     let Some(algorithm) = crypto_key_algorithm_name(scope, key)
@@ -160,8 +216,8 @@ pub(crate) fn key_export_format_error(
             | WebCryptoKeyAlgorithm::RsaPss
             | WebCryptoKeyAlgorithm::RsassaPkcs1V15,
             "public",
-        ) => WebCryptoRejection::InvalidAccess,
-        _ => WebCryptoRejection::NotSupported,
+        ) => WebCryptoRejection::InvalidAccess.text("The key is not of the expected type"),
+        _ => WebCryptoRejection::NotSupported.text("Unsupported export key format for algorithm"),
     })
 }
 
@@ -191,26 +247,9 @@ pub(crate) enum NormalizedCipherOperationParams {
     Kw,
 }
 
-pub(crate) fn normalize_symmetric_cipher_algorithm_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    algorithm_value: v8::Local<'s, v8::Value>,
-) -> Result<NormalizedCipherAlgorithm, WebCryptoRejection> {
-    let algorithm = normalize_symmetric_algorithm_name_rejection(scope, algorithm_value)?;
-    match algorithm {
-        WebCryptoKeyAlgorithm::AesCbc
-        | WebCryptoKeyAlgorithm::AesCtr
-        | WebCryptoKeyAlgorithm::AesGcm
-        | WebCryptoKeyAlgorithm::Chacha20Poly1305 => {
-            let params =
-                normalize_symmetric_operation_params_rejection(scope, algorithm_value, algorithm)?;
-            Ok(NormalizedCipherAlgorithm { algorithm, params })
-        }
-        _ => Err(WebCryptoRejection::NotSupported),
-    }
-}
-
 pub(crate) fn validate_symmetric_wrapping_algorithm_rejection(
     algorithm: WebCryptoKeyAlgorithm,
+    method: &'static str,
 ) -> Result<WebCryptoKeyAlgorithm, WebCryptoRejection> {
     match algorithm {
         WebCryptoKeyAlgorithm::AesCbc
@@ -218,7 +257,7 @@ pub(crate) fn validate_symmetric_wrapping_algorithm_rejection(
         | WebCryptoKeyAlgorithm::AesGcm
         | WebCryptoKeyAlgorithm::AesKw
         | WebCryptoKeyAlgorithm::Chacha20Poly1305 => Ok(algorithm),
-        _ => Err(WebCryptoRejection::NotSupported),
+        _ => Err(WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), method)),
     }
 }
 
@@ -239,17 +278,6 @@ pub(crate) fn normalize_symmetric_wrapping_params_rejection<'s>(
     }
 }
 
-pub(crate) fn normalize_symmetric_algorithm_name_rejection<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    algorithm_value: v8::Local<'s, v8::Value>,
-) -> Result<WebCryptoKeyAlgorithm, WebCryptoRejection> {
-    let Some(name) = crypto_algorithm_name(scope, algorithm_value) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    name.parse::<WebCryptoKeyAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)
-}
-
 pub(crate) fn normalize_symmetric_operation_params_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_value: v8::Local<'s, v8::Value>,
@@ -263,26 +291,26 @@ pub(crate) fn normalize_symmetric_operation_params_rejection<'s>(
             let iv = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "iv",
+                "AesCbcParams", "iv",
                 MAX_AES_OPERATION_BYTES,
             )?;
             if iv.len() == 16 {
                 Ok(NormalizedCipherOperationParams::Cbc { iv })
             } else {
-                Err(WebCryptoRejection::Operation)
+                Err(WebCryptoRejection::Operation.text("The \"iv\" has an unexpected length -- must be 16 bytes"))
             }
         }
         WebCryptoKeyAlgorithm::AesCtr => {
             let counter = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "counter",
+                "AesCtrParams", "counter",
                 MAX_AES_OPERATION_BYTES,
             )?;
             let length =
-                required_enforce_range_octet_member_rejection(scope, algorithm_object, "length")?;
+                required_numeric_member(scope, algorithm_object, "AesCtrParams", "length", u8::MAX.into())?;
             if counter.len() != 16 {
-                return Err(WebCryptoRejection::Operation);
+                return Err(WebCryptoRejection::Operation.text("The \"counter\" has an unexpected length -- must be 16 bytes"));
             }
             if (1..=128).contains(&length) {
                 Ok(NormalizedCipherOperationParams::Ctr {
@@ -290,28 +318,24 @@ pub(crate) fn normalize_symmetric_operation_params_rejection<'s>(
                     length_bits: length as u8,
                 })
             } else {
-                Err(WebCryptoRejection::Operation)
+                Err(WebCryptoRejection::Operation.text("The \"length\" member must be >= 1 and <= 128"))
             }
         }
         WebCryptoKeyAlgorithm::AesGcm => {
             let iv = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "iv",
+                "AeadParams", "iv",
                 MAX_AES_OPERATION_BYTES,
             )?;
             let additional_data = optional_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "additionalData",
+                "AeadParams", "additionalData",
                 MAX_AES_OPERATION_BYTES,
             )?
             .unwrap_or_default();
-            let tag_length = optional_enforce_range_octet_member_rejection(
-                scope,
-                algorithm_object,
-                "tagLength",
-            )?
+            let tag_length = optional_numeric_member(scope, algorithm_object, "AeadParams", "tagLength", u8::MAX.into())?
             .unwrap_or(128);
             if matches!(tag_length, 32 | 64 | 96 | 104 | 112 | 120 | 128) {
                 Ok(NormalizedCipherOperationParams::Gcm {
@@ -320,38 +344,37 @@ pub(crate) fn normalize_symmetric_operation_params_rejection<'s>(
                     tag_length_bits: tag_length as usize,
                 })
             } else {
-                Err(WebCryptoRejection::Operation)
+                Err(WebCryptoRejection::Operation.text("The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits"))
             }
         }
         WebCryptoKeyAlgorithm::Chacha20Poly1305 => {
             let iv = required_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "iv",
+                "AeadParams", "iv",
                 MAX_AES_OPERATION_BYTES,
             )?;
             let additional_data = optional_buffer_source_member_with_max_rejection(
                 scope,
                 algorithm_object,
-                "additionalData",
+                "AeadParams", "additionalData",
                 MAX_AES_OPERATION_BYTES,
             )?
             .unwrap_or_default();
-            let tag_length = optional_enforce_range_octet_member_rejection(
-                scope,
-                algorithm_object,
-                "tagLength",
-            )?
+            let tag_length = optional_numeric_member(scope, algorithm_object, "AeadParams", "tagLength", u8::MAX.into())?
             .unwrap_or(128);
-            if iv.len() == 12 && tag_length == 128 {
-                Ok(NormalizedCipherOperationParams::Chacha20Poly1305 {
-                    iv,
-                    additional_data,
-                    tag_length_bits: tag_length as usize,
-                })
-            } else {
-                Err(WebCryptoRejection::Operation)
+            // Chrome 对 ChaCha20-Poly1305 的 12 字节要求沿用了 “16 bytes” 的说明。
+            if iv.len() != 12 {
+                return Err(WebCryptoRejection::Operation.text("The \"iv\" has an unexpected length -- must be 16 bytes"));
             }
+            if tag_length != 128 {
+                return Err(WebCryptoRejection::Operation.text("The tag length is invalid: Must be 128 bits"));
+            }
+            Ok(NormalizedCipherOperationParams::Chacha20Poly1305 {
+                iv,
+                additional_data,
+                tag_length_bits: tag_length as usize,
+            })
         }
         _ => Err(WebCryptoRejection::NotSupported),
     }
@@ -420,7 +443,7 @@ pub(crate) fn crypto_key_hmac_hash_algorithm<'s>(
     let algorithm = crypto_key_algorithm_object(scope, key)?;
     let hash = algorithm
         .get(scope, v8str(scope, "hash").into())
-        .and_then(|value| crypto_algorithm_name(scope, value))?;
+        .and_then(|value| crypto_algorithm_name(scope, value).ok())?;
     hash.parse::<WebCryptoHashAlgorithm>().ok()
 }
 
@@ -431,7 +454,7 @@ pub(crate) fn crypto_key_rsa_hash_algorithm<'s>(
     let algorithm = crypto_key_algorithm_object(scope, key)?;
     let hash = algorithm
         .get(scope, v8str(scope, "hash").into())
-        .and_then(|value| crypto_algorithm_name(scope, value))?;
+        .and_then(|value| crypto_algorithm_name(scope, value).ok())?;
     hash.parse::<WebCryptoHashAlgorithm>().ok()
 }
 
@@ -451,28 +474,25 @@ pub(crate) fn rsa_key_gen_params<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_object: v8::Local<'s, v8::Object>,
 ) -> Result<(usize, Vec<u8>, WebCryptoHashAlgorithm), WebCryptoRejection> {
-    let Some(modulus_length_value) =
-        algorithm_object.get(scope, v8str(scope, "modulusLength").into())
-    else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if modulus_length_value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    let modulus_length_bits = webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        modulus_length_value,
-        webidl::Context::member("RsaHashedKeyGenParams", "modulusLength"),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?
-    .0 as usize;
+    const OWNER: &str = "RsaHashedKeyGenParams";
+    let modulus_length_bits = required_numeric_member(scope, algorithm_object, OWNER, "modulusLength", u32::MAX)? as usize;
     if !(MIN_RSA_MODULUS_LENGTH_BITS..=MAX_RSA_MODULUS_LENGTH_BITS).contains(&modulus_length_bits) {
-        return Err(WebCryptoRejection::Operation);
+        return Err(WebCryptoRejection::Operation.text("The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"));
     }
-    let public_exponent =
-        required_buffer_source_member_rejection(scope, algorithm_object, "publicExponent")?;
+    let public_exponent = algorithm_object.get(scope, v8str(scope, "publicExponent").into()).ok_or(WebCryptoRejection::Thrown)?;
+    let missing = WebCryptoRejection::Type.member(OWNER, "publicExponent", "Missing or not a Uint8Array");
+    if !public_exponent.is_uint8_array() {
+        return Err(missing);
+    }
+    let public_exponent = subtle_buffer_source_value_after_preflight(
+        scope,
+        public_exponent,
+        webidl::Context::member(OWNER, "publicExponent"),
+        buffer_source_value_can_be_detached_to_empty(public_exponent),
+    )
+    .map_err(|_| missing)?;
     if public_exponent.is_empty() || public_exponent.len() > MAX_RSA_PUBLIC_EXPONENT_BYTES {
-        return Err(WebCryptoRejection::Operation);
+        return Err(WebCryptoRejection::Operation.text("The \"publicExponent\" must be either 3 or 65537"));
     }
     let public_exponent_without_leading_zeroes: Vec<_> = public_exponent
         .iter()
@@ -483,9 +503,9 @@ pub(crate) fn rsa_key_gen_params<'s>(
         public_exponent_without_leading_zeroes.as_slice(),
         [3] | [1, 0, 1]
     ) {
-        return Err(WebCryptoRejection::Operation);
+        return Err(WebCryptoRejection::Operation.text("The \"publicExponent\" must be either 3 or 65537"));
     }
-    let hash = required_hmac_hash_algorithm(scope, algorithm_object)?;
+    let hash = required_hash_algorithm(scope, algorithm_object, OWNER)?;
     Ok((modulus_length_bits, public_exponent, hash))
 }
 
@@ -496,7 +516,7 @@ pub(crate) fn rsa_import_hash_rejection<'s>(
     let Some(algorithm_object) = algorithm_value.to_object(scope) else {
         return Err(WebCryptoRejection::Type);
     };
-    required_hmac_hash_algorithm(scope, algorithm_object)
+    required_hash_algorithm(scope, algorithm_object, "RsaHashedImportParams")
 }
 
 pub(crate) fn rsa_pss_salt_length_rejection<'s>(
@@ -506,19 +526,7 @@ pub(crate) fn rsa_pss_salt_length_rejection<'s>(
     let Some(algorithm_object) = algorithm_value.to_object(scope) else {
         return Err(WebCryptoRejection::Type);
     };
-    let Some(value) = algorithm_object.get(scope, v8str(scope, "saltLength").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
-    }
-    Ok(webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        value,
-        webidl::Context::member("RsaPssParams", "saltLength"),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?
-    .0 as usize)
+    required_numeric_member(scope, algorithm_object, "RsaPssParams", "saltLength", u32::MAX).map(|length| length as usize)
 }
 
 pub(crate) fn rsa_oaep_operation_label_rejection<'s>(
@@ -531,7 +539,7 @@ pub(crate) fn rsa_oaep_operation_label_rejection<'s>(
     optional_buffer_source_member_with_max_rejection(
         scope,
         algorithm_object,
-        "label",
+        "RsaOaepParams", "label",
         MAX_RSA_OAEP_LABEL_BYTES,
     )
     .map(|label| label.unwrap_or_default())
@@ -544,26 +552,25 @@ pub(crate) fn ecdsa_operation_hash_rejection<'s>(
     let Some(algorithm_object) = algorithm_value.to_object(scope) else {
         return Err(WebCryptoRejection::Type);
     };
-    required_hmac_hash_algorithm(scope, algorithm_object)
+    required_hash_algorithm(scope, algorithm_object, "EcdsaParams")
 }
 
+/// 读取必填的 `namedCurve`；`owner` 为参数字典名。
 pub(crate) fn ec_named_curve_param<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     algorithm_object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
 ) -> Result<WebCryptoEcNamedCurve, WebCryptoRejection> {
-    let Some(value) = algorithm_object.get(scope, v8str(scope, "namedCurve").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
+    let curve = algorithm_object.get(scope, v8str(scope, "namedCurve").into()).ok_or(WebCryptoRejection::Thrown)?;
+    if curve.is_undefined() {
+        return Err(WebCryptoRejection::Type.member(owner, "namedCurve", "Missing or not a string"));
     }
-    let named_curve = webidl::convert::<webidl::DomString>(
-        scope,
-        value,
-        webidl::Context::member("EcKeyGenParams", "namedCurve"),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?;
-    parse_ec_named_curve(&named_curve.0).ok_or(WebCryptoRejection::NotSupported)
+    let curve = curve.to_string(scope).ok_or(WebCryptoRejection::Thrown)?.to_rust_string_lossy(scope);
+    parse_ec_named_curve(&curve).ok_or(WebCryptoRejection::NotSupported.argument(if owner == "EcKeyGenParams" {
+        "EcKeyGenParams: Unrecognized namedCurve"
+    } else {
+        "EcKeyImportParams: Unrecognized namedCurve"
+    }))
 }
 
 pub(crate) fn parse_ec_named_curve(value: &str) -> Option<WebCryptoEcNamedCurve> {
@@ -602,7 +609,7 @@ pub(crate) fn signing_rsa_key_material<'s>(
             != Some(crypto_algorithm_name_for_match(algorithm))
         || !crypto_key_has_usage(scope, key, "sign")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, algorithm));
     }
     let hash = crypto_key_rsa_hash_algorithm(scope, key).ok_or(WebCryptoRejection::Type)?;
     let bytes = crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)?;
@@ -619,7 +626,7 @@ pub(crate) fn verifying_rsa_key_material<'s>(
             != Some(crypto_algorithm_name_for_match(algorithm))
         || !crypto_key_has_usage(scope, key, "verify")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, algorithm));
     }
     let hash = crypto_key_rsa_hash_algorithm(scope, key).ok_or(WebCryptoRejection::Type)?;
     let bytes = crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)?;
@@ -640,7 +647,7 @@ pub(crate) fn rsa_oaep_key_material_rejection<'s>(
         || crypto_key_algorithm_name(scope, key).as_deref() != Some("rsa-oaep")
         || !crypto_key_has_usage(scope, key, usage)
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, WebCryptoKeyAlgorithm::RsaOaep));
     }
     let hash = crypto_key_rsa_hash_algorithm(scope, key).ok_or(WebCryptoRejection::Type)?;
     let bytes = crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)?;
@@ -655,7 +662,7 @@ pub(crate) fn signing_ec_key_material<'s>(
         || crypto_key_algorithm_name(scope, key).as_deref() != Some("ecdsa")
         || !crypto_key_has_usage(scope, key, "sign")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, WebCryptoKeyAlgorithm::Ecdsa));
     }
     let curve = crypto_key_ec_named_curve(scope, key).ok_or(WebCryptoRejection::Type)?;
     let bytes = crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)?;
@@ -670,7 +677,7 @@ pub(crate) fn verifying_ec_key_material<'s>(
         || crypto_key_algorithm_name(scope, key).as_deref() != Some("ecdsa")
         || !crypto_key_has_usage(scope, key, "verify")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, WebCryptoKeyAlgorithm::Ecdsa));
     }
     let curve = crypto_key_ec_named_curve(scope, key).ok_or(WebCryptoRejection::Type)?;
     let bytes = crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)?;
@@ -687,7 +694,7 @@ pub(crate) fn signing_okp_key_material<'s>(
             != Some(crypto_algorithm_name_for_match(algorithm))
         || !crypto_key_has_usage(scope, key, "sign")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, algorithm));
     }
     crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)
 }
@@ -702,7 +709,7 @@ pub(crate) fn verifying_okp_key_material<'s>(
             != Some(crypto_algorithm_name_for_match(algorithm))
         || !crypto_key_has_usage(scope, key, "verify")
     {
-        return Err(WebCryptoRejection::InvalidAccess);
+        return Err(key_mismatch_rejection(scope, key, algorithm));
     }
     crypto_key_bytes(scope, key).ok_or(WebCryptoRejection::Type)
 }
@@ -712,7 +719,7 @@ pub(crate) fn crypto_key_algorithm_name<'s>(
     key: v8::Local<'s, v8::Object>,
 ) -> Option<String> {
     let algorithm = crypto_key_algorithm_object(scope, key)?;
-    crypto_algorithm_name(scope, algorithm.into())
+    crypto_algorithm_name(scope, algorithm.into()).ok()
 }
 
 pub(crate) fn key_usages_are_valid(
@@ -776,6 +783,10 @@ pub(crate) fn key_usage_is_recognized(usage: &str) -> bool {
             | "deriveBits"
             | "wrapKey"
             | "unwrapKey"
+            | "encapsulateKey"
+            | "encapsulateBits"
+            | "decapsulateKey"
+            | "decapsulateBits"
     )
 }
 
@@ -919,12 +930,12 @@ pub(crate) fn subtle_buffer_source_value_with_max_rejection<'s>(
     detached_empty_if_preflighted: bool,
 ) -> Result<Vec<u8>, WebCryptoRejection> {
     if !detached_empty_if_preflighted && buffer_source_value_is_shared(value) {
-        return Err(WebCryptoRejection::Type);
+        return Err(WebCryptoRejection::BufferArgument);
     }
     let byte_length = match buffer_source_value_byte_length(value) {
         Some(byte_length) => byte_length,
         None if detached_empty_if_preflighted => 0,
-        None => return Err(WebCryptoRejection::Type),
+        None => return Err(WebCryptoRejection::BufferArgument),
     };
     if byte_length > max_bytes {
         return Err(WebCryptoRejection::Operation);
@@ -934,7 +945,7 @@ pub(crate) fn subtle_buffer_source_value_with_max_rejection<'s>(
         Err(_) if detached_empty_if_preflighted || buffer_source_value_is_detached_view(value) => {
             Ok(Vec::new())
         }
-        Err(_) => Err(WebCryptoRejection::Type),
+        Err(_) => Err(WebCryptoRejection::BufferArgument),
     }
 }
 
@@ -1021,27 +1032,125 @@ pub(crate) fn subtle_key_usages_arg<'s>(
         subtle_required_arg::<webidl::Sequence<webidl::DomString>>(scope, args, index, prefix)?;
     let usages: Vec<_> = usages.0.into_iter().map(|value| value.0).collect();
     if key_usages_contain_unrecognized(&usages) {
-        return Err(webidl::WebIdlError::custom_message("invalid KeyUsage"));
+        return Err(webidl::WebIdlError::custom_message("Invalid keyUsages argument"));
     }
     Ok(usages)
 }
 
-pub(crate) fn required_hmac_hash_algorithm(
+/// 读取必填的 `hash` 成员；`owner` 为报错中显示的参数字典名。
+pub(crate) fn required_hash_algorithm(
     scope: &mut v8::PinScope<'_, '_>,
     algorithm_object: v8::Local<'_, v8::Object>,
+    owner: &'static str,
 ) -> Result<WebCryptoHashAlgorithm, WebCryptoRejection> {
-    let Some(hash_value) = algorithm_object.get(scope, v8str(scope, "hash").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    if hash_value.is_undefined() {
-        return Err(WebCryptoRejection::Type);
+    let hash = algorithm_object.get(scope, v8str(scope, "hash").into()).ok_or(WebCryptoRejection::Thrown)?;
+    if hash.is_undefined() {
+        return Err(WebCryptoRejection::Type.member(owner, "hash", "Missing or not an AlgorithmIdentifier"));
     }
-    let Some(hash_name) = crypto_algorithm_name(scope, hash_value) else {
-        return Err(WebCryptoRejection::Type);
+    // 字符串形式会再读一次成员，与 Chrome 的读取次数一致。
+    let hash = if hash.is_object() { hash } else {
+        algorithm_object.get(scope, v8str(scope, "hash").into()).ok_or(WebCryptoRejection::Thrown)?
     };
-    hash_name
-        .parse::<WebCryptoHashAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)
+    let name = crypto_algorithm_name(scope, hash).map_err(|rejection| {
+        if rejection == WebCryptoRejection::MissingName {
+            rejection.member(owner, "hash", "Algorithm: name: Missing or not a string")
+        } else {
+            rejection
+        }
+    })?;
+    name.parse::<WebCryptoHashAlgorithm>().map_err(|_| match key_algorithm(&name, "digest") {
+        Ok(algorithm) => WebCryptoRejection::hash_unsupported(owner, webcrypto_algorithm_display_name(algorithm)),
+        Err(_) => WebCryptoRejection::NotSupported.member(owner, "hash", "Algorithm: Unrecognized name"),
+    })
+}
+
+/// 读取算法参数的成员；对象及其原型链上都没有时为 `None`，显式的 `undefined` 仍算提供了值。
+pub(crate) fn algorithm_member<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    member: &'static str,
+) -> Result<Option<v8::Local<'s, v8::Value>>, WebCryptoRejection> {
+    let key = v8str(scope, member);
+    if !object.has(scope, key.into()).ok_or(WebCryptoRejection::Thrown)? {
+        return Ok(None);
+    }
+    object.get(scope, key.into()).map(Some).ok_or(WebCryptoRejection::Thrown)
+}
+
+/// 转换数值成员，向零取整；转换失败（含 `valueOf` 抛出）一律报告为不是数字，超过 `max` 与超出范围同样处理。
+pub(crate) fn numeric_value<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    value: v8::Local<'s, v8::Value>,
+    owner: &'static str,
+    member: &'static str,
+    max: u32,
+) -> Result<u32, WebCryptoRejection> {
+    let number = {
+        v8::tc_scope!(let scope, scope);
+        value.number_value(scope).unwrap_or(f64::NAN).trunc()
+    };
+    if number.is_nan() {
+        return Err(WebCryptoRejection::Type.member(owner, member, "Is not a number"));
+    }
+    if number < 0.0 || number > f64::from(max) {
+        return Err(WebCryptoRejection::Type.member(owner, member, "Outside of numeric range"));
+    }
+    Ok(number as u32)
+}
+
+/// 读取必填的数值成员。
+pub(crate) fn required_numeric_member<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    member: &'static str,
+    max: u32,
+) -> Result<u32, WebCryptoRejection> {
+    let value = algorithm_member(scope, object, member)?
+        .ok_or(WebCryptoRejection::Type.member(owner, member, "Missing required property"))?;
+    numeric_value(scope, value, owner, member, max)
+}
+
+/// 读取可选的数值成员。
+pub(crate) fn optional_numeric_member<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    object: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    member: &'static str,
+    max: u32,
+) -> Result<Option<u32>, WebCryptoRejection> {
+    match algorithm_member(scope, object, member)? {
+        Some(value) => numeric_value(scope, value, owner, member, max).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// 检查导入的 AES 密钥长度。Chrome 不支持 192 位密钥，且与长度非法的说明不同。
+pub(crate) fn imported_aes_key_length_bits(key_bytes: &[u8]) -> Result<usize, WebCryptoRejection> {
+    match validate_aes_key_bytes(key_bytes)? {
+        192 => Err(WebCryptoRejection::Aes192),
+        length_bits => Ok(length_bits),
+    }
+}
+
+/// 说明密钥为何不能用于该运算：先比算法，再比用途。
+pub(crate) fn key_mismatch_rejection<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    key: v8::Local<'s, v8::Object>,
+    algorithm: WebCryptoKeyAlgorithm,
+) -> WebCryptoRejection {
+    WebCryptoRejection::InvalidAccess.text(
+        if crypto_key_algorithm_name(scope, key).as_deref() == Some(crypto_algorithm_name_for_match(algorithm)) {
+            "key.usages does not permit this operation"
+        } else {
+            "key.algorithm does not match that of operation"
+        },
+    )
+}
+
+/// 说明密钥用途为何无效：含该算法不允许的用途，或私钥与对称密钥没有任何用途。
+pub(crate) fn usages_rejection(algorithm: WebCryptoKeyAlgorithm, key_type: &str, usages: &[String]) -> WebCryptoRejection {
+    if key_usages_contain_invalid(algorithm, key_type, usages) { WebCryptoRejection::InvalidUsages } else { WebCryptoRejection::EmptyUsages }
 }
 
 pub(crate) fn optional_hmac_length_bits(
@@ -1049,24 +1158,7 @@ pub(crate) fn optional_hmac_length_bits(
     algorithm_object: v8::Local<'_, v8::Object>,
     context: &'static str,
 ) -> Result<Option<usize>, WebCryptoRejection> {
-    let length_key = v8str(scope, "length");
-    if !algorithm_object
-        .has(scope, length_key.into())
-        .unwrap_or(false)
-    {
-        return Ok(None);
-    }
-    let Some(length_value) = algorithm_object.get(scope, length_key.into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let Ok(length_bits) = webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        length_value,
-        webidl::Context::member(context, "length"),
-    ) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    Ok(Some(length_bits.0 as usize))
+    optional_numeric_member(scope, algorithm_object, context, "length", u32::MAX).map(|length| length.map(|length| length as usize))
 }
 
 pub(crate) fn hmac_generate_key_length_bits(
@@ -1079,7 +1171,7 @@ pub(crate) fn hmac_generate_key_length_bits(
         return Ok(hash.default_hmac_key_len_bytes() * 8);
     };
     if length_bits == 0 || length_bits > MAX_HMAC_KEY_LENGTH_BITS {
-        return Err(WebCryptoRejection::Operation);
+        return Err(WebCryptoRejection::Operation.text(if length_bits == 0 { "HMAC key length must not be zero" } else { "" }));
     }
     Ok(length_bits)
 }
@@ -1089,12 +1181,15 @@ pub(crate) fn hmac_derived_key_length_bits(
     algorithm_object: v8::Local<'_, v8::Object>,
     hash: WebCryptoHashAlgorithm,
 ) -> Result<usize, WebCryptoRejection> {
-    let Some(length_bits) = optional_hmac_length_bits(scope, algorithm_object, "HmacKeyGenParams")?
+    let Some(length_bits) = optional_hmac_length_bits(scope, algorithm_object, "HmacImportParams")?
     else {
         return Ok(hash.default_hmac_key_len_bytes() * 8);
     };
-    if length_bits == 0 || length_bits > MAX_HMAC_KEY_LENGTH_BITS {
-        return Err(WebCryptoRejection::Type);
+    if length_bits == 0 {
+        return Err(WebCryptoRejection::Type.text("HMAC key length must not be zero"));
+    }
+    if length_bits > MAX_HMAC_KEY_LENGTH_BITS {
+        return Err(WebCryptoRejection::Operation);
     }
     // Chromium's HMAC GetKeyLength accepts non-byte-aligned lengths. The
     // source algorithm decides whether it can derive that many bits.
@@ -1113,7 +1208,7 @@ pub(crate) fn hmac_import_params_rejection<'s>(
     let Some(algorithm_object) = algorithm.to_object(scope) else {
         return Err(WebCryptoRejection::Type);
     };
-    let hash = required_hmac_hash_algorithm(scope, algorithm_object)?;
+    let hash = required_hash_algorithm(scope, algorithm_object, "HmacImportParams")?;
     let length_bits = optional_hmac_length_bits(scope, algorithm_object, "HmacImportParams")?;
     Ok(HmacImportParams { hash, length_bits })
 }
@@ -1123,21 +1218,9 @@ pub(crate) fn aes_key_length_bits(
     algorithm_object: v8::Local<'_, v8::Object>,
     context: &'static str,
 ) -> Result<usize, WebCryptoRejection> {
-    let Some(length_value) = algorithm_object.get(scope, v8str(scope, "length").into()) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let length_bits = webidl::convert::<webidl::EnforceRangeUnsignedLong>(
-        scope,
-        length_value,
-        webidl::Context::member(context, "length"),
-    )
-    .map_err(|_| WebCryptoRejection::Type)?
-    .0;
-    if length_bits > u16::MAX.into() {
-        return Err(WebCryptoRejection::Type);
+    match required_numeric_member(scope, algorithm_object, context, "length", u16::MAX.into())? {
+        192 => Err(WebCryptoRejection::Aes192),
+        length_bits @ (128 | 256) => Ok(length_bits as usize),
+        _ => Err(WebCryptoRejection::Operation.text("AES key length must be 128 or 256 bits")),
     }
-    if matches!(length_bits, 128 | 192 | 256) {
-        return Ok(length_bits as usize);
-    }
-    Err(WebCryptoRejection::Operation)
 }

@@ -23,13 +23,19 @@ pub(crate) fn crypto_subtle_digest_callback<'s>(
         return;
     };
     let data_preflight = buffer_source_value_can_be_detached_to_empty(args.get(1));
-    let Some(algorithm) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let algorithm = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(algorithm) = algorithm.parse::<WebCryptoHashAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let algorithm = match digest_algorithm(&algorithm) {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
     // WebCrypto normalizes the algorithm before converting operation
     // BufferSource arguments. Getter side effects during normalization are

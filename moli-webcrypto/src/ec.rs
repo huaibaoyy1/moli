@@ -10,8 +10,8 @@ use zeroize::Zeroizing;
 
 use crate::bits::truncate_derived_bits;
 use crate::jwk::{
-    EcJsonWebKeyExport, EcJsonWebKeyImport, decode_jwk_base64url, encode_jwk_base64url,
-    jwk_key_ops_allow_usages,
+    JWK_ALG_MISMATCH, EcJsonWebKeyExport, EcJsonWebKeyImport, decode_jwk_base64url, encode_jwk_base64url,
+    jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_kty,
 };
 use crate::limits::{ensure_der_key_bytes, ensure_signature_operation_bytes};
 use crate::{WebCryptoError, WebCryptoHashAlgorithm, WebCryptoKeyAlgorithm};
@@ -180,34 +180,31 @@ pub fn import_ec_jwk_key(
     usages: &[String],
 ) -> Result<EcImportedKey, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("EC") || jwk.crv.as_deref() != Some(expected_curve.as_ref()) {
-        return Err(WebCryptoError::Data);
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
+    require_jwk_kty(jwk.kty.as_deref(), "EC", "The JWK \"kty\" member was not \"EC\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
+    jwk_key_ops_allow_usages(
+        jwk.key_ops.as_deref(),
+        usages,
+        jwk.public_key_use.as_deref(),
+    )?;
+    require_jwk_crv(jwk.crv.as_deref(), expected_curve.as_ref())?;
     if algorithm == WebCryptoKeyAlgorithm::Ecdsa
         && jwk
             .alg
             .as_deref()
             .is_some_and(|alg| ec_jwk_alg(expected_curve) != Some(alg))
     {
-        return Err(WebCryptoError::Data);
+        return Err(JWK_ALG_MISMATCH);
     }
-    jwk_key_ops_allow_usages(
-        jwk.key_ops.as_deref(),
-        usages,
-        jwk.public_key_use.as_deref(),
-    )?;
 
     let group = EcGroup::from_curve_name(expected_curve.nid()).map_err(|_| WebCryptoError::Data)?;
-    let x = required_ec_jwk_coordinate(jwk.x.as_deref(), expected_curve)?;
-    let y = required_ec_jwk_coordinate(jwk.y.as_deref(), expected_curve)?;
+    let x = required_ec_jwk_coordinate(jwk.x.as_deref(), "x", expected_curve)?;
+    let y = required_ec_jwk_coordinate(jwk.y.as_deref(), "y", expected_curve)?;
     let public_key = EcKey::from_public_key_affine_coordinates(&group, &x, &y)
         .map_err(|_| WebCryptoError::Data)?;
     public_key.check_key().map_err(|_| WebCryptoError::Data)?;
     if let Some(d) = jwk.d.as_deref() {
-        let d = required_ec_jwk_coordinate(Some(d), expected_curve)?;
+        let d = required_ec_jwk_coordinate(Some(d), "d", expected_curve)?;
         let private_key = EcKey::from_private_components(&group, &d, public_key.public_key())
             .map_err(|_| WebCryptoError::Data)?;
         private_key.check_key().map_err(|_| WebCryptoError::Data)?;
@@ -229,7 +226,6 @@ pub fn import_ec_jwk_key(
 
 pub fn export_ec_jwk_public_key(
     spki_der: &[u8],
-    algorithm: WebCryptoKeyAlgorithm,
     key_ops: Vec<String>,
     ext: bool,
 ) -> Result<EcJsonWebKeyExport, WebCryptoError> {
@@ -241,9 +237,6 @@ pub fn export_ec_jwk_public_key(
         x,
         y,
         d: None,
-        alg: (algorithm == WebCryptoKeyAlgorithm::Ecdsa)
-            .then(|| ec_jwk_alg(curve))
-            .flatten(),
         key_ops,
         ext,
     })
@@ -251,7 +244,6 @@ pub fn export_ec_jwk_public_key(
 
 pub fn export_ec_jwk_private_key(
     pkcs8_der: &[u8],
-    algorithm: WebCryptoKeyAlgorithm,
     key_ops: Vec<String>,
     ext: bool,
 ) -> Result<EcJsonWebKeyExport, WebCryptoError> {
@@ -263,9 +255,6 @@ pub fn export_ec_jwk_private_key(
         x,
         y,
         d,
-        alg: (algorithm == WebCryptoKeyAlgorithm::Ecdsa)
-            .then(|| ec_jwk_alg(curve))
-            .flatten(),
         key_ops,
         ext,
     })
@@ -430,14 +419,13 @@ fn ec_jwk_private_parts_from_key(
 
 fn required_ec_jwk_coordinate(
     value: Option<&str>,
+    member: &'static str,
     curve: WebCryptoEcNamedCurve,
 ) -> Result<BigNum, WebCryptoError> {
-    let Some(value) = value else {
-        return Err(WebCryptoError::Data);
-    };
-    let bytes = decode_jwk_base64url(value)?;
+    let value = value.ok_or(WebCryptoError::jwk_missing(member))?;
+    let bytes = decode_jwk_base64url(value, member)?;
     if bytes.len() != curve.coordinate_len_bytes() {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::jwk_length(member, bytes.len(), curve.coordinate_len_bytes()));
     }
     BigNum::from_slice(&bytes).map_err(|_| WebCryptoError::Data)
 }

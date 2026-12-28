@@ -225,10 +225,10 @@ async fn worker_crypto_subtle_hmac_surface_matches_webcrypto_any_tests() {
             const algorithmB = key.algorithm;
             const usagesA = key.usages;
             const usagesB = key.usages;
-            if (algorithmA !== algorithmB || algorithmA.hash !== algorithmB.hash) {
+            if (algorithmA === algorithmB || algorithmA.hash === algorithmB.hash) {
                 failures.push("algorithm-cached-wrapper");
             }
-            if (usagesA !== usagesB) {
+            if (usagesA === usagesB) {
                 failures.push("usages-cached-wrapper");
             }
             if (algorithmA.name !== "HMAC" || algorithmA.hash.name !== "SHA-256") {

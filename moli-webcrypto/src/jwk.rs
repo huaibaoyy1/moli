@@ -1,7 +1,4 @@
-use base64::{
-    Engine,
-    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
-};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 
 use crate::WebCryptoError;
 
@@ -23,13 +20,14 @@ pub struct HmacJsonWebKeyImport {
     pub public_key_use: Option<String>,
 }
 
+// 导出字典按成员名排序写出，页面枚举 JWK 时看到的顺序由字段顺序决定。
 #[derive(serde::Serialize)]
 pub struct HmacJsonWebKeyExport {
-    pub kty: &'static str,
-    pub k: String,
     pub alg: &'static str,
-    pub key_ops: Vec<String>,
     pub ext: bool,
+    pub k: String,
+    pub key_ops: Vec<String>,
+    pub kty: &'static str,
 }
 
 #[derive(serde::Deserialize)]
@@ -45,11 +43,11 @@ pub struct AesJsonWebKeyImport {
 
 #[derive(serde::Serialize)]
 pub struct AesJsonWebKeyExport {
-    pub kty: &'static str,
-    pub k: String,
     pub alg: String,
-    pub key_ops: Vec<String>,
     pub ext: bool,
+    pub k: String,
+    pub key_ops: Vec<String>,
+    pub kty: &'static str,
 }
 
 #[derive(serde::Deserialize)]
@@ -65,10 +63,11 @@ pub struct Chacha20Poly1305JsonWebKeyImport {
 
 #[derive(serde::Serialize)]
 pub struct Chacha20Poly1305JsonWebKeyExport {
-    pub kty: &'static str,
+    pub alg: &'static str,
+    pub ext: bool,
     pub k: String,
     pub key_ops: Vec<String>,
-    pub ext: bool,
+    pub kty: &'static str,
 }
 
 #[derive(serde::Deserialize)]
@@ -86,15 +85,15 @@ pub struct OkpJsonWebKeyImport {
 
 #[derive(serde::Serialize)]
 pub struct OkpJsonWebKeyExport {
-    pub kty: &'static str,
-    pub crv: &'static str,
-    pub x: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub d: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alg: Option<&'static str>,
-    pub key_ops: Vec<String>,
+    pub crv: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub d: Option<String>,
     pub ext: bool,
+    pub key_ops: Vec<String>,
+    pub kty: &'static str,
+    pub x: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -117,24 +116,24 @@ pub struct RsaJsonWebKeyImport {
 
 #[derive(serde::Serialize)]
 pub struct RsaJsonWebKeyExport {
-    pub kty: &'static str,
-    pub n: String,
-    pub e: String,
+    pub alg: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub d: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dp: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dq: Option<String>,
+    pub e: String,
+    pub ext: bool,
+    pub key_ops: Vec<String>,
+    pub kty: &'static str,
+    pub n: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dp: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dq: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub qi: Option<String>,
-    pub alg: &'static str,
-    pub key_ops: Vec<String>,
-    pub ext: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -153,16 +152,14 @@ pub struct EcJsonWebKeyImport {
 
 #[derive(serde::Serialize)]
 pub struct EcJsonWebKeyExport {
-    pub kty: &'static str,
     pub crv: &'static str,
-    pub x: String,
-    pub y: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub d: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alg: Option<&'static str>,
-    pub key_ops: Vec<String>,
     pub ext: bool,
+    pub key_ops: Vec<String>,
+    pub kty: &'static str,
+    pub x: String,
+    pub y: String,
 }
 
 impl HmacJsonWebKeyImport {
@@ -258,25 +255,49 @@ pub(crate) fn encode_jwk_base64url(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub(crate) fn decode_jwk_base64url(value: &str) -> Result<Vec<u8>, WebCryptoError> {
+/// 解码 JWK 的 base64url 成员；不接受补位符，与 Chrome 一致。
+pub(crate) fn decode_jwk_base64url(value: &str, member: &'static str) -> Result<Vec<u8>, WebCryptoError> {
     validate_jwk_member(value)?;
     URL_SAFE_NO_PAD
         .decode(value.as_bytes())
-        .or_else(|_| URL_SAFE.decode(value.as_bytes()))
-        .map_err(|_| WebCryptoError::Data)
+        .map_err(|_| WebCryptoError::jwk_encoding(member))
 }
 
-pub(crate) fn jwk_use_allows_algorithm(
-    public_key_use: Option<&str>,
-    expected: &str,
-) -> Result<(), WebCryptoError> {
-    if let Some(public_key_use) = public_key_use
-        && public_key_use != expected
-    {
-        return Err(WebCryptoError::Data);
+/// 检查 `kty`；`mismatch` 为类型不符时的正文。
+pub(crate) fn require_jwk_kty(kty: Option<&str>, expected: &str, mismatch: &'static str) -> Result<(), WebCryptoError> {
+    match kty {
+        None => Err(WebCryptoError::jwk_missing("kty")),
+        Some(kty) if kty == expected => Ok(()),
+        Some(_) => Err(WebCryptoError::Data.text(mismatch)),
+    }
+}
+
+/// 要求可导出时，JWK 不得声明 `ext: false`。
+pub(crate) fn require_jwk_ext(ext: Option<bool>, extractable: bool) -> Result<(), WebCryptoError> {
+    if extractable && ext == Some(false) {
+        return Err(WebCryptoError::Data.text("The \"ext\" member of the JWK dictionary is inconsistent what that specified by the Web Crypto call"));
     }
     Ok(())
 }
+
+/// 检查 `crv` 是否为请求的曲线。
+pub(crate) fn require_jwk_crv(crv: Option<&str>, expected: &str) -> Result<(), WebCryptoError> {
+    match crv {
+        None => Err(WebCryptoError::jwk_missing("crv")),
+        Some(crv) if crv == expected => Ok(()),
+        Some(_) => Err(WebCryptoError::Data.text("The JWK's \"crv\" member specifies a different curve than requested")),
+    }
+}
+
+/// `alg` 与请求的算法不符。
+pub(crate) const JWK_ALG_MISMATCH: WebCryptoError =
+    WebCryptoError::Data.text("The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call");
+const JWK_KEY_OPS_MISMATCH: WebCryptoError = WebCryptoError::Data.text(
+    "The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+);
+const JWK_USE_MISMATCH: WebCryptoError = WebCryptoError::Data.text(
+    "The JWK \"use\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+);
 
 pub(crate) fn jwk_key_ops_allow_usages(
     key_ops: Option<&[String]>,
@@ -290,13 +311,13 @@ pub(crate) fn jwk_key_ops_allow_usages(
             // Chromium ignores distinct unknown JWK key_ops, but still rejects
             // duplicate recognized or unknown entries.
             if key_ops[..index].iter().any(|existing| existing == usage) {
-                return Err(WebCryptoError::Data);
+                return Err(WebCryptoError::Data.text("The \"key_ops\" member of the JWK dictionary contains duplicate usages."));
             }
             if let Some(bit) = jwk_key_op_usage_bit(usage) {
                 mask |= bit;
             }
         }
-        jwk_requested_usages_fit_mask(usages, mask)?;
+        jwk_requested_usages_fit_mask(usages, mask, JWK_KEY_OPS_MISMATCH)?;
         Some(mask)
     } else {
         None
@@ -304,11 +325,11 @@ pub(crate) fn jwk_key_ops_allow_usages(
 
     if let Some(public_key_use) = public_key_use {
         let Some(use_mask) = jwk_public_key_use_mask(public_key_use) else {
-            return Err(WebCryptoError::Data);
+            return Err(WebCryptoError::Data.text("The JWK \"use\" member could not be parsed"));
         };
-        jwk_requested_usages_fit_mask(usages, use_mask)?;
+        jwk_requested_usages_fit_mask(usages, use_mask, JWK_USE_MISMATCH)?;
         if key_ops_mask.is_some_and(|mask| mask & !use_mask != 0) {
-            return Err(WebCryptoError::Data);
+            return Err(WebCryptoError::Data.text("The JWK \"use\" and \"key_ops\" properties were both found but are inconsistent with each other."));
         }
     }
     Ok(())
@@ -317,13 +338,14 @@ pub(crate) fn jwk_key_ops_allow_usages(
 fn jwk_requested_usages_fit_mask(
     usages: &[String],
     allowed_mask: u16,
+    mismatch: WebCryptoError,
 ) -> Result<(), WebCryptoError> {
     for usage in usages {
         let Some(bit) = jwk_key_op_usage_bit(usage) else {
-            return Err(WebCryptoError::Data);
+            return Err(mismatch);
         };
         if allowed_mask & bit == 0 {
-            return Err(WebCryptoError::Data);
+            return Err(mismatch);
         }
     }
     Ok(())

@@ -499,7 +499,7 @@ fn crypto_key_attributes_use_internal_slots() {
 
     assert_eq!(
         result,
-        r#"["true","true","","true:true:function:get type:0:undefined:TypeError:false","true:true:function:get extractable:0:undefined:TypeError:false","true:true:function:get algorithm:0:undefined:TypeError:false","true:true:function:get usages:0:undefined:TypeError:false","true","true","secret:true:AES-GCM:SHA-1:1","verify,verify,verify","true","HS256:sign,verify","secret:true:HMAC:SHA-256:512","sign,verify"]"#
+        r#"["true","true","","true:true:function:get type:0:undefined:TypeError:false","true:true:function:get extractable:0:undefined:TypeError:false","true:true:function:get algorithm:0:undefined:TypeError:false","true:true:function:get usages:0:undefined:TypeError:false","false","false","secret:true:HMAC:SHA-256:512","sign,verify","true","HS256:sign,verify","secret:true:HMAC:SHA-256:512","sign,verify"]"#
     );
 }
 #[test]

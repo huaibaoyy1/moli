@@ -121,7 +121,7 @@ pub(crate) fn finalize_xml_http_request_event_target_realm_bindings<'s>(
     Ok(())
 }
 
-pub(crate) fn xhr_throw_invalid_state(scope: &mut v8::PinScope<'_, '_>, message: &'static str) {
+pub(crate) fn xhr_throw_invalid_state(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     throw_dom_exception(scope, "InvalidStateError", 11, message);
 }
 
