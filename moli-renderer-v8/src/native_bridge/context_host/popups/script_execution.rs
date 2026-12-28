@@ -944,7 +944,6 @@ impl JsContextHost {
             window,
             document_url.as_str(),
             &base_url,
-            &policy_container.document_referrer,
         );
         let Some(application) = self.install_lightweight_popup_document_projection(
             scope,

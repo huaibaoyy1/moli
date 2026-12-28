@@ -5,7 +5,7 @@ use super::{
     PreparedObjectStoreWriteError, TransactionHandle, apply_cursor_direction,
     apply_index_collection_direction, cached_idb_child, forget_idb_child, remember_idb_child,
     remove_database_store_metadata, set_database_store_metadata, set_indexed_db_index_info,
-    set_indexed_db_slot_value, sync_transaction_object_store_names_from_database, v8str,
+    set_indexed_db_slot_value, sync_transaction_object_store_names_from_database, v8_string,
     apply_object_store_collection_direction, compare_idb_keys,
     create_index_object, create_key_range_object, create_request_object, deserialize_js_value,
     dom_exception_value, enforce_object_store_unique_constraints, enqueue_transaction_operation,

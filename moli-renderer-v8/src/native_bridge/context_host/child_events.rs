@@ -1,5 +1,5 @@
 use super::{
-    JsContextHost, OwnerDispatchScope, child_frame_runtime::WINDOW_EVENT_HANDLER_PROPERTIES,
+    JsContextHost, child_frame_runtime::WINDOW_EVENT_HANDLER_PROPERTIES,
 };
 use crate::{
     document_runtime::DomHandle,
@@ -14,7 +14,7 @@ use crate::{
     },
     util::{get_private_value, set_private_value, v8str},
 };
-use std::{collections::HashSet, convert::TryFrom};
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ChildWindowEventRegistrationKind {

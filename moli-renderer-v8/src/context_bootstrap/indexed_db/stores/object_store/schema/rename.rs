@@ -144,8 +144,9 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_name_setter<'s>(
             if let Some(metadata) = indexed_db_database_store_metadata(scope, database, &store_name) {
                 let _ = sync_store_surface_from_metadata(scope, store, metadata);
             }
-            let name_value = v8str(scope, &info.name);
-            set_indexed_db_slot_value(scope, index, INDEXED_DB_INDEX_NAME_SLOT, name_value.into());
+            if let Some(name_value) = v8_string(scope, &info.name) {
+                set_indexed_db_slot_value(scope, index, INDEXED_DB_INDEX_NAME_SLOT, name_value.into());
+            }
             forget_idb_child(scope, store, &old_name);
             remember_idb_child(scope, store, &info.name, index);
             let _ = set_indexed_db_index_info(scope, index, info);
