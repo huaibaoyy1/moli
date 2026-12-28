@@ -281,7 +281,7 @@ pub(super) fn range_compare_boundary_points_callback<'s>(
         throw_named_dom_exception(
             scope,
             "NotSupportedError",
-            "The operation is not supported.",
+            "The comparison method provided must be one of 'START_TO_START', 'START_TO_END', 'END_TO_END', or 'END_TO_START'.",
         );
         return;
     }

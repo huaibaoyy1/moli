@@ -13,6 +13,8 @@ enum Type {
     UnsignedLong,
     Long,
     Double,
+    /// 单精度浮点数。
+    Float,
     Function,
     ArrayBuffer,
     BufferSource,
@@ -45,7 +47,13 @@ fn event_members(interface: &str) -> Option<(&'static str, &'static [Member])> {
     use Type::*;
     Some(match interface {
         "WindowControlsOverlayGeometryChangeEvent" => ("WindowControlsOverlayGeometryChangeEventInit", &[("WindowControlsOverlayGeometryChangeEventInit", "titlebarAreaRect", Instance("DOMRect"), REQUIRED), ("WindowControlsOverlayGeometryChangeEventInit", "visible", Boolean, NO)]),
-        "VirtualKeyboardGeometryChangeEvent" => ("EventInit", &[]),
+        "VirtualKeyboardGeometryChangeEvent" => ("", &[]),
+        "SpeechRecognitionEvent" => ("SpeechRecognitionEventInit", &[("SpeechRecognitionEventInit", "resultIndex", UnsignedLong, ZERO), ("SpeechRecognitionEventInit", "results", Instance("SpeechRecognitionResultList"), NULL)]),
+        "SpeechRecognitionErrorEvent" => ("SpeechRecognitionErrorEventInit", &[("SpeechRecognitionErrorEventInit", "error", Text, EMPTY), ("SpeechRecognitionErrorEventInit", "message", Text, EMPTY)]),
+        "RTCPeerConnectionIceErrorEvent" => ("RTCPeerConnectionIceErrorEventInit", &[("RTCPeerConnectionIceErrorEventInit", "address", Text, NULL), ("RTCPeerConnectionIceErrorEventInit", "errorCode", UnsignedLong, REQUIRED), ("RTCPeerConnectionIceErrorEventInit", "errorText", Text, EMPTY), ("RTCPeerConnectionIceErrorEventInit", "hostCandidate", Text, EMPTY), ("RTCPeerConnectionIceErrorEventInit", "port", UnsignedLong, NULL), ("RTCPeerConnectionIceErrorEventInit", "url", Text, EMPTY)]),
+        "PresentationConnectionCloseEvent" => ("PresentationConnectionCloseEventInit", &[("PresentationConnectionCloseEventInit", "message", Text, EMPTY), ("PresentationConnectionCloseEventInit", "reason", Enum("PresentationConnectionCloseReason", &["error", "closed", "wentaway"]), REQUIRED)]),
+        "PresentationConnectionAvailableEvent" => ("PresentationConnectionAvailableEventInit", &[("PresentationConnectionAvailableEventInit", "connection", Instance("PresentationConnection"), REQUIRED)]),
+        "DocumentPictureInPictureEvent" => ("DocumentPictureInPictureEventInit", &[("DocumentPictureInPictureEventInit", "window", Instance("Window"), REQUIRED)]),
         "TextUpdateEvent" => ("TextUpdateEventInit", &[("TextUpdateEventInit", "selectionEnd", UnsignedLong, ZERO), ("TextUpdateEventInit", "selectionStart", UnsignedLong, ZERO), ("TextUpdateEventInit", "text", Text, EMPTY), ("TextUpdateEventInit", "updateRangeEnd", UnsignedLong, ZERO), ("TextUpdateEventInit", "updateRangeStart", UnsignedLong, ZERO)]),
         "TextFormatUpdateEvent" => ("TextFormatUpdateEventInit", &[("TextFormatUpdateEventInit", "textFormats", Sequence, LIST)]),
         "CharacterBoundsUpdateEvent" => ("CharacterBoundsUpdateEventInit", &[("CharacterBoundsUpdateEventInit", "rangeEnd", UnsignedLong, ZERO), ("CharacterBoundsUpdateEventInit", "rangeStart", UnsignedLong, ZERO)]),
@@ -135,6 +143,9 @@ fn parameters(interface: &str) -> Option<&'static [Parameter]> {
         "CSSScale" => &[Value("CSSScale::x", Double, REQUIRED), Value("CSSScale::y", Double, REQUIRED), Value("CSSScale::z", Double, NULL)],
         "CSSMatrixComponent" => &[Value("CSSMatrixComponent::matrix", Instance("DOMMatrixReadOnly"), REQUIRED)],
         "CSSTransformValue" => &[Value("", Sequence, REQUIRED)],
+        "SpeechRecognitionPhrase" => &[Value("SpeechRecognitionPhrase::phrase", Text, REQUIRED), Value("SpeechRecognitionPhrase::boost", Float, Absent::Value(Initial::Number(1.0)))],
+        "Profiler" => &[Options("ProfilerInitOptions", &[("ProfilerInitOptions", "maxBufferSize", UnsignedLong, REQUIRED), ("ProfilerInitOptions", "sampleInterval", Double, REQUIRED)])],
+        "USBEndpoint" => &[Value("", Instance("USBAlternateInterface"), REQUIRED), Value("USBEndpoint::endpointNumber", UnsignedLong, REQUIRED), Value("USBEndpoint::direction", Enum("USBDirection", &["in", "out"]), REQUIRED)],
         "USBInterface" => &[Value("", Instance("USBConfiguration"), REQUIRED), Value("USBInterface::interfaceNumber", UnsignedLong, REQUIRED)],
         "USBAlternateInterface" => &[Value("", Instance("USBInterface"), REQUIRED), Value("USBAlternateInterface::alternateSetting", UnsignedLong, REQUIRED)],
         "USBConfiguration" => &[Value("", Instance("USBDevice"), REQUIRED), Value("USBConfiguration::configurationValue", UnsignedLong, REQUIRED)],
@@ -161,7 +172,8 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
 
 fn construct_event<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, dictionary: &str, members: &[Member]) -> Option<()> {
     let event_type = args.get(0).to_string(scope)?.to_rust_string_lossy(scope);
-    let options = dictionary_object(scope, args.get(1), dictionary)?;
+    // 字典名为空表示该构造函数忽略第二个参数。
+    let options = if dictionary.is_empty() { None } else { dictionary_object(scope, args.get(1), dictionary)? };
     let mut flags = [false; 3];
     if let Some(options) = options {
         for (flag, name) in flags.iter_mut().zip(["bubbles", "cancelable", "composed"]) { *flag = member(scope, options, name)?.is_some_and(|value| value.boolean_value(scope)); }
@@ -219,6 +231,14 @@ fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCal
         }
     }
     let this = args.this();
+    match interface {
+        "Profiler" => { throw_dom_exception_value(scope, "JS profiling is disabled by Document Policy.", "NotAllowedError"); return None; }
+        "SpeechRecognitionPhrase" if values.last().and_then(|(_, boost)| boost.number_value(scope)).is_some_and(|boost| !(0.0..=10.0).contains(&boost)) => {
+            throw_dom_exception_value(scope, "Speech recognition phrase boost value must be inside the range [0, 10].", "SyntaxError");
+            return None;
+        }
+        _ => {}
+    }
     match interface {
         "GPUPipelineError" | "RTCError" | "OverconstrainedError" => {
             let message = args.get(if interface == "GPUPipelineError" { 0 } else { 1 });
@@ -283,6 +303,11 @@ fn convert<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>
             let number = value.number_value(scope)?;
             if number.is_finite() { return Some(v8::Number::new(scope, number).into()); }
             "The provided double value is non-finite.".to_owned()
+        }
+        Type::Float => {
+            let number = value.number_value(scope)? as f32;
+            if number.is_finite() { return Some(v8::Number::new(scope, f64::from(number)).into()); }
+            "The provided float value is non-finite.".to_owned()
         }
         Type::Function => { if value.is_function() { return Some(value); } mismatch("Function") }
         Type::ArrayBuffer => { if value.is_array_buffer() { return Some(value); } mismatch("ArrayBuffer") }

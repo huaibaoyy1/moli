@@ -194,7 +194,7 @@ pub(super) fn storage_put_utf16(
     let inserted = match result {
         Ok(inserted) => inserted,
         Err(WebStorageMutationError::QuotaExceeded) => {
-            throw_storage_quota_exceeded(scope);
+            throw_storage_quota_exceeded(scope, key);
             return false;
         }
         Err(WebStorageMutationError::Persistence(message)) => {
@@ -433,10 +433,11 @@ fn storage_prototype_index_descriptor_store<'s>(
     Some(store)
 }
 
-fn throw_storage_quota_exceeded(scope: &mut v8::PinScope<'_, '_>) {
+fn throw_storage_quota_exceeded(scope: &mut v8::PinScope<'_, '_>, key: &[u16]) {
+    let message = format!("Failed to execute 'setItem' on 'Storage': Setting the value of '{}' exceeded the quota.", String::from_utf16_lossy(key));
     let exception = crate::context_bootstrap::new_quota_exceeded_error_value(
         scope,
-        "Failed to execute 'setItem' on 'Storage': QuotaExceededError",
+        &message,
         None,
         None,
     );

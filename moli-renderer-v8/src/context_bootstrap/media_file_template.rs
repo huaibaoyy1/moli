@@ -431,11 +431,11 @@ struct CanvasGradientTemplateMethodsDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaRecorder, enumerable)]
 struct MediaRecorderPrototypeDeclaration {
-    #[webapi(accessor_property, getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     stream: (),
-    #[webapi(accessor_property = "mimeType", getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property = "mimeType", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     mime_type: (),
-    #[webapi(accessor_property, getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     state: (),
     #[webapi(accessor_property = "onstart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onstart: (),
@@ -449,21 +449,21 @@ struct MediaRecorderPrototypeDeclaration {
     onresume: (),
     #[webapi(accessor_property = "onerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onerror: (),
-    #[webapi(accessor_property = "videoBitsPerSecond", getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property = "videoBitsPerSecond", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     video_bits_per_second: (),
-    #[webapi(accessor_property = "audioBitsPerSecond", getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property = "audioBitsPerSecond", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     audio_bits_per_second: (),
-    #[webapi(accessor_property = "audioBitrateMode", getter = media_recorder_empty_getter)]
+    #[webapi(accessor_property = "audioBitrateMode", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     audio_bitrate_mode: (),
-    #[webapi(method, length = 0, callback = media_recorder_empty_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     pause: (),
-    #[webapi(method, length = 0, callback = media_recorder_empty_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     request_data: (),
-    #[webapi(method, length = 0, callback = media_recorder_empty_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     resume: (),
-    #[webapi(method, length = 0, callback = media_recorder_empty_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     start: (),
-    #[webapi(method, length = 0, callback = media_recorder_empty_method)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     stop: (),
 }
 
@@ -529,37 +529,6 @@ pub(super) fn install_media_file_template_bindings<'s>(
             XmlSerializerTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
         }
         _ => {}
-    }
-}
-
-fn media_recorder_receiver_ok<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-) -> bool {
-    if web_api_interfaces::MediaRecorder::is_instance(scope, args.this()) {
-        return true;
-    }
-    crate::context_bootstrap::throw_type_error(scope, "Illegal invocation");
-    false
-}
-
-fn media_recorder_empty_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if media_recorder_receiver_ok(scope, &args) {
-        rv.set(v8::undefined(scope).into());
-    }
-}
-
-fn media_recorder_empty_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if media_recorder_receiver_ok(scope, &args) {
-        rv.set(v8::undefined(scope).into());
     }
 }
 

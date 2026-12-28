@@ -1528,7 +1528,7 @@ fn intersection_observer_servo_aligned_options_surface() {
     rootMargin: '1px 2% 3px',
     scrollMargin: '4px 5% 6px 7%',
     threshold: new Set([0.75, 0.25, 0.25]),
-    delay: 1,
+    delay: 100,
     trackVisibility: true,
   });
   const emptyThresholdObserver = new IntersectionObserver(() => {}, { threshold: [] });
@@ -1536,7 +1536,7 @@ fn intersection_observer_servo_aligned_options_surface() {
   let delayCalls = 0;
   const converted = new IntersectionObserver(() => {}, {
     rootMargin: { toString() { rootMarginCalls += 1; return '8px'; } },
-    delay: { valueOf() { delayCalls += 1; return 5; } },
+    delay: { valueOf() { delayCalls += 1; return 150; } },
     trackVisibility: true,
   });
   const text = document.createTextNode('text');
@@ -1566,6 +1566,7 @@ fn intersection_observer_servo_aligned_options_surface() {
     typeof delayDescriptor.get,
     typeof trackVisibilityDescriptor.get,
     probe(() => new IntersectionObserver(() => {}, 1)),
+    probe(() => new IntersectionObserver(() => {}, { delay: 99, trackVisibility: true })),
     probe(() => new IntersectionObserver(() => {}, { rootMargin: null })),
     probe(() => new IntersectionObserver(() => {}, { scrollMargin: '1em' })),
     probe(() => new IntersectionObserver(() => {}, { root: text })),
@@ -1583,7 +1584,7 @@ fn intersection_observer_servo_aligned_options_surface() {
 
     assert_eq!(
         result,
-        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|100|1:1|function|true|function|function|throw:TypeError|throw:SyntaxError|throw:SyntaxError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
+        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|150|1:1|function|true|function|function|throw:TypeError|throw:NotSupportedError|throw:SyntaxError|throw:SyntaxError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
     );
 }
 

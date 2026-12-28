@@ -1087,6 +1087,10 @@ pub(in crate::native_bridge) fn node_get_html_callback<'s>(
         rv.set_undefined();
         return;
     }
+    if !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::webidl::throw_type_error(scope, "The provided value is not of type 'GetHTMLOptions'.");
+        return;
+    }
     let (serializable_shadow_roots, explicit_shadow_roots) =
         get_html_options(scope, runtime_ptr, args.get(0));
     let should_serialize_registry_attribute =

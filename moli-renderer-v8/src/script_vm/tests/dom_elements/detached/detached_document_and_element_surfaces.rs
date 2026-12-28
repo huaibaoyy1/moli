@@ -693,7 +693,9 @@ fn detached_specialized_method_brand_checks_accept_standard_prototype_methods() 
   const afterStepUp = input.value;
   HTMLInputElement.prototype.stepDown.call(input, 2);
   const afterStepDown = input.value;
-  HTMLInputElement.prototype.showPicker.call(input);
+  let pickerError = "";
+  try { HTMLInputElement.prototype.showPicker.call(input); } catch (error) { pickerError = error.name; }
+  if (pickerError !== "NotAllowedError") throw new Error("showPicker without activation: " + pickerError);
 
   HTMLInputElement.prototype.setCustomValidity.call(input, "bad");
   const invalidCustom = HTMLInputElement.prototype.checkValidity.call(input) === false;

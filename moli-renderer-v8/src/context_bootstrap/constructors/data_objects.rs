@@ -11,9 +11,12 @@ mod encrypted_media;
 pub(in crate::context_bootstrap) mod media;
 mod media_element;
 mod origin;
+mod payment;
 mod platform;
+mod recorder;
 mod rtc;
 mod sanitizer;
+mod session;
 mod signatures;
 pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
 mod timeline;
@@ -101,6 +104,9 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
     let _ = match interface {
         "MediaStream" => media::construct_stream(scope, args),
         "MediaMetadata" => media::construct_metadata(scope, args),
+        "MediaRecorder" => recorder::construct(scope, args),
+        "PaymentRequest" => payment::construct_payment(scope, args),
+        "PresentationRequest" => payment::construct_presentation(scope, args),
         "ClipboardChangeEvent" => construct_clipboard_change_event(scope, args),
         "WebTransportError" => construct_dom_exception_subclass(scope, args, "WebTransportError"),
         "IdentityCredentialError" => construct_dom_exception_subclass(scope, args, "IdentityCredentialError"),
@@ -340,9 +346,15 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
     if crate::context_bootstrap::web_audio_runtime::nodes::call_method(scope, args, rv, key) { return true; }
     let Some((interface, method)) = key.split_once("::") else { return false };
     let result = match interface {
+        "PaymentRequest" if matches!(method, "canMakePayment" | "hasEnrolledInstrument" | "abort" | "show") => payment::call_payment(scope, args, method),
+        "Navigator" if matches!(method, "registerProtocolHandler" | "unregisterProtocolHandler") => session::protocol_handler(scope, args),
         _ if platform::handles(interface) => platform::call(scope, args, interface, method),
         "MediaStream" => media::call_stream(scope, args, method),
-        "MediaStreamTrack" if matches!(method, "clone" | "stop") => media::call_track(scope, args, method),
+        "MediaStreamTrack" | "CanvasCaptureMediaStreamTrack" => media::call_track(scope, args, method),
+        "MediaRecorder" => recorder::call(scope, args, method),
+        "MediaSession" => session::call(scope, args, method),
+        "PresentationRequest" => payment::call_presentation(scope, args, method),
+        "Keyboard" if method == "lock" => session::lock_keyboard(scope, args),
         "SpeechGrammarList" => media::call_grammar_list(scope, args, method),
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
@@ -406,6 +418,7 @@ pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinSco
             if !number.is_finite() { throw_type_error(scope, "The provided float value is non-finite."); return None; }
             Some(v8::Number::new(scope, f64::from(number as f32)).into())
         }),
+        "MediaSession::metadata" | "MediaSession::playbackState" => session::convert(scope, &key["MediaSession::".len()..], value),
         "HTMLMediaElement::preservesPitch" => Some(v8::Boolean::new(scope, value.boolean_value(scope)).into()),
         "HTMLMediaElement::srcObject" => media_element::source_object(scope, value),
         "HTMLElement::editContext" => attach_edit_context(scope, this, value),

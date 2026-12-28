@@ -150,7 +150,7 @@ fn require_filters<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8
 }
 
 /// 转换枚举参数；不在 `allowed` 中时抛 TypeError 并返回 `None`。
-fn enum_text(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, label: &str, allowed: &[&str]) -> Option<String> {
+pub(super) fn enum_text(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, label: &str, allowed: &[&str]) -> Option<String> {
     let text = value.to_string(scope)?.to_rust_string_lossy(scope);
     if allowed.contains(&text.as_str()) { return Some(text); }
     throw_type_error(scope, &format!("The provided value '{text}' is not a valid enum value of type {label}."));

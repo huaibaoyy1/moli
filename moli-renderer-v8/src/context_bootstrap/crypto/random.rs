@@ -73,6 +73,12 @@ pub(super) fn crypto_get_random_values_callback<'s>(
     rv.set(target);
 }
 
+/// 取 64 个安全随机字节；系统随机源失败时返回错误。
+pub(in crate::context_bootstrap) fn random_64_bytes() -> Result<[u8; 64], impl std::fmt::Display> {
+    let mut bytes = [0_u8; 64];
+    fill_secure_random(&mut bytes).map(|_| bytes)
+}
+
 /// 生成小写的第 4 版 UUID；系统随机源失败时返回错误。
 pub(in crate::context_bootstrap) fn random_uuid() -> Result<String, impl std::fmt::Display> {
     let mut bytes = [0_u8; 16];

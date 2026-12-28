@@ -117,7 +117,7 @@ fn media_source_duration_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 fn media_source_duration_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     if !media_source_receiver_ok(scope, &args) { return; }
     let Some(duration) = args.get(0).number_value(scope) else { return };
-    if duration.is_nan() { throw_type_error(scope, "The provided double value is non-finite."); return; }
+    if duration.is_nan() { throw_type_error(scope, "The duration is not a number."); return; }
     if duration < 0.0 { throw_type_error(scope, &format!("The duration provided ({duration}) is less than the minimum bound (0).")); return; }
     super::throw_dom_exception_value(scope, "Failed to set the 'duration' property on 'MediaSource': The MediaSource's readyState is not 'open'.", "InvalidStateError");
 }

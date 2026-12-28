@@ -95,7 +95,7 @@ struct HtmlCanvasElementPrototypeAccessorsDeclaration {
     )]
     height: (),
 
-    #[webapi(method, length = 0, callback = html_canvas_stub_callback)]
+    #[webapi(method, length = 0, callback = html_canvas_capture_stream_callback)]
     capture_stream: (),
 
     #[webapi(method = "getContext", length = 1, callback = element::canvas_get_context_callback)]
@@ -115,21 +115,19 @@ struct HtmlCanvasElementPrototypeAccessorsDeclaration {
     transfer_control_to_offscreen: (),
 }
 
-/// 为暂未实现的 Canvas API 保留 receiver 校验，合法调用返回 `undefined`。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
-/// 返回值为 `undefined`；非 HTMLCanvasElement receiver 会抛出 `TypeError`。
-/// 调用注意事项：该占位不执行媒体流捕获或 Blob 编码。
-fn html_canvas_stub_callback<'s>(
+/// `canvas.captureStream()`；非 HTMLCanvasElement receiver 抛 TypeError。
+fn html_canvas_capture_stream_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     if !web_api_interfaces::HTMLCanvasElement::is_instance(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set_undefined();
+    if let Some(stream) = super::constructors::data_objects::media::canvas_capture_stream(scope, args.this(), args.get(0)) {
+        rv.set(stream.into());
+    }
 }
 
 #[derive(

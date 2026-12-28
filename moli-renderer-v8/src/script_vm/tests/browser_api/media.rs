@@ -415,10 +415,8 @@ fn media_numeric_setters_parse_webidl_values() {
     }
   };
   const volumeObject = `${video.volume}:${volumeCalls}`;
-  video.volume = 2;
-  const volumeUpperClamp = video.volume;
-  video.volume = -1;
-  const volumeLowerClamp = video.volume;
+  const volumeAbove = probe(() => { video.volume = 2; });
+  const volumeBelow = probe(() => { video.volume = -1; });
   const volumeInfinity = probe(() => { video.volume = Infinity; });
   const volumeSymbol = probe(() => { video.volume = Symbol('volume'); });
 
@@ -452,8 +450,9 @@ fn media_numeric_setters_parse_webidl_values() {
 
   return [
     volumeObject,
-    volumeUpperClamp,
-    volumeLowerClamp,
+    volumeAbove,
+    volumeBelow,
+    video.volume,
     volumeInfinity,
     volumeSymbol,
     playbackRateObject,
@@ -471,7 +470,7 @@ fn media_numeric_setters_parse_webidl_values() {
 
     assert_eq!(
         result,
-        "0.25:1|1|0|throw:TypeError|throw:TypeError|1.5:1|throw:RangeError|throw:TypeError|3.5:1|0|throw:TypeError|throw:TypeError"
+        "0.25:1|throw:IndexSizeError|throw:IndexSizeError|0.25|throw:TypeError|throw:TypeError|1.5:1|throw:RangeError|throw:TypeError|3.5:1|0|throw:TypeError|throw:TypeError"
     );
 }
 

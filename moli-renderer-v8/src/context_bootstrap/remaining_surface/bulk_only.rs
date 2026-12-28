@@ -121,21 +121,21 @@ struct MediaStreamTrackPrototypeDeclaration {
     stats: (),
     #[webapi(accessor_property, name = "contentHint", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     content_hint: (),
-    #[webapi(method, name = "applyConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable, returns_promise)]
+    #[webapi(method, name = "applyConstraints", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable, returns_promise)]
     apply_constraints: (),
     #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     clone: (),
-    #[webapi(method, name = "getCapabilities", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_capabilities: (),
-    #[webapi(method, name = "getConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getConstraints", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_constraints: (),
-    #[webapi(method, name = "getSettings", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getSettings", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_settings: (),
     #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     stop: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     oncapturehandlechange: (),
-    #[webapi(method, name = "getCaptureHandle", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getCaptureHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_capture_handle: (),
 }
 
@@ -216,7 +216,7 @@ struct CanvasPatternPrototypeDeclaration {
 struct CanvasCaptureMediaStreamTrackPrototypeDeclaration {
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
     canvas: (),
-    #[webapi(method, name = "requestFrame", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "requestFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
     request_frame: (),
 }
 
@@ -528,13 +528,13 @@ struct MediaSessionPrototypeDeclaration {
     metadata: (),
     #[webapi(accessor_property, name = "playbackState", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     playback_state: (),
-    #[webapi(method, name = "setActionHandler", length = 2, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setActionHandler", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_action_handler: (),
-    #[webapi(method, name = "setCameraActive", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setCameraActive", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_camera_active: (),
-    #[webapi(method, name = "setMicrophoneActive", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setMicrophoneActive", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_microphone_active: (),
-    #[webapi(method, name = "setPositionState", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setPositionState", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_position_state: (),
 }
 

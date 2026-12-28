@@ -88,6 +88,12 @@ pub(in crate::native_bridge) fn node_insert_adjacent_element_callback<'s>(
     let Some(parsed) = webidl::parse_args::<InsertAdjacentElementArgs>(scope, &args) else {
         return;
     };
+    let is_element = v8::Local::<v8::Object>::try_from(args.get(1))
+        .is_ok_and(|node| crate::native_bridge::node_type_number(scope, node) == Some(1));
+    if !is_element {
+        throw_insert_adjacent_element_type_error(scope);
+        return;
+    }
     let Some(position) = parse_insert_adjacent_position_or_throw(scope, &parsed.position) else {
         return;
     };

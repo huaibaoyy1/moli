@@ -203,7 +203,7 @@ pub(in crate::context_bootstrap) fn handle_audio_worklet_message<'s>(scope: &mut
             let Some(node) = node.filter(|_| kind == "processor-error") else { return };
             let none = v8::null(scope).into();
             let text = format!("{name} invoking user-supplied constructor failed");
-            let Ok(event) = crate::context_bootstrap::construct_original_error_event(scope, &text, "", 0, 0, none) else { return };
+            let Some(event) = crate::context_bootstrap::construct_original_error_event(scope, &text, "", 0, 0, none) else { return };
             crate::context_bootstrap::mark_event_trusted(scope, event);
             if let Some(slot) = crate::context_bootstrap::ensure_simple_event_target_slot(scope, node) {
                 // 与 Chrome 相同：监听名为 `processorerror`，事件自身的 `type` 是 `error`。

@@ -78,6 +78,10 @@ pub(super) fn range_insert_node_callback<'s>(
         rv.set_undefined();
         return;
     };
+    if new_node.strict_equals(start_container.into()) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Unable to insert a node into a Range starting from the node itself.", "HierarchyRequestError");
+        return;
+    }
     let start_offset = range_boundary_offset(scope, args.this(), RangeBoundarySide::Start) as u32;
     let _ =
         range_insert_node_at_boundary(scope, args.this(), start_container, start_offset, new_node);

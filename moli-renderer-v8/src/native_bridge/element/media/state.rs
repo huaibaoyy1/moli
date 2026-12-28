@@ -123,10 +123,13 @@ pub(in crate::native_bridge) fn media_volume_setter_function<'s>(
         rv.set_undefined();
         return;
     };
-    let Some(mut number) = media_double_value(scope, args.get(0), "volume") else {
+    let Some(number) = media_double_value(scope, args.get(0), "volume") else {
         return;
     };
-    number = number.clamp(0.0, 1.0);
+    if !(0.0..=1.0).contains(&number) {
+        crate::native_bridge::throw_dom_exception(scope, "IndexSizeError", 1, format!("The volume provided ({number}) is outside the range [0, 1]."));
+        return;
+    }
     let _ = unsafe { &mut *runtime_ptr }.set_media_volume(handle, number);
     rv.set_undefined();
 }
@@ -199,6 +202,10 @@ pub(in crate::native_bridge) fn media_playback_rate_setter_function<'s>(
     let Some(number) = media_double_value(scope, args.get(0), "playbackRate") else {
         return;
     };
+    if number != 0.0 && !(0.0625..=16.0).contains(&number) {
+        crate::native_bridge::throw_dom_exception(scope, "NotSupportedError", 9, format!("The provided playback rate ({number}) is not in the supported playback range."));
+        return;
+    }
     let _ = unsafe { &mut *runtime_ptr }.set_media_playback_rate(handle, number);
     rv.set_undefined();
 }

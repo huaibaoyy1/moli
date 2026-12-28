@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) use device::{
 };
 
 pub(in crate::context_bootstrap) use value::{
-    ValueEventKind, build_value_event_template, install_value_event_template_bindings, new_trusted_webgl_context_event,
+    ValueEventKind, build_value_event_template, install_value_event_template_bindings, new_trusted_blob_event, new_trusted_webgl_context_event,
 };
 
 const CLOSE_EVENT_WAS_CLEAN_SLOT: &str = "__moliCloseEventWasClean";

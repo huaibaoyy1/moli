@@ -658,7 +658,8 @@ pub(super) fn create_media_node_callback<'s>(scope: &mut v8::PinScope<'s, '_>, a
 pub(in crate::context_bootstrap) fn initialize_media_node<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, context: v8::Local<'s, v8::Object>, source: Option<v8::Local<'s, v8::Object>>) -> Option<()> {
     use crate::context_bootstrap::constructors::data_objects::media;
     if web_api_interfaces::MediaStreamAudioDestinationNode::is_instance(scope, node) {
-        let stream = media::new_audio_destination_stream(scope)?;
+        let sample_rate = super::buffers::audio_context_sample_rate(scope, context);
+        let stream = media::new_audio_destination_stream(scope, sample_rate)?;
         set_bulk_value(scope, node, "MediaStreamAudioDestinationNode::stream", stream.into());
     } else if web_api_interfaces::MediaStreamAudioSourceNode::is_instance(scope, node) {
         let stream = source?;

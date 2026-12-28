@@ -842,7 +842,11 @@ fn detached_canvas_image_state_accessors_use_owner_prototypes() {
     const context = HTMLCanvasElement.prototype.getContext.call(canvas, "2d");
     assert(Object.prototype.toString.call(context) === "[object CanvasRenderingContext2D]", "canvas context");
     assert(HTMLCanvasElement.prototype.toDataURL.call(canvas).startsWith("data:image/png;base64,"), "canvas data URL");
-    const offscreen = HTMLCanvasElement.prototype.transferControlToOffscreen.call(canvas);
+    let transferError = "";
+    try { HTMLCanvasElement.prototype.transferControlToOffscreen.call(canvas); } catch (error) { transferError = error.name; }
+    assert(transferError === "InvalidStateError", "canvas with a context cannot be transferred");
+    const transferable = canvas.cloneNode();
+    const offscreen = HTMLCanvasElement.prototype.transferControlToOffscreen.call(transferable);
     assert(offscreen instanceof OffscreenCanvas, "canvas offscreen instance");
     assert(offscreen.width === 640, "canvas offscreen width");
     assert(offscreen.height === 480, "canvas offscreen height");

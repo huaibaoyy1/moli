@@ -148,6 +148,10 @@ pub(crate) fn intersection_observer_constructor_callback<'s>(
             crate::context_bootstrap::throw_dom_exception_value(scope, message, "SyntaxError");
             return;
         }
+        Err(IntersectionObserverOptionsError::VisibilityDelay) => {
+            crate::context_bootstrap::throw_dom_exception_value(scope, "To enable the 'trackVisibility' option, you must also use a 'delay' option with a value of at least 100. Visibility is more expensive to compute than the basic intersection; enabling this option may negatively affect your page's performance. Please make sure you *really* need visibility tracking before enabling the 'trackVisibility' option.", "NotSupportedError");
+            return;
+        }
         Err(IntersectionObserverOptionsError::Type(message)) => {
             throw_type_error(scope, &message);
             return;
@@ -329,6 +333,8 @@ enum IntersectionObserverOptionsError {
     Range(&'static str),
     /// 边距文本无法解析，对应 `SyntaxError` DOMException。
     Syntax(&'static str),
+    /// 开启 `trackVisibility` 但 `delay` 小于 100，对应 `NotSupportedError` DOMException。
+    VisibilityDelay,
 }
 
 pub(super) fn intersection_observer_root_member<'s>(
@@ -407,7 +413,7 @@ fn parse_intersection_observer_options<'s>(
     options.delay = init.delay;
     options.track_visibility = init.track_visibility;
     if options.track_visibility && options.delay < 100 {
-        options.delay = 100;
+        return Err(IntersectionObserverOptionsError::VisibilityDelay);
     }
 
     Ok(options)

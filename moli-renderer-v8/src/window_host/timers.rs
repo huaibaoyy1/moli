@@ -288,6 +288,10 @@ pub(super) fn window_request_idle_callback<'s>(
         return;
     };
 
+    if parsed.options.is_some_and(|options| !options.is_null_or_undefined() && !options.is_object()) {
+        throw_type_error(scope, "The provided value is not of type 'IdleRequestOptions'.");
+        return;
+    }
     let timeout_deadline_ms = parse_idle_callback_timeout_ms(scope, parsed.options)
         .map(|timeout_ms| current_time_ms() + timeout_ms as f64)
         .unwrap_or(-1.0);

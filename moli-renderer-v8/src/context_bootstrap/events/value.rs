@@ -396,6 +396,18 @@ fn value_event_constructor<'s>(
 }
 
 /// 建立浏览器派发的 `WebGLContextEvent`；`cancelable` 仅 `webglcontextlost` 为真，不冒泡。初始化失败返回 None。
+/// 创建可信的 `BlobEvent`；`timecode` 为毫秒。
+pub(in crate::context_bootstrap) fn new_trusted_blob_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, blob: v8::Local<'s, v8::Object>, timecode: f64) -> Option<v8::Local<'s, v8::Object>> {
+    let constructor = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "BlobEvent").ok()?;
+    let options = new_null_prototype_object(scope);
+    options.set(scope, v8str(scope, "data").into(), blob.into())?;
+    let timecode = v8::Number::new(scope, timecode).into();
+    options.set(scope, v8str(scope, "timecode").into(), timecode)?;
+    let event = constructor.new_instance(scope, &[v8str(scope, event_type).into(), options.into()])?;
+    crate::context_bootstrap::events::mark_event_trusted(scope, event);
+    Some(event)
+}
+
 pub(in crate::context_bootstrap) fn new_trusted_webgl_context_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, cancelable: bool) -> Option<v8::Local<'s, v8::Object>> {
     let constructor = crate::context_bootstrap::shared::global_constructor_object(scope, "WebGLContextEvent").and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
     let options = new_null_prototype_object(scope);

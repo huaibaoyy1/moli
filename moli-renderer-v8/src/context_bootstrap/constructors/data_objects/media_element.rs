@@ -17,6 +17,8 @@ pub(in crate::context_bootstrap) fn initial_media_value<'s>(scope: &mut v8::PinS
             set_bulk_value(scope, this, key, remote.into());
             remote.into()
         }
+        "MediaStream::active" => { let active = media::stream_is_active(scope, this); v8::Boolean::new(scope, active).into() }
+        "MediaSession::playbackState" => v8str(scope, "none").into(),
         "RemotePlayback::state" => v8str(scope, "disconnected").into(),
         "HTMLInputElement::webkitEntries" => {
             let entries = v8::Array::new(scope, 0);
