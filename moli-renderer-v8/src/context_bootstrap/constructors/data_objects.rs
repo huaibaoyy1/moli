@@ -25,12 +25,12 @@ mod session;
 mod signatures;
 pub(crate) use sanitizer::{from_options as html_sanitizer_from_options, from_unsafe_options as html_sanitizer_from_unsafe_options};
 mod timeline;
-mod video_frame;
+pub(in crate::context_bootstrap) mod video_frame;
 mod xr;
 
 pub(in crate::context_bootstrap) use css_values::unparsed_value_text;
 pub(in crate::context_bootstrap) use media_element::initial_media_value;
-pub(in crate::context_bootstrap) use signatures::{Type, convert};
+pub(in crate::context_bootstrap) use signatures::{Absent, Type, convert};
 pub(in crate::context_bootstrap) use origin::origin_from_callback;
 pub(in crate::context_bootstrap) use timeline::animation_timeline_getter;
 pub(crate) use timeline::remember_animation_frame_time;

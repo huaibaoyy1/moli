@@ -8,7 +8,8 @@ use super::*;
 const DATA_FORMATS: &[&str] = &["I420", "I420P10", "I420P12", "I420A", "I420AP10", "I420AP12", "I422", "I422P10", "I422P12", "I422A", "I422AP10", "I422AP12", "I444", "I444P10", "I444P12", "I444A", "I444AP10", "I444AP12", "NV12", "RGBA", "RGBX", "BGRA", "BGRX"];
 const RECT: Type = Type::Dictionary("DOMRectInit", &[("DOMRectInit", "height", Type::UnrestrictedDouble, NULL), ("DOMRectInit", "width", Type::UnrestrictedDouble, NULL), ("DOMRectInit", "x", Type::UnrestrictedDouble, NULL), ("DOMRectInit", "y", Type::UnrestrictedDouble, NULL)]);
 const SIZE: Type = Type::EnforceRange("unsigned long", 0.0, 4_294_967_295.0);
-const COLOR_SPACE: Type = Type::Dictionary("VideoColorSpaceInit", COLOR_SPACE_MEMBERS);
+/// `VideoColorSpaceInit` 的转换类型，编解码器配置也用它校验。
+pub(in crate::context_bootstrap) const COLOR_SPACE: Type = Type::Dictionary("VideoColorSpaceInit", COLOR_SPACE_MEMBERS);
 const COLOR_SPACE_MEMBERS: &[Member] = &[
     ("VideoColorSpaceInit", "fullRange", Type::Boolean, NULL), ("VideoColorSpaceInit", "matrix", enumeration(MATRIX), NULL),
     ("VideoColorSpaceInit", "primaries", enumeration(PRIMARIES), NULL), ("VideoColorSpaceInit", "transfer", enumeration(TRANSFER), NULL),

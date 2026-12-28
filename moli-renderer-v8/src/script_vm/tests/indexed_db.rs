@@ -4,3 +4,4 @@ include!("indexed_db_2.rs");
 include!("indexed_db_3.rs");
 include!("indexed_db_4.rs");
 include!("indexed_db_5.rs");
+include!("indexed_db_6.rs");

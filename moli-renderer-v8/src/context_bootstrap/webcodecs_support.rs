@@ -2,6 +2,7 @@
 //!
 //! 只回答“是否支持”，不提供实际编解码；默认结果与 Chrome 154 一致。
 
+use crate::context_bootstrap::constructors::data_objects::{Absent, Initial, Type, convert, video_frame};
 use crate::{util::v8_string, webidl};
 use moli_webapi_declare::v8;
 
@@ -25,6 +26,24 @@ token_enum!(LatencyMode, parse_latency_mode, "LatencyMode", ["quality", "realtim
 token_enum!(VideoBitrateMode, parse_video_bitrate_mode, "VideoEncoderBitrateMode", ["constant", "variable", "quantizer"]);
 token_enum!(AudioBitrateMode, parse_audio_bitrate_mode, "BitrateMode", ["constant", "variable"]);
 
+fn color_space_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str) -> Result<Option<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    nested_member(scope, object, name, "VideoDecoderConfig", video_frame::COLOR_SPACE)
+}
+
+fn avc_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str) -> Result<Option<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    const FORMAT: Absent = Absent::Value(Initial::Text("avc"));
+    const AVC: Type = Type::Dictionary("AvcEncoderConfig", &[("AvcEncoderConfig", "format", Type::Enum("AvcBitstreamFormat", &["annexb", "avc"]), FORMAT)]);
+    nested_member(scope, object, name, "VideoEncoderConfig", AVC)
+}
+
+/// 读取并校验嵌套字典成员，得到只含已声明成员的副本；缺省或 `null` 时返回 `None`。
+fn nested_member<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str, dictionary: &'static str, kind: Type) -> Result<Option<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    let context = webidl::Context::member(dictionary, name);
+    let Some(value) = webidl::property_result(scope, object, name, context)?.filter(|value| !value.is_null_or_undefined()) else { return Ok(None) };
+    let prefix = format!("Failed to read the '{name}' property from '{dictionary}': ");
+    convert(scope, value, kind, &prefix, None).map(Some).ok_or_else(|| webidl::WebIdlError::pending_exception(context))
+}
+
 /// `VideoDecoderConfig`；字段按属性名排序，与浏览器读取顺序一致。
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "VideoDecoderConfig")]
@@ -35,7 +54,7 @@ struct VideoDecoderConfig<'s> {
     coded_height: Option<u32>,
     #[webidl(converter = "enforce_range_unsigned_long")]
     coded_width: Option<u32>,
-    #[webidl(converter = "raw")]
+    #[webidl(with = color_space_member)]
     color_space: Option<v8::Local<'s, v8::Value>>,
     #[webidl(converter = "raw")]
     description: Option<v8::Local<'s, v8::Value>>,
@@ -56,7 +75,7 @@ struct VideoDecoderConfig<'s> {
 struct VideoEncoderConfig<'s> {
     #[webidl(converter = "enum")]
     alpha: Option<AlphaOption>,
-    #[webidl(converter = "raw")]
+    #[webidl(with = avc_member)]
     avc: Option<v8::Local<'s, v8::Value>>,
     #[webidl(converter = "enforce_range_unsigned_long_long")]
     bitrate: Option<u64>,

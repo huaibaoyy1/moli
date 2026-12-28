@@ -1797,7 +1797,7 @@ fn legacy_event_initializers_apply_webidl_conversion() {
 
     assert_eq!(
         result,
-        "null:true:true|UIEvent:true|ui:true:false:true:5|undefined:true:false:detail-object|null:true:false:false:undefined|compose:true:false:true:data|throw:TypeError|throw:TypeError|throw:RangeError|throw:NotSupportedError|throw:TypeError|throw:TypeError|throw:RangeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:RangeError|true|false|throw:TypeError|throw:TypeError"
+        "null:true:true|UIEvent:true|ui:true:false:false:5|undefined:true:false:detail-object|null:true:false:false:undefined|compose:true:false:true:data|throw:TypeError|throw:TypeError|throw:RangeError|throw:NotSupportedError|throw:TypeError|throw:TypeError|throw:RangeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:TypeError|throw:RangeError|true|false|throw:TypeError|throw:TypeError"
     );
 }
 

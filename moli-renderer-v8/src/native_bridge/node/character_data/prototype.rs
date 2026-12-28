@@ -220,7 +220,8 @@ pub(super) fn replace_character_data<'s>(scope: &mut v8::PinScope<'s, '_>, node:
     if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, node) {
         let runtime = unsafe { &mut *runtime_ptr };
         let removed_count = runtime.character_data_utf16_units(handle).map_or(0, |current| current.len() as u32);
-        if runtime.set_character_data_utf16_units(scope, runtime_ptr, handle, units) { document::detached_record_tree_mutation(scope, node); }
+        // 写入相同内容也要产生变更记录，与 Chrome 一致。
+        if runtime.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, units) { document::detached_record_tree_mutation(scope, node); }
         crate::context_bootstrap::live_ranges_character_data_reset(scope, handle, removed_count, inserted_count);
         return;
     }

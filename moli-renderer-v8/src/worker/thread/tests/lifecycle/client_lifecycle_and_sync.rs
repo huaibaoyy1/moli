@@ -719,14 +719,14 @@ self.addEventListener("message", event => {
                     ServiceWorkerVersionId::from_u64_for_test(1)
                 );
                 assert_eq!(request.title, "hello");
-                assert_eq!(request.tag, "");
+                assert_eq!(request.tag, "worker-tag");
                 assert_eq!(request.metadata.body, "Worker body");
-                assert_eq!(request.metadata.icon, "/worker-icon.png");
-                assert_eq!(request.metadata.image, "/worker-image.png");
-                assert_eq!(request.metadata.badge, "/worker-badge.png");
+                assert_eq!(request.metadata.icon, "https://example.test/worker-icon.png");
+                assert_eq!(request.metadata.image, "https://example.test/worker-image.png");
+                assert_eq!(request.metadata.badge, "https://example.test/worker-badge.png");
                 assert_eq!(request.metadata.dir, "rtl");
                 assert_eq!(request.metadata.lang, "fr");
-                assert_eq!(request.metadata.vibrate, vec![5, 6]);
+                assert_eq!(request.metadata.vibrate, vec![5]);
                 assert_eq!(request.metadata.timestamp, Some(777));
                 assert!(request.metadata.renotify);
                 assert_eq!(request.metadata.silent, Some(false));

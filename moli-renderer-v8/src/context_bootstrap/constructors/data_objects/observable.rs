@@ -490,9 +490,10 @@ fn from_value<'s>(scope: &mut v8::PinScope<'s, '_>, value: Any<'s>, prefix: &str
 /// 调用映射函数并订阅它返回的内层来源；失败时把错误送给 `subscriber`。
 fn subscribe_inner<'s>(scope: &mut v8::PinScope<'s, '_>, subscriber: Object<'s>, outer: List<'s>, value: Any<'s>, method: &str, inner: Step, signal: Option<Object<'s>>) {
     let callback = at(scope, outer, CALLBACK);
-    let index = at(scope, outer, COUNT);
-    let count = number_at(scope, outer, COUNT);
-    put_number(scope, outer, COUNT, count + 1.0);
+    // Chrome 给 `flatMap`、`switchMap` 的序号从 1 开始，其余操作符从 0 开始。
+    let count = number_at(scope, outer, COUNT) + 1.0;
+    put_number(scope, outer, COUNT, count);
+    let index = v8::Number::new(scope, count).into();
     let prefix = format!("Failed to execute '{method}' on 'Observable': Failed to execute 'next' on 'Subscriber': ");
     let result = call_callback(scope, callback, &[value, index]).and_then(|result| from_value(scope, result, &prefix));
     match result {
@@ -832,7 +833,7 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
         (_, "reduce") => {
             let callback = function_argument(scope, args, 0)?;
             let signal = signal_argument(scope, args.get(2))?;
-            return aggregate_promise(scope, this, Step::Reduce, callback, (args.length() > 1).then(|| args.get(1)), signal);
+            return aggregate_promise(scope, this, Step::Reduce, callback, (!args.get(1).is_undefined()).then(|| args.get(1)), signal);
         }
         _ => {
             let zero = v8::Integer::new(scope, 0).into();

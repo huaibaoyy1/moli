@@ -33,9 +33,9 @@ impl Sample {
         match self { Self::U8 => 1, Self::S16 => 2, Self::S32 | Self::F32 => 4 }
     }
 
-    /// 转成 -1 到 1 的浮点；正负两侧各按自己的满幅换算。
+    /// 转成 -1 到 1 的浮点；正负两侧各按自己的满幅换算；先取倒数再乘，单精度舍入与 Chrome 一致。
     fn read(self, bytes: &[u8]) -> f32 {
-        let scale = |value: f32, negative: f32, positive: f32| value / if value < 0.0 { negative } else { positive };
+        let scale = |value: f32, negative: f32, positive: f32| value * (1.0 / if value < 0.0 { negative } else { positive });
         match self {
             Self::U8 => scale(f32::from(bytes[0]) - 128.0, 128.0, 127.0),
             Self::S16 => scale(f32::from(i16::from_ne_bytes([bytes[0], bytes[1]])), 32_768.0, 32_767.0),

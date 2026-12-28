@@ -988,8 +988,14 @@ fn node_text_content_setter_function<'s>(
     let removed_count = runtime
         .character_data_utf16_units(handle)
         .map(|units| units.len() as u32);
-    let inserted_count = value.encode_utf16().count() as u32;
-    let _ = set_text_content_in_reaction_scope(scope, runtime_ptr, handle, &value);
+    let units = value.encode_utf16().collect::<Vec<_>>();
+    let inserted_count = units.len() as u32;
+    if removed_count.is_some() {
+        // 文本类节点写入相同内容也要产生变更记录。
+        let _ = unsafe { &mut *runtime_ptr }.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, &units);
+    } else {
+        let _ = set_text_content_in_reaction_scope(scope, runtime_ptr, handle, &value);
+    }
     if let Some(removed_count) = removed_count {
         context_bootstrap::live_ranges_character_data_reset(
             scope,

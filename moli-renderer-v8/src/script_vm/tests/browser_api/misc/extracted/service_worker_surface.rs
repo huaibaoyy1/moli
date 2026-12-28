@@ -2333,7 +2333,7 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerShowNotificationProbe)",
-        r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:/reply.png,archive:Archive:/archive.png","taggedOptions":"Second body|/icon.png|/image.png|/badge.png|rtl|fr|10/20|123456|true|false|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#,
+        &r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:{base_url}/reply.png,archive:Archive:{base_url}/archive.png","taggedOptions":"Second body|{base_url}/icon.png|{base_url}/image.png|{base_url}/badge.png|rtl|fr|10|123456|true|false|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#.replace("{base_url}", &base_url),
     )
     .await;
 
@@ -2349,7 +2349,7 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerShowNotificationProbe)",
-        r#"{"title":"hello","tag":"","actions":"open:Open:/open.png","answer":42,"action":"open","body":"Hello body","icon":"/hello.png","image":"/hello-image.png","badge":"/hello-badge.png","dir":"ltr","lang":"en","vibrate":"30","timestamp":987654,"renotify":false,"silent":false,"requireInteraction":true}"#,
+        &r#"{"title":"hello","tag":"","actions":"open:Open:{base_url}/open.png","answer":42,"action":"open","body":"Hello body","icon":"{base_url}/hello.png","image":"{base_url}/hello-image.png","badge":"{base_url}/hello-badge.png","dir":"ltr","lang":"en","vibrate":"30","timestamp":987654,"renotify":false,"silent":false,"requireInteraction":true}"#.replace("{base_url}", &base_url),
     )
     .await;
 

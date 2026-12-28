@@ -50,3 +50,21 @@ fn prototype_member_order_matches_chrome() {
          size,append,delete,get,getAll,has,set,sort,toString,entries,forEach,keys,values,toStringTag,iterator\n1"
     );
 }
+
+/// 写入与原来相同的内容也会产生变更记录；期望结果来自 Chrome 156。
+#[test]
+fn rewriting_same_character_data_queues_mutation_records() {
+    let mut vm = new_storage_test_vm("https://character-data-records.test/");
+    let result = vm
+        .eval(
+            r#"[['data', 'a'], ['nodeValue', 'a'], ['textContent', 'a']].map(([name, value]) =>
+                [document.createTextNode('a'), document.createComment('a'), document.createProcessingInstruction('t', 'a')].map(node => {
+                    const observer = new MutationObserver(() => {});
+                    observer.observe(node, { characterData: true });
+                    node[name] = value;
+                    return observer.takeRecords().length;
+                }).join('')).join()"#,
+        )
+        .expect("字符数据变更记录应可读取");
+    assert_eq!(result, "111,111,111");
+}
