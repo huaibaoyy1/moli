@@ -274,8 +274,10 @@ fn validate_pre_insert_parent_and_ancestor(
     parent: DomHandle,
     child: DomHandle,
 ) -> bool {
+    // 文档放进自己属于类型不符，排在参照节点检查之后。
+    let into_itself = child == parent && node_is_document(runtime, parent);
     if !node_can_contain_children(runtime, parent)
-        || node_is_host_including_inclusive_ancestor(runtime, child, parent)
+        || (!into_itself && node_is_host_including_inclusive_ancestor(runtime, child, parent))
     {
         throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
@@ -309,7 +311,7 @@ fn validate_pre_insert_node_type_and_document(
 
     let inserted = pre_insert_validation_handles(runtime, child);
     if !validate_document_sequence(runtime, parent, reference_child, &inserted, skipped) {
-        throw_hierarchy_error(scope, runtime, parent, Some(child));
+        throw_hierarchy_error_before(scope, runtime, parent, Some(child), reference_child, skipped);
         return false;
     }
     true

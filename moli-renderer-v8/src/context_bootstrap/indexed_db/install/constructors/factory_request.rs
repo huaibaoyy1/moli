@@ -58,6 +58,12 @@ const IDB_OPEN_REQUEST_EVENT_HANDLERS: &[(&str, &str)] = &[(INDEXED_DB_REQUEST_O
 fn idb_request_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
     let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_REQUEST_ATTRIBUTE_SLOTS, "IDBRequest attribute") else { rv.set_undefined(); return; };
+    if matches!(slot, INDEXED_DB_REQUEST_RESULT_SLOT | INDEXED_DB_REQUEST_ERROR_SLOT)
+        && crate::context_bootstrap::indexed_db::object_string_property(scope, args.this(), INDEXED_DB_REQUEST_READY_STATE_SLOT).as_deref() == Some("pending")
+    {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The request has not finished.", "InvalidStateError");
+        return;
+    }
     rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 

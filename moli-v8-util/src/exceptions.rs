@@ -103,6 +103,14 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
     // 文档成员由共享声明安装，报错写定义它的接口；构造时才写接口自己。
     let interface = match interface { "HTMLDocument" | "XMLDocument" if context != 1 => "Document", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
+    // SVG 元素的公共属性由共享声明安装；转发写入（`PutForwards`）的属性报错写实际被写的对象。
+    let (interface, member) = match (interface, member) {
+        ("SVGElementGlobalAttributes", member) => ("SVGElement", member),
+        ("StyleSheet", "media") if context == 4 => ("MediaList", "mediaText"),
+        ("Element", "classList" | "part") | ("HTMLElement", "focusGroup") | ("HTMLIFrameElement", "sandbox") | ("HTMLLinkElement", "relList" | "sizes" | "blocking") | ("HTMLAnchorElement" | "HTMLAreaElement" | "HTMLFormElement" | "SVGAElement", "relList")
+        | ("HTMLOutputElement", "htmlFor") | ("HTMLScriptElement" | "HTMLStyleElement", "blocking") | ("HTMLMediaElement", "controlsList") if context == 4 => ("DOMTokenList", "value"),
+        other => other,
+    };
     let prefix = match context {
         1 => format!("Failed to construct '{interface}': "),
         2 => format!("Failed to execute '{member}' on '{interface}': "),

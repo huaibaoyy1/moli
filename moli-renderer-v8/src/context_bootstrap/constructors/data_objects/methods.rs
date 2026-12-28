@@ -57,6 +57,7 @@ fn parameters(key: &str) -> Option<&'static [Parameter]> {
         "XSLTProcessor::importStylesheet" | "XSLTProcessor::transformToDocument" => &[Value("", Instance("Node"), REQUIRED)],
         "XSLTProcessor::transformToFragment" => &[Value("", Instance("Node"), REQUIRED), Value("", Instance("Document"), REQUIRED)],
         "RTCDTMFSender::insertDTMF" => &[Value("", Text, REQUIRED), Value("", UnsignedLong, MISSING), Value("", UnsignedLong, MISSING)],
+        "Range::expand" => &[Value("", Text, MISSING)],
         "SVGImageElement::decode" => &[],
         "CrashReportContext::initialize" => COUNT,
         "CrashReportContext::set" => &[Value("", Text, REQUIRED), Value("", Text, REQUIRED)],

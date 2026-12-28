@@ -67,10 +67,10 @@ const WORKER_LEGACY_FILE_SYSTEM_METHODS: &[(&str, i32)] = &[
 ];
 
 /// 在专用与共享 Worker 的全局对象上安装旧文件系统方法。
-fn install_worker_legacy_file_system_methods<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>) {
+fn install_worker_legacy_file_system_methods<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, interface: &'static str) {
     for (name, length) in WORKER_LEGACY_FILE_SYSTEM_METHODS {
         let data = v8str(scope, name).into();
-        let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, v8::MapFnTo::map_fn_to(worker_legacy_file_system_callback), *length, Some(data), "WorkerGlobalScope", name, 2) else { continue };
+        let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, v8::MapFnTo::map_fn_to(worker_legacy_file_system_callback), *length, Some(data), interface, name, 2) else { continue };
         let _ = global.define_own_property(scope, v8str(scope, name).into(), function.into(), v8::PropertyAttribute::NONE);
     }
 }
@@ -80,6 +80,11 @@ fn worker_legacy_file_system_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args
     let name = args.data().to_rust_string_lossy(scope);
     let required = WORKER_LEGACY_FILE_SYSTEM_METHODS.iter().find(|(method, _)| *method == name).map_or(0, |(_, length)| *length);
     if args.length() < required { moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length()); return; }
+    let callback = match name.as_str() { "webkitRequestFileSystem" => Some(2), "webkitResolveLocalFileSystemURL" => Some(1), _ => None };
+    if let Some(index) = callback.filter(|index| !args.get(*index).is_undefined() && !args.get(*index).is_object()) {
+        throw_type_error(scope, &format!("parameter {} is not of type 'Object'.", index + 1));
+        return;
+    }
     if name.contains("Sync") {
         crate::context_bootstrap::throw_dom_exception_value(scope, "It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.", "SecurityError");
     }
@@ -417,11 +422,11 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     }
     let own_order = match &global_kind {
         crate::worker::thread::WorkerGlobalKind::Dedicated { .. } => {
-            install_worker_legacy_file_system_methods(scope, global);
+            install_worker_legacy_file_system_methods(scope, global, "DedicatedWorkerGlobalScope");
             DEDICATED_WORKER_OWN_ORDER
         }
         crate::worker::thread::WorkerGlobalKind::Shared { .. } => {
-            install_worker_legacy_file_system_methods(scope, global);
+            install_worker_legacy_file_system_methods(scope, global, "SharedWorkerGlobalScope");
             SHARED_WORKER_OWN_ORDER
         }
         crate::worker::thread::WorkerGlobalKind::Service { .. } => SERVICE_WORKER_OWN_ORDER,

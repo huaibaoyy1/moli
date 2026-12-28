@@ -165,8 +165,8 @@ impl WebIdlError {
         };
         let missing = |required: usize, present: usize| format!("{required} argument{} required, but only {present} present.", if required == 1 { "" } else { "s" });
         match &self.kind {
-            // SVG 接口的数值在 IDL 中一律是 float。
-            WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") => "The provided float value is non-finite.".to_owned(),
+            // SVG 接口的数值在 IDL 中是 float，只有 `SVGMatrix` 的分量是 double。
+            WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") && self.context.prefix != "SVGMatrix" => "The provided float value is non-finite.".to_owned(),
             WebIdlErrorKind::CannotConvert(kind @ ("double" | "float")) => format!("The provided {kind} value is non-finite."),
             WebIdlErrorKind::CannotConvert("sequence" | "Array") => "The provided value cannot be converted to a sequence.".to_owned(),
             WebIdlErrorKind::CannotConvert("@@iterator") => "The object must have a callable @@iterator property.".to_owned(),

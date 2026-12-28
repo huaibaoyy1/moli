@@ -559,16 +559,10 @@ pub(crate) fn canvas_context_line_dash_offset_setter_callback<'s>(
         args.get(0),
         webidl::Context::member("CanvasRenderingContext2D", "lineDashOffset"),
     );
-    if let Ok(value) = value {
-        let value = f64::from(value);
-        if value.is_finite() {
-            set_context_number_slot(
-                scope,
-                args.this(),
-                CANVAS_CONTEXT_LINE_DASH_OFFSET_SLOT,
-                value,
-            );
-        }
+    match value.map(f64::from) {
+        Ok(value) if value.is_finite() => set_context_number_slot(scope, args.this(), CANVAS_CONTEXT_LINE_DASH_OFFSET_SLOT, value),
+        Ok(_) => {}
+        Err(error) => webidl::throw_error(scope, &error),
     }
     rv.set_undefined();
 }
@@ -704,11 +698,10 @@ fn canvas_context_positive_number_assign<'s>(
         value,
         webidl::Context::member("CanvasRenderingContext2D", slot),
     );
-    if let Ok(value) = value {
-        let value = f64::from(value);
-        if value.is_finite() && value > 0.0 {
-            set_context_number_slot(scope, holder, slot, value);
-        }
+    match value.map(f64::from) {
+        Ok(value) if value.is_finite() && value > 0.0 => set_context_number_slot(scope, holder, slot, value),
+        Ok(_) => {}
+        Err(error) => webidl::throw_error(scope, &error),
     }
 }
 

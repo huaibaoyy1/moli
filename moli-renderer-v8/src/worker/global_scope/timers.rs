@@ -288,7 +288,7 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
 
 /// 只有专用 Worker 有动画帧回调，且是全局对象自身的成员。
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
+#[webapi(plain, enumerable, error_context = "DedicatedWorkerGlobalScope", receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct DedicatedWorkerAnimationFrameDeclaration {
     #[webapi(
         method = "requestAnimationFrame",

@@ -72,7 +72,9 @@ pub(crate) fn build_worker_performance_template<'s>(scope: &mut v8::PinScope<'s,
 }
 
 /// 拒绝直接实例化Performance；参数为构造回调，返回异常；工厂创建不调用此函数，保持标准非法构造行为。
-fn worker_performance_constructor(scope: &mut v8::PinScope<'_, '_>, _args: v8::FunctionCallbackArguments<'_>, _rv: v8::ReturnValue<'_, v8::Value>) { throw_type_error(scope, "Illegal constructor"); }
+fn worker_performance_constructor(scope: &mut v8::PinScope<'_, '_>, args: v8::FunctionCallbackArguments<'_>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    throw_type_error(scope, if args.is_construct_call() { "Failed to construct 'Performance': Illegal constructor" } else { "Illegal constructor" });
+}
 
 fn worker_performance_now_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,

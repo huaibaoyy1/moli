@@ -38,6 +38,10 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_open_task<'s>(
         INDEXED_DB_TRANSACTION_OPEN_REQUEST_SLOT,
         request.into(),
     );
+    // 升级回调里请求已算完成，`result`、`error` 可读。
+    let done = v8str(scope, "done").into();
+    set_indexed_db_request_surface_value(scope, request, INDEXED_DB_REQUEST_READY_STATE_SLOT, "readyState", done);
+    crate::context_bootstrap::indexed_db::begin_indexed_db_upgrade(scope, database, new_version);
     let outcome = dispatch_version_change_event(
         scope,
         request,

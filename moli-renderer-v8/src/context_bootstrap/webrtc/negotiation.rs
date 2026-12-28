@@ -296,12 +296,14 @@ fn set_description<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8:
                 return failure("InvalidStateError", "The type of the description does not match the expected signaling state.");
             };
         }
+    }
+    let description = sdp::parse(&text).or_else(|message| failure("OperationError", message))?;
+    if local {
         // 只接受由本连接生成的描述；页面可以改写其他内容，但证书指纹必须一致。
         let created = slot_text(scope, peer, CREATED).contains(if offer { "offer" } else { "answer" });
         let fingerprint = with_session(scope, peer, |session| Some(session.fingerprint.clone())).unwrap_or_default();
         if !created || text.lines().filter_map(|line| line.strip_prefix("a=fingerprint:")).any(|line| !line.ends_with(&fingerprint)) { return failure("InvalidModificationError", "The SDP does not match the previously generated SDP for this type"); }
     }
-    let description = sdp::parse(&text).or_else(|message| failure("OperationError", message))?;
     let allowed: &[&str] = match (local, offer) {
         (true, true) => &["stable", "have-local-offer"],
         (true, false) => &["have-remote-offer", "have-local-pranswer"],

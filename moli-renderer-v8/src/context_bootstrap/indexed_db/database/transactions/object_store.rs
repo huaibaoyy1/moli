@@ -40,6 +40,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
         rv.set(store.into());
     } else if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
         remember_idb_child(scope, transaction, &name, store);
+        crate::context_bootstrap::indexed_db::record_indexed_db_upgrade_object(scope, database, store, Some(&name));
         rv.set(store.into());
     } else {
         rv.set_undefined();

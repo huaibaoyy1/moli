@@ -37,6 +37,7 @@ pub(super) fn commit_upgrade_transaction<'s>(
                 INDEXED_DB_TRANSACTION_FINISHED_SLOT,
                 v8::Boolean::new(scope, true).into(),
             );
+            crate::context_bootstrap::indexed_db::finish_indexed_db_upgrade(scope, database);
             let _ = refresh_database_surface(scope, database);
             set_indexed_db_slot_value(
                 scope,
@@ -58,6 +59,7 @@ fn finish_failed_upgrade_commit<'s>(
     transaction: v8::Local<'s, v8::Object>,
     error: IndexedDbError,
 ) -> bool {
+    crate::context_bootstrap::indexed_db::roll_back_indexed_db_upgrade(scope, transaction);
     let error_value = request_error_object(scope, &error);
     set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_ERROR_SLOT, error_value);
     set_indexed_db_request_surface_value(

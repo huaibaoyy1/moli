@@ -920,6 +920,7 @@ pub(super) fn svg_length_new_value_specified_units_callback<'s>(
     else {
         return;
     };
+    if !(parsed.value as f32).is_finite() { return webidl::throw_type_error(scope, "The provided float value is non-finite."); }
     let unit = u32::from(parsed.unit_type);
     if !(SVG_LENGTH_TYPE_NUMBER..=SVG_LENGTH_TYPE_PC).contains(&unit) { return super::angle::throw_unknown_unit(scope, "set value with", unit); }
     set_svg_length_numeric_value(scope, args.this(), parsed.value, unit);

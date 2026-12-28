@@ -486,7 +486,7 @@ fn float_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8:
     match webidl::convert::<webidl::Float>(scope, value, webidl::Context::member("SVGPoint", "x")) {
         Ok(value) => Some(value.0),
         Err(webidl_error) => {
-            if webidl_error.is_pending_exception() { webidl::throw_error(scope, &webidl_error); } else { webidl::throw_type_error(scope, "The provided float value is non-finite."); }
+            webidl::throw_error(scope, &webidl_error);
             None
         }
     }

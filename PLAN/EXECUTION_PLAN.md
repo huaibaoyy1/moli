@@ -1280,3 +1280,10 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 已完成：描述的保存与校验、信令状态机、`addTrack`、`getStats`、同一窗口内两个连接互通（ICE、DTLS、连接状态依次变化，数据通道收发消息）；对端不在本页时停在 `checking` 后变 `failed`。限制见 [DEBT.md](DEBT.md)。
 - 依据：Chrome 156 实录 `doc/evidence/s396/`。
 - 恢复条件：最终包上用 `probe-*.js` 与 Chrome 各跑一遍，并跑 `scripts/webrtc-gathering-regression.mjs`。
+
+### S396 断点（2026-12-28，额度不足暂停）
+
+- 状态：进行中。`af117d2afa` 的单测 run 52344833739 当时仍在运行；其后的一次提交**尚未编译**，内容为 DOM 插入报错顺序、画布数值、dataset/Range/DOMMatrix/Worker 报错前缀、WebRTC 描述先解析，以及 IndexedDB 升级取消回滚与未完成请求读 `result`/`error` 报错。
+- 恢复步骤：1. 看上述单测结果并修失败；2. 触发一次 arm64 单测和正式包，修编译错误与旧断言；3. 用新包重跑 `scripts/chrome-diff` 全部用例和回归；4. 补 IndexedDB 回滚的回归测试。
+- 已知未改：内部仍会按名调用网页可改写的函数（`ReadableStream.locked`、XHR 的 `getAttributeNames/contentType/prefix`、`DOMException.name/message`、`AbortSignal.addEventListener`、画布宽高、WebGL 自调、`caches` 内部 `new Request`、`Response` 静态方法、流策略 `size/highWaterMark` 未读取）；`new HTMLDocument/XMLDocument` 报错接口名；`<input type=image>.willValidate`；body 的 `ongamepad*` 转发；Trusted Types 的 `createParserOptions`。
+- 待补文档：`MOLI_IMPROVEMENTS.md` 的 S395、S396 条目，`PLAN/DEBT.md` 新增项。

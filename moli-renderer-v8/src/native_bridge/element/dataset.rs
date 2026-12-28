@@ -380,6 +380,11 @@ fn dataset_named_setter(
         throw_dom_exception(scope, name, code, message);
         return v8::Intercepted::kYes;
     }
+    if value.is_symbol() {
+        // 命名属性拦截器不经过声明层的前缀补全，这里写出完整文字。
+        crate::util::throw_type_error(scope, &format!("Failed to set a named property '{key}' on 'DOMStringMap': Cannot convert a Symbol value to a string"));
+        return v8::Intercepted::kYes;
+    }
     let Some(value) = property_string_value(scope, value) else {
         return v8::Intercepted::kNo;
     };

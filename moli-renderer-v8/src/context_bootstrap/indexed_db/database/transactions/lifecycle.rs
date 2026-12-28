@@ -47,6 +47,7 @@ fn finish_transaction_abort<'s>(
         INDEXED_DB_TRANSACTION_ABORTED_SLOT,
         v8::Boolean::new(scope, true).into(),
     );
+    crate::context_bootstrap::indexed_db::roll_back_indexed_db_upgrade(scope, transaction);
     let request_error = dom_exception_value(scope, REQUEST_ABORTED, "AbortError");
     abort_queued_transaction_requests(scope, transaction, request_error);
     forget_idb_children(scope, transaction);

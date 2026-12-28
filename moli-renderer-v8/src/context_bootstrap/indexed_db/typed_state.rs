@@ -3,6 +3,9 @@ use crate::util::RealmValueHandle;
 use moli_storage_service::StorageBucketIdentity;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
+mod upgrade_rollback;
+pub(super) use self::upgrade_rollback::{begin_indexed_db_upgrade, finish_indexed_db_upgrade, record_indexed_db_upgrade_object, roll_back_indexed_db_upgrade};
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct IndexedDbObjectId(u64);
 
@@ -464,6 +467,7 @@ struct IndexedDbDatabaseLifecycleState {
     closed: bool,
     metadata: BTreeMap<String, IndexedDbObjectStoreMetadata>,
     upgrade_transaction: Option<RealmValueHandle>,
+    upgrade_rollback: Option<upgrade_rollback::IndexedDbUpgradeRollback>,
 }
 
 impl IndexedDbDatabaseLifecycleState {
@@ -479,6 +483,7 @@ impl IndexedDbDatabaseLifecycleState {
             closed: false,
             metadata: BTreeMap::new(),
             upgrade_transaction: None,
+            upgrade_rollback: None,
         }
     }
 }

@@ -300,6 +300,9 @@ pub(in crate::context_bootstrap) fn install_interface_template_metadata<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
     name: &'static str,
 ) {
+    // 1 = V8 ExceptionContext::kConstructor：构造失败时补“Failed to construct 'X': ”。
+    let interface = v8str(scope, name);
+    template.set_interface_context(interface, 1);
     let prototype = template.prototype_template(scope);
     prototype.set_with_attr(
         v8::Symbol::get_to_string_tag(scope).into(),

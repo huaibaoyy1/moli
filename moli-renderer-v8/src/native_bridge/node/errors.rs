@@ -46,6 +46,19 @@ pub(crate) fn throw_hierarchy_error(scope: &mut v8::PinScope<'_, '_>, runtime: &
     throw_dom_exception(scope, "HierarchyRequestError", 3, message);
 }
 
+/// 同 [`throw_hierarchy_error`]，但已知插入位置：元素要放到文档类型之前时，这一原因优先于“只能有一个元素”。
+///
+/// `skipped` 为即将移走的节点，不参与位置判断。
+pub(in crate::native_bridge) fn throw_hierarchy_error_before(scope: &mut v8::PinScope<'_, '_>, runtime: &JsContextHost, parent: DomHandle, child: Option<DomHandle>, reference: Option<DomHandle>, skipped: &[DomHandle]) {
+    const ONLY_ONE: &str = "Only one element on document allowed.";
+    let message = hierarchy_error_message(runtime, parent, child);
+    let dom = runtime.dom_host();
+    let before_doctype = message == ONLY_ONE && reference.is_some_and(|reference| {
+        dom.child_handles(parent).skip_while(|handle| *handle != reference).filter(|handle| !skipped.contains(handle)).any(|handle| dom.node(handle).is_some_and(|node| node.node_type() == NodeType::DocumentType))
+    });
+    throw_dom_exception(scope, "HierarchyRequestError", 3, if before_doctype { "Can't insert an element before a doctype.".to_owned() } else { message });
+}
+
 /// 判断插入失败的原因并返回 Chrome 文本；检查顺序与 Blink `ContainerNode::EnsurePreInsertionValidity` 相同。
 fn hierarchy_error_message(runtime: &JsContextHost, parent: DomHandle, child: Option<DomHandle>) -> String {
     const CONTAINS_PARENT: &str = "The new child element contains the parent.";
@@ -58,6 +71,9 @@ fn hierarchy_error_message(runtime: &JsContextHost, parent: DomHandle, child: Op
     let Some(child_node) = child.and_then(|child| dom.node(child)) else { return CONTAINS_PARENT.to_owned(); };
     let candidates = if child_node.is_document_fragment() { child.into_iter().flat_map(|child| dom.child_handles(child)).collect::<Vec<_>>() } else { child.into_iter().collect() };
     let types = |handles: &[DomHandle]| handles.iter().filter_map(|handle| dom.node(*handle)).map(|node| node.node_type()).collect::<Vec<_>>();
+    // 文档不能放进自己的后代；放进自己时 Chrome 报的是类型不符。
+    let contains_parent = || std::iter::successors(Some(parent), |handle| dom.node(*handle).and_then(Node::parent_node)).any(|handle| Some(handle) == child);
+    if !is_document && child_node.node_type() == NodeType::Document && contains_parent() { return CONTAINS_PARENT.to_owned(); }
     for node in candidates.iter().filter_map(|handle| dom.node(*handle)) {
         let misplaced = match node.node_type() {
             NodeType::Document => true,

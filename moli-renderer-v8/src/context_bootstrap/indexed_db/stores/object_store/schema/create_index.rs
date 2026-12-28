@@ -76,6 +76,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_create_index_ca
             }
             if let Some(index) = create_index_object(scope, store, &info) {
                 remember_idb_child(scope, store, &index_name, index);
+                crate::context_bootstrap::indexed_db::record_indexed_db_upgrade_object(scope, database, index, None);
                 rv.set(index.into());
             } else {
                 rv.set_undefined();

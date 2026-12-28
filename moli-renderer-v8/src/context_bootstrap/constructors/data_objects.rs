@@ -486,12 +486,19 @@ pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinSco
     })
 }
 
+const SHADOW_HOSTS: [&str; 18] = ["article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "main", "nav", "p", "section", "span"];
 const EDIT_CONTEXT_ELEMENT: &str = "EditContext::element";
 
 /// 写入 `editContext` 前解除旧对象与 `element` 的关联并关联新对象；`value` 既不是 null 也不是 `EditContext` 时抛 TypeError。
 fn attach_edit_context<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::Object>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Value>> {
     let context = v8::Local::<v8::Object>::try_from(value).ok().filter(|context| web_api_interfaces::EditContext::is_instance(scope, *context));
     if context.is_none() && !value.is_null_or_undefined() { throw_type_error(scope, "Failed to convert value to 'EditContext'."); return None; }
+    // 有自带编辑行为或不能放影子树的元素不接受，写 null 也一样。
+    let name = crate::native_bridge::node_runtime_and_handle_from_object(scope, element).ok().and_then(|(runtime, handle)| unsafe { &*runtime }.dom_host().node(handle).and_then(|node| node.as_element()).map(|element| element.local_name().to_owned()));
+    if name.is_some_and(|name| name != "canvas" && !crate::custom_elements::is_valid_custom_element_name(&name) && !SHADOW_HOSTS.contains(&name.as_str())) {
+        throw_dom_exception_value(scope, "This element does not support EditContext", "NotSupportedError");
+        return None;
+    }
     let null: v8::Local<v8::Value> = v8::null(scope).into();
     if let Some(previous) = bulk_value(scope, element, "HTMLElement::editContext").and_then(|previous| v8::Local::<v8::Object>::try_from(previous).ok()) { set_bulk_value(scope, previous, EDIT_CONTEXT_ELEMENT, null); }
     if let Some(context) = context { set_bulk_value(scope, context, EDIT_CONTEXT_ELEMENT, element.into()); }
