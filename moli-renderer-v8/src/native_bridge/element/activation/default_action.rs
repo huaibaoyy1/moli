@@ -1454,7 +1454,7 @@ fn throw_activation_layout_error(
     operation: &str,
     error: moli_layout::LayoutError,
 ) {
-    let Some(message) = v8_string(scope, &format!("Layout failed while {operation}: {error}"))
+    let Some(message) = crate::util::v8_string(scope, &format!("Layout failed while {operation}: {error}"))
     else {
         return;
     };
