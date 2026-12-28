@@ -293,7 +293,7 @@ fn copy_analyser_data<'s>(
     }
 }
 
-pub(super) fn audio_context_sample_rate<'s>(
+fn audio_context_sample_rate<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     context: v8::Local<'s, v8::Object>,
 ) -> f64 {

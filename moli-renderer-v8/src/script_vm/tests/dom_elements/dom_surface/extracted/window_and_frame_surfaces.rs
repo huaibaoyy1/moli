@@ -987,7 +987,7 @@ fn child_webassembly_constructors_match_chrome_newtarget_prototypes() {
       constructorRealm.WebAssembly !== WebAssembly &&
       newTargetRealm.WebAssembly !== WebAssembly,
     constructorFunctionPrototype:
-      Object.getPrototypeOf(constructorRealm.WebAssembly.Module) ===
+      Object.getPrototypeOf(constructorRealm.WebAssembly.Memory) ===
       constructorRealm.Function.prototype,
     moduleDirect: usesNewTargetDefaultPrototype("Module", bytes, freshNewTarget(undefined)),
     moduleBound: usesNewTargetDefaultPrototype(

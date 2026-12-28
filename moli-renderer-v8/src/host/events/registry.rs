@@ -128,6 +128,16 @@ impl HostEventTargetRegistry {
         previous
     }
 
+    /// body 或 frameset 的内容属性写入窗口处理函数：同 [`Self::mark_event_handler_attribute`]，并记下源码所在的元素。
+    pub(crate) fn mark_window_handler_body(&mut self, body: crate::document_runtime::DomHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        self.window_handler_bodies.insert(event_type.to_owned(), body);
+        self.mark_event_handler_attribute(EventTargetHandle::Window, event_type)
+    }
+
+    pub(crate) fn window_handler_body(&self, event_type: &str) -> Option<crate::document_runtime::DomHandle> {
+        self.window_handler_bodies.get(event_type).copied()
+    }
+
     /// 开始编译内容属性：先把处理函数记为空，返回原来占住的次序（没有则为 `None`）。
     pub(crate) fn begin_event_handler_compilation(&mut self, target: EventTargetHandle, event_type: &str) -> Option<u64> {
         let entry = self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Null);

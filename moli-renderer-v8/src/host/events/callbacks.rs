@@ -138,6 +138,8 @@ enum EventHandlerPropertyValue {
 pub(crate) struct HostEventTargetRegistry {
     listeners: HashMap<EventTargetHandle, HashMap<String, Vec<EventListenerEntry>>>,
     handler_properties: HashMap<EventTargetHandle, HashMap<String, EventHandlerPropertyEntry>>,
+    /// 窗口各事件最近一次由哪个 body 或 frameset 的内容属性设置；该元素不必已接入文档。
+    window_handler_bodies: HashMap<String, crate::document_runtime::DomHandle>,
     #[cfg(feature = "devtools-protocol")]
     event_type_registration_ids: HashMap<EventTargetHandle, HashMap<String, u64>>,
     next_listener_id: u64,
@@ -148,6 +150,7 @@ impl Default for HostEventTargetRegistry {
         Self {
             listeners: HashMap::new(),
             handler_properties: HashMap::new(),
+            window_handler_bodies: HashMap::new(),
             #[cfg(feature = "devtools-protocol")]
             event_type_registration_ids: HashMap::new(),
             next_listener_id: 1,

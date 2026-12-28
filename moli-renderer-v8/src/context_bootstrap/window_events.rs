@@ -10,6 +10,9 @@ mod promise;
 
 pub(crate) use install::{clear_standalone_window_event_handlers, install_standalone_window_event_handlers};
 
+/// `name` 是否为窗口的 `on*` 属性。
+pub(crate) fn is_window_event_handler_property(name: &str) -> bool { WINDOW_EVENT_HANDLER_PROPERTIES.contains(&name) }
+
 pub(crate) const WINDOW_EVENT_HANDLER_PROPERTIES: &[&str] = &[
     "onabort",
     "onafterprint",

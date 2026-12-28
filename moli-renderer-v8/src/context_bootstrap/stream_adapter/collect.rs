@@ -23,7 +23,7 @@ type State<'s> = v8::Local<'s, v8::Array>;
 
 /// 锁定 `stream` 并读到结束；流已被锁定或内部对象创建失败时返回 false，此时不会调用任何回调。
 ///
-/// 每读到一块 `Uint8Array` 就调用一次 `on_chunk`；结束时调用一次 `on_finish`：成功传完整的 `ArrayBuffer`，
+/// 每读到一块 `Uint8Array` 就在微任务里调用一次 `on_chunk`，因此不会在本函数返回前或页面的 `enqueue()` 里执行；结束时调用一次 `on_finish`：成功传完整的 `ArrayBuffer`，
 /// 失败传 `undefined` 与原因。读完后流保持锁定，与 Chrome 一致。
 pub(crate) fn collect_readable_stream<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>, on_chunk: Option<v8::Local<'s, v8::Function>>, on_finish: v8::Local<'s, v8::Function>) -> bool {
     if readable_stream_locked(scope, stream) { return false; }
@@ -87,19 +87,30 @@ fn chunk_steps<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackA
         let error = moli_v8_util::type_error(scope, v8str(scope, "ReadableStream body chunks must be Uint8Array"));
         return finish(scope, state, Err(error));
     };
-    if let Some(on_chunk) = object_at(scope, state, ON_CHUNK).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) {
-        let undefined = v8::undefined(scope).into();
-        if on_chunk.call(scope, undefined, &[args.get(0)]).is_none() { return; }
-    }
     if let Some(chunks) = object_at(scope, state, CHUNKS).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok()) {
         let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
         let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
         let index = v8::Integer::new_from_unsigned(scope, chunks.size() as u32);
         let _ = chunks.set(scope, index.into(), buffer.into());
     }
+    if object_at(scope, state, ON_CHUNK).is_some() {
+        // 逐块接收方可能正持有自己的状态，等当前调用全部退出后再通知，之后才读下一块。
+        let data = v8::Array::new_with_elements(scope, &[state.into(), args.get(0)]);
+        if let Some(deliver) = v8::Function::builder(deliver_callback).data(data.into()).build(scope) { scope.enqueue_microtask(deliver); }
+        return;
+    }
     if phase == READING { return set_phase(scope, state, GOT_CHUNK); }
     // 此刻可能还在页面的 enqueue() 里，下一次读取放到微任务，避免重入。
     if let Some(next) = v8::Function::builder(pump_callback).data(state.into()).build(scope) { scope.enqueue_microtask(next); }
+}
+
+fn deliver_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(data) = callback_state(&args) else { return };
+    let (Some(state), Some(chunk)) = (data.get_index(scope, 0).and_then(|value| State::try_from(value).ok()), data.get_index(scope, 1)) else { return };
+    if phase(scope, state) == FINISHED { return; }
+    let Some(on_chunk) = object_at(scope, state, ON_CHUNK).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) else { return };
+    let undefined = v8::undefined(scope).into();
+    if on_chunk.call(scope, undefined, &[chunk]).is_some() { pump(scope, state); }
 }
 
 fn pump_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {

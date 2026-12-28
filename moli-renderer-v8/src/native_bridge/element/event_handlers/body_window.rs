@@ -73,7 +73,7 @@ pub(crate) fn initialize_parser_inserted_body_window_event_handlers(scope: &mut 
 fn mark_parser_inserted_attributes(runtime: &mut JsContextHost, handle: DomHandle) {
     for name in element_attribute_names(runtime, handle) {
         if let Some(event_type) = name.strip_prefix("on").filter(|event_type| reflects_to_window(runtime, handle, event_type))
-            && let Some(callback_id) = runtime.mark_event_handler_attribute(EventTargetHandle::Window, event_type)
+            && let Some(callback_id) = runtime.mark_window_handler_body(handle, event_type)
         {
             runtime.release_event_callback(callback_id);
         }
@@ -89,7 +89,7 @@ pub(crate) fn window_reflecting_handler_value<'s>(scope: &mut v8::PinScope<'s, '
         return None;
     }
     let runtime = unsafe { &mut *host_ptr };
-    let body = runtime.dom_host().document_body_or_frameset_handle()?;
+    let body = runtime.window_handler_body(event_type).or_else(|| runtime.dom_host().document_body_or_frameset_handle())?;
     let source = element_attribute(runtime, body, &format!("on{event_type}")).filter(|source| !source.is_empty())?;
     // 编译出错会派发 error 事件，可能再次取这个处理函数；先记为空，避免重复编译。
     let position = runtime.begin_event_handler_compilation(EventTargetHandle::Window, event_type);

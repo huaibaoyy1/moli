@@ -402,7 +402,9 @@ fn service_worker_registration_active_worker<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     registration: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
+    // 与 `active` 属性相同：没有通知过实例时查注册状态，但不经过页面可改写的访问器。
     get_private_value(scope, registration, "__moliServiceWorkerRegistrationActive")
+        .or_else(|| Some(service_worker_registration_worker_for_phase(scope, registration, "active")))
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 

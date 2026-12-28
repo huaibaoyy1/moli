@@ -634,7 +634,11 @@ impl JsContextHost {
                 set_object_value(scope, scope_bindings, name, v8::Local::new(scope, value));
             }
         }
-        let exported_global_names = child_script_declared_global_names(source);
+        // `onload = …` 要写进窗口的访问器，不能当作脚本新建的全局变量。
+        let exported_global_names = child_script_declared_global_names(source)
+            .into_iter()
+            .filter(|name| !crate::context_bootstrap::is_window_event_handler_property(name))
+            .collect::<Vec<_>>();
         let predeclared_globals = exported_global_names
             .iter()
             .map(|name| format!("var {name};"))

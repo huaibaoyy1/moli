@@ -489,7 +489,7 @@ pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_eve
 pub(crate) use self::window_events::{
     dispatch_window_error_event_with_details,
     clear_standalone_window_event_handlers, dispatch_window_promise_rejection_event,
-    dispatch_window_report_error_message, install_standalone_window_event_handlers,
+    dispatch_window_report_error_message, install_standalone_window_event_handlers, is_window_event_handler_property,
 };
 #[cfg(test)]
 pub(crate) use self::window_lazy_surface::window_lazy_surface_diagnostics;

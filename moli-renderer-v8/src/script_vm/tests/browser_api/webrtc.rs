@@ -21,7 +21,7 @@ async fn rtc_lines(script: &str) -> Vec<String> {
     );
     vm.exec(&script, None).expect("RTC script should start");
     settle(&mut vm).await;
-    let text = vm.eval("L.join('\n')").expect("RTC log should be readable");
+    let text = vm.eval("L.join('\\n')").expect("RTC log should be readable");
     text.lines().map(str::to_owned).collect()
 }
 
@@ -99,8 +99,7 @@ async fn webrtc_negotiation_errors_match_chrome() {
         await T('srd answer', () => a.setRemoteDescription({ type: 'answer', sdp: offer.sdp }));
         await T('srd {}', () => a.setRemoteDescription({}));
         await T('srd bad', () => a.setRemoteDescription({ type: 'offer', sdp: 'abc' }));
-        await T('no fp', () => a.setRemoteDescription({ type: 'offer', sdp: offer.sdp.replace(/a=fingerprint.*
-/g, '') }));
+        await T('no fp', () => a.setRemoteDescription({ type: 'offer', sdp: offer.sdp.replace(/a=fingerprint.*\n/g, '') }));
         await T('rollback', () => a.setLocalDescription({ type: 'rollback' }));
         await T('sld foreign', () => a.setLocalDescription(offer));
         await T('sld answer', () => a.setLocalDescription({ type: 'answer' }));
