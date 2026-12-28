@@ -15,7 +15,7 @@ pub(in crate::context_bootstrap) const STORAGE_INTERFACE_NAMES: &[&str] = &[
     "FileSystemFileHandle",
     "FileSystemDirectoryHandle",
     "FileSystemWritableFileStream",
-    "FileSystemSyncAccessHandle",
+    "FileSystemSyncAccessHandle", "RTCRtpScriptTransformer", "RTCTransformEvent",
 ];
 
 pub(in crate::context_bootstrap) const WORKER_SHARED_INTERFACE_NAMES: &[&str] = &[
@@ -148,9 +148,11 @@ const WORKER_PLATFORM_INTERFACE_NAMES: &[&str] = &[
     "TrustedTypePolicy", "TrustedTypePolicyFactory", "URLPattern", "UserActivation", "WGSLLanguageFeatures", "WebSocketError", "WebSocketStream",
     "WebTransport", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream", "WebTransportError",
 ];
-/// Worker 全局对象上没有、但作为 `CSSSkewX` 等已暴露接口的父接口必须能构建的接口。
-const WORKER_HIDDEN_PARENT_INTERFACE_NAMES: &[&str] = &["CSSTransformComponent"];
+/// Worker 全局对象上没有、但必须能构建的接口：已暴露接口的父接口，以及只通过属性拿到的 `registration.paymentManager`。
+const WORKER_HIDDEN_PARENT_INTERFACE_NAMES: &[&str] = &["CSSTransformComponent", "PaymentManager"];
 const WORKER_ONLY_INTERFACE_NAMES: &[&str] = &["WorkerNavigator", "WorkerLocation"];
+/// Window 与 ServiceWorker 暴露，专用与共享 Worker 没有。
+const WINDOW_AND_SERVICE_WORKER_INTERFACE_NAMES: &[&str] = &["CookieStore", "CookieStoreManager"];
 /// Window 与专用 Worker 暴露，SharedWorker 与 ServiceWorker 没有。
 const WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES: &[&str] = &[
     "AudioData", "AudioDecoder", "AudioEncoder", "EncodedAudioChunk", "EncodedVideoChunk", "HID", "HIDConnectionEvent", "HIDDevice",
@@ -206,7 +208,7 @@ const EAGER_INTERFACE_NAMES: &[&str] = &["Window"];
 /// 对象会返回给页面、但 Chrome 不在全局对象上公开的接口（IDL 中的 `[LegacyNoInterfaceObject]` 与未上线接口）。
 const NON_EXPOSED_INTERFACE_NAMES: &[&str] = &[
     "CSSFontFeatureValuesMap", "CapturedMouseEvent", "FileSystem", "FileSystemDirectoryEntry", "FileSystemDirectoryReader",
-    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageAccessHandle", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
+    "FileSystemEntry", "FileSystemFileEntry", "ModelContext", "StorageEstimate", "ToolActivatedEvent", "ToolCancelEvent", "WEBGL_debug_renderer_info",
     "WEBGL_lose_context", "WebMCPEvent",
 ];
 
@@ -276,6 +278,7 @@ impl TemplateBuildProfile {
                     || WORKER_SHARED_INTERFACE_NAMES.contains(&name)
                     || WORKER_PLATFORM_INTERFACE_NAMES.contains(&name)
                     || WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name)
+                    || WINDOW_AND_SERVICE_WORKER_INTERFACE_NAMES.contains(&name)
                     || WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name)
                     || crate::context_bootstrap::streams::is_worker_exposed_stream_interface(name)
                     || INDEXED_DB_INTERFACE_NAMES.contains(&name)
@@ -295,6 +298,7 @@ impl ExposureSet {
 
     const WINDOW_ONLY: Self = Self(Self::WINDOW);
     const WINDOW_AND_DEDICATED_WORKER: Self = Self(Self::WINDOW | Self::DEDICATED_WORKER);
+    const WINDOW_AND_SERVICE_WORKER: Self = Self(Self::WINDOW | Self::SERVICE_WORKER);
     const ALL_REALMS: Self =
         Self(Self::WINDOW | Self::DEDICATED_WORKER | Self::SHARED_WORKER | Self::SERVICE_WORKER);
     const WORKERS: Self = Self(Self::DEDICATED_WORKER | Self::SHARED_WORKER | Self::SERVICE_WORKER);
@@ -452,7 +456,8 @@ pub(super) fn installation_for_spec(spec: ConstructorSpec) -> GlobalInstallation
 
 fn exposure_for_name(name: &str) -> ExposureSet {
     match name {
-        "FileSystemSyncAccessHandle" => ExposureSet::DEDICATED_WORKER_ONLY,
+        "FileSystemSyncAccessHandle" | "RTCRtpScriptTransformer" | "RTCTransformEvent" => ExposureSet::DEDICATED_WORKER_ONLY,
+        _ if WINDOW_AND_SERVICE_WORKER_INTERFACE_NAMES.contains(&name) => ExposureSet::WINDOW_AND_SERVICE_WORKER,
         _ if WINDOW_AND_DEDICATED_WORKER_INTERFACE_NAMES.contains(&name) => ExposureSet::WINDOW_AND_DEDICATED_WORKER,
         _ if WINDOW_DEDICATED_AND_SHARED_WORKER_INTERFACE_NAMES.contains(&name) => {
             ExposureSet::WINDOW_DEDICATED_AND_SHARED_WORKER

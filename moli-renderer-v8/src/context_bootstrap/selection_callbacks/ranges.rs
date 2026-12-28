@@ -80,13 +80,13 @@ fn selection_contains_node_boundary_points<'s>(
     u32,
     bool,
 )> {
-    let node_type = object_number_property(scope, node, "nodeType")? as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, node)?;
     let is_character_data = matches!(node_type, 3 | 7 | 8);
     if is_character_data {
         return Some((node, 0, node, range_node_length(scope, node)?, true));
     }
 
-    let parent = object_property_as_object(scope, node, "parentNode")?;
+    let parent = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode)?;
     let index = child_index(scope, parent, node)?;
     Some((parent, index, parent, index + 1, false))
 }
@@ -159,14 +159,14 @@ pub(in crate::context_bootstrap) fn selection_get_composed_ranges_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let Some(shadow_roots) = selection_get_composed_range_shadow_roots(scope, &args) else {
+        return;
+    };
     let empty = v8::Array::new(scope, 0);
     if !selection_has_range(scope, args.this()) {
         rv.set(empty.into());
         return;
     }
-    let Some(shadow_roots) = selection_get_composed_range_shadow_roots(scope, &args) else {
-        return;
-    };
 
     let (start_container, start_offset, end_container, end_offset) =
         if let (Some(start_node), Some(end_node)) = (
@@ -240,66 +240,50 @@ pub(in crate::context_bootstrap) fn selection_get_composed_ranges_callback<'s>(
         return;
     };
     let ranges = v8::Array::new(scope, 1);
-    let _ = ranges.set_index(scope, 0, static_range.into());
+    let _ = ranges.set_own_index(scope, 0, static_range.into());
     rv.set(ranges.into());
+}
+
+/// 读取 `{ shadowRoots: sequence<ShadowRoot> }` 选项里的原始序列；`dictionary` 是报错用的字典名。
+pub(crate) fn composed_shadow_roots<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>, dictionary: &'static str) -> Result<Vec<v8::Local<'s, v8::Value>>, webidl::WebIdlError> {
+    let Some(options) = webidl::dictionary_value(options, dictionary, webidl::Context::argument("", 1))? else { return Ok(Vec::new()) };
+    let values = webidl::optional_member::<webidl::Sequence<v8::Local<'s, v8::Value>>>(scope, options, "shadowRoots", webidl::Context::member(dictionary, "shadowRoots"))?;
+    Ok(values.map(|values| values.0).unwrap_or_default())
+}
+
+/// 读取 `{ shadowRoots }` 选项并转换为影子根句柄；类型不符时抛出 TypeError 并返回 `None`。
+pub(crate) fn composed_shadow_root_handles<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    options: v8::Local<'s, v8::Value>,
+    dictionary: &'static str,
+) -> Option<Vec<DomHandle>> {
+    let values = match composed_shadow_roots(scope, options, dictionary) {
+        Ok(values) => values,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
+        }
+    };
+    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
+        return Some(Vec::new());
+    };
+    let mut roots = Vec::with_capacity(values.len());
+    for value in values {
+        let handle = callback_value_dom_handle(scope, value).filter(|handle| unsafe { &*host_ptr }.dom_host().is_shadow_root(*handle));
+        let Some(handle) = handle else {
+            throw_type_error(scope, &format!("Failed to read the 'shadowRoots' property from '{dictionary}': Failed to convert value to 'ShadowRoot'."));
+            return None;
+        };
+        roots.push(handle);
+    }
+    Some(roots)
 }
 
 fn selection_get_composed_range_shadow_roots<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<Vec<DomHandle>> {
-    if args.length() == 0 {
-        return Some(Vec::new());
-    }
-    let options_value = args.get(0);
-    if options_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Ok(options) = v8::Local::<v8::Object>::try_from(options_value) else {
-        throw_type_error(
-            scope,
-            "Selection.getComposedRanges options must be an object.",
-        );
-        return None;
-    };
-    let Some(shadow_roots_value) = options.get(scope, v8str(scope, "shadowRoots").into()) else {
-        return Some(Vec::new());
-    };
-    if shadow_roots_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Ok(shadow_roots_array) = v8::Local::<v8::Array>::try_from(shadow_roots_value) else {
-        throw_type_error(
-            scope,
-            "Selection.getComposedRanges shadowRoots must be a sequence.",
-        );
-        return None;
-    };
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        return Some(Vec::new());
-    };
-    let mut roots = Vec::with_capacity(shadow_roots_array.length() as usize);
-    for index in 0..shadow_roots_array.length() {
-        let Some(value) = shadow_roots_array.get_index(scope, index) else {
-            continue;
-        };
-        let Some(handle) = callback_value_dom_handle(scope, value) else {
-            throw_type_error(
-                scope,
-                "Selection.getComposedRanges shadowRoots must contain ShadowRoot objects.",
-            );
-            return None;
-        };
-        if !unsafe { &*host_ptr }.dom_host().is_shadow_root(handle) {
-            throw_type_error(
-                scope,
-                "Selection.getComposedRanges shadowRoots must contain ShadowRoot objects.",
-            );
-            return None;
-        }
-        roots.push(handle);
-    }
-    Some(roots)
+    composed_shadow_root_handles(scope, args.get(0), "GetComposedRangesOptions")
 }
 
 fn selection_rescope_composed_boundary<'s>(
@@ -375,9 +359,7 @@ fn selection_new_static_range<'s>(
     end_container: v8::Local<'s, v8::Object>,
     end_offset: u32,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global.get(scope, v8str(scope, "StaticRange").into())?;
-    let ctor = v8::Local::<v8::Function>::try_from(ctor).ok()?;
+    let ctor = crate::context_bootstrap::native_interface_constructor(scope, "StaticRange")?;
     let init = ObjectLiteralDeclaration::bind(scope);
     init.set_string_property(scope, "startContainer", start_container.into());
     init.set_string_property(

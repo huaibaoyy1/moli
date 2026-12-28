@@ -29,7 +29,8 @@ pub(crate) enum OpfsTaskResult {
     GetUniqueId(OpfsOwnerResult<String>),
     Move(OpfsOwnerResult<(OpfsPath, StorageOpfsMutationLease)>),
     ReadDirectory(OpfsOwnerResult<Vec<DirectoryEntry>>),
-    Remove(OpfsOwnerResult<Option<StorageOpfsMutationLease>>),
+    /// `from_directory` 区分 `removeEntry()` 与 `remove()`，只影响报错前缀。
+    Remove { from_directory: bool, result: OpfsOwnerResult<Option<StorageOpfsMutationLease>> },
     Resolve(OpfsOwnerResult<Option<Vec<String>>>),
     WritableCommand {
         result: OpfsOwnerResult<()>,

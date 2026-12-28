@@ -6,5 +6,6 @@ mod callbacks;
 mod helpers;
 mod template;
 
+pub(in crate::context_bootstrap) use callbacks::current_object_url_storage_key;
 pub(super) use helpers::{apply_url_update, callback_value_string, url_object_value};
 pub(super) use template::build_url_constructor_template;

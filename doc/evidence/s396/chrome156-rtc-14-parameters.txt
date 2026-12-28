@@ -1,0 +1,27 @@
+label remote audio,remote video,false,,true
+dtmf [object RTCDTMFSender],,true,false,""
+P0 {"codecs":[],"headerExtensions":[],"rtcp":{"cname":"","reducedSize":false},"encodings":[{"active":true,"adaptivePtime":false,"networkPriority":"low","priority":"low"}],"transactionId":"6d9c7c02-3bb5-49c7-8cfc-44421448ca5b"}
+P0v {"codecs":[],"headerExtensions":[],"rtcp":{"cname":"","reducedSize":false},"encodings":[{"active":true,"adaptivePtime":false,"networkPriority":"low","priority":"low","scaleResolutionDownBy":1}],"transactionId":"861f8b7f-7d16-45b8-8036-9239ba745f41"}
+R0 {"codecs":[],"headerExtensions":[],"rtcp":{"reducedSize":false},"encodings":[]}
+src [][]
+bl remote audio|true,remote video|true
+P1 {"codecs":[],"headerExtensions":[{"encrypted":false,"id":3,"uri":"http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"},{"encrypted":false,"id":2,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"},{"encrypted":false,"id":4,"uri":"urn:ietf:params:rtp-hdrext:sdes:mid"},{"encrypted":false,"id":1,"uri":"urn:ietf:params:rtp-hdrext:ssrc-audio-level"}],"rtcp":{"cname":"fsPMWwvN/p8wQywo","reducedSize":true},"encodings":[{"active":true,"adaptivePtime":false,"networkPriority":"low","priority":"low"}],"transactionId":"6578f4b6-5614-4992-bafd-0bcabe8b99ca"}
+P1v {"codecs":[],"headerExtensions":[{"encrypted":false,"id":3,"uri":"http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"},{"encrypted":false,"id":2,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"},{"encrypted":false,"id":8,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/color-space"},{"encrypted":false,"id":5,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"},{"encrypted":false,"id":6,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/video-content-type"},{"encrypted":false,"id":7,"uri":"http://www.webrtc.org/experiments/rtp-hdrext/video-timing"},{"encrypted":false,"id":13,"uri":"urn:3gpp:video-orientation"},{"encrypted":false,"id":4,"uri":"urn:ietf:params:rtp-hdrext:sdes:mid"},{"encrypted":false,"id":11,"uri":"urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id"},{"encrypted":false,"id":10,"uri":"urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id"}],"rtcp":{"cname":"fsPMWwvN/p8wQywo","reducedSize":true},"encodings":[{"active":true,"adaptivePtime":false,"networkPriority":"low","priority":"low","scaleResolutionDownBy":1}],"transactionId":"66013ce9-cef3-4079-adb1-039bc2a647cf"}
+BR {"codecs":[{"clockRate":90000,"mimeType":"video/VP8","payloadType":96},{"clockRate":90000,"mimeType":"video/rtx","sdpFmtpLine":"apt=96","payloadType":97},{"clockRate":90000,"mimeType":"video/H264","sd
+replace ok â†’ undefined
+true
+replace null â†’ undefined
+replace kind â†’ TypeError: Failed to execute 'replaceTrack' on 'RTCRtpSender': Track kind does not match Sender kind
+replace bad â†’ TypeError: Failed to execute 'replaceTrack' on 'RTCRtpSender': parameter 1 is not of type 'MediaStreamTrack'.
+replace 0 â†’ TypeError: Failed to execute 'replaceTrack' on 'RTCRtpSender': 1 argument required, but only 0 present.
+addTransceiver track â†’ true
+setParams â†’ undefined
+setParams none â†’ TypeError: Failed to execute 'setParameters' on 'RTCRtpSender': Failed to read the 'codecs' property from 'RTCRtpParameters': Required member is undefined.
+IP [null,null,1,0]
+err 3,connected
+rb 1 live
+rb 0 null stopped true stable
+pranswer â†’ have-local-pranswer pranswer null
+hp â†’ have-remote-pranswer sendonly
+cfg {"alwaysNegotiateDataChannels":false,"bundlePolicy":"balanced","certificates":[],"encodedInsertableStreams":false,"iceCandidatePoolSize":0,"iceServers":[],"iceTransportPolicy":"all","rtcpMuxPolicy":"require"}
+E RTCErrorEvent,true,RTCError,OperationError,User-Initiated Abort, reason=Close called,sctp-failure,12,,,,,0,closed,false

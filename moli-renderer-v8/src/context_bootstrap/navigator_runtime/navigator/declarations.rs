@@ -368,6 +368,10 @@ struct WorkerNavigatorRuntimeDataPrototypeDeclaration {
     gpu: (),
     #[webapi(accessor_property, getter = navigator_runtime_data_getter_callback, data = callback_data_index_value(scope, 30))]
     storage_buckets: (),
+    #[webapi(method = "clearAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WorkerNavigator"), returns_promise)]
+    clear_app_badge: (),
+    #[webapi(method = "setAppBadge", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "WorkerNavigator"), returns_promise)]
+    set_app_badge: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -386,8 +390,6 @@ struct PermissionStatusPrototypeDeclaration {
 struct NavigatorConnectionDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = "__moliNetworkInformationEvents")]
     event_target_slot: (),
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
     #[webapi(slot = "__moliNetworkInformationEffectiveType", value = DEFAULT_CONNECTION_EFFECTIVE_TYPE)]
     effective_type: (),
     #[webapi(slot = "__moliNetworkInformationDownlink", value = DEFAULT_CONNECTION_DOWNLINK)]
@@ -475,10 +477,19 @@ pub(in crate::context_bootstrap) fn install_storage_manager_constructor_template
 #[webapi(interface = web_api_interfaces::StorageBucketManager)]
 struct StorageBucketManagerObjectDeclaration {}
 
+/// `navigator.userAgentData.brands`：每次读取都返回新的冻结数组，元素对象是同一批。
+fn navigator_ua_data_brands_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let brands = crate::util::get_private_value(scope, args.this(), "__moliNavigatorUADataBrands").and_then(|brands| v8::Local::<v8::Array>::try_from(brands).ok());
+    let brands = brands.map_or_else(Vec::new, |brands| (0..brands.length()).filter_map(|index| brands.get_index(scope, index)).collect::<Vec<_>>());
+    let list = v8::Array::new_with_elements(scope, &brands);
+    let _ = list.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+    rv.set(list.into());
+}
+
 #[derive(Default, WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::NavigatorUAData, enumerable)]
 struct NavigatorUaDataPrototypeMethodsDeclaration {
-    #[webapi(accessor_property, getter = crate::context_bootstrap::window_runtime::navigator_subobject_value_getter_callback, receiver = web_api_interfaces::NavigatorUAData::is_instance, data = crate::util::v8str(scope, "__moliNavigatorUADataBrands"))]
+    #[webapi(accessor_property, getter = navigator_ua_data_brands_getter, receiver = web_api_interfaces::NavigatorUAData::is_instance)]
     brands: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::window_runtime::navigator_subobject_value_getter_callback, receiver = web_api_interfaces::NavigatorUAData::is_instance, data = crate::util::v8str(scope, "__moliNavigatorUADataMobile"))]
     mobile: (),
@@ -497,8 +508,6 @@ struct ServiceWorkerContainerDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SERVICE_WORKER_CONTAINER_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
     #[webapi(slot = SERVICE_WORKER_CONTAINER_ONMESSAGE_SLOT, init = "null")]
     _onmessage: (),

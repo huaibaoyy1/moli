@@ -11,19 +11,9 @@ struct DetachedBridgePrototypeDeclaration<'scope> {
 
 #[derive(WebApiObject)]
 #[webapi(plain, scope_lifetime = 'scope)]
-struct DetachedObjectWithPrototypeDeclaration<'scope, 'tag> {
+struct DetachedObjectWithPrototypeDeclaration<'scope> {
     #[webapi(prototype)]
     prototype: v8::Local<'scope, v8::Object>,
-
-    #[webapi(to_string_tag)]
-    to_string_tag: Option<&'tag str>,
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct DetachedObjectTagDeclaration {
-    #[webapi(to_string_tag)]
-    to_string_tag: String,
 }
 
 pub(in crate::native_bridge::document) use crate::util::global_constructor_prototype;
@@ -119,25 +109,16 @@ pub(in crate::native_bridge::document) fn ensure_detached_bridge_prototypes(
     }
 }
 
-pub(in crate::native_bridge::document) fn set_string_tag<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    tag: &str,
-) {
-    let _ = DetachedObjectTagDeclaration::new(tag.to_owned()).initialize(scope, object);
-}
-
 pub(in crate::native_bridge::document) fn new_detached_object_with_prototype<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     prototype_name: &str,
-    to_string_tag: Option<&'static str>,
+    interface: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let prototype = bridge_prototype_object(scope, prototype_name)?;
-    let object = DetachedObjectWithPrototypeDeclaration::new(prototype, to_string_tag)
+    // 直接用接口的标准原型：网页能看到原型链，标准原型上的方法也都支持脱离文档的节点。
+    let prototype = global_constructor_prototype(scope, interface).or_else(|| bridge_prototype_object(scope, prototype_name))?;
+    let object = DetachedObjectWithPrototypeDeclaration::new(prototype)
         .bind(scope)
         .ok()?;
-    if let Some(interface) = to_string_tag {
-        web_api_interfaces::initialize(scope, object, interface).ok()?;
-    }
+    web_api_interfaces::initialize(scope, object, interface).ok()?;
     Some(object)
 }

@@ -1,4 +1,7 @@
 use super::*;
+use crate::native_bridge::named_access::{
+    LegacyNamedAccessKind, document_all_named_item_handles, dom_element_name_attribute_is_exposed,
+};
 use indexmap::IndexSet;
 
 pub(in crate::native_bridge::collections) fn callback_arg_live_collection_kind(
@@ -103,13 +106,12 @@ pub(in crate::native_bridge::collections) fn named_item_matches(
     descriptor: &LiveCollectionDescriptor,
     key: &str,
 ) -> Vec<DomHandle> {
-    if !matches!(
-        descriptor.collection_kind,
-        CollectionKind::HtmlCollection
-            | CollectionKind::FormControlsCollection
-            | CollectionKind::OptionsCollection
-    ) {
+    if !live_collection_has_named_properties(descriptor) {
         return Vec::new();
+    }
+
+    if descriptor.collection_kind == CollectionKind::HtmlAllCollection {
+        return document_all_named_item_handles(host.dom_host(), descriptor.root, key);
     }
 
     descriptor
@@ -129,12 +131,7 @@ pub(in crate::native_bridge::collections) fn named_item_property_names(
     host: &JsContextHost,
     descriptor: &LiveCollectionDescriptor,
 ) -> Vec<String> {
-    if !matches!(
-        descriptor.collection_kind,
-        CollectionKind::HtmlCollection
-            | CollectionKind::FormControlsCollection
-            | CollectionKind::OptionsCollection
-    ) {
+    if !live_collection_has_named_properties(descriptor) {
         return Vec::new();
     }
 
@@ -143,16 +140,23 @@ pub(in crate::native_bridge::collections) fn named_item_property_names(
         let Some(element) = host.dom_host().node(handle).and_then(Node::as_element) else {
             continue;
         };
+        let expose_name = if descriptor.collection_kind == CollectionKind::HtmlAllCollection {
+            dom_element_name_attribute_is_exposed(
+                host.dom_host(),
+                handle,
+                LegacyNamedAccessKind::DocumentAll,
+            )
+        } else {
+            element.namespace() == "http://www.w3.org/1999/xhtml"
+        };
         for value in [
             element.id(),
-            (element.namespace() == "http://www.w3.org/1999/xhtml")
-                .then(|| element.name_attribute())
-                .flatten(),
+            element.name_attribute().filter(|_| expose_name),
         ]
         .into_iter()
         .flatten()
         {
-            if value == "length" || is_array_index_property_name(value) {
+            if value.is_empty() || value == "length" || is_array_index_property_name(value) {
                 continue;
             }
             names.insert(value.to_owned());

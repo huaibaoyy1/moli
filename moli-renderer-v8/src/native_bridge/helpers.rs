@@ -10,6 +10,5 @@ pub(crate) use callbacks::{
 };
 pub(crate) use child_script_globals::child_script_declared_global_names;
 pub(in crate::native_bridge) use identity::bridge_handle_from_object;
-pub(crate) use object_properties::object_string_property;
-pub(crate) use object_slots::{object_has_own_named_property, set_object_slot, set_object_value};
+pub(crate) use object_slots::{object_has_own_named_property, script_handle, set_object_slot, set_object_value, set_script_handle};
 pub(in crate::native_bridge) use webidl::webidl_long_from_number;

@@ -76,10 +76,10 @@ fn register_tool<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Result<(), webidl::WebIdlError> {
     receiver(scope, args)?;
-    let definition = conversion::dictionary(scope, args, 0, "ModelContext.registerTool")?;
+    let definition = conversion::dictionary(scope, args, 0, "ModelContextTool", "ModelContext.registerTool")?;
     let definition =
         webidl::parse_dictionary_object::<conversion::ToolDefinition>(scope, definition)?;
-    let options = conversion::dictionary(scope, args, 1, "ModelContext.registerTool")?;
+    let options = conversion::dictionary(scope, args, 1, "ModelContextRegisterToolOptions", "ModelContext.registerTool")?;
     let options = webidl::parse_dictionary_object::<conversion::RegisterOptions>(scope, options)?;
     let target = args.this();
     let (host_ptr, document) = active_target(scope, target)?;
@@ -275,7 +275,7 @@ fn get_tools<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Result<(), webidl::WebIdlError> {
     receiver(scope, args)?;
-    let options = conversion::dictionary(scope, args, 0, "ModelContext.getTools")?;
+    let options = conversion::dictionary(scope, args, 0, "ModelContextGetToolsOptions", "ModelContext.getTools")?;
     let options = webidl::parse_dictionary_object::<conversion::GetOptions>(scope, options)?;
     let (host_ptr, document) = active_target(scope, args.this())?;
     let from_origins = conversion::validate_origins(scope, options.from_origins)?;
@@ -352,7 +352,7 @@ fn execute_tool<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Result<(), webidl::WebIdlError> {
     receiver(scope, args)?;
-    let reference = conversion::dictionary(scope, args, 0, "ModelContext.executeTool")?;
+    let reference = conversion::dictionary(scope, args, 0, "RegisteredTool", "ModelContext.executeTool")?;
     let reference = webidl::parse_dictionary_object::<conversion::ToolReference>(scope, reference)?;
     // IDL still converts every metadata member (including its author getters).
     // Invocation authority comes from the live registry, not caller metadata.
@@ -372,7 +372,7 @@ fn execute_tool<'s>(
             webidl::Context::argument("ModelContext.executeTool", 2),
         )?
     };
-    let options = conversion::dictionary(scope, args, 2, "ModelContext.executeTool")?;
+    let options = conversion::dictionary(scope, args, 2, "ExecuteToolOptions", "ModelContext.executeTool")?;
     let options = webidl::parse_dictionary_object::<conversion::ExecuteOptions>(scope, options)?;
     let (host_ptr, caller_document) = active_target(scope, args.this())?;
     let expected = match url::Url::parse(&reference.origin) {

@@ -127,7 +127,7 @@ fn clear_transform_stream_terminal_algorithms<'s>(
             WRITABLE_STREAM_ALGORITHM_TRANSFORM_FLUSH_INDEX,
             WRITABLE_STREAM_ALGORITHM_TRANSFORM_CANCEL_INDEX,
         ] {
-            let _ = algorithms.set_index(scope, index, v8::undefined(scope).into());
+            let _ = algorithms.set_own_index(scope, index, v8::undefined(scope).into());
         }
     }
     set_stream_slot_value(

@@ -20,7 +20,7 @@ fn webidl_required_nullable_dictionary_rejects_undefined_member() {
             .expect_err("absent required nullable member should be rejected");
             assert_eq!(
                 absent_error.to_string(),
-                "NullableRequiredDictionaryProbe: value: Required member is undefined."
+                "Failed to read the 'value' property from 'NullableRequiredInit': Required member is undefined."
             );
 
             let explicit_undefined = NullableRequiredDictionaryValueProbe {
@@ -34,7 +34,7 @@ fn webidl_required_nullable_dictionary_rejects_undefined_member() {
             .expect_err("undefined required nullable member should be rejected");
             assert_eq!(
                 undefined_error.to_string(),
-                "NullableRequiredDictionaryProbe: value: Required member is undefined."
+                "Failed to read the 'value' property from 'NullableRequiredInit': Required member is undefined."
             );
 
             let explicit_null = NullableRequiredDictionaryValueProbe {
@@ -621,7 +621,7 @@ fn text_decoder_stream_fatal_errors_reject_write_and_read() {
         .expect("fatal TextDecoderStream promises should settle");
     assert_eq!(
         settled,
-        r#"["read:TypeError:The encoded data was not valid.","write:TypeError:The encoded data was not valid."]"#
+        r#"["read:TypeError:The encoded data is not valid.","write:TypeError:The encoded data is not valid."]"#
     );
 }
 

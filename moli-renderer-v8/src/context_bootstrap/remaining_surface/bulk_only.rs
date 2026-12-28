@@ -3,25 +3,6 @@
 use crate::{util::{throw_type_error, v8str}, web_api_interfaces};
 use moli_webapi_declare::{implements_interface, v8, WebApiFunctionTemplate};
 
-/// 为尚未实现业务语义的接口提供 receiver-safe 的空 getter。
-/// 参数：scope 为 V8 作用域，args 包含 receiver，rv 为返回槽。
-/// 返回：合法 receiver 返回 undefined。
-/// 异常：receiver 不符合接口品牌时抛出 TypeError。
-/// 调用注意：callback data 必须为接口名，原 DOM owner 迁移占位成员时共用此回调。
-pub(crate) fn remaining_surface_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !remaining_surface_receiver_ok(scope, &args) { return; }
-    rv.set(v8::undefined(scope).into());
-}
-
-/// 为尚未实现业务语义的接口提供 receiver-safe 的空 setter。
-/// 参数：scope 为 V8 作用域，args 包含 receiver 和新值，rv 未使用。
-/// 返回：无。
-/// 异常：receiver 不符合接口品牌时抛出 TypeError。
-/// 调用注意：callback data 必须为接口名，原 DOM owner 迁移占位成员时共用此回调。
-pub(crate) fn remaining_surface_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let _ = remaining_surface_receiver_ok(scope, &args);
-}
-
 /// 为尚未实现业务语义的接口提供 receiver-safe 的空 method。
 /// 参数：scope 为 V8 作用域，args 包含 receiver 和调用参数，rv 为返回槽。
 /// 返回：合法 receiver 返回 undefined。
@@ -36,10 +17,6 @@ fn remaining_surface_static_method<'s>(scope: &mut v8::PinScope<'s, '_>, _args: 
     rv.set(v8::undefined(scope).into());
 }
 
-fn remaining_surface_static_getter<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    rv.set(v8::undefined(scope).into());
-}
-
 fn remaining_surface_receiver_ok<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> bool {
     let interface = args.data().to_rust_string_lossy(scope);
     if implements_interface(scope, args.this(), &interface) { return true; }
@@ -50,17 +27,17 @@ fn remaining_surface_receiver_ok<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WebkitMediaStream, enumerable)]
 struct WebkitMediaStreamPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     id: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     active: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     onaddtrack: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     onremovetrack: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     onactive: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     oninactive: (),
     #[webapi(method, name = "addTrack", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "webkitMediaStream"), enumerable)]
     add_track: (),
@@ -122,43 +99,43 @@ struct Path2DPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaStreamTrack, enumerable)]
 struct MediaStreamTrackPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     kind: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     id: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     label: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     enabled: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     muted: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     onmute: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     onunmute: (),
-    #[webapi(accessor_property, name = "readyState", getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, name = "readyState", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     ready_state: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     onended: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     stats: (),
-    #[webapi(accessor_property, name = "contentHint", getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, name = "contentHint", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     content_hint: (),
-    #[webapi(method, name = "applyConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable, returns_promise)]
+    #[webapi(method, name = "applyConstraints", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable, returns_promise)]
     apply_constraints: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     clone: (),
-    #[webapi(method, name = "getCapabilities", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getCapabilities", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_capabilities: (),
-    #[webapi(method, name = "getConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getConstraints", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_constraints: (),
-    #[webapi(method, name = "getSettings", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getSettings", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_settings: (),
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     stop: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     oncapturehandlechange: (),
-    #[webapi(method, name = "getCaptureHandle", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "getCaptureHandle", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaStreamTrack"), enumerable)]
     get_capture_handle: (),
 }
 
@@ -180,15 +157,15 @@ struct HTMLMapElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::EncodedVideoChunk, enumerable)]
 struct EncodedVideoChunkPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     type_: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     timestamp: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     duration: (),
-    #[webapi(accessor_property, name = "byteLength", getter = remaining_surface_getter, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(accessor_property, name = "byteLength", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     byte_length: (),
-    #[webapi(method, name = "copyTo", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
+    #[webapi(method, name = "copyTo", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "EncodedVideoChunk"), enumerable)]
     copy_to: (),
 }
 
@@ -222,24 +199,24 @@ struct DOMQuadPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::ContentVisibilityAutoStateChangeEvent, enumerable)]
 struct ContentVisibilityAutoStateChangeEventPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "ContentVisibilityAutoStateChangeEvent"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "ContentVisibilityAutoStateChangeEvent"), enumerable)]
     skipped: (),
 }
 
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::CanvasPattern, enumerable)]
+#[webapi(interface = web_api_interfaces::CanvasPattern, enumerable, receiver)]
 struct CanvasPatternPrototypeDeclaration {
-    #[webapi(method, name = "setTransform", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "CanvasPattern"), enumerable)]
+    #[webapi(method, name = "setTransform", length = 0, callback = crate::context_bootstrap::canvas::canvas_pattern_set_transform_callback, enumerable)]
     set_transform: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CanvasCaptureMediaStreamTrack, enumerable)]
 struct CanvasCaptureMediaStreamTrackPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
     canvas: (),
-    #[webapi(method, name = "requestFrame", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
+    #[webapi(method, name = "requestFrame", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "CanvasCaptureMediaStreamTrack"), enumerable)]
     request_frame: (),
 }
 
@@ -294,47 +271,47 @@ struct AnimationTimelinePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AnimationPlaybackEvent, enumerable)]
 struct AnimationPlaybackEventPrototypeDeclaration {
-    #[webapi(accessor_property, name = "currentTime", getter = remaining_surface_getter, data = crate::util::v8str(scope, "AnimationPlaybackEvent"), enumerable)]
+    #[webapi(accessor_property, name = "currentTime", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AnimationPlaybackEvent"), enumerable)]
     current_time: (),
-    #[webapi(accessor_property, name = "timelineTime", getter = remaining_surface_getter, data = crate::util::v8str(scope, "AnimationPlaybackEvent"), enumerable)]
+    #[webapi(accessor_property, name = "timelineTime", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AnimationPlaybackEvent"), enumerable)]
     timeline_time: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AnimationEffect, enumerable)]
 struct AnimationEffectPrototypeDeclaration {
-    #[webapi(method, name = "getComputedTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "getComputedTiming", length = 0, callback = crate::context_bootstrap::animation_effect_get_computed_timing, enumerable)]
     get_computed_timing: (),
-    #[webapi(method, name = "getTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "getTiming", length = 0, callback = crate::context_bootstrap::animation_effect_get_timing, enumerable)]
     get_timing: (),
-    #[webapi(method, name = "updateTiming", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "AnimationEffect"), enumerable)]
+    #[webapi(method, name = "updateTiming", length = 0, callback = crate::context_bootstrap::animation_effect_update_timing, enumerable)]
     update_timing: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MIDIAccess, enumerable)]
 struct MIDIAccessPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
     inputs: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
     outputs: (),
-    #[webapi(accessor_property, name = "sysexEnabled", getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
+    #[webapi(accessor_property, name = "sysexEnabled", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
     sysex_enabled: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MIDIAccess"), enumerable)]
     onstatechange: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MIDIInput, enumerable)]
 struct MIDIInputPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MIDIInput"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MIDIInput"), enumerable)]
     onmidimessage: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MIDIInputMap, enumerable)]
 struct MIDIInputMapPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIInputMap"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIInputMap"), enumerable)]
     size: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIInputMap"), enumerable)]
     entries: (),
@@ -348,6 +325,8 @@ struct MIDIInputMapPrototypeDeclaration {
     keys: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIInputMap"), enumerable)]
     values: (),
+    #[webapi(alias = "entries", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -360,7 +339,7 @@ struct MIDIOutputPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MIDIOutputMap, enumerable)]
 struct MIDIOutputMapPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIOutputMap"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIOutputMap"), enumerable)]
     size: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIOutputMap"), enumerable)]
     entries: (),
@@ -374,26 +353,28 @@ struct MIDIOutputMapPrototypeDeclaration {
     keys: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIOutputMap"), enumerable)]
     values: (),
+    #[webapi(alias = "entries", symbol = "iterator")]
+    iterator: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MIDIPort, enumerable)]
 struct MIDIPortPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     connection: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     id: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     manufacturer: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     name: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     state: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     type_: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     version: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MIDIPort"), enumerable)]
     onstatechange: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MIDIPort"), enumerable, returns_promise)]
     close: (),
@@ -404,23 +385,23 @@ struct MIDIPortPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PaymentResponse, enumerable)]
 struct PaymentResponsePrototypeDeclaration {
-    #[webapi(accessor_property, name = "requestId", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "requestId", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     request_id: (),
-    #[webapi(accessor_property, name = "methodName", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "methodName", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     method_name: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     details: (),
-    #[webapi(accessor_property, name = "shippingAddress", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "shippingAddress", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     shipping_address: (),
-    #[webapi(accessor_property, name = "shippingOption", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "shippingOption", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     shipping_option: (),
-    #[webapi(accessor_property, name = "payerName", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "payerName", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     payer_name: (),
-    #[webapi(accessor_property, name = "payerEmail", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "payerEmail", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     payer_email: (),
-    #[webapi(accessor_property, name = "payerPhone", getter = remaining_surface_getter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, name = "payerPhone", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     payer_phone: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "PaymentResponse"), enumerable)]
     onpayerdetailchange: (),
     #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PaymentResponse"), enumerable, returns_promise)]
     complete: (),
@@ -433,43 +414,43 @@ struct PaymentResponsePrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::PressureObserver, enumerable)]
 struct PressureObserverPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     disconnect: (),
-    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable, returns_promise)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable, returns_promise)]
     observe: (),
-    #[webapi(method, name = "takeRecords", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, name = "takeRecords", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     take_records: (),
-    #[webapi(method, length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
+    #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "PressureObserver"), enumerable)]
     unobserve: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLFencedFrameElement, enumerable)]
 struct HTMLFencedFrameElementPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
     width: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
     height: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
     sandbox: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
     config: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLFencedFrameElement"), enumerable)]
     allow: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLCameraElement, enumerable)]
 struct HTMLCameraElementPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     error: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     oncancel: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     onerror: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     ontrack: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     track: (),
     #[webapi(method, name = "setConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "HTMLCameraElement"), enumerable)]
     set_constraints: (),
@@ -478,15 +459,15 @@ struct HTMLCameraElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLMicrophoneElement, enumerable)]
 struct HTMLMicrophoneElementPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     error: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     oncancel: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     onerror: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     ontrack: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     track: (),
     #[webapi(method, name = "setConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "HTMLMicrophoneElement"), enumerable)]
     set_constraints: (),
@@ -495,46 +476,46 @@ struct HTMLMicrophoneElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLGeolocationElement, enumerable)]
 struct HTMLGeolocationElementPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     onlocation: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     position: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     error: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     accuracymode: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     autolocate: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     watch: (),
-    #[webapi(accessor_property, name = "isValid", getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, name = "isValid", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     is_valid: (),
-    #[webapi(accessor_property, name = "invalidReason", getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, name = "invalidReason", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     invalid_reason: (),
-    #[webapi(accessor_property, name = "initialPermissionStatus", getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, name = "initialPermissionStatus", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     initial_permission_status: (),
-    #[webapi(accessor_property, name = "permissionStatus", getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, name = "permissionStatus", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     permission_status: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     onpromptaction: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     onpromptdismiss: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLGeolocationElement"), enumerable)]
     onvalidationstatuschange: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLUserMediaElement, enumerable)]
 struct HTMLUserMediaElementPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     onstream: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     stream: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     error: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     oncancel: (),
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     onerror: (),
     #[webapi(method, name = "setConstraints", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "HTMLUserMediaElement"), enumerable)]
     set_constraints: (),
@@ -543,17 +524,17 @@ struct HTMLUserMediaElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::MediaSession, enumerable)]
 struct MediaSessionPrototypeDeclaration {
-    #[webapi(accessor_property, getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     metadata: (),
-    #[webapi(accessor_property, name = "playbackState", getter = remaining_surface_getter, setter = remaining_surface_setter, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(accessor_property, name = "playbackState", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     playback_state: (),
-    #[webapi(method, name = "setActionHandler", length = 2, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setActionHandler", length = 2, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_action_handler: (),
-    #[webapi(method, name = "setCameraActive", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setCameraActive", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_camera_active: (),
-    #[webapi(method, name = "setMicrophoneActive", length = 1, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setMicrophoneActive", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_microphone_active: (),
-    #[webapi(method, name = "setPositionState", length = 0, callback = remaining_surface_method, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
+    #[webapi(method, name = "setPositionState", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "MediaSession"), enumerable)]
     set_position_state: (),
 }
 
@@ -638,7 +619,7 @@ pub(crate) fn install_remaining_surface_bindings<'s>(scope: &mut v8::PinScope<'s
         _ => {}
     }
     if interface == "PressureObserver" {
-        let getter = v8::FunctionTemplate::builder(remaining_surface_static_getter).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
+        let getter = v8::FunctionTemplate::builder(crate::context_bootstrap::bulk_surface::frozen_strings_getter_callback).data(v8str(scope, "cpu").into()).constructor_behavior(v8::ConstructorBehavior::Throw).build(scope);
         getter.set_class_name(v8str(scope, "get knownSources"));
         template.set_accessor_property(v8str(scope, "knownSources").into(), Some(getter), None, v8::PropertyAttribute::NONE);
     }

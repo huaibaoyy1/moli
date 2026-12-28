@@ -424,7 +424,7 @@ fn location_writable_attribute_setter_callback<'s>(
             let Some(scheme) = location_protocol_scheme(&value) else {
                 crate::context_bootstrap::throw_dom_exception_value(
                     scope,
-                    "The provided value is not a valid URL scheme.",
+                    &format!("'{value}' is an invalid protocol."),
                     "SyntaxError",
                 );
                 return;

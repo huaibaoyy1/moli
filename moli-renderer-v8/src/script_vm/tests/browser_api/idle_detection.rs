@@ -113,6 +113,6 @@ validationDetector.start().then(() => validationDetector.start()).catch(error =>
     assert_eq!(
         vm.eval("JSON.stringify(validationResults)")
             .expect("validation promises should settle"),
-        r#"["TypeError:Minimum threshold is 1 minute.","InvalidStateError:Idle detector is already started."]"#
+        r#"["TypeError:Failed to execute 'start' on 'IdleDetector': Minimum threshold is 1 minute.","InvalidStateError:Idle detector is already started."]"#
     );
 }

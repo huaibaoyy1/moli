@@ -29,9 +29,9 @@ struct SessionDescriptionJsonDeclaration<'scope> {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCSessionDescription, enumerable)]
 struct SessionDescriptionPrototypeDeclaration {
-    #[webapi(accessor_property, getter = description_attribute_getter, data = callback_data_index_value(scope, 0))]
+    #[webapi(accessor_property, getter = description_attribute_getter, setter = description_attribute_setter, data = callback_data_index_value(scope, 0))]
     r#type: (),
-    #[webapi(accessor_property, getter = description_attribute_getter, data = callback_data_index_value(scope, 1))]
+    #[webapi(accessor_property, getter = description_attribute_getter, setter = description_attribute_setter, data = callback_data_index_value(scope, 1))]
     sdp: (),
     #[webapi(method = "toJSON", length = 0, callback = description_to_json_callback)]
     to_json: (),
@@ -102,6 +102,31 @@ fn description_attribute_getter<'s>(
     }
 }
 
+/// `type`、`sdp` 都可为 null；`type` 不是合法枚举值时抛 `TypeError`，与 Chrome 一致。
+fn description_attribute_setter<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    let Some(slot) = callback_data_item(scope, &args, DESCRIPTION_SLOTS, "RTCSessionDescription attribute") else { return };
+    if get_private_value(scope, args.this(), slot).is_none() {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if args.get(0).is_null_or_undefined() {
+        let null = v8::null(scope);
+        crate::util::set_private_value(scope, args.this(), slot, null.into());
+        return;
+    }
+    let Some(value) = args.get(0).to_string(scope) else { return };
+    let text = value.to_rust_string_lossy(scope);
+    if slot == DESCRIPTION_TYPE_SLOT && !matches!(text.as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+        throw_type_error(scope, &format!("The provided value '{text}' is not a valid enum value of type RTCSdpType."));
+        return;
+    }
+    crate::util::set_private_value(scope, args.this(), slot, value.into());
+}
+
 fn description_to_json_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -126,14 +151,35 @@ fn description_init_member<'s>(scope: &mut v8::PinScope<'s, '_>, dictionary: Opt
     Some(Some(value.to_string(scope)?.into()))
 }
 
-/// 按 `{type, sdp}` 字典创建新的 RTCSessionDescription；成员读取抛错或原型不可用时返回 None。
-pub(super) fn copy_description<'s>(scope: &mut v8::PinScope<'s, '_>, source: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
-    let [sdp, kind] = ["sdp", "type"].map(|name| { let key = v8str(scope, name); source.get(scope, key.into()).and_then(|value| value.to_string(scope)) });
+/// 读取 `RTCSessionDescriptionInit` 参数，返回类型（缺省为 undefined）与 SDP；转换失败时异常已抛出。
+pub(super) fn read_init<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<(v8::Local<'s, v8::Value>, v8::Local<'s, v8::Value>)> {
+    let dictionary = match crate::webidl::dictionary_value(value, "RTCSessionDescriptionInit", crate::webidl::Context::argument("", 1)) {
+        Ok(dictionary) => dictionary,
+        Err(error) => { crate::webidl::throw_error(scope, &error); return None; }
+    };
+    let sdp = description_init_member(scope, dictionary, "sdp")?.unwrap_or_else(|| v8::String::empty(scope).into());
+    let Some(kind) = description_init_member(scope, dictionary, "type")? else { return Some((v8::undefined(scope).into(), sdp)) };
+    let text = kind.to_rust_string_lossy(scope);
+    if !matches!(text.as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+        throw_type_error(scope, &format!("Failed to read the 'type' property from 'RTCSessionDescriptionInit': The provided value '{text}' is not a valid enum value of type RTCSdpType."));
+        return None;
+    }
+    Some((kind, sdp))
+}
+
+/// 创建 `RTCSessionDescription`；原型不可用时返回 `None`。
+pub(super) fn new_description<'s>(scope: &mut v8::PinScope<'s, '_>, kind: &str, sdp: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let (kind, sdp) = (v8::String::new(scope, kind)?, v8::String::new(scope, sdp)?);
     let prototype = crate::context_bootstrap::ensure_intrinsic_interface_prototype(scope, "RTCSessionDescription").ok()?;
     let object = v8::Object::new(scope);
     object.set_prototype(scope, prototype.into())?;
-    SessionDescriptionObjectDeclaration::new(kind?.into(), sdp?.into()).initialize(scope, object).ok()?;
+    SessionDescriptionObjectDeclaration::new(kind.into(), sdp.into()).initialize(scope, object).ok()?;
     Some(object)
+}
+
+/// 描述对象保存的类型，不经过页面可改写的属性。
+pub(super) fn description_type<'s>(scope: &mut v8::PinScope<'s, '_>, description: v8::Local<'s, v8::Object>) -> String {
+    get_private_value(scope, description, DESCRIPTION_TYPE_SLOT).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default()
 }
 
 /// 读取描述对象保存的 SDP 文本，不经过页面可改写的属性。

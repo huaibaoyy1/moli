@@ -14,11 +14,12 @@ pub(crate) fn prepare_script_dispatch<'s>(
     let Some((event, initialized)) =
         event.and_then(|event| event_initialized(scope, event).map(|flag| (event, flag)))
     else {
-        throw_type_error(scope, "EventTarget.dispatchEvent requires an Event.");
+        throw_type_error(scope, "parameter 1 is not of type 'Event'.");
         return None;
     };
     if !initialized || event_is_dispatching(scope, event) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The event is uninitialized or already being dispatched.", "InvalidStateError");
+        let message = if initialized { "The event is already being dispatched." } else { "The event provided is uninitialized." };
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
         return None;
     }
     // Retaining a target keeps synthetic dispatch available. Each listener's

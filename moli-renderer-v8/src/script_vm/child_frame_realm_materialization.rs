@@ -331,7 +331,7 @@ impl ScriptVm {
         &mut self,
         execution_context_id: i64,
     ) -> (ChildRealmMaterializationBodyActivity, Result<()>) {
-        let mut activity = ChildRealmMaterializationBodyActivity::StateOnly;
+        let activity = ChildRealmMaterializationBodyActivity::StateOnly;
         #[cfg(feature = "devtools-protocol")]
         {
             let binding_names = self

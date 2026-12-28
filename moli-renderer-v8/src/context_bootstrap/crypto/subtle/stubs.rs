@@ -1,28 +1,51 @@
 use super::*;
 
-/// 为尚未实现的 SubtleCrypto Promise API 保持浏览器可观察的返回形态。
-///
-/// # 参数
-/// - `scope`：当前 V8 作用域。
-/// - `args`：调用参数与 receiver；stub 不读取参数。
-/// - `rv`：用于返回已兑现 Promise 或非法 receiver 的 rejected Promise。
-/// # 返回
-/// 无返回值；有效 receiver 得到兑现为 `undefined` 的 Promise。
-/// # 错误
-/// 非法 receiver 通过 rejected Promise 报告 TypeError，不同步抛出。
-/// # 调用注意事项
-/// 仅用于异步 SubtleCrypto surface；不要用于同步 WebIDL 成员。
-pub(crate) fn crypto_subtle_promise_stub_callback<'s>(
+/// `encapsulateBits` 与 `encapsulateKey`。
+pub(crate) fn crypto_subtle_encapsulate_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !subtle_crypto_receiver_is_valid(scope, &args, &mut rv) {
+    reject_encapsulation(scope, &args, &mut rv, "encapsulate");
+}
+
+/// `decapsulateBits` 与 `decapsulateKey`，第三个参数为密文。
+pub(crate) fn crypto_subtle_decapsulate_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    reject_encapsulation(scope, &args, &mut rv, "decapsulate");
+}
+
+/// 按 Chrome 的检查顺序拒绝密钥封装。
+///
+/// shortcut: 没有 ML-KEM 后端，也就生成不出可用的密钥，因此所有调用都会在密钥检查前后被拒绝；
+/// 接入后端时在密钥算法匹配后执行真实运算。
+fn reject_encapsulation<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+    rv: &mut v8::ReturnValue<'_, v8::Value>,
+    operation: &'static str,
+) {
+    if !subtle_crypto_receiver_is_valid(scope, args, rv) {
         return;
     }
-    let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
-        rv.set(v8::undefined(scope).into());
-        return;
+    let rejection = if subtle_crypto_key_arg(scope, args, 1).is_err() {
+        WebCryptoRejection::key_argument(1)
+    } else if operation == "decapsulate" && !buffer_source_value_is_acceptable(args.get(2)) {
+        WebCryptoRejection::BufferArgument
+    } else {
+        match crypto_algorithm_name(scope, args.get(0)) {
+            Ok(name) if matches!(name.as_str(), "ml-kem-768" | "ml-kem-1024") => {
+                WebCryptoRejection::InvalidAccess.text("key.algorithm does not match that of operation")
+            }
+            Ok(name) => match key_algorithm(&name, operation) {
+                Ok(algorithm) => WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), operation),
+                Err(rejection) => rejection,
+            },
+            Err(rejection) => rejection,
+        }
     };
-    promise.resolve(scope, v8::undefined(scope).into());
+    set_rejected_webcrypto_promise(scope, rv, rejection);
 }

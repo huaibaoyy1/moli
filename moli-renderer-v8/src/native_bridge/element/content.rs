@@ -856,13 +856,13 @@ pub(in crate::native_bridge) fn node_inner_html_getter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "innerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
     if !is_element_or_shadow_root_receiver(runtime, handle) {
-        crate::webidl::throw_type_error(scope, "innerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     }
@@ -885,7 +885,7 @@ pub(in crate::native_bridge) fn node_outer_html_getter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "outerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     };
@@ -895,7 +895,7 @@ pub(in crate::native_bridge) fn node_outer_html_getter_function<'s>(
         .node(handle)
         .is_some_and(Node::is_element)
     {
-        crate::webidl::throw_type_error(scope, "outerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     }
@@ -924,7 +924,7 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "outerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -933,7 +933,7 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
         .node(handle)
         .is_some_and(Node::is_element)
     {
-        crate::webidl::throw_type_error(scope, "outerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
     let value = args.get(0);
@@ -971,12 +971,12 @@ pub(in crate::native_bridge) fn node_inner_html_setter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "innerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
     if !is_element_or_shadow_root_receiver(runtime, handle) {
-        crate::webidl::throw_type_error(scope, "innerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
     let value = args.get(0);
@@ -1024,9 +1024,45 @@ pub(in crate::native_bridge) fn node_set_html_unsafe_callback<'s>(
     let Some(html) = trusted_html_sink_string(scope, runtime_ptr, args.get(0), sink) else {
         return;
     };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_unsafe_options(scope, args.get(1)) else {
+        return;
+    };
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
         let runtime = unsafe { &mut *runtime_ptr };
-        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html);
+        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html, sanitizer.as_ref());
+    });
+}
+
+/// `Element.setHTML()` 与 `ShadowRoot.setHTML()`：清洗后替换内容，配置不能放行脚本。
+pub(in crate::native_bridge) fn node_set_html_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    _rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, args.this()) else {
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    };
+    if !is_element_or_shadow_root_receiver(unsafe { &*runtime_ptr }, handle) {
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if args.length() == 0 {
+        crate::webidl::throw_type_error(scope, "1 argument required, but only 0 present.");
+        return;
+    }
+    let Some(html) = args.get(0).to_string(scope).map(|html| html.to_rust_string_lossy(scope)) else {
+        return;
+    };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_options(scope, args.get(1)) else {
+        return;
+    };
+    // 脚本元素的内容就是代码，标准要求直接忽略。
+    if unsafe { &*runtime_ptr }.dom_host().node(handle).and_then(|node| node.as_element()).is_some_and(|element| element.is_script_element()) {
+        return;
+    }
+    custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
+        let _ = unsafe { &mut *runtime_ptr }.set_html_unsafe(scope, runtime_ptr, handle, &html, Some(&sanitizer));
     });
 }
 
@@ -1052,6 +1088,10 @@ pub(in crate::native_bridge) fn node_get_html_callback<'s>(
             "Failed to execute 'getHTML' on 'Element': Illegal invocation.",
         );
         rv.set_undefined();
+        return;
+    }
+    if !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::webidl::throw_type_error(scope, "The provided value is not of type 'GetHTMLOptions'.");
         return;
     }
     let (serializable_shadow_roots, explicit_shadow_roots) =
@@ -1203,7 +1243,7 @@ pub(in crate::native_bridge) fn node_outer_text_setter_function<'s>(
             scope,
             "NoModificationAllowedError",
             7,
-            "Cannot set outerText on a detached element.",
+            "The element has no parent.",
         );
         return;
     };

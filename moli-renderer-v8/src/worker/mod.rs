@@ -16,7 +16,10 @@ mod file_reading_tasks;
 mod global_scope;
 pub(crate) mod global_count;
 pub(crate) mod init_scripts;
-pub(crate) use global_scope::build_worker_performance_template;
+pub(crate) use global_scope::{WORKER_GLOBAL_PERFORMANCE_SLOT, build_worker_performance_template};
+pub(crate) use global_scope::service_worker_cookie_source;
+pub(crate) use global_scope::worker_fetch_callback;
+pub(crate) use global_scope::worker_report_error_callback;
 mod handle;
 #[cfg(feature = "devtools-protocol")]
 mod inspector_task_runner;
@@ -44,8 +47,8 @@ pub(crate) use global_scope::{
     register_worker_webcrypto_task, register_worker_websocket, reserve_nested_worker_context,
     send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity, start_worker_message_port_tasks,
     try_worker_xhr_abort_callback, try_worker_xhr_reschedule_timeout_after_timeout_change,
-    try_worker_xhr_send_callback, worker_allows_eval_code_generation_by_csp,
-    worker_allows_trusted_type_policy_name, worker_allows_trusted_types_eval,
+    try_worker_xhr_send_callback, worker_allows_wasm_code_generation_by_csp, worker_check_eval_code_generation_by_csp,
+    worker_check_trusted_type_policy_creation, worker_allows_trusted_types_eval,
     worker_broadcast_channel_registry, worker_broadcast_channel_storage_key,
     worker_broadcast_channel_wake_sender, worker_broadcast_channel_wrapper,
     worker_current_script_url, worker_global_is_closed, worker_global_origin,

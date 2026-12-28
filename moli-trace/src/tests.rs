@@ -23,13 +23,13 @@ fn diagnostic_build_boundary() {
     if std::env::var_os("MOLI_TRACE_BOUNDARY_CHILD").is_none() {
         let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
         cmd.args(["--exact", "tests::diagnostic_build_boundary"]).env("MOLI_TRACE_BOUNDARY_CHILD", "1");
-        for key in ["MOLI_CDP_NAV_TIMING", "MOLI_CDP_RUNTIME_TRACE", "MOLI_CMD_PROBE", "MOLI_V8_EXCEPTION_PROBE", "MOLI_DOM_BINDING_TIMING", "MOLI_DEFER_WAIT_PROBE", "MOLI_DCL_WAIT_PROBE", "MOLI_MODULE_LOAD_TRACE", "MOLI_WINDOW_MESSAGE_TRACE", "MOLI_STYLE_INVALIDATION_TRACE", "MOLI_CPU_PROFILE", "MOLI_DISABLE_PARSER_MODULE_DEPENDENCY_PREWARM"] { cmd.env(key, "1"); }
+        for key in ["MOLI_CDP_NAV_TIMING", "MOLI_CDP_RUNTIME_TRACE", "MOLI_CMD_PROBE", "MOLI_DOM_BINDING_TIMING", "MOLI_DEFER_WAIT_PROBE", "MOLI_DCL_WAIT_PROBE", "MOLI_MODULE_LOAD_TRACE", "MOLI_WINDOW_MESSAGE_TRACE", "MOLI_STYLE_INVALIDATION_TRACE", "MOLI_CPU_PROFILE", "MOLI_DISABLE_PARSER_MODULE_DEPENDENCY_PREWARM"] { cmd.env(key, "1"); }
         let result = cmd.output().unwrap();
         assert!(result.status.success(), "child failed: {}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
         return;
     }
     let enabled = cfg!(debug_assertions);
-    for flag in [cdp_nav_timing_enabled(), cdp_runtime_trace_enabled(), command_probe_enabled(), v8_exception_probe_enabled(), dom_binding_timing_enabled(), promise_hook_trace_enabled(), defer_wait_probe_enabled(), dcl_wait_probe_enabled(), module_load_trace_enabled(), window_message_trace_enabled(), style_invalidation_trace_enabled(), cpu_profile_enabled()] { assert_eq!(flag, enabled); }
+    for flag in [cdp_nav_timing_enabled(), cdp_runtime_trace_enabled(), command_probe_enabled(), dom_binding_timing_enabled(), promise_hook_trace_enabled(), defer_wait_probe_enabled(), dcl_wait_probe_enabled(), module_load_trace_enabled(), window_message_trace_enabled(), style_invalidation_trace_enabled(), cpu_profile_enabled()] { assert_eq!(flag, enabled); }
     assert_eq!(parser_module_dependency_prewarm_enabled(), !enabled);
     record_dom_binding_operation("appendChild", Duration::from_micros(7));
     let stats = take_dom_binding_operation_stats();

@@ -1,0 +1,39 @@
+glare â†’ undefined
+have-remote-offer null b negotiationneeded stable,a signalingstatechange have-local-offer,a icegatheringstatechange have-local-offer,b signalingstatechange have-local-offer,b icegatheringstatechange have-local-offer,b signalingstatechange stable,b signalingstatechange have-remote-offer
+remote rollback in local â†’ undefined
+local rollback â†’ stablenull
+SLD offer nocreate â†’ InvalidModificationError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The SDP does not match the previously generated SDP for this type
+SLD empty offer â†’ undefined
+SLD answer stable â†’ InvalidModificationError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The SDP does not match the previously generated SDP for this type
+SLD answer stable empty â†’ InvalidStateError: Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The type of the description does not match the expected signaling state.
+munged â†’ have-local-offer
+munged ufrag â†’ have-local-offer
+no ufrag â†’ InvalidAccessError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote offer sdp: Called with SDP without ice-ufrag and ice-pwd.
+no pwd â†’ InvalidAccessError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote offer sdp: Called with SDP without ice-ufrag and ice-pwd.
+no mid â†’ have-remote-offer 0 Infinity
+no setup â†’ have-remote-offer 0 Infinity
+no bundle â†’ have-remote-offer 0 Infinity
+no maxmsg â†’ have-remote-offer 0 Infinity
+LF â†’ have-remote-offer 0 Infinity
+no end nl â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription. a=max-message-size:262144 Invalid SDP line.
+junk line â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription. zzz Invalid SDP line.
+bad fp â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription. a=fingerprint:sha-256 zz Failed to create fingerprint from the digest.
+no s â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription.  Expect line: s=
+no t â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription.  Expect line: t=
+min â†’ have-remote-offer 0 null
+bad o â†’ OperationError: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to parse SessionDescription. o=zz Expects 6 fields.
+rep 6,RTCStatsReport,function,,true,false,true,2,RTCStatsReport Iterator,false,[object RTCStatsReport]
+objectstringtruefalse
+getStats bad â†’ TypeError: Failed to execute 'getStats' on 'RTCPeerConnection': parameter 1 is not of type 'MediaStreamTrack'.
+getStats foreign â†’ InvalidAccessError: Failed to execute 'getStats' on 'RTCPeerConnection': There is no sender or receiver for the track.
+answer cb â†’ InvalidStateError: PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer.
+srd cb â†’ okcb
+dcclose closing
+closeclosed closed
+pcclose connecting
+closeclosed,ycloseclosed closed
+tr [object RTCDTMFSender],,,,,,,
+dir bad â†’ TypeError: Failed to set the 'direction' property on 'RTCRtpTransceiver': Invalid RTCRtpTransceiverDirection.
+dir closed â†’ InvalidStateError: Failed to set the 'direction' property on 'RTCRtpTransceiver': The peer connection is closed.
+closed tr stopped true stopped live
+cert true d7:5b:37

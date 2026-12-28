@@ -22,33 +22,33 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_primary_key_
         return;
     };
     let cursor = args.this();
+    if !require_cursor_transaction(scope, cursor, None) {
+        return;
+    }
     if !cursor_source_is_index(scope, cursor) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The source is not an index.", "InvalidAccessError");
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor's source is not an index.", "InvalidAccessError");
         return;
     }
-    let current = cursor_position(scope, cursor);
-    if current < 0 {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        return;
-    }
-    let key = match parse_continue_primary_key_key(scope, parsed.key, "key") {
-        Some(key) => key,
-        None => return,
-    };
-    let primary_key = match parse_continue_primary_key_key(scope, parsed.primary_key, "primary key")
-    {
-        Some(key) => key,
-        None => return,
-    };
     let direction = cursor_direction_from_cursor(scope, cursor);
     if direction.is_unique() {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "continuePrimaryKey is not valid for unique cursors.", "InvalidAccessError");
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor's direction is not 'next' or 'prev'.", "InvalidAccessError");
         return;
     }
+    let Some(current) = require_cursor_position(scope, cursor) else {
+        return;
+    };
+    let key = match parse_continue_primary_key_key(scope, parsed.key) {
+        Some(key) => key,
+        None => return,
+    };
+    let primary_key = match parse_continue_primary_key_key(scope, parsed.primary_key) {
+        Some(key) => key,
+        None => return,
+    };
     if !target_is_after_current_cursor(
         scope,
         cursor,
-        current as usize,
+        current,
         direction,
         &key,
         &primary_key,
@@ -58,7 +58,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_primary_key_
     let next = next_primary_key_cursor_position(
         scope,
         cursor,
-        current as usize,
+        current,
         direction,
         &key,
         &primary_key,

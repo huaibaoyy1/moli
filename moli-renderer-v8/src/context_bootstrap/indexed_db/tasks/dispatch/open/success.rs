@@ -20,6 +20,6 @@ pub(super) fn finish_open_success<'s>(
         "readyState",
         done,
     );
-    let _ = dispatch_idb_named_event(scope, request, "success", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, request, "success");
     release_request_dispatch_refs(scope, request);
 }

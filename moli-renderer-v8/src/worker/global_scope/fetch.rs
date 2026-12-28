@@ -1762,7 +1762,7 @@ pub(in crate::worker) fn make_rejected_promise_with_value<'s>(
     promise
 }
 
-pub(in crate::worker) fn worker_fetch_callback<'s>(
+pub(crate) fn worker_fetch_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,

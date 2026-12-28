@@ -7,15 +7,9 @@ use url::Url;
 
 #[derive(WebApiObject)]
 #[webapi(plain, scope_lifetime = 'scope)]
-struct DetachedDocumentObjectDeclaration<'scope, 'tag> {
+struct DetachedDocumentObjectDeclaration<'scope> {
     #[webapi(prototype)]
     prototype: v8::Local<'scope, v8::Object>,
-
-    #[webapi(to_string_tag)]
-    to_string_tag: Option<&'tag str>,
-
-    #[webapi(data_property, readonly)]
-    location: v8::Local<'scope, v8::Value>,
 }
 
 fn detached_document_bridge_prototype_name(kind: &str) -> &'static str {
@@ -41,18 +35,15 @@ fn detached_document_constructor_name(kind: &str) -> &'static str {
 fn new_detached_document_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     kind: &str,
-    to_string_tag: Option<&str>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let prototype = global_constructor_prototype(scope, detached_document_constructor_name(kind))
         .or_else(|| {
         bridge_prototype_object(scope, detached_document_bridge_prototype_name(kind))
     })?;
-    let document =
-        DetachedDocumentObjectDeclaration::new(prototype, to_string_tag, v8::null(scope).into())
-            .bind(scope)
-            .ok()?;
+    let document = DetachedDocumentObjectDeclaration::new(prototype).bind(scope).ok()?;
     web_api_interfaces::initialize(scope, document, detached_document_constructor_name(kind))
         .ok()?;
+    crate::context_bootstrap::install_public_location_accessor(scope, document);
     Some(document)
 }
 
@@ -96,14 +87,7 @@ fn new_detached_document_shell<'s>(
     content_type: &str,
     url: Url,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let to_string_tag = if kind == "html" {
-        Some("HTMLDocument")
-    } else if kind == "plain" {
-        Some("Document")
-    } else {
-        Some("XMLDocument")
-    };
-    let document = new_detached_document_object(scope, kind, to_string_tag)?;
+    let document = new_detached_document_object(scope, kind)?;
     let state = new_detached_state_object(scope, "document", 9, "#document")?;
     let _ = state.set(
         scope,

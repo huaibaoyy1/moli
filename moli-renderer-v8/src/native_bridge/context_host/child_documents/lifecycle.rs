@@ -22,7 +22,7 @@ use crate::{
     },
     native_bridge::document::DETACHED_STATE_SLOT,
     util::{
-        call_object_method, context_host_ptr_from_global_bridge, get_private_object, v8_string,
+        context_host_ptr_from_global_bridge, get_private_object, v8_string,
         v8str,
     },
 };
@@ -914,7 +914,7 @@ impl JsContextHost {
 
         dispatch_pagehide_for_runtime_owner(scope, window);
         if let Some(event) = construct_original_event(scope, "visibilitychange") {
-            let _ = call_object_method(scope, document, "dispatchEvent", &[event.into()]);
+            let _ = crate::window_host::dispatch_trusted_event_value(scope, document, event.into());
         }
         dispatch_unload_for_runtime_owner(scope, window);
         let _ = unsafe { &mut *host_ptr }

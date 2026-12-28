@@ -20,7 +20,7 @@ const WORKER_CROSS_ORIGIN_ISOLATED_SLOT: &str = "__moliWorkerCrossOriginIsolated
 
 /// `WorkerGlobalScope.prototype` 上的只读访问器；`self` 须排在最前，与浏览器的属性顺序一致。
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalStatePrototypeDeclaration {
     #[webapi(accessor_property = "self", getter = worker_global_state_getter, data = v8str(scope, "self"))]
     self_value: (),
@@ -47,10 +47,52 @@ const WORKER_GLOBAL_SCOPE_ORDER: &[&str] = &[
     "atob", "btoa", "queueMicrotask", "reportError", "structuredClone", "clearInterval", "clearTimeout", "setInterval", "setTimeout",
 ];
 
+/// 三种 Worker 全局对象自身成员的顺序，取自 Chrome 156。
+const DEDICATED_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "name", "onmessage", "onmessageerror", "cancelAnimationFrame", "close", "postMessage", "requestAnimationFrame", "onrtctransform",
+    "webkitRequestFileSystem", "webkitRequestFileSystemSync", "webkitResolveLocalFileSystemSyncURL", "webkitResolveLocalFileSystemURL",
+];
+const SHARED_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "name", "onconnect", "close", "webkitRequestFileSystem", "webkitRequestFileSystemSync", "webkitResolveLocalFileSystemSyncURL", "webkitResolveLocalFileSystemURL",
+];
+const SERVICE_WORKER_OWN_ORDER: &[&str] = &[
+    "console", "clients", "registration", "serviceWorker", "onactivate", "onfetch", "oninstall", "onmessage", "onmessageerror", "onsync", "cookieStore", "oncookiechange", "skipWaiting",
+    "onbackgroundfetchsuccess", "onbackgroundfetchfail", "onbackgroundfetchabort", "onbackgroundfetchclick", "onperiodicsync", "onnotificationclick", "onnotificationclose", "onabortpayment",
+    "oncanmakepayment", "onpaymentrequest", "onpush", "onpushsubscriptionchange",
+];
+
+/// 旧文件系统接口：方法名与必填参数个数。
+const WORKER_LEGACY_FILE_SYSTEM_METHODS: &[(&str, i32)] = &[
+    ("webkitRequestFileSystem", 2), ("webkitRequestFileSystemSync", 2), ("webkitResolveLocalFileSystemSyncURL", 1), ("webkitResolveLocalFileSystemURL", 2),
+];
+
+/// 在专用与共享 Worker 的全局对象上安装旧文件系统方法。
+fn install_worker_legacy_file_system_methods<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, interface: &'static str) {
+    for (name, length) in WORKER_LEGACY_FILE_SYSTEM_METHODS {
+        let data = v8str(scope, name).into();
+        let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, v8::MapFnTo::map_fn_to(worker_legacy_file_system_callback), *length, Some(data), interface, name, 2) else { continue };
+        let _ = global.define_own_property(scope, v8str(scope, name).into(), function.into(), v8::PropertyAttribute::NONE);
+    }
+}
+
+/// shortcut: 没有真实的旧文件系统，异步方法不回调、同步方法抛 SecurityError；页面真正用到时再接 OPFS。
+fn worker_legacy_file_system_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    let required = WORKER_LEGACY_FILE_SYSTEM_METHODS.iter().find(|(method, _)| *method == name).map_or(0, |(_, length)| *length);
+    if args.length() < required { moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length()); return; }
+    let callback = match name.as_str() { "webkitRequestFileSystem" => Some(2), "webkitResolveLocalFileSystemURL" => Some(1), _ => None };
+    if let Some(index) = callback.filter(|index| !args.get(*index).is_undefined() && !args.get(*index).is_object()) {
+        throw_type_error(scope, &format!("parameter {} is not of type 'Object'.", index + 1));
+        return;
+    }
+    if name.contains("Sync") {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.", "SecurityError");
+    }
+}
+
 /// 给可替换的成员（`performance`、`scheduler`）赋值：在全局对象上建立普通数据属性，原 getter 仍返回原对象；`data` 为属性名。
 fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    if !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Ok(name) = v8::Local::<v8::Name>::try_from(args.data()) else { return };
     let _ = global.define_own_property(scope, name, args.get(0), v8::PropertyAttribute::NONE);
 }
@@ -58,14 +100,12 @@ fn worker_global_replaceable_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 /// `WorkerGlobalScope.scheduler` 的缓存槽，首次读取时创建。
 const WORKER_SCHEDULER_SLOT: &str = "__moliWorkerScheduler";
 
-/// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 不是当前全局对象时抛 TypeError。
+/// 读取 Worker 全局对象的状态与平台对象，`navigator`、`indexedDB` 首次读取时创建；`data` 为属性名，receiver 由声明校验。
 fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    let this = args.this();
-    // 直接写变量名读取时 receiver 可能是 undefined 对应的全局代理，二者严格相等。
-    if !this.strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
     let slot = match args.data().to_rust_string_lossy(scope).as_str() {
         "self" => { rv.set(global.into()); return; }
+        "name" => return rv.set(get_private_value(scope, global, WORKER_GLOBAL_NAME_SLOT).unwrap_or_else(|| v8::String::empty(scope).into())),
         "location" => return rv.set(get_private_value(scope, global, crate::context_bootstrap::WORKER_GLOBAL_LOCATION_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
         "performance" => return rv.set(get_private_value(scope, global, performance::WORKER_GLOBAL_PERFORMANCE_SLOT).unwrap_or_else(|| v8::undefined(scope).into())),
         "indexedDB" => { if let Some(factory) = crate::context_bootstrap::ensure_indexed_db_runtime_state(scope) { rv.set(factory.into()); } return; }
@@ -90,16 +130,21 @@ fn worker_global_state_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     rv.set_bool(get_private_value(scope, global, slot).is_some_and(|value| value.is_true()));
 }
 
+/// Worker 全局对象上保存名字的私有槽。
+const WORKER_GLOBAL_NAME_SLOT: &str = "__moliWorkerGlobalName";
+
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(plain, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalNameDeclaration {
-    #[webapi(data_property, enumerable)]
-    name: String,
+    #[webapi(slot = WORKER_GLOBAL_NAME_SLOT)]
+    value: String,
+    #[webapi(accessor_property, enumerable, getter = worker_global_state_getter, setter = worker_global_replaceable_setter, data = v8str(scope, "name"))]
+    name: (),
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
-struct DedicatedWorkerGlobalMethodsDeclaration {
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
+struct ClosableWorkerGlobalMethodsDeclaration {
     #[webapi(method, callback = worker_close_callback, length = 0)]
     close: (),
 }
@@ -114,14 +159,7 @@ struct DedicatedWorkerStorageConstantsDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "SharedWorkerGlobalScope", enumerable)]
-struct SharedWorkerGlobalMethodsDeclaration {
-    #[webapi(method, callback = worker_close_callback, length = 0)]
-    close: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalCommonOperationsDeclaration {
     #[webapi(
         method = "structuredClone",
@@ -129,7 +167,7 @@ struct WorkerGlobalCommonOperationsDeclaration {
         length = 1
     )]
     structured_clone: (),
-    #[webapi(method, callback = worker_fetch_callback, length = 1)]
+    #[webapi(method, callback = worker_fetch_callback, length = 1, returns_promise)]
     fetch: (),
     #[webapi(method = "reportError", callback = worker_report_error_callback, length = 1)]
     report_error: (),
@@ -137,13 +175,10 @@ struct WorkerGlobalCommonOperationsDeclaration {
     import_scripts: (),
 }
 
-/// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；缺参数或 receiver 不对时抛 TypeError。
-fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let global = scope.get_current_context().global(scope);
-    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { throw_type_error(scope, "Illegal invocation"); return; }
-    if args.length() == 0 { throw_type_error(scope, "Failed to execute 'reportError' on 'WorkerGlobalScope': 1 argument required, but only 0 present."); return; }
+/// `WorkerGlobalScope.reportError(e)`：按未捕获异常处理，先派发 `error` 事件，未被取消再通知创建者；receiver 与参数个数由声明校验。
+pub(crate) fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
     let message = v8::Exception::create_message(scope, args.get(0));
-    let mut report = crate::exception_reporting::build_exception_report_without_stack(scope, Some(args.get(0)), Some(message));
+    let mut report = crate::exception_reporting::build_exception_report(scope, Some(args.get(0)), Some(message));
     report.exception.get_or_insert_with(|| v8::Global::new(scope, args.get(0)));
     let _ = crate::worker::dispatch_current_worker_callback_exception(scope, report);
 }
@@ -152,16 +187,15 @@ fn worker_report_error_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 const WORKER_FONTS_SLOT: &str = "__moliWorkerFonts";
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalFontsDeclaration {
     #[webapi(accessor_property, getter = worker_fonts_getter_callback)]
     fonts: (),
 }
 
-/// `WorkerGlobalScope.fonts`：返回当前 Worker 唯一的 FontFaceSet；receiver 不是 Worker 全局时抛 TypeError。
+/// `WorkerGlobalScope.fonts`：返回当前 Worker 唯一的 FontFaceSet；receiver 由声明校验。
 fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let global = scope.get_current_context().global(scope);
-    if !args.this().is_null_or_undefined() && !args.this().strict_equals(global.into()) { crate::util::throw_type_error(scope, "Illegal invocation"); return; }
     let fonts = get_private_value(scope, global, WORKER_FONTS_SLOT).or_else(|| {
         let fonts = crate::context_bootstrap::new_font_face_set(scope)?;
         set_private_value(scope, global, WORKER_FONTS_SLOT, fonts.into());
@@ -171,12 +205,13 @@ fn worker_fonts_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalCreateImageBitmapDeclaration {
     #[webapi(
         method = "createImageBitmap",
-        callback = worker_create_image_bitmap_callback,
-        length = 1
+        callback = crate::context_bootstrap::window_create_image_bitmap_callback,
+        length = 1,
+        returns_promise
     )]
     create_image_bitmap: (),
 }
@@ -250,7 +285,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
             state.secure_context && state.policy_context.cross_origin_isolated,
         )
     };
-    scope.get_current_context().install_shared_array_buffer(cross_origin_isolated);
+    moli_v8_platform::install_isolation_policy(&scope.get_current_context(), cross_origin_isolated);
     WorkerGlobalBootstrapPropertiesDeclaration::new(
         external,
         cross_origin_isolated,
@@ -259,6 +294,9 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     )
     .initialize(scope, global)
     .map_err(|error| anyhow!("failed to initialize worker global bootstrap properties: {error}"))?;
+    if state.borrow().audio_worklet.is_some() {
+        return audio_worklet::install(scope, global, secure_context, cross_origin_isolated, worker_templates);
+    }
     install_worker_global_scope_constructors(scope, global, &global_kind, worker_templates)?;
     let worker_prototype = global_constructor_prototype(scope, "WorkerGlobalScope")
         .ok_or_else(|| anyhow!("WorkerGlobalScope prototype missing"))?;
@@ -273,10 +311,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     if secure_context { crate::context_bootstrap::install_worker_gpu_constants(scope, global); }
     install_worker_performance(scope, global)?;
     crate::context_bootstrap::install_trusted_types_runtime_state(scope, global)?;
-    let require_trusted_types_for_script =
-        crate::content_security_policy::content_security_policy_requires_trusted_types_for_script(
-            &state.borrow().content_security_policies,
-        );
     // V8 bypasses the callback for primitive strings unless this fast path is disabled.
     let has_string_code_generation_policy = {
         let state = state.borrow();
@@ -288,9 +322,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
             .get_current_context()
             .set_allow_generation_from_strings(false);
     }
-    if require_trusted_types_for_script {
-        crate::context_bootstrap::install_trusted_types_eval_runtime_state(scope, global)?;
-    }
     crate::context_bootstrap::install_webassembly_runtime_state(scope, global)?;
     if matches!(
         global_kind,
@@ -298,7 +329,6 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     ) {
         install_service_worker_extendable_event_constructors(scope, global)?;
     }
-    crate::context_bootstrap::initialize_worker_fetch_realm_state(scope, global)?;
     let subtle_crypto_available = secure_context;
     crate::context_bootstrap::initialize_worker_crypto_realm_state(
         scope,
@@ -315,8 +345,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         .clone();
     crate::context_bootstrap::install_worker_navigator_runtime_state(scope, global, &identity)?;
     crate::context_bootstrap::install_worker_base64_runtime_state(scope, worker_prototype)?;
-    install_simple_event_target_methods(scope, global, WORKER_GLOBAL_LISTENERS_SLOT, false);
-    install_simple_event_target_ordered_handlers(scope, global);
+    install_simple_event_target_methods(scope, global, WORKER_GLOBAL_LISTENERS_SLOT);
     let script_url = state.borrow().current_script_url.clone();
     let origin = script_url
         .as_ref()
@@ -344,20 +373,20 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     match &global_kind {
         crate::worker::thread::WorkerGlobalKind::Dedicated { name } => {
             set_worker_global_name_prop(scope, global, name)?;
-            DedicatedWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
+            ClosableWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
             DedicatedWorkerGlobalPostMessageDeclaration::default()
                 .initialize(scope, global)
                 .map_err(|error| anyhow!("failed to initialize worker postMessage: {error}"))?;
         }
         crate::worker::thread::WorkerGlobalKind::Shared { name, .. } => {
             set_worker_global_name_prop(scope, global, name)?;
+            ClosableWorkerGlobalMethodsDeclaration::default().initialize(scope, global)?;
         }
         crate::worker::thread::WorkerGlobalKind::Service {
             registration_id,
             version_id,
             scope_url,
         } => {
-            set_worker_global_name_prop(scope, global, "")?;
             install_service_worker_global_runtime(
                 scope,
                 global,
@@ -391,6 +420,20 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     for name in WORKER_GLOBAL_SCOPE_ORDER {
         crate::util::move_own_property(scope, worker_prototype, worker_prototype, v8str(scope, name).into());
     }
+    let own_order = match &global_kind {
+        crate::worker::thread::WorkerGlobalKind::Dedicated { .. } => {
+            install_worker_legacy_file_system_methods(scope, global, "DedicatedWorkerGlobalScope");
+            DEDICATED_WORKER_OWN_ORDER
+        }
+        crate::worker::thread::WorkerGlobalKind::Shared { .. } => {
+            install_worker_legacy_file_system_methods(scope, global, "SharedWorkerGlobalScope");
+            SHARED_WORKER_OWN_ORDER
+        }
+        crate::worker::thread::WorkerGlobalKind::Service { .. } => SERVICE_WORKER_OWN_ORDER,
+    };
+    for name in own_order {
+        crate::util::move_own_property(scope, global, global, v8str(scope, name).into());
+    }
 
     crate::context_bootstrap::exposed_interfaces::capture_eager_intrinsic_interfaces(
         scope, global, realm_kind,
@@ -403,9 +446,7 @@ fn set_worker_global_name_prop<'s>(
     global: v8::Local<'s, v8::Object>,
     name: &str,
 ) -> Result<()> {
-    // WorkerGlobalScope.name is [Replaceable] readonly in IDL. Browsers expose
-    // an own global property whose assignment becomes a normal enumerable data
-    // property, which WPT observes through Object.getOwnPropertyDescriptor.
+    // [Replaceable] 只读属性：初始是访问器，赋值后变成普通数据属性。
     WorkerGlobalNameDeclaration::new(name.to_owned())
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize worker global `name`: {error}"))
@@ -420,29 +461,12 @@ fn install_worker_create_image_bitmap<'s>(
         .map_err(|error| anyhow!("failed to initialize createImageBitmap: {error}"))
 }
 
-fn worker_create_image_bitmap_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(resolver) = v8::PromiseResolver::new(scope) else {
-        rv.set_undefined();
-        return;
-    };
-    let promise = resolver.get_promise(scope);
-    let reason = worker_dom_exception_value(
-        scope,
-        "The source image could not be decoded.",
-        "InvalidStateError",
-    );
-    let _ = resolver.reject(scope, reason);
-    rv.set(promise.into());
-}
-
 pub(in crate::worker) struct PreparedWorkerGlobalScopeTemplates {
     event_target: v8::Global<v8::FunctionTemplate>,
-    worker: v8::Global<v8::FunctionTemplate>,
-    specific_worker: v8::Global<v8::FunctionTemplate>,
+    /// `WorkerGlobalScope`；音频线程为 `WorkletGlobalScope`。
+    pub(super) worker: v8::Global<v8::FunctionTemplate>,
+    /// 具体类型的全局接口。
+    pub(super) specific_worker: v8::Global<v8::FunctionTemplate>,
 }
 
 impl PreparedWorkerGlobalScopeTemplates {
@@ -477,16 +501,18 @@ fn worker_global_scope_interface(
 pub(in crate::worker) fn prepare_worker_global_scope_templates<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     global_kind: &crate::worker::thread::WorkerGlobalKind,
+    audio_worklet: bool,
 ) -> Result<PreparedWorkerGlobalScopeTemplates> {
     let (interface, realm_kind) = worker_global_scope_interface(global_kind);
+    let (base, interface) = if audio_worklet { ("WorkletGlobalScope", "AudioWorkletGlobalScope") } else { ("WorkerGlobalScope", interface) };
     let event_target =
         crate::context_bootstrap::prepare_worker_event_target_template(scope, realm_kind)?;
     // Every object in a [Global] object's prototype chain has an immutable
     // prototype. Install the inherited templates before creating the context.
     event_target.prototype_template(scope).set_immutable_proto();
 
-    let worker = worker_global_scope_template(scope, "WorkerGlobalScope");
-    worker.inherit(event_target);
+    let worker = worker_global_scope_template(scope, base);
+    if !audio_worklet { worker.inherit(event_target); }
     let specific_worker = worker_global_scope_template(scope, interface);
     specific_worker.inherit(worker);
     specific_worker
@@ -506,9 +532,10 @@ fn worker_global_scope_template<'s>(
     name: &'static str,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
     let template =
-        v8::FunctionTemplate::builder(worker_global_scope_constructor_callback).build(scope);
+        v8::FunctionTemplate::builder(worker_global_scope_constructor_callback).data(v8str(scope, name).into()).build(scope);
     template.set_class_name(v8str(scope, name));
-    if name == "DedicatedWorkerGlobalScope" {
+    template.read_only_prototype();
+    if name == "DedicatedWorkerGlobalScope" || name == "SharedWorkerGlobalScope" {
         DedicatedWorkerStorageConstantsDeclaration::initialize_template(scope, template);
         let prototype = template.prototype_template(scope);
         DedicatedWorkerStorageConstantsDeclaration::initialize_prototype_template(scope, prototype);
@@ -565,7 +592,6 @@ fn install_worker_global_scope_constructors<'s>(
                 .initialize(scope, global)?;
         }
         crate::worker::thread::WorkerGlobalKind::Shared { .. } => {
-            SharedWorkerGlobalMethodsDeclaration::default().initialize(scope, specific_proto)?;
             SharedWorkerGlobalScopeConstructorGlobalDeclaration::new(specific_ctor)
                 .initialize(scope, global)?;
         }
@@ -608,6 +634,7 @@ fn worker_scope_constructor<'s>(
     name: &'static str,
 ) -> Result<v8::Local<'s, v8::Function>> {
     let constructor = v8::Function::builder(worker_global_scope_constructor_callback)
+        .data(v8str(scope, name).into())
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build {name} constructor"))?;
     constructor.set_name(v8str(scope, name));
@@ -640,10 +667,11 @@ pub(super) fn set_worker_to_string_tag<'s>(
 
 fn worker_global_scope_constructor_callback(
     scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
+    args: v8::FunctionCallbackArguments<'_>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    throw_type_error(scope, "Illegal constructor");
+    let name = args.data().to_rust_string_lossy(scope);
+    throw_type_error(scope, &if args.is_construct_call() { format!("Failed to construct '{name}': Illegal constructor") } else { "Illegal constructor".to_owned() });
 }
 
 fn set_prop(

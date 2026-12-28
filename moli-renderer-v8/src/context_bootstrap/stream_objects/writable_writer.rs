@@ -5,7 +5,8 @@ use crate::webidl;
 use moli_streams::writable::{AcquireWriterPlan, DesiredSizePlan, WriterWriteEntryPlan};
 use moli_webapi_declare::WebApiObject;
 
-const WRITER_LOCK_RELEASED_MESSAGE: &str = "WritableStreamDefaultWriter lock released";
+/// 释放锁后 `closed`、`ready` 两个 Promise 的拒绝文字。
+const WRITER_RELEASED_MONITOR: &str = "This writable stream writer has been released and cannot be used to monitor the stream's state";
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::WritableStreamDefaultWriter)]
@@ -21,8 +22,8 @@ struct WritableStreamWriterObjectDeclaration<'scope> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "WritableStreamDefaultWriter")]
 struct WritableStreamWriterConstructorArgs<'s> {
-    #[webidl(required)]
-    stream: v8::Local<'s, v8::Object>,
+    #[webidl(required, converter = "raw")]
+    stream: v8::Local<'s, v8::Value>,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -49,26 +50,24 @@ pub(in crate::context_bootstrap) fn writable_stream_default_writer_constructor_c
     else {
         return;
     };
-    if !is_writable_stream_object(scope, parsed.stream) {
-        throw_type_error(
-            scope,
-            "WritableStreamDefaultWriter constructor requires a WritableStream",
-        );
+    let stream = v8::Local::<v8::Object>::try_from(parsed.stream).ok().filter(|stream| is_writable_stream_object(scope, *stream));
+    let Some(stream) = stream else {
+        throw_type_error(scope, "parameter 1 is not of type 'WritableStream'.");
         return;
-    }
-    if writable_stream_snapshot(scope, parsed.stream).plan_acquire_writer()
+    };
+    if writable_stream_snapshot(scope, stream).plan_acquire_writer()
         == AcquireWriterPlan::RejectLocked
     {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter constructor requires an unlocked stream",
+            "Cannot create writer when WritableStream is locked",
         );
         return;
     }
-    WritableStreamWriterObjectDeclaration::new(parsed.stream)
+    WritableStreamWriterObjectDeclaration::new(stream)
         .initialize(scope, args.this())
         .expect("WritableStreamDefaultWriter declaration should initialize constructed object");
-    acquire_writable_stream_writer(scope, args.this(), parsed.stream);
+    acquire_writable_stream_writer(scope, args.this(), stream);
     rv.set(args.this().into());
 }
 
@@ -78,7 +77,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_write_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !writable_stream_writer_is_branded(scope, args.this()) {
-        set_rejected_writer_lock_released_promise(scope, &mut rv);
+        reject_with_type_error(scope, &mut rv, "Illegal invocation");
         return;
     }
     if let Some(stream) = stream_slot_object(scope, args.this(), WRITABLE_STREAM_WRITER_STREAM_SLOT)
@@ -105,7 +104,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_write_callback<'s>(
         set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
         return;
     }
-    set_rejected_writer_lock_released_promise(scope, &mut rv);
+    reject_with_type_error(scope, &mut rv, "Failed to execute 'write' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be written to");
 }
 
 pub(in crate::context_bootstrap) fn writable_stream_writer_close_callback<'s>(
@@ -114,19 +113,19 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_close_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !writable_stream_writer_is_branded(scope, args.this()) {
-        set_rejected_writer_lock_released_promise(scope, &mut rv);
+        reject_with_type_error(scope, &mut rv, "Illegal invocation");
         return;
     }
     if let Some(stream) = stream_slot_object(scope, args.this(), WRITABLE_STREAM_WRITER_STREAM_SLOT)
     {
-        if let Some(close_result) = writable_stream_close_internal(scope, stream) {
+        if let Some(close_result) = writable_stream_close_internal(scope, stream, "Failed to execute 'close' on 'WritableStreamDefaultWriter': Cannot close a writable stream that has already been requested to be closed") {
             rv.set(close_result);
         } else {
             set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
         }
         return;
     }
-    set_rejected_writer_lock_released_promise(scope, &mut rv);
+    reject_with_type_error(scope, &mut rv, "Failed to execute 'close' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be closed");
 }
 
 pub(in crate::context_bootstrap) fn writable_stream_writer_abort_callback<'s>(
@@ -135,7 +134,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_abort_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !writable_stream_writer_is_branded(scope, args.this()) {
-        set_rejected_writer_lock_released_promise(scope, &mut rv);
+        reject_with_type_error(scope, &mut rv, "Illegal invocation");
         return;
     }
     if let Some(stream) = stream_slot_object(scope, args.this(), WRITABLE_STREAM_WRITER_STREAM_SLOT)
@@ -152,7 +151,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_abort_callback<'s>(
         }
         return;
     }
-    set_rejected_writer_lock_released_promise(scope, &mut rv);
+    reject_with_type_error(scope, &mut rv, "Failed to execute 'abort' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be aborted");
 }
 
 pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback<'s>(
@@ -164,7 +163,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback
     if !writable_stream_writer_is_branded(scope, writer) {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter.releaseLock called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -178,14 +177,15 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback
 fn writer_lock_released_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    moli_v8_util::type_error(scope, v8str(scope, WRITER_LOCK_RELEASED_MESSAGE))
+    moli_v8_util::type_error(scope, v8str(scope, WRITER_RELEASED_MONITOR))
 }
 
-fn set_rejected_writer_lock_released_promise<'s>(
+fn reject_with_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
+    message: &'static str,
 ) {
-    let error = writer_lock_released_type_error(scope);
+    let error = moli_v8_util::type_error(scope, v8str(scope, message));
     if let Some(promise) = rejected_promise_value(scope, error) {
         rv.set(promise);
     } else {
@@ -201,14 +201,13 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_desired_size_getter<'
     if !writable_stream_writer_is_branded(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter.desiredSize called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
     let Some(stream) = stream_slot_object(scope, args.this(), WRITABLE_STREAM_WRITER_STREAM_SLOT)
     else {
-        let error = writer_lock_released_type_error(scope);
-        scope.throw_exception(error);
+        throw_type_error(scope, "This writable stream writer has been released and cannot be used to get the desiredSize");
         return;
     };
     match writable_stream_snapshot(scope, stream).plan_desired_size() {
@@ -226,7 +225,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_ready_getter<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !writable_stream_writer_is_branded(scope, args.this()) {
-        set_rejected_writer_lock_released_promise(scope, &mut rv);
+        reject_with_type_error(scope, &mut rv, "Illegal invocation");
         return;
     }
     if let Some(promise) = writable_stream_writer_ready_promise_value(scope, args.this()) {
@@ -240,7 +239,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_closed_getter<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !writable_stream_writer_is_branded(scope, args.this()) {
-        set_rejected_writer_lock_released_promise(scope, &mut rv);
+        reject_with_type_error(scope, &mut rv, "Illegal invocation");
         return;
     }
     if let Some(promise) = writable_stream_writer_closed_promise_value(scope, args.this()) {

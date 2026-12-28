@@ -6,15 +6,15 @@ pub(super) fn font_load_query_is_valid(query: &str) -> bool {
     moli_css_parse::font_load_query_is_valid(query)
 }
 
-fn font_face_matches_query(
-    scope: &mut v8::PinScope<'_, '_>,
-    face: v8::Local<'_, v8::Object>,
+fn font_face_matches_query<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    face: v8::Local<'s, v8::Object>,
     query: &str,
 ) -> bool {
     let Some(query_family) = moli_css_parse::font_load_query_family(query) else {
         return false;
     };
-    object_string_property(scope, face, "family").is_some_and(|family| family.trim_matches('"').eq_ignore_ascii_case(&query_family))
+    get_private_value(scope, face, FONT_FACE_FAMILY_SLOT).map(|family| family.to_rust_string_lossy(scope)).is_some_and(|family| family.trim_matches('"').eq_ignore_ascii_case(&query_family))
 }
 
 pub(super) fn font_face_set_matching_faces_array<'s>(

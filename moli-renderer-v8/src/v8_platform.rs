@@ -79,10 +79,10 @@ impl V8ForegroundTaskWake {
 /// 渲染进程启动 V8 时使用的标志。
 ///
 /// # 返回
-/// 完整标志串。`import source`／`import.source()` 语法 Chrome 154 未开启，只在单元测试中打开以覆盖模块图里仍保留的实现。
+/// 完整标志串。V8 158 默认开启的 JS 特性与 Chrome 156 自带的 15.6 一致，无需逐个打开。`import source`／`import.source()` 语法 Chrome 156 未开启，只在单元测试中打开以覆盖模块图里仍保留的实现。
 pub(crate) fn initialization_flags() -> &'static str {
     // 渲染与 Worker owner 均预留 8 MiB 原生栈，调试构建放宽预算，避免 V8 超出栈预算前触及系统保护页。
-    macro_rules! flags { ($extra:literal) => { concat!($extra, "--harmony-import-attributes --js-joint-iteration --js-iterator-includes --js-iterator-join --enable-sharedarraybuffer-per-context") }; }
+    macro_rules! flags { ($extra:literal) => { concat!($extra, "--enable-sharedarraybuffer-per-context") }; }
     match (cfg!(debug_assertions), cfg!(test)) {
         (true, true) => flags!("--stack-size=4096 --js-source-phase-imports "),
         (true, false) => flags!("--stack-size=4096 "),

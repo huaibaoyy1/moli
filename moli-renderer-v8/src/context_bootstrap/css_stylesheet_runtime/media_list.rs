@@ -79,7 +79,7 @@ pub(crate) fn set_media_list_from_text<'s>(
     );
     for (index, item) in items.iter().enumerate() {
         if let Some(value) = v8_string(scope, item) {
-            let _ = list.set_index(scope, index as u32, value.into());
+            let _ = list.set_own_index(scope, index as u32, value.into());
         }
     }
     if sync_rule {
@@ -237,6 +237,7 @@ pub(crate) fn css_media_rule_media_setter_callback<'s>(
     sync_media_rule_media_text(scope, args.this(), &media_text);
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn css_media_rule_matches_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -359,7 +360,7 @@ pub(crate) fn media_list_delete_medium_callback<'s>(
     let Some(media_text) =
         delete_media_query_list_medium(&media_list_text(scope, list), &parsed.medium)
     else {
-        webidl::throw_dom_exception(scope, "NotFoundError", "Medium was not found.");
+        webidl::throw_dom_exception(scope, "NotFoundError", &format!("Failed to delete '{}'.", parsed.medium));
         return;
     };
     set_media_list_from_text(scope, list, &media_text, true);

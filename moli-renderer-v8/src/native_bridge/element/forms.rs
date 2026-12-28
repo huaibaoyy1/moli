@@ -31,8 +31,7 @@ use super::{
     navigate_form_target_browsing_context, parse_non_negative_dimension, property_usv_string_value,
     queue_deferred_named_iframe_target_navigation_from_document,
     queue_deferred_named_iframe_target_request, reflected_element_attribute_handle,
-    resolve_url_like_attribute, set_attribute_property_on_object_or_detached,
-    set_reflected_attribute, set_reflected_boolean_attribute, update_focus,
+    resolve_url_like_attribute, set_reflected_attribute, set_reflected_boolean_attribute, update_focus,
 };
 use std::str::FromStr;
 
@@ -240,7 +239,7 @@ pub(in crate::native_bridge) use self::text_control::{
     text_control_select_callback, text_control_selection_direction_getter_function,
     text_control_selection_direction_setter_function, text_control_selection_end_getter_function,
     text_control_selection_end_setter_function, text_control_selection_start_getter_function,
-    text_control_selection_start_setter_function, text_control_set_range_text_callback,
+    text_control_selection_start_setter_function, text_control_create_value_range_callback, text_control_set_range_text_callback,
     text_control_set_selection_range_callback, textarea_value_getter_function,
     textarea_value_setter_function,
 };

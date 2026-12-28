@@ -23,7 +23,7 @@ pub(super) fn add<'s>(scope: &mut v8::PinScope<'s, '_>, gradient: v8::Local<'s, 
     let Some(color) = v8::String::new(scope, &color) else { return; };
     let offset = v8::Number::new(scope, offset);
     let pair = v8::Array::new_with_elements(scope, &[offset.into(), color.into()]);
-    stops.set_index(scope, stops.length(), pair.into());
+    stops.set_own_index(scope, stops.length(), pair.into());
 }
 
 /// 建立画笔shader；scope/context/slot/transform为所属样式和路径变换，返回可选shader；未支持的渐变返回错误，不伪装成纯色。

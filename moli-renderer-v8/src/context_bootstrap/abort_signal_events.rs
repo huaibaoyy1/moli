@@ -1,6 +1,6 @@
 use super::{
     construct_original_event, dispatch_simple_event_target_event,
-    install_simple_event_target_ordered_handlers, mark_simple_event_target_slot,
+    mark_simple_event_target_slot,
     simple_object_event_set_ordered_handler,
 };
 use crate::util::{get_private_value, set_private_value};
@@ -13,7 +13,6 @@ const ONPRIORITYCHANGE_SLOT: &str = "__moliTaskSignalOnprioritychange";
 // EventTarget state uses the same registry for inherited methods and native abort.
 pub(crate) fn initialize<'s>(scope: &mut v8::PinScope<'s, '_>, signal: v8::Local<'s, v8::Object>) {
     mark_simple_event_target_slot(scope, signal, LISTENERS_SLOT);
-    install_simple_event_target_ordered_handlers(scope, signal);
     set_private_value(scope, signal, ONABORT_SLOT, v8::null(scope).into());
 }
 

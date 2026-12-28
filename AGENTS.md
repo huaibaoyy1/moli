@@ -24,9 +24,11 @@
 
 ## Dev原生WebIDL日志规则
 
-- 涉及浏览器差异排查时，优先使用dev版原生WebIDL调用日志，不在页面注入全局JS hook。启动命令为`moli serve --trace 1 --trace_stack top`；`top`记录直接来源帧，`full`最多32帧。当前日志过滤无来源调用，`off` 下常规 WebIDL 调用不会写入。
-- 日志默认写入Moli启动时的当前工作目录，按启动时间戳和分片序号命名；单文件达到200000行自动切分，不提供用户MAX或路径参数。日志应记录seq、Realm/frame/worker、操作名、回调名、receiver类型、参数类型、结果/异常和source stack，默认禁止记录参数正文、Cookie、响应正文等敏感内容。
-- 该日志只覆盖原生WebIDL method/getter/setter/constructor、参数转换、非法receiver、未捕获异常、Promise rejection和V8 termination；`typeof`/`instanceof`/普通数据属性读写/纯JS函数/网络wire需使用对应诊断层，不能宣称由WebIDL日志覆盖。
+- 涉及浏览器差异排查时，优先使用开发版 exe 的日志，不改网页的 JS，也不在页面注入替换函数。参数、字段和查看工具见[对照手册](doc/references/CHROME_DIFF_HANDBOOK.md)与[配置说明](Huaibao/MOLI_CONFIGURATION.md)。
+- 日志分三档：原生接口调用、JS 函数进出、指定脚本的每一步。V8 自带函数、WebAssembly、网络底层的内部过程不在日志里，不能宣称已覆盖。
+- 日志含字符串内容，可能有 Cookie、令牌，不得提交或外发，用完删除。
+- 日志代码只编译进开发版。正式包由 `build-core.yml` 检查，发现日志代码会直接失败；新增日志一律放在 `#[cfg(debug_assertions)]` 或 `step-trace` 特性里。
+- 网页不得看到任何内部属性：内部数据用私有槽（`set_private_value`）或内部字段存放，不得用 `__moli…` 之类的公开属性，也不得按内部名字去读网页对象。改动后用 `scripts/chrome-diff` 的 `own-keys` 用例检查。`window.huaibao` 是有意公开的，不在此列。
 - `MOLI_WEBIDL_TRACE`等环境变量只作开发测试备用入口；release必须通过编译期debug边界删除日志实现、文件writer、栈采集和环境读取。默认关闭不改变页面API、描述符、时序或返回值。
 - 新版日志对照先锁JS/seed/profile SHA，再按`seq + Realm + source stack + operation + task`关联Moli与浏览器证据；调用栈是调用来源线索，不自动等于最终77槽生产根因。涉及Starbucks时同步更新`JS_LOG_PROVENANCE.md`、当前台账、证据和S阶段文档。
 
@@ -79,6 +81,7 @@
 
 ## 鼠标轨迹个人校准（长期入口）
 
+- 排查与真 Chrome 的行为差异、对照 trace 时，先读[对照手册](doc/references/CHROME_DIFF_HANDBOOK.md)：先找第一处不同，用 `huaibao.webidl` 原生 hook 顶替实现，确认是缺陷后写入 `PLAN/DEBT.md` 的待修复清单，不直接改 Rust。不得改写网页 JS 或替换网页函数来采集数据。
 - 涉及鼠标轨迹录制、拟合 profile/session、回放库、`perform` 或判别评估时，先读[任务入口](PLAN/S-mouse-trajectory-calibration.md)的“接手必读”，按其标准流程与用户已定决策继续；当前用法见[`HUAIBAO_INPUT.md`个人校准](Huaibao/HUAIBAO_INPUT.md#input-personal-profile)。
 - 录制文件与生成的 profile/session/回放库是用户个人行为数据，只放被忽略的`doc/evidence/mouse-calibration/`，不得提交或放入`Huaibao/`。
 - 现状、数据取舍和待办维护在该入口文档，不写进本文件。

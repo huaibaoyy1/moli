@@ -123,7 +123,7 @@ fn input_files_setter_on_object<'s>(
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to set the 'files' property on 'HTMLInputElement': The provided value is not of type 'FileList'.",
+            "Failed to set the 'files' property on 'HTMLInputElement': Failed to convert value to 'FileList'.",
         );
         return;
     };
@@ -132,7 +132,7 @@ fn input_files_setter_on_object<'s>(
     if !crate::context_bootstrap::is_file_list_object(scope, object) {
         throw_type_error(
             scope,
-            "Failed to set the 'files' property on 'HTMLInputElement': The provided value is not of type 'FileList'.",
+            "Failed to set the 'files' property on 'HTMLInputElement': Failed to convert value to 'FileList'.",
         );
         return;
     }
@@ -154,7 +154,7 @@ fn input_files_setter_on_object<'s>(
         else {
             throw_type_error(
                 scope,
-                "Failed to set the 'files' property on 'HTMLInputElement': FileList entries must be File objects.",
+                "Failed to set the 'files' property on 'HTMLInputElement': Failed to convert value to 'FileList'.",
             );
             return;
         };

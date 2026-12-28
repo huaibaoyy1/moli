@@ -852,7 +852,7 @@ fn indexed_db_out_of_line_store_missing_key_throws_data_error() {
 }
 
 #[test]
-fn indexed_db_rejects_out_of_range_integer_keys() {
+fn indexed_db_accepts_integer_keys_beyond_safe_range() {
     let mut vm = new_storage_page_task_executor_test_vm("https://indexeddb-out-of-range-key.test/");
 
     vm.eval(
@@ -883,7 +883,7 @@ fn indexed_db_rejects_out_of_range_integer_keys() {
         .eval_after_selected_page_tasks("String(globalThis.__indexedDbOutOfRangeKeyError)")
         .expect("indexeddb out-of-range key result should be readable");
 
-    assert_eq!(result, "TypeError");
+    assert_eq!(result, "no-error");
 }
 
 #[test]

@@ -177,9 +177,9 @@ fn worker_timer_callback_from_arg<'s>(
             &state.borrow().content_security_policies,
         )
     });
-    let sink = match timer_name {
-        "setInterval" => "WorkerGlobalScope setInterval",
-        _ => "WorkerGlobalScope setTimeout",
+    let (sink, error_prefix) = match timer_name {
+        "setInterval" => ("WorkerGlobalScope setInterval", "Failed to execute 'setInterval' on 'WorkerGlobalScope'"),
+        _ => ("WorkerGlobalScope setTimeout", "Failed to execute 'setTimeout' on 'WorkerGlobalScope'"),
     };
     let Some(source) = crate::context_bootstrap::trusted_script_string_or_type_error(
         scope,
@@ -188,25 +188,16 @@ fn worker_timer_callback_from_arg<'s>(
             require_trusted_types_for_script,
         ),
         sink,
-        timer_name,
+        error_prefix,
     ) else {
         return Err(());
     };
     let allow_trusted_types_eval = require_trusted_types_for_script
         && worker_allows_trusted_types_eval(scope).unwrap_or(false);
-    if !worker_allows_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source))
-        .unwrap_or(true)
-    {
+    if worker_check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source)).is_some_and(|result| result.is_err()) {
         return Ok(None);
     }
-    let wrapper = format!("(function() {{\n{source}\n}})");
-    let Some(source) = v8::String::new(scope, &wrapper) else {
-        return Ok(None);
-    };
-    Ok(v8::Script::compile(scope, source, None)
-        .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        .map(|callback| WorkerTimerCallback::browser_function(scope, callback)))
+    Ok(v8::String::new(scope, &source).map(|source| WorkerTimerCallback::source(scope, source)))
 }
 
 pub(super) fn worker_clear_timeout_callback(
@@ -277,15 +268,15 @@ pub(super) fn worker_request_animation_frame_callback<'s>(
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct WorkerGlobalTimerOperationsDeclaration {
     #[webapi(method = "setTimeout", callback = worker_set_timeout_callback, length = 1)]
     set_timeout: (),
-    #[webapi(method = "clearTimeout", callback = worker_clear_timeout_callback, length = 1)]
+    #[webapi(method = "clearTimeout", callback = worker_clear_timeout_callback, length = 0)]
     clear_timeout: (),
     #[webapi(method = "setInterval", callback = worker_set_interval_callback, length = 1)]
     set_interval: (),
-    #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 1)]
+    #[webapi(method = "clearInterval", callback = worker_clear_interval_callback, length = 0)]
     clear_interval: (),
     #[webapi(
         method = "queueMicrotask",
@@ -297,7 +288,7 @@ pub(super) struct WorkerGlobalTimerOperationsDeclaration {
 
 /// 只有专用 Worker 有动画帧回调，且是全局对象自身的成员。
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, error_context = "DedicatedWorkerGlobalScope", receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 pub(super) struct DedicatedWorkerAnimationFrameDeclaration {
     #[webapi(
         method = "requestAnimationFrame",

@@ -4,17 +4,17 @@
   "url2": "https://example.com/?sample=2",
   "proxy": null,
   "emulation": "chrome_154",
-  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
   "userAgentData": {
     "brands": [
       {
         "brand": "Chromium",
-        "version": "154"
+        "version": "156"
       }
     ],
     "mobile": false,
     "platform": "Windows",
-    "uaFullVersion": "154.0.0.0"
+    "uaFullVersion": "156.0.0.0"
   },
   "memory": {
     "jsHeapSizeLimit": 4294967296

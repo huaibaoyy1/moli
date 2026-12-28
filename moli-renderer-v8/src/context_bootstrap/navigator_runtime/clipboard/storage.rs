@@ -35,7 +35,7 @@ fn reject_denied_clipboard_access<'s>(
     }
     let reason = super::super::new_dom_exception_value(
         scope,
-        "Clipboard permission denied.",
+        if permission == "clipboard-write" { "Write permission denied." } else { "Read permission denied." },
         "NotAllowedError",
     );
     set_rejected_promise(scope, rv, reason);
@@ -71,7 +71,7 @@ fn copy_clipboard_items<'s>(
             entries.push((mime_type, promise));
         }
         let item = build_clipboard_item(scope, entries)?;
-        result.set_index(scope, 0, item.into())?;
+        result.set_own_index(scope, 0, item.into())?;
     }
     Some(result)
 }

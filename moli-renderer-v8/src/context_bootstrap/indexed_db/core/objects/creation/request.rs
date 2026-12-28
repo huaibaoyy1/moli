@@ -5,9 +5,6 @@ use moli_webapi_declare::WebApiObject;
 #[derive(WebApiObject)]
 #[webapi(prototype = "Object", interface = web_api_interfaces::IDBRequest)]
 struct IdbRequestObjectDeclaration<'scope> {
-    #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
-    event_listeners: (),
-
     #[webapi(slot = INDEXED_DB_REQUEST_SOURCE_SLOT)]
     source: v8::Local<'scope, v8::Value>,
 

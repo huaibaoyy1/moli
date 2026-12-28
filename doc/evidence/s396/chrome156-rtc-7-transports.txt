@@ -1,0 +1,33 @@
+a0 sctp=null | 
+id null 7
+a1 sctp=connecting,Infinity,,true,new,new,new,object,, | 0,true,new,false,36,false,true,live
+loc offer cur=null pend=true same=true
+b1 sctp=connecting,Infinity,,true,new,new,new,object,, | 0,true,,false,36,false,true,live
+b rem same true true cur null
+b2 sctp=connecting,262144,,true,new,new,new,object,, | 0,true,new,true,36,false,true,live
+b ,offer,,answer
+a2 sctp=connecting,262144,,true,new,new,gathering,object,, | 0,true,new,true,36,false,true,live
+id null 7
+iceT checking
+dtls connecting
+iceT connected
+dtls connected
+sctp connected
+evt RTCDataChannelEvent true x,1,false,3,,p,false,false,
+a3 sctp=connected,262144,65535,true,connected,connected,complete,object,, | 0,true,connected,true,36,false,true,live
+pair {"local":{"candidate":"candidate:2444582453 1 udp 2113937151 8c20f57d-7c57-48cb-a44f-96472c1ef030.local 59416 typ host generation 0 ufrag ctmK network-cost 999","sdpMid":"","sdpMLineIndex":0,"usernameFragment":"ctmK"},"remote":{"candidate":"candidate:790723160 1 udp 2113937151 8c20f57d-7c57-48cb-a44f-96472c1ef030.local 59784 typ host generation 0 ufrag VByG network-cost 999","sdpMid":"","sdpMLineIndex":0,"usernameFragment":"VByG"}} [{"candidate":"candidate:2444582453 1 udp 2113937151 8c20f57d-7c57-48cb-a44f-96472c1ef030.local 59416 typ host generation 0 ufrag ctmK network-cost 999","sdpMid":"","sdpMLineIndex":0,"usernameFragment":"ctmK"}] null 281
+d open open
+types certificate:CF08:D5:18:75:5D:E0:8E:40:E5:AC:4E:9F:ED:65:F9:F9:E7:E6:83:CE:60:DF:8A:75:38:23:86:A0:BE:F2:85:D9,certificate:CF7B:DD:6F:B6:4D:1F:C4:86:F8:6C:9C:0C:7E:3F:93:37:85:F5:DC:5B:11:55:83:F3:60:36:69:5D:8D:66:D2:3C,codec:COT01_111_minptime=10;useinbandfec=1,candidate-pair:CPof8VISU0_MGxuzQrb,data-channel:D1,data-channel:D2,remote-candidate:IMGxuzQrb,local-candidate:IVbhVb/bJ,local-candidate:Iof8VISU0,outbound-rtp:OT01A2136557950,peer-connection:P,transport:T01
+RECV []
+SEND ["certificate","certificate","codec","candidate-pair","remote-candidate","local-candidate","outbound-rtp","transport"]
+SEL 12
+buf 2
+msgs [["String","","",true,"",null,0],["Blob",3,"",true,"",null,0],["Blob",3,"",true,"",null,0],["Blob",2,"",true,"",null,0]]
+TypeError Failed to execute 'send' on 'RTCDataChannel': Trying to send message larger than max-message-size
+stop stopped sendonly stable
+closing closing
+InvalidStateError Failed to execute 'send' on 'RTCDataChannel': RTCDataChannel.readyState is not 'open'
+sctp closed
+closed open,closed,closed,closed,complete,1,1,answer
+after closed,closed,closed,closed
+LOCAL "v=0\r\no=- 9004993919668257994 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 63 9 0 8 13 110 126\r\nc=IN IP4 0.0.0.0\r\na=rtcp:9 IN IP4 0.0.0.0\r\na=candidate:2444582453 1 udp 2113937151 8c20f57d-7c57-48cb-a44f-96472c1ef030.local 59416 typ host generation 0 network-cost 999\r\na=ice-ufrag:ctmK\r\na=ice-pwd:4I00XlaY2ttxIP0NxKRNAPvU\r\na=ice-options:trickle\r\na=fingerprint:sha-256 7B:DD:6F:B6:4D:1F:C4:86:F8:6C:9C:0C:7E:3F:93:37:85:F5:DC:5B:11:55:83:F3:60:36:69:5D:8D:66:D2:3C\r\na=setup:actpass\r\na=mid:0\r\na=extmap:1 urn:ietf:params:rtp-hdrext:ssrc-audio-level\r\na=extmap:2 http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time\r\na=extmap:3 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\r\na=extmap:4 urn:ietf:params:rtp-hdrext:sdes:mid\r\na=sendrecv\r\na=msid:- a400f748-9b87-47ee-a471-eeb50604d42d\r\na=rtcp-mux\r\na=rtcp-rsize\r\na=rtcp-xr:rcvr-rtt=all\r\na=rtpmap:111 opus/48000/2\r\na=rtcp-fb:111 transport-cc\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=rtpmap:63 red/48000/2\r\na=fmtp:63 111/111\r\na=rtpmap:9 G722/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:13 CN/8000\r\na=rtpmap:110 telephone-event/48000\r\na=rtpmap:126 telephone-event/8000\r\na=ssrc:2136557950 cname:qGTXlVPLdSkkMOLg\r\na=ssrc:2136557950 msid:- a400f748-9b87-47ee-a471-eeb50604d42d\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:ctmK\r\na=ice-pwd:4I00XlaY2ttxIP0NxKRNAPvU\r\na=ice-options:trickle\r\na=fingerprint:sha-256 7B:DD:6F:B6:4D:1F:C4:86:F8:6C:9C:0C:7E:3F:93:37:85:F5:DC:5B:11:55:83:F3:60:36:69:5D:8D:66:D2:3C\r\na=setup:actpass\r\na=mid:1\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"

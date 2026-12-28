@@ -648,7 +648,6 @@ fn clone_worker_compile_error(error: &WorkerBootstrapError) -> Box<WorkerBootstr
             column: report.column,
             source_line: report.source_line.clone(),
             stack: report.stack.clone(),
-            callback_context: report.callback_context.clone(),
             exception: report.exception.clone(),
         },
         exception.clone(),

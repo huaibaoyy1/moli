@@ -167,7 +167,7 @@ WebGL 的分界：配置后 WebGL1 参数 83/83、WebGL2 参数 133/133、扩展
 
 ```sh
 cd scripts/gc-bench/missing-probe
-DISPLAY=:97 node run.cjs chrome /root/.claude/tools/chrome/stable-154/chrome chrome.json
+DISPLAY=:97 node run.cjs chrome <Chrome路径> chrome.json
 node run.cjs moli <SDK目录> moli.json
 OPT='{"canvasBackend":"tiny-skia","audioRendering":true}' node run.cjs moli <SDK目录> moli-render.json
 T=$PWD/config-tests.js OPTF=<PageOptions.json> node run.cjs moli <SDK目录> config.json  # 配置归类

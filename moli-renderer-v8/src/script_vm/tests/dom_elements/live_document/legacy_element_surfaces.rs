@@ -87,7 +87,7 @@ fn html_media_quote_mod_time_accessors_live_on_owner_prototypes() {
               assert(audio.preload === "metadata" && audio.getAttribute("preload") === "metadata", "audio preload");
               assert(video.preload === "none" && video.getAttribute("preload") === "none", "video preload");
               audio.preload = "invalid";
-              assert(audio.preload === "auto" && audio.getAttribute("preload") === "invalid", "audio invalid preload");
+              assert(audio.preload === "metadata" && audio.getAttribute("preload") === "invalid", "audio invalid preload");
               assert(q.cite === "https://example.com/base/refs/q.html", "q cite URL");
               assert(blockquote.cite === "https://example.com/base/refs/quote.html", "blockquote cite URL");
               assert(ins.cite === "https://example.com/base/refs/ins.html", "ins cite URL");
@@ -113,7 +113,7 @@ fn html_media_quote_mod_time_accessors_live_on_owner_prototypes() {
                 }
               }
               assert(html.version === "4.01", "html version after delete");
-              assert(audio.preload === "auto", "audio preload after delete");
+              assert(audio.preload === "metadata", "audio preload after delete");
               assert(q.cite === "https://example.com/base/refs/q.html", "q cite after delete");
               assert(ins.dateTime === "2026-06-19", "ins dateTime after delete");
               assert(time.dateTime === "2026-06-21", "time dateTime after delete");
@@ -720,7 +720,7 @@ fn global_drag_event_handlers_cover_window_document_and_elements() {
 
     assert_eq!(
         result,
-        r#"{"surfaces":true,"calls":["window:drag","document:drag","element:drag"],"cleared":[null,null,null]}"#
+        r#"{"surfaces":true,"calls":["window:drag","document:drag","element:drag"],"cleared":[{},null,null]}"#
     );
 }
 

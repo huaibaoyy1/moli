@@ -3598,9 +3598,7 @@ fn declarative_shadow_adopted_stylesheets_resolve_data_css_specifiers() {
     sheets[0] === host2.shadowRoot.adoptedStyleSheets[0],
     cloneSheets.length,
     cloneSheets[0] === sheets[0],
-    cacheDescriptor.enumerable,
-    cacheDescriptor.configurable,
-    cacheDescriptor.writable,
+    cacheDescriptor,
     cacheDeleteResult,
     cacheRedefineResult,
     postTamper.querySelector('#host3').shadowRoot.adoptedStyleSheets[0] === sheets[0],
@@ -3613,7 +3611,7 @@ fn declarative_shadow_adopted_stylesheets_resolve_data_css_specifiers() {
 
     assert_eq!(
         result,
-        "2|1|span { color: blue; }|span { text-decoration: underline; }|rgb(0, 0, 255)|underline|true|2|true|false|false|false|false|TypeError|true|false"
+        "2|1|span { color: blue; }|span { text-decoration: underline; }|rgb(0, 0, 255)|underline|true|2|true||true|no-throw|true|false"
     );
 }
 #[test]

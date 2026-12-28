@@ -1,5 +1,5 @@
 use moli_web_errors::dom_exception_legacy_code;
-use v8::{Exception, Function, Local, PinScope};
+use v8::{Exception, Local, PinScope};
 
 use crate::strings::{v8_string, v8str};
 
@@ -7,7 +7,7 @@ use crate::strings::{v8_string, v8str};
 const CONTEXT_PENDING_SLOT: &str = "__moliExceptionContextPending";
 
 /// 已经写明操作对象的开头；`Failed to parse …`、`Failed to read the 'x' property from …` 等仍是正文，需要再补外层。
-const COMPLETE_PREFIXES: [&str; 9] = ["Failed to execute '", "Failed to construct '", "Failed to set the '", "Failed to read a", "Failed to set a", "Failed to enumerate", "Failed to delete", "Failed to register", "Failed to fetch"];
+const COMPLETE_PREFIXES: [&str; 10] = ["Failed to execute '", "Failed to construct '", "Failed to set the '", "Failed to read a", "Failed to set a", "Failed to enumerate", "Failed to delete a", "Failed to delete the '", "Failed to register", "Failed to fetch"];
 
 /// 去掉各层“Failed to execute 'x' on 'Y': ”之类的位置前缀，返回最内层原文。
 ///
@@ -65,6 +65,30 @@ pub fn mark_error_context_pending(scope: &mut PinScope<'_, '_>, exception: Local
     if let Some(detail) = detail { let detail = detail.to_rust_string_lossy(scope); mark_pending_context(scope, exception, &detail); }
 }
 
+/// 引擎在原生代码里做类型转换时抛出的错误正文；不是这类错误时返回 `None`。
+///
+/// 页面自己的 `toString`、getter 或回调里抛出的同样文字不算：Chrome 只给原生代码直接触发的转换错误补前缀。
+/// 两者靠抛出位置区分，原生代码没有脚本栈帧，因此错误位置就是当前最上层脚本帧。读取过程不执行页面代码。
+fn conversion_error_message<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>) -> Option<String> {
+    if !exception.is_native_error() { return None; }
+    let descriptor = Local::<v8::Object>::try_from(exception.get_own_property_descriptor(scope, v8str(scope, "message").into())?).ok()?;
+    let value = descriptor.get(scope, v8str(scope, "value").into()).filter(|value| value.is_string())?;
+    let message = value.to_rust_string_lossy(scope);
+    if !message.starts_with("Cannot convert ") && !message.starts_with("Cannot perform '") { return None; }
+    let thrown = Exception::create_message(scope, exception.into());
+    let frame = v8::StackTrace::current_stack_trace(scope, 1)?.get_frame(scope, 0)?;
+    (thrown.get_line_number(scope) == Some(frame.get_line_number()) && thrown.get_start_column() + 1 == frame.get_column()).then_some(message)
+}
+
+/// 给原生转换错误登记带位置的正文，例如 `Failed to read the 'x' property from 'YInit': `；其他异常不改动。
+///
+/// `prefix` 为内层位置前缀，外层的接口与方法名仍由传播回调补上。
+pub fn mark_conversion_error(scope: &mut PinScope<'_, '_>, exception: Local<'_, v8::Value>, prefix: &str) {
+    let exception = Local::new(scope, exception);
+    let Ok(object) = Local::<v8::Object>::try_from(exception) else { return };
+    if let Some(message) = conversion_error_message(scope, object) { mark_pending_context(scope, exception, &(prefix.to_owned() + &message)); }
+}
+
 /// 取走异常的待补正文，并按接口、成员与种类拼出 Chrome 的完整文本。
 ///
 /// `context` 为 V8 `ExceptionContext` 数值，`member` 可带 `get `/`set ` 前缀。
@@ -72,10 +96,21 @@ pub fn mark_error_context_pending(scope: &mut PinScope<'_, '_>, exception: Local
 fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: Local<'s, v8::Object>, interface: &str, member: &str, context: u32) -> Option<String> {
     // 内部桥接函数的名称不能外露；登记保留，由外层公开方法补上前缀。
     if interface.is_empty() || interface.starts_with("NativeBridge") || member.contains("__") { return None; }
-    let detail = crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT).filter(|detail| detail.is_string())?.to_rust_string_lossy(scope);
-    // DocumentFragment 与 CharacterData 的混入成员由共享声明安装，报错要写实际接口。
-    let interface = match interface { "ParentNode" => "DocumentFragment", "ChildNode" => "CharacterData", "HTMLDocument" | "XMLDocument" => "Document", interface => interface };
+    let detail = match crate::get_private_value(scope, exception, CONTEXT_PENDING_SLOT) {
+        Some(detail) if detail.is_string() => detail.to_rust_string_lossy(scope),
+        _ => conversion_error_message(scope, exception)?,
+    };
+    // 文档成员由共享声明安装，报错写定义它的接口；构造时才写接口自己。
+    let interface = match interface { "HTMLDocument" | "XMLDocument" if context != 1 => "Document", interface => interface };
     let member = member.strip_prefix("get ").or_else(|| member.strip_prefix("set ")).unwrap_or(member);
+    // SVG 元素的公共属性由共享声明安装；转发写入（`PutForwards`）的属性报错写实际被写的对象。
+    let (interface, member) = match (interface, member) {
+        ("SVGElementGlobalAttributes", member) => ("SVGElement", member),
+        ("StyleSheet", "media") if context == 4 => ("MediaList", "mediaText"),
+        ("Element", "classList" | "part") | ("HTMLElement", "focusGroup") | ("HTMLIFrameElement", "sandbox") | ("HTMLLinkElement", "relList" | "sizes" | "blocking") | ("HTMLAnchorElement" | "HTMLAreaElement" | "HTMLFormElement" | "SVGAElement", "relList")
+        | ("HTMLOutputElement", "htmlFor") | ("HTMLScriptElement" | "HTMLStyleElement", "blocking") | ("HTMLMediaElement", "controlsList") if context == 4 => ("DOMTokenList", "value"),
+        other => other,
+    };
     let prefix = match context {
         1 => format!("Failed to construct '{interface}': "),
         2 => format!("Failed to execute '{member}' on '{interface}': "),
@@ -135,21 +170,24 @@ pub fn throw_error(scope: &mut PinScope<'_, '_>, message: &str) {
     scope.throw_exception(Exception::error(scope, message));
 }
 
-pub fn dom_exception_value<'s>(
+/// 按正文与名称创建当前 Realm 的 `DOMException`。
+pub type DomExceptionFactory = for<'s, 'i> fn(&mut PinScope<'s, 'i>, &str, &str) -> Local<'s, v8::Value>;
+
+static DOM_EXCEPTION_FACTORY: std::sync::OnceLock<DomExceptionFactory> = std::sync::OnceLock::new();
+
+/// 登记渲染层的 `DOMException` 创建函数；登记后不再读取网页可改写的全局构造器，重复登记无效果。
+pub fn set_dom_exception_factory(factory: DomExceptionFactory) {
+    let _ = DOM_EXCEPTION_FACTORY.set(factory);
+}
+
+fn dom_exception_value<'s>(
     scope: &mut PinScope<'s, '_>,
     name: &'static str,
     message: &str,
 ) -> Local<'s, v8::Value> {
+    if let Some(factory) = DOM_EXCEPTION_FACTORY.get() { return factory(scope, message, name); }
+    // 没有渲染层的独立 V8 环境没有 `DOMException`，用带名称和代码的普通错误代替。
     let message_value = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    let global = scope.get_current_context().global(scope);
-    if let Some(constructor_value) = global.get(scope, v8str(scope, "DOMException").into())
-        && let Ok(constructor) = Local::<Function>::try_from(constructor_value)
-    {
-        let args: [Local<'_, v8::Value>; 2] = [message_value.into(), v8str(scope, name).into()];
-        if let Some(exception) = constructor.new_instance(scope, &args) {
-            return exception.into();
-        }
-    }
     let fallback = Exception::error(scope, message_value);
     if let Some(object) = fallback.to_object(scope) {
         let name_value = v8str(scope, name);

@@ -363,7 +363,7 @@ fn constructor_rejects_invalid_worker_type_option() {
         r#"new Worker("postMessage('hi')", { type: "potato" })"#,
     );
     assert!(
-        err.contains("worker type is invalid"),
+        err.contains("is not a valid enum value of type WorkerType"),
         "expected invalid worker type error, got: {err}"
     );
 }
@@ -378,7 +378,7 @@ fn constructor_rejects_null_worker_type_option_member() {
         r#"new Worker("postMessage('hi')", { type: null })"#,
     );
     assert!(
-        err.contains("worker type is invalid"),
+        err.contains("is not a valid enum value of type WorkerType"),
         "expected invalid worker type error, got: {err}"
     );
 }
@@ -584,7 +584,7 @@ fn worker_post_message_rejects_non_iterable_second_argument() {
         "expected TypeError for non-iterable second argument, got: {err}"
     );
     assert!(
-        err.contains("parameter 2 is not an iterable object or options dictionary"),
+        err.contains("Overload resolution failed."),
         "expected non-iterable second-argument error, got: {err}"
     );
 }
@@ -610,7 +610,7 @@ fn worker_post_message_rejects_non_iterable_transfer_option() {
         "expected TypeError for non-iterable transfer option, got: {err}"
     );
     assert!(
-        err.contains("transfer list is not an iterable object"),
+        err.contains("The provided value cannot be converted to a sequence."),
         "expected transfer-list iterable error, got: {err}"
     );
 }
@@ -1030,7 +1030,7 @@ async fn constructor_postmessage_arraybuffer_with_null_transfer_option_clones_wi
         &ctx,
         r#"
             const cloned = new Uint8Array([12, 13, 14]).buffer;
-            w.postMessage(cloned, { transfer: null });
+            w.postMessage(cloned, { transfer: undefined });
             detached = cloned.byteLength;
             "#,
     );

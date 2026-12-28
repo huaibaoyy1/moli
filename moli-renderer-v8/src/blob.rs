@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use super::{
     resource_owner::{ResourceOwnerId, current_resource_owner_id},
     runtime::RendererStoragePartitionIdentity,
-    util::{get_private_value, throw_type_error, v8_string},
+    util::{get_private_value, v8_string},
     webidl,
 };
 
@@ -16,9 +16,7 @@ const BLOB_ID_SLOT: &str = "__lmBlobId";
 
 mod parts;
 mod read;
-pub(crate) use parts::{
-    BlobLineEndingsWebIdl, BlobParts, BlobPropertyBag, required_blob_parts_argument,
-};
+pub(crate) use parts::{BlobParts, BlobPropertyBag, required_blob_parts_argument};
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Blob")]

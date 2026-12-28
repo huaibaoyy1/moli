@@ -1,3 +1,4 @@
+use super::check::GENERATED_KEY_NOT_INSERTED;
 use super::*;
 use moli_webapi_declare::ObjectLiteralDeclaration;
 
@@ -9,12 +10,12 @@ pub(super) fn inject_key_path_into_value<'s>(
 ) -> Result<v8::Local<'s, v8::Value>, PreparedObjectStoreWriteError> {
     let cloned =
         clone_js_value(scope, value).ok_or(PreparedObjectStoreWriteError::DomException {
-            message: "Failed to clone the value before assigning the generated key.",
+            message: GENERATED_KEY_NOT_INSERTED,
             name: "DataCloneError",
         })?;
     let mut current = v8::Local::<v8::Object>::try_from(cloned).map_err(|_| {
         PreparedObjectStoreWriteError::DomException {
-            message: "Failed to execute the operation: the value cannot accept an inline key.",
+            message: GENERATED_KEY_NOT_INSERTED,
             name: "DataError",
         }
     })?;
@@ -36,14 +37,14 @@ pub(super) fn inject_key_path_into_value<'s>(
             Some(next) => v8::Local::<v8::Object>::try_from(next).map_err(|_| {
                 PreparedObjectStoreWriteError::DomException {
                     message:
-                        "Failed to execute the operation: the value cannot accept an inline key.",
+                        GENERATED_KEY_NOT_INSERTED,
                     name: "DataError",
                 }
             })?,
             None => {
                 return Err(PreparedObjectStoreWriteError::DomException {
                     message:
-                        "Failed to execute the operation: the value cannot accept an inline key.",
+                        GENERATED_KEY_NOT_INSERTED,
                     name: "DataError",
                 });
             }
@@ -51,7 +52,7 @@ pub(super) fn inject_key_path_into_value<'s>(
         current = next_object;
     }
     Err(PreparedObjectStoreWriteError::DomException {
-        message: "Failed to execute the operation: keyPath is empty.",
+        message: GENERATED_KEY_NOT_INSERTED,
         name: "DataError",
     })
 }

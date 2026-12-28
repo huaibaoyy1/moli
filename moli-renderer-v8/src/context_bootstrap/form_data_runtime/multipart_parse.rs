@@ -7,10 +7,7 @@ pub(crate) fn form_data_object_from_multipart_bytes<'s>(
     boundary: &str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let parsed = moli_multipart::parse_multipart_form_data(bytes, boundary)?;
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "FormData").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "FormData")?;
     let form_data = constructor.new_instance(scope, &[])?;
     let mut entries: Vec<(String, v8::Global<v8::Value>)> = Vec::with_capacity(parsed.len());
     for entry in parsed {

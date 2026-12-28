@@ -7,6 +7,7 @@ mod template_registry;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use finalize::settle_member_order;
 pub(crate) use install::capture_eager_intrinsic_interfaces;
 pub(super) use install::{
     filter_window_exposed_interfaces, initialize_realm_interface_registry,
@@ -21,7 +22,7 @@ pub(crate) use install::{
     storage_interface_materialization_count,
 };
 pub(crate) use materialize::{
-    build_intrinsic_interface_instance, ensure_intrinsic_interface_constructor,
+    build_intrinsic_interface_instance, ensure_intrinsic_interface_constructor, native_interface_constructor,
     ensure_intrinsic_interface_prototype, materialized_intrinsic_interface_prototype,
 };
 pub(crate) use metadata::RealmKind;
@@ -32,5 +33,10 @@ pub(crate) use metadata::dedicated_worker_lazy_interface_names_for_test;
 pub(in crate::context_bootstrap) use template_registry::ExposedInterfaceTemplateRegistry;
 
 pub(crate) use realm_registry::retain_intrinsic_interfaces_in_realm;
+
+/// 当前 Realm 的种类（窗口或某一类 Worker）。
+pub(crate) fn current_realm_kind(scope: &mut v8::PinScope<'_, '_>) -> Option<RealmKind> {
+    realm_registry::IntrinsicInterfaceRegistry::current_realm_kind(scope)
+}
 
 pub(super) use materialize::debug_interface_for_prototype;

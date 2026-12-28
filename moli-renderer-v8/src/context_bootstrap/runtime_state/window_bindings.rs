@@ -3,20 +3,21 @@ fn legacy_unforgeable_window_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_SELF_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_SELF_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn legacy_unforgeable_window_slot_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
     slot: &'static str,
-) -> v8::Local<'s, v8::Value> {
-    get_private_value(scope, receiver, slot)
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into())
+) -> Option<v8::Local<'s, v8::Value>> {
+    if let Some(value) = get_private_value(scope, receiver, slot) {
+        return Some(value);
+    }
+    super::window_receiver::require_window_receiver(scope, receiver)
+        .then(|| scope.get_current_context().global(scope).into())
 }
 
 /// `document.fullscreenEnabled` 与 `webkitFullscreenEnabled`：文档有浏览上下文且权限策略允许时为 `true`。
@@ -80,6 +81,9 @@ pub(in crate::context_bootstrap) fn define_replaceable_window_property(
     name: &'static str,
     value: v8::Local<'_, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
+        return;
+    }
     match receiver.define_own_property(
         scope,
         v8str(scope, name).into(),
@@ -100,6 +104,9 @@ fn window_origin_replaceable_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let value = get_private_value(scope, args.this(), WINDOW_ORIGIN_RUNTIME_SLOT)
         .or_else(|| {
             let global = scope.get_current_context().global(scope);
@@ -114,6 +121,9 @@ fn window_scroll_x_replaceable_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let value = get_private_value(scope, args.this(), WINDOW_SCROLL_X_SLOT)
         .or_else(|| {
             let global = scope.get_current_context().global(scope);
@@ -129,6 +139,9 @@ fn window_screen_position_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let Some(name) = callback_data_item(
         scope,
         &args,
@@ -161,6 +174,7 @@ fn define_legacy_unforgeable_window_property<'s>(
     object: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     let getter = v8::Function::builder(legacy_unforgeable_window_getter)
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build window getter"))?;
     getter.set_name(v8str(scope, "get window"));
@@ -180,11 +194,9 @@ fn legacy_unforgeable_self_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_SELF_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_SELF_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_window_alias_set<'s>(
@@ -208,11 +220,9 @@ fn legacy_unforgeable_parent_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_PARENT_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_PARENT_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_parent_setter<'s>(
@@ -228,11 +238,9 @@ fn legacy_unforgeable_top_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_TOP_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_TOP_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn legacy_unforgeable_frames_getter<'s>(
@@ -240,11 +248,9 @@ fn legacy_unforgeable_frames_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_FRAMES_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_FRAMES_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_frames_setter<'s>(
@@ -272,26 +278,8 @@ fn hidden_slot_value_for_receiver<'s>(
     {
         return Some(value);
     }
-    if window_surface_slot_uses_legacy_hidden_fallback(slot)
-        && let Some(value) =
-            object_hidden_value(scope, receiver, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
     let global = scope.get_current_context().global(scope);
-    if let Some(value) =
-        get_private_value(scope, global, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
-    if window_surface_slot_uses_legacy_hidden_fallback(slot) {
-        return global_hidden_value(scope, slot).filter(|value| !value.is_undefined());
-    }
-    None
-}
-
-fn window_surface_slot_uses_legacy_hidden_fallback(slot: &str) -> bool {
-    matches!(slot, WINDOW_CUSTOM_ELEMENTS_SLOT | WINDOW_PERFORMANCE_SLOT)
+    get_private_value(scope, global, slot).filter(|value| !value.is_undefined())
 }
 
 fn window_surface_slot_getter<'s>(
@@ -374,6 +362,9 @@ fn window_name_runtime_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let receiver = callback_this_object(scope, &args);
     if child_context_handle_from_owner(scope, receiver).is_none()
         && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
@@ -397,6 +388,9 @@ fn window_name_runtime_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let receiver = callback_this_object(scope, &args);
     let next = args
         .get(0)
@@ -425,11 +419,7 @@ fn window_status_runtime_getter<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = callback_this_object(scope, &args);
-    if !super::is_window_receiver(scope, receiver) {
-        throw_type_error(
-            scope,
-            "Window.status getter called on incompatible receiver.",
-        );
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
         return;
     }
     rv.set(
@@ -444,11 +434,7 @@ fn window_status_runtime_setter<'s>(
     _rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = callback_this_object(scope, &args);
-    if !super::is_window_receiver(scope, receiver) {
-        throw_type_error(
-            scope,
-            "Window.status setter called on incompatible receiver.",
-        );
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
         return;
     }
     let Some(next) = args.get(0).to_string(scope) else {
@@ -673,7 +659,7 @@ pub(super) fn update_window_surface_detached_fallback<'s>(
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
         .unwrap_or_else(|| panic!("missing Window callback data for `{slot}`"));
     assert_eq!(
-        data.set_index(scope, 2, value),
+        data.set_own_index(scope, 2, value),
         Some(true),
         "failed to update detached Window fallback for `{slot}`"
     );
@@ -772,7 +758,7 @@ fn child_window_eval_base_url<'s>(
     // normal page lifecycle yet. The child Window shell still carries the
     // location state we need for eval/module resolution, including after the
     // iframe has been detached and author script only holds contentWindow.
-    let location = object_own_hidden_value(scope, window, WINDOW_LOCATION_SLOT)
+    let location = get_private_value(scope, window, WINDOW_LOCATION_SLOT)
         .filter(|value| !value.is_undefined())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     location_href_slot(scope, location).and_then(|href| url::Url::parse(&href).ok())
@@ -795,24 +781,25 @@ fn run_child_window_eval_expression<'s>(
     // the author source, so dynamic import goes through the normal V8
     // HostImportModuleDynamically callback. Avoid source-string prefix checks
     // such as "import(" here.
-    let source = v8_string(
-        scope,
-        r#"(function(window, __expr) {
-    const document = window.document;
-    return (function(window, document, globalThis) {
-        with (window) {
-            return eval(__expr);
-        }
-    }).call(window, window, document, window);
-})"#,
-    )?;
+    // 代码以字面量写进函数体，名字查找先经过窗口、再经过 `names`，网页读不到任何包装用的变量。
+    let names = v8::Object::new(scope);
+    let null = v8::null(scope).into();
+    let _ = names.set_prototype(scope, null);
+    let global_this = v8str(scope, "globalThis").into();
+    let _ = names.create_data_property(scope, global_this, window.into());
+    let body = v8_string(scope, &format!("return eval({});", serde_json::Value::from(expression)))?;
     let origin = base_url.as_ref().map(|base_url| {
         create_script_origin_with_base_url(scope, base_url.as_str(), 0, Some(base_url))
     });
-    let function = v8::Script::compile(scope, source, origin.as_ref())
-        .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let expression = v8_string(scope, expression)?;
+    let mut source = v8::script_compiler::Source::new(body, origin.as_ref());
+    let function = v8::script_compiler::compile_function(
+        scope,
+        &mut source,
+        &[],
+        &[names, window],
+        v8::script_compiler::CompileOptions::NoCompileOptions,
+        v8::script_compiler::NoCacheReason::NoReason,
+    )?;
 
     let previous_active_child = native_bridge::enter_active_child_window_scope(scope, Some(handle));
     let previous_active_child = v8::Global::new(scope, previous_active_child);
@@ -829,7 +816,7 @@ fn run_child_window_eval_expression<'s>(
         scope,
         function,
         window.into(),
-        &[window.into(), expression.into()],
+        &[],
         "child Window eval",
     );
     scope.set_continuation_preserved_embedder_data(previous_continuation_data);
@@ -858,20 +845,7 @@ fn mark_detached_child_eval_promise_handled<'s>(
     let Ok(promise) = v8::Local::<v8::Promise>::try_from(value) else {
         return value;
     };
-    let promise_value: v8::Local<'s, v8::Value> = promise.into();
-    let Ok(promise_object) = v8::Local::<v8::Object>::try_from(promise_value) else {
-        return value;
-    };
-    let Some(catch) = promise_object
-        .get(scope, v8str(scope, "catch").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return value;
-    };
-    let Some(noop) = v8::Function::builder(window_noop_callback).build(scope) else {
-        return value;
-    };
-    let _ = catch.call(scope, promise_object.into(), &[noop.into()]);
+    promise.mark_as_handled();
     value
 }
 
@@ -1119,7 +1093,6 @@ fn install_window_runtime_state<'s>(
     install_default_window_performance_seed(scope, global)?;
     install_chrome_runtime_state(scope, global)?;
     install_storage_runtime_state(scope, global)?;
-    network_host::initialize_fetch_realm_helpers(scope)?;
     install_public_window_surface_accessors(scope, global)?;
 
     Ok(())

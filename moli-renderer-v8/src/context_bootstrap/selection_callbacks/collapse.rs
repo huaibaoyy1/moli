@@ -39,7 +39,7 @@ fn selection_dom_tree_root<'s>(
 ) -> v8::Local<'s, v8::Object> {
     let mut current = node;
     loop {
-        if let Some(parent) = object_property_as_object(scope, current, "parentNode")
+        if let Some(parent) = crate::native_bridge::related_node(scope, current, crate::native_bridge::NodeTreeRelation::ParentNode)
             && !parent.strict_equals(current.into())
         {
             current = parent;
@@ -61,7 +61,7 @@ struct SelectionCollapseArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.extend")]
 struct SelectionExtendArgs<'s> {
-    #[webidl(with = selection_extend_focus_node_arg)]
+    #[webidl(with = selection_node_arg)]
     focus_node: v8::Local<'s, v8::Object>,
     #[webidl(default = 0)]
     focus_offset: u32,
@@ -70,78 +70,45 @@ struct SelectionExtendArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.selectAllChildren")]
 struct SelectionSelectAllChildrenArgs<'s> {
-    #[webidl(with = selection_select_all_children_node_arg)]
+    #[webidl(with = selection_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.setBaseAndExtent")]
 struct SelectionSetBaseAndExtentArgs<'s> {
-    #[webidl(with = selection_anchor_node_arg)]
+    #[webidl(with = selection_node_arg)]
     anchor_node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     anchor_offset: u32,
-    #[webidl(with = selection_focus_node_arg)]
+    #[webidl(with = selection_node_arg)]
     focus_node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     focus_offset: u32,
 }
 
-fn selection_required_node_arg<'s>(
+/// 要求位置参数 `index` 是 `Node`。
+fn selection_node_arg<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
-    message: &'static str,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
     v8::Local::<v8::Object>::try_from(args.get(index))
-        .map_err(|_| webidl::WebIdlError::custom_message(message))
+        .ok()
+        .filter(|node| crate::native_bridge::node_type_number(scope, *node).is_some())
+        .ok_or_else(|| webidl::WebIdlError::custom(format!("parameter {} is not of type 'Node'.", index + 1)))
 }
 
+/// `collapse()` 的节点参数可空：undefined 与 null 都表示清空选区。
 fn selection_collapse_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
+    scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<Option<v8::Local<'s, v8::Object>>, webidl::WebIdlError> {
-    let value = args.get(index);
-    if value.is_null() {
+    if args.get(index).is_null_or_undefined() {
         return Ok(None);
     }
-    selection_required_node_arg(args, index, "Selection.collapse requires a Node or null").map(Some)
-}
-
-fn selection_extend_focus_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.extend requires a Node")
-}
-
-fn selection_select_all_children_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.selectAllChildren requires a Node")
-}
-
-fn selection_anchor_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(
-        args,
-        index,
-        "Selection.setBaseAndExtent requires anchorNode",
-    )
-}
-
-fn selection_focus_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.setBaseAndExtent requires focusNode")
+    selection_node_arg(scope, args, index).map(Some)
 }
 
 pub(in crate::context_bootstrap) fn selection_collapse_callback<'s>(
@@ -165,7 +132,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_callback<'s>(
     //   2. If offset < 0 or > node.length, throw IndexSizeError.
     //   3. If node's root is not this Selection's document, no-op silently.
     //   4. Otherwise update the selection.
-    let node_type = object_number_property(scope, node, "nodeType").unwrap_or(0.0) as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, node);
         return;
@@ -231,14 +198,14 @@ fn selection_shadow_including_tree_root<'s>(
 ) -> v8::Local<'s, v8::Object> {
     let mut current = node;
     loop {
-        if let Some(parent) = object_property_as_object(scope, current, "parentNode")
+        if let Some(parent) = crate::native_bridge::related_node(scope, current, crate::native_bridge::NodeTreeRelation::ParentNode)
             && !parent.strict_equals(current.into())
         {
             current = parent;
             continue;
         }
-        if object_number_property(scope, current, "nodeType").unwrap_or(0.0) as u32 == 11
-            && let Some(host) = object_property_as_object(scope, current, "host")
+        if crate::native_bridge::node_type_number(scope, current).unwrap_or(0) == 11
+            && let Some(host) = crate::native_bridge::shadow_host_object(scope, current)
         {
             current = host;
             continue;
@@ -261,7 +228,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_start_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+        throw_invalid_state_error(scope, "there is no selection.");
         return;
     };
     let Some(start_node) = range_boundary_container_object(scope, range, RangeBoundarySide::Start)
@@ -280,7 +247,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_to_end_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(range) = selection_range(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+        throw_invalid_state_error(scope, "there is no selection.");
         return;
     };
     let Some(end_node) = range_boundary_container_object(scope, range, RangeBoundarySide::End)
@@ -298,11 +265,11 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(anchor_node) = selection_anchor_node(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+    let Some(parsed) = webidl::parse_args::<SelectionExtendArgs>(scope, &args) else {
         return;
     };
-    let Some(parsed) = webidl::parse_args::<SelectionExtendArgs>(scope, &args) else {
+    let Some(anchor_node) = selection_anchor_node(scope, args.this()) else {
+        if node_is_in_selection_document(scope, args.this(), parsed.focus_node) { throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges."); }
         return;
     };
 
@@ -315,7 +282,7 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     }
     // Step 2: If node is a doctype, throw InvalidNodeTypeError.
     let node_type =
-        object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.focus_node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, parsed.focus_node);
         return;
@@ -380,7 +347,7 @@ pub(in crate::context_bootstrap) fn selection_select_all_children_callback<'s>(
     //   3. Otherwise set the selection to span (node, 0) -> (node, count).
     //      "Count" is childNodes.length per WPT — CharacterData nodes have
     //      zero children even though their data has a length.
-    let node_type = object_number_property(scope, parsed.node, "nodeType").unwrap_or(0.0) as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, parsed.node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, parsed.node);
         return;
@@ -394,11 +361,10 @@ pub(in crate::context_bootstrap) fn selection_select_all_children_callback<'s>(
     let Some(range) = new_range_for_document(scope, document) else {
         return;
     };
-    let end_offset = crate::util::object_property_as_object(scope, parsed.node, "childNodes")
-        .and_then(|child_nodes| {
-            object_number_property(scope, child_nodes, "length").map(|len| len as u32)
-        })
-        .unwrap_or(0);
+    let end_offset = match node_type {
+        3 | 4 | 7 | 8 => 0,
+        _ => range_node_length(scope, parsed.node).unwrap_or(0),
+    };
     let direction = if end_offset == 0 { "none" } else { "forward" };
     selection_store(
         scope,
@@ -427,9 +393,9 @@ pub(in crate::context_bootstrap) fn selection_set_base_and_extent_callback<'s>(
     //   3. Silently no-op if anchor or focus is detached from the document.
     //   4. Otherwise build a fresh range and update.
     let anchor_type =
-        object_number_property(scope, parsed.anchor_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.anchor_node).unwrap_or(0);
     let focus_type =
-        object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.focus_node).unwrap_or(0);
     if anchor_type == 10 || focus_type == 10 {
         throw_boundary_node_type_error(scope, if anchor_type == 10 { parsed.anchor_node } else { parsed.focus_node });
         return;

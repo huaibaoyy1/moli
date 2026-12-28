@@ -122,7 +122,7 @@ fn enqueue_file_system_writable_chunk<'s>(
         return;
     }
     if writable_stream_locked(scope, stream) {
-        set_rejected_type_error(scope, rv, "WritableStream is locked");
+        throw_type_error(scope, "Cannot create writer when WritableStream is locked");
         return;
     }
     if let Some(result) = writable_stream_write_internal(scope, stream, chunk) {
@@ -194,7 +194,7 @@ fn file_system_writable_sink_write_callback<'s>(
         return;
     };
     let Some(writer_id) = state.writer_id() else {
-        throw_type_error(scope, "The writable stream is in an invalid state.");
+        throw_type_error(scope, UNKNOWN_FAILURE);
         return;
     };
     let command = match writable_command_from_chunk(scope, args.get(0)) {
@@ -276,7 +276,7 @@ fn file_system_writable_sink_close_callback<'s>(
         return;
     };
     let Some(writer_id) = state.writer_id() else {
-        throw_type_error(scope, "The writable stream is in an invalid state.");
+        throw_type_error(scope, UNKNOWN_FAILURE);
         return;
     };
     let (service, _, quota, handle_access) =
@@ -328,7 +328,7 @@ fn file_system_writable_sink_abort_callback<'s>(
         return;
     };
     let Some(writer_id) = state.writer_id() else {
-        throw_type_error(scope, "The writable stream is in an invalid state.");
+        throw_type_error(scope, UNKNOWN_FAILURE);
         return;
     };
     abort_writable_from_context(scope, writer_id);
@@ -341,7 +341,7 @@ fn writable_command_from_chunk<'s>(
 ) -> Result<WritableSinkCommand, WritableSinkError> {
     if chunk.is_null() {
         return Err(WritableSinkError::Type(
-            "FileSystemWritableFileStream.write requires non-null data.".to_owned(),
+            "Failed to execute 'write' on 'FileSystemWritableFileStream': The provided value is not of type 'WriteParams'.".to_owned(),
         ));
     }
     if let Ok(object) = v8::Local::<v8::Object>::try_from(chunk) {
@@ -391,7 +391,7 @@ fn writable_command_from_params<'s>(
             })
             .ok_or_else(|| WritableSinkError::Dom {
                 name: "SyntaxError",
-                message: "Invalid params passed. truncate requires a size argument.".to_owned(),
+                message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. truncate requires a size argument".to_owned(),
             }),
         FileSystemWriteCommandType::Seek => params
             .position
@@ -401,18 +401,18 @@ fn writable_command_from_params<'s>(
             })
             .ok_or_else(|| WritableSinkError::Dom {
                 name: "SyntaxError",
-                message: "Invalid params passed. seek requires a position argument.".to_owned(),
+                message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. seek requires a position argument".to_owned(),
             }),
         FileSystemWriteCommandType::Write => {
             let Some(data) = params.data else {
                 return Err(WritableSinkError::Dom {
                     name: "SyntaxError",
-                    message: "Invalid params passed. write requires a data argument.".to_owned(),
+                    message: "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a data argument".to_owned(),
                 });
             };
             if data.is_null() {
                 return Err(WritableSinkError::Type(
-                    "Invalid params passed. write requires non-null data.".to_owned(),
+                    "Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a non-null data".to_owned(),
                 ));
             }
             let data = writable_data_bytes(scope, data)?;
@@ -443,7 +443,7 @@ fn writable_data_bytes<'s>(
         let bytes =
             blob::blob_bytes_from_object(scope, object).ok_or_else(|| WritableSinkError::Dom {
                 name: "NotFoundError",
-                message: "The Blob backing data is no longer available.".to_owned(),
+                message: "A requested file or directory could not be found at the time an operation was processed.".to_owned(),
             })?;
         return Ok(WritableData {
             bytes,
@@ -477,13 +477,13 @@ fn opfs_file_snapshot_validation<'s>(
     };
     let json = value
         .to_string(scope)
-        .ok_or_else(|| WritableSinkError::Type("Invalid OPFS File snapshot state.".to_owned()))?
+        .ok_or_else(|| WritableSinkError::Type(UNKNOWN_FAILURE.to_owned()))?
         .to_rust_string_lossy(scope);
     let state = serde_json::from_str::<FileSystemFileSnapshotState>(&json)
-        .map_err(|_| WritableSinkError::Type("Invalid OPFS File snapshot state.".to_owned()))?;
+        .map_err(|_| WritableSinkError::Type(UNKNOWN_FAILURE.to_owned()))?;
     let identity = state
         .identity()
-        .ok_or_else(|| WritableSinkError::Type("Invalid OPFS File snapshot state.".to_owned()))?;
+        .ok_or_else(|| WritableSinkError::Type(UNKNOWN_FAILURE.to_owned()))?;
     let (service, key, path) =
         service_for_file_snapshot_state(scope, &state).map_err(WritableSinkError::Access)?;
     Ok(Some(WritableSnapshotValidation {
@@ -527,11 +527,11 @@ fn writable_error_value<'s>(
             crate::context_bootstrap::new_dom_exception_value(scope, &message, name),
         ),
         WritableSinkError::WebIdl(error) if error.is_pending_exception() => None,
-        WritableSinkError::WebIdl(error) => v8::String::new(scope, &error.to_string())
+        WritableSinkError::WebIdl(error) => v8::String::new(scope, &format!("Failed to execute 'write' on 'FileSystemWritableFileStream': {error}"))
             .map(|message| moli_v8_util::type_error(scope, message)),
         WritableSinkError::Access(error) => Some(handle_access_error_value(scope, error)),
         WritableSinkError::Backend(OpfsError::InvalidState) => {
-            v8::String::new(scope, "The writable stream is closed or errored.")
+            v8::String::new(scope, "Cannot write to a CLOSED writable stream")
                 .map(|message| moli_v8_util::type_error(scope, message))
         }
         WritableSinkError::Backend(error) => Some(opfs_error_value(scope, error)),

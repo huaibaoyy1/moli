@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) fn writable_stream_get_writer_callback<'s>(
     if !is_writable_stream_object(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStream.getWriter called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -33,7 +33,7 @@ pub(in crate::context_bootstrap) fn writable_stream_get_writer_callback<'s>(
     if writable_stream_snapshot(scope, stream).plan_acquire_writer()
         == AcquireWriterPlan::RejectLocked
     {
-        throw_type_error(scope, "WritableStream is locked");
+        throw_type_error(scope, "Cannot create writer when WritableStream is locked");
         return;
     }
     let Some(writer) = new_writable_stream_writer_object(scope, stream) else {
@@ -52,7 +52,7 @@ pub(in crate::context_bootstrap) fn writable_stream_abort_callback<'s>(
         set_rejected_writable_stream_type_error(
             scope,
             &mut rv,
-            "WritableStream.abort called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -62,7 +62,7 @@ pub(in crate::context_bootstrap) fn writable_stream_abort_callback<'s>(
     if writable_stream_snapshot(scope, args.this()).plan_unlocked_abort_entry()
         == UnlockedEntryPlan::RejectLocked
     {
-        let message = v8::String::new(scope, "WritableStream is locked").unwrap();
+        let message = v8::String::new(scope, "Failed to execute 'abort' on 'WritableStream': Cannot abort a locked stream").unwrap();
         let error = moli_v8_util::type_error(scope, message);
         if let Some(promise) = rejected_promise_value(scope, error) {
             rv.set(promise);
@@ -86,13 +86,13 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
         set_rejected_writable_stream_type_error(
             scope,
             &mut rv,
-            "WritableStream.close called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
     match writable_stream_snapshot(scope, args.this()).plan_unlocked_close_entry() {
         UnlockedCloseEntryPlan::RejectLocked => {
-            let message = v8::String::new(scope, "WritableStream is locked").unwrap();
+            let message = v8::String::new(scope, "Failed to execute 'close' on 'WritableStream': Cannot close a locked stream").unwrap();
             let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
@@ -100,7 +100,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
             return;
         }
         UnlockedCloseEntryPlan::RejectErrored => {
-            let message = v8::String::new(scope, "WritableStream is errored").unwrap();
+            let message = v8::String::new(scope, "Cannot close a ERRORED writable stream").unwrap();
             let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
@@ -109,7 +109,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
         }
         UnlockedCloseEntryPlan::Continue => {}
     }
-    if let Some(close_result) = writable_stream_close_internal(scope, args.this()) {
+    if let Some(close_result) = writable_stream_close_internal(scope, args.this(), "Failed to execute 'close' on 'WritableStream': Cannot close a closed or closing stream") {
         rv.set(close_result);
         return;
     }
@@ -124,7 +124,7 @@ pub(in crate::context_bootstrap) fn writable_stream_locked_getter<'s>(
     if !is_writable_stream_object(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStream.locked called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -141,7 +141,7 @@ fn transform_stream_readable_getter_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStream.readable called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -157,7 +157,7 @@ fn transform_stream_writable_getter_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStream.writable called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

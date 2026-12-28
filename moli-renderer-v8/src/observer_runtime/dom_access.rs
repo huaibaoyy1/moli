@@ -17,8 +17,7 @@ use super::{
     invoke_intersection_deliveries, invoke_mutation_deliveries, node_is_intersection_root,
     node_is_intersection_target,
     schedule::{self, ObserverTask},
-    target_is_intersection_observable,
-};
+    };
 
 /// V8-traced values for one callback plus the exact identity binding that
 /// authorizes their use.

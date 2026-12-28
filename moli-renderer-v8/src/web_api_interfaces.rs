@@ -39,6 +39,9 @@ interfaces! {
     Worklet;
     AudioWorklet: Worklet;
     AudioWorkletNode: AudioNode;
+    WorkletGlobalScope;
+    AudioWorkletGlobalScope: WorkletGlobalScope;
+    AudioWorkletProcessor;
     BaseAudioContext: EventTarget;
     BatteryManager: EventTarget;
     BeforeUnloadEvent: Event;
@@ -106,6 +109,7 @@ interfaces! {
     CustomEvent: Event;
     CustomStateSet;
     CustomStateSetIterator = "CustomStateSet Iterator";
+    WGSLLanguageFeaturesIterator = "WGSLLanguageFeatures Iterator";
     DOMError;
     DOMException;
     DOMImplementation;
@@ -467,7 +471,6 @@ interfaces! {
     SpeechSynthesisVoice;
     StaticRange: NodeRange;
     Storage;
-    StorageAccessHandle;
     StorageBucket;
     StorageBucketManager;
     StorageEstimate;
@@ -658,6 +661,7 @@ interfaces! {
     MediaKeyMessageEvent: Event;
     MediaKeySession: EventTarget;
     MediaKeyStatusMap;
+    MediaKeyStatusMapIterator = "MediaKeyStatusMap Iterator";
     MediaKeySystemAccess;
     MediaKeys;
     MediaStream: EventTarget;
@@ -767,17 +771,13 @@ interfaces! {
     XRWebGLDepthInformation: XRDepthInformation;
     XRWebGLLayer: XRLayer;
     XRWebGLSubImage: XRSubImage;
-    WebkitSpeechGrammar = "webkitSpeechGrammar";
-    WebkitSpeechGrammarList = "webkitSpeechGrammarList";
-    WebkitSpeechRecognition = "webkitSpeechRecognition": EventTarget;
-    WebkitSpeechRecognitionError = "webkitSpeechRecognitionError": Event;
-    WebkitSpeechRecognitionEvent = "webkitSpeechRecognitionEvent": Event;
     AnimationTrigger;
     AudioBufferSourceNode: AudioScheduledSourceNode;
     AudioData;
     AudioListener;
     AudioNode: EventTarget;
     AudioParamMap;
+    AudioParamMapIterator = "AudioParamMap Iterator";
     AudioScheduledSourceNode: AudioNode;
     BackgroundFetchManager;
     BackgroundFetchRecord;
@@ -904,11 +904,14 @@ interfaces! {
     RTCIceTransport: EventTarget;
     RTCPeerConnectionIceErrorEvent: Event;
     RTCRtpScriptTransform;
+    RTCRtpScriptTransformer;
     RTCRtpSender;
     RTCRtpTransceiver;
     RTCSctpTransport: EventTarget;
     RTCStatsReport;
+    RTCStatsReportIterator = "RTCStatsReport Iterator";
     RTCTrackEvent: Event;
+    RTCTransformEvent: Event;
     ReportBody;
     ReportingObserver;
     RestrictionTarget;
@@ -988,6 +991,14 @@ interfaces! {
     WindowControlsOverlay: EventTarget;
     WindowControlsOverlayGeometryChangeEvent: Event;
     XSLTProcessor;
+    AbortPaymentEvent: ExtendableEvent;
+    BackgroundFetchEvent: ExtendableEvent;
+    BackgroundFetchUpdateUIEvent: BackgroundFetchEvent;
+    CanMakePaymentEvent: ExtendableEvent;
+    ExtendableCookieChangeEvent: ExtendableEvent;
+    InstallEvent: ExtendableEvent;
+    PaymentRequestEvent: ExtendableEvent;
+    PushSubscriptionChangeEvent: ExtendableEvent;
 }
 
 /// Resolve dynamic native factory choices through the same catalog as derives.

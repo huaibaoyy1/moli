@@ -96,15 +96,8 @@ pub(crate) fn request_constructor_callback<'s>(
     if let Ok(input) = v8::Local::<v8::Object>::try_from(args.get(0)) {
         mark_request_input_body_used_for_fetch(scope, input);
     }
-    let signal_source = state
-        .signal
-        .as_ref()
-        .map(|signal| v8::Local::new(scope, signal));
-    let signal = match new_abort_signal_for_request_with_source(scope, signal_source) {
-        Some(signal) => signal,
-        None if state.signal.is_some() => return,
-        None => v8::undefined(scope).into(),
-    };
+    let signal_sources = state.signal.as_ref().map(|signal| v8::Local::new(scope, signal)).into_iter().collect();
+    let signal = crate::abort_signal_route::new_abort_signal(scope, signal_sources).map_or_else(|| v8::undefined(scope).into(), Into::into);
     RequestInstanceDeclaration::new(
         state.method,
         state.url,
@@ -130,7 +123,7 @@ pub(crate) fn request_constructor_callback<'s>(
 }
 
 /// 拒绝带用户名或密码的请求地址；`url` 为已解析的地址，合法时返回空，否则返回不带调用前缀的报错正文。
-fn reject_url_credentials(url: &str) -> Result<(), String> {
+pub(crate) fn reject_url_credentials(url: &str) -> Result<(), String> {
     let has_credentials = url::Url::parse(url).is_ok_and(|url| !url.username().is_empty() || url.password().is_some());
     if has_credentials { Err(format!("Request cannot be constructed from a URL that includes credentials: {url}")) } else { Ok(()) }
 }

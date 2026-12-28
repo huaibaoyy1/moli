@@ -34,7 +34,7 @@ fn require_svg_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
     interface: &str,
-    member: &str,
+    _member: &str,
 ) -> bool {
     if web_api_interfaces::descriptor(interface)
         .is_some_and(|interface| interface.is_instance(scope, receiver))
@@ -43,7 +43,7 @@ fn require_svg_receiver<'s>(
     }
     webidl::throw_type_error(
         scope,
-        &format!("{interface}.{member} called on incompatible receiver."),
+        "Illegal invocation",
     );
     false
 }
@@ -58,7 +58,7 @@ pub(crate) fn svg_element_owner_svg_element_getter<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "SVGElement.ownerSVGElement called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -71,7 +71,7 @@ pub(crate) fn svg_element_owner_svg_element_getter<'s>(
         if node.namespace() != Some(crate::native_bridge::document::SVG_NS) {
             webidl::throw_type_error(
                 scope,
-                "SVGElement.ownerSVGElement called on incompatible receiver.",
+                "Illegal invocation",
             );
             return;
         }

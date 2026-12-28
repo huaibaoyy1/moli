@@ -95,8 +95,7 @@ impl ScriptVm {
 "#
         );
         let default_context = &self.page_default_context as *const _;
-        let snapshot_json = self
-            .eval_string_in_context_ptr_internal_snapshot(default_context, &snapshot_source)
+        let snapshot_json = moli_trace::internal_script(|| self.eval_string_in_context_ptr_internal_snapshot(default_context, &snapshot_source))
             .context("failed to evaluate script state snapshot")?;
         let snapshot = serde_json::from_str::<BTreeMap<String, SerializedJsValue>>(&snapshot_json)
             .context("failed to deserialize script state snapshot")?;

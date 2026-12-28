@@ -137,12 +137,11 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 | C15 | `MediaSource.isTypeSupported` 对 vp9、av1、mp3、aac 均为 false；`canPlayType` 对 theora 误报支持。HEVC 取决于 Windows 硬件 | 媒体能力表 | 小 |
 | C16 | `IntersectionObserverEntry.time` 返回 epoch 时间 | 见 `PLAN/DEBT.md` | 小 |
 
-**C1–C6 剩余**（S385 对照发现，未修）：
+**C1–C6 剩余**（S385 对照发现，未修；视频、音频一项已在 S392 改）：
 
 | 差异 | 真 Chrome 154 | Moli |
 | --- | --- | --- |
 | Worker 内的 fetch、`importScripts`、模块依赖 | 不带 `sec-ch-ua*`；`importScripts` 为 `u=0, i`；模块依赖的 `Sec-Fetch-Dest` 为 `worker`、带 `Origin`、`u=1` | 带 `sec-ch-ua*`；`importScripts` 为 `u=1`；依赖为 `empty`、无 `Origin`、`u=1, i` |
-| 视频、音频 | `accept-encoding: identity;q=1, *;q=0` 并带 `range` | 普通压缩列表，无 `range` |
 | `<link rel=prefetch>` | 完整浏览器头加 `sec-purpose` | 只有 Cookie、Referer、UA 等 4 个头 |
 | manifest、icon、`loading=lazy` 图片 | 会请求 | 不请求 |
 | 脚本重复设置同名头 | 合并成一行 | 分两行 |
@@ -170,7 +169,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 - `pow` 与 `**` 不用换：`pow` 在 2004 个输入上与 Linux 版 Firefox 0 差异。
 - 算法来源：Firefox 仓库 `modules/fdlibm/src`（SunPro/FreeBSD 宽松许可，保留文件头）。**直接编译原 C++ 源码，不要手工移植成 Rust**：已验证原源码编译后 44088 个结果 0 差异（pow 用 glibc）。必须加 `-ffp-contract=off`，否则 arm64 会合并 FMA。
 - `hypot` 三个及以上参数不是 fdlibm，而是 `js/src/builtin/Math.cpp` 里的 `hypot_step` 循环，需照该算法写。
-- 编译落点：参考 `vendor/v8-152.2.0/moli_build/bootstrap.rs` 的 `build_moli_v8_ext`，或单独 crate 用 `cc` 编译；新增构建输入须同步 `.github/scripts/check-core-inputs.mjs`。
+- 编译落点：参考 `vendor/v8-158.1.0/moli_build/bootstrap.rs` 的 `build_moli_v8_ext`，或单独 crate 用 `cc` 编译；新增构建输入须同步 `.github/scripts/check-core-inputs.mjs`。
 - 安装点共四处，必须全部覆盖，且与时区/locale 是否配置无关（现有 `date_locale_runtime::install` 就在这些位置）：
   - 主文档 `moli-renderer-v8/src/script_vm/document_settings.rs`
   - 子 Realm/iframe `script_vm/post_parse.rs`（注意 `MainDefault` 分支不在此安装）
@@ -221,7 +220,7 @@ Mac 版 Chrome 的 API 表面【推测】与 Windows 版基本相同，尚未在
 ### W7 从源码编 V8（可选）
 
 - 用途：报错文本、语法错误、引擎抛出的错误对象属性、`InternalError`。只有它能解决这些。
-- 做法：fork `denoland/rusty_v8`，产出三平台静态库，用 `RUSTY_V8_ARCHIVE` 链接。仓库里精简过的 `vendor/v8-152.2.0` 缺源码，不能直接 `V8_FROM_SOURCE=1`。
+- 做法：fork `denoland/rusty_v8`，产出三平台静态库，用 `RUSTY_V8_ARCHIVE` 链接。仓库里精简过的 `vendor/v8-158.1.0` 缺源码，不能直接 `V8_FROM_SOURCE=1`。
 - 按身份切换报错文本需要让 V8 知道当前 isolate 的身份，这部分还没有设计。
 - 即使完成，执行耗时、JIT 与 GC 特征仍与 Firefox/Safari 不同。
 
@@ -263,14 +262,14 @@ node scripts/gc-bench/s383-accept.cjs <SDK目录>
 
 BCD 用 `npm pack @mdn/browser-compat-data` 取得，解压后用其中的 `data.json`。
 
-Chrome 正式版 154 与 159 在 `/root/.claude/tools/chrome/stable-{154,159}/chrome`；有界面采集先起虚拟屏幕：
+Chrome 正式版用时下载、用完删除，下面的 `<Chrome路径>` 换成实际路径；有界面采集先起虚拟屏幕：
 
 ```bash
 Xvfb :97 -screen 0 1920x1080x24 -nolisten tcp &
 export DISPLAY=:97 CHROME_HEADED=1
-PROBE_HTML=surface-probe.html node scripts/gc-bench/firefox-oracle.cjs chrome surf-chrome.json /root/.claude/tools/chrome/stable-154/chrome
+PROBE_HTML=surface-probe.html node scripts/gc-bench/firefox-oracle.cjs chrome surf-chrome.json <Chrome路径>
 node scripts/gc-bench/chrome-surface-diff.cjs surf-chrome.json surf-moli.json doc/references/persona-surface/CHROME154_API_DIFF.md
-node scripts/gc-bench/h2-headers-capture.cjs chrome h2-chrome.json /root/.claude/tools/chrome/stable-154/chrome
+node scripts/gc-bench/h2-headers-capture.cjs chrome h2-chrome.json <Chrome路径>
 node scripts/gc-bench/h2-headers-capture.cjs moli h2-moli.json <SDK目录>
 ```
 

@@ -167,6 +167,7 @@ fn install_storage_constructor_runtime_state<'s>(
 ) -> Result<v8::Local<'s, v8::Object>> {
     let template = StorageConstructorTemplateDeclaration::build(scope);
     template.set_interface_context(v8str(scope, "Storage"), 1);
+    template.read_only_prototype();
     let prototype_template = template.prototype_template(scope);
     // V8 indexed interceptors do not mask numeric properties that already
     // exist on the prototype chain. Keep Storage.prototype numeric descriptors
@@ -200,6 +201,8 @@ fn install_storage_constructor_runtime_state<'s>(
     StoragePrototypeMethodsDeclaration::default()
         .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize Storage prototype methods: {error}"))?;
+    let key = v8str(scope, "constructor");
+    crate::util::move_own_property(scope, prototype, prototype, key.into());
     StoragePrototypeMetadataDeclaration::default()
         .initialize(scope, prototype)
         .map_err(|error| anyhow!("failed to initialize Storage prototype metadata: {error}"))?;

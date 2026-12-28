@@ -194,24 +194,24 @@ fn trusted_type_prototype_declared_methods_preserve_descriptors() {
       script: internalNames(script),
       scriptURL: internalNames(scriptURL)
     },
-    htmlMethods: ["toString", "valueOf"].map(name => describe(TrustedHTML.prototype, name)),
-    scriptMethods: ["toString", "valueOf"].map(name => describe(TrustedScript.prototype, name)),
-    scriptURLMethods: ["toString", "valueOf"].map(name => describe(TrustedScriptURL.prototype, name)),
+    htmlMethods: ["toString", "toJSON"].map(name => describe(TrustedHTML.prototype, name)),
+    scriptMethods: ["toString", "toJSON"].map(name => describe(TrustedScript.prototype, name)),
+    scriptURLMethods: ["toString", "toJSON"].map(name => describe(TrustedScriptURL.prototype, name)),
     values: [
       String(html),
-      html.valueOf(),
+      html.toJSON(),
       String(script),
-      script.valueOf(),
+      script.toJSON(),
       String(scriptURL),
-      scriptURL.valueOf()
+      scriptURL.toJSON()
     ],
     fakeResults: [
       probe(() => TrustedHTML.prototype.toString.call(fakeHTML)),
-      probe(() => TrustedHTML.prototype.valueOf.call(fakeHTML)),
+      probe(() => TrustedHTML.prototype.toJSON.call(fakeHTML)),
       probe(() => TrustedScript.prototype.toString.call(fakeScript)),
-      probe(() => TrustedScript.prototype.valueOf.call(fakeScript)),
+      probe(() => TrustedScript.prototype.toJSON.call(fakeScript)),
       probe(() => TrustedScriptURL.prototype.toString.call(fakeScriptURL)),
-      probe(() => TrustedScriptURL.prototype.valueOf.call(fakeScriptURL))
+      probe(() => TrustedScriptURL.prototype.toJSON.call(fakeScriptURL))
     ].join("|"),
     trustedChecks: [
       trustedTypes.isHTML(fakeHTML),
@@ -229,7 +229,7 @@ fn trusted_type_prototype_declared_methods_preserve_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"prototypes":[true,true,true],"initialOwnSlots":{"html":[],"script":[],"scriptURL":[]},"spoofedOwnSlots":{"html":["__moliTrustedTypeKind","__moliTrustedTypeValue"],"script":["__moliTrustedTypeKind","__moliTrustedTypeValue"],"scriptURL":["__moliTrustedTypeKind","__moliTrustedTypeValue"]},"htmlMethods":["true:true:true:toString:0","false:true:true:valueOf:0"],"scriptMethods":["true:true:true:toString:0","false:true:true:valueOf:0"],"scriptURLMethods":["true:true:true:toString:0","false:true:true:valueOf:0"],"values":["<em>ok</em>","<em>ok</em>","1 + 1","1 + 1","data:text/javascript,","data:text/javascript,"],"fakeResults":"TypeError|TypeError|TypeError|TypeError|TypeError|TypeError","trustedChecks":[false,false,false,true,true,true]}"#
+        r#"{"prototypes":[true,true,true],"initialOwnSlots":{"html":[],"script":[],"scriptURL":[]},"spoofedOwnSlots":{"html":["__moliTrustedTypeKind","__moliTrustedTypeValue"],"script":["__moliTrustedTypeKind","__moliTrustedTypeValue"],"scriptURL":["__moliTrustedTypeKind","__moliTrustedTypeValue"]},"htmlMethods":["true:true:true:toString:0","true:true:true:toJSON:0"],"scriptMethods":["true:true:true:toString:0","true:true:true:toJSON:0"],"scriptURLMethods":["true:true:true:toString:0","true:true:true:toJSON:0"],"values":["<em>ok</em>","<em>ok</em>","1 + 1","1 + 1","data:text/javascript,","data:text/javascript,"],"fakeResults":"TypeError|TypeError|TypeError|TypeError|TypeError|TypeError","trustedChecks":[false,false,false,true,true,true]}"#
     );
 }
 #[test]
@@ -402,7 +402,7 @@ fn trusted_types_default_policy_receives_type_and_eval_sink_arguments() {
 
     assert_eq!(
         result,
-        r#"{"direct":4,"constructed":4,"calls":[[true,"2+2","TrustedScript","eval"],[true,"function anonymous(\n) {\nreturn 2+2\n}","TrustedScript","Function"]]}"#
+        r#"{"direct":4,"constructed":4,"calls":[[true,"2+2","TrustedScript","eval"],[true,"(function anonymous(\n) {\nreturn 2+2\n})","TrustedScript","Function"]]}"#
     );
 }
 #[test]
@@ -699,4 +699,77 @@ trustedTypes.createPolicy("default", {
             .expect("default policy invocation count should be readable"),
         "0"
     );
+}
+
+/// 期望值取自 Chrome 156 与 159：属性写入、`document.write`、`srcdoc` 等入口都要检查，重复创建默认策略必须抛错。
+#[test]
+fn trusted_types_enforcement_covers_attribute_and_markup_sinks() {
+    let mut vm = new_storage_test_vm("https://trusted-types-sinks.test/");
+    vm.set_response_content_security_policies(&["require-trusted-types-for 'script'".to_owned()]);
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const probe = callback => { try { callback(); return "ok"; } catch (error) { return error.message; } };
+  const make = name => document.createElement(name);
+  const attribute = document.createAttribute("src");
+  attribute.value = "/x";
+  const rows = [
+    probe(() => make("div").setAttribute("onclick", "1")),
+    probe(() => make("div").setAttribute("title", "1")),
+    probe(() => make("script").setAttribute("SRC", "/x")),
+    probe(() => make("iframe").setAttributeNS(null, "srcdoc", "1")),
+    probe(() => make("script").setAttributeNode(attribute)),
+    probe(() => { make("iframe").srcdoc = "x"; }),
+    probe(() => { make("embed").src = "/x"; }),
+    probe(() => { make("object").data = "/x"; }),
+    probe(() => document.implementation.createHTMLDocument("").write("x")),
+  ];
+  const seen = [];
+  trustedTypes.createPolicy("default", { createScript: (...args) => { seen.push(args.join("~")); return args[0]; } });
+  rows.push(probe(() => make("div").setAttribute("onclick", "2")), seen.join());
+  rows.push(probe(() => trustedTypes.createPolicy("default", {})));
+  return rows.join("\n");
+})()
+"#,
+        )
+        .expect("trusted types sinks should evaluate");
+    let blocked = |prefix: &str, kind: &str| format!("Failed to {prefix}: This document requires '{kind}' assignment.");
+    assert_eq!(
+        result.lines().collect::<Vec<_>>(),
+        [
+            blocked("execute 'setAttribute' on 'Element'", "TrustedScript"),
+            "ok".to_owned(),
+            blocked("execute 'setAttribute' on 'Element'", "TrustedScriptURL"),
+            blocked("execute 'setAttributeNS' on 'Element'", "TrustedHTML"),
+            blocked("execute 'setAttributeNode' on 'Element'", "TrustedScriptURL"),
+            blocked("set the 'srcdoc' property on 'HTMLIFrameElement'", "TrustedHTML"),
+            blocked("set the 'src' property on 'HTMLEmbedElement'", "TrustedScriptURL"),
+            blocked("set the 'data' property on 'HTMLObjectElement'", "TrustedScriptURL"),
+            blocked("execute 'write' on 'Document'", "TrustedHTML"),
+            "ok".to_owned(),
+            "2~TrustedScript~Element onclick".to_owned(),
+            "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"default\" already exists.".to_owned(),
+        ]
+    );
+}
+
+/// `setHTML()` 以前是空操作；现在保留安全内容，去掉脚本、事件属性和脚本链接。
+#[test]
+fn set_html_sanitizes_and_inserts_markup() {
+    let mut vm = new_storage_test_vm("https://set-html.test/");
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const box = document.createElement("div");
+  box.setHTML('<b onclick="x()" title="t">1</b><script>2</' + 'script><a href="javascript:x()">3</a><a href="/ok">4</a><!--5--><custom-x>6</custom-x>');
+  const first = box.innerHTML;
+  box.setHTML('<b id="i"><i>7</i></b><u>8</u>', { sanitizer: { elements: ["b"], replaceWithChildrenElements: ["u"], attributes: ["id"] } });
+  return first + "\n" + box.innerHTML;
+})()
+"#,
+        )
+        .expect("setHTML should evaluate");
+    assert_eq!(result, "<b title=\"t\">1</b><a>3</a><a href=\"/ok\">4</a>\n<b id=\"i\"></b>8");
 }

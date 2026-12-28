@@ -271,7 +271,7 @@ fn detached_sync_children_projection<'s>(
     );
     for (index, child) in next_values.iter().enumerate() {
         let child = v8::Local::new(scope, child);
-        let _ = existing.set_index(scope, index as u32, child.into());
+        let _ = existing.set_own_index(scope, index as u32, child.into());
     }
     let _ = existing.set(
         scope,

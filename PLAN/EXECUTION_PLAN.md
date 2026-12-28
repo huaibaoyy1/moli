@@ -1191,3 +1191,103 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 【提交】776de78a18 至 e75a978206，分支 `claude/webidl-template-leak`。
 - 【证据】单测 Actions 51178582444（9049 条全部通过）；arm64 构建 Actions 51178576912；探针 101 个、回归 10 组结果见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S388。
 - 【后续】合并 main 前需用户同意触发全平台与 dev EXE 构建；懒加载图片是否加载待用户决定；剩余差异见 [DEBT.md](DEBT.md) 的 S388 各条。
+
+## S389 独立请求库（20261225）
+
+- 【状态】已迁出：20261226 移到独立仓库 `huaibaoyy1/huaibao-wreq`（含全部历史、说明与验收记录），本仓库不再包含。两边互不引用，只有外部指纹配置的 JSON 格式约定相同。
+
+## S390 默认身份改为 Chrome 156（20261226）
+
+- 【状态】已随 S391 编译，单测 9049 条全部通过（Actions 51941311326）；[DEBT.md](DEBT.md) 中 S390 的接口差异仍未补，未用真 Chrome 156 对照默认身份。
+- 【已改】默认 `User-Agent`、CDP 版本、`sec-ch-ua` 系列（品牌列表由版本推算）为 156；导航、`prefetch` 与图片请求的 `Accept` 补 `image/jxl`；相关单测断言与手册示例。TLS/H2 仍用内置 `chrome_154`，真 Chrome 154–162 二者相同，不需升级底层。
+- 【依据】同一测试页实测真 Chrome 154.0.8037.92 与 156.0.8078.80（Linux arm64，关闭实验）：请求头只有上述 `Accept` 与音视频 `Accept-Encoding` 不同；JS 接口新增 11 项、无移除。
+- 【下次修复时做】先补 [DEBT.md](DEBT.md) 的“S390 与 Chrome 156 的接口差异”，再编 arm64，跑单测与 `scripts/page-options-regression.mjs`，用真 Chrome 156 对照默认身份。
+
+## S391 linux-x64 打开网页即崩溃（20261226）
+
+- 【状态】已修复，随 `sdk-0.1.1` 发布。
+- 【现象】`sdk-0.1.0` 的 linux-x64 包第一次 `goto` http 页面、使用 WebSocket、或配置本地资源与缓存目录时进程终止：`Check failed: IsManagedByPartitionAlloc(object_addr)`。
+- 【根因】指针压缩版 V8 包自带 PartitionAlloc shim，动态库内的 `malloc`、`free` 被它接管，`strdup`、`realpath` 仍来自 glibc；libcurl 等用本库的 `free` 释放系统堆内存时触发检查。arm64 与 Windows 的 V8 包没有该 shim。
+- 【修复】`moli-renderer-v8/Cargo.toml` 让 linux-x64 改用普通版 V8 包；冒烟测试增加 `.github/scripts/smoke-native-io.cjs`。
+- 【证据】GitHub x64 机器：旧包打开网页、WebSocket、资源目录各 3 次全部崩溃（Actions 51940024226、51943312827）；新包后两项各 25 次全部通过，另 3 次各打开 20 个网页也正常（Actions 51943168606）。构建 Actions 51940024223，提交 `5ea42fdd4f`。
+- 【代价】linux-x64 失去指针压缩：20 个空白页的常驻内存约 155 MB 变为 183 MB，每页再持有 10 万个对象时约 335 MB 变为 502 MB（Actions 51943385980），与 arm64 同一水平。
+
+## S392 移植上游 8 处兼容性修复（20261227）
+
+- 【状态】arm64 已验收，在分支 `claude/webidl-template-leak`；未合并，未编其余平台。
+- 【前置】盘点上游到 `c85ba0b56b`，用 `sdk-0.1.1` 的 arm64 包实测，8 处问题都能复现。用户同意先改这 8 处、只测 arm64；V8 升级到 158 另开一批。
+- 【已改】
+  - 描述符编号超过 1024 时 WebSocket 连接失败：`.cargo/config.toml` 为 Linux 的 C 依赖定义 `HAVE_POLL`，libcurl 改用 `poll()`。上游 `ba6ad896eb` 是把 curl 从 8.19 换到 8.23，另带 40 多个提交，本批不跟。
+  - `document.all` 改为实时集合，每次返回同一对象（`ff6afc3893`）。
+  - 赋值 `location` 后、新文档提交前仍读到当前文档的地址；期间新增的历史条目保留（`f8e10f2479`）。
+  - `new Worker` 遵守文档的 `worker-src` 及回退指令，被拒绝时异步派发 `error`（`e6a74d0b4b`）。
+  - `PerformanceObserver.supportedEntryTypes` 每次返回同一个冻结数组（`5f2527326d`）。
+  - `atob` 拒绝不完整的填充（`9f0ef333e9`）。
+  - 视频、音频首个请求带 `Range: bytes=0-`，`Accept-Encoding` 随之为 `identity`（`46bc4429eb`）。
+  - 样式表声明的字体以样式表地址为 `Referer`（`e6b3083726`）。
+  - 验收中补修：策略含 `'strict-dynamic'` 时放行 Worker（对照 Chromium 源码）；跟随跳转前先发布旧文档的事件（`cf8e4fcab6`，SDK 不走该路径）。
+- 【证据】arm64 包 Actions 52103739188（`9b1cf1eb48`）：`scripts/gc-bench/s392-accept.cjs` 16 项通过，占用 1500 个描述符时连接正常；原有回归 10 组、页面选项 83 项通过。单测 9059 条全部通过（Actions 52103742057）；渲染核心之外的新增测试 Actions 52103739699、52105122999 通过；协议服务另有 3 条旧测试失败，改动前的 `cdfebffb01` 上同样失败（Actions 52106975504），见 [DEBT.md](DEBT.md)。
+- 【性能】与 `sdk-0.1.1` 交替 7 轮取中位数：4000 节点页面读 `document.all` 由 17.7 ms 变为 0.006 ms，改动 DOM 后再读由 15.9 ms 变为 0.15 ms，`supportedEntryTypes` 由 4.4 µs 变为 0.9 µs；启动、开页、跳转、执行、内存均在波动范围内。脚本 `scripts/gc-bench/s392-perf-compare.cjs`。
+- 【未验证】未编 linux-x64 与 Windows；未用真 Chrome 逐项对照。编其余平台前先问用户。
+- 【回滚】还原提交 `9925fe2a28` 至 `c4386df88a`。
+
+## S393 升级 V8 158 与 Temporal 精度（20261227）
+
+- 【状态】arm64 已验收，在分支 `claude/webidl-template-leak`；未合并，未编其余平台。
+- 【前置】S392 完成后用户要求“开始升级 V8 到 158，顺便把 Temporal 精度修了”；范围为先只编译和测试 arm64，不合并、不发布。
+- 【已改】
+  - vendor V8 由 152.2.0（15.2.124.1）换为 denoland 官方 158.1.0（15.8.62.23），以上游 `6c16bfbed6` 的目录为底三方合并本地桥接；`deno_v8` 用官方 0.6.0，`serde_v8` 0.323.0，删除 `vendor/deno_v8-0.3.0`。没有用上游的 `moli_v8` 包。
+  - libc++ 头文件与配置换成 rusty_v8 `v158.1.0` 固定的提交，来源与摘要见 `vendor/v8-158.1.0/moli_build/README.md`。
+  - `platform_ext.cc` 补齐 `v8__Platform__NewCustomPlatform` 新增的 `wrap_page_allocator` 参数。C 链接不检查参数个数，漏改能通过编译但会传错值，下次升级必须人工核对。
+  - 合成模块求值改为返回 Promise（158 起不返回会中止进程）；Wasm 循环依赖在实例化前拒绝。
+  - 去掉 158 已默认开启的 JS 开关。158 默认开启的 JS 特性与 Chrome 156 自带的 15.6.75.54 相同。
+  - `Temporal.Now` 由 `moli_v8_platform::install_isolation_policy` 按 Realm 安装取时函数：普通页面 100 微秒，跨源隔离页面 5 微秒，返回整数纳秒。依据 Chromium 156.0.8078.99 的 `V8Initializer::InitializeContext`。`Date` 按 `gin::V8Platform` 固定用 5 微秒档。
+- 【证据】arm64 包 Actions 52114418195（`673fe1e644`）：`scripts/gc-bench/s393-v8-158.cjs` 15 项、`s392-accept.cjs`、原有回归 10 组、页面选项 83 项全部通过。单测 9059 条全部通过（Actions 52114429895），没有出现跨 isolate 报错。V8 绑定测试与升级前对照，见 [DEBT.md](DEBT.md) 中的 6 个旧失败。
+- 【性能】见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md) 的 S393。
+- 【未验证】未编 linux-x64 与 Windows；Temporal 精度依据 Chromium 源码，未用真 Chrome 实测。linux-x64 发布前必须重跑 `.github/scripts/smoke-native-io.cjs`。编其余平台前先问用户。
+- 【回滚】还原 `53dde4864d` 至本节所在提交。
+
+## S394 对照手册、开发版日志与 Chrome 差异修复（20261227）
+
+- 【状态】Moli 一侧已完成：开发版日志、差异修复、内部属性剔除、手册。Chrome 一侧的同类日志未开始，用户说先不管。
+- 【分支】`claude/webidl-template-leak`，未合并。只编译了 linux-arm64，未编 linux-x64 与 Windows，未发布。
+- 【前置】用户要求手册能让其他 AI 接手：发现不同时，用 `huaibao` 原生 hook 顶替实现，确认是缺陷后写入待修复清单，再由维护会话修 Rust。
+- 【硬性界限】日志只在开发版 exe 里，不得进入正式 DLL，不得让 DLL 变慢；网页不得看到任何内部属性，`window.huaibao` 除外。
+- 【已否决】给网页 JS 插记号、注入脚本替换网页函数。用户认为侵入网页 JS 不可取，相关工具已删除，不要再提。
+- 【日志】
+  - V8 补丁在 `vendor/v8-158.1.0/moli_build/step_trace/`，由 `build-v8-trace.yml` 编译一次（约 1 小时），产物给开发版反复用；改补丁或升级 V8 才需要重编。
+  - 写入端在 `vendor/v8-158.1.0/src/step_trace_ext.cc`，原生调用在 `moli-trace`、`moli-webapi-declare/src/trace.rs`，查看工具是 `scripts/trace-view.mjs`。
+  - 正式包由 `build-core.yml` 检查，发现日志代码直接失败。
+- 【修复】见[更新记录](../doc/references/MOLI_IMPROVEMENTS.md)；没修的在 [DEBT.md](DEBT.md) 的“S394 修复后仍有的差异”。
+- 【证据】对照 Chrome 159.0.8154.112 与 156.0.8078.80（Linux arm64）：
+  - `trusted-types` 九种环境只差 159 新增的 `createParserOptions`；`engine-visible`、`observable-array`、`detached-nodes` 零差异；`set-html` 只差 `Sanitizer` 的修改方法与 159 新增成员；`scan` 两边都有的 10528 项里不同的从 53 项降到 12 项，没有一项变坏。
+  - `own-keys` 扫描 5609 个对象，没有内部名字；2048 个内部名字的陷阱在页面和 iframe 里都没有触发。
+  - 单测 9066 条全过（Actions 52161328548），正式包 52159905770，开发版 52159911996，带日志 V8 52138859000；14 组回归与 83 项页面选项全过。
+  - 日志命中：重度混淆脚本里埋 10 种差异，全部找到，重复运行无差异；10 个 canvas 交叉画图能指出是哪个、缺哪一轮。
+- 【下一步】用户决定：合并并编译 linux-x64、Windows；是否继续做 Chrome 一侧的日志；Windows 开发版要逐步日志时，需另编一份 Windows 的带日志 V8。
+
+## S395 清理内部残留、内嵌 JS 与接口不符（进行中，2026-12-28）
+
+- 分支 `claude/webidl-template-leak`，未合并、未发布，只编过 linux-arm64。CSS 差异按用户要求不处理，半成品在本地引用 `refs/wip/css-chrome156`。
+- 已写完：标准 API 不再内嵌 JS（`huaibao` 与 `workerGlobalCount` 按用户决定保留）；事件处理函数统一按登记先后派发；动画、AudioWorklet、URLPattern、VideoFrame、`Observable` 改为 Rust；各接口的参数校验与报错按 Chrome 156 原文；内部不再读取网页可改写的属性。
+- 最近一次通过的正式包：52327535138（`3af1b88d94`）。之后的提交以 `f2617d172c` 为最新，单测 52339345959 进行中。
+- 对照用例：`scripts/chrome-diff` 的 error-text、call-errors、graph、own-keys、bad-receiver；同步报错回归 `script_vm/tests/browser_api/error_text_chrome156.txt`，事件初始化 `event_init_*`，`Observable` 用 `observable*`。
+- 恢复条件：单测全过 → 编 arm64 正式包 → 重跑上述对照与全套回归 → 编开发版 exe → 更新本节与更新记录。
+
+## S396 WebRTC 应答方模拟（代码已完成，待最终包验收，2026-12-28 用户批准）
+
+- 应答方与连接过程全部在 Rust 里模拟，不访问网卡、真实 IP、STUN，不发 UDP。
+- 已完成：描述的保存与校验、信令状态机、`addTrack`、`getStats`、同一窗口内两个连接互通（ICE、DTLS、连接状态依次变化，数据通道收发消息）；对端不在本页时停在 `checking` 后变 `failed`。限制见 [DEBT.md](DEBT.md)。
+- 依据：Chrome 156 实录 `doc/evidence/s396/`。
+- 恢复条件：最终包上用 `probe-*.js` 与 Chrome 各跑一遍，并跑 `scripts/webrtc-gathering-regression.mjs`。
+
+### S396 断点（2026-12-28 更新）
+
+- 状态：linux-arm64 已验收，代码在 `claude/webidl-template-leak` 的 `30d37532de`；未合并、未发布，linux-x64 与 Windows 未编译。
+- 单测：run 52387720475 全部通过。
+- 正式包：run 52385701559（`5e43635f93`）。之后的 `30d37532de` 只改带调试协议的构建，不影响正式包。
+- 对照 Chrome 156：结构 19396 项差 132，基本是保留的蓝牙与分享接口；约 4500 个对象的自有属性里没有 Moli 内部名字；IndexedDB、Trusted Types、ServiceWorker 事件、脱离文档的节点为 0 差异；内部调用探测 161 项差 12。
+- WebRTC 探针 11 组：9 组一致，1 组只差随机凭据，1 组只差两端事件的先后。
+- 时钟、内存、输入与隔离回归脚本全部通过；性能与 2026-12-27 的包相比最多慢 2%。
+- 未做：`scripts/audio-ownership-probe.js`、`scripts/webrtc-gathering-regression.mjs`、本阶段最终代码的开发版 exe、部分新接口的回归单测。
+- 剩余差异见 [DEBT.md](DEBT.md)。

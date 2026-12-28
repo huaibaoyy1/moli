@@ -34,7 +34,7 @@ pub(super) fn queue_navigation_traversal_with_result<'s>(
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return Some(navigation_rejected_dom_exception_result(
             scope,
-            "Navigation was canceled",
+            "Navigation was aborted",
             "AbortError",
         ));
     };
@@ -42,7 +42,7 @@ pub(super) fn queue_navigation_traversal_with_result<'s>(
     let Some(exact_target) = window_task_target_for_runtime_owner(scope, host, target.owner) else {
         return Some(navigation_rejected_dom_exception_result(
             scope,
-            "Navigation was canceled",
+            "Navigation was aborted",
             "AbortError",
         ));
     };
@@ -94,7 +94,7 @@ pub(super) fn queue_navigation_traversal_with_result<'s>(
     if !traversal_target_entry_still_available(scope, &target, target_entry.as_ref()) {
         return Some(navigation_rejected_dom_exception_result(
             scope,
-            "Navigation was canceled",
+            "Navigation was aborted",
             "AbortError",
         ));
     }

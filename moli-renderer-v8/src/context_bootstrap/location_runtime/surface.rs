@@ -64,6 +64,12 @@ pub(crate) fn sync_document_location_runtime_state_from_window<'s>(
     install_public_location_accessor(scope, document);
 }
 
+/// 当前 Realm 窗口的 `location.href`，直接读内部槽；不是窗口或尚未安装时返回 `None`。
+pub(crate) fn global_location_href(scope: &mut v8::PinScope<'_, '_>) -> Option<String> {
+    let location = global_location_slot_value(scope).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
+    location_href_slot(scope, location)
+}
+
 pub(crate) fn sync_global_location_runtime_state(scope: &mut v8::PinScope<'_, '_>, href: &str) {
     let Some(location) = global_location_slot_value(scope)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
@@ -151,7 +157,7 @@ fn window_location_getter<'s>(
     let Some(value) = window_location_slot_value(scope, receiver) else {
         webidl::throw_type_error(
             scope,
-            "Window.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -169,7 +175,7 @@ pub(in crate::context_bootstrap) fn window_location_setter<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "Window.location setter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -210,7 +216,7 @@ fn window_history_getter<'s>(
     let Some(value) = window_runtime_slot_value(scope, receiver, WINDOW_HISTORY_SLOT) else {
         webidl::throw_type_error(
             scope,
-            "Window.history getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -226,7 +232,7 @@ fn window_navigation_getter<'s>(
     let Some(value) = window_runtime_slot_value(scope, receiver, WINDOW_NAVIGATION_SLOT) else {
         webidl::throw_type_error(
             scope,
-            "Window.navigation getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -239,6 +245,9 @@ pub(in crate::context_bootstrap) fn window_navigation_setter<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let receiver = args.this();
+    if !crate::context_bootstrap::window_receiver::require_window_receiver(scope, receiver) {
+        return;
+    }
     let value = args.get(0);
     let _ = receiver.define_own_property(
         scope,
@@ -248,7 +257,8 @@ pub(in crate::context_bootstrap) fn window_navigation_setter<'s>(
     );
 }
 
-fn install_public_location_accessor<'s>(
+/// 给文档对象装上自有的 `location` 访问器；没有浏览上下文的文档读出 null。已有时不重复安装。
+pub(crate) fn install_public_location_accessor<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
 ) {

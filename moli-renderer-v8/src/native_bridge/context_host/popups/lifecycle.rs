@@ -228,7 +228,6 @@ impl JsContextHost {
             parsed_url.clone()
         };
         let initial_base_url = lightweight_popup_initial_base_url(&initial_url, creator_base_url);
-        let initial_referrer = creator_policy_container.document_referrer.clone();
         let opener_endpoint =
             lightweight_popup_initiator_endpoint(scope, opener, opener_child_handle);
         let creator_resource_authority = self
@@ -330,8 +329,8 @@ impl JsContextHost {
             scope,
             window,
             LIGHTWEIGHT_POPUP_EVENT_LISTENERS_SLOT,
-            false,
         );
+        crate::context_bootstrap::install_standalone_window_event_handlers(scope, window);
         let _ = LightweightPopupWindowMethodsDeclaration::default().initialize(scope, window);
         let initial_document_owner = self.allocate_lightweight_popup_document_owner(popup_id);
         let initial_local_window_id = self.allocate_lightweight_popup_local_window_id();
@@ -455,7 +454,6 @@ impl JsContextHost {
                 document,
                 window,
                 &initial_base_url,
-                &initial_referrer,
             );
             set_object_slot(scope, window, "document", document.into());
             let _ = self
@@ -933,16 +931,11 @@ impl JsContextHost {
         let base_url = self
             .lightweight_popup_base_url(scope, popup_id)
             .unwrap_or_else(|| target_url.clone());
-        let document_referrer = self
-            .lightweight_popup_document_record(popup_id)
-            .map(|document| document.state.policy_container.document_referrer.clone())
-            .unwrap_or_default();
         sync_lightweight_popup_window_location(
             scope,
             window,
             target_url.as_str(),
             &base_url,
-            &document_referrer,
         );
         apply_local_window_location_navigation(scope, window, target_url, effective_kind);
         sync_window_location_history_navigation_runtime_surface(scope, window);

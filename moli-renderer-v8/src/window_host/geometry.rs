@@ -125,13 +125,14 @@ pub(crate) fn window_get_computed_style_callback<'s>(
     let Some(host_ptr) = context_host_ptr_from_window_object(scope, args.this()) else {
         throw_type_error(
             scope,
-            "Failed to execute 'getComputedStyle' on 'Window': Illegal invocation.",
+            "Illegal invocation",
         );
         return;
     };
     if crate::native_bridge::reject_cross_origin_window_receiver(scope, args.this(), unsafe { &*host_ptr }) { return; }
-    let Some(handle) = current_or_live_delegate_node_arg_handle(scope, host_ptr, args.get(0))
-    else {
+    let handle = current_or_live_delegate_node_arg_handle(scope, host_ptr, args.get(0))
+        .filter(|handle| unsafe { &*host_ptr }.dom_host().node(*handle).is_some_and(|node| node.is_element()));
+    let Some(handle) = handle else {
         throw_type_error(scope, "parameter 1 is not of type 'Element'.");
         return;
     };

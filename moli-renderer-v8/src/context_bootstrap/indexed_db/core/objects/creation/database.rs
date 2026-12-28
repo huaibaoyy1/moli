@@ -10,9 +10,6 @@ use moli_webapi_declare::WebApiObject;
     enumerable
 )]
 struct IdbDatabaseObjectDeclaration<'scope, 'value> {
-    #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
-    event_listeners: (),
-
     #[webapi(slot = INDEXED_DB_DATABASE_NAME_SLOT)]
     name: &'value str,
     #[webapi(slot = INDEXED_DB_DATABASE_VERSION_SLOT)]

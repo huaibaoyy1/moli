@@ -6,7 +6,7 @@ use crate::context_bootstrap::indexed_db::slots::{
     INDEXED_DB_DATABASE_ON_ABORT_SLOT, INDEXED_DB_DATABASE_ON_CLOSE_SLOT,
     INDEXED_DB_DATABASE_ON_ERROR_SLOT, INDEXED_DB_DATABASE_ON_VERSION_CHANGE_SLOT,
     INDEXED_DB_DATABASE_VERSION_SLOT, INDEXED_DB_TRANSACTION_DATABASE_SLOT,
-    INDEXED_DB_TRANSACTION_ERROR_SLOT, INDEXED_DB_TRANSACTION_MODE_SLOT,
+    INDEXED_DB_TRANSACTION_DURABILITY_SLOT, INDEXED_DB_TRANSACTION_ERROR_SLOT, INDEXED_DB_TRANSACTION_MODE_SLOT,
     INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT, INDEXED_DB_TRANSACTION_ON_ABORT_SLOT,
     INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT, INDEXED_DB_TRANSACTION_ON_ERROR_SLOT,
 };
@@ -45,7 +45,7 @@ struct IdbTransactionPrototypeDeclaration {
     object_store_names: (),
     #[webapi(accessor_property, getter = idb_transaction_attribute_getter, data = crate::util::callback_data_index_value(scope, 1))]
     mode: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "IDBTransaction"))]
+    #[webapi(accessor_property, getter = idb_transaction_durability_getter)]
     durability: (),
     #[webapi(accessor_property, getter = idb_transaction_attribute_getter, data = crate::util::callback_data_index_value(scope, 2))]
     db: (),
@@ -69,17 +69,17 @@ const IDB_DATABASE_ATTRIBUTE_SLOTS: &[&str] = &[
     INDEXED_DB_DATABASE_NAME_SLOT, INDEXED_DB_DATABASE_VERSION_SLOT,
     INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT,
 ];
-const IDB_DATABASE_EVENT_HANDLER_SLOTS: &[&str] = &[
-    INDEXED_DB_DATABASE_ON_ABORT_SLOT, INDEXED_DB_DATABASE_ON_CLOSE_SLOT,
-    INDEXED_DB_DATABASE_ON_ERROR_SLOT, INDEXED_DB_DATABASE_ON_VERSION_CHANGE_SLOT,
+const IDB_DATABASE_EVENT_HANDLERS: &[(&str, &str)] = &[
+    (INDEXED_DB_DATABASE_ON_ABORT_SLOT, "abort"), (INDEXED_DB_DATABASE_ON_CLOSE_SLOT, "close"),
+    (INDEXED_DB_DATABASE_ON_ERROR_SLOT, "error"), (INDEXED_DB_DATABASE_ON_VERSION_CHANGE_SLOT, "versionchange"),
 ];
 const IDB_TRANSACTION_ATTRIBUTE_SLOTS: &[&str] = &[
     INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT, INDEXED_DB_TRANSACTION_MODE_SLOT,
     INDEXED_DB_TRANSACTION_DATABASE_SLOT, INDEXED_DB_TRANSACTION_ERROR_SLOT,
 ];
-const IDB_TRANSACTION_EVENT_HANDLER_SLOTS: &[&str] = &[
-    INDEXED_DB_TRANSACTION_ON_ABORT_SLOT, INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT,
-    INDEXED_DB_TRANSACTION_ON_ERROR_SLOT,
+const IDB_TRANSACTION_EVENT_HANDLERS: &[(&str, &str)] = &[
+    (INDEXED_DB_TRANSACTION_ON_ABORT_SLOT, "abort"), (INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT, "complete"),
+    (INDEXED_DB_TRANSACTION_ON_ERROR_SLOT, "error"),
 ];
 
 fn idb_database_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
@@ -94,32 +94,29 @@ fn idb_transaction_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
-fn idb_database_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::IDBDatabase::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_DATABASE_EVENT_HANDLER_SLOTS, "IDBDatabase event handler") else { rv.set_null(); return; };
-    rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
-}
-
-fn idb_database_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
-    if !web_api_interfaces::IDBDatabase::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_DATABASE_EVENT_HANDLER_SLOTS, "IDBDatabase event handler") else { return; };
-    let value = args.get(0);
-    let value = if value.is_function() { value } else { v8::null(scope).into() };
-    crate::context_bootstrap::indexed_db::set_indexed_db_slot_value(scope, args.this(), slot, value);
-}
-
-fn idb_transaction_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+fn idb_transaction_durability_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBTransaction::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_TRANSACTION_EVENT_HANDLER_SLOTS, "IDBTransaction event handler") else { rv.set_null(); return; };
-    rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
+    rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), INDEXED_DB_TRANSACTION_DURABILITY_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "default").into()));
 }
 
-fn idb_transaction_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+fn idb_database_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::IDBDatabase::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
+    super::factory_request::idb_event_handler_getter(scope, args, rv, IDB_DATABASE_EVENT_HANDLERS, "IDBDatabase event handler");
+}
+
+fn idb_database_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::IDBDatabase::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
+    super::factory_request::idb_event_handler_setter(scope, args, rv, IDB_DATABASE_EVENT_HANDLERS, "IDBDatabase event handler");
+}
+
+fn idb_transaction_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBTransaction::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_TRANSACTION_EVENT_HANDLER_SLOTS, "IDBTransaction event handler") else { return; };
-    let value = args.get(0);
-    let value = if value.is_function() { value } else { v8::null(scope).into() };
-    crate::context_bootstrap::indexed_db::set_indexed_db_slot_value(scope, args.this(), slot, value);
+    super::factory_request::idb_event_handler_getter(scope, args, rv, IDB_TRANSACTION_EVENT_HANDLERS, "IDBTransaction event handler");
+}
+
+fn idb_transaction_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::IDBTransaction::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
+    super::factory_request::idb_event_handler_setter(scope, args, rv, IDB_TRANSACTION_EVENT_HANDLERS, "IDBTransaction event handler");
 }
 
 pub(super) fn install_database_and_transaction_template_bindings<'s>(
@@ -129,11 +126,9 @@ pub(super) fn install_database_and_transaction_template_bindings<'s>(
 ) {
     match interface_name {
         "IDBDatabase" => {
-            install_idb_event_target_methods(scope, prototype);
             IdbDatabasePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "IDBTransaction" => {
-            install_idb_event_target_methods(scope, prototype);
             IdbTransactionPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         _ => {}

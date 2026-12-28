@@ -74,10 +74,7 @@ pub(crate) fn dispatch_document_event_for_handle(
     event_type: &str,
 ) -> bool {
     let runtime = unsafe { &mut *host_ptr };
-    let global = scope.get_current_context().global(scope);
-    let Some(event_ctor) = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(event_ctor) = crate::context_bootstrap::native_interface_constructor(scope, "Event")
     else {
         return false;
     };
@@ -131,6 +128,21 @@ fn parse_idle_callback_timeout_ms(
     Some(raw.min(u32::MAX as f64) as u32)
 }
 
+/// 下一帧的时间；同一帧内多次请求得到同一个值，动画更新与 `requestAnimationFrame` 因此落在同一帧。
+pub(crate) fn next_animation_frame_time(scope: &mut v8::PinScope<'_, '_>, now: f64) -> f64 {
+    let global = scope.get_current_context().global(scope);
+    if let Some(timestamp) = get_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT)
+        .and_then(|value| value.number_value(scope))
+        .filter(|timestamp| *timestamp > now)
+    {
+        return timestamp;
+    }
+    let timestamp = now + ANIMATION_FRAME_INTERVAL_MS;
+    let value = v8::Number::new(scope, timestamp);
+    set_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT, value.into());
+    timestamp
+}
+
 pub(crate) fn finish_animation_frame_callback_batch(
     scope: &mut v8::PinScope<'_, '_>,
     timestamp: f64,
@@ -148,6 +160,7 @@ pub(crate) fn finish_animation_frame_callback_batch(
             v8::undefined(scope).into(),
         );
     }
+    crate::context_bootstrap::update_animations_for_frame(scope, timestamp);
 }
 
 const IDLE_DEADLINE_MONOTONIC_SLOT: &str = "__moliIdleDeadlineMonotonic";
@@ -224,18 +237,6 @@ fn window_idle_deadline_time_remaining_callback<'s>(
 
 pub(crate) fn current_time_ms() -> f64 {
     moli_v8_platform::current_clock().map_or_else(moli_time::unix_epoch_millis, |clock| clock.now_epoch_millis())
-}
-
-fn current_animation_frame_time_ms(scope: &mut v8::PinScope<'_, '_>) -> f64 {
-    let global = scope.get_current_context().global(scope);
-    let performance = global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .filter(|performance| performance_slot_number(scope, *performance, PERFORMANCE_TIME_ORIGIN_SLOT).is_some());
-    match performance {
-        Some(performance) => dom_time_since_origin_millis(scope, performance),
-        None => crate::context_bootstrap::current_dom_time_millis(scope),
-    }
 }
 
 fn dom_handle_from_marker_value(

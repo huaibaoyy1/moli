@@ -274,8 +274,10 @@ fn validate_pre_insert_parent_and_ancestor(
     parent: DomHandle,
     child: DomHandle,
 ) -> bool {
+    // 文档放进自己属于类型不符，排在参照节点检查之后。
+    let into_itself = child == parent && node_is_document(runtime, parent);
     if !node_can_contain_children(runtime, parent)
-        || node_is_host_including_inclusive_ancestor(runtime, child, parent)
+        || (!into_itself && node_is_host_including_inclusive_ancestor(runtime, child, parent))
     {
         throw_hierarchy_error(scope, runtime, parent, Some(child));
         return false;
@@ -309,7 +311,7 @@ fn validate_pre_insert_node_type_and_document(
 
     let inserted = pre_insert_validation_handles(runtime, child);
     if !validate_document_sequence(runtime, parent, reference_child, &inserted, skipped) {
-        throw_hierarchy_error(scope, runtime, parent, Some(child));
+        throw_hierarchy_error_before(scope, runtime, parent, Some(child), reference_child, skipped);
         return false;
     }
     true
@@ -381,10 +383,7 @@ pub(in crate::native_bridge) fn node_move_before_callback(
         return;
     }
     let Some(child) = node_or_existing_detached_arg_handle(scope, runtime_ptr, args.get(0)) else {
-        throw_type_error(
-            scope,
-            "Failed to execute 'moveBefore' on 'Node': parameter 1 is not of type 'Node'.",
-        );
+        throw_type_error(scope, "parameter 1 is not of type 'Node'.");
         return;
     };
     let reference_child = if args.get(1).is_null_or_undefined() {
@@ -394,17 +393,14 @@ pub(in crate::native_bridge) fn node_move_before_callback(
             scope,
             "NotFoundError",
             8,
-            "The node before which the node is to be moved is not a child of this node.",
+            "The node before which the new node is to be inserted is not a child of this node.",
         );
         return;
     } else {
         let Some(reference_child) =
             node_or_existing_detached_arg_handle(scope, runtime_ptr, args.get(1))
         else {
-            throw_type_error(
-                scope,
-                "Failed to execute 'moveBefore' on 'Node': parameter 2 is not of type 'Node'.",
-            );
+            throw_type_error(scope, "parameter 2 is not of type 'Node'.");
             return;
         };
         Some(reference_child)
@@ -440,7 +436,7 @@ fn node_move_before_after_argument_validation(
             scope,
             "NotFoundError",
             8,
-            "The node before which the node is to be moved is not a child of this node.",
+            "The node before which the new node is to be inserted is not a child of this node.",
         );
         return;
     }
@@ -611,7 +607,7 @@ pub(in crate::native_bridge) fn node_replace_child_callback<'s>(
     if args.length() < 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'replaceChild' on 'Node': 2 arguments required.",
+            "Failed to execute 'replaceChild' on 'Node': 2 arguments required, but only 1 present.",
         );
         return;
     }

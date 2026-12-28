@@ -137,6 +137,44 @@ impl DocumentRuntime {
         }
     }
 
+    /// 按文档策略检查专用 Worker 的脚本地址（`worker-src` 及其回退指令）；`protected_url` 用于匹配 `'self'`。
+    pub(crate) fn worker_script_csp_check_for_document(
+        &self,
+        document_handle: Option<DomHandle>,
+        protected_url: &Url,
+        policy_container: &DocumentPolicyContainer,
+        script_url: &Url,
+    ) -> DocumentContentSecurityPolicyCheck {
+        // 专用与共享 Worker 的指令和回退相同。
+        let kind = ContentSecurityPolicyResourceKind::SharedWorkerScript;
+        let policies = self.document_content_security_policy_strings_for_optional_document(
+            document_handle,
+            &policy_container.response_content_security_policies,
+            &policy_container.content_security_reporting_endpoints,
+        );
+        let enforced_violation = document_url_policy_violation_from_document_policies(
+            policies,
+            protected_url,
+            script_url,
+            kind,
+            ContentSecurityPolicyRedirectStatus::NoRedirect,
+            ContentSecurityPolicyDisposition::Enforce,
+        );
+        let report_only_violation = document_url_policy_violation(
+            &policy_container.response_content_security_report_only_policies,
+            &policy_container.content_security_reporting_endpoints,
+            protected_url,
+            script_url,
+            kind,
+            ContentSecurityPolicyRedirectStatus::NoRedirect,
+            ContentSecurityPolicyDisposition::Report,
+        );
+        DocumentContentSecurityPolicyCheck {
+            report_only_violation,
+            enforced_violation,
+        }
+    }
+
     pub(crate) fn document_subresource_csp_check(
         &self,
         request_url: &Url,
@@ -796,15 +834,14 @@ impl DocumentRuntime {
         )
     }
 
-    pub(crate) fn trusted_types_sink_csp_violations_for_document(
+    pub(crate) fn trusted_types_csp_violations_for_document(
         &self,
         document_handle: Option<DomHandle>,
         document_url: &Url,
         response_policies: &[String],
         report_only_policies: &[String],
         reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        sink: &str,
-        sample: &str,
+        check: TrustedTypesCheck<'_>,
     ) -> Vec<DocumentContentSecurityPolicyViolation> {
         let report_only_policies = document_response_content_security_policy_strings(
             report_only_policies,
@@ -816,19 +853,17 @@ impl DocumentRuntime {
                 response_policies,
                 reporting_endpoints,
             );
-        let mut violations = iter_document_trusted_types_sink_policy_violations(
+        let mut violations = iter_document_trusted_types_policy_violations(
             enforced_policies,
             document_url,
-            sink,
-            sample,
+            check,
             ContentSecurityPolicyDisposition::Enforce,
         )
         .collect::<Vec<_>>();
-        violations.extend(iter_document_trusted_types_sink_policy_violations(
+        violations.extend(iter_document_trusted_types_policy_violations(
             report_only_policies,
             document_url,
-            sink,
-            sample,
+            check,
             ContentSecurityPolicyDisposition::Report,
         ));
         violations
@@ -855,20 +890,5 @@ impl DocumentRuntime {
             response_reporting_endpoints,
         );
         document_policies_allow_trusted_types_eval(&policies)
-    }
-
-    pub(crate) fn allows_trusted_type_policy_name_for_document(
-        &self,
-        document_handle: Option<DomHandle>,
-        response_policies: &[String],
-        response_reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        policy_name: &str,
-    ) -> bool {
-        let policies = self.document_content_security_policy_strings_for_optional_document(
-            document_handle,
-            response_policies,
-            response_reporting_endpoints,
-        );
-        document_policies_allow_trusted_type_policy_name(policies, policy_name)
     }
 }

@@ -55,7 +55,7 @@ fn create<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArgume
     };
     // 将回调保存在函数的 V8 data；函数可达期间无需宿主维护额外句柄。
     let construct_only = v8::Boolean::new(scope, construct_only);
-    let data = v8::Array::new_with_elements(scope, &[callback.into(), construct_only.into()]);
+    let data = v8::Array::new_with_elements(scope, &[callback.into(), construct_only.into(), name.into()]);
     let Some(native) = v8::Function::builder(invoke).length(length).data(data.into()).constructor_behavior(behavior).build(scope) else { return; };
     native.set_name(name);
     rv.set(native.into());
@@ -66,8 +66,18 @@ fn invalid_mode(scope: &mut v8::PinScope<'_, '_>) {
     throw_type_error(scope, "createFunction mode must be call, construct, or both");
 }
 
+/// 创建出的函数的原生入口；开发版另记一条标明来自 hook 的调用日志。
+fn invoke<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s>) {
+    #[cfg(debug_assertions)]
+    if moli_trace::webidl_trace_enabled() {
+        let name = v8::Local::<v8::Array>::try_from(args.data()).ok().and_then(|data| data.get_index(scope, 2)).map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+        return moli_webapi_declare::invoke_created_function(scope, args, rv, &name, |scope, args, rv| call_back(scope, args, rv));
+    }
+    call_back(scope, args, rv);
+}
+
 /// 将 V8 receiver 和实际参数转交给回调；保留返回值与异常，构造模式受 V8 原生构造返回语义约束。
-fn invoke<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
+fn call_back<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s>) {
     let Ok(data) = v8::Local::<v8::Array>::try_from(args.data()) else { return; };
     if data.get_index(scope, 1).is_some_and(|mode| mode.is_true()) && !args.is_construct_call() {
         return throw_type_error(scope, "Constructor requires new");

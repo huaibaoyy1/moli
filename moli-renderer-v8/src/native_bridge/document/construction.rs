@@ -1,6 +1,6 @@
 use super::super::super::{
     custom_elements,
-    util::{call_global_bridge_method, v8str},
+    util::{call_global_bridge_method, throw_type_error, v8str},
 };
 use super::super::node::{
     node_arg_handle, node_is_document, node_or_foreign_arg_handle_allow_detached,
@@ -96,6 +96,8 @@ pub(in crate::native_bridge) use bridge_callbacks::{
     bridge_create_element_ns_callback, bridge_create_processing_instruction_callback,
     bridge_create_text_node_callback,
 };
+pub(crate) use character_nodes::{NewNodeKind, new_document_node};
+pub(crate) use elements::new_html_element;
 pub(in crate::native_bridge) use character_nodes::{
     node_create_cdata_section_callback, node_create_comment_callback,
     node_create_document_fragment_callback, node_create_processing_instruction_callback,

@@ -83,6 +83,7 @@ pub(in crate::context_bootstrap) fn rtc_ice_candidate_constructor_callback<'s>(
 ) {
     let dictionary = match webidl::dictionary_value(
         args.get(0),
+        "RTCIceCandidateInit",
         webidl::Context::argument("RTCIceCandidate", 1),
     ) {
         Ok(dictionary) => dictionary,
@@ -154,7 +155,8 @@ pub(super) fn new_native_candidate<'s>(scope: &mut v8::PinScope<'s, '_>, text: &
     Some(candidate)
 }
 
-fn parse_candidate_init<'s>(
+/// 按 WebIDL 顺序读取候选字典；转换失败时异常已抛出并返回 `None`。
+pub(super) fn parse_candidate_init<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     dictionary: Option<v8::Local<'s, v8::Object>>,
 ) -> Option<[v8::Local<'s, v8::Value>; 16]> {
@@ -177,7 +179,8 @@ fn parse_candidate_init<'s>(
         if raw.is_undefined() || (index != 0 && raw.is_null()) {
             continue;
         }
-        let context = webidl::Context::member("RTCLocalIceCandidateInit", name);
+        let dictionary_name = if index >= 14 { "RTCLocalIceCandidateInit" } else { "RTCIceCandidateInit" };
+        let context = webidl::Context::member(dictionary_name, name);
         if index == 2 {
             let value = match webidl::UnsignedShort::convert(scope, raw, context, &()) {
                 Ok(value) => value.0,
@@ -198,7 +201,7 @@ fn parse_candidate_init<'s>(
             values[index] = v8::String::new(scope, &value)?.into();
         } else {
             if raw.is_symbol() {
-                throw_type_error(scope, "Cannot convert a Symbol to a DOMString.");
+                throw_type_error(scope, &format!("Failed to read the '{name}' property from '{dictionary_name}': Cannot convert a Symbol value to a string"));
                 return None;
             }
             let value = raw.to_string(scope)?;
@@ -208,7 +211,8 @@ fn parse_candidate_init<'s>(
                     "udp" | "tcp" | "tls"
                 )
             {
-                throw_type_error(scope, "Invalid RTCIceServerTransportProtocol.");
+                let text = value.to_rust_string_lossy(scope);
+                throw_type_error(scope, &format!("Failed to read the 'relayProtocol' property from 'RTCLocalIceCandidateInit': The provided value '{text}' is not a valid enum value of type RTCIceServerTransportProtocol."));
                 return None;
             }
             values[index] = value.into();

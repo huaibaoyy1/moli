@@ -22,7 +22,7 @@
     });
     for (const [i, init] of [undefined, null, {}, [], function() {}, new Date(0)].entries()) attempt(prefix + '/default-' + i, () => {
       const e = new Ctor('violation', init);
-      record(prefix + '/default-' + i, {strings: [...urls, ...strings].every(f => e[f] === ''), numbers: numbers.every(f => e[f] === 0), disposition: e.disposition === 'enforce', flags: !e.bubbles && !e.cancelable && !e.composed});
+      record(prefix + '/default-' + i, {strings: [...urls, ...strings].every(f => e[f] === ''), numbers: numbers.every(f => e[f] === 0), disposition: e.disposition === 'enforce', flags: e.bubbles && !e.cancelable && e.composed});
     });
     for (const [i, value] of [1, '', false, Symbol('init'), 1n].entries()) attempt(prefix + '/dictionary-' + i, () => {
       let error; try { new Ctor('x', value); } catch (e) { error = e; }
@@ -46,7 +46,7 @@
     for (const field of numbers) {
       const bits = field === 'statusCode' ? 16 : 32;
       for (const [i, value] of [undefined, null, 0, -0, -1, -3.5, 3.5, 65535, 65536, 2147483648, 4294967295, 4294967296, 4294967297, NaN, Infinity, -Infinity, true, false, '65537', 'NaN', {valueOf() { return -1; }}].entries()) attempt(prefix + '/number-' + field + '-' + i, () => {
-        const expected = value === undefined ? 0 : unsigned(value, bits), actual = new Ctor('x', {[field]: value})[field];
+        const expected = value === undefined ? 0 : bits === 16 ? unsigned(value, bits) : unsigned(value, bits) | 0, actual = new Ctor('x', {[field]: value})[field];
         record(prefix + '/number-' + field + '-' + i, {value: actual === expected, positiveZero: !Object.is(actual, -0)}, actual);
       });
       for (const [i, value] of [Symbol('number'), 1n].entries()) attempt(prefix + '/invalid-number-' + field + '-' + i, () => {
@@ -56,7 +56,7 @@
       attempt(prefix + '/number-hint-' + field, () => {
         const trace = [], value = {[Symbol.toPrimitive](hint) { trace.push(hint); return -1; }};
         const actual = new Ctor('x', {[field]: value})[field];
-        record(prefix + '/number-hint-' + field, {value: actual === 2 ** bits - 1, hint: trace.length === 1 && trace[0] === 'number'}, {actual, trace});
+        record(prefix + '/number-hint-' + field, {value: actual === (bits === 16 ? 65535 : -1), hint: trace.length === 1 && trace[0] === 'number'}, {actual, trace});
       });
     }
     for (const [i, value] of ['enforce', 'report', undefined, 'Enforce', '', 'report-only', null, false, 1, Symbol('enum'), 1n, ['report'], {toString() { return 'enforce'; }}].entries()) attempt(prefix + '/enum-' + i, () => {
@@ -84,7 +84,7 @@
       const init = Object.create({sample: '\uD800', blockedURI: '\uD800', lineNumber: -1});
       init.bubbles = 1; init.cancelable = {}; init.composed = 'yes';
       const event = new Ctor('x', init);
-      record(prefix + '/inherited', {sample: event.sample === '\uD800', blockedURI: event.blockedURI === '\uFFFD', line: event.lineNumber === 4294967295, flags: event.bubbles && event.cancelable && event.composed}, {sample: units(event.sample), blockedURI: units(event.blockedURI), line: event.lineNumber});
+      record(prefix + '/inherited', {sample: event.sample === '\uD800', blockedURI: event.blockedURI === '\uFFFD', line: event.lineNumber === -1, flags: event.bubbles && !event.cancelable && event.composed}, {sample: units(event.sample), blockedURI: units(event.blockedURI), line: event.lineNumber});
     });
     attempt(prefix + '/construct', () => {
       let call, missing; try { Ctor('x'); } catch (e) { call = e; } try { new Ctor(); } catch (e) { missing = e; }
@@ -97,7 +97,7 @@
       record(prefix + '/type-throw', {identity: error === sentinel, reads: reads.length === 0});
       class Derived extends Ctor {}
       const d = new Derived('x', {sample: '\uD800', lineNumber: -1});
-      record(prefix + '/subclass', {identity: d instanceof Derived && d instanceof Ctor, sample: d.sample === '\uD800', line: d.lineNumber === 4294967295}, {sample: units(d.sample), line: d.lineNumber});
+      record(prefix + '/subclass', {identity: d instanceof Derived && d instanceof Ctor, sample: d.sample === '\uD800', line: d.lineNumber === -1}, {sample: units(d.sample), line: d.lineNumber});
       function Alternate() {} Alternate.prototype = Object.create(Ctor.prototype);
       const alternate = Reflect.construct(Ctor, ['x', {sample: '\uD800'}], Alternate);
       record(prefix + '/new-target', {prototype: Object.getPrototypeOf(alternate) === Alternate.prototype, sample: alternate.sample === '\uD800'}, units(alternate.sample));
@@ -116,7 +116,7 @@
       for (const [j, other] of realms.entries()) {
         const value = urls.includes(field) || strings.includes(field) ? '\uD800' : field === 'disposition' ? 'report' : -1;
         const event = new other.SecurityPolicyViolationEvent('x', {[field]: value});
-        const expected = urls.includes(field) ? '\uFFFD' : strings.includes(field) ? '\uD800' : field === 'disposition' ? 'report' : field === 'statusCode' ? 65535 : 4294967295;
+        const expected = urls.includes(field) ? '\uFFFD' : strings.includes(field) ? '\uD800' : field === 'disposition' ? 'report' : field === 'statusCode' ? 65535 : -1;
         const actual = getter.call(event);
         record(prefix + '/foreign-getter-' + field + '-' + j, {value: actual === expected}, typeof actual === 'string' ? units(actual) : actual);
       }

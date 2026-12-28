@@ -91,9 +91,7 @@ pub(in crate::context_bootstrap) fn build_navigation_runtime_state<'s>(
         scope,
         navigation,
         NAVIGATION_EVENT_LISTENERS_SLOT,
-        false,
     );
-    super::media_queries::install_simple_event_target_ordered_handlers(scope, navigation);
     super::super::shared_event_targets::bind_shared_target(scope, navigation, navigation);
     let owner = history_window_owner(scope, window);
     if window_has_shared_history(scope, window)

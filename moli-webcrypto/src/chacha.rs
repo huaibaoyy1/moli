@@ -6,8 +6,8 @@ use openssl::{
 
 use crate::WebCryptoError;
 use crate::jwk::{
-    Chacha20Poly1305JsonWebKeyExport, Chacha20Poly1305JsonWebKeyImport, decode_jwk_base64url,
-    jwk_key_ops_allow_usages, jwk_use_allows_algorithm,
+    JWK_ALG_MISMATCH, Chacha20Poly1305JsonWebKeyExport, Chacha20Poly1305JsonWebKeyImport, decode_jwk_base64url,
+    jwk_key_ops_allow_usages, require_jwk_ext, require_jwk_kty,
 };
 use crate::limits::ensure_raw_key_import_bytes;
 
@@ -25,7 +25,7 @@ pub fn validate_chacha20_poly1305_key_bytes(bytes: &[u8]) -> Result<(), WebCrypt
     if bytes.len() == CHACHA20_POLY1305_KEY_LENGTH_BITS / 8 {
         Ok(())
     } else {
-        Err(WebCryptoError::Data)
+        Err(WebCryptoError::Data.text("ChaCha20-Poly1305 key data must be 256 bits"))
     }
 }
 
@@ -92,31 +92,26 @@ pub fn chacha20_poly1305_decrypt(
     Ok(output)
 }
 
+const CHACHA20_POLY1305_JWK_ALG: &str = "C20P";
+
 pub fn import_chacha20_poly1305_jwk_key(
     jwk: &Chacha20Poly1305JsonWebKeyImport,
     extractable: bool,
     usages: &[String],
 ) -> Result<Vec<u8>, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("oct") {
-        return Err(WebCryptoError::Data);
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
-    jwk_use_allows_algorithm(jwk.public_key_use.as_deref(), "enc")?;
+    require_jwk_kty(jwk.kty.as_deref(), "oct", "The JWK \"kty\" member was not \"oct\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
     jwk_key_ops_allow_usages(
         jwk.key_ops.as_deref(),
         usages,
         jwk.public_key_use.as_deref(),
     )?;
-    if jwk.alg.is_some() {
-        return Err(WebCryptoError::Data);
+    if jwk.alg.as_deref().is_some_and(|alg| alg != CHACHA20_POLY1305_JWK_ALG) {
+        return Err(JWK_ALG_MISMATCH);
     }
-    let Some(k) = jwk.k.as_deref() else {
-        return Err(WebCryptoError::Data);
-    };
-    let key_bytes = decode_jwk_base64url(k)?;
+    let k = jwk.k.as_deref().ok_or(WebCryptoError::jwk_missing("k"))?;
+    let key_bytes = decode_jwk_base64url(k, "k")?;
     validate_chacha20_poly1305_key_bytes(&key_bytes)?;
     Ok(key_bytes)
 }
@@ -128,6 +123,7 @@ pub fn export_chacha20_poly1305_jwk(
 ) -> Result<Chacha20Poly1305JsonWebKeyExport, WebCryptoError> {
     validate_chacha20_poly1305_key_bytes(key_bytes)?;
     Ok(Chacha20Poly1305JsonWebKeyExport {
+        alg: CHACHA20_POLY1305_JWK_ALG,
         kty: "oct",
         k: URL_SAFE_NO_PAD.encode(key_bytes),
         key_ops,

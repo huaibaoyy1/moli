@@ -186,7 +186,7 @@ pub(in crate::native_bridge::collections) fn options_collection_indexed_setter(
     if descriptor.collection_kind != CollectionKind::OptionsCollection {
         return v8::Intercepted::kNo;
     }
-    if set_select_indexed_option(scope, runtime_ptr, descriptor.root, index, value) {
+    if set_select_indexed_option(scope, runtime_ptr, descriptor.root, index, value, "HTMLOptionsCollection") {
         v8::Intercepted::kYes
     } else {
         v8::Intercepted::kNo

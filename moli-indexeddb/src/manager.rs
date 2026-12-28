@@ -59,7 +59,7 @@ impl IndexedDbManager {
             let new_version = options.version.unwrap_or(1);
             if new_version == 0 {
                 return Err(IndexedDbError::Version(
-                    "database version must be greater than zero".to_owned(),
+                    "The version provided must not be 0.".to_owned(),
                 ));
             }
             let database = self.allocate_database_handle(origin.clone(), db_name.clone());
@@ -84,12 +84,12 @@ impl IndexedDbManager {
         let requested_version = options.version.unwrap_or(existing.version);
         if requested_version == 0 {
             return Err(IndexedDbError::Version(
-                "database version must be greater than zero".to_owned(),
+                "The version provided must not be 0.".to_owned(),
             ));
         }
         if requested_version < existing.version {
             return Err(IndexedDbError::Version(format!(
-                "requested version {requested_version} is lower than existing version {}",
+                "The requested version ({requested_version}) is less than the existing version ({}).",
                 existing.version
             )));
         }
@@ -127,9 +127,9 @@ impl IndexedDbManager {
             .values()
             .any(|db| !db.closed && db.origin == origin && db.name == name)
         {
-            return Err(IndexedDbError::InvalidState(format!(
-                "database `{name}` for origin `{origin}` is still open"
-            )));
+            return Err(IndexedDbError::InvalidState(
+                "The database is still open.".to_owned(),
+            ));
         }
         if let Some(origin_state) = self.origins.get_mut(origin) {
             origin_state.databases.remove(name);
@@ -259,7 +259,7 @@ impl IndexedDbManager {
 
     pub fn close_database(&mut self, handle: DatabaseHandle) -> Result<(), IndexedDbError> {
         self.databases.remove(&handle).map(|_| ()).ok_or_else(|| {
-            IndexedDbError::InvalidState(format!("database handle {:?} is invalid", handle))
+            IndexedDbError::InvalidState("The database connection is closed.".to_owned())
         })
     }
 
@@ -301,7 +301,7 @@ impl IndexedDbManager {
         let db = self.database_state(handle)?;
         if db.closed {
             return Err(IndexedDbError::InvalidState(
-                "database handle is closed".to_owned(),
+                "The database connection is closing.".to_owned(),
             ));
         }
         let current = self.database_data(&db.origin, &db.name)?;
@@ -320,7 +320,7 @@ impl IndexedDbManager {
         let db = self.database_state(database)?;
         if db.closed {
             return Err(IndexedDbError::InvalidState(
-                "database handle is closed".to_owned(),
+                "The database connection is closing.".to_owned(),
             ));
         }
         let store = self
@@ -328,7 +328,7 @@ impl IndexedDbManager {
             .stores
             .get(store_name)
             .ok_or_else(|| {
-                IndexedDbError::NotFound(format!("object store `{store_name}` was not found"))
+                IndexedDbError::NotFound("The specified object store was not found.".to_owned())
             })?;
         Ok(ObjectStoreInfo {
             name: store_name.to_owned(),
@@ -346,14 +346,14 @@ impl IndexedDbManager {
     ) -> Result<TransactionHandle, IndexedDbError> {
         if mode == TransactionMode::VersionChange {
             return Err(IndexedDbError::InvalidState(
-                "versionchange transactions are created by open()".to_owned(),
+                "The mode provided ('versionchange') is not one of 'readonly' or 'readwrite'.".to_owned(),
             ));
         }
 
         let db = self.database_state(database)?.clone();
         if db.closed {
             return Err(IndexedDbError::InvalidState(
-                "database handle is closed".to_owned(),
+                "The database connection is closing.".to_owned(),
             ));
         }
         let current = self.database_data(&db.origin, &db.name)?.clone();
@@ -369,7 +369,7 @@ impl IndexedDbManager {
             })
         {
             return Err(IndexedDbError::InvalidState(
-                "concurrent readwrite transactions are not supported in the MVP backend".to_owned(),
+                "Another read-write transaction is still running.".to_owned(),
             ));
         }
 
@@ -397,13 +397,11 @@ impl IndexedDbManager {
         let tx = self.active_transaction_mut(transaction)?;
         if tx.mode != TransactionMode::VersionChange {
             return Err(IndexedDbError::InvalidState(
-                "create_object_store requires a versionchange transaction".to_owned(),
+                "The database is not running a version change transaction.".to_owned(),
             ));
         }
         if tx.working_copy.stores.contains_key(name) {
-            return Err(IndexedDbError::Constraint(format!(
-                "object store `{name}` already exists"
-            )));
+            return Err(IndexedDbError::Constraint("An object store with the specified name already exists.".to_owned()));
         }
         tx.working_copy.stores.insert(
             name.to_owned(),
@@ -427,13 +425,11 @@ impl IndexedDbManager {
         let tx = self.active_transaction_mut(transaction)?;
         if tx.mode != TransactionMode::VersionChange {
             return Err(IndexedDbError::InvalidState(
-                "delete_object_store requires a versionchange transaction".to_owned(),
+                "The database is not running a version change transaction.".to_owned(),
             ));
         }
         if tx.working_copy.stores.remove(name).is_none() {
-            return Err(IndexedDbError::NotFound(format!(
-                "object store `{name}` was not found"
-            )));
+            return Err(IndexedDbError::NotFound("The specified object store was not found.".to_owned()));
         }
         tx.stores.remove(name);
         Ok(())
@@ -449,18 +445,16 @@ impl IndexedDbManager {
         let tx = self.active_transaction_mut(transaction)?;
         if tx.mode != TransactionMode::VersionChange {
             return Err(IndexedDbError::InvalidState(
-                "create_index requires a versionchange transaction".to_owned(),
+                "The database is not running a version change transaction.".to_owned(),
             ));
         }
         let store = transaction_store_mut(tx, store_name)?;
         if store.indexes.contains_key(index_name) {
-            return Err(IndexedDbError::Constraint(format!(
-                "index `{index_name}` already exists"
-            )));
+            return Err(IndexedDbError::Constraint("An index with the specified name already exists.".to_owned()));
         }
         if options.multi_entry && options.key_path.is_sequence() {
             return Err(IndexedDbError::InvalidState(
-                "multiEntry indexes cannot use a sequence key_path".to_owned(),
+                "The keyPath argument was an array and the multiEntry option is true.".to_owned(),
             ));
         }
         let info = IndexInfo {
@@ -489,15 +483,70 @@ impl IndexedDbManager {
         let tx = self.active_transaction_mut(transaction)?;
         if tx.mode != TransactionMode::VersionChange {
             return Err(IndexedDbError::InvalidState(
-                "delete_index requires a versionchange transaction".to_owned(),
+                "The database is not running a version change transaction.".to_owned(),
             ));
         }
         let store = transaction_store_mut(tx, store_name)?;
         if store.indexes.remove(index_name).is_none() {
-            return Err(IndexedDbError::NotFound(format!(
-                "index `{index_name}` was not found"
-            )));
+            return Err(IndexedDbError::NotFound("The specified index was not found.".to_owned()));
         }
+        Ok(())
+    }
+
+    /// 在版本升级事务内给对象仓库改名；新名字已存在时返回 `Constraint`。记录与索引原样保留。
+    pub fn rename_object_store(
+        &mut self,
+        transaction: TransactionHandle,
+        name: &str,
+        new_name: &str,
+    ) -> Result<(), IndexedDbError> {
+        let tx = self.active_transaction_mut(transaction)?;
+        if tx.mode != TransactionMode::VersionChange {
+            return Err(IndexedDbError::InvalidState(
+                "The database is not running a version change transaction.".to_owned(),
+            ));
+        }
+        if name == new_name {
+            return Ok(());
+        }
+        if tx.working_copy.stores.contains_key(new_name) {
+            return Err(IndexedDbError::Constraint("An object store with the specified name already exists.".to_owned()));
+        }
+        let store = tx.working_copy.stores.remove(name).ok_or_else(|| {
+            IndexedDbError::NotFound("The specified object store was not found.".to_owned())
+        })?;
+        tx.working_copy.stores.insert(new_name.to_owned(), store);
+        tx.stores.remove(name);
+        tx.stores.insert(new_name.to_owned());
+        Ok(())
+    }
+
+    /// 在版本升级事务内给索引改名；新名字已存在时返回 `Constraint`。
+    pub fn rename_index(
+        &mut self,
+        transaction: TransactionHandle,
+        store_name: &str,
+        name: &str,
+        new_name: &str,
+    ) -> Result<(), IndexedDbError> {
+        let tx = self.active_transaction_mut(transaction)?;
+        if tx.mode != TransactionMode::VersionChange {
+            return Err(IndexedDbError::InvalidState(
+                "The database is not running a version change transaction.".to_owned(),
+            ));
+        }
+        let store = transaction_store_mut(tx, store_name)?;
+        if name == new_name {
+            return Ok(());
+        }
+        if store.indexes.contains_key(new_name) {
+            return Err(IndexedDbError::Constraint("An index with the specified name already exists.".to_owned()));
+        }
+        let index = store
+            .indexes
+            .remove(name)
+            .ok_or_else(|| IndexedDbError::NotFound("The specified index was not found.".to_owned()))?;
+        store.indexes.insert(new_name.to_owned(), index);
         Ok(())
     }
 
@@ -510,7 +559,7 @@ impl IndexedDbManager {
         let db = self.database_state(database)?;
         if db.closed {
             return Err(IndexedDbError::InvalidState(
-                "database handle is closed".to_owned(),
+                "The database connection is closing.".to_owned(),
             ));
         }
         let store = self
@@ -518,10 +567,10 @@ impl IndexedDbManager {
             .stores
             .get(store_name)
             .ok_or_else(|| {
-                IndexedDbError::NotFound(format!("object store `{store_name}` was not found"))
+                IndexedDbError::NotFound("The specified object store was not found.".to_owned())
             })?;
         let index = store.indexes.get(index_name).ok_or_else(|| {
-            IndexedDbError::NotFound(format!("index `{index_name}` was not found"))
+            IndexedDbError::NotFound("The specified index was not found.".to_owned())
         })?;
         Ok(IndexInfo {
             name: index_name.to_owned(),
@@ -689,7 +738,7 @@ impl IndexedDbManager {
             let resolved_key = resolve_key(store, key)?;
             if add_only && store.records.contains_key(&resolved_key) {
                 return Err(IndexedDbError::Constraint(
-                    "record already exists for key".to_owned(),
+                    "Key already exists in the object store.".to_owned(),
                 ));
             }
             store.records.insert(resolved_key.clone(), value);
@@ -750,24 +799,34 @@ impl IndexedDbManager {
         Ok(())
     }
 
+    /// 提交事务。
+    ///
+    /// 工作副本是事务开始时的整库快照，期间其他事务可能已经提交，所以只读事务不回写，
+    /// 读写事务只写回自己范围内且仍然存在的仓库；只有版本升级事务替换整库。
     pub fn commit_transaction(
         &mut self,
         transaction: TransactionHandle,
     ) -> Result<(), IndexedDbError> {
-        let (origin, db_name, working_copy) = {
-            let tx = self.active_transaction_mut(transaction)?;
-            tx.state = TransactionLifecycle::Committed;
-            (
-                tx.origin.clone(),
-                tx.db_name.clone(),
-                tx.working_copy.clone(),
-            )
+        self.active_transaction_mut(transaction)?;
+        let Some(tx) = self.transactions.remove(&transaction) else {
+            return Err(IndexedDbError::TransactionInactive("The transaction has finished.".to_owned()));
         };
+        if tx.mode == TransactionMode::ReadOnly {
+            return Ok(());
+        }
+        let origin = tx.origin;
         let origin_state = self.origins.get_mut(&origin).ok_or_else(|| {
             IndexedDbError::NotFound(format!("origin `{origin}` was not found during commit"))
         })?;
-        origin_state.databases.insert(db_name, working_copy);
-        self.transactions.remove(&transaction);
+        if tx.mode == TransactionMode::VersionChange {
+            origin_state.databases.insert(tx.db_name, tx.working_copy);
+        } else if let Some(current) = origin_state.databases.get_mut(&tx.db_name) {
+            for (name, store) in tx.working_copy.stores {
+                if tx.stores.contains(&name) && let Some(target) = current.stores.get_mut(&name) {
+                    *target = store;
+                }
+            }
+        }
         self.persist_origin(&origin)
     }
 
@@ -853,7 +912,7 @@ impl IndexedDbManager {
         handle: DatabaseHandle,
     ) -> Result<&DatabaseHandleState, IndexedDbError> {
         self.databases.get(&handle).ok_or_else(|| {
-            IndexedDbError::InvalidState(format!("database handle {:?} is invalid", handle))
+            IndexedDbError::InvalidState("The database connection is closed.".to_owned())
         })
     }
 
@@ -866,9 +925,7 @@ impl IndexedDbManager {
             .get(origin)
             .and_then(|state| state.databases.get(name))
             .ok_or_else(|| {
-                IndexedDbError::NotFound(format!(
-                    "database `{name}` for origin `{origin}` was not found"
-                ))
+                IndexedDbError::NotFound("The database was not found.".to_owned())
             })
     }
 
@@ -877,14 +934,11 @@ impl IndexedDbManager {
         handle: TransactionHandle,
     ) -> Result<&mut TransactionState, IndexedDbError> {
         let tx = self.transactions.get_mut(&handle).ok_or_else(|| {
-            IndexedDbError::TransactionInactive(format!(
-                "transaction handle {:?} is invalid",
-                handle
-            ))
+            IndexedDbError::TransactionInactive("The transaction has finished.".to_owned())
         })?;
         if tx.state != TransactionLifecycle::Active {
             return Err(IndexedDbError::TransactionInactive(
-                "transaction is not active".to_owned(),
+                "The transaction is not active.".to_owned(),
             ));
         }
         Ok(tx)
@@ -897,9 +951,7 @@ impl IndexedDbManager {
     ) -> Result<(), IndexedDbError> {
         for store_name in store_names {
             if !database.stores.contains_key(store_name) {
-                return Err(IndexedDbError::NotFound(format!(
-                    "object store `{store_name}` was not found"
-                )));
+                return Err(IndexedDbError::NotFound("The specified object store was not found.".to_owned()));
             }
         }
         Ok(())

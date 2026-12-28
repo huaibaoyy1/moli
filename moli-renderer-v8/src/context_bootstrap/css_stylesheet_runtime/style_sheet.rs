@@ -267,10 +267,7 @@ pub(crate) fn adopted_style_sheet_objects_from_array_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     array: v8::Local<'s, v8::Object>,
 ) -> Vec<v8::Local<'s, v8::Object>> {
-    let length = array
-        .get(scope, v8str(scope, "length").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0);
+    let length = v8::Local::<v8::Array>::try_from(array).map_or(0, |array| array.length());
     (0..length)
         .filter_map(|index| {
             let object = array.get_index(scope, index)?.try_into().ok()?;
@@ -493,8 +490,13 @@ pub(crate) fn css_style_sheet_disabled_setter_callback<'s>(
         return;
     }
     let disabled = args.get(0).boolean_value(scope);
-    let change = require_css_style_sheet_live_stylesheet(scope, args.this()).set_disabled(disabled);
-    notify_css_style_sheet_runtime_state_change(scope, args.this(), change);
+    set_css_style_sheet_disabled(scope, args.this(), disabled);
+}
+
+/// 设置样式表的 `disabled` 并通知样式重算。
+pub(crate) fn set_css_style_sheet_disabled<'s>(scope: &mut v8::PinScope<'s, '_>, sheet: v8::Local<'s, v8::Object>, disabled: bool) {
+    let change = require_css_style_sheet_live_stylesheet(scope, sheet).set_disabled(disabled);
+    notify_css_style_sheet_runtime_state_change(scope, sheet, change);
 }
 
 pub(crate) fn css_style_sheet_disabled<'s>(
@@ -529,7 +531,7 @@ pub(crate) fn css_style_sheet_parent_style_sheet_getter_callback<'s>(
     }
     let parent = get_private_value(scope, args.this(), CSS_STYLE_SHEET_OWNER_RULE_SLOT)
         .and_then(|owner_rule| v8::Local::<v8::Object>::try_from(owner_rule).ok())
-        .and_then(|owner_rule| owner_rule.get(scope, v8str(scope, "parentStyleSheet").into()));
+        .and_then(|owner_rule| get_private_value(scope, owner_rule, CSS_RULE_PARENT_STYLE_SHEET_SLOT));
     match parent {
         Some(parent) => rv.set(parent),
         None => rv.set(v8::null(scope).into()),
@@ -560,14 +562,8 @@ pub(crate) fn css_style_sheet_href_getter_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(name) = v8_string(scope, "href") else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let href = call_object_method(scope, owner, "getAttribute", &[name.into()])
-        .filter(|value| !value.is_null_or_undefined());
-    match href {
-        Some(href) => rv.set(href),
+    match crate::native_bridge::node_attribute_text(scope, owner, "href") {
+        Some(href) => rv.set(v8_dynamic_string_value(scope, &href)),
         None => rv.set(v8::null(scope).into()),
     }
 }
@@ -584,15 +580,7 @@ pub(crate) fn css_style_sheet_title_getter_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(name) = v8_string(scope, "title") else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let title = call_object_method(scope, owner, "getAttribute", &[name.into()])
-        .filter(|value| !value.is_null_or_undefined())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .filter(|value| !value.is_empty());
+    let title = crate::native_bridge::node_attribute_text(scope, owner, "title").filter(|title| !title.is_empty());
     match title {
         Some(title) => rv.set(v8_dynamic_string_value(scope, &title)),
         None => rv.set(v8::null(scope).into()),
@@ -1053,10 +1041,10 @@ pub(crate) fn rejected_css_style_sheet_not_allowed_promise<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
-    let reason = moli_v8_util::dom_exception_value(
+    let reason = crate::context_bootstrap::new_dom_exception_value(
         scope,
-        "NotAllowedError",
         "Can't call replaceSync on non-constructed CSSStyleSheets.",
+        "NotAllowedError",
     );
     let _ = resolver.reject(scope, reason);
     Some(promise.into())
@@ -1131,7 +1119,7 @@ pub(crate) fn set_style_sheet_list_contents<'s>(
 ) {
     let old_length = style_sheet_list_length(scope, list);
     for (index, value) in values.iter().enumerate() {
-        let _ = list.set_index(scope, index as u32, *value);
+        let _ = list.set_own_index(scope, index as u32, *value);
     }
     for index in values.len() as u32..old_length {
         let _ = list.delete_index(scope, index);

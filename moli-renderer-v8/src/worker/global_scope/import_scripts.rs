@@ -441,7 +441,7 @@ pub(super) fn worker_import_scripts_callback<'s>(
                 require_trusted_types_for_script,
             ),
             "WorkerGlobalScope importScripts",
-            "importScripts",
+            "Failed to execute 'importScripts' on 'WorkerGlobalScope'",
         ) else {
             return;
         };

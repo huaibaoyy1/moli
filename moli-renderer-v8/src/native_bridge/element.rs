@@ -24,6 +24,7 @@ use moli_webapi_declare::{WebApiFunctionTemplate, WebApiTemplateValue};
 mod activation;
 mod anchors;
 mod animations;
+mod aria_references;
 mod attributes;
 mod canvas;
 mod class_list;
@@ -57,6 +58,8 @@ mod trusted_types;
 pub(crate) use script_execution::{
     inline_script_source_for_execution, prepare_inline_classic_frame_script_job_for_execution,
 };
+pub(crate) use trusted_types::check_attribute_write_on_object;
+pub(in crate::native_bridge) use trusted_types::check_attribute_write;
 use trusted_types::{
     TrustedScriptElementSink, trusted_script_element_sink_string, trusted_script_url_sink_string,
 };
@@ -134,7 +137,7 @@ pub(crate) use shadow_dom::{
     ensure_shadow_root_adopted_style_sheets_initialized,
 };
 pub(crate) use styles::{
-    StyleMode, active_css_animation_transform_value, is_valid_timing_function,
+    StyleMode, active_css_animation_transform_value, normalize_timing_function_value,
     computed_style_properties_for_inspector_handle,
     computed_style_property_values_for_document_snapshot, css_animation_start_applies,
     cssom_style_entry_requires_structured_parser,
@@ -192,7 +195,7 @@ pub(super) use attributes::{
     node_toggle_attribute_callback,
 };
 pub(crate) use canvas::{
-    canvas_get_context_callback, canvas_to_data_url_callback,
+    canvas_content_size, canvas_get_context_callback, canvas_to_data_url_callback,
     canvas_transfer_control_to_offscreen_callback,
 };
 pub(crate) use canvas::{
@@ -209,13 +212,13 @@ pub(super) use content::{
     node_inner_html_setter_function, node_inner_text_getter_function,
     node_inner_text_setter_function, node_outer_html_getter_function,
     node_outer_html_setter_function, node_outer_text_getter_function,
-    node_outer_text_setter_function, node_set_html_unsafe_callback, title_text_getter_function,
+    node_outer_text_setter_function, node_set_html_callback, node_set_html_unsafe_callback, title_text_getter_function,
     title_text_setter_function,
 };
 pub(super) use dataset::{build_dom_string_map_wrapper_template, node_dataset_getter_function};
 use details_dialog::{
     close_dialog_element, closed_details_ancestors_to_reveal, details_open_getter_function,
-    details_open_setter_function, dialog_close_callback, dialog_open_getter_function,
+    details_open_setter_function, dialog_close_callback, dialog_request_close_callback, dialog_open_getter_function,
     dialog_open_setter_function, dialog_return_value_getter_function,
     dialog_return_value_setter_function, dialog_show_callback, dialog_show_modal_callback,
     perform_summary_click_default_action,
@@ -224,17 +227,10 @@ pub(crate) use details_dialog::{
     queue_details_toggle_event_for_attribute_change, queue_parser_details_toggle_event,
     queue_parser_details_toggle_events_in_subtree,
 };
-pub(crate) use event_handlers::compile_window_body_onmessageerror_attribute;
-pub(crate) use event_handlers::{
-    EventAttributeHandlerScope, compile_event_attribute_handler_for_owner,
-    initialize_parser_inserted_body_window_event_handlers,
-};
+pub(crate) use event_handlers::{compile_body_window_event_handler, is_window_reflecting_body_event, window_reflecting_handler_value};
+pub(crate) use event_handlers::initialize_parser_inserted_body_window_event_handlers;
+pub(crate) use event_handlers::{node_event_handler_getter_function, node_event_handler_setter_function};
 use event_handlers::{event_handler_property_value_for_target, set_event_handler_property_for_target};
-use event_handlers::{
-    body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
-    body_onload_setter_function, body_onmessageerror_getter_function,
-    body_onmessageerror_setter_function,
-};
 pub(in crate::native_bridge::element) use events::construct_event;
 pub(crate) use events::construct_focus_event;
 pub(crate) use events::{begin_native_mouse_input, native_input_context};
@@ -342,7 +338,7 @@ pub(super) use forms::{
     text_control_selection_direction_getter_function,
     text_control_selection_direction_setter_function, text_control_selection_end_getter_function,
     text_control_selection_end_setter_function, text_control_selection_start_getter_function,
-    text_control_selection_start_setter_function, text_control_set_range_text_callback,
+    text_control_selection_start_setter_function, text_control_create_value_range_callback, text_control_set_range_text_callback,
     text_control_set_selection_range_callback, textarea_autocomplete_getter_function,
     textarea_autocomplete_setter_function, textarea_cols_getter_function,
     textarea_cols_setter_function, textarea_default_value_getter_function,
@@ -551,6 +547,7 @@ pub(super) use query::{
     node_get_elements_by_tag_name_ns_callback, node_matches_callback,
     node_query_selector_all_callback, node_query_selector_callback,
 };
+pub(in crate::native_bridge) use reflection::set_reflected_attribute;
 use reflection::{
     reflected_element_attribute_handle, resolved_reflected_element_attribute_handle,
     CrossOriginReflection, DomStringReflection, ElementReflectionInterface,
@@ -562,7 +559,7 @@ use reflection::{
     remove_reflected_attribute, set_attribute_property_on_object_or_detached,
     set_boolean_attribute_property_on_object_or_detached,
     set_dom_string_attribute_property_on_object,
-    set_nullable_dom_string_attribute_property_on_object, set_reflected_attribute,
+    set_nullable_dom_string_attribute_property_on_object,
     set_reflected_boolean_attribute, set_reflected_style_attribute_with_inline_base_url,
     set_usv_string_attribute_property_on_object,
 };
@@ -685,7 +682,6 @@ fn set_live_element_attribute_with_match(
     }
     if did_set {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             name,
@@ -749,7 +745,6 @@ pub(in crate::native_bridge) fn set_live_element_attribute_ns_appending_to_curre
     }
     if did_set && namespace.is_none() {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             local_name,
@@ -817,7 +812,6 @@ fn remove_live_element_attribute_with_match(
     }
     if did_remove {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             name,
@@ -898,7 +892,6 @@ pub(in crate::native_bridge) fn remove_live_element_attribute_ns_appending_to_cu
     }
     if did_remove && namespace.is_none() {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             local_name,
@@ -1273,7 +1266,7 @@ fn element_class_list_setter_function<'s>(
     else {
         return;
     };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "Element", "classList") else {
+    let Some(value) = property_dom_string_value(scope, args.get(0), "DOMTokenList", "value") else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "class", &value);
@@ -1307,7 +1300,7 @@ fn element_part_setter_function<'s>(
     let Some((runtime_ptr, handle)) = element_setter_receiver(scope, args.this(), "part") else {
         return;
     };
-    let Some(value) = property_dom_string_value(scope, args.get(0), "Element", "part") else {
+    let Some(value) = property_dom_string_value(scope, args.get(0), "DOMTokenList", "value") else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "part", &value);
@@ -1378,19 +1371,7 @@ fn shadow_root_get_selection_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(document) =
-        runtime
-            .native_bridge_mut()
-            .wrap_handle(scope, runtime_ptr, document_handle)
-    else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let Some(default_view) = document.get(scope, v8str(scope, "defaultView").into()) else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let Ok(window) = v8::Local::<v8::Object>::try_from(default_view) else {
+    let Some(window) = crate::native_bridge::document::document_associated_window_for_handle(scope, runtime_ptr, document_handle) else {
         rv.set(v8::null(scope).into());
         return;
     };
@@ -1438,58 +1419,10 @@ fn aria_string_attribute_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn aria_element_reference_slot(attribute: &str) -> String {
-    format!("__moliAriaElementReference:{attribute}")
-}
-
-fn aria_element_reference_is_singular(attribute: &str) -> bool {
-    attribute == "aria-activedescendant"
-}
-
-fn aria_element_reference_attribute_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(attribute) = aria_attribute_name_from_data(scope, args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let slot = aria_element_reference_slot(&attribute);
-    if let Some(value) = get_private_value(scope, args.this(), &slot) {
-        rv.set(value);
-        return;
-    }
-    if aria_element_reference_is_singular(&attribute) {
-        rv.set_null();
-    } else {
-        rv.set(v8::Array::new(scope, 0).into());
-    }
-}
-
-fn aria_element_reference_attribute_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(attribute) = aria_attribute_name_from_data(scope, args.data()) else {
-        rv.set_undefined();
-        return;
-    };
-    let slot = aria_element_reference_slot(&attribute);
-    set_private_value(scope, args.this(), &slot, args.get(0));
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_undefined();
-        return;
-    };
-    let _ = unsafe { &mut *runtime_ptr }.set_attribute(scope, runtime_ptr, handle, &attribute, "");
-    rv.set_undefined();
-}
+use aria_references::{attribute_getter_callback as aria_element_reference_attribute_getter_callback, attribute_setter_callback as aria_element_reference_attribute_setter_callback};
 
 pub(crate) use geometry::read_client_rects;
 
 pub(crate) use event_handlers::{document_event_handler_getter_function, document_event_handler_setter_function};
 
-pub(crate) use event_handlers::legacy_event_handler_receiver;
+pub(crate) use event_handlers::{element_may_have_event_attribute, handler_event_type, handler_name_for_event, legacy_event_handler_receiver, node_event_handler_value};

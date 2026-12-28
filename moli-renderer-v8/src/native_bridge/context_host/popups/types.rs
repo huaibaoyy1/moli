@@ -10,6 +10,11 @@ const LIGHTWEIGHT_POPUP_JAVASCRIPT_NAVIGATION_ID_SLOT: &str =
 const LIGHTWEIGHT_POPUP_JAVASCRIPT_SOURCE_SLOT: &str = "__lmLightweightPopupJavascriptSource";
 const LIGHTWEIGHT_POPUP_DOCUMENT_WRITE_SESSION_SLOT: &str =
     "__lmLightweightPopupDocumentWriteSession";
+/// 弹窗文档的地址与基准地址；原型上的访问器从这里读，文档自身没有多余属性。
+pub(crate) const LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT: &str = "__lmLightweightPopupDocumentUrl";
+pub(crate) const LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT: &str = "__lmLightweightPopupDocumentBase";
+/// 弹窗文档正在执行的脚本；`document.currentScript` 先看这里。
+pub(crate) const LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT: &str = "__lmLightweightPopupCurrentScript";
 const LIGHTWEIGHT_POPUP_VIEWPORT_SURFACE_PROPERTIES: &[&str] = &[
     "innerWidth",
     "innerHeight",
@@ -55,37 +60,7 @@ pub(crate) enum PopupClassicScriptLoadApplication {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
-struct LightweightPopupDocumentStreamMethodsDeclaration<'scope> {
-    popup_id: v8::Local<'scope, v8::BigInt>,
-    #[webapi(
-        method,
-        callback = lightweight_popup_document_open_callback,
-        data = self.popup_id
-    )]
-    open: (),
-    #[webapi(
-        method,
-        callback = lightweight_popup_document_write_callback,
-        data = self.popup_id
-    )]
-    write: (),
-    #[webapi(
-        method,
-        callback = lightweight_popup_document_writeln_callback,
-        data = self.popup_id
-    )]
-    writeln: (),
-    #[webapi(
-        method,
-        callback = lightweight_popup_document_close_callback,
-        data = self.popup_id
-    )]
-    close: (),
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct LightweightPopupPopStateInitDeclaration<'scope> {
     #[webapi(data_property)]
     state: v8::Local<'scope, v8::Value>,

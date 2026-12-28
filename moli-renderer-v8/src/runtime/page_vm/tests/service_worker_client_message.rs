@@ -180,7 +180,7 @@ navigator.serviceWorker.onmessageerror = event => {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn current_service_worker_client_without_a_dispatchable_container_is_checkpoint_only() {
+async fn page_override_of_navigator_service_worker_does_not_affect_client_message_dispatch() {
     run_page_vm_async_test(async move {
         let loader =
             crate::network::ResourceRequestClient::new(&FetchConfig::default()).expect("loader");
@@ -216,7 +216,10 @@ Object.defineProperty(navigator, "serviceWorker", {
         let outcome = page_vm.apply_selected_page_service_worker_client_message_turn(task)?;
         assert_eq!(
             outcome.action.target_effect,
-            PageServiceWorkerClientMessageTargetEffect::CurrentTargetProducedNoDispatchableEvent
+            PageServiceWorkerClientMessageTargetEffect::EventDispatchedToCurrentTarget {
+                event_kind: ServiceWorkerClientMessageEventKind::Message,
+                callback_effect: ServiceWorkerClientMessageCallbackEffect::CurrentTargetHadNoCallback,
+            }
         );
         let completion = outcome.action.into_page_task_completion();
         assert!(matches!(completion, PageTaskCompletion::CheckpointOnly));

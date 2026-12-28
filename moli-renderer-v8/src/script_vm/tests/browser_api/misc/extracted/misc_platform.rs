@@ -368,7 +368,7 @@ fn showing_popover_throws_when_force_close_removes_opening_popover() {
     assert_eq!(result, "InvalidStateError:true|false|false");
 }
 #[test]
-fn show_and_hide_popover_throw_on_redundant_state_changes() {
+fn show_and_hide_popover_accept_redundant_state_changes() {
     let mut vm = new_storage_test_vm("https://popover-redundant-state.test/");
 
     let result = vm
@@ -400,7 +400,7 @@ fn show_and_hide_popover_throw_on_redundant_state_changes() {
 
     assert_eq!(
         result,
-        "InvalidStateError:true|InvalidStateError:true|false"
+        "ok|ok|false"
     );
 }
 #[test]
@@ -1174,6 +1174,7 @@ fn notification_options_project_metadata_fields() {
                 vibrate: [1, 2],
                 timestamp: 1234,
                 renotify: true,
+                tag: "rich-tag",
                 silent: false,
                 requireInteraction: true,
                 data: { answer: 42 }
@@ -1220,7 +1221,7 @@ fn notification_options_project_metadata_fields() {
                   defaults.dir,
                   defaults.lang,
                   defaults.vibrate.length,
-                  defaults.timestamp,
+                  defaults.timestamp > 1e12,
                   defaults.renotify,
                   defaults.silent === null,
                   defaults.requireInteraction
@@ -1246,7 +1247,7 @@ fn notification_options_project_metadata_fields() {
 
     assert_eq!(
         result,
-        r#"{"rich":"Body|/icon.png|/image.png|/badge.png|rtl|fr|1/2|1234|true|false|true|42","singleVibrate":"9","defaults":"||||auto||0|0|false|true|false","descriptors":"body:function:get body:0:undefined:true:true,icon:function:get icon:0:undefined:true:true,image:function:get image:0:undefined:true:true,badge:function:get badge:0:undefined:true:true,dir:function:get dir:0:undefined:true:true,lang:function:get lang:0:undefined:true:true,vibrate:function:get vibrate:0:undefined:true:true,timestamp:function:get timestamp:0:undefined:true:true,renotify:function:get renotify:0:undefined:true:true,silent:function:get silent:0:undefined:true:true,requireInteraction:function:get requireInteraction:0:undefined:true:true"}"#
+        r#"{"rich":"Body|https://example.com/icon.png|https://example.com/image.png|https://example.com/badge.png|rtl|fr|1|1234|true|false|true|42","singleVibrate":"9","defaults":"||||auto||0|true|false|false|false","descriptors":"body:function:get body:0:undefined:true:true,icon:function:get icon:0:undefined:true:true,image:function:get image:0:undefined:true:true,badge:function:get badge:0:undefined:true:true,dir:function:get dir:0:undefined:true:true,lang:function:get lang:0:undefined:true:true,vibrate:function:get vibrate:0:undefined:true:true,timestamp:function:get timestamp:0:undefined:true:true,renotify:function:get renotify:0:undefined:true:true,silent:function:get silent:0:undefined:true:true,requireInteraction:function:get requireInteraction:0:undefined:true:true"}"#
     );
 }
 #[test]

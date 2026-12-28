@@ -107,7 +107,7 @@ pub(crate) fn node_document_design_mode_setter_function<'s>(
     }
 }
 
-pub(in crate::native_bridge) use attributes::is_attr_node_value;
+pub(in crate::native_bridge) use attributes::{attr_owner_element, attrs_are_equal, is_attr_node_value};
 pub(super) use attributes::{
     build_named_node_map_wrapper_template, clear_live_attr_cache_entry,
     clear_live_attr_cache_entry_ns, live_get_attribute_node_ns_object,
@@ -123,6 +123,7 @@ use attributes::{live_attr_cache_object, namespace_attr_cache_key, set_attr_cach
 pub(crate) use attributes::{
     live_get_attribute_node_object, live_named_node_map_wrapper, new_attr_object,
 };
+pub(crate) use construction::{NewNodeKind, new_document_node, new_html_element};
 pub(super) use construction::{
     bridge_create_comment_callback, bridge_create_element_callback,
     bridge_create_element_ns_callback, bridge_create_processing_instruction_callback,
@@ -134,12 +135,10 @@ pub(super) use construction::{
     node_import_node_callback,
 };
 pub(crate) use cookies::{document_cookie_for_receiver, set_document_cookie_for_receiver};
-pub(crate) use css_state::install_adopted_style_sheets_array_primordials;
 #[cfg(test)]
 pub(crate) use css_state::take_owner_font_face_projection_count_for_test;
 pub(in crate::native_bridge) use css_state::{
-    AdoptedStyleSheetsArrayOwner, install_adopted_style_sheets_array_mutation_methods,
-    normalize_adopted_style_sheets_assignment,
+    AdoptedStyleSheetsArrayOwner, adopted_style_sheets_array, adopted_style_sheets_from_assignment, adopted_style_sheets_proxy, replace_adopted_style_sheets,
 };
 pub(crate) use css_state::{
     apply_stylesheet_owner_css_projections, apply_stylesheet_source_css_projection,
@@ -268,7 +267,7 @@ pub(in crate::native_bridge) use detached_surface::{
 };
 pub(crate) use hit_test::install_caret_position_template_bindings;
 pub(super) use hit_test::{
-    node_document_caret_position_from_point_callback, node_document_element_from_point_callback,
+    node_document_caret_position_from_point_callback, node_document_caret_range_from_point_callback, node_document_element_from_point_callback,
     node_document_elements_from_point_callback, node_shadow_root_element_from_point_callback,
     node_shadow_root_elements_from_point_callback,
 };
@@ -308,7 +307,7 @@ pub(crate) const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable)]
 struct DocumentLegacyStaticMethodsDeclaration {
-    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "Document::parseHTML"))]
+    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::document_parse_html_callback)]
     parse_html: (),
 }
 
@@ -595,6 +594,11 @@ fn document_url_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    // 弹窗文档也是游离文档，但地址随片段导航变化，以窗口同步过来的为准。
+    if let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT) {
+        rv.set(url);
+        return;
+    }
     if let Some(url) = detached_state_string(scope, receiver, "url") {
         set_document_string_return_value(scope, &mut rv, &url);
         return;
@@ -615,6 +619,11 @@ fn document_uri_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    // 弹窗文档也是游离文档，但地址随片段导航变化，以窗口同步过来的为准。
+    if let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT) {
+        rv.set(url);
+        return;
+    }
     if let Some(url) = detached_state_string(scope, receiver, "documentURI") {
         set_document_string_return_value(scope, &mut rv, &url);
         return;
@@ -807,7 +816,8 @@ fn document_domain_setter_function<'s>(
         rv.set_undefined();
         return;
     }
-    throw_document_domain_security_error(scope);
+    let current = unsafe { &*runtime_ptr }.document_domain_value_for_document_handle(handle);
+    throw_document_domain_security_error(scope, &value, Some(&current));
     rv.set_undefined();
 }
 
@@ -817,6 +827,10 @@ fn document_current_script_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    if let Some(script) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT) {
+        rv.set(script);
+        return;
+    }
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, receiver) else {
         rv.set_null();
         return;
@@ -939,7 +953,7 @@ fn document_was_discarded_getter_function<'s>(
     rv.set_bool(false);
 }
 
-fn document_scrolling_element_getter_function<'s>(
+pub(crate) fn document_scrolling_element_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -1032,7 +1046,7 @@ fn document_html_collection_getter<'s>(
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, receiver) else {
         throw_type_error(
             scope,
-            "Document collection getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -1060,16 +1074,16 @@ fn document_default_view_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
-        return;
-    };
-    match document_associated_window_for_object(scope, runtime_ptr, handle, args.this()) {
+    match document_window(scope, args.this()) {
         Some(window) => rv.set(window.into()),
         None => rv.set_null(),
     }
+}
+
+/// 文档所属的窗口，与 `document.defaultView` 相同但不查找网页可改写的属性；没有窗口时返回 `None`。
+pub(crate) fn document_window<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, document).ok()?;
+    document_associated_window_for_object(scope, runtime_ptr, handle, document)
 }
 
 fn document_associated_window_for_object<'s>(
@@ -1122,13 +1136,6 @@ pub(in crate::native_bridge) fn set_document_associated_window<'s>(
     );
 }
 
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::DocumentFragment)]
-struct DocumentFragmentCollectionQueryPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
-    get_element_by_id: (),
-}
-
 /// 参数为接口名、作用域与模板；返回无值，不抛异常；ShadowRoot 从 DocumentFragment 继承 getElementById，不重复安装。
 pub(crate) fn install_document_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
@@ -1139,11 +1146,6 @@ pub(crate) fn install_document_template_bindings<'s>(
     if interface_name == "Document" {
         DocumentLegacyStaticMethodsDeclaration::initialize_template(scope, template);
         DocumentCompositePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if interface_name == "DocumentFragment" {
-        DocumentFragmentCollectionQueryPrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
     }
 }
 
@@ -1168,6 +1170,15 @@ pub(in crate::native_bridge) fn node_document_request_storage_access_callback<'s
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    // 参数检查先于文档是否仍在使用的检查。
+    let is_document = node_runtime_and_handle_from_object_or_detached(scope, args.this()).is_ok_and(|(runtime, handle)| node_is_document(unsafe { &*runtime }, handle));
+    if is_document && args.length() > 0 && let Err(error) = crate::context_bootstrap::check_storage_access_types(scope, &args) {
+        if let Some(resolver) = v8::PromiseResolver::new(scope) {
+            let _ = resolver.reject(scope, error);
+            rv.set(resolver.get_promise(scope).into());
+        }
+        return;
+    }
     let Some((resolver, runtime_ptr)) =
         document_storage_access_resolver(scope, &args, &mut rv, "requestStorageAccess")
     else {
@@ -1185,7 +1196,7 @@ pub(in crate::native_bridge) fn node_document_request_storage_access_callback<'s
         return;
     }
     if args.length() > 0 {
-        crate::context_bootstrap::request_storage_access_with_types(scope, &args, resolver);
+        crate::context_bootstrap::request_storage_access_with_types(scope, resolver);
         return;
     }
     let _ = resolver.resolve(scope, v8::undefined(scope).into());
@@ -1217,7 +1228,7 @@ fn document_storage_access_resolver<'s>(
         reject_document_storage_access_dom_exception(
             scope,
             resolver,
-            "Storage access is not available for a non-fully-active document.",
+            &format!("{method}: Cannot be used unless the document is fully active."),
             "InvalidStateError",
         );
         return None;

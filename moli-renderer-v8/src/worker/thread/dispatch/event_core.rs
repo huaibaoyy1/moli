@@ -1,5 +1,5 @@
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct WorkerPromiseRejectionEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     cancelable: bool,
@@ -10,7 +10,7 @@ struct WorkerPromiseRejectionEventInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct ServiceWorkerExtendableMessageEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     data: v8::Local<'scope, v8::Value>,
@@ -32,73 +32,27 @@ const SERVICE_WORKER_EVENT_HANDLED_SLOT: &str = "__lmServiceWorkerFetchHandled";
 const SERVICE_WORKER_EVENT_PRELOAD_RESPONSE_SLOT: &str = "__lmServiceWorkerFetchPreloadResponse";
 const SERVICE_WORKER_EVENT_NOTIFICATION_SLOT: &str = "__lmServiceWorkerNotification";
 const SERVICE_WORKER_EVENT_ACTION_SLOT: &str = "__lmServiceWorkerNotificationAction";
+const SERVICE_WORKER_EVENT_REPLY_SLOT: &str = "__lmServiceWorkerNotificationReply";
 const SERVICE_WORKER_EVENT_PUSH_DATA_SLOT: &str = "__lmServiceWorkerPushData";
 const SERVICE_WORKER_EVENT_SYNC_TAG_SLOT: &str = "__lmServiceWorkerSyncTag";
 const SERVICE_WORKER_EVENT_SYNC_LAST_CHANCE_SLOT: &str = "__lmServiceWorkerSyncLastChance";
 
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, enumerable)]
-struct ServiceWorkerFetchEventPrototypeDeclaration {
-    #[webapi(accessor_property = "request", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_REQUEST_SLOT))]
-    request: (),
-    #[webapi(accessor_property = "clientId", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_CLIENT_ID_SLOT))]
-    client_id: (),
-    #[webapi(accessor_property = "resultingClientId", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_RESULTING_CLIENT_ID_SLOT))]
-    resulting_client_id: (),
-    #[webapi(accessor_property = "isReload", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_IS_RELOAD_SLOT))]
-    is_reload: (),
-    #[webapi(accessor_property = "handled", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_HANDLED_SLOT))]
-    handled: (),
-    #[webapi(accessor_property = "preloadResponse", getter = service_worker_event_value_getter, receiver = web_api_interfaces::FetchEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_PRELOAD_RESPONSE_SLOT))]
-    preload_response: (),
-    #[webapi(method = "respondWith", callback = service_worker_respond_with_callback, length = 1, receiver = web_api_interfaces::FetchEvent::is_instance)]
-    respond_with: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
-struct ServiceWorkerNotificationEventPrototypeDeclaration {
-    #[webapi(accessor_property = "notification", getter = service_worker_event_value_getter, receiver = web_api_interfaces::NotificationEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_NOTIFICATION_SLOT))]
-    notification: (),
-    #[webapi(accessor_property = "action", getter = service_worker_event_value_getter, receiver = web_api_interfaces::NotificationEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_ACTION_SLOT))]
-    action: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
-struct ServiceWorkerPushEventPrototypeDeclaration {
-    #[webapi(accessor_property = "data", getter = service_worker_event_value_getter, receiver = web_api_interfaces::PushEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_PUSH_DATA_SLOT))]
-    data: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
-struct ServiceWorkerSyncEventPrototypeDeclaration {
-    #[webapi(accessor_property = "tag", getter = service_worker_event_value_getter, receiver = web_api_interfaces::SyncEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_SYNC_TAG_SLOT))]
-    tag: (),
-    #[webapi(accessor_property = "lastChance", getter = service_worker_event_value_getter, receiver = web_api_interfaces::SyncEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_SYNC_LAST_CHANCE_SLOT))]
-    last_chance: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
-struct ServiceWorkerPeriodicSyncEventPrototypeDeclaration {
-    #[webapi(accessor_property = "tag", getter = service_worker_event_value_getter, receiver = web_api_interfaces::PeriodicSyncEvent::is_instance, data = v8str(scope, SERVICE_WORKER_EVENT_SYNC_TAG_SLOT))]
-    tag: (),
-}
-
-#[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
 struct ServiceWorkerPushMessageDataPrototypeDeclaration {
     #[webapi(method = "arrayBuffer", length = 0, callback = push_message_data_array_buffer_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
     array_buffer: (),
-    #[webapi(method = "bytes", length = 0, callback = push_message_data_bytes_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
-    bytes: (),
-    #[webapi(method = "text", length = 0, callback = push_message_data_text_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
-    text: (),
+    #[webapi(method = "blob", length = 0, callback = push_message_data_blob_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
+    blob: (),
     #[webapi(method = "json", length = 0, callback = push_message_data_json_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
     json: (),
+    #[webapi(method = "text", length = 0, callback = push_message_data_text_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
+    text: (),
+    #[webapi(method = "bytes", length = 0, callback = push_message_data_bytes_callback, receiver = web_api_interfaces::PushMessageData::is_instance)]
+    bytes: (),
 }
+
+const SERVICE_WORKER_PUSH_MESSAGE_DATA_PROTOTYPE_SLOT: &str = "__lmServiceWorkerPushMessageDataPrototype";
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
@@ -454,40 +408,9 @@ fn clear_event_dispatch_fields(scope: &mut v8::PinScope<'_, '_>, event: v8::Loca
     );
 }
 
-fn service_worker_event_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    interface: &'static str,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let slot = match interface {
-        "FetchEvent" => "__lmServiceWorkerFetchEventPrototype",
-        "NotificationEvent" => "__lmServiceWorkerNotificationEventPrototype",
-        "PushEvent" => "__lmServiceWorkerPushEventPrototype",
-        "SyncEvent" => "__lmServiceWorkerSyncEventPrototype",
-        "PeriodicSyncEvent" => "__lmServiceWorkerPeriodicSyncEventPrototype",
-        _ => return None,
-    };
+fn service_worker_event_prototype<'s>(scope: &mut v8::PinScope<'s, '_>, interface: &'static str) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
-    if let Some(prototype) = crate::util::get_private_value(scope, global, slot)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        return Some(prototype);
-    }
-    let parent = super::super::global_scope::service_worker_extendable_event_prototype(scope)?;
-    let prototype = v8::Object::new(scope);
-    if prototype.set_prototype(scope, parent.into()) != Some(true) {
-        return None;
-    }
-    match interface {
-        "FetchEvent" => ServiceWorkerFetchEventPrototypeDeclaration::default().initialize(scope, prototype).ok()?,
-        "NotificationEvent" => ServiceWorkerNotificationEventPrototypeDeclaration::default().initialize(scope, prototype).ok()?,
-        "PushEvent" => ServiceWorkerPushEventPrototypeDeclaration::default().initialize(scope, prototype).ok()?,
-        "SyncEvent" => ServiceWorkerSyncEventPrototypeDeclaration::default().initialize(scope, prototype).ok()?,
-        "PeriodicSyncEvent" => ServiceWorkerPeriodicSyncEventPrototypeDeclaration::default().initialize(scope, prototype).ok()?,
-        _ => return None,
-    }
-    moli_webapi_declare::define_to_string_tag(scope, prototype, interface);
-    crate::util::set_private_value(scope, global, slot, prototype.into());
-    Some(prototype)
+    crate::util::get_private_value(scope, global, &service_worker_event_prototype_slot(interface)).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
 fn new_service_worker_event_wrapper<'s>(
@@ -516,29 +439,26 @@ fn service_worker_event_value_getter<'s>(
 ) {
     let slot = args.data().to_rust_string_lossy(scope);
     let Some(value) = crate::context_bootstrap::event_private_value(scope, args.this(), &slot) else {
-        throw_type_error(scope, "Illegal invocation");
+        // 类型为 Promise 的属性以拒绝的 Promise 报错，文字带成员名；其余直接抛出。
+        let member = match slot.as_str() {
+            SERVICE_WORKER_EVENT_HANDLED_SLOT => "handled",
+            SERVICE_WORKER_EVENT_PRELOAD_RESPONSE_SLOT => "preloadResponse",
+            _ => { throw_type_error(scope, "Illegal invocation"); return; }
+        };
+        let message = v8_string(scope, &format!("Failed to read the '{member}' property from 'FetchEvent': Illegal invocation")).unwrap_or_else(|| v8::String::empty(scope));
+        let error = v8::Exception::type_error(scope, message);
+        if let Some(resolver) = v8::PromiseResolver::new(scope) {
+            resolver.reject(scope, error);
+            rv.set(resolver.get_promise(scope).into());
+        }
         return;
     };
     rv.set(value);
 }
 
-fn service_worker_push_message_data_prototype<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    const PROTOTYPE_SLOT: &str = "__lmServiceWorkerPushMessageDataPrototype";
+fn service_worker_push_message_data_prototype<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
-    if let Some(prototype) = crate::util::get_private_value(scope, global, PROTOTYPE_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        return Some(prototype);
-    }
-    let prototype = v8::Object::new(scope);
-    ServiceWorkerPushMessageDataPrototypeDeclaration::default()
-        .initialize(scope, prototype)
-        .ok()?;
-    moli_webapi_declare::define_to_string_tag(scope, prototype, "PushMessageData");
-    crate::util::set_private_value(scope, global, PROTOTYPE_SLOT, prototype.into());
-    Some(prototype)
+    crate::util::get_private_value(scope, global, SERVICE_WORKER_PUSH_MESSAGE_DATA_PROTOTYPE_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
 }
 
 fn new_worker_message_event<'s>(

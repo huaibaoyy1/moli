@@ -43,7 +43,7 @@ pub(super) use properties::{
 };
 pub(in crate::native_bridge::element) use style_world::style_base_url;
 pub(crate) use values::{
-    active_css_animation_transform_value, css_animation_start_applies, is_valid_timing_function,
+    active_css_animation_transform_value, css_animation_start_applies, normalize_timing_function_value,
     raw_inline_style_property_value, serialize_animation_range_shorthand,
     serialize_animation_shorthand_from_longhands, serialize_transition_shorthand_from_longhands,
     style_property_value,

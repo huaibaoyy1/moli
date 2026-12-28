@@ -24,6 +24,8 @@ pub(in crate::native_bridge) fn node_document_active_element_getter_function<'s>
                 .dom_host()
                 .document_body_handle_for_document(handle)
                 .or_else(|| {
+                    // XML 文档没有 body，Chrome 返回 null。
+                    if !crate::native_bridge::document::is_html_document(runtime, handle) { return None; }
                     runtime
                         .dom_host()
                         .document_element_handle_for_document(handle)

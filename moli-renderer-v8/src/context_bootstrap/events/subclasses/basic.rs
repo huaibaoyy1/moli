@@ -2,24 +2,23 @@ use super::*;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct UiEventInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct FocusEventInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
     #[webapi(data_property = "relatedTarget")]
     related_target: v8::Local<'scope, v8::Value>,
-    composed: bool,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TextEventInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
@@ -27,7 +26,7 @@ struct TextEventInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct CustomEventInitDeclaration<'scope> {
     detail: v8::Local<'scope, v8::Value>,
 }
@@ -58,8 +57,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_focus_event<'
     let detail = init_number_property(scope, init, "detail", 0.0);
     let related_target =
         init_value_property(scope, init, "relatedTarget").unwrap_or_else(|| v8::null(scope).into());
-    let composed = init_bool_property(scope, init, "composed", false);
-    FocusEventInitDeclaration::new(view, detail, related_target, composed)
+    FocusEventInitDeclaration::new(view, detail, related_target)
         .initialize(scope, event)
         .expect("FocusEvent init declaration should initialize");
     true
@@ -91,8 +89,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_composition_e
         return false;
     };
     let detail = init_number_property(scope, init, "detail", 0.0);
-    let data = init_string_property(scope, init, "data", "");
-    let data = v8_string(scope, &data).expect("composition event data");
+    let data = members::text(scope, init, "data");
     TextEventInitDeclaration::new(view, detail, data)
         .initialize(scope, event)
         .expect("CompositionEvent init declaration should initialize");

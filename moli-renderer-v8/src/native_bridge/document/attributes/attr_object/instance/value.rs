@@ -9,13 +9,20 @@ pub(super) fn attr_owner_element_object<'s>(
         .and_then(|state| object_property_as_object(scope, state, "ownerElement"))
 }
 
+/// 元素所属的文档；直接查原生节点，不读网页可改写的 `ownerDocument`。
+pub(super) fn element_owner_document<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, element).ok()?;
+    let document = unsafe { &*runtime_ptr }.dom_host().owner_document_handle(handle)?;
+    let document = crate::native_bridge::wrapped_handle_value(scope, runtime_ptr, document)?;
+    v8::Local::<v8::Object>::try_from(document).ok()
+}
+
 pub(super) fn attr_owner_document_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     attr: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     if let Some(owner) = attr_owner_element_object(scope, attr)
-        && let Some(document) = owner.get(scope, v8str(scope, "ownerDocument").into())
-        && let Ok(document) = v8::Local::<v8::Object>::try_from(document)
+        && let Some(document) = element_owner_document(scope, owner)
     {
         return Some(document);
     }
@@ -112,4 +119,17 @@ fn nullable_attr_state_string<'s>(
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
         .filter(|value| !value.is_empty())
+}
+
+/// 两个 Attr 的命名空间、本地名与值都相同时为相等节点。
+pub(in crate::native_bridge) fn attrs_are_equal<'s>(scope: &mut v8::PinScope<'s, '_>, left: v8::Local<'s, v8::Object>, right: v8::Local<'s, v8::Object>) -> bool {
+    let (Some(left_state), Some(right_state)) = (attr_state_object(scope, left), attr_state_object(scope, right)) else { return false };
+    nullable_attr_state_string(scope, left_state, "namespaceURI") == nullable_attr_state_string(scope, right_state, "namespaceURI")
+        && object_string_property(scope, left_state, "localName") == object_string_property(scope, right_state, "localName")
+        && attr_current_value(scope, left) == attr_current_value(scope, right)
+}
+
+/// 所属元素；没有挂到元素上时返回 `None`。
+pub(in crate::native_bridge) fn attr_owner_element<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    attr_owner_element_object(scope, attr)
 }

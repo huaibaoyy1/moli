@@ -1886,7 +1886,7 @@ async fn navigator_service_worker_clients_query_live_window_clients() {
                   firstUrl: first && first.url,
                   firstType: first && first.type,
                   firstFrameType: first && first.frameType,
-                  firstLifecycleState: first && first.lifecycleState,
+                  hasLifecycleState: !!first && "lifecycleState" in first,
                   firstVisibilityState: first && first.visibilityState,
                   firstFocused: first && first.focused,
                   firstPostMessage: typeof (first && first.postMessage),
@@ -1934,7 +1934,7 @@ async fn navigator_service_worker_clients_query_live_window_clients() {
 
     let expected_page_url = format!("{base_url}/app/page.html#client-fragment");
     let expected = format!(
-        r#"{{"controlledLength":1,"allLength":1,"firstId":"client-0000000000000001","firstIdIsInternal":false,"firstUrl":"{expected_page_url}","firstType":"window","firstFrameType":"top-level","firstLifecycleState":"active","firstVisibilityState":"visible","firstFocused":false,"firstPostMessage":"function","firstFocus":"function","firstNavigate":"function","clientsOpenWindow":"function","focusError":{{"name":"InvalidAccessError","message":"Not allowed to focus a window.","isDomException":true}},"openWindowError":{{"name":"InvalidAccessError","message":"Not allowed to open a window.","isDomException":true}},"navigatePromiseThen":"function","navigateSettled":false,"sameId":true,"workerLength":0}}"#
+        r#"{{"controlledLength":1,"allLength":1,"firstId":"client-0000000000000001","firstIdIsInternal":false,"firstUrl":"{expected_page_url}","firstType":"window","firstFrameType":"top-level","hasLifecycleState":false,"firstVisibilityState":"visible","firstFocused":false,"firstPostMessage":"function","firstFocus":"function","firstNavigate":"function","clientsOpenWindow":"function","focusError":{{"name":"InvalidAccessError","message":"Not allowed to focus a window.","isDomException":true}},"openWindowError":{{"name":"InvalidAccessError","message":"Not allowed to open a window.","isDomException":true}},"navigatePromiseThen":"function","navigateSettled":false,"sameId":true,"workerLength":0}}"#
     );
     drain_service_worker_test_until_eval_equals(
         &mut vm,

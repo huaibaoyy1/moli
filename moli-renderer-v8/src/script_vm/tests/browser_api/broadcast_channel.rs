@@ -774,7 +774,7 @@ fn broadcast_channel_ordered_handler_slot_ignores_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"ownBefore":[],"publicSpoof":["spoofedListeners",false],"add":"true:true:true:true:function:0:addEventListener","remove":"true:true:true:true:function:0:removeEventListener","dispatch":"true:true:true:true:function:0:dispatchEvent","calls":["listener","handler"]}"#
+        r#"{"ownBefore":[],"publicSpoof":["spoofedListeners",false],"add":"false::::::","remove":"false::::::","dispatch":"false::::::","calls":["listener","handler"]}"#
     );
 }
 

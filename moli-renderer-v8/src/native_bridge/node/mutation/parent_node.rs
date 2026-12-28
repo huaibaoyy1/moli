@@ -175,7 +175,7 @@ fn validate_parent_node_insertion(
         &document_inserted,
         inserted,
     ) {
-        throw_hierarchy_error(scope, runtime, parent, inserted.first().copied());
+        throw_hierarchy_error_before(scope, runtime, parent, inserted.first().copied(), reference_child, inserted);
         return false;
     }
     true

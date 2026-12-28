@@ -17,7 +17,7 @@ use super::super::{
 use super::{
     CollectionKind, JsContextHost, LiveCollectionQueryKind, callback_arg_string,
     runtime_ptr_from_object, set_wrapped_handle_or_null, set_wrapped_handle_or_null_for_receiver,
-    throw_dom_exception,
+    throw_dom_exception, wrapped_handle_value_for_receiver,
 };
 
 mod arguments;
@@ -152,60 +152,31 @@ struct NodePrototypeDeclaration {
     replace_child: (),
 }
 
-macro_rules! declare_parent_node_prototype {
-    ($declaration:ident, $($binding:tt)*) => {
-        #[derive(WebApiFunctionTemplate)]
-        #[webapi($($binding)*)]
-        struct $declaration {
-            #[webapi(accessor_property, getter = parent_node_children_getter_function)]
-            children: (),
-            #[webapi(accessor_property, getter = parent_node_first_element_child_getter_function)]
-            first_element_child: (),
-            #[webapi(accessor_property, getter = parent_node_last_element_child_getter_function)]
-            last_element_child: (),
-            #[webapi(accessor_property, getter = parent_node_child_element_count_getter_function)]
-            child_element_count: (),
-            #[webapi(method, length = 0, callback = node_prepend_callback)]
-            prepend: (),
-            #[webapi(method, length = 0, callback = node_append_callback)]
-            append: (),
-            #[webapi(method, length = 0, callback = node_replace_children_callback)]
-            replace_children: (),
-            #[webapi(method = "moveBefore", length = 2, callback = node_move_before_callback)]
-            move_before: (),
-            #[webapi(method, length = 1, enumerable, callback = super::element::node_query_selector_callback)]
-            query_selector: (),
-            #[webapi(method, length = 1, enumerable, callback = super::element::node_query_selector_all_callback)]
-            query_selector_all: (),
-        }
-    };
-}
-
-declare_parent_node_prototype!(
-    ParentNodePrototypeDeclaration,
-    name = "ParentNode",
-    enumerable
-);
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "ChildNode", enumerable)]
-struct ChildNodePrototypeDeclaration {
-    #[webapi(method, length = 0, callback = node_before_callback)]
-    before: (),
-    #[webapi(method, length = 0, callback = node_after_callback)]
-    after: (),
-    #[webapi(method, length = 0, callback = node_replace_with_callback)]
-    replace_with: (),
-    #[webapi(method, length = 0, callback = node_remove_callback)]
-    remove: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(name = "NonDocumentTypeChildNode", enumerable)]
-struct NonDocumentTypeChildNodePrototypeDeclaration {
-    #[webapi(accessor_property, getter = non_document_type_child_node_previous_element_sibling_getter_function)]
-    previous_element_sibling: (),
-    #[webapi(accessor_property, getter = non_document_type_child_node_next_element_sibling_getter_function)]
-    next_element_sibling: (),
+#[webapi(interface = web_api_interfaces::DocumentFragment, enumerable)]
+struct DocumentFragmentPrototypeDeclaration {
+    #[webapi(accessor_property, getter = parent_node_children_getter_function)]
+    children: (),
+    #[webapi(accessor_property, getter = parent_node_first_element_child_getter_function)]
+    first_element_child: (),
+    #[webapi(accessor_property, getter = parent_node_last_element_child_getter_function)]
+    last_element_child: (),
+    #[webapi(accessor_property, getter = parent_node_child_element_count_getter_function)]
+    child_element_count: (),
+    #[webapi(method, length = 0, callback = node_append_callback)]
+    append: (),
+    #[webapi(method, length = 1, callback = super::document::node_get_element_by_id_callback, receiver = web_api_interfaces::DocumentFragment::is_instance)]
+    get_element_by_id: (),
+    #[webapi(method = "moveBefore", length = 2, callback = node_move_before_callback)]
+    move_before: (),
+    #[webapi(method, length = 0, callback = node_prepend_callback)]
+    prepend: (),
+    #[webapi(method, length = 1, callback = super::element::node_query_selector_callback)]
+    query_selector: (),
+    #[webapi(method, length = 1, callback = super::element::node_query_selector_all_callback)]
+    query_selector_all: (),
+    #[webapi(method, length = 0, callback = node_replace_children_callback)]
+    replace_children: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -427,13 +398,12 @@ pub(super) fn require_element_method_receiver(
 fn live_document_type_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    member: &str,
     value: for<'a> fn(&'a DocumentType) -> &'a str,
 ) -> std::result::Result<String, ()> {
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args(scope, args) else {
         webidl::throw_type_error(
             scope,
-            &format!("DocumentType.{member} getter called on incompatible receiver."),
+            "Illegal invocation",
         );
         return Err(());
     };
@@ -446,7 +416,7 @@ fn live_document_type_value<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            &format!("DocumentType.{member} getter called on incompatible receiver."),
+            "Illegal invocation",
         );
         return Err(());
     };
@@ -459,7 +429,7 @@ fn document_type_name_getter_function<'s>(
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let value = super::document::detached_doctype_name(scope, args.this())
-        .or_else(|| live_document_type_value(scope, &args, "name", DocumentType::name).ok());
+        .or_else(|| live_document_type_value(scope, &args, DocumentType::name).ok());
     set_document_type_string_value(scope, value, rv);
 }
 
@@ -469,7 +439,7 @@ fn document_type_public_id_getter_function<'s>(
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let value = super::document::detached_doctype_public_id(scope, args.this()).or_else(|| {
-        live_document_type_value(scope, &args, "publicId", DocumentType::public_id).ok()
+        live_document_type_value(scope, &args, DocumentType::public_id).ok()
     });
     set_document_type_string_value(scope, value, rv);
 }
@@ -480,7 +450,7 @@ fn document_type_system_id_getter_function<'s>(
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let value = super::document::detached_doctype_system_id(scope, args.this()).or_else(|| {
-        live_document_type_value(scope, &args, "systemId", DocumentType::system_id).ok()
+        live_document_type_value(scope, &args, DocumentType::system_id).ok()
     });
     set_document_type_string_value(scope, value, rv);
 }
@@ -600,9 +570,8 @@ fn node_node_value_setter_function<'s>(
     let Some(node) = runtime.dom_host().node(handle) else {
         return;
     };
-    if node.node_value().is_none() {
-        return;
-    }
+    // 文档、元素等没有节点值的类型也要先转换参数，转换异常照样抛出。
+    let has_value = node.node_value().is_some();
     let value = if raw_value.is_null_or_undefined() {
         String::new()
     } else {
@@ -618,12 +587,14 @@ fn node_node_value_setter_function<'s>(
             }
         }
     };
+    if !has_value { return; }
     let runtime = unsafe { &mut *runtime_ptr };
     let removed_count = runtime
         .character_data_utf16_units(handle)
         .map(|units| units.len() as u32);
-    let inserted_count = value.encode_utf16().count() as u32;
-    let _ = runtime.set_text_content(scope, runtime_ptr, handle, &value);
+    let units = value.encode_utf16().collect::<Vec<_>>();
+    let inserted_count = units.len() as u32;
+    let _ = runtime.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, &units);
     if let Some(removed_count) = removed_count {
         context_bootstrap::live_ranges_character_data_reset(
             scope,
@@ -683,7 +654,7 @@ fn node_owner_document_getter_function<'s>(
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), owner);
 }
 
-fn node_base_uri_getter_function<'s>(
+pub(in crate::native_bridge) fn node_base_uri_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
@@ -709,6 +680,13 @@ fn node_base_uri_getter_function<'s>(
         rv.set_undefined();
         return;
     };
+    if document_handle == handle
+        && document_handle != runtime.dom_host().document_handle()
+        && let Some(base) = get_private_value(scope, args.this(), crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT)
+    {
+        rv.set(base);
+        return;
+    }
     let url = if document_handle == runtime.dom_host().document_handle() {
         runtime
             .dom_host()
@@ -734,7 +712,9 @@ fn node_base_uri_getter_function<'s>(
     rv.set(value.into());
 }
 
-enum NodeTreeRelation {
+/// 节点在树中的一个相邻关系。
+#[derive(Clone, Copy)]
+pub(crate) enum NodeTreeRelation {
     ParentNode,
     ParentElement,
     FirstChild,
@@ -749,6 +729,17 @@ fn node_tree_relation_getter<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
     relation: NodeTreeRelation,
 ) {
+    match node_tree_relation_value(scope, args.this(), relation) {
+        Some(value) => rv.set(value),
+        None => {
+            throw_incompatible_getter_receiver(scope, "Node", "");
+            rv.set_null();
+        }
+    }
+}
+
+/// 相邻节点的包装对象，没有时为 null；`receiver` 不是节点时返回 `None`。
+fn node_tree_relation_value<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, relation: NodeTreeRelation) -> Option<v8::Local<'s, v8::Value>> {
     let (property, detached_slot) = match relation {
         NodeTreeRelation::ParentNode => ("parentNode", "__detachedParentNode"),
         NodeTreeRelation::ParentElement => ("parentElement", "__detachedParentElement"),
@@ -757,17 +748,9 @@ fn node_tree_relation_getter<'s>(
         NodeTreeRelation::PreviousSibling => ("previousSibling", "__detachedPreviousSibling"),
         NodeTreeRelation::NextSibling => ("nextSibling", "__detachedNextSibling"),
     };
-    if let Some(value) = super::document::attr_property_value(scope, args.this(), property) { rv.set(value); return; }
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        if let Some(value) = detached_bridge_value_for_this(scope, args.this(), detached_slot) {
-            rv.set(value);
-            return;
-        }
-        throw_incompatible_getter_receiver(scope, "Node", property);
-        rv.set_null();
-        return;
+    if let Some(value) = super::document::attr_property_value(scope, receiver, property) { return Some(value); }
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) else {
+        return detached_bridge_value_for_this(scope, receiver, detached_slot);
     };
     let runtime = unsafe { &*runtime_ptr };
     let related = runtime
@@ -783,7 +766,64 @@ fn node_tree_relation_getter<'s>(
             NodeTreeRelation::PreviousSibling => node.prev_sibling(),
             NodeTreeRelation::NextSibling => node.next_sibling(),
         });
-    set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), related);
+    Some(related.and_then(|related| wrapped_handle_value_for_receiver(scope, runtime_ptr, receiver, related)).unwrap_or_else(|| v8::null(scope).into()))
+}
+
+/// 引擎内部取相邻节点；与原型访问器同源，但不经过网页可改写的属性。
+pub(crate) fn related_node<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, relation: NodeTreeRelation) -> Option<v8::Local<'s, v8::Object>> {
+    v8::Local::<v8::Object>::try_from(node_tree_relation_value(scope, node, relation)?).ok()
+}
+
+/// 影子根的宿主元素；`node` 不是影子根时返回 `None`。
+pub(crate) fn shadow_host_object<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    let host = unsafe { &*runtime_ptr }.dom_host().shadow_root_host(handle)?;
+    v8::Local::<v8::Object>::try_from(wrapped_handle_value_for_receiver(scope, runtime_ptr, node, host)?).ok()
+}
+
+/// `nodeType` 的数值；`receiver` 不是节点时返回 `None`。
+pub(crate) fn node_type_number<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<u32> {
+    if let Some(value) = super::document::attr_property_value(scope, receiver, "nodeType") { return value.uint32_value(scope); }
+    if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) {
+        return unsafe { &*runtime_ptr }.dom_host().node(handle).map(|node| u32::from(node.node_type() as u8));
+    }
+    detached_bridge_value_for_this(scope, receiver, "__detachedNodeType")?.uint32_value(scope)
+}
+
+/// 节点所属的文档；文档节点自身没有所属文档，返回 `None`。
+pub(crate) fn node_owner_document<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let value = if let Some(value) = super::document::attr_property_value(scope, receiver, "ownerDocument") {
+        value
+    } else if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver) {
+        let owner = unsafe { &*runtime_ptr }.dom_host().node(handle).and_then(Node::owner_document)?;
+        wrapped_handle_value_for_receiver(scope, runtime_ptr, receiver, owner)?
+    } else {
+        detached_bridge_value_for_this(scope, receiver, "__detachedOwnerDocument")?
+    };
+    v8::Local::<v8::Object>::try_from(value).ok()
+}
+
+/// 字符数据节点的正文；其他节点返回 `None`。
+pub(crate) fn character_data_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Option<String> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    let node = unsafe { &*runtime_ptr }.dom_host().node(handle)?;
+    matches!(node.node_type() as u8, 3 | 4 | 7 | 8).then(|| node.node_value().unwrap_or_default().to_owned())
+}
+
+/// 元素的内容属性值；没有该属性或 `node` 不是元素时返回 `None`。
+pub(crate) fn node_attribute_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, name: &str) -> Option<String> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    // SAFETY: 句柄刚由同一宿主解析，本次调用期间有效。
+    unsafe { &*runtime_ptr }.dom_host().get_attribute(handle, name)
+}
+
+/// `nodeName` 的文本；`node` 不是节点时返回空串。
+pub(crate) fn node_name_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> String {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, node) else {
+        return super::document::attr_property_value(scope, node, "nodeName").map(|name| name.to_rust_string_lossy(scope)).unwrap_or_default();
+    };
+    let runtime = unsafe { &*runtime_ptr };
+    element_name_for_owner_document(runtime, handle).or_else(|| runtime.dom_host().node(handle).map(|node| node.node_name())).unwrap_or_default()
 }
 
 fn node_parent_node_getter_function<'s>(
@@ -936,9 +976,7 @@ fn node_text_content_setter_function<'s>(
     let Some(node) = runtime.dom_host().node(handle) else {
         return;
     };
-    if node.is_document() || node.as_document_type().is_some() {
-        return;
-    }
+    let has_content = !node.is_document() && node.as_document_type().is_none();
     let value = if raw_value.is_null_or_undefined() {
         String::new()
     } else {
@@ -947,11 +985,18 @@ fn node_text_content_setter_function<'s>(
         };
         value.to_rust_string_lossy(scope)
     };
+    if !has_content { return; }
     let removed_count = runtime
         .character_data_utf16_units(handle)
         .map(|units| units.len() as u32);
-    let inserted_count = value.encode_utf16().count() as u32;
-    let _ = set_text_content_in_reaction_scope(scope, runtime_ptr, handle, &value);
+    let units = value.encode_utf16().collect::<Vec<_>>();
+    let inserted_count = units.len() as u32;
+    if removed_count.is_some() {
+        // 文本类节点写入相同内容也要产生变更记录。
+        let _ = unsafe { &mut *runtime_ptr }.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, &units);
+    } else {
+        let _ = set_text_content_in_reaction_scope(scope, runtime_ptr, handle, &value);
+    }
     if let Some(removed_count) = removed_count {
         context_bootstrap::live_ranges_character_data_reset(
             scope,
@@ -1194,6 +1239,14 @@ pub(in crate::native_bridge) fn non_document_type_child_node_next_element_siblin
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), sibling);
 }
 
+/// 要求位置参数 `index` 是 `Node`，否则抛 TypeError 并返回 `false`；`nullable` 为真时放行 null 与 undefined。
+pub(in crate::native_bridge) fn require_node_argument<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, index: i32, nullable: bool) -> bool {
+    let value = args.get(index);
+    let valid = nullable && value.is_null_or_undefined() || v8::Local::<v8::Object>::try_from(value).is_ok_and(|node| node_type_number(scope, node).is_some());
+    if !valid { throw_type_error(scope, &format!("parameter {} is not of type 'Node'.", index + 1)); }
+    valid
+}
+
 fn node_append_child_prototype_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -1202,6 +1255,7 @@ fn node_append_child_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_append_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "appendChild", 1) || !require_node_argument(scope, &args, 0, false) { return; }
         super::document::detached_append_child_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "appendChild");
@@ -1232,6 +1286,7 @@ fn node_insert_before_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_insert_before_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "insertBefore", 2) || !require_node_argument(scope, &args, 0, false) || !require_node_argument(scope, &args, 1, true) { return; }
         super::document::detached_insert_before_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "insertBefore");
@@ -1264,6 +1319,7 @@ fn node_replace_child_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_replace_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "replaceChild", 2) || !require_node_argument(scope, &args, 0, false) || !require_node_argument(scope, &args, 1, false) { return; }
         super::document::detached_replace_child_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "replaceChild");
@@ -1277,7 +1333,7 @@ fn node_replace_child_prototype_callback<'s>(
 /// 参数：`scope` 为当前 V8 作用域，`template` 为待实例化接口模板，`interface_name` 为接口名。
 /// 返回：无；Node 同一份声明安装构造器常量及原型，DocumentType 合并自己的 ChildNode 成员。
 /// 错误：沿用 derive 的模板绑定错误处理，不吞掉 V8 异常。
-/// 注意：Element/CharacterData 仍使用原 mixin 路径；不得重复安装 DocumentType 的 ChildNode 成员。
+/// 注意：Element、CharacterData 在各自的声明里包含 mixin 成员，不经过这里。
 pub(crate) fn install_node_template_bindings<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     template: v8::Local<'s, v8::FunctionTemplate>,
@@ -1288,16 +1344,8 @@ pub(crate) fn install_node_template_bindings<'s>(
         NodePrototypeDeclaration::initialize_template(scope, template);
         NodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
-    if matches!(interface_name, "DocumentFragment" | "Element") {
-        ParentNodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if matches!(interface_name, "Element" | "CharacterData") {
-        ChildNodePrototypeDeclaration::initialize_prototype_template(scope, prototype);
-    }
-    if matches!(interface_name, "Element" | "CharacterData") {
-        NonDocumentTypeChildNodePrototypeDeclaration::initialize_prototype_template(
-            scope, prototype,
-        );
+    if interface_name == "DocumentFragment" {
+        DocumentFragmentPrototypeDeclaration::initialize_prototype_template(scope, prototype);
     }
     if interface_name == "DocumentType" {
         DocumentTypePrototypeDeclaration::initialize_prototype_template(scope, prototype);

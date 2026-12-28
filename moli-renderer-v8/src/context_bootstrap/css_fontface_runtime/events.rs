@@ -106,7 +106,6 @@ pub(super) fn initialize_font_face_set_event_target<'s>(
     for handler in FONT_FACE_SET_EVENT_HANDLERS {
         set_private_value(scope, object, handler.slot_name, v8::null(scope).into());
     }
-    install_simple_event_target_ordered_handlers(scope, object);
 }
 
 fn font_face_set_event_handler_getter<'s>(
@@ -180,7 +179,7 @@ fn frozen_font_face_array<'s>(
 ) -> v8::Local<'s, v8::Array> {
     let array = v8::Array::new(scope, 0);
     for value in values {
-        let _ = array.set_index(scope, array.length(), value);
+        let _ = array.set_own_index(scope, array.length(), value);
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     array
@@ -212,7 +211,7 @@ fn font_face_values_from_init<'s>(
     {
         throw_type_error(
             scope,
-            "Failed to construct 'FontFaceSetLoadEvent': member fontfaces is not a sequence of FontFace objects.",
+            "Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.",
         );
         return None;
     }
@@ -303,7 +302,7 @@ pub(super) fn notify_font_face_set_owners_of_load<'s>(
         return;
     }
     let loaded_faces = v8::Array::new(scope, 1);
-    let _ = loaded_faces.set_index(scope, 0, face.into());
+    let _ = loaded_faces.set_own_index(scope, 0, face.into());
     let completion_event_type = if font_face_load_failed(scope, face) {
         "loadingerror"
     } else {

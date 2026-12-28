@@ -7,7 +7,7 @@ struct WorkerOptionsMembers {
     name: String,
     credentials_mode: moli_fetch::RequestCredentialsMode,
     /// 由 `AudioWorklet.addModule` 在选项对象的私有槽里传入，页面脚本无法伪造。
-    audio_worklet_module_url: Option<Url>,
+    audio_worklet_sample_rate: Option<f64>,
 }
 
 use crate::context_bootstrap::navigation_serialize::{
@@ -19,7 +19,6 @@ use crate::types::DedicatedWorkerId;
 use crate::webidl;
 use crate::worker::{NestedWorkerContext, WorkerScriptKind};
 use moli_encoding::{encode_url_query_for_legacy_web, form_output_encoding_for_label};
-use moli_v8_util::v8_string;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 use url::Url;
 
@@ -51,8 +50,6 @@ struct WorkerObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = WORKER_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
     #[webapi(slot = WORKER_ONMESSAGE_SLOT, init = "null")]
     onmessage_slot: (),
@@ -79,7 +76,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
     let worker_options = match parse_worker_options(scope, &args) {
         Ok(worker_options) => worker_options,
         Err(error) => {
-            throw_type_error(scope, &error);
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -94,7 +91,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             script_url_value,
             requirements,
             "Worker constructor",
-            "Worker",
+            "Failed to construct 'Worker'",
         ) else {
             return;
         };
@@ -173,8 +170,22 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 }
             };
         if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
-        // 同源但已撤销的 blob 地址不在构造时抛错，而是像加载失败一样异步派发 error。
-        if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
+        // AudioWorklet 借用 Worker 承载，Chrome 不以 worker-src 约束它。
+        let blocked_by_csp = worker_options.audio_worklet_sample_rate.is_none() && {
+            let creator_origin = crate::context_bootstrap::current_runtime_message_origin(scope)
+                .and_then(|origin| Url::parse(&origin).ok());
+            host.check_worker_script_csp_for_owner(scope, dispatch_scope, creator_origin, &resolved_url)
+                .blocks_request()
+        };
+        // 被策略拒绝，或同源但已撤销的 blob 地址：不在构造时抛错，而是像加载失败一样异步派发 error。
+        let load_failure = if blocked_by_csp {
+            Some("Failed to load worker script: blocked by the document's Content Security Policy.")
+        } else if resolved_url.scheme() == "blob" && crate::blob::object_url_body_and_type(worker_script_resource_url(&resolved_url).as_str()).is_none() {
+            Some("Failed to load worker script: blob URL is unavailable.")
+        } else {
+            None
+        };
+        if let Some(load_failure) = load_failure {
             let Some(outside_settings_load) =
                 host.register_dedicated_worker_outside_settings_load(dispatch_scope)
             else {
@@ -195,21 +206,21 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 outside_settings_load,
                 execution_context_owner,
             );
-            let recorded = host.record_dedicated_worker_target_created(
-                worker_id,
-                base_url,
-                worker_script_resource_url(&resolved_url),
-                worker_options.name,
-            );
-            debug_assert!(
-                recorded,
-                "newly registered DedicatedWorker must publish its target before load failure"
-            );
-            let started = host.start_failed_worker_script_load(
-                worker_id,
-                resolved_url,
-                "Failed to load worker script: blob URL is unavailable.",
-            );
+            // 与 Chrome 一致，被策略拒绝的 Worker 不产生调试目标。
+            if !blocked_by_csp {
+                let recorded = host.record_dedicated_worker_target_created(
+                    worker_id,
+                    base_url,
+                    worker_script_resource_url(&resolved_url),
+                    worker_options.name,
+                );
+                debug_assert!(
+                    recorded,
+                    "newly registered DedicatedWorker must publish its target before load failure"
+                );
+            }
+            let started =
+                host.start_failed_worker_script_load(worker_id, resolved_url, load_failure);
             if !started {
                 host.forget_worker(worker_id);
                 throw_type_error(
@@ -273,11 +284,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 creator_request_client.clone(),
             )
             .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-            .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate)
             .with_module_credentials_mode(worker_options.credentials_mode)
             .with_module_static_import_initiator_url(base_url.clone())
             .with_module_static_import_content_security_policies(document_content_security_policies)
@@ -410,7 +421,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 nested_context.require_trusted_types_for_script,
             ),
             "Worker constructor",
-            "Worker",
+            "Failed to construct 'Worker'",
         ) else {
             return;
         };
@@ -478,11 +489,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             nested_context.loader.request_client().clone(),
         )
         .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-        .with_global_count(crate::worker::global_count::for_object(scope, worker))
+        .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate)
         .with_module_credentials_mode(worker_options.credentials_mode)
         .with_module_static_import_initiator_url(nested_context.base_url.clone())
         .with_module_static_import_content_security_policies(
@@ -590,11 +601,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     request_client,
                 )
                 .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-                .with_global_count(crate::worker::global_count::for_object(scope, worker))
+                .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
                 .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone()),
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate),
             );
             let handle_box = Box::new(worker_handle);
             let handle_ptr = Box::into_raw(handle_box);
@@ -684,80 +695,68 @@ fn worker_event_handler_setter<'s>(
     }
 }
 
+/// 新线程的全局成员填充数量；音频线程不填充，它的全局名字固定。
+fn worker_global_count<'s>(scope: &mut v8::PinScope<'s, '_>, worker: v8::Local<'s, v8::Object>, options: &WorkerOptionsMembers) -> Option<u32> {
+    options.audio_worklet_sample_rate.is_none().then(|| crate::worker::global_count::for_object(scope, worker)).flatten()
+}
+
 fn parse_worker_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-) -> Result<WorkerOptionsMembers, String> {
-    let options = webidl::dictionary_arg(args, 1, webidl::Context::argument("WorkerOptions", 2))
-        .map_err(|_| {
-            "Failed to construct 'Worker': the provided options are invalid.".to_owned()
-        })?;
-    let Some(options) = options else {
+) -> Result<WorkerOptionsMembers, webidl::WebIdlError> {
+    let Some(options) = webidl::dictionary_arg(args, 1, "WorkerOptions", webidl::Context::argument("Worker", 2))? else {
         return Ok(WorkerOptionsMembers {
             worker_type: WorkerScriptKind::Classic,
             name: String::new(),
             credentials_mode: moli_fetch::RequestCredentialsMode::SameOrigin,
-            audio_worklet_module_url: None,
+            audio_worklet_sample_rate: None,
         });
     };
-    let worker_type = webidl::optional_member_or::<webidl::EnumValue<WorkerScriptKind>>(
-        scope,
-        options,
-        "type",
-        webidl::Context::member("WorkerOptions", "type"),
-        webidl::EnumValue(WorkerScriptKind::Classic),
-    )
-    .map(|value| value.0)
-    .map_err(|_| "Failed to construct 'Worker': the provided worker type is invalid.".to_owned())?;
-    let name = webidl::optional_member_or::<webidl::DomString>(
-        scope,
-        options,
-        "name",
-        webidl::Context::member("WorkerOptions", "name"),
-        webidl::DomString(String::new()),
-    )
-    .map(|value| value.0)
-    .map_err(|_| {
-        "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
-    })?;
-    let credentials_mode = worker_options_credentials_mode(scope, options)?;
-    let audio_worklet_module_url = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
-        .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok());
+    use moli_fetch::RequestCredentialsMode as Credentials;
+    let credentials_mode = worker_option_enum(scope, options, "WorkerOptions", "credentials", "RequestCredentials", &[
+        ("omit", Credentials::Omit), ("same-origin", Credentials::SameOrigin), ("include", Credentials::Include),
+    ])?.unwrap_or(Credentials::SameOrigin);
+    let name = worker_option_string(scope, options, "WorkerOptions", "name")?.unwrap_or_default();
+    let worker_type = worker_option_enum(scope, options, "WorkerOptions", "type", "WorkerType", &[
+        ("classic", WorkerScriptKind::Classic), ("module", WorkerScriptKind::Module),
+    ])?.unwrap_or(WorkerScriptKind::Classic);
+    let audio_worklet_sample_rate = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
+        .and_then(|value| value.number_value(scope));
     Ok(WorkerOptionsMembers {
         worker_type,
         name,
         credentials_mode,
-        audio_worklet_module_url,
+        audio_worklet_sample_rate,
     })
 }
 
-fn worker_options_credentials_mode(
-    scope: &mut v8::PinScope<'_, '_>,
-    options: v8::Local<'_, v8::Object>,
-) -> Result<moli_fetch::RequestCredentialsMode, String> {
-    let key = v8_string(scope, "credentials").ok_or_else(|| {
-        "Failed to construct 'Worker': the provided worker options are invalid.".to_owned()
-    })?;
-    let Some(value) = options.get(scope, key.into()) else {
-        return Err(
-            "Failed to construct 'Worker': the provided worker options are invalid.".to_owned(),
-        );
-    };
-    if value.is_undefined() {
-        return Ok(moli_fetch::RequestCredentialsMode::SameOrigin);
+/// 读取 Worker 选项的字符串成员；`owner` 为声明该成员的字典名。
+pub(in crate::context_bootstrap) fn worker_option_string<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    options: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    name: &'static str,
+) -> Result<Option<String>, webidl::WebIdlError> {
+    let context = webidl::Context::member(owner, name);
+    match webidl::property_result(scope, options, name, context)? {
+        Some(value) if !value.is_undefined() => webidl::convert::<webidl::DomString>(scope, value, context).map(|value| Some(value.0)),
+        _ => Ok(None),
     }
-    let Some(value) = value.to_string(scope) else {
-        return Err(
-            "Failed to construct 'Worker': the provided worker options are invalid.".to_owned(),
-        );
-    };
-    match value.to_rust_string_lossy(scope).as_str() {
-        "omit" => Ok(moli_fetch::RequestCredentialsMode::Omit),
-        "same-origin" => Ok(moli_fetch::RequestCredentialsMode::SameOrigin),
-        "include" => Ok(moli_fetch::RequestCredentialsMode::Include),
-        _ => Err(
-            "Failed to construct 'Worker': the provided credentials mode is invalid.".to_owned(),
-        ),
+}
+
+/// 读取 Worker 选项的枚举成员；`kind` 是报错中显示的枚举类型名。
+pub(in crate::context_bootstrap) fn worker_option_enum<'s, T: Copy>(
+    scope: &mut v8::PinScope<'s, '_>,
+    options: v8::Local<'s, v8::Object>,
+    owner: &'static str,
+    name: &'static str,
+    kind: &'static str,
+    values: &[(&str, T)],
+) -> Result<Option<T>, webidl::WebIdlError> {
+    let Some(value) = worker_option_string(scope, options, owner, name)? else { return Ok(None) };
+    match values.iter().find(|(text, _)| *text == value) {
+        Some((_, parsed)) => Ok(Some(*parsed)),
+        None => Err(webidl::WebIdlError::new(webidl::Context::member(owner, name), webidl::WebIdlErrorKind::InvalidEnum { kind, value })),
     }
 }
 

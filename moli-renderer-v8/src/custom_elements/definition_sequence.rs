@@ -30,7 +30,7 @@ fn sequence_from_value<'s>(
         if error.is_pending_exception() {
             CustomElementDefineError::PendingException
         } else {
-            CustomElementDefineError::InvalidSequence(property_name)
+            CustomElementDefineError::InvalidSequence
         }
     })?;
     Ok(sequence.0.into_iter().map(|value| value.0).collect())

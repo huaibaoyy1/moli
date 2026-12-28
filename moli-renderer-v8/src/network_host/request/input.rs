@@ -182,10 +182,7 @@ pub(super) fn request_body_stream_locked<'s>(
     if !web_api_interfaces::ReadableStream::is_instance(scope, stream) {
         return false;
     }
-    stream
-        .get(scope, v8str(scope, "locked").into())
-        .map(|value| value.boolean_value(scope))
-        .unwrap_or(false)
+    crate::context_bootstrap::readable_stream_locked(scope, stream)
 }
 
 pub(crate) fn try_resolve_request_constructor_url(

@@ -70,7 +70,7 @@ pub(crate) fn window_close_callback<'s>(
     _rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     if !is_window_receiver(scope, args.this()) {
-        throw_type_error(scope, "Window.close called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     if window_receiver_child_handle(scope, args.this()).is_some() {

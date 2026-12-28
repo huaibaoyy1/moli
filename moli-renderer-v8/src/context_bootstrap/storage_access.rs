@@ -1,15 +1,8 @@
-use crate::web_api_interfaces;
-use moli_storage_service::StorageBucketLocator;
-use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
+//! `document.requestStorageAccess(types)`：Chrome 只校验请求并授予访问，不返回 `StorageAccessHandle`。
 
-use super::opfs::resolve_opfs_root_with_handle_access;
 use crate::native_bridge::OwnerDispatchScope;
-use crate::opfs_owner_tasks::OpfsHandleAccessContext;
-use crate::util::{context_host_ptr_from_global_bridge, get_private_value, v8_string};
+use crate::util::{context_host_ptr_from_global_bridge, v8_string};
 use crate::webidl;
-
-const STORAGE_ACCESS_HANDLE_GET_DIRECTORY_SLOT: &str = "__moliStorageAccessHandleGetDirectory";
-const STORAGE_ACCESS_HANDLE_STORAGE_KEY_SLOT: &str = "__moliStorageAccessHandleStorageKey";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum StorageAccessPermissionState {
@@ -56,35 +49,36 @@ struct StorageAccessRequestContext {
     policy: StorageAccessRequestPolicy,
 }
 
+/// 请求的存储类型；成员按 IDL 名称排序，与读取顺序一致。
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "StorageAccessTypes")]
 struct StorageAccessTypes {
-    #[webidl(default = false)]
-    all: bool,
-    #[webidl(default = false)]
-    cookies: bool,
-    #[webidl(name = "sessionStorage", default = false)]
-    session_storage: bool,
-    #[webidl(name = "localStorage", default = false)]
-    local_storage: bool,
-    #[webidl(name = "indexedDB", default = false)]
-    indexed_db: bool,
-    #[webidl(default = false)]
-    locks: bool,
-    #[webidl(default = false)]
-    caches: bool,
-    #[webidl(name = "getDirectory", default = false)]
-    get_directory: bool,
-    #[webidl(default = false)]
-    estimate: bool,
-    #[webidl(name = "createObjectURL", default = false)]
-    create_object_url: bool,
-    #[webidl(name = "revokeObjectURL", default = false)]
-    revoke_object_url: bool,
     #[webidl(name = "BroadcastChannel", default = false)]
     broadcast_channel: bool,
     #[webidl(name = "SharedWorker", default = false)]
     shared_worker: bool,
+    #[webidl(default = false)]
+    all: bool,
+    #[webidl(default = false)]
+    caches: bool,
+    #[webidl(default = false)]
+    cookies: bool,
+    #[webidl(name = "createObjectURL", default = false)]
+    create_object_url: bool,
+    #[webidl(default = false)]
+    estimate: bool,
+    #[webidl(name = "getDirectory", default = false)]
+    get_directory: bool,
+    #[webidl(name = "indexedDB", default = false)]
+    indexed_db: bool,
+    #[webidl(name = "localStorage", default = false)]
+    local_storage: bool,
+    #[webidl(default = false)]
+    locks: bool,
+    #[webidl(name = "revokeObjectURL", default = false)]
+    revoke_object_url: bool,
+    #[webidl(name = "sessionStorage", default = false)]
+    session_storage: bool,
 }
 
 impl StorageAccessTypes {
@@ -103,75 +97,29 @@ impl StorageAccessTypes {
             || self.broadcast_channel
             || self.shared_worker
     }
-
-    fn requests_get_directory(&self) -> bool {
-        self.all || self.get_directory
-    }
 }
 
-#[derive(WebApiObject)]
-#[webapi(interface = web_api_interfaces::StorageAccessHandle, require_prototype)]
-struct StorageAccessHandleObjectDeclaration {
-    #[webapi(slot = STORAGE_ACCESS_HANDLE_GET_DIRECTORY_SLOT)]
-    get_directory: bool,
-    #[webapi(slot = STORAGE_ACCESS_HANDLE_STORAGE_KEY_SLOT)]
-    storage_key: String,
-}
-
-#[derive(Default, WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::StorageAccessHandle, enumerable)]
-struct StorageAccessHandlePrototypeDeclaration {
-    #[webapi(
-        method,
-        length = 0,
-        callback = storage_access_handle_get_directory_callback
-    )]
-    get_directory: (),
-}
-
-pub(in crate::context_bootstrap) fn install_storage_access_template_bindings<'s>(
-    scope: &mut v8::PinScope<'s, '_, ()>,
-    template: v8::Local<'s, v8::FunctionTemplate>,
-    interface_name: &str,
-) {
-    if interface_name == "StorageAccessHandle" {
-        StorageAccessHandlePrototypeDeclaration::initialize_prototype_template(
-            scope,
-            template.prototype_template(scope),
-        );
-    }
+/// 转换并检查 `requestStorageAccess(types)` 的参数；不合法时返回 Promise 的拒绝原因。
+pub(crate) fn check_storage_access_types<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Result<(), v8::Local<'s, v8::Value>> {
+    let types = match webidl::parse_dictionary::<StorageAccessTypes>(scope, args.get(0), webidl::Context::argument("Document.requestStorageAccess", 1)) {
+        Ok(types) => types.unwrap_or_default(),
+        Err(error) => {
+            let message = v8_string(scope, &error.to_string()).unwrap_or_else(|| v8::String::empty(scope));
+            return Err(moli_v8_util::type_error(scope, message));
+        }
+    };
+    if types.requests_any_access() { return Ok(()); }
+    Err(crate::context_bootstrap::new_dom_exception_value(scope, "You must request access for at least one storage/communication medium.", "SecurityError"))
 }
 
 /// Implements the options overload of `Document.requestStorageAccess()`.
 ///
 /// The no-argument cookie overload remains owned by `Document`; this function
-/// is called only when script supplied a `StorageAccessTypes` dictionary.
+/// is called only after `check_storage_access_types` accepted the dictionary.
 pub(crate) fn request_storage_access_with_types<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) {
-    let types = match webidl::parse_dictionary::<StorageAccessTypes>(
-        scope,
-        args.get(0),
-        webidl::Context::argument("Document.requestStorageAccess", 1),
-    ) {
-        Ok(Some(types)) => types,
-        Ok(None) => StorageAccessTypes::default(),
-        Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
-            return;
-        }
-    };
-    if !types.requests_any_access() {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "SecurityError",
-            "You must request access for at least one storage/communication medium.",
-        );
-        return;
-    }
     let Some(request_context) = current_window_storage_access_request_context(scope) else {
         reject_dom_exception(
             scope,
@@ -181,7 +129,7 @@ pub(crate) fn request_storage_access_with_types<'s>(
         );
         return;
     };
-    let Some(storage_key) = unpartitioned_storage_key(&request_context.ambient_storage_key) else {
+    if !has_tuple_origin(&request_context.ambient_storage_key) {
         reject_dom_exception(
             scope,
             resolver,
@@ -199,20 +147,7 @@ pub(crate) fn request_storage_access_with_types<'s>(
         );
         return;
     }
-    let handle =
-        StorageAccessHandleObjectDeclaration::new(types.requests_get_directory(), storage_key)
-            .bind(scope);
-    match handle {
-        Ok(handle) => {
-            let _ = resolver.resolve(scope, handle.into());
-        }
-        Err(_) => reject_dom_exception(
-            scope,
-            resolver,
-            "UnknownError",
-            "Failed to create a StorageAccessHandle wrapper.",
-        ),
-    }
+    let _ = resolver.resolve(scope, v8::undefined(scope).into());
 }
 
 fn current_window_storage_access_request_context(
@@ -250,115 +185,9 @@ fn current_window_storage_access_request_context(
     })
 }
 
-fn unpartitioned_storage_key(ambient_storage_key: &str) -> Option<String> {
-    let storage_key = moli_storage_key::deserialize_serialized_storage_key(ambient_storage_key)?;
-    if storage_key.origin() == "null" {
-        return None;
-    }
-    let origin = url::Url::parse(storage_key.origin()).ok()?;
-    Some(
-        moli_storage_key::MoliStorageKey::first_party_from_url(&origin, None)
-            .serialized_storage_key(),
-    )
-}
-
-fn storage_access_handle_get_directory_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(resolver) = v8::PromiseResolver::new(scope) else {
-        return;
-    };
-    rv.set(resolver.get_promise(scope).into());
-    if !web_api_interfaces::StorageAccessHandle::is_instance(scope, args.this()) {
-        reject_type_error(scope, resolver, "Illegal invocation");
-        return;
-    }
-    if !get_private_value(scope, args.this(), STORAGE_ACCESS_HANDLE_GET_DIRECTORY_SLOT)
-        .is_some_and(|value| value.boolean_value(scope))
-    {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "SecurityError",
-            "Origin Private File System not requested when storage access handle was initialized.",
-        );
-        return;
-    }
-    let Some(storage_key) =
-        get_private_value(scope, args.this(), STORAGE_ACCESS_HANDLE_STORAGE_KEY_SLOT)
-            .and_then(|value| value.to_string(scope))
-            .map(|value| value.to_rust_string_lossy(scope))
-    else {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "InvalidStateError",
-            "The StorageAccessHandle storage context is unavailable.",
-        );
-        return;
-    };
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "InvalidStateError",
-            "The StorageAccessHandle owner is unavailable.",
-        );
-        return;
-    };
-    let Some(creation_context) = args.this().get_creation_context(scope) else {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "InvalidStateError",
-            "The StorageAccessHandle owner realm is unavailable.",
-        );
-        return;
-    };
-    // SAFETY: the global bridge owns the host for every Window realm in this
-    // isolate. The lookup returns a copyable identity and verifies it again
-    // when the OPFS task is accepted and settled.
-    let host = unsafe { &*host_ptr };
-    let Some(identity) =
-        host.window_execution_context_identity_for_v8_context(scope, creation_context)
-    else {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "InvalidStateError",
-            "The StorageAccessHandle owner realm is no longer active.",
-        );
-        return;
-    };
-    if !host.window_execution_context_identity_is_current(identity) {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "InvalidStateError",
-            "The StorageAccessHandle owner realm is no longer active.",
-        );
-        return;
-    }
-    let locator = StorageBucketLocator::default_bucket(storage_key.clone());
-    resolve_opfs_root_with_handle_access(
-        scope,
-        resolver,
-        locator,
-        OpfsHandleAccessContext::window(identity, storage_key),
-    );
-}
-
-fn reject_type_error<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-    message: &str,
-) {
-    let error = v8_string(scope, message)
-        .map(|message| moli_v8_util::type_error(scope, message))
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    let _ = resolver.reject(scope, error);
+/// 存储键属于有来源的文档；不透明来源没有可授予的存储。
+fn has_tuple_origin(ambient_storage_key: &str) -> bool {
+    moli_storage_key::deserialize_serialized_storage_key(ambient_storage_key).is_some_and(|storage_key| storage_key.origin() != "null")
 }
 
 fn reject_dom_exception<'s>(
@@ -390,17 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn storage_access_key_rehomes_partitioned_origin_to_first_party() {
-        let partitioned =
-            moli_storage_key::partitioned_storage_key("https://embedded.test", "https://top.test");
-        let expected = moli_storage_key::partitioned_storage_key(
-            "https://embedded.test",
-            "https://embedded.test",
-        );
-        assert_eq!(unpartitioned_storage_key(&partitioned), Some(expected));
-    }
-
-    #[test]
     fn storage_access_key_rejects_opaque_origins() {
         let opaque = moli_storage_key::MoliStorageKey::new(
             "null".to_owned(),
@@ -409,7 +227,8 @@ mod tests {
             moli_storage_key::StoragePartitionRelation::Unknown,
         )
         .serialized_storage_key();
-        assert_eq!(unpartitioned_storage_key(&opaque), None);
+        assert!(!has_tuple_origin(&opaque));
+        assert!(has_tuple_origin(&moli_storage_key::partitioned_storage_key("https://embedded.test", "https://top.test")));
     }
 
     #[test]

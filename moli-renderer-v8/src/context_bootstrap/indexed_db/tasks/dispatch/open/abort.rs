@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn finish_aborted_upgrade_open<'s>(
+pub(in crate::context_bootstrap::indexed_db) fn finish_aborted_upgrade_open<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     request: v8::Local<'s, v8::Object>,
 ) {
@@ -13,7 +13,7 @@ pub(super) fn finish_aborted_upgrade_open<'s>(
         );
         close_indexed_db_database_connection(scope, database);
     }
-    let error = dom_exception_value(scope, "The upgrade transaction was aborted.", "AbortError");
+    let error = dom_exception_value(scope, "Version change transaction was aborted in upgradeneeded event handler.", "AbortError");
     set_indexed_db_request_surface_value(
         scope,
         request,
@@ -37,6 +37,6 @@ pub(super) fn finish_aborted_upgrade_open<'s>(
         "result",
         undefined,
     );
-    let _ = dispatch_idb_named_event(scope, request, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, request, "error");
     release_request_dispatch_refs(scope, request);
 }

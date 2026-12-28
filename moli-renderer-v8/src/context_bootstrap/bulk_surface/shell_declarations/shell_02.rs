@@ -454,7 +454,7 @@ struct GPUUncapturedErrorEventSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::GainNode)]
 struct GainNodeSurfaceDeclaration {
-    #[webapi(accessor_property, name = "gain", getter = crate::context_bootstrap::web_audio_runtime::gain_node_gain_getter, enumerable)]
+    #[webapi(accessor_property, name = "gain", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "GainNode"), enumerable)]
     gain: (),
 }
 

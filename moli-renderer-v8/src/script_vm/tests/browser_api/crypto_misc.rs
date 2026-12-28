@@ -156,7 +156,7 @@ fn crypto_operations_keep_declared_method_descriptors() {
 
     assert_eq!(
         result,
-        r#"{"crypto":["getRandomValues:true:function:getRandomValues:1:true:true:true:true","randomUUID:true:function:randomUUID:0:true:true:true:true"],"subtle":["digest:true:function:digest:2:true:true:true:true","generateKey:true:function:generateKey:3:true:true:true:true","encrypt:true:function:encrypt:3:true:true:true:true","decrypt:true:function:decrypt:3:true:true:true:true","sign:true:function:sign:3:true:true:true:true","verify:true:function:verify:4:true:true:true:true","deriveBits:true:function:deriveBits:2:true:true:true:true","deriveKey:true:function:deriveKey:5:true:true:true:true","getPublicKey:true:function:getPublicKey:2:true:true:true:true","importKey:true:function:importKey:5:true:true:true:true","exportKey:true:function:exportKey:2:true:true:true:true","wrapKey:true:function:wrapKey:4:true:true:true:true","unwrapKey:true:function:unwrapKey:7:true:true:true:true"],"static":false,"keys":[true,true,true],"basicBehavior":[1,"string"]}"#
+        r#"{"crypto":["getRandomValues:true:function:getRandomValues:1:true:true:true:true","randomUUID:true:function:randomUUID:0:true:true:true:true"],"subtle":["digest:true:function:digest:2:true:true:true:true","generateKey:true:function:generateKey:3:true:true:true:true","encrypt:true:function:encrypt:3:true:true:true:true","decrypt:true:function:decrypt:3:true:true:true:true","sign:true:function:sign:3:true:true:true:true","verify:true:function:verify:4:true:true:true:true","deriveBits:true:function:deriveBits:2:true:true:true:true","deriveKey:true:function:deriveKey:5:true:true:true:true","getPublicKey:true:function:getPublicKey:2:true:true:true:true","importKey:true:function:importKey:5:true:true:true:true","exportKey:true:function:exportKey:2:true:true:true:true","wrapKey:true:function:wrapKey:4:true:true:true:true","unwrapKey:true:function:unwrapKey:7:true:true:true:true"],"static":true,"keys":[true,true,true],"basicBehavior":[1,"string"]}"#
     );
 }
 
@@ -499,7 +499,7 @@ fn crypto_key_attributes_use_internal_slots() {
 
     assert_eq!(
         result,
-        r#"["true","true","","true:true:function:get type:0:undefined:TypeError:false","true:true:function:get extractable:0:undefined:TypeError:false","true:true:function:get algorithm:0:undefined:TypeError:false","true:true:function:get usages:0:undefined:TypeError:false","true","true","secret:true:AES-GCM:SHA-1:1","verify,verify,verify","true","HS256:sign,verify","secret:true:HMAC:SHA-256:512","sign,verify"]"#
+        r#"["true","true","","true:true:function:get type:0:undefined:TypeError:false","true:true:function:get extractable:0:undefined:TypeError:false","true:true:function:get algorithm:0:undefined:TypeError:false","true:true:function:get usages:0:undefined:TypeError:false","false","false","secret:true:HMAC:SHA-256:512","sign,verify","true","HS256:sign,verify","secret:true:HMAC:SHA-256:512","sign,verify"]"#
     );
 }
 #[test]

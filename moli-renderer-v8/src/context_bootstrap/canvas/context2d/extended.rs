@@ -43,7 +43,7 @@ const ATTRIBUTES: &[Attribute] = &[
     attribute!("lang", "inherit", Rule::Text),
     attribute!("textAlign", "start", Rule::Keywords(&["start", "end", "left", "right", "center"])),
     attribute!("textBaseline", "alphabetic", Rule::Keywords(&["top", "hanging", "middle", "alphabetic", "ideographic", "bottom"])),
-    attribute!("direction", "ltr", Rule::Keywords(&["ltr", "rtl", "inherit"])),
+    attribute!("direction", "inherit", Rule::Keywords(&["ltr", "rtl", "inherit"])),
     attribute!("fontKerning", "auto", Rule::Keywords(&["auto", "normal", "none"])),
     attribute!("fontStretch", "normal", Rule::Keywords(&["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"])),
     attribute!("fontVariantCaps", "normal", Rule::Keywords(&["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"])),
@@ -105,8 +105,6 @@ pub(crate) fn canvas_2d_attribute_setter<'s>(scope: &mut v8::PinScope<'s, '_>, a
 /// 校验文本类属性，返回应保存的文本；不接受时返回 None。
 fn accepted_text(rule: Rule, text: &str) -> Option<String> {
     match rule {
-        // Chrome 154 读 `direction` 时返回解析后的方向，未挂载样式时为 ltr。
-        Rule::Keywords(_) if text == "inherit" => Some("ltr".to_owned()).filter(|_| matches!(rule, Rule::Keywords(list) if list.contains(&"inherit"))),
         Rule::Keywords(list) => list.contains(&text).then(|| text.to_owned()),
         Rule::Length => css_length(text),
         Rule::Color => moli_css_parse::parse_canvas_color(text).map(|color| color.0),
@@ -166,7 +164,7 @@ fn save<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>
         Some(stack) => stack,
         None => { let stack = v8::Array::new(scope, 0); set_private_value(scope, context, STACK_SLOT, stack.into()); stack }
     };
-    let _ = stack.set_index(scope, stack.length(), snapshot.into());
+    let _ = stack.set_own_index(scope, stack.length(), snapshot.into());
 }
 
 /// 恢复最近一次保存的状态；栈为空时按标准不做任何事。当前路径不属于保存内容。
@@ -223,7 +221,8 @@ pub(super) fn drawing_path<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Func
         state.concatenate_transform(a, b, c, d, e, f);
         return Some(state);
     }
-    if accepts_rule { fill_rule(scope, receiver, args.get(0), method)?; } else if !args.get(0).is_undefined() {
+    // 传了两个参数时只剩 `(Path2D, 规则)` 这一种重载。
+    if accepts_rule && args.length() < 2 { fill_rule(scope, receiver, args.get(0), method)?; } else if args.length() > 0 {
         let interface = interface_name(scope, receiver);
         throw_type_error(scope, &format!("Failed to execute '{method}' on '{interface}': parameter 1 is not of type 'Path2D'."));
         return None;
@@ -236,6 +235,11 @@ fn point_test<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackA
     let method = if stroke { "isPointInStroke" } else { "isPointInPath" };
     let receiver = args.this();
     let path = path_argument(scope, args.get(0));
+    // 参数多到只剩带路径的重载时，第一个参数必须是 Path2D。
+    if path.is_none() && args.length() >= if stroke { 3 } else { 4 } {
+        throw_type_error(scope, "parameter 1 is not of type 'Path2D'.");
+        return None;
+    }
     let shift = i32::from(path.is_some());
     let (x, y) = (args.get(shift).number_value(scope)?, args.get(shift + 1).number_value(scope)?);
     let even_odd = if stroke { false } else { fill_rule(scope, receiver, args.get(shift + 2), method)? };
@@ -278,6 +282,22 @@ pub(super) fn pattern_source<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Lo
     known.then_some(("an image", false))
 }
 
+/// 是否为 `CanvasImageSource`。
+pub(in crate::context_bootstrap) fn is_canvas_image_source<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) -> bool {
+    pattern_source(scope, object.into()).is_some()
+}
+
+/// 检查图像源是否还有内容：已转移或关闭的、尺寸为 0 的画布抛 InvalidStateError 并返回 false。`source` 是 `pattern_source` 的结果。
+pub(super) fn image_source_usable<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, (label, empty): (&'static str, bool)) -> bool {
+    let detached = v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| {
+        super::super::offscreen::offscreen_canvas_is_detached(scope, object)
+            || web_api_interfaces::ImageBitmap::is_instance(scope, object) && super::super::image_bitmap::image_bitmap_dimensions(scope, object) == (0, 0)
+    });
+    let message = if detached { "The image source is detached".to_owned() } else if empty { format!("The image argument is {label} element with a width or height of 0.") } else { return true };
+    webidl::throw_dom_exception(scope, "InvalidStateError", &message);
+    false
+}
+
 fn create_pattern<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'_, v8::Value>) {
     let interface = interface_name(scope, args.this());
     let Some((label, empty)) = pattern_source(scope, args.get(0)) else {
@@ -289,10 +309,7 @@ fn create_pattern<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallb
         webidl::throw_dom_exception(scope, "SyntaxError", &format!("The provided type ('{kind}') is not one of 'repeat', 'no-repeat', 'repeat-x', or 'repeat-y'."));
         return;
     }
-    if empty {
-        webidl::throw_dom_exception(scope, "InvalidStateError", &format!("The image argument is {label} element with a width or height of 0."));
-        return;
-    }
+    if !image_source_usable(scope, args.get(0), (label, empty)) { return; }
     let pattern = v8::Object::new(scope);
     if let Some(prototype) = global_constructor_prototype(scope, "CanvasPattern") { pattern.set_prototype(scope, prototype.into()); }
     if web_api_interfaces::CanvasPattern::DESCRIPTOR.initialize(scope, pattern).is_ok() { rv.set(pattern.into()); }
@@ -491,12 +508,12 @@ pub(super) fn clear_style_object<'s>(scope: &mut v8::PinScope<'s, '_>, context: 
 mod tests {
     use super::*;
 
-    /// 期望值来自真 Chrome 154；None 表示赋值被忽略。
+    /// 期望值来自真 Chrome 156；None 表示赋值被忽略。
     #[test]
     fn attribute_values_match_chrome() {
         let rule = |name: &str| ATTRIBUTES.iter().find(|attribute| attribute.name == name).unwrap().rule;
         for (name, value, expected) in [
-            ("textAlign", "center", Some("center")), ("textAlign", "END", None), ("direction", "inherit", Some("ltr")), ("textRendering", "optimizespeed", None),
+            ("textAlign", "center", Some("center")), ("textAlign", "END", None), ("direction", "inherit", Some("inherit")), ("textRendering", "optimizespeed", None),
             ("letterSpacing", ".5px", Some("0.5px")), ("letterSpacing", "5", None), ("letterSpacing", "1em", Some("1em")), ("wordSpacing", "1.50px", Some("1.5px")), ("wordSpacing", "bad", None),
             ("shadowColor", "red", Some("#ff0000")), ("shadowColor", "bad", None), ("filter", "BLUR( 3px )", Some("BLUR( 3px )")), ("filter", "bad", None), ("filter", "", None), ("lang", "", Some("")),
         ] {

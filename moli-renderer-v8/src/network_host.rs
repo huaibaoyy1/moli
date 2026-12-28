@@ -35,7 +35,7 @@ pub(crate) use self::async_fetch::{
     fetch_browser_subresource_with_preflight_headers_and_network_metadata, fetch_integrity,
     spawn_async_subresource_fetch,
 };
-pub(crate) use self::beacon::{navigator_send_beacon_callback, send_link_audit_ping};
+pub(crate) use self::beacon::{fetch_later_callback, navigator_send_beacon_callback, send_link_audit_ping};
 pub(super) use self::bindings::install_window_network_bindings;
 pub(in crate::network_host) use self::body::{
     PreparedBodyInit, body_init, body_stream_object, readable_body_stream_unusable,
@@ -80,9 +80,9 @@ pub(crate) use self::event_source::{
     dispatch_event_source_message, event_source_constructor_callback, event_source_last_event_id,
     event_source_ready_state, event_source_reconnect_delay_ms, event_source_response_error,
     fail_event_source_connection, install_event_source_bindings, open_event_source_connection,
-    update_event_source_stream_state,
+    update_event_source_stream_state, worker_event_source_constructor_callback,
 };
-pub(crate) use self::fetch::{FAILED_TO_FETCH, fetch_cache_mode, validate_no_cors_http_redirect_mode};
+pub(crate) use self::fetch::{FAILED_TO_FETCH, fetch_cache_mode, validate_no_cors_http_redirect_mode, window_fetch_callback};
 pub(crate) use self::fetch_surface::set_response_slot_string;
 pub(in crate::network_host) use self::fetch_surface::{
     REQUEST_BODY_SLOT, REQUEST_BODY_USED_SLOT, REQUEST_CACHE_SLOT, REQUEST_CREDENTIALS_SLOT,
@@ -90,10 +90,10 @@ pub(in crate::network_host) use self::fetch_surface::{
     REQUEST_IS_HISTORY_NAVIGATION_SLOT, REQUEST_IS_RELOAD_NAVIGATION_SLOT, REQUEST_KEEPALIVE_SLOT,
     REQUEST_METHOD_SLOT, REQUEST_MODE_SLOT, REQUEST_PRIORITY_SLOT, REQUEST_REDIRECT_SLOT,
     REQUEST_REFERRER_POLICY_SLOT, REQUEST_REFERRER_SLOT, REQUEST_SIGNAL_SLOT,
-    constructor_prototype, new_abort_signal_for_request_with_source,
+    constructor_prototype,
 };
 pub(crate) use self::fetch_surface::{
-    REQUEST_URL_SLOT, is_branded_request_object, request_headers_entries, request_method,
+    REQUEST_URL_SLOT, is_branded_request_object, request_headers_entries, request_signal_value, request_method,
     request_slot_string, set_response_slot_bool,
 };
 pub(crate) use self::fetch_surface::{
@@ -102,7 +102,7 @@ pub(crate) use self::fetch_surface::{
     RESPONSE_URL_SLOT, is_branded_response_object,
 };
 pub(crate) use self::fetch_surface::{
-    consume_webassembly_streaming_response_value, initialize_fetch_realm_helpers,
+    consume_webassembly_streaming_response_value,
     install_request_bindings, install_response_bindings,
     set_request_destination_for_service_worker_fetch_event,
     set_request_mode_for_service_worker_fetch_event,
@@ -128,7 +128,7 @@ pub(crate) use self::media::{
 };
 pub(in crate::network_host) use self::preflight_events::CorsPreflightNetworkObserver;
 pub(in crate::network_host) use self::request::normalize_request_method;
-pub(crate) use self::request::request_constructor_callback;
+pub(crate) use self::request::{reject_url_credentials, request_constructor_callback};
 pub(crate) use self::request::{RequestConstructionState, RequestUrlError, convert_fetch_arguments, convert_request_arguments, resolve_fetch_url};
 pub(crate) use self::request::{
     mark_request_input_body_used_for_fetch,
@@ -159,7 +159,8 @@ pub(crate) use self::response::{
     is_cors_policy_failure_message, materialize_response_object_body,
     materialize_response_object_body_with_chunk_callback, materialize_response_object_head,
     materialize_response_object_head_for_service_worker_respond_with,
-    materialized_body_bytes_from_value, network_response_filter, response_constructor_callback,
+    materialized_body_bytes_from_value, network_response_filter, response_cache_rejection,
+    response_is_network_error, response_is_ok, response_constructor_callback,
     validate_cors_preflight_response, validate_cors_response_chain,
     validate_cross_origin_embedder_and_document_isolation_policy,
     validate_cross_origin_resource_policy, validate_fetch_response_security_policy,
@@ -195,12 +196,9 @@ pub(crate) use self::xhr::{
     xhr_constructor_callback, xhr_dispatch_progress_event, xhr_ensure_send_allowed,
     xhr_state_bool_property, xhr_state_number_property, xhr_state_string_property,
 };
-pub(in crate::network_host) const NETWORK_BODY_SLOT: &str = "__lmBody";
 pub(in crate::network_host) const NETWORK_BODY_BYTES_SLOT: &str = "__lmBodyBytes";
 pub(in crate::network_host) const NETWORK_BODY_SOURCE_SLOT: &str = "__lmNetworkBodySource";
 pub(in crate::network_host) const NETWORK_BODY_SOURCE_KIND_SLOT: &str = "__lmNetworkBodySourceKind";
-pub(in crate::network_host) const BODY_STREAM_CONSUMER_SLOT: &str = "__lmConsumeReadableStreamBody";
-pub(in crate::network_host) const BODY_STREAM_TEE_SLOT: &str = "__lmTeeReadableStreamBody";
 pub(crate) const BLOCKED_BY_CLIENT_ERROR_TEXT: &str = "net::ERR_BLOCKED_BY_CLIENT";
 pub(crate) const FILE_NOT_FOUND_ERROR_TEXT: &str = "net::ERR_FILE_NOT_FOUND";
 pub(crate) const FAILED_ERROR_TEXT: &str = "net::ERR_FAILED";
@@ -290,7 +288,6 @@ use super::{
     blob,
     context_bootstrap::{new_readable_stream_from_array_buffer, new_readable_stream_from_source},
     dom_parser,
-    exception_reporting::invoke_callback,
     native_bridge::JsContextHost,
     page_task_queue::RendererResourceCompletionSender,
     types::{

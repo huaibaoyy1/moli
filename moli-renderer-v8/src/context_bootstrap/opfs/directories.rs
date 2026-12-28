@@ -29,7 +29,11 @@ fn get_child_handle<'s>(
     let Some(name) = required_name(scope, &args, resolver) else {
         return;
     };
-    let Some(create) = boolean_option(scope, &args, 1, "create", resolver) else {
+    let options = match kind {
+        EntryKind::Directory => "FileSystemGetDirectoryOptions",
+        EntryKind::File => "FileSystemGetFileOptions",
+    };
+    let Some(create) = boolean_option(scope, &args, 1, options, "create") else {
         return;
     };
     let (service, key, parent, quota, handle_access) =
@@ -81,7 +85,7 @@ fn file_system_directory_remove_entry_callback<'s>(
     let Some(name) = required_name(scope, &args, resolver) else {
         return;
     };
-    let Some(recursive) = boolean_option(scope, &args, 1, "recursive", resolver) else {
+    let Some(recursive) = boolean_option(scope, &args, 1, "FileSystemRemoveOptions", "recursive") else {
         return;
     };
     let (service, key, parent, handle_access) = match service_for_handle(scope, args.this(), &state)
@@ -104,7 +108,7 @@ fn file_system_directory_remove_entry_callback<'s>(
             opfs.remove_entry_with_mutation_lease(&key, &child, recursive)
                 .map(|lease| Some(StorageOpfsMutationLease::new(mutation_lease_service, lease)))
         },
-        OpfsTaskResult::Remove,
+        |result| OpfsTaskResult::Remove { from_directory: true, result },
     );
 }
 
@@ -119,20 +123,12 @@ fn file_system_directory_resolve_callback<'s>(
     let Some(base_state) = directory_state_or_reject(scope, args.this(), resolver) else {
         return;
     };
-    if args.length() < 1 {
-        reject_type_error(
-            scope,
-            resolver,
-            "FileSystemDirectoryHandle.resolve requires a handle.",
-        );
-        return;
-    }
     let Ok(target_object) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        reject_type_error(scope, resolver, "The argument is not a FileSystemHandle.");
+        throw_type_error(scope, "parameter 1 is not of type 'FileSystemHandle'.");
         return;
     };
     let Some(target_state) = handle_state(scope, target_object) else {
-        reject_type_error(scope, resolver, "The argument is not a FileSystemHandle.");
+        throw_type_error(scope, "parameter 1 is not of type 'FileSystemHandle'.");
         return;
     };
     if base_state.locator != target_state.locator {
@@ -152,7 +148,7 @@ fn file_system_directory_resolve_callback<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "The target file system handle is no longer active.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     };
@@ -210,7 +206,7 @@ fn build_directory_iterator<'s>(
     let handle_access = handle_id(scope, receiver)
         .and_then(|handle_id| current_opfs_handle_registry(scope)?.handle_access(handle_id));
     let Some(registry) = ensure_current_opfs_directory_iterator_registry(scope) else {
-        throw_type_error(scope, "Directory iterator owner is unavailable");
+        throw_type_error(scope, UNKNOWN_FAILURE);
         return;
     };
     let iterator_id = registry.insert(OpfsDirectoryIteratorDescriptor {
@@ -278,7 +274,7 @@ fn file_system_directory_iterator_next_callback<'s>(
         return;
     }
     let Some(iterator_id) = directory_iterator_id(scope, args.this()) else {
-        reject_type_error(scope, resolver, "Directory iterator state is unavailable.");
+        reject_type_error(scope, resolver, UNKNOWN_FAILURE);
         return;
     };
     let Some(registry) = current_opfs_directory_iterator_registry(scope) else {
@@ -286,7 +282,7 @@ fn file_system_directory_iterator_next_callback<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "Directory iterator owner is unavailable.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     };
@@ -295,7 +291,7 @@ fn file_system_directory_iterator_next_callback<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "Directory iterator is no longer active.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     };
@@ -304,7 +300,7 @@ fn file_system_directory_iterator_next_callback<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Directory iterator state is invalid.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -332,7 +328,7 @@ fn file_system_directory_iterator_next_callback<'s>(
                 scope,
                 resolver,
                 "InvalidStateError",
-                "Directory iterator is no longer active.",
+                "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
             );
             return;
         }
@@ -370,7 +366,7 @@ fn file_system_directory_iterator_next_callback<'s>(
         cancel_registered_opfs_task(scope, cancellation);
         let exception = crate::context_bootstrap::new_dom_exception_value(
             scope,
-            "Failed to dispatch the directory read to the storage owner.",
+            UNKNOWN_FAILURE,
             "UnknownError",
         );
         reject_directory_iterator_load(scope, &registry, iterator_id, exception);
@@ -395,7 +391,7 @@ fn settle_directory_iterator_next<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Directory iterator state is invalid.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -404,7 +400,7 @@ fn settle_directory_iterator_next<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Directory iterator mode is invalid.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -433,7 +429,7 @@ fn settle_directory_iterator_next<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to create an iterated file system handle.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -441,9 +437,9 @@ fn settle_directory_iterator_next<'s>(
         IteratorMode::Entries => {
             let pair = v8::Array::new(scope, 2);
             if let Some(name) = v8_string(scope, &entry.name) {
-                let _ = pair.set_index(scope, 0, name.into());
+                let _ = pair.set_own_index(scope, 0, name.into());
             }
-            let _ = pair.set_index(scope, 1, handle.into());
+            let _ = pair.set_own_index(scope, 1, handle.into());
             pair.into()
         }
         IteratorMode::Keys => v8_string(scope, &entry.name)
@@ -481,11 +477,12 @@ fn file_system_file_create_writable_callback<'s>(
     let options_object = match webidl::dictionary_arg(
         &args,
         0,
+        "FileSystemCreateWritableOptions",
         webidl::Context::argument("FileSystemFileHandle.createWritable", 1),
     ) {
         Ok(value) => value,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -494,9 +491,8 @@ fn file_system_file_create_writable_callback<'s>(
             match webidl::parse_dictionary_object::<FileSystemCreateWritableOptions>(scope, options)
             {
                 Ok(options) => options,
-                Err(error) if error.is_pending_exception() => return,
                 Err(error) => {
-                    reject_type_error(scope, resolver, &error.to_string());
+                    webidl::throw_error(scope, &error);
                     return;
                 }
             }

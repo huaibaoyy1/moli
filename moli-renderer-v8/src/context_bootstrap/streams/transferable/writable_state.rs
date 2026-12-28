@@ -75,8 +75,8 @@ pub(super) fn stage_write<'s>(
         "a transferred writable endpoint must serialize sink writes"
     );
     let entry = v8::Array::new(scope, 2);
-    let _ = entry.set_index(scope, PENDING_WRITE_CHUNK_INDEX, chunk);
-    let _ = entry.set_index(scope, PENDING_WRITE_PROMISE_INDEX, pending.into());
+    let _ = entry.set_own_index(scope, PENDING_WRITE_CHUNK_INDEX, chunk);
+    let _ = entry.set_own_index(scope, PENDING_WRITE_PROMISE_INDEX, pending.into());
     set_stream_slot_value(scope, state, PENDING_WRITE_SLOT, entry.into());
 }
 

@@ -25,7 +25,7 @@ fn map_live_array_to_foreign<'s>(
             continue;
         };
         let value = map_live_value_to_foreign(scope, value);
-        let _ = mapped.set_index(scope, index, value);
+        let _ = mapped.set_own_index(scope, index, value);
     }
     install_object_array_item_method(scope, mapped.into());
     mapped

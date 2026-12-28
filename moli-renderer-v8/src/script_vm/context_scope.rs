@@ -10,13 +10,13 @@ use crate::{frame_owner_model::FrameRealmId, native_bridge::JsContextHost};
 impl ScriptVm {
     /// 在主文档可信策略提交后安装原生SAB；无参数，成功返回空，进入Realm失败返回错误；须先于document-start脚本，不能从公开JS隔离字段取值。
     pub(crate) fn install_shared_buffer_policy(&mut self) -> Result<()> {
-        self.with_default_context_scope(|scope, host_ptr| { scope.get_current_context().install_shared_array_buffer(unsafe { &*host_ptr }.cross_origin_isolated()); Ok(()) })
+        self.with_default_context_scope(|scope, host_ptr| { moli_v8_platform::install_isolation_policy(&scope.get_current_context(), unsafe { &*host_ptr }.cross_origin_isolated()); Ok(()) })
     }
 
     /// 为BufferSource消费者测试显式提供原生SAB；无参数，成功返回空，进入Realm失败返回错误；仅测试夹具使用，页面隔离暴露由独立正反用例验证。
     #[cfg(test)]
     pub(crate) fn enable_shared_buffers_for_test(&mut self) -> Result<()> {
-        self.with_default_context_scope(|scope, _| { scope.get_current_context().install_shared_array_buffer(true); Ok(()) })
+        self.with_default_context_scope(|scope, _| { moli_v8_platform::install_isolation_policy(&scope.get_current_context(), true); Ok(()) })
     }
 
     pub(super) fn settle_retired_history_traversals(&mut self) {

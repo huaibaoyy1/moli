@@ -22,6 +22,7 @@ use super::{
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum RendererPageElementToggleEventKind {
     Details,
+    Dialog,
     Popover,
 }
 

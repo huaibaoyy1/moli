@@ -10,16 +10,7 @@ pub(super) fn request_aborted_error<'s>(
     {
         return None;
     }
-    transaction
-        .get(scope, v8str(scope, "error").into())
-        .filter(|error| !error.is_null_or_undefined())
-        .or_else(|| {
-            Some(dom_exception_value(
-                scope,
-                "The transaction was aborted.",
-                "AbortError",
-            ))
-        })
+    Some(dom_exception_value(scope, REQUEST_ABORTED, "AbortError"))
 }
 
 pub(super) fn finish_request_with_abort_error<'s>(
@@ -42,6 +33,6 @@ pub(super) fn finish_request_with_abort_error<'s>(
         "readyState",
         done,
     );
-    let _ = dispatch_idb_named_event(scope, request, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, request, "error");
     finish::finish_request_dispatch(scope, request);
 }

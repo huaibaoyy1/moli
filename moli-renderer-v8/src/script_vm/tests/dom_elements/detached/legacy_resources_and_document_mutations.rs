@@ -124,8 +124,10 @@ fn detached_body_legacy_accessors_use_owner_prototype() {
     }
     const handler = () => `${label}-load`;
     body.onload = handler;
-    assert(window.onload === handler, `${label}.onload setter syncs window.onload`);
-    assert(body.onload === handler, `${label}.onload getter reads window.onload`);
+    // 没有窗口的文档，body 上的窗口处理函数无处可存。
+    const stored = label === "created" ? handler : null;
+    assert(window.onload === stored, `${label}.onload setter syncs window.onload`);
+    assert(body.onload === stored, `${label}.onload getter reads window.onload`);
     body.text = `${label}-text`;
     body.link = `${label}-link`;
     body.vLink = `${label}-vlink`;
@@ -141,7 +143,7 @@ fn detached_body_legacy_accessors_use_owner_prototype() {
       assert(delete body[name], `${label}.${name} delete`);
       assert(!own(body, name), `${label}.${name} should stay inherited`);
     }
-    assert(body.onload === handler, `${label}.onload after delete`);
+    assert(body.onload === stored, `${label}.onload after delete`);
     assert(body.text === `${label}-text`, `${label}.text after delete`);
   }
   window.onload = null;
@@ -840,7 +842,11 @@ fn detached_canvas_image_state_accessors_use_owner_prototypes() {
     const context = HTMLCanvasElement.prototype.getContext.call(canvas, "2d");
     assert(Object.prototype.toString.call(context) === "[object CanvasRenderingContext2D]", "canvas context");
     assert(HTMLCanvasElement.prototype.toDataURL.call(canvas).startsWith("data:image/png;base64,"), "canvas data URL");
-    const offscreen = HTMLCanvasElement.prototype.transferControlToOffscreen.call(canvas);
+    let transferError = "";
+    try { HTMLCanvasElement.prototype.transferControlToOffscreen.call(canvas); } catch (error) { transferError = error.name; }
+    assert(transferError === "InvalidStateError", "canvas with a context cannot be transferred");
+    const transferable = canvas.cloneNode();
+    const offscreen = HTMLCanvasElement.prototype.transferControlToOffscreen.call(transferable);
     assert(offscreen instanceof OffscreenCanvas, "canvas offscreen instance");
     assert(offscreen.width === 640, "canvas offscreen width");
     assert(offscreen.height === 480, "canvas offscreen height");
@@ -1443,8 +1449,12 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
   xml.implementation = { marker: "xml" };
   html.fonts = { marker: "html-fonts" };
   xml.fonts = { marker: "xml-fonts" };
-  html.location = { marker: "html-location" };
-  xml.location = { marker: "xml-location" };
+  // 没有窗口时 location 为 null，赋值要转发到 null 上，因此抛错。
+  const setLocation = document => {
+    try { document.location = { marker: "location" }; return "returned"; }
+    catch (error) { return `${error.name}: ${error.message}`; }
+  };
+  const locationErrors = [setLocation(html), setLocation(xml)].join(";");
   const prototypeSurface = [
     Object.prototype.hasOwnProperty.call(html, "createElement"),
     Object.prototype.hasOwnProperty.call(html, "querySelector"),
@@ -1457,7 +1467,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
     descriptorOwner(htmlProto, "fonts") === Document.prototype,
     descriptorOwner(htmlProto, "implementation") === Document.prototype,
     htmlProto === HTMLDocument.prototype,
-    xmlProto === Document.prototype
+    xmlProto === XMLDocument.prototype
   ].join(",");
 
   return [
@@ -1483,7 +1493,8 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
     xmlImplementation.createDocumentType("html", "", "").ownerDocument === xml,
     Object.prototype.toString.call(htmlFonts),
     Object.prototype.toString.call(xmlFonts),
-    prototypeSurface
+    prototypeSurface,
+    locationErrors
   ].join("|");
 })()
 "#,
@@ -1492,7 +1503,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
 
     assert_eq!(
         result,
-        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|true,false,false,true|true,false,false,true|||true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true"
+        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true|TypeError: Failed to set the 'location' property on 'HTMLDocument': The attribute value is not an object;TypeError: Failed to set the 'location' property on 'XMLDocument': The attribute value is not an object"
     );
 }
 

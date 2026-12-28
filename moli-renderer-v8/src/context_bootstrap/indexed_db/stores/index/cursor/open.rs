@@ -8,17 +8,17 @@ fn idb_index_open_cursor_impl<'s>(
     key_only: bool,
 ) {
     let index = args.this();
-    let Some((request, transaction, store_name, index_info)) = create_index_request(scope, index)
-    else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
-        return;
-    };
     let operation_name = if key_only {
         "IDBIndex.openKeyCursor"
     } else {
         "IDBIndex.openCursor"
     };
-    let Some(parsed) = parse_open_cursor_args(scope, args, operation_name) else {
+    let Some(parsed) =
+        parse_open_cursor_args(scope, args, operation_name, |scope| require_index(scope, index))
+    else {
+        return;
+    };
+    let Some((request, transaction, store_name, index_info)) = create_index_request(scope, index) else {
         return;
     };
     let operation =

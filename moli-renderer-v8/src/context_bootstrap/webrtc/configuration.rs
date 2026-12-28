@@ -28,11 +28,8 @@ pub(super) fn parse<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v
         Ok(json) => Some(json.to_string()),
         Err(Failure::Pending) => None,
         Err(Failure::Named(name, message)) => {
-            let message = format!("Failed to construct 'RTCPeerConnection': {message}");
-            if name == "TypeError" { throw_type_error(scope, &message); } else {
-                let error = new_dom_exception_value(scope, &message, name);
-                scope.throw_exception(error);
-            }
+            // 构造函数与 `setConfiguration()` 共用，前缀由调用上下文补上。
+            if name == "TypeError" { throw_type_error(scope, &message); } else { throw_dom_exception_value(scope, &message, name); }
             None
         }
     }

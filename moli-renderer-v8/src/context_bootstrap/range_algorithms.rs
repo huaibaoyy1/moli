@@ -1,7 +1,7 @@
 use super::super::util::node_wrapper_from_handle;
 use super::range::{
-    RangeBoundarySide, child_index, native_range_boundary_handles, native_range_boundary_point,
-    range_boundary_container_object, range_boundary_offset, range_is_collapsed, set_range_boundary,
+    RangeBoundaryHandles, RangeBoundarySide, child_index, native_range_boundary_handles, native_range_boundary_point,
+    range_boundary_container_object, range_boundary_handles, range_boundary_offset, range_is_collapsed, set_range_boundary,
 };
 use super::*;
 use crate::document_runtime::DomHandle;
@@ -21,7 +21,7 @@ pub(super) use contents::{
     range_clone_contents, range_delete_contents, range_extract_contents, range_surround_contents,
 };
 pub(super) use geometry::{
-    new_dom_rect_zero, range_geometry_client_rects, range_geometry_dom_rect,
+    new_dom_rect_zero, range_geometry_client_rects, range_geometry_dom_rect, range_text_contains_point,
 };
 pub(super) use mutation::range_insert_node_at_boundary;
 pub(super) use ordering::{

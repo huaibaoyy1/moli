@@ -191,6 +191,15 @@ fn text_control_length_setter_on_object<'s>(
         );
         return;
     }
+    let is_minimum = attribute == "minlength";
+    let other = element_attribute(unsafe { &*runtime_ptr }, handle, if is_minimum { "maxlength" } else { "minlength" })
+        .and_then(|value| parse_non_negative_length_attribute(&value))
+        .and_then(|value| i32::try_from(value).ok());
+    if let Some(bound) = other.filter(|bound| if is_minimum { number > *bound } else { number < *bound }) {
+        let relation = if is_minimum { "greater than the maximum" } else { "less than the minimum" };
+        throw_dom_exception(scope, "IndexSizeError", 1, format!("The {property} provided ({number}) is {relation} bound ({bound})."));
+        return;
+    }
     set_reflected_attribute(scope, runtime_ptr, handle, attribute, &number.to_string());
 }
 

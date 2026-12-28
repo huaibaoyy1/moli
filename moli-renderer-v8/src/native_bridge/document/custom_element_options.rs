@@ -23,7 +23,7 @@ pub(in crate::native_bridge) fn validate_registry_association_for_document(
         scope,
         "NotSupportedError",
         9,
-        "CustomElementRegistry belongs to a different document.",
+        "The registry provided is a global registry from another document",
     );
     false
 }
@@ -61,12 +61,19 @@ pub(in crate::native_bridge::document) fn parse_import_node_options(
         Some(value) if value.is_null() => {
             throw_type_error(
                 scope,
-                "Document.importNode customElementRegistry cannot be null.",
+                "Failed to read the 'customElementRegistry' property from 'ImportNodeOptions': Failed to convert value to 'CustomElementRegistry'.",
             );
             return None;
         }
-        Some(value) => custom_elements::registry_association_from_value(scope, value),
-        None => None,
+        Some(value) if value.is_undefined() => None,
+        Some(value) => match custom_elements::registry_association_from_value(scope, value) {
+            Some(association) => Some(association),
+            None => {
+                throw_type_error(scope, "Failed to read the 'customElementRegistry' property from 'ImportNodeOptions': Failed to convert value to 'CustomElementRegistry'.");
+                return None;
+            }
+        },
+        None => return None,
     };
 
     Some(ImportNodeOptions {

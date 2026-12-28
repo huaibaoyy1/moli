@@ -11,11 +11,14 @@ use crate::{
         CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, FileSystemFileSnapshotClonePayload,
         FileSystemHandleClonePayload, ImageDataClonePayload, ReadableStreamClonePayload,
         TransformStreamClonePayload, WritableStreamClonePayload,
-        attach_file_system_file_snapshot_clone_payload, build_dom_rect_clone_object,
+        OffscreenCanvasTransferError, attach_file_system_file_snapshot_clone_payload,
+        build_dom_rect_clone_object, build_image_bitmap_object, build_transferred_offscreen_canvas,
+        detach_image_bitmap, detach_offscreen_canvas, image_bitmap_clone_payload,
+        offscreen_canvas_transfer_size,
         build_file_object, build_file_system_handle_from_clone_payload,
         build_image_data_object_from_clone_payload, build_readable_stream_clone_shell,
         build_transform_stream_clone_shell, build_writable_stream_clone_shell,
-        crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload,
+        crypto_key_clone_payload_from_object, deserialize_crypto_key,
         detach_message_port_owner_for_transfer, detach_transferred_message_port,
         dom_exception_clone_fields, dom_rect_clone_data, ensure_message_port_wrapper_for_id,
         file_system_file_snapshot_clone_payload_from_object,
@@ -46,6 +49,10 @@ const HOST_OBJECT_TAG_QUOTA_EXCEEDED_ERROR: u32 = 8;
 const HOST_OBJECT_TAG_WRITABLE_STREAM: u32 = 9;
 const HOST_OBJECT_TAG_TRANSFORM_STREAM: u32 = 10;
 const HOST_OBJECT_TAG_GEOMETRY: u32 = 11;
+const HOST_OBJECT_TAG_OFFSCREEN_CANVAS: u32 = 12;
+const HOST_OBJECT_TAG_IMAGE_BITMAP: u32 = 13;
+/// 16 位浮点像素的 `ImageData`；8 位格式沿用原标签，已存储的数据仍可读取。
+pub(crate) const HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16: u32 = 14;
 const HOST_OBJECT_TAG_TRANSFERRED_MESSAGE_PORT: u32 = 22;
 const GEOMETRY_KIND_DOM_RECT_READONLY: u32 = 2;
 const GEOMETRY_KIND_DOM_RECT: u32 = 3;
@@ -313,6 +320,7 @@ struct WireSerializer {
     allowed_readable_streams: Vec<v8::Global<v8::Object>>,
     allowed_writable_streams: Vec<v8::Global<v8::Object>>,
     allowed_transform_streams: Vec<v8::Global<v8::Object>>,
+    allowed_canvases: Vec<v8::Global<v8::Object>>,
     policy: StructuredClonePolicy,
     wasm_modules: Rc<RefCell<ClonedWasmModuleStore>>,
     blobs: Rc<RefCell<ClonedBlobStore>>,
@@ -369,7 +377,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 else {
                     throw_data_clone_exception(
                         scope,
-                        "MessagePort must be listed in the postMessage transfer list.",
+                        "A MessagePort could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -408,7 +416,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "ReadableStream must be listed in the postMessage transfer list.",
+                        "A ReadableStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -429,7 +437,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "WritableStream must be listed in the postMessage transfer list.",
+                        "A WritableStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -450,7 +458,7 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 }) else {
                     throw_data_clone_exception(
                         scope,
-                        "TransformStream must be listed in the postMessage transfer list.",
+                        "A TransformStream could not be cloned because it was not transferred.",
                     );
                     return None;
                 };
@@ -463,6 +471,39 @@ impl v8::ValueSerializerImpl for WireSerializer {
                 };
                 serializer.write_uint32(HOST_OBJECT_TAG_TRANSFORM_STREAM);
                 serializer.write_uint32(clone_id);
+                return Some(true);
+            }
+            Some("OffscreenCanvas") => {
+                if !self.allowed_canvases.iter().any(|allowed| v8::Local::new(scope, allowed).strict_equals(object.into())) {
+                    throw_data_clone_exception(scope, "An OffscreenCanvas could not be cloned because it was not transferred.");
+                    return None;
+                }
+                let (width, height) = match offscreen_canvas_transfer_size(scope, object) {
+                    Ok(size) => size,
+                    Err(OffscreenCanvasTransferError::Detached) => {
+                        throw_data_clone_exception(scope, "An OffscreenCanvas could not be transferred because it was detached.");
+                        return None;
+                    }
+                    Err(OffscreenCanvasTransferError::HasContext) => {
+                        crate::context_bootstrap::throw_dom_exception_value(scope, "An OffscreenCanvas could not be transferred because it had a rendering context.", "InvalidStateError");
+                        return None;
+                    }
+                };
+                serializer.write_uint32(HOST_OBJECT_TAG_OFFSCREEN_CANVAS);
+                serializer.write_uint32(width);
+                serializer.write_uint32(height);
+                return Some(true);
+            }
+            Some("ImageBitmap") => {
+                // 像素随正文传递：转移与复制得到的内容相同，原对象由转移步骤分离。
+                let Some((pixels, width, height)) = image_bitmap_clone_payload(scope, object) else {
+                    throw_data_clone_exception(scope, "An ImageBitmap is detached and could not be cloned.");
+                    return None;
+                };
+                serializer.write_uint32(HOST_OBJECT_TAG_IMAGE_BITMAP);
+                serializer.write_uint32(width);
+                serializer.write_uint32(height);
+                write_optional_raw_vec(serializer, pixels.as_deref());
                 return Some(true);
             }
             Some("Blob" | "File") => {
@@ -635,7 +676,8 @@ impl v8::ValueDeserializerImpl for WireDeserializer {
                 }
                 Some(build_dom_rect_clone_object(scope, mutable, values))
             }
-            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer),
+            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer, false),
+            HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 => read_image_data_payload(scope, deserializer, true),
             HOST_OBJECT_TAG_CRYPTO_KEY => {
                 read_crypto_key_payload(scope, deserializer).or_else(|| {
                     throw_data_clone_exception(
@@ -702,6 +744,15 @@ impl v8::ValueDeserializerImpl for WireDeserializer {
                         payload,
                     });
                 Some(shell)
+            }
+            HOST_OBJECT_TAG_OFFSCREEN_CANVAS => {
+                let (width, height) = (read_u32(deserializer)?, read_u32(deserializer)?);
+                build_transferred_offscreen_canvas(scope, width, height)
+            }
+            HOST_OBJECT_TAG_IMAGE_BITMAP => {
+                let (width, height) = (read_u32(deserializer)?, read_u32(deserializer)?);
+                let pixels = read_optional_raw_vec(deserializer)?;
+                build_image_bitmap_object(scope, width, height, pixels)
             }
             HOST_OBJECT_TAG_BLOB => {
                 let clone_id = read_u32(deserializer)?;
@@ -835,7 +886,7 @@ pub(crate) fn write_image_data_payload(
     serializer: &dyn v8::ValueSerializerHelper,
     payload: ImageDataClonePayload,
 ) {
-    serializer.write_uint32(HOST_OBJECT_TAG_IMAGE_DATA);
+    serializer.write_uint32(if payload.float16 { HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 } else { HOST_OBJECT_TAG_IMAGE_DATA });
     serializer.write_uint32(payload.width);
     serializer.write_uint32(payload.height);
     write_raw_vec(serializer, payload.color_space.as_bytes());
@@ -845,6 +896,7 @@ pub(crate) fn write_image_data_payload(
 pub(crate) fn read_image_data_payload<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     deserializer: &dyn v8::ValueDeserializerHelper,
+    float16: bool,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let mut width = 0;
     let mut height = 0;
@@ -865,6 +917,7 @@ pub(crate) fn read_image_data_payload<'s>(
             width,
             height,
             color_space,
+            float16,
             bytes,
         },
     )
@@ -914,7 +967,7 @@ pub(crate) fn read_crypto_key_payload<'s>(
         usages.push(read_string(deserializer)?);
     }
     let key_bytes = read_raw_vec(deserializer)?;
-    crypto_key_object_from_clone_payload(
+    deserialize_crypto_key(
         scope,
         CryptoKeyClonePayload {
             key_type,
@@ -1070,6 +1123,8 @@ pub(crate) enum WireTransfer<'s> {
     ReadableStream(v8::Local<'s, v8::Object>),
     WritableStream(v8::Local<'s, v8::Object>),
     TransformStream(v8::Local<'s, v8::Object>),
+    OffscreenCanvas(v8::Local<'s, v8::Object>),
+    ImageBitmap(v8::Local<'s, v8::Object>),
 }
 
 #[derive(Default)]
@@ -1133,6 +1188,7 @@ fn serialize_for_wire_with_policy<'s>(
     let mut readable_stream_transfers = Vec::new();
     let mut writable_stream_transfers = Vec::new();
     let mut transform_stream_transfers = Vec::new();
+    let mut canvas_transfers = Vec::new();
     for transfer in transfers.entries {
         match *transfer {
             WireTransfer::ArrayBuffer(buffer) => array_buffer_transfers.push(buffer),
@@ -1140,6 +1196,9 @@ fn serialize_for_wire_with_policy<'s>(
             WireTransfer::ReadableStream(stream) => readable_stream_transfers.push(stream),
             WireTransfer::WritableStream(stream) => writable_stream_transfers.push(stream),
             WireTransfer::TransformStream(stream) => transform_stream_transfers.push(stream),
+            WireTransfer::OffscreenCanvas(canvas) => canvas_transfers.push(v8::Global::new(scope, canvas)),
+            // 位图不转移时也能复制，写正文时无需区分。
+            WireTransfer::ImageBitmap(_) => {}
         }
     }
     let context = scope.get_current_context();
@@ -1165,6 +1224,7 @@ fn serialize_for_wire_with_policy<'s>(
                 .iter()
                 .map(|stream| v8::Global::new(scope, *stream))
                 .collect(),
+            allowed_canvases: canvas_transfers,
             policy,
             wasm_modules: Rc::clone(&wasm_modules),
             blobs: Rc::clone(&blobs),
@@ -1191,6 +1251,7 @@ fn serialize_for_wire_with_policy<'s>(
     let mut writable_streams = Vec::with_capacity(writable_stream_transfers.len());
     let mut transform_streams = Vec::with_capacity(transform_stream_transfers.len());
     let mut array_buffer_index = 0;
+    let (mut canvas_index, mut bitmap_index) = (0, 0);
     for transfer in transfers.entries {
         match *transfer {
             WireTransfer::ArrayBuffer(buffer) => {
@@ -1213,12 +1274,33 @@ fn serialize_for_wire_with_policy<'s>(
             }
             WireTransfer::MessagePort(port) => {
                 let Some(port_id) = message_port_id_from_object(scope, port) else {
-                    throw_data_clone_exception(scope, "A transferred MessagePort is detached.");
+                    throw_data_clone_exception(scope, &format!("Port at index {} is already neutered.", transferred_message_ports.len()));
                     return None;
                 };
                 detach_message_port_owner_for_transfer(scope, port_id);
                 detach_transferred_message_port(scope, port);
                 transferred_message_ports.push(port_id);
+            }
+            WireTransfer::OffscreenCanvas(canvas) => {
+                match offscreen_canvas_transfer_size(scope, canvas) {
+                    Ok(_) => detach_offscreen_canvas(scope, canvas),
+                    Err(OffscreenCanvasTransferError::Detached) => {
+                        throw_data_clone_exception(scope, &format!("OffscreenCanvas at index {canvas_index} is already detached."));
+                        return None;
+                    }
+                    Err(OffscreenCanvasTransferError::HasContext) => {
+                        crate::context_bootstrap::throw_dom_exception_value(scope, &format!("OffscreenCanvas at index {canvas_index} has an associated context."), "InvalidStateError");
+                        return None;
+                    }
+                }
+                canvas_index += 1;
+            }
+            WireTransfer::ImageBitmap(bitmap) => {
+                if detach_image_bitmap(scope, bitmap).is_none() {
+                    throw_data_clone_exception(scope, &format!("ImageBitmap at index {bitmap_index} is already detached."));
+                    return None;
+                }
+                bitmap_index += 1;
             }
             WireTransfer::ReadableStream(stream) => {
                 let prepared = prepare_readable_stream_transfer(scope, stream)?;
@@ -1282,7 +1364,7 @@ pub(crate) fn deserialize_message_event_from_wire<'s>(
     let ports = v8::Array::new(scope, payload.transferred_message_ports().len() as i32);
     for (index, port_id) in payload.transferred_message_ports().iter().enumerate() {
         if let Some(port) = ensure_message_port_wrapper_for_id(scope, *port_id) {
-            let _ = ports.set_index(scope, index as u32, v8::Local::<v8::Value>::from(port));
+            let _ = ports.set_own_index(scope, index as u32, v8::Local::<v8::Value>::from(port));
         }
     }
     let _ = ports.set_integrity_level(scope, v8::IntegrityLevel::Frozen);

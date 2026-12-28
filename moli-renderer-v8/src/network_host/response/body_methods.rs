@@ -75,7 +75,7 @@ fn response_text_stream_callback<'s>(
         return;
     };
     if !begin_body_consumption(scope, args.this(), receiver) {
-        throw_type_error(scope, "body stream already read");
+        throw_body_unusable(scope, args.this());
         return;
     }
     let source = body_stream_object(scope, args.this()).or_else(|| {
@@ -126,11 +126,9 @@ fn response_form_data_callback<'s>(
         && multipart_boundary.is_none()
         && !network_body_value_is_pending_stream(scope, consumption.object)
     {
-        reject_body_form_data(
-            scope,
-            consumption.resolver,
-            BODY_FORM_DATA_UNSUPPORTED_CONTENT_TYPE_ERROR_TEXT,
-        );
+        // 类型是 multipart 但缺 boundary 时，Chrome 单独报类型无效。
+        let message = if content_type.starts_with("multipart/form-data") { "Invalid MIME type" } else { BODY_FORM_DATA_UNSUPPORTED_CONTENT_TYPE_ERROR_TEXT };
+        reject_body_form_data(scope, consumption.resolver, message);
         rv.set(consumption.promise.into());
         return;
     }
@@ -141,6 +139,24 @@ fn response_form_data_callback<'s>(
         consumption,
         NetworkBodyConsumptionKind::FormData { content_type },
     );
+}
+
+/// 正文不可读时抛 `TypeError`：读过的报“已读”，只是被 reader 锁定的报“被锁定”。
+fn throw_body_unusable<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>) {
+    let used = match body_receiver(scope, object) {
+        Some(BodyReceiver::Request) => request_slot_bool(scope, object, REQUEST_BODY_USED_SLOT),
+        _ => response_slot_bool(scope, object, RESPONSE_BODY_USED_SLOT),
+    } || body_stream_object(scope, object).is_some_and(|stream| crate::context_bootstrap::readable_stream_disturbed(scope, stream));
+    throw_type_error(scope, if used { "body stream already read" } else { "body stream is locked" });
+}
+
+/// 给同步可得的正文解析 JSON 失败时的错误补上 `Failed to execute 'json' on '…': `；异步到达的正文没有这个前缀。
+fn prefix_json_error<'s>(scope: &mut v8::PinScope<'s, '_>, error: v8::Local<'s, v8::Value>, receiver: BodyReceiver) {
+    let Ok(object) = v8::Local::<v8::Object>::try_from(error) else { return };
+    moli_v8_util::mark_error_context_pending(scope, error);
+    let interface = match receiver { BodyReceiver::Request => "Request", BodyReceiver::Response => "Response" };
+    // 2 = V8 ExceptionContext::kOperation。
+    moli_v8_util::apply_exception_context(scope, object, interface, "json", 2);
 }
 
 struct BodyConsumptionPromise<'scope> {
@@ -174,7 +190,7 @@ fn begin_body_consumption_promise<'s>(
     };
     if !begin_body_consumption(scope, object, receiver) {
         // 由 Promise 适配器转成拒绝并补上所属接口与成员名。
-        throw_type_error(scope, "body stream already read");
+        throw_body_unusable(scope, object);
         return None;
     }
     Some(BodyConsumptionPromise {
@@ -191,11 +207,20 @@ fn finish_body_consumption<'s>(
     consumption: BodyConsumptionPromise<'s>,
     kind: NetworkBodyConsumptionKind,
 ) {
+    let json = matches!(kind, NetworkBodyConsumptionKind::Json);
+    if json && body_stream_object(scope, consumption.object).is_none() {
+        // 没有正文时 Chrome 不进解析器，直接报这句。
+        let error = v8::Exception::syntax_error(scope, v8str(scope, "Unexpected end of input"));
+        let _ = consumption.resolver.reject(scope, error);
+        rv.set(consumption.promise.into());
+        return;
+    }
     match consume_network_body_value_from_object(scope, consumption.object, kind) {
         NetworkBodyConsumption::Ready(value) => {
             let _ = consumption.resolver.resolve(scope, value);
         }
         NetworkBodyConsumption::Rejected(error) => {
+            if json { prefix_json_error(scope, error, consumption.receiver); }
             let _ = consumption.resolver.reject(scope, error);
         }
         NetworkBodyConsumption::Pending(pending) => {
@@ -302,7 +327,7 @@ fn reject_body_materialization_failure<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) {
-    reject_body_type_error(scope, resolver, "Failed to materialize response body");
+    reject_body_type_error(scope, resolver, "Failed to fetch");
 }
 
 fn reject_body_type_error<'s>(

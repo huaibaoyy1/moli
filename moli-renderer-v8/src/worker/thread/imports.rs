@@ -19,7 +19,7 @@ use crate::content_security_policy::{
     content_security_policy_url_violation_with_redirect_status_disposition_and_reporting_endpoints,
 };
 use crate::context_bootstrap::flush_one_pending_file_reader;
-use crate::exception_reporting::{V8ExceptionReport, build_event_handler_exception_report};
+use crate::exception_reporting::{V8ExceptionReport, build_exception_report};
 #[cfg(test)]
 use crate::network::ResourceRequestClientOwner;
 use crate::network::{
@@ -45,7 +45,7 @@ mod runtime_loop;
 mod timers;
 
 pub(crate) use dispatch::dispatch_current_worker_callback_exception;
-pub(in crate::worker) use dispatch::service_worker_wait_until_callback;
+pub(in crate::worker) use dispatch::{install_service_worker_event_interfaces, service_worker_wait_until_callback};
 
 use bootstrap::*;
 use dispatch::{

@@ -209,7 +209,7 @@ pub(super) fn range_select_node_callback<'s>(
         return;
     };
     let node = parsed.node;
-    let Some(parent) = object_property_as_object(scope, node, "parentNode") else {
+    let Some(parent) = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode) else {
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",
@@ -295,9 +295,7 @@ pub(super) fn range_clone_range_callback<'s>(
 /// True iff `node`'s nodeType is 10 (DocumentType). Used by Range boundary
 /// setters and other DOM algorithms that reject doctype targets per spec.
 fn node_is_doctype<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> bool {
-    object_number_property(scope, node, "nodeType")
-        .map(|t| t as u32 == 10)
-        .unwrap_or(false)
+    crate::native_bridge::node_type_number(scope, node) == Some(10)
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -330,7 +328,7 @@ fn range_set_boundary_relative<'s>(
     // If node has no parent, throw InvalidNodeTypeError (the node is not a
     // child of any container, so before/after has no boundary point). WPT
     // tests this explicitly with detached / document-root nodes.
-    let Some(parent) = object_property_as_object(scope, node, "parentNode") else {
+    let Some(parent) = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode) else {
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",

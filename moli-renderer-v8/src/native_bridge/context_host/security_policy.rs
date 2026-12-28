@@ -1,9 +1,9 @@
 use super::{JsContextHost, OwnerDispatchScope};
 use crate::{
     content_security_policy::{
-        ContentSecurityPolicyNonUrlKind, ContentSecurityPolicyRedirectStatus,
+        ContentSecurityPolicyDisposition, ContentSecurityPolicyNonUrlKind, ContentSecurityPolicyRedirectStatus,
         ContentSecurityPolicyReportingEndpoints, ContentSecurityPolicyScriptElementRequest,
-        ContentSecurityPolicyViolationEventFields, TrustedTypesForScriptRequirements,
+        ContentSecurityPolicyViolationEventFields, TrustedTypesCheck, TrustedTypesForScriptRequirements,
     },
     context_bootstrap::CHILD_BROWSING_CONTEXT_HANDLE_SLOT,
     document_runtime::{
@@ -222,6 +222,17 @@ impl JsContextHost {
         &self,
         owner: OwnerDispatchScope,
     ) -> Option<TrustedTypesForScriptRequirements> {
+        // 每次写 `src`、`on*` 等属性都会查询，顶层文档直接借用策略，不复制整份快照。
+        if matches!(owner, OwnerDispatchScope::Top) {
+            let runtime = unsafe { &*self.runtime };
+            let policies = runtime.document_policy_container();
+            return Some(runtime.trusted_types_for_script_requirements_for_document(
+                Some(runtime.document_handle()),
+                &policies.response_content_security_policies,
+                &policies.response_content_security_report_only_policies,
+                &policies.content_security_reporting_endpoints,
+            ));
+        }
         let snapshot = self.owner_document_policy_snapshot(owner)?;
         // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
         Some(
@@ -238,17 +249,16 @@ impl JsContextHost {
         )
     }
 
-    fn trusted_types_sink_csp_violations_for_owner(
+    fn trusted_types_csp_violations_for_owner(
         &self,
         owner: OwnerDispatchScope,
-        sink: &str,
-        sample: &str,
+        check: TrustedTypesCheck<'_>,
     ) -> Vec<DocumentContentSecurityPolicyViolation> {
         let Some(snapshot) = self.owner_document_policy_snapshot(owner) else {
             return Vec::new();
         };
         // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-        unsafe { &*self.runtime }.trusted_types_sink_csp_violations_for_document(
+        unsafe { &*self.runtime }.trusted_types_csp_violations_for_document(
             snapshot.document_handle,
             &snapshot.document_url,
             &snapshot.policy_container.response_content_security_policies,
@@ -258,8 +268,7 @@ impl JsContextHost {
             &snapshot
                 .policy_container
                 .content_security_reporting_endpoints,
-            sink,
-            sample,
+            check,
         )
     }
 
@@ -525,6 +534,46 @@ impl JsContextHost {
             return OwnerDispatchScope::LightweightPopup(popup_id);
         }
         OwnerDispatchScope::Top
+    }
+
+    /// 检查 `new Worker` 的脚本地址并派发违规事件；`creator_origin` 供 `about:` 文档匹配 `'self'`。
+    pub(crate) fn check_worker_script_csp_for_owner(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        owner: OwnerDispatchScope,
+        creator_origin: Option<url::Url>,
+        script_url: &url::Url,
+    ) -> DocumentCspOutcome {
+        let Some(document) = self.owner_document_policy_snapshot(owner) else {
+            return DocumentCspOutcome::Allowed;
+        };
+        // shortcut: about: 文档的违规事件里 documentURI 因此是创建者来源而非 "about"，有页面依赖时再把两者分开传。
+        let protected_url = match creator_origin {
+            Some(origin) if document.document_url.scheme() == "about" => origin,
+            _ => document.document_url,
+        };
+        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+        let (report_only_violation, enforced_violation) = unsafe { &*self.runtime }
+            .worker_script_csp_check_for_document(
+                document.document_handle,
+                &protected_url,
+                &document.policy_container,
+                script_url,
+            )
+            .into_violations();
+        let host_ptr: *mut JsContextHost = self;
+        if let Some(violation) = report_only_violation {
+            self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+                scope, host_ptr, owner, &violation,
+            );
+        }
+        let Some(violation) = enforced_violation else {
+            return DocumentCspOutcome::Allowed;
+        };
+        self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+            scope, host_ptr, owner, &violation,
+        );
+        DocumentCspOutcome::Blocked(violation)
     }
 
     pub(crate) fn check_document_connect_csp_for_owner<'s>(
@@ -817,12 +866,13 @@ impl JsContextHost {
         }
     }
 
-    pub(crate) fn allows_eval_code_generation_by_csp<'s>(
+    /// 检查字符串代码能否执行并派发违规事件；被拦下时返回拦下它的那条策略原文。
+    pub(crate) fn check_eval_code_generation_by_csp<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
         allow_trusted_types_eval: bool,
         source: Option<&str>,
-    ) -> bool {
+    ) -> Result<(), String> {
         let owner = policy_owner_dispatch_scope(scope);
         let Some(check) = self.non_url_csp_check_for_owner(
             owner,
@@ -833,7 +883,7 @@ impl JsContextHost {
             },
             source,
         ) else {
-            return true;
+            return Ok(());
         };
         self.apply_code_generation_csp_check(scope, owner, check, true)
     }
@@ -850,7 +900,7 @@ impl JsContextHost {
         ) else {
             return true;
         };
-        self.apply_code_generation_csp_check(scope, owner, check, false)
+        self.apply_code_generation_csp_check(scope, owner, check, false).is_ok()
     }
 
     fn non_url_csp_check_for_owner(
@@ -884,10 +934,10 @@ impl JsContextHost {
         owner: OwnerDispatchScope,
         check: DocumentContentSecurityPolicyCheck,
         include_call_location: bool,
-    ) -> bool {
+    ) -> Result<(), String> {
         let (mut report_only_violation, mut enforced_violation) = check.into_violations();
         if report_only_violation.is_none() && enforced_violation.is_none() {
-            return true;
+            return Ok(());
         }
         if include_call_location
             && let Some((source_file, line_number, column_number)) =
@@ -909,12 +959,12 @@ impl JsContextHost {
             );
         }
         let Some(violation) = enforced_violation else {
-            return true;
+            return Ok(());
         };
         self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
             scope, host_ptr, owner, &violation,
         );
-        false
+        Err(violation.original_policy)
     }
 
     pub(crate) fn child_wasm_eval_csp_violation(
@@ -930,24 +980,16 @@ impl JsContextHost {
         .1
     }
 
-    pub(crate) fn allows_trusted_type_policy_name(
-        &self,
+    /// 按 `trusted-types` 指令检查能否创建策略，并派发违规事件；仅报告的策略不阻止创建。
+    pub(crate) fn check_trusted_type_policy_creation(
+        &mut self,
         scope: &mut v8::PinScope<'_, '_>,
-        policy_name: &str,
+        host_ptr: *mut JsContextHost,
+        name: &str,
+        duplicate: bool,
     ) -> bool {
-        let Some(snapshot) =
-            self.owner_document_policy_snapshot(policy_owner_dispatch_scope(scope))
-        else {
-            return true;
-        };
-        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-        unsafe { &*self.runtime }.allows_trusted_type_policy_name_for_document(
-            snapshot.document_handle,
-            &snapshot.policy_container.response_content_security_policies,
-            &snapshot
-                .policy_container
-                .content_security_reporting_endpoints,
-            policy_name,
+        !self.dispatch_trusted_types_csp_violation_events_with_location_best_effort(
+            scope, host_ptr, TrustedTypesCheck::PolicyCreation { name, duplicate }, true,
         )
     }
 
@@ -1026,8 +1068,8 @@ impl JsContextHost {
         sink: &str,
         sample: &str,
     ) {
-        self.dispatch_trusted_types_sink_csp_violation_event_with_location_best_effort(
-            scope, host_ptr, sink, sample, true,
+        self.dispatch_trusted_types_csp_violation_events_with_location_best_effort(
+            scope, host_ptr, TrustedTypesCheck::Sink { sink, sample }, true,
         );
     }
 
@@ -1041,8 +1083,8 @@ impl JsContextHost {
         sink: &str,
         sample: &str,
     ) {
-        self.dispatch_trusted_types_sink_csp_violation_event_with_location_best_effort(
-            scope, host_ptr, sink, sample, false,
+        self.dispatch_trusted_types_csp_violation_events_with_location_best_effort(
+            scope, host_ptr, TrustedTypesCheck::Sink { sink, sample }, false,
         );
     }
 
@@ -1056,21 +1098,27 @@ impl JsContextHost {
         sink: &str,
         sample: &str,
     ) {
-        for violation in self.trusted_types_sink_csp_violations_for_owner(owner, sink, sample) {
+        for violation in self.trusted_types_csp_violations_for_owner(owner, TrustedTypesCheck::Sink { sink, sample }) {
             self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
                 scope, host_ptr, owner, &violation,
             );
         }
     }
 
-    fn dispatch_trusted_types_sink_csp_violation_event_with_location_best_effort<'s>(
+    /// 派发该检查的全部违规事件；返回是否有强制执行的策略拦下了它。
+    fn dispatch_trusted_types_csp_violation_events_with_location_best_effort<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
         host_ptr: *mut JsContextHost,
-        sink: &str,
-        sample: &str,
+        check: TrustedTypesCheck<'_>,
         capture_current_script_location: bool,
-    ) {
+    ) -> bool {
+        let owner = policy_owner_dispatch_scope(scope);
+        let violations = self.trusted_types_csp_violations_for_owner(owner, check);
+        if violations.is_empty() {
+            return false;
+        }
+        let blocked = violations.iter().any(|violation| matches!(violation.disposition, ContentSecurityPolicyDisposition::Enforce));
         let source_location = (capture_current_script_location && !self.active_inspector_dispatch)
             .then(|| v8::StackTrace::current_stack_trace(scope, 1))
             .flatten()
@@ -1092,8 +1140,7 @@ impl JsContextHost {
                     i32::try_from(frame.get_column()).unwrap_or_default().max(0);
                 (source_file, line_number, column_number)
             });
-        let owner = policy_owner_dispatch_scope(scope);
-        for mut violation in self.trusted_types_sink_csp_violations_for_owner(owner, sink, sample) {
+        for mut violation in violations {
             if let Some((source_file, line_number, column_number)) = &source_location {
                 violation.source_file.clone_from(source_file);
                 violation.line_number = *line_number;
@@ -1103,6 +1150,7 @@ impl JsContextHost {
                 scope, host_ptr, owner, &violation,
             );
         }
+        blocked
     }
 
     pub(crate) fn dispatch_child_content_security_policy_violation_event_best_effort<'s>(

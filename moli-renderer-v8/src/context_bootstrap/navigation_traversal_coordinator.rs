@@ -137,7 +137,7 @@ pub(super) fn execute<'s>(
         Some((participants, owner))
     });
     let Some((participants, execution_owner)) = captured else {
-        let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+        let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
         results::reject_pending_navigation_results(scope, &results, error);
         return;
     };

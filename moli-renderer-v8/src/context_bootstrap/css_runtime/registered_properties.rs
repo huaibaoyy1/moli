@@ -71,7 +71,7 @@ pub(super) fn css_register_property_callback<'s>(
             webidl::throw_dom_exception(
                 scope,
                 "InvalidModificationError",
-                "CSS custom property is already registered.",
+                "The name provided has already been registered.",
             );
             return;
         }
@@ -87,7 +87,7 @@ pub(super) fn css_register_property_callback<'s>(
             webidl::throw_dom_exception(
                 scope,
                 "InvalidModificationError",
-                "CSS custom property is already registered.",
+                "The name provided has already been registered.",
             );
         }
     }
@@ -129,22 +129,22 @@ fn throw_css_property_registration_error(
             "Custom property names must start with '--'."
         }
         RegisterCustomPropertyResult::InvalidSyntax => {
-            "CSS.registerProperty syntax is invalid or unsupported."
+            "The syntax provided is not a valid custom property syntax."
         }
         RegisterCustomPropertyResult::NoInitialValue => {
-            "CSS.registerProperty requires initialValue for non-universal syntax."
+            "An initial value must be provided if the syntax is not '*'"
         }
         RegisterCustomPropertyResult::InvalidInitialValue => {
-            "CSS.registerProperty initialValue does not match syntax."
+            "The initial value provided does not parse for the given syntax."
         }
         RegisterCustomPropertyResult::InitialValueNotComputationallyIndependent => {
-            "CSS.registerProperty initialValue must be computationally independent."
+            "The initial value provided is not computationally independent."
         }
         RegisterCustomPropertyResult::AlreadyRegistered => {
             webidl::throw_dom_exception(
                 scope,
                 "InvalidModificationError",
-                "CSS custom property is already registered.",
+                "The name provided has already been registered.",
             );
             return;
         }

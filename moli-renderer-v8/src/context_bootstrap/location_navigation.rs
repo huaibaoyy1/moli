@@ -665,18 +665,21 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
         return;
     }
 
-    if resolved.scheme() != "javascript" {
-        sync_location_object(scope, location, resolved.as_str());
-    }
-
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };
-    let entry_seed = if matches!(kind, LocationNavigationKind::Reload) {
-        history_entry_seed_for_reload(scope, owner)
-    } else {
-        history_entry_seed_for_cross_document_location(scope, owner, &resolved, kind)
+    let history_mutation = match kind {
+        LocationNavigationKind::Assign => Some(NavigationHistoryMutation::Push),
+        LocationNavigationKind::Replace => Some(NavigationHistoryMutation::Replace),
+        LocationNavigationKind::Reload => None,
     };
+    let entry_seed = match history_mutation {
+        Some(mutation) => {
+            history_entry_seed_for_cross_document_location(scope, owner, &resolved, mutation)
+        }
+        None => history_entry_seed_for_reload(scope, owner),
+    };
+    // 新文档提交前 Location 一直是当前文档的地址，期间脚本仍可改动它。
     unsafe { &mut *host_ptr }.record_pending_location_navigation_with_kind(
         resolved,
         entry_seed,
@@ -686,6 +689,11 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
             moli_fetch::BrowserNavigationRequestKind::Navigate
         },
     );
+    if let Some(mutation) = history_mutation
+        && runtime_window_is_global(scope, owner)
+    {
+        unsafe { &mut *host_ptr }.set_pending_location_navigation_history(mutation);
+    }
     if let Some((initiator, environment)) = navigation_source {
         unsafe { &mut *host_ptr }.set_pending_location_navigation_source(initiator, environment);
     }
@@ -994,7 +1002,7 @@ fn finish_location_navigation_canceled<'s>(
     outcome: &NavigationDispatchOutcome<'s>,
     href: &str,
 ) {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }
@@ -1025,20 +1033,25 @@ fn settle_location_intercepted_same_document_navigation<'s>(
     );
 }
 
+/// 按主 Window 此刻的历史条目重建跨文档导航的种子；取不到历史对象时返回 `None`。
+pub(crate) fn capture_top_level_navigation_history(
+    scope: &mut v8::PinScope<'_, '_>,
+    url: &url::Url,
+    mutation: NavigationHistoryMutation,
+) -> Option<NavigationHistoryEntrySeed> {
+    let owner = scope.get_current_context().global(scope);
+    history_entry_seed_for_cross_document_location(scope, owner, url, mutation)
+}
+
 fn history_entry_seed_for_cross_document_location<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
     resolved: &url::Url,
-    kind: LocationNavigationKind,
+    mutation: NavigationHistoryMutation,
 ) -> Option<NavigationHistoryEntrySeed> {
     let history = window_history_for_holder(scope, owner)?;
     let current_index = history_index(scope, history);
     let current_navigation_index = navigation_current_entry_index(scope, owner).unwrap_or(0);
-    let mutation = match kind {
-        LocationNavigationKind::Assign => NavigationHistoryMutation::Push,
-        LocationNavigationKind::Replace => NavigationHistoryMutation::Replace,
-        LocationNavigationKind::Reload => return None,
-    };
     let mut seed = cross_document_navigation_seed(
         serialize_history_entries(scope, history),
         current_index,
@@ -1050,16 +1063,14 @@ fn history_entry_seed_for_cross_document_location<'s>(
     Some(seed)
 }
 
-fn context_host_ptr_for_navigation_owner(
-    scope: &mut v8::PinScope<'_, '_>,
-    owner: v8::Local<'_, v8::Object>,
+fn context_host_ptr_for_navigation_owner<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
 ) -> Option<*mut JsContextHost> {
     context_host_ptr_from_global_bridge(scope)
         .or_else(|| context_host_ptr_from_window_object(scope, owner))
         .or_else(|| {
-            owner
-                .get(scope, v8str(scope, "parent").into())
-                .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+            crate::context_bootstrap::window_parent_object(scope, owner)
                 .and_then(|parent| context_host_ptr_from_window_object(scope, parent))
         })
 }

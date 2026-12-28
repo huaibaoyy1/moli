@@ -95,7 +95,7 @@ struct HtmlCanvasElementPrototypeAccessorsDeclaration {
     )]
     height: (),
 
-    #[webapi(method, length = 0, callback = html_canvas_stub_callback)]
+    #[webapi(method, length = 0, callback = html_canvas_capture_stream_callback)]
     capture_stream: (),
 
     #[webapi(method = "getContext", length = 1, callback = element::canvas_get_context_callback)]
@@ -115,21 +115,19 @@ struct HtmlCanvasElementPrototypeAccessorsDeclaration {
     transfer_control_to_offscreen: (),
 }
 
-/// 为暂未实现的 Canvas API 保留 receiver 校验，合法调用返回 `undefined`。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收返回值。
-/// 返回值为 `undefined`；非 HTMLCanvasElement receiver 会抛出 `TypeError`。
-/// 调用注意事项：该占位不执行媒体流捕获或 Blob 编码。
-fn html_canvas_stub_callback<'s>(
+/// `canvas.captureStream()`；非 HTMLCanvasElement receiver 抛 TypeError。
+fn html_canvas_capture_stream_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     if !web_api_interfaces::HTMLCanvasElement::is_instance(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
-    rv.set_undefined();
+    if let Some(stream) = super::constructors::data_objects::media::canvas_capture_stream(scope, args.this(), args.get(0)) {
+        rv.set(stream.into());
+    }
 }
 
 #[derive(
@@ -195,6 +193,7 @@ mod path;
 mod profile;
 mod state;
 mod transform;
+pub(in crate::context_bootstrap) use transform::canvas_pattern_set_transform_callback;
 mod webgl;
 mod webgl_glsl;
 mod webgl_state;
@@ -205,6 +204,7 @@ pub(crate) use backing_store::{
     reset_html_canvas_backing_store_for_dimension_assignment,
 };
 pub(crate) use constructors::offscreen_canvas_constructor_callback;
+pub(in crate::context_bootstrap) use context2d::is_canvas_image_source;
 pub(crate) use context2d::{
     canvas_context_arc_callback, canvas_context_arc_to_callback,
     canvas_context_canvas_getter_callback,
@@ -244,7 +244,8 @@ pub(crate) use context2d::{
     canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback,
     canvas_gradient_add_color_stop_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback,
 };
-pub(crate) use image_bitmap::window_create_image_bitmap_callback;
+pub(crate) use image_bitmap::{build_image_bitmap_object, image_source_size, detach_image_bitmap, image_bitmap_clone_payload, window_create_image_bitmap_callback};
+pub(crate) use offscreen::{build_transferred_offscreen_canvas, detach_offscreen_canvas, offscreen_canvas_transfer_size, OffscreenCanvasTransferError};
 pub(crate) use objects::{
     build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
     build_webgl_context_object, build_webgl2_context_object,

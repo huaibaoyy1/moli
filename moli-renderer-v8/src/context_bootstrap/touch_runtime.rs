@@ -109,7 +109,7 @@ struct TouchListPrototypeDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TouchUiEventInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
@@ -156,10 +156,8 @@ struct TouchEventPrototypeDeclaration {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Touch")]
 struct TouchConstructorArgs<'s> {
-    #[webidl(
-        required
-    )]
-    init: v8::Local<'s, v8::Object>,
+    #[webidl(required, dictionary)]
+    init: TouchInitMembers<'s>,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -172,18 +170,14 @@ struct TouchListItemArgs {
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "TouchInit")]
 struct TouchInitMembers<'s> {
-    #[webidl(required)]
-    identifier: i32,
-    #[webidl(required, interface = web_api_interfaces::EventTarget)]
-    target: v8::Local<'s, v8::Object>,
-    #[webidl(converter = "double", default = 0.0)]
-    screen_x: f64,
-    #[webidl(converter = "double", default = 0.0)]
-    screen_y: f64,
     #[webidl(converter = "double", default = 0.0)]
     client_x: f64,
     #[webidl(converter = "double", default = 0.0)]
     client_y: f64,
+    #[webidl(converter = "double", default = 0.0)]
+    force: f64,
+    #[webidl(required)]
+    identifier: i32,
     #[webidl(converter = "double", default = 0.0)]
     page_x: f64,
     #[webidl(converter = "double", default = 0.0)]
@@ -195,7 +189,11 @@ struct TouchInitMembers<'s> {
     #[webidl(converter = "double", default = 0.0)]
     rotation_angle: f64,
     #[webidl(converter = "double", default = 0.0)]
-    force: f64,
+    screen_x: f64,
+    #[webidl(converter = "double", default = 0.0)]
+    screen_y: f64,
+    #[webidl(required, interface = web_api_interfaces::EventTarget)]
+    target: v8::Local<'s, v8::Object>,
 }
 
 fn touch_getter<'s>(
@@ -289,8 +287,7 @@ fn initialize_touch_ui_event<'s>(
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) {
-    let view = touch_event_init_value(scope, init, "view")
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into());
+    let view = touch_event_init_value(scope, init, "view").unwrap_or_else(|| v8::null(scope).into());
     let detail = init
         .and_then(|object| object.get(scope, v8str(scope, "detail").into()))
         .filter(|value| !value.is_null_or_undefined())
@@ -319,16 +316,14 @@ pub(in crate::context_bootstrap) fn touch_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let touch = args.this();
+    if args.length() > 0 && !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'TouchInit'.");
+        return;
+    }
     let Some(parsed_args) = webidl::parse_args::<TouchConstructorArgs>(scope, &args) else {
         return;
     };
-    let init = match webidl::parse_dictionary_object::<TouchInitMembers>(scope, parsed_args.init) {
-        Ok(init) => init,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
+    let init = parsed_args.init;
 
     TouchObjectDeclaration::new(
         f64::from(init.identifier),
@@ -367,7 +362,7 @@ pub(in crate::context_bootstrap) fn build_touch_list<'s>(
         .expect("TouchList declaration should bind");
     for index in 0..length {
         if let Some(item) = source.and_then(|source| source.get_index(scope, index)) {
-            let _ = list.set_index(scope, index, item);
+            let _ = list.set_own_index(scope, index, item);
         }
     }
 

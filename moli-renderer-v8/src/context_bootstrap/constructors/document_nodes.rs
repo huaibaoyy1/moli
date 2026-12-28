@@ -1,4 +1,5 @@
 use super::*;
+use crate::native_bridge::document::{NewNodeKind, new_document_node};
 use crate::webidl;
 
 #[derive(webidl::WebIdlArgs)]
@@ -33,7 +34,7 @@ pub(in crate::context_bootstrap) fn document_fragment_constructor_callback(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "DocumentFragment") { return; }
-    if let Some(value) = call_current_document_method(scope, "createDocumentFragment", &[]) {
+    if let Some(value) = new_document_node(scope, NewNodeKind::Fragment) {
         rv.set(value);
         return;
     }
@@ -57,7 +58,7 @@ pub(in crate::context_bootstrap) fn text_constructor_callback<'s>(
         rv.set_undefined();
         return;
     };
-    if let Some(value) = call_current_document_method(scope, "createTextNode", &[data]) {
+    if let Some(value) = new_document_node(scope, NewNodeKind::Text(&parsed.data)) {
         rv.set(value);
         return;
     }
@@ -81,7 +82,7 @@ pub(in crate::context_bootstrap) fn comment_constructor_callback<'s>(
         rv.set_undefined();
         return;
     };
-    if let Some(value) = call_current_document_method(scope, "createComment", &[data]) {
+    if let Some(value) = new_document_node(scope, NewNodeKind::Comment(&parsed.data)) {
         rv.set(value);
         return;
     }
@@ -89,21 +90,4 @@ pub(in crate::context_bootstrap) fn comment_constructor_callback<'s>(
         Some(value) => rv.set(value),
         None => rv.set_undefined(),
     }
-}
-
-fn call_current_document_method<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    method_name: &str,
-    args: &[v8::Local<'s, v8::Value>],
-) -> Option<v8::Local<'s, v8::Value>> {
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let scope = try_catch.init();
-    let global = scope.get_current_context().global(&scope);
-    let document_key = v8str(&scope, "document");
-    let document = global.get(&scope, document_key.into())?;
-    let document = v8::Local::<v8::Object>::try_from(document).ok()?;
-    let method_key = v8_string(&scope, method_name)?;
-    let method = document.get(&scope, method_key.into())?;
-    let method = v8::Local::<v8::Function>::try_from(method).ok()?;
-    method.call(&scope, document.into(), args)
 }

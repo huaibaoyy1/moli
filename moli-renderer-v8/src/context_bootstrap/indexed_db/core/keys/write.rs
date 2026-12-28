@@ -1,11 +1,13 @@
 use super::*;
 
+mod check;
 mod clone;
 mod extraction;
 mod injection;
 mod prepare;
 
-use self::clone::clone_js_value;
+pub(in crate::context_bootstrap::indexed_db) use self::check::require_write_key;
+pub(in crate::context_bootstrap::indexed_db) use self::clone::clone_js_value;
 use self::injection::inject_key_path_into_value;
 
 pub(in crate::context_bootstrap::indexed_db) use self::extraction::{

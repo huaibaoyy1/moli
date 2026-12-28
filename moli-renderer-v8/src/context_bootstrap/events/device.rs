@@ -6,7 +6,7 @@ use super::{
     initialize_event_wrapper, new_event_state, set_event_private_value,
 };
 use crate::{
-    util::{get_private_value, new_null_prototype_object, throw_type_error, v8str},
+    util::{get_private_value, new_null_prototype_object, v8str},
     web_api_interfaces, webidl,
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
@@ -296,6 +296,14 @@ enum DeviceEventKind {
 }
 
 impl DeviceEventKind {
+    /// 构造参数所用的 IDL 字典名。
+    fn init_name(self) -> &'static str {
+        match self {
+            Self::Orientation => "DeviceOrientationEventInit",
+            Self::Motion => "DeviceMotionEventInit",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Orientation => "DeviceOrientationEvent",
@@ -365,7 +373,7 @@ fn device_event_constructor<'s>(
         return;
     };
     let dictionary =
-        match webidl::dictionary_arg(&args, 1, webidl::Context::argument(kind.name(), 2)) {
+        match webidl::dictionary_arg(&args, 1, kind.init_name(), webidl::Context::argument(kind.name(), 2)) {
             Ok(dictionary) => dictionary.unwrap_or_else(|| new_null_prototype_object(scope)),
             Err(error) => {
                 webidl::throw_error(scope, &error);

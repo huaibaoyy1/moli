@@ -368,6 +368,75 @@ fn upgrade_transaction_can_persist_index_metadata() {
 }
 
 #[test]
+fn renamed_store_and_index_keep_records_and_roll_back_on_abort() {
+    let dir = TestDir::new();
+    let mut manager = IndexedDbManager::new(&dir.path).expect("manager should be created");
+    let open = |manager: &mut IndexedDbManager, version| {
+        manager
+            .open(OpenOptions {
+                origin: "https://example.com".to_owned(),
+                name: "app".to_owned(),
+                version,
+            })
+            .expect("open should succeed")
+    };
+    let options = || IndexOptions {
+        key_path: KeyPath::from("id"),
+        unique: false,
+        multi_entry: false,
+    };
+    let opened = open(&mut manager, Some(1));
+    let upgrade = opened.upgrade_transaction.expect("upgrade transaction should exist");
+    for name in ["a", "b"] {
+        manager
+            .create_object_store(upgrade, name, ObjectStoreOptions::default())
+            .expect("store should be created");
+    }
+    for name in ["i", "j"] {
+        manager.create_index(upgrade, "a", name, options()).expect("index should be created");
+    }
+    manager
+        .put(upgrade, "a", Some(Key::from("k")), b"value".to_vec())
+        .expect("record should be stored");
+    assert!(matches!(
+        manager.rename_object_store(upgrade, "a", "b"),
+        Err(IndexedDbError::Constraint(_))
+    ));
+    assert!(matches!(
+        manager.rename_index(upgrade, "a", "i", "j"),
+        Err(IndexedDbError::Constraint(_))
+    ));
+    manager.rename_object_store(upgrade, "a", "c").expect("store should be renamed");
+    manager.rename_object_store(upgrade, "c", "c").expect("same name is a no-op");
+    manager.rename_index(upgrade, "c", "i", "n").expect("index should be renamed");
+    assert!(matches!(
+        manager.rename_object_store(upgrade, "a", "d"),
+        Err(IndexedDbError::NotFound(_))
+    ));
+    manager.commit_transaction(upgrade).expect("upgrade commit should succeed");
+    manager.close_database(opened.database).expect("database should close");
+
+    let opened = open(&mut manager, Some(2));
+    let upgrade = opened.upgrade_transaction.expect("upgrade transaction should exist");
+    manager.rename_object_store(upgrade, "c", "z").expect("store should be renamed");
+    manager.abort_transaction(upgrade).expect("upgrade should abort");
+
+    let mut reopened_manager = IndexedDbManager::new(&dir.path).expect("manager should reopen");
+    let reopened = open(&mut reopened_manager, None);
+    let info = reopened_manager
+        .object_store_info(reopened.database, "c")
+        .expect("renamed store should persist");
+    assert_eq!(info.index_names, vec!["j".to_owned(), "n".to_owned()]);
+    let read = reopened_manager
+        .begin_transaction(reopened.database, &["c".to_owned()], TransactionMode::ReadOnly)
+        .expect("read transaction should start");
+    assert!(matches!(
+        reopened_manager.get(read, "c", &Key::from("k")),
+        Ok(RequestOutcome::Value(Some(_)))
+    ));
+}
+
+#[test]
 fn index_key_path_may_be_empty_string() {
     let dir = TestDir::new();
     let mut manager = IndexedDbManager::new(&dir.path).expect("manager should be created");
@@ -1660,4 +1729,32 @@ fn auto_increment_rejects_exhausted_safe_integer_range() {
         .generate_key(tx, "items")
         .expect_err("generate_key should fail once the safe integer range is exhausted");
     assert!(matches!(error, IndexedDbError::Constraint(_)));
+}
+
+/// 晚提交的事务不得用开始时的快照覆盖别的事务已提交的内容。
+#[test]
+fn late_commits_do_not_overwrite_other_transactions() {
+    let dir = TestDir::new();
+    let mut manager = IndexedDbManager::new(&dir.path).expect("manager should be created");
+    let opened = manager
+        .open(OpenOptions { origin: "https://example.com".to_owned(), name: "app".to_owned(), version: Some(1) })
+        .expect("open should succeed");
+    let upgrade = opened.upgrade_transaction.expect("upgrade transaction should exist");
+    for name in ["a", "b"] {
+        manager.create_object_store(upgrade, name, ObjectStoreOptions::default()).expect("store should be created");
+    }
+    manager.commit_transaction(upgrade).expect("upgrade commit should succeed");
+    let begin = |manager: &mut IndexedDbManager, name: &str, mode| {
+        manager.begin_transaction(opened.database, &[name.to_owned()], mode).expect("transaction should start")
+    };
+
+    let read = begin(&mut manager, "a", TransactionMode::ReadOnly);
+    let write = begin(&mut manager, "b", TransactionMode::ReadWrite);
+    manager.put(write, "b", Some(Key::from("k")), b"new".to_vec()).expect("record should be stored");
+    manager.commit_transaction(write).expect("write commit should succeed");
+    manager.commit_transaction(read).expect("read commit should succeed");
+    assert!(manager.commit_transaction(read).is_err());
+
+    let check = begin(&mut manager, "b", TransactionMode::ReadOnly);
+    assert!(matches!(manager.get(check, "b", &Key::from("k")), Ok(RequestOutcome::Value(Some(_)))));
 }

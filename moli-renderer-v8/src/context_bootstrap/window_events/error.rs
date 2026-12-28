@@ -2,7 +2,7 @@ use super::*;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct ErrorEventInitDeclaration<'scope> {
     #[webapi(data_property, enumerable)]
     cancelable: bool,
@@ -18,42 +18,6 @@ struct ErrorEventInitDeclaration<'scope> {
     colno: u32,
     #[webapi(data_property, enumerable)]
     error: v8::Local<'scope, v8::Value>,
-}
-
-const BODY_ONERROR_RESOLUTION_GUARD_SLOT: &str = "__moliBodyOnerrorResolutionGuard";
-
-pub(super) fn ensure_window_reflecting_body_onerror_handler(scope: &mut v8::PinScope<'_, '_>) {
-    let global = scope.get_current_context().global(scope);
-    if get_private_value(scope, global, WINDOW_ONERROR_SLOT)
-        .is_some_and(|handler| handler.is_function())
-    {
-        return;
-    }
-    if get_private_value(scope, global, BODY_ONERROR_RESOLUTION_GUARD_SLOT)
-        .is_some_and(|value| value.boolean_value(scope))
-    {
-        return;
-    }
-    set_private_value(
-        scope,
-        global,
-        BODY_ONERROR_RESOLUTION_GUARD_SLOT,
-        v8::Boolean::new(scope, true).into(),
-    );
-    let body = global
-        .get(scope, v8str(scope, "document").into())
-        .and_then(|document| v8::Local::<v8::Object>::try_from(document).ok())
-        .and_then(|document| document.get(scope, v8str(scope, "body").into()))
-        .and_then(|body| v8::Local::<v8::Object>::try_from(body).ok());
-    if let Some(body) = body {
-        let _ = body.get(scope, v8str(scope, "onerror").into());
-    }
-    set_private_value(
-        scope,
-        global,
-        BODY_ONERROR_RESOLUTION_GUARD_SLOT,
-        v8::Boolean::new(scope, false).into(),
-    );
 }
 
 struct ReportedExceptionDetails {
@@ -136,7 +100,6 @@ pub(crate) fn dispatch_window_error_event_with_details<'s>(
     colno: u32,
     error_value: Option<v8::Local<'s, v8::Value>>,
 ) -> std::result::Result<(), String> {
-    ensure_window_reflecting_body_onerror_handler(scope);
     let error_value = error_value.unwrap_or_else(|| v8::null(scope).into());
 
     let message = v8_string(scope, message)

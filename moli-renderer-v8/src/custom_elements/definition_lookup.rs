@@ -89,6 +89,13 @@ impl CustomElementStore {
             })
     }
 
+    /// 元素已定义但通过 `disabledFeatures` 关闭了 internals。
+    pub(crate) fn definition_disables_internals_for_handle(&self, host_ptr: *mut JsContextHost, handle: DomHandle) -> bool {
+        definition_name_for_handle(host_ptr, handle)
+            .and_then(|name| self.definitions.get(&name))
+            .is_some_and(|definition| definition.disables_internals)
+    }
+
     pub(super) fn definition_for_handle(
         &self,
         host_ptr: *mut JsContextHost,

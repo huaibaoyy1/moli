@@ -19,10 +19,8 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
     let Some(parsed) = webidl::parse_args::<IdbTransactionObjectStoreArgs>(scope, &args) else {
         return;
     };
-    if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_ACTIVE_SLOT)
-        .unwrap_or(false)
-    {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+    if transaction_is_finished(scope, transaction) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, TRANSACTION_FINISHED, "InvalidStateError");
         return;
     }
     let name = parsed.name;
@@ -30,11 +28,19 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_transaction_object_store_cal
         rv.set_undefined();
         return;
     };
-    let Some(info) = object_store_info_from_database_metadata(scope, database, &name) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The requested object store was not found.", "NotFoundError");
+    let in_scope = object_property_as_object(scope, transaction, "objectStoreNames")
+        .is_some_and(|names| dom_string_list_values(scope, names).contains(&name));
+    let Some(info) = object_store_info_from_database_metadata(scope, database, &name)
+        .filter(|_| in_scope)
+    else {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The specified object store was not found.", "NotFoundError");
         return;
     };
-    if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
+    if let Some(store) = cached_idb_child(scope, transaction, &name) {
+        rv.set(store.into());
+    } else if let Some(store) = create_object_store_object(scope, database, transaction, &info) {
+        remember_idb_child(scope, transaction, &name, store);
+        crate::context_bootstrap::indexed_db::record_indexed_db_upgrade_object(scope, database, store, Some(&name));
         rv.set(store.into());
     } else {
         rv.set_undefined();

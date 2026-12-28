@@ -212,22 +212,25 @@ struct WindowIdentityAccessorsDeclaration {
 
     #[webapi(
         accessor_property,
-        getter = window_onerror_getter_function,
-        setter = window_onerror_setter_function
+        getter = window_event_handler_getter_function,
+        setter = window_event_handler_setter_function,
+        data = v8str(scope, "onerror")
     )]
     onerror: (),
 
     #[webapi(
         accessor_property,
-        getter = window_onunhandledrejection_getter_function,
-        setter = window_onunhandledrejection_setter_function
+        getter = window_event_handler_getter_function,
+        setter = window_event_handler_setter_function,
+        data = v8str(scope, "onunhandledrejection")
     )]
     onunhandledrejection: (),
 
     #[webapi(
         accessor_property,
-        getter = window_onrejectionhandled_getter_function,
-        setter = window_onrejectionhandled_setter_function
+        getter = window_event_handler_getter_function,
+        setter = window_event_handler_setter_function,
+        data = v8str(scope, "onrejectionhandled")
     )]
     onrejectionhandled: (),
 }

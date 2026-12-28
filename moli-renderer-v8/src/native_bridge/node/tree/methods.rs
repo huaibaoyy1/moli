@@ -84,6 +84,10 @@ pub(in crate::native_bridge) fn node_is_equal_node_callback<'s>(
         rv.set_bool(false);
         return;
     };
+    if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) {
+        rv.set_bool(crate::native_bridge::document::attrs_are_equal(scope, args.this(), other));
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "isEqualNode");
@@ -120,6 +124,10 @@ pub(in crate::native_bridge) fn node_compare_document_position_callback<'s>(
         return;
     };
 
+    if let Some(position) = attr_document_position(scope, args.this(), parsed.node) {
+        rv.set(v8::Integer::new_from_unsigned(scope, position).into());
+        return;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {
         throw_incompatible_method_receiver(scope, "Node", "compareDocumentPosition");
@@ -155,6 +163,25 @@ pub(in crate::native_bridge) fn node_compare_document_position_callback<'s>(
         )
         .into(),
     );
+}
+
+/// 任一方是 Attr 时的位置关系：Attr 按所属元素参与比较；两方都不是 Attr 时返回 `None`。
+fn attr_document_position<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, other: v8::Local<'s, v8::Object>) -> Option<u32> {
+    use crate::native_bridge::document::{attr_owner_element, is_attr_node_value};
+    const DISCONNECTED: u32 = 0x01 | 0x20;
+    let (this_is_attr, other_is_attr) = (is_attr_node_value(scope, this.into()), is_attr_node_value(scope, other.into()));
+    if !this_is_attr && !other_is_attr { return None; }
+    if this == other { return Some(0); }
+    let this_owner = if this_is_attr { attr_owner_element(scope, this) } else { Some(this) };
+    let other_owner = if other_is_attr { attr_owner_element(scope, other) } else { Some(other) };
+    let (Some(this_owner), Some(other_owner)) = (this_owner, other_owner) else { return Some(DISCONNECTED | disconnected_order_bit(this, other)) };
+    if this_owner == other_owner {
+        // 同一元素：属性之间次序由实现决定，属性与元素之间是包含关系。
+        return Some(match (this_is_attr, other_is_attr) { (true, true) => 0x20 | disconnected_order_bit(this, other), (true, false) => 0x08 | 0x02, _ => 0x10 | 0x04 });
+    }
+    let position = crate::util::call_native_callback(scope, node_compare_document_position_callback, this_owner, &[other_owner.into()])?;
+    let position = position.uint32_value(scope)?;
+    Some(position)
 }
 
 /// Stable PRECEDING/FOLLOWING choice for two disconnected nodes.
@@ -311,7 +338,8 @@ pub(in crate::native_bridge) fn node_lookup_namespace_uri_callback<'s>(
                 let raw = s.to_rust_string_lossy(scope);
                 if raw.is_empty() { None } else { Some(raw) }
             }
-            None => None,
+            // 转换抛出的异常留给页面。
+            None => return,
         }
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -324,12 +352,20 @@ pub(in crate::native_bridge) fn node_lookup_namespace_uri_callback<'s>(
     }
 }
 
-pub(in crate::native_bridge) fn node_is_default_namespace_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
+pub(in crate::native_bridge) fn node_is_default_namespace_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
+    let attr = crate::native_bridge::document::is_attr_node_value(scope, args.this().into());
+    let receiver = if attr { crate::native_bridge::document::attr_owner_element(scope, args.this()) } else { Some(args.this()) };
+    let Some(receiver) = receiver else {
+        // 没有所属元素的 Attr 默认命名空间为空。
+        let input = args.get(0);
+        if input.is_null_or_undefined() { rv.set_bool(true); } else if let Some(text) = input.to_string(scope) { rv.set_bool(text.length() == 0); }
+        return;
+    };
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver)
     else {
         throw_incompatible_method_receiver(scope, "Node", "isDefaultNamespace");
         rv.set_bool(false);
@@ -344,7 +380,8 @@ pub(in crate::native_bridge) fn node_is_default_namespace_callback(
                 let raw = s.to_rust_string_lossy(scope);
                 if raw.is_empty() { None } else { Some(raw) }
             }
-            None => None,
+            // 转换抛出的异常留给页面。
+            None => return,
         }
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -352,12 +389,19 @@ pub(in crate::native_bridge) fn node_is_default_namespace_callback(
     rv.set_bool(default_namespace.as_deref() == namespace.as_deref());
 }
 
-pub(in crate::native_bridge) fn node_lookup_prefix_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
+pub(in crate::native_bridge) fn node_lookup_prefix_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
+    let attr = crate::native_bridge::document::is_attr_node_value(scope, args.this().into());
+    let receiver = if attr { crate::native_bridge::document::attr_owner_element(scope, args.this()) } else { Some(args.this()) };
+    let Some(receiver) = receiver else {
+        let input = args.get(0);
+        if input.is_null_or_undefined() || input.to_string(scope).is_some() { rv.set_null(); }
+        return;
+    };
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, receiver)
     else {
         throw_incompatible_method_receiver(scope, "Node", "lookupPrefix");
         rv.set_null();
@@ -372,7 +416,8 @@ pub(in crate::native_bridge) fn node_lookup_prefix_callback(
                 let raw = s.to_rust_string_lossy(scope);
                 if raw.is_empty() { None } else { Some(raw) }
             }
-            None => None,
+            // 转换抛出的异常留给页面。
+            None => return,
         }
     };
     let Some(namespace) = namespace else {
@@ -438,6 +483,7 @@ pub(in crate::native_bridge) fn node_get_root_node_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !crate::util::is_dictionary_argument(scope, args.get(0), "GetRootNodeOptions") { return; }
     if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { rv.set(args.this().into()); return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {

@@ -130,6 +130,16 @@ fn set_receiver_window_alias<'s>(
     );
 }
 
+/// 窗口的父窗口；顶层窗口返回自身，不读网页可改写的 `parent`。
+pub(crate) fn window_parent_object<'s>(scope: &mut v8::PinScope<'s, '_>, window: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    window_hidden_value(scope, window, WINDOW_PARENT_SLOT).and_then(|parent| v8::Local::<v8::Object>::try_from(parent).ok())
+}
+
+/// 记录不经窗口模板创建的窗口对象的父窗口。
+pub(crate) fn set_window_parent_object(scope: &mut v8::PinScope<'_, '_>, window: v8::Local<'_, v8::Object>, parent: v8::Local<'_, v8::Object>) {
+    set_private_value(scope, window, WINDOW_PARENT_SLOT, parent.into());
+}
+
 pub(crate) fn window_opener_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

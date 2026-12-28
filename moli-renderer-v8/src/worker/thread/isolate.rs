@@ -48,6 +48,7 @@ impl WorkerIsolateState {
         isolate.set_host_import_module_with_phase_dynamically_callback(
             worker_dynamic_import_with_phase_callback,
         );
+        isolate.set_allow_wasm_code_generation_callback(crate::script_vm::wasm_code_generation_check_callback);
         isolate.set_modify_code_generation_from_strings_callback(
             crate::script_vm::string_code_generation_check_callback,
         );

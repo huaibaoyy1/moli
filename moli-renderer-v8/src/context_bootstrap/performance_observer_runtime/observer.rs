@@ -42,13 +42,6 @@ struct PerformanceObserverConstructorArgs {
     callback: webidl::WebIdlCallbackFunction,
 }
 
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "PerformanceObserver.observe")]
-struct PerformanceObserverObserveArgs<'s> {
-    #[webidl(required)]
-    options: v8::Local<'s, v8::Object>,
-}
-
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "PerformanceObserverInit")]
 struct PerformanceObserverInit {
@@ -105,11 +98,15 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(parsed) = webidl::parse_args::<PerformanceObserverObserveArgs>(scope, &args) else {
-        return;
+    let options = match webidl::dictionary_value(args.get(0), "PerformanceObserverInit", webidl::Context::argument("", 1)) {
+        Ok(options) => options.unwrap_or_else(|| v8::Object::new(scope)),
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let init =
-        match webidl::parse_dictionary_object::<PerformanceObserverInit>(scope, parsed.options) {
+        match webidl::parse_dictionary_object::<PerformanceObserverInit>(scope, options) {
             Ok(init) => init,
             Err(error) => {
                 webidl::throw_error(scope, &error);
@@ -121,7 +118,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
     if has_entry_types_member && has_type_member {
         throw_type_error(
             scope,
-            "PerformanceObserver.observe options must not include both type and entryTypes.",
+            "An observe() call must not include both entryTypes and type arguments.",
         );
         return;
     }
@@ -141,7 +138,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
         webidl::throw_dom_exception(
             scope,
             "InvalidModificationError",
-            "This PerformanceObserver has performed observe({type: ...}) and cannot observe entryTypes.",
+            "This PerformanceObserver has performed observe({type:...}, therefore it cannot perform observe({entryTypes:...})",
         );
         return;
     }
@@ -149,7 +146,7 @@ pub(in crate::context_bootstrap) fn performance_observer_observe_callback<'s>(
         webidl::throw_dom_exception(
             scope,
             "InvalidModificationError",
-            "This PerformanceObserver has performed observe({entryTypes: ...}) and cannot observe type.",
+            "This observer has performed observe({entryTypes:...}, therefore it cannot perform observe({type:...})",
         );
         return;
     }

@@ -90,6 +90,16 @@ fn build_navigator_connection<'s>(
     Ok(connection)
 }
 
+/// 窗口的 `ServiceWorkerContainer`，尚未创建时创建；不经过网页可改写的 `navigator.serviceWorker`。
+pub(in crate::context_bootstrap) fn window_service_worker_container<'s>(scope: &mut v8::PinScope<'s, '_>, window: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    use crate::context_bootstrap::window_lazy_surface::{WindowLazySurface, ensure_window_lazy_surface_object};
+    // 轻量弹窗的 navigator 直接存在窗口对象上，不走延迟创建。
+    let navigator = get_private_value(scope, window, WINDOW_NAVIGATOR_SLOT).and_then(|navigator| v8::Local::<v8::Object>::try_from(navigator).ok());
+    let navigator = match navigator { Some(navigator) => navigator, None => ensure_window_lazy_surface_object(scope, window, WindowLazySurface::Navigator).ok()? };
+    let backing = get_private_value(scope, navigator, NAVIGATOR_RUNTIME_DATA_SLOT).and_then(|backing| v8::Local::<v8::Object>::try_from(backing).ok())?;
+    v8::Local::<v8::Object>::try_from(ensure_navigator_subobject(scope, backing, NavigatorSubobject::ServiceWorker).ok()?).ok()
+}
+
 fn build_service_worker_container<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner_child: Option<DomHandle>,

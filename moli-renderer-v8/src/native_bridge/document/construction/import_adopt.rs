@@ -158,6 +158,7 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if detached_document_receiver_kind(scope, &args).is_some() {
+        if args.length() > 0 && !crate::native_bridge::node::require_node_argument(scope, &args, 0, false) { return; }
         detached_adopt_node_method_callback(scope, args, rv);
         return;
     }
@@ -169,6 +170,20 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
         rv.set_null();
         return;
     }
+    let node_type = v8::Local::<v8::Object>::try_from(args.get(0))
+        .ok()
+        .and_then(|node| crate::native_bridge::node_type_number(scope, node));
+    match node_type {
+        None => {
+            crate::util::throw_type_error(scope, "parameter 1 is not of type 'Node'.");
+            return;
+        }
+        Some(9) => {
+            throw_dom_exception(scope, "NotSupportedError", 9, "The node provided is of type '#document', which may not be adopted.");
+            return;
+        }
+        Some(_) => {}
+    }
     let Some(node) = node_arg_handle(scope, runtime_ptr, args.get(0)) else {
         if let Ok(node) = v8::Local::<v8::Object>::try_from(args.get(0)) {
             if object_is_shadow_root(scope, node) {
@@ -177,15 +192,6 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
                     "HierarchyRequestError",
                     3,
                     "The node provided is a shadow root, which may not be adopted.",
-                );
-                return;
-            }
-            if detached_node_type(scope, node) == Some(9) {
-                throw_dom_exception(
-                    scope,
-                    "NotSupportedError",
-                    9,
-                    "The node provided is of type '#document', which may not be adopted.",
                 );
                 return;
             }

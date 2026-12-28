@@ -1371,6 +1371,87 @@ async fn audio_worklet_add_module_rejects_user_dynamic_import_without_fetching_d
     .await;
 }
 
+/// 期望值取自 Chrome 156：全局名字、处理器构造、参数映射与 `processorerror`。
+#[tokio::test]
+async fn audio_worklet_global_scope_and_processor_match_chrome() {
+    run_page_vm_async_test(async move {
+        let document_url = Url::parse("https://audio-worklet-global.test/page.html").expect("document url");
+        let mut page_vm = test_page_vm_with_document_url(document_url);
+        let local_executor = page_vm.local_executor.clone();
+        let result = local_executor
+            .run(async move {
+                page_vm.vm_mut().eval(
+                    r#"
+                    (() => {
+                        globalThis.__workletProbe = null;
+                        const report = (error) => String(error && error.message || error);
+                        const context = new AudioContext({ sampleRate: 44100 });
+                        const moduleSource = `
+                            const names = Object.getOwnPropertyNames(globalThis);
+                            const attempt = (action) => { try { action(); return "ok"; } catch (error) { return error.name + ": " + error.message; } };
+                            const info = {
+                                tag: String(globalThis),
+                                names: names.slice(names.indexOf("isNaN") + 1).join(),
+                                absent: ["self", "postMessage", "setTimeout", "fetch", "navigator", "DOMException", "SharedArrayBuffer"].filter((name) => name in globalThis).join(),
+                                values: [currentFrame, currentTime, sampleRate, renderQuantumSize],
+                                direct: attempt(() => new AudioWorkletProcessor()),
+                                empty: attempt(() => registerProcessor("", class {})),
+                                arrow: attempt(() => registerProcessor("arrow", () => {})),
+                                range: attempt(() => registerProcessor("range", class { static get parameterDescriptors() { return [{ name: "a", defaultValue: 5, maxValue: 1 }]; } })),
+                            };
+                            registerProcessor("probe", class extends AudioWorkletProcessor {
+                                static get parameterDescriptors() { return [{ name: "gain", defaultValue: 0.5, minValue: 0, maxValue: 2, automationRate: "k-rate" }]; }
+                                constructor(options) {
+                                    super();
+                                    this.port.postMessage({ ...info, own: Reflect.ownKeys(this).join(), options: JSON.stringify(options), twice: attempt(() => new AudioWorkletProcessor()), duplicate: attempt(() => registerProcessor("probe", class {})) });
+                                }
+                            });
+                            registerProcessor("broken", class extends AudioWorkletProcessor { constructor() { super(); throw new Error("no"); } });
+                        `;
+                        (async () => {
+                            await context.audioWorklet.addModule("data:text/javascript," + encodeURIComponent(moduleSource));
+                            const node = new AudioWorkletNode(context, "probe", { parameterData: { gain: 1 }, processorOptions: { a: 1 } });
+                            const message = await new Promise((resolve) => { node.port.onmessage = (event) => resolve(event.data); });
+                            const params = [...node.parameters].map(([name, param]) => [name, param.value, param.defaultValue, param.minValue, param.maxValue, param.automationRate].join());
+                            const broken = new AudioWorkletNode(context, "broken");
+                            const event = await new Promise((resolve) => { broken.onprocessorerror = resolve; });
+                            let ports;
+                            try { new AudioWorkletNode(context, "probe", { numberOfInputs: 0, numberOfOutputs: 0 }); } catch (error) { ports = report(error); }
+                            return { message, params, size: node.parameters.size, iterator: String(node.parameters.keys()), event: [event.type, event.message, event.isTrusted].join(), ports };
+                        })().then((value) => { globalThis.__workletProbe = JSON.stringify(value); }, (error) => { globalThis.__workletProbe = "error:" + report(error); });
+                    })()
+                    "#,
+                )?;
+                drive_websocket_until_done(&mut page_vm, "String(globalThis.__workletProbe !== null)", "AudioWorklet global probe should complete").await?;
+                page_vm.vm_mut().eval("globalThis.__workletProbe")
+            })
+            .await
+            .expect("AudioWorklet global probe should run on owner lane");
+
+        let value: serde_json::Value = serde_json::from_str(&result).unwrap_or_else(|_| panic!("unexpected probe result: {result}"));
+        let message = &value["message"];
+        assert_eq!(message["tag"], "[object AudioWorkletGlobalScope]");
+        assert_eq!(message["names"], "console,QuotaExceededError,WritableStreamDefaultWriter,WritableStreamDefaultController,WritableStream,WorkletGlobalScope,UserActivation,TransformStreamDefaultController,TransformStream,ReadableStreamDefaultReader,ReadableStreamDefaultController,ReadableStreamBYOBRequest,ReadableStreamBYOBReader,ReadableStream,ReadableByteStreamController,MessagePort,MessageEvent,EventTarget,Event,CountQueuingStrategy,ByteLengthQueuingStrategy,AudioWorkletProcessor,AudioWorkletGlobalScope,currentFrame,currentTime,sampleRate,registerProcessor,Temporal,WebAssembly,renderQuantumSize");
+        assert_eq!(message["absent"], "");
+        assert_eq!(message["values"], serde_json::json!([0, 0, 44100, 128]));
+        let illegal = "TypeError: Failed to construct 'AudioWorkletProcessor': Illegal invocation of AudioWorkletProcessor constructor.";
+        assert_eq!(message["direct"], illegal);
+        assert_eq!(message["twice"], illegal);
+        assert_eq!(message["own"], "");
+        assert_eq!(message["options"], r#"{"numberOfInputs":1,"numberOfOutputs":1,"parameterData":{"gain":1},"processorOptions":{"a":1}}"#);
+        assert_eq!(message["empty"], "NotSupportedError: Failed to execute 'registerProcessor' on 'AudioWorkletGlobalScope': The processor name cannot be empty.");
+        assert_eq!(message["arrow"], "TypeError: Failed to execute 'registerProcessor' on 'AudioWorkletGlobalScope': The provided class definition of \"arrow\" AudioWorkletProcessor is not a constructor.");
+        assert_eq!(message["range"], "InvalidStateError: Failed to execute 'registerProcessor' on 'AudioWorkletGlobalScope': The default value, 5, in \"a\" parameterDescriptors() from the AudioWorkletProcessor is out of the range [-3.40282e+38, 1].");
+        assert_eq!(message["duplicate"], "NotSupportedError: Failed to execute 'registerProcessor' on 'AudioWorkletGlobalScope': An AudioWorkletProcessor with name:\"probe\" is already registered.");
+        assert_eq!(value["params"], serde_json::json!(["gain,1,0.5,0,2,k-rate"]));
+        assert_eq!(value["size"], 1);
+        assert_eq!(value["iterator"], "[object AudioParamMap Iterator]");
+        assert_eq!(value["event"], "error,broken invoking user-supplied constructor failed,true");
+        assert_eq!(value["ports"], "Failed to construct 'AudioWorkletNode': AudioWorkletNode cannot be created: Number of inputs and number of outputs cannot be both zero.");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn audio_worklet_add_module_resolves_after_top_level_throw_and_keeps_registered_processor() {
     run_page_vm_async_test(async move {

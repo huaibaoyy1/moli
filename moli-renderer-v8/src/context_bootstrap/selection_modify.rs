@@ -2,7 +2,7 @@ use super::selection::{first_text_descendant, last_text_descendant, text_length}
 use super::*;
 use crate::document_runtime::DomHandle;
 use crate::dom::native::NodeType;
-use crate::native_bridge::callback_value_dom_handle;
+use crate::native_bridge::{NodeTreeRelation, callback_value_dom_handle, character_data_text, node_type_number, related_node};
 use crate::native_bridge::element::contenteditable_editing_host;
 use crate::util::{context_host_ptr_from_global_bridge, node_wrapper_from_handle};
 
@@ -19,9 +19,9 @@ pub(super) fn selection_modify_target<'s>(
     {
         return result;
     }
-    let node_type = object_number_property(scope, node, "nodeType")? as u32;
+    let node_type = node_type_number(scope, node)?;
     if node_type == 3 {
-        let text = object_string_property(scope, node, "textContent").unwrap_or_default();
+        let text = character_data_text(scope, node).unwrap_or_default();
         let len = text.chars().count() as u32;
         let next_offset = match (direction, granularity) {
             ("forward", "character") if offset < len => offset + 1,
@@ -369,21 +369,24 @@ fn next_word_backward(text: &str, offset: usize) -> usize {
     index
 }
 
+/// 第 `index` 个子节点。
+fn child_at<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, index: u32) -> Option<v8::Local<'s, v8::Object>> {
+    let mut child = related_node(scope, node, NodeTreeRelation::FirstChild);
+    for _ in 0..index {
+        child = related_node(scope, child?, NodeTreeRelation::NextSibling);
+    }
+    child
+}
+
 fn next_text_position_after_boundary<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     node: v8::Local<'s, v8::Object>,
     offset: u32,
 ) -> Option<(v8::Local<'s, v8::Object>, u32)> {
-    let child_nodes = object_property_as_object(scope, node, "childNodes");
-    if let Some(child_nodes) = child_nodes {
-        let length = object_number_property(scope, child_nodes, "length").unwrap_or(0.0) as u32;
-        if offset < length
-            && let Some(child) = child_nodes.get_index(scope, offset)
-            && let Ok(child) = v8::Local::<v8::Object>::try_from(child)
-            && let Some(text) = first_text_descendant(scope, child)
-        {
-            return Some((text, 1.min(text_length(scope, text))));
-        }
+    if let Some(child) = child_at(scope, node, offset)
+        && let Some(text) = first_text_descendant(scope, child)
+    {
+        return Some((text, 1.min(text_length(scope, text))));
     }
     next_text_node_after(scope, node).map(|text| (text, 1.min(text_length(scope, text))))
 }
@@ -393,11 +396,8 @@ fn previous_text_position_before_boundary<'s>(
     node: v8::Local<'s, v8::Object>,
     offset: u32,
 ) -> Option<(v8::Local<'s, v8::Object>, u32)> {
-    let child_nodes = object_property_as_object(scope, node, "childNodes");
-    if let Some(child_nodes) = child_nodes
-        && offset > 0
-        && let Some(child) = child_nodes.get_index(scope, offset - 1)
-        && let Ok(child) = v8::Local::<v8::Object>::try_from(child)
+    if let Some(offset) = offset.checked_sub(1)
+        && let Some(child) = child_at(scope, node, offset)
         && let Some(text) = last_text_descendant(scope, child)
     {
         let len = text_length(scope, text);
@@ -415,11 +415,11 @@ fn next_text_node_after<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let mut current = node;
     loop {
-        if let Some(next_sibling) = object_property_as_object(scope, current, "nextSibling") {
+        if let Some(next_sibling) = related_node(scope, current, NodeTreeRelation::NextSibling) {
             return first_text_descendant(scope, next_sibling)
                 .or_else(|| next_text_node_after(scope, next_sibling));
         }
-        current = object_property_as_object(scope, current, "parentNode")?;
+        current = related_node(scope, current, NodeTreeRelation::ParentNode)?;
     }
 }
 
@@ -429,10 +429,10 @@ fn previous_text_node_before<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let mut current = node;
     loop {
-        if let Some(prev_sibling) = object_property_as_object(scope, current, "previousSibling") {
+        if let Some(prev_sibling) = related_node(scope, current, NodeTreeRelation::PreviousSibling) {
             return last_text_descendant(scope, prev_sibling)
                 .or_else(|| previous_text_node_before(scope, prev_sibling));
         }
-        current = object_property_as_object(scope, current, "parentNode")?;
+        current = related_node(scope, current, NodeTreeRelation::ParentNode)?;
     }
 }

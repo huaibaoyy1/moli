@@ -4,13 +4,14 @@ use std::pin::pin;
 use std::rc::Rc;
 
 use crate::exception_reporting::{
-    V8ExceptionReport, build_event_handler_exception_report, build_exception_report_without_stack,
+    V8ExceptionReport, build_exception_report,
 };
 use crate::module_runtime::{
     ModuleAttributesKey, ModuleImportPhase, WasmDependencyModuleMessages, WasmImportRecord,
     WasmModuleRecord, ensure_wasm_dependency_module_namespace_ready,
-    evaluate_wasm_synthetic_module, preserve_current_v8_module_exception, throw_wasm_link_error,
-    throw_wasm_synthetic_module_error, wasm_dependency_export_value,
+    evaluate_wasm_synthetic_module, preserve_current_v8_module_exception,
+    set_synthetic_default_export, throw_synthetic_module_error, throw_wasm_link_error,
+    wasm_dependency_export_value,
 };
 use crate::util::{get_private_value, set_private_value, v8_string, v8str};
 use crate::wasm_module_support::{
@@ -617,9 +618,8 @@ fn finish_worker_module_bootstrap(
         None => {
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
             let report =
-                build_event_handler_exception_report(scope, exception, message, stack_trace);
+                build_exception_report(scope, exception, message);
             return Err(Box::new((
                 report,
                 exception.map(|value| v8::Global::new(scope, value)),
@@ -631,8 +631,7 @@ fn finish_worker_module_bootstrap(
     let Some(value) = crate::script_execution::evaluate_module(scope, root_module) else {
         let exception = scope.exception();
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
-        let report = build_event_handler_exception_report(scope, exception, message, stack_trace);
+        let report = build_exception_report(scope, exception, message);
         return Err(Box::new((
             report,
             exception.map(|value| v8::Global::new(scope, value)),

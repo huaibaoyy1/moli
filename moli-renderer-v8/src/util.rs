@@ -1,15 +1,15 @@
 use super::document_runtime::DomHandle;
 use super::native_bridge::JsContextHost;
 pub use moli_v8_util::{
-    array_contains_strict, array_push_value, call_object_method, callback_data_index_value,
+    array_contains_strict, array_push_value, call_native_callback, call_object_method, callback_data_index_value,
     callback_data_item, constructor_object, constructor_prototype, constructor_prototype_object,
-    define_non_enumerable_static_bool_property, define_non_enumerable_static_property,
-    get_own_static_property, get_private_object, get_private_value, get_property,
+    define_non_enumerable_static_property,
+    get_private_object, get_private_value, get_property,
     global_constructor_object, global_constructor_prototype,
     initialize_ecmascript_intrinsic_registry, new_null_prototype_object, object_bool_property,
     object_chain_contains, object_defined_string_property, object_non_empty_string_property,
-    object_number_property, object_own_static_bool_property, object_own_static_property_as_array,
-    object_own_static_string_property, object_property_as_array, object_property_as_object,
+    object_number_property, 
+    object_property_as_array, object_property_as_object,
     object_string_property, private_key, register_ecmascript_intrinsic,
     registered_ecmascript_constructor, registered_ecmascript_prototype, set_null_prototype,
     set_private_value, throw_range_error, throw_type_error, v8_json_parse, v8_string, v8str,
@@ -108,7 +108,7 @@ impl RealmObjectHandle {
                 set_private_value(scope, anchor, ROOTS, roots.into());
                 roots
             });
-        roots.set_index(scope, roots.length(), object.into());
+        roots.set_own_index(scope, roots.length(), object.into());
         Self::Traced(v8::Weak::new(scope, object))
     }
 
@@ -858,6 +858,13 @@ pub(crate) fn v8_string_to_u16_string(
     U16String::from_vec(units)
 }
 
+/// 可选的字典参数：省略、null 与对象都合法，其他值抛 TypeError 并返回 `false`。
+pub(crate) fn is_dictionary_argument(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, dictionary: &str) -> bool {
+    let valid = value.is_null_or_undefined() || value.is_object();
+    if !valid { throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'.")); }
+    valid
+}
+
 pub(crate) fn v8_value_to_dom_string_u16<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -867,7 +874,7 @@ pub(crate) fn v8_value_to_dom_string_u16<'s>(
         return Some(U16String::new());
     }
     if value.is_symbol() {
-        throw_type_error(scope, "Failed to convert value to DOMString.");
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
         return None;
     }
 
@@ -884,7 +891,7 @@ pub(crate) fn v8_value_to_dom_string_u16<'s>(
         }
     };
     if converted.is_none() {
-        throw_type_error(scope, "Failed to convert value to DOMString.");
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
     }
     converted
 }
@@ -1008,12 +1015,21 @@ pub(crate) fn utf16_units_contain_unpaired_surrogate(units: &[u16]) -> bool {
     false
 }
 
+/// 把构造器的 `prototype` 定为只读、不可枚举、不可删除，与 WebIDL 接口对象一致。
+pub(crate) fn seal_constructor_prototype(scope: &mut v8::PinScope<'_, '_>, constructor: v8::Local<'_, v8::Object>, prototype: v8::Local<'_, v8::Object>) {
+    let attributes = v8::PropertyAttribute::READ_ONLY | v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::DONT_DELETE;
+    let _ = constructor.define_own_property(scope, v8str(scope, "prototype").into(), prototype.into(), attributes);
+}
+
 /// 把 `from` 的自有属性 `key` 原样移到 `to` 的末尾；两者相同时只改变枚举顺序，没有该属性时不做事。
 ///
-/// 只能在页面脚本运行前调用，且属性必须可配置。
+/// 属性必须可配置，且目标接口还没有暴露给页面脚本。
 pub(crate) fn move_own_property<'s>(scope: &mut v8::PinScope<'s, '_>, from: v8::Local<'s, v8::Object>, to: v8::Local<'s, v8::Object>, key: v8::Local<'s, v8::Name>) {
     let Some(source) = from.get_own_property_descriptor(scope, key).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { return };
-    let mut field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
+    // 描述符对象去掉原型：按需安装的接口在网页脚本之后才走到这里，不能读到 `Object.prototype` 上的值。
+    let null = v8::null(scope).into();
+    let _ = source.set_prototype(scope, null);
+    let field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
     let (getter, setter, value, writable, enumerable) = (field("get"), field("set"), field("value"), field("writable").is_true(), field("enumerable").is_true());
     let mut descriptor = if getter.is_function() || setter.is_function() { v8::PropertyDescriptor::new_from_get_set(getter, setter) } else { v8::PropertyDescriptor::new_from_value_writable(value, writable) };
     descriptor.set_enumerable(enumerable);

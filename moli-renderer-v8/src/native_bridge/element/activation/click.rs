@@ -56,8 +56,12 @@ pub(in crate::native_bridge) fn input_show_picker_callback(
             scope,
             "InvalidStateError",
             11,
-            "showPicker() cannot be used on disabled controls.",
+            "HTMLInputElement::showPicker() cannot be used on immutable controls.",
         );
+        return;
+    }
+    if !runtime.has_transient_user_activation() {
+        throw_dom_exception(scope, "NotAllowedError", 0, "HTMLInputElement::showPicker() requires user activation.");
         return;
     }
     if let Some(file_chooser) = perform_file_chooser_default_action(scope, runtime_ptr, handle) {

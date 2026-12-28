@@ -42,15 +42,15 @@ impl PointerLockFailure {
         match self {
             Self::WrongDocument => (
                 "WrongDocumentError",
-                "Pointer lock cannot be requested for an element outside the active document.",
+                "Failed to execute 'requestPointerLock' on 'Element': Target Element removed from DOM",
             ),
             Self::NotAllowed => (
                 "NotAllowedError",
-                "Pointer lock requires transient user activation.",
+                "A user gesture is required to request Pointer Lock.",
             ),
             Self::NotSupported => (
-                "NotSupportedError",
-                "Pointer lock is not supported by this headless platform.",
+                "WrongDocumentError",
+                "The root document of this element is not valid for pointer lock.",
             ),
         }
     }
@@ -98,7 +98,7 @@ pub(crate) fn element_request_pointer_lock_callback<'s>(
         );
         return;
     }
-    let failure = if runtime.protocol_user_gesture_activation() {
+    let failure = if runtime.has_transient_user_activation() {
         PointerLockFailure::NotSupported
     } else {
         PointerLockFailure::NotAllowed
@@ -147,7 +147,7 @@ fn pointer_lock_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Result<PointerLockOptions, webidl::WebIdlError> {
     let context = webidl::Context::argument("Element.requestPointerLock", 1);
-    webidl::dictionary_arg(args, 0, context)?
+    webidl::dictionary_arg(args, 0, "PointerLockOptions", context)?
         .map(|object| webidl::parse_dictionary_object(scope, object))
         .transpose()
         .map(|options| options.unwrap_or_default())
@@ -163,9 +163,9 @@ fn queue_pointer_lock_failure<'s>(
     let data = v8::Array::new(scope, 3);
     let document = v8::BigInt::new_from_u64(scope, document.index() as u64);
     let failure = v8::Integer::new(scope, failure as i32);
-    if data.set_index(scope, 0, document.into()) != Some(true)
-        || data.set_index(scope, 1, resolver.into()) != Some(true)
-        || data.set_index(scope, 2, failure.into()) != Some(true)
+    if data.set_own_index(scope, 0, document.into()) != Some(true)
+        || data.set_own_index(scope, 1, resolver.into()) != Some(true)
+        || data.set_own_index(scope, 2, failure.into()) != Some(true)
     {
         reject_pointer_lock_promise(scope, resolver, PointerLockFailure::NotSupported);
         return;

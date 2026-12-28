@@ -34,7 +34,7 @@ pub(in crate::context_bootstrap::indexed_db) fn unregister_readwrite_transaction
         if value.strict_equals(transaction.into()) {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), value);
+        let _ = next.set_own_index(scope, next.length(), value);
     }
     replace_indexed_db_runtime_array(scope, IndexedDbRuntimeArray::ReadwriteTransactions, next);
 }

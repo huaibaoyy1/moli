@@ -77,16 +77,14 @@ fn sync_child_navigation_entry_seed_from_owner_with_document_url<'s>(
     }
 }
 
-fn context_host_ptr_for_navigation_seed_owner(
-    scope: &mut v8::PinScope<'_, '_>,
-    owner: v8::Local<'_, v8::Object>,
+fn context_host_ptr_for_navigation_seed_owner<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
 ) -> Option<*mut crate::native_bridge::JsContextHost> {
     context_host_ptr_from_global_bridge(scope)
         .or_else(|| context_host_ptr_from_window_object(scope, owner))
         .or_else(|| {
-            owner
-                .get(scope, v8str(scope, "parent").into())
-                .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+            crate::context_bootstrap::window_parent_object(scope, owner)
                 .and_then(|parent| context_host_ptr_from_window_object(scope, parent))
         })
 }
@@ -149,13 +147,13 @@ fn serialize_navigation_activation_seed<'s>(
     let history_entries = serialize_history_entries(scope, history);
     let activation = navigation_activation_value(scope, navigation)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let entry = get_own_static_property(scope, activation, "entry")
+    let entry = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_ENTRY_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .map(|entry| serialize_navigation_entry_object(scope, entry, &history_entries))?;
-    let from = get_own_static_property(scope, activation, "from")
+    let from = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_FROM_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .map(|entry| serialize_navigation_entry_object(scope, entry, &history_entries));
-    let navigation_type = get_own_static_property(scope, activation, "navigationType")
+    let navigation_type = get_private_value(scope, activation, super::navigation_activation::NAVIGATION_ACTIVATION_TYPE_SLOT)
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
         .filter(|value| !value.is_empty() && value != "null");
@@ -244,7 +242,7 @@ pub(crate) fn current_document_referrer_policy<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> Option<String> {
-    let document = get_own_static_property(scope, owner, "document")
+    let document = owner.get(scope, v8str(scope, "document").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     if let Ok((runtime_ptr, document_handle)) = node_runtime_and_handle_from_object(scope, document)
     {
@@ -289,7 +287,7 @@ pub(super) fn current_document_content_security_policies<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> Vec<String> {
-    let Some(document) = get_own_static_property(scope, owner, "document")
+    let Some(document) = owner.get(scope, v8str(scope, "document").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else {
         return Vec::new();

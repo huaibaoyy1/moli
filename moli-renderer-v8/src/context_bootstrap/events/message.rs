@@ -3,12 +3,12 @@ use crate::util::{v8_string, v8_string_from_utf16_units};
 use crate::{web_api_interfaces, webidl};
 use moli_webapi_declare::WebApiObject;
 
-// Interface metadata for the Window | MessagePort | ServiceWorker union.
+// Interface metadata for the Window | MessagePort | ServiceWorker union; Chrome names it EventTarget in errors.
 // The derives handle nullable conversion and retain the original object.
 struct MessageEventSource;
 
 impl MessageEventSource {
-    const NAME: &'static str = "MessageEventSource";
+    const NAME: &'static str = "EventTarget";
 
     fn is_instance<'s>(
         scope: &mut v8::PinScope<'s, '_>,
@@ -41,6 +41,8 @@ pub(super) struct MessageEventInit<'s> {
     ports: Vec<v8::Local<'s, v8::Object>>,
     #[webidl(nullable, interface = MessageEventSource)]
     source: Option<v8::Local<'s, v8::Object>>,
+    #[webidl(name = "userActivation", nullable, interface = crate::web_api_interfaces::UserActivation)]
+    user_activation: Option<v8::Local<'s, v8::Object>>,
 }
 
 impl MessageEventInit<'_> {
@@ -53,7 +55,7 @@ pub(super) fn parse_message_event_init<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<MessageEventInit<'s>> {
-    let parsed = webidl::dictionary_arg(args, 1, webidl::Context::argument("MessageEvent", 2))
+    let parsed = webidl::dictionary_arg(args, 1, "MessageEventInit", webidl::Context::argument("MessageEvent", 2))
         .and_then(|object| match object {
             Some(object) => webidl::parse_dictionary_object(scope, object),
             None => Ok(MessageEventInit {
@@ -65,6 +67,7 @@ pub(super) fn parse_message_event_init<'s>(
                 origin: String::new(),
                 ports: Vec::new(),
                 source: None,
+                user_activation: None,
             }),
         });
     match parsed {
@@ -133,6 +136,10 @@ pub(super) fn initialize_message_event<'s>(
         source,
         &ports,
     );
+    if let Some(activation) = init.user_activation {
+        let state = event_backing(scope, event);
+        super::define_event_property(scope, state, "userActivation", activation.into());
+    }
 }
 
 fn initialize_message_event_state<'s>(
@@ -216,6 +223,7 @@ pub(in crate::context_bootstrap) fn message_event_init_callback<'s>(
             origin: parsed.origin,
             ports: parsed.ports,
             source: parsed.source,
+            user_activation: None,
         },
     );
 }

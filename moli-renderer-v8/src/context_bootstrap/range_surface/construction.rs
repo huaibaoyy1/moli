@@ -4,21 +4,21 @@ use crate::webidl;
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "StaticRange")]
 struct StaticRangeConstructorArgs<'s> {
-    #[webidl(required, name = "init")]
-    init: v8::Local<'s, v8::Object>,
+    #[webidl(required, dictionary)]
+    init: StaticRangeInitMembers<'s>,
 }
 
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "StaticRangeInit")]
 struct StaticRangeInitMembers<'s> {
-    #[webidl(required, name = "startContainer", with = static_range_node_member)]
-    start_container: v8::Local<'s, v8::Object>,
-    #[webidl(required, name = "startOffset")]
-    start_offset: u32,
     #[webidl(required, name = "endContainer", with = static_range_node_member)]
     end_container: v8::Local<'s, v8::Object>,
     #[webidl(required, name = "endOffset")]
     end_offset: u32,
+    #[webidl(required, name = "startContainer", with = static_range_node_member)]
+    start_container: v8::Local<'s, v8::Object>,
+    #[webidl(required, name = "startOffset")]
+    start_offset: u32,
 }
 
 pub(super) fn range_constructor_callback<'s>(
@@ -41,24 +41,21 @@ pub(super) fn static_range_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "StaticRange") { return; }
+    if !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'StaticRangeInit'.");
+        return;
+    }
     let Some(parsed) = webidl::parse_args::<StaticRangeConstructorArgs<'s>>(scope, &args) else {
         return;
     };
-    let init =
-        match webidl::parse_dictionary_object::<StaticRangeInitMembers<'s>>(scope, parsed.init) {
-            Ok(init) => init,
-            Err(error) => {
-                webidl::throw_error(scope, &error);
-                return;
-            }
-        };
+    let init = parsed.init;
     if static_range_endpoint_type_is_invalid(scope, init.start_container)
         || static_range_endpoint_type_is_invalid(scope, init.end_container)
     {
         throw_named_dom_exception(
             scope,
             "InvalidNodeTypeError",
-            "StaticRange endpoints cannot be Attr or DocumentType nodes.",
+            "Neither startContainer nor endContainer can be a DocumentType or Attribute node.",
         );
         return;
     }
@@ -99,14 +96,10 @@ fn static_range_node_member<'s>(
         return Err(webidl::WebIdlError::missing_required(context));
     }
     let Ok(node) = v8::Local::<v8::Object>::try_from(value) else {
-        return Err(webidl::WebIdlError::custom_message(
-            "StaticRangeInit member is not a Node.",
-        ));
+        return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     };
-    if object_number_property(scope, node, "nodeType").is_none() {
-        return Err(webidl::WebIdlError::custom_message(
-            "StaticRangeInit member is not a Node.",
-        ));
+    if crate::native_bridge::node_type_number(scope, node).is_none() {
+        return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     }
     Ok(node)
 }
@@ -116,7 +109,7 @@ fn static_range_endpoint_type_is_invalid<'s>(
     node: v8::Local<'s, v8::Object>,
 ) -> bool {
     matches!(
-        object_number_property(scope, node, "nodeType").map(|node_type| node_type as u32),
+        crate::native_bridge::node_type_number(scope, node),
         Some(2 | 10)
     )
 }

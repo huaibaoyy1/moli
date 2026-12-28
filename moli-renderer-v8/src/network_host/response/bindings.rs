@@ -42,7 +42,7 @@ pub(crate) fn response_constructor_callback<'s>(
     if body_stream.is_some_and(|stream| readable_stream_body_locked(scope, stream)) {
         throw_type_error(
             scope,
-            "Failed to construct 'Response': ReadableStream body is locked.",
+            "Failed to construct 'Response': Response body object should not be disturbed or locked",
         );
         return;
     }
@@ -120,14 +120,11 @@ fn readable_stream_body_arg<'s>(
     web_api_interfaces::ReadableStream::is_instance(scope, object).then_some(object)
 }
 
-fn readable_stream_body_locked(
-    scope: &mut v8::PinScope<'_, '_>,
-    stream: v8::Local<'_, v8::Object>,
+fn readable_stream_body_locked<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
 ) -> bool {
-    stream
-        .get(scope, v8str(scope, "locked").into())
-        .map(|value| value.boolean_value(scope))
-        .unwrap_or(false)
+    crate::context_bootstrap::readable_stream_locked(scope, stream)
 }
 
 fn is_valid_response_status_text(value: &str) -> bool {

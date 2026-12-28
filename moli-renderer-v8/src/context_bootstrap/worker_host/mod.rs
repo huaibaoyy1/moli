@@ -1,5 +1,5 @@
 use super::media_queries::simple_object_event_set_ordered_handler;
-use super::shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT};
+use super::shared::SIMPLE_EVENT_TARGET_SLOT;
 use crate::{
     util::context_host_ptr_from_global_bridge,
     util::{
@@ -14,6 +14,8 @@ use crate::{
 
 const WORKER_HANDLE_SLOT: &str = "__moliWorkerHandle";
 const WORKER_ID_SLOT: &str = "__moliWorkerId";
+/// 承载 AudioWorklet 的线程对象上记录所属音频上下文；存在时消息直接交给音频实现，不派发事件。
+pub(in crate::context_bootstrap) const WORKER_AUDIO_CONTEXT_SLOT: &str = "__moliWorkerAudioContext";
 const WORKER_LISTENERS_SLOT: &str = "__moliWorkerListeners";
 const WORKER_ONMESSAGE_SLOT: &str = "__moliWorkerOnMessage";
 const WORKER_ONERROR_SLOT: &str = "__moliWorkerOnError";
@@ -26,8 +28,8 @@ pub(crate) use constructor::worker_id;
 pub(in crate::context_bootstrap) use constructor::{WORKER_OPTIONS_AUDIO_WORKLET_SLOT,
     install_worker_constructor_template_bindings, document_query_encoding_override, ensure_worker_script_origin,
     resolve_worker_script_url, throw_worker_dom_exception,
-    trusted_worker_script_url_string_or_throw, worker_constructor_base_url,
-    worker_script_resource_url,
+    trusted_worker_script_url_string_or_throw, worker_constructor_base_url, worker_option_enum,
+    worker_option_string, worker_script_resource_url,
 };
 
 pub(super) use constructor::worker_constructor_callback;

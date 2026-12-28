@@ -4,7 +4,7 @@ use super::{
     global_constructor_prototype, object_bool_property as public_object_bool_property,
     object_number_property as public_object_number_property,
     object_property_as_object as public_object_property_as_object,
-    object_string_property as public_object_string_property, object_string_property_defined,
+    object_string_property as public_object_string_property,
     throw_type_error, v8_string, v8str,
 };
 use crate::util::{new_null_prototype_object, private_key, set_private_value};
@@ -44,6 +44,7 @@ use self::typed_state::*;
 use self::types::*;
 
 pub(in crate::context_bootstrap) use self::event_target::idb_version_change_event_constructor_callback;
+pub(in crate::context_bootstrap) use self::event_target::{dispatch_script_idb_event, is_indexed_db_event_target};
 
 pub(crate) use self::runtime::{
     bind_indexed_db_factory_to_window_execution_context, indexed_db_has_pending_tasks,
@@ -113,7 +114,6 @@ fn indexed_db_private_slot_fallback_allowed(slot: &str) -> bool {
         slot,
         INDEXED_DB_TYPED_STATE_ID_SLOT
             | INDEXED_DB_TYPED_TASK_ID_SLOT
-            | INDEXED_DB_EVENT_LISTENERS_SLOT
             | INDEXED_DB_DATABASE_NAME_SLOT
             | INDEXED_DB_DATABASE_VERSION_SLOT
             | INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT
@@ -215,27 +215,6 @@ fn set_indexed_db_internal_object_property(
     let _ = object.define_own_property(scope, key.into(), value, v8::PropertyAttribute::NONE);
 }
 
-fn object_own_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let key = v8_string(scope, key)?;
-    if !object.has_own_property(scope, key.into()).unwrap_or(false) {
-        return None;
-    }
-    object.get(scope, key.into())
-}
-
-fn object_own_property_as_array<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<v8::Local<'s, v8::Array>> {
-    object_own_value(scope, object, key)
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-}
-
 fn indexed_db_private_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'_, v8::Object>,
@@ -265,16 +244,46 @@ fn object_hidden_value<'s>(
     indexed_db_private_value(scope, object, key)
 }
 
+/// IndexedDB 对象公开属性对应的私有槽。
+///
+/// 引擎内部按这些名字取值时直接读槽，不经过网页可改写的访问器；不是这些接口的实例或没有对应槽时返回 `None`。
+fn idb_attribute_slot(scope: &mut v8::PinScope<'_, '_>, object: v8::Local<'_, v8::Object>, key: &str) -> Option<&'static str> {
+    use crate::web_api_interfaces::{IDBCursor, IDBDatabase, IDBIndex, IDBKeyRange, IDBObjectStore, IDBRequest, IDBTransaction};
+    let object = v8::Local::new(scope, object);
+    const SLOTS: &[(&str, moli_webapi_declare::WebApiInterfaceDescriptor, &str)] = &[
+        ("db", IDBTransaction::DESCRIPTOR, INDEXED_DB_TRANSACTION_DATABASE_SLOT),
+        ("db", IDBObjectStore::DESCRIPTOR, INDEXED_DB_OBJECT_STORE_DATABASE_SLOT),
+        ("mode", IDBTransaction::DESCRIPTOR, INDEXED_DB_TRANSACTION_MODE_SLOT),
+        ("objectStoreNames", IDBTransaction::DESCRIPTOR, INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT),
+        ("objectStoreNames", IDBDatabase::DESCRIPTOR, INDEXED_DB_DATABASE_OBJECT_STORE_NAMES_SLOT),
+        ("version", IDBDatabase::DESCRIPTOR, INDEXED_DB_DATABASE_VERSION_SLOT),
+        ("transaction", IDBRequest::DESCRIPTOR, INDEXED_DB_REQUEST_TRANSACTION_SLOT),
+        ("result", IDBRequest::DESCRIPTOR, INDEXED_DB_REQUEST_RESULT_SLOT),
+        ("keyPath", IDBObjectStore::DESCRIPTOR, INDEXED_DB_OBJECT_STORE_KEY_PATH_SLOT),
+        ("autoIncrement", IDBObjectStore::DESCRIPTOR, INDEXED_DB_OBJECT_STORE_AUTO_INCREMENT_SLOT),
+        ("objectStore", IDBIndex::DESCRIPTOR, INDEXED_DB_INDEX_OBJECT_STORE_SLOT),
+        ("source", IDBCursor::DESCRIPTOR, INDEXED_DB_CURSOR_SOURCE_SLOT),
+        ("direction", IDBCursor::DESCRIPTOR, INDEXED_DB_CURSOR_DIRECTION_SLOT),
+        ("lower", IDBKeyRange::DESCRIPTOR, INDEXED_DB_KEY_RANGE_LOWER_SLOT),
+        ("upper", IDBKeyRange::DESCRIPTOR, INDEXED_DB_KEY_RANGE_UPPER_SLOT),
+        ("lowerOpen", IDBKeyRange::DESCRIPTOR, INDEXED_DB_KEY_RANGE_LOWER_OPEN_SLOT),
+        ("upperOpen", IDBKeyRange::DESCRIPTOR, INDEXED_DB_KEY_RANGE_UPPER_OPEN_SLOT),
+    ];
+    SLOTS.iter().find(|(name, interface, _)| *name == key && interface.is_instance(scope, object)).map(|(_, _, slot)| *slot)
+}
+
+/// 读取 IndexedDB 对象的公开属性值；取自私有槽，见 [`idb_attribute_slot`]。
+fn idb_attribute_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'_, v8::Object>, key: &str) -> Option<v8::Local<'s, v8::Value>> {
+    let slot = idb_attribute_slot(scope, object, key)?;
+    object_hidden_value(scope, object, slot)
+}
+
 fn object_property_as_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'_, v8::Object>,
     key: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let object = v8::Local::new(scope, object);
-    if key == "db" && crate::web_api_interfaces::IDBObjectStore::is_instance(scope, object) {
-        return object_hidden_value(scope, object, INDEXED_DB_OBJECT_STORE_DATABASE_SLOT)
-            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
-    }
+    let key = idb_attribute_slot(scope, object, key).unwrap_or(key);
     if is_indexed_db_private_slot(key) {
         object_hidden_value(scope, object, key)
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
@@ -306,6 +315,7 @@ fn object_bool_property(
     object: v8::Local<'_, v8::Object>,
     key: &str,
 ) -> Option<bool> {
+    let key = idb_attribute_slot(scope, object, key).unwrap_or(key);
     if is_indexed_db_private_slot(key) {
         object_hidden_value(scope, object, key).map(|value| value.boolean_value(scope))
     } else {
@@ -318,6 +328,7 @@ fn object_number_property(
     object: v8::Local<'_, v8::Object>,
     key: &str,
 ) -> Option<f64> {
+    let key = idb_attribute_slot(scope, object, key).unwrap_or(key);
     if is_indexed_db_private_slot(key) {
         object_hidden_value(scope, object, key)?.number_value(scope)
     } else {
@@ -330,6 +341,7 @@ fn object_string_property(
     object: v8::Local<'_, v8::Object>,
     key: &str,
 ) -> Option<String> {
+    let key = idb_attribute_slot(scope, object, key).unwrap_or(key);
     if is_indexed_db_private_slot(key) {
         object_hidden_value(scope, object, key)
             .and_then(|value| value.to_string(scope))

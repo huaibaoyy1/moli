@@ -6,6 +6,7 @@ mod named_node_map;
 
 pub(crate) use attr_object::live_get_attribute_node_object;
 pub(crate) use attr_object::new_attr_object;
+pub(in crate::native_bridge) use attr_object::{attr_owner_element, attrs_are_equal};
 pub(super) use attr_object::{attr_state_object, live_attr_cache_object};
 pub(in crate::native_bridge) use attr_object::{
     clear_live_attr_cache_entry, clear_live_attr_cache_entry_ns,

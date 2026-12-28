@@ -54,7 +54,7 @@ pub(in crate::native_bridge::document) fn build_detached_shadow_root_object_for_
     let object = new_detached_object_with_prototype(
         scope,
         "__detachedShadowRootPrototype",
-        Some("ShadowRoot"),
+        "ShadowRoot",
     )?;
     let state = new_detached_state_object(scope, "shadowRoot", 11, "#document-fragment")?;
     let _ = state.set(
@@ -99,10 +99,7 @@ pub(in crate::native_bridge) fn detached_shadow_root_selection_value<'s>(
     let Some(document) = detached_owner_document_object(scope, root) else {
         return Some(v8::null(scope).into());
     };
-    let Some(default_view) = document.get(scope, v8str(scope, "defaultView").into()) else {
-        return Some(v8::null(scope).into());
-    };
-    let Ok(window) = v8::Local::<v8::Object>::try_from(default_view) else {
+    let Some(window) = crate::native_bridge::document::document_window(scope, document) else {
         return Some(v8::null(scope).into());
     };
     Some(
@@ -163,7 +160,7 @@ pub(in crate::native_bridge) fn detached_attach_shadow_method_callback<'s>(
 ) {
     let host = args.this();
     if detached_state_kind(scope, host).as_deref() != Some("element") {
-        throw_type_error(scope, "Element.attachShadow receiver must be an element.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     let Some((init, shadow_init)) = shadow_root_init_from_attach_shadow_value(scope, args.get(0))

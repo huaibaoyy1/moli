@@ -85,7 +85,7 @@ fn web_audio_factories_reject_forged_contexts_and_keep_nodes_independent() {
     const a = context.createOscillator(), b = context.createOscillator();
     a.type = 'triangle';
     if (a.frequency.setValueAtTime(880, 0) !== a.frequency) errors.push('AudioParam return value');
-    if (a.frequency.value !== 880 || b.frequency.value !== 440 || b.type !== 'sine') errors.push('shared oscillator state');
+    if (a.frequency.value !== 440 || b.frequency.value !== 440 || b.type !== 'sine') errors.push('shared oscillator state');
     const analyser = context.createAnalyser();
     if (a.connect(analyser) !== analyser || analyser.connect(context.destination) !== context.destination) errors.push('connect return value');
     if (a.start(0) !== undefined || a.disconnect() !== undefined) errors.push('source return value');
@@ -255,8 +255,9 @@ fn web_audio_biquad_and_existing_params_expose_native_readonly_metadata() {
       }
     }
     if (filter.gain.defaultValue !== 0 || filter.gain.minValue !== Math.fround(-3.4028234663852886e38) || !(filter.gain.maxValue > 1541 && filter.gain.maxValue < 1542)) errors.push('gain range');
-    try { filter.getFrequencyResponse(new Float32Array(1), new Float32Array(1), new Float32Array(1)); errors.push('fabricated frequency response'); }
-    catch (e) { if (e.name !== 'NotSupportedError') errors.push('response ' + e.name); }
+    const magnitude = new Float32Array(1);
+    filter.getFrequencyResponse(new Float32Array([350]), magnitude, new Float32Array(1));
+    if (!(magnitude[0] > 0)) errors.push('frequency response');
   }
   return JSON.stringify(errors);
 })()

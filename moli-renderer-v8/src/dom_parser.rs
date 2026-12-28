@@ -14,7 +14,7 @@ use super::{
         build_detached_document_object_from_dom_host,
         build_detached_document_object_from_dom_host_with_content_type,
     },
-    util::{context_host_ptr_from_global_bridge, get_private_object, throw_type_error},
+    util::{context_host_ptr_from_global_bridge, get_private_object},
 };
 
 pub(crate) const DOM_PARSER_FOREIGN_NODE_SLOT: &str = "__moliDomParserForeignNode";
@@ -139,7 +139,7 @@ pub(super) fn dom_parser_parse_from_string_callback<'s>(
                 value.into(),
                 requirements,
                 "DOMParser parseFromString",
-                "parseFromString",
+                "Failed to execute 'parseFromString' on 'DOMParser'",
             ) else {
                 return;
             };
@@ -199,7 +199,7 @@ pub(super) fn parse_detached_document_from_string<'s>(
     build_detached_document_with_content_type(
         scope,
         parsed,
-        DetachedDocumentKind::Document,
+        DetachedDocumentKind::Xml,
         false,
         Some(mime),
     )
@@ -337,9 +337,14 @@ pub(crate) fn parse_detached_html_document_from_source_with_declarative_shadow_r
     scope: &mut v8::PinScope<'s, '_>,
     document_url: Url,
     source: &str,
+    sanitizer: Option<&crate::html_sanitizer::HtmlSanitizer>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let parsed =
+    let mut parsed =
         HtmlParser::with_scripting_enabled(false).parse_dom_host(document_url, source.to_owned());
+    if let Some(sanitizer) = sanitizer {
+        let document = parsed.document_handle();
+        sanitizer.sanitize_children(&mut parsed, document);
+    }
     build_detached_document_from_dom_host(scope, parsed, DetachedDocumentKind::Html, true)
 }
 

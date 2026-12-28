@@ -451,12 +451,14 @@ impl DocumentRuntime {
         changed
     }
 
+    /// 用解析出的片段替换 `handle` 的内容；给出 `sanitizer` 时先清洗片段，对应 `setHTML()`。
     pub(crate) fn set_html_unsafe(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
         host_ptr: *mut JsContextHost,
         handle: DomHandle,
         html: &str,
+        sanitizer: Option<&crate::html_sanitizer::HtmlSanitizer>,
     ) -> bool {
         let context = handle;
         let target = self
@@ -478,6 +480,9 @@ impl DocumentRuntime {
         ) else {
             return false;
         };
+        if let Some(sanitizer) = sanitizer {
+            sanitizer.sanitize_children(self.dom_host_mut(), fragment);
+        }
         let added_children = self.dom_host().child_handles(fragment).collect::<Vec<_>>();
         let existing_children = self
             .dom_host()

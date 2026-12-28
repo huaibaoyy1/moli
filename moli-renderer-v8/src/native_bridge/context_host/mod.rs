@@ -140,6 +140,7 @@ mod resource_loading;
 mod resource_timing;
 pub(crate) use resource_timing::ResourceTimingBufferId;
 mod rendering_updates;
+mod script_animations;
 pub(crate) use rendering_updates::PostParseAutofocusAdmission;
 #[cfg(feature = "devtools-protocol")]
 mod runtime_bindings;
@@ -180,6 +181,7 @@ pub(crate) use child_documents::{ChildDocumentLoadApplication, ChildDocumentLoad
 use child_documents::{ChildDocumentParserStore, PendingChildDocumentNavigation};
 use child_events::ChildWindowEventListenerEntry;
 use child_frame_runtime::ChildWindowProxyRecords;
+pub(in crate::native_bridge) use child_frame_runtime::{DocumentStreamMethod, call_child_document_stream_method};
 pub(crate) use child_frame_runtime::{
     cross_origin_lightweight_popup_id, is_cross_origin_location_proxy,
     is_cross_origin_top_window_proxy, throw_cross_origin_location_security_error,
@@ -190,6 +192,7 @@ pub(crate) use child_frame_snapshots::{
     ChildBrowsingContextSnapshot, DetachedChildBrowsingContextDocumentSnapshot,
 };
 use child_frames::ChildBrowsingContextEntry;
+pub(crate) use child_frames::StorageDenial;
 pub(in crate::native_bridge::context_host) use child_frames::ChildParserClassicScriptCandidate;
 pub(crate) use event_callbacks::{EventCallbackId, PreparedEventCallback};
 pub(crate) use host_loads::ChildFrameAttachmentSnapshot;
@@ -208,6 +211,8 @@ pub(crate) use moli_session_history::{NavigationHistoryDocumentId, NavigationHis
 pub(crate) use navigation::{
     PendingLocationNavigation, PendingLocationNavigationKind, PendingTopLevelNavigation,
 };
+pub(in crate::native_bridge) use popups::call_lightweight_popup_document_stream_method;
+pub(crate) use popups::{LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT, LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT, LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT};
 pub(crate) use popups::{
     LightweightPopupClassicScriptFetchTarget, LightweightPopupDocumentFetchTarget,
     LightweightPopupNavigationTaskToken, PopupClassicScriptLoadApplication,
@@ -991,6 +996,10 @@ pub(crate) struct JsContextHost {
     active_child_subresource_request_scopes: Vec<DomHandle>,
     child_window_event_listeners:
         HashMap<DomHandle, IndexMap<String, Vec<ChildWindowEventListenerEntry>>>,
+    /// 脚本动画对元素计算样式的影响，按动画创建先后排列。
+    script_animation_styles: HashMap<DomHandle, Vec<crate::web_animations::AnimatedStyle>>,
+    /// 已用过 body 内容属性、或被网页显式设置过的子框架窗口处理函数。
+    child_body_handlers_resolved: std::collections::HashSet<(DomHandle, String)>,
     next_child_window_event_registration_id: u64,
     event_callbacks: event_callbacks::EventCallbackRegistry,
     browser_context_runtime: crate::runtime::RendererBrowserContextRuntime,

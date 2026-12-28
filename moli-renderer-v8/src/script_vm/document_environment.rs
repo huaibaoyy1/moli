@@ -109,7 +109,7 @@ impl ScriptVm {
                 );
             }
             let host = unsafe { &*host_ptr };
-            context.install_shared_array_buffer(host.cross_origin_isolated());
+            moli_v8_platform::install_isolation_policy(&context, host.cross_origin_isolated());
             let is_opaque = host.document_sandbox_policy().forces_opaque_origin;
             if was_opaque != is_opaque {
                 let origin = if is_opaque {

@@ -9,15 +9,6 @@
 - 【清理代价】：只改文档为小改动；改默认行为需全量核对未写receiver的成员并跑receiver/错误文本回归。
 - 【下次跟进】：维护WebIDL派生宏或新增成员需要receiver合同时处理。
 
-## V8原子更新旧名称警告
-
-- 【位置】：vendor/v8-152.2.0/src/isolate.rs:2392，fetch_update调用。
-- 【负债类型】：编译器已弃用的API名称，当前仍可编译，非本轮Linux ABI修复引入。
-- 【确认状态】：待确认（编译器明确建议try_update，尚未专项评估此vendor迁移）。
-- 【发现时间】：20261209。
-- 【清理代价】：简单替换并运行对应isolate生命周期回归，须随vendored上游维护核对。
-- 【下次跟进】：下次更新vendored V8/Rust工具链或维护isolate生命周期时处理，不混入本次C++ ABI修复。
-
 ## CSS命名属性赋值吞掉值转换异常
 
 - 【位置】：`moli-renderer-v8/src/native_bridge/element/styles/named.rs`，`set_live_style_named_property_value`的`property_string_value(...).unwrap_or_default()`。
@@ -26,7 +17,6 @@
 - 【发现时间】：20261208。
 - 【清理代价】：修正转换None分支直接返回并传播原异常，需公开错误行为确认和命名setter回归。
 - 【下次跟进】：用户授权该错误行为修正或独立维护CSS参数转换时；本轮只优化内部成本，不混入修复。
-
 
 ## fast脚本预热return后的按压流程不可达
 
@@ -258,12 +248,10 @@
 - 【位置】：PLAN/ERRORS.md；【负债类型】：历史日志类文档超长；【确认状态】：待确认（当前存量超过900非空行，新增性能条目已另分册）；【发现时间】：20261208。
 - 【清理代价】：按类别拆分并保留现有入口/锚点，需核对各阶段引用；【下次跟进】：独立台账整理任务，避免在当前性能诊断中扩大文档迁移范围。
 
-
 ## clean脚本并发结果未等待
 
 - 【位置】：walmart/moli-dll-clean.js::main，两次Promise.allSettled；【负债类型】：任务结果未消费，失败被静默吸收，固定等待后无法证明全部finally已结束；【确认状态】：待确认（当前为用户主动剥离负载的实验脚本，暂不改）；【发现时间】：20261208。
 - 【清理代价】：等待合并后的任务Promise并汇总错误，不改变Page内部逻辑；【下次跟进】：用户恢复完整入口或将该脚本作为稳定并发基准时处理。
-
 
 ## 旧ABI回归将关闭后的取消当作成功JSON
 
@@ -359,7 +347,7 @@
 ## `page.evaluate` 内直接改 `location` 不发请求
 
 - 【位置】：Node/DLL 的 `page.evaluate()` 与主框架脚本导航（`moli-renderer-v8/src/runtime/page_vm/followed_navigation.rs`、宿主 evaluate 入口），根因未查。
-- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后 `location.pathname` 立即变为 `/next`，但服务器收不到请求，等 1.5 秒也不加载；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
+- 【负债类型】：行为错误。`await page.evaluate("location.href='/next'")` 后服务器收不到请求，等 1.5 秒也不加载；S392 起 `location.pathname` 保持原地址，此前会立即显示 `/next`。`location.assign()`、`reload()`、链接 `click()`、表单 `submit()` 相同；同样的代码放进 `setTimeout(…, 0)` 则正常导航。`Huaibao/HUAIBAO_NETWORK.md` 仍把前一种写法作为示例。
 - 【确认状态】：已确认（S383 与 S385 arm64 SDK 的 `location.href=`、`location.assign()` 均复现）。
 - 【发现时间】：20261219。
 - 【清理代价】：待查；修复前调用方用 `setTimeout` 触发。
@@ -380,7 +368,7 @@
 - 【负债类型】：取值或顺序不同，服务器可区分；明细见 `PLAN/S-persona-handoff.md` §2.6 的“C1–C6 剩余”。
 - 【确认状态】：已确认，未授权处理。
 - 【发现时间】：20261219。
-- 【清理代价】：小到中；自定义头的散列穿插需实现 Blink 的头名散列顺序。
+- 【清理代价】：小到中；自定义头的散列穿插可直接照搬 独立仓库 `huaibaoyy1/huaibao-wreq` 的 `rust/src/blink_order.rs`（已用真 Chrome 抓包验证）。
 - 【下次跟进】：用户决定继续处理默认身份差异时。
 
 ## S387 画布、字体与 SVG 的简化实现
@@ -644,3 +632,116 @@
 - 【发现时间】：20261222。
 - 【清理代价】：小，改为由测试控制送达时机。
 - 【下次跟进】：修改命令队列调度，或单独重跑也失败时。
+
+## S390 与 Chrome 156 的接口差异
+
+- 【位置】：`moli-renderer-v8/src/context_bootstrap/`（`crypto/install.rs`、`constructor_lengths.rs`、`specs/bulk_specs.rs`、`css_runtime/`）与 `moli-fetch/src/blocking/mod.rs`。
+- 【负债类型】：默认版本已改为 156，下列 154 到 156 的变化尚未补：
+  - `RTCDTMFToneChangeEvent.length` 由 2 变为 1；
+  - 静态方法 `SubtleCrypto.supports()`（`crypto_misc.rs` 有断言写明不存在，需同步）；`encapsulateKey`、`encapsulateBits`、`decapsulateKey`、`decapsulateBits` 已有名字但只是占位；
+  - `RTCPeerConnection` 的静态或实例方法 `startDiagnosticLogging`、`stopDiagnosticLogging`、`cancelDiagnosticLogging`，需先确认正式版是否默认开放；
+  - CSS 属性 `margin-trim`；
+  - `Accept` 已声明 `image/jxl`，图片尺寸识别是否支持 JXL 未核对。
+- 【确认状态】：已确认，真 Chrome 154 与 156 实测对比；对照用的 156 是 Chrome for Testing。
+- 【发现时间】：20261226。
+- 【清理代价】：小到中。
+- 【下次跟进】：S391 为紧急修复，未处理；下一次改动接口时处理。
+
+## S392 上游修复移植后的遗留
+
+- 【位置】：`moli-renderer-v8/src/` 的 `native_bridge/document/detached_objects/collections.rs`、`context_bootstrap/location_navigation.rs`、`context_bootstrap/worker_host/constructor.rs`；`.cargo/config.toml`。
+- 【负债类型】：
+  - 脱离文档的 `getElementsByTagName` 仍返回快照，不随后续改动更新；
+  - 子 frame 对 `location` 赋值后立刻读到新地址，Chrome 要到提交后才变，上游也只改了顶层；
+  - 嵌套 Worker 未按父 Worker 自己的 `worker-src` 检查；
+  - `HAVE_POLL` 靠编译参数补上，curl-rust 升到含 `9b1ce6195c` 的版本后应删除。
+- 【确认状态】：已确认，来自代码核对，未与 Chrome 逐项实测。
+- 【发现时间】：20261227。
+- 【清理代价】：小到中。
+- 【下次跟进】：改动对应模块，或升级 curl 时。
+
+## moli-protocol-server 有 3 个旧测试失败
+
+- 【位置】：`moli-protocol-server/src/protocol_server/tests/cdp_dynamic_page.rs` 及其子模块：`popup_document_access_keeps_retained_functions_and_checks_borrowed_receivers`、`websocket_cdp_mouse_wheel_scrolls_page_and_honors_prevent_default`、`cdp_ordering_instrumentation_pause_only_allows_io`。
+- 【负债类型】：过期测试或行为差异，未逐个归因。依次为：读取页面里不存在的 `__moliNativeBridge`；滚轮后位置为 380，期望 500；调试暂停时等待命令回复超时 30 秒。
+- 【确认状态】：待确认。改动前的 `cdfebffb01` 上同样失败（Actions 52106975504）；日常单测任务只跑 `moli-renderer-v8`，所以没有暴露。
+- 【发现时间】：20261227。
+- 【清理代价】：待查。
+- 【下次跟进】：改动 CDP 输入、调试暂停或弹窗文档时。
+
+## S393 升级 V8 158 后的遗留
+
+- 【位置】：`vendor/v8-158.1.0`（官方预编译包）；`moli-renderer-v8/src/module_runtime/`、`worker/module_runtime/`。
+- 【负债类型】：
+  - 两条报错文字比 Chrome 156 多带出错的值：`Invalid atomic access index: 5`、`Invalid value -1: not (convertible to) a safe integer`。文字在预编译包里，只有自编 V8 才能改；
+  - 模块加载器没有 `text` 类型，`import x from "./a.txt" with { type: "text" }` 在页面与 Worker 都不可用，Chrome 156 已默认开启；
+  - 部分原生接口单次多约 0.1–3 微秒，4000 节点页面打开慢约 3%；158 的绑定新增了“作用域与句柄属于同一 isolate”的检查，是否由它引起未做归因。
+- 【确认状态】：前两条已确认（对照 Chrome 156 所带 V8 `935e47577827` 的源码并实测）；第三条已实测，原因待确认。
+- 【发现时间】：20261227。
+- 【清理代价】：`text` 模块中等，其余依赖自编 V8 或改 vendor。
+- 【下次跟进】：做 Firefox/Safari 身份需要自编 V8 时一并处理报错文字；用户需要 `import text` 时单独做。
+
+## 接口声明与参数转换模块有 6 个旧测试失败
+
+- 【位置】：`moli-webapi-declare/tests/{declare,receivers}.rs` 共 4 条、`moli-webidl/tests/{dictionaries,sequences}.rs` 共 2 条。
+- 【负债类型】：过期测试，未逐个归因；多数报 `1 argument required, but only 0 present.` 或报错前缀与断言不同，疑似以前改参数检查与报错文字后没有同步。另外 `moli-v8-platform` 的 `unused_owner_queries_…` 与 `real_isolate_profile_…` 须逐条独占进程运行，同进程并行会互相干扰。
+- 【确认状态】：待确认。升级前的 `1223ed66a2` 上同样失败（Actions 52112822707）；日常单测只跑 `moli-renderer-v8`，所以没有暴露。
+- 【发现时间】：20261227。
+- 【清理代价】：小。
+- 【下次跟进】：改动 WebIDL 派生宏或参数转换时。
+
+## 与 Chrome 的差异：待修复清单
+
+按[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)确认后的缺陷登记在这里，新条目照手册的格式追加。
+
+### S394 修复后仍有的差异
+
+与 Chrome 159.0.8154.112（Linux arm64）对照得出，20261227。均为待修复，未经 hook 确认，除注明外影响很小。
+
+- `<iframe>` 里 body 的 `onresize`、`onmessage` 等内容属性不转给该 iframe 的 `window`，只有 `onload`、`onstorage` 有效；主文档已修。位置：`moli-renderer-v8/src/native_bridge/element/event_handlers/body_window.rs`。**会让网页的处理函数不执行。**
+- `body.onunhandledrejection`、`body.onrejectionhandled` 恒为 `null`，Chrome 里读写的是 `window` 的同名属性。位置：同上，声明在 `base_prototypes/html.rs`。
+- `window.onerror`、`onunhandledrejection`、`onrejectionhandled` 总是先于同一事件的 `addEventListener` 监听器执行，Chrome 按登记先后。位置：`moli-renderer-v8/src/context_bootstrap/window_events/`。
+- `Sanitizer` 的 `replaceElementWithChildren`、`allowElement` 等修改方法不生效，返回 `false`；只有 `setComments`、`setDataAttributes` 有效。位置：`context_bootstrap/constructors/data_objects/sanitizer.rs`。
+- `window.open` 打开的弹窗是简化实现：窗口只有 86 个自有属性，文档自己带 `URL`、`baseURI`、`write` 等。位置：`native_bridge/context_host/popups/`。
+- iframe 的 `WebAssembly` 缺 `compile`、`instantiate`、`validate` 等成员，只有构造器。位置：`native_bridge/child_window_surface/webassembly_realm.rs`。**网页在 iframe 里用 WebAssembly 会报错。**
+- 没有窗口的文档写 `location`，Chrome 抛 `TypeError`，Moli 不报错。
+- 内联脚本首行的报错列号从脚本开头算，Chrome 从 HTML 该行开头算。HTML 解析器只给行号，修复要改解析器。
+- `new ViewTimeline()` 不报缺少参数；`RTCPeerConnection.generateCertificate()` 缺参数时同步抛错，Chrome 返回被拒绝的 Promise；`LockManager.request` 先查 receiver 后查参数个数；`MediaSession.setCameraActive` 的报错少接口前缀。
+- 复查方法：`scripts/chrome-diff` 的 `scan`、`engine-visible`、`own-keys`、`set-html` 用例。`LanguageModel`、`Summarizer`、`Notification.requestPermission` 的不同来自 Chrome 要下载模型或等用户点允许，不算缺陷；`measureText` 返回 0 是按配置返回的设计，也不算。
+
+## S395/S396 与 Chrome 156 的剩余差异（发现日期 20261228，均待确认是否处理）
+
+有意不做的（跟进条件：有网站因此失败）：
+
+- 音频：`decodeAudioData` 不解码真实音频，非振荡器音源按静音渲染；AudioWorklet 能注册、收发消息，但没有真实渲染，后续 `addModule` 沿用首次的 `credentials`。位置：`context_bootstrap/web_audio_runtime/`。
+- WebRTC：全部在 Rust 里模拟，只有同一窗口里的两个连接能互通；没有真实媒体，轨道不会 `unmute`；页面自备的证书指纹不使用；ICE 重启后不重走 `checking`；统计是固定的合成值。位置：`context_bootstrap/webrtc/`。
+- `MediaRecorder` 没有编码器；画布轨道不产出画面；`applyConstraints` 只保存约束。`VideoFrame.copyTo` 不写像素；ImageData 与位图只记录颜色空间，不换算像素。
+- `fetchLater()` 只返回未激活的结果，不真正发送，也不检查配额。位置：`network_host/beacon.rs`。
+- SVG 的 `getIntersectionList`、`checkEnclosure` 等不计算几何，返回空或 `false`。
+- 动画插值不换算单位，也不影响布局；`document.getAnimations()` 不含样式表动画。
+- 自动播放策略（`play()`、`AudioContext`）与剪贴板焦点检查没有对齐；没有用户手势时 `open()` 仍会打开弹窗，Chrome 返回 `null`。`requestPointerLock()` 总是失败。
+- 可信 `input` 事件的 `getTargetRanges()` 为空；`transferControlToOffscreen()` 之后不回写占位画布的尺寸。
+- 编解码器只有状态机，不产生编码块或解码帧；XSLT 不做转换；Clear Key 会话不解析 cenc 初始化数据；`AudioData`、`VideoFrame` 不能 `structuredClone`。位置：`constructors/data_objects/{codecs,audio_data,media_keys,methods}.rs`。
+
+待修的：
+
+- 脱离文档的旧式节点仍有按名字读写属性的回退路径，网页改写标准属性时理论上能看到。位置：`native_bridge/document/detached_objects/`、`detached_surface/`、`attributes/attr_object/`、`queries/xpath/snapshot.rs`。清理代价：大，要先去掉游离节点的 JS 对象表示。
+- 弹窗脚本用 `with (this) {…}` 包装执行，弹窗没有独立 Realm。位置：`native_bridge/context_host/popups/script_execution.rs`。
+- 克隆或导入的 `<body>` 不设置窗口处理函数。
+- 被 CSP 拦下的 WebAssembly 编译，报错文字仍是 V8 默认内容。
+- `NodeFilter`、`EventListener` 回调不可调用时，报错缺最外层的调用位置前缀。
+- `transformer.cancel` 是死代码：`stream_adapter/transform_finish.rs` 与 `moli-streams` 的 `TransformCancelAlgorithm`。Chrome 156 不读取该成员，可直接删。
+- 加密：ML-KEM、ML-DSA 没有后端，但 `SubtleCrypto.supports` 返回 `true`；Ed448、X448 是死代码。
+- Worker 里的 `EventSource` 只建立对象、不发起连接。位置：`network_host/event_source/request.rs`。跟进条件：Worker 接入流式请求。
+- OPFS：已删除的句柄再次 `remove()`、桶删除后的操作，错误种类与 Chrome 不同。
+- 空壳接口：`MIDI*`、`PaymentResponse`（页面拿不到实例）、`CSSNumericValue` 的运算方法。
+- `cookieStore` 不派发 `change` 事件。位置：`context_bootstrap/window_members/cookie_store.rs`。
+- `ProcessingInstruction.getAttributeNames()` 按书写次序返回；Chrome 按内部哈希表的次序，例如 `href type` 返回 `type href`。位置：`native_bridge/node/character_data/pi_attributes.rs`。
+- 通知操作的 `navigate` 链路是死代码，Chrome 不读取该成员，页面已无法触发。位置：`service_worker_runtime/events.rs`、`page_task_queue/service_worker_tasks.rs`、`notification_runtime.rs`。发现日期 20261228，待确认后删除。
+- `document.body` 写 `ongamepadconnected` 属性时 Moli 会编译成处理函数，Chrome 不会；OPFS 的 `createWritable()` 会读 `Object.prototype.start`；流的异步迭代会读 `Array.prototype[0]`。发现日期 20261228。
+- 抛出的平台异常（`DOMException`）没有像 Chrome 那样调用 `Error.prototype.toString` 与 `name`、`message`；`console.context()` 返回的对象不转换参数。发现日期 20261228。
+
+只作记录：
+
+- Chrome 里子窗口的 `Temporal` 与父窗口是同一个对象；`Response('a').text()` 是普通任务完成；Blob 正文的 JSON 错误没有前缀和堆栈。
+- 平台特性保留不删：`navigator.bluetooth`、`share`、`canShare` 与蓝牙接口在 Linux 版 Chrome 没有，Windows 版有。

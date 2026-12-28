@@ -166,7 +166,7 @@ pub(crate) fn v8_string_array<'s>(
     let array = v8::Array::new(scope, values.len() as i32);
     for (index, value) in values.iter().enumerate() {
         if let Some(value) = v8_string(scope, value) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     let _ = array.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
@@ -381,6 +381,7 @@ pub(crate) fn keyframes_name_candidate_matches(name: &str, serialized_name: &str
         .is_some_and(|parsed_name| parsed_name == name)
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn css_supports_rule_matches_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

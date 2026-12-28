@@ -111,7 +111,7 @@ pub(super) fn view_transition_skip_callback<'s>(
     if !require_view_transition_receiver(scope, args.this(), "skipTransition") {
         return;
     }
-    skip_view_transition(scope, args.this());
+    skip_view_transition(scope, args.this(), "Transition was skipped. skipTransition() called");
     rv.set_undefined();
 }
 
@@ -268,13 +268,14 @@ fn require_view_transition_receiver<'s>(
 pub(super) fn skip_view_transition<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     transition: v8::Local<'s, v8::Object>,
+    message: &str,
 ) {
     if transition_done(scope, transition) || transition_skipped(scope, transition) {
         return;
     }
     set_private_bool(scope, transition, VIEW_TRANSITION_SKIPPED_SLOT, true);
     clear_active_view_transition(scope, transition);
-    let error = new_dom_exception_value(scope, "Transition was skipped", "AbortError");
+    let error = new_dom_exception_value(scope, message, "AbortError");
     reject_resolver(
         scope,
         transition,

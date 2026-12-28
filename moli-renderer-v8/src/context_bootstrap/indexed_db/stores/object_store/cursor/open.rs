@@ -8,17 +8,17 @@ fn idb_object_store_open_cursor_impl<'s>(
     key_only: bool,
 ) {
     let store = args.this();
-    let Some((request, transaction, store_name)) = object_store_operation_common(scope, store)
-    else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
-        return;
-    };
     let operation_name = if key_only {
         "IDBObjectStore.openKeyCursor"
     } else {
         "IDBObjectStore.openCursor"
     };
-    let Some(parsed) = parse_open_cursor_args(scope, args, operation_name) else {
+    let Some(parsed) =
+        parse_open_cursor_args(scope, args, operation_name, |scope| require_store(scope, store, false))
+    else {
+        return;
+    };
+    let Some((request, transaction, store_name)) = object_store_operation_common(scope, store) else {
         return;
     };
     let operation =

@@ -3,27 +3,12 @@ use moli_webapi_declare::WebApiObject;
 
 use crate::webidl;
 
+pub(super) const INPUT_EVENT_TARGET_RANGES_SLOT: &str = "__moliInputEventTargetRanges";
 const POINTER_EVENT_COALESCED_EVENTS_SLOT: &str = "__moliPointerEventCoalescedEvents";
 const POINTER_EVENT_PREDICTED_EVENTS_SLOT: &str = "__moliPointerEventPredictedEvents";
 
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "PointerEventInit")]
-struct PointerEventSequences<'scope> {
-    #[webidl(sequence, interface = crate::web_api_interfaces::PointerEvent, brand_check = is_pointer_event_sequence_item, default = Vec::new())]
-    coalesced_events: Vec<v8::Local<'scope, v8::Object>>,
-    #[webidl(sequence, interface = crate::web_api_interfaces::PointerEvent, brand_check = is_pointer_event_sequence_item, default = Vec::new())]
-    predicted_events: Vec<v8::Local<'scope, v8::Object>>,
-}
-
-fn is_pointer_event_sequence_item<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event: v8::Local<'s, v8::Object>,
-) -> bool {
-    super::super::event_subclass_kind(scope, event) == Some(EventSubclassKind::PointerEvent)
-}
-
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct MouseEventBaseInitDeclaration<'scope> {
     view: v8::Local<'scope, v8::Value>,
     detail: f64,
@@ -41,7 +26,7 @@ struct MouseEventBaseInitDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct MouseEventModifierInitDeclaration {
     ctrl_key: bool,
     shift_key: bool,
@@ -58,16 +43,20 @@ struct MouseEventRelatedTargetDeclaration<'scope> {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct WheelEventDeltaInitDeclaration {
     delta_x: f64,
     delta_y: f64,
     delta_z: f64,
     delta_mode: f64,
+    wheel_delta_x: f64,
+    wheel_delta_y: f64,
+    wheel_delta: f64,
+    momentum: bool,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct PointerEventNumberInitDeclaration {
     pointer_id: f64,
     width: f64,
@@ -79,10 +68,11 @@ struct PointerEventNumberInitDeclaration {
     azimuth_angle: f64,
     altitude_angle: f64,
     twist: f64,
+    persistent_device_id: f64,
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct PointerEventTailInitDeclaration<'scope> {
     is_primary: bool,
     pointer_type: v8::Local<'scope, v8::String>,
@@ -280,7 +270,7 @@ fn pointer_event_angle_init<'s>(
     Ok(angles)
 }
 
-fn store_pointer_event_sequence<'s>(
+pub(super) fn store_event_sequence<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
     slot: &'static str,
@@ -292,6 +282,12 @@ fn store_pointer_event_sequence<'s>(
         .collect::<Vec<_>>();
     let values = v8::Array::new_with_elements(scope, &entries);
     set_private_value(scope, event, slot, values.into());
+}
+
+/// `InputEvent.getTargetRanges()`：每次返回新数组，内容为构造时传入的范围。
+pub(in crate::context_bootstrap) fn input_event_get_target_ranges_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let ranges = pointer_event_sequence_copy(scope, args.this(), INPUT_EVENT_TARGET_RANGES_SLOT);
+    rv.set(ranges.into());
 }
 
 fn pointer_event_sequence_copy<'s>(
@@ -320,10 +316,9 @@ fn pointer_event_sequence_callback<'s>(
     if super::super::event_subclass_kind(scope, args.this())
         != Some(EventSubclassKind::PointerEvent)
     {
-        throw_type_error(
-            scope,
-            &format!("Failed to execute '{method}' on 'PointerEvent': Illegal invocation"),
-        );
+        // Chrome 只在 getCoalescedEvents 上不带前缀。
+        let message = if method == "getCoalescedEvents" { "Illegal invocation".to_owned() } else { format!("Failed to execute '{method}' on 'PointerEvent': Illegal invocation") };
+        throw_type_error(scope, &message);
         return;
     }
     rv.set(pointer_event_sequence_copy(scope, args.this(), slot).into());
@@ -446,11 +441,22 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_wheel_event<'
     else {
         return false;
     };
+    // 两组位移只给了一组时互相推算：旧属性取整数，方向按 Chrome 156 实测。
+    let mut axis = |delta: &'static str, wheel: &'static str| {
+        let (value, legacy) = (init_number_property(scope, init, delta, 0.0), init_number_property(scope, init, wheel, 0.0).trunc());
+        (if value == 0.0 && legacy != 0.0 { -legacy } else { value }, if legacy == 0.0 { value.trunc() } else { legacy })
+    };
+    let (delta_x, wheel_delta_x) = axis("deltaX", "wheelDeltaX");
+    let (delta_y, wheel_delta_y) = axis("deltaY", "wheelDeltaY");
     WheelEventDeltaInitDeclaration::new(
-        init_number_property(scope, init, "deltaX", 0.0),
-        init_number_property(scope, init, "deltaY", 0.0),
+        delta_x,
+        delta_y,
         init_number_property(scope, init, "deltaZ", 0.0),
         init_number_property(scope, init, "deltaMode", 0.0),
+        wheel_delta_x,
+        wheel_delta_y,
+        if wheel_delta_y == 0.0 { wheel_delta_x } else { wheel_delta_y },
+        init_bool_property(scope, init, "momentum", false),
     )
     .initialize(scope, event)
     .expect("WheelEvent delta init declaration should initialize");
@@ -464,18 +470,9 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) -> bool {
-    let pointer_type = init_string_property(scope, init, "pointerType", "");
-    let pointer_type = v8_string(scope, &pointer_type).expect("PointerEvent pointerType");
-    let sequences = match init
-        .map(|init| webidl::parse_dictionary_object::<PointerEventSequences>(scope, init))
-        .transpose()
-    {
-        Ok(sequences) => sequences.unwrap_or_default(),
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return false;
-        }
-    };
+    let pointer_type = members::text(scope, init, "pointerType");
+    let coalesced_events = members::sequence(scope, init, "coalescedEvents");
+    let predicted_events = members::sequence(scope, init, "predictedEvents");
     let Some(related_target) = define_mouse_event_base_fields(scope, event, init, "PointerEvent")
     else {
         return false;
@@ -498,6 +495,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
         angles.azimuth_angle,
         angles.altitude_angle,
         init_number_property(scope, init, "twist", 0.0),
+        init_number_property(scope, init, "persistentDeviceId", 0.0).trunc(),
     )
     .initialize(scope, event)
     .expect("PointerEvent number init declaration should initialize");
@@ -509,17 +507,17 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
     .initialize(scope, event)
     .expect("PointerEvent tail init declaration should initialize");
     define_mouse_event_related_target(scope, event, related_target);
-    store_pointer_event_sequence(
+    store_event_sequence(
         scope,
         event,
         POINTER_EVENT_COALESCED_EVENTS_SLOT,
-        &sequences.coalesced_events,
+        &coalesced_events,
     );
-    store_pointer_event_sequence(
+    store_event_sequence(
         scope,
         event,
         POINTER_EVENT_PREDICTED_EVENTS_SLOT,
-        &sequences.predicted_events,
+        &predicted_events,
     );
     true
 }

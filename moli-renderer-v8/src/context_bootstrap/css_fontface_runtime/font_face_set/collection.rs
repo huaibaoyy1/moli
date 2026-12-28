@@ -9,7 +9,7 @@ pub(in crate::context_bootstrap) fn font_face_set_add_callback<'s>(
     let this = args.this();
     let candidate = args.get(0);
     if !is_font_face_value(scope, candidate) {
-        throw_type_error(scope, "Expected FontFace");
+        throw_type_error(scope, "parameter 1 is not of type 'FontFace'.");
         return;
     }
     let Some(faces) = font_face_set_manual_faces_array(scope, this) else {
@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) fn font_face_set_add_callback<'s>(
             return;
         }
     }
-    let _ = faces.set_index(scope, faces.length(), candidate);
+    let _ = faces.set_own_index(scope, faces.length(), candidate);
     rebuild_font_face_set_faces(scope, this);
     rv.set(this.into());
 }
@@ -38,7 +38,7 @@ pub(in crate::context_bootstrap) fn font_face_set_has_callback<'s>(
     apply_pending_stylesheet_source_css_projections(scope);
     let candidate = args.get(0);
     if !is_font_face_value(scope, candidate) {
-        throw_type_error(scope, "Expected FontFace");
+        throw_type_error(scope, "parameter 1 is not of type 'FontFace'.");
         return;
     }
     let present = font_face_set_faces_array(scope, args.this())
@@ -55,7 +55,7 @@ pub(in crate::context_bootstrap) fn font_face_set_delete_callback<'s>(
     apply_pending_stylesheet_source_css_projections(scope);
     let candidate = args.get(0);
     if !is_font_face_value(scope, candidate) {
-        throw_type_error(scope, "Expected FontFace");
+        throw_type_error(scope, "parameter 1 is not of type 'FontFace'.");
         return;
     }
     let Some(faces) = font_face_set_manual_faces_array(scope, args.this()) else {
@@ -72,7 +72,7 @@ pub(in crate::context_bootstrap) fn font_face_set_delete_callback<'s>(
             removed = true;
             continue;
         }
-        let _ = next.set_index(scope, next.length(), existing);
+        let _ = next.set_own_index(scope, next.length(), existing);
     }
     if removed {
         set_font_face_set_slot_value(

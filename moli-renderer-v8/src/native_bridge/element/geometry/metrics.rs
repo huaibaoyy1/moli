@@ -187,7 +187,8 @@ fn element_scroll_into_view_alignments(
         );
     }
     let value = args.get(0);
-    if value.is_boolean() {
+    // 参数是布尔值与字典的联合：非空的原始值按布尔值处理。
+    if !value.is_null_or_undefined() && !value.is_object() {
         return if value.boolean_value(scope) {
             (
                 ScrollIntoViewAlignment::Nearest,
@@ -200,7 +201,7 @@ fn element_scroll_into_view_alignments(
             )
         };
     }
-    let Some(options) = value.to_object(scope) else {
+    let Ok(options) = v8::Local::<v8::Object>::try_from(value) else {
         return (
             ScrollIntoViewAlignment::Nearest,
             ScrollIntoViewAlignment::Start,

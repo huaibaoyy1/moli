@@ -319,15 +319,15 @@ pub(in crate::context_bootstrap) fn parse_post_message_transfer_list<'s>(
     interface_name: &str,
     source_port_id: Option<MessagePortId>,
 ) -> Option<PostMessageTransferList<'s>> {
-    let Some(transfer_value) =
+    let Some((transfer_value, in_options)) =
         resolve_post_message_transfer_value(scope, transfer_arg, interface_name)?
     else {
         return Some(empty_post_message_transfer_list());
     };
     let operation = TransferListOperation::PostMessage(interface_name);
-    let sequence = transfer_sequence(scope, transfer_value, operation)?;
+    let sequence = transfer_sequence(scope, transfer_value, operation, in_options)?;
 
-    parse_transfer_values(scope, sequence, operation, source_port_id)
+    parse_transfer_values(scope, sequence, operation, source_port_id, in_options)
 }
 
 fn parse_window_post_message_transfer_list<'s>(
@@ -341,12 +341,12 @@ fn parse_window_post_message_transfer_list<'s>(
         return Some(empty_post_message_transfer_list());
     }
     if transfer_value.is_null() {
-        throw_post_message_type_error(scope, "Window", "transfer list is not an iterable object.");
+        throw_post_message_type_error(scope, "Window", SEQUENCE_ERROR);
         return None;
     }
     let operation = TransferListOperation::PostMessage("Window");
-    let sequence = transfer_sequence(scope, transfer_value, operation)?;
-    parse_transfer_values(scope, sequence, operation, None)
+    let sequence = transfer_sequence(scope, transfer_value, operation, false)?;
+    parse_transfer_values(scope, sequence, operation, None, false)
 }
 
 fn parse_window_post_message_options_transfer_list<'s>(
@@ -365,8 +365,8 @@ fn parse_window_post_message_options_transfer_list<'s>(
         return Some(empty_post_message_transfer_list());
     }
     let operation = TransferListOperation::PostMessage("Window");
-    let sequence = transfer_sequence(scope, transfer, operation)?;
-    parse_transfer_values(scope, sequence, operation, None)
+    let sequence = transfer_sequence(scope, transfer, operation, true)?;
+    parse_transfer_values(scope, sequence, operation, None, true)
 }
 
 fn parse_structured_clone_options_transfer_list<'s>(
@@ -377,7 +377,7 @@ fn parse_structured_clone_options_transfer_list<'s>(
         return Some(empty_post_message_transfer_list());
     }
     let Ok(options) = v8::Local::<v8::Object>::try_from(options_arg) else {
-        TransferListOperation::StructuredClone.throw_type_error(scope, "options is not an object.");
+        TransferListOperation::StructuredClone.throw_type_error(scope, "The provided value is not of type 'StructuredSerializeOptions'.");
         return None;
     };
     let transfer_key = v8str(scope, "transfer").into();
@@ -386,40 +386,50 @@ fn parse_structured_clone_options_transfer_list<'s>(
         return Some(empty_post_message_transfer_list());
     }
     let operation = TransferListOperation::StructuredClone;
-    let sequence = transfer_sequence(scope, transfer, operation)?;
-    parse_transfer_values(scope, sequence, operation, None)
+    let sequence = transfer_sequence(scope, transfer, operation, true)?;
+    parse_transfer_values(scope, sequence, operation, None, true)
 }
 
-/// `transfer` 含非对象成员时的正文，与 Chrome 一致。
-const OBJECT_ENTRY_ERROR: &str = "Failed to read the 'transfer' property from 'StructuredSerializeOptions': Failed to convert value to 'object'.";
+/// 转移列表不是可迭代对象、含非对象成员时的正文。
+const SEQUENCE_ERROR: &str = "The provided value cannot be converted to a sequence.";
+const OBJECT_ENTRY_ERROR: &str = "Failed to convert value to 'object'.";
+
+/// 列表来自选项字典时补上成员位置；直接作为参数传入时只有原因。
+fn transfer_member_error(in_options: bool, reason: &str) -> String {
+    if in_options { format!("Failed to read the 'transfer' property from 'StructuredSerializeOptions': {reason}") } else { reason.to_owned() }
+}
 
 fn parse_transfer_values<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     sequence: Vec<v8::Local<'s, v8::Value>>,
     operation: TransferListOperation<'_>,
     source_port_id: Option<MessagePortId>,
+    in_options: bool,
 ) -> Option<PostMessageTransferList<'s>> {
     let mut entries = Vec::with_capacity(sequence.len());
     let mut seen: Vec<v8::Local<'s, v8::Value>> = Vec::new();
     for candidate in sequence {
         if candidate.is_null_or_undefined() {
-            operation.throw_type_error(scope, OBJECT_ENTRY_ERROR);
+            operation.throw_type_error(scope, &transfer_member_error(in_options, OBJECT_ENTRY_ERROR));
             return None;
         }
         if seen
             .iter()
             .any(|existing| existing.strict_equals(candidate))
         {
-            let kind = if candidate.is_array_buffer() { "ArrayBuffer" } else { "MessagePort" };
-            operation.throw_data_clone_error(scope, &format!("{kind} at index {} is a duplicate of an earlier {kind}.", seen.len()));
+            let kind = if candidate.is_array_buffer() { "ArrayBuffer" } else {
+                v8::Local::<v8::Object>::try_from(candidate).ok()
+                    .and_then(|object| moli_webapi_declare::web_api_object_type(scope, object))
+                    .map_or("MessagePort", |kind| kind.name())
+            };
+            let message = if kind == "MessagePort" { format!("Message port at index {} is a duplicate of an earlier port.", seen.len()) }
+                else { format!("{kind} at index {} is a duplicate of an earlier {kind}.", seen.len()) };
+            operation.throw_data_clone_error(scope, &message);
             return None;
         }
         if let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(candidate) {
             if !buffer.was_detached() && !buffer.is_detachable() {
-                operation.throw_type_error(
-                    scope,
-                    "transfer list contains a non-transferable ArrayBuffer.",
-                );
+                operation.throw_type_error(scope, &format!("ArrayBuffer at index {} is not detachable and could not be transferred.", entries.len()));
                 return None;
             }
             seen.push(buffer.into());
@@ -434,7 +444,7 @@ fn parse_transfer_values<'s>(
                         .iter()
                         .any(|existing| existing.strict_equals(target.into()))
                     {
-                        operation.throw_data_clone_error(scope, &format!("MessagePort at index {} is a duplicate of an earlier port.", seen.len()));
+                        operation.throw_data_clone_error(scope, &format!("Message port at index {} is a duplicate of an earlier port.", seen.len()));
                         return None;
                     }
                     if source_port_id.is_some()
@@ -442,7 +452,7 @@ fn parse_transfer_values<'s>(
                     {
                         operation.throw_data_clone_error(
                             scope,
-                            "transfer list contains the source MessagePort.",
+                            &format!("Port at index {} contains the source port.", entries.len()),
                         );
                         return None;
                     }
@@ -467,56 +477,61 @@ fn parse_transfer_values<'s>(
                     entries.push(WireTransfer::TransformStream(object));
                     continue;
                 }
+                Some("OffscreenCanvas") => {
+                    seen.push(object.into());
+                    entries.push(WireTransfer::OffscreenCanvas(object));
+                    continue;
+                }
+                Some("ImageBitmap") => {
+                    seen.push(object.into());
+                    entries.push(WireTransfer::ImageBitmap(object));
+                    continue;
+                }
                 _ => {}
             }
         }
         if candidate.is_object() {
             operation.throw_data_clone_error(scope, &format!("Value at index {} does not have a transferable type.", entries.len()));
         } else {
-            operation.throw_type_error(scope, OBJECT_ENTRY_ERROR);
+            operation.throw_type_error(scope, &transfer_member_error(in_options, OBJECT_ENTRY_ERROR));
         }
         return None;
     }
     Some(PostMessageTransferList { entries })
 }
 
+/// 第二个参数可以直接是列表，也可以是选项字典；返回列表及它是否来自字典。可迭代对象按列表处理。
 fn resolve_post_message_transfer_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     transfer_arg: Option<v8::Local<'s, v8::Value>>,
     interface_name: &str,
-) -> Option<Option<v8::Local<'s, v8::Value>>> {
+) -> Option<Option<(v8::Local<'s, v8::Value>, bool)>> {
     let Some(transfer_arg) = transfer_arg.filter(|value| !value.is_null_or_undefined()) else {
         return Some(None);
     };
     if transfer_arg.is_array() {
-        return Some(Some(transfer_arg));
+        return Some(Some((transfer_arg, false)));
     }
     let Ok(object) = v8::Local::<v8::Object>::try_from(transfer_arg) else {
         throw_post_message_type_error(
             scope,
             interface_name,
-            "parameter 2 is not an iterable object or options dictionary.",
+            "Overload resolution failed.",
         );
         return None;
     };
-    let transfer_key = v8str(scope, "transfer").into();
-    if object.has(scope, transfer_key).unwrap_or(false) {
-        let transfer = object.get(scope, transfer_key)?;
-        if transfer.is_null_or_undefined() {
-            return Some(None);
-        }
-        return Some(Some(transfer));
-    }
     if has_iterator(scope, object) {
-        return Some(Some(transfer_arg));
+        return Some(Some((transfer_arg, false)));
     }
-    Some(None)
+    let transfer = object.get(scope, v8str(scope, "transfer").into())?;
+    Some((!transfer.is_undefined()).then_some((transfer, true)))
 }
 
 fn transfer_sequence<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
     operation: TransferListOperation<'_>,
+    in_options: bool,
 ) -> Option<Vec<v8::Local<'s, v8::Value>>> {
     match webidl::convert::<webidl::Sequence<v8::Local<'s, v8::Value>>>(
         scope,
@@ -526,7 +541,7 @@ fn transfer_sequence<'s>(
         Ok(sequence) => Some(sequence.0),
         Err(error) => {
             if !error.is_pending_exception() {
-                operation.throw_type_error(scope, "transfer list is not an iterable object.");
+                operation.throw_type_error(scope, &transfer_member_error(in_options, SEQUENCE_ERROR));
             }
             None
         }

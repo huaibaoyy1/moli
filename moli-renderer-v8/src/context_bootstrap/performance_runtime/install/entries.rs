@@ -54,7 +54,6 @@ pub(super) fn create_performance_object<'s>(
     // Performance 通过 EventTarget.prototype 继承事件方法；这里只登记运行时槽位，
     // 避免把 add/remove/dispatchEvent 错装成 Performance 实例 own 属性。
     mark_simple_event_target_slot(scope, performance, PERFORMANCE_EVENT_LISTENERS_SLOT);
-    install_simple_event_target_ordered_handlers(scope, performance);
     performance
 }
 
@@ -135,13 +134,30 @@ pub(crate) fn finalize_performance_observer_realm_bindings<'s>(
         .map_err(|error| anyhow::anyhow!("failed to finalize PerformanceObserver: {error}"))
 }
 
+/// `PerformanceObserver.supportedEntryTypes`：每个 realm 首次读取时建立冻结数组，之后始终返回同一个对象。
 fn performance_observer_supported_entry_types_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     _args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let value = { let types = performance_observer_supported_entry_types(scope); serialize_v8_array(scope, types) }
-        .unwrap_or_else(|| v8::Array::new(scope, 0));
+    let global = scope.get_current_context().global(scope);
+    if let Some(cached) = get_private_value(scope, global, PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES_SLOT)
+        .filter(|value| value.is_array())
+    {
+        rv.set(cached);
+        return;
+    }
+    let types = performance_observer_supported_entry_types(scope);
+    let Some(value) = serialize_v8_array(scope, types) else {
+        return;
+    };
+    let _ = value.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+    set_private_value(
+        scope,
+        global,
+        PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES_SLOT,
+        value.into(),
+    );
     rv.set(value.into());
 }
 
@@ -539,7 +555,7 @@ fn set_performance_lifecycle_timestamp<'s>(
         timestamps
     });
     let timestamp = v8::Number::new(scope, timestamp);
-    let _ = timestamps.set_index(scope, index as u32, timestamp.into());
+    let _ = timestamps.set_own_index(scope, index as u32, timestamp.into());
 }
 
 fn performance_lifecycle_timestamps<'s>(

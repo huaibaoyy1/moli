@@ -588,7 +588,7 @@ pub(in crate::native_bridge) fn bridge_detached_matches_callback<'a>(
     };
     if let Some(delegate) = detached_live_delegate_object(scope, node)
         && let Some(selector) = v8_string(scope, &parsed.selectors)
-        && let Some(value) = call_object_method(scope, delegate, "matches", &[selector.into()])
+        && let Some(value) = crate::util::call_native_callback(scope, crate::native_bridge::element::node_matches_callback, delegate, &[selector.into()])
     {
         rv.set(value);
         return;

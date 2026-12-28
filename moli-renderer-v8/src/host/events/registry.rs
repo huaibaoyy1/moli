@@ -87,12 +87,7 @@ impl HostEventTargetRegistry {
             .handler_properties
             .get(&target)
             .and_then(|handlers| handlers.get(event_type))
-            .and_then(|entry| match entry {
-                EventHandlerPropertyEntry::Callback {
-                    registration_id, ..
-                } => Some(*registration_id),
-                EventHandlerPropertyEntry::Null => None,
-            });
+            .and_then(EventHandlerPropertyEntry::registration_id);
         let entry = match callback_id {
             Some(callback_id) => {
                 let registration_id =
@@ -113,13 +108,47 @@ impl HostEventTargetRegistry {
             .insert(event_type.to_owned(), entry);
         let previous_callback = match previous {
             Some(EventHandlerPropertyEntry::Callback { callback_id, .. }) => Some(callback_id),
-            Some(EventHandlerPropertyEntry::Null) | None => None,
+            Some(EventHandlerPropertyEntry::Attribute { .. } | EventHandlerPropertyEntry::Null) | None => None,
         };
         #[cfg(feature = "devtools-protocol")]
         if callback_id.is_none() {
             self.remove_event_type_registration_id_if_unused(target, event_type);
         }
         previous_callback
+    }
+
+    /// `on*` 内容属性被写入：作废已编译的处理函数，等用到时再编译。返回需要释放的旧回调。
+    ///
+    /// 已有处理函数时保留它的调用次序，否则排在现有监听器之后。
+    pub(crate) fn mark_event_handler_attribute(&mut self, target: EventTargetHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        let position = self.event_handler_position(target, event_type);
+        let previous = self.clear_event_handler_property(target, event_type);
+        let registration_id = if position == 0 { self.allocate_listener_id() } else { position };
+        self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Attribute { registration_id });
+        previous
+    }
+
+    /// body 或 frameset 的内容属性写入窗口处理函数：同 [`Self::mark_event_handler_attribute`]，并记下源码所在的元素。
+    pub(crate) fn mark_window_handler_body(&mut self, body: crate::document_runtime::DomHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        self.window_handler_bodies.insert(event_type.to_owned(), body);
+        self.mark_event_handler_attribute(EventTargetHandle::Window, event_type)
+    }
+
+    pub(crate) fn window_handler_body(&self, event_type: &str) -> Option<crate::document_runtime::DomHandle> {
+        self.window_handler_bodies.get(event_type).copied()
+    }
+
+    /// 开始编译内容属性：先把处理函数记为空，返回原来占住的次序（没有则为 `None`）。
+    pub(crate) fn begin_event_handler_compilation(&mut self, target: EventTargetHandle, event_type: &str) -> Option<u64> {
+        let entry = self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Null);
+        entry.as_ref().and_then(EventHandlerPropertyEntry::registration_id)
+    }
+
+    /// 编译成功后恢复原来的次序，随后写入的处理函数沿用它。
+    pub(crate) fn restore_event_handler_position(&mut self, target: EventTargetHandle, event_type: &str, position: Option<u64>) {
+        if let Some(registration_id) = position {
+            self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Attribute { registration_id });
+        }
     }
 
     pub(crate) fn clear_event_handler_property(
@@ -140,7 +169,7 @@ impl HostEventTargetRegistry {
         }
         let callback_id = match removed {
             Some(EventHandlerPropertyEntry::Callback { callback_id, .. }) => Some(callback_id),
-            Some(EventHandlerPropertyEntry::Null) | None => None,
+            Some(EventHandlerPropertyEntry::Attribute { .. } | EventHandlerPropertyEntry::Null) | None => None,
         };
         #[cfg(feature = "devtools-protocol")]
         self.remove_event_type_registration_id_if_unused(target, event_type);
@@ -160,6 +189,7 @@ impl HostEventTargetRegistry {
             EventHandlerPropertyEntry::Callback { callback_id, .. } => {
                 Some(EventHandlerPropertyValue::Callback(*callback_id))
             }
+            EventHandlerPropertyEntry::Attribute { .. } => None,
             EventHandlerPropertyEntry::Null => Some(EventHandlerPropertyValue::Null),
         }
     }
@@ -175,6 +205,7 @@ impl HostEventTargetRegistry {
             .and_then(|target_handlers| target_handlers.get(event_type))?
         {
             EventHandlerPropertyEntry::Callback { callback_id, .. } => Some(Some(*callback_id)),
+            EventHandlerPropertyEntry::Attribute { .. } => None,
             EventHandlerPropertyEntry::Null => Some(None),
         }
     }
@@ -368,6 +399,11 @@ impl HostEventTargetRegistry {
             .is_some_and(|entries| entries.iter().any(|entry| !entry.removed))
     }
 
+    /// 处理函数在登记先后中的位置；没有登记过为 0。
+    fn event_handler_position(&self, target: EventTargetHandle, event_type: &str) -> u64 {
+        self.handler_properties.get(&target).and_then(|handlers| handlers.get(event_type)).and_then(EventHandlerPropertyEntry::registration_id).unwrap_or(0)
+    }
+
     fn allocate_listener_id(&mut self) -> u64 {
         let id = self.next_listener_id;
         self.next_listener_id = self
@@ -470,6 +506,7 @@ impl HostEventTargetRegistry {
         event: v8::Local<'s, v8::Object>,
         capture_only: bool,
         at_target: bool,
+        ids: std::ops::Range<u64>,
     ) -> std::result::Result<DispatchStatus, String> {
         let snapshot: Vec<EventListenerEntry> = {
             let Some(target_map) = self.listeners.get(&target) else {
@@ -480,7 +517,7 @@ impl HostEventTargetRegistry {
             };
             entries
                 .iter()
-                .filter(|entry| !entry.removed)
+                .filter(|entry| !entry.removed && ids.contains(&entry.id))
                 .filter(|entry| {
                     (at_target && entry.capture == capture_only)
                         || (capture_only && entry.capture)

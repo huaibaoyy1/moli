@@ -92,6 +92,8 @@ pub(super) const PERFORMANCE_LIFECYCLE_TIMESTAMPS_SLOT: &str =
     "__moliPerformanceLifecycleTimestamps";
 pub(super) const PERFORMANCE_PENDING_EVENT_COUNTS_SLOT: &str =
     "__moliPerformancePendingEventCounts";
+pub(super) const PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES_SLOT: &str =
+    "__moliPerformanceObserverSupportedEntryTypes";
 /// 当前全局对象支持的观察类型；Worker 没有文档，只有用户计时与资源条目。
 pub(in crate::context_bootstrap) fn performance_observer_supported_entry_types(scope: &mut v8::PinScope<'_, '_>) -> &'static [&'static str] {
     if context_host_ptr_from_global_bridge(scope).is_some() { PERFORMANCE_OBSERVER_SUPPORTED_ENTRY_TYPES } else { &["mark", "measure", "resource"] }
@@ -148,10 +150,9 @@ pub(super) fn ensure_current_performance_for_api<'s>(
     if window_state::current_window_performance_time_origin_seed(scope).is_some() {
         return ensure_current_window_performance(scope).ok();
     }
+    // Worker 没有窗口的惰性槽，直接取它自己的原生对象，不读网页可改写的 `performance`。
     let global = scope.get_current_context().global(scope);
-    global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    crate::util::get_private_object(scope, global, crate::worker::WORKER_GLOBAL_PERFORMANCE_SLOT)
 }
 
 pub(in crate::context_bootstrap) struct WindowNavigationTimingSnapshot {
@@ -196,13 +197,8 @@ pub(crate) fn current_performance_time_origin(scope: &mut v8::PinScope<'_, '_>) 
     if let Some(time_origin) = window_state::current_window_performance_time_origin_seed(scope) {
         return time_origin;
     }
-    let global = scope.get_current_context().global(scope);
-    global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .and_then(|performance| {
-            performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT)
-        })
+    ensure_current_performance_for_api(scope)
+        .and_then(|performance| performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT))
         .unwrap_or(0.0)
 }
 

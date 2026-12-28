@@ -25,8 +25,6 @@ use super::{
     runtime_ptr_from_object, set_wrapped_handle_array,
 };
 
-pub(in crate::native_bridge) const HTML_ALL_DATA_SLOT: &str = "__moliHtmlAllCollectionData";
-
 mod bridge_callbacks;
 mod builders;
 mod iteration;
@@ -44,16 +42,15 @@ pub(super) use bridge_callbacks::{
     bridge_resolve_live_collection_callback,
 };
 pub(in crate::native_bridge::collections) use builders::STATIC_HANDLE_COLLECTION_ID_INTERNAL_FIELD;
-pub(in crate::native_bridge) use builders::{
-    STATIC_COLLECTION_LENGTH_SLOT, build_fresh_document_all_named_collection_value,
-    is_document_all_named_collection_value,
-};
+pub(in crate::native_bridge) use builders::STATIC_COLLECTION_LENGTH_SLOT;
+use builders::build_document_all_named_collection;
 pub(super) use builders::{
     build_collection_wrapper, build_live_child_node_list_for_node, build_live_collection_for_node,
     build_live_collection_wrapper, build_live_collection_wrapper_for_receiver,
     build_live_html_children_collection_for_node, build_node_list_from_handles,
 };
 pub(crate) use builders::{
+    empty_node_list,
     build_static_handle_node_list_wrapper, install_collection_template_bindings,
 };
 pub(in crate::native_bridge) use shared::array_index_property_name;
@@ -76,6 +73,7 @@ pub(in crate::native_bridge::collections) fn collection_kind_from_object<'s>(
     match moli_webapi_declare::web_api_object_type(scope, object)?.name() {
         "NodeList" => Some(CollectionKind::NodeList),
         "HTMLCollection" => Some(CollectionKind::HtmlCollection),
+        "HTMLAllCollection" => Some(CollectionKind::HtmlAllCollection),
         "HTMLFormControlsCollection" => Some(CollectionKind::FormControlsCollection),
         "HTMLOptionsCollection" => Some(CollectionKind::OptionsCollection),
         "RadioNodeList" => Some(CollectionKind::RadioNodeList),
@@ -113,6 +111,7 @@ fn collection_interface_name(kind: CollectionKind) -> &'static str {
     match kind {
         CollectionKind::NodeList => "NodeList",
         CollectionKind::HtmlCollection => "HTMLCollection",
+        CollectionKind::HtmlAllCollection => "HTMLAllCollection",
         CollectionKind::FormControlsCollection => "HTMLFormControlsCollection",
         CollectionKind::OptionsCollection => "HTMLOptionsCollection",
         CollectionKind::RadioNodeList => "RadioNodeList",

@@ -209,8 +209,8 @@ pub(crate) struct ContentSecurityPolicyViolationEventDeclaration<'scope> {
     disposition: v8::Local<'scope, v8::String>,
     source_file: v8::Local<'scope, v8::String>,
     sample: v8::Local<'scope, v8::String>,
-    line_number: u32,
-    column_number: u32,
+    line_number: i32,
+    column_number: i32,
     status_code: u16,
 }
 
@@ -273,10 +273,9 @@ fn security_policy_violation_event_declaration<'s>(
         disposition,
         source_file,
         sample,
-        // Native locations use zero when unavailable. Synthetic events enter
-        // this shared state with their already converted unsigned IDL values.
-        line_number: fields.line_number.try_into().unwrap_or_default(),
-        column_number: fields.column_number.try_into().unwrap_or_default(),
+        // Native locations use zero when unavailable.
+        line_number: fields.line_number,
+        column_number: fields.column_number,
         status_code: fields.status_code.try_into().unwrap_or_default(),
     })
 }
@@ -331,7 +330,8 @@ pub(crate) fn content_security_policy_allows_trusted_types_eval(policies: &[Stri
             .any(|policy| policy_allows_trusted_types_eval(policy))
 }
 
-pub(crate) fn content_security_policy_allows_trusted_type_policy_name(
+#[cfg(test)]
+fn content_security_policy_allows_trusted_type_policy_name(
     policies: &[String],
     policy_name: &str,
 ) -> bool {
@@ -908,6 +908,14 @@ fn content_security_policy_url_violation_for_checked_url_with_redirect_status_di
     policies.iter().find_map(|policy| {
         let (effective_directive, source_list) =
             effective_source_list_with_directive(policy, kind)?;
+        // Worker 只能由脚本创建，Chromium 只要看到 'strict-dynamic' 就放行，不再匹配地址。
+        if kind == ContentSecurityPolicyResourceKind::SharedWorkerScript
+            && source_list
+                .iter()
+                .any(|source| csp_keyword_eq(source, "strict-dynamic"))
+        {
+            return None;
+        }
         if source_list_allows_resource_request(
             source_list,
             protected_url,
@@ -971,22 +979,34 @@ pub(crate) fn content_security_policy_source_file_for_report(source_file: &str) 
     source_url.to_string()
 }
 
-pub(crate) fn content_security_policy_trusted_types_sink_violation_with_disposition_and_reporting_endpoints(
+/// Trusted Types 触发违规的两种情形，各层按同一条通道收集和派发。
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TrustedTypesCheck<'a> {
+    /// 普通字符串写进了要求可信类型的入口。
+    Sink { sink: &'a str, sample: &'a str },
+    /// 创建策略；`duplicate` 表示当前 Realm 已有同名策略。
+    PolicyCreation { name: &'a str, duplicate: bool },
+}
+
+pub(crate) fn content_security_policy_trusted_types_violation_with_disposition_and_reporting_endpoints(
     policies: &[String],
     protected_url: &Url,
-    sink: &str,
-    sample: &str,
+    check: TrustedTypesCheck<'_>,
     disposition: ContentSecurityPolicyDisposition,
     reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
 ) -> Option<ContentSecurityPolicyUrlViolation> {
     policies.iter().find_map(|policy| {
-        if !policy_requires_trusted_types_for_script(policy) {
+        let (allowed, effective_directive, blocked_uri, sample) = match check {
+            TrustedTypesCheck::Sink { sink, sample } => (!policy_requires_trusted_types_for_script(policy), REQUIRE_TRUSTED_TYPES_FOR, "trusted-types-sink", trusted_types_sink_violation_sample(sink, sample)),
+            TrustedTypesCheck::PolicyCreation { name, duplicate } => (policy_allows_trusted_type_policy_creation(policy, name, duplicate), TRUSTED_TYPES, "trusted-types-policy", name.chars().take(40).collect()),
+        };
+        if allowed {
             return None;
         }
         let document_uri = protected_url.to_string();
         Some(ContentSecurityPolicyUrlViolation {
-            effective_directive: REQUIRE_TRUSTED_TYPES_FOR,
-            blocked_uri: "trusted-types-sink".to_owned(),
+            effective_directive,
+            blocked_uri: blocked_uri.to_owned(),
             source_file: document_uri.clone(),
             document_uri,
             original_policy: policy.clone(),
@@ -999,7 +1019,7 @@ pub(crate) fn content_security_policy_trusted_types_sink_violation_with_disposit
                 policy,
                 reporting_endpoints,
             ),
-            sample: trusted_types_sink_violation_sample(sink, sample),
+            sample,
             line_number: 0,
             column_number: 0,
         })
@@ -1163,6 +1183,16 @@ fn policy_allows_trusted_types_eval(policy: &str) -> bool {
         })
 }
 
+/// 指令允许该名字，且不是未经 `'allow-duplicates'` 许可的重名时返回 true；没有 `trusted-types` 指令时不限制。
+/// 默认策略即使写了 `allow-duplicates` 也不能重复创建。
+fn policy_allows_trusted_type_policy_creation(policy: &str, policy_name: &str, duplicate: bool) -> bool {
+    let directives = parsed_directives(policy);
+    let Some(sources) = directive_source_list(&directives, TRUSTED_TYPES) else {
+        return true;
+    };
+    policy_allows_trusted_type_policy_name(policy, policy_name) && (!duplicate || (policy_name != "default" && sources.iter().any(|source| csp_keyword_eq(source, "allow-duplicates"))))
+}
+
 fn policy_allows_trusted_type_policy_name(policy: &str, policy_name: &str) -> bool {
     let directives = parsed_directives(policy);
     let Some(sources) = directive_source_list(&directives, TRUSTED_TYPES) else {
@@ -1244,6 +1274,16 @@ fn effective_source_list_with_directive(
         directive_source_list(&directives, directive)
             .map(|sources| (kind.effective_directive(), sources.to_vec()))
     })
+}
+
+/// 字符串代码被 `policy` 拦下时的报错文字，与 Chrome 一致：末尾带引号、句点和换行。
+pub(crate) fn eval_blocked_message(policy: &str) -> String {
+    let directives = parsed_directives(policy);
+    let directive = [SCRIPT_SRC, DEFAULT_SRC]
+        .into_iter()
+        .find_map(|name| directive_source_list(&directives, name).map(|sources| std::iter::once(name).chain(sources.iter().copied()).collect::<Vec<_>>().join(" ")))
+        .unwrap_or_default();
+    format!("Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: {directive}\".\n")
 }
 
 fn parsed_directives(policy: &str) -> Vec<(&str, Vec<&str>)> {

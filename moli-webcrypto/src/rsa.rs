@@ -8,8 +8,8 @@ use openssl::{
 use zeroize::Zeroizing;
 
 use crate::jwk::{
-    RsaJsonWebKeyExport, RsaJsonWebKeyImport, decode_jwk_base64url, encode_jwk_base64url,
-    jwk_key_ops_allow_usages,
+    JWK_ALG_MISMATCH, RsaJsonWebKeyExport, RsaJsonWebKeyImport, decode_jwk_base64url, encode_jwk_base64url,
+    jwk_key_ops_allow_usages, require_jwk_ext, require_jwk_kty,
 };
 use crate::limits::{
     ensure_der_key_bytes, ensure_rsa_oaep_label_bytes, ensure_signature_operation_bytes,
@@ -122,36 +122,32 @@ pub fn import_rsa_jwk_key(
     usages: &[String],
 ) -> Result<RsaImportedKey, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("RSA") {
-        return Err(WebCryptoError::Data);
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
+    require_jwk_kty(jwk.kty.as_deref(), "RSA", "The JWK \"kty\" member was not \"RSA\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
+    jwk_key_ops_allow_usages(
+        jwk.key_ops.as_deref(),
+        usages,
+        jwk.public_key_use.as_deref(),
+    )?;
     if jwk_rsa_alg(jwk.alg.as_deref()).is_some_and(|expected| expected != (algorithm, hash))
         || jwk
             .alg
             .as_deref()
             .is_some_and(|alg| jwk_rsa_alg(Some(alg)).is_none())
     {
-        return Err(WebCryptoError::Data);
+        return Err(JWK_ALG_MISMATCH);
     }
-    jwk_key_ops_allow_usages(
-        jwk.key_ops.as_deref(),
-        usages,
-        jwk.public_key_use.as_deref(),
-    )?;
 
-    let n = required_jwk_big_num(jwk.n.as_deref())?;
-    let e = required_jwk_big_num(jwk.e.as_deref())?;
+    let n = required_jwk_big_num(jwk.n.as_deref(), "n")?;
+    let e = required_jwk_big_num(jwk.e.as_deref(), "e")?;
     ensure_rsa_jwk_public_component_import_bounds(&n, &e)?;
     if let Some(d) = jwk.d.as_deref() {
-        let d = decode_jwk_big_num(d)?;
-        let p = required_jwk_big_num(jwk.p.as_deref())?;
-        let q = required_jwk_big_num(jwk.q.as_deref())?;
-        let dp = required_jwk_big_num(jwk.dp.as_deref())?;
-        let dq = required_jwk_big_num(jwk.dq.as_deref())?;
-        let qi = required_jwk_big_num(jwk.qi.as_deref())?;
+        let d = decode_jwk_big_num(d, "d")?;
+        let p = required_jwk_big_num(jwk.p.as_deref(), "p")?;
+        let q = required_jwk_big_num(jwk.q.as_deref(), "q")?;
+        let dp = required_jwk_big_num(jwk.dp.as_deref(), "dp")?;
+        let dq = required_jwk_big_num(jwk.dq.as_deref(), "dq")?;
+        let qi = required_jwk_big_num(jwk.qi.as_deref(), "qi")?;
         ensure_rsa_jwk_private_component_import_bounds(&[&d, &p, &q, &dp, &dq, &qi])?;
         let rsa = Rsa::from_private_components(n, e, d, p, q, dp, dq, qi)
             .map_err(|_| WebCryptoError::Data)?;
@@ -468,14 +464,18 @@ where
     rsa_metadata_from_key(key).map_err(|_| WebCryptoError::Data)
 }
 
-fn required_jwk_big_num(value: Option<&str>) -> Result<BigNum, WebCryptoError> {
-    value
-        .map(decode_jwk_big_num)
-        .unwrap_or(Err(WebCryptoError::Data))
+fn required_jwk_big_num(value: Option<&str>, member: &'static str) -> Result<BigNum, WebCryptoError> {
+    decode_jwk_big_num(value.ok_or(WebCryptoError::jwk_missing(member))?, member)
 }
 
-fn decode_jwk_big_num(value: &str) -> Result<BigNum, WebCryptoError> {
-    BigNum::from_slice(&decode_jwk_base64url(value)?).map_err(|_| WebCryptoError::Data)
+/// 解码大整数成员；不接受空值与前导零。
+fn decode_jwk_big_num(value: &str, member: &'static str) -> Result<BigNum, WebCryptoError> {
+    let bytes = decode_jwk_base64url(value, member)?;
+    match bytes.first() {
+        None => Err(WebCryptoError::jwk_empty(member)),
+        Some(0) => Err(WebCryptoError::jwk_leading_zero(member)),
+        Some(_) => BigNum::from_slice(&bytes).map_err(|_| WebCryptoError::Data),
+    }
 }
 
 fn ensure_rsa_jwk_public_component_import_bounds(

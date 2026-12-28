@@ -5,7 +5,8 @@ use super::helpers::{
     websocket_id, websocket_object_slot,
 };
 use super::realm::{effective_websocket_document_scope, websocket_constructor_relevant_context};
-use super::stream::{new_websocket_stream_promise, reject_websocket_stream_abort};
+use super::super::navigation_result::captured_promise;
+use super::stream::reject_websocket_stream_abort;
 use super::*;
 use crate::context_bootstrap::constructors::initialize_websocket_error;
 use crate::web_api_interfaces;
@@ -51,8 +52,6 @@ struct WebSocketObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = WEBSOCKET_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
 }
 
@@ -87,13 +86,6 @@ struct WebSocketStreamRegisteredSocketDeclaration {
 struct WebSocketStreamAbortListenerDataDeclaration<'scope> {
     #[webapi(slot = WEBSOCKET_STREAM_ABORT_LISTENER_STREAM_SLOT)]
     stream: v8::Local<'scope, v8::Object>,
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct WebSocketStreamAbortListenerOptionsDeclaration {
-    #[webapi(data_property, enumerable)]
-    once: bool,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -186,7 +178,7 @@ pub(in crate::context_bootstrap) fn websocket_error_constructor_callback<'s>(
             Err(_) => {
                 throw_type_error(
                     scope,
-                    "Failed to construct 'WebSocketError': the provided init value is not an object.",
+                    "The provided value is not of type 'WebSocketCloseInfo'.",
                 );
                 return;
             }
@@ -448,12 +440,12 @@ fn websocket_stream_constructor_callback_inner<'s>(
         }
     };
     let signal = options.signal;
-    let Some((opened_promise, opened_resolve, opened_reject)) = new_websocket_stream_promise(scope)
+    let Some((opened_promise, opened_resolve, opened_reject)) = captured_promise(scope)
     else {
         rv.set_undefined();
         return;
     };
-    let Some((closed_promise, closed_resolve, closed_reject)) = new_websocket_stream_promise(scope)
+    let Some((closed_promise, closed_resolve, closed_reject)) = captured_promise(scope)
     else {
         rv.set_undefined();
         return;
@@ -529,22 +521,7 @@ fn install_websocket_stream_abort_listener<'s>(
     else {
         return;
     };
-    let Some(add_event_listener) = signal
-        .get(scope, v8str(scope, "addEventListener").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let options = WebSocketStreamAbortListenerOptionsDeclaration::new(true)
-        .bind(scope)
-        .expect("WebSocketStream abort listener options declaration should bind");
-    let _ = add_event_listener.call(
-        scope,
-        signal.into(),
-        &[
-            v8str(scope, "abort").into(),
-            listener.into(),
-            options.into(),
-        ],
-    );
+    if let Some(signal) = crate::abort_signal_route::ResolvedAbortSignal::resolve(scope, signal) {
+        signal.register_algorithm(scope, listener);
+    }
 }

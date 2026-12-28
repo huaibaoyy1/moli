@@ -68,7 +68,7 @@ pub(super) fn refresh_navigation_destination_indexes<'s>(
     history: v8::Local<'s, v8::Object>,
 ) {
     let Some(destinations) =
-        object_hidden_array(scope, navigation, NAVIGATION_TRACKED_DESTINATIONS_SLOT)
+        tracked_navigation_destinations(scope, navigation)
     else {
         return;
     };
@@ -84,15 +84,20 @@ pub(super) fn refresh_navigation_destination_indexes<'s>(
     }
 }
 
+/// 仍可能随历史变化而更新序号的导航目标；存于私有槽，网页看不到。
+fn tracked_navigation_destinations<'s>(scope: &mut v8::PinScope<'s, '_>, navigation: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Array>> {
+    get_private_value(scope, navigation, NAVIGATION_TRACKED_DESTINATIONS_SLOT).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
+}
+
 fn track_navigation_destination<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     navigation: v8::Local<'s, v8::Object>,
     destination: v8::Local<'s, v8::Object>,
 ) {
-    let destinations = object_hidden_array(scope, navigation, NAVIGATION_TRACKED_DESTINATIONS_SLOT)
+    let destinations = tracked_navigation_destinations(scope, navigation)
         .unwrap_or_else(|| {
             let destinations = v8::Array::new(scope, 0);
-            define_non_enumerable_value_property(
+            set_private_value(
                 scope,
                 navigation,
                 NAVIGATION_TRACKED_DESTINATIONS_SLOT,
@@ -100,7 +105,7 @@ fn track_navigation_destination<'s>(
             );
             destinations
         });
-    let _ = destinations.set_index(scope, destinations.length(), destination.into());
+    let _ = destinations.set_own_index(scope, destinations.length(), destination.into());
 }
 
 fn navigation_destination_live_index<'s>(
@@ -191,13 +196,23 @@ fn navigation_destination_url_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let destination = navigation_destination_backing(scope, args.this());
-    let value = navigation_destination_entry(scope, destination)
+    let url = navigation_destination_url(scope, args.this());
+    rv.set(v8_string(scope, &url).unwrap_or_else(|| v8str(scope, "")).into());
+}
+
+/// 导航目标的地址；取自历史条目或私有槽，不经过网页可改写的 `url`。
+pub(in crate::context_bootstrap) fn navigation_destination_url<'s>(scope: &mut v8::PinScope<'s, '_>, destination: v8::Local<'s, v8::Object>) -> String {
+    let destination = navigation_destination_backing(scope, destination);
+    navigation_destination_entry(scope, destination)
         .and_then(|entry| navigation_destination_entry_string_property(scope, entry, "url"))
-        .and_then(|value| v8_string(scope, &value).map(Into::into))
-        .or_else(|| get_private_value(scope, destination, DESTINATION_URL))
-        .unwrap_or_else(|| v8str(scope, "").into());
-    rv.set(value);
+        .or_else(|| get_private_value(scope, destination, DESTINATION_URL).map(|url| url.to_rust_string_lossy(scope)))
+        .unwrap_or_default()
+}
+
+/// 导航目标是否与当前文档相同；没有记录时返回 `None`。
+fn navigation_destination_same_document<'s>(scope: &mut v8::PinScope<'s, '_>, destination: v8::Local<'s, v8::Object>) -> Option<bool> {
+    let destination = navigation_destination_backing(scope, destination);
+    get_private_value(scope, destination, DESTINATION_SAME_DOCUMENT).map(|same| same.is_true())
 }
 
 fn navigation_destination_same_document_getter<'s>(
@@ -260,17 +275,7 @@ fn navigation_destination_entry_string_property<'s>(
 fn create_navigation_abort_signal<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    let Ok(controller_ctor) =
-        super::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "AbortController")
-    else {
-        return v8::null(scope).into();
-    };
-    let Some(controller) = controller_ctor.new_instance(scope, &[]) else {
-        return v8::null(scope).into();
-    };
-    controller
-        .get(scope, v8str(scope, "signal").into())
-        .unwrap_or_else(|| v8::null(scope).into())
+    crate::abort_signal_route::new_abort_signal(scope, Vec::new()).map_or_else(|| v8::null(scope).into(), Into::into)
 }
 
 fn navigation_destination_get_state_callback<'s>(

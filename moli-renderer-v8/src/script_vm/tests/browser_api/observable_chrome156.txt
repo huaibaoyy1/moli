@@ -1,0 +1,76 @@
+basic => n1 n2 c undefined
+fn => 1 2
+sub => n1 c [object Subscriber] true false undefined undefined false true td
+teardown => n5 ab t2 t1 false true false why
+teardownC => ab AbortError: signal is aborted without reason t1 false true c
+teardownE => ab X t1 false true eX
+preabort => run false
+throwcb => eError:boom
+share => a1 b1 b2 true td false 1 2
+report => WUncaught Error: nx WUncaught Error: un WUncaught str WUncaught Error: late WUncaught Error: tdx
+map => n10 n21 c
+mapthrow => eError:m
+filter => n1 n3 c
+take => n1 n2 c c
+drop => n3 c n1 c
+takeUntil => not src n1 c false false
+takeUntilE => c false
+takeUntilC => n3 true
+takeUntilSync => c
+flatMap => n1 n10 n1 n2 n20 n2 c
+flatMap2 => eTypeError:Failed to execute 'flatMap' on 'Observable': Failed to execute 'next' on 'Subscriber': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.
+switchMap => n2p2 c
+inspect => is in1 n1 iazz f4 n4 c eError:ii n4 c eError:si n4 eError:cc
+catch => nE nr c eT eTypeError:Failed to execute 'catch' on 'Observable': Failed to execute 'error' on 'Subscriber': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise. n1 c
+finally => n1 F c F eE G
+toArray =>  =[1,2]
+toArrayE !!  Error BAD
+toArrayPre !!  undefined q
+abortLater !!  AbortError signal is aborted without reason
+first =>  =7
+first0 !!  RangeError No values in Observable
+last =>  =8
+last0 !!  RangeError No values in Observable
+forEach => 1:0 2:1 =undefined
+forEachT !! 1 Error fe
+every => 1:0 2:1 =[true,false,true]
+some => 1:0 =[true,false]
+find => 1:0 2:1 =[2,undefined]
+reduce => 1,2,1 3,3,2 10,1,0 11,2,1 1,2,1 =[6,13,3]
+reduce0 !!  TypeError Reduce of empty array with no initial value
+preReduce !!  undefined q
+fromArr => n1 n2 c true
+fromPromise => s n4 c erj
+fromAsync => n1 n2 c
+fromStr !!  TypeError Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.
+fromStrObj => na nb c
+fromObj !!  TypeError Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.
+fromIterRet => | it nx n1 nx n1 ret c
+fromIterThrow => eError:gi eError:gn eTypeError:Failed to execute 'subscribe' on 'Observable': Iterator object must be an object. eTypeError:Failed to execute 'subscribe' on 'Observable': Expected iterator.next() to return an Object.
+fromBad => TypeError:Failed to execute 'from' on 'Observable': @@iterator must be a callable. ; TypeError:Failed to execute 'from' on 'Observable': @@asyncIterator must be a callable. ; TypeError:Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise. ; TypeError:Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise. ; TypeError:Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise. ; TypeError:Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise. ;
+fromOrder !! Symbol(Symbol.asyncIterator) Symbol(Symbol.iterator) TypeError Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.
+fromAsyncRet => ai nx 1 nx 1 retABR
+when => [object Observable] foo false
+errs => TypeError:Failed to execute 'when' on 'EventTarget': 1 argument required, but only 0 present. ;
+ TypeError:Failed to execute 'when' on 'EventTarget': The provided value is not of type 'ObservableEventListenerOptions'. ;
+ TypeError:Failed to construct 'Observable': Please use the 'new' operator, this DOM object constructor cannot be called as a function. ;
+ TypeError:Failed to construct 'Observable': 1 argument required, but only 0 present. ;
+ TypeError:Failed to construct 'Observable': parameter 1 is not of type 'Function'. ;
+ TypeError:Failed to construct 'Subscriber': Illegal constructor ;
+ TypeError:Failed to execute 'subscribe' on 'Observable': The provided value is not of type '(Observer or ObserverCallback)'. ;
+ TypeError:Failed to execute 'subscribe' on 'Observable': Failed to read the 'next' property from 'Observer': The given value is not a function. ;
+ TypeError:Failed to execute 'subscribe' on 'Observable': The provided value is not of type 'SubscribeOptions'. ;
+ TypeError:Failed to execute 'subscribe' on 'Observable': Failed to read the 'signal' property from 'SubscribeOptions': Failed to convert value to 'AbortSignal'. ;
+ TypeError:Failed to execute 'inspect' on 'Observable': Failed to read the 'subscribe' property from 'ObservableInspector': The given value is not a function. ;
+ TypeError:Failed to execute 'take' on 'Observable': 1 argument required, but only 0 present. ;
+ TypeError:Failed to execute 'map' on 'Observable': 1 argument required, but only 0 present. ;
+ TypeError:Failed to execute 'takeUntil' on 'Observable': parameter 1 is not of type 'Observable'. ;
+ TypeError:Illegal invocation ;
+ TypeError:Failed to execute 'from' on 'Observable': 1 argument required, but only 0 present. ;
+
+order => complete error next signal iabort icomplete ierror inext isubscribe
+microtask => A m
+subsig => none true eE E AbortError: signal is aborted without reason
+drop-1 => c n1 c n1 c
+takesrc => n3 td c false
+abortReasonDerived => RR false

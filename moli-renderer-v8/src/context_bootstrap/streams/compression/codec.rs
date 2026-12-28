@@ -1,6 +1,8 @@
 //! Streaming codecs, independent of V8 and the Streams lifecycle.
 //! One decoder accepts exactly one stream/member, including any checksum.
 
+use std::borrow::Cow;
+
 use brotlic::{
     BrotliDecoder, BrotliEncoder, BrotliEncoderOptions, Quality, decode::DecoderInfo,
     encode::BrotliOperation,
@@ -76,7 +78,7 @@ impl Codec {
         &mut self,
         mut input: &[u8],
         finish: bool,
-    ) -> (Vec<Vec<u8>>, Result<(), &'static str>) {
+    ) -> (Vec<Vec<u8>>, Result<(), Cow<'static, str>>) {
         let mut chunks = Vec::new();
         if self.ended {
             return (
@@ -84,7 +86,7 @@ impl Codec {
                 if input.is_empty() {
                     Ok(())
                 } else {
-                    Err("Junk found after end of compressed data")
+                    Err("Junk found after end of compressed data.".into())
                 },
             );
         }
@@ -98,7 +100,7 @@ impl Codec {
                         BrotliOperation::Process
                     };
                     let Ok(result) = engine.compress(input, &mut output, operation) else {
-                        return (chunks, Err("Compression failed"));
+                        return (chunks, Err("Compression failed".into()));
                     };
                     (
                         Ok(engine.is_finished()),
@@ -108,7 +110,7 @@ impl Codec {
                 }
                 Engine::BrotliDecompress(engine) => {
                     let Ok(result) = engine.decompress(input, &mut output) else {
-                        return (chunks, Err("The compressed data was not valid"));
+                        return (chunks, Err("The compressed data was not valid.".into()));
                     };
                     (
                         Ok(result.info == DecoderInfo::Finished),
@@ -129,7 +131,7 @@ impl Codec {
                             },
                         )
                         .map(|status| status == Status::StreamEnd)
-                        .map_err(|_| "Compression failed");
+                        .map_err(|_| Cow::from("Compression failed"));
                     (
                         status,
                         (engine.total_in() - before_in) as usize,
@@ -149,7 +151,11 @@ impl Codec {
                             },
                         )
                         .map(|status| status == Status::StreamEnd)
-                        .map_err(|_| "The compressed data was not valid");
+                        .map_err(|error| match error.message() {
+                            // zlib 给出的细节原样附在后面，与 Chrome 一致。
+                            Some(detail) => Cow::from(format!("The compressed data was not valid: {detail}.")),
+                            None => Cow::from("The compressed data was not valid."),
+                        });
                     (
                         status,
                         (engine.total_in() - before_in) as usize,
@@ -172,7 +178,7 @@ impl Codec {
                         if input.is_empty() {
                             Ok(())
                         } else {
-                            Err("Junk found after end of compressed data")
+                            Err("Junk found after end of compressed data.".into())
                         },
                     );
                 }
@@ -182,7 +188,7 @@ impl Codec {
                 return (
                     chunks,
                     if finish {
-                        Err("Compressed input was truncated")
+                        Err("Compressed input was truncated.".into())
                     } else {
                         Ok(())
                     },
@@ -301,7 +307,7 @@ mod tests {
             let input = [BROTLI_FIXTURE, &trailing].concat();
             let (chunks, status) = Codec::new(Format::Brotli, true).process(&input, false);
             assert_eq!(chunks.concat(), b"expected output");
-            assert_eq!(status, Err("Junk found after end of compressed data"));
+            assert_eq!(status, Err("Junk found after end of compressed data.".into()));
         }
         let mut codec = Codec::new(Format::Brotli, true);
         codec.process(BROTLI_FIXTURE, false).1.unwrap();

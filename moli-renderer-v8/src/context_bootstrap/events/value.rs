@@ -30,6 +30,19 @@ pub(in crate::context_bootstrap) enum ValueEventKind {
 }
 
 impl ValueEventKind {
+    /// 构造参数所用的 IDL 字典名。
+    fn init_name(self) -> &'static str {
+        match self {
+            Self::Animation => "AnimationEventInit",
+            Self::Transition => "TransitionEventInit",
+            Self::Blob => "BlobEventInit",
+            Self::WebGlContext => "WebGLContextEventInit",
+            Self::ToolActivated => "ToolActivatedEventInit",
+            Self::ToolCancel => "ToolCancelEventInit",
+            Self::TaskPriorityChange => "TaskPriorityChangeEventInit",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Animation => "AnimationEvent",
@@ -131,7 +144,7 @@ struct ToolEventInit<'s> {
     cancelable: bool,
     #[webidl(default = false)]
     composed: bool,
-    #[webidl(name = "toolName", with = string_member)]
+    #[webidl(name = "toolName", with = tool_text)]
     tool_name: v8::Local<'s, v8::String>,
 }
 
@@ -144,7 +157,7 @@ struct WebGlContextEventInit<'s> {
     cancelable: bool,
     #[webidl(default = false)]
     composed: bool,
-    #[webidl(with = string_member)]
+    #[webidl(with = webgl_context_text)]
     status_message: v8::Local<'s, v8::String>,
 }
 
@@ -159,11 +172,13 @@ struct AnimationEventInit<'s> {
     cancelable: bool,
     #[webidl(default = false)]
     composed: bool,
-    #[webidl(name = "animationName", with = string_member)]
+    #[webidl(nullable, interface = web_api_interfaces::Animation)]
+    animation: Option<v8::Local<'s, v8::Object>>,
+    #[webidl(name = "animationName", with = animation_text)]
     animation_name: v8::Local<'s, v8::String>,
     #[webidl(name = "elapsedTime", converter = "double", default = 0.0)]
     elapsed_time: f64,
-    #[webidl(name = "pseudoElement", with = string_member)]
+    #[webidl(name = "pseudoElement", with = animation_text)]
     pseudo_element: v8::Local<'s, v8::String>,
 }
 
@@ -176,11 +191,13 @@ struct TransitionEventInit<'s> {
     cancelable: bool,
     #[webidl(default = false)]
     composed: bool,
+    #[webidl(nullable, interface = web_api_interfaces::Animation)]
+    animation: Option<v8::Local<'s, v8::Object>>,
     #[webidl(name = "elapsedTime", converter = "double", default = 0.0)]
     elapsed_time: f64,
-    #[webidl(name = "propertyName", with = string_member)]
+    #[webidl(name = "propertyName", with = transition_text)]
     property_name: v8::Local<'s, v8::String>,
-    #[webidl(name = "pseudoElement", with = string_member)]
+    #[webidl(name = "pseudoElement", with = transition_text)]
     pseudo_element: v8::Local<'s, v8::String>,
 }
 
@@ -199,14 +216,26 @@ struct BlobEventInit<'s> {
     timecode: Option<f64>,
 }
 
+/// 字典转换函数只收到成员名，报错却要写字典名，因此每个字典各有一个入口。
+macro_rules! string_member_of {
+    ($($function:ident => $dictionary:literal),* $(,)?) => {$(
+        fn $function<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, name: &'static str) -> Result<v8::Local<'s, v8::String>, webidl::WebIdlError> {
+            string_member(scope, object, name, $dictionary)
+        }
+    )*};
+}
+string_member_of! { animation_text => "AnimationEventInit", transition_text => "TransitionEventInit", webgl_context_text => "WebGLContextEventInit", tool_text => "ToolEventInit" }
+
 fn string_member<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
     name: &'static str,
+    dictionary: &'static str,
 ) -> Result<v8::Local<'s, v8::String>, webidl::WebIdlError> {
-    let context = webidl::Context::member("EventInit", name);
+    let context = webidl::Context::member(dictionary, name);
     let value = webidl::property_result(scope, object, name, context)?;
     match value.filter(|value| !value.is_undefined()) {
+        Some(value) if value.is_symbol() => Err(webidl::WebIdlError::cannot_convert(context, "DOMString")),
         Some(value) => value
             .to_string(scope)
             .ok_or_else(|| webidl::WebIdlError::pending_exception(context)),
@@ -288,14 +317,16 @@ fn value_event_constructor<'s>(
         return;
     };
     let state = new_event_state(scope);
+    let mut animation = None;
     let result = (|| -> Result<(), webidl::WebIdlError> {
         let dictionary =
-            webidl::dictionary_arg(&args, 1, webidl::Context::argument(kind.name(), 2))?
+            webidl::dictionary_arg(&args, 1, kind.init_name(), webidl::Context::argument(kind.name(), 2))?
                 .unwrap_or_else(|| new_null_prototype_object(scope));
         let (bubbles, cancelable, composed) = match kind {
             ValueEventKind::Animation => {
                 let parsed =
                     webidl::parse_dictionary_object::<AnimationEventInit>(scope, dictionary)?;
+                animation = parsed.animation;
                 set_event_private_value(scope, state, NAME_SLOT, parsed.animation_name.into());
                 set_event_private_value(
                     scope,
@@ -314,6 +345,7 @@ fn value_event_constructor<'s>(
             ValueEventKind::Transition => {
                 let parsed =
                     webidl::parse_dictionary_object::<TransitionEventInit>(scope, dictionary)?;
+                animation = parsed.animation;
                 set_event_private_value(scope, state, NAME_SLOT, parsed.property_name.into());
                 set_event_private_value(
                     scope,
@@ -378,13 +410,29 @@ fn value_event_constructor<'s>(
     web_api_interfaces::initialize(scope, state, kind.name())
         .expect("value event brand should initialize");
     if initialize_event_wrapper(scope, args.this(), state).is_some() {
+        if let Some(animation) = animation {
+            let key = if matches!(kind, ValueEventKind::Animation) { "AnimationEvent::animation" } else { "TransitionEvent::animation" };
+            crate::context_bootstrap::bulk_surface::set_bulk_value(scope, args.this(), key, animation.into());
+        }
         rv.set(args.this().into());
     }
 }
 
+/// 创建可信的 `BlobEvent`；`timecode` 为毫秒。
+pub(in crate::context_bootstrap) fn new_trusted_blob_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, blob: v8::Local<'s, v8::Object>, timecode: f64) -> Option<v8::Local<'s, v8::Object>> {
+    let constructor = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "BlobEvent").ok()?;
+    let options = new_null_prototype_object(scope);
+    options.set(scope, v8str(scope, "data").into(), blob.into())?;
+    let timecode = v8::Number::new(scope, timecode).into();
+    options.set(scope, v8str(scope, "timecode").into(), timecode)?;
+    let event = constructor.new_instance(scope, &[v8str(scope, event_type).into(), options.into()])?;
+    crate::context_bootstrap::events::mark_event_trusted(scope, event);
+    Some(event)
+}
+
 /// 建立浏览器派发的 `WebGLContextEvent`；`cancelable` 仅 `webglcontextlost` 为真，不冒泡。初始化失败返回 None。
 pub(in crate::context_bootstrap) fn new_trusted_webgl_context_event<'s>(scope: &mut v8::PinScope<'s, '_>, event_type: &'static str, cancelable: bool) -> Option<v8::Local<'s, v8::Object>> {
-    let constructor = crate::context_bootstrap::shared::global_constructor_object(scope, "WebGLContextEvent").and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::exposed_interfaces::ensure_intrinsic_interface_constructor(scope, "WebGLContextEvent").ok()?;
     let options = new_null_prototype_object(scope);
     let cancelable = v8::Boolean::new(scope, cancelable).into();
     options.set(scope, v8str(scope, "cancelable").into(), cancelable)?;

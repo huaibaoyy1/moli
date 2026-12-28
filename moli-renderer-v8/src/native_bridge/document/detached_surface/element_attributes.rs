@@ -1,5 +1,6 @@
 use super::*;
 use crate::custom_elements;
+use crate::native_bridge::element::check_attribute_write_on_object;
 use crate::util::context_host_ptr_from_global_bridge;
 use moli_webapi_declare::WebApiObject;
 
@@ -23,7 +24,7 @@ fn required_callback_arg_string(
     if args.length() <= index {
         throw_type_error(
             scope,
-            &format!("Failed to execute '{method}' on 'Element': 1 argument required."),
+            &format!("Failed to execute '{method}' on 'Element': 1 argument required, but only 0 present."),
         );
         return None;
     }
@@ -229,7 +230,7 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_callback<'a>(
     if args.length() <= 2 {
         throw_type_error(
             scope,
-            "Failed to execute 'setAttribute' on 'Element': 2 arguments required.",
+            &format!("2 arguments required, but only {} present.", args.length().saturating_sub(1)),
         );
         return;
     }
@@ -238,6 +239,9 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_callback<'a>(
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
     else {
+        return;
+    };
+    let Some(value) = check_attribute_write_on_object(scope, element, None, &normalized, args.get(2), value, "Failed to execute 'setAttribute' on 'Element'") else {
         return;
     };
     with_detached_surface_attribute_reaction_scope(scope, args.this(), element, |scope| {
@@ -289,7 +293,7 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_ns_callback<'a>(
     if args.length() <= 3 {
         throw_type_error(
             scope,
-            "Failed to execute 'setAttributeNS' on 'Element': 3 arguments required.",
+            &format!("3 arguments required, but only {} present.", args.length().saturating_sub(1)),
         );
         return;
     }
@@ -298,6 +302,9 @@ pub(in crate::native_bridge) fn bridge_detached_set_attribute_ns_callback<'a>(
         .to_string(scope)
         .map(|value| value.to_rust_string_lossy(scope))
     else {
+        return;
+    };
+    let Some(value) = check_attribute_write_on_object(scope, element, namespace.as_deref(), &local_name, args.get(3), value, "Failed to execute 'setAttributeNS' on 'Element'") else {
         return;
     };
     with_detached_surface_attribute_reaction_scope(scope, args.this(), element, |scope| {

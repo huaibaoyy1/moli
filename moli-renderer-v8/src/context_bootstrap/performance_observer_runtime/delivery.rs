@@ -127,7 +127,7 @@ pub(super) fn enqueue_buffered_performance_entries<'s>(
         let entry_type =
             performance_entry_slot_string(scope, entry_obj, PERFORMANCE_ENTRY_TYPE_SLOT);
         if performance_observer_matches_entry_type(scope, observer, entry_type.as_deref()) {
-            let _ = pending.set_index(scope, pending.length(), entry_obj.into());
+            let _ = pending.set_own_index(scope, pending.length(), entry_obj.into());
         }
     }
     set_performance_observer_pending(scope, observer, pending);
@@ -158,7 +158,7 @@ pub(in crate::context_bootstrap) fn queue_matching_performance_observers<'s>(
         let Some(pending) = performance_observer_pending(scope, observer) else {
             continue;
         };
-        let _ = pending.set_index(scope, pending.length(), entry.into());
+        let _ = pending.set_own_index(scope, pending.length(), entry.into());
         queue_performance_observer_delivery(scope, observer);
     }
 }

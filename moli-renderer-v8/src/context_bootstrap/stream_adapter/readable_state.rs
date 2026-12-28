@@ -76,34 +76,42 @@ fn readable_stream_enqueue_size<'s>(
             return Err(EnqueueChunkError::Strategy(error));
         }
     };
-    let size = match size.to_number(scope) {
-        Some(size) => size.value(),
-        None => {
-            let fallback_error = moli_v8_util::type_error(
-                scope,
-                v8str(
-                    scope,
-                    "The return value of a queuing strategy's size function could not be converted to a number",
-                ),
-            );
-            let stream_error = readable_stream_error(scope, stream).unwrap_or(fallback_error);
-            error_stream(scope, stream, stream_error);
-            return Err(EnqueueChunkError::Strategy(fallback_error));
-        }
-    };
-    if moli_streams::numeric::validate_queue_size(size).is_err() {
-        let fallback_error = moli_v8_util::range_error(
-            scope,
-            v8str(
-                scope,
-                "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-            ),
-        );
-        let stream_error = readable_stream_error(scope, stream).unwrap_or(fallback_error);
+    validated_queue_size(scope, size).map_err(|error| {
+        let stream_error = readable_stream_error(scope, stream).unwrap_or(error);
         error_stream(scope, stream, stream_error);
-        return Err(EnqueueChunkError::Strategy(fallback_error));
-    };
-    Ok(size)
+        EnqueueChunkError::Strategy(error)
+    })
+}
+
+/// 检查排队策略 `size()` 的返回值；非法时返回尚未补方法前缀的错误，由抛出或拒绝的一方补全。
+pub(in crate::context_bootstrap::stream_adapter) fn validated_queue_size<'s>(scope: &mut v8::PinScope<'s, '_>, size: v8::Local<'s, v8::Value>) -> Result<f64, v8::Local<'s, v8::Value>> {
+    // 策略回调的结果已转换为数字，这里只需检查范围。
+    let size = size.number_value(scope).unwrap_or(f64::NAN);
+    if moli_streams::numeric::validate_queue_size(size).is_ok() { return Ok(size); }
+    let error = moli_v8_util::range_error(
+        scope,
+        v8str(scope, "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"),
+    );
+    moli_v8_util::mark_error_context_pending(scope, error);
+    Err(error)
+}
+
+/// 控制器不能再入队或关闭时的报错正文，与 Chrome 一致；`closing` 表示正在调用 `close()`。
+pub(in crate::context_bootstrap) fn readable_controller_rejection<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
+    closing: bool,
+) -> &'static str {
+    if readable_stream_is_byte_stream(scope, stream) {
+        return if closing { "Cannot close a readable stream that is not readable" } else { "stream is not readable" };
+    }
+    if readable_stream_error(scope, stream).is_some() {
+        return if closing { "Cannot close an errored readable stream" } else { "Cannot enqueue a chunk into an errored readable stream" };
+    }
+    if readable_stream_pull_state_has(scope, stream, READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER) {
+        return if closing { "Cannot close a readable stream that has already been requested to be closed" } else { "Cannot enqueue a chunk into a readable stream that is closed or has been requested to be closed" };
+    }
+    if closing { "Cannot close a readable stream that has already been requested to be closed" } else { "Cannot enqueue a chunk into a closed readable stream" }
 }
 
 pub(crate) fn close_stream<'s>(
@@ -116,6 +124,7 @@ pub(crate) fn close_stream<'s>(
         return false;
     }
     set_readable_stream_close_requested(scope, stream, true);
+    set_readable_stream_pull_state_bit(scope, stream, READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER, true);
     finish_readable_stream_close_if_requested_and_queue_empty(scope, stream);
     true
 }
@@ -358,7 +367,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn enqueue_pending_read<'s>(
     let Some(pending) = pending_read_resolvers_array(scope, stream) else {
         return;
     };
-    let _ = pending.set_index(scope, pending.length(), entry.into());
+    let _ = pending.set_own_index(scope, pending.length(), entry.into());
 }
 
 pub(in crate::context_bootstrap) fn reject_pending_read_requests<'s>(
@@ -394,7 +403,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn enqueue_pending_closed_promi
     let Some(pending) = pending_closed_resolvers_array(scope, stream) else {
         return;
     };
-    let _ = pending.set_index(scope, pending.length(), entry.into());
+    let _ = pending.set_own_index(scope, pending.length(), entry.into());
 }
 
 pub(in crate::context_bootstrap) fn remove_pending_closed_promise<'s>(
@@ -413,7 +422,7 @@ pub(in crate::context_bootstrap) fn remove_pending_closed_promise<'s>(
         if candidate.strict_equals(entry.into()) {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     set_stream_slot_value(
         scope,
@@ -449,7 +458,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn dequeue_first_pending_read<'
     let next = v8::Array::new(scope, 0);
     for index in 1..pending.length() {
         if let Some(entry) = pending.get_index(scope, index) {
-            let _ = next.set_index(scope, next.length(), entry);
+            let _ = next.set_own_index(scope, next.length(), entry);
         }
     }
     set_stream_slot_value(

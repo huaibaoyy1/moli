@@ -162,23 +162,23 @@ pub(crate) fn dispatch_public_event_with_original_target<'s, 'i>(
         )?;
         set_event_phase(scope, event, 2);
 
-        invoke_event_target_handler_property(
+        let status = call_event_target_listeners_filtered(
             registry,
             scope,
             host_ptr,
             dispatch_target,
             invocation_targets_in_shadow_tree.contains(&dispatch_target),
-            target_object,
             &event_type,
             event,
-        );
-
-        let stop_immediate = event_internal_bool_flag(scope, event, EVENT_STOP_IMMEDIATE_SLOT);
-        let stop_prop = event_internal_bool_flag(scope, event, EVENT_STOP_PROPAGATION_SLOT);
-        if !stop_immediate {
-            if stop_prop {
-                stopped = true;
-            }
+            true,
+            true,
+        )?;
+        if status == DispatchStatus::StopPropagation {
+            stopped = true;
+        }
+        if status == DispatchStatus::StopImmediate {
+            stopped = true;
+        } else if !stopped {
             let status = call_event_target_listeners_filtered(
                 registry,
                 scope,
@@ -187,34 +187,14 @@ pub(crate) fn dispatch_public_event_with_original_target<'s, 'i>(
                 invocation_targets_in_shadow_tree.contains(&dispatch_target),
                 &event_type,
                 event,
-                true,
+                false,
                 true,
             )?;
-            if status == DispatchStatus::StopPropagation {
+            if status == DispatchStatus::StopImmediate
+                || status == DispatchStatus::StopPropagation
+            {
                 stopped = true;
             }
-            if status == DispatchStatus::StopImmediate {
-                stopped = true;
-            } else if !stopped {
-                let status = call_event_target_listeners_filtered(
-                    registry,
-                    scope,
-                    host_ptr,
-                    dispatch_target,
-                    invocation_targets_in_shadow_tree.contains(&dispatch_target),
-                    &event_type,
-                    event,
-                    false,
-                    true,
-                )?;
-                if status == DispatchStatus::StopImmediate
-                    || status == DispatchStatus::StopPropagation
-                {
-                    stopped = true;
-                }
-            }
-        } else {
-            stopped = true;
         }
     }
 
@@ -344,19 +324,6 @@ pub(crate) fn dispatch_public_event_with_original_target<'s, 'i>(
                 event_phase_for_current_target(host_ptr, original_target, *ancestor, 3),
             );
 
-            invoke_event_target_handler_property(
-                registry,
-                scope,
-                host_ptr,
-                *ancestor,
-                invocation_targets_in_shadow_tree.contains(ancestor),
-                ancestor_obj,
-                &event_type,
-                event,
-            );
-            if event_internal_bool_flag(scope, event, EVENT_STOP_IMMEDIATE_SLOT) {
-                break;
-            }
             let status = call_event_target_listeners_filtered(
                 registry,
                 scope,
@@ -469,7 +436,6 @@ pub(crate) fn dispatch_host_event(
         host_ptr,
         dispatch_target,
         invocation_target_in_shadow_tree,
-        target_object,
         event_type,
         event,
     );
@@ -487,42 +453,12 @@ fn run_host_event_dispatch<'s>(
     host_ptr: *mut JsContextHost,
     dispatch_target: EventTargetHandle,
     invocation_target_in_shadow_tree: bool,
-    target_object: v8::Local<'s, v8::Object>,
     event_type: &str,
     event: v8::Local<'s, v8::Object>,
 ) -> std::result::Result<(), String> {
-    invoke_event_handler_property(
-        registry,
-        scope,
-        host_ptr,
-        dispatch_target,
-        invocation_target_in_shadow_tree,
-        target_object,
-        event_type,
-        event,
-    );
-
-    let status = registry.call_listeners_filtered(
-        scope,
-        host_ptr,
-        dispatch_target,
-        invocation_target_in_shadow_tree,
-        event_type,
-        event,
-        true,
-        true,
-    )?;
+    let status = registry.call_listeners_filtered(scope, host_ptr, dispatch_target, invocation_target_in_shadow_tree, event_type, event, true, true, 0..u64::MAX)?;
     if status != DispatchStatus::StopImmediate {
-        let _ = registry.call_listeners_filtered(
-            scope,
-            host_ptr,
-            dispatch_target,
-            invocation_target_in_shadow_tree,
-            event_type,
-            event,
-            false,
-            true,
-        )?;
+        call_bubble_listeners_with_handler(registry, scope, host_ptr, dispatch_target, invocation_target_in_shadow_tree, event_type, event, true)?;
     }
     Ok(())
 }

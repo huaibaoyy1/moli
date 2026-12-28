@@ -5,13 +5,6 @@ pub(in crate::context_bootstrap) const WINDOW_ORIGINAL_CONSOLE_SLOT: &str =
     "__moliWindowOriginalConsole";
 /// 宿主控制用的原始 `huaibao` 方法表（见 `huaibao::retain_host`）；页面拿不到私有槽，替换全局 `huaibao` 不影响宿主。
 pub(in crate::context_bootstrap) const HUAIBAO_HOST_SLOT: &str = "__moliHuaibaoHost";
-pub(in crate::context_bootstrap) const WINDOW_ONERROR_SLOT: &str = "__moliWindowOnError";
-pub(in crate::context_bootstrap) const WINDOW_BODY_ONERROR_COMPILED_SLOT: &str =
-    "__moliWindowBodyOnErrorCompiled";
-pub(in crate::context_bootstrap) const WINDOW_ONUNHANDLEDREJECTION_SLOT: &str =
-    "__moliWindowOnUnhandledRejection";
-pub(in crate::context_bootstrap) const WINDOW_ONREJECTIONHANDLED_SLOT: &str =
-    "__moliWindowOnRejectionHandled";
 pub(in crate::context_bootstrap) const WINDOW_NAVIGATOR_SLOT: &str = "__moliWindowNavigator";
 pub(in crate::context_bootstrap) const WINDOW_EXTERNAL_SLOT: &str = "__moliWindowExternal";
 pub(in crate::context_bootstrap) const NAVIGATOR_RUNTIME_DATA_SLOT: &str =
@@ -41,8 +34,6 @@ pub(in crate::context_bootstrap) const WINDOW_PARENT_SLOT: &str = "__moliWindowP
 pub(in crate::context_bootstrap) const WINDOW_TOP_SLOT: &str = "__moliWindowTop";
 pub(in crate::context_bootstrap) const WINDOW_FRAMES_SLOT: &str = "__moliWindowFrames";
 pub(crate) const SIMPLE_EVENT_TARGET_SLOT: &str = "__moliEventTargetSlot";
-pub(crate) const SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT: &str =
-    "__moliSimpleEventTargetOrderedHandlers";
 pub(in crate::context_bootstrap) const OFFLINE_AUDIO_LISTENERS_SLOT: &str =
     "__moliOfflineAudioListeners";
 pub(in crate::context_bootstrap) const OFFLINE_AUDIO_BUFFER_SLOT: &str = "__moliOfflineAudioBuffer";
@@ -68,8 +59,6 @@ pub(in crate::context_bootstrap) const STATIC_RANGE_END_CONTAINER_STORAGE_KEY: &
 pub(in crate::context_bootstrap) const STATIC_RANGE_END_OFFSET_STORAGE_KEY: &str =
     "__moliStaticRangeEndOffset";
 pub(in crate::context_bootstrap) const SELECTION_RANGE_SLOT: &str = "__moliSelectionRange";
-pub(crate) const DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT: &str =
-    "__moliDocumentSelectionChangeListener";
 pub(in crate::context_bootstrap) const MESSAGE_CHANNEL_PORT1_SLOT: &str =
     "__moliMessageChannelPort1";
 pub(in crate::context_bootstrap) const MESSAGE_CHANNEL_PORT2_SLOT: &str =
@@ -146,10 +135,6 @@ pub(in crate::context_bootstrap) const CRYPTO_KEY_ALGORITHM_SLOT: &str = "__moli
 pub(in crate::context_bootstrap) const CRYPTO_KEY_EXTRACTABLE_SLOT: &str =
     "__moliCryptoKeyExtractable";
 pub(in crate::context_bootstrap) const CRYPTO_KEY_USAGES_SLOT: &str = "__moliCryptoKeyUsages";
-pub(in crate::context_bootstrap) const CRYPTO_KEY_VISIBLE_ALGORITHM_SLOT: &str =
-    "__moliCryptoKeyVisibleAlgorithm";
-pub(in crate::context_bootstrap) const CRYPTO_KEY_VISIBLE_USAGES_SLOT: &str =
-    "__moliCryptoKeyVisibleUsages";
 pub(in crate::context_bootstrap) const CRYPTO_KEY_BYTES_SLOT: &str = "__moliCryptoKeyBytes";
 pub(in crate::context_bootstrap) const READABLE_STREAM_QUEUE_SLOT: &str =
     "__moliReadableStreamQueue";

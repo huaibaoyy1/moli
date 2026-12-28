@@ -2225,6 +2225,14 @@ fn classify_display(computed: &ComputedValues) -> LayoutDisplay {
                     LayoutDisplay::FlowRoot
                 }
             }
+            // shortcut: 旧式弹性盒按普通块排布（多行截断的常见写法正是竖排块）；需要横排或 `-webkit-box-flex` 时接入弹性布局。
+            DisplayInside::WebkitBox => {
+                if outside == DisplayOutside::Inline {
+                    LayoutDisplay::InlineBlock
+                } else {
+                    LayoutDisplay::Block
+                }
+            }
             DisplayInside::Flex => {
                 if outside == DisplayOutside::Inline {
                     LayoutDisplay::InlineFlex

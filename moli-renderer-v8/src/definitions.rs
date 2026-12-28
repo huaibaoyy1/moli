@@ -1,5 +1,4 @@
 pub(crate) use crate::util::{
-    define_non_enumerable_static_bool_property as define_non_enumerable_bool_property,
     define_non_enumerable_static_property as define_non_enumerable_value_property,
 };
 use crate::util::{v8_string, v8str};
@@ -67,6 +66,7 @@ pub(crate) fn define_function_accessor_property(
     let key = v8str(scope, name);
     let getter = v8::Function::builder(getter_callback)
         .data(getter_data.unwrap_or_else(|| v8::undefined(scope).into()))
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build `{name}` getter"))?;
     let getter_name = v8_string(scope, &format!("get {name}"))
@@ -74,6 +74,7 @@ pub(crate) fn define_function_accessor_property(
     getter.set_name(getter_name);
     let setter = v8::Function::builder(setter_callback)
         .data(setter_data.unwrap_or_else(|| v8::undefined(scope).into()))
+        .constructor_behavior(v8::ConstructorBehavior::Throw)
         .length(1)
         .build(scope)
         .ok_or_else(|| anyhow!("failed to build `{name}` setter"))?;

@@ -277,6 +277,26 @@ struct RTCEncodedVideoFrameSurfaceDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::RTCTransformEvent)]
+struct RTCTransformEventSurfaceDeclaration {
+    #[webapi(accessor_property, name = "transformer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCTransformEvent"), enumerable)]
+    transformer: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(interface = web_api_interfaces::RTCRtpScriptTransformer)]
+struct RTCRtpScriptTransformerSurfaceDeclaration {
+    #[webapi(accessor_property, name = "readable", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpScriptTransformer"), enumerable)]
+    readable: (),
+    #[webapi(accessor_property, name = "writable", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpScriptTransformer"), enumerable)]
+    writable: (),
+    #[webapi(accessor_property, name = "options", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCRtpScriptTransformer"), enumerable)]
+    options: (),
+    #[webapi(method, name = "sendKeyFrameRequest", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "RTCRtpScriptTransformer"), enumerable, returns_promise)]
+    send_key_frame_request: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::RTCError)]
 struct RTCErrorSurfaceDeclaration {
     #[webapi(accessor_property, name = "errorDetail", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "RTCError"), enumerable)]
@@ -816,6 +836,14 @@ pub(super) fn install<'s>(
         "RTCEncodedVideoFrame" => {
             RTCEncodedVideoFrameSurfaceDeclaration::initialize_template(scope, template);
             RTCEncodedVideoFrameSurfaceDeclaration::initialize_prototype_template(scope, prototype);
+        }
+        "RTCTransformEvent" => {
+            RTCTransformEventSurfaceDeclaration::initialize_template(scope, template);
+            RTCTransformEventSurfaceDeclaration::initialize_prototype_template(scope, prototype);
+        }
+        "RTCRtpScriptTransformer" => {
+            RTCRtpScriptTransformerSurfaceDeclaration::initialize_template(scope, template);
+            RTCRtpScriptTransformerSurfaceDeclaration::initialize_prototype_template(scope, prototype);
         }
         "RTCError" => {
             RTCErrorSurfaceDeclaration::initialize_template(scope, template);

@@ -153,7 +153,7 @@ pub(super) fn date_get_timezone_offset_callback<'s>(
     let Ok(date) = v8::Local::<v8::Date>::try_from(args.this()) else {
         throw_type_error(
             scope,
-            "Method Date.prototype.getTimezoneOffset called on incompatible receiver.",
+            "this is not a Date object.",
         );
         return;
     };
@@ -187,7 +187,7 @@ pub(super) fn date_local_field_callback<'s>(
         return;
     }
     let Ok(date) = v8::Local::<v8::Date>::try_from(args.this()) else {
-        throw_type_error(scope, "Date method called on incompatible receiver.");
+        throw_type_error(scope, "this is not a Date object.");
         return;
     };
     let Some(fields) = moli_time::local_date_fields(date.value_of(), timezone_override.as_deref())
@@ -241,7 +241,7 @@ pub(super) fn date_local_setter_callback<'s>(
         return;
     };
     let Ok(date) = v8::Local::<v8::Date>::try_from(args.this()) else {
-        throw_type_error(scope, "Date method called on incompatible receiver.");
+        throw_type_error(scope, "this is not a Date object.");
         return;
     };
     let wall_clock =
@@ -350,7 +350,7 @@ fn set_date_local_string_result<'s>(
         return;
     }
     let Ok(date) = v8::Local::<v8::Date>::try_from(args.this()) else {
-        throw_type_error(scope, "Date method called on incompatible receiver.");
+        throw_type_error(scope, "this is not a Date object.");
         return;
     };
     let timestamp_ms = date.value_of();

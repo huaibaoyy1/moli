@@ -1147,7 +1147,7 @@ impl_reflection_callback_data!(CrossOriginReflection);
 
 /// 为 `handle` 写入 `name` 对应的空命名空间内容属性，避免同名外来属性被覆盖。
 /// `runtime_ptr` 必须拥有该节点。属性通知沿用当前脚本的自定义元素反应队列。
-pub(super) fn set_reflected_attribute(
+pub(in crate::native_bridge) fn set_reflected_attribute(
     scope: &mut v8::PinScope<'_, '_>,
     runtime_ptr: *mut super::super::JsContextHost,
     handle: DomHandle,
@@ -1233,12 +1233,23 @@ pub(super) fn set_usv_string_attribute_property_on_object<'s>(
     owner: &'static str,
     property: &'static str,
 ) {
+    let raw = value;
     let Some(value) = property_usv_string_value(scope, value, owner, property) else {
         return;
     };
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, object)
     else {
         return;
+    };
+    // 只有这两个元素的 URL 属性要求可信类型，其余元素不拼报错前缀。
+    let value = if matches!(owner, "HTMLEmbedElement" | "HTMLObjectElement") {
+        let api = format!("Failed to set the '{property}' property on '{owner}'");
+        let Some(value) = super::trusted_types::check_attribute_write(scope, runtime_ptr, handle, None, name, raw, value, &api) else {
+            return;
+        };
+        value
+    } else {
+        value
     };
     set_reflected_attribute(scope, runtime_ptr, handle, name, &value);
 }

@@ -542,7 +542,7 @@ impl ScriptVmDefaultWorldBootstrap {
             let baseline_script = v8::Script::compile(scope, baseline_source, None)
                 .ok_or_else(|| anyhow!("v8 failed to compile baseline snapshot script"))?;
             let baseline_value =
-                crate::script_execution::execute_compiled_script(scope, baseline_script)
+                moli_trace::internal_script(|| crate::script_execution::execute_compiled_script(scope, baseline_script))
                     .ok_or_else(|| anyhow!("v8 failed to execute baseline snapshot script"))?;
             let baseline_json = baseline_value
                 .to_string(scope)

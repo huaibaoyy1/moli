@@ -57,20 +57,19 @@ pub(in crate::context_bootstrap) fn document_is_inactive(scope: &mut v8::PinScop
     context_host_ptr_from_global_bridge(scope).is_some_and(|host| unsafe { &*host }.current_runtime_window_execution_context_identity(scope).is_none())
 }
 
-/// 文档已失效时抛出 `InvalidStateError` 并返回 `true`。
+/// 文档已失效或来源不透明时抛出对应的 `DOMException` 并返回 `true`。
 fn reject_inactive_document(scope: &mut v8::PinScope<'_, '_>) -> bool {
     let inactive = document_is_inactive(scope);
-    if inactive { crate::context_bootstrap::throw_dom_exception_value(scope, "The document is not active.", "InvalidStateError"); }
-    inactive
+    if inactive { crate::context_bootstrap::throw_dom_exception_value(scope, "The document is not active.", "InvalidStateError"); return true; }
+    let denied = crate::context_bootstrap::storage_buckets::current_storage_denial(scope).is_some();
+    if denied { crate::context_bootstrap::throw_dom_exception_value(scope, "Access to the Locks API is denied in this context.", "SecurityError"); }
+    denied
 }
 
 /// 安排一次授予检查；与 Chrome 一致，锁回调总在新任务中执行，不会与 `request()` 同步。
 fn schedule(scope: &mut v8::PinScope<'_, '_>) {
     let Some(callback) = v8::Function::builder(grant_callback).build(scope) else { return; };
-    match context_host_ptr_from_global_bridge(scope) {
-        Some(host) => unsafe { &mut *host }.queue_internal_task_after(scope, callback, 0),
-        None => crate::worker::queue_worker_internal_task_after(scope, callback, 0),
-    };
+    super::scheduler::queue_task(scope, callback, 0);
 }
 
 /// 从回调 data 取回请求编号。
@@ -209,8 +208,8 @@ fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::V
 
 /// `LockManager.request(name[, options], callback)`；同步抛出的异常由声明层转为被拒绝的 Promise。
 pub(in crate::context_bootstrap) fn request_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::LockManager::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     if args.length() < 2 { moli_webapi_declare::__private::throw_missing_arguments(scope, 2, args.length()); return; }
+    if !web_api_interfaces::LockManager::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Some(name) = args.get(0).to_string(scope).map(|name| name.to_rust_string_lossy(scope)) else { return; };
     // 重载按实参个数选择：两个实参时第二个是回调，否则依次为选项与回调。
     let callback_index = if args.length() == 2 { 1 } else { 2 };

@@ -46,12 +46,9 @@ struct SelectHtmlElementProxyHandlerDeclaration {
 
 #[derive(WebApiObject)]
 #[webapi(plain, scope_lifetime = 'scope)]
-struct DetachedElementObjectDeclaration<'scope, 'tag> {
+struct DetachedElementObjectDeclaration<'scope> {
     #[webapi(prototype)]
     prototype: v8::Local<'scope, v8::Object>,
-
-    #[webapi(to_string_tag)]
-    to_string_tag: Option<&'tag str>,
 }
 
 fn element_interface_prototype<'s>(
@@ -82,11 +79,7 @@ fn owner_document_constructor_prototype<'s>(
     owner_document: v8::Local<'s, v8::Object>,
     constructor_name: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let default_view = owner_document.get(scope, v8str(scope, "defaultView").into())?;
-    if default_view.is_null_or_undefined() {
-        return None;
-    }
-    let default_view = v8::Local::<v8::Object>::try_from(default_view).ok()?;
+    let default_view = crate::native_bridge::document::document_window(scope, owner_document)?;
     let context = default_view.get_creation_context(scope)?;
     let scope = &mut v8::ContextScope::new(scope, context);
     ensure_intrinsic_interface_prototype(scope, constructor_name).ok()
@@ -349,6 +342,7 @@ fn select_html_element_proxy_set_callback<'s>(
             select_handle,
             index,
             args.get(2),
+            "HTMLSelectElement",
         )
     {
         rv.set(v8::Boolean::new(scope, true).into());
@@ -458,14 +452,14 @@ pub(in crate::native_bridge::document) fn build_detached_element_object<'s>(
     } else {
         qualified.clone()
     };
-    let to_string_tag = if html_interface_like {
-        Some(html_element_to_string_tag(&local_name))
+    let interface = if html_interface_like {
+        html_element_to_string_tag(&local_name)
     } else if namespace_uri.as_deref() == Some(SVG_NS) {
-        Some(svg_element_to_string_tag(&local_name))
+        svg_element_to_string_tag(&local_name)
     } else if mathml_interface_like {
-        Some("MathMLElement")
+        "MathMLElement"
     } else {
-        Some("Element")
+        "Element"
     };
     // For known element types, use a type-specific bridge prototype that
     // inherits from the constructor prototype (for instanceof) while carrying
@@ -482,7 +476,7 @@ pub(in crate::native_bridge::document) fn build_detached_element_object<'s>(
     let mut object = if let Some(proto) =
         element_interface_prototype(scope, owner_document, prototype_name, html_interface_like)
     {
-        let declaration = DetachedElementObjectDeclaration::new(proto, to_string_tag);
+        let declaration = DetachedElementObjectDeclaration::new(proto);
         if html_interface_like && local_name == "form" {
             // Reuse the native interface template, including its property handlers.
             // The detached identity is attached below; the reflector slot stays empty.
@@ -497,9 +491,8 @@ pub(in crate::native_bridge::document) fn build_detached_element_object<'s>(
             declaration.bind(scope).ok()?
         }
     } else {
-        new_detached_object_with_prototype(scope, "__detachedElementPrototype", to_string_tag)?
+        new_detached_object_with_prototype(scope, "__detachedElementPrototype", interface)?
     };
-    let interface = to_string_tag.unwrap_or("Element");
     web_api_interfaces::initialize(scope, object, interface).ok()?;
     let state = new_detached_state_object(scope, "element", 1, &node_name)?;
     let _ = state.set(

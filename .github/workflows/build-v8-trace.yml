@@ -1,0 +1,112 @@
+name: Build tracing V8
+
+# 编译带逐步日志的 V8 静态库，只供开发版使用；正式包仍用官方预编译 V8。
+# 升级 V8 或修改补丁后各平台编一次即可，产物由开发版构建按工作流编号取用。
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 编译哪些平台
+        type: choice
+        options: [linux-arm64, linux-x64, windows-x64]
+        default: linux-arm64
+  push:
+    branches: ["claude/**"]
+    paths: ["vendor/v8-*/moli_build/step_trace/**", ".github/workflows/build-v8-trace.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-trace-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTY_V8_TAG: v158.1.0
+  RUSTY_V8_VENDOR: vendor/v8-158.1.0
+
+jobs:
+  linux-arm64:
+    if: ${{ (inputs.platforms || 'linux-arm64') == 'linux-arm64' }}
+    # 与 rusty_v8 官方流程相同：在 x64 上交叉编译 arm64。
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TARGET: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: moli
+          persist-credentials: false
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+
+      - name: Clone rusty_v8
+        run: |
+          set -euo pipefail
+          git config --global core.symlinks true
+          git clone --depth 1 --branch "$RUSTY_V8_TAG" https://github.com/denoland/rusty_v8.git rusty_v8
+          cd rusty_v8 && bash tools/clone_submodules.sh
+
+      - name: Apply step trace patch
+        run: python3 "moli/$RUSTY_V8_VENDOR/moli_build/step_trace/apply.py" rusty_v8/v8
+
+      - name: Install toolchains
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -yq --no-install-suggests --no-install-recommends \
+            binfmt-support g++-10-aarch64-linux-gnu g++-10-multilib gcc-10-aarch64-linux-gnu \
+            libc6-arm64-cross qemu-user qemu-user-binfmt
+          sudo ln -sf /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/ld-linux-aarch64.so.1
+          # 生成绑定需要较新的 libclang，版本与官方流程一致。
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor | sudo dd of=/etc/apt/trusted.gpg.d/llvm-snapshot.gpg
+          echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+          sudo apt-get update
+          sudo apt-get install -yq --no-install-recommends libclang-21-dev clang-21
+          echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib" >> "$GITHUB_ENV"
+          cd rusty_v8 && rustup show && rustup target add "$TARGET"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/sccache
+          key: v8-trace-${{ env.TARGET }}-${{ env.RUSTY_V8_TAG }}-${{ github.run_id }}
+          restore-keys: v8-trace-${{ env.TARGET }}-${{ env.RUSTY_V8_TAG }}-
+
+      - name: Build V8
+        env:
+          V8_FROM_SOURCE: "1"
+          GN_ARGS: v8_enable_trace_ignition=true treat_warnings_as_errors=false
+          PRINT_GN_ARGS: "1"
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: /usr/bin/aarch64-linux-gnu-gcc-10
+          QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
+          SCCACHE_DIR: /home/runner/sccache
+          SCCACHE_CACHE_SIZE: 4G
+          SCCACHE_IDLE_TIMEOUT: "0"
+        run: |
+          set -euo pipefail
+          version=v0.8.2
+          curl -fsSL "https://github.com/mozilla/sccache/releases/download/$version/sccache-$version-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          export SCCACHE="$RUNNER_TEMP/sccache-$version-x86_64-unknown-linux-musl/sccache"
+          "$SCCACHE" --start-server
+          cd rusty_v8
+          cargo build --release --target "$TARGET" -vv 2>&1 | tee "$RUNNER_TEMP/build.log" | grep --line-buffered -v '^\[v8 .*\(ACTION\|STAMP\|CXX\|CC\) ' || true
+          "$SCCACHE" --show-stats || true
+          lib="target/$TARGET/release/gn_out/obj/librusty_v8.a"
+          test -s "$lib"
+          nm "$lib" 2>/dev/null | grep -q ' T moli_v8_set_trace'
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          gzip -c "$lib" > "$GITHUB_WORKSPACE/out/librusty_v8_trace_release_$TARGET.a.gz"
+          (cd "$GITHUB_WORKSPACE/out" && sha256sum *.gz | tee SHA256SUMS)
+
+      - name: Show compiler errors
+        if: failure()
+        run: grep -n -A12 'error:\|error\[\|FAILED:' "$RUNNER_TEMP/build.log" | head -200
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rusty-v8-trace-linux-arm64
+          path: out/
+          if-no-files-found: error
+          retention-days: 90

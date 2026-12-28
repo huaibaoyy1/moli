@@ -2,6 +2,7 @@ use super::value::{attr_current_value, attr_owner_document_object, attr_owner_el
 use super::*;
 use crate::custom_elements;
 use crate::native_bridge::element::{
+    check_attribute_write_on_object,
     set_live_element_attribute_appending_to_current_reaction_queue,
     set_live_element_attribute_ns_appending_to_current_reaction_queue,
 };
@@ -27,7 +28,7 @@ pub(crate) fn attr_property_value<'s>(scope: &mut v8::PinScope<'s, '_>, attr: v8
         "ownerDocument" => Some(attr_owner_document_object(scope, attr).map(Into::into).unwrap_or_else(|| v8::null(scope).into())),
         "baseURI" => {
             let document = attr_owner_document_object(scope, attr)?;
-            document.get(scope, v8str(scope, "baseURI").into())
+            crate::util::call_native_callback(scope, crate::native_bridge::node::node_base_uri_getter_function, document, &[])
         }
         "parentNode" | "parentElement" | "firstChild" | "lastChild" | "previousSibling" | "nextSibling" => Some(v8::null(scope).into()),
         "childNodes" => {
@@ -69,6 +70,16 @@ pub(crate) fn set_attr_value<'a>(scope: &mut v8::PinScope<'a, '_>, attr: v8::Loc
     };
     let Some(state) = attr_state_object(scope, attr) else {
         return;
+    };
+    let string_value = match object_property_as_object(scope, state, "ownerElement").zip(object_string_property(scope, state, "localName").or_else(|| object_string_property(scope, state, "name"))) {
+        Some((owner, local_name)) => {
+            let namespace = attr_state_nullable_string(scope, state, "namespaceURI");
+            let Some(value) = check_attribute_write_on_object(scope, owner, namespace.as_deref(), &local_name, value, string_value, "Failed to set the 'value' property on 'Attr'") else {
+                return;
+            };
+            value
+        }
+        None => string_value,
     };
     let _ = state.set(
         scope,

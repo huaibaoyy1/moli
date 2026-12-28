@@ -419,7 +419,7 @@ fn callback_interface_without_callable_operation_reports_type_error() {
     .expect_err("missing handleEvent must fail");
 
     assert!(
-        error.contains("no callable handleEvent property"),
+        error.contains("'handleEvent' on 'EventListener': The provided callback is not callable."),
         "{error}"
     );
 }

@@ -55,8 +55,6 @@ struct ServiceWorkerRegistrationObjectDeclaration<'scope> {
     push_manager: Option<v8::Local<'scope, v8::Object>>,
     #[webapi(slot = "__moliServiceWorkerRegistrationNavigationPreload")]
     navigation_preload: Option<v8::Local<'scope, v8::Object>>,
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiObject)]
@@ -112,8 +110,6 @@ struct ServiceWorkerObjectDeclaration {
     script_url: String,
     #[webapi(slot = "__moliServiceWorkerState")]
     state: &'static str,
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 fn bind_declared_service_worker_object<'s, D>(

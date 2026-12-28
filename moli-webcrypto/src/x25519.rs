@@ -1,7 +1,4 @@
-use base64::{
-    Engine,
-    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
-};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use openssl::{
     derive::Deriver,
     pkey::{Id, PKey},
@@ -9,7 +6,7 @@ use openssl::{
 use zeroize::Zeroizing;
 
 use crate::bits::truncate_derived_bits;
-use crate::jwk::jwk_key_ops_allow_usages;
+use crate::jwk::{decode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_usages, require_jwk_kty};
 use crate::limits::ensure_der_key_bytes;
 use crate::{OkpJsonWebKeyExport, OkpJsonWebKeyImport, WebCryptoError};
 
@@ -70,7 +67,7 @@ pub fn derive_x25519_bits(
 }
 
 pub fn import_x25519_raw_public_key(bytes: &[u8]) -> Result<[u8; 32], WebCryptoError> {
-    bytes.try_into().map_err(|_| WebCryptoError::Data)
+    bytes.try_into().map_err(|_| WebCryptoError::Data.text("X25519 key data must be 256 bits"))
 }
 
 pub fn import_x25519_spki_public_key(bytes: &[u8]) -> Result<[u8; 32], WebCryptoError> {
@@ -99,12 +96,8 @@ pub fn import_x25519_jwk_key(
     usages: &[String],
 ) -> Result<X25519ImportedKey, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if jwk.kty.as_deref() != Some("OKP") || jwk.crv.as_deref() != Some("X25519") {
-        return Err(WebCryptoError::Data);
-    }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
+    require_jwk_kty(jwk.kty.as_deref(), "OKP", "The JWK \"kty\" member was not \"OKP\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
     // Chromium's X25519 JWK path delegates `use`/`key_ops` to the generic
     // usage verifier. That means `use: "sig"` is harmless for public-key
     // imports with empty usages, but still rejects private derive usages.
@@ -113,57 +106,32 @@ pub fn import_x25519_jwk_key(
         usages,
         jwk.public_key_use.as_deref(),
     )?;
-    let is_private_key = jwk.d.is_some();
-    if !x25519_jwk_import_usages_are_valid(is_private_key, usages) {
-        return Err(WebCryptoError::Syntax);
+    require_jwk_crv(jwk.crv.as_deref(), "X25519")?;
+    require_jwk_usages(jwk.d.is_some(), usages, &[], &["deriveKey", "deriveBits"])?;
+    let x = jwk.x.as_deref().ok_or(WebCryptoError::jwk_missing("x"))?;
+    let public_key = *decode_x25519_jwk_member(x, "x")?;
+    if jwk.d.is_some() && usages.is_empty() {
+        return Err(WebCryptoError::Syntax.text("Usages cannot be empty when creating a key."));
     }
-
-    let Some(x) = jwk.x.as_deref() else {
-        return Err(WebCryptoError::Data);
-    };
-    let public_key = decode_x25519_jwk_member(x)?;
     let Some(d) = jwk.d.as_deref() else {
         return Ok(X25519ImportedKey::Public(public_key));
     };
-    let private_key = decode_x25519_jwk_private_member(d)?;
+    let private_key = decode_x25519_jwk_member(d, "d")?;
     if x25519_public_key_from_private(&private_key)? != public_key {
         return Err(WebCryptoError::Data);
     }
     Ok(X25519ImportedKey::Private(private_key))
 }
 
-fn x25519_jwk_import_usages_are_valid(is_private_key: bool, usages: &[String]) -> bool {
-    if is_private_key {
-        !usages.is_empty()
-            && usages
-                .iter()
-                .all(|usage| matches!(usage.as_str(), "deriveKey" | "deriveBits"))
-    } else {
-        usages.is_empty()
-    }
-}
-fn decode_x25519_jwk_member(value: &str) -> Result<[u8; 32], WebCryptoError> {
-    URL_SAFE_NO_PAD
-        .decode(value.as_bytes())
-        .or_else(|_| URL_SAFE.decode(value.as_bytes()))
-        .map_err(|_| WebCryptoError::Data)?
-        .try_into()
-        .map_err(|_| WebCryptoError::Data)
-}
-
-fn decode_x25519_jwk_private_member(value: &str) -> Result<Zeroizing<[u8; 32]>, WebCryptoError> {
-    let decoded = Zeroizing::new(
-        URL_SAFE_NO_PAD
-            .decode(value.as_bytes())
-            .or_else(|_| URL_SAFE.decode(value.as_bytes()))
-            .map_err(|_| WebCryptoError::Data)?,
-    );
+/// 解码 32 字节的密钥成员；中间结果用后清零。
+fn decode_x25519_jwk_member(value: &str, member: &'static str) -> Result<Zeroizing<[u8; 32]>, WebCryptoError> {
+    let decoded = Zeroizing::new(decode_jwk_base64url(value, member)?);
     if decoded.len() != 32 {
-        return Err(WebCryptoError::Data);
+        return Err(WebCryptoError::jwk_length(member, decoded.len(), 32));
     }
-    let mut private_key = Zeroizing::new([0_u8; 32]);
-    private_key.copy_from_slice(&decoded);
-    Ok(private_key)
+    let mut key = Zeroizing::new([0_u8; 32]);
+    key.copy_from_slice(&decoded);
+    Ok(key)
 }
 
 #[derive(Debug, Eq, PartialEq)]

@@ -1,6 +1,6 @@
 use super::*;
 use crate::util::{
-    callback_data_index_value, get_private_value, serialize_v8_iter_array, set_private_value,
+    callback_data_index_value, get_private_value, serialize_v8_iter_array,
 };
 use crate::web_api_interfaces;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
@@ -232,11 +232,14 @@ fn crypto_key_attribute_getter_callback<'s>(
         return;
     };
     let receiver = args.this();
+    // 每次读取都返回新副本：页面改动副本不影响密钥，`key.algorithm === key.algorithm` 为假。
     let value = match slot {
-        CRYPTO_KEY_ALGORITHM_SLOT => {
-            crypto_key_visible_algorithm_object(scope, receiver).map(Into::into)
-        }
-        CRYPTO_KEY_USAGES_SLOT => crypto_key_visible_usages_array(scope, receiver).map(Into::into),
+        CRYPTO_KEY_ALGORITHM_SLOT => crypto_key_algorithm_object(scope, receiver)
+            .and_then(|algorithm| cloned_algorithm_object(scope, algorithm))
+            .map(Into::into),
+        CRYPTO_KEY_USAGES_SLOT => crypto_key_usages_array(scope, receiver)
+            .and_then(|usages| cloned_usages_array(scope, usages))
+            .map(Into::into),
         _ => get_private_value(scope, receiver, slot),
     };
     match value {
@@ -290,16 +293,18 @@ pub(crate) fn crypto_key_clone_payload_from_object<'s>(
     })
 }
 
+/// 从结构化克隆数据重建密钥；接收方环境没有 `CryptoKey` 接口时返回 `None`。
+pub(crate) fn deserialize_crypto_key<'s>(scope: &mut v8::PinScope<'s, '_>, payload: CryptoKeyClonePayload) -> Option<v8::Local<'s, v8::Object>> {
+    // 按环境的原生暴露规则判断，页面删除或替换全局 `CryptoKey` 不影响结果。
+    if !super::super::exposed_interfaces::is_realm_interface_exposed(scope, "CryptoKey") { return None; }
+    crypto_key_object_from_clone_payload(scope, payload)
+}
+
+/// 用密钥材料创建 `CryptoKey` 对象；算法组合不受支持时返回 `None`。
 pub(crate) fn crypto_key_object_from_clone_payload<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     payload: CryptoKeyClonePayload,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    // Like Blink's ExecutionContextExposesInterface(kCryptoKeyTag), check
-    // native exposure before resolving the intrinsic identity. Public globals
-    // can be deleted or replaced independently of secure-context policy.
-    if !super::super::exposed_interfaces::is_realm_interface_exposed(scope, "CryptoKey") {
-        return None;
-    }
     super::super::ensure_intrinsic_interface_constructor(scope, "CryptoKey").ok()?;
     if !clone_payload_algorithm_is_supported(&payload.key_type, &payload.algorithm) {
         return None;
@@ -484,45 +489,6 @@ fn crypto_key_usages_array<'s>(
 ) -> Option<v8::Local<'s, v8::Array>> {
     get_private_value(scope, key, CRYPTO_KEY_USAGES_SLOT)
         .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-}
-
-fn crypto_key_visible_algorithm_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    // WebCrypto marks CryptoKey.algorithm as SameObject-like observable state:
-    // repeated getter calls return the same ECMAScript object for a given key.
-    // Keep that visible wrapper separate from the immutable internal algorithm
-    // slot so page mutations to key.algorithm never affect crypto operations.
-    if let Some(cached) = get_private_value(scope, key, CRYPTO_KEY_VISIBLE_ALGORITHM_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        return Some(cached);
-    }
-    let algorithm = crypto_key_algorithm_object(scope, key)?;
-    let visible = cloned_algorithm_object(scope, algorithm)?;
-    set_private_value(
-        scope,
-        key,
-        CRYPTO_KEY_VISIBLE_ALGORITHM_SLOT,
-        visible.into(),
-    );
-    Some(visible)
-}
-
-fn crypto_key_visible_usages_array<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Array>> {
-    if let Some(cached) = get_private_value(scope, key, CRYPTO_KEY_VISIBLE_USAGES_SLOT)
-        .and_then(|value| v8::Local::<v8::Array>::try_from(value).ok())
-    {
-        return Some(cached);
-    }
-    let usages = crypto_key_usages_array(scope, key)?;
-    let visible = cloned_usages_array(scope, usages)?;
-    set_private_value(scope, key, CRYPTO_KEY_VISIBLE_USAGES_SLOT, visible.into());
-    Some(visible)
 }
 
 pub(super) fn cloned_algorithm_object<'s>(

@@ -139,7 +139,7 @@ fn crypto_subtle_non_container_resource_limits_reject_large_inputs() {
 
     assert_eq!(
         result,
-        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError"]"#
+        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","raw,raw-public,raw-private,raw-seed,raw-secret","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError"]"#
     );
 }
 #[test]
@@ -237,7 +237,7 @@ fn crypto_subtle_backend_failures_use_stable_domexception_messages() {
 
     assert_eq!(
         result,
-        r#"["OperationError:OperationError:true","OperationError:OperationError:true","OperationError:OperationError:true","OperationError:OperationError:true"]"#
+        r#"["OperationError::true","OperationError::true","OperationError:The provided data is too small:true","OperationError::true"]"#
     );
 }
 #[test]
@@ -383,7 +383,7 @@ fn crypto_subtle_unwrap_key_normalizes_target_import_algorithm_first() {
 
     assert_eq!(
         result,
-        r#"["TypeError","TypeError","NotSupportedError","InvalidAccessError","OperationError","OperationError:keyUsages,unwrap-name,target-name,target-hash","TypeError:"]"#
+        r#"["TypeError","TypeError","NotSupportedError","InvalidAccessError","OperationError","OperationError:keyUsages,unwrap-name,target-name,target-hash,target-hash","TypeError:"]"#
     );
 }
 #[test]
@@ -472,7 +472,7 @@ fn crypto_subtle_legacy_no_backend_error_edges_match_chromium() {
               ["deriveKey", "deriveBits"]
             );
             const hkdfExport = await rejectionName(subtle.exportKey("raw", hkdfKey));
-            if (hkdfExport !== "InvalidAccessError") {
+            if (hkdfExport !== "NotSupportedError") {
               failures.push("hkdf-export:" + hkdfExport);
             }
 
@@ -976,7 +976,7 @@ fn crypto_subtle_kdf_derive_key_failures_match_chromium_boundaries() {
 
     assert_eq!(
         result,
-        r#"["TypeError","OperationError","resolved","SyntaxError","TypeError","TypeError","NotSupportedError","NotSupportedError","TypeError","TypeError","NotSupportedError","OperationError","InvalidAccessError","InvalidAccessError","TypeError","TypeError","NotSupportedError","TypeError"]"#
+        r#"["TypeError","OperationError","OperationError","SyntaxError","TypeError","OperationError","NotSupportedError","NotSupportedError","TypeError","TypeError","NotSupportedError","OperationError","InvalidAccessError","InvalidAccessError","TypeError","TypeError","NotSupportedError","TypeError"]"#
     );
 }
 #[test]

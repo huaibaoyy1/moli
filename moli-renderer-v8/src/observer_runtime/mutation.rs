@@ -245,13 +245,13 @@ pub(crate) fn mutation_observer_observe_callback<'s>(
         .or_else(|| detached_native_target_handle(scope, raw_target))
     else {
         if is_detached_node_value(scope, raw_target) {
-            match parse_mutation_observer_options(scope, args.get(1)) {
+            match parse_mutation_observer_options(scope, &args) {
                 Ok(_) => {
                     rv.set_undefined();
                     return;
                 }
-                Err(message) => {
-                    throw_type_error(scope, message);
+                Err(error) => {
+                    webidl::throw_error(scope, &error);
                     return;
                 }
             }
@@ -262,10 +262,10 @@ pub(crate) fn mutation_observer_observe_callback<'s>(
         );
         return;
     };
-    let options = match parse_mutation_observer_options(scope, args.get(1)) {
+    let options = match parse_mutation_observer_options(scope, &args) {
         Ok(options) => options,
-        Err(message) => {
-            throw_type_error(scope, message);
+        Err(error) => {
+            webidl::throw_error(scope, &error);
             return;
         }
     };
@@ -450,64 +450,56 @@ fn build_mutation_record_object<'s>(
 }
 
 
-fn parse_mutation_observer_options(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
-) -> Result<MutationObserverOptions, &'static str> {
-    let object = v8::Local::<v8::Object>::try_from(value).map_err(
-        |_| "Failed to execute 'observe' on 'MutationObserver': parameter 2 is not an object.",
-    )?;
-    let attributes_specified = has_property(scope, object, "attributes");
-    let attributes_enabled = bool_option(scope, object, "attributes");
-    let character_data_specified = has_property(scope, object, "characterData");
-    let character_data_enabled = bool_option(scope, object, "characterData");
-    let mut options = MutationObserverOptions {
-        child_list: bool_option(scope, object, "childList"),
-        attributes: attributes_enabled,
-        character_data: character_data_enabled,
-        subtree: bool_option(scope, object, "subtree"),
-        attribute_old_value: bool_option(scope, object, "attributeOldValue"),
-        character_data_old_value: bool_option(scope, object, "characterDataOldValue"),
-        attribute_filter: string_set_option(scope, object, "attributeFilter"),
+/// `observe()` 的选项；成员按名称顺序读取，区分“未给出”与“给出 false”。
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "MutationObserverInit")]
+struct MutationObserverInit {
+    #[webidl(name = "attributeFilter", sequence)]
+    attribute_filter: Option<Vec<String>>,
+    #[webidl(name = "attributeOldValue")]
+    attribute_old_value: Option<bool>,
+    attributes: Option<bool>,
+    #[webidl(name = "characterData")]
+    character_data: Option<bool>,
+    #[webidl(name = "characterDataOldValue")]
+    character_data_old_value: Option<bool>,
+    #[webidl(name = "childList")]
+    child_list: Option<bool>,
+    subtree: Option<bool>,
+}
+
+fn parse_mutation_observer_options<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Result<MutationObserverOptions, webidl::WebIdlError> {
+    let context = webidl::Context::argument("MutationObserver.observe", 2);
+    let init = match webidl::dictionary_arg(args, 1, "MutationObserverInit", context)? {
+        Some(object) => webidl::parse_dictionary_object::<MutationObserverInit>(scope, object)?,
+        None => MutationObserverInit::default(),
     };
-
-    if attributes_specified
-        && !attributes_enabled
-        && (options.attribute_old_value || options.attribute_filter.is_some())
-    {
-        return Err(
-            "Failed to execute 'observe' on 'MutationObserver': attributeOldValue and attributeFilter require attributes to be true.",
-        );
+    let attribute_old_value = init.attribute_old_value.unwrap_or(false);
+    let character_data_old_value = init.character_data_old_value.unwrap_or(false);
+    let options = MutationObserverOptions {
+        child_list: init.child_list.unwrap_or(false),
+        attributes: init.attributes.unwrap_or(init.attribute_old_value.is_some() || init.attribute_filter.is_some()),
+        character_data: init.character_data.unwrap_or(init.character_data_old_value.is_some()),
+        subtree: init.subtree.unwrap_or(false),
+        attribute_old_value,
+        character_data_old_value,
+        attribute_filter: init.attribute_filter.map(|names| names.into_iter().collect()),
+    };
+    let reject = |message| Err(webidl::WebIdlError::custom_message(message));
+    if !options.attributes && options.attribute_old_value {
+        return reject("The options object may only set 'attributeOldValue' to true when 'attributes' is true or not present.");
     }
-    if character_data_specified && !character_data_enabled && options.character_data_old_value {
-        return Err(
-            "Failed to execute 'observe' on 'MutationObserver': characterDataOldValue requires characterData to be true.",
-        );
+    if !options.attributes && options.attribute_filter.is_some() {
+        return reject("The options object may only set 'attributeFilter' when 'attributes' is true or not present.");
     }
-
-    if !attributes_specified && (options.attribute_old_value || options.attribute_filter.is_some())
-    {
-        options.attributes = true;
-    }
-    if !character_data_specified && options.character_data_old_value {
-        options.character_data = true;
+    if !options.character_data && options.character_data_old_value {
+        return reject("The options object may only set 'characterDataOldValue' to true when 'characterData' is true or not present.");
     }
     if !options.child_list && !options.attributes && !options.character_data {
-        return Err(
-            "Failed to execute 'observe' on 'MutationObserver': The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.",
-        );
+        return reject("The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.");
     }
     Ok(options)
 }
-
-fn has_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> bool {
-    let Some(key) = v8_string(scope, key) else {
-        return false;
-    };
-    object.has(scope, key.into()).unwrap_or(false)
-}
-

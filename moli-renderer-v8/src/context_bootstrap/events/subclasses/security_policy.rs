@@ -9,16 +9,16 @@ use crate::webidl;
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "SecurityPolicyViolationEventInit")]
 pub(super) struct SecurityPolicyViolationEventInit {
-    #[webidl(default = false)]
-    bubbles: bool,
-    #[webidl(default = false)]
-    cancelable: bool,
-    #[webidl(default = false)]
-    composed: bool,
+    #[webidl(name = "bubbles", default = false)]
+    _bubbles: bool,
+    #[webidl(name = "cancelable", default = false)]
+    _cancelable: bool,
+    #[webidl(name = "composed", default = false)]
+    _composed: bool,
     #[webidl(name = "blockedURI", default = "", converter = "usv_string")]
     blocked_uri: String,
     #[webidl(name = "columnNumber", default = 0)]
-    column_number: u32,
+    column_number: i32,
     #[webidl(converter = "enum", default = ContentSecurityPolicyDisposition::Enforce)]
     disposition: ContentSecurityPolicyDisposition,
     #[webidl(name = "documentURI", default = "", converter = "usv_string")]
@@ -26,7 +26,7 @@ pub(super) struct SecurityPolicyViolationEventInit {
     #[webidl(name = "effectiveDirective", default = webidl::DomString16(Vec::new()), converter = "raw")]
     effective_directive: webidl::DomString16,
     #[webidl(name = "lineNumber", default = 0)]
-    line_number: u32,
+    line_number: i32,
     #[webidl(name = "originalPolicy", default = webidl::DomString16(Vec::new()), converter = "raw")]
     original_policy: webidl::DomString16,
     #[webidl(default = "", converter = "usv_string")]
@@ -44,9 +44,9 @@ pub(super) struct SecurityPolicyViolationEventInit {
 impl Default for SecurityPolicyViolationEventInit {
     fn default() -> Self {
         Self {
-            bubbles: false,
-            cancelable: false,
-            composed: false,
+            _bubbles: false,
+            _cancelable: false,
+            _composed: false,
             blocked_uri: String::new(),
             column_number: 0,
             disposition: ContentSecurityPolicyDisposition::Enforce,
@@ -70,6 +70,7 @@ pub(super) fn parse_security_policy_violation_event_init<'s>(
     let parsed = webidl::dictionary_arg(
         args,
         1,
+        "SecurityPolicyViolationEventInit",
         webidl::Context::argument("SecurityPolicyViolationEvent", 2),
     )
     .and_then(|object| match object {
@@ -87,7 +88,8 @@ pub(super) fn parse_security_policy_violation_event_init<'s>(
 
 impl SecurityPolicyViolationEventInit {
     pub(super) fn event_flags(&self) -> (bool, bool, bool) {
-        (self.bubbles, self.cancelable, self.composed)
+        // Chrome 忽略字典里的这三项：始终冒泡、不可取消、可穿过影子边界。
+        (true, false, true)
     }
 
     pub(super) fn initialize<'s>(

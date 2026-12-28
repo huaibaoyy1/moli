@@ -47,29 +47,6 @@ struct BroadcastChannelObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = BROADCAST_CHANNEL_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = broadcast_channel_event_target_add_event_listener_callback
-    )]
-    add_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = broadcast_channel_event_target_remove_event_listener_callback
-    )]
-    remove_event_listener: (),
-
-    #[webapi(
-        method,
-        enumerable,
-        callback = broadcast_channel_event_target_dispatch_event_callback
-    )]
-    dispatch_event: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -327,42 +304,6 @@ fn broadcast_channel_receiver_branded<'s>(
     web_api_interfaces::BroadcastChannel::is_instance(scope, receiver)
 }
 
-fn broadcast_channel_event_target_add_event_listener_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !broadcast_channel_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_add_event_listener_callback(scope, args, rv);
-}
-
-fn broadcast_channel_event_target_remove_event_listener_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !broadcast_channel_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_remove_event_listener_callback(scope, args, rv);
-}
-
-fn broadcast_channel_event_target_dispatch_event_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !broadcast_channel_receiver_branded(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    simple_event_target_dispatch_event_callback(scope, args, rv);
-}
-
 fn close_broadcast_channel_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     channel: v8::Local<'s, v8::Object>,
@@ -578,7 +519,7 @@ fn throw_broadcast_channel_invalid_state(scope: &mut v8::PinScope<'_, '_>) {
         scope,
         "InvalidStateError",
         11,
-        "Failed to execute 'postMessage' on 'BroadcastChannel': This BroadcastChannel is closed.",
+        "Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed",
     );
 }
 

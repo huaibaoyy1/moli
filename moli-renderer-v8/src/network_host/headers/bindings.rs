@@ -1,5 +1,4 @@
 use super::store::{headers_entries_from_init, initialize_headers_object};
-use super::*;
 use crate::webidl;
 
 pub(crate) fn headers_constructor_callback<'s>(

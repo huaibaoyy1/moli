@@ -72,6 +72,15 @@ fn debug_member(callback: &syn::Path, attrs: &FieldAttrs, is_setter: bool) -> Op
     })
 }
 
+/// 没有声明接口的片段从 `接口::is_instance` 形式的 receiver 取接口路径，供 Promise 拒绝文字使用；其他谓词返回 `None`。
+fn receiver_interface(receiver: &syn::Path) -> Option<syn::Path> {
+    if receiver.segments.last()?.ident != "is_instance" || receiver.segments.len() < 2 {
+        return None;
+    }
+    let segments = receiver.segments.iter().take(receiver.segments.len() - 1).cloned().collect();
+    Some(syn::Path { leading_colon: receiver.leading_colon, segments })
+}
+
 /// 生成原生 callback 适配器，使非法 receiver 检查始终早于参数转换。
 ///
 /// 参数：`callback` 为原回调；`attrs` 为接口成员元数据；`is_setter` 区分 setter。
@@ -86,9 +95,10 @@ fn expand_callback(
 ) -> proc_macro2::TokenStream {
     let returns_promise = attrs.returns_promise && !is_setter;
     let operation = webapi_field_name_literal(attrs.name.as_ref()).map(|name| name.value()).unwrap_or_else(|| "<unknown>".to_owned());
-    let interface = attrs.interface.as_ref().map(|interface| quote!(<#interface>::DESCRIPTOR.name())).unwrap_or_else(|| quote!(""));
+    let interface_path = attrs.interface.clone().or_else(|| attrs.receiver.as_ref().and_then(receiver_interface));
+    let interface = interface_path.as_ref().map(|interface| quote!(<#interface>::DESCRIPTOR.name())).unwrap_or_else(|| quote!(""));
     let callback_name = callback.to_token_stream().to_string();
-    let receiver_error = match (returns_promise, attrs.interface.as_ref(), webapi_field_name_literal(attrs.name.as_ref())) {
+    let receiver_error = match (returns_promise, interface_path.as_ref(), webapi_field_name_literal(attrs.name.as_ref())) {
         (true, Some(interface), Some(member)) => {
             let getter = matches!(attrs.kind, FieldKind::AccessorProperty);
             quote! {
@@ -106,8 +116,11 @@ fn expand_callback(
                     // 检查已退役 Window 的代理会留下 V8 访问检查异常，不清除会盖过回调自己的结果。
                     scope.reset();
                     #callback(scope, args, rv);
-                    let __webidl_result = rv.get(scope);
-                    ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", __webidl_result);
+                    #[cfg(debug_assertions)]
+                    {
+                        let value = match scope.exception() { Some(error) => error, None => rv.get(scope) };
+                        ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", value);
+                    }
                     if scope.has_caught() { scope.rethrow(); }
                     return;
                 }
@@ -116,8 +129,11 @@ fn expand_callback(
         quote! {
             if !#check {
                 #receiver_error
-                let __webidl_result = rv.get(scope);
-                ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", __webidl_result);
+                #[cfg(debug_assertions)]
+                {
+                    let value = match scope.exception() { Some(error) => error, None => rv.get(scope) };
+                    ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "illegal_receiver", value);
+                }
                 // Promise 适配器在外层捕获异常，内层必须交出已捕获的 receiver 错误。
                 scope.rethrow();
                 return;
@@ -129,8 +145,11 @@ fn expand_callback(
     let argument_check = required.map(|required| quote! {
         if args.length() < #required {
             ::moli_webapi_declare::__private::throw_missing_arguments(scope, #required, args.length());
-            let __webidl_result = rv.get(scope);
-            ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "threw", __webidl_result);
+            #[cfg(debug_assertions)]
+            {
+                let value = match scope.exception() { Some(error) => error, None => rv.get(scope) };
+                ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, "threw", value);
+            }
             scope.rethrow();
             return;
         }
@@ -141,6 +160,8 @@ fn expand_callback(
                 let mut __return_slot = rv;
                 ::moli_webapi_declare::debug::dispatch(scope, &args, &mut __return_slot, #member)
             };
+            #[cfg(debug_assertions)]
+            ::moli_webapi_declare::__private::webidl_trace_route(&mut __webidl_trace, __patched);
             if !__patched { #callback(scope, args, rv); }
         }
     } else {
@@ -171,14 +192,20 @@ fn expand_callback(
             rv: ::moli_webapi_declare::v8::ReturnValue<'s>,
         ) {
             ::moli_webapi_declare::v8::tc_scope!(let scope, scope);
-            let __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name);
+            #[cfg(debug_assertions)]
+            #[allow(unused_mut)]
+            let mut __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name);
             #receiver_check
             #argument_check
             #call_body
-            let __webidl_status = if scope.has_caught() { "threw" } else if scope.can_continue() { "returned" } else { "terminated" };
-            let __webidl_result = rv.get(scope);
-            ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, __webidl_status, __webidl_result);
-            if __webidl_status == "threw" { scope.rethrow(); }
+            // 日志只编译进开发版，正式版的每次原生调用不为它付出任何开销。
+            #[cfg(debug_assertions)]
+            {
+                let status = if scope.has_caught() { "threw" } else if scope.can_continue() { "returned" } else { "terminated" };
+                let value = match scope.exception() { Some(error) => error, None => rv.get(scope) };
+                ::moli_webapi_declare::__private::webidl_trace_finish(scope, __webidl_trace, status, value);
+            }
+            if scope.has_caught() { scope.rethrow(); }
         }
         #adapter
     }}

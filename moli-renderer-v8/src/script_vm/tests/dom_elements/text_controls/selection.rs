@@ -42,7 +42,7 @@ fn text_control_selection_methods_parse_webidl_arguments() {
 
     assert_eq!(
         result,
-        "0,3,none|throw:TypeError|throw:TypeError|0,3,none|0,1,backward|0,1,forward|2,2,none"
+        "0,3,forward|throw:TypeError|throw:TypeError|0,3,forward|0,1,backward|0,1,forward|2,2,forward"
     );
 }
 
@@ -181,7 +181,7 @@ fn text_control_value_setters_reset_selection_only_when_api_value_changes() {
         )
         .expect("text control value selection reset should evaluate");
 
-    assert_eq!(result, "1:3:backward|6:6:none|1:3:backward|6:6:none");
+    assert_eq!(result, "1:3:backward|6:6:forward|1:3:backward|6:6:forward");
 }
 #[test]
 fn text_control_default_value_type_and_reset_paths_clamp_selection() {
@@ -791,7 +791,7 @@ async fn text_control_clone_resets_selection_but_still_queues_select_event() {
         )
         .expect("text control clone setup should evaluate");
 
-    assert_eq!(result, "foobar:0:0:0:6:none|foobar:0:0:0:6:none|0|");
+    assert_eq!(result, "foobar:0:0:0:6:forward|foobar:0:0:0:6:forward|0|");
     for _ in 0..8 {
         if vm
             .eval("globalThis.__textControlCloneSelectEvents.length")

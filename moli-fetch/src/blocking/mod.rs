@@ -357,8 +357,8 @@ fn append_browser_navigation_headers(
     append_browser_client_hints(outgoing, request.browser_identity(config));
 }
 
-/// Chrome 154 导航请求的 `Accept`；`<link rel=prefetch>` 也用它。
-const NAVIGATION_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
+/// Chrome 156 导航请求的 `Accept`（155 起含 `image/jxl`）；`<link rel=prefetch>` 也用它。
+const NAVIGATION_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
 
 fn append_browser_subresource_headers(
     outgoing: &mut crate::RequestHeaders,
@@ -403,7 +403,7 @@ fn append_browser_subresource_headers(
         | BrowserRequestMetadata::Xhr => {
             let accept = match metadata {
                 BrowserRequestMetadata::Image => {
-                    "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+                    "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
                 }
                 BrowserRequestMetadata::EventSource => "text/event-stream",
                 BrowserRequestMetadata::Style | BrowserRequestMetadata::StyleModule => "text/css,*/*;q=0.1",

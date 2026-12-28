@@ -46,6 +46,8 @@ struct ModelContextExtraPrototype {
     on_tool_cancel: (),
 }
 
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
 struct DocumentModelContextPrototype {
@@ -62,11 +64,14 @@ pub(in crate::context_bootstrap) fn install_template_bindings<'s>(
     if name == "ModelContext" {
         ModelContextPrototype::initialize_prototype_template(scope, prototype);
         ModelContextExtraPrototype::initialize_prototype_template(scope, prototype);
-    } else if name == "Document" {
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    if name == "Document" {
         DocumentModelContextPrototype::initialize_prototype_template(scope, prototype);
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 pub(in crate::context_bootstrap) fn filter_exposure(
     scope: &mut v8::PinScope<'_, '_>,
     secure: bool,
@@ -83,6 +88,7 @@ pub(in crate::context_bootstrap) fn filter_exposure(
     Ok(())
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn model_context_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -117,9 +123,6 @@ pub(super) fn model_context_for_document<'s>(
     .bind(scope) else {
         return None;
     };
-    crate::context_bootstrap::media_queries::install_simple_event_target_ordered_handlers(
-        scope, target,
-    );
     set_private_value(scope, document, MODEL_CONTEXT_SLOT, target.into());
     if let Some(owner) = document_owner(unsafe { &*host_ptr }, handle) {
         bind_document_target(scope, host_ptr, handle, target, owner);

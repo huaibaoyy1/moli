@@ -8,30 +8,7 @@ pub(super) fn window_hidden_value<'s>(
     receiver: v8::Local<'s, v8::Object>,
     slot: &'static str,
 ) -> Option<v8::Local<'s, v8::Value>> {
-    if let Some(value) =
-        get_private_value(scope, receiver, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
-    if window_slot_uses_legacy_hidden_fallback(slot)
-        && let Some(value) =
-            object_own_hidden_value(scope, receiver, slot).filter(|value| !value.is_undefined())
-    {
-        return Some(value);
-    }
-    None
-}
-
-fn window_slot_uses_legacy_hidden_fallback(slot: &str) -> bool {
-    matches!(
-        slot,
-        WINDOW_SELF_SLOT
-            | WINDOW_PARENT_SLOT
-            | WINDOW_TOP_SLOT
-            | WINDOW_FRAMES_SLOT
-            | WINDOW_CUSTOM_ELEMENTS_SLOT
-            | WINDOW_PERFORMANCE_SLOT
-    )
+    get_private_value(scope, receiver, slot).filter(|value| !value.is_undefined())
 }
 
 pub(in crate::context_bootstrap) fn window_child_context_handle<'s>(
@@ -130,7 +107,7 @@ pub(super) fn window_receiver<'s>(
     if super::super::window_receiver::is_window_receiver(scope, receiver) {
         return Some(receiver);
     }
-    webidl::throw_type_error(scope, "Window getter called on incompatible receiver.");
+    webidl::throw_type_error(scope, "Illegal invocation");
     None
 }
 

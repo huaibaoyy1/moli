@@ -20,6 +20,8 @@ const READABLE_STREAM_PULL_STATE_CLOSE_REQUESTED: u32 = 1 << 3;
 // Adapter call-stack state. This is narrower than the spec's [[pulling]]:
 // it is set only while the underlying pull callback itself is executing.
 const READABLE_STREAM_PULL_STATE_CALLBACK_ACTIVE: u32 = 1 << 5;
+/// 流由控制器的 `close()` 关闭，而不是被取消；只影响之后 `enqueue`/`close` 的报错文字。
+const READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER: u32 = 1 << 6;
 const WRITABLE_STREAM_STRATEGY_HIGH_WATER_MARK_INDEX: u32 = 0;
 const WRITABLE_STREAM_STRATEGY_SIZE_ALGORITHM_INDEX: u32 = 1;
 const WRITABLE_STREAM_STRATEGY_TOTAL_SIZE_INDEX: u32 = 2;
@@ -40,6 +42,7 @@ const WRITABLE_STREAM_ALGORITHM_TRANSFORM_INDEX: u32 = 3;
 const WRITABLE_STREAM_ALGORITHM_TRANSFORM_FLUSH_INDEX: u32 = 4;
 const WRITABLE_STREAM_ALGORITHM_TRANSFORM_CANCEL_INDEX: u32 = 5;
 mod callbacks;
+mod collect;
 mod construction;
 mod pipe;
 mod pipe_owner;
@@ -54,12 +57,13 @@ mod utils;
 mod writable;
 
 pub(in crate::context_bootstrap) use callbacks::{
-    QueuingStrategyMembers, StreamWebIdlCallbackCarrier, WebIdlReadableStreamSource,
+    QueuingStrategyValues, StreamQueuingStrategy, StreamWebIdlCallbackCarrier, WebIdlReadableStreamSource,
     WebIdlTransformStreamTransformer, WebIdlWritableStreamSink, callback_carrier_value,
     invoke_stored_stream_algorithm, invoke_stored_stream_promise_algorithm,
     invoke_stored_stream_size_algorithm, invoke_stream_webidl_callback,
     parse_readable_stream_source_object, parse_transform_stream_transformer_object,
-    parse_writable_stream_sink_object, stored_stream_algorithm_is_webidl,
+    parse_writable_stream_sink_object, read_readable_stream_type, reject_reserved_stream_type,
+    stored_stream_algorithm_is_webidl, stream_argument_object,
 };
 pub(super) use construction::{
     initialize_transform_stream_object, initialize_webidl_readable_stream_object,
@@ -101,7 +105,8 @@ pub(crate) use readable_state::readable_stream_disturbed;
 pub(in crate::context_bootstrap) use readable_state::{
     apply_readable_stream_access_transition, disturb_readable_stream,
     finish_readable_stream_close_if_requested_and_queue_empty, lock_readable_stream,
-    readable_stream_access_snapshot, readable_stream_is_byte_stream, unlock_readable_stream,
+    readable_controller_rejection, readable_stream_access_snapshot,
+    readable_stream_is_byte_stream, unlock_readable_stream,
 };
 pub(crate) use readable_state::{close_stream, enqueue_chunk, error_stream, readable_stream_error};
 pub(super) use readable_state::{
@@ -144,6 +149,8 @@ pub(in crate::context_bootstrap::stream_adapter) use readable_state::{
     readable_stream_controller_algorithm_object, readable_stream_controller_algorithm_value,
     readable_stream_pull_state_has, readable_stream_snapshot, set_readable_stream_pull_state_bit,
 };
+pub(crate) use collect::collect_readable_stream;
+pub(crate) use tee::tee_body_stream;
 pub(in crate::context_bootstrap) use tee::{TeeStartError, tee_readable_stream};
 pub(crate) use utils::require_internal_stream_value;
 pub(in crate::context_bootstrap) use utils::{

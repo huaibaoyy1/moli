@@ -91,9 +91,8 @@ fn compile_worker_module_record(
         let exception = scope.exception();
         mark_original_module_error(&mut scope, exception);
         let message = scope.message();
-        let stack_trace = scope.stack_trace();
         let report =
-            build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
+            build_exception_report(&mut scope, exception, message);
         return Err(Box::new((
             report,
             exception.map(|value| v8::Global::new(&scope, value)),
@@ -139,7 +138,7 @@ fn compile_worker_synthetic_module_record(
         let exception = scope.exception();
         mark_original_module_error(&mut scope, exception);
         let message = scope.message();
-        let mut report = build_exception_report_without_stack(&mut scope, exception, message);
+        let mut report = build_exception_report(&mut scope, exception, message);
         report.source = Some(source_url.as_str().to_owned());
         return Err(Box::new((report, exception.map(|value| v8::Global::new(&scope, value)), WorkerParentErrorEventKind::Event)));
     };
@@ -397,7 +396,6 @@ fn worker_bootstrap_error(
             column: Some(1),
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: None,
         },
         exception.map(|value| v8::Global::new(scope, value)),
@@ -422,7 +420,6 @@ fn worker_bootstrap_value_error(
         column: details.get_start_column().checked_add(1),
         source_line: None,
         stack: None,
-        callback_context: None,
         exception: None,
     };
     (report, Some(v8::Global::new(scope, value)), event_kind)
@@ -599,7 +596,7 @@ fn throw_worker_import_meta_resolve_type_error(scope: &mut v8::PinScope<'_, '_>,
 fn worker_synthetic_module_evaluation_steps<'s>(
     context: v8::Local<'s, v8::Context>,
     module: v8::Local<'s, v8::Module>,
-) -> Option<v8::Local<'s, v8::Value>> {
+) -> Option<v8::Local<'s, v8::Promise>> {
     v8::callback_scope!(unsafe scope, context);
     let synthetic = context
         .get_slot::<RefCell<WorkerModuleGraph>>()
@@ -607,7 +604,7 @@ fn worker_synthetic_module_evaluation_steps<'s>(
     match synthetic {
         WorkerSyntheticModuleRecord::Json(value) => {
             let value = v8::Local::new(scope, &value);
-            set_worker_synthetic_default_export(scope, module, value)
+            set_synthetic_default_export(scope, module, value)
         }
         WorkerSyntheticModuleRecord::WebAssembly(wasm_record) => {
             evaluate_wasm_synthetic_module(scope, module, &wasm_record, |scope, import| {
@@ -615,24 +612,6 @@ fn worker_synthetic_module_evaluation_steps<'s>(
             })
         }
     }
-}
-
-fn set_worker_synthetic_default_export<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    module: v8::Local<'s, v8::Module>,
-    value: v8::Local<'s, v8::Value>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let export_name = v8::String::new(scope, "default")?;
-    if module
-        .set_synthetic_module_export(scope, export_name, value)
-        .is_none_or(|ok| !ok)
-    {
-        return throw_worker_synthetic_module_error(
-            scope,
-            "failed to set worker synthetic module default export",
-        );
-    }
-    Some(v8::undefined(scope).into())
 }
 
 fn worker_wasm_import_value<'s>(
@@ -706,7 +685,7 @@ fn ensure_worker_dependency_module_namespace_ready<'s>(
             ) {
             Some(true) => Some(()),
             Some(false) => {
-                throw_wasm_synthetic_module_error(
+                throw_synthetic_module_error(
                     scope,
                     "worker module dependency instantiate returned false",
                 );
@@ -733,17 +712,6 @@ fn ensure_worker_dependency_module_namespace_ready<'s>(
             pending: "worker module dependency evaluation is pending",
         },
     )
-}
-
-fn throw_worker_synthetic_module_error<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    message: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let exception = v8::String::new(scope, message)
-        .map(|message| moli_v8_util::type_error(scope, message))
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    scope.throw_exception(exception);
-    None
 }
 
 fn worker_import_attributes_key(
@@ -825,9 +793,7 @@ fn queue_worker_dynamic_import<'s>(
         .to_string(scope)
         .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok())
         .or_else(|| worker_current_script_url(scope));
-    let audio_worklet_import =
-        audio_worklet_dynamic_import(scope, resource_url.as_ref(), &specifier);
-    if audio_worklet_import == AudioWorkletDynamicImport::Forbidden {
+    if super::global_scope::audio_worklet::is_audio_worklet(scope) {
         reject_worker_dynamic_import_resolver(
             scope,
             resolver,
@@ -861,7 +827,7 @@ fn queue_worker_dynamic_import<'s>(
         fetch_initiator_url,
         attributes,
         phase,
-        match audio_worklet_import { AudioWorkletDynamicImport::Bootstrap(document_url) => Some(document_url), _ => None },
+        None,
     );
     Some(promise)
 }
@@ -883,8 +849,7 @@ pub(super) fn worker_dynamic_import_with_phase_callback<'s, 'i>(
             import_attributes,
         ),
         v8::ModuleImportPhase::kSource => {
-            if audio_worklet_dynamic_import(scope, None, "") == AudioWorkletDynamicImport::Forbidden
-            {
+            if super::global_scope::audio_worklet::is_audio_worklet(scope) {
                 return reject_audio_worklet_dynamic_import(scope);
             }
             queue_worker_dynamic_import(
@@ -913,34 +878,19 @@ fn reject_worker_dynamic_import_resolver(
     let _ = resolver.reject(scope, exception);
 }
 
-#[derive(PartialEq, Eq)]
-enum AudioWorkletDynamicImport {
-    None,
-    /// 加载 `addModule` 指定的模块；值为创建 worklet 的文档地址。
-    Bootstrap(Url),
-    Forbidden,
-}
-
-fn audio_worklet_dynamic_import(
-    scope: &mut v8::PinScope<'_, '_>,
-    resource_url: Option<&Url>,
-    specifier: &str,
-) -> AudioWorkletDynamicImport {
-    let Some((bootstrap_url, document_url)) = super::global_scope::get_worker_state(scope).and_then(|state| state.borrow().audio_worklet.clone()) else {
-        return AudioWorkletDynamicImport::None;
-    };
-    let Some(resource_url) = resource_url else {
-        return AudioWorkletDynamicImport::Forbidden;
-    };
-    let is_bootstrap_import = worker_current_script_url(scope)
-        .as_ref()
-        .is_some_and(|current_url| resource_url == current_url)
-        && resource_url.join(specifier).ok().as_ref() == Some(&bootstrap_url);
-    if is_bootstrap_import {
-        AudioWorkletDynamicImport::Bootstrap(document_url)
-    } else {
-        AudioWorkletDynamicImport::Forbidden
-    }
+/// 在音频线程中加载 `addModule` 指定的模块；完成后由动态导入的收尾步骤上报结果。
+pub(super) fn queue_audio_worklet_module(scope: &mut v8::PinScope<'_, '_>, url: String) {
+    let context = scope.get_current_context();
+    let Some(base_url) = worker_current_script_url(scope) else { return };
+    let document_url = super::global_scope::get_worker_state(scope)
+        .and_then(|state| state.borrow().audio_worklet.as_ref().and_then(|thread| thread.document_url.clone()))
+        .unwrap_or_else(|| base_url.clone());
+    let Some(resolver) = v8::PromiseResolver::new(scope) else { return };
+    let Some(imports) = context.get_slot::<RefCell<WorkerDynamicModuleResolver>>() else { return };
+    imports.borrow_mut().queue_import(
+        v8::Global::new(scope, context), v8::Global::new(scope, resolver), url, base_url.clone(), base_url,
+        ModuleAttributesKey::empty(), ModuleImportPhase::Evaluation, Some(document_url),
+    );
 }
 
 fn reject_audio_worklet_dynamic_import<'s>(

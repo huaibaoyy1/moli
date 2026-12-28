@@ -1,13 +1,14 @@
 use super::specs::{ConstructorKind, ConstructorSpec};
 use super::stream_adapter::{
-    QueuingStrategyMembers, cancel_readable_stream, close_stream, enqueue_chunk,
+    QueuingStrategyValues, StreamQueuingStrategy, WebIdlReadableStreamSource, WebIdlTransformStreamTransformer,
+    WebIdlWritableStreamSink, cancel_readable_stream, close_stream, enqueue_chunk,
     initialize_transform_stream_object, initialize_webidl_readable_stream_object,
     initialize_webidl_transform_stream_object, initialize_webidl_writable_stream_object,
     parse_readable_stream_source_object, parse_transform_stream_transformer_object,
-    parse_writable_stream_sink_object, readable_stream_byob_request_respond_callback,
+    parse_writable_stream_sink_object, read_readable_stream_type, readable_stream_byob_request_respond_callback,
     readable_stream_byob_request_respond_with_new_view_callback,
     readable_stream_byob_request_view_getter, readable_stream_is_byte_stream,
-    readable_stream_locked, rejected_promise_value, set_resolved_promise, stream_slot_object,
+    readable_stream_locked, reject_reserved_stream_type, rejected_promise_value, set_resolved_promise, stream_argument_object, stream_slot_object,
     writable_stream_close_internal, writable_stream_locked, writable_stream_snapshot,
 };
 use super::stream_objects::{

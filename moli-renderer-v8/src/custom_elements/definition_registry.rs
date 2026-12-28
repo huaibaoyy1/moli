@@ -2,8 +2,7 @@ use super::super::util::v8_string;
 use super::CustomElementRegistryKey;
 use super::definition::{CustomElementStore, PendingWhenDefined};
 use super::definition_builder::{
-    build_custom_element_definition, constructor_source_is_non_constructable,
-    is_supported_built_in_extends_target,
+    build_custom_element_definition, is_supported_built_in_extends_target,
 };
 use super::definition_error::CustomElementDefineError;
 use crate::dom::custom_elements::is_valid_custom_element_name;
@@ -18,10 +17,7 @@ pub(crate) fn define_custom_element_for_registry<'s>(
     extends_local_name: Option<String>,
 ) -> Result<bool, CustomElementDefineError> {
     let constructor_value: v8::Local<'_, v8::Value> = constructor.into();
-    if constructor_value.is_async_function() || constructor_value.is_generator_function() {
-        return Err(CustomElementDefineError::ConstructorNotConstructable);
-    }
-    if constructor_source_is_non_constructable(scope, constructor_value)? {
+    if !v8::Local::<v8::Object>::try_from(constructor_value).is_ok_and(|constructor| constructor.is_constructor()) {
         return Err(CustomElementDefineError::ConstructorNotConstructable);
     }
     if !is_valid_custom_element_name(name) {

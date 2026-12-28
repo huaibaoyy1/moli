@@ -54,7 +54,7 @@ pub(in crate::native_bridge::element) fn marquee_loop_setter_function<'s>(
             scope,
             "IndexSizeError",
             1,
-            "The provided value is neither positive nor -1.",
+            format!("The provided value ({value}) is neither positive nor -1."),
         );
         return;
     }

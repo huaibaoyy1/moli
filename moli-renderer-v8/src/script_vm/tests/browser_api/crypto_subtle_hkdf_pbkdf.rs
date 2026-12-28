@@ -579,7 +579,7 @@ fn crypto_subtle_hkdf_pbkdf2_match_chromium_wpt_vectors() {
               "NotSupportedError",
               "NotSupportedError",
               "NotSupportedError",
-              "InvalidAccessError",
+              "NotSupportedError",
               "OperationError",
               "OperationError",
               "TypeError",
@@ -739,6 +739,6 @@ fn crypto_subtle_pbkdf2_params_follow_chromium_member_order() {
 
     assert_eq!(
         result,
-        r#"["name,salt,iterations,hash","name,salt,iterations,hash","TypeError:name","OperationError:name,salt,iterations"]"#
+        r#"["name,salt,iterations,hash,hash","name,salt,iterations,hash,hash","TypeError:name","NotSupportedError:name,salt,iterations,hash,hash"]"#
     );
 }

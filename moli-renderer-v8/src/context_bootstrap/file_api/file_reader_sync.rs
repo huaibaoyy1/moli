@@ -7,14 +7,6 @@ use moli_webapi_declare::WebApiFunctionTemplate;
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileReaderSync, enumerable)]
 struct FileReaderSyncPrototypeDeclaration {
-    #[webapi(method, length = 1, callback = file_reader_sync_read_as_text_callback)]
-    read_as_text: (),
-    #[webapi(
-        method = "readAsDataURL",
-        length = 1,
-        callback = file_reader_sync_read_as_data_url_callback
-    )]
-    read_as_data_url: (),
     #[webapi(method, length = 1, callback = file_reader_sync_read_as_array_buffer_callback)]
     read_as_array_buffer: (),
     #[webapi(
@@ -23,6 +15,14 @@ struct FileReaderSyncPrototypeDeclaration {
         callback = file_reader_sync_read_as_binary_string_callback
     )]
     read_as_binary_string: (),
+    #[webapi(
+        method = "readAsDataURL",
+        length = 1,
+        callback = file_reader_sync_read_as_data_url_callback
+    )]
+    read_as_data_url: (),
+    #[webapi(method, length = 1, callback = file_reader_sync_read_as_text_callback)]
+    read_as_text: (),
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -154,10 +154,7 @@ fn file_reader_sync_blob_bytes<'s>(
     let bytes = match blob::blob_bytes_from_object(scope, object) {
         Some(bytes) => bytes,
         None => {
-            throw_type_error(
-                scope,
-                &format!("FileReaderSync.{operation} requires a Blob or File"),
-            );
+            throw_type_error(scope, "parameter 1 is not of type 'Blob'.");
             return None;
         }
     };

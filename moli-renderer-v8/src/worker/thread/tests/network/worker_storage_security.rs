@@ -287,7 +287,7 @@ async fn worker_storage_buckets_surface_is_available() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r#"{"managerCtorOwn":true,"bucketCtorOwn":true,"managerTag":"[object StorageBucketManager]","managerInstanceof":true,"managerSameObject":true,"managerOwnKeys":false,"openLength":1,"keysLength":0,"deleteLength":1,"bucketTag":"[object StorageBucket]","bucketInstanceof":true,"bucketName":"worker-bucket-a","bucketPersistType":"function","bucketPersistedLength":0,"bucketEstimateLength":0,"bucketDurabilityLength":0,"bucketSetExpiresLength":1,"bucketExpiresLength":0,"bucketGetDirectoryLength":0,"expiresInitial":null,"expiresAfterReopenMatches":true,"durabilityInitial":"strict","durabilityAfterReopen":"strict","quotaAfterReopen":8192,"persistedInitial":true,"persistedAfterReopen":true,"cacheMatchText":"worker cache","cacheUsageAfterReopen":true,"keysBeforeDelete":["worker-bucket-a","worker-bucket-b"],"keysAfterDelete":["worker-bucket-a"],"illegalManagerError":"TypeError","illegalBucketError":"TypeError"}"#
+        r#"{"managerCtorOwn":true,"bucketCtorOwn":true,"managerTag":"[object StorageBucketManager]","managerInstanceof":true,"managerSameObject":true,"managerOwnKeys":false,"openLength":1,"keysLength":0,"deleteLength":1,"bucketTag":"[object StorageBucket]","bucketInstanceof":true,"bucketName":"worker-bucket-a","bucketPersistType":"undefined","bucketPersistedLength":0,"bucketEstimateLength":0,"bucketDurabilityLength":0,"bucketSetExpiresLength":1,"bucketExpiresLength":0,"bucketGetDirectoryLength":0,"expiresInitial":null,"expiresAfterReopenMatches":true,"durabilityInitial":"strict","durabilityAfterReopen":"strict","quotaAfterReopen":8192,"persistedInitial":true,"persistedAfterReopen":true,"cacheMatchText":"worker cache","cacheUsageAfterReopen":true,"keysBeforeDelete":["worker-bucket-a","worker-bucket-b"],"keysAfterDelete":["worker-bucket-a"],"illegalManagerError":"TypeError","illegalBucketError":"TypeError"}"#
     );
 }
 
@@ -438,6 +438,9 @@ async fn worker_location_backing_slot_ignores_reflection_and_spoofing() {
             configurable: true
         });
         const fakeReceiver = {};
+        const throws = (fn) => {
+            try { fn(); return "none"; } catch (error) { return `${error.name}: ${error.message}`; }
+        };
         Object.defineProperty(fakeReceiver, internal, {
             value: fakeBacking,
             configurable: true
@@ -448,8 +451,8 @@ async fn worker_location_backing_slot_ignores_reflection_and_spoofing() {
             hrefAfterSpoof: location.href,
             stringAfterSpoof: String(location),
             getterCallAfterSpoof: hrefGetter.call(location),
-            fakeHrefIsUndefined: hrefGetter.call(fakeReceiver) === undefined,
-            fakeStringIsUndefined: toString.call(fakeReceiver) === undefined,
+            fakeHref: throws(() => hrefGetter.call(fakeReceiver)),
+            fakeString: throws(() => toString.call(fakeReceiver)),
             unchanged: location.href === beforeHref && String(location) === beforeStringified,
         });
         close();
@@ -464,7 +467,7 @@ async fn worker_location_backing_slot_ignores_reflection_and_spoofing() {
         .expect("channel closed");
     assert_eq!(
         expect_post_json(msg),
-        r##"{"reflectedBefore":false,"ownAfterSpoof":true,"hrefAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","stringAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","getterCallAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","fakeHrefIsUndefined":true,"fakeStringIsUndefined":true,"unchanged":true}"##
+        r##"{"reflectedBefore":false,"ownAfterSpoof":true,"hrefAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","stringAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","getterCallAfterSpoof":"http://127.0.0.1:38080/worker/main.js?srch%20#hash","fakeHref":"TypeError: Illegal invocation","fakeString":"TypeError: Illegal invocation","unchanged":true}"##
     );
 }
 

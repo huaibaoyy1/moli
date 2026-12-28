@@ -78,7 +78,7 @@ pub(super) fn install_detached_parent_node_move_before<'s>(
     prototype: v8::Local<'s, v8::Object>,
 ) {
     #[derive(Default, WebApiObject)]
-    #[webapi(fragment, prototype = "ParentNode")]
+    #[webapi(fragment, prototype = "DocumentFragment")]
     struct DetachedParentNodeMoveBeforeDeclaration {
         #[webapi(method, length = 2, callback = detached_move_before_method_callback)]
         move_before: (),

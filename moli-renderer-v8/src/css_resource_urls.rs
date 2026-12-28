@@ -55,6 +55,14 @@ impl StylesheetLoadBlockingResource {
         self.web_font.as_ref()
     }
 
+    /// 记录 `@font-face` 所在样式表的地址，作为字体请求的 `Referer`；不参与资源去重。
+    pub(crate) fn with_stylesheet_url(mut self, url: Url) -> Self {
+        if let Some(font) = &mut self.web_font {
+            font.stylesheet_url = StylesheetReferrer(Some(url));
+        }
+        self
+    }
+
     pub(crate) fn bind_web_font_request(mut self, request_id: u64) -> Self {
         self.web_font = self
             .web_font
@@ -75,6 +83,17 @@ pub(crate) struct StylesheetWebFont {
     slot: String,
     face: WebFontFace,
     request_id: Option<u64>,
+    stylesheet_url: StylesheetReferrer,
+}
+
+/// 请求附带信息而非字体声明的身份：比较时恒等，同一字体出现在两张样式表里仍是同一资源。
+#[derive(Clone, Debug, Default)]
+struct StylesheetReferrer(Option<Url>);
+
+impl PartialEq for StylesheetReferrer {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl StylesheetWebFont {
@@ -85,6 +104,10 @@ impl StylesheetWebFont {
 
     pub(crate) fn request_id(&self) -> Option<u64> {
         self.request_id
+    }
+
+    pub(crate) fn stylesheet_url(&self) -> Option<&Url> {
+        self.stylesheet_url.0.as_ref()
     }
 
     pub(crate) fn registration(&self, bytes: Vec<u8>) -> WebFontRegistration {
@@ -153,6 +176,7 @@ fn stylesheet_web_font_resources(
     font_face_rules
         .into_iter()
         .filter_map(|css_text| stylesheet_web_font_resource(&css_text, base_url))
+        .map(|resource| resource.with_stylesheet_url(base_url.clone()))
         .collect()
 }
 
@@ -213,6 +237,7 @@ fn stylesheet_web_font_resource_with_descriptor(
             slot,
             face: descriptor.into_face(),
             request_id: None,
+            stylesheet_url: StylesheetReferrer::default(),
         },
     )
 }

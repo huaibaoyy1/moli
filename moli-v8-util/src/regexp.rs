@@ -65,6 +65,27 @@ impl<'s> NativeRegExp<'s> {
         }
         result.map(|value| !value.is_null())
     }
+
+    /// 已编译的正则；调用方要跨调用保留时存它，再用 [`Self::from_regexp`] 取回。
+    pub fn regexp(&self) -> Local<'s, RegExp> { self.regexp }
+
+    /// `regexp` 必须来自 [`Self::regexp`]，这样它才属于隔离 Context。
+    pub fn from_regexp(scope: &mut PinScope<'s, '_>, regexp: Local<'s, RegExp>) -> Self {
+        Self { context: native_regexp_context(scope), regexp }
+    }
+
+    /// 匹配并返回前 `count` 个捕获组，未参与匹配的组为 `None`；不匹配、回溯超限或执行出错都返回 `None`。
+    pub fn captures(&self, scope: &mut PinScope<'_, '_>, subject: Local<v8::String>, count: u32) -> Option<Vec<Option<String>>> {
+        let scope = &mut v8::ContextScope::new(scope, self.context);
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let mut scope = try_catch.init();
+        let Some(result) = self.regexp.exec(&scope, subject) else {
+            scope.reset();
+            return None;
+        };
+        if result.is_null() { return None; }
+        Some((1..=count).map(|index| result.get_index(&scope, index).filter(|value| value.is_string()).map(|value| value.to_rust_string_lossy(&scope))).collect())
+    }
 }
 
 #[cfg(test)]

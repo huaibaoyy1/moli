@@ -29,6 +29,7 @@ use selectors::parser::SelectorParseErrorKind;
 use selectors::visitor::SelectorVisitor;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use style_traits::{ParseError, StyleParseErrorKind};
 
 /// A pseudo-element, both public and private.
@@ -87,10 +88,14 @@ pub enum PseudoElement {
     ServoAnonymousTableRow,
     ServoTableGrid,
     ServoTableWrapper,
+
+    /// A pseudo-element Chrome parses but Moli never renders, e.g. `::-webkit-scrollbar`.
+    /// Holds the full serialization. Rules using it are kept in the CSSOM and never match.
+    Inert(AtomIdent),
 }
 
 /// The count of all pseudo-elements.
-pub const PSEUDO_COUNT: usize = 33;
+pub const PSEUDO_COUNT: usize = 34;
 
 impl ToCss for PseudoElement {
     fn to_css<W>(&self, dest: &mut W) -> fmt::Result
@@ -154,6 +159,7 @@ impl ToCss for PseudoElement {
             ServoAnonymousTableRow => dest.write_str("::-servo-anonymous-table-row"),
             ServoTableGrid => dest.write_str("::-servo-table-grid"),
             ServoTableWrapper => dest.write_str("::-servo-table-wrapper"),
+            Inert(text) => dest.write_str(text),
         }
     }
 }
@@ -162,7 +168,10 @@ impl ::selectors::parser::PseudoElement for PseudoElement {
     type Impl = SelectorImpl;
 
     fn accepts_state_pseudo_classes(&self) -> bool {
-        matches!(self, Self::DetailsContent | Self::Picker)
+        matches!(
+            self,
+            Self::DetailsContent | Self::Picker | Self::FileSelectorButton | Self::Inert(_)
+        )
     }
 
     fn valid_after_before_or_after(&self) -> bool {
@@ -230,6 +239,7 @@ impl PseudoElement {
             PseudoElement::ServoAnonymousTableRow => 30,
             PseudoElement::ServoTableGrid => 31,
             PseudoElement::ServoTableWrapper => 32,
+            PseudoElement::Inert(_) => 33,
         }
     }
 
@@ -261,7 +271,7 @@ impl PseudoElement {
     /// Whether this is an unknown ::-webkit- pseudo-element.
     #[inline]
     pub fn is_unknown_webkit_pseudo_element(&self) -> bool {
-        false
+        matches!(self, PseudoElement::Inert(_))
     }
 
     /// Whether this pseudo-element is the ::marker pseudo.
@@ -373,7 +383,8 @@ impl PseudoElement {
             | PseudoElement::SliderThumb
             | PseudoElement::SliderTrack
             | PseudoElement::ServoTextControlInnerContainer
-            | PseudoElement::ServoTextControlInnerEditor => PseudoElementCascadeType::Lazy,
+            | PseudoElement::ServoTextControlInnerEditor
+            | PseudoElement::Inert(_) => PseudoElementCascadeType::Lazy,
             PseudoElement::ServoAnonymousBox
             | PseudoElement::ServoAnonymousTable
             | PseudoElement::ServoAnonymousTableCell
@@ -498,6 +509,15 @@ impl HeadingSelectorData {
 #[derive(Clone, Debug, Eq, Hash, MallocSizeOf, PartialEq, ToShmem)]
 #[allow(missing_docs)]
 pub enum NonTSPseudoClass {
+    /// A pseudo-class Chrome parses but that never matches in Moli, e.g. `:horizontal`.
+    /// Holds the full serialization.
+    Inert(AtomIdent),
+    /// `:-webkit-any-link`, matching like `:any-link`.
+    WebkitAnyLink,
+    /// `:-webkit-autofill`, matching like `:autofill`.
+    WebkitAutofill,
+    /// `:-webkit-full-screen`, matching like `:fullscreen`.
+    WebkitFullScreen,
     Active,
     AnyLink,
     Autofill,
@@ -560,7 +580,11 @@ impl ::selectors::parser::NonTSPseudoClass for NonTSPseudoClass {
     fn is_user_action_state(&self) -> bool {
         matches!(
             *self,
-            NonTSPseudoClass::Active | NonTSPseudoClass::Hover | NonTSPseudoClass::Focus
+            NonTSPseudoClass::Active
+                | NonTSPseudoClass::Hover
+                | NonTSPseudoClass::Focus
+                // Scrollbar states such as `:horizontal` follow pseudo-elements.
+                | NonTSPseudoClass::Inert(_)
         )
     }
 
@@ -605,7 +629,14 @@ impl ToCss for NonTSPseudoClass {
             return dest.write_char(')');
         }
 
+        if let Inert(ref text) = *self {
+            return dest.write_str(text);
+        }
+
         dest.write_str(match *self {
+            Self::WebkitAnyLink => ":-webkit-any-link",
+            Self::WebkitAutofill => ":-webkit-autofill",
+            Self::WebkitFullScreen => ":-webkit-full-screen",
             Self::Active => ":active",
             Self::AnyLink => ":any-link",
             Self::Autofill => ":autofill",
@@ -652,7 +683,7 @@ impl ToCss for NonTSPseudoClass {
             Self::UserValid => ":user-valid",
             Self::Valid => ":valid",
             Self::Visited => ":visited",
-            Self::Lang(_) | Self::Dir(_) | Self::Heading(_) => unreachable!(),
+            Self::Lang(_) | Self::Dir(_) | Self::Heading(_) | Self::Inert(_) => unreachable!(),
         })
     }
 }
@@ -663,8 +694,8 @@ impl NonTSPseudoClass {
     pub fn state_flag(&self) -> ElementState {
         match *self {
             Self::Active => ElementState::ACTIVE,
-            Self::AnyLink => ElementState::VISITED_OR_UNVISITED,
-            Self::Autofill => ElementState::AUTOFILL,
+            Self::AnyLink | Self::WebkitAnyLink => ElementState::VISITED_OR_UNVISITED,
+            Self::Autofill | Self::WebkitAutofill => ElementState::AUTOFILL,
             Self::Checked => ElementState::CHECKED,
             Self::Default => ElementState::DEFAULT,
             Self::Defined => ElementState::DEFINED,
@@ -673,7 +704,7 @@ impl NonTSPseudoClass {
             Self::Focus => ElementState::FOCUS,
             Self::FocusVisible => ElementState::FOCUSRING,
             Self::FocusWithin => ElementState::FOCUS_WITHIN,
-            Self::Fullscreen => ElementState::FULLSCREEN,
+            Self::Fullscreen | Self::WebkitFullScreen => ElementState::FULLSCREEN,
             Self::Heading(_) => ElementState::HEADING_LEVEL_BITS,
             Self::Hover => ElementState::HOVER,
             Self::InRange => ElementState::INRANGE,
@@ -703,7 +734,7 @@ impl NonTSPseudoClass {
             Self::UserValid => ElementState::USER_VALID,
             Self::Valid => ElementState::VALID,
             Self::Visited => ElementState::VISITED,
-            Self::CustomState(_) | Self::Lang(_) | Self::ServoNonZeroBorder => {
+            Self::CustomState(_) | Self::Lang(_) | Self::ServoNonZeroBorder | Self::Inert(_) => {
                 ElementState::empty()
             },
         }
@@ -755,6 +786,175 @@ impl ::selectors::SelectorImpl for SelectorImpl {
     type BorrowedNamespaceUrl = web_atoms::Namespace;
 }
 
+/// Names the upstream engine understands but Chrome 156 rejects; only UA sheets may use them.
+const UA_SHEET_ONLY_NAMES: &[&str] = &[
+    "-moz-meter-optimum",
+    "-moz-meter-sub-optimum",
+    "-moz-meter-sub-sub-optimum",
+    "color-swatch",
+    "heading",
+    "muted",
+    "paused",
+    "playing",
+    "seeking",
+    "slider-fill",
+    "slider-thumb",
+    "slider-track",
+    "tool-form-active",
+    "tool-submit-active",
+];
+
+/// Pseudo-classes Chrome 156 accepts whose state never occurs in Moli.
+const INERT_PSEUDO_CLASSES: &[&str] = &[
+    "-internal-autofill-previewed",
+    "-internal-autofill-selected",
+    "-webkit-drag",
+    "-webkit-full-page-media",
+    "-webkit-full-screen-ancestor",
+    "active-view-transition",
+    "corner-present",
+    "current",
+    "decrement",
+    "double-button",
+    "end",
+    "future",
+    "horizontal",
+    "increment",
+    "interest-source",
+    "interest-target",
+    "no-button",
+    "past",
+    "picture-in-picture",
+    "single-button",
+    "start",
+    "target-after",
+    "target-before",
+    "target-current",
+    "vertical",
+    "window-inactive",
+    "xr-overlay",
+];
+
+/// Unprefixed pseudo-elements Chrome 156 accepts that Moli never renders.
+const INERT_PSEUDO_ELEMENTS: &[&str] = &[
+    "column",
+    "cue",
+    "interest-button",
+    "scroll-marker",
+    "scroll-marker-group",
+    "search-text",
+    "target-text",
+];
+
+/// `::-webkit-` names for which Chrome 156 answers true to `CSS.supports("selector(...)")`.
+/// Any other `::-webkit-` name still parses in style sheets.
+const SUPPORTED_WEBKIT_PSEUDO_ELEMENTS: &[&str] = &[
+    "-webkit-calendar-picker-indicator",
+    "-webkit-color-swatch",
+    "-webkit-color-swatch-wrapper",
+    "-webkit-date-and-time-value",
+    "-webkit-datetime-edit",
+    "-webkit-datetime-edit-ampm-field",
+    "-webkit-datetime-edit-day-field",
+    "-webkit-datetime-edit-fields-wrapper",
+    "-webkit-datetime-edit-hour-field",
+    "-webkit-datetime-edit-millisecond-field",
+    "-webkit-datetime-edit-minute-field",
+    "-webkit-datetime-edit-month-field",
+    "-webkit-datetime-edit-second-field",
+    "-webkit-datetime-edit-text",
+    "-webkit-datetime-edit-week-field",
+    "-webkit-datetime-edit-year-field",
+    "-webkit-file-upload-button",
+    "-webkit-inner-spin-button",
+    "-webkit-input-placeholder",
+    "-webkit-media-controls",
+    "-webkit-media-controls-enclosure",
+    "-webkit-media-controls-panel",
+    "-webkit-media-controls-play-button",
+    "-webkit-media-text-track-container",
+    "-webkit-media-text-track-display",
+    "-webkit-meter-bar",
+    "-webkit-meter-even-less-good-value",
+    "-webkit-meter-inner-element",
+    "-webkit-meter-optimum-value",
+    "-webkit-meter-suboptimum-value",
+    "-webkit-progress-bar",
+    "-webkit-progress-inner-element",
+    "-webkit-progress-value",
+    "-webkit-resizer",
+    "-webkit-scrollbar",
+    "-webkit-scrollbar-button",
+    "-webkit-scrollbar-corner",
+    "-webkit-scrollbar-thumb",
+    "-webkit-scrollbar-track",
+    "-webkit-scrollbar-track-piece",
+    "-webkit-search-cancel-button",
+    "-webkit-slider-container",
+    "-webkit-slider-runnable-track",
+    "-webkit-slider-thumb",
+    "-webkit-textfield-decoration-container",
+];
+
+/// Lets author sheets use `UA_SHEET_ONLY_NAMES`. Only test builds turn this on, to keep covering
+/// the matching code until Chrome ships these selectors.
+pub static EXPOSE_UA_SHEET_ONLY_NAMES: AtomicBool = AtomicBool::new(false);
+
+fn author_name_is_rejected(parser: &SelectorParser, name: &str) -> bool {
+    !parser.in_user_agent_stylesheet()
+        && contains_name(UA_SHEET_ONLY_NAMES, name)
+        && !EXPOSE_UA_SHEET_ONLY_NAMES.load(Ordering::Relaxed)
+}
+
+fn contains_name(names: &[&str], name: &str) -> bool {
+    names.iter().any(|item| item.eq_ignore_ascii_case(name))
+}
+
+/// Consumes the remaining arguments of a functional pseudo and returns their trimmed source.
+fn argument_source<'i, 't>(parser: &mut CssParser<'i, 't>) -> Result<&'i str, ParseError<'i>> {
+    let start = parser.position();
+    while parser.next().is_ok() {}
+    let source = parser.slice_from(start).trim();
+    if source.is_empty() {
+        return Err(parser.new_custom_error(StyleParseErrorKind::UnspecifiedError));
+    }
+    Ok(source)
+}
+
+/// Parses the argument of `::view-transition-*()`: a name, or `*`, optionally with classes.
+/// `name` builds the plain-name form; the others never match and only keep their text.
+fn view_transition_argument<'i, 't>(
+    parser: &mut CssParser<'i, 't>,
+    function: &str,
+    name: fn(AtomIdent) -> PseudoElement,
+) -> Result<PseudoElement, ParseError<'i>> {
+    let plain = parser.try_parse(|input| -> Result<AtomIdent, ParseError<'i>> {
+        let ident = AtomIdent::from(input.expect_ident()?.as_ref());
+        input.expect_exhausted()?;
+        Ok(ident)
+    });
+    if let Ok(ident) = plain {
+        return Ok(name(ident));
+    }
+    let mut text = format!("::{function}(");
+    if let Ok(ident) = parser.try_parse(|input| input.expect_ident_cloned()) {
+        serialize_identifier(&ident, &mut text).unwrap();
+    } else if parser.try_parse(|input| input.expect_delim('*')).is_ok() {
+        text.push('*');
+    } else if parser.is_exhausted() {
+        return Err(parser.new_custom_error(StyleParseErrorKind::UnspecifiedError));
+    } else {
+        text.push('*');
+    }
+    while !parser.is_exhausted() {
+        parser.expect_delim('.')?;
+        text.push('.');
+        serialize_identifier(parser.expect_ident()?, &mut text).unwrap();
+    }
+    text.push(')');
+    Ok(PseudoElement::Inert(AtomIdent::from(text.as_str())))
+}
+
 impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
     type Impl = SelectorImpl;
     type Error = StyleParseErrorKind<'i>;
@@ -762,6 +962,11 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
     #[inline]
     fn parse_is_and_where(&self) -> bool {
         true
+    }
+
+    #[inline]
+    fn is_is_alias(&self, name: &str) -> bool {
+        name.eq_ignore_ascii_case("-webkit-any")
     }
 
     #[inline]
@@ -789,7 +994,17 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
         location: SourceLocation,
         name: CowRcStr<'i>,
     ) -> Result<NonTSPseudoClass, ParseError<'i>> {
+        if author_name_is_rejected(self, &name) {
+            return Err(location.new_custom_error(SelectorParseErrorKind::UnexpectedIdent(name)));
+        }
+        if contains_name(INERT_PSEUDO_CLASSES, &name) {
+            let text = format!(":{}", name.to_ascii_lowercase());
+            return Ok(NonTSPseudoClass::Inert(AtomIdent::from(text.as_str())));
+        }
         let pseudo_class = match_ignore_ascii_case! { &name,
+            "-webkit-any-link" => NonTSPseudoClass::WebkitAnyLink,
+            "-webkit-autofill" => NonTSPseudoClass::WebkitAutofill,
+            "-webkit-full-screen" => NonTSPseudoClass::WebkitFullScreen,
             "active" => NonTSPseudoClass::Active,
             "any-link" => NonTSPseudoClass::AnyLink,
             "autofill" => NonTSPseudoClass::Autofill,
@@ -852,8 +1067,18 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
         _after_part: bool,
     ) -> Result<NonTSPseudoClass, ParseError<'i>> {
         let pseudo_class = match_ignore_ascii_case! { &name,
+            // Chrome 156 only takes one identifier here, not a string or a list.
             "lang" => {
-                NonTSPseudoClass::Lang(parser.expect_ident_or_string()?.as_ref().into())
+                NonTSPseudoClass::Lang(parser.expect_ident()?.as_ref().into())
+            },
+            "active-view-transition-type" => {
+                let types = parser.parse_comma_separated(|input| {
+                    let mut text = String::new();
+                    serialize_identifier(input.expect_ident()?, &mut text).unwrap();
+                    Ok(text)
+                })?;
+                let text = format!(":active-view-transition-type({})", types.join(", "));
+                NonTSPseudoClass::Inert(AtomIdent::from(text.as_str()))
             },
             "dir" => {
                 NonTSPseudoClass::Dir(Direction::parse(parser)?)
@@ -862,7 +1087,7 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
                 let result = AtomIdent::from(parser.expect_ident()?.as_ref());
                 NonTSPseudoClass::CustomState(CustomState(result))
             },
-            "heading" => {
+            "heading" if !author_name_is_rejected(self, "heading") => {
                 let result = parser.parse_comma_separated(|input| Ok(input.expect_integer()?))?;
                 if result.is_empty() {
                     return Err(parser.new_custom_error(StyleParseErrorKind::UnspecifiedError));
@@ -881,6 +1106,19 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
         name: CowRcStr<'i>,
     ) -> Result<PseudoElement, ParseError<'i>> {
         use self::PseudoElement::*;
+        if author_name_is_rejected(self, &name) {
+            return Err(location.new_custom_error(SelectorParseErrorKind::UnexpectedIdent(name)));
+        }
+        let webkit = name
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("-webkit-"));
+        if webkit && self.for_supports_rule && !contains_name(SUPPORTED_WEBKIT_PSEUDO_ELEMENTS, &name) {
+            return Err(location.new_custom_error(SelectorParseErrorKind::UnexpectedIdent(name)));
+        }
+        if webkit || contains_name(INERT_PSEUDO_ELEMENTS, &name) {
+            let text = format!("::{}", name.to_ascii_lowercase());
+            return Ok(Inert(AtomIdent::from(text.as_str())));
+        }
         let pseudo_element = match_ignore_ascii_case! { &name,
             "before" => Before,
             "after" => After,
@@ -968,6 +1206,20 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
                     return Ok(PseudoElement::Highlight(name));
                 }
             },
+            "cue" => {
+                let text = format!("::cue({})", argument_source(parser)?);
+                return Ok(PseudoElement::Inert(AtomIdent::from(text.as_str())));
+            },
+            "scroll-button" => {
+                const DIRECTIONS: &[&str] = &[
+                    "*", "up", "down", "left", "right", "block-start", "block-end", "inline-start", "inline-end",
+                ];
+                let direction = argument_source(parser)?.to_ascii_lowercase();
+                if DIRECTIONS.contains(&direction.as_str()) {
+                    let text = format!("::scroll-button({direction})");
+                    return Ok(PseudoElement::Inert(AtomIdent::from(text.as_str())));
+                }
+            },
             "picker" => {
                 let picker_element = parser.expect_ident()?.as_ref();
                 if picker_element.eq_ignore_ascii_case("select") && parser.is_exhausted() {
@@ -975,28 +1227,16 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
                 }
             },
             "view-transition-group" => {
-                let name = AtomIdent::from(parser.expect_ident()?.as_ref());
-                if parser.is_exhausted() {
-                    return Ok(PseudoElement::ViewTransitionGroup(name));
-                }
+                return view_transition_argument(parser, "view-transition-group", PseudoElement::ViewTransitionGroup);
             },
             "view-transition-image-pair" => {
-                let name = AtomIdent::from(parser.expect_ident()?.as_ref());
-                if parser.is_exhausted() {
-                    return Ok(PseudoElement::ViewTransitionImagePair(name));
-                }
+                return view_transition_argument(parser, "view-transition-image-pair", PseudoElement::ViewTransitionImagePair);
             },
             "view-transition-old" => {
-                let name = AtomIdent::from(parser.expect_ident()?.as_ref());
-                if parser.is_exhausted() {
-                    return Ok(PseudoElement::ViewTransitionOld(name));
-                }
+                return view_transition_argument(parser, "view-transition-old", PseudoElement::ViewTransitionOld);
             },
             "view-transition-new" => {
-                let name = AtomIdent::from(parser.expect_ident()?.as_ref());
-                if parser.is_exhausted() {
-                    return Ok(PseudoElement::ViewTransitionNew(name));
-                }
+                return view_transition_argument(parser, "view-transition-new", PseudoElement::ViewTransitionNew);
             },
             _ => {},
         }

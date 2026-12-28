@@ -28,7 +28,7 @@ fn tree_walker_begin_or_throw(
         scope,
         "InvalidStateError",
         11,
-        "TreeWalker filter recursion",
+        "Filter function can't be recursive",
     );
     false
 }
@@ -122,7 +122,7 @@ pub(super) fn tree_walker_current_node_setter<'s>(
     let Some(handle) = handle else {
         throw_type_error(
             scope,
-            "Failed to set 'currentNode' on 'TreeWalker': The provided value is not of type 'Node'.",
+            "Failed to convert value to 'Node'.",
         );
         return;
     };

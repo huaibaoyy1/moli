@@ -37,7 +37,7 @@ struct RangeIntersectsNodeArgs<'s> {
 
 const RANGE_IS_POINT_IN_RANGE_INVALID_NODE: &str = "__moliRangeIsPointInRangeInvalidNode";
 const RANGE_COMPARE_BOUNDARY_POINTS_INVALID_RANGE: &str =
-    "Range.compareBoundaryPoints requires another Range";
+    "parameter 2 is not of type 'Range'.";
 
 fn range_compare_point_node_arg<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -100,7 +100,7 @@ pub(super) fn range_compare_point_callback<'s>(
         throw_named_dom_exception(
             scope,
             "WrongDocumentError",
-            "The node is in a different document than the range.",
+            "The node provided and the Range are not in the same tree.",
         );
         return;
     };
@@ -114,20 +114,16 @@ pub(super) fn range_compare_point_callback<'s>(
         throw_named_dom_exception(
             scope,
             "WrongDocumentError",
-            "The node is in a different document than the range.",
+            "The node provided and the Range are not in the same tree.",
         );
         return;
     }
     if native_boundary_point_is_doctype(scope, point) {
-        throw_named_dom_exception(scope, "InvalidNodeTypeError", "The node is a DocumentType.");
+        throw_boundary_node_type_error(scope, node);
         return;
     }
     if !native_boundary_point_is_valid(scope, point) {
-        throw_named_dom_exception(
-            scope,
-            "IndexSizeError",
-            "Index or size is negative or greater than the allowed amount.",
-        );
+        throw_named_dom_exception(scope, "IndexSizeError", &format!("There is no child at offset {offset}."));
         return;
     }
     let Some(end_point) =
@@ -186,15 +182,11 @@ pub(super) fn range_is_point_in_range_callback<'s>(
         return;
     }
     if native_boundary_point_is_doctype(scope, point) {
-        throw_named_dom_exception(scope, "InvalidNodeTypeError", "The node is a DocumentType.");
+        throw_boundary_node_type_error(scope, node);
         return;
     }
     if !native_boundary_point_is_valid(scope, point) {
-        throw_named_dom_exception(
-            scope,
-            "IndexSizeError",
-            "Index or size is negative or greater than the allowed amount.",
-        );
+        throw_named_dom_exception(scope, "IndexSizeError", &format!("There is no child at offset {offset}."));
         return;
     }
     let Some(end_point) =
@@ -246,7 +238,7 @@ pub(super) fn range_intersects_node_callback<'s>(
         return;
     }
 
-    let Some(parent) = object_property_as_object(scope, node, "parentNode") else {
+    let Some(parent) = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode) else {
         rv.set(v8::Boolean::new(scope, true).into());
         return;
     };
@@ -289,7 +281,7 @@ pub(super) fn range_compare_boundary_points_callback<'s>(
         throw_named_dom_exception(
             scope,
             "NotSupportedError",
-            "The operation is not supported.",
+            "The comparison method provided must be one of 'START_TO_START', 'START_TO_END', 'END_TO_END', or 'END_TO_START'.",
         );
         return;
     }
@@ -316,7 +308,7 @@ pub(super) fn range_compare_boundary_points_callback<'s>(
         throw_named_dom_exception(
             scope,
             "WrongDocumentError",
-            "The object is in the wrong document.",
+            "The source range is in a different document than this range.",
         );
         return;
     }
@@ -334,7 +326,7 @@ pub(super) fn range_compare_boundary_points_callback<'s>(
         throw_named_dom_exception(
             scope,
             "WrongDocumentError",
-            "The object is in the wrong document.",
+            "The source range is in a different document than this range.",
         );
         return;
     };

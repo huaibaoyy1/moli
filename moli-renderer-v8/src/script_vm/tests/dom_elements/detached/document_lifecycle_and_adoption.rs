@@ -724,9 +724,9 @@ fn domparser_xml_preserves_content_type_and_document_interface_for_success_and_e
       valid.contentType,
       invalid.contentType,
       invalid.documentElement.localName,
-      Object.getPrototypeOf(valid) === Document.prototype,
+      Object.getPrototypeOf(valid) === XMLDocument.prototype,
       valid instanceof XMLDocument,
-      Object.getPrototypeOf(invalid) === Document.prototype,
+      Object.getPrototypeOf(invalid) === XMLDocument.prototype,
       invalid instanceof XMLDocument
     ];
   }));
@@ -737,7 +737,7 @@ fn domparser_xml_preserves_content_type_and_document_interface_for_success_and_e
 
     assert_eq!(
         result,
-        r#"[["text/xml","text/xml","html",true,false,true,false],["application/xml","application/xml","html",true,false,true,false],["application/xhtml+xml","application/xhtml+xml","html",true,false,true,false],["image/svg+xml","image/svg+xml","html",true,false,true,false]]"#
+        r#"[["text/xml","text/xml","html",true,true,true,true],["application/xml","application/xml","html",true,true,true,true],["application/xhtml+xml","application/xhtml+xml","html",true,true,true,true],["image/svg+xml","image/svg+xml","html",true,true,true,true]]"#
     );
 }
 

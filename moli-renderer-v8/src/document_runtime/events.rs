@@ -1,5 +1,4 @@
 use super::*;
-use crate::dom::native::Node;
 use crate::host::HostTimerOwner;
 use crate::host::PublicEventDispatchResult;
 use crate::script_provenance::CompiledStringProvenance;
@@ -395,29 +394,48 @@ impl DocumentRuntime {
         self.events.clear_event_handler_property(target, event_type)
     }
 
-    pub(crate) fn sync_body_window_messageerror_content_attribute(
+    pub(crate) fn mark_event_handler_attribute(&mut self, target: EventTargetHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        self.events.mark_event_handler_attribute(target, event_type)
+    }
+
+    pub(crate) fn mark_window_handler_body(&mut self, body: DomHandle, event_type: &str) -> Option<crate::native_bridge::EventCallbackId> {
+        self.events.mark_window_handler_body(body, event_type)
+    }
+
+    pub(crate) fn window_handler_body(&self, event_type: &str) -> Option<DomHandle> {
+        self.events.window_handler_body(event_type)
+    }
+
+    pub(crate) fn begin_event_handler_compilation(&mut self, target: EventTargetHandle, event_type: &str) -> Option<u64> {
+        self.events.begin_event_handler_compilation(target, event_type)
+    }
+
+    pub(crate) fn restore_event_handler_position(&mut self, target: EventTargetHandle, event_type: &str, position: Option<u64>) {
+        self.events.restore_event_handler_position(target, event_type, position);
+    }
+
+    /// body 或 frameset 上转给窗口的 `on*` 内容属性变化时，同步窗口的处理函数。
+    pub(crate) fn sync_body_window_event_content_attribute(
         &mut self,
         handle: DomHandle,
         name: &str,
         namespace: Option<&str>,
         present: bool,
     ) -> Option<crate::native_bridge::EventCallbackId> {
-        if namespace.is_some() || !name.eq_ignore_ascii_case("onmessageerror") {
+        if namespace.is_some() || !name.get(..2).is_some_and(|prefix| prefix.eq_ignore_ascii_case("on")) {
             return None;
         }
-        let document_handle = self.document_handle();
-        let dom = self.dom_host().dom();
-        let body_handle = dom
-            .node(document_handle)
-            .and_then(Node::as_document)
-            .and_then(|document| document.body_or_frameset_handle(dom, document_handle));
-        if body_handle != Some(handle) {
+        let name = name.to_ascii_lowercase();
+        let event_type = name.strip_prefix("on").filter(|event_type| crate::native_bridge::element::is_window_reflecting_body_event(event_type))?;
+        // 与 Chrome 一致：只看元素类型和所属文档，没接入文档的 body 也会设置窗口的处理函数。
+        let dom = self.dom_host();
+        if !(dom.is_html_element_named(handle, "body") || dom.is_html_element_named(handle, "frameset")) || dom.owner_document_handle(handle) != Some(self.document_handle()) {
             return None;
         }
         if present {
-            self.clear_event_handler_property(EventTargetHandle::Window, "messageerror")
+            self.mark_window_handler_body(handle, event_type)
         } else {
-            self.set_event_handler_property(EventTargetHandle::Window, "messageerror", None)
+            self.set_event_handler_property(EventTargetHandle::Window, event_type, None)
         }
     }
 

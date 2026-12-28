@@ -7,7 +7,7 @@ use super::*;
 
 /// 本模块负责的接口。
 pub(super) fn handles(interface: &str) -> bool {
-    matches!(interface, "Navigator" | "GPU" | "HID" | "USB" | "Serial" | "Ink" | "NavigatorLogin" | "NavigatorManagedData" | "WakeLock" | "WakeLockSentinel" | "WindowControlsOverlay" | "XRSystem" | "MediaDevices" | "EyeDropper" | "CredentialsContainer" | "PublicKeyCredential" | "Credential" | "PaymentRequest" | "ImageDecoder" | "MediaKeySystemAccess" | "Element" | "Document" | "LanguageModel" | "Summarizer" | "Translator" | "LanguageDetector")
+    matches!(interface, "Navigator" | "WorkerNavigator" | "GPU" | "HID" | "USB" | "Serial" | "Ink" | "NavigatorLogin" | "NavigatorManagedData" | "WakeLock" | "WakeLockSentinel" | "WindowControlsOverlay" | "XRSystem" | "MediaDevices" | "EyeDropper" | "CredentialsContainer" | "PublicKeyCredential" | "Credential" | "PaymentRequest" | "ImageDecoder" | "MediaKeySystemAccess" | "Element" | "Document" | "LanguageModel" | "Summarizer" | "Translator" | "LanguageDetector")
 }
 
 /// `PublicKeyCredential.getClientCapabilities()` 的结果，取自没有平台认证器的桌面 Chrome 154。
@@ -17,7 +17,7 @@ const CLIENT_CAPABILITIES: &str = r#"{"conditionalCreate":true,"conditionalGet":
 pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     let first = args.get(0);
     Some(match (interface, method) {
-        ("Navigator", "setAppBadge") => {
+        ("Navigator" | "WorkerNavigator", "setAppBadge") => {
             if !first.is_undefined() {
                 let count = first.number_value(scope)?.trunc();
                 if !(0.0..=9_007_199_254_740_991.0).contains(&count) { throw_type_error(scope, "Value is outside the 'unsigned long long' value range."); return None; }
@@ -32,7 +32,7 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
         ("Navigator", "requestMIDIAccess") => pending_promise(scope)?,
         ("Navigator", "requestMediaKeySystemAccess") => return super::encrypted_media::request_access(scope, args),
         ("MediaKeySystemAccess", "getConfiguration") => return super::encrypted_media::configuration(scope, args.this()),
-        ("MediaKeySystemAccess", "createMediaKeys") => new_interface_object(scope, "MediaKeys")?.into(),
+        ("MediaKeySystemAccess", "createMediaKeys") => return media_keys::create(scope, args.this()),
         // Windows 与 macOS 版 Chrome 的首选画布格式。
         ("GPU", "getPreferredCanvasFormat") => v8str(scope, "bgra8unorm").into(),
         ("HID", "requestDevice") => { require_filters(scope, first, "HIDDeviceRequestOptions")?; return reject_without_gesture(scope); }
@@ -81,7 +81,6 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
             return None;
         }
         ("EyeDropper", "open") => { throw_dom_exception_value(scope, "EyeDropper::open() requires user gesture.", "NotAllowedError"); return None; }
-        ("Element", "requestFullscreen") => { let error = moli_v8_util::type_error(scope, v8str(scope, "Permissions check failed")); scope.throw_exception(error); return None; }
         ("Document", "exitFullscreen") => { throw_type_error(scope, "Document not active"); return None; }
         ("Document", "exitPictureInPicture") => { throw_dom_exception_value(scope, "There is no Picture-in-Picture element in this document.", "InvalidStateError"); return None; }
         ("CredentialsContainer", "create" | "get") => return request_credential(scope, first, method),
@@ -116,7 +115,12 @@ fn request_credential<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
             throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': The provided value is not of type '{public_key_dictionary}'."));
             return None;
         };
-        if member(scope, public_key, "challenge")?.is_none() {
+        let challenge = member(scope, public_key, "challenge")?;
+        if challenge.is_some_and(|challenge| !challenge.is_array_buffer() && !challenge.is_array_buffer_view()) {
+            throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': Failed to read the 'challenge' property from '{public_key_dictionary}': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."));
+            return None;
+        }
+        if challenge.is_none() {
             throw_type_error(scope, &format!("Failed to read the 'publicKey' property from '{dictionary}': Failed to read the 'challenge' property from '{public_key_dictionary}': Required member is undefined."));
             return None;
         }
@@ -130,7 +134,7 @@ fn request_credential<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
 }
 
 /// 未决的 Promise。
-fn pending_promise<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Value>> {
+pub(super) fn pending_promise<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Value>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     Some(resolver.get_promise(scope).into())
 }
@@ -150,7 +154,7 @@ fn require_filters<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8
 }
 
 /// 转换枚举参数；不在 `allowed` 中时抛 TypeError 并返回 `None`。
-fn enum_text(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, label: &str, allowed: &[&str]) -> Option<String> {
+pub(super) fn enum_text(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, label: &str, allowed: &[&str]) -> Option<String> {
     let text = value.to_string(scope)?.to_rust_string_lossy(scope);
     if allowed.contains(&text.as_str()) { return Some(text); }
     throw_type_error(scope, &format!("The provided value '{text}' is not a valid enum value of type {label}."));

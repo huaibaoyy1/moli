@@ -91,7 +91,9 @@ pub fn probe_raster_image(bytes: &[u8]) -> Result<RasterImageMetadata, RasterDec
     let format = image::guess_format(bytes).map_err(|_| RasterDecodeError::UnknownFormat)?;
     let admitted = RasterImageFormat::from_image_format(format)
         .ok_or(RasterDecodeError::UnsupportedFormat(format))?;
+    let colorless = (admitted == RasterImageFormat::Gif).then(|| colorless_gif_size(bytes)).flatten();
     let (width, height) = match admitted {
+        RasterImageFormat::Gif if colorless.is_some() => colorless.unwrap_or_default(),
         RasterImageFormat::Png => png_dimensions(bytes)?,
         RasterImageFormat::Jpeg => jpeg_dimensions(bytes)?,
         RasterImageFormat::Gif | RasterImageFormat::WebP => {
@@ -136,6 +138,9 @@ pub fn decode_raster_image_with_metadata(
     let image = match metadata.format {
         RasterImageFormat::Png => decode_png(bytes)?,
         RasterImageFormat::Jpeg => decode_jpeg(bytes)?,
+        RasterImageFormat::Gif if colorless_gif_size(bytes).is_some() => {
+            RgbaImage::try_new(metadata.width, metadata.height, vec![0; metadata.decoded_byte_len()])?
+        }
         format @ (RasterImageFormat::Gif | RasterImageFormat::WebP) => {
             let image_format = match format {
                 RasterImageFormat::Gif => ImageFormat::Gif,
@@ -161,6 +166,37 @@ pub fn decode_raster_image_with_metadata(
         });
     }
     Ok(DecodedRasterImage { metadata, image })
+}
+
+/// 首帧没有任何颜色表的 GIF 的画布尺寸；其他 GIF 返回 None。
+///
+/// 网页常用这种 1×1 图片占位。Chrome 只要读到完整的首帧描述就算加载成功，画面全透明，
+/// 像素数据缺失也不算错；解码库会直接报错，所以单独处理。
+fn colorless_gif_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let word = |at: usize| Some(u32::from(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])));
+    if !bytes.starts_with(b"GIF8") || bytes.get(10)? & 0x80 != 0 {
+        return None;
+    }
+    let size = (word(6)?, word(8)?);
+    let mut at = 13;
+    loop {
+        match *bytes.get(at)? {
+            // 扩展块：标签之后是若干带长度的子块，以零长度结束。
+            0x21 => {
+                at += 2;
+                loop {
+                    let length = usize::from(*bytes.get(at)?);
+                    at += 1 + length;
+                    if length == 0 {
+                        break;
+                    }
+                }
+            }
+            // 首帧描述：最后一字节的最高位表示带有局部颜色表。
+            0x2c => return (bytes.get(at + 9)? & 0x80 == 0 && size.0 > 0 && size.1 > 0).then_some(size),
+            _ => return None,
+        }
+    }
 }
 
 fn check_encoded_budget(bytes: &[u8]) -> Result<(), RasterDecodeError> {
@@ -282,5 +318,19 @@ mod tests {
             }
         );
         assert_eq!(decode_raster_image(&webp).unwrap().image, sample());
+    }
+
+    /// 期望取自 Chrome 159：没有颜色表也算加载成功且全透明，首帧描述不完整才失败。
+    #[test]
+    fn gif_without_color_table_decodes_to_transparent_pixels() {
+        let placeholder = b"GIF89a\x01\0\x01\0\0\0\0!\xf9\x04\x01\x0a\0\x01\0,\0\0\0\0\x01\0\x01\0\0\x02\x02L\x01\0;";
+        let without_pixels = b"GIF89a\x01\0\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0";
+        for bytes in [&placeholder[..], &without_pixels[..]] {
+            assert_eq!(raster_image_dimensions(bytes).unwrap(), (1, 1));
+            assert_eq!(decode_raster_image(bytes).unwrap().image, RgbaImage::try_new(1, 1, vec![0; 4]).unwrap());
+        }
+        for bytes in [&without_pixels[..14], &without_pixels[..13], &without_pixels[..8]] {
+            assert!(decode_raster_image(bytes).is_err());
+        }
     }
 }

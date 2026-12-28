@@ -4,7 +4,6 @@ use super::registered_properties::css_register_property_callback;
 use super::supports::css_supports_callback;
 use super::*;
 use crate::document_runtime::DomHandle;
-use crate::native_bridge::document::install_adopted_style_sheets_array_primordials;
 use moli_webapi_declare::WebApiObject;
 
 #[derive(Default, WebApiObject)]
@@ -48,11 +47,6 @@ pub(crate) fn install_css_runtime_state_for_document<'s>(
     global: v8::Local<'s, v8::Object>,
     owner_document: Option<DomHandle>,
 ) -> Result<()> {
-    if !install_adopted_style_sheets_array_primordials(scope, global) {
-        return Err(anyhow!(
-            "failed to capture adoptedStyleSheets Array primordials"
-        ));
-    }
     install_css_lazy_state(scope, global, owner_document)
 }
 

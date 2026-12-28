@@ -14,9 +14,9 @@ pub(crate) use self::events::{
     SimpleObjectEventListenerInspectorSnapshot, simple_event_target_inspector_listener_snapshots,
 };
 pub(crate) use self::events::{
-    SimpleObjectEventListenerSnapshot, dispatch_simple_event_target_event,
+    SimpleObjectEventListenerSnapshot, dispatch_simple_event_target_event, ensure_simple_event_target_slot, event_propagation_stopped, invoke_target_listeners, set_event_handler_attribute,
     dispatch_simple_event_target_event_collecting_errors, install_simple_event_target_methods,
-    install_simple_event_target_ordered_handlers, invoke_simple_event_listener,
+    invoke_simple_event_listener,
     mark_simple_event_target_slot, simple_event_target_add_event_listener_callback,
     simple_event_target_dispatch_event_callback,
     simple_event_target_remove_event_listener_callback, simple_event_target_slot_name,
@@ -29,7 +29,6 @@ pub(super) use self::events::{
 };
 
 use super::{
-    MEDIA_QUERY_LIST_LISTENERS_SLOT, SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT,
-    SIMPLE_EVENT_TARGET_SLOT, object_property_as_array, object_string_property_defined, v8_string,
+    MEDIA_QUERY_LIST_LISTENERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, object_property_as_array, object_string_property_defined,
     v8str,
 };

@@ -12,6 +12,7 @@ use moli_webapi_declare::{WebApiFunctionTemplate, v8};
     interface = web_api_interfaces::FormData,
     constructor_callback = form_data_constructor_callback,
     constructor_length = 0,
+    prototype_to_string_tag = "FormData",
     enumerable
 )]
 struct FormDataTemplateDeclaration {

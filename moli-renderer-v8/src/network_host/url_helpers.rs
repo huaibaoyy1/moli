@@ -15,12 +15,8 @@ pub(crate) enum ResolveContextUrlError {
 impl fmt::Display for ResolveContextUrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Base { input, source } => {
-                write!(f, "failed to resolve base url `{input}`: {source}")
-            }
-            Self::Url { input, source } => {
-                write!(f, "failed to resolve url `{input}`: {source}")
-            }
+            // 与 Chrome 的公开报错一致；解析失败的内部原因只从 source() 取。
+            Self::Base { input, .. } | Self::Url { input, .. } => write!(f, "Failed to parse URL from {input}"),
         }
     }
 }

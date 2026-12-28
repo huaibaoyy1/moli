@@ -9,6 +9,7 @@ use crate::{
     structured_clone::{
         BlobClonePayload, HOST_OBJECT_TAG_BLOB, HOST_OBJECT_TAG_CRYPTO_KEY,
         HOST_OBJECT_TAG_FILE_SYSTEM_HANDLE, HOST_OBJECT_TAG_IMAGE_DATA,
+        HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16,
         blob_clone_payload_from_object, build_blob_object_from_clone_payload,
         read_crypto_key_payload, read_image_data_payload, write_crypto_key_payload,
         write_image_data_payload,
@@ -135,7 +136,8 @@ impl v8::ValueDeserializerImpl for IndexedDbStructuredCloneDeserializer {
             return None;
         }
         match tag {
-            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer),
+            HOST_OBJECT_TAG_IMAGE_DATA => read_image_data_payload(scope, deserializer, false),
+            HOST_OBJECT_TAG_IMAGE_DATA_FLOAT16 => read_image_data_payload(scope, deserializer, true),
             HOST_OBJECT_TAG_CRYPTO_KEY => {
                 read_crypto_key_payload(scope, deserializer).or_else(|| {
                     crate::context_bootstrap::throw_dom_exception_value(scope, "Failed to deserialize IndexedDB CryptoKey.", "DataCloneError");
@@ -272,11 +274,10 @@ pub(in crate::context_bootstrap::indexed_db) fn serialize_js_value(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
 ) -> Option<IndexedDbValue> {
-    let mut should_throw_data_clone_error = false;
     let external_objects = Rc::new(RefCell::new(Vec::new()));
     let serialized = {
         let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-        let scope = try_catch.init();
+        let mut scope = try_catch.init();
         let context = scope.get_current_context();
         let serializer = v8::ValueSerializer::new(
             &scope,
@@ -288,8 +289,10 @@ pub(in crate::context_bootstrap::indexed_db) fn serialize_js_value(
         match serializer.write_value(context, value) {
             Some(true) => Some(serializer.release()),
             _ => {
-                should_throw_data_clone_error =
-                    scope.has_caught() && scope.can_continue() && !scope.has_terminated();
+                // V8 给出的文字（如 `() => {} could not be cloned.`）和页面取值函数抛出的异常都原样交还。
+                if scope.has_caught() && scope.can_continue() && !scope.has_terminated() {
+                    scope.rethrow();
+                }
                 None
             }
         }
@@ -297,9 +300,6 @@ pub(in crate::context_bootstrap::indexed_db) fn serialize_js_value(
     if let Some(wire_bytes) = serialized {
         let external_objects = external_objects.borrow().clone();
         return Some(IndexedDbValue::new(wire_bytes, external_objects));
-    }
-    if should_throw_data_clone_error {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The value could not be cloned for IndexedDB storage.", "DataCloneError");
     }
     None
 }

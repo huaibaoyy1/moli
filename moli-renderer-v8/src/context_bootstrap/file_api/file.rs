@@ -44,7 +44,7 @@ struct FilePrototypeAccessorsDeclaration {
         enumerable
     )]
     last_modified: (),
-    #[webapi(accessor_property = "lastModifiedDate", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "File"), enumerable)]
+    #[webapi(accessor_property = "lastModifiedDate", getter = file_last_modified_date_getter_callback, enumerable)]
     last_modified_date: (),
     #[webapi(accessor_property = "webkitRelativePath", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "File"), enumerable)]
     webkit_relative_path: (),
@@ -72,14 +72,17 @@ struct FileConstructorArgs<'s> {
 #[derive(Default, webidl::WebIdlDictionary)]
 #[webidl(prefix = "FilePropertyBag")]
 struct FilePropertyBag {
-    #[webidl(converter = "enum", default = blob::BlobLineEndingsWebIdl::Transparent)]
-    endings: blob::BlobLineEndingsWebIdl,
-    #[webidl(default = String::new())]
-    r#type: String,
+    /// 继承自父字典的 `endings` 与 `type`，报错写父字典名。
+    #[webidl(with = inherited_blob_options)]
+    blob: blob::BlobPropertyBag,
     /// WebIDL `long long`：NaN/±Infinity 为 0，超出范围按 2^64 取模（上游 `785d6da551`）。
     /// 本地 webidl 没有有符号 64 位转换器；有符号 long long 等于无符号结果按补码解释，所以用 `unsigned_long_long` 再 `as i64`。
     #[webidl(converter = "unsigned_long_long")]
     last_modified: Option<u64>,
+}
+
+fn inherited_blob_options<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, _name: &'static str) -> Result<blob::BlobPropertyBag, webidl::WebIdlError> {
+    webidl::parse_dictionary_object(scope, object)
 }
 
 pub(super) fn install_file_template_bindings<'s>(
@@ -127,6 +130,12 @@ fn file_last_modified_attribute_getter_callback<'s>(
     rv.set(v8::Number::new(scope, last_modified).into());
 }
 
+/// 旧属性 `lastModifiedDate`：每次读取都返回新的 Date。
+fn file_last_modified_date_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(time) = get_private_value(scope, args.this(), FILE_LAST_MODIFIED_SLOT).and_then(|value| value.number_value(scope)) else { throw_type_error(scope, "Illegal invocation"); return };
+    if let Some(date) = v8::Date::new(scope, time) { rv.set(date.into()); }
+}
+
 fn private_string_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
@@ -171,10 +180,7 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
     };
     let bytes = match parsed
         .file_bits
-        .into_bytes(scope, match parsed.options.endings {
-            blob::BlobLineEndingsWebIdl::Transparent => moli_file_api::BlobLineEndings::Transparent,
-            blob::BlobLineEndingsWebIdl::Native => moli_file_api::BlobLineEndings::Native,
-        })
+        .into_bytes(scope, parsed.options.blob.line_endings())
     {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -182,7 +188,7 @@ pub(in crate::context_bootstrap) fn file_constructor_callback<'s>(
             return;
         }
     };
-    let mime_type = moli_file_api::normalize_blob_mime_type(&parsed.options.r#type);
+    let mime_type = moli_file_api::normalize_blob_mime_type(&parsed.options.blob.r#type);
     blob::init_blob_object(scope, args.this(), bytes, mime_type);
 
     let last_modified = parsed

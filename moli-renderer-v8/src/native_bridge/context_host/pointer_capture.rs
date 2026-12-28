@@ -10,7 +10,8 @@ impl JsContextHost {
     }
 
     pub(crate) fn pointer_capture_is_active(&self, pointer_id: i32) -> bool {
-        self.active_pointer_capture_ids.contains(&pointer_id)
+        // 鼠标指针（编号 1）始终存在，没有按下时也算有效。
+        pointer_id == 1 || self.active_pointer_capture_ids.contains(&pointer_id)
     }
 
     pub(crate) fn set_pending_pointer_capture_target(

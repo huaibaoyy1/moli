@@ -23,6 +23,11 @@ const LEGACY_WINDOW_INTERFACE_ALIASES: &[(&str, &str)] = &[
     ("webkitRTCPeerConnection", "RTCPeerConnection"),
     ("WebKitMutationObserver", "MutationObserver"),
     ("FeaturePolicy", "PermissionsPolicy"),
+    ("webkitSpeechGrammar", "SpeechGrammar"),
+    ("webkitSpeechGrammarList", "SpeechGrammarList"),
+    ("webkitSpeechRecognition", "SpeechRecognition"),
+    ("webkitSpeechRecognitionError", "SpeechRecognitionErrorEvent"),
+    ("webkitSpeechRecognitionEvent", "SpeechRecognitionEvent"),
 ];
 
 pub(in crate::context_bootstrap) fn install_window_exposed_interfaces<'s>(
@@ -153,6 +158,7 @@ pub(crate) fn filter_window_exposed_interfaces(
                 })?;
         }
     }
+    #[cfg(any(test, feature = "test-support"))]
     crate::context_bootstrap::web_mcp::filter_exposure(scope, secure_context)?;
     Ok(())
 }
@@ -207,6 +213,7 @@ pub(crate) fn capture_eager_intrinsic_interfaces<'s>(
     let registry = ExposedInterfaceTemplateRegistry::current(scope)
         .ok_or_else(|| anyhow!("exposed interface template registry is unavailable"))?;
     initialize_ecmascript_intrinsic_registry(scope, global);
+    moli_v8_util::set_dom_exception_factory(crate::context_bootstrap::new_dom_exception_value);
     capture_ecmascript_intrinsic(scope, global, "Error")?;
     let realm = IntrinsicInterfaceRegistry::initialize_for_current_context(
         scope,
@@ -293,6 +300,9 @@ pub(in crate::context_bootstrap) fn install_interface_template_metadata<'s>(
     template: v8::Local<'s, v8::FunctionTemplate>,
     name: &'static str,
 ) {
+    // 1 = V8 ExceptionContext::kConstructor：构造失败时补“Failed to construct 'X': ”。
+    let interface = v8str(scope, name);
+    template.set_interface_context(interface, 1);
     let prototype = template.prototype_template(scope);
     prototype.set_with_attr(
         v8::Symbol::get_to_string_tag(scope).into(),

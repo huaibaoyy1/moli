@@ -52,7 +52,7 @@ use crate::context_bootstrap::WebCryptoTaskResult;
 use crate::context_bootstrap::{
     GLOBAL_SECURE_CONTEXT_SLOT,
     WebCryptoRejection, install_simple_event_target_methods,
-    install_simple_event_target_ordered_handlers, simple_object_event_listeners_snapshot,
+    simple_object_event_listeners_snapshot,
     simple_object_event_set_ordered_handler,
 };
 use crate::network::loads::{ResourceLoadDisposition, ResourceLoadKind, ResourceLoadLease};
@@ -116,6 +116,7 @@ use crate::worker::abort::{
 };
 
 mod async_tasks;
+pub(super) mod audio_worklet;
 mod bootstrap;
 mod console;
 mod content_security_policy;
@@ -128,7 +129,7 @@ mod nested_workers;
 mod network_state;
 mod origin;
 mod performance;
-pub(crate) use performance::build_worker_performance_template;
+pub(crate) use performance::{WORKER_GLOBAL_PERFORMANCE_SLOT, build_worker_performance_template};
 mod service_worker_api;
 mod service_worker_results;
 mod state;
@@ -141,6 +142,7 @@ pub(super) use self::service_worker_api::{
     build_service_worker_global_service_worker,
 };
 pub(crate) use self::service_worker_api::{
+    service_worker_cookie_source,
     service_worker_runtime_identity, worker_notification_permission_state,
 };
 
@@ -169,14 +171,15 @@ pub(crate) use async_tasks::{
 use bootstrap::{
     constructor_prototype, ensure_worker_interface_constructor, set_worker_to_string_tag,
 };
+pub(crate) use bootstrap::worker_report_error_callback;
 pub(super) use bootstrap::{install_worker_global_scope, prepare_worker_global_scope_templates};
 use console::install_console;
 pub(super) use content_security_policy::{
     dispatch_worker_csp_violation_event, dispatch_worker_csp_violation_event_for_state,
 };
 pub(crate) use content_security_policy::{
-    dispatch_worker_trusted_types_sink_violation_event, worker_allows_eval_code_generation_by_csp,
-    worker_allows_trusted_type_policy_name, worker_allows_trusted_types_eval,
+    dispatch_worker_trusted_types_sink_violation_event, worker_allows_wasm_code_generation_by_csp, worker_check_eval_code_generation_by_csp,
+    worker_check_trusted_type_policy_creation, worker_allows_trusted_types_eval,
     worker_trusted_types_for_script_requirements,
 };
 use event_handlers::install_worker_global_event_handler_accessors;
@@ -184,8 +187,8 @@ pub(super) use event_handlers::{WORKER_GLOBAL_LISTENERS_SLOT, service_worker_fet
 use extendable_events::install_service_worker_extendable_event_constructors;
 pub(crate) use extendable_events::new_service_worker_extendable_message_event;
 pub(crate) use extendable_events::new_service_worker_extendable_event;
-pub(crate) use extendable_events::service_worker_extendable_event_prototype;
 pub(super) use extendable_events::{
+    initialize_extendable_event_object,
     PendingServiceWorkerFetchEvent, PendingServiceWorkerLifecycleEvent,
     PendingServiceWorkerMessageEvent, PendingServiceWorkerNavigationPreload,
     PendingServiceWorkerNotificationEvent, PendingServiceWorkerPeriodicSyncEvent,

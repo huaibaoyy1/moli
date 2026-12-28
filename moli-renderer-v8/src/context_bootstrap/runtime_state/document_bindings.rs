@@ -44,6 +44,14 @@ pub(crate) fn document_all_runtime_getter<'s>(
     }
 }
 
+/// 沙盒或 `data:` 文档不能访问 Cookie；此时抛出 `SecurityError` 并返回 `true`。
+fn throw_cookie_denial(scope: &mut v8::PinScope<'_, '_>) -> bool {
+    let Some(denial) = crate::context_bootstrap::storage_buckets::current_storage_denial(scope) else { return false; };
+    let message = denial.document_message("Cookies are disabled");
+    crate::context_bootstrap::throw_dom_exception_value(scope, &message, "SecurityError");
+    true
+}
+
 /// 读取当前 Document 的 cookie 字符串。
 ///
 /// # 参数
@@ -62,6 +70,7 @@ pub(crate) fn document_cookie_runtime_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if throw_cookie_denial(scope) { return; }
     let receiver = args.this();
     let cookie = document_cookie_for_receiver(scope, receiver).unwrap_or_default();
     let value = v8_string(scope, &cookie).unwrap_or_else(|| v8::String::empty(scope));
@@ -90,6 +99,7 @@ pub(crate) fn document_cookie_runtime_setter<'s>(
     let Some(value) = args.get(0).to_string(scope) else {
         return;
     };
+    if throw_cookie_denial(scope) { return; }
     let _ = set_document_cookie_for_receiver(scope, receiver, &value.to_rust_string_lossy(scope));
 }
 
@@ -125,6 +135,14 @@ fn document_parse_html_unsafe_source_arg<'s>(
         webidl::Context::argument("Document.parseHTMLUnsafe", (index + 1) as usize),
     )
     .map(|value| DocumentParseHtmlUnsafeSource::String(value.0))
+}
+
+/// `Document.parseHTML(html, {sanitizer})`：解析成独立文档并清洗，配置不能放行脚本。
+pub(crate) fn document_parse_html_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(html) = args.get(0).to_string(scope).map(|html| html.to_rust_string_lossy(scope)) else { return };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_options(scope, args.get(1)) else { return };
+    let url = url::Url::parse("about:blank").expect("static about:blank URL parses");
+    if let Some(document) = crate::dom_parser::parse_detached_html_document_from_source_with_declarative_shadow_roots(scope, url, &html, Some(&sanitizer)) { rv.set(document.into()); }
 }
 
 /// 使用 Trusted Types 校验并解析 `parseHTMLUnsafe` 输入。
@@ -165,18 +183,22 @@ pub(in crate::context_bootstrap) fn document_parse_html_unsafe_callback<'s>(
                 value.into(),
                 requirements,
                 "Document parseHTMLUnsafe",
-                "parseHTMLUnsafe",
+                "Failed to execute 'parseHTMLUnsafe' on 'Document'",
             ) else {
                 return;
             };
             html
         }
     };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_unsafe_options(scope, args.get(1)) else {
+        return;
+    };
     let Some(document) =
         crate::dom_parser::parse_detached_html_document_from_source_with_declarative_shadow_roots(
             scope,
             url::Url::parse("about:blank").expect("static about:blank URL parses"),
             &html,
+            sanitizer.as_ref(),
         )
     else {
         rv.set(v8::null(scope).into());

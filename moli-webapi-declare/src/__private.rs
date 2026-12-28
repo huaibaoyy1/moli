@@ -2,8 +2,9 @@ pub use crate::callback::{
     invoke_promise_callback, invoke_traced_web_api_callback, invoke_web_api_constructor, throw_illegal_invocation, throw_missing_arguments,
     throw_promise_illegal_invocation,
 };
-pub use crate::trace::{capture as webidl_trace_capture, finish as webidl_trace_finish};
-pub use moli_v8_util::{global_constructor_prototype, v8_string, v8str};
+#[cfg(debug_assertions)]
+pub use crate::trace::{capture as webidl_trace_capture, finish as webidl_trace_finish, route as webidl_trace_route};
+pub use moli_v8_util::{global_constructor_prototype, new_null_prototype_object, v8_string, v8str};
 
 /// Complete description of one function installed by
 /// `WebApiFunctionTemplate`.

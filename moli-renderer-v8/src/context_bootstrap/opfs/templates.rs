@@ -33,7 +33,8 @@ struct FileSystemHandlePrototypeDeclaration {
     request_permission: (),
 }
 
-/// 保留基线之外的原有能力并直接声明为不可枚举，避免运行时扫描或删除功能。
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemHandle)]
 struct FileSystemHandleExtraPrototypeDeclaration {
@@ -62,7 +63,8 @@ struct FileSystemDirectoryHandlePrototypeDeclaration {
     async_iterator: (),
 }
 
-/// 保留基线之外的原有能力并直接声明为不可枚举，避免运行时扫描或删除功能。
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemDirectoryHandle)]
 struct FileSystemDirectoryHandleExtraPrototypeDeclaration {
@@ -139,20 +141,20 @@ struct FileSystemSyncAccessHandleObjectDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemSyncAccessHandle, enumerable)]
 struct FileSystemSyncAccessHandlePrototypeDeclaration {
-    #[webapi(accessor_property, getter = file_system_sync_access_mode_getter_callback)]
-    mode: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_close_callback)]
     close: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_flush_callback)]
     flush: (),
     #[webapi(method, length = 0, callback = file_system_sync_access_get_size_callback)]
     get_size: (),
-    #[webapi(method, length = 1, callback = file_system_sync_access_truncate_callback)]
-    truncate: (),
     #[webapi(method, length = 1, callback = file_system_sync_access_read_callback)]
     read: (),
+    #[webapi(method, length = 1, callback = file_system_sync_access_truncate_callback)]
+    truncate: (),
     #[webapi(method, length = 1, callback = file_system_sync_access_write_callback)]
     write: (),
+    #[webapi(accessor_property, getter = file_system_sync_access_mode_getter_callback)]
+    mode: (),
 }
 
 #[derive(WebApiObject)]
@@ -192,12 +194,14 @@ pub(in crate::context_bootstrap) fn install_opfs_constructor_template_bindings<'
     match name {
         "FileSystemHandle" => {
             FileSystemHandlePrototypeDeclaration::initialize_prototype_template(scope, prototype);
+            #[cfg(any(test, feature = "test-support"))]
             FileSystemHandleExtraPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "FileSystemDirectoryHandle" => {
             FileSystemDirectoryHandlePrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
+            #[cfg(any(test, feature = "test-support"))]
             FileSystemDirectoryHandleExtraPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "FileSystemFileHandle" => {
@@ -246,31 +250,6 @@ pub(in crate::context_bootstrap) fn resolve_opfs_root<'s>(
         locator,
         service,
         handle_access,
-        move |opfs| opfs.ensure_root(&key),
-        OpfsTaskResult::GetRoot,
-    );
-}
-
-pub(in crate::context_bootstrap) fn resolve_opfs_root_with_handle_access<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-    locator: StorageBucketLocator,
-    handle_access: OpfsHandleAccessContext,
-) {
-    let (service, key, _) =
-        match service_for_locator_with_handle_access(scope, &locator, &handle_access) {
-            Ok(values) => values,
-            Err(error) => {
-                reject_handle_access_error(scope, resolver, error);
-                return;
-            }
-        };
-    dispatch_opfs_task(
-        scope,
-        resolver,
-        locator,
-        service,
-        Some(handle_access),
         move |opfs| opfs.ensure_root(&key),
         OpfsTaskResult::GetRoot,
     );

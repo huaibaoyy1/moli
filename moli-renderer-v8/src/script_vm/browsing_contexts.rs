@@ -242,16 +242,15 @@ impl ScriptVm {
         })
     }
 
-    pub(crate) fn restore_top_level_location_runtime_state(&mut self, url: &Url) {
-        let href = url.as_str().to_owned();
-        self.sync_top_level_location_runtime_state(&href);
-        if let Some((previous_target, next_target)) =
-            self.document_runtime.set_document_url(url.clone())
-        {
-            self._context_host
-                .borrow_mut()
-                .note_target_style_activity(previous_target, next_target);
-        }
+    /// 按当前历史条目重建主 Window 跨文档导航的种子。
+    pub(crate) fn capture_top_level_navigation_history(
+        &mut self,
+        url: &Url,
+        mutation: moli_page_types::NavigationHistoryMutation,
+    ) -> Result<Option<crate::native_bridge::NavigationHistoryEntrySeed>> {
+        self.with_default_context_scope(|scope, _| {
+            Ok(crate::context_bootstrap::capture_top_level_navigation_history(scope, url, mutation))
+        })
     }
 
     pub(super) fn same_document_fragment_url(current: &Url, candidate: &Url) -> bool {
@@ -294,15 +293,26 @@ impl ScriptVm {
         contexts
     }
 
+    /// 主文档的加载阶段与地址，形如 `complete|https://…`，供等待页面稳定时比较。
+    pub(crate) fn document_progress_snapshot(&self) -> String {
+        let host = self._context_host.borrow();
+        format!("{}|{}", host.document_ready_state_for_handle(host.document_handle()), host.document_url())
+    }
+
     pub(crate) fn refresh_top_level_document_url_from_world_locations(&mut self) {
         let current = self.document_runtime.document_url().clone();
         let mut candidates = Vec::new();
         for context_ptr in self.top_level_context_ptrs() {
-            // Internal location reconciliation, not an owner-visible script turn.
-            let Ok(raw_href) = self.eval_string_in_context_ptr_internal_snapshot(
-                context_ptr,
-                "(() => String((globalThis.location && globalThis.location.href) || ''))()",
-            ) else {
+            let raw_href = self
+                .renderer_document_isolate
+                .with_entered_renderer_document_isolate(|isolate| {
+                    let scope = pin!(v8::HandleScope::new(isolate));
+                    let scope = &mut scope.init();
+                    let context = unsafe { v8::Local::new(scope, &*context_ptr) };
+                    let scope = &mut v8::ContextScope::new(scope, context);
+                    Ok(global_location_href(scope))
+                });
+            let Ok(Some(raw_href)) = raw_href else {
                 continue;
             };
             let Ok(candidate) = Url::parse(&raw_href) else {

@@ -10,7 +10,7 @@ use crate::{
         FrameDocumentLoadDeliveryProgress,
     },
     host::HostTimerOwner,
-    util::{call_object_method, v8_string, v8str},
+    util::v8str,
 };
 use serde::Serialize;
 use std::convert::TryFrom;
@@ -753,19 +753,14 @@ fn child_document_meta_refresh_navigation<'s>(
     document_url: &url::Url,
     document_base_url: &url::Url,
 ) -> Option<MetaRefreshNavigation> {
-    let selector = v8_string(scope, r#"meta[http-equiv="refresh"]"#)?;
-    let meta = document
-        .get(scope, v8str(scope, "querySelector").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?
-        .call(scope, document.into(), &[selector.into()])?;
-    if meta.is_null_or_undefined() {
-        return None;
-    }
-    let meta = v8::Local::<v8::Object>::try_from(meta).ok()?;
-    let content_name = v8_string(scope, "content")?;
-    let content = call_object_method(scope, meta, "getAttribute", &[content_name.into()])?
-        .to_string(scope)?
-        .to_rust_string_lossy(scope);
+    // 直接查 DOM：经 `document.querySelector` 查找会被网页包装过的方法看到。
+    let (runtime_ptr, document_handle) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, document).ok()?;
+    let dom = unsafe { &*runtime_ptr }.dom_host();
+    let content = dom
+        .elements_by_tag_name(document_handle, "meta", false)
+        .into_iter()
+        .find(|&meta| dom.get_attribute(meta, "http-equiv").is_some_and(|value| value.eq_ignore_ascii_case("refresh")))
+        .and_then(|meta| dom.get_attribute(meta, "content"))?;
     MetaRefreshNavigation::parse(&content, document_url, document_base_url)
 }
 

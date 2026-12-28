@@ -68,42 +68,6 @@ struct ByteLengthQueuingStrategyPrototypeDeclaration {
 }
 
 #[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "ReadableStream")]
-struct ReadableStreamConstructorArgs<'s> {
-    #[webidl(index = 0)]
-    source: Option<v8::Local<'s, v8::Object>>,
-    #[webidl(index = 1, dictionary)]
-    strategy: QueuingStrategyMembers,
-}
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "WritableStream")]
-struct WritableStreamConstructorArgs<'s> {
-    #[webidl(index = 0)]
-    sink: Option<v8::Local<'s, v8::Object>>,
-    #[webidl(index = 1, dictionary)]
-    strategy: QueuingStrategyMembers,
-}
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "TransformStream")]
-struct TransformStreamConstructorArgs<'s> {
-    #[webidl(index = 0)]
-    transformer: Option<v8::Local<'s, v8::Object>>,
-    #[webidl(index = 1, dictionary)]
-    writable_strategy: QueuingStrategyMembers,
-}
-
-// Writable strategy conversion and validation must finish before reading the
-// readable strategy. Keep this second conversion stage ahead of transformer reads.
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "TransformStream")]
-struct TransformStreamReadableStrategyArgs {
-    #[webidl(index = 2, dictionary)]
-    readable_strategy: QueuingStrategyMembers,
-}
-
-#[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "TextDecoderStream")]
 struct TextDecoderStreamConstructorArgs {
     #[webidl(default = "utf-8")]
@@ -142,65 +106,87 @@ struct TextDecoderStreamOptions {
     ignore_bom: bool,
 }
 
+/// 读取顺序与 Chrome 一致：策略成员 → `type` → 策略校验 → 底层源回调。
+fn parse_readable_stream_arguments<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Result<(Option<WebIdlReadableStreamSource<'s>>, StreamQueuingStrategy), webidl::WebIdlError> {
+    let source = stream_argument_object(scope, args.get(0))?;
+    let strategy = QueuingStrategyValues::read(scope, args.get(1))?;
+    let byte_stream = match source {
+        Some(source) => read_readable_stream_type(scope, source)?,
+        None => false,
+    };
+    if !byte_stream {
+        let strategy = strategy.resolve(scope, 1.0)?;
+        let source = source.map(|source| parse_readable_stream_source_object(scope, source, false)).transpose()?;
+        return Ok((source, strategy));
+    }
+    let source = source.map(|source| parse_readable_stream_source_object(scope, source, true)).transpose()?;
+    if strategy.has_size() {
+        throw_range_error(scope, "Cannot create byte stream with size() defined on the strategy");
+        return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("ReadableStream", 2)));
+    }
+    let strategy = strategy.resolve(scope, 0.0)?;
+    if source.as_ref().and_then(|source| source.auto_allocate_chunk_size) == Some(0) {
+        return Err(webidl::WebIdlError::custom_message("autoAllocateChunkSize cannot be 0"));
+    }
+    Ok((source, strategy))
+}
+
+/// 策略成员 → `type` → 策略校验 → 底层接收端回调。
+fn parse_writable_stream_arguments<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Result<(Option<WebIdlWritableStreamSink<'s>>, StreamQueuingStrategy), webidl::WebIdlError> {
+    let sink = stream_argument_object(scope, args.get(0))?;
+    let strategy = QueuingStrategyValues::read(scope, args.get(1))?;
+    if let Some(sink) = sink { reject_reserved_stream_type(scope, sink, "type")?; }
+    let strategy = strategy.resolve(scope, 1.0)?;
+    let sink = sink.map(|sink| parse_writable_stream_sink_object(scope, sink)).transpose()?;
+    Ok((sink, strategy))
+}
+
+/// 两个策略都读完并校验后，才读取转换器的保留类型与回调。
+#[allow(clippy::type_complexity)]
+fn parse_transform_stream_arguments<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Result<(Option<WebIdlTransformStreamTransformer<'s>>, StreamQueuingStrategy, StreamQueuingStrategy), webidl::WebIdlError> {
+    let transformer = stream_argument_object(scope, args.get(0))?;
+    let writable = QueuingStrategyValues::read(scope, args.get(1))?;
+    let readable = QueuingStrategyValues::read(scope, args.get(2))?;
+    let writable = writable.resolve(scope, 1.0)?;
+    let readable = readable.resolve(scope, 0.0)?;
+    if let Some(transformer) = transformer {
+        reject_reserved_stream_type(scope, transformer, "writableType")?;
+        reject_reserved_stream_type(scope, transformer, "readableType")?;
+    }
+    let transformer = transformer.map(|value| parse_transform_stream_transformer_object(scope, value)).transpose()?;
+    Ok((transformer, writable, readable))
+}
+
 pub(in crate::context_bootstrap) fn readable_stream_constructor_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "ReadableStream") { return; }
-    let Some(parsed) = webidl::parse_args::<ReadableStreamConstructorArgs<'s>>(scope, &args) else {
-        return;
-    };
-    let strategy =
-        match parsed
-            .strategy
-            .resolve(scope, webidl::Context::argument("ReadableStream", 2), 1.0)
-        {
-            Ok(strategy) => strategy,
-            Err(error) => {
-                webidl::throw_error(scope, &error);
-                return;
-            }
-        };
-    let source = match parsed
-        .source
-        .map(|source| parse_readable_stream_source_object(scope, source))
-        .transpose()
-    {
-        Ok(source) => source,
+    let result = parse_readable_stream_arguments(scope, &args);
+    let (source, strategy) = match result {
+        Ok(parsed) => parsed,
         Err(error) => {
             webidl::throw_error(scope, &error);
             return;
         }
     };
     let byte_stream = source.as_ref().is_some_and(|source| source.byte_stream);
-    if byte_stream && strategy.size.is_some() {
-        throw_range_error(
-            scope,
-            "A byte ReadableStream cannot use a queuing strategy size function",
-        );
-        return;
-    }
-    if byte_stream
-        && source
-            .as_ref()
-            .and_then(|source| source.auto_allocate_chunk_size)
-            == Some(0)
-    {
-        throw_type_error(scope, "autoAllocateChunkSize must be greater than zero");
-        return;
-    }
-    let high_water_mark = if byte_stream && !strategy.high_water_mark_provided {
-        0.0
-    } else {
-        strategy.high_water_mark
-    };
     initialize_webidl_readable_stream_object(
         scope,
         args.this(),
         source,
         byte_stream,
-        high_water_mark,
+        strategy.high_water_mark,
         strategy.size,
     );
     rv.set(args.this().into());
@@ -212,26 +198,8 @@ pub(in crate::context_bootstrap) fn writable_stream_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "WritableStream") { return; }
-    let Some(parsed) = webidl::parse_args::<WritableStreamConstructorArgs<'s>>(scope, &args) else {
-        return;
-    };
-    let strategy =
-        match parsed
-            .strategy
-            .resolve(scope, webidl::Context::argument("WritableStream", 2), 1.0)
-        {
-            Ok(strategy) => strategy,
-            Err(error) => {
-                webidl::throw_error(scope, &error);
-                return;
-            }
-        };
-    let sink = match parsed
-        .sink
-        .map(|sink| parse_writable_stream_sink_object(scope, sink))
-        .transpose()
-    {
-        Ok(sink) => sink,
+    let (sink, strategy) = match parse_writable_stream_arguments(scope, &args) {
+        Ok(parsed) => parsed,
         Err(error) => {
             webidl::throw_error(scope, &error);
             return;
@@ -253,42 +221,8 @@ pub(in crate::context_bootstrap) fn transform_stream_constructor_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, "TransformStream") { return; }
-    let Some(parsed) = webidl::parse_args::<TransformStreamConstructorArgs<'s>>(scope, &args)
-    else {
-        return;
-    };
-    let writable_strategy = match parsed.writable_strategy.resolve(
-        scope,
-        webidl::Context::argument("TransformStream", 2),
-        1.0,
-    ) {
-        Ok(strategy) => strategy,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
-    let Some(readable) = webidl::parse_args::<TransformStreamReadableStrategyArgs>(scope, &args)
-    else {
-        return;
-    };
-    let readable_strategy = match readable.readable_strategy.resolve(
-        scope,
-        webidl::Context::argument("TransformStream", 3),
-        0.0,
-    ) {
-        Ok(strategy) => strategy,
-        Err(error) => {
-            webidl::throw_error(scope, &error);
-            return;
-        }
-    };
-    let transformer = match parsed
-        .transformer
-        .map(|transformer| parse_transform_stream_transformer_object(scope, transformer))
-        .transpose()
-    {
-        Ok(transformer) => transformer,
+    let (transformer, writable_strategy, readable_strategy) = match parse_transform_stream_arguments(scope, &args) {
+        Ok(parsed) => parsed,
         Err(error) => {
             webidl::throw_error(scope, &error);
             return;
@@ -345,7 +279,7 @@ pub(in crate::context_bootstrap) fn text_decoder_stream_constructor_callback<'s>
             scope,
             &format!(
                 "Failed to construct 'TextDecoderStream': The encoding label provided ('{}') is invalid.",
-                label
+                parsed.label
             ),
         );
         return;
@@ -366,7 +300,7 @@ fn initialize_text_decoder_stream<'s>(
     ignore_bom: bool,
 ) {
     initialize_transform_stream_object(scope, stream, None, Some("text-decoder"), 1.0, None, 0.0, None);
-    if let Some(writable) = object_property_as_object(scope, stream, "writable") {
+    if let Some(writable) = stream_slot_object(scope, stream, TRANSFORM_STREAM_WRITABLE_SLOT) {
         crate::context_bootstrap::constructors::init_text_decoder_state(scope, writable, encoding, fatal, ignore_bom);
     }
     let encoding_name = super::super::canonical_text_decoder_encoding_name(encoding);
@@ -384,8 +318,8 @@ pub(crate) fn decoded_text_stream<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let decoder = crate::context_bootstrap::constructors::new_interface_object(scope, "TextDecoderStream")?;
     initialize_text_decoder_stream(scope, decoder, encoding_rs::UTF_8, false, false);
-    let writable = object_property_as_object(scope, decoder, "writable")?;
-    let readable = object_property_as_object(scope, decoder, "readable")?;
+    let writable = stream_slot_object(scope, decoder, TRANSFORM_STREAM_WRITABLE_SLOT)?;
+    let readable = stream_slot_object(scope, decoder, TRANSFORM_STREAM_READABLE_SLOT)?;
     if let Some(promise) = super::readable::start_internal_readable_stream_pipe_to(scope, source, writable) {
         crate::context_bootstrap::stream_adapter::suppress_promise_unhandled_rejection(scope, promise);
     }
@@ -458,7 +392,7 @@ fn count_queuing_strategy_size_getter<'s>(
     {
         throw_type_error(
             scope,
-            "CountQueuingStrategy.size called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -483,7 +417,7 @@ fn byte_length_queuing_strategy_size_getter<'s>(
     {
         throw_type_error(
             scope,
-            "ByteLengthQueuingStrategy.size called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -506,7 +440,7 @@ fn count_queuing_strategy_high_water_mark_getter<'s>(
     ) else {
         throw_type_error(
             scope,
-            "CountQueuingStrategy.highWaterMark called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -525,7 +459,7 @@ fn byte_length_queuing_strategy_high_water_mark_getter<'s>(
     ) else {
         throw_type_error(
             scope,
-            "ByteLengthQueuingStrategy.highWaterMark called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

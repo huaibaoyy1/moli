@@ -128,15 +128,15 @@ fn prepare_window_timer_handler<'s>(
         return Some(WindowTimerHandler::Function(callback));
     }
     let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
-    let sink = match timer_name {
-        "setInterval" => "Window setInterval",
-        _ => "Window setTimeout",
+    let (sink, error_prefix) = match timer_name {
+        "setInterval" => ("Window setInterval", "Failed to execute 'setInterval' on 'Window'"),
+        _ => ("Window setTimeout", "Failed to execute 'setTimeout' on 'Window'"),
     };
-    let source = trusted_script_string_or_type_error(scope, value, requirements, sink, timer_name)?;
+    let source = trusted_script_string_or_type_error(scope, value, requirements, sink, error_prefix)?;
     let host = unsafe { &mut *host_ptr };
     let allow_trusted_types_eval =
         requirements.is_enforced() && host.allows_trusted_types_eval(scope);
-    host.allows_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(source.as_str()))
+    host.check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(source.as_str())).is_ok()
         .then_some(WindowTimerHandler::Source(source))
 }
 
@@ -260,22 +260,8 @@ pub(super) fn window_request_animation_frame_callback<'s>(
         return;
     };
 
-    let global = scope.get_current_context().global(scope);
-    let now = current_animation_frame_time_ms(scope);
-    let target_timestamp =
-        get_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT)
-            .and_then(|value| value.number_value(scope))
-            .filter(|timestamp| *timestamp > now)
-            .unwrap_or_else(|| {
-                let timestamp = now + WINDOW_REQUEST_ANIMATION_FRAME_DELAY_MS as f64;
-                set_private_value(
-                    scope,
-                    global,
-                    WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT,
-                    v8::Number::new(scope, timestamp).into(),
-                );
-                timestamp
-            });
+    let now = crate::context_bootstrap::current_dom_time_millis(scope);
+    let target_timestamp = next_animation_frame_time(scope, now);
     let delay_ms = (target_timestamp - now).ceil().clamp(0.0, u32::MAX as f64) as u32;
     let runtime = unsafe { &mut *host_ptr };
     let timeout_id = runtime.queue_window_animation_frame_callback(
@@ -302,6 +288,10 @@ pub(super) fn window_request_idle_callback<'s>(
         return;
     };
 
+    if parsed.options.is_some_and(|options| !options.is_null_or_undefined() && !options.is_object()) {
+        throw_type_error(scope, "The provided value is not of type 'IdleRequestOptions'.");
+        return;
+    }
     let timeout_deadline_ms = parse_idle_callback_timeout_ms(scope, parsed.options)
         .map(|timeout_ms| current_time_ms() + timeout_ms as f64)
         .unwrap_or(-1.0);

@@ -78,6 +78,10 @@ pub(super) fn range_insert_node_callback<'s>(
         rv.set_undefined();
         return;
     };
+    if new_node.strict_equals(start_container.into()) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "Unable to insert a node into a Range starting from the node itself.", "HierarchyRequestError");
+        return;
+    }
     let start_offset = range_boundary_offset(scope, args.this(), RangeBoundarySide::Start) as u32;
     let _ =
         range_insert_node_at_boundary(scope, args.this(), start_container, start_offset, new_node);
@@ -101,7 +105,7 @@ pub(super) fn range_create_contextual_fragment_callback<'s>(
         parsed.markup,
         requirements,
         "Range createContextualFragment",
-        "createContextualFragment",
+        "Failed to execute 'createContextualFragment' on 'Range'",
     ) else {
         return;
     };
@@ -112,8 +116,8 @@ pub(super) fn range_create_contextual_fragment_callback<'s>(
         return;
     };
     let context_node =
-        if object_number_property(scope, start_container, "nodeType").unwrap_or(0.0) as u32 == 3 {
-            object_property_as_object(scope, start_container, "parentNode")
+        if crate::native_bridge::node_type_number(scope, start_container).unwrap_or(0) == 3 {
+            crate::native_bridge::related_node(scope, start_container, crate::native_bridge::NodeTreeRelation::ParentNode)
                 .unwrap_or(start_container)
         } else {
             start_container

@@ -7,21 +7,13 @@ use super::*;
 use crate::context_bootstrap::constructors::{
     new_websocket_error_value, websocket_error_close_info,
 };
+use crate::context_bootstrap::navigation_result::captured_promise;
 use crate::context_bootstrap::stream_adapter::{
     new_lazy_readable_stream_object, new_writable_stream_object, readable_stream_queue_total_size,
 };
 use crate::util::{get_private_value, set_private_value};
 use crate::web_api_interfaces;
 use moli_webapi_declare::WebApiObject;
-
-#[derive(Default, WebApiObject)]
-#[webapi(plain)]
-struct WebSocketStreamPromiseResolverRecordDeclaration {
-    #[webapi(slot = WEBSOCKET_STREAM_PROMISE_RESOLVE_SLOT, init = "undefined")]
-    resolve: (),
-    #[webapi(slot = WEBSOCKET_STREAM_PROMISE_REJECT_SLOT, init = "undefined")]
-    reject: (),
-}
 
 #[derive(WebApiObject)]
 #[webapi(plain)]
@@ -82,58 +74,6 @@ struct WebSocketStreamPendingWriteDeclaration<'scope> {
 struct WebSocketStreamCloseInfoDeclaration<'scope> {
     close_code: f64,
     reason: Option<v8::Local<'scope, v8::String>>,
-}
-
-pub(super) fn new_websocket_stream_promise<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-) -> Option<(
-    v8::Local<'s, v8::Promise>,
-    v8::Local<'s, v8::Function>,
-    v8::Local<'s, v8::Function>,
-)> {
-    let entry = WebSocketStreamPromiseResolverRecordDeclaration::default()
-        .bind(scope)
-        .expect("WebSocketStream promise resolver record declaration should bind");
-    let executor = v8::Function::builder(websocket_stream_promise_executor_callback)
-        .data(entry.into())
-        .length(2)
-        .build(scope)?;
-    let global = scope.get_current_context().global(scope);
-    let promise_constructor = global
-        .get(scope, v8str(scope, "Promise").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let promise = promise_constructor
-        .new_instance(scope, &[executor.into()])
-        .and_then(|value| v8::Local::<v8::Promise>::try_from(value).ok())?;
-    let resolve = get_private_value(scope, entry, WEBSOCKET_STREAM_PROMISE_RESOLVE_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let reject = get_private_value(scope, entry, WEBSOCKET_STREAM_PROMISE_REJECT_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    Some((promise, resolve, reject))
-}
-
-fn websocket_stream_promise_executor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(entry) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        rv.set_undefined();
-        return;
-    };
-    set_private_value(
-        scope,
-        entry,
-        WEBSOCKET_STREAM_PROMISE_RESOLVE_SLOT,
-        args.get(0),
-    );
-    set_private_value(
-        scope,
-        entry,
-        WEBSOCKET_STREAM_PROMISE_REJECT_SLOT,
-        args.get(1),
-    );
-    rv.set_undefined();
 }
 
 pub(super) fn dispatch_websocket_stream_event<'s>(
@@ -405,7 +345,7 @@ fn websocket_stream_sink_write_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some((promise, resolve, reject)) = new_websocket_stream_promise(scope) else {
+    let Some((promise, resolve, reject)) = captured_promise(scope) else {
         rv.set_undefined();
         return;
     };
@@ -463,7 +403,7 @@ fn enqueue_websocket_stream_pending_write<'s>(
     let entry = WebSocketStreamPendingWriteDeclaration::new(promise, resolve, reject)
         .bind(scope)
         .expect("WebSocketStream pending write declaration should bind");
-    let _ = pending.set_index(scope, pending.length(), entry.into());
+    let _ = pending.set_own_index(scope, pending.length(), entry.into());
 }
 
 fn resolve_next_websocket_stream_pending_write<'s>(
@@ -563,7 +503,7 @@ fn replace_websocket_stream_pending_writes_from_index<'s>(
     let next = v8::Array::new(scope, 0);
     for index in start..pending.length() {
         if let Some(entry) = pending.get_index(scope, index) {
-            let _ = next.set_index(scope, next.length(), entry);
+            let _ = next.set_own_index(scope, next.length(), entry);
         }
     }
     set_private_value(
@@ -606,14 +546,11 @@ fn websocket_stream_sink_close_promise<'s>(
     sink: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let promise = get_private_value(scope, sink, WEBSOCKET_STREAM_SINK_CLOSED_PROMISE_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let then = promise
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+        .and_then(|value| v8::Local::<v8::Promise>::try_from(value).ok())?;
     let on_fulfilled = v8::Function::builder(websocket_stream_return_undefined_callback)
         .length(0)
         .build(scope)?;
-    then.call(scope, promise.into(), &[on_fulfilled.into()])
+    promise.then(scope, on_fulfilled).map(Into::into)
 }
 
 fn websocket_stream_return_undefined_callback<'s>(

@@ -16,7 +16,7 @@ pub(super) fn svg_transform_value_or_throw<'s>(
     {
         return Some(object);
     }
-    webidl::throw_type_error(scope, "Argument 1 can not be converted to SVGTransform");
+    webidl::throw_type_error(scope, "parameter 1 is not of type 'SVGTransform'.");
     None
 }
 
@@ -26,13 +26,13 @@ pub(super) fn svg_list_item_or_throw<'s>(
     index: u32,
 ) -> Option<v8::Local<'s, v8::Value>> {
     if index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        super::callbacks::throw_list_index_error(scope, index, items.length());
         return None;
     }
     match items.get_index(scope, index) {
         Some(value) => Some(value),
         None => {
-            webidl::throw_index_size_error(scope);
+            super::callbacks::throw_list_index_error(scope, index, items.length());
             None
         }
     }
@@ -48,7 +48,7 @@ pub(super) fn svg_matrix_value_or_throw<'s>(
     {
         return Some(object);
     }
-    webidl::throw_type_error(scope, "Argument 1 can not be converted to SVGMatrix");
+    webidl::throw_type_error(scope, "parameter 1 is not of type 'SVGMatrix'.");
     None
 }
 

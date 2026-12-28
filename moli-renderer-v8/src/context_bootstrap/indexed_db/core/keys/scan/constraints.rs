@@ -23,14 +23,8 @@ pub(in crate::context_bootstrap::indexed_db) fn enforce_object_store_unique_cons
         }
 
         let mut seen = BTreeSet::new();
-        for key in &candidate_keys {
-            if !seen.insert(key.clone()) {
-                return Err(IndexedDbError::Constraint(format!(
-                    "unique index `{}` already contains key",
-                    index.name
-                )));
-            }
-        }
+        // 同一条记录的多值索引里重复的键只算一个，不算冲突。
+        seen.extend(candidate_keys);
 
         let existing = scan_index_entries(scope, handle, store_name, &index, None)?;
         if existing
@@ -38,7 +32,7 @@ pub(in crate::context_bootstrap::indexed_db) fn enforce_object_store_unique_cons
             .any(|entry| entry.primary_key != *primary_key && seen.contains(&entry.index_key))
         {
             return Err(IndexedDbError::Constraint(format!(
-                "unique index `{}` already contains key",
+                "Unable to add key to index '{}': at least one key does not satisfy the uniqueness requirements.",
                 index.name
             )));
         }

@@ -79,7 +79,7 @@ impl ScriptVmDefaultWorldBootstrap {
             crate::page_rendering::install(scope,env.document_settings.rendering);
             crate::context_bootstrap::install_memory_heap_size_limit(scope, env.document_settings.memory_heap_size_limit);
             let isolated = bootstrap.context_host.borrow().cross_origin_isolated();
-            context.install_shared_array_buffer(isolated);
+            moli_v8_platform::install_isolation_policy(&context, isolated);
             crate::context_bootstrap::set_window_navigator_identity(scope, &env.navigator_identity)
                 .map_err(|error| {
                     Box::new((error, bootstrap.document_runtime.dom_host().clone()))

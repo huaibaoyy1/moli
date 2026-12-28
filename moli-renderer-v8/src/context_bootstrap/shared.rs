@@ -1,6 +1,8 @@
 mod buffers;
 mod clone;
 mod console;
+#[cfg(not(feature = "devtools-protocol"))]
+mod console_text;
 mod console_object;
 mod console_task;
 mod definition;
@@ -11,7 +13,7 @@ mod time;
 
 use crate::{
     native_bridge::callback_value_dom_handle,
-    util::{context_host_ptr_from_global_bridge, object_number_property, v8_string},
+    util::{context_host_ptr_from_global_bridge, v8_string},
 };
 
 pub(in crate::context_bootstrap) use crate::host::WINDOW_EVENT_SLOT;
@@ -20,6 +22,8 @@ pub(crate) use clone::*;
 pub(in crate::context_bootstrap) use console::*;
 pub(crate) use console_object::{build_console_object, console_method_name};
 pub(crate) use console::{console_arg_remote_object_json, current_console_stack};
+#[cfg(not(feature = "devtools-protocol"))]
+pub(crate) use console_text::observe_console_arguments;
 #[cfg(feature = "devtools-protocol")]
 pub(crate) use console::{
     install_console_message_buffers_for_context,

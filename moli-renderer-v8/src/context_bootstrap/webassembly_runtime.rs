@@ -48,7 +48,13 @@ struct WebAssemblyInstantiateStreamingResultDeclaration<'scope> {
 pub(in crate::context_bootstrap) fn install_webassembly_streaming(scope: &mut v8::PinScope<'_, '_>) -> Result<()> {
     let Some(webassembly) = webassembly_namespace(scope) else { return Ok(()) };
     install_namespace_function(scope, webassembly, "compileStreaming", compile_streaming_callback)?;
-    install_namespace_function(scope, webassembly, "instantiateStreaming", instantiate_streaming_callback)
+    install_namespace_function(scope, webassembly, "instantiateStreaming", instantiate_streaming_callback)?;
+    // Chrome 的流式方法排在 JSPI 成员之前。
+    for name in ["Suspending", "promising", "SuspendError"] {
+        let key = v8str(scope, name);
+        crate::util::move_own_property(scope, webassembly, webassembly, key.into());
+    }
+    Ok(())
 }
 
 pub(in crate::context_bootstrap) fn capture_webassembly_default_prototypes<'s>(
@@ -72,29 +78,6 @@ pub(in crate::context_bootstrap) fn capture_webassembly_default_prototypes<'s>(
         WEBASSEMBLY_DEFAULT_PROTOTYPES_SLOT,
         prototypes.into(),
     );
-}
-
-pub(crate) fn set_current_context_webassembly_default_prototype(
-    scope: &mut v8::PinScope<'_, '_>,
-    name: &str,
-    prototype: v8::Local<'_, v8::Object>,
-) {
-    let Some(name) = v8_string(scope, name) else {
-        return;
-    };
-    let global = scope.get_current_context().global(scope);
-    let prototypes = get_private_object(scope, global, WEBASSEMBLY_DEFAULT_PROTOTYPES_SLOT)
-        .unwrap_or_else(|| {
-            let prototypes = new_null_prototype_object(scope);
-            set_private_value(
-                scope,
-                global,
-                WEBASSEMBLY_DEFAULT_PROTOTYPES_SLOT,
-                prototypes.into(),
-            );
-            prototypes
-        });
-    let _ = prototypes.create_data_property(scope, name.into(), prototype.into());
 }
 
 pub(crate) fn webassembly_default_prototype_for_context<'s>(
@@ -283,6 +266,41 @@ fn streaming_import_object<'s>(
         .unwrap_or_else(|| v8::undefined(scope).into())
 }
 
+/// 启动时保存的原生构造器；页面改写 `WebAssembly.Module` 等成员后仍用原生实现，也不会触发页面的替换函数。
+fn native_constructor<'s>(scope: &mut v8::PinScope<'s, '_>, slot: &'static str) -> Option<v8::Local<'s, v8::Function>> {
+    let global = scope.get_current_context().global(scope);
+    get_private_value(scope, global, slot).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+}
+
+/// 用原生构造器新建对象；出错时把正文开头的 `WebAssembly.Module()`/`Instance()` 换成页面实际调用的 `WebAssembly.{operation}()`。
+///
+/// `error_slot` 为对应错误类型的构造器槽。异常已抛出时返回 None；导入对象的 getter 抛出的页面异常原样保留。
+fn construct_native<'s>(scope: &mut v8::PinScope<'s, '_>, constructor: v8::Local<'s, v8::Function>, args: &[v8::Local<'s, v8::Value>], operation: &str, error_slot: &'static str) -> Option<v8::Local<'s, v8::Object>> {
+    let error = {
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let mut scope = try_catch.init();
+        if let Some(object) = constructor.new_instance(&scope, args) { return Some(object); }
+        let error = scope.exception()?;
+        scope.reset();
+        error
+    };
+    let text = v8::Local::<v8::Object>::try_from(error).ok().filter(|error| error.is_native_error())
+        .and_then(|error| error.get_own_property_descriptor(scope, v8str(scope, "message").into()))
+        .and_then(|descriptor| v8::Local::<v8::Object>::try_from(descriptor).ok())
+        .and_then(|descriptor| descriptor.get(scope, v8str(scope, "value").into()))
+        .filter(|message| message.is_string())
+        .map(|message| message.to_rust_string_lossy(scope));
+    let detail = text.as_deref().and_then(|text| text.strip_prefix("WebAssembly.Module(): ").or_else(|| text.strip_prefix("WebAssembly.Instance(): ")));
+    let renamed = detail.and_then(|detail| {
+        let message = v8_string(scope, &format!("WebAssembly.{operation}(): {detail}"))?;
+        // Instance 的导入缺失是 TypeError，其余是 CompileError 或 LinkError。
+        if v8::Local::<v8::Object>::try_from(error).is_ok_and(|error| error.get_constructor_name().to_rust_string_lossy(scope) == "TypeError") { return Some(v8::Exception::type_error(scope, message)); }
+        native_constructor(scope, error_slot)?.new_instance(scope, &[message.into()]).map(Into::into)
+    });
+    scope.throw_exception(renamed.unwrap_or(error));
+    None
+}
+
 fn compile_streaming_bytes_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -291,16 +309,13 @@ fn compile_streaming_bytes_callback<'s>(
     let Some(data) = streaming_callback_data(args.data()) else {
         return;
     };
-    let Some(module_ctor) =
-        webassembly_namespace(scope).and_then(|wa| webassembly_constructor(scope, wa, "Module"))
-    else {
+    let Some(module_ctor) = native_constructor(scope, ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT) else {
         return;
     };
     let options = streaming_options(scope, data);
-    let Some(module) = module_ctor.new_instance(scope, &[args.get(0), options]) else {
-        return;
-    };
-    rv.set(module.into());
+    if let Some(module) = construct_native(scope, module_ctor, &[args.get(0), options], "compileStreaming", ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT) {
+        rv.set(module.into());
+    }
 }
 
 fn instantiate_streaming_bytes_callback<'s>(
@@ -311,22 +326,18 @@ fn instantiate_streaming_bytes_callback<'s>(
     let Some(data) = streaming_callback_data(args.data()) else {
         return;
     };
-    let Some(module_ctor) =
-        webassembly_namespace(scope).and_then(|wa| webassembly_constructor(scope, wa, "Module"))
-    else {
+    let Some(module_ctor) = native_constructor(scope, ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT) else {
         return;
     };
-    let Some(instance_ctor) =
-        webassembly_namespace(scope).and_then(|wa| webassembly_constructor(scope, wa, "Instance"))
-    else {
+    let Some(instance_ctor) = native_constructor(scope, ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT) else {
         return;
     };
     let options = streaming_options(scope, data);
-    let Some(module) = module_ctor.new_instance(scope, &[args.get(0), options]) else {
+    let Some(module) = construct_native(scope, module_ctor, &[args.get(0), options], "instantiateStreaming", ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT) else {
         return;
     };
     let import_object = streaming_import_object(scope, data);
-    let Some(instance) = instance_ctor.new_instance(scope, &[module.into(), import_object]) else {
+    let Some(instance) = construct_native(scope, instance_ctor, &[module.into(), import_object], "instantiateStreaming", ORIGINAL_WEBASSEMBLY_LINK_ERROR_CONSTRUCTOR_SLOT) else {
         return;
     };
     let result = WebAssemblyInstantiateStreamingResultDeclaration::new(module, instance)

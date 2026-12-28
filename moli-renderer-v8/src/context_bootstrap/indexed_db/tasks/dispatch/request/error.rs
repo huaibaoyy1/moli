@@ -1,3 +1,4 @@
+use super::finish::abort_after_request_event;
 use super::*;
 use crate::context_bootstrap::indexed_db::schedule_indexed_db_transaction_deactivation_after_microtask_checkpoint;
 
@@ -33,7 +34,10 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_request_error_task<'s>(
         "readyState",
         done,
     );
-    let _ = dispatch_idb_named_event(scope, request, "error", |_, _| {});
+    let outcome = dispatch_idb_named_event(scope, request, "error");
+    if let Some(transaction) = transaction {
+        abort_after_request_event(scope, request, transaction, &outcome);
+    }
     finish::finish_request_dispatch(scope, request);
     if let Some(transaction) = transaction {
         schedule_indexed_db_transaction_deactivation_after_microtask_checkpoint(scope, transaction);

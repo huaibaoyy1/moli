@@ -8,46 +8,60 @@ pub(super) fn install_service_worker_global_runtime<'s>(
     version_id: crate::runtime::ServiceWorkerVersionId,
     scope_url: &Url,
 ) -> Result<()> {
-    for name in ["ServiceWorkerRegistration", "ServiceWorker", "SyncManager", "PeriodicSyncManager", "PushManager", "NavigationPreloadManager", "PushSubscription", "PushSubscriptionOptions"] { ensure_worker_interface_constructor(scope, name)?; }
+    for name in ["ServiceWorkerRegistration", "ServiceWorker", "SyncManager", "PeriodicSyncManager", "PushManager", "NavigationPreloadManager", "PushSubscription", "PushSubscriptionOptions", "Clients"] { ensure_worker_interface_constructor(scope, name)?; }
     let registration =
         build_service_worker_global_registration(scope, registration_id, version_id, scope_url)?;
-    let clients = build_service_worker_clients_object(scope, global)?;
-    let global_prototype = global
-        .get_prototype(scope)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .ok_or_else(|| anyhow!("ServiceWorkerGlobalScope prototype is unavailable"))?;
+    let clients = build_service_worker_clients_object(scope)?;
     WorkerServiceWorkerGlobalScopePrototypeDeclaration::default()
-        .initialize(scope, global_prototype)
+        .initialize(scope, global)
         .map_err(|error| anyhow!("failed to install ServiceWorkerGlobalScope members: {error}"))?;
     ServiceWorkerGlobalRuntimeDeclaration::new(registration, clients)
         .initialize(scope, global)
         .map_err(|error| anyhow!("failed to initialize service worker global: {error}"))
 }
 
-fn build_service_worker_clients_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    global: v8::Local<'s, v8::Object>,
-) -> Result<v8::Local<'s, v8::Object>> {
-    let prototype = if let Some(prototype) = get_private_value(scope, global, SERVICE_WORKER_CLIENTS_PROTOTYPE_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        prototype
-    } else {
-        let prototype = v8::Object::new(scope);
-        WorkerClientsPrototypeDeclaration::default()
-            .initialize(scope, prototype)
-            .map_err(|error| anyhow!("failed to install Clients prototype: {error}"))?;
-        moli_webapi_declare::define_to_string_tag(scope, prototype, "Clients");
-        set_private_value(scope, global, SERVICE_WORKER_CLIENTS_PROTOTYPE_SLOT, prototype.into());
-        prototype
-    };
-    let clients = v8::Object::new(scope);
-    if clients.set_prototype(scope, prototype.into()) != Some(true) {
-        return Err(anyhow!("failed to set Clients prototype"));
+/// 当前 ServiceWorker 自身的 `ServiceWorker` 对象与 `cookieStore`，首次读取时创建。
+const SERVICE_WORKER_GLOBAL_SELF_SLOT: &str = "__lmServiceWorkerGlobalSelf";
+const SERVICE_WORKER_GLOBAL_COOKIE_STORE_SLOT: &str = "__lmServiceWorkerGlobalCookieStore";
+
+/// `self.serviceWorker`：始终是同一对象，`state` 每次读取时更新。
+pub(super) fn service_worker_global_self_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some((registration_id, version_id, _)) = service_worker_runtime_identity(scope) else { return };
+    let snapshot = worker_service_worker_runtime(scope).and_then(|runtime| runtime.registration_snapshot_by_id(registration_id));
+    let version = snapshot.as_ref().and_then(|snapshot| [snapshot.installing(), snapshot.waiting(), snapshot.active()].into_iter().flatten().find(|version| version.version_id() == version_id));
+    let cached = get_private_value(scope, args.this(), SERVICE_WORKER_GLOBAL_SELF_SLOT).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+    if let Some(worker) = cached {
+        if let Some(state) = version.and_then(|version| v8_string(scope, version.state())) { set_private_value(scope, worker, "__moliServiceWorkerState", state.into()); }
+        rv.set(worker.into());
+        return;
     }
+    let Some(worker) = version.and_then(|version| build_service_worker_global_service_worker(scope, version).ok()) else { rv.set_null(); return };
+    set_private_value(scope, args.this(), SERVICE_WORKER_GLOBAL_SELF_SLOT, worker.into());
+    rv.set(worker.into());
+}
+
+pub(super) fn service_worker_global_cookie_store_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if let Some(store) = get_private_value(scope, args.this(), SERVICE_WORKER_GLOBAL_COOKIE_STORE_SLOT) { rv.set(store); return; }
+    match crate::context_bootstrap::build_worker_cookie_store(scope) {
+        Ok(store) => { set_private_value(scope, args.this(), SERVICE_WORKER_GLOBAL_COOKIE_STORE_SLOT, store.into()); rv.set(store.into()); }
+        Err(error) => moli_v8_util::throw_error(scope, &error.to_string()),
+    }
+}
+
+/// ServiceWorker 的 Cookie 存储与它的作用域地址；其他 Worker 返回 None。
+pub(crate) fn service_worker_cookie_source(scope: &mut v8::PinScope<'_, '_>) -> Option<(moli_cookie_jar::SharedBrowserCookieStore, Url)> {
+    let state = get_worker_state(scope)?;
+    let state = state.borrow();
+    let WorkerGlobalKind::Service { scope_url, .. } = &state.global_kind else { return None };
+    Some((state.loader.request_client().cookie_store(), scope_url.clone()))
+}
+
+fn build_service_worker_clients_object<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> {
+    let clients = v8::Object::new(scope);
     ServiceWorkerClientsDeclaration::default()
         .initialize(scope, clients)
         .map_err(|error| anyhow!("failed to initialize Clients native brand: {error}"))?;
+    set_service_worker_interface_prototype(scope, clients, "Clients")?;
     Ok(clients)
 }
 

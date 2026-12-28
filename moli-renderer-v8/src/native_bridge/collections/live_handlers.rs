@@ -143,7 +143,7 @@ pub(in crate::native_bridge::collections) fn live_collection_indexed_definer(
     } else {
         v8::undefined(scope).into()
     };
-    if set_select_indexed_option(scope, runtime_ptr, collection.root, index, value) {
+    if set_select_indexed_option(scope, runtime_ptr, collection.root, index, value, "HTMLOptionsCollection") {
         v8::Intercepted::kYes
     } else {
         v8::Intercepted::kNo
@@ -196,12 +196,7 @@ pub(in crate::native_bridge::collections) fn live_collection_named_getter(
     else {
         return v8::Intercepted::kNo;
     };
-    if !matches!(
-        descriptor.collection_kind,
-        CollectionKind::HtmlCollection
-            | CollectionKind::FormControlsCollection
-            | CollectionKind::OptionsCollection
-    ) {
+    if !live_collection_has_named_properties(&descriptor) {
         return v8::Intercepted::kNo;
     }
     let Ok(key) = v8::Local::<v8::String>::try_from(key) else {
@@ -231,12 +226,7 @@ pub(in crate::native_bridge::collections) fn live_collection_named_query(
     else {
         return v8::Intercepted::kNo;
     };
-    if !matches!(
-        descriptor.collection_kind,
-        CollectionKind::HtmlCollection
-            | CollectionKind::FormControlsCollection
-            | CollectionKind::OptionsCollection
-    ) {
+    if !live_collection_has_named_properties(&descriptor) {
         return v8::Intercepted::kNo;
     }
     let Ok(key) = v8::Local::<v8::String>::try_from(key) else {
@@ -332,10 +322,11 @@ pub(in crate::native_bridge::collections) fn live_collection_named_definer(
     v8::Intercepted::kYes
 }
 
-fn live_collection_has_named_properties(descriptor: &LiveCollectionDescriptor) -> bool {
+pub(in crate::native_bridge::collections) fn live_collection_has_named_properties(descriptor: &LiveCollectionDescriptor) -> bool {
     matches!(
         descriptor.collection_kind,
         CollectionKind::HtmlCollection
+            | CollectionKind::HtmlAllCollection
             | CollectionKind::FormControlsCollection
             | CollectionKind::OptionsCollection
     )
@@ -362,7 +353,7 @@ fn live_collection_has_named_property(
         && !named_item_matches(unsafe { &*runtime_ptr }, &descriptor, &key).is_empty()
 }
 
-fn live_collection_named_value<'s>(
+pub(in crate::native_bridge::collections) fn live_collection_named_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'_, v8::Object>,
     runtime_ptr: *mut JsContextHost,
@@ -373,6 +364,10 @@ fn live_collection_named_value<'s>(
     let scope = &mut v8::ContextScope::new(scope, context);
     let runtime = unsafe { &mut *runtime_ptr };
     let matches = named_item_matches(runtime, descriptor, &key);
+    if descriptor.collection_kind == CollectionKind::HtmlAllCollection && matches.len() > 1 {
+        return build_document_all_named_collection(scope, runtime_ptr, descriptor.root, key)
+            .map(Into::into);
+    }
     if descriptor.collection_kind == CollectionKind::FormControlsCollection && matches.len() > 1 {
         let live_descriptor = LiveCollectionDescriptor {
             collection_kind: CollectionKind::RadioNodeList,

@@ -84,7 +84,7 @@ try {
   await uaOnly.goto(`${url}/ua-only`);
   const uaOnlyHeader = requests.find(item => item.url === '/ua-only').headers;
   equal(uaOnlyHeader['user-agent'], 'IndependentFixture/2.0', 'UA-only HTTP UA');
-  equal((uaOnlyHeader['sec-ch-ua'] ?? '').includes('154'), false, 'wreq cannot backfill Chrome154 brands');
+  equal((uaOnlyHeader['sec-ch-ua'] ?? '').includes('Chrome'), false, 'wreq cannot backfill Chrome brands');
   equal(await uaOnly.evaluate('navigator.userAgentData.brands'), [], 'UA-only custom agent has no stale Chromium brands');
   samples.memory = await first.evaluate(`(async()=>{const before=performance.memory;const snapshot=value=>({used:value.usedJSHeapSize,total:value.totalJSHeapSize,limit:value.jsHeapSizeLimit});const initial=snapshot(before);globalThis.retainedHeap=Array.from({length:200000},(_,i)=>({i,text:'native heap '+i}));await new Promise(resolve=>setTimeout(resolve,80));return {before:initial,after:snapshot(performance.memory),console:snapshot(console.memory)}})()`);
   equal(samples.memory.after.used > samples.memory.before.used, true, 'used heap reflects real allocation');

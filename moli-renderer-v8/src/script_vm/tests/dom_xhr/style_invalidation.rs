@@ -1608,11 +1608,12 @@ fn adopted_stylesheets_array_mutations_validate_and_resync() {
   const assigned = [document.adoptedStyleSheets.length, color()].join(',');
   const intrinsicArray = Array;
   const intrinsicPush = intrinsicArray.prototype.push;
-  intrinsicArray.prototype.push = () => {
-    throw new Error('adoptedStyleSheets must use captured Array.prototype.push');
-  };
+  // Chrome 156：方法继承自 Array.prototype，网页改写后调用的就是改写后的函数。
+  let replaced = 0;
+  intrinsicArray.prototype.push = function (...items) { replaced++; return intrinsicPush.apply(this, items); };
   globalThis.Array = null;
   document.adoptedStyleSheets.push(sheet2);
+  if (replaced !== 1) throw new Error('push should come from Array.prototype');
   const pushed = [document.adoptedStyleSheets.length, color()].join(',');
   document.adoptedStyleSheets.reverse();
   const reversed = [document.adoptedStyleSheets.length, color()].join(',');

@@ -27,7 +27,7 @@
     }}, {...init(window), get bubbles() { order.push('bubbles'); return true; }});
     check(name + ' converts once before dictionary', event.type === raw &&
       order.join(',') === 'string,bubbles');
-    check(name + ' retains flags and fresh state', event.bubbles && event.cancelable &&
+    check(name + ' retains flags and fresh state', event.bubbles && event.cancelable !== (name === 'SecurityPolicyViolationEvent') &&
       event.composed && !event.isTrusted && !event.defaultPrevented && event.target === null);
     let reads = 0;
     const dictionary = {...init(window), get bubbles() { reads++; return true; }};

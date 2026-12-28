@@ -314,17 +314,10 @@ pub(crate) fn schedule_focus_blur_if_needed(
     }
     if let Some(callback) = v8::Function::new(scope, blur_if_focused_chain_is_display_none_callback)
     {
-        let global = scope.get_current_context().global(scope);
-        let Some(set_timeout) = global
-            .get(scope, v8str(scope, "setTimeout").into())
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        else {
+        // 用内部任务队列，页面改写 setTimeout 既不影响也看不到这次调度。
+        if !unsafe { &mut *runtime_ptr }.queue_internal_task_after(scope, callback, 0) {
             crate::util::enqueue_host_microtask(scope, callback);
-            return;
-        };
-        let delay = v8::Integer::new(scope, 0);
-        let args = [callback.into(), delay.into()];
-        let _ = set_timeout.call(scope, global.into(), &args);
+        }
     }
 }
 

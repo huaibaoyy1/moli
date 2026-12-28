@@ -76,7 +76,7 @@ fn crypto_subtle_aes_operation_params_match_chromium_failure_order() {
 
     assert_eq!(
         result,
-        r#"["TypeError","TypeError","TypeError","OperationError","OperationError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","OperationError","OperationError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","OperationError","OperationError"]"#
+        r#"["TypeError","TypeError","TypeError","OperationError","OperationError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","InvalidAccessError","InvalidAccessError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","TypeError","OperationError","OperationError"]"#
     );
 }
 #[test]
@@ -433,7 +433,7 @@ fn crypto_subtle_aes_key_management_matches_wpt_symmetric_imports() {
               }
 
               // Chromium WPT: WebCryptoAPI/generateKey/successes.js.
-              for (const length of [128, 192, 256]) {
+              for (const length of [128, 256]) {
                 for (const extractable of [true, false]) {
                   const generated = await subtle.generateKey(
                     { name: algorithm.name, length },
@@ -469,7 +469,7 @@ fn crypto_subtle_aes_key_management_matches_wpt_symmetric_imports() {
             // while encrypt/decrypt are deliberately unsupported.
             for (const algorithmName of ["AES-CBC", "AES-GCM"]) {
               for (const usages of [["encrypt"], ["decrypt", "wrapKey"], ["encrypt", "wrapKey", "unwrapKey"]]) {
-                for (const length of [128, 192, 256]) {
+                for (const length of [128, 256]) {
                   for (const extractable of [true, false]) {
                     const generated = await subtle.generateKey(
                       { name: algorithmName.toLowerCase(), length },
@@ -539,9 +539,9 @@ fn crypto_subtle_aes_key_management_matches_wpt_symmetric_imports() {
               "DataError",
               "DataError",
               "OperationError",
-              "resolved",
-              "resolved",
-              "resolved",
+              "OperationError",
+              "OperationError",
+              "OperationError",
               "DataError",
               "resolved",
               "OperationError",
@@ -621,7 +621,7 @@ fn crypto_subtle_aes_import_export_matches_wpt_symmetric_matrix() {
 
             // Chromium WPT: WebCryptoAPI/import_export/symmetric_importKey.js.
             for (const algorithm of algorithms) {
-              for (const keyCase of rawCases) {
+              for (const keyCase of rawCases.filter((entry) => entry.bits !== 192)) {
                 for (const format of ["raw", "jwk"]) {
                   const keyData = format === "raw"
                     ? keyCase.bytes
@@ -789,7 +789,7 @@ fn crypto_subtle_aes_generate_key_matches_wpt_success_matrix() {
             // Chromium WPT: WebCryptoAPI/generateKey/successes_AES-*.
             for (const algorithm of algorithms) {
               for (const name of nameVariants(algorithm.name)) {
-                for (const length of [128, 192, 256]) {
+                for (const length of [128, 256]) {
                   for (const usages of validUsages(algorithm.usages)) {
                     for (const extractable of [false, true]) {
                       const key = await subtle.generateKey(
@@ -946,7 +946,7 @@ fn crypto_subtle_aes_generate_key_matches_wpt_failure_matrix() {
             }
 
             for (const algorithm of algorithms) {
-              for (const length of [128, 192, 256]) {
+              for (const length of [128, 256]) {
                 for (const usages of invalidUsages(algorithm.usages)) {
                   const error = await rejectionName(subtle.generateKey(
                     { name: algorithm.name, length },
@@ -978,7 +978,7 @@ fn crypto_subtle_aes_generate_key_matches_wpt_failure_matrix() {
             }
 
             for (const algorithm of algorithms) {
-              for (const length of [128, 192, 256]) {
+              for (const length of [128, 256]) {
                 for (const extractable of [false, true]) {
                   const error = await rejectionName(subtle.generateKey(
                     { name: algorithm.name, length },
@@ -1169,7 +1169,7 @@ fn crypto_subtle_aes_legacy_access_boundaries_match_chromium() {
                 false,
                 usages
               ));
-              if (supported192 !== "resolved") {
+              if (supported192 !== "OperationError") {
                 failures.push(`${algorithm}:raw-length:24:${supported192}`);
               }
             }

@@ -18,6 +18,11 @@ impl DomHost {
         self.dom.document_head_handle_for_document(document_handle)
     }
 
+    /// 当前文档的 body 或 frameset。
+    pub fn document_body_or_frameset_handle(&self) -> Option<DomHandle> {
+        self.dom.document_body_or_frameset_handle()
+    }
+
     pub fn document_body_handle(&self) -> Option<DomHandle> {
         self.dom.document_body_handle()
     }

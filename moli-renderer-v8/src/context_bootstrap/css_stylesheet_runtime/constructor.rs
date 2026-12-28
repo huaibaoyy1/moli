@@ -14,6 +14,10 @@ pub(crate) fn css_style_sheet_constructor_callback<'s>(
         return;
     };
     let scope = &mut v8::ContextScope::new(scope, relevant_context);
+    if !args.get(0).is_null_or_undefined() && !args.get(0).is_object() {
+        throw_type_error(scope, "The provided value is not of type 'CSSStyleSheetInit'.");
+        return;
+    }
     construct_css_style_sheet(scope, &args, rv);
 }
 
@@ -142,9 +146,7 @@ fn constructor_base_url_option<'s>(
         .parse(&base_url_text)
     {
         Ok(url) if url.username().is_empty() && url.password().is_none() => Some(Some(url)),
-        _ => {
-            webidl::throw_dom_exception(scope, "NotAllowedError", "Invalid CSSStyleSheet baseURL.");
-            None
-        }
+        // Chrome 忽略无效的 baseURL，按未提供处理。
+        _ => Some(None),
     }
 }

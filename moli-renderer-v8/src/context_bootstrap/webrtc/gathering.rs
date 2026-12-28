@@ -1,10 +1,29 @@
+//! 事件处理属性与候选收集。
+//!
+//! 候选全部合成：随机的 `UUID.local` 地址与端口，不读取网卡、真实 IP，也不发 STUN。
+
 use super::*;
-use crate::util::context_host_ptr_from_global_bridge;
+use super::offer::{Candidate, random_port, random_text, random_uuid};
+use super::transceiver::with_session;
 
 const ROUND: &str = "__moliRtcGatheringRound";
 const PEER: &str = "__moliRtcGatheringPeer";
-const CANDIDATE: &str = "__moliRtcGatheringCandidate";
-const HANDLERS: &[(&str, &str)] = &[("__moliRtcOnIceCandidate", "icecandidate"), ("__moliRtcOnGatheringChange", "icegatheringstatechange")];
+const QUEUE: &str = "__moliRtcGatheringQueue";
+/// 同一页面内所有连接共用的 mDNS 主机名。
+const HOST_NAME: &str = "__moliRtcMdnsHostName";
+const HANDLERS: &[(&str, &str)] = &[
+    ("__moliRtcOnIceCandidate", "icecandidate"),
+    ("__moliRtcOnGatheringChange", "icegatheringstatechange"),
+    ("__moliRtcOnNegotiationNeeded", "negotiationneeded"),
+    ("__moliRtcOnSignalingChange", "signalingstatechange"),
+    ("__moliRtcOnIceConnectionChange", "iceconnectionstatechange"),
+    ("__moliRtcOnConnectionChange", "connectionstatechange"),
+    ("__moliRtcOnIceCandidateError", "icecandidateerror"),
+    ("__moliRtcOnTrack", "track"),
+    ("__moliRtcOnDataChannel", "datachannel"),
+    ("__moliRtcOnAddStream", "addstream"),
+    ("__moliRtcOnRemoveStream", "removestream"),
+];
 
 /// 读取PC事件handler；scope/args为原生访问器调用，rv返回handler或null；非法receiver抛TypeError；共享私有EventTarget存储，不添加公开自有键。
 pub(super) fn handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
@@ -22,79 +41,105 @@ pub(super) fn handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fun
     simple_object_event_set_ordered_handler(scope, args.this(), RTC_PEER_CONNECTION_LISTENERS_SLOT, event, slot, value.is_object());
 }
 
-/// 检查关闭状态；scope/peer为合法原生PC，返回是否closed；无异常，不读取页面getter，供异步任务和公共入口共用。
-pub(super) fn is_closed<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>) -> bool {
-    get_private_value(scope, peer, RTC_PEER_CONNECTION_SIGNALING_STATE_SLOT).is_some_and(|value| value.to_rust_string_lossy(scope) == "closed")
+/// 页面的 mDNS 主机名，首次使用时随机生成。
+pub(super) fn host_name<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<String> {
+    let global = scope.get_current_context().global(scope);
+    let known = slot_text(scope, global, HOST_NAME);
+    if !known.is_empty() { return Some(known); }
+    let name = format!("{}.local", random_uuid()?);
+    let value = v8_string(scope, &name)?;
+    set_private_value(scope, global, HOST_NAME, value.into());
+    Some(name)
 }
 
-/// 启动合成mDNS候选的隐私轮次；scope/peer/description为原生PC和本地描述，返回是否受理；缺少Realm/owner、随机源或分配失败返回false，转换异常保留；不访问网卡/IP或UDP/STUN。
-pub(super) fn start<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>, description: v8::Local<'s, v8::Object>) -> bool {
-    let Some(sdp) = description.get(scope, v8str(scope, "sdp").into()).and_then(|value| value.to_string(scope)) else { return false; };
-    let sdp = sdp.to_rust_string_lossy(scope);
-    let Some(index) = sdp.lines().filter(|line| line.starts_with("m=")).position(|line| line.split_whitespace().nth(1).is_some_and(|port| port != "0")) else { return true; };
-    if get_private_value(scope, peer, ROUND).is_some_and(|value| value.is_object()) { return true; }
-    let Some(context) = peer.get_creation_context(scope) else { return false; };
-    let scope = &mut v8::ContextScope::new(scope, context);
-    let mut bytes = [0; 16];
-    if moli_crypto::fill_secure_random(&mut bytes).is_err() { return false; }
-    let address = format!("{}.local", uuid::Builder::from_random_bytes(bytes).into_uuid());
-    let section = sdp.split("m=").skip(index + 1).next().unwrap_or_default();
-    let mid = section.lines().find_map(|line| line.strip_prefix("a=mid:")).unwrap_or("0");
-    let ufrag = sdp.lines().find_map(|line| line.strip_prefix("a=ice-ufrag:")).unwrap_or("aKCq");
-    let text = format!("candidate:3844808115 1 udp 2113937151 {address} 56182 typ host generation 0 ufrag {ufrag}");
-    let Some(candidate) = ice_candidate::new_native_candidate(scope, &text, mid, index as u32, ufrag) else { return false; };
+/// 为本地描述中还没有候选的段开始一轮收集；没有新段时直接返回 `true`，随机源或任务队列不可用时返回 `false`。
+pub(super) fn start<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>) -> bool {
+    let Some(description) = negotiation::current_sdp(scope, peer, true).and_then(|sdp| sdp::parse(&sdp).ok()) else { return true };
+    let active = description.sections.iter().enumerate().filter(|(_, section)| section.port != 0).map(|(index, section)| (index as u32, section.mid(index))).collect::<Vec<_>>();
+    let Some(targets) = with_session(scope, peer, |session| {
+        // 合并后所有段共用第一段的传输，只为它收集。
+        let targets = if session.bundled { active.iter().take(1) } else { active.iter().take(active.len()) };
+        Some(targets.filter(|(_, mid)| !session.candidates.iter().any(|candidate| candidate.mid == *mid)).cloned().collect::<Vec<_>>())
+    }) else { return false };
+    if targets.is_empty() || get_private_object(scope, peer, ROUND).is_some() { return true; }
     let round = v8::Object::new(scope);
+    let mut queue = Vec::with_capacity(targets.len());
+    for (index, mid) in &targets {
+        let Some(mid) = v8_string(scope, mid) else { return false };
+        let entry = v8::Integer::new_from_unsigned(scope, *index).into();
+        let entry = v8::Array::new_with_elements(scope, &[entry, mid.into()]);
+        queue.push(entry.into());
+    }
+    let queue = v8::Array::new_with_elements(scope, &queue);
     set_private_value(scope, round, PEER, peer.into());
-    set_private_value(scope, round, CANDIDATE, candidate.into());
-    if !queue(scope, round) { return false; }
+    set_private_value(scope, round, QUEUE, queue.into());
+    if !later(scope, peer, begin, round, 0) { return false; }
     set_private_value(scope, peer, ROUND, round.into());
     true
 }
 
-/// 排入PC所属Realm的原生任务；scope/round为已进入的Realm及私有轮次，返回是否登记成功；owner失效或分配失败返回false，不使用页面setTimeout也不公开timer ID。
-fn queue<'s>(scope: &mut v8::PinScope<'s, '_>, round: v8::Local<'s, v8::Object>) -> bool {
-    let Some(callback) = v8::Function::builder(advance).data(round.into()).build(scope) else { return false; };
-    let Some(host) = context_host_ptr_from_global_bridge(scope) else { return false; };
-    unsafe { &mut *host }.queue_internal_task_after(scope, callback, 0)
+/// 当前任务对应的轮次；连接已关闭或轮次过期时返回 `None`。
+fn current<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Object>)> {
+    let round = v8::Local::<v8::Object>::try_from(args.data()).ok()?;
+    let peer = get_private_object(scope, round, PEER)?;
+    let valid = !is_closed(scope, peer) && get_private_object(scope, peer, ROUND).is_some_and(|current| current.strict_equals(round.into()));
+    valid.then_some((round, peer))
 }
 
-/// 交付一次受信状态事件；scope/peer必须属于当前任务Realm，无返回值；分配失败不派发，用户handler异常沿既有EventTarget通道报告，禁止调用公开构造器。
-fn state_event<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>) {
-    if let Some(event) = construct_original_event(scope, "icegatheringstatechange") {
-        mark_event_trusted(scope, event);
-        dispatch_simple_event_target_event(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icegatheringstatechange", event);
-    }
+fn set_gathering_state<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>, state: &'static str) {
+    set_string_slot(scope, peer, RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT, state);
+    transports::set_gathering(scope, peer, state);
+    fire(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icegatheringstatechange");
 }
 
-/// 推进隐私候选轮次；scope/args含私有轮次，无JS返回值；关闭、过期轮次及退休owner不交付；分任务交付gathering、合成候选、complete/null，handler内close中止后续事件。
+fn begin<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((round, peer)) = current(scope, &args) else { return };
+    set_gathering_state(scope, peer, "gathering");
+    if !is_closed(scope, peer) && !later(scope, peer, advance, round, 2) { tracing::warn!("RTC gathering completion owner retired"); }
+}
+
+/// 每次交付一个候选；全部交付后进入 `complete` 并给出 null 候选。handler 内关闭连接会中止后续事件。
 fn advance<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    let Ok(round) = v8::Local::<v8::Object>::try_from(args.data()) else { return; };
-    let Some(peer) = get_private_value(scope, round, PEER).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { return; };
-    if is_closed(scope, peer) || !get_private_value(scope, peer, ROUND).is_some_and(|value| value.strict_equals(round.into())) { return; }
-    let state = get_private_value(scope, peer, RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT).map(|value| value.to_rust_string_lossy(scope));
-    match state.as_deref() {
-        Some("new") => {
-            // 隐私模式仅生成不可连接的mDNS外观数据，禁止读取真实网络源。
-            set_string_slot(scope, peer, RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT, "gathering");
-            state_event(scope, peer);
-            if !is_closed(scope, peer) && !queue(scope, round) { tracing::warn!("RTC gathering completion owner retired"); }
+    let Some((round, peer)) = current(scope, &args) else { return };
+    let queue = get_private_value(scope, round, QUEUE).and_then(|value| v8::Local::<v8::Array>::try_from(value).ok());
+    let next = queue.filter(|queue| queue.length() > 0).and_then(|queue| {
+        let entry = v8::Local::<v8::Array>::try_from(queue.get_index(scope, 0)?).ok()?;
+        let rest = (1..queue.length()).filter_map(|index| queue.get_index(scope, index)).collect::<Vec<_>>();
+        let rest = v8::Array::new_with_elements(scope, &rest);
+        set_private_value(scope, round, QUEUE, rest.into());
+        let index = entry.get_index(scope, 0)?.uint32_value(scope)?;
+        Some((index, entry.get_index(scope, 1)?.to_rust_string_lossy(scope)))
+    });
+    if let Some((index, mid)) = next {
+        if let Some(event) = gather(scope, peer, index, &mid).and_then(|candidate| events::new_native_ice_event(scope, Some(candidate))) {
+            dispatch_simple_event_target_event(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icecandidate", event);
         }
-        Some("gathering") => {
-            if let Some(candidate) = get_private_value(scope, round, CANDIDATE).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) {
-                set_private_value(scope, round, CANDIDATE, v8::null(scope).into());
-                if let Some(event) = events::new_native_ice_event(scope, Some(candidate)) {
-                    dispatch_simple_event_target_event(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icecandidate", event);
-                }
-                if !is_closed(scope, peer) && !queue(scope, round) { tracing::warn!("RTC gathering completion owner retired"); }
-                return;
-            }
-            set_string_slot(scope, peer, RTC_PEER_CONNECTION_ICE_GATHERING_STATE_SLOT, "complete");
-            state_event(scope, peer);
-            if is_closed(scope, peer) { return; }
-            if let Some(event) = events::new_native_ice_event(scope, None) {
-                dispatch_simple_event_target_event(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icecandidate", event);
-            }
-        }
-        _ => {}
+        // 对端可能已经在等本端的候选。
+        link::evaluate(scope, peer);
+        if !is_closed(scope, peer) && !later(scope, peer, advance, round, 2) { tracing::warn!("RTC gathering completion owner retired"); }
+        return;
     }
+    let none = v8::null(scope).into();
+    set_private_value(scope, peer, ROUND, none);
+    set_gathering_state(scope, peer, "complete");
+    if is_closed(scope, peer) { return; }
+    if let Some(event) = events::new_native_ice_event(scope, None) {
+        dispatch_simple_event_target_event(scope, peer, RTC_PEER_CONNECTION_LISTENERS_SLOT, "icecandidate", event);
+    }
+}
+
+/// 合成一个候选，写入会话与本地描述后返回候选对象。
+fn gather<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v8::Object>, index: u32, mid: &str) -> Option<v8::Local<'s, v8::Object>> {
+    let host = host_name(scope)?;
+    let (port, id) = (random_port()?, format!("I{}", random_text::<6>(8)?));
+    let (text, ufrag) = with_session(scope, peer, |session| {
+        let ufrag = session.ice.as_ref()?.0.clone();
+        let text = format!("candidate:{} 1 udp 2113937151 {host} {port} typ host generation 0", session.foundation);
+        session.candidates.push(Candidate { mid: mid.to_owned(), port, id, text: format!("{text} network-cost 999") });
+        Some((text, ufrag))
+    })?;
+    negotiation::append_candidate(scope, peer, true, index as usize, &format!("{text} network-cost 999"));
+    let text = format!("{text} ufrag {ufrag} network-cost 999");
+    transports::add_candidate(scope, peer, mid, &text, &ufrag);
+    ice_candidate::new_native_candidate(scope, &text, mid, index, &ufrag)
 }

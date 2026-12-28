@@ -352,7 +352,7 @@ seen.join('|')
 
     assert_eq!(
         result,
-        "push,true,true,false,false,true,https://targeted-child-navigate.test/next.html,false,,,-1,true"
+        "push,true,false,false,false,true,https://targeted-child-navigate.test/next.html,false,,,-1,true"
     );
 }
 #[test]

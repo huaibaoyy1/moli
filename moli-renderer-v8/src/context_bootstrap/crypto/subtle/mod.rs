@@ -36,7 +36,7 @@ use crate::{
 };
 
 use super::helpers::{
-    PendingCryptoPromise, WebCryptoRejection, crypto_algorithm_name, set_rejected_webcrypto_promise,
+    PendingCryptoPromise, WebCryptoRejection, algorithm_parameters, crypto_algorithm_name, set_rejected_webcrypto_promise,
 };
 use super::keys::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, build_hmac_algorithm_object,
@@ -58,6 +58,7 @@ mod export_import;
 mod key_gen;
 mod params;
 mod supports;
+mod supports_query;
 mod tasks;
 mod stubs;
 
@@ -67,5 +68,6 @@ pub(crate) use export_import::*;
 pub(crate) use key_gen::*;
 pub(crate) use params::*;
 pub(crate) use supports::*;
+pub(crate) use supports_query::*;
 pub(crate) use tasks::*;
 pub(crate) use stubs::*;

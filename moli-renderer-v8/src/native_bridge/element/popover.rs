@@ -47,6 +47,7 @@ fn ensure_popover_supported(
     scope: &mut v8::PinScope<'_, '_>,
     runtime: &JsContextHost,
     handle: DomHandle,
+    hiding: bool,
 ) -> bool {
     if element_has_attribute(runtime, handle, "popover") {
         return true;
@@ -55,15 +56,21 @@ fn ensure_popover_supported(
         scope,
         "NotSupportedError",
         9,
-        "Popover methods require a popover attribute.",
+        if hiding {
+            "Not supported on elements that are not popovers. This might have been the result of the \"beforetoggle\" event handler changing the state of this popover."
+        } else {
+            "Not supported on elements that are not popovers."
+        },
     );
     false
 }
 
+/// 未连接到文档时抛 InvalidStateError；`after_event` 表示检查发生在 `beforetoggle` 派发之后，文字多一句说明。
 fn ensure_popover_connected(
     scope: &mut v8::PinScope<'_, '_>,
     runtime: &JsContextHost,
     handle: DomHandle,
+    after_event: bool,
 ) -> bool {
     if runtime.dom_host().is_connected(handle) {
         return true;
@@ -72,7 +79,7 @@ fn ensure_popover_connected(
         scope,
         "InvalidStateError",
         11,
-        "Popover methods require a connected element.",
+        if after_event { "Invalid on disconnected popover elements. This might have been the result of the \"beforetoggle\" event handler changing the state of this popover." } else { "Invalid on disconnected popover elements." },
     );
     false
 }
@@ -170,13 +177,13 @@ fn set_popover_open_state(
             return false;
         }
     }
-    if open && !ensure_popover_connected(scope, unsafe { &*runtime_ptr }, handle) {
+    if open && !ensure_popover_connected(scope, unsafe { &*runtime_ptr }, handle, true) {
         return false;
     }
     if open && !is_manual_popover(unsafe { &*runtime_ptr }, handle) {
         close_open_auto_popovers(scope, runtime_ptr, handle, source);
     }
-    if open && !ensure_popover_connected(scope, unsafe { &*runtime_ptr }, handle) {
+    if open && !ensure_popover_connected(scope, unsafe { &*runtime_ptr }, handle, true) {
         return false;
     }
     if open && !is_manual_popover(unsafe { &*runtime_ptr }, handle) {
@@ -372,15 +379,6 @@ fn close_open_auto_popovers(
     }
 }
 
-fn throw_redundant_popover_state_error(scope: &mut v8::PinScope<'_, '_>) {
-    throw_dom_exception(
-        scope,
-        "InvalidStateError",
-        11,
-        "Popover is already in the requested state.",
-    );
-}
-
 fn parse_popover_invocation<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
@@ -409,11 +407,11 @@ fn parse_popover_invocation<'s>(
     let source = if source_value.is_undefined() {
         None
     } else if source_value.is_null() {
-        throw_type_error(scope, "Popover source must be an Element.");
+        throw_type_error(scope, "Failed to read the 'source' property from 'ShowPopoverOptions': Failed to convert value to 'HTMLElement'.");
         return None;
     } else {
         let Some(handle) = callback_value_dom_handle(scope, source_value) else {
-            throw_type_error(scope, "Popover source must be an Element.");
+            throw_type_error(scope, "Failed to read the 'source' property from 'ShowPopoverOptions': Failed to convert value to 'HTMLElement'.");
             return None;
         };
         Some(handle)
@@ -484,14 +482,14 @@ pub(in crate::native_bridge) fn node_show_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
-        || !ensure_popover_connected(scope, runtime, handle)
+    if !ensure_popover_supported(scope, runtime, handle, false)
+        || !ensure_popover_connected(scope, runtime, handle, false)
     {
         rv.set_undefined();
         return;
     }
+    // 已经打开时什么也不做，与 Chrome 相同。
     if popover_is_open(runtime, handle) {
-        throw_redundant_popover_state_error(scope);
         rv.set_undefined();
         return;
     }
@@ -510,14 +508,7 @@ pub(in crate::native_bridge) fn node_hide_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
-        || !ensure_popover_connected(scope, runtime, handle)
-    {
-        rv.set_undefined();
-        return;
-    }
-    if !popover_is_open(runtime, handle) {
-        throw_redundant_popover_state_error(scope);
+    if !ensure_popover_supported(scope, runtime, handle, true) || !popover_is_open(runtime, handle) {
         rv.set_undefined();
         return;
     }
@@ -540,8 +531,8 @@ pub(in crate::native_bridge) fn node_toggle_popover_callback<'s>(
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
-    if !ensure_popover_supported(scope, runtime, handle)
-        || !ensure_popover_connected(scope, runtime, handle)
+    if !ensure_popover_supported(scope, runtime, handle, false)
+        || !ensure_popover_connected(scope, runtime, handle, false)
     {
         rv.set_bool(false);
         return;

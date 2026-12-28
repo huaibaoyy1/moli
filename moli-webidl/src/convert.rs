@@ -363,8 +363,9 @@ where
         context: Context,
         options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
+        // 对象没有迭代器与原始值不可转换，Chrome 用两种文字。
         convert_optional_sequence(scope, value, context, options)?
-            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("sequence")))
+            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::CannotConvert(if value.is_object() { "@@iterator" } else { "sequence" })))
     }
 }
 
@@ -383,10 +384,9 @@ where
         if T::HAS_REQUIRED && value.is_null_or_undefined() {
             return Err(WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)));
         }
-        let object = dictionary_value(value, context)
-            .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::NotDictionary(T::NAME)))?
+        let object = dictionary_value(value, T::NAME, context)?
             .unwrap_or_else(|| moli_v8_util::new_null_prototype_object(scope));
-        T::parse_dictionary(scope, object).map(Self)
+        T::parse_dictionary(scope, object).map(Self).map_err(|error| error.within(context))
     }
 }
 
@@ -415,13 +415,13 @@ where
         return Ok(None);
     };
     let iterator_method = v8::Local::<v8::Function>::try_from(iterator_method)
-        .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("sequence")))?;
+        .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("@@iterator")))?;
     let (iterator, next_method) =
         sequence_iterator_from_method(scope, value, iterator_method, context)?;
     let mut values = Vec::new();
     while let Some(item) = sequence_iterator_next(scope, iterator, next_method, context)? {
         // WebIDL sequence conversion propagates errors without IteratorClose.
-        values.push(T::convert(scope, item, context, options)?);
+        values.push(T::convert(scope, item, context.element(), options)?);
     }
     Ok(Some(Sequence(values)))
 }
@@ -954,7 +954,7 @@ pub fn parse_dictionary<'s, T>(
 where
     T: WebIdlDictionary<'s>,
 {
-    dictionary_value(value, context)?
+    dictionary_value(value, T::NAME, context)?
         .map(|object| T::parse_dictionary(scope, object))
         .transpose()
 }
@@ -1119,6 +1119,8 @@ fn string_value_utf16<'s>(
     context: Context,
     kind: &'static str,
 ) -> Result<Vec<u16>, WebIdlError> {
+    // Symbol 必然失败，直接给出带成员位置的报错，不经过引擎异常。
+    if value.is_symbol() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("DOMString"))); }
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     match value.to_string(&scope) {
@@ -1128,6 +1130,12 @@ fn string_value_utf16<'s>(
             Ok(buffer)
         }
         None if scope.has_caught() => {
+            // 字典成员转换失败时把成员位置登记到引擎抛出的错误上；页面代码抛出的异常保持原样。
+            if context.is_dictionary_member()
+                && let Some(exception) = scope.exception()
+            {
+                moli_v8_util::mark_conversion_error(&mut scope, exception, &context.member_prefix());
+            }
             let _ = scope.rethrow();
             Err(WebIdlError::pending_exception(context))
         }
@@ -1173,11 +1181,20 @@ fn number_value<'s>(
     context: Context,
     kind: &'static str,
 ) -> Result<f64, WebIdlError> {
+    // 这两类原始值必然失败，直接给出带成员位置的报错，不经过引擎异常。
+    if value.is_symbol() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("[Symbol] number"))); }
+    if value.is_big_int() { return Err(WebIdlError::new(context, WebIdlErrorKind::CannotConvert("[BigInt] number"))); }
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     match value.number_value(&scope) {
         Some(value) => Ok(value),
         None if scope.has_caught() => {
+            // 字典成员转换失败时把成员位置登记到引擎抛出的错误上；页面代码抛出的异常保持原样。
+            if context.is_dictionary_member()
+                && let Some(exception) = scope.exception()
+            {
+                moli_v8_util::mark_conversion_error(&mut scope, exception, &context.member_prefix());
+            }
             let _ = scope.rethrow();
             Err(WebIdlError::pending_exception(context))
         }
@@ -1393,13 +1410,27 @@ fn unsigned_long_long(value: f64) -> u64 {
     }
 }
 
+/// 按原值挑选错误种类，依次为越界、`NaN`、无穷大；三者在 Chrome 里文字不同。
+fn enforce_range_kind(value: f64, [outside, nan, infinite]: [&'static str; 3]) -> &'static str {
+    if value.is_nan() {
+        nan
+    } else if value.is_infinite() {
+        infinite
+    } else {
+        outside
+    }
+}
+
 fn enforce_range_unsigned_long_long(value: f64, context: Context) -> Result<u64, WebIdlError> {
     // ConvertToInt uses the exact JavaScript integer range for 64-bit types.
     let value = value.trunc();
     if !value.is_finite() || !(0.0..=9_007_199_254_740_991.0).contains(&value) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] unsigned long long", "[EnforceRange NaN] unsigned long long", "[EnforceRange Infinite] unsigned long long"],
+            )),
         ));
     }
     Ok(value as u64)
@@ -1410,7 +1441,10 @@ fn enforce_range_unsigned_long(value: f64, context: Context) -> Result<u32, WebI
     if !value.is_finite() || value < 0.0 || value >= 2f64.powi(32) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] unsigned long", "[EnforceRange NaN] unsigned long", "[EnforceRange Infinite] unsigned long"],
+            )),
         ));
     }
     Ok(value as u32)
@@ -1421,7 +1455,10 @@ fn enforce_range_long(value: f64, context: Context) -> Result<i32, WebIdlError> 
     if !value.is_finite() || value < -(2f64.powi(31)) || value >= 2f64.powi(31) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] long", "[EnforceRange NaN] long", "[EnforceRange Infinite] long"],
+            )),
         ));
     }
     Ok(value as i32)

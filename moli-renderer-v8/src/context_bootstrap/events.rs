@@ -12,7 +12,7 @@ mod message;
 pub(crate) use message::construct_original_message_event;
 mod methods;
 mod subclasses;
-pub(in crate::context_bootstrap) use subclasses::install_event_data_template_bindings;
+pub(in crate::context_bootstrap) use subclasses::{input_event_get_target_ranges_callback, install_event_data_template_bindings};
 mod submit;
 mod value;
 mod wrappers;
@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) use device::{
 };
 
 pub(in crate::context_bootstrap) use value::{
-    ValueEventKind, build_value_event_template, install_value_event_template_bindings, new_trusted_webgl_context_event,
+    ValueEventKind, build_value_event_template, install_value_event_template_bindings, new_trusted_blob_event, new_trusted_webgl_context_event,
 };
 
 const CLOSE_EVENT_WAS_CLEAN_SLOT: &str = "__moliCloseEventWasClean";
@@ -35,6 +35,7 @@ const SUBMIT_EVENT_SUBMITTER_SLOT: &str = "__moliSubmitEventSubmitter";
 const SUBMIT_EVENT_AGENT_INVOKED_SLOT: &str = "__moliSubmitEventAgentInvoked";
 const SUBMIT_EVENT_RESPONSE_SLOT: &str = "__moliSubmitEventResponse";
 pub(crate) use submit::{mark_agent_submit_event, take_submit_event_response};
+#[cfg(any(test, feature = "test-support"))]
 pub(super) use submit::{
     submit_event_agent_invoked_getter_function, submit_event_respond_with_callback,
 };
@@ -47,7 +48,7 @@ const STORAGE_EVENT_NEW_VALUE_SLOT: &str = "__moliStorageEventNewValue";
 const STORAGE_EVENT_URL_SLOT: &str = "__moliStorageEventUrl";
 const STORAGE_EVENT_STORAGE_AREA_SLOT: &str = "__moliStorageEventStorageArea";
 #[derive(WebApiObject)]
-#[webapi(plain)]
+#[webapi(dictionary)]
 struct PageTransitionEventInitDeclaration {
     #[webapi(data_property, enumerable)]
     bubbles: bool,
@@ -471,7 +472,7 @@ pub(super) use base::{
     event_composed_getter_function, event_constructor_callback,
     event_current_target_getter_function, event_default_prevented_getter_function,
     event_event_phase_getter_function, event_src_element_getter_function,
-    event_target_getter_function, event_type_getter_function, set_event_dispatch_fields,
+    event_target_getter_function, event_type_getter_function, set_event_current_target, set_event_dispatch_fields,
     set_event_initialized,
 };
 pub(in crate::context_bootstrap) use init::parse_event_init;

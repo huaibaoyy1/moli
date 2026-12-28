@@ -72,7 +72,7 @@ struct SimpleObjectEventHandlerEntryDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_LISTENER_ORIGINAL_SLOT)]
     original: Option<v8::Local<'scope, v8::String>>,
     #[webapi(slot = SIMPLE_EVENT_TARGET_HANDLER_SLOT_FIELD)]
-    handler_slot: &'static str,
+    handler_slot: Option<v8::Local<'scope, v8::String>>,
     #[webapi(slot = SIMPLE_EVENT_TARGET_LISTENER_CALLBACK_SLOT)]
     callback: v8::Local<'scope, v8::Object>,
     #[webapi(slot = SIMPLE_EVENT_TARGET_LISTENER_RELEVANT_CONTEXT_ANCHOR_SLOT)]
@@ -268,7 +268,7 @@ fn simple_object_event_target_register_resolved_listener<'s>(
             options.once,
             options.passive.unwrap_or(false),
         );
-        let _ = listeners.set_index(scope, listeners.length(), entry.into());
+        let _ = listeners.set_own_index(scope, listeners.length(), entry.into());
         Some(entry)
     } else {
         None
@@ -576,12 +576,30 @@ pub(crate) fn simple_event_target_inspector_listener_snapshots<'s>(
     snapshots
 }
 
+/// 给 `onxxx` 属性赋值：对象存入 `handler_slot`，其余值变成 `null`，并在监听列表里按首次设置的先后占位。
+///
+/// 目标还没登记监听列表时在此登记；派发时直接取这里保存的回调，不读取网页可见的 `onxxx`。
+pub(crate) fn set_event_handler_attribute<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    target: v8::Local<'s, v8::Object>,
+    handler_slot: &str,
+    event_type: &str,
+    value: v8::Local<'s, v8::Value>,
+) {
+    let active = value.is_object();
+    let stored = if active { value } else { v8::null(scope).into() };
+    set_private_value(scope, target, handler_slot, stored);
+    if let Some(listeners) = super::ensure_simple_event_target_slot(scope, target) {
+        simple_object_event_set_ordered_handler(scope, target, &listeners, event_type, handler_slot, active);
+    }
+}
+
 pub(crate) fn simple_object_event_set_ordered_handler<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     target: v8::Local<'s, v8::Object>,
     slot_name: &str,
     event_type: &str,
-    handler_slot_name: &'static str,
+    handler_slot_name: &str,
     active: bool,
 ) {
     let Some(listeners) =
@@ -591,10 +609,6 @@ pub(crate) fn simple_object_event_set_ordered_handler<'s>(
     };
     if active {
         let Some(callback) = get_private_value(scope, target, handler_slot_name)
-            .or_else(|| {
-                let key = v8_string(scope, handler_slot_name)?;
-                target.get(scope, key.into())
-            })
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         else {
             return;
@@ -648,7 +662,7 @@ pub(crate) fn simple_object_event_set_ordered_handler<'s>(
             incumbent_context_anchor,
         );
         set_private_value(scope, entry, HANDLER_TARGET_SLOT, target.into());
-        let _ = listeners.set_index(scope, listeners.length(), entry.into());
+        let _ = listeners.set_own_index(scope, listeners.length(), entry.into());
         ensure_simple_object_event_type_order(scope, target, slot_name, event_type);
         return;
     }
@@ -664,7 +678,7 @@ pub(crate) fn simple_object_event_set_ordered_handler<'s>(
         {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     if let Some(registry) = simple_object_event_listener_registry(scope, target, slot_name, false)
         && let Some(key) = v8_string(scope, event_type)
@@ -685,16 +699,6 @@ fn handler_belongs_to_target<'s>(
         .ok()
         .and_then(|entry| get_private_value(scope, entry, HANDLER_TARGET_SLOT))
         .is_some_and(|owner| owner.strict_equals(target.into()))
-}
-
-pub(in crate::context_bootstrap::media_queries::events::simple_event_target) fn simple_event_target_uses_ordered_handlers<
-    's,
->(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-) -> bool {
-    simple_event_target_private_value(scope, target, SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT)
-        .is_some_and(|value| value.is_true())
 }
 
 pub(crate) fn simple_object_event_remove_listener_value_for_type<'s>(
@@ -724,7 +728,7 @@ pub(crate) fn simple_object_event_remove_listener_value_for_type<'s>(
             unregister_simple_object_event_listener_abort_algorithm(scope, candidate);
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     if let Some(key) = v8_string(scope, event_type) {
         let _ = registry.set(scope, key.into(), next.into());
@@ -819,7 +823,7 @@ fn ensure_simple_object_event_type_order<'s>(
         }
     }
     if let Some(event_type) = v8_string(scope, event_type) {
-        let _ = order.set_index(scope, order.length(), event_type.into());
+        let _ = order.set_own_index(scope, order.length(), event_type.into());
     }
 }
 
@@ -842,7 +846,7 @@ fn remove_simple_object_event_type_order<'s>(
         {
             continue;
         }
-        let _ = next.set_index(scope, next.length(), candidate);
+        let _ = next.set_own_index(scope, next.length(), candidate);
     }
     set_private_value(
         scope,
@@ -927,7 +931,7 @@ fn simple_object_event_listener_entry_object<'s>(
 
 fn simple_object_event_handler_entry_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    handler_slot_name: &'static str,
+    handler_slot_name: &str,
     callback: v8::Local<'s, v8::Object>,
     relevant_context_anchor: v8::Local<'s, v8::Object>,
     incumbent_context_anchor: v8::Local<'s, v8::Object>,
@@ -935,7 +939,7 @@ fn simple_object_event_handler_entry_object<'s>(
     let marker = format!("event-handler:{handler_slot_name}");
     SimpleObjectEventHandlerEntryDeclaration::new(
         v8_string(scope, &marker),
-        handler_slot_name,
+        v8_string(scope, handler_slot_name),
         callback,
         relevant_context_anchor,
         incumbent_context_anchor,

@@ -1,0 +1,28 @@
+n true,1,video,true
+a signalingstatechange
+addstream 36MediaStreamEvent
+track true,true,1,true,true,true,RTCTrackEvent,true
+b 1 1 recvonly
+msid a=msid-semantic: WMS 90cb9356-5679-4e89-b465-4af92c0f81f2,a=msid:90cb9356-5679-4e89-b465-4af92c0f81f2 50c342d9-9d6a-4862-bb73-53fcd3be184e id 90cb9356-5679-4e89-b465-4af92c0f81f2 50c342d9-9d6a-4862-bb73-53fcd3be184e
+a signalingstatechange
+dir sendonly,recvonly
+a negotiationneeded
+a=recvonly 3
+a signalingstatechange
+b2 recvonly,true,0
+a signalingstatechange
+dir inactive,inactive
+as 1 1 true
+rs null 0
+q nn
+ret [object Promise]
+legacy cb Object offer
+offer proto Object
+dup OperationError Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel creation failed
+TypeError Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel cannot have both max retransmits and max lifetime
+TypeError Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel must have id set if negotiated is true
+TypeError Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel cannot have id > 65534
+ok ,true,false,
+ok ,true,false,
+ok ,false,false,
+TypeError Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel label too long

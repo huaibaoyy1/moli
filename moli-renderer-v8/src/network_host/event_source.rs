@@ -3,13 +3,12 @@ mod parser;
 mod request;
 
 use crate::context_bootstrap::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
+    SIMPLE_EVENT_TARGET_SLOT,
     dispatch_simple_event_target_event, simple_object_event_set_ordered_handler,
 };
 use crate::util::{
     callback_data_index_value, callback_data_item, context_host_ptr_from_global_bridge,
-    get_private_value, set_private_value, throw_type_error, v8_string, v8str,
-};
+    get_private_value, set_private_value, throw_type_error, v8_string};
 
 pub(crate) use bindings::{
     EventSourceTerminalMode, dispatch_event_source_message, event_source_active_request_id,
@@ -20,7 +19,7 @@ pub(crate) use bindings::{
     update_event_source_stream_state,
 };
 pub(crate) use parser::{EventSourceMessage, EventSourceParser};
-pub(crate) use request::event_source_constructor_callback;
+pub(crate) use request::{event_source_constructor_callback, worker_event_source_constructor_callback};
 
 const EVENT_SOURCE_URL_SLOT: &str = "__lmEventSourceUrl";
 const EVENT_SOURCE_WITH_CREDENTIALS_SLOT: &str = "__lmEventSourceWithCredentials";

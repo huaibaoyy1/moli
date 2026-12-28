@@ -133,7 +133,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         resolve_navigation_navigate_target(scope, owner, &current_href, raw_url.clone())
     else {
         rv.set(
-            navigation_rejected_dom_exception_result(scope, "Invalid URL", "SyntaxError").into(),
+            navigation_rejected_dom_exception_result(scope, &format!("Invalid URL '{raw_url}'."), "SyntaxError").into(),
         );
         return;
     };
@@ -153,7 +153,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation current entry cannot be updated for a non-fully-active document.",
+                "navigate() cannot be called when the Window is detached.",
                 "InvalidStateError",
             )
             .into(),
@@ -168,7 +168,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "navigate() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -178,7 +178,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation to javascript: URLs is not supported.",
+                "The javascript: protocol is not supported",
                 "NotSupportedError",
             )
             .into(),
@@ -189,7 +189,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
         rv.set(
             navigation_rejected_dom_exception_result(
                 scope,
-                "Navigation was canceled.",
+                "Navigation was aborted",
                 "AbortError",
             )
             .into(),
@@ -294,7 +294,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -318,7 +318,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
                 rv.set(
                     navigation_rejected_dom_exception_result(
                         scope,
-                        "Navigation was canceled",
+                        "Navigation was aborted",
                         "AbortError",
                     )
                     .into(),
@@ -346,7 +346,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
                 rv.set(
                     navigation_rejected_dom_exception_result(
                         scope,
-                        "Navigation was canceled",
+                        "Navigation was aborted",
                         "AbortError",
                     )
                     .into(),
@@ -524,7 +524,7 @@ pub(in crate::context_bootstrap) fn navigation_navigate_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -666,7 +666,7 @@ fn navigation_canceled_after_dispatch_result<'s>(
     outcome: &NavigationDispatchOutcome<'s>,
     href: &str,
 ) -> v8::Local<'s, v8::Object> {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     super::super::navigation_events::mark_navigation_outcome_default_prevented(scope, outcome);
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
@@ -861,9 +861,7 @@ pub(in crate::context_bootstrap) fn queue_pending_precommit_same_document_naviga
     let Some(result_object) = v8::Local::<v8::Object>::try_from(precommit_result).ok() else {
         return false;
     };
-    let Some(then) = result_object
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(then) = crate::context_bootstrap::navigation_result::HandlerThenable::new(scope, result_object)
     else {
         return false;
     };
@@ -940,13 +938,7 @@ pub(in crate::context_bootstrap) fn queue_pending_precommit_same_document_naviga
         }
         return false;
     };
-    let queued = then
-        .call(
-            scope,
-            precommit_result,
-            &[on_fulfilled.into(), on_rejected.into()],
-        )
-        .is_some();
+    let queued = then.settle(scope, on_fulfilled, on_rejected).is_some();
     if !queued {
         cancel_precommit_commit_attempt(scope, data);
         set_pending_precommit_commit_active(scope, navigation, data, false);
@@ -973,7 +965,7 @@ pub(in crate::context_bootstrap) fn cancel_pending_precommit_same_document_navig
         return;
     };
     let error =
-        navigation_dom_exception(scope, "Navigation was canceled before commit", "AbortError");
+        navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = data.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }
@@ -1458,9 +1450,7 @@ pub(in crate::context_bootstrap) fn settle_intercepted_same_document_navigation<
         );
         return;
     };
-    let Some(then) = result_object
-        .get(scope, v8str(scope, "then").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(then) = crate::context_bootstrap::navigation_result::HandlerThenable::new(scope, result_object)
     else {
         complete_intercept_settlement_attempt(scope, data);
         set_intercept_settlement_active(scope, navigation, data, false);
@@ -1515,8 +1505,7 @@ pub(in crate::context_bootstrap) fn settle_intercepted_same_document_navigation<
         );
         return;
     };
-    if then
-        .call(scope, result, &[on_fulfilled.into(), on_rejected.into()])
+    if then.settle(scope, on_fulfilled, on_rejected)
         .is_none()
     {
         cancel_intercept_settlement_attempt(scope, data);
@@ -1550,7 +1539,7 @@ pub(in crate::context_bootstrap) fn cancel_active_intercepted_same_document_navi
     else {
         return false;
     };
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     if let Some(signal) = signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);
     }
@@ -1843,7 +1832,7 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
             scope,
             "InvalidStateError",
             11,
-            "Navigation current entry cannot be updated for a non-fully-active document.",
+            "updateCurrent() cannot be called when navigation.current is null.",
         );
         return;
     }
@@ -1854,7 +1843,7 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
             scope,
             "InvalidStateError",
             11,
-            "Navigation current entry cannot be updated for an opaque origin document.",
+            "updateCurrent() cannot be called when navigation.current is null.",
         );
         return;
     }
@@ -1862,7 +1851,8 @@ pub(in crate::context_bootstrap) fn navigation_update_current_entry_callback<'s>
         return;
     };
     let previous_entry = current_entry;
-    let Some(options) = args.get(0).to_object(scope) else {
+    let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
+        throw_navigation_type_error(scope, "Failed to execute 'updateCurrentEntry' on 'Navigation': The provided value is not of type 'NavigationUpdateCurrentEntryOptions'.");
         return;
     };
     let Some(requested_state) = options.get(scope, v8str(scope, "state").into()) else {

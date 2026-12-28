@@ -7,7 +7,7 @@ mod random;
 mod subtle;
 
 pub(crate) use helpers::WebCryptoRejection;
-pub(in crate::context_bootstrap) use random::random_uuid;
+pub(in crate::context_bootstrap) use random::{random_64_bytes, random_uuid};
 pub(in crate::context_bootstrap) use install::{
     build_window_crypto_for_receiver, ensure_worker_crypto_for_global,
     finalize_crypto_realm_bindings, install_crypto_template_bindings,
@@ -15,7 +15,7 @@ pub(in crate::context_bootstrap) use install::{
 };
 pub(crate) use keys::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, crypto_key_clone_payload_from_object,
-    crypto_key_object_from_clone_payload,
+    crypto_key_object_from_clone_payload, deserialize_crypto_key,
 };
 
 /// Owner-neutral result of one blocking WebCrypto operation.

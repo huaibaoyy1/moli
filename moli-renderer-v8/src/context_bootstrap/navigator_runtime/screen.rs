@@ -22,7 +22,6 @@ const SCREEN_ORIENTATION_SLOT: &str = "__moliScreenOrientation";
 
 const SCREEN_ORIENTATION_TYPE_SLOT: &str = "__moliScreenOrientationType";
 const SCREEN_ORIENTATION_ANGLE_SLOT: &str = "__moliScreenOrientationAngle";
-const SCREEN_ORIENTATION_ONCHANGE_SLOT: &str = "__moliScreenOrientationOnchange";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, webidl::WebIdlEnum)]
 #[webidl(name = "OrientationLockType", rename_all = "kebab-case")]
@@ -99,8 +98,6 @@ struct ScreenOrientationObjectDeclaration {
     orientation_type: &'static str,
     #[webapi(slot = SCREEN_ORIENTATION_ANGLE_SLOT)]
     angle: f64,
-    #[webapi(slot = SCREEN_ORIENTATION_ONCHANGE_SLOT, init = "null")]
-    onchange: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -110,7 +107,7 @@ struct ScreenOrientationPrototypeDeclaration {
     angle: (),
     #[webapi(accessor_property, name = "type", getter = screen_orientation_attribute_getter_callback, data = callback_data_index_value(scope, 0), enumerable)]
     orientation_type: (),
-    #[webapi(accessor_property, getter = screen_orientation_onchange_getter_callback, setter = screen_orientation_onchange_setter_callback, enumerable)]
+    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "ScreenOrientation"), enumerable)]
     onchange: (),
     #[webapi(method, enumerable, length = 1, callback = screen_orientation_lock_callback, returns_promise)]
     lock: (),
@@ -456,36 +453,3 @@ const SCREEN_ATTRIBUTE_SLOTS: &[&str] = &[
 
 const SCREEN_ORIENTATION_ATTRIBUTE_SLOTS: &[&str] =
     &[SCREEN_ORIENTATION_TYPE_SLOT, SCREEN_ORIENTATION_ANGLE_SLOT];
-
-fn screen_orientation_onchange_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !web_api_interfaces::ScreenOrientation::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set(
-        get_private_value(scope, args.this(), SCREEN_ORIENTATION_ONCHANGE_SLOT)
-            .unwrap_or_else(|| v8::undefined(scope).into()),
-    );
-}
-
-fn screen_orientation_onchange_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if !web_api_interfaces::ScreenOrientation::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    set_private_value(
-        scope,
-        args.this(),
-        SCREEN_ORIENTATION_ONCHANGE_SLOT,
-        args.get(0),
-    );
-    rv.set_undefined();
-}

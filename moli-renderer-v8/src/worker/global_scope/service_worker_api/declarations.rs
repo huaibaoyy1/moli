@@ -16,7 +16,6 @@ pub(super) const SERVICE_WORKER_WINDOW_CLIENT_PROTOTYPE_SLOT: &str = "__lmServic
 const SERVICE_WORKER_CLIENT_URL_SLOT: &str = "__lmServiceWorkerClientUrl";
 const SERVICE_WORKER_CLIENT_TYPE_SLOT: &str = "__lmServiceWorkerClientType";
 const SERVICE_WORKER_CLIENT_FRAME_TYPE_SLOT: &str = "__lmServiceWorkerClientFrameType";
-const SERVICE_WORKER_CLIENT_LIFECYCLE_STATE_SLOT: &str = "__lmServiceWorkerClientLifecycleState";
 const SERVICE_WORKER_CLIENT_VISIBILITY_STATE_SLOT: &str = "__lmServiceWorkerClientVisibilityState";
 const SERVICE_WORKER_CLIENT_FOCUSED_SLOT: &str = "__lmServiceWorkerClientFocused";
 const SERVICE_WORKER_GLOBAL_REGISTRATION_SLOT: &str = "__lmServiceWorkerGlobalRegistration";
@@ -29,15 +28,15 @@ struct ServiceWorkerClientsDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, enumerable)]
+#[webapi(fragment, prototype = "Clients", enumerable)]
 struct WorkerClientsPrototypeDeclaration {
-    #[webapi(method = "claim", callback = service_worker_clients_claim_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "claim", callback = service_worker_clients_claim_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     claim: (),
-    #[webapi(method = "get", callback = service_worker_clients_get_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "get", callback = service_worker_clients_get_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     get: (),
-    #[webapi(method = "matchAll", callback = service_worker_clients_match_all_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "matchAll", callback = service_worker_clients_match_all_callback, length = 0, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     match_all: (),
-    #[webapi(method = "openWindow", callback = service_worker_clients_open_window_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance)]
+    #[webapi(method = "openWindow", callback = service_worker_clients_open_window_callback, length = 1, receiver = web_api_interfaces::Clients::is_instance, returns_promise)]
     open_window: (),
 }
 
@@ -57,6 +56,10 @@ struct WorkerServiceWorkerGlobalScopePrototypeDeclaration {
     registration: (),
     #[webapi(accessor_property = "clients", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::ServiceWorkerGlobalScope::is_instance, data = v8str(scope, SERVICE_WORKER_GLOBAL_CLIENTS_SLOT))]
     clients: (),
+    #[webapi(accessor_property = "serviceWorker", getter = service_worker_global_self_getter, receiver = web_api_interfaces::ServiceWorkerGlobalScope::is_instance)]
+    service_worker: (),
+    #[webapi(accessor_property = "cookieStore", getter = service_worker_global_cookie_store_getter, receiver = web_api_interfaces::ServiceWorkerGlobalScope::is_instance)]
+    cookie_store: (),
     #[webapi(method = "skipWaiting", callback = service_worker_skip_waiting_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerGlobalScope::is_instance)]
     skip_waiting: (),
 }
@@ -76,8 +79,6 @@ struct ServiceWorkerGlobalRegistrationDeclaration<'scope> {
     navigation_preload: v8::Local<'scope, v8::Object>,
     #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_SLOT, value = "__moliServiceWorkerRegistrationEvents")]
     event_target_slot: (),
-    #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiObject)]
@@ -89,8 +90,6 @@ struct ServiceWorkerGlobalServiceWorkerDeclaration {
     state: String,
     #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_SLOT, value = "__moliServiceWorkerWorkerEvents")]
     event_target_slot: (),
-    #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiObject)]
@@ -150,6 +149,9 @@ pub(in crate::worker) struct ServiceWorkerBaseClientDeclaration<'scope> {
 
     #[webapi(slot = SERVICE_WORKER_CLIENT_TYPE_SLOT)]
     client_type: &'static str,
+
+    #[webapi(slot = SERVICE_WORKER_CLIENT_FRAME_TYPE_SLOT)]
+    frame_type: &'static str,
 }
 
 #[derive(WebApiObject)]
@@ -166,9 +168,6 @@ pub(in crate::worker) struct ServiceWorkerWindowClientDeclaration<'scope> {
 
     #[webapi(slot = SERVICE_WORKER_CLIENT_FRAME_TYPE_SLOT)]
     frame_type: &'static str,
-
-    #[webapi(slot = SERVICE_WORKER_CLIENT_LIFECYCLE_STATE_SLOT)]
-    lifecycle_state: &'static str,
 
     #[webapi(slot = SERVICE_WORKER_CLIENT_VISIBILITY_STATE_SLOT)]
     visibility_state: &'static str,
@@ -207,7 +206,7 @@ struct WorkerServiceWorkerRegistrationPrototypeDeclaration {
     onupdatefound: (),
     #[webapi(method = "unregister", callback = service_worker_registration_unregister_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerRegistration::is_instance, returns_promise)]
     unregister: (),
-    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, data = v8str(scope, "ServiceWorkerRegistration"))]
+    #[webapi(method = "update", callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, length = 0, receiver = web_api_interfaces::ServiceWorkerRegistration::is_instance, returns_promise, data = v8str(scope, "ServiceWorkerRegistration"))]
     update: (),
     #[webapi(accessor_property = "paymentManager", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "ServiceWorkerRegistration"))]
     payment_manager: (),
@@ -245,12 +244,14 @@ struct WorkerServiceWorkerPrototypeDeclaration {
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "Client", enumerable)]
 struct WorkerClientPrototypeDeclaration {
-    #[webapi(accessor_property = "id", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::Client::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_EXPOSED_ID_SLOT))]
-    id: (),
     #[webapi(accessor_property = "url", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::Client::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_URL_SLOT))]
     url: (),
+    #[webapi(accessor_property = "id", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::Client::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_EXPOSED_ID_SLOT))]
+    id: (),
     #[webapi(accessor_property = "type", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::Client::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_TYPE_SLOT))]
     client_type: (),
+    #[webapi(accessor_property = "frameType", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::Client::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_FRAME_TYPE_SLOT))]
+    frame_type: (),
     #[webapi(method = "postMessage", callback = service_worker_client_post_message_callback, length = 1, receiver = web_api_interfaces::Client::is_instance)]
     post_message: (),
 }
@@ -258,17 +259,13 @@ struct WorkerClientPrototypeDeclaration {
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "WindowClient", enumerable)]
 struct WorkerWindowClientPrototypeDeclaration {
-    #[webapi(accessor_property = "frameType", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::WindowClient::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_FRAME_TYPE_SLOT))]
-    frame_type: (),
-    #[webapi(accessor_property = "lifecycleState", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::WindowClient::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_LIFECYCLE_STATE_SLOT))]
-    lifecycle_state: (),
     #[webapi(accessor_property = "visibilityState", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::WindowClient::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_VISIBILITY_STATE_SLOT))]
     visibility_state: (),
     #[webapi(accessor_property = "focused", getter = worker_service_worker_value_getter, receiver = web_api_interfaces::WindowClient::is_instance, data = v8str(scope, SERVICE_WORKER_CLIENT_FOCUSED_SLOT))]
     focused: (),
-    #[webapi(method = "focus", callback = service_worker_window_client_focus_callback, length = 0, receiver = web_api_interfaces::WindowClient::is_instance)]
+    #[webapi(method = "focus", callback = service_worker_window_client_focus_callback, length = 0, receiver = web_api_interfaces::WindowClient::is_instance, returns_promise)]
     focus: (),
-    #[webapi(method = "navigate", callback = service_worker_window_client_navigate_callback, length = 1, receiver = web_api_interfaces::WindowClient::is_instance)]
+    #[webapi(method = "navigate", callback = service_worker_window_client_navigate_callback, length = 1, receiver = web_api_interfaces::WindowClient::is_instance, returns_promise)]
     navigate: (),
 }
 
@@ -345,13 +342,13 @@ struct WorkerPushSubscriptionOptionsPrototypeDeclaration {
 #[derive(Default, WebApiObject)]
 #[webapi(fragment, prototype = "Function", enumerable)]
 struct WorkerPushManagerConstructorDeclaration {
-    #[webapi(accessor_property = "supportedContentEncodings", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "PushManager"))]
+    #[webapi(accessor_property = "supportedContentEncodings", getter = crate::context_bootstrap::bulk_surface::frozen_strings_getter_callback, data = v8str(scope, "aes128gcm,aesgcm"))]
     supported_content_encodings: (),
 }
 
 /// 参数为作用域、原 Realm 构造器和接口名；按完整声明安装 Worker 回调，返回 Result，绑定失败报错，每个原型只安装一次。
 pub(super) fn install_worker_service_worker_prototype<'s>(scope: &mut v8::PinScope<'s, '_>, constructor: v8::Local<'s, v8::Object>, name: &str) -> Result<()> {
-    if !matches!(name, "ServiceWorkerRegistration" | "ServiceWorker" | "SyncManager" | "PeriodicSyncManager" | "PushManager" | "NavigationPreloadManager" | "PushSubscription" | "PushSubscriptionOptions" | "Client" | "WindowClient") { return Ok(()); }
+    if !matches!(name, "ServiceWorkerRegistration" | "ServiceWorker" | "SyncManager" | "PeriodicSyncManager" | "PushManager" | "NavigationPreloadManager" | "PushSubscription" | "PushSubscriptionOptions" | "Clients" | "Client" | "WindowClient") { return Ok(()); }
     let prototype = constructor.get(scope, v8str(scope, "prototype").into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()).ok_or_else(|| anyhow!("{name} constructor prototype missing"))?;
     if matches!(name, "ServiceWorkerRegistration" | "ServiceWorker") {
         let event_target_constructor = global_constructor_object(scope, "EventTarget")
@@ -364,6 +361,7 @@ pub(super) fn install_worker_service_worker_prototype<'s>(scope: &mut v8::PinSco
             return Err(anyhow!("failed to install {name} EventTarget inheritance"));
         }
     }
+    crate::util::seal_constructor_prototype(scope, constructor, prototype);
     if let Some(slot) = service_worker_interface_prototype_slot(name) {
         let global = scope.get_current_context().global(scope);
         set_private_value(scope, global, slot, prototype.into());
@@ -378,11 +376,13 @@ pub(super) fn install_worker_service_worker_prototype<'s>(scope: &mut v8::PinSco
         "NavigationPreloadManager" => WorkerNavigationPreloadManagerPrototypeDeclaration::default().initialize(scope, prototype)?,
         "PushSubscription" => WorkerPushSubscriptionPrototypeDeclaration::default().initialize(scope, prototype)?,
         "PushSubscriptionOptions" => WorkerPushSubscriptionOptionsPrototypeDeclaration::default().initialize(scope, prototype)?,
+        "Clients" => WorkerClientsPrototypeDeclaration::default().initialize(scope, prototype)?,
         "Client" => WorkerClientPrototypeDeclaration::default().initialize(scope, prototype)?,
         "WindowClient" => WorkerWindowClientPrototypeDeclaration::default().initialize(scope, prototype)?,
         _ => return Ok(()),
     }
     if name == "PushManager" { WorkerPushManagerConstructorDeclaration::default().initialize(scope, constructor)?; }
+    crate::context_bootstrap::exposed_interfaces::settle_member_order(scope, prototype, name);
     set_private_value(scope, prototype, "__moliWorkerServiceWorkerBindings", v8::Boolean::new(scope, true).into());
     Ok(())
 }
@@ -397,6 +397,7 @@ fn service_worker_interface_prototype_slot(name: &str) -> Option<&'static str> {
         "NavigationPreloadManager" => Some("__lmWorkerNavigationPreloadManagerPrototype"),
         "PushSubscription" => Some("__lmWorkerPushSubscriptionPrototype"),
         "PushSubscriptionOptions" => Some("__lmWorkerPushSubscriptionOptionsPrototype"),
+        "Clients" => Some(SERVICE_WORKER_CLIENTS_PROTOTYPE_SLOT),
         "Client" => Some(SERVICE_WORKER_CLIENT_PROTOTYPE_SLOT),
         "WindowClient" => Some(SERVICE_WORKER_WINDOW_CLIENT_PROTOTYPE_SLOT),
         _ => None,

@@ -12,6 +12,7 @@ const EXTENDABLE_MESSAGE_EVENT_PORTS_SLOT: &str = "__lmExtendableMessageEventPor
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
     interface = web_api_interfaces::ExtendableEvent,
+    enumerable,
     constructor_callback = extendable_event_constructor_callback,
     constructor_length = 1
 )]
@@ -23,6 +24,7 @@ struct ExtendableEventTemplateDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
     interface = web_api_interfaces::ExtendableMessageEvent,
+    enumerable,
     constructor_callback = extendable_message_event_constructor_callback,
     constructor_length = 1
 )]
@@ -149,6 +151,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
     let extendable_template = ExtendableEventTemplateDeclaration::build(scope);
+    extendable_template.read_only_prototype();
     let extendable_ctor = extendable_template
         .get_function(scope)
         .ok_or_else(|| anyhow!("failed to build ExtendableEvent constructor"))?;
@@ -166,6 +169,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
     crate::util::set_private_value(scope, global, EXTENDABLE_EVENT_CONSTRUCTOR_SLOT, extendable_ctor.into());
 
     let message_template = ExtendableMessageEventTemplateDeclaration::build(scope);
+    message_template.read_only_prototype();
     let message_ctor = message_template
         .get_function(scope)
         .ok_or_else(|| anyhow!("failed to build ExtendableMessageEvent constructor"))?;
@@ -178,6 +182,7 @@ pub(super) fn install_service_worker_extendable_event_constructors<'s>(
         .map_err(|error| anyhow!("failed to initialize ExtendableMessageEvent global: {error}"))?;
     crate::util::set_private_value(scope, global, EXTENDABLE_MESSAGE_EVENT_CONSTRUCTOR_SLOT, message_ctor.into());
 
+    crate::worker::thread::install_service_worker_event_interfaces(scope, global)?;
     ensure_worker_interface_constructor(scope, "ServiceWorker")?;
     web_api_interfaces::WindowClient::DESCRIPTOR.register(scope)?;
     ensure_worker_interface_constructor(scope, "Client")?;
@@ -326,7 +331,7 @@ fn extendable_event_type_argument<'s>(
     if args.length() == 0 {
         throw_type_error(
             scope,
-            &format!("Failed to construct '{constructor_name}': 1 argument required."),
+            &format!("Failed to construct '{constructor_name}': 1 argument required, but only 0 present."),
         );
         return None;
     }
@@ -402,7 +407,7 @@ fn extendable_event_bool_member<'s>(
         )
 }
 
-fn initialize_extendable_event_object<'s>(
+pub(in crate::worker) fn initialize_extendable_event_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     wrapper: v8::Local<'s, v8::Object>,
     interface: &'static str,
@@ -503,7 +508,7 @@ fn extendable_message_event_source<'s>(
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member source is not of type Client, ServiceWorker, or MessagePort.",
+            "Failed to read the 'source' property from 'ExtendableMessageEventInit': The provided value is not of type '(Client or MessagePort or ServiceWorker)'.",
         );
         return None;
     };
@@ -512,7 +517,7 @@ fn extendable_message_event_source<'s>(
     } else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member source is not of type Client, ServiceWorker, or MessagePort.",
+            "Failed to read the 'source' property from 'ExtendableMessageEventInit': The provided value is not of type '(Client or MessagePort or ServiceWorker)'.",
         );
         None
     }
@@ -553,7 +558,7 @@ fn extendable_message_event_ports<'s>(
     let Ok(source) = v8::Local::<v8::Array>::try_from(value) else {
         throw_type_error(
             scope,
-            "Failed to construct 'ExtendableMessageEvent': member ports is not a sequence<MessagePort>.",
+            "Failed to read the 'ports' property from 'ExtendableMessageEventInit': The provided value cannot be converted to a sequence.",
         );
         return None;
     };
@@ -563,18 +568,18 @@ fn extendable_message_event_ports<'s>(
         let Ok(port_object) = v8::Local::<v8::Object>::try_from(port) else {
             throw_type_error(
                 scope,
-                "Failed to construct 'ExtendableMessageEvent': member ports contains a non-MessagePort value.",
+                "Failed to read the 'ports' property from 'ExtendableMessageEventInit': Failed to convert value to 'MessagePort'.",
             );
             return None;
         };
         if crate::context_bootstrap::message_port_id_from_object(scope, port_object).is_none() {
             throw_type_error(
                 scope,
-                "Failed to construct 'ExtendableMessageEvent': member ports contains a non-MessagePort value.",
+                "Failed to read the 'ports' property from 'ExtendableMessageEventInit': Failed to convert value to 'MessagePort'.",
             );
             return None;
         }
-        let _ = ports.set_index(scope, index, port);
+        let _ = ports.set_own_index(scope, index, port);
     }
     let _ = ports.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     Some(ports)

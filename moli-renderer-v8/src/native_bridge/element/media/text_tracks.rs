@@ -188,7 +188,7 @@ struct TextTrackTemplateDeclaration {
 }
 
 #[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
+#[webapi(dictionary, data_properties, enumerable)]
 struct TrackEventInitDeclaration<'scope> {
     track: v8::Local<'scope, v8::Object>,
 }
@@ -428,6 +428,7 @@ fn text_track_list_onaddtrack_setter<'s>(
         receiver,
         args.get(0),
         TEXT_TRACK_LIST_ONADDTRACK_SLOT,
+        "addtrack",
     );
 }
 
@@ -455,6 +456,7 @@ fn text_track_list_onremovetrack_setter<'s>(
         receiver,
         args.get(0),
         TEXT_TRACK_LIST_ONREMOVETRACK_SLOT,
+        "removetrack",
     );
 }
 
@@ -620,10 +622,7 @@ pub(in crate::native_bridge) fn media_add_text_track_callback<'s>(
         return;
     };
     if !valid_text_track_kind(&kind) {
-        throw_type_error(
-            scope,
-            "Failed to execute 'addTextTrack' on 'HTMLMediaElement': invalid TextTrack kind.",
-        );
+        throw_type_error(scope, &format!("The provided value '{kind}' is not a valid enum value of type TextTrackKind."));
         return;
     }
     let label = optional_callback_string(scope, &args, 1);
@@ -643,7 +642,7 @@ pub(in crate::native_bridge) fn media_add_text_track_callback<'s>(
     let media = args.this();
     let manual = manual_text_track_array(scope, media);
     let index = manual.length();
-    let _ = manual.set_index(scope, index, track.into());
+    let _ = manual.set_own_index(scope, index, track.into());
     if let Some(list) = get_private_value(scope, media, TEXT_TRACKS_CACHE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     {
@@ -903,7 +902,7 @@ fn text_track_oncuechange_setter<'s>(
     let Some(receiver) = text_track_receiver(scope, &args) else {
         return;
     };
-    text_track_event_handler_setter(scope, receiver, args.get(0), TEXT_TRACK_ONCUECHANGE_SLOT);
+    text_track_event_handler_setter(scope, receiver, args.get(0), TEXT_TRACK_ONCUECHANGE_SLOT, "cuechange");
 }
 
 fn text_track_event_handler_getter<'s>(
@@ -920,17 +919,21 @@ fn text_track_event_handler_setter<'s>(
     receiver: v8::Local<'s, v8::Object>,
     value: v8::Local<'s, v8::Value>,
     slot: &'static str,
+    event_type: &'static str,
 ) {
-    set_private_value(
-        scope,
-        receiver,
-        slot,
-        if value.is_function() {
-            value
-        } else {
-            v8::null(scope).into()
-        },
-    );
+    crate::context_bootstrap::set_event_handler_attribute(scope, receiver, slot, event_type, value);
+}
+
+/// 取首个参数中的真实字幕对象；不是时抛 TypeError 并返回 `None`。
+fn text_track_cue_argument<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Option<v8::Local<'s, v8::Object>> {
+    let cue = v8::Local::<v8::Object>::try_from(args.get(0)).ok().filter(|cue| crate::web_api_interfaces::TextTrackCue::is_instance(scope, *cue));
+    if cue.is_none() {
+        throw_type_error(scope, "parameter 1 is not of type 'TextTrackCue'.");
+    }
+    cue
 }
 
 fn text_track_add_cue_callback<'s>(
@@ -941,11 +944,7 @@ fn text_track_add_cue_callback<'s>(
     let Some(track) = text_track_receiver(scope, &args) else {
         return;
     };
-    let Ok(cue) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        throw_type_error(
-            scope,
-            "Failed to execute 'addCue' on 'TextTrack': cue is required.",
-        );
+    let Some(cue) = text_track_cue_argument(scope, &args) else {
         return;
     };
     if let Some(previous_track) = cue
@@ -967,12 +966,11 @@ fn text_track_remove_cue_callback<'s>(
     let Some(track) = text_track_receiver(scope, &args) else {
         return;
     };
-    let Ok(cue) = v8::Local::<v8::Object>::try_from(args.get(0)) else {
-        throw_dom_exception(scope, "NotFoundError", 8, "The cue was not found.");
+    let Some(cue) = text_track_cue_argument(scope, &args) else {
         return;
     };
     if !remove_cue_from_track(scope, track, cue) {
-        throw_dom_exception(scope, "NotFoundError", 8, "The cue was not found.");
+        throw_dom_exception(scope, "NotFoundError", 8, "The specified cue is not listed in the TextTrack's list of cues.");
         return;
     }
     set_text_track_cue_track(scope, cue, v8::null(scope).into());

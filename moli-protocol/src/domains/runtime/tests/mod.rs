@@ -198,7 +198,9 @@ async fn with_loaded_runtime_frontend_enabled_background_target_async(
 mod bindings;
 mod console;
 mod evaluate;
+mod font_referrer;
 mod inspector;
+mod media_range;
 mod navigation;
 mod objects;
 mod service_worker;

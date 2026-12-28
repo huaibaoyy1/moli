@@ -2,7 +2,10 @@ pub(crate) mod abort_signal;
 pub(crate) mod abort_signal_events;
 mod animation_runtime;
 pub(crate) mod feature_policy_profile;
-pub(crate) use animation_runtime::{element_animate_callback, element_get_animations_callback};
+pub(crate) use animation_runtime::{
+    animation_effect_get_computed_timing, animation_effect_get_timing, animation_effect_update_timing, animations_in_root,
+    element_animate_callback, element_get_animations_callback, update_animations_for_frame,
+};
 pub(crate) use css_runtime::{attribute_style_map_getter, element_computed_style_map_callback};
 mod assets;
 pub(crate) mod bridge_descriptor;
@@ -25,6 +28,7 @@ pub(crate) mod css_stylesheet_runtime;
 mod dom_rect;
 mod webcodecs_support;
 mod window_members;
+pub(crate) mod editing;
 mod event_document;
 mod event_legacy;
 pub(crate) mod event_target_dispatch;
@@ -117,6 +121,7 @@ pub(crate) use self::opfs::{
 mod performance_observer_runtime;
 mod performance_runtime;
 mod range;
+mod readonly_maplike;
 mod range_algorithms;
 mod range_live;
 mod range_surface;
@@ -126,6 +131,7 @@ mod constructor_lengths;
 mod runtime_state;
 mod selection;
 mod selection_callbacks;
+pub(crate) use selection_callbacks::{composed_shadow_root_handles, composed_shadow_roots};
 mod selection_modify;
 mod selection_surface;
 mod shared;
@@ -135,10 +141,10 @@ mod speech_synthesis;
 mod storage_access;
 mod storage_buckets;
 
-pub(crate) use self::storage_access::request_storage_access_with_types;
+pub(crate) use self::storage_access::{check_storage_access_types, request_storage_access_with_types};
 pub(crate) use self::window_runtime::{
     LegacyStorageQuotaCallbackOutcome, LegacyStorageQuotaCallbackTask,
-    LegacyStorageQuotaCallbackTaskEffect, window_close_callback, window_noop_callback,
+    LegacyStorageQuotaCallbackTaskEffect, push_denied_reason, window_close_callback, window_noop_callback,
 };
 
 pub use moli_storage_service::DEFAULT_ORIGIN_STORAGE_QUOTA_BYTES;
@@ -154,12 +160,13 @@ pub(crate) use self::events::{
 };
 pub(crate) use crypto::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, WebCryptoRejection, WebCryptoTaskResult,
-    crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload,
+    crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload, deserialize_crypto_key,
 };
-pub(crate) use window_members::{build_worker_scheduler, install_worker_gpu_constants};
+pub(crate) use window_members::{build_worker_cookie_store, build_worker_scheduler, install_worker_gpu_constants};
 pub(crate) use css_fontface_runtime::{new_font_face_set, rebuild_font_face_set_faces};
 pub(crate) use location_navigation::{
-    LocationNavigationKind, dispatch_top_level_form_navigation_event,
+    LocationNavigationKind, capture_top_level_navigation_history,
+    dispatch_top_level_form_navigation_event,
     dispatch_top_level_navigation_event_with_source_element, is_native_location,
     meta_refresh_navigation_kind, navigate_borrowed_location,
     navigate_location_object_with_child_navigate_event,
@@ -201,6 +208,7 @@ pub(crate) mod svg_runtime;
 mod touch_runtime;
 mod trusted_types;
 mod url_form;
+mod url_pattern;
 mod url_search_params_runtime;
 mod view_transition_runtime;
 mod web_audio_runtime;
@@ -211,11 +219,13 @@ mod websocket;
 mod window_accessors;
 pub(crate) use window_accessors::{
     cached_cross_origin_window_surface, window_closed_getter, window_length_getter,
-    window_opener_getter, window_parent_getter, window_top_getter,
+    set_window_parent_object, window_opener_getter, window_parent_getter, window_parent_object, window_top_getter,
 };
 mod window_events;
 mod window_lazy_surface;
 mod window_receiver;
+pub(crate) use range::{collapsed_range, new_opaque_range};
+pub(crate) use runtime_state::document_parse_html_callback;
 pub(crate) use window_receiver::is_window_receiver;
 mod window_runtime;
 
@@ -243,13 +253,15 @@ pub(crate) use self::broadcast_channel::{
     dispatch_authorized_page_broadcast_channel_event, dispatch_broadcast_channel_events_for_channel,
 };
 pub(crate) use self::canvas::{
-    CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
+    OffscreenCanvasTransferError, build_image_bitmap_object, build_transferred_offscreen_canvas, detach_image_bitmap,
+    detach_offscreen_canvas, image_bitmap_clone_payload, offscreen_canvas_transfer_size,
+    window_create_image_bitmap_callback, CanvasContextKind, attach_canvas_like_context_object, build_canvas_rendering_context_2d_object,
     build_bitmap_renderer_context_object, build_offscreen_canvas_object, build_webgl_context_object, build_webgl2_context_object,
     canvas_like_to_data_url, initialize_2d_context_attributes, initialize_webgl_context_attributes, reset_html_canvas_backing_store_for_dimension_assignment,
 };
 use self::constructors::illegal_constructor_callback;
 pub(crate) use self::constructors::{
-    remember_animation_frame_time,
+    element_references, html_sanitizer_from_options, html_sanitizer_from_unsafe_options, new_fetch_later_result, remember_animation_frame_time,
     add_exception_context_callback, with_exception_context, dom_exception_clone_fields, ensure_dom_implementation_singleton, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,
     quota_exceeded_error_clone_fields, throw_dom_exception_value,
@@ -274,8 +286,8 @@ pub(crate) use self::dom_rect::{
 pub(crate) use self::events::{
     EVENT_DISPATCHING_SLOT, EVENT_PASSIVE_SLOT, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT,
     EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event, define_event_property,
-    construct_original_message_event, event_attribute, event_backing, event_bool_attribute,
-    event_initialized, event_internal_bool_flag, event_is_dispatching, event_is_error_event,
+    construct_original_message_event, event_attribute, event_backing, event_bool_attribute, error_event_handler_arguments,
+    event_initialized, event_internal_bool_flag, event_is_dispatching,
     event_is_mouse_event, event_is_ui_event, event_mouse_coordinates_are_integer, event_private_value, initialize_event_object, initialize_event_wrapper,
     mark_agent_submit_event, mark_event_trusted, new_event_state, new_event_wrapper,
     set_event_composed_path, set_event_internal_flag, set_event_private_value, set_event_trusted,
@@ -286,7 +298,7 @@ pub(crate) use self::file_api::{
     DirectoryReaderCallbackAdmission, DirectoryReaderCallbackTask,
     DirectoryReaderCallbackTaskEffect, FileEntryFileCallbackTask, FileEntryFileCallbackTaskEffect,
 };
-pub(crate) use self::file_api::{apply_drag_modifier_drop_effect, build_data_transfer_object};
+pub(crate) use self::file_api::{apply_drag_modifier_drop_effect, build_data_transfer_object, data_transfer_effects, data_transfer_files, data_transfer_string};
 pub(crate) use self::file_api::{
     build_file_list_object, build_file_object, file_list_files_from_object,
     flush_one_pending_file_reader, is_file_list_object, queue_file_reading_task,
@@ -328,20 +340,20 @@ pub(crate) use self::javascript_url::{
     arm_internal_javascript_url_eval, consume_internal_javascript_url_eval,
     restore_internal_javascript_url_eval,
 };
-pub(crate) use self::location_runtime::sync_global_location_runtime_state;
+pub(crate) use self::location_runtime::{global_location_href, sync_global_location_runtime_state};
 pub(crate) use self::location_runtime::{
-    sync_document_location_runtime_state_from_window,
+    install_public_location_accessor, sync_document_location_runtime_state_from_window,
     sync_window_location_history_navigation_runtime_surface, sync_window_location_runtime_state,
 };
 pub(crate) use self::media_cues::set_text_track_cue_track;
 pub(crate) use self::media_queries::{
-    SimpleObjectEventListenerSnapshot, dispatch_media_query_list_change_events,
+    SimpleObjectEventListenerSnapshot, dispatch_media_query_list_change_events, ensure_simple_event_target_slot, set_event_handler_attribute,
     dispatch_simple_event_target_event, dispatch_simple_event_target_event_collecting_errors,
     evaluate_match_media_query_list_with_viewport, install_simple_event_target_methods,
-    install_simple_event_target_ordered_handlers, invoke_simple_event_listener,
+    invoke_simple_event_listener,
     mark_simple_event_target_slot, simple_event_target_add_event_listener_callback,
     simple_event_target_dispatch_event_callback,
-    simple_event_target_remove_event_listener_callback, simple_event_target_slot_name,
+    simple_event_target_remove_event_listener_callback,
     simple_object_event_listeners_snapshot, simple_object_event_set_ordered_handler,
     simple_object_event_target_add_listener, simple_object_event_target_remove_listener,
     simple_object_has_event_listeners,
@@ -406,7 +418,7 @@ pub(crate) use self::runtime_state::install_wpt_webdriver_runtime_state;
 pub(crate) use self::runtime_state::set_window_origin_runtime_state;
 pub(crate) use self::runtime_state::{
     ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT,
-    ORIGINAL_WEBASSEMBLY_GLOBAL_VALUE_GETTER_SLOT, ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT,
+    ORIGINAL_WEBASSEMBLY_GLOBAL_VALUE_GETTER_SLOT, ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT, ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT,
     ORIGINAL_WEBASSEMBLY_LINK_ERROR_CONSTRUCTOR_SLOT,
 };
 #[cfg(test)]
@@ -415,7 +427,7 @@ pub(crate) use self::shared::structured_deserialize_value;
 pub(crate) use self::shared::structured_serialize_value;
 pub(in crate::context_bootstrap) use self::shared::*;
 pub(crate) use self::shared::{
-    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT, GLOBAL_SECURE_CONTEXT_SLOT,
+    CHILD_BROWSING_CONTEXT_HANDLE_SLOT, GLOBAL_SECURE_CONTEXT_SLOT,
     READABLE_STREAM_CHILD_REALM_HANDLED_REJECTION_SLOT, WINDOW_CUSTOM_ELEMENTS_SLOT,
     WINDOW_NAME_SLOT,
 };
@@ -428,9 +440,9 @@ pub(crate) use self::shared::{
     structured_serialize_value_for_window_post_message_options,
     wasm_module_message_allowed_for_target, wasm_module_message_allowed_for_target_origin,
 };
-pub(crate) use self::shared::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
-};
+pub(crate) use self::shared::SIMPLE_EVENT_TARGET_SLOT;
+#[cfg(not(feature = "devtools-protocol"))]
+pub(crate) use self::shared::observe_console_arguments;
 pub(crate) use self::shared::{build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
 pub(crate) use self::events::stamp_native_event_now;
 pub(crate) use self::shared_worker_host::dispatch_shared_worker_client_error;
@@ -447,9 +459,9 @@ pub use self::storage_buckets::{
     storage_bucket_indexed_db_storage_key,
 };
 pub(crate) use self::stream_adapter::{
-    cancel_readable_stream, close_stream, enqueue_byte_chunk, error_stream,
+    cancel_readable_stream, close_stream, collect_readable_stream, enqueue_byte_chunk, error_stream,
     readable_stream_disturbed, readable_stream_error, readable_stream_has_pipe_owner, readable_stream_locked,
-    require_internal_stream_value,
+    require_internal_stream_value, tee_body_stream,
 };
 pub(crate) use self::streams::{
     ReadableStreamClonePayload, TransformStreamClonePayload, WritableStreamClonePayload,
@@ -466,8 +478,8 @@ pub(crate) use self::dom_rect_list::new_dom_rect_list;
 pub(crate) use self::trusted_types::trusted_types_lazy_state_materialized;
 pub(crate) use self::trusted_types::{
     TrustedTypesCodeGenerationCheck, check_javascript_url_trusted_types,
-    install_trusted_types_eval_runtime_state, install_trusted_types_runtime_state,
-    trusted_html_string_or_throw, trusted_html_value_string,
+    install_trusted_types_runtime_state, throw_eval_error,
+    trusted_attribute, trusted_attribute_text_or_throw, trusted_document_write_text, trusted_html_string_or_throw, trusted_html_value_string,
     trusted_script_string_for_script_element_execution, trusted_script_string_or_type_error,
     trusted_script_url_string_or_throw, trusted_types_code_generation_check,
 };
@@ -479,15 +491,13 @@ pub use self::web_storage::{
     new_shared_json_web_storage_store, new_shared_web_storage_store,
     web_storage_area_key_for_storage_key, web_storage_partitioned_area_key,
 };
-pub(crate) use self::webassembly_runtime::{
-    set_current_context_webassembly_default_prototype, webassembly_default_prototype_for_context,
-};
+pub(crate) use self::webassembly_runtime::webassembly_default_prototype_for_context;
 pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_event};
 pub(crate) use self::window_events::{
-    WINDOW_EVENT_HANDLER_PROPERTIES, dispatch_window_error_event_with_details,
-    dispatch_window_promise_rejection_event, dispatch_window_report_error_message,
-    set_window_body_onerror_handler_compiled, set_window_onerror_handler_value,
-    window_body_onerror_handler_is_compiled,
+    error_prepare_stack_trace_has_page_hook,
+    dispatch_window_error_event_with_details,
+    clear_standalone_window_event_handlers, dispatch_window_promise_rejection_event,
+    dispatch_window_report_error_message, install_standalone_window_event_handlers, is_window_event_handler_property,
 };
 #[cfg(test)]
 pub(crate) use self::window_lazy_surface::window_lazy_surface_diagnostics;
@@ -515,7 +525,7 @@ pub(super) use super::{
 use crate::web_api_interfaces;
 use anyhow::{Result, anyhow};
 pub(crate) use exposed_interfaces::{
-    ensure_intrinsic_interface_constructor, ensure_intrinsic_interface_prototype,
+    ensure_intrinsic_interface_constructor, ensure_intrinsic_interface_prototype, native_interface_constructor,
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
@@ -550,13 +560,6 @@ pub(crate) fn child_browsing_context_handle_for_current_realm_scope(
     v8::tc_scope!(let scope, scope);
     let global = scope.get_current_context().global(scope);
     if let Some(handle) = get_private_value(scope, global, CHILD_BROWSING_CONTEXT_HANDLE_SLOT)
-        .and_then(|value| self::navigation_window::dom_handle_from_marker_value(scope, value))
-    {
-        return Some(handle);
-    }
-    let key = v8str(scope, CHILD_BROWSING_CONTEXT_HANDLE_SLOT);
-    if let Some(handle) = global
-        .get(scope, key.into())
         .and_then(|value| self::navigation_window::dom_handle_from_marker_value(scope, value))
     {
         return Some(handle);
@@ -685,7 +688,7 @@ pub(in crate::context_bootstrap) fn build_profiled_exposed_interface_template<'s
         "EventSource" => build_constructor_template_with_callback(
             scope,
             spec,
-            worker_unsupported_constructor_callback,
+            crate::network_host::worker_event_source_constructor_callback,
         )?,
         _ => build_constructor_template(scope, spec)?,
     };
@@ -695,19 +698,6 @@ pub(in crate::context_bootstrap) fn build_profiled_exposed_interface_template<'s
         opfs::install_file_system_file_handle_sync_template_binding(scope, template);
     }
     Ok(template)
-}
-
-fn worker_unsupported_constructor_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    _args: v8::FunctionCallbackArguments<'_>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let exception = crate::native_bridge::abort::dom_exception_value(
-        scope,
-        "This constructor is not implemented in dedicated workers yet.",
-        "NotSupportedError",
-    );
-    scope.throw_exception(exception);
 }
 
 #[derive(Default, WebApiObject)]
@@ -722,7 +712,7 @@ pub(in crate::context_bootstrap) struct GlobalCachesAccessorDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerBase64OperationsDeclaration {
     #[webapi(
         method,
@@ -758,13 +748,6 @@ struct WorkerAbortSignalTemplateDeclaration {
     abort_static: (),
 
     #[webapi(
-        static_method = "timeout",
-        length = 1,
-        callback = crate::worker::abort::worker_abort_signal_timeout_callback
-    )]
-    timeout: (),
-
-    #[webapi(
         static_method = "any",
         length = 1,
         callback = crate::worker::abort::worker_abort_signal_any_callback
@@ -772,11 +755,11 @@ struct WorkerAbortSignalTemplateDeclaration {
     any: (),
 
     #[webapi(
-        method = "throwIfAborted",
-        length = 0,
-        callback = crate::worker::abort::worker_abort_signal_throw_if_aborted_callback
+        static_method = "timeout",
+        length = 1,
+        callback = crate::worker::abort::worker_abort_signal_timeout_callback
     )]
-    throw_if_aborted: (),
+    timeout: (),
 
     #[webapi(accessor_property, getter = crate::worker::abort::worker_abort_signal_aborted_getter_function)]
     aborted: (),
@@ -790,6 +773,13 @@ struct WorkerAbortSignalTemplateDeclaration {
         setter = abort_signal_events::onabort_setter
     )]
     onabort: (),
+
+    #[webapi(
+        method = "throwIfAborted",
+        length = 0,
+        callback = crate::worker::abort::worker_abort_signal_throw_if_aborted_callback
+    )]
+    throw_if_aborted: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -819,14 +809,6 @@ struct WorkerAbortControllerTemplateDeclaration {
 struct WorkerGlobalScopeCryptoPrototypeDeclaration {
     #[webapi(accessor_property, getter = worker_crypto_getter_callback)]
     crypto: (),
-}
-
-pub(crate) fn initialize_worker_fetch_realm_state<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _global: v8::Local<'s, v8::Object>,
-) -> Result<()> {
-    crate::network_host::initialize_fetch_realm_helpers(scope)?;
-    Ok(())
 }
 
 pub(crate) fn initialize_worker_crypto_realm_state<'s>(
@@ -1057,8 +1039,9 @@ pub(crate) use runtime_state::{
 };
 pub(crate) use selection_surface::document_get_selection_callback;
 pub(crate) use view_transition_runtime::{
-    document_active_view_transition_getter, document_start_view_transition_callback,
+    document_active_view_transition_getter, document_start_view_transition_callback, element_start_view_transition_callback,
 };
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use web_mcp::model_context_getter as document_model_context_getter;
 
 pub(crate) use svg_runtime::svg_box_animated_length_getter;

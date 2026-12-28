@@ -201,7 +201,7 @@ fn dom_exception_receiver<'s>(
     } else {
         throw_type_error(
             scope,
-            "DOMException getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         None
     }
@@ -214,7 +214,7 @@ fn dom_error_receiver<'s>(
     if web_api_interfaces::DOMError::is_instance(scope, receiver) {
         Some(receiver)
     } else {
-        throw_type_error(scope, "DOMError getter called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         None
     }
 }
@@ -375,7 +375,7 @@ fn dom_exception_subclass_receiver<'s>(
     } else {
         throw_type_error(
             scope,
-            &format!("{interface_name} getter called on incompatible receiver."),
+            "Illegal invocation",
         );
         None
     }
@@ -468,7 +468,12 @@ fn initialize_dom_exception<'s>(
 
 /// 初始化 DOMException 的派生实例，名称即接口名；不记录调用栈，与 Chrome 的这类实例一致。
 pub(super) fn initialize_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Object>, message: &str, interface: &str) {
-    dom_exception_declaration(scope, message, interface).initialize(scope, exception).expect("DOMException declaration should initialize");
+    initialize_named_dom_exception(scope, exception, message, interface, interface);
+}
+
+/// 同 [`initialize_dom_exception_subclass`]，但 `name` 与接口名不同，例如 `RTCError` 的 `OperationError`。
+pub(in crate::context_bootstrap) fn initialize_named_dom_exception<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Object>, message: &str, name: &str, interface: &str) {
+    dom_exception_declaration(scope, message, name).initialize(scope, exception).expect("DOMException declaration should initialize");
     let _ = crate::web_api_interfaces::initialize(scope, exception, interface);
 }
 
@@ -524,7 +529,6 @@ fn initialize_quota_exceeded_error<'s>(
     quota_exceeded_error_declaration(scope, message, quota, requested)
         .initialize(scope, exception)
         .expect("QuotaExceededError declaration should initialize");
-    capture_dom_exception_stack(scope, exception);
 }
 
 fn websocket_error_declaration<'s>(
@@ -636,7 +640,8 @@ pub(crate) fn dom_exception_constructor_callback<'s>(
         return;
     };
     let exception = args.this();
-    initialize_dom_exception(scope, exception, &parsed.message, &parsed.name);
+    // Chrome 只给引擎抛出的 DOMException 记录调用栈，网页自己 new 出来的没有 `stack`。
+    dom_exception_declaration(scope, &parsed.message, &parsed.name).initialize(scope, exception).expect("DOMException declaration should initialize");
     rv.set(args.this().into());
 }
 
@@ -718,7 +723,6 @@ pub(crate) fn initialize_websocket_error<'s>(
     websocket_error_declaration(scope, message, close_code, reason)
         .initialize(scope, exception)
         .expect("WebSocketError declaration should initialize");
-    capture_dom_exception_stack(scope, exception);
 }
 
 pub(crate) fn new_websocket_error_value<'s>(

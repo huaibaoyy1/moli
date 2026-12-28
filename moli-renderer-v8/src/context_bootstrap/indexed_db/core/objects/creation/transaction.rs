@@ -9,9 +9,6 @@ use moli_webapi_declare::WebApiObject;
     enumerable
 )]
 struct IdbTransactionObjectDeclaration<'scope> {
-    #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
-    event_listeners: (),
-
     #[webapi(slot = INDEXED_DB_TRANSACTION_DATABASE_SLOT)]
     db: v8::Local<'scope, v8::Object>,
     #[webapi(slot = INDEXED_DB_TRANSACTION_MODE_SLOT)]
@@ -60,5 +57,8 @@ pub(in crate::context_bootstrap::indexed_db) fn create_transaction_object<'s>(
         handle_raw.is_some(),
         db_key,
     );
+    if mode != TransactionMode::VersionChange {
+        crate::context_bootstrap::indexed_db::begin_indexed_db_database_transaction(scope, db);
+    }
     Some(tx)
 }

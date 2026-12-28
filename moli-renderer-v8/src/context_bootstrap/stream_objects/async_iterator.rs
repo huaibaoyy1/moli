@@ -87,7 +87,7 @@ fn enqueue_iterator_operation<'s>(
 ) {
     let Some(queue) = stream_slot_array(scope, iterator, READABLE_STREAM_ITERATOR_OPERATIONS_SLOT)
     else {
-        reject_iterator_method(scope, rv);
+        reject_iterator_method(scope, rv, kind);
         return;
     };
     let (promise, pending) =
@@ -97,15 +97,15 @@ fn enqueue_iterator_operation<'s>(
         IteratorOperationKind::Next => ITERATOR_OPERATION_NEXT,
         IteratorOperationKind::Return => ITERATOR_OPERATION_RETURN,
     };
-    let _ = operation.set_index(
+    let _ = operation.set_own_index(
         scope,
         ITERATOR_OPERATION_KIND_INDEX,
         v8::Integer::new_from_unsigned(scope, kind).into(),
     );
-    let _ = operation.set_index(scope, ITERATOR_OPERATION_VALUE_INDEX, value);
-    let _ = operation.set_index(scope, ITERATOR_OPERATION_PENDING_INDEX, pending.into());
-    let _ = operation.set_index(scope, ITERATOR_OPERATION_OWNER_INDEX, iterator.into());
-    let _ = queue.set_index(scope, queue.length(), operation.into());
+    let _ = operation.set_own_index(scope, ITERATOR_OPERATION_VALUE_INDEX, value);
+    let _ = operation.set_own_index(scope, ITERATOR_OPERATION_PENDING_INDEX, pending.into());
+    let _ = operation.set_own_index(scope, ITERATOR_OPERATION_OWNER_INDEX, iterator.into());
+    let _ = queue.set_own_index(scope, queue.length(), operation.into());
     pump_readable_stream_async_iterator(scope, iterator);
     rv.set(promise.into());
 }
@@ -113,14 +113,13 @@ fn enqueue_iterator_operation<'s>(
 fn reject_iterator_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
+    kind: IteratorOperationKind,
 ) {
-    let error = moli_v8_util::type_error(
-        scope,
-        v8str(
-            scope,
-            "ReadableStream async iterator method called on incompatible receiver",
-        ),
-    );
+    let message = match kind {
+        IteratorOperationKind::Next => "Failed to execute 'next' on 'AsyncIterator_ReadableStream': Illegal invocation",
+        IteratorOperationKind::Return => "Failed to execute 'return' on 'AsyncIterator_ReadableStream': Illegal invocation",
+    };
+    let error = moli_v8_util::type_error(scope, v8str(scope, message));
     if let Some(promise) = rejected_promise_value(scope, error) {
         rv.set(promise);
     }
@@ -257,7 +256,7 @@ fn shift_iterator_operation<'s>(
     let next = v8::Array::new(scope, 0);
     for index in 1..queue.length() {
         if let Some(entry) = queue.get_index(scope, index) {
-            let _ = next.set_index(scope, next.length(), entry);
+            let _ = next.set_own_index(scope, next.length(), entry);
         }
     }
     set_stream_slot_value(

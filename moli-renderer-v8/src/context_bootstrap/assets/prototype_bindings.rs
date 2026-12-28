@@ -20,7 +20,6 @@ use super::super::{
     media_queries::install_media_query_list_template_bindings,
     media_source::install_media_source_template_bindings,
     message_ports::install_message_port_template_bindings,
-    navigation_callbacks::{document_location_getter, document_location_setter},
     navigation_surface::{install_history_bindings, install_navigation_bindings},
     navigator_runtime::{
         install_navigator_template_bindings, install_screen_template_bindings,
@@ -40,7 +39,6 @@ use super::super::{
     },
     specs::ConstructorSpec,
     speech_synthesis::install_speech_synthesis_template_bindings,
-    storage_access::install_storage_access_template_bindings,
     streams::install_stream_template_bindings,
     style_font_template::install_style_font_template_bindings,
     svg_runtime::install_svg_template_bindings,
@@ -53,7 +51,6 @@ use super::super::{
     webrtc::install_webrtc_template_bindings,
     websocket::{install_websocket_bindings, install_websocket_stream_bindings},
     window_runtime::storage_bucket_caches_getter_callback,
-    window_runtime::storage_bucket_durability_callback,
     window_runtime::storage_bucket_estimate_callback,
     window_runtime::storage_bucket_expires_callback,
     window_runtime::storage_bucket_get_directory_callback,
@@ -99,17 +96,6 @@ struct CssStyleDeclarationTemplateMethodsDeclaration {
     remove_property: (),
     #[webapi(method = "setProperty", length = 2, callback = crate::detached_css_style::style_set_property_callback)]
     set_property: (),
-}
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(interface = web_api_interfaces::HTMLDocument, receiver = web_api_interfaces::Document::is_instance)]
-struct HtmlDocumentTemplateAccessorsDeclaration {
-    #[webapi(
-        accessor_property = "location",
-        getter = document_location_getter,
-        setter = document_location_setter
-    )]
-    location: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -197,11 +183,13 @@ struct DataTransferItemListTemplateMethodsDeclaration {
 
     #[webapi(
         method = "add",
-        length = 2,
+        length = 1,
         callback = super::super::file_api::data_transfer_item_list_add_callback
     )]
     add: (),
 
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(
         method = "item",
         length = 1,
@@ -309,6 +297,8 @@ struct StorageBucketTemplateMethodsDeclaration {
     persist: (),
 }
 
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::StorageBucket)]
 struct StorageBucketExtraMethodsDeclaration {
@@ -316,7 +306,7 @@ struct StorageBucketExtraMethodsDeclaration {
         method = "durability",
         length = 0,
         returns_promise,
-        callback = storage_bucket_durability_callback
+        callback = super::super::window_runtime::storage_bucket_durability_callback
     )]
     durability: (),
 }
@@ -468,7 +458,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
     );
     install_visual_viewport_template_bindings(scope, template, spec.interface.name());
     install_speech_synthesis_template_bindings(scope, template, spec.interface.name());
-    install_storage_access_template_bindings(scope, template, spec.interface.name());
     install_touch_template_bindings(scope, template, spec.interface.name());
     if spec.interface.name() != "Document" { install_view_transition_template_bindings(scope, template, spec.interface.name()); }
     install_web_audio_template_bindings(scope, template, spec.interface.name());
@@ -511,10 +500,6 @@ pub(super) fn install_constructor_template_bindings<'s>(
     install_constructor_constant_template_bindings(scope, template, spec.interface.name());
 
     match spec.interface.name() {
-        "HTMLDocument" => {
-            let proto = template.prototype_template(scope);
-            HtmlDocumentTemplateAccessorsDeclaration::initialize_prototype_template(scope, proto);
-        }
 "XMLHttpRequestEventTarget" => {
             network_host::install_xml_http_request_event_target_bindings(scope, template);
         }
@@ -542,6 +527,7 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "StorageBucket" => {
             let proto = template.prototype_template(scope);
             StorageBucketTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
+            #[cfg(any(test, feature = "test-support"))]
             StorageBucketExtraMethodsDeclaration::initialize_prototype_template(scope, proto);
         }
         "CSSStyleDeclaration" => {

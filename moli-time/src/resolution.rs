@@ -93,7 +93,10 @@ fn clamper() -> TimeClamper {
 pub fn coarsened_monotonic_millis(micros: i64, isolated: bool) -> f64 { clamper().clamp(micros, isolated) as f64 / 1000.0 }
 
 /// 收敛公开的timeOrigin；参数为epoch毫秒及真实隔离能力，返回100/5µs桶上的epoch毫秒，同一输入结果稳定，无错误。
-pub fn coarsened_epoch_millis(epoch_millis: f64, isolated: bool) -> f64 { coarsened_monotonic_millis((epoch_millis * 1000.0).round() as i64, isolated) }
+pub fn coarsened_epoch_millis(epoch_millis: f64, isolated: bool) -> f64 { coarsened_epoch_micros(epoch_millis, isolated) as f64 / 1000.0 }
+
+/// 同 [`coarsened_epoch_millis`]，返回整数微秒；供 Temporal 换算整数纳秒，避免毫秒 double 带来约 ±122 纳秒的尾差。
+pub fn coarsened_epoch_micros(epoch_millis: f64, isolated: bool) -> i64 { clamper().clamp((epoch_millis * 1000.0).round() as i64, isolated) }
 
 /// 计算浏览器高精度相对时间；参数为同一真实/逻辑单调坐标的now及origin微秒和隔离能力，返回非负毫秒，无额外随机尾数。
 pub fn dom_time_from_monotonic_micros(now: i64, origin: i64, isolated: bool) -> f64 { clamper().elapsed(now, origin, isolated) }

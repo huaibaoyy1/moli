@@ -874,7 +874,9 @@ fn child_webassembly_native_values_use_public_intrinsic_prototypes() {
     other[name].prototype.constructor === other[name] &&
     parentConstructors[index].prototype.constructor === parentConstructors[index]);
   results.errorParent = ['CompileError', 'LinkError', 'RuntimeError'].every(name =>
-    Object.getPrototypeOf(wasm[name].prototype) === child.Error.prototype);
+    Object.getPrototypeOf(wasm[name].prototype) === child.Error.prototype &&
+    Object.getPrototypeOf(wasm[name]) === child.Error) &&
+    Object.keys(wasm.Module).join() === 'imports,exports,customSections';
   results.descriptors = names.every(name => {
     const descriptor = Object.getOwnPropertyDescriptor(wasm[name], 'prototype');
     return !descriptor.writable && !descriptor.enumerable && !descriptor.configurable;
@@ -912,7 +914,8 @@ fn child_webassembly_native_values_use_public_intrinsic_prototypes() {
     );
 }
 #[test]
-fn child_webassembly_constructors_use_newtarget_child_realm_default_prototype() {
+fn child_webassembly_constructors_match_chrome_newtarget_prototypes() {
+    // 预期值取自 Chrome 156：除错误类型外，构造器用自己所在窗口的原型，不看 NewTarget 所在窗口。
     let mut vm = new_storage_test_vm("https://child-wasm-newtarget.test/");
 
     let result = vm
@@ -984,7 +987,7 @@ fn child_webassembly_constructors_use_newtarget_child_realm_default_prototype() 
       constructorRealm.WebAssembly !== WebAssembly &&
       newTargetRealm.WebAssembly !== WebAssembly,
     constructorFunctionPrototype:
-      Object.getPrototypeOf(constructorRealm.WebAssembly.Module) ===
+      Object.getPrototypeOf(constructorRealm.WebAssembly.Memory) ===
       constructorRealm.Function.prototype,
     moduleDirect: usesNewTargetDefaultPrototype("Module", bytes, freshNewTarget(undefined)),
     moduleBound: usesNewTargetDefaultPrototype(
@@ -1022,7 +1025,7 @@ fn child_webassembly_constructors_use_newtarget_child_realm_default_prototype() 
 
     assert_eq!(
         result,
-        r#"{"namespaceIsSeparate":true,"constructorFunctionPrototype":true,"moduleDirect":true,"moduleBound":true,"moduleProxy":true,"moduleProxyBound":true,"memoryProxy":true,"compileErrorDirect":true,"moduleTopRealm":true,"moduleIntrinsicSurvivesNamespaceReplacement":true}"#
+        r#"{"namespaceIsSeparate":true,"constructorFunctionPrototype":true,"moduleDirect":false,"moduleBound":false,"moduleProxy":false,"moduleProxyBound":false,"memoryProxy":false,"compileErrorDirect":true,"moduleTopRealm":false,"moduleIntrinsicSurvivesNamespaceReplacement":false}"#
     );
 }
 #[test]

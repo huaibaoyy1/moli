@@ -323,7 +323,7 @@ fn form_control_object_receiver_or_throw<'s>(
         webidl::throw_type_error(scope, "Illegal invocation");
         return None;
     };
-    if is_form_control_handle(unsafe { &*runtime_ptr }, handle, false) {
+    if is_form_control_handle(unsafe { &*runtime_ptr }, handle, true) {
         Some((runtime_ptr, handle))
     } else {
         webidl::throw_type_error(scope, "Illegal invocation");

@@ -148,6 +148,17 @@ impl<'s> ResolvedAbortSignal<'s> {
     }
 }
 
+/// 引擎内部创建中止信号，按当前 Realm 归页面或 Worker 所有；`sources` 中任一信号中止时随之中止。
+///
+/// 不经过网页可改写的 `AbortController` 与 `AbortSignal.any`。
+pub(crate) fn new_abort_signal<'s>(scope: &mut v8::PinScope<'s, '_>, sources: Vec<v8::Local<'s, v8::Object>>) -> Option<v8::Local<'s, v8::Object>> {
+    if context_host_ptr_from_global_bridge(scope).is_some() {
+        crate::native_bridge::abort::new_dependent_signal(scope, sources)
+    } else {
+        crate::worker::abort::new_worker_dependent_signal(scope, sources)
+    }
+}
+
 /// Converts the final AddEventListenerOptions member after capture/once/passive.
 /// A dictionary uses Get, not HasProperty: Proxy traps and inherited getters
 /// must run exactly once, and their original exceptions must escape unchanged.
@@ -170,7 +181,7 @@ pub(crate) fn event_listener_signal_from_options_value<'s>(
         .and_then(|signal| ResolvedAbortSignal::resolve(scope, signal))
         .ok_or_else(|| {
             webidl::WebIdlError::custom_message(
-                "Failed to execute 'addEventListener': options.signal must be an AbortSignal.",
+                "Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'.",
             )
         })?;
     Ok(Some(signal))

@@ -494,7 +494,7 @@ fn crypto_subtle_scalar_and_sequence_arguments_use_webidl_conversion() {
 
     assert_eq!(
         result,
-        r#"["false:sign,verify","Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 1 present.","TypeError","TypeError","64:TypeError:TypeError"]"#
+        r#"["false:sign,verify","Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 1 present.","Failed to execute 'generateKey' on 'SubtleCrypto': The provided value cannot be converted to a sequence.","Failed to execute 'generateKey' on 'SubtleCrypto': Cannot convert a Symbol value to a string","64:Failed to execute 'exportKey' on 'SubtleCrypto': Cannot convert a Symbol value to a string:Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: undefined"]"#
     );
 }
 #[test]
@@ -752,7 +752,7 @@ fn crypto_subtle_key_format_errors_follow_webcrypto_boundaries() {
 
     assert_eq!(
         result,
-        r#"["InvalidAccessError:InvalidAccessError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","NotSupportedError:NotSupportedError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","SyntaxError:SyntaxError:true","SyntaxError:SyntaxError:true","DataError:DataError:true","DataError:DataError:true","DataError:DataError:true","InvalidAccessError:InvalidAccessError:true","InvalidAccessError:InvalidAccessError:true","OperationError:OperationError:true"]"#
+        r#"["InvalidAccessError:Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","InvalidAccessError:The key is not of the expected type:true","InvalidAccessError:The key is not of the expected type:true","InvalidAccessError:The key is not of the expected type:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","NotSupportedError:Unsupported export key format for algorithm:true","InvalidAccessError:The key is not of the expected type:true","InvalidAccessError:The key is not of the expected type:true","InvalidAccessError:The key is not of the expected type:true","InvalidAccessError:The key is not of the expected type:true","SyntaxError:Cannot create a key using the specified key usages.:true","SyntaxError:Usages cannot be empty when creating a key.:true","DataError::true","DataError:The required JWK member \"x\" was missing:true","DataError::true","InvalidAccessError:key.usages does not permit this operation:true","InvalidAccessError:key.usages does not permit this operation:true","OperationError:The length provided for X25519 is too large.:true"]"#
     );
 }
 #[test]
@@ -1004,7 +1004,7 @@ fn crypto_subtle_unimplemented_operations_still_normalize_arguments() {
 
     assert_eq!(
         result,
-        r#"["TypeError","TypeError","TypeError","OperationError","TypeError","OperationError","TypeError","OperationError","InvalidAccessError","InvalidAccessError","resolved","InvalidAccessError","TypeError","TypeError","NotSupportedError","TypeError","NotSupportedError","InvalidAccessError","InvalidAccessError","OperationError","InvalidAccessError","resolved","TypeError","TypeError","TypeError","TypeError","NotSupportedError","NotSupportedError","TypeError","NotSupportedError","TypeError","InvalidAccessError","OperationError","TypeError","NotSupportedError","OperationError"]"#
+        r#"["TypeError","TypeError","TypeError","OperationError","TypeError","InvalidAccessError","TypeError","InvalidAccessError","InvalidAccessError","InvalidAccessError","resolved","InvalidAccessError","TypeError","TypeError","NotSupportedError","TypeError","NotSupportedError","InvalidAccessError","InvalidAccessError","OperationError","InvalidAccessError","resolved","TypeError","TypeError","TypeError","TypeError","NotSupportedError","NotSupportedError","TypeError","NotSupportedError","TypeError","InvalidAccessError","OperationError","TypeError","NotSupportedError","OperationError"]"#
     );
 }
 #[test]
@@ -1082,6 +1082,6 @@ fn crypto_subtle_import_key_product_resource_limits_reject_large_key_data() {
 
     assert_eq!(
         result,
-        r#"["OperationError","false","OperationError","OperationError","false"]"#
+        r#"["OperationError","true","OperationError","OperationError","false"]"#
     );
 }

@@ -10,8 +10,7 @@ use crate::{
     native_bridge::document::{
         AdoptedStyleSheetsArrayOwner, detached_native_handle_for_runtime,
         detached_shadow_root_active_element_value, detached_shadow_root_for_host,
-        install_adopted_style_sheets_array_mutation_methods,
-        normalize_adopted_style_sheets_assignment,
+        adopted_style_sheets_array, adopted_style_sheets_from_assignment, adopted_style_sheets_proxy, replace_adopted_style_sheets,
     },
     native_bridge::{DomHandle, set_wrapped_handle_or_null_for_receiver, wrapped_handle_value},
     util::{
@@ -69,7 +68,7 @@ fn set_array_contents<'s>(
     values: &[v8::Local<'s, v8::Value>],
 ) {
     for (index, value) in values.iter().enumerate() {
-        let _ = array.set_index(scope, index as u32, *value);
+        let _ = array.set_own_index(scope, index as u32, *value);
     }
     let mut index = values.len() as u32;
     while index < array.length() {
@@ -106,11 +105,8 @@ fn sync_shadow_root_style_sheets<'s>(
         let Some(wrapper) = node_wrapper_from_handle(scope, sheet_handle) else {
             continue;
         };
-        let Some(sheet) = wrapper.get(scope, v8str(scope, "sheet").into()) else {
-            continue;
-        };
-        if !sheet.is_null_or_undefined() {
-            sheets.push(sheet);
+        if let Some(sheet) = crate::native_bridge::element::style_sheet_for_element(scope, wrapper) {
+            sheets.push(sheet.into());
         }
     }
     set_style_sheet_list_contents(scope, list, &sheets);
@@ -218,13 +214,10 @@ fn get_shadow_root_adopted_style_sheets_for_receiver<'s>(
         handle,
         holder,
     );
-    if let Some(existing) = get_private_value(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT)
-        && !existing.is_undefined()
-    {
-        rv.set(existing);
-        return;
+    let array = adopted_style_sheets_array(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT, AdoptedStyleSheetsArrayOwner::ShadowRoot(handle));
+    if let Some(proxy) = adopted_style_sheets_proxy(scope, array) {
+        rv.set(proxy);
     }
-    rv.set_undefined();
 }
 
 pub(crate) fn ensure_shadow_root_adopted_style_sheets_initialized<'s>(
@@ -233,7 +226,6 @@ pub(crate) fn ensure_shadow_root_adopted_style_sheets_initialized<'s>(
     handle: crate::document_runtime::DomHandle,
     holder: v8::Local<'s, v8::Object>,
 ) {
-    let array = v8::Array::new(scope, 0);
     if let Some(existing) = get_private_value(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT)
         && !existing.is_undefined()
     {
@@ -251,18 +243,8 @@ pub(crate) fn ensure_shadow_root_adopted_style_sheets_initialized<'s>(
         }
         return;
     }
-    install_adopted_style_sheets_array_mutation_methods(
-        scope,
-        array,
-        AdoptedStyleSheetsArrayOwner::ShadowRoot(handle),
-    );
+    let array = adopted_style_sheets_array(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT, AdoptedStyleSheetsArrayOwner::ShadowRoot(handle));
     populate_declarative_adopted_style_sheets(scope, runtime, handle, array);
-    set_private_value(
-        scope,
-        holder,
-        SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT,
-        array.into(),
-    );
     sync_css_style_sheet_shadow_root_adopted_owner_tracking(scope, array.into(), handle);
 }
 
@@ -290,26 +272,10 @@ pub(crate) fn clear_shadow_root_adopted_style_sheets(
         && let Ok(array) = v8::Local::<v8::Array>::try_from(existing)
     {
         set_array_contents(scope, array, &[]);
-        install_adopted_style_sheets_array_mutation_methods(
-            scope,
-            array,
-            AdoptedStyleSheetsArrayOwner::ShadowRoot(handle),
-        );
         sync_css_style_sheet_shadow_root_adopted_owner_tracking(scope, array.into(), handle);
         return;
     }
-    let array = v8::Array::new(scope, 0);
-    install_adopted_style_sheets_array_mutation_methods(
-        scope,
-        array,
-        AdoptedStyleSheetsArrayOwner::ShadowRoot(handle),
-    );
-    set_private_value(
-        scope,
-        holder,
-        SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT,
-        array.into(),
-    );
+    let array = adopted_style_sheets_array(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT, AdoptedStyleSheetsArrayOwner::ShadowRoot(handle));
     sync_css_style_sheet_shadow_root_adopted_owner_tracking(scope, array.into(), handle);
 }
 
@@ -576,20 +542,11 @@ pub(crate) fn css_module_sheet_for_url<'s>(
     css_text: Option<&str>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let global = scope.get_current_context().global(scope);
-    let cache_key = v8str(scope, CSS_MODULE_SHEET_CACHE_SLOT);
-    let cache = global
-        .get(scope, cache_key.into())
+    let cache = get_private_value(scope, global, CSS_MODULE_SHEET_CACHE_SLOT)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .unwrap_or_else(|| {
             let cache = new_null_prototype_object(scope);
-            let _ = global.define_own_property(
-                scope,
-                cache_key.into(),
-                cache.into(),
-                v8::PropertyAttribute::DONT_ENUM
-                    | v8::PropertyAttribute::DONT_DELETE
-                    | v8::PropertyAttribute::READ_ONLY,
-            );
+            set_private_value(scope, global, CSS_MODULE_SHEET_CACHE_SLOT, cache.into());
             cache
         });
     let url_key = v8_string(scope, url)?;
@@ -653,30 +610,16 @@ fn set_shadow_root_adopted_style_sheets_for_receiver<'s>(
         .dom_host()
         .node(handle)
         .and_then(crate::dom::native::Node::owner_document);
-    let Some(next_array) = normalize_adopted_style_sheets_assignment(
-        scope,
-        value,
-        AdoptedStyleSheetsArrayOwner::ShadowRoot(handle),
-        owner_document,
-    ) else {
+    let Some(sheets) = adopted_style_sheets_from_assignment(scope, value, "ShadowRoot", owner_document) else {
         return;
     };
-    let next_value = next_array.into();
-    let installations = adopted_style_sheet_installations_from_value(scope, next_value);
-    if let Some(previous) = get_private_value(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT)
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    {
-        clear_css_style_sheet_shadow_root_adopted_owner_tracking(scope, previous, handle);
-    }
-    set_private_value(
-        scope,
-        holder,
-        SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT,
-        next_value,
-    );
+    let array = adopted_style_sheets_array(scope, holder, SHADOW_ROOT_ADOPTED_STYLE_SHEETS_SLOT, AdoptedStyleSheetsArrayOwner::ShadowRoot(handle));
+    clear_css_style_sheet_shadow_root_adopted_owner_tracking(scope, array.into(), handle);
+    replace_adopted_style_sheets(scope, array, &sheets);
+    let installations = adopted_style_sheet_installations_from_value(scope, array.into());
     unsafe { &mut *runtime_ptr }
         .set_shadow_root_adopted_style_sheet_installations(handle, installations);
-    sync_css_style_sheet_shadow_root_adopted_owner_tracking(scope, next_array.into(), handle);
+    sync_css_style_sheet_shadow_root_adopted_owner_tracking(scope, array.into(), handle);
 }
 
 fn shadow_root_adopted_style_base_url(

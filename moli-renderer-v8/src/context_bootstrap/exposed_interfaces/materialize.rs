@@ -148,6 +148,11 @@ pub(crate) fn ensure_intrinsic_interface_constructor<'s>(
         .map_err(|_| anyhow!("intrinsic constructor `{name}` is not a Function"))
 }
 
+/// 引擎内部创建平台对象时取接口构造器；页面改写或删除 `window.X` 不影响结果，也不会被页面察觉。取不到时返回 `None`。
+pub(crate) fn native_interface_constructor<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str) -> Option<v8::Local<'s, v8::Function>> {
+    ensure_intrinsic_interface_constructor(scope, name).ok()
+}
+
 pub(crate) fn build_intrinsic_interface_instance<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     name: &str,
@@ -298,7 +303,7 @@ fn finish_materialized_interface<'s>(
     };
     // Like Blink's ConstructorForTypeSlowCase, finish every fallible binding
     // installation before publishing the interface in the per-context cache.
-    finalize_materialized_interface(scope, metadata.name, constructor, constructor_prototype)?;
+    finalize_materialized_interface(scope, registry.profile(), metadata.name, constructor, constructor_prototype)?;
     crate::context_bootstrap::constructor_lengths::apply_constructor_length(scope, metadata.name, constructor);
     realm.publish_ready(
         scope,

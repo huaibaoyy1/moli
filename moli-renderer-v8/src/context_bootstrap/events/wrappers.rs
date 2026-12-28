@@ -125,6 +125,15 @@ pub(in crate::context_bootstrap) fn event_value_attribute_getter<'s>(
     };
     if value.is_undefined() && args.data().strict_equals(v8str(scope, "sourceCapabilities").into()) { rv.set_null(); return; }
     if value.is_undefined() && args.data().strict_equals(v8str(scope, "which").into()) { rv.set_uint32(0); return; }
+    if value.is_undefined() {
+        // 构造时没有写入的成员按接口缺省值返回。
+        match args.data().to_rust_string_lossy(scope).as_str() {
+            "persistentDeviceId" | "wheelDeltaX" | "wheelDeltaY" | "wheelDelta" => return rv.set_uint32(0),
+            "momentum" => return rv.set_bool(false),
+            "dataTransfer" | "userActivation" => return rv.set_null(),
+            _ => {}
+        }
+    }
     rv.set(value);
 }
 

@@ -55,7 +55,7 @@ pub(crate) fn crypto_subtle_cipher_operation_callback<'s>(
         return;
     }
     let Ok(key) = subtle_crypto_key_arg(scope, args, 1) else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(1));
         return;
     };
     let data_preflight = buffer_source_value_can_be_detached_to_empty(args.get(2));
@@ -63,13 +63,19 @@ pub(crate) fn crypto_subtle_cipher_operation_callback<'s>(
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(algorithm_name) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let algorithm_name = match key_algorithm(&name, required_usage) {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
     if algorithm_name == WebCryptoKeyAlgorithm::RsaOaep {
         let label = match rsa_oaep_operation_label_rejection(scope, args.get(0)) {
@@ -142,18 +148,20 @@ pub(crate) fn crypto_subtle_cipher_operation_callback<'s>(
                     params,
                 },
                 Err(rejection) => {
+                    let rejection = symmetric_operation_rejection(scope, key, algorithm_name, required_usage, rejection);
                     promise.reject_webcrypto(scope, rejection);
                     return;
                 }
             }
         }
         _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
+            promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm_name), required_usage));
             return;
         }
     };
     if !crypto_key_can_run_symmetric_operation(scope, key, algorithm.algorithm, required_usage) {
-        promise.reject_webcrypto(scope, WebCryptoRejection::InvalidAccess);
+        let rejection = key_mismatch_rejection(scope, key, algorithm.algorithm);
+        promise.reject_webcrypto(scope, rejection);
         return;
     }
     let Some(key_bytes) = crypto_key_bytes(scope, key) else {
@@ -201,32 +209,37 @@ pub(crate) fn crypto_subtle_wrap_operation_callback<'s>(
     if !subtle_crypto_receiver_is_valid(scope, args, rv) {
         return;
     }
-    let Ok(format) =
-        subtle_required_arg::<webidl::DomString>(scope, args, 0, "SubtleCrypto.wrapKey")
-    else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
-        return;
+    let format = match subtle_required_arg::<webidl::DomString>(scope, args, 0, "SubtleCrypto.wrapKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let format = format.0;
-    if !subtle_key_format_is_valid(&format) {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
-        return;
-    }
     let Ok(key) = subtle_crypto_key_arg(scope, args, 1) else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(1));
         return;
     };
     let Ok(wrapping_key) = subtle_crypto_key_arg(scope, args, 2) else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(2));
         return;
     };
+    // 两个密钥参数的类型检查先于密钥格式的取值检查。
+    if !subtle_key_format_is_valid(&format) {
+        throw_invalid_key_format(scope, &format);
+        return;
+    }
     let Some(promise) = PendingCryptoPromise::new(scope, rv) else {
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(wrapping_name) = crypto_algorithm_name(scope, args.get(3)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let wrapping_name = match crypto_algorithm_name(scope, args.get(3)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
     if wrapping_name.parse::<WebCryptoKeyAlgorithm>() == Ok(WebCryptoKeyAlgorithm::RsaOaep) {
         let label = match rsa_oaep_operation_label_rejection(scope, args.get(3)) {
@@ -268,10 +281,8 @@ pub(crate) fn crypto_subtle_wrap_operation_callback<'s>(
         );
         return;
     }
-    let wrapping_algorithm = match wrapping_name
-        .parse::<WebCryptoKeyAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)
-        .and_then(validate_symmetric_wrapping_algorithm_rejection)
+    let wrapping_algorithm = match key_algorithm(&wrapping_name, "wrapKey")
+        .and_then(|algorithm| validate_symmetric_wrapping_algorithm_rejection(algorithm, "wrapKey"))
     {
         Ok(algorithm) => algorithm,
         Err(rejection) => {
@@ -279,19 +290,21 @@ pub(crate) fn crypto_subtle_wrap_operation_callback<'s>(
             return;
         }
     };
-    if !crypto_key_can_run_symmetric_operation(scope, wrapping_key, wrapping_algorithm, "wrapKey") {
-        promise.reject_webcrypto(scope, WebCryptoRejection::InvalidAccess);
-        return;
-    }
     let wrapping_params =
         match normalize_symmetric_wrapping_params_rejection(scope, args.get(3), wrapping_algorithm)
         {
             Ok(params) => params,
             Err(rejection) => {
+                let rejection = symmetric_operation_rejection(scope, wrapping_key, wrapping_algorithm, "wrapKey", rejection);
                 promise.reject_webcrypto(scope, rejection);
                 return;
             }
         };
+    if !crypto_key_can_run_symmetric_operation(scope, wrapping_key, wrapping_algorithm, "wrapKey") {
+        let rejection = key_mismatch_rejection(scope, wrapping_key, wrapping_algorithm);
+        promise.reject_webcrypto(scope, rejection);
+        return;
+    }
     let target_snapshot = match snapshot_key_material_for_wrap_rejection(scope, key, &format) {
         Ok(snapshot) => snapshot,
         Err(rejection) => {
@@ -338,14 +351,15 @@ pub(crate) fn crypto_subtle_unwrap_operation_callback<'s>(
     if !subtle_crypto_receiver_is_valid(scope, args, rv) {
         return;
     }
-    let Ok(format) =
-        subtle_required_arg::<webidl::DomString>(scope, args, 0, "SubtleCrypto.unwrapKey")
-    else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
-        return;
+    let format = match subtle_required_arg::<webidl::DomString>(scope, args, 0, "SubtleCrypto.unwrapKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     if !subtle_key_format_is_valid(&format.0) {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        throw_invalid_key_format(scope, &format.0);
         return;
     }
     // WebIDL rejects a non-BufferSource wrapped payload before the operation
@@ -354,32 +368,39 @@ pub(crate) fn crypto_subtle_unwrap_operation_callback<'s>(
     // been normalized. Keep those two phases separate so getter side effects
     // see the same ordering as Chromium.
     if !buffer_source_value_is_acceptable(args.get(1)) {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::BufferArgument);
         return;
     }
     let Ok(unwrapping_key) = subtle_crypto_key_arg(scope, args, 2) else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::key_argument(2));
         return;
     };
-    let Ok(extractable) =
-        subtle_required_arg::<webidl::Boolean>(scope, args, 5, "SubtleCrypto.unwrapKey")
-    else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
-        return;
+    let extractable = match subtle_required_arg::<webidl::Boolean>(scope, args, 5, "SubtleCrypto.unwrapKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
-    let Ok(key_usages) = subtle_key_usages_arg(scope, args, 6, "SubtleCrypto.unwrapKey") else {
-        set_rejected_webcrypto_promise(scope, rv, WebCryptoRejection::Type);
-        return;
+    let key_usages = match subtle_key_usages_arg(scope, args, 6, "SubtleCrypto.unwrapKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let Some(promise) = PendingCryptoPromise::new(scope, rv) else {
         rv.set(v8::undefined(scope).into());
         return;
     };
-    let Some(unwrap_name) = crypto_algorithm_name(scope, args.get(3)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let unwrap_name = match crypto_algorithm_name(scope, args.get(3)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let import_task = match normalize_unwrapped_key_import_task_rejection(
+    let import_task = match normalize_key_import_task(
         scope,
         &format.0,
         args.get(4),
@@ -445,10 +466,8 @@ pub(crate) fn crypto_subtle_unwrap_operation_callback<'s>(
         resolve_crypto_key_payload(scope, &promise, unwrapped_payload);
         return;
     }
-    let unwrap_algorithm = match unwrap_name
-        .parse::<WebCryptoKeyAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)
-        .and_then(validate_symmetric_wrapping_algorithm_rejection)
+    let unwrap_algorithm = match key_algorithm(&unwrap_name, "unwrapKey")
+        .and_then(|algorithm| validate_symmetric_wrapping_algorithm_rejection(algorithm, "unwrapKey"))
     {
         Ok(algorithm) => algorithm,
         Err(rejection) => {
@@ -456,19 +475,20 @@ pub(crate) fn crypto_subtle_unwrap_operation_callback<'s>(
             return;
         }
     };
-    if !crypto_key_can_run_symmetric_operation(scope, unwrapping_key, unwrap_algorithm, "unwrapKey")
-    {
-        promise.reject_webcrypto(scope, WebCryptoRejection::InvalidAccess);
-        return;
-    }
     let unwrap_params =
         match normalize_symmetric_wrapping_params_rejection(scope, args.get(3), unwrap_algorithm) {
             Ok(params) => params,
             Err(rejection) => {
+                let rejection = symmetric_operation_rejection(scope, unwrapping_key, unwrap_algorithm, "unwrapKey", rejection);
                 promise.reject_webcrypto(scope, rejection);
                 return;
             }
         };
+    if !crypto_key_can_run_symmetric_operation(scope, unwrapping_key, unwrap_algorithm, "unwrapKey") {
+        let rejection = key_mismatch_rejection(scope, unwrapping_key, unwrap_algorithm);
+        promise.reject_webcrypto(scope, rejection);
+        return;
+    }
     let Some(unwrapping_key_bytes) = crypto_key_bytes(scope, unwrapping_key) else {
         promise.reject_webcrypto(scope, WebCryptoRejection::Type);
         return;
@@ -504,55 +524,51 @@ pub(crate) fn crypto_subtle_unwrap_operation_callback<'s>(
     }
 }
 
-pub(crate) fn normalize_unwrapped_key_import_task_rejection<'s>(
+pub(crate) fn normalize_key_import_task<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     format: &str,
     algorithm: v8::Local<'s, v8::Value>,
     extractable: bool,
     usages: Vec<String>,
-) -> Result<UnwrappedKeyImportTask, WebCryptoRejection> {
-    let Some(name) = crypto_algorithm_name(scope, algorithm) else {
-        return Err(WebCryptoRejection::Type);
-    };
-    let parsed = name
-        .parse::<WebCryptoKeyAlgorithm>()
-        .map_err(|_| WebCryptoRejection::NotSupported)?;
+) -> Result<KeyImportTask, WebCryptoRejection> {
+    let name = crypto_algorithm_name(scope, algorithm)?;
+    let parsed = key_algorithm(&name, "importKey")?;
     let algorithm = match parsed {
         WebCryptoKeyAlgorithm::AesCbc
         | WebCryptoKeyAlgorithm::AesCtr
         | WebCryptoKeyAlgorithm::AesGcm
-        | WebCryptoKeyAlgorithm::AesKw => UnwrappedKeyImportAlgorithm::Aes(parsed),
-        WebCryptoKeyAlgorithm::Chacha20Poly1305 => UnwrappedKeyImportAlgorithm::Chacha20Poly1305,
+        | WebCryptoKeyAlgorithm::AesKw => KeyImportAlgorithm::Aes(parsed),
+        WebCryptoKeyAlgorithm::Chacha20Poly1305 => KeyImportAlgorithm::Chacha20Poly1305,
         WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => {
-            UnwrappedKeyImportAlgorithm::Kdf(parsed)
+            KeyImportAlgorithm::Kdf(parsed)
         }
         WebCryptoKeyAlgorithm::Hmac => {
-            UnwrappedKeyImportAlgorithm::Hmac(hmac_import_params_rejection(scope, algorithm)?)
+            KeyImportAlgorithm::Hmac(hmac_import_params_rejection(scope, algorithm)?)
         }
-        WebCryptoKeyAlgorithm::X25519 => UnwrappedKeyImportAlgorithm::X25519,
+        WebCryptoKeyAlgorithm::X25519 => KeyImportAlgorithm::X25519,
         WebCryptoKeyAlgorithm::RsaOaep
         | WebCryptoKeyAlgorithm::RsaPss
-        | WebCryptoKeyAlgorithm::RsassaPkcs1V15 => UnwrappedKeyImportAlgorithm::Rsa {
+        | WebCryptoKeyAlgorithm::RsassaPkcs1V15 => KeyImportAlgorithm::Rsa {
             algorithm: parsed,
             hash: rsa_import_hash_rejection(scope, algorithm)?,
         },
         WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa => {
-            let Some(algorithm_object) = algorithm.to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, algorithm) else {
                 return Err(WebCryptoRejection::Type);
             };
-            UnwrappedKeyImportAlgorithm::Ec {
+            KeyImportAlgorithm::Ec {
                 algorithm: parsed,
-                curve: ec_named_curve_param(scope, algorithm_object)?,
+                curve: ec_named_curve_param(scope, algorithm_object, "EcKeyImportParams")?,
             }
         }
         WebCryptoKeyAlgorithm::Ed25519
         | WebCryptoKeyAlgorithm::Ed448
-        | WebCryptoKeyAlgorithm::X448 => UnwrappedKeyImportAlgorithm::Okp {
+        | WebCryptoKeyAlgorithm::X448 => KeyImportAlgorithm::Okp {
             algorithm: parsed,
             curve: required_okp_curve_for_algorithm_rejection(parsed)?,
         },
     };
-    Ok(UnwrappedKeyImportTask {
+    Ok(KeyImportTask {
         format: format.to_owned(),
         algorithm,
         extractable,
@@ -560,14 +576,14 @@ pub(crate) fn normalize_unwrapped_key_import_task_rejection<'s>(
     })
 }
 
-pub(crate) struct UnwrappedKeyImportTask {
+pub(crate) struct KeyImportTask {
     format: String,
-    algorithm: UnwrappedKeyImportAlgorithm,
+    algorithm: KeyImportAlgorithm,
     extractable: bool,
     usages: Vec<String>,
 }
 
-pub(crate) enum UnwrappedKeyImportAlgorithm {
+pub(crate) enum KeyImportAlgorithm {
     Aes(WebCryptoKeyAlgorithm),
     Chacha20Poly1305,
     Kdf(WebCryptoKeyAlgorithm),
@@ -618,42 +634,61 @@ pub(crate) fn import_key_data_from_unwrapped_material(
 }
 
 pub(crate) fn crypto_key_payload_from_unwrapped_material(
-    task: UnwrappedKeyImportTask,
+    task: KeyImportTask,
     key_bytes: Vec<u8>,
 ) -> Result<CryptoKeyClonePayload, WebCryptoRejection> {
     let key_data = import_key_data_from_unwrapped_material(&task.format, key_bytes)?;
+    import_key_payload(task, key_data)
+}
+
+/// 导入已规范化的密钥。密钥内容先于空用途检查，与 Chrome 的报错先后一致。
+pub(crate) fn import_key_payload(
+    task: KeyImportTask,
+    key_data: ImportKeyData,
+) -> Result<CryptoKeyClonePayload, WebCryptoRejection> {
+    let payload = import_key_material(task, key_data)?;
+    if payload.key_type != "public" && payload.usages.is_empty() {
+        return Err(WebCryptoRejection::EmptyUsages);
+    }
+    Ok(payload)
+}
+
+fn import_key_material(
+    task: KeyImportTask,
+    key_data: ImportKeyData,
+) -> Result<CryptoKeyClonePayload, WebCryptoRejection> {
     match task.algorithm {
-        UnwrappedKeyImportAlgorithm::Aes(algorithm) => import_aes_key_payload(
+        KeyImportAlgorithm::Aes(algorithm) => import_aes_key_payload(
             key_data,
             &task.format,
             algorithm,
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::Kdf(algorithm) => import_kdf_key_payload(
+        KeyImportAlgorithm::Kdf(algorithm) => import_kdf_key_payload(
             key_data,
             &task.format,
             algorithm,
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::Chacha20Poly1305 => import_chacha20_poly1305_key_payload(
+        KeyImportAlgorithm::Chacha20Poly1305 => import_chacha20_poly1305_key_payload(
             key_data,
             &task.format,
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::Hmac(params) => import_hmac_key_payload(
+        KeyImportAlgorithm::Hmac(params) => import_hmac_key_payload(
             key_data,
             &task.format,
             params,
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::X25519 => {
+        KeyImportAlgorithm::X25519 => {
             import_x25519_key_payload(key_data, &task.format, task.extractable, task.usages)
         }
-        UnwrappedKeyImportAlgorithm::Rsa { algorithm, hash } => import_rsa_key_payload(
+        KeyImportAlgorithm::Rsa { algorithm, hash } => import_rsa_key_payload(
             key_data,
             &task.format,
             algorithm,
@@ -661,7 +696,7 @@ pub(crate) fn crypto_key_payload_from_unwrapped_material(
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::Ec { algorithm, curve } => import_ec_key_payload(
+        KeyImportAlgorithm::Ec { algorithm, curve } => import_ec_key_payload(
             key_data,
             &task.format,
             algorithm,
@@ -669,7 +704,7 @@ pub(crate) fn crypto_key_payload_from_unwrapped_material(
             task.extractable,
             task.usages,
         ),
-        UnwrappedKeyImportAlgorithm::Okp { algorithm, curve } => import_okp_key_payload(
+        KeyImportAlgorithm::Okp { algorithm, curve } => import_okp_key_payload(
             key_data,
             &task.format,
             algorithm,
@@ -691,28 +726,25 @@ pub(crate) fn import_aes_key_payload(
         "raw" | "raw-secret" => match key_data {
             ImportKeyData::Bytes(bytes) => {
                 if key_usages_contain_invalid(algorithm_name, "secret", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                    return Err(WebCryptoRejection::InvalidUsages);
                 }
                 bytes
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => {
                 if key_usages_contain_invalid(algorithm_name, "secret", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                    return Err(WebCryptoRejection::InvalidUsages);
                 }
                 import_aes_jwk(*value, algorithm_name, extractable, &usages)?
             }
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        "spki" | "pkcs8" => return Err(WebCryptoRejection::NotSupported),
-        _ => return Err(WebCryptoRejection::NotSupported),
+        "spki" | "pkcs8" => return Err(WebCryptoRejection::ImportFormat),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
-    let length_bits = validate_aes_key_bytes(&key_bytes).map_err(WebCryptoRejection::from)?;
-    if usages.is_empty() {
-        return Err(WebCryptoRejection::Syntax);
-    }
+    let length_bits = imported_aes_key_length_bits(&key_bytes)?;
     Ok(CryptoKeyClonePayload {
         key_type: "secret".to_owned(),
         algorithm: CryptoKeyAlgorithmClonePayload {
@@ -743,11 +775,11 @@ pub(crate) fn import_chacha20_poly1305_key_payload(
                     "secret",
                     &usages,
                 ) {
-                    return Err(WebCryptoRejection::Syntax);
+                    return Err(WebCryptoRejection::InvalidUsages);
                 }
                 bytes
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => {
@@ -756,19 +788,16 @@ pub(crate) fn import_chacha20_poly1305_key_payload(
                     "secret",
                     &usages,
                 ) {
-                    return Err(WebCryptoRejection::Syntax);
+                    return Err(WebCryptoRejection::InvalidUsages);
                 }
                 import_chacha20_poly1305_jwk(*value, extractable, &usages)?
             }
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        "raw" | "spki" | "pkcs8" => return Err(WebCryptoRejection::NotSupported),
-        _ => return Err(WebCryptoRejection::NotSupported),
+        "raw" | "spki" | "pkcs8" => return Err(WebCryptoRejection::ImportFormat),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     validate_chacha20_poly1305_key_bytes(&key_bytes).map_err(WebCryptoRejection::from)?;
-    if usages.is_empty() {
-        return Err(WebCryptoRejection::Syntax);
-    }
     Ok(CryptoKeyClonePayload {
         key_type: "secret".to_owned(),
         algorithm: CryptoKeyAlgorithmClonePayload {
@@ -785,20 +814,6 @@ pub(crate) fn import_chacha20_poly1305_key_payload(
     })
 }
 
-pub(crate) fn import_chacha20_poly1305_key<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    key_data: ImportKeyData,
-    format: &str,
-    extractable: bool,
-    usages: &[String],
-    promise: &PendingCryptoPromise<'s>,
-) {
-    match import_chacha20_poly1305_key_payload(key_data, format, extractable, usages.to_vec()) {
-        Ok(payload) => resolve_crypto_key_payload(scope, promise, payload),
-        Err(rejection) => promise.reject_webcrypto(scope, rejection),
-    }
-}
-
 pub(crate) fn import_kdf_key_payload(
     key_data: ImportKeyData,
     format: &str,
@@ -809,18 +824,18 @@ pub(crate) fn import_kdf_key_payload(
     let key_bytes = match format {
         "raw" | "raw-secret" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "secret", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "secret", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 if extractable {
-                    return Err(WebCryptoRejection::Syntax);
+                    return Err(WebCryptoRejection::ExtractableKdf);
                 }
                 bytes
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
-        "jwk" | "spki" | "pkcs8" => return Err(WebCryptoRejection::NotSupported),
-        _ => return Err(WebCryptoRejection::NotSupported),
+        "jwk" | "spki" | "pkcs8" => return Err(WebCryptoRejection::ImportFormat),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     Ok(CryptoKeyClonePayload {
         key_type: "secret".to_owned(),
@@ -848,24 +863,24 @@ pub(crate) fn import_hmac_key_payload(
     let key_bytes = match format {
         "raw" | "raw-secret" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::Hmac, "secret", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(WebCryptoKeyAlgorithm::Hmac, "secret", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 bytes
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::Hmac, "secret", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(WebCryptoKeyAlgorithm::Hmac, "secret", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 import_hmac_jwk(*value, params.hash, extractable, &usages)?
             }
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        "spki" | "pkcs8" => return Err(WebCryptoRejection::NotSupported),
-        _ => return Err(WebCryptoRejection::NotSupported),
+        "spki" | "pkcs8" => return Err(WebCryptoRejection::ImportFormat),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     let (key_bytes, length_bits) = validate_hmac_import_key_bytes(key_bytes, params.length_bits)
         .map_err(WebCryptoRejection::from)?;
@@ -894,49 +909,49 @@ pub(crate) fn import_x25519_key_payload(
     let imported = match format {
         "raw" | "raw-public" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::X25519, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(WebCryptoKeyAlgorithm::X25519, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 X25519ImportedKey::Public(
                     import_x25519_raw_public_key(&bytes).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "spki" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::X25519, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(WebCryptoKeyAlgorithm::X25519, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 X25519ImportedKey::Public(
                     import_x25519_spki_public_key(&bytes).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "pkcs8" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(WebCryptoKeyAlgorithm::X25519, "private", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(WebCryptoKeyAlgorithm::X25519, "private", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 X25519ImportedKey::Private(
                     import_x25519_pkcs8_private_key(&bytes).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => import_x25519_jwk(*value, extractable, &usages)?,
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        _ => return Err(WebCryptoRejection::NotSupported),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     let (key_type, key_bytes) = match imported {
         X25519ImportedKey::Public(public_key) => ("public", public_key.to_vec()),
         X25519ImportedKey::Private(private_key) => ("private", private_key.as_ref().to_vec()),
     };
-    if !key_usages_are_valid(WebCryptoKeyAlgorithm::X25519, key_type, &usages) {
-        return Err(WebCryptoRejection::Syntax);
+    if key_usages_contain_invalid(WebCryptoKeyAlgorithm::X25519, key_type, &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
     }
     Ok(CryptoKeyClonePayload {
         key_type: key_type.to_owned(),
@@ -965,33 +980,33 @@ pub(crate) fn import_rsa_key_payload(
     let imported = match format {
         "spki" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 RsaImportedKey::Public(
                     import_rsa_spki_public_key(&bytes).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "pkcs8" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "private", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "private", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 RsaImportedKey::Private(
                     import_rsa_pkcs8_private_key(&bytes).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => {
                 import_rsa_jwk(*value, algorithm_name, hash, extractable, &usages)?
             }
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        _ => return Err(WebCryptoRejection::NotSupported),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     let (key_type, key_bytes, modulus_length_bits, public_exponent) = match imported {
         RsaImportedKey::Public(public_key) => (
@@ -1007,8 +1022,8 @@ pub(crate) fn import_rsa_key_payload(
             private_key.public_exponent,
         ),
     };
-    if !key_usages_are_valid(algorithm_name, key_type, &usages) {
-        return Err(WebCryptoRejection::Syntax);
+    if key_usages_contain_invalid(algorithm_name, key_type, &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
     }
     Ok(CryptoKeyClonePayload {
         key_type: key_type.to_owned(),
@@ -1037,44 +1052,44 @@ pub(crate) fn import_ec_key_payload(
     let imported = match format {
         "raw" | "raw-public" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 EcImportedKey::Public(
                     import_ec_raw_public_key(&bytes, curve).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "spki" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 EcImportedKey::Public(
                     import_ec_spki_public_key(&bytes, curve).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "pkcs8" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "private", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "private", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 EcImportedKey::Private(
                     import_ec_pkcs8_private_key(&bytes, curve).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => {
                 import_ec_jwk(*value, algorithm_name, curve, extractable, &usages)?
             }
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        _ => return Err(WebCryptoRejection::NotSupported),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     let (key_type, key_bytes, curve) = match imported {
         EcImportedKey::Public(public_key) => ("public", public_key.key_bytes, public_key.curve),
@@ -1084,8 +1099,8 @@ pub(crate) fn import_ec_key_payload(
             private_key.curve,
         ),
     };
-    if !key_usages_are_valid(algorithm_name, key_type, &usages) {
-        return Err(WebCryptoRejection::Syntax);
+    if key_usages_contain_invalid(algorithm_name, key_type, &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
     }
     Ok(CryptoKeyClonePayload {
         key_type: key_type.to_owned(),
@@ -1114,43 +1129,43 @@ pub(crate) fn import_okp_key_payload(
     let imported = match format {
         "raw" | "raw-public" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 OkpImportedKey::Public(
                     import_okp_raw_public_key(&bytes, curve).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "spki" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "public", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "public", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 OkpImportedKey::Public(
                     import_okp_spki_public_key(&bytes, curve).map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "pkcs8" => match key_data {
             ImportKeyData::Bytes(bytes) => {
-                if !key_usages_are_valid(algorithm_name, "private", &usages) {
-                    return Err(WebCryptoRejection::Syntax);
+                if key_usages_contain_invalid(algorithm_name, "private", &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
                 }
                 OkpImportedKey::Private(
                     import_okp_pkcs8_private_key(&bytes, curve)
                         .map_err(WebCryptoRejection::from)?,
                 )
             }
-            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Jwk(_) => return Err(WebCryptoRejection::JwkForBytes),
         },
         "jwk" => match key_data {
             ImportKeyData::Jwk(value) => import_okp_jwk(*value, curve, extractable, &usages)?,
-            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::Type),
+            ImportKeyData::Bytes(_) => return Err(WebCryptoRejection::BytesForJwk),
         },
-        _ => return Err(WebCryptoRejection::NotSupported),
+        _ => return Err(WebCryptoRejection::ImportFormat),
     };
     let (key_type, key_bytes) = match imported {
         OkpImportedKey::Public(public_key) => ("public", public_key.key_bytes),
@@ -1158,8 +1173,8 @@ pub(crate) fn import_okp_key_payload(
             ("private", private_key.key_bytes.as_slice().to_vec())
         }
     };
-    if !key_usages_are_valid(algorithm_name, key_type, &usages) {
-        return Err(WebCryptoRejection::Syntax);
+    if key_usages_contain_invalid(algorithm_name, key_type, &usages) {
+        return Err(WebCryptoRejection::InvalidUsages);
     }
     Ok(CryptoKeyClonePayload {
         key_type: key_type.to_owned(),

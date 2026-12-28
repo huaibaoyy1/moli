@@ -34,7 +34,7 @@ fn trusted_script_is_code_like_for_direct_and_indirect_eval_without_enforcement(
 }
 
 #[test]
-fn trusted_script_code_like_brand_drives_function_constructor_with_enforcement() {
+fn function_constructor_is_blocked_even_with_trusted_script_arguments() {
     let mut vm = new_storage_test_vm("https://trusted-script-function-code-like.test/");
     vm.set_response_content_security_policies(&["require-trusted-types-for 'script'".to_owned()]);
 
@@ -45,7 +45,13 @@ fn trusted_script_code_like_brand_drives_function_constructor_with_enforcement()
   const policy = trustedTypes.createPolicy("function-code-like", {
     createScript: value => value
   });
-  const trustedValue = new Function(policy.createScript("return 42"))();
+  // Chrome 156 与 159：没有默认策略时，参数全是 TrustedScript 的 Function 也会被拦下。
+  let trustedValue;
+  try {
+    trustedValue = new Function(policy.createScript("return 42"))();
+  } catch (error) {
+    trustedValue = error.name;
+  }
   let stringError = "none";
   try {
     new Function("return 7");
@@ -56,11 +62,11 @@ fn trusted_script_code_like_brand_drives_function_constructor_with_enforcement()
 })()
 "#,
         )
-        .expect("TrustedScript code-like brand should drive Function construction");
+        .expect("Function enforcement probe should evaluate");
 
     assert_eq!(
         result,
-        r#"{"trustedValue":42,"stringError":"EvalError:true"}"#
+        r#"{"trustedValue":"EvalError","stringError":"EvalError:true"}"#
     );
 }
 

@@ -43,7 +43,8 @@ pub(crate) use dom_exception::{
     quota_exceeded_error_constructor_callback, throw_dom_exception_value,
     websocket_error_close_info,
 };
-pub(crate) use data_objects::remember_animation_frame_time;
+pub(in crate::context_bootstrap) use dom_exception::initialize_named_dom_exception;
+pub(crate) use data_objects::{element_references, html_sanitizer_from_options, html_sanitizer_from_unsafe_options, new_fetch_later_result, remember_animation_frame_time};
 pub(in crate::context_bootstrap) use data_objects::new_interface_object;
 pub(crate) use dom_implementation::ensure_dom_implementation_singleton;
 pub(super) use dom_implementation::install_dom_implementation_template_bindings;

@@ -22,6 +22,16 @@ impl Context {
         Self { prefix, member, index: 0 }
     }
 
+    /// 序列元素的位置：元素的类型错误不写实参序号，字典成员位置不变。
+    pub(crate) const fn element(self) -> Self {
+        if self.index == 0 { self } else { Self { prefix: self.prefix, member: Self::ELEMENT, index: 0 } }
+    }
+
+    /// 序列元素的成员标记；含方括号，不会与真实成员名相同。
+    const ELEMENT: &'static str = "[element]";
+
+    fn is_element(&self) -> bool { self.member == Self::ELEMENT }
+
     /// 实参错误的备用前缀；`prefix` 不是合法的接口或成员写法时返回空文本。
     fn callable_prefix(&self) -> String {
         let is_name = |name: &str| !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
@@ -32,18 +42,25 @@ impl Context {
         }
     }
 
-    /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”。
-    fn member_prefix(&self) -> String {
-        const DICTIONARY_SUFFIXES: [&str; 22] = ["Init", "Config", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
-        if self.prefix.is_empty() { return String::new(); }
-        if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
-        else if DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix)) { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
-        else { format!("{}: {}: ", self.prefix, self.member) }
+    /// 成员错误的前缀：字典成员是“读取失败”，接口属性是“设置失败”，其他位置没有前缀。
+    pub(crate) fn member_prefix(&self) -> String {
+        if self.is_dictionary_member() { format!("Failed to read the '{}' property from '{}': ", self.member, self.prefix) }
+        else if self.is_setter() { format!("Failed to set the '{}' property on '{}': ", self.member, self.prefix) }
+        else { String::new() }
     }
 
-    /// 是否为 DOM 接口的属性写入；字典名不会以这些接口族开头。
+    /// 是否为字典成员；字典按 IDL 命名习惯以这些后缀结尾。
+    pub(crate) fn is_dictionary_member(&self) -> bool {
+        const DICTIONARY_SUFFIXES: [&str; 22] = ["Init", "Config", "Options", "Descriptor", "Descriptors", "Params", "Parameters", "Configuration", "Definition", "Action", "Bag", "Settings", "Timing", "Keyframe", "Formats", "Strategy", "Transformer", "UnderlyingSource", "UnderlyingSink", "StorageAccessTypes", "Types", "WebKey"];
+        self.index == 0 && !self.is_element() && DICTIONARY_SUFFIXES.iter().any(|suffix| self.prefix.ends_with(suffix))
+    }
+
+    /// 是否为接口属性的写入；回调返回值、序列元素等借用成员写法的位置不算。
     fn is_setter(&self) -> bool {
-        self.index == 0 && !self.prefix.ends_with("Init") && ["HTML", "SVG", "Canvas", "WebGL", "Offscreen", "DOM", "CSS", "TextTrack"].iter().any(|family| self.prefix.starts_with(family))
+        const OTHER: [&str; 8] = ["BlobPart", "NodeFilter", "XPathNSResolver", "SubtleCrypto", "ExtendableMessageEvent", "ModelContext", "ModelContextTool", "RegisteredTool"];
+        let is_name = |name: &str| !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+        self.index == 0 && !self.is_dictionary_member() && is_name(self.member) && is_name(self.prefix)
+            && self.prefix.starts_with(|ch: char| ch.is_ascii_uppercase()) && !OTHER.contains(&self.prefix)
     }
 }
 
@@ -111,6 +128,12 @@ impl WebIdlError {
         Self::new(context, WebIdlErrorKind::PendingException)
     }
 
+    /// 嵌套字典内部的错误补上外层成员位置；外层不是字典成员或异常已抛出时原样返回。
+    pub fn within(self, outer: Context) -> Self {
+        if self.is_pending_exception() || !outer.is_dictionary_member() { return self; }
+        Self::custom(outer.member_prefix() + &self.detail())
+    }
+
     pub fn is_pending_exception(&self) -> bool {
         matches!(self.kind, WebIdlErrorKind::PendingException)
     }
@@ -131,7 +154,7 @@ impl WebIdlError {
     /// 不含“Failed to execute/construct”外层前缀的正文，与 Chrome 逐字一致；外层由异常传播回调按真实接口补全。
     pub fn detail(&self) -> String {
         let text = self.reason();
-        if self.context.index > 0 || matches!(self.kind, WebIdlErrorKind::CustomMessage(_)) || self.context.is_setter() { text } else { self.context.member_prefix() + &text }
+        if self.context.is_dictionary_member() && !matches!(self.kind, WebIdlErrorKind::CustomMessage(_)) { self.context.member_prefix() + &text } else { text }
     }
 
     /// 错误原因本身，不带任何位置信息。
@@ -142,17 +165,24 @@ impl WebIdlError {
         };
         let missing = |required: usize, present: usize| format!("{required} argument{} required, but only {present} present.", if required == 1 { "" } else { "s" });
         match &self.kind {
-            // SVG 接口的数值在 IDL 中一律是 float。
-            WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") => "The provided float value is non-finite.".to_owned(),
+            // SVG 接口的数值在 IDL 中是 float，只有 `SVGMatrix` 的分量是 double。
+            WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") && self.context.prefix != "SVGMatrix" => "The provided float value is non-finite.".to_owned(),
             WebIdlErrorKind::CannotConvert(kind @ ("double" | "float")) => format!("The provided {kind} value is non-finite."),
             WebIdlErrorKind::CannotConvert("sequence" | "Array") => "The provided value cannot be converted to a sequence.".to_owned(),
+            WebIdlErrorKind::CannotConvert("@@iterator") => "The object must have a callable @@iterator property.".to_owned(),
+            WebIdlErrorKind::CannotConvert("record") => "Only objects can be converted to record<K,V> types".to_owned(),
+            WebIdlErrorKind::CannotConvert("callback function" | "function") if self.context.index == 0 => "The given value is not a function.".to_owned(),
             WebIdlErrorKind::CannotConvert("callback function" | "function") => not_of_type("Function"),
             WebIdlErrorKind::CannotConvert("callback interface") => not_of_type("Object"),
             WebIdlErrorKind::CannotConvert("object") => not_of_type("object"),
             WebIdlErrorKind::CannotConvert("BufferSource") if self.context.prefix == "TextDecoder.decode" => not_of_type("ArrayBuffer"),
             WebIdlErrorKind::CannotConvert("BufferSource") => "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.".to_owned(),
             // 字符串转换只会被 Symbol 拒绝；ByteString 的字符范围错误另有种类。
+            WebIdlErrorKind::CannotConvert("[Symbol] number") => "Cannot convert a Symbol value to a number".to_owned(),
+            WebIdlErrorKind::CannotConvert("[BigInt] number") => "Cannot convert a BigInt value to a number".to_owned(),
             WebIdlErrorKind::CannotConvert(kind) if kind.ends_with("String") => "Cannot convert a Symbol value to a string".to_owned(),
+            WebIdlErrorKind::CannotConvert(kind) if kind.starts_with("[EnforceRange NaN] ") => format!("Value is not of type '{}'.", &kind["[EnforceRange NaN] ".len()..]),
+            WebIdlErrorKind::CannotConvert(kind) if kind.starts_with("[EnforceRange Infinite] ") => format!("Value is infinite and not of type '{}'.", &kind["[EnforceRange Infinite] ".len()..]),
             WebIdlErrorKind::CannotConvert(kind) => match kind.strip_prefix("[EnforceRange] ") {
                 Some(kind) => format!("Value is outside the '{kind}' value range."),
                 None if kind.starts_with(|ch: char| ch.is_ascii_uppercase()) => not_of_type(kind),
@@ -173,7 +203,7 @@ impl WebIdlError {
 impl fmt::Display for WebIdlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let prefix = if matches!(self.kind, WebIdlErrorKind::CustomMessage(_) | WebIdlErrorKind::PendingException) { String::new() }
-            else if self.context.index > 0 { self.context.callable_prefix() }
+            else if self.context.index > 0 || self.context.is_element() { self.context.callable_prefix() }
             else if self.context.is_setter() { self.context.member_prefix() }
             else { String::new() };
         write!(f, "{prefix}{}", self.detail())
@@ -211,10 +241,20 @@ mod tests {
     }
 
     #[test]
+    fn webidl_error_reports_nested_dictionary_members() {
+        let inner = WebIdlError::missing_required(Context::member("VideoConfiguration", "bitrate"));
+        assert_eq!(inner.clone().within(Context::member("MediaConfiguration", "video")).detail(), "Failed to read the 'video' property from 'MediaConfiguration': Failed to read the 'bitrate' property from 'VideoConfiguration': Required member is undefined.");
+        assert_eq!(inner.clone().within(Context::argument("MediaCapabilities.decodingInfo", 1)), inner);
+    }
+
+    #[test]
     fn webidl_error_formats_arguments_like_chrome() {
         let error = |context, kind| WebIdlError::new(context, kind).to_string();
         let open = Context::argument("IDBFactory.open", 2);
         assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is outside the 'unsigned long long' value range.");
+        assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange NaN] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is not of type 'unsigned long long'.");
+        assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange Infinite] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is infinite and not of type 'unsigned long long'.");
+        assert_eq!(error(Context::argument("AbortSignal.any", 1).element(), WebIdlErrorKind::CannotConvert("AbortSignal")), "Failed to execute 'any' on 'AbortSignal': Failed to convert value to 'AbortSignal'.");
         assert_eq!(WebIdlError::missing_arguments(open, 1, 0).to_string(), "Failed to execute 'open' on 'IDBFactory': 1 argument required, but only 0 present.");
         assert_eq!(error(Context::argument("ResizeObserver", 1), WebIdlErrorKind::CannotConvert("callback function")), "Failed to construct 'ResizeObserver': parameter 1 is not of type 'Function'.");
         assert_eq!(error(Context::argument("SVG matrix", 1), WebIdlErrorKind::CannotConvert("float")), "The provided float value is non-finite.");

@@ -126,37 +126,30 @@ pub(super) fn create_element_options(
     scope: &mut v8::PinScope<'_, '_>,
     args: &v8::FunctionCallbackArguments<'_>,
     index: i32,
-) -> CreateElementOptions {
+) -> Option<CreateElementOptions> {
+    let mut parsed = CreateElementOptions { is_name: None, registry_association: None };
     let value = args.get(index);
-    if value.is_null_or_undefined() {
-        return CreateElementOptions {
-            is_name: None,
-            registry_association: None,
-        };
+    // `(DOMString or ElementCreationOptions)`：字符串写法是旧语法，转换后忽略。
+    if value.is_symbol() {
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
+        return None;
     }
-    if value.is_string() {
-        // Legacy string createElement/createElementNS options are ignored by
-        // current DOM custom-elements semantics; only dictionary `is` is used.
-        return CreateElementOptions {
-            is_name: None,
-            registry_association: None,
-        };
+    let Ok(options) = v8::Local::<v8::Object>::try_from(value) else { return Some(parsed) };
+    let registry = options.get(scope, v8str(scope, "customElementRegistry").into())?;
+    if !registry.is_undefined() {
+        parsed.registry_association = custom_elements::registry_association_from_value(scope, registry);
+        if parsed.registry_association.is_none() {
+            throw_type_error(scope, "Failed to read the 'customElementRegistry' property from 'ElementCreationOptions': Failed to convert value to 'CustomElementRegistry'.");
+            return None;
+        }
     }
-    let Some(options) = value.to_object(scope) else {
-        return CreateElementOptions {
-            is_name: None,
-            registry_association: None,
-        };
-    };
-    let is_name = options
-        .get(scope, v8str(scope, "is").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope));
-    let registry_association = options
-        .get(scope, v8str(scope, "customElementRegistry").into())
-        .and_then(|value| custom_elements::registry_association_from_value(scope, value));
-    CreateElementOptions {
-        is_name,
-        registry_association,
+    let is_name = options.get(scope, v8str(scope, "is").into())?;
+    if is_name.is_symbol() {
+        throw_type_error(scope, "Failed to read the 'is' property from 'ElementCreationOptions': Cannot convert a Symbol value to a string");
+        return None;
     }
+    if !is_name.is_undefined() {
+        parsed.is_name = Some(is_name.to_string(scope)?.to_rust_string_lossy(scope));
+    }
+    Some(parsed)
 }

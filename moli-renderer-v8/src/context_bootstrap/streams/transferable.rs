@@ -186,7 +186,7 @@ pub(crate) fn prepare_readable_stream_transfer<'s>(
     let access_snapshot = readable_stream_access_snapshot(scope, stream);
     match TransferEntrySnapshot::new(access_snapshot.locked()).plan() {
         TransferEntryPlan::RejectLocked => {
-            throw_transfer_data_clone_error(scope, "ReadableStream is already locked.");
+            throw_transfer_data_clone_error(scope, "A ReadableStream could not be cloned because it was locked");
             return None;
         }
         TransferEntryPlan::Prepare => {}
@@ -247,7 +247,7 @@ pub(crate) fn prepare_writable_stream_transfer<'s>(
         TransferEntrySnapshot::new(writable_stream_snapshot(scope, stream).locked()).plan(),
         TransferEntryPlan::RejectLocked
     ) {
-        throw_transfer_data_clone_error(scope, "WritableStream is already locked.");
+        throw_transfer_data_clone_error(scope, "A WritableStream could not be cloned because it was locked");
         return None;
     }
 
@@ -299,7 +299,7 @@ pub(crate) fn prepare_transform_stream_transfer<'s>(
     if readable_stream_access_snapshot(scope, readable).locked()
         || writable_stream_snapshot(scope, writable).locked()
     {
-        throw_transfer_data_clone_error(scope, "TransformStream is already locked.");
+        throw_transfer_data_clone_error(scope, "A TransformStream could not be cloned because it was locked");
         return None;
     }
 

@@ -1124,7 +1124,7 @@ async fn navigator_service_worker_sync_register_respects_background_sync_permiss
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerSyncPermissionProbe)",
-        r#"{"permission":"denied","registerError":{"name":"NotAllowedError","message":"Background Sync permission has not been granted.","isDomException":true},"tagsLength":0}"#,
+        r#"{"permission":"denied","registerError":{"name":"NotAllowedError","message":"Permission denied.","isDomException":true},"tagsLength":0}"#,
     )
     .await;
 
@@ -1204,7 +1204,7 @@ async fn navigator_service_worker_periodic_sync_register_respects_permission() {
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerPeriodicSyncPermissionProbe)",
-        r#"{"permission":"denied","registerError":{"name":"NotAllowedError","message":"Periodic Background Sync permission has not been granted.","isDomException":true},"tagsLength":0}"#,
+        r#"{"permission":"denied","registerError":{"name":"NotAllowedError","message":"Permission denied.","isDomException":true},"tagsLength":0}"#,
     )
     .await;
 

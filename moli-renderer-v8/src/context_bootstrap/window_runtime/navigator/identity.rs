@@ -4,53 +4,79 @@ fn reject_illegal_invocation<'s>(
     interface: &'static str,
     method: &'static str,
 ) {
-    let message = format!("Failed to execute '{method}' on '{interface}': Illegal invocation.");
+    let message = format!("Failed to execute '{method}' on '{interface}': Illegal invocation");
     reject_type_error(scope, resolver, &message);
 }
 
+/// 桶已被删除时结束 Promise；`method` 是 `StorageBucket` 的方法名，或带 `caches.`、`cache.` 前缀的缓存方法名。
+///
+/// Chrome 对三类对象的处理不同：桶的方法报 `UnknownError`，`Cache` 报 `NotFoundError`，
+/// `CacheStorage` 只有 `open` 失败，其余方法按“没有任何缓存”成功返回。
 fn reject_storage_bucket_unknown_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
-    method: &'static str,
+    method: &str,
 ) {
-    let message = format!("StorageBucket.{method} failed because the bucket no longer exists.");
-    let error = crate::context_bootstrap::new_dom_exception_value(scope, &message, "UnknownError");
+    if let Some(method) = method.strip_prefix("cache.") {
+        reject_dom_exception(scope, resolver, &format!("Failed to execute '{method}' on 'Cache': Entry was not found."), "NotFoundError");
+        return;
+    }
+    if let Some(method) = method.strip_prefix("caches.") {
+        let value: v8::Local<'s, v8::Value> = match method {
+            "open" => {
+                reject_dom_exception(scope, resolver, "Failed to execute 'open' on 'CacheStorage': Unexpected internal error.", "UnknownError");
+                return;
+            }
+            "keys" => v8::Array::new(scope, 0).into(),
+            "match" => v8::undefined(scope).into(),
+            _ => v8::Boolean::new(scope, false).into(),
+        };
+        let _ = resolver.resolve(scope, value);
+        return;
+    }
+    let action = match method {
+        // Chrome 的 `persist()` 不检查桶是否还在。
+        "persist" => {
+            let _ = resolver.resolve(scope, v8::Boolean::new(scope, false).into());
+            return;
+        }
+        "setExpires" => "setting expires".to_owned(),
+        _ => format!("getting {method}"),
+    };
+    reject_dom_exception(scope, resolver, &format!("Unknown error occurred while {action}."), "UnknownError");
+}
+
+/// 用 `name` 类型的 `DOMException` 拒绝 Promise；`message` 为完整文字。
+fn reject_dom_exception<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    resolver: v8::Local<'s, v8::PromiseResolver>,
+    message: &str,
+    name: &'static str,
+) {
+    let error = crate::context_bootstrap::new_dom_exception_value(scope, message, name);
     let _ = resolver.reject(scope, error);
+}
+
+/// 存储后端不可用时的拒绝；正常页面不会遇到。
+fn reject_storage_internal_error<'s>(scope: &mut v8::PinScope<'s, '_>, resolver: v8::Local<'s, v8::PromiseResolver>) {
+    reject_dom_exception(scope, resolver, "Unexpected internal error.", "UnknownError");
 }
 
 fn reject_storage_bucket_stale_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
-    method: &'static str,
+    method: &str,
     stale_error: StorageBucketStaleError,
 ) {
     match stale_error {
-        StorageBucketStaleError::Unknown => {
-            reject_storage_bucket_unknown_error(scope, resolver, method)
-        }
-        StorageBucketStaleError::InvalidState => {
-            let message =
-                format!("StorageBucket.{method} failed because the bucket no longer exists.");
-            let error = crate::context_bootstrap::new_dom_exception_value(
-                scope,
-                &message,
-                "InvalidStateError",
-            );
-            let _ = resolver.reject(scope, error);
-        }
+        StorageBucketStaleError::Unknown => reject_storage_bucket_unknown_error(scope, resolver, method),
+        StorageBucketStaleError::InvalidState => reject_dom_exception(
+            scope,
+            resolver,
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+            "InvalidStateError",
+        ),
     }
-}
-
-fn reject_storage_bucket_invalid_state<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-    method: &'static str,
-) {
-    let message =
-        format!("StorageBucket.{method} failed because its execution context has been destroyed.");
-    let error =
-        crate::context_bootstrap::new_dom_exception_value(scope, &message, "InvalidStateError");
-    let _ = resolver.reject(scope, error);
 }
 
 fn reject_storage_bucket_security_error<'s>(
@@ -60,7 +86,7 @@ fn reject_storage_bucket_security_error<'s>(
     method: &'static str,
 ) {
     let message = format!(
-        "Failed to execute '{method}' on '{interface}': access to the Storage Buckets API is denied in this context."
+        "Failed to execute '{method}' on '{interface}': Access to Storage Buckets API is denied in this context."
     );
     let error = crate::context_bootstrap::new_dom_exception_value(scope, &message, "SecurityError");
     let _ = resolver.reject(scope, error);

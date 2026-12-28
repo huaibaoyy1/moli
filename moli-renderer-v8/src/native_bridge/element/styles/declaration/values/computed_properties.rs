@@ -31,7 +31,25 @@ pub(super) fn computed_style_property_value_with_context(
     ComputedStyleRead::new_with_context(runtime, handle, context).property(property)
 }
 
+/// 样式已更新后的计算值；脚本动画给出的值优先于层叠结果。
 pub(super) fn computed_style_property_value_after_style_update(
+    runtime: &JsContextHost,
+    handle: DomHandle,
+    property: &str,
+    context: StyleComputationContext,
+    prepared_inputs: Option<&FullStyleWorldSnapshot>,
+    observation: Option<&dyn RetainedStyleObservation>,
+    prepared_style: Option<&StyloComputedStyleSnapshot>,
+) -> String {
+    let cascaded = || cascaded_style_property_value(runtime, handle, property, context, prepared_inputs, observation, prepared_style);
+    let resolve = |value: Option<&str>| match value {
+        Some(value) => resolve_moli_computed_style_value(runtime, handle, property, value, context, StyleResolutionContext::independent(context)),
+        None => cascaded(),
+    };
+    runtime.script_animation_value(handle, property, &resolve).unwrap_or_else(cascaded)
+}
+
+fn cascaded_style_property_value(
     runtime: &JsContextHost,
     handle: DomHandle,
     property: &str,
@@ -1438,11 +1456,8 @@ pub(crate) fn normalize_transition_timing_function_list(value: &str) -> Option<S
 }
 
 /// 文本是否为一个合法的缓动函数；供动画接口校验 `easing`，不接受逗号分隔的列表。
-pub(crate) fn is_valid_timing_function(value: &str) -> bool {
-    normalize_timing_function_value(value).is_some()
-}
-
-fn normalize_timing_function_value(value: &str) -> Option<String> {
+/// 规范化缓动函数文本；写法无效时返回 `None`。
+pub(crate) fn normalize_timing_function_value(value: &str) -> Option<String> {
     let value = value.trim();
     let lowered = value.to_ascii_lowercase();
     match lowered.as_str() {

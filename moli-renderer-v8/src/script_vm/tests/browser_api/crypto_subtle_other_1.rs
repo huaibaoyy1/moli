@@ -414,32 +414,11 @@ fn crypto_subtle_openssl_asymmetric_algorithms_are_reachable() {
                 await subtle.verify("Ed25519", ed25519.publicKey, ed25519Signature, data),
                 "ed25519"
               );
-              const ed448 = await subtle.generateKey("Ed448", true, ["sign", "verify"]);
-              const ed448Signature = await subtle.sign("Ed448", ed448.privateKey, data);
-              expect(
-                await subtle.verify("Ed448", ed448.publicKey, ed448Signature, data),
-                "ed448"
-              );
-
-              const x448A = await subtle.generateKey("X448", true, ["deriveBits", "deriveKey"]);
-              const x448B = await subtle.generateKey("X448", true, ["deriveBits", "deriveKey"]);
-              const x448APublic = await subtle.getPublicKey(x448A.privateKey, []);
-              const x448RawA = await subtle.exportKey("raw", x448A.publicKey);
-              expect(
-                sameBytes(await subtle.exportKey("raw", x448APublic), x448RawA),
-                "x448-get-public"
-              );
-              const x448BitsA = await subtle.deriveBits(
-                { name: "X448", public: x448B.publicKey },
-                x448A.privateKey,
-                448
-              );
-              const x448BitsB = await subtle.deriveBits(
-                { name: "X448", public: x448A.publicKey },
-                x448B.privateKey,
-                448
-              );
-              expect(sameBytes(x448BitsA, x448BitsB), "x448-bits");
+              // Chrome 156 没有启用这两种曲线。
+              for (const [name, usages] of [["Ed448", ["sign", "verify"]], ["X448", ["deriveBits"]]]) {
+                const error = await subtle.generateKey(name, true, usages).then(() => "resolved", (error) => error.name);
+                expect(error === "NotSupportedError", `${name}:${error}`);
+              }
             } catch (error) {
               failures.push(`throw:${error && error.name}:${error && error.message}`);
             }
@@ -685,7 +664,7 @@ fn crypto_subtle_shared_array_buffer_operation_parameters_reject() {
     );
 }
 #[test]
-fn crypto_subtle_import_key_copies_key_data_before_algorithm_normalization() {
+fn crypto_subtle_import_key_copies_key_data_after_algorithm_normalization() {
     let mut vm = new_storage_test_vm("https://example.com/");
 
     vm.eval(
@@ -705,8 +684,8 @@ fn crypto_subtle_import_key_copies_key_data_before_algorithm_normalization() {
             );
 
             // Chromium: crypto/subtle/modify-importKey-data-during-normalization.html.
-            // BufferSource keyData is copied before algorithm normalization, so
-            // side effects from algorithm.name must not alter the imported key.
+            // Chrome 156 normalizes the algorithm first, so side effects from
+            // algorithm.name are visible in the imported bytes.
             const original = new Uint8Array([
               0x30, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
               0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff
@@ -726,13 +705,12 @@ fn crypto_subtle_import_key_copies_key_data_before_algorithm_normalization() {
               true,
               ["encrypt", "decrypt"]
             );
-            if (!sameBytes(await subtle.exportKey("raw", imported), original)) {
-              failures.push("raw-bytes-mutated-during-normalization");
-            }
-
             const mutated = new Uint8Array(original);
             mutated[0] = 0;
             mutated[1] = 0;
+            if (!sameBytes(await subtle.exportKey("raw", imported), mutated)) {
+              failures.push("raw-bytes-copied-before-normalization");
+            }
             const importedAfterMutation = await subtle.importKey(
               "raw",
               keyData,
@@ -826,7 +804,7 @@ fn crypto_subtle_import_key_copies_key_data_before_algorithm_normalization() {
               true,
               ["encrypt"]
             ));
-            if (invalidData !== "TypeError" || algorithmGetterObserved) {
+            if (invalidData !== "TypeError" || !algorithmGetterObserved) {
               failures.push("invalid-key-data-order:" + invalidData + ":" + algorithmGetterObserved);
             }
 

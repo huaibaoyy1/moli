@@ -5,7 +5,6 @@ use crate::webidl;
 fn window_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    member: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let receiver = args.this();
     if context_host_ptr_from_window_object(scope, receiver).is_some() {
@@ -13,7 +12,7 @@ fn window_receiver<'s>(
     }
     webidl::throw_type_error(
         scope,
-        &format!("Window.{member} getter called on incompatible receiver."),
+        "Illegal invocation",
     );
     None
 }
@@ -23,7 +22,7 @@ pub(in crate::context_bootstrap) fn window_history_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "history") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     match object_window_slot_value(scope, receiver, WINDOW_HISTORY_SLOT)
@@ -39,7 +38,7 @@ pub(in crate::context_bootstrap) fn window_navigation_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "navigation") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     match object_window_slot_value(scope, receiver, WINDOW_NAVIGATION_SLOT)
@@ -55,7 +54,7 @@ pub(in crate::context_bootstrap) fn window_location_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "location") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     let Some(value) = get_private_value(scope, receiver, WINDOW_LOCATION_SLOT)
@@ -64,7 +63,7 @@ pub(in crate::context_bootstrap) fn window_location_getter<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "Window.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         rv.set_null();
         return;
@@ -83,7 +82,7 @@ pub(in crate::context_bootstrap) fn document_location_getter<'s>(
     {
         webidl::throw_type_error(
             scope,
-            "Document.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -104,14 +103,16 @@ pub(in crate::context_bootstrap) fn document_location_setter<'s>(
     {
         webidl::throw_type_error(
             scope,
-            "Document.location setter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
     let Some(location) = object_location_slot_value(scope, receiver)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else {
-        rv.set_undefined();
+        // 没有窗口的文档 `location` 为 null，Chrome 的转发写入因此抛错。
+        let interface = receiver.get_constructor_name().to_rust_string_lossy(scope);
+        crate::util::throw_type_error(scope, &format!("Failed to set the 'location' property on '{interface}': The attribute value is not an object"));
         return;
     };
     let value = args.get(0);

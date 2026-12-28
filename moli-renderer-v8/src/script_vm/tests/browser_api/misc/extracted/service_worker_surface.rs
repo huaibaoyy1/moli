@@ -1862,8 +1862,10 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
                 delete Object.prototype[name];
               }
             }
+            const normalize = (endpoint) => /^https:\/\/fcm\.googleapis\.com\/fcm\/send\/[\w-]{11}:APA91b[\w-]{134}$/.test(endpoint) ? "fcm" : endpoint;
             const jsonEndpointDescriptor =
               Object.getOwnPropertyDescriptor(subscriptionJson, "endpoint");
+            jsonEndpointDescriptor.value = normalize(jsonEndpointDescriptor.value);
             const unsubscribed = await subscription.unsubscribe();
             const after = await pushManager.getSubscription();
             globalThis.__serviceWorkerPushManagerProbe = JSON.stringify({
@@ -1873,17 +1875,17 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
               permissionState: typeof pushManager.permissionState,
               permission,
               before,
-              endpoint: subscription.endpoint,
+              endpoint: normalize(subscription.endpoint),
               expirationTime: subscription.expirationTime,
               userVisibleOnly: subscription.options.userVisibleOnly,
               applicationServerKey: subscription.options.applicationServerKey,
-              toJSONEndpoint: subscriptionJson.endpoint,
+              toJSONEndpoint: normalize(subscriptionJson.endpoint),
               toJSONEndpointDescriptor: jsonEndpointDescriptor,
               toJSONSetterHits: pushJsonSetterHits
                 .filter(hit => hit.startsWith("plain:")),
               unsubscribe: typeof subscription.unsubscribe,
               unsubscribed,
-              beforeUnsubscribeEndpoint: beforeUnsubscribe && beforeUnsubscribe.endpoint,
+              beforeUnsubscribeEndpoint: beforeUnsubscribe && normalize(beforeUnsubscribe.endpoint),
               beforeUnsubscribeUserVisibleOnly:
                 beforeUnsubscribe && beforeUnsubscribe.options.userVisibleOnly,
               after
@@ -1897,7 +1899,7 @@ async fn navigator_service_worker_push_manager_tracks_subscription() {
     )
     .expect("service worker push manager probe should evaluate");
 
-    let expected = r#"{"hasPushManager":true,"subscribe":"function","getSubscription":"function","permissionState":"function","permission":"granted","before":null,"endpoint":"https://moli.invalid/service-worker/push/1","expirationTime":null,"userVisibleOnly":true,"applicationServerKey":null,"toJSONEndpoint":"https://moli.invalid/service-worker/push/1","toJSONEndpointDescriptor":{"value":"https://moli.invalid/service-worker/push/1","writable":true,"enumerable":true,"configurable":true},"toJSONSetterHits":[],"unsubscribe":"function","unsubscribed":true,"beforeUnsubscribeEndpoint":"https://moli.invalid/service-worker/push/1","beforeUnsubscribeUserVisibleOnly":true,"after":null}"#;
+    let expected = r#"{"hasPushManager":true,"subscribe":"function","getSubscription":"function","permissionState":"function","permission":"granted","before":null,"endpoint":"fcm","expirationTime":null,"userVisibleOnly":true,"applicationServerKey":null,"toJSONEndpoint":"fcm","toJSONEndpointDescriptor":{"value":"fcm","writable":true,"enumerable":true,"configurable":true},"toJSONSetterHits":[],"unsubscribe":"function","unsubscribed":true,"beforeUnsubscribeEndpoint":"fcm","beforeUnsubscribeUserVisibleOnly":true,"after":null}"#;
     drain_service_worker_test_until_eval_equals(
         &mut vm,
         &browser_context_runtime,
@@ -2206,14 +2208,13 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
               vibrate: [10, 20],
               timestamp: 123456,
               renotify: true,
-              silent: true,
+              silent: false,
               requireInteraction: true,
               actions: [
                 {
                   action: "reply",
                   title: "Reply",
-                  icon: "/reply.png",
-                  navigate: "./reply.html"
+                  icon: "/reply.png"
                 },
                 { action: "archive", title: "Archive", icon: "/archive.png" },
                 { action: "ignored", title: "Ignored", icon: "/ignored.png" }
@@ -2288,8 +2289,6 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
                   action.title,
                   action.icon
                 ].join(":")).join(","),
-                taggedNavigate: tagged[0] && tagged[0].actions[0] &&
-                  tagged[0].actions[0].navigate === new URL("./reply.html", location.href).href,
                 taggedOptions: tagged[0] && [
                   tagged[0].body,
                   tagged[0].icon,
@@ -2334,7 +2333,7 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerShowNotificationProbe)",
-        r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:/reply.png,archive:Archive:/archive.png","taggedNavigate":true,"taggedOptions":"Second body|/icon.png|/image.png|/badge.png|rtl|fr|10/20|123456|true|true|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#,
+        &r#"{"taggedLength":1,"taggedTitle":"second","taggedTag":"same","taggedActions":"reply:Reply:{base_url}/reply.png,archive:Archive:{base_url}/archive.png","taggedOptions":"Second body|{base_url}/icon.png|{base_url}/image.png|{base_url}/badge.png|rtl|fr|10|123456|true|false|true","taggedAnswer":2,"taggedOwnDataDescriptor":null,"taggedActionOwnTitleDescriptor":{"value":"Reply","writable":true,"enumerable":true,"configurable":true},"taggedClose":"function","allBeforeCloseLength":2,"looseTitle":"loose","taggedAfterCloseLength":0,"allAfterCloseLength":1,"notificationInitSetterHits":[]}"#.replace("{base_url}", &base_url),
     )
     .await;
 
@@ -2350,7 +2349,7 @@ async fn navigator_service_worker_show_notification_records_clickable_notificati
         &browser_context_runtime,
         &loader,
         "String(globalThis.__serviceWorkerShowNotificationProbe)",
-        r#"{"title":"hello","tag":"","actions":"open:Open:/open.png","answer":42,"action":"open","body":"Hello body","icon":"/hello.png","image":"/hello-image.png","badge":"/hello-badge.png","dir":"ltr","lang":"en","vibrate":"30","timestamp":987654,"renotify":false,"silent":false,"requireInteraction":true}"#,
+        &r#"{"title":"hello","tag":"","actions":"open:Open:{base_url}/open.png","answer":42,"action":"open","body":"Hello body","icon":"{base_url}/hello.png","image":"{base_url}/hello-image.png","badge":"{base_url}/hello-badge.png","dir":"ltr","lang":"en","vibrate":"30","timestamp":987654,"renotify":false,"silent":false,"requireInteraction":true}"#.replace("{base_url}", &base_url),
     )
     .await;
 

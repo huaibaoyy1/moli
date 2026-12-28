@@ -118,16 +118,13 @@ fn readable_stream_controller_enqueue_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
     let byte_stream = readable_stream_is_byte_stream(scope, stream);
     if byte_stream && args.length() < 1 {
-        throw_type_error(
-            scope,
-            "ReadableByteStreamController.enqueue requires a chunk",
-        );
+        throw_type_error(scope, "1 argument required, but only 0 present.");
         return;
     }
     let chunk = args.get(0);
@@ -139,16 +136,19 @@ fn readable_stream_controller_enqueue_callback<'s>(
     if let Err(error) = result {
         match error {
             EnqueueChunkError::ClosedOrErrored => {
-                throw_type_error(
-                    scope,
-                    "Cannot enqueue a chunk into a readable stream that is closed or errored",
-                );
+                let message = readable_controller_rejection(scope, stream, false);
+                throw_type_error(scope, message);
             }
             EnqueueChunkError::Strategy(mut error) => {
                 if let Some(writable) =
                     stream_slot_object(scope, args.this(), STREAM_CONTROLLER_WRITABLE_STREAM_SLOT)
                 {
                     error = readable_stream_error(scope, stream).unwrap_or(error);
+                    // Chrome 先在内部入队步骤补一次前缀，再由外层方法补一次。
+                    if let Ok(object) = v8::Local::<v8::Object>::try_from(error) {
+                        moli_v8_util::apply_exception_context(scope, object, "TransformStreamDefaultController", "enqueue", 2);
+                        moli_v8_util::mark_error_context_pending(scope, error);
+                    }
                     error_transform_stream_with_value(scope, writable, stream, error);
                 }
                 scope.throw_exception(error);
@@ -171,7 +171,7 @@ fn readable_byte_stream_controller_byob_request_getter<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "ReadableByteStreamController.byobRequest called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -190,7 +190,7 @@ fn readable_stream_controller_close_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -205,10 +205,8 @@ fn readable_stream_controller_close_callback<'s>(
         rv.set_undefined();
         return;
     }
-    throw_type_error(
-        scope,
-        "Cannot close a readable stream that is closed or errored",
-    );
+    let message = readable_controller_rejection(scope, stream, true);
+    throw_type_error(scope, message);
 }
 
 fn readable_stream_controller_error_callback<'s>(
@@ -219,7 +217,7 @@ fn readable_stream_controller_error_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -236,7 +234,7 @@ fn transform_stream_controller_error_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -260,7 +258,7 @@ fn transform_stream_controller_terminate_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -283,7 +281,7 @@ fn writable_stream_controller_error_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "WritableStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -300,7 +298,7 @@ fn writable_stream_controller_signal_getter<'s>(
         Some(signal) => rv.set(signal.into()),
         None => throw_type_error(
             scope,
-            "WritableStreamDefaultController.signal called on incompatible receiver",
+            "Illegal invocation",
         ),
     }
 }
@@ -313,7 +311,7 @@ fn readable_stream_controller_desired_size_getter<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -363,16 +361,7 @@ pub(in crate::context_bootstrap) fn new_writable_stream_controller_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Object> {
-    let global = scope.get_current_context().global(scope);
-    let abort_controller = global
-        .get(scope, v8str(scope, "AbortController").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        .and_then(|constructor| constructor.new_instance(scope, &[]))
-        .expect("AbortController must be installed before WritableStream");
-    let signal = abort_controller
-        .get(scope, v8str(scope, "signal").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .expect("AbortController must expose its signal");
+    let signal = crate::abort_signal_route::new_abort_signal(scope, Vec::new()).expect("AbortSignal must be installed before WritableStream");
     WritableStreamControllerObjectDeclaration::new(stream, signal)
         .bind(scope)
         .expect("WritableStreamDefaultController declaration should bind")

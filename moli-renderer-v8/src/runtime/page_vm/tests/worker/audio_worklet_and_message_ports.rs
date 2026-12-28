@@ -1412,7 +1412,7 @@ async fn worker_owned_messageport_options_transfer_null_clone_path_responds() {
                             const clone = nextPortMessage(channel.port1, (data) => data && data.kind === 'clone');
                             channel.port1.postMessage(
                                 { kind: 'clone', buffer },
-                                { transfer: null }
+                                { transfer: undefined }
                             );
                             globalThis.__messagePortOptionsResult.push(
                                 `attached:${buffer.byteLength}`
@@ -1440,7 +1440,7 @@ async fn worker_owned_messageport_options_transfer_null_clone_path_responds() {
                     drive_websocket_until_done(
                         &mut page_vm,
                         "String(globalThis.__messagePortOptionsDone === true)",
-                        "worker MessagePort options transfer:null clone path should complete",
+                        "worker MessagePort options transfer:undefined clone path should complete",
                     )
                     .await?;
                     page_vm
@@ -1448,7 +1448,7 @@ async fn worker_owned_messageport_options_transfer_null_clone_path_responds() {
                         .eval("globalThis.__messagePortOptionsResult.join('|')")
                 })
                 .await
-                .expect("worker MessagePort options transfer:null test should run on owner lane");
+                .expect("worker MessagePort options transfer:undefined test should run on owner lane");
 
             assert_eq!(result, "ready|plain:0|attached:2|clone:true:2:9,10:0");
         })

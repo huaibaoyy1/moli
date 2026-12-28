@@ -1,0 +1,953 @@
+差异 317 自造 186
+caches.match('http://[/')
+  C "P TypeError: Failed to execute 'match' on 'CacheStorage': Failed to parse URL from http://[/"
+  M "P TypeError: failed to resolve url `http://[/`: invalid IPv6 address"
+return caches.open('t').then(c=>c.put('/a',1))
+  C "P TypeError: Failed to execute 'put' on 'Cache': parameter 2 is not of type 'Response'."
+  M "P TypeError: Cache.put requires a Response."
+return caches.open('t').then(c=>c.put(new Request('/a',{method:'POST'}),new Response('a')))
+  C "P TypeError: Failed to execute 'put' on 'Cache': Request method 'POST' is unsupported"
+  M "P TypeError: Cache.put only accepts GET requests."
+return caches.open('t').then(c=>{const r=new Response('a');r.text();return c.put('/a',r)})
+  C "P TypeError: Failed to execute 'put' on 'Cache': Response body is already used"
+  M "P TypeError: Cache.put rejected a Response whose body is already used."
+return caches.open('t').then(c=>{const r=new Response('a');r.body.getReader();return c.put('/a',r)})
+  C "P TypeError: Failed to execute 'put' on 'Cache': Response body is already used"
+  M "P TypeError: Cache.put rejected a Response whose body is locked."
+return caches.open('t').then(c=>c.put('/a',Response.error()))
+  C "resolved undefined"
+  M "P TypeError: Cache.put rejected an error Response."
+navigator.storageBuckets.open('a',{expires:1})
+  C "P TypeError: The bucket expiration is invalid."
+  M "P TypeError: StorageBucketManager.open options.expires must be in the future."
+navigator.storageBuckets.open('a',{expires:NaN})
+  C "P TypeError: Failed to execute 'open' on 'StorageBucketManager': Failed to read the 'expires' property from 'StorageBucketOptions': The provided double value is non-finite."
+  M "P TypeError: StorageBucketManager.open options.expires must be a finite timestamp."
+navigator.storageBuckets.open('a',{durability:'x'})
+  C "resolved [object StorageBucket]"
+  M "P TypeError: StorageBucketManager.open options.durability must be 'strict' or 'relaxed'."
+navigator.storageBuckets.open('a',{quota:0})
+  C "P TypeError: The bucket's quota cannot equal zero."
+  M "P TypeError: StorageBucketManager.open options.quota must be between 1 and Number.MAX_SAFE_INTEGER."
+navigator.storageBuckets.open('a',{quota:-1})
+  C "P TypeError: Failed to execute 'open' on 'StorageBucketManager': Failed to read the 'quota' property from 'StorageBucketOptions': Value is outside the 'unsigned long long' value range."
+  M "P TypeError: StorageBucketManager.open options.quota must be between 1 and Number.MAX_SAFE_INTEGER."
+return navigator.storageBuckets.open('tb').then(b=>b.setExpires(NaN))
+  C "P TypeError: Failed to execute 'setExpires' on 'StorageBucket': The provided double value is non-finite."
+  M "P TypeError: StorageBucket.setExpires requires a finite timestamp."
+return navigator.storageBuckets.open('tb').then(b=>navigator.storageBuckets.delete('tb').then(()=>b.persisted()))
+  C "P UnknownError: Unknown error occurred while getting persisted."
+  M "P UnknownError: StorageBucket.persisted failed because the bucket no longer exists."
+return navigator.storageBuckets.open('tb').then(b=>navigator.storageBuckets.delete('tb').then(()=>b.estimate()))
+  C "P UnknownError: Unknown error occurred while getting estimate."
+  M "P UnknownError: StorageBucket.estimate failed because the bucket no longer exists."
+return navigator.storageBuckets.open('tb').then(b=>navigator.storageBuckets.delete('tb').then(()=>b.getDirectory()))
+  C "P InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+  M "P InvalidStateError: StorageBucket.getDirectory failed because the bucket no longer exists."
+new ReadableStream({type:'x'})
+  C "RangeError: Failed to construct 'ReadableStream': Invalid type is specified"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'type' property from 'UnderlyingSource': The provided value 'x' is not a valid enum value of type ReadableStreamType."
+new ReadableStream({type:''})
+  C "RangeError: Failed to construct 'ReadableStream': Invalid type is specified"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'type' property from 'UnderlyingSource': The provided value '' is not a valid enum value of type ReadableStreamType."
+new ReadableStream({type:'bytes'},{size(){return 1}})
+  C "RangeError: Failed to construct 'ReadableStream': Cannot create byte stream with size() defined on the strategy"
+  M "RangeError: Failed to construct 'ReadableStream': A byte ReadableStream cannot use a queuing strategy size function"
+new ReadableStream({type:'bytes',autoAllocateChunkSize:0})
+  C "TypeError: Failed to construct 'ReadableStream': autoAllocateChunkSize cannot be 0"
+  M "TypeError: Failed to construct 'ReadableStream': autoAllocateChunkSize must be greater than zero"
+new WritableStream({type:'x'})
+  C "RangeError: Failed to construct 'WritableStream': Invalid type is specified"
+  M "RangeError: Failed to construct 'WritableStream': WritableStream underlyingSink.type is reserved and must be undefined."
+new TransformStream({readableType:'x'})
+  C "RangeError: Failed to construct 'TransformStream': Invalid readableType was specified"
+  M "RangeError: Failed to construct 'TransformStream': TransformStream transformer.readableType is reserved and must be undefined."
+new TransformStream({writableType:'x'})
+  C "RangeError: Failed to construct 'TransformStream': Invalid writableType was specified"
+  M "RangeError: Failed to construct 'TransformStream': TransformStream transformer.writableType is reserved and must be undefined."
+new ReadableStream().getReader(1)
+  C "TypeError: Failed to execute 'getReader' on 'ReadableStream': The provided value is not of type 'ReadableStreamGetReaderOptions'."
+  M "TypeError: Failed to execute 'getReader' on 'ReadableStream': ReadableStream.getReader options must be a dictionary"
+new ReadableStream().getReader({mode:'byob'})
+  C "TypeError: Failed to execute 'getReader' on 'ReadableStream': Cannot use a BYOB reader with a non-byte stream"
+  M "TypeError: Failed to execute 'getReader' on 'ReadableStream': ReadableStream is not a byte stream"
+const s=new ReadableStream();s.getReader();return s.tee()
+  C "TypeError: Failed to execute 'tee' on 'ReadableStream': ReadableStreamDefaultReader constructor can only accept readable streams that are not yet locked to a reader"
+  M "TypeError: Failed to execute 'tee' on 'ReadableStream': Cannot tee a locked stream"
+const w=new WritableStream();w.close();return w.close()
+  C "P TypeError: Failed to execute 'close' on 'WritableStream': Cannot close a closed or closing stream"
+  M "P TypeError: WritableStream close is already requested"
+const w=new WritableStream().getWriter();w.close();return w.write(1)
+  C "P TypeError: Cannot write to a closing writable stream"
+  M "P TypeError: Cannot write to a closing or closed WritableStream"
+const w=new WritableStream().getWriter();w.close();return w.close()
+  C "P TypeError: Failed to execute 'close' on 'WritableStreamDefaultWriter': Cannot close a writable stream that has already been requested to be closed"
+  M "P TypeError: WritableStream close is already requested"
+const w=new WritableStream().getWriter();w.releaseLock();return w.write(1)
+  C "P TypeError: Failed to execute 'write' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be written to"
+  M "P TypeError: WritableStreamDefaultWriter lock released"
+const w=new WritableStream().getWriter();w.releaseLock();return w.close()
+  C "P TypeError: Failed to execute 'close' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be closed"
+  M "P TypeError: WritableStreamDefaultWriter lock released"
+const w=new WritableStream().getWriter();w.releaseLock();return w.abort()
+  C "P TypeError: Failed to execute 'abort' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be aborted"
+  M "P TypeError: WritableStreamDefaultWriter lock released"
+const w=new WritableStream().getWriter();w.releaseLock();return w.closed
+  C "P TypeError: This writable stream writer has been released and cannot be used to monitor the stream's state"
+  M "P TypeError: WritableStreamDefaultWriter lock released"
+const w=new WritableStream().getWriter();w.releaseLock();return w.ready
+  C "P TypeError: This writable stream writer has been released and cannot be used to monitor the stream's state"
+  M "P TypeError: WritableStreamDefaultWriter lock released"
+const w=new WritableStream().getWriter();w.releaseLock();return w.desiredSize
+  C "TypeError: Failed to read the 'desiredSize' property from 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be used to get the desiredSize"
+  M "TypeError: WritableStreamDefaultWriter lock released"
+const r=new ReadableStream().getReader();r.releaseLock();return r.read()
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamDefaultReader': This readable stream reader has been released and cannot be used to read from its previous owner stream"
+  M "P TypeError: ReadableStreamDefaultReader lock released"
+const r=new ReadableStream().getReader();r.releaseLock();return r.cancel()
+  C "P TypeError: Failed to execute 'cancel' on 'ReadableStreamDefaultReader': This readable stream reader has been released and cannot be used to cancel its previous owner stream"
+  M "P TypeError: ReadableStreamDefaultReader lock released"
+const r=new ReadableStream().getReader();r.releaseLock();return r.closed
+  C "P TypeError: This readable stream reader has been released and cannot be used to monitor the stream's state"
+  M "P TypeError: ReadableStreamDefaultReader lock released"
+const r=new ReadableStream().getReader();const p=r.read();r.releaseLock();return p
+  C "P TypeError: Releasing Default reader"
+  M "P TypeError: ReadableStreamDefaultReader lock released"
+new ReadableStreamBYOBReader(new ReadableStream())
+  C "TypeError: Failed to construct 'ReadableStreamBYOBReader': Cannot use a BYOB reader with a non-byte stream"
+  M "TypeError: Failed to construct 'ReadableStreamBYOBReader': ReadableStreamBYOBReader constructor requires a readable byte stream"
+const s=new ReadableStream({type:'bytes'});s.getReader();return new ReadableStreamBYOBReader(s)
+  C "TypeError: Failed to construct 'ReadableStreamBYOBReader': ReadableStreamBYOBReader constructor can only accept readable streams that are not yet locked to a reader"
+  M "TypeError: Failed to construct 'ReadableStreamBYOBReader': ReadableStreamBYOBReader constructor requires an unlocked stream"
+const w=new WritableStream();w.getWriter();return new WritableStreamDefaultWriter(w)
+  C "TypeError: Failed to construct 'WritableStreamDefaultWriter': Cannot create writer when WritableStream is locked"
+  M "TypeError: Failed to construct 'WritableStreamDefaultWriter': WritableStreamDefaultWriter constructor requires an unlocked stream"
+new ReadableStream().pipeTo(1)
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': parameter 1 is not of type 'WritableStream'."
+  M "P TypeError: ReadableStream.pipeTo destination must be an object"
+new ReadableStream().pipeTo({})
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': parameter 1 is not of type 'WritableStream'."
+  M "P TypeError: Cannot pipe to an invalid WritableStream"
+new ReadableStream().pipeTo(new WritableStream(),1)
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': The provided value is not of type 'StreamPipeOptions'."
+  M "P TypeError: StreamPipeOptions must be an object"
+new ReadableStream().pipeTo(new WritableStream(),{signal:1})
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': Failed to read the 'signal' property from 'StreamPipeOptions': Failed to convert value to 'AbortSignal'."
+  M "P TypeError: StreamPipeOptions.signal must be an AbortSignal"
+new ReadableStream().pipeThrough({readable:1})
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': Failed to read the 'readable' property from 'ReadableWritablePair': Failed to convert value to 'ReadableStream'."
+  M "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': ReadableWritablePair.readable must be a ReadableStream"
+new ReadableStream().pipeThrough({readable:new ReadableStream()})
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': Failed to read the 'writable' property from 'ReadableWritablePair': Required member is undefined."
+  M "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': ReadableWritablePair.writable must be a WritableStream"
+new ReadableStream().pipeThrough({readable:new ReadableStream(),writable:1})
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': Failed to read the 'writable' property from 'ReadableWritablePair': Failed to convert value to 'WritableStream'."
+  M "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': ReadableWritablePair.writable must be a WritableStream"
+new ReadableStream().pipeThrough(new TransformStream(),{signal:1})
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': Failed to read the 'signal' property from 'StreamPipeOptions': Failed to convert value to 'AbortSignal'."
+  M "TypeError: StreamPipeOptions.signal must be an AbortSignal"
+let c;new ReadableStream({start(x){c=x}});c.close();return c.close()
+  C "TypeError: Failed to execute 'close' on 'ReadableStreamDefaultController': Cannot close a readable stream that has already been requested to be closed"
+  M "TypeError: Failed to execute 'close' on 'ReadableStreamDefaultController': Cannot close a readable stream that is closed or errored"
+let c;new ReadableStream({start(x){c=x}});c.close();return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or has been requested to be closed"
+  M "TypeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+let c;new ReadableStream({start(x){c=x}});c.error(1);return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': Cannot enqueue a chunk into an errored readable stream"
+  M "TypeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+let c;new ReadableStream({start(x){c=x}});c.error(1);return c.close()
+  C "TypeError: Failed to execute 'close' on 'ReadableStreamDefaultController': Cannot close an errored readable stream"
+  M "TypeError: Failed to execute 'close' on 'ReadableStreamDefaultController': Cannot close a readable stream that is closed or errored"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': parameter 1 is not of type 'ArrayBufferView'."
+  M "TypeError: A readable byte stream operation requires an ArrayBufferView"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});return c.enqueue(new ArrayBuffer(1))
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': parameter 1 is not of type 'ArrayBufferView'."
+  M "TypeError: A readable byte stream operation requires an ArrayBufferView"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});return c.enqueue(new Uint8Array(0))
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': chunk is empty"
+  M "TypeError: ReadableByteStreamController.enqueue requires a non-empty view"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});return c.enqueue(new Uint8Array(new ArrayBuffer(1,{maxByteLength:2})))
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': The provided ArrayBufferView value must not be resizable."
+  M "TypeError: Shared or resizable ArrayBuffer views cannot be transferred to a readable byte stream"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});c.close();return c.enqueue(new Uint8Array(1))
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': stream is not readable"
+  M "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});c.close();return c.close()
+  C "TypeError: Failed to execute 'close' on 'ReadableByteStreamController': Cannot close a readable stream that is not readable"
+  M "TypeError: Failed to execute 'close' on 'ReadableByteStreamController': Cannot close a readable stream that is closed or errored"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});c.error(1);return c.enqueue(new Uint8Array(1))
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': stream is not readable"
+  M "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+let c;new ReadableStream({type:'bytes',start(x){c=x}});const u=new Uint8Array(1);structuredClone(u.buffer,{transfer:[u.buffer]});return c.enqueue(u)
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableByteStreamController': chunk is empty"
+  M "TypeError: The ArrayBufferView backing buffer could not be transferred"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(1)
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'."
+  M "P TypeError: BYOB read requires an ArrayBufferView"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read({})
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'."
+  M "P TypeError: BYOB read requires an ArrayBufferView"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(0))
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': This readable stream reader cannot be used to read as the view has byte length equal to 0"
+  M "P TypeError: BYOB read requires a non-empty view"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(1),{min:0})
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be 0"
+  M "P TypeError: BYOB read minimum must be greater than zero"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(1),{min:2})
+  C "P RangeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's length"
+  M "P RangeError: BYOB read minimum exceeds the view capacity"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint32Array(1),{min:2})
+  C "P RangeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's length"
+  M "P RangeError: BYOB read minimum exceeds the view capacity"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new DataView(new ArrayBuffer(1)),{min:2})
+  C "P RangeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's byteLength"
+  M "P RangeError: BYOB read minimum exceeds the view capacity"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(new ArrayBuffer(1,{maxByteLength:2})))
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': The provided ArrayBufferView value must not be resizable."
+  M "P TypeError: Shared or resizable ArrayBuffer views cannot be transferred to a readable byte stream"
+const u=new Uint8Array(1);structuredClone(u.buffer,{transfer:[u.buffer]});return new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(u)
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': This readable stream reader cannot be used to read as the view has byte length equal to 0"
+  M "P TypeError: BYOB read requires a non-empty view"
+const r=new ReadableStream({type:'bytes'}).getReader({mode:'byob'});r.releaseLock();return r.read(new Uint8Array(1))
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': This readable stream reader has been released and cannot be used to read from its previous owner stream"
+  M "P TypeError: ReadableStreamDefaultReader lock released"
+byobRequest return q.respond(0)
+  C "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': bytes written is 0"
+  M "P TypeError: ReadableStreamBYOBRequest.respond requires a positive byte count while readable"
+byobRequest return q.respond(5)
+  C "P RangeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': available read buffer is too small for specified number of bytes"
+  M "P RangeError: The number of bytes written exceeds the BYOB request view"
+byobRequest q.respond(2);return q.respond(2)
+  C "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': Cannot respond to an invalidated ReadableStreamBYOBRequest"
+  M "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': This ReadableStreamBYOBRequest has been invalidated"
+byobRequest q.respond(2);return q.respondWithNewView(new Uint8Array(1))
+  C "P TypeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': Cannot respond to an invalidated ReadableStreamBYOBRequest"
+  M "P TypeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': This ReadableStreamBYOBRequest has been invalidated"
+byobRequest return q.respondWithNewView(1)
+  C "P TypeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': parameter 1 is not of type 'ArrayBufferView'."
+  M "P TypeError: respondWithNewView requires an ArrayBufferView"
+byobRequest return q.respondWithNewView(new Uint8Array(0))
+  C "P TypeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': view's byte length is 0"
+  M "P TypeError: A readable byte stream requires a non-empty replacement view"
+byobRequest return q.respondWithNewView(new Uint8Array(1))
+  C "P RangeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': buffer byte lengths are not equal"
+  M "P RangeError: The replacement BYOB view buffer has the wrong byte length"
+byobRequest return q.respondWithNewView(new Uint8Array(8))
+  C "P RangeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': buffer byte lengths are not equal"
+  M "P RangeError: The replacement BYOB view buffer has the wrong byte length"
+byobRequest return q.respondWithNewView(new Uint8Array(q.view.buffer,1))
+  C "P RangeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': supplied view's byte offset doesn't match the expected value"
+  M "P RangeError: The replacement BYOB view has invalid bounds"
+byobRequest c.close();return q.respond(1)
+  C "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': bytes written is not 0"
+  M "P TypeError: ReadableStreamBYOBRequest.respond only accepts zero after close"
+byobRequest c.close();return q.respondWithNewView(new Uint8Array(q.view.buffer,0,1))
+  C "P TypeError: Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': view's byte length is not 0"
+  M "P TypeError: A closed byte stream only accepts an empty replacement view"
+byobRequest q.respond(1);return c.close()
+  C "P TypeError: Failed to execute 'close' on 'ReadableByteStreamController': Cannot close while responding"
+  M "P TypeError: Cannot close a readable byte stream with a partially filled element"
+byobRequest c.error(1);return q.respond(1)
+  C "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': Cannot respond to an invalidated ReadableStreamBYOBRequest"
+  M "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': This ReadableStreamBYOBRequest has been invalidated"
+byobRequest return structuredClone(q.view.buffer,{transfer:[q.view.buffer]}),q.respond(1)
+  C "P TypeError: Failed to execute 'respond' on 'ReadableStreamBYOBRequest': ArrayBufferView is detached"
+  M "P TypeError: The BYOB request backing buffer could not be transferred"
+let c;new TransformStream({start(x){c=x}});c.terminate();return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'TransformStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or has been requested to be closed"
+  M "TypeError: Failed to execute 'enqueue' on 'TransformStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+let c;const s=new TransformStream({start(x){c=x}});s.readable.cancel();return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'TransformStreamDefaultController': Cannot enqueue a chunk into a closed readable stream"
+  M "TypeError: Failed to execute 'enqueue' on 'TransformStreamDefaultController': Cannot enqueue a chunk into a readable stream that is closed or errored"
+new TextEncoder().encodeInto('a',new Uint8Array(new ArrayBuffer(1,{maxByteLength:2})))
+  C "TypeError: Failed to execute 'encodeInto' on 'TextEncoder': The provided Uint8Array value must not be resizable."
+  M "TypeError: Failed to execute 'encodeInto' on 'TextEncoder': TextEncoder.encodeInto does not accept a resizable or growable destination buffer."
+new Worker('data:,1',1)
+  C "TypeError: Failed to construct 'Worker': The provided value is not of type 'WorkerOptions'."
+  M "TypeError: Failed to construct 'Worker': the provided options are invalid."
+new Worker('data:,1',{type:'x'})
+  C "TypeError: Failed to construct 'Worker': Failed to read the 'type' property from 'WorkerOptions': The provided value 'x' is not a valid enum value of type WorkerType."
+  M "TypeError: Failed to construct 'Worker': the provided worker type is invalid."
+new Worker('data:,1',{credentials:'x'})
+  C "TypeError: Failed to construct 'Worker': Failed to read the 'credentials' property from 'WorkerOptions': The provided value 'x' is not a valid enum value of type RequestCredentials."
+  M "TypeError: Failed to construct 'Worker': the provided credentials mode is invalid."
+new Worker('data:,1',{name:Symbol()})
+  C "TypeError: Failed to construct 'Worker': Failed to read the 'name' property from 'WorkerOptions': Cannot convert a Symbol value to a string"
+  M "TypeError: Failed to construct 'Worker': the provided worker options are invalid."
+new Worker('data:,1').postMessage(1,1)
+  C "TypeError: Failed to execute 'postMessage' on 'Worker': Overload resolution failed."
+  M "TypeError: Failed to execute 'postMessage' on 'Worker': parameter 2 is not an iterable object or options dictionary."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle(''))
+  C "P TypeError: Failed to execute 'getFileHandle' on 'FileSystemDirectoryHandle': Name is not allowed."
+  M "P TypeError: invalid OPFS name ``"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('a/b'))
+  C "P TypeError: Failed to execute 'getFileHandle' on 'FileSystemDirectoryHandle': Name is not allowed."
+  M "P TypeError: invalid OPFS name `a/b`"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('none'))
+  C "P NotFoundError: A requested file or directory could not be found at the time an operation was processed."
+  M "P NotFoundError: OPFS entry `/none` was not found"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('a',1))
+  C "P TypeError: Failed to execute 'getFileHandle' on 'FileSystemDirectoryHandle': The provided value is not of type 'FileSystemGetFileOptions'."
+  M "P NotFoundError: OPFS entry `/a` was not found"
+return navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('none'))
+  C "P NotFoundError: A requested file or directory could not be found at the time an operation was processed."
+  M "P NotFoundError: OPFS entry `/none` was not found"
+return navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('f1',{create:true}).then(()=>d.getFileHandle('f1')))
+  C "P TypeMismatchError: The path supplied exists, but was not an entry of requested type."
+  M "P TypeMismatchError: OPFS entry `/f1` is directory, expected file"
+return navigator.storage.getDirectory().then(d=>d.removeEntry('none'))
+  C "P NotFoundError: A requested file or directory could not be found at the time an operation was processed."
+  M "P NotFoundError: OPFS entry `/none` was not found"
+return navigator.storage.getDirectory().then(d=>d.removeEntry('..'))
+  C "P TypeError: Failed to execute 'removeEntry' on 'FileSystemDirectoryHandle': Name is not allowed."
+  M "P TypeError: invalid OPFS name `..`"
+return navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('f2',{create:true}).then(x=>x.getFileHandle('q',{create:true})).then(()=>d.removeEntry('f2')))
+  C "P InvalidModificationError: The object can not be modified in this way."
+  M "P InvalidModificationError: OPFS directory `/f2` is not empty"
+return navigator.storage.getDirectory().then(d=>d.resolve(1))
+  C "P TypeError: Failed to execute 'resolve' on 'FileSystemDirectoryHandle': parameter 1 is not of type 'FileSystemHandle'."
+  M "P TypeError: The argument is not a FileSystemHandle."
+return navigator.storage.getDirectory().then(d=>d.isSameEntry(1))
+  C "P TypeError: Failed to execute 'isSameEntry' on 'FileSystemHandle': parameter 1 is not of type 'FileSystemHandle'."
+  M "P TypeError: The argument is not a FileSystemHandle."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('m',{create:true})).then(h=>h.move(1,2))
+  C "P TypeError: Failed to execute 'move' on 'FileSystemFileHandle': parameter 1 is not of type 'FileSystemDirectoryHandle'."
+  M "P TypeError: FileSystemHandle.move destination must be a directory handle."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('m',{create:true})).then(h=>h.move('..'))
+  C "P TypeError: Failed to execute 'move' on 'FileSystemFileHandle'"
+  M "P TypeError: invalid OPFS name `..`"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('m',{create:true})).then(h=>h.move(''))
+  C "P TypeError: Failed to execute 'move' on 'FileSystemFileHandle'"
+  M "P TypeError: invalid OPFS name ``"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable({mode:'x'}))
+  C "P TypeError: Failed to execute 'createWritable' on 'FileSystemFileHandle': Failed to read the 'mode' property from 'FileSystemCreateWritableOptions': The provided value 'x' is not a valid enum value of type FileSystemWritableFileStreamMode."
+  M "P TypeError: Failed to read the 'mode' property from 'FileSystemCreateWritableOptions': The provided value 'x' is not a valid enum value of type FileSystemWritableFileStreamMode."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write(null))
+  C "P TypeError: Failed to execute 'write' on 'FileSystemWritableFileStream': The provided value is not of type 'WriteParams'."
+  M "P TypeError: FileSystemWritableFileStream.write requires non-null data."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({type:'x'}))
+  C "P TypeError: Failed to execute 'write' on 'FileSystemWritableFileStream': Failed to read the 'type' property from 'WriteParams': The provided value 'x' is not a valid enum value of type WriteCommandType."
+  M "P TypeError: Failed to read the 'type' property from 'WriteParams': The provided value 'x' is not a valid enum value of type WriteCommandType."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({type:'write',data:null}))
+  C "P TypeError: Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a non-null data"
+  M "P TypeError: Invalid params passed. write requires non-null data."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.close().then(()=>w.write('a')))
+  C "P TypeError: Cannot write to a CLOSED writable stream"
+  M "P TypeError: Cannot write to a closing or closed WritableStream"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.close().then(()=>w.seek(1)))
+  C "P TypeError: Cannot write to a CLOSED writable stream"
+  M "P TypeError: Cannot write to a closing or closed WritableStream"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.close().then(()=>w.close()))
+  C "P TypeError: Cannot close a CLOSED writable stream"
+  M "P TypeError: WritableStream close is already requested"
+new PerformanceObserver(()=>{}).observe()
+  C "TypeError: Failed to execute 'observe' on 'PerformanceObserver': An observe() call must include either entryTypes or type arguments."
+  M "TypeError: Failed to execute 'observe' on 'PerformanceObserver': 1 argument required, but only 0 present."
+new PerformanceObserver(()=>{}).observe({type:'mark',entryTypes:['mark']})
+  C "TypeError: Failed to execute 'observe' on 'PerformanceObserver': An observe() call must not include both entryTypes and type arguments."
+  M "TypeError: Failed to execute 'observe' on 'PerformanceObserver': PerformanceObserver.observe options must not include both type and entryTypes."
+const o=new PerformanceObserver(()=>{});o.observe({type:'mark'});return o.observe({entryTypes:['mark']})
+  C "InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This PerformanceObserver has performed observe({type:...}, therefore it cannot perform observe({entryTypes:...})"
+  M "InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This PerformanceObserver has performed observe({type: ...}) and cannot observe entryTypes."
+const o=new PerformanceObserver(()=>{});o.observe({entryTypes:['mark']});return o.observe({type:'mark'})
+  C "InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This observer has performed observe({entryTypes:...}, therefore it cannot perform observe({type:...})"
+  M "InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This PerformanceObserver has performed observe({entryTypes: ...}) and cannot observe type."
+performance.mark('a',1)
+  C "TypeError: Failed to execute 'mark' on 'Performance': The provided value is not of type 'PerformanceMarkOptions'."
+  M "TypeError: Failed to execute 'mark' on 'Performance': The provided value cannot be converted to dictionary."
+performance.measure('a',{detail:1})
+  C "TypeError: Failed to execute 'measure' on 'Performance': If a non-empty PerformanceMeasureOptions object was passed, at least one of its 'start' or 'end' properties must be present."
+  M "TypeError: Failed to execute 'measure' on 'Performance': A non-empty PerformanceMeasureOptions object must contain start or end."
+performance.measure('a',{start:1},'b')
+  C "TypeError: Failed to execute 'measure' on 'Performance': If a non-empty PerformanceMeasureOptions object was passed, |end_mark| must not be passed."
+  M "TypeError: Failed to execute 'measure' on 'Performance': If a non-empty PerformanceMeasureOptions object was passed, endMark must not be passed."
+performance.measure('a','redirectStart')
+  C "TypeError: Failed to execute 'measure' on 'Performance': When converting a mark name ('redirectStart') to a timestamp given a name that is a read only attribute in the PerformanceTiming interface, the global object has to be a Window object."
+  M "TypeError: Failed to execute 'measure' on 'Performance': PerformanceTiming names can only be resolved in a Window global."
+performance.measure('a',{duration:1})
+  C "TypeError: Failed to execute 'measure' on 'Performance': If a non-empty PerformanceMeasureOptions object was passed, at least one of its 'start' or 'end' properties must be present."
+  M "TypeError: Failed to execute 'measure' on 'Performance': A non-empty PerformanceMeasureOptions object must contain start or end."
+const r=new FileReader();r.readAsText(new Blob());return r.readAsText(new Blob())
+  C "InvalidStateError: Failed to execute 'readAsText' on 'FileReader': The object is already busy reading Blobs."
+  M "InvalidStateError: Failed to execute 'readAsText' on 'FileReader': The FileReader is already loading."
+const c=new OffscreenCanvas(0,0);c.getContext('2d');return c.convertToBlob()
+  C "P IndexSizeError: Failed to execute 'convertToBlob' on 'OffscreenCanvas': The size of the OffscreenCanvas is zero."
+  M "P IndexSizeError: The size of OffscreenCanvas is zero."
+new OffscreenCanvas(1,1).getContext('2d').fill(1,2)
+  C "TypeError: Failed to execute 'fill' on 'OffscreenCanvasRenderingContext2D': parameter 1 is not of type 'Path2D'."
+  M "TypeError: Failed to execute 'fill' on 'OffscreenCanvasRenderingContext2D': The provided value '1' is not a valid enum value of type CanvasFillRule."
+new OffscreenCanvas(1,1).getContext('2d').setTransform({a:1,m11:2})
+  C "TypeError: Failed to execute 'setTransform' on 'OffscreenCanvasRenderingContext2D': Property mismatch on matrix initialization."
+  M "TypeError: Failed to execute 'setTransform' on 'OffscreenCanvasRenderingContext2D': DOMMatrix2DInit contains inconsistent aliases"
+new OffscreenCanvas(1,1).getContext('2d').setTransform(1,2)
+  C "TypeError: Failed to execute 'setTransform' on 'OffscreenCanvasRenderingContext2D': The provided value is not of type 'DOMMatrixInit'."
+  M "TypeError: Failed to execute 'setTransform' on 'OffscreenCanvasRenderingContext2D': CanvasRenderingContext2D.setTransform requires six arguments"
+new Path2D().addPath(new Path2D(),1)
+  C "TypeError: Failed to execute 'addPath' on 'Path2D': The provided value is not of type 'DOMMatrix2DInit'."
+  M "TypeError: Failed to execute 'addPath' on 'Path2D': The provided value cannot be converted to dictionary."
+new Response(1,1)
+  C "TypeError: Failed to construct 'Response': The provided value is not of type 'ResponseInit'."
+  M "TypeError: Failed to construct 'Response': The provided value cannot be converted to dictionary."
+const s=new ReadableStream();s.getReader();return new Response(s)
+  C "TypeError: Failed to construct 'Response': Response body object should not be disturbed or locked"
+  M "TypeError: Failed to construct 'Response': ReadableStream body is locked."
+Response.json(()=>{})
+  C "TypeError: Failed to execute 'json' on 'Response': The data is not JSON serializable"
+  M "TypeError: Failed to execute 'json' on 'Response': Value is not JSON serializable."
+new Response('a').formData()
+  C "P TypeError: Failed to fetch"
+  M "P TypeError: Body.formData only supports application/x-www-form-urlencoded or multipart/form-data bodies"
+new Response('a',{headers:{'content-type':'multipart/form-data'}}).formData()
+  C "P TypeError: Invalid MIME type"
+  M "P TypeError: Body.formData only supports application/x-www-form-urlencoded or multipart/form-data bodies"
+new Response('a',{headers:{'content-type':'multipart/form-data; boundary=x'}}).formData()
+  C "P TypeError: Failed to fetch"
+  M "P TypeError: Failed to materialize response body"
+new FormData().append('a',1,2)
+  C "TypeError: Failed to execute 'append' on 'FormData': parameter 2 is not of type 'Blob'."
+  M "TypeError: Failed to execute 'append' on 'FormData': FormData: Argument 2 can not be converted to Blob"
+new FormData().set('a','b','c')
+  C "TypeError: Failed to execute 'set' on 'FormData': parameter 2 is not of type 'Blob'."
+  M "TypeError: Failed to execute 'set' on 'FormData': FormData: Argument 2 can not be converted to Blob"
+const x=new XMLHttpRequest();x.open('GET','/');x.send();return x.withCredentials=true
+  C "InvalidStateError: Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED."
+  M "InvalidStateError: Failed to set the 'withCredentials' property on 'XMLHttpRequest': XMLHttpRequest.withCredentials cannot be changed in the current state."
+const x=new XMLHttpRequest();x.responseType='json';return x.responseText
+  C "InvalidStateError: Failed to read the 'responseText' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'text' (was 'json')."
+  M "InvalidStateError: Failed to read the 'responseText' property from 'XMLHttpRequest': XMLHttpRequest.responseText is only available when responseType is '' or 'text'."
+const x=new XMLHttpRequest();x.open('GET','/none',false);x.send();return x.responseType='json'
+  C "InvalidStateError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be set if the object's state is LOADING or DONE."
+  M "InvalidStateError: Failed to set the 'responseType' property on 'XMLHttpRequest': XMLHttpRequest.responseType cannot be changed once loading has started."
+const x=new XMLHttpRequest();x.open('GET','/none',false);x.send();return x.overrideMimeType('a')
+  C "InvalidStateError: Failed to execute 'overrideMimeType' on 'XMLHttpRequest': MimeType cannot be overridden when the state is LOADING or DONE."
+  M "InvalidStateError: Failed to execute 'overrideMimeType' on 'XMLHttpRequest': XMLHttpRequest.overrideMimeType() cannot be called once loading has started."
+new EventSource()
+  C "TypeError: Failed to construct 'EventSource': 1 argument required, but only 0 present."
+  M "NotSupportedError: This constructor is not implemented in dedicated workers yet."
+new EventSource('http://[/')
+  C "SyntaxError: Failed to construct 'EventSource': Cannot open an EventSource to 'http://[/'. The URL is invalid."
+  M "NotSupportedError: This constructor is not implemented in dedicated workers yet."
+new EventSource('/',1)
+  C "TypeError: Failed to construct 'EventSource': The provided value is not of type 'EventSourceInit'."
+  M "NotSupportedError: This constructor is not implemented in dedicated workers yet."
+new Notification('a',1)
+  C "TypeError: Failed to construct 'Notification': The provided value is not of type 'NotificationOptions'."
+  M "TypeError: Failed to construct 'Notification': The provided value cannot be converted to dictionary."
+new Notification('a',{dir:'x'})
+  C "TypeError: Failed to construct 'Notification': Failed to read the 'dir' property from 'NotificationOptions': The provided value 'x' is not a valid enum value of type NotificationDirection."
+  M "TypeError: Failed to construct 'Notification': Failed to read the 'dir' property from 'NotificationOptions': the provided value is not a valid enum value."
+new Notification('a',{actions:1})
+  C "TypeError: Failed to construct 'Notification': Failed to read the 'actions' property from 'NotificationOptions': The provided value cannot be converted to a sequence."
+  M "TypeError: Failed to construct 'Notification': non-persistent notifications do not support actions."
+new Notification('a',{actions:[1]})
+  C "TypeError: Failed to construct 'Notification': Failed to read the 'actions' property from 'NotificationOptions': The provided value is not of type 'NotificationAction'."
+  M "TypeError: Failed to construct 'Notification': non-persistent notifications do not support actions."
+new Notification('a',{actions:[{}]})
+  C "TypeError: Failed to construct 'Notification': Failed to read the 'actions' property from 'NotificationOptions': Failed to read the 'action' property from 'NotificationAction': Required member is undefined."
+  M "TypeError: Failed to construct 'Notification': non-persistent notifications do not support actions."
+new Notification('a',{actions:[{action:'a',title:'b'}]})
+  C "TypeError: Failed to construct 'Notification': Actions are only supported for persistent notifications shown using ServiceWorkerRegistration.showNotification()."
+  M "TypeError: Failed to construct 'Notification': non-persistent notifications do not support actions."
+structuredClone(1,1)
+  C "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': The provided value is not of type 'StructuredSerializeOptions'."
+  M "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': options is not an object."
+structuredClone(1,{transfer:1})
+  C "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': Failed to read the 'transfer' property from 'StructuredSerializeOptions': The provided value cannot be converted to a sequence."
+  M "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': transfer list is not an iterable object."
+const c=new MessageChannel();return structuredClone(1,{transfer:[c.port1,c.port1]})
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': Message port at index 1 is a duplicate of an earlier port."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': MessagePort at index 1 is a duplicate of an earlier MessagePort."
+const c=new MessageChannel();return structuredClone(c.port1)
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A MessagePort could not be cloned because it was not transferred."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': MessagePort must be listed in the postMessage transfer list."
+const c=new MessageChannel();structuredClone(1,{transfer:[c.port1]});return structuredClone(1,{transfer:[c.port1]})
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': Port at index 0 is already neutered."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A transferred MessagePort is detached."
+structuredClone(new ReadableStream())
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A ReadableStream could not be cloned because it was not transferred."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': ReadableStream must be listed in the postMessage transfer list."
+structuredClone(new WritableStream())
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A WritableStream could not be cloned because it was not transferred."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': WritableStream must be listed in the postMessage transfer list."
+structuredClone(new TransformStream())
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A TransformStream could not be cloned because it was not transferred."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': TransformStream must be listed in the postMessage transfer list."
+const s=new ReadableStream();s.getReader();return structuredClone(s,{transfer:[s]})
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A ReadableStream could not be cloned because it was locked"
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': ReadableStream is already locked."
+const s=new WritableStream();s.getWriter();return structuredClone(s,{transfer:[s]})
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A WritableStream could not be cloned because it was locked"
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': WritableStream is already locked."
+const s=new TransformStream();s.readable.getReader();return structuredClone(s,{transfer:[s]})
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': A TransformStream could not be cloned because it was locked"
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': TransformStream is already locked."
+structuredClone(new OffscreenCanvas(1,1))
+  C "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': An OffscreenCanvas could not be cloned because it was not transferred."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': OffscreenCanvas object could not be cloned."
+const m=new WebAssembly.Memory({initial:1});return structuredClone(m.buffer,{transfer:[m.buffer]})
+  C "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': ArrayBuffer at index 0 is not detachable and could not be transferred."
+  M "TypeError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': transfer list contains a non-transferable ArrayBuffer."
+new MessageChannel().port1.postMessage(1,1)
+  C "TypeError: Failed to execute 'postMessage' on 'MessagePort': Overload resolution failed."
+  M "TypeError: Failed to execute 'postMessage' on 'MessagePort': parameter 2 is not an iterable object or options dictionary."
+new MessageChannel().port1.postMessage(1,{transfer:1})
+  C "TypeError: Failed to execute 'postMessage' on 'MessagePort': Failed to read the 'transfer' property from 'StructuredSerializeOptions': The provided value cannot be converted to a sequence."
+  M "TypeError: Failed to execute 'postMessage' on 'MessagePort': transfer list is not an iterable object."
+const c=new MessageChannel();return c.port1.postMessage(1,[c.port1])
+  C "DataCloneError: Failed to execute 'postMessage' on 'MessagePort': Port at index 0 contains the source port."
+  M "DataCloneError: Failed to execute 'postMessage' on 'MessagePort': transfer list contains the source MessagePort."
+const c=new BroadcastChannel('a');c.close();return c.postMessage(1)
+  C "InvalidStateError: Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed"
+  M "InvalidStateError: Failed to execute 'postMessage' on 'BroadcastChannel': This BroadcastChannel is closed."
+new WebSocket('ws://127.0.0.1:1/').close(1)
+  C "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1 is neither."
+  M "InvalidAccessError: Failed to execute 'close' on 'WebSocket': invalid close code."
+navigator.mediaCapabilities.decodingInfo({type:'file',video:{contentType:'video/mp4',width:1,height:1,bitrate:1,framerate:0}})
+  C "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The video configuration dictionary is not valid."
+  M "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The video configuration framerate must be finite and positive"
+navigator.mediaCapabilities.decodingInfo({type:'webrtc',audio:{contentType:'audio/opus'},keySystemConfiguration:{keySystem:'a'}})
+  C "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The keySystemConfiguration object cannot be set for webrtc MediaDecodingType."
+  M "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': keySystemConfiguration is not valid for WebRTC decoding"
+navigator.mediaCapabilities.encodingInfo({type:'webrtc',video:{contentType:'video/VP9',width:1,height:1,bitrate:1,framerate:1,spatialScalability:true}})
+  C "P TypeError: Failed to execute 'encodingInfo' on 'MediaCapabilities': The video configuration dictionary is not valid."
+  M "P TypeError: Failed to execute 'encodingInfo' on 'MediaCapabilities': spatialScalability is only valid for WebRTC decoding"
+new EventTarget().addEventListener('a',()=>{},{signal:1})
+  C "TypeError: Failed to execute 'addEventListener' on 'EventTarget': Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'."
+  M "TypeError: Failed to execute 'addEventListener' on 'EventTarget': Failed to execute 'addEventListener': options.signal must be an AbortSignal."
+new EventTarget().addEventListener('a',()=>{},{signal:null})
+  C "TypeError: Failed to execute 'addEventListener' on 'EventTarget': Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'."
+  M "TypeError: Failed to execute 'addEventListener' on 'EventTarget': Failed to execute 'addEventListener': options.signal must be an AbortSignal."
+new EventTarget().dispatchEvent(1)
+  C "TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'."
+  M "TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': EventTarget.dispatchEvent requires an Event."
+new EventTarget().dispatchEvent({})
+  C "TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'."
+  M "TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': EventTarget.dispatchEvent requires an Event."
+WebAssembly.compileStreaming(new Response('a',{headers:{'content-type':'application/wasm'}}))
+  C "P CompileError: WebAssembly.compileStreaming(): expected 4 bytes, fell off end @+0"
+  M "P CompileError: WebAssembly.Module(): expected 4 bytes, fell off end @+0"
+postMessage()
+  C "TypeError: Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': 1 argument required, but only 0 present."
+  M "TypeError: 1 argument required, but only 0 present."
+new FileReaderSync().readAsText(1)
+  C "TypeError: Failed to execute 'readAsText' on 'FileReaderSync': parameter 1 is not of type 'Blob'."
+  M "TypeError: Failed to execute 'readAsText' on 'FileReaderSync': FileReaderSync.readAsText requires a Blob or File"
+new FileReaderSync().readAsText({})
+  C "TypeError: Failed to execute 'readAsText' on 'FileReaderSync': parameter 1 is not of type 'Blob'."
+  M "TypeError: Failed to execute 'readAsText' on 'FileReaderSync': FileReaderSync.readAsText requires a Blob or File"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s1',{create:true})).then(h=>h.createSyncAccessHandle({mode:'x'}))
+  C "P TypeError: Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Failed to read the 'mode' property from 'FileSystemCreateSyncAccessHandleOptions': The provided value 'x' is not a valid enum value of type FileSystemSyncAccessHandleMode."
+  M "P TypeError: Failed to read the 'mode' property from 'FileSystemCreateSyncAccessHandleOptions': The provided value 'x' is not a valid enum value of type FileSystemSyncAccessHandleMode."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s3',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{try{return a.read(1)}finally{a.close()}})
+  C "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'."
+  M "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': FileSystemSyncAccessHandle.read requires a BufferSource."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s4',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{try{return a.write(1)}finally{a.close()}})
+  C "P TypeError: Failed to execute 'write' on 'FileSystemSyncAccessHandle': parameter 1 is not of type 'ArrayBuffer'."
+  M "P TypeError: Failed to execute 'write' on 'FileSystemSyncAccessHandle': FileSystemSyncAccessHandle.write requires a BufferSource."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s5',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{try{return a.read(new Uint8Array(1),1)}finally{a.close()}})
+  C "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The provided value is not of type 'FileSystemReadWriteOptions'."
+  M "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The provided value cannot be converted to dictionary."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s9',{create:true})).then(h=>h.createSyncAccessHandle().then(a=>h.createSyncAccessHandle().finally(()=>a.close())))
+  C "P NoModificationAllowedError: Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file."
+  M "P NoModificationAllowedError: OPFS entry is locked: /s9"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s10',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{try{return a.read(new Uint8Array(new ArrayBuffer(1,{maxByteLength:2})))}finally{a.close()}})
+  C "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The provided ArrayBufferView value must not be resizable."
+  M "P TypeError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': FileSystemSyncAccessHandle.read does not accept a resizable BufferSource."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s11',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{try{return a.write('a',{at:-1})}finally{a.close()}})
+  C "P TypeError: Failed to execute 'write' on 'FileSystemSyncAccessHandle': parameter 1 is not of type 'ArrayBuffer'."
+  M "P TypeError: Failed to execute 'write' on 'FileSystemSyncAccessHandle': FileSystemSyncAccessHandle.write requires a BufferSource."
+=====其他
+caches.match('/x', 1)
+  C "P TypeError: Failed to execute 'match' on 'CacheStorage': The provided value is not of type 'MultiCacheQueryOptions'."
+  M "resolved undefined"
+return caches.open('t').then(c=>c.put('/a',new Response('a',{status:206})))
+  C "P TypeError: Failed to execute 'put' on 'Cache': Partial response (status code 206) is unsupported"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.put('/a',new Response('a',{headers:{vary:'*'}})))
+  C "P TypeError: Failed to execute 'put' on 'Cache': Vary header contains *"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.put('data:,a',new Response('a')))
+  C "P TypeError: Failed to execute 'put' on 'Cache': Request scheme 'data' is unsupported"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.match('/a',1))
+  C "P TypeError: Failed to execute 'match' on 'Cache': The provided value is not of type 'CacheQueryOptions'."
+  M "resolved undefined"
+return caches.open('t').then(c=>c.matchAll('/a',1))
+  C "P TypeError: Failed to execute 'matchAll' on 'Cache': The provided value is not of type 'CacheQueryOptions'."
+  M "resolved [object Array]"
+return caches.open('t').then(c=>c.keys('/a',1))
+  C "P TypeError: Failed to execute 'keys' on 'Cache': The provided value is not of type 'CacheQueryOptions'."
+  M "resolved [object Array]"
+return caches.open('t').then(c=>c.delete('/a',1))
+  C "P TypeError: Failed to execute 'delete' on 'Cache': The provided value is not of type 'CacheQueryOptions'."
+  M "resolved false"
+return caches.open('t').then(c=>c.add('data:,a'))
+  C "P TypeError: Failed to execute 'add' on 'Cache': Request scheme 'data' is unsupported"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.add('/404-none'))
+  C "P TypeError: Failed to execute 'add' on 'Cache': Request failed"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.addAll(1))
+  C "P TypeError: Failed to execute 'addAll' on 'Cache': The provided value cannot be converted to a sequence."
+  M "resolved undefined"
+return caches.open('t').then(c=>c.addAll(['data:,a']))
+  C "P TypeError: Failed to execute 'addAll' on 'Cache': Request scheme 'data' is unsupported"
+  M "resolved undefined"
+return caches.open('t').then(c=>c.addAll(['/','/']))
+  C "P TypeError: Failed to execute 'addAll' on 'Cache': Request failed"
+  M "resolved undefined"
+navigator.storageBuckets.open('a',1)
+  C "P TypeError: Failed to execute 'open' on 'StorageBucketManager': The provided value is not of type 'StorageBucketOptions'."
+  M "resolved [object StorageBucket]"
+navigator.storageBuckets.open('a',{durability:Symbol()})
+  C "resolved [object StorageBucket]"
+  M "P TypeError: Cannot convert a Symbol value to a string"
+navigator.storageBuckets.delete('A b')
+  C "P TypeError: The bucket name A b is not a valid name."
+  M "P TypeError: The bucket name 'A b' is not a valid name."
+new ReadableStream({type:Symbol()})
+  C "TypeError: Failed to construct 'ReadableStream': Cannot convert a Symbol value to a string"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'type' property from 'UnderlyingSource': Cannot convert a Symbol value to a string"
+new ReadableStream({start:1})
+  C "TypeError: Failed to construct 'ReadableStream': underlyingSource.start must be a function or undefined"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'start' property from 'UnderlyingSource': The given value is not a function."
+new ReadableStream({pull:1})
+  C "TypeError: Failed to construct 'ReadableStream': underlyingSource.pull must be a function or undefined"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'pull' property from 'UnderlyingSource': The given value is not a function."
+new ReadableStream({cancel:1})
+  C "TypeError: Failed to construct 'ReadableStream': underlyingSource.cancel must be a function or undefined"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'cancel' property from 'UnderlyingSource': The given value is not a function."
+new ReadableStream(1)
+  C "ok [object ReadableStream]"
+  M "TypeError: Failed to construct 'ReadableStream': parameter 1 is not of type 'object'."
+new ReadableStream({},1)
+  C "ok [object ReadableStream]"
+  M "TypeError: Failed to construct 'ReadableStream': The provided value is not of type 'QueuingStrategy'."
+new ReadableStream({},{size:1})
+  C "TypeError: Failed to construct 'ReadableStream': A queuing strategy's size property must be a function"
+  M "TypeError: Failed to construct 'ReadableStream': Failed to read the 'size' property from 'QueuingStrategy': The given value is not a function."
+new WritableStream({write:1})
+  C "TypeError: Failed to construct 'WritableStream': underlyingSink.write must be a function or undefined"
+  M "TypeError: Failed to construct 'WritableStream': Failed to read the 'write' property from 'UnderlyingSink': The given value is not a function."
+new TransformStream({transform:1})
+  C "TypeError: Failed to construct 'TransformStream': transformer.transform must be a function or undefined"
+  M "TypeError: Failed to construct 'TransformStream': Failed to read the 'transform' property from 'Transformer': The given value is not a function."
+const s=new ReadableStream();s.getReader();return s.getReader()
+  C "TypeError: Failed to execute 'getReader' on 'ReadableStream': ReadableStreamDefaultReader constructor can only accept readable streams that are not yet locked to a reader"
+  M "TypeError: Failed to execute 'getReader' on 'ReadableStream': ReadableStream is locked"
+const s=new ReadableStream();s.getReader();return s.cancel()
+  C "P TypeError: Failed to execute 'cancel' on 'ReadableStream': Cannot cancel a locked stream"
+  M "P TypeError: Cannot cancel a locked stream"
+const s=new ReadableStream();s.getReader();return s.pipeTo(new WritableStream())
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': Cannot pipe a locked stream"
+  M "P TypeError: Cannot pipe a locked stream"
+const s=new ReadableStream();s.getReader();return s.values()
+  C "TypeError: Failed to execute 'values' on 'ReadableStream': ReadableStreamDefaultReader constructor can only accept readable streams that are not yet locked to a reader"
+  M "TypeError: Failed to execute 'values' on 'ReadableStream': ReadableStream is locked"
+const w=new WritableStream();w.getWriter();return new ReadableStream().pipeTo(w)
+  C "P TypeError: Failed to execute 'pipeTo' on 'ReadableStream': Cannot pipe to a locked stream"
+  M "P TypeError: Cannot pipe to a locked stream"
+const w=new WritableStream();w.getWriter();return new ReadableStream().pipeThrough({readable:new ReadableStream(),writable:w})
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': parameter 1's 'writable' is locked"
+  M "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': Cannot pipe to a locked stream"
+const w=new WritableStream();w.getWriter();return w.getWriter()
+  C "TypeError: Failed to execute 'getWriter' on 'WritableStream': Cannot create writer when WritableStream is locked"
+  M "TypeError: Failed to execute 'getWriter' on 'WritableStream': WritableStream is locked"
+const w=new WritableStream();w.getWriter();return w.abort()
+  C "P TypeError: Failed to execute 'abort' on 'WritableStream': Cannot abort a locked stream"
+  M "P TypeError: WritableStream is locked"
+const w=new WritableStream();w.getWriter();return w.close()
+  C "P TypeError: Failed to execute 'close' on 'WritableStream': Cannot close a locked stream"
+  M "P TypeError: WritableStream is locked"
+new ReadableStream().pipeThrough(1)
+  C "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': The provided value is not of type 'ReadableWritablePair'."
+  M "TypeError: Failed to execute 'pipeThrough' on 'ReadableStream': parameter 1 is not of type 'object'."
+let c;new ReadableStream({start(x){c=x}},{size(){return -1}});return c.enqueue(1)
+  C "RangeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"
+  M "RangeError: The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"
+let c;new ReadableStream({start(x){c=x}},{size(){return NaN}});return c.enqueue(1)
+  C "RangeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"
+  M "RangeError: The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"
+let c;new ReadableStream({start(x){c=x}},{size(){return Symbol()}});return c.enqueue(1)
+  C "TypeError: Failed to execute 'enqueue' on 'ReadableStreamDefaultController': Cannot convert a Symbol value to a number"
+  M "TypeError: Cannot convert a Symbol value to a number"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(1),1)
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': The provided value is not of type 'ReadableStreamBYOBReaderReadOptions'."
+  M "timeout"
+new ReadableStream({type:'bytes'}).getReader({mode:'byob'}).read(new Uint8Array(1),{min:-1})
+  C "P TypeError: Failed to execute 'read' on 'ReadableStreamBYOBReader': Failed to read the 'min' property from 'ReadableStreamBYOBReaderReadOptions': Value is outside the 'unsigned long long' value range."
+  M "P TypeError: Failed to read the 'min' property from 'ReadableStreamBYOBReaderReadOptions': Value is outside the 'unsigned long long' value range."
+const s=new DecompressionStream('gzip');const w=s.writable.getWriter();w.closed.catch(()=>{});w.ready.catch(()=>{});w.write(new Uint8Array([1,2,3])).catch(()=>{});return s.readable.getReader().read()
+  C "P TypeError: The compressed data was not valid: incorrect header check."
+  M "P TypeError: The compressed data was not valid"
+const s=new DecompressionStream('gzip');const w=s.writable.getWriter();w.closed.catch(()=>{});w.ready.catch(()=>{});w.close().catch(()=>{});return s.readable.getReader().read()
+  C "P TypeError: Compressed input was truncated."
+  M "P TypeError: Compressed input was truncated"
+const s=new TextDecoderStream('utf-8',{fatal:true});const w=s.writable.getWriter();w.closed.catch(()=>{});w.ready.catch(()=>{});w.write(new Uint8Array([255])).catch(()=>{});return s.readable.getReader().read()
+  C "P TypeError: The encoded data is not valid."
+  M "P TypeError: The encoded data was not valid."
+new Worker('ftp://a/')
+  C "SecurityError: Failed to construct 'Worker': Script at 'ftp://a/' cannot be accessed from origin 'http://127.0.0.1:34073'."
+  M "SecurityError: Failed to construct 'Worker': Script at 'ftp://a/' cannot be accessed from origin 'http://127.0.0.1:39241'."
+new Worker('https://example.com/')
+  C "SecurityError: Failed to construct 'Worker': Script at 'https://example.com/' cannot be accessed from origin 'http://127.0.0.1:34073'."
+  M "SecurityError: Failed to construct 'Worker': Script at 'https://example.com/' cannot be accessed from origin 'http://127.0.0.1:39241'."
+new Worker('file:///a')
+  C "SecurityError: Failed to construct 'Worker': Script at 'file:///a' cannot be accessed from origin 'http://127.0.0.1:34073'."
+  M "SecurityError: Failed to construct 'Worker': Script at 'file:///a' cannot be accessed from origin 'http://127.0.0.1:39241'."
+crypto.getRandomValues(new Uint8Array(new ArrayBuffer(1,{maxByteLength:2})))
+  C "TypeError: Failed to execute 'getRandomValues' on 'Crypto': The provided ArrayBufferView value must not be resizable."
+  M "ok [object Uint8Array]"
+crypto.subtle.digest(1,1)
+  C "P TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+  M "P NotSupportedError: NotSupportedError"
+crypto.subtle.digest('x',new Uint8Array(1))
+  C "P NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name"
+  M "P NotSupportedError: NotSupportedError"
+crypto.subtle.digest('SHA-1',1)
+  C "P TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+  M "P TypeError: TypeError"
+crypto.subtle.digest({},new Uint8Array(1))
+  C "P TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string"
+  M "P TypeError: TypeError"
+crypto.subtle.digest({name:Symbol()},new Uint8Array(1))
+  C "P TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot convert a Symbol value to a string"
+  M "P TypeError: Cannot convert a Symbol value to a string"
+crypto.subtle.generateKey('x',true,[])
+  C "P NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': Algorithm: Unrecognized name"
+  M "P NotSupportedError: NotSupportedError"
+crypto.subtle.generateKey('AES-GCM',true,['encrypt'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Missing required property"
+  M "P OperationError: OperationError"
+crypto.subtle.generateKey({name:'AES-GCM',length:1},true,['encrypt'])
+  C "P OperationError: AES key length must be 128 or 256 bits"
+  M "P OperationError: OperationError"
+crypto.subtle.generateKey({name:'AES-GCM',length:128},true,[])
+  C "P SyntaxError: Usages cannot be empty when creating a key."
+  M "P SyntaxError: SyntaxError"
+crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['x'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': Invalid keyUsages argument"
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['sign'])
+  C "P SyntaxError: Cannot create a key using the specified key usages."
+  M "P SyntaxError: SyntaxError"
+crypto.subtle.generateKey({name:'AES-GCM',length:128},true,1)
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': The provided value cannot be converted to a sequence."
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'AES-GCM',length:-1},true,['encrypt'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Outside of numeric range"
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'HMAC'},true,['sign'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: Missing or not an AlgorithmIdentifier"
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'HMAC',hash:'x'},true,['sign'])
+  C "P NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: Algorithm: Unrecognized name"
+  M "P NotSupportedError: NotSupportedError"
+crypto.subtle.generateKey({name:'ECDSA'},true,['sign'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: namedCurve: Missing or not a string"
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'ECDSA',namedCurve:'x'},true,['sign'])
+  C "P NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: Unrecognized namedCurve"
+  M "P NotSupportedError: NotSupportedError"
+crypto.subtle.generateKey({name:'RSA-PSS'},true,['sign'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: modulusLength: Missing required property"
+  M "P TypeError: TypeError"
+crypto.subtle.generateKey({name:'RSA-PSS',modulusLength:1,publicExponent:1,hash:'SHA-1'},true,['sign'])
+  C "P TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array"
+  M "P OperationError: OperationError"
+crypto.subtle.generateKey({name:'RSA-PSS',modulusLength:1,publicExponent:new Uint8Array([1]),hash:'SHA-1'},true,['sign'])
+  C "P OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"
+  M "P OperationError: OperationError"
+crypto.subtle.importKey('x',new Uint8Array(1),'AES-GCM',true,[])
+  C "P TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+  M "P TypeError: TypeError"
+crypto.subtle.importKey('raw',1,'AES-GCM',true,[])
+  C "P TypeError: Failed to execute 'importKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView or JsonWebKey)'."
+  M "P TypeError: TypeError"
+crypto.subtle.importKey('raw',new Uint8Array(1),'AES-GCM',true,['encrypt'])
+  C "P DataError: AES key data must be 128 or 256 bits"
+  M "P DataError: DataError"
+crypto.subtle.importKey('raw',new Uint8Array(16),'AES-GCM',true,[])
+  C "P SyntaxError: Usages cannot be empty when creating a key."
+  M "P SyntaxError: SyntaxError"
+crypto.subtle.importKey('jwk',{},'AES-GCM',true,['encrypt'])
+  C "P DataError: The required JWK member \"kty\" was missing"
+  M "P DataError: DataError"
+crypto.subtle.importKey('jwk',new Uint8Array(1),'AES-GCM',true,['encrypt'])
+  C "P TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be an object for JWK import"
+  M "P DataError: DataError"
+crypto.subtle.importKey('jwk',{kty:'oct',k:'!'},'AES-GCM',true,['encrypt'])
+  C "P DataError: The JWK member \"k\" could not be base64url decoded or contained padding"
+  M "P DataError: DataError"
+crypto.subtle.importKey('raw',{},'AES-GCM',true,['encrypt'])
+  C "P TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be a BufferSource for non-JWK formats"
+  M "P TypeError: TypeError"
+crypto.subtle.importKey('spki',new Uint8Array(1),{name:'ECDSA',namedCurve:'P-256'},true,['verify'])
+  C "P DataError: "
+  M "P DataError: DataError"
+crypto.subtle.exportKey('raw',1)
+  C "P TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.exportKey('raw',{})
+  C "P TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.encrypt('AES-GCM',{},new Uint8Array(1))
+  C "P TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.sign('HMAC',1,new Uint8Array(1))
+  C "P TypeError: Failed to execute 'sign' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.verify('HMAC',1,new Uint8Array(1),new Uint8Array(1))
+  C "P TypeError: Failed to execute 'verify' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.deriveBits('PBKDF2',1,1)
+  C "P TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.deriveKey('PBKDF2',1,'AES-GCM',true,[])
+  C "P TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.wrapKey('raw',1,1,'AES-GCM')
+  C "P TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+crypto.subtle.unwrapKey('raw',new Uint8Array(1),1,'AES-GCM','AES-GCM',true,[])
+  C "P TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': parameter 3 is not of type 'CryptoKey'."
+  M "P TypeError: TypeError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt']).then(k=>crypto.subtle.exportKey('raw',k))
+  C "P InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable"
+  M "P InvalidAccessError: InvalidAccessError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['encrypt']).then(k=>crypto.subtle.exportKey('spki',k))
+  C "P NotSupportedError: Unsupported export key format for algorithm"
+  M "P NotSupportedError: NotSupportedError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['encrypt']).then(k=>crypto.subtle.encrypt('AES-GCM',k,new Uint8Array(1)))
+  C "P TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property"
+  M "P TypeError: TypeError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['encrypt']).then(k=>crypto.subtle.encrypt({name:'AES-CBC',iv:new Uint8Array(16)},k,new Uint8Array(1)))
+  C "P InvalidAccessError: key.algorithm does not match that of operation"
+  M "P InvalidAccessError: InvalidAccessError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['encrypt']).then(k=>crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(12)},k,new Uint8Array(1)))
+  C "P InvalidAccessError: key.usages does not permit this operation"
+  M "P InvalidAccessError: InvalidAccessError"
+return crypto.subtle.generateKey({name:'AES-GCM',length:128},true,['decrypt']).then(k=>crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(12)},k,new Uint8Array(32)))
+  C "P OperationError: "
+  M "P OperationError: OperationError"
+return crypto.subtle.generateKey({name:'AES-CBC',length:128},true,['encrypt']).then(k=>crypto.subtle.encrypt({name:'AES-CBC',iv:new Uint8Array(1)},k,new Uint8Array(1)))
+  C "P OperationError: The \"iv\" has an unexpected length -- must be 16 bytes"
+  M "P OperationError: OperationError"
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({}))
+  C "P TypeError: Failed to execute 'write' on 'FileSystemWritableFileStream': Failed to read the 'type' property from 'WriteParams': Required member is undefined."
+  M "P TypeError: Failed to read the 'type' property from 'WriteParams': Required member is undefined."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({type:'write'}))
+  C "P SyntaxError: Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. write requires a data argument"
+  M "P SyntaxError: Invalid params passed. write requires a data argument."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({type:'seek'}))
+  C "P SyntaxError: Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. seek requires a position argument"
+  M "P SyntaxError: Invalid params passed. seek requires a position argument."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('w',{create:true})).then(h=>h.createWritable()).then(w=>w.write({type:'truncate'}))
+  C "P SyntaxError: Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed. truncate requires a size argument"
+  M "P SyntaxError: Invalid params passed. truncate requires a size argument."
+new OffscreenCanvas(1,1).convertToBlob()
+  C "P InvalidStateError: Failed to execute 'convertToBlob' on 'OffscreenCanvas': The OffscreenCanvas has no rendering context."
+  M "resolved [object Blob]"
+createImageBitmap(1)
+  C "P TypeError: Failed to execute 'createImageBitmap' on 'WorkerGlobalScope': The provided value is not of type '(Blob or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas or SVGImageElement or VideoFrame)'.
+  M "P InvalidStateError: The source image could not be decoded."
+createImageBitmap(new ImageData(1,1),0,0,0,1)
+  C "P RangeError: Failed to execute 'createImageBitmap' on 'WorkerGlobalScope': The crop rect width is 0."
+  M "P InvalidStateError: The source image could not be decoded."
+createImageBitmap(new ImageData(1,1),0,0,1)
+  C "P TypeError: Failed to execute 'createImageBitmap' on 'WorkerGlobalScope': Overload resolution failed."
+  M "P InvalidStateError: The source image could not be decoded."
+createImageBitmap(new ImageData(1,1),{resizeWidth:0})
+  C "P InvalidStateError: Failed to execute 'createImageBitmap' on 'WorkerGlobalScope': The options's resizeWidth or resizeHeight is 0."
+  M "P InvalidStateError: The source image could not be decoded."
+createImageBitmap(new ImageData(1,1),{imageOrientation:'x'})
+  C "P TypeError: Failed to execute 'createImageBitmap' on 'WorkerGlobalScope': Failed to read the 'imageOrientation' property from 'ImageBitmapOptions': The provided value 'x' is not a valid enum value of type ImageOrientation."
+  M "P InvalidStateError: The source image could not be decoded."
+new OffscreenCanvas(1,1).getContext('2d').drawImage(new OffscreenCanvas(1,1),1,1,1)
+  C "TypeError: Failed to execute 'drawImage' on 'OffscreenCanvasRenderingContext2D': Overload resolution failed."
+  M "ok undefined"
+new OffscreenCanvas(1,1).getContext('2d').drawImage(new OffscreenCanvas(0,1),1,1)
+  C "InvalidStateError: Failed to execute 'drawImage' on 'OffscreenCanvasRenderingContext2D': The image argument is an OffscreenCanvas element with a width or height of 0."
+  M "ok undefined"
+new Response(1,{headers:1})
+  C "TypeError: Failed to construct 'Response': Failed to read the 'headers' property from 'ResponseInit': The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'."
+  M "TypeError: Failed to construct 'Response': The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'."
+Response.redirect('http://[/')
+  C "TypeError: Failed to execute 'redirect' on 'Response': Failed to parse URL from http://[/"
+  M "TypeError: Failed to execute 'redirect' on 'Response': Invalid URL"
+Response.json(1n)
+  C "TypeError: Failed to execute 'json' on 'Response': Do not know how to serialize a BigInt"
+  M "TypeError: Do not know how to serialize a BigInt"
+const r=new Response('a');r.body.getReader();return r.text()
+  C "P TypeError: Failed to execute 'text' on 'Response': body stream is locked"
+  M "P TypeError: Failed to execute 'text' on 'Response': body stream already read"
+new Response('a').json()
+  C "P SyntaxError: Failed to execute 'json' on 'Response': Unexpected token 'a', \"a\" is not valid JSON"
+  M "P SyntaxError: Unexpected token 'a', \"a\" is not valid JSON"
+new Response('').json()
+  C "P SyntaxError: Failed to execute 'json' on 'Response': Unexpected end of JSON input"
+  M "P SyntaxError: Unexpected end of JSON input"
+new Notification('a',{silent:true,vibrate:1})
+  C "TypeError: Failed to construct 'Notification': Silent notifications must not specify vibration patterns."
+  M "ok [object Notification]"
+new Notification('a',{renotify:true})
+  C "TypeError: Failed to construct 'Notification': Notifications which set the renotify flag must specify a non-empty tag."
+  M "ok [object Notification]"
+const o=new OffscreenCanvas(1,1);o.getContext('2d');return structuredClone(o,{transfer:[o]})
+  C "InvalidStateError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': An OffscreenCanvas could not be transferred because it had a rendering context."
+  M "DataCloneError: Failed to execute 'structuredClone' on 'WorkerGlobalScope': Value at index 0 does not have a transferable type."
+navigator.mediaCapabilities.decodingInfo({type:'file',video:{contentType:'video/mp4',width:1,height:1,bitrate:1,framerate:'x'}})
+  C "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': Failed to read the 'video' property from 'MediaConfiguration': Failed to read the 'framerate' property from 'VideoConfiguration': The provided double value is non-finite."
+  M "P TypeError: Failed to execute 'decodingInfo' on 'MediaCapabilities': Failed to read the 'framerate' property from 'VideoConfiguration': The provided double value is non-finite."
+AbortSignal.any([1])
+  C "TypeError: Failed to execute 'any' on 'AbortSignal': Failed to convert value to 'AbortSignal'."
+  M "TypeError: Failed to execute 'any' on 'AbortSignal': parameter 1 is not of type 'AbortSignal'."
+new MessageEvent('a',{source:1})
+  C "TypeError: Failed to construct 'MessageEvent': Failed to read the 'source' property from 'MessageEventInit': Failed to convert value to 'EventTarget'."
+  M "TypeError: Failed to construct 'MessageEvent': Failed to read the 'source' property from 'MessageEventInit': Failed to convert value to 'MessageEventSource'."
+new ErrorEvent('a',{lineno:Symbol()})
+  C "TypeError: Failed to construct 'ErrorEvent': Failed to read the 'lineno' property from 'ErrorEventInit': Cannot convert a Symbol value to a number"
+  M "TypeError: Cannot convert a Symbol value to a number"
+new Blob(['a']).slice(Symbol())
+  C "TypeError: Failed to execute 'slice' on 'Blob': Cannot convert a Symbol value to a number"
+  M "TypeError: Cannot convert a Symbol value to a number"
+new File([],'b',{lastModified:Symbol()})
+  C "TypeError: Failed to construct 'File': Failed to read the 'lastModified' property from 'FilePropertyBag': Cannot convert a Symbol value to a number"
+  M "TypeError: Cannot convert a Symbol value to a number"
+new DOMMatrix(1)
+  C "TypeError: Failed to construct 'DOMMatrix': DOMMatrix can't be constructed with strings on workers."
+  M "SyntaxError: Failed to construct 'DOMMatrix': Failed to parse '1'."
+new DOMMatrix('x')
+  C "TypeError: Failed to construct 'DOMMatrix': DOMMatrix can't be constructed with strings on workers."
+  M "SyntaxError: Failed to construct 'DOMMatrix': Failed to parse 'x'."
+new DOMMatrix({a:1,m11:2})
+  C "TypeError: Failed to construct 'DOMMatrix': DOMMatrix can't be constructed with strings on workers."
+  M "SyntaxError: Failed to construct 'DOMMatrix': Failed to parse '[object Object]'."
+DOMMatrix.fromMatrix({is2D:true,m13:1})
+  C "TypeError: Failed to execute 'fromMatrix' on 'DOMMatrix': The is2D member is set to true but the input matrix is a 3d matrix."
+  M "ok [object DOMMatrix]"
+new DOMPoint(Symbol())
+  C "TypeError: Failed to construct 'DOMPoint': Cannot convert a Symbol value to a number"
+  M "TypeError: Cannot convert a Symbol value to a number"
+WebAssembly.compileStreaming()
+  C "P TypeError: Failed to execute 'compile' on 'WebAssembly': An argument must be provided, which must be a Response or Promise<Response> object"
+  M "P TypeError: An argument must be provided, which must be a Response or Promise<Response> object"
+WebAssembly.compileStreaming(1)
+  C "P TypeError: Failed to execute 'compile' on 'WebAssembly': An argument must be provided, which must be a Response or Promise<Response> object"
+  M "P TypeError: An argument must be provided, which must be a Response or Promise<Response> object"
+WebAssembly.instantiateStreaming(new Response('a'))
+  C "P TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'."
+  M "P TypeError: Incorrect response MIME type. Expected 'application/wasm'."
+WebAssembly.compileStreaming(new Response('a',{status:404,headers:{'content-type':'application/wasm'}}))
+  C "P TypeError: Failed to execute 'compile' on 'WebAssembly': HTTP status code is not ok"
+  M "P TypeError: HTTP status code is not ok"
+importScripts('/none-404.js')
+  C "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:34073/none-404.js' failed to load."
+  M "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:39241/none-404.js' failed to load."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s7',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{a.close();return a.getSize()})
+  C "P InvalidStateError: Failed to execute 'getSize' on 'FileSystemSyncAccessHandle': The file was already closed"
+  M "P InvalidStateError: Failed to execute 'getSize' on 'FileSystemSyncAccessHandle': The access handle was already closed."
+return navigator.storage.getDirectory().then(d=>d.getFileHandle('s8',{create:true})).then(h=>h.createSyncAccessHandle()).then(a=>{a.close();return a.read(new Uint8Array(1))})
+  C "P InvalidStateError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The access handle was already closed"
+  M "P InvalidStateError: Failed to execute 'read' on 'FileSystemSyncAccessHandle': The access handle was already closed."

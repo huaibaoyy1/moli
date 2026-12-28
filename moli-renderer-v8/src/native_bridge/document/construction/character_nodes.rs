@@ -136,3 +136,25 @@ pub(in crate::native_bridge) fn node_create_cdata_section_callback<'s>(
     }
     bridge_create_cdata_section_not_supported_callback(scope, args, rv);
 }
+
+/// 字符数据与片段构造器的节点种类。
+pub(crate) enum NewNodeKind<'a> {
+    Fragment,
+    Text(&'a str),
+    Comment(&'a str),
+}
+
+/// `new Text()`、`new Comment()`、`new DocumentFragment()` 用：在当前窗口的文档里建节点；没有活动文档时返回 `None`。
+pub(crate) fn new_document_node<'s>(scope: &mut v8::PinScope<'s, '_>, kind: NewNodeKind<'_>) -> Option<v8::Local<'s, v8::Value>> {
+    let (document, runtime_ptr, document_handle) = super::elements::current_document(scope)?;
+    // SAFETY: 句柄来自活动文档的包装对象，宿主在本次回调期间有效。
+    let runtime = unsafe { &mut *runtime_ptr };
+    let handle = match kind {
+        NewNodeKind::Fragment => runtime.create_document_fragment_for_document(document_handle),
+        NewNodeKind::Text(data) => runtime.create_text_node_for_document(document_handle, data),
+        NewNodeKind::Comment(data) => runtime.create_comment_for_document(document_handle, data),
+    };
+    #[cfg(feature = "devtools-protocol")]
+    runtime.capture_node_creation_stack_trace(scope, handle);
+    crate::native_bridge::wrapped_handle_value_for_receiver(scope, runtime_ptr, document, handle)
+}

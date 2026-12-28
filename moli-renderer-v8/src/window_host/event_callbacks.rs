@@ -4,7 +4,7 @@ pub(super) fn event_target_add_event_listener_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if simple_event_target_slot_name(scope, args.this()).is_some() {
+    if ensure_simple_event_target_slot(scope, args.this()).is_some() {
         simple_event_target_add_event_listener_callback(scope, args, rv);
         return;
     }
@@ -63,16 +63,6 @@ pub(super) fn event_target_add_event_listener_callback<'s>(
     ) else {
         return;
     };
-    if call.event_type == "selectionchange"
-        && target == EventTargetHandle::Node(host.document_handle())
-    {
-        define_non_enumerable_static_bool_property(
-            scope,
-            args.this(),
-            DOCUMENT_SELECTION_CHANGE_LISTENER_SLOT,
-            true,
-        );
-    }
     if let Some(signal) = signal {
         host.register_abort_target_listener(
             scope,
@@ -88,7 +78,8 @@ pub(super) fn event_target_add_event_listener_callback<'s>(
     }
 }
 
-fn default_passive_value(
+/// 未指定 `passive` 时的取值：窗口、文档、根元素和 body 上的触摸与滚轮事件默认被动。
+pub(crate) fn default_passive_value(
     host: &JsContextHost,
     target: EventTargetHandle,
     event_type: &str,
@@ -126,7 +117,7 @@ pub(super) fn event_target_remove_event_listener_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if simple_event_target_slot_name(scope, args.this()).is_some() {
+    if ensure_simple_event_target_slot(scope, args.this()).is_some() {
         simple_event_target_remove_event_listener_callback(scope, args, rv);
         return;
     }
@@ -166,7 +157,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    if simple_event_target_slot_name(scope, args.this()).is_some() {
+    if ensure_simple_event_target_slot(scope, args.this()).is_some() {
         simple_event_target_dispatch_event_callback(scope, args, rv);
         return;
     }
@@ -210,7 +201,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
                 scope,
                 "InvalidStateError",
                 11,
-                "Failed to execute 'dispatchEvent': event is not initialized.",
+                "The event provided is uninitialized.",
             );
             return;
         }
@@ -227,7 +218,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
             scope,
             "InvalidStateError",
             11,
-            "Failed to execute 'dispatchEvent': event is already being dispatched.",
+            "The event is already being dispatched.",
         );
         return;
     }
@@ -287,7 +278,7 @@ pub(super) fn event_target_dispatch_event_callback<'s>(
 
 /// 仅供huaibao扩展派发；receiver/event为原生目标和事件，返回是否未取消；校验失败保留异常，不改标准dispatchEvent入口。
 pub(crate) fn dispatch_trusted_event_value<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, event_value: v8::Local<'s, v8::Value>) -> Option<bool> {
-    if let Some(slot) = simple_event_target_slot_name(scope, receiver) {
+    if let Some(slot) = ensure_simple_event_target_slot(scope, receiver) {
         let (event, event_type) = trusted_dispatch_event(scope, event_value)?;
         crate::context_bootstrap::mark_event_trusted(scope, event);
         return Some(crate::context_bootstrap::dispatch_simple_event_target_event(scope, receiver, &slot, &event_type, event));

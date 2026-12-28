@@ -9,8 +9,7 @@ use crate::document_runtime::DomHandle;
 use crate::native_bridge::{JsContextHost, set_wrapped_handle_or_null_for_receiver};
 use crate::util::{
     context_host_ptr_from_global_bridge, get_private_value, node_wrapper_from_handle,
-    serialize_v8_array, throw_type_error, v8_string, v8str,
-};
+    serialize_v8_array, throw_type_error, v8_string};
 use crate::webidl;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
@@ -59,6 +58,24 @@ struct DocumentElementFromPointArgs {
 }
 
 #[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "Document.caretPositionFromPoint")]
+struct DocumentCaretPositionArgs {
+    #[webidl(required, converter = "float")]
+    x: f32,
+    #[webidl(required, converter = "float")]
+    y: f32,
+}
+
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "Document.caretRangeFromPoint")]
+struct DocumentCaretRangeArgs {
+    #[webidl(default = 0, converter = "long")]
+    x: i32,
+    #[webidl(default = 0, converter = "long")]
+    y: i32,
+}
+
+#[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Document.elementsFromPoint")]
 struct DocumentElementsFromPointArgs {
     #[webidl(required, converter = "double")]
@@ -67,47 +84,28 @@ struct DocumentElementsFromPointArgs {
     y: f64,
 }
 
-fn parse_caret_shadow_roots_argument(
-    scope: &mut v8::PinScope<'_, '_>,
+fn parse_caret_shadow_roots_argument<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime: &JsContextHost,
-    args: &v8::FunctionCallbackArguments<'_>,
+    args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<Vec<DomHandle>> {
     if args.length() < 3 || args.get(2).is_null_or_undefined() {
         return Some(Vec::new());
     }
-    let options = args.get(2);
-    if !options.is_object() {
-        throw_type_error(
-            scope,
-            "Document.caretPositionFromPoint options must be an object.",
-        );
-        return None;
-    }
-    let options = v8::Local::<v8::Object>::try_from(options).ok()?;
-    let Some(shadow_roots_value) = options.get(scope, v8str(scope, "shadowRoots").into()) else {
-        return Some(Vec::new());
-    };
-    if shadow_roots_value.is_null_or_undefined() {
-        return Some(Vec::new());
-    }
-    let Some(shadow_roots) = v8::Local::<v8::Array>::try_from(shadow_roots_value).ok() else {
-        throw_type_error(
-            scope,
-            "Document.caretPositionFromPoint shadowRoots must be a sequence.",
-        );
-        return None;
-    };
-
-    let mut handles = Vec::new();
-    for index in 0..shadow_roots.length() {
-        let Some(value) = shadow_roots.get_index(scope, index) else {
-            continue;
-        };
-        if let Some(handle) = crate::native_bridge::callback_value_dom_handle(scope, value)
-            && runtime.dom_host().is_shadow_root(handle)
-        {
-            handles.push(handle);
+    let values = match crate::context_bootstrap::composed_shadow_roots(scope, args.get(2), "CaretPositionFromPointOptions") {
+        Ok(values) => values,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
         }
+    };
+    let mut handles = Vec::with_capacity(values.len());
+    for value in values {
+        let Some(handle) = crate::native_bridge::callback_value_dom_handle(scope, value).filter(|handle| runtime.dom_host().is_shadow_root(*handle)) else {
+            throw_type_error(scope, "Failed to read the 'shadowRoots' property from 'CaretPositionFromPointOptions': Failed to convert value to 'ShadowRoot'.");
+            return None;
+        };
+        handles.push(handle);
     }
     Some(handles)
 }
@@ -383,10 +381,7 @@ fn caret_position_get_client_rect_callback<'s>(
     let y = number_slot(scope, this, CARET_POSITION_RECT_Y_SLOT);
     let width = number_slot(scope, this, CARET_POSITION_RECT_WIDTH_SLOT);
     let height = number_slot(scope, this, CARET_POSITION_RECT_HEIGHT_SLOT);
-    let global = scope.get_current_context().global(scope);
-    let Some(constructor) = global
-        .get(scope, v8str(scope, "DOMRect").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(constructor) = crate::context_bootstrap::native_interface_constructor(scope, "DOMRect")
     else {
         rv.set_null();
         return;
@@ -693,7 +688,7 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
         rv.set_null();
         return;
     }
-    let Some(parsed) = webidl::parse_args::<DocumentElementFromPointArgs>(scope, &args) else {
+    let Some(parsed) = webidl::parse_args::<DocumentCaretPositionArgs>(scope, &args) else {
         return;
     };
 
@@ -704,11 +699,11 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
     match observable_caret_position(
         runtime,
         handle,
-        moli_layout::LayoutPoint::new(parsed.x as f32, parsed.y as f32),
+        moli_layout::LayoutPoint::new(parsed.x, parsed.y),
     ) {
         Ok(Some(position)) => {
             let (node, offset, rect) =
-                caret_candidate_from_layout(runtime, &position, parsed.x, parsed.y);
+                caret_candidate_from_layout(runtime, &position, f64::from(parsed.x), f64::from(parsed.y));
             let (node, offset, rect) = retarget_caret_position(
                 runtime,
                 node,
@@ -729,6 +724,30 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
             throw_hit_test_layout_error(scope, error);
             rv.set_null();
         }
+    }
+}
+
+/// `document.caretRangeFromPoint(x, y)`：命中位置处的折叠 Range，没有命中时为 null。
+pub(in crate::native_bridge) fn node_document_caret_range_from_point_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    rv.set_null();
+    let Ok((runtime_ptr, handle)) = document_runtime_and_handle_from_args(scope, &args) else { return };
+    if !node_is_document(unsafe { &*runtime_ptr }, handle) { return; }
+    let Some(parsed) = webidl::parse_args::<DocumentCaretRangeArgs>(scope, &args) else { return };
+    if parsed.x < 0 || parsed.y < 0 { return; }
+    let runtime = unsafe { &*runtime_ptr };
+    let (x, y) = (f64::from(parsed.x), f64::from(parsed.y));
+    match observable_caret_position(runtime, handle, moli_layout::LayoutPoint::new(x as f32, y as f32)) {
+        Ok(Some(position)) => {
+            let (node, offset, rect) = caret_candidate_from_layout(runtime, &position, x, y);
+            let (node, offset, _) = retarget_caret_position(runtime, node, offset, rect, &[], &position.ancestor_boxes);
+            if let Some(node) = node_wrapper_from_handle(scope, node) && let Some(range) = crate::context_bootstrap::collapsed_range(scope, args.this(), node, offset) { rv.set(range.into()); }
+        }
+        Ok(None) | Err(moli_layout::LayoutError::NoLayoutSnapshot) => {}
+        Err(error) => throw_hit_test_layout_error(scope, error),
     }
 }
 

@@ -382,21 +382,21 @@ struct ElementInternalsLateAccessibilityPrototypeDeclaration {
     aria_col_index_text: (),
     #[webapi(accessor_property = "ariaRowIndexText", getter = element_internals_value_getter_callback, setter = element_internals_value_setter_callback, data = v8str(scope, "ariaRowIndexText"))]
     aria_row_index_text: (),
-    #[webapi(accessor_property = "ariaActionsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActionsElements"))]
+    #[webapi(accessor_property = "ariaActionsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActionsElements"))]
     aria_actions_elements: (),
-    #[webapi(accessor_property = "ariaActiveDescendantElement", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActiveDescendantElement"))]
+    #[webapi(accessor_property = "ariaActiveDescendantElement", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActiveDescendantElement"))]
     aria_active_descendant_element: (),
-    #[webapi(accessor_property = "ariaControlsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaControlsElements"))]
+    #[webapi(accessor_property = "ariaControlsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaControlsElements"))]
     aria_controls_elements: (),
-    #[webapi(accessor_property = "ariaDescribedByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDescribedByElements"))]
+    #[webapi(accessor_property = "ariaDescribedByElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDescribedByElements"))]
     aria_described_by_elements: (),
-    #[webapi(accessor_property = "ariaDetailsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDetailsElements"))]
+    #[webapi(accessor_property = "ariaDetailsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDetailsElements"))]
     aria_details_elements: (),
-    #[webapi(accessor_property = "ariaErrorMessageElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaErrorMessageElements"))]
+    #[webapi(accessor_property = "ariaErrorMessageElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaErrorMessageElements"))]
     aria_error_message_elements: (),
-    #[webapi(accessor_property = "ariaFlowToElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaFlowToElements"))]
+    #[webapi(accessor_property = "ariaFlowToElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaFlowToElements"))]
     aria_flow_to_elements: (),
-    #[webapi(accessor_property = "ariaLabelledByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaLabelledByElements"))]
+    #[webapi(accessor_property = "ariaLabelledByElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaLabelledByElements"))]
     aria_labelled_by_elements: (),
 }
 
@@ -556,25 +556,25 @@ pub(in crate::native_bridge) fn element_attach_internals_callback<'s>(
         rv.set_undefined();
         return;
     };
+    if !crate::util::is_dictionary_argument(scope, args.get(0), "AttachInternalsOptions") { return; }
     let target = args.this();
     if get_private_value(scope, target, ELEMENT_INTERNALS_SLOT).is_some() {
         throw_dom_exception(
             scope,
             "NotSupportedError",
             9,
-            "ElementInternals has already been attached.",
+            "ElementInternals for the specified element was already attached.",
         );
         return;
     }
-    if !unsafe { &*runtime_ptr }
-        .custom_elements_for_node_handle(handle)
-        .is_some_and(|store| store.definition_allows_internals_for_handle(runtime_ptr, handle))
-    {
+    let store = unsafe { &*runtime_ptr }.custom_elements_for_node_handle(handle);
+    if !store.is_some_and(|store| store.definition_allows_internals_for_handle(runtime_ptr, handle)) {
+        let disabled = store.is_some_and(|store| store.definition_disables_internals_for_handle(runtime_ptr, handle));
         throw_dom_exception(
             scope,
             "NotSupportedError",
             9,
-            "ElementInternals cannot be attached to this element.",
+            if disabled { "ElementInternals is disabled by disabledFeature static field." } else { "Unable to attach ElementInternals to non-custom elements." },
         );
         return;
     }
@@ -1045,17 +1045,16 @@ fn element_internals_value_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn element_internals_element_reference_value_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(slot) = element_internals_value_slot(scope, args.data()) else {
-        rv.set_undefined();
-        return;
-    };
-    set_private_value(scope, args.this(), &slot, args.get(0));
-    rv.set_undefined();
+/// 指向元素的 ARIA 成员的读取；回调数据是成员名。
+fn element_internals_element_reference_value_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    let value = internals_target(scope, args.this()).and_then(|target| crate::native_bridge::element::aria_references::internals_value(scope, args.this(), target, &name));
+    match value { Some(value) => rv.set(value), None => rv.set_null() }
+}
+
+fn element_internals_element_reference_value_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    crate::native_bridge::element::aria_references::set_internals_value(scope, args.this(), &name, args.get(0));
 }
 
 fn ensure_form_associated_target<'s>(
@@ -1084,15 +1083,24 @@ fn throw_form_not_supported(scope: &mut v8::PinScope<'_, '_>) {
     );
 }
 
+/// 转换 `(File or USVString or FormData)?`；`FormData` 取当时的副本，转换抛错返回 `None`。
+fn form_value_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Option<v8::Local<'s, v8::Value>> {
+    if value.is_null_or_undefined() { return Some(value); }
+    let entry = v8::Local::<v8::Object>::try_from(value).is_ok_and(|object| web_api_interfaces::File::is_instance(scope, object) || web_api_interfaces::FormData::is_instance(scope, object));
+    if entry { return Some(snapshot_form_data_value(scope, value)); }
+    let text = value.to_string(scope)?.to_rust_string_lossy(scope);
+    v8_string(scope, &text).map(Into::into)
+}
+
 fn element_internals_set_form_value_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if ensure_form_associated_target(scope, args.this()).is_none() {
+    let Some(value) = form_value_argument(scope, args.get(0)) else { return };
+    if form_value_argument(scope, args.get(1)).is_none() || ensure_form_associated_target(scope, args.this()).is_none() {
         return;
     }
-    let value = snapshot_form_data_value(scope, args.get(0));
     set_private_value(scope, args.this(), ELEMENT_INTERNALS_FORM_VALUE_SLOT, value);
     rv.set_undefined();
 }
@@ -1102,36 +1110,45 @@ fn element_internals_set_validity_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    // 先转换全部参数，再检查目标元素；成员按字典次序读取。
+    const FLAGS: [&str; 10] = ["badInput", "customError", "patternMismatch", "rangeOverflow", "rangeUnderflow", "stepMismatch", "tooLong", "tooShort", "typeMismatch", "valueMissing"];
+    let mut enabled = [false; 10];
+    if let Ok(flags) = v8::Local::<v8::Object>::try_from(args.get(0)) {
+        for (enabled, name) in enabled.iter_mut().zip(FLAGS) {
+            let Some(value) = flags.get(scope, v8str(scope, name).into()) else { return };
+            *enabled = value.boolean_value(scope);
+        }
+    } else if !args.get(0).is_null_or_undefined() {
+        throw_type_error(scope, "The provided value is not of type 'ValidityStateFlags'.");
+        return;
+    }
+    let message = if args.get(1).is_undefined() { v8::String::empty(scope) } else {
+        let Some(message) = args.get(1).to_string(scope) else { return };
+        message
+    };
+    let anchor = args.get(2);
+    let is_html = |scope: &mut v8::PinScope<'s, '_>, anchor: v8::Local<'s, v8::Value>| v8::Local::<v8::Object>::try_from(anchor).is_ok_and(|anchor| web_api_interfaces::HTMLElement::is_instance(scope, anchor));
+    if !anchor.is_undefined() && !is_html(scope, anchor) {
+        throw_type_error(scope, "parameter 3 is not of type 'HTMLElement'.");
+        return;
+    }
     let Some((runtime_ptr, handle)) = ensure_form_associated_target(scope, args.this()) else {
         return;
     };
+    let valid = !enabled.contains(&true);
+    if !valid && message.length() == 0 {
+        throw_type_error(
+            scope,
+            "The second argument should not be empty if one or more flags in the first argument are true.",
+        );
+        return;
+    }
+    if !validate_set_validity_anchor(scope, runtime_ptr, handle, anchor) {
+        return;
+    }
     let old_state = unsafe { &*runtime_ptr }.retained_current_element_state(handle);
     let validity = ensure_validity_object(scope, args.this());
-    let flags = args.get(0).to_object(scope);
-    let value_missing = validity_flag_enabled(scope, flags, "valueMissing");
-    let type_mismatch = validity_flag_enabled(scope, flags, "typeMismatch");
-    let pattern_mismatch = validity_flag_enabled(scope, flags, "patternMismatch");
-    let too_long = validity_flag_enabled(scope, flags, "tooLong");
-    let too_short = validity_flag_enabled(scope, flags, "tooShort");
-    let range_underflow = validity_flag_enabled(scope, flags, "rangeUnderflow");
-    let range_overflow = validity_flag_enabled(scope, flags, "rangeOverflow");
-    let step_mismatch = validity_flag_enabled(scope, flags, "stepMismatch");
-    let bad_input = validity_flag_enabled(scope, flags, "badInput");
-    let custom_error = validity_flag_enabled(scope, flags, "customError");
-    let valid = ![
-        value_missing,
-        type_mismatch,
-        pattern_mismatch,
-        too_long,
-        too_short,
-        range_underflow,
-        range_overflow,
-        step_mismatch,
-        bad_input,
-        custom_error,
-    ]
-    .into_iter()
-    .any(|enabled| enabled);
+    let [bad_input, custom_error, pattern_mismatch, range_overflow, range_underflow, step_mismatch, too_long, too_short, type_mismatch, value_missing] = enabled;
     let _ = ValidityStateFlagsUpdateDeclaration::new(
         value_missing,
         type_mismatch,
@@ -1145,25 +1162,8 @@ fn element_internals_set_validity_callback<'s>(
         custom_error,
     )
     .initialize(scope, validity);
-    if !valid && args.get(1).is_undefined() {
-        throw_type_error(
-            scope,
-            "ElementInternals.setValidity requires a message for invalid state.",
-        );
-        return;
-    }
-    if !validate_set_validity_anchor(scope, runtime_ptr, handle, args.get(2)) {
-        return;
-    }
     let _ = ValidityStateValidUpdateDeclaration::new(valid).initialize(scope, validity);
-    let message = if valid {
-        v8str(scope, "").into()
-    } else {
-        args.get(1)
-            .to_string(scope)
-            .map(Into::into)
-            .unwrap_or_else(|| v8str(scope, "").into())
-    };
+    let message = if valid { v8::String::empty(scope).into() } else { message.into() };
     set_private_value(
         scope,
         args.this(),
@@ -1176,16 +1176,6 @@ fn element_internals_set_validity_callback<'s>(
         old_state,
     );
     rv.set_undefined();
-}
-
-fn validity_flag_enabled(
-    scope: &mut v8::PinScope<'_, '_>,
-    flags: Option<v8::Local<'_, v8::Object>>,
-    name: &'static str,
-) -> bool {
-    flags
-        .and_then(|object| object.get(scope, v8str(scope, name).into()))
-        .is_some_and(|value| value.boolean_value(scope))
 }
 
 fn element_internals_form_getter_callback<'s>(
@@ -1382,7 +1372,7 @@ fn validate_set_validity_anchor(
     let Some(anchor) = v8::Local::<v8::Object>::try_from(anchor).ok() else {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be an element.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     };
@@ -1391,7 +1381,7 @@ fn validate_set_validity_anchor(
     else {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be an element.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     };
@@ -1400,7 +1390,7 @@ fn validate_set_validity_anchor(
             scope,
             "NotFoundError",
             8,
-            "The validation anchor is not a descendant of the target element.",
+            "The Element argument should be a shadow-including inclusive descendant of the target element.",
         );
         return false;
     }
@@ -1413,7 +1403,7 @@ fn validate_set_validity_anchor(
     if !is_html_element {
         throw_type_error(
             scope,
-            "ElementInternals.setValidity anchor must be a HTMLElement.",
+            "parameter 3 is not of type 'HTMLElement'.",
         );
         return false;
     }
@@ -1422,7 +1412,7 @@ fn validate_set_validity_anchor(
             scope,
             "NotFoundError",
             8,
-            "The validation anchor is not a descendant of the target element.",
+            "The Element argument should be a shadow-including inclusive descendant of the target element.",
         );
         return false;
     }

@@ -27,6 +27,13 @@ pub(crate) fn set_storage_bucket_store_for_context(
     let _previous = context.set_slot(std::rc::Rc::new(StorageBucketStoreSlot(store)));
 }
 
+/// 当前 Window 的文档不能使用存储的原因；Worker 与来源正常的文档返回 `None`。
+pub(crate) fn current_storage_denial(scope: &mut v8::PinScope<'_, '_>) -> Option<crate::native_bridge::StorageDenial> {
+    let host_ptr = context_host_ptr_from_global_bridge(scope)?;
+    let child = crate::native_bridge::active_child_window_handle(scope);
+    unsafe { &*host_ptr }.storage_denial(child)
+}
+
 pub(in crate::context_bootstrap) fn current_storage_bucket_storage_key(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<String> {

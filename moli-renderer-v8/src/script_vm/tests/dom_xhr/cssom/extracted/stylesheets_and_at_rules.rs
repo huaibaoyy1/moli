@@ -1223,7 +1223,8 @@ fn constructed_stylesheet_mutation_resyncs_only_its_adopted_owners() {
     assert_eq!(result, "rgb(4, 5, 6)|rgb(4, 5, 6)|rgb(7, 8, 9)");
 }
 #[test]
-fn replaced_constructed_stylesheet_loses_adopted_owner_tracking() {
+/// 期望值取自 Chrome 156：`adoptedStyleSheets` 始终是同一个数组，重新赋值只替换内容，之后再改它仍然生效。
+fn reassigned_adopted_style_sheets_keep_the_same_live_array() {
     let mut vm = new_storage_test_vm("https://adopted-constructed-sheet-owner-detach.test/");
 
     let result = vm
@@ -1262,7 +1263,7 @@ fn replaced_constructed_stylesheet_loses_adopted_owner_tracking() {
 
     assert_eq!(
         result,
-        "rgb(1, 2, 3)|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)"
+        "rgb(1, 2, 3)|rgb(0, 0, 0)|rgb(1, 2, 3)|rgb(7, 8, 9)"
     );
 }
 #[test]

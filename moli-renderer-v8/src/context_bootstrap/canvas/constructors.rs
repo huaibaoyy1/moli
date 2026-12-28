@@ -1,5 +1,4 @@
 use super::offscreen::init_offscreen_canvas_object;
-use super::*;
 use crate::webidl;
 
 #[derive(webidl::WebIdlArgs)]

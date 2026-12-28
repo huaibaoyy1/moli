@@ -1,0 +1,250 @@
+VideoEncoder q 0
+VideoEncoder un encode TypeError: Failed to execute 'encode' on 'VideoEncoder': 1 argument required, but only 0 present.
+VideoEncoder un encode {} TypeError: Failed to execute 'encode' on 'VideoEncoder': parameter 1 is not of type 'VideoFrame'.
+VideoEncoder un flush P
+VideoEncoder un reset unconfigured
+VideoEncoder cl conf InvalidStateError: Failed to execute 'configure' on 'VideoEncoder': Cannot call 'configure' on a closed codec.
+VideoEncoder cl encode TypeError: Failed to execute 'encode' on 'VideoEncoder': 1 argument required, but only 0 present.
+VideoEncoder cl flush P
+VideoEncoder cl reset InvalidStateError: Failed to execute 'reset' on 'VideoEncoder': Cannot call 'reset' on a closed codec.
+VideoEncoder cl close InvalidStateError: Failed to execute 'close' on 'VideoEncoder': Cannot call 'close' on a closed codec.
+VideoEncoder conf none TypeError: Failed to execute 'configure' on 'VideoEncoder': 1 argument required, but only 0 present.
+VideoEncoder conf {} TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'codec' property from 'VideoEncoderConfig': Required member is undefined.
+VideoEncoder conf bad undefined
+VideoEncoder conf empty TypeError: Failed to execute 'configure' on 'VideoEncoder': Invalid codec; codec is required.
+VideoEncoder cf flush P
+VideoEncoder cf encode 1 TypeError: Failed to execute 'encode' on 'VideoEncoder': parameter 1 is not of type 'VideoFrame'.
+VideoDecoder q 0
+VideoDecoder un decode TypeError: Failed to execute 'decode' on 'VideoDecoder': 1 argument required, but only 0 present.
+VideoDecoder un decode {} TypeError: Failed to execute 'decode' on 'VideoDecoder': parameter 1 is not of type 'EncodedVideoChunk'.
+VideoDecoder un flush P
+VideoDecoder un reset unconfigured
+VideoDecoder cl conf InvalidStateError: Failed to execute 'configure' on 'VideoDecoder': Cannot call 'decode' on a closed codec.
+VideoDecoder cl decode TypeError: Failed to execute 'decode' on 'VideoDecoder': 1 argument required, but only 0 present.
+VideoDecoder cl flush P
+VideoDecoder cl reset InvalidStateError: Failed to execute 'reset' on 'VideoDecoder': Cannot call 'reset' on a closed codec.
+VideoDecoder cl close InvalidStateError: Failed to execute 'close' on 'VideoDecoder': Cannot call 'close' on a closed codec.
+VideoDecoder conf none TypeError: Failed to execute 'configure' on 'VideoDecoder': 1 argument required, but only 0 present.
+VideoDecoder conf {} TypeError: Failed to execute 'configure' on 'VideoDecoder': Failed to read the 'codec' property from 'VideoDecoderConfig': Required member is undefined.
+VideoDecoder conf bad undefined
+VideoDecoder conf empty TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid codec; codec is required.
+VideoDecoder cf flush P
+VideoDecoder cf decode 1 TypeError: Failed to execute 'decode' on 'VideoDecoder': parameter 1 is not of type 'EncodedVideoChunk'.
+AudioEncoder q 0
+AudioEncoder un encode TypeError: Failed to execute 'encode' on 'AudioEncoder': 1 argument required, but only 0 present.
+AudioEncoder un encode {} TypeError: Failed to execute 'encode' on 'AudioEncoder': parameter 1 is not of type 'AudioData'.
+AudioEncoder un flush P
+AudioEncoder un reset unconfigured
+AudioEncoder cl conf InvalidStateError: Failed to execute 'configure' on 'AudioEncoder': Cannot call 'configure' on a closed codec.
+AudioEncoder cl encode TypeError: Failed to execute 'encode' on 'AudioEncoder': 1 argument required, but only 0 present.
+AudioEncoder cl flush P
+AudioEncoder cl reset InvalidStateError: Failed to execute 'reset' on 'AudioEncoder': Cannot call 'reset' on a closed codec.
+AudioEncoder cl close InvalidStateError: Failed to execute 'close' on 'AudioEncoder': Cannot call 'close' on a closed codec.
+AudioEncoder conf none TypeError: Failed to execute 'configure' on 'AudioEncoder': 1 argument required, but only 0 present.
+AudioEncoder conf {} TypeError: Failed to execute 'configure' on 'AudioEncoder': Failed to read the 'codec' property from 'AudioEncoderConfig': Required member is undefined.
+AudioEncoder conf bad undefined
+AudioEncoder conf empty TypeError: Failed to execute 'configure' on 'AudioEncoder': Invalid codec; codec is required.
+AudioEncoder cf flush P
+AudioEncoder cf encode 1 TypeError: Failed to execute 'encode' on 'AudioEncoder': parameter 1 is not of type 'AudioData'.
+AudioDecoder q 0
+AudioDecoder un decode TypeError: Failed to execute 'decode' on 'AudioDecoder': 1 argument required, but only 0 present.
+AudioDecoder un decode {} TypeError: Failed to execute 'decode' on 'AudioDecoder': parameter 1 is not of type 'EncodedAudioChunk'.
+AudioDecoder un flush P
+AudioDecoder un reset unconfigured
+AudioDecoder cl conf InvalidStateError: Failed to execute 'configure' on 'AudioDecoder': Cannot call 'decode' on a closed codec.
+AudioDecoder cl decode TypeError: Failed to execute 'decode' on 'AudioDecoder': 1 argument required, but only 0 present.
+AudioDecoder cl flush P
+AudioDecoder cl reset InvalidStateError: Failed to execute 'reset' on 'AudioDecoder': Cannot call 'reset' on a closed codec.
+AudioDecoder cl close InvalidStateError: Failed to execute 'close' on 'AudioDecoder': Cannot call 'close' on a closed codec.
+AudioDecoder conf none TypeError: Failed to execute 'configure' on 'AudioDecoder': 1 argument required, but only 0 present.
+AudioDecoder conf {} TypeError: Failed to execute 'configure' on 'AudioDecoder': Failed to read the 'codec' property from 'AudioDecoderConfig': Required member is undefined.
+AudioDecoder conf bad undefined
+AudioDecoder conf empty TypeError: Failed to execute 'configure' on 'AudioDecoder': Invalid codec; codec is required.
+AudioDecoder cf flush P
+AudioDecoder cf decode 1 TypeError: Failed to execute 'decode' on 'AudioDecoder': parameter 1 is not of type 'EncodedAudioChunk'.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'height' property from 'VideoEncoderConfig': Required member is undefined.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Invalid size; height and width must be greater than zero.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Invalid display size; both height and width must be set together.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Bitrate must be greater than zero.
+configured
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'latencyMode' property from 'VideoEncoderConfig': The provided value 'x' is not a valid enum value of type LatencyMode.
+configured
+configured
+configured
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'width' property from 'VideoEncoderConfig': Value is outside the 'unsigned long' value range.
+configured
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'hardwareAcceleration' property from 'VideoEncoderConfig': The provided value 'x' is not a valid enum value of type HardwarePreference.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'alpha' property from 'VideoEncoderConfig': The provided value 'x' is not a valid enum value of type AlphaOption.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'bitrateMode' property from 'VideoEncoderConfig': The provided value 'x' is not a valid enum value of type VideoEncoderBitrateMode.
+TypeError: Failed to execute 'configure' on 'VideoEncoder': Failed to read the 'avc' property from 'VideoEncoderConfig': Failed to read the 'format' property from 'AvcEncoderConfig': The provided value 'x' is not a valid enum value of type AvcBitstreamFormat.
+configured
+configured
+configured
+configured
+TypeError: Failed to execute 'configure' on 'AudioEncoder': Failed to read the 'numberOfChannels' property from 'AudioEncoderConfig': Required member is undefined.
+TypeError: Failed to execute 'configure' on 'AudioEncoder': Failed to read the 'numberOfChannels' property from 'AudioEncoderConfig': Required member is undefined.
+TypeError: Failed to execute 'configure' on 'AudioEncoder': Invalid channel count; channel count must be non-zero, received 0.
+TypeError: Failed to execute 'configure' on 'AudioEncoder': Invalid sample rate; sample rate must be non-zero, received 0.
+configured
+configured
+configured
+configured
+configured
+configured
+TypeError: Failed to execute 'configure' on 'AudioDecoder': Failed to read the 'numberOfChannels' property from 'AudioDecoderConfig': Required member is undefined.
+TypeError: Failed to execute 'configure' on 'AudioDecoder': Failed to read the 'numberOfChannels' property from 'AudioDecoderConfig': Required member is undefined.
+TypeError: Failed to execute 'configure' on 'AudioDecoder': Invalid channel count; channel count must be non-zero, received 0.
+TypeError: Failed to execute 'configure' on 'AudioDecoder': Invalid sample rate; sample rate must be non-zero, received 0.
+configured
+configured
+configured
+configured
+configured
+configured
+configured
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid config, codedWidth specified without codedHeight.
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid config, codedWidth specified without codedHeight.
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid coded size (1, 0).
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid config, displayAspectWidth specified without displayAspectHeight.
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Invalid display aspect (0, 0).
+configured
+configured
+configured
+configured
+configured
+configured
+configured
+TypeError: Failed to execute 'configure' on 'VideoDecoder': Failed to read the 'colorSpace' property from 'VideoDecoderConfig': Failed to read the 'matrix' property from 'VideoColorSpaceInit': The provided value 'x' is not a valid enum value of type VideoMatrixCoefficients.
+TypeError: Failed to execute 'encode' on 'VideoEncoder': Cannot encode closed input.
+TypeError: Failed to execute 'encode' on 'VideoEncoder': The provided value is not of type 'VideoEncoderEncodeOptions'.
+p0 1,2,3,4,0,0,0,0
+p1 inter RangeError: Failed to execute 'copyTo' on 'AudioData': Invalid planeIndex.
+planar p1 2,4,0,0,0,0,0,0
+off 3,4,0,0,0,0,0,0
+offbig RangeError: Failed to execute 'copyTo' on 'AudioData': Frame offset exceeds total frames (2 >= 2).
+cnt 1,2,0,0,0,0,0,0
+cntbig RangeError: Failed to execute 'copyTo' on 'AudioData': Frame count exceeds available_frames frames (3 > 2).
+s16 32767,-32768,16383,0
+u8 255,0,191,128
+s32 2147483647,-2147483648,1073741824,0
+u8->f32 -1,0,1
+s16->f32 -1,0.000030518509447574615,1
+s16->u8 0,128,255
+u8->s16 -32768,0,32767
+s32->s16 -32768,0,32767
+f32p 3,4,0,0,0,0,0,0
+p2inter->s16planar 32767,32767
+planar->inter 1,3,2,4,0,0,0,0
+small RangeError: Failed to execute 'copyTo' on 'AudioData': destination is not large enough.
+none TypeError: Failed to execute 'copyTo' on 'AudioData': 2 arguments required, but only 0 present.
+one TypeError: Failed to execute 'copyTo' on 'AudioData': 2 arguments required, but only 1 present.
+no plane TypeError: Failed to execute 'copyTo' on 'AudioData': Failed to read the 'planeIndex' property from 'AudioDataCopyToOptions': Required member is undefined.
+bad fmt TypeError: Failed to execute 'copyTo' on 'AudioData': Failed to read the 'format' property from 'AudioDataCopyToOptions': The provided value 'x' is not a valid enum value of type AudioSampleFormat.
+bad dst TypeError: Failed to execute 'copyTo' on 'AudioData': The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.
+alloc 16,4,2
+alloc none TypeError: Failed to execute 'allocationSize' on 'AudioData': 1 argument required, but only 0 present.
+closed ,0,0,0,0,0
+closed copy InvalidStateError: Failed to execute 'copyTo' on 'AudioData': Cannot copy closed AudioData.
+closed alloc InvalidStateError: Failed to execute 'allocationSize' on 'AudioData': AudioData is closed.
+closed clone InvalidStateError: Failed to execute 'clone' on 'AudioData': Cannot clone closed AudioData.
+clone f32,8000,2,2,250,0,1,2,3,4
+{"numberOfFrames":0} TypeError: Failed to construct 'AudioData': numberOfFrames must be greater than 0.
+{"numberOfChannels":0} TypeError: Failed to construct 'AudioData': numberOfChannels must be greater than 0.
+{"sampleRate":0} NotSupportedError: Failed to construct 'AudioData': sampleRate is outside of supported implementation limits: need between 3000 and 768000, received 0.
+{"data":{"0":0,"1":0,"2":0}} TypeError: Failed to construct 'AudioData': data is too small: needs 16 bytes, received 12.
+{"numberOfChannels":100} NotSupportedError: Failed to construct 'AudioData': numberOfChannels exceeds supported implementation limits: 100 vs 32.
+{"sampleRate":-1} NotSupportedError: Failed to construct 'AudioData': sampleRate is outside of supported implementation limits: need between 3000 and 768000, received -1.
+{"sampleRate":null} TypeError: Failed to construct 'AudioData': Failed to read the 'sampleRate' property from 'AudioDataInit': The provided float value is non-finite.
+{"numberOfFrames":-1} TypeError: Failed to construct 'AudioData': Failed to read the 'numberOfFrames' property from 'AudioDataInit': Value is outside the 'unsigned long' value range.
+{"format":"x"} TypeError: Failed to construct 'AudioData': Failed to read the 'format' property from 'AudioDataInit': The provided value 'x' is not a valid enum value of type AudioSampleFormat.
+{"timestamp":1.7} 250,1,8000
+{"sampleRate":1} NotSupportedError: Failed to construct 'AudioData': sampleRate is outside of supported implementation limits: need between 3000 and 768000, received 1.
+f32u8 89,166,127,128,0,255,216,38,0
+f32s16 -9830,9830,0,0,-32768,32767,22936,-22937,0
+f32s32 -644245120,644245120,-2,2,1503238528,-1503238528
+u8s16 -32512,-32256,-256,258,18576,32508
+u8s32 -2130706432,-2113929216,-16777216,16909320,1217470976,2130574336
+s16s32 -2147418112,-327680,327690,65538000,2147418112
+s16u8 0,126,129,131,254
+s32f32 -0.9313225746154785,-0.00013969838619232178,0.00013969838619232178,0.46566128730773926,1
+s32u8 8,127,128,187,255
+20 -1 48000
+41 -1 48000
+22675 -1 44100
+10000 -1 44100
+333 -1 3000
+xfer 0
+both TypeError: Failed to construct 'AudioData': numberOfChannels must be greater than 0.
+ch100 rate0 NotSupportedError: Failed to construct 'AudioData': numberOfChannels exceeds supported implementation limits: 100 vs 32.
+ch100 small NotSupportedError: Failed to construct 'AudioData': numberOfChannels exceeds supported implementation limits: 100 vs 32.
+data TypeError: Failed to construct 'AudioData': Failed to read the 'data' property from 'AudioDataInit': The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.
+order data,format,numberOfChannels,numberOfFrames,sampleRate,timestamp,transfer
+corder format,frameCount,frameOffset,planeIndex
+p2 RangeError: Failed to execute 'allocationSize' on 'AudioData': Invalid planeIndex.
+cnt0 0
+off3 cnt2 RangeError: Failed to execute 'allocationSize' on 'AudioData': Frame count exceeds available_frames frames (2 > 1).
+neg TypeError: Failed to execute 'allocationSize' on 'AudioData': Failed to read the 'planeIndex' property from 'AudioDataCopyToOptions': Value is outside the 'unsigned long' value range.
+null TypeError: Failed to execute 'allocationSize' on 'AudioData': The provided value is not of type 'AudioDataCopyToOptions'.
+1 TypeError: Failed to execute 'allocationSize' on 'AudioData': The provided value is not of type 'AudioDataCopyToOptions'.
+new 1 TypeError: Failed to construct 'AudioData': The provided value is not of type 'AudioDataInit'.
+new TypeError: Failed to construct 'AudioData': 1 argument required, but only 0 present.
+new{} TypeError: Failed to construct 'AudioData': Failed to read the 'data' property from 'AudioDataInit': Required member is undefined.
+et TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': The initDataType parameter is empty.
+ed TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': The initData parameter is empty.
+bt NotSupportedError: Failed to execute 'generateRequest' on 'MediaKeySession': The initialization data type 'zz' is not supported.
+bd TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': Not valid JSON: \u0000
+bj TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': Missing 'kids' parameter or not a list
+bk undefined
+bk1 TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': 'kids'[0] is not valid base64url encoded. Value: !
+b1 TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.
+cenc TypeError: Failed to execute 'generateRequest' on 'MediaKeySession': Initialization data for CENC is incorrect.
+has1 TypeError: Failed to execute 'has' on 'MediaKeyStatusMap': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.
+get0 TypeError: Failed to execute 'get' on 'MediaKeyStatusMap': 1 argument required, but only 0 present.
+has [false,null,0]
+it ["[object MediaKeyStatusMap Iterator]",true,0]
+ld TypeError: Failed to execute 'load' on 'MediaKeySession': The sessionId parameter is empty.
+ld0 TypeError: Failed to execute 'load' on 'MediaKeySession': 1 argument required, but only 0 present.
+get null
+get1 TypeError: Failed to execute 'getParameter' on 'XSLTProcessor': 2 arguments required, but only 1 present.
+get0 TypeError: Failed to execute 'getParameter' on 'XSLTProcessor': 2 arguments required, but only 0 present.
+set2 TypeError: Failed to execute 'setParameter' on 'XSLTProcessor': 3 arguments required, but only 2 present.
+set ["[object Object]","[object Object]","[object Object]","null","string"]
+rm [null]
+clear [null]
+reset [null]
+imp0 TypeError: Failed to execute 'importStylesheet' on 'XSLTProcessor': 1 argument required, but only 0 present.
+imp null TypeError: Failed to execute 'importStylesheet' on 'XSLTProcessor': parameter 1 is not of type 'Node'.
+imp doc "undefined"
+noimp "null"
+noimpd "null"
+tf1 TypeError: Failed to execute 'transformToFragment' on 'XSLTProcessor': 2 arguments required, but only 1 present.
+tfn TypeError: Failed to execute 'transformToFragment' on 'XSLTProcessor': parameter 1 is not of type 'Node'.
+tfd TypeError: Failed to execute 'transformToDocument' on 'XSLTProcessor': parameter 1 is not of type 'Node'.
+bad ["null","null"]
+o [[],null,null]
+no TypeError: Failed to construct 'ReportingObserver': 1 argument required, but only 0 present.
+n1 TypeError: Failed to construct 'ReportingObserver': parameter 1 is not of type 'Function'.
+n2 TypeError: Failed to construct 'ReportingObserver': The provided value is not of type 'ReportingObserverOptions'.
+n3 "[object ReportingObserver]"
+n4 TypeError: Failed to construct 'ReportingObserver': Failed to read the 'types' property from 'ReportingObserverOptions': The provided value cannot be converted to a sequence.
+d [false,""]
+i InvalidStateError: Failed to execute 'insertDTMF' on 'RTCDTMFSender': The 'canInsertDTMF' attribute is false: this sender cannot send DTMF.
+i0 TypeError: Failed to execute 'insertDTMF' on 'RTCDTMFSender': 1 argument required, but only 0 present.
+iz InvalidStateError: Failed to execute 'insertDTMF' on 'RTCDTMFSender': The 'canInsertDTMF' attribute is false: this sender cannot send DTMF.
+i1 InvalidStateError: Failed to execute 'insertDTMF' on 'RTCDTMFSender': The 'canInsertDTMF' attribute is false: this sender cannot send DTMF.
+i2 InvalidStateError: Failed to execute 'insertDTMF' on 'RTCDTMFSender': The 'canInsertDTMF' attribute is false: this sender cannot send DTMF.
+cr ["object",["delete","initialize","set","constructor"]]
+crs InvalidStateError: Failed to execute 'set' on 'CrashReportContext': CrashReportContext is not initialized. Call initialize() and wait for it to resolve.
+crs0 TypeError: Failed to execute 'set' on 'CrashReportContext': 2 arguments required, but only 1 present.
+crd InvalidStateError: Failed to execute 'delete' on 'CrashReportContext': CrashReportContext is not initialized. Call initialize() and wait for it to resolve.
+crd0 TypeError: Failed to execute 'delete' on 'CrashReportContext': 1 argument required, but only 0 present.
+early InvalidStateError: Failed to execute 'set' on 'CrashReportContext': CrashReportContext is not initialized. Call initialize() and wait for it to resolve.
+none TypeError: Failed to execute 'initialize' on 'CrashReportContext': 1 argument required, but only 0 present.
+init undefined
+again InvalidStateError: Failed to execute 'initialize' on 'CrashReportContext': The initialize() method has already been called.
+len92 undefined
+len95 NotAllowedError: Failed to execute 'set' on 'CrashReportContext': The crash report data is too large to be stored in the requested buffer.
+del undefined
+nul undefined
+sym TypeError: Failed to execute 'set' on 'CrashReportContext': Cannot convert a Symbol value to a string
+EncodingError: The source image cannot be decoded.

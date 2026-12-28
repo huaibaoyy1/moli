@@ -451,9 +451,11 @@ fn aes_chromium_wpt_operation_matrix_covers_supported_backend_modes() {
         );
         let mut wrapping_counter = [0_u8; 16];
         wrapping_counter[15] = 0xff;
+        // 计数器可以回绕，只有分组数超过计数值个数才报错。
+        assert!(aes_ctr_crypt(&key, &wrapping_counter, 8, &[1_u8; 17]).is_ok());
         assert_eq!(
-            aes_ctr_crypt(&key, &wrapping_counter, 8, &[1_u8; 17]),
-            Err(WebCryptoError::Operation)
+            aes_ctr_crypt(&key, &wrapping_counter, 8, &[1_u8; 4097]),
+            Err(WebCryptoError::Data)
         );
         cases += 4;
 
@@ -2672,7 +2674,6 @@ fn ec_openssl_backend_round_trips_ecdsa_ecdh_raw_and_jwk() {
 
     let private_jwk = export_ec_jwk_private_key(
         pair.private_key.as_ref(),
-        WebCryptoKeyAlgorithm::Ecdsa,
         vec!["sign".to_owned()],
         true,
     )
@@ -2683,7 +2684,7 @@ fn ec_openssl_backend_round_trips_ecdsa_ecdh_raw_and_jwk() {
         x: Some(private_jwk.x),
         y: Some(private_jwk.y),
         d: private_jwk.d,
-        alg: private_jwk.alg.map(str::to_owned),
+        alg: Some("ES256".to_owned()),
         key_ops: Some(private_jwk.key_ops),
         ext: Some(private_jwk.ext),
         public_key_use: Some("sig".to_owned()),
@@ -2835,7 +2836,6 @@ fn ec_chromium_wpt_matrix_covers_ecdsa_ecdh_import_export_cases() {
             };
             let jwk = export_ec_jwk_private_key(
                 pair.private_key.as_ref(),
-                algorithm,
                 vec![usage.to_owned()],
                 true,
             )
@@ -2848,7 +2848,7 @@ fn ec_chromium_wpt_matrix_covers_ecdsa_ecdh_import_export_cases() {
                         x: Some(jwk.x),
                         y: Some(jwk.y),
                         d: jwk.d,
-                        alg: jwk.alg.map(str::to_owned),
+                        alg: None,
                         key_ops: Some(jwk.key_ops),
                         ext: Some(jwk.ext),
                         public_key_use: Some(public_key_use.to_owned()),

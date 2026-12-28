@@ -118,7 +118,7 @@ pub(crate) fn is_valid_submit_button(runtime: &JsContextHost, handle: DomHandle)
             if element.is_html_input() {
                 element.input_type().is_submit_button()
             } else if element.is_html_element("button") {
-                !matches!(element.attribute("type"), Some("reset" | "button"))
+                !element.attribute("type").is_some_and(|kind| kind.eq_ignore_ascii_case("reset") || kind.eq_ignore_ascii_case("button"))
             } else {
                 false
             }

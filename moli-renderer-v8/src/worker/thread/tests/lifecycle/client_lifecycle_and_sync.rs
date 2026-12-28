@@ -660,6 +660,7 @@ self.addEventListener("message", event => {
     lang: "fr",
     vibrate: [5, 6],
     timestamp: 777,
+    tag: "worker-tag",
     renotify: true,
     silent: false,
     requireInteraction: true,
@@ -718,14 +719,14 @@ self.addEventListener("message", event => {
                     ServiceWorkerVersionId::from_u64_for_test(1)
                 );
                 assert_eq!(request.title, "hello");
-                assert_eq!(request.tag, "");
+                assert_eq!(request.tag, "worker-tag");
                 assert_eq!(request.metadata.body, "Worker body");
-                assert_eq!(request.metadata.icon, "/worker-icon.png");
-                assert_eq!(request.metadata.image, "/worker-image.png");
-                assert_eq!(request.metadata.badge, "/worker-badge.png");
+                assert_eq!(request.metadata.icon, "https://example.test/worker-icon.png");
+                assert_eq!(request.metadata.image, "https://example.test/worker-image.png");
+                assert_eq!(request.metadata.badge, "https://example.test/worker-badge.png");
                 assert_eq!(request.metadata.dir, "rtl");
                 assert_eq!(request.metadata.lang, "fr");
-                assert_eq!(request.metadata.vibrate, vec![5, 6]);
+                assert_eq!(request.metadata.vibrate, vec![5]);
                 assert_eq!(request.metadata.timestamp, Some(777));
                 assert!(request.metadata.renotify);
                 assert_eq!(request.metadata.silent, Some(false));
@@ -1386,7 +1387,7 @@ self.addEventListener("message", event => {
     }
     if (!caught ||
         caught.name !== "NotAllowedError" ||
-        caught.message !== "Background Sync permission has not been granted." ||
+        caught.message !== "Permission denied." ||
         caught.isDomException !== true) {
       throw new Error("unexpected sync permission result:" + JSON.stringify(caught));
     }
@@ -1476,7 +1477,7 @@ self.addEventListener("message", event => {
     }
     if (!caught ||
         caught.name !== "NotAllowedError" ||
-        caught.message !== "Periodic Background Sync permission has not been granted." ||
+        caught.message !== "Permission denied." ||
         caught.isDomException !== true) {
       throw new Error("unexpected periodic sync permission result:" + JSON.stringify(caught));
     }

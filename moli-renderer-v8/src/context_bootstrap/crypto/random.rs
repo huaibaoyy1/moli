@@ -27,18 +27,8 @@ pub(super) fn crypto_get_random_values_callback<'s>(
         );
         return;
     };
-    let Some(backing_store) = view.get_backing_store() else {
-        throw_type_error(
-            scope,
-            "crypto.getRandomValues requires a valid ArrayBufferView argument",
-        );
-        return;
-    };
-    if backing_store.is_shared() {
-        throw_type_error(
-            scope,
-            "crypto.getRandomValues does not accept SharedArrayBuffer-backed views",
-        );
+    if let Some(message) = crate::webidl::fixed_buffer_error(target, "ArrayBufferView") {
+        throw_type_error(scope, &message);
         return;
     }
 
@@ -81,6 +71,12 @@ pub(super) fn crypto_get_random_values_callback<'s>(
     }
 
     rv.set(target);
+}
+
+/// 取 64 个安全随机字节；系统随机源失败时返回错误。
+pub(in crate::context_bootstrap) fn random_64_bytes() -> Result<[u8; 64], impl std::fmt::Display> {
+    let mut bytes = [0_u8; 64];
+    fill_secure_random(&mut bytes).map(|_| bytes)
 }
 
 /// 生成小写的第 4 版 UUID；系统随机源失败时返回错误。

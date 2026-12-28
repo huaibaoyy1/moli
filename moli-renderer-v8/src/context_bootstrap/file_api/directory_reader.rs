@@ -237,7 +237,7 @@ impl DirectoryReaderCallbackTask {
                 let array = v8::Array::new(scope, entries.len() as i32);
                 for (index, entry) in entries.iter().enumerate() {
                     let entry = v8::Local::new(scope, entry);
-                    let _ = array.set_index(scope, index as u32, entry);
+                    let _ = array.set_own_index(scope, index as u32, entry);
                 }
                 array.into()
             }

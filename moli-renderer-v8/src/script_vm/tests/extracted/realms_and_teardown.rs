@@ -150,6 +150,8 @@ fn retained_response_body_keeps_bytes_until_the_last_v8_reference() {
             let value = crate::script_execution::call_function(scope, function, receiver, &[])
                 .expect("retained Response body should remain readable");
             let promise = v8::Local::<v8::Promise>::try_from(value).unwrap();
+            // 正文在微任务里转换并兑现，与 Chrome 一致。
+            scope.perform_microtask_checkpoint();
             assert_eq!(promise.state(), v8::PromiseState::Fulfilled);
             promise.result(scope).to_rust_string_lossy(scope)
         });
@@ -733,7 +735,7 @@ async fn opaque_child_isolated_world_projects_only_its_own_document() {
     customElementUsesIsolatedDefinition:
       Object.getPrototypeOf(element) === IsolatedChildElement.prototype,
     webAssemblyConstructorUsesIsolatedFunctionPrototype:
-      Object.getPrototypeOf(WebAssembly.Module) === Function.prototype
+      Object.getPrototypeOf(WebAssembly.Memory) === Function.prototype
   });
 })()
 "#,

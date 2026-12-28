@@ -94,7 +94,10 @@ fn ray_matrix(origin: [f64; 4], [x, y, z, _]: [f64; 4]) -> [f64; 16] {
 /// `new XRRay(origin, direction)` 与 `new XRRay(transform)`。
 fn construct_ray<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<()> {
     let first = args.get(0);
-    if !first.is_null_or_undefined() && !first.is_object() { throw_type_error(scope, "Overload resolution failed."); return None; }
+    if !first.is_null_or_undefined() && !first.is_object() {
+        throw_type_error(scope, if args.length() == 1 { "Overload resolution failed." } else { "The provided value is not of type 'DOMPointInit'." });
+        return None;
+    }
     let transform = v8::Local::<v8::Object>::try_from(first).ok().filter(|first| web_api_interfaces::XRRigidTransform::is_instance(scope, *first));
     let (origin, direction) = if let Some(transform) = transform {
         let mut point = |key: &str| bulk_value(scope, transform, key).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()).map(|value| dom_point_components(scope, value));

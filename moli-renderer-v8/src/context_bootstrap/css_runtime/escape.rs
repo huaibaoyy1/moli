@@ -27,23 +27,12 @@ fn css_escape_argument_utf16<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<Vec<u16>> {
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let mut scope = try_catch.init();
-    match args.get(0).to_string(&scope) {
-        Some(value) => Some(v8_string_to_u16_string(&mut scope, value).into_vec()),
-        None if scope.has_caught() => {
-            let _ = scope.rethrow();
-            None
-        }
-        None => {
-            throw_type_error(
-                &mut scope,
-                "Failed to convert CSS.escape argument to string.",
-            );
-            let _ = scope.rethrow();
-            None
-        }
+    if args.get(0).is_symbol() {
+        throw_type_error(scope, "Cannot convert a Symbol value to a string");
+        return None;
     }
+    let value = args.get(0).to_string(scope)?;
+    Some(v8_string_to_u16_string(scope, value).into_vec())
 }
 
 fn css_escape_utf16(input: &[u16]) -> Vec<u16> {

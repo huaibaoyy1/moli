@@ -55,7 +55,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while creating the OPFS sync access session.",
+                "Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file.",
             ) else {
                 return;
             };
@@ -70,7 +70,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                     scope,
                     resolver,
                     "UnknownError",
-                    "Failed to create a FileSystemSyncAccessHandle wrapper.",
+                    UNKNOWN_FAILURE,
                 );
                 return;
             };
@@ -81,7 +81,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while creating the OPFS writer.",
+                "Failed to execute 'createWritable' on 'FileSystemFileHandle': An attempt was made to modify an object where modifications are not allowed.",
             ) else {
                 return;
             };
@@ -96,7 +96,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                     scope,
                     resolver,
                     "UnknownError",
-                    "Failed to create a FileSystemWritableFileStream wrapper.",
+                    UNKNOWN_FAILURE,
                 );
                 return;
             };
@@ -107,7 +107,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while opening the OPFS root.",
+                NO_MODIFICATION_ALLOWED,
             ) else {
                 return;
             };
@@ -125,7 +125,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while opening the OPFS child entry.",
+                NO_MODIFICATION_ALLOWED,
             ) else {
                 return;
             };
@@ -146,7 +146,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while comparing OPFS handles.",
+                NO_MODIFICATION_ALLOWED,
             ) else {
                 return;
             };
@@ -157,7 +157,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while getting the OPFS unique ID.",
+                NO_MODIFICATION_ALLOWED,
             ) else {
                 return;
             };
@@ -166,7 +166,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                     scope,
                     resolver,
                     "UnknownError",
-                    "Failed to create the OPFS unique ID string.",
+                    UNKNOWN_FAILURE,
                 );
                 return;
             };
@@ -176,20 +176,22 @@ pub(crate) fn settle_opfs_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "The storage owner returned a move result without its handle.",
+            UNKNOWN_FAILURE,
         ),
         OpfsTaskResult::ReadDirectory(_) => reject_dom_exception(
             scope,
             resolver,
             "UnknownError",
-            "The storage owner returned a directory iterator result for a Promise task.",
+            UNKNOWN_FAILURE,
         ),
-        OpfsTaskResult::Remove(result) => {
+        OpfsTaskResult::Remove { from_directory, result } => {
+            let target = if from_directory { "'removeEntry' on 'FileSystemDirectoryHandle'" } else { "'remove' on 'FileSystemHandle'" };
+            let locked = format!("Failed to execute {target}: {NO_MODIFICATION_ALLOWED}");
             let Some(mutation_lease) = take_opfs_owner_result(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while removing the OPFS entry.",
+                &locked,
             ) else {
                 return;
             };
@@ -201,7 +203,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 result,
-                "The storage owner failed while resolving the OPFS entry.",
+                NO_MODIFICATION_ALLOWED,
             ) else {
                 return;
             };
@@ -212,7 +214,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
             let array = v8::Array::new(scope, components.len() as i32);
             for (index, component) in components.iter().enumerate() {
                 if let Some(component) = v8_string(scope, component) {
-                    let _ = array.set_index(scope, index as u32, component.into());
+                    let _ = array.set_own_index(scope, index as u32, component.into());
                 }
             }
             let _ = resolver.resolve(scope, array.into());
@@ -236,7 +238,7 @@ pub(crate) fn settle_opfs_task_result<'s>(
                 scope,
                 resolver,
                 "UnknownError",
-                "The storage owner failed while updating the OPFS writer.",
+                UNKNOWN_FAILURE,
             ),
         },
     }
@@ -263,15 +265,17 @@ pub(crate) fn settle_opfs_move_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "The storage owner returned an invalid move result.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
+    let locked = handle_state(scope, handle).and_then(|state| state.path.last().cloned()).unwrap_or_default();
+    let locked = format!("Failed to execute 'move' on 'FileSystemFileHandle': Failed to move {locked}. A FileSystemHandle cannot be moved while it is locked.");
     let Some((destination, mutation_lease)) = take_opfs_owner_result(
         scope,
         resolver,
         result,
-        "The storage owner failed while moving the OPFS entry.",
+        &locked,
     ) else {
         return;
     };
@@ -281,7 +285,7 @@ pub(crate) fn settle_opfs_move_task_result<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "The moved handle is no longer active.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     };
@@ -290,7 +294,7 @@ pub(crate) fn settle_opfs_move_task_result<'s>(
             scope,
             resolver,
             "InvalidStateError",
-            "The moved handle state is no longer active.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
         );
         return;
     }
@@ -300,7 +304,7 @@ pub(crate) fn settle_opfs_move_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to update the moved handle.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -309,7 +313,7 @@ pub(crate) fn settle_opfs_move_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to update the moved handle.",
+            UNKNOWN_FAILURE,
         );
         return;
     };
@@ -343,7 +347,7 @@ pub(crate) fn settle_opfs_directory_iterator_task_result<'s>(
     let OpfsTaskResult::ReadDirectory(result) = result else {
         let exception = crate::context_bootstrap::new_dom_exception_value(
             scope,
-            "The storage owner returned an invalid directory iterator result.",
+            UNKNOWN_FAILURE,
             "UnknownError",
         );
         reject_directory_iterator_load(scope, registry, iterator_id, exception);
@@ -359,7 +363,7 @@ pub(crate) fn settle_opfs_directory_iterator_task_result<'s>(
         Err(_) => {
             let exception = crate::context_bootstrap::new_dom_exception_value(
                 scope,
-                "The storage owner failed while reading the OPFS directory.",
+                UNKNOWN_FAILURE,
                 "UnknownError",
             );
             reject_directory_iterator_load(scope, registry, iterator_id, exception);
@@ -391,20 +395,30 @@ fn reject_directory_iterator_load<'s>(
     }
 }
 
+/// 内部通道失败时给页面的通用正文，不透露实现细节。
+const UNKNOWN_FAILURE: &str = "The operation failed for an unknown transient reason (e.g. out of memory).";
+/// 目标被其他句柄占用时的通用正文。
+const NO_MODIFICATION_ALLOWED: &str = "An attempt was made to modify an object where modifications are not allowed.";
+
+/// 取出任务结果；失败时拒绝并返回 `None`。`locked_message` 是目标被占用时的完整报错。
 fn take_opfs_owner_result<'s, T>(
     scope: &mut v8::PinScope<'s, '_>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
     result: Result<OpfsResult<T>, StorageServiceTaskError>,
-    task_failure_message: &'static str,
+    locked_message: &str,
 ) -> Option<T> {
     match result {
         Ok(Ok(value)) => Some(value),
+        Ok(Err(OpfsError::NoModificationAllowed(_))) => {
+            reject_dom_exception(scope, resolver, "NoModificationAllowedError", locked_message);
+            None
+        }
         Ok(Err(error)) => {
             reject_opfs_error(scope, resolver, error);
             None
         }
         Err(_) => {
-            reject_dom_exception(scope, resolver, "UnknownError", task_failure_message);
+            reject_dom_exception(scope, resolver, "UnknownError", UNKNOWN_FAILURE);
             None
         }
     }
@@ -426,7 +440,7 @@ fn settle_handle_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to create a file system handle wrapper.",
+            UNKNOWN_FAILURE,
         ),
     }
 }
@@ -441,7 +455,7 @@ fn settle_get_file_task_result<'s>(
         scope,
         resolver,
         result.result,
-        "The storage owner failed while reading the OPFS file.",
+        NO_MODIFICATION_ALLOWED,
     ) else {
         return;
     };
@@ -461,7 +475,7 @@ fn settle_get_file_task_result<'s>(
                     scope,
                     resolver,
                     "UnknownError",
-                    "Failed to attach the File snapshot backing state.",
+                    UNKNOWN_FAILURE,
                 );
                 return;
             }
@@ -471,7 +485,7 @@ fn settle_get_file_task_result<'s>(
             scope,
             resolver,
             "UnknownError",
-            "Failed to create a File snapshot.",
+            UNKNOWN_FAILURE,
         ),
     }
 }
@@ -519,7 +533,7 @@ fn required_name<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Option<String> {
-    name_argument(scope, args, 0, resolver)
+    name_argument(scope, args, 0, resolver, false)
 }
 
 fn name_argument<'s>(
@@ -527,50 +541,43 @@ fn name_argument<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
     resolver: v8::Local<'s, v8::PromiseResolver>,
+    moving: bool,
 ) -> Option<String> {
-    if args.length() <= index || args.get(index).is_symbol() {
-        reject_type_error(scope, resolver, "A file system entry name is required.");
-        return None;
-    }
-    let Some(value) = args.get(index).to_string(scope) else {
-        reject_type_error(scope, resolver, "The file system entry name is invalid.");
-        return None;
+    let name = match webidl::convert::<webidl::DomString>(scope, args.get(index), webidl::Context::argument("FileSystemHandle", index as usize + 1)) {
+        Ok(name) => name.0,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return None;
+        }
     };
-    let name = value.to_rust_string_lossy(scope);
-    if let Err(error) = OpfsPath::root().child(&name) {
-        reject_opfs_error(scope, resolver, error);
+    if OpfsPath::root().child(&name).is_err() {
+        // `move()` 的非法名字在 Chrome 里没有正文，只有外层前缀。
+        if moving {
+            reject_type_error(scope, resolver, "Failed to execute 'move' on 'FileSystemFileHandle'");
+        } else {
+            throw_type_error(scope, "Name is not allowed.");
+        }
         return None;
     }
     Some(name)
 }
 
+/// 读取选项字典 `dictionary` 的一个布尔成员；转换失败时抛出异常并返回 `None`。
 fn boolean_option<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
+    dictionary: &'static str,
     property: &'static str,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
 ) -> Option<bool> {
-    if args.length() <= index || args.get(index).is_null_or_undefined() {
-        return Some(false);
+    match webidl::dictionary_arg(args, index, dictionary, webidl::Context::argument("FileSystemHandle", index as usize + 1)) {
+        Ok(None) => Some(false),
+        Ok(Some(options)) => options.get(scope, v8str(scope, property).into()).map(|value| value.boolean_value(scope)),
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            None
+        }
     }
-    let Some(options) = args.get(index).to_object(scope) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "File system handle options must be an object.",
-        );
-        return None;
-    };
-    let Some(value) = options.get(scope, v8str(scope, property).into()) else {
-        reject_type_error(
-            scope,
-            resolver,
-            "Failed to read file system handle options.",
-        );
-        return None;
-    };
-    Some(value.boolean_value(scope))
 }
 
 fn reject_handle_access_error<'s>(
@@ -589,17 +596,17 @@ fn handle_access_error_value<'s>(
     match error {
         HandleAccessError::Security => crate::context_bootstrap::new_dom_exception_value(
             scope,
-            "The handle is not authorized for this storage context.",
+            "Storage directory access is denied.",
             "SecurityError",
         ),
         HandleAccessError::InvalidState => crate::context_bootstrap::new_dom_exception_value(
             scope,
-            "The file system handle execution context is unavailable.",
+            "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
             "InvalidStateError",
         ),
         HandleAccessError::Stale => crate::context_bootstrap::new_dom_exception_value(
             scope,
-            "The storage bucket that owns this handle no longer exists.",
+            "A requested file or directory could not be found at the time an operation was processed.",
             "NotFoundError",
         ),
         HandleAccessError::Backend(error) => opfs_error_value(scope, error),
@@ -619,31 +626,40 @@ fn opfs_error_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     error: OpfsError,
 ) -> v8::Local<'s, v8::Value> {
-    let message = error.to_string();
+    // 后端错误自带路径与实现细节，页面只看到 Chrome 的固定正文。
+    let message = match &error {
+        OpfsError::InvalidName(_) => "Name is not allowed.",
+        OpfsError::NotFound(_) => "A requested file or directory could not be found at the time an operation was processed.",
+        OpfsError::TypeMismatch { .. } => "The path supplied exists, but was not an entry of requested type.",
+        OpfsError::DirectoryNotEmpty(_) | OpfsError::InvalidModification(_) => "The object can not be modified in this way.",
+        OpfsError::NoModificationAllowed(_) => NO_MODIFICATION_ALLOWED,
+        OpfsError::InvalidState => "An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        _ => UNKNOWN_FAILURE,
+    };
     match error {
-        OpfsError::InvalidName(_) => v8::String::new(scope, &message)
+        OpfsError::InvalidName(_) => v8::String::new(scope, message)
             .map(|message| moli_v8_util::type_error(scope, message))
             .unwrap_or_else(|| v8::undefined(scope).into()),
         OpfsError::NotFound(_) => {
-            crate::context_bootstrap::new_dom_exception_value(scope, &message, "NotFoundError")
+            crate::context_bootstrap::new_dom_exception_value(scope, message, "NotFoundError")
         }
         OpfsError::TypeMismatch { .. } => {
-            crate::context_bootstrap::new_dom_exception_value(scope, &message, "TypeMismatchError")
+            crate::context_bootstrap::new_dom_exception_value(scope, message, "TypeMismatchError")
         }
         OpfsError::DirectoryNotEmpty(_) | OpfsError::InvalidModification(_) => {
             crate::context_bootstrap::new_dom_exception_value(
                 scope,
-                &message,
+                message,
                 "InvalidModificationError",
             )
         }
         OpfsError::NoModificationAllowed(_) => crate::context_bootstrap::new_dom_exception_value(
             scope,
-            &message,
+            message,
             "NoModificationAllowedError",
         ),
         OpfsError::InvalidState => {
-            crate::context_bootstrap::new_dom_exception_value(scope, &message, "InvalidStateError")
+            crate::context_bootstrap::new_dom_exception_value(scope, message, "InvalidStateError")
         }
         OpfsError::QuotaExceeded { .. } => {
             crate::context_bootstrap::new_quota_exceeded_error_value(
@@ -654,7 +670,7 @@ fn opfs_error_value<'s>(
             )
         }
         OpfsError::CorruptCatalog(_) | OpfsError::CatalogJson(_) | OpfsError::Io { .. } => {
-            crate::context_bootstrap::new_dom_exception_value(scope, &message, "UnknownError")
+            crate::context_bootstrap::new_dom_exception_value(scope, message, "UnknownError")
         }
     }
 }

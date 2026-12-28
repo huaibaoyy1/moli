@@ -26,8 +26,8 @@ pub(super) fn install_detached_iframe_window_messaging<'s>(
         scope,
         window,
         DETACHED_IFRAME_WINDOW_EVENT_LISTENERS_SLOT,
-        false,
     );
+    crate::context_bootstrap::install_standalone_window_event_handlers(scope, window);
     let _ = DetachedIframeWindowMethodsDeclaration::default().initialize(scope, window);
     let _ = install_child_window_own_methods(scope, window);
     let _ = install_child_window_eval_runtime_state(scope, window);
@@ -64,9 +64,8 @@ fn detached_iframe_window_post_message<'s>(
             .map(|value| value.to_rust_string_lossy(scope))
             .unwrap_or_else(|| "*".to_owned())
     };
-    let source = target
-        .get(scope, v8str(scope, "parent").into())
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into());
+    let source: v8::Local<'s, v8::Value> = crate::context_bootstrap::window_parent_object(scope, target)
+        .unwrap_or_else(|| scope.get_current_context().global(scope)).into();
     let source_origin = v8::Local::<v8::Object>::try_from(source)
         .ok()
         .and_then(|source| detached_window_origin(scope, source))

@@ -58,10 +58,8 @@ pub(super) fn history_go_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if args.length() > 0 && (args.get(0).is_symbol() || args.get(0).is_big_int()) {
-        throw_history_type_error(
-            scope,
-            "Failed to execute 'go' on 'History': The provided value cannot be converted to a number.",
-        );
+        let kind = if args.get(0).is_symbol() { "Symbol" } else { "BigInt" };
+        throw_history_type_error(scope, &format!("Failed to execute 'go' on 'History': Cannot convert a {kind} value to a number"));
         return;
     }
     let action = if args.length() == 0 {
@@ -126,7 +124,7 @@ pub(super) fn navigation_back_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -150,7 +148,7 @@ pub(super) fn navigation_forward_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -172,12 +170,13 @@ pub(super) fn navigation_traverse_to_callback<'s>(
     let Some(parsed) = webidl::parse_args::<NavigationTraverseToArgs>(scope, &args) else {
         return;
     };
+    if !crate::util::is_dictionary_argument(scope, args.get(1), "NavigationOptions") { return; }
     let owner = runtime_window_owner(scope, args.this());
     if navigation_unload_event_active(scope, owner) {
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "traverseTo()/back()/forward() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -197,7 +196,8 @@ pub(super) fn navigation_traverse_to_callback<'s>(
         .position(|entry| entry.borrow().key.as_str() == target_key)
         .map(|index| index as u32);
     let Some(target_index) = target_index else {
-        rv.set(navigation_rejected_invalid_state_result(scope, "Invalid key").into());
+        let message = if navigation_document_is_active(scope, owner) { "Invalid key" } else { "traverseTo()/back()/forward() cannot be called when the Window is detached." };
+        rv.set(navigation_rejected_invalid_state_result(scope, message).into());
         return;
     };
     let info = navigation_traversal_info_arg(scope, &args, 1);
@@ -236,7 +236,7 @@ pub(super) fn navigation_reload_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation current entry cannot be updated for a non-fully-active document.",
+                "reload() cannot be called when the Window is detached.",
             )
             .into(),
         );
@@ -246,7 +246,7 @@ pub(super) fn navigation_reload_callback<'s>(
         rv.set(
             navigation_rejected_invalid_state_result(
                 scope,
-                "Navigation was canceled because the document is unloading.",
+                "reload() cannot be called during unload or beforeunload.",
             )
             .into(),
         );
@@ -294,7 +294,7 @@ pub(super) fn navigation_reload_callback<'s>(
             rv.set(
                 navigation_rejected_dom_exception_result(
                     scope,
-                    "Navigation was canceled before commit",
+                    "Navigation was aborted",
                     "AbortError",
                 )
                 .into(),
@@ -381,7 +381,7 @@ fn reload_canceled_after_dispatch_result<'s>(
     outcome: &super::navigation_events::NavigationDispatchOutcome<'s>,
     href: &str,
 ) -> v8::Local<'s, v8::Object> {
-    let error = navigation_dom_exception(scope, "Navigation was canceled", "AbortError");
+    let error = navigation_dom_exception(scope, "Navigation was aborted", "AbortError");
     super::navigation_events::mark_navigation_outcome_default_prevented(scope, outcome);
     if let Some(signal) = outcome.signal {
         crate::native_bridge::abort::abort_signal(scope, signal, error);

@@ -129,17 +129,17 @@ fn read<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32) -> Option<Val
 }
 
 fn write<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32, value: Value<'s>) {
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_number(scope: Scope<'_, '_, '_>, table: v8::Local<'_, v8::Object>, key: u32, value: f64) {
     let value = v8::Number::new(scope, value).into();
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_bool(scope: Scope<'_, '_, '_>, table: v8::Local<'_, v8::Object>, key: u32, value: bool) {
     let value = v8::Boolean::new(scope, value).into();
-    let _ = table.set_index(scope, key, value);
+    let _ = table.set_own_index(scope, key, value);
 }
 
 fn write_numbers<'s>(scope: Scope<'_, 's, '_>, table: Object<'s>, key: u32, values: &[f64]) {
@@ -1537,7 +1537,7 @@ fn context_event_task<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCa
     let Some(event) = super::super::events::new_trusted_webgl_context_event(scope, kind, !restored) else { return; };
     let _ = crate::window_host::dispatch_trusted_event_value(scope, canvas, event.into());
     if !restored {
-        let prevented = event.get(scope, v8str(scope, "defaultPrevented").into()).unwrap_or_else(|| v8::Boolean::new(scope, false).into());
+        let prevented = crate::context_bootstrap::event_backing(scope, event).get(scope, v8str(scope, "defaultPrevented").into()).unwrap_or_else(|| v8::Boolean::new(scope, false).into());
         set_private_value(scope, context, "__moliWebGlRestorable", prevented);
     }
 }

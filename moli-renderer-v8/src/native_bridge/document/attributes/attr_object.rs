@@ -14,6 +14,7 @@ pub(in crate::native_bridge::document) use cache::{
     live_attr_cache_object, namespace_attr_cache_key, set_attr_cache_entry,
 };
 pub(crate) use instance::new_attr_object;
+pub(in crate::native_bridge) use instance::{attr_owner_element, attrs_are_equal};
 pub(in crate::native_bridge::document) use state::attr_state_object;
 
 pub(in crate::native_bridge) fn is_attr_node_value(

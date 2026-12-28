@@ -1,15 +1,12 @@
 use crate::context_bootstrap::{
-    LocationNavigationKind, navigate_location_object_with_source_element,
+    LocationNavigationKind, editing, navigate_location_object_with_source_element,
     selection_value_for_window,
 };
 use crate::dom::{
     forms::InputType,
     native::{Element, Node, SelectedFile},
 };
-use crate::util::{
-    call_object_method, node_wrapper_from_handle, object_number_property,
-    object_property_as_object, utf16_len, v8_string, v8str,
-};
+use crate::util::{node_wrapper_from_handle, utf16_len, v8str};
 use crate::{
     RendererInputDispatchOutcome, RendererPendingDownloadActivation,
     RendererPendingFileChooserActivation, RendererPopupDisposition,
@@ -41,74 +38,11 @@ use super::targets::{
     navigate_hyperlink_target_browsing_context, navigate_target_browsing_context,
 };
 
-fn array_like_length(scope: &mut v8::PinScope<'_, '_>, object: v8::Local<'_, v8::Object>) -> u32 {
-    object
-        .get(scope, v8str(scope, "length").into())
-        .and_then(|value| value.number_value(scope))
-        .filter(|value| value.is_finite() && *value >= 0.0)
-        .map(|value| value as u32)
-        .unwrap_or(0)
-}
-
-fn data_transfer_selected_files(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
-) -> Option<Vec<SelectedFile>> {
-    let files = data_transfer.get(scope, v8str(scope, "files").into())?;
-    let files = v8::Local::<v8::Object>::try_from(files).ok()?;
-    let mut selected = Vec::with_capacity(array_like_length(scope, files) as usize);
-    for index in 0..array_like_length(scope, files) {
-        let Some(value) = files.get_index(scope, index) else {
-            continue;
-        };
-        let Ok(file) = v8::Local::<v8::Object>::try_from(value) else {
-            continue;
-        };
-        let Some(file) = crate::context_bootstrap::selected_file_from_object(scope, file) else {
-            continue;
-        };
-        selected.push(file);
-    }
-    Some(selected)
-}
-
-fn data_transfer_text(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
-) -> Option<String> {
-    data_transfer_string(scope, data_transfer, "text")
-}
-
-fn data_transfer_html(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
-) -> Option<String> {
-    data_transfer_string(scope, data_transfer, "text/html")
-}
-
-fn data_transfer_string(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
-    mime_type: &str,
-) -> Option<String> {
-    let get_data = data_transfer.get(scope, v8str(scope, "getData").into())?;
-    let get_data = v8::Local::<v8::Function>::try_from(get_data).ok()?;
-    let text_type = v8_string(scope, mime_type)?;
-    let value = get_data.call(scope, data_transfer.into(), &[text_type.into()])?;
-    value
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
-}
-
-fn data_transfer_string_property(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
-    property_name: &'static str,
-) -> Option<String> {
-    data_transfer
-        .get(scope, v8str(scope, property_name).into())?
-        .to_string(scope)
-        .map(|value| value.to_rust_string_lossy(scope))
+fn data_transfer_selected_files<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>) -> Vec<SelectedFile> {
+    crate::context_bootstrap::data_transfer_files(scope, data_transfer)
+        .into_iter()
+        .filter_map(|file| crate::context_bootstrap::selected_file_from_object(scope, file))
+        .collect()
 }
 
 fn drop_effect_allowed(effect_allowed: &str, drop_effect: &str) -> bool {
@@ -130,14 +64,11 @@ fn drop_effect_allowed(effect_allowed: &str, drop_effect: &str) -> bool {
     }
 }
 
-fn data_transfer_allows_drop_default_action(
-    scope: &mut v8::PinScope<'_, '_>,
-    data_transfer: v8::Local<'_, v8::Object>,
+fn data_transfer_allows_drop_default_action<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    data_transfer: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let drop_effect =
-        data_transfer_string_property(scope, data_transfer, "dropEffect").unwrap_or_default();
-    let effect_allowed = data_transfer_string_property(scope, data_transfer, "effectAllowed")
-        .unwrap_or_else(|| "uninitialized".to_owned());
+    let (drop_effect, effect_allowed) = crate::context_bootstrap::data_transfer_effects(scope, data_transfer);
     drop_effect_allowed(&effect_allowed, &drop_effect)
 }
 
@@ -172,16 +103,14 @@ fn is_text_drop_target(element: &Element) -> bool {
     )
 }
 
-fn perform_file_input_drop_default_action(
-    scope: &mut v8::PinScope<'_, '_>,
+fn perform_file_input_drop_default_action<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
     handle: DomHandle,
-    data_transfer: v8::Local<'_, v8::Object>,
+    data_transfer: v8::Local<'s, v8::Object>,
     allow_multiple: bool,
 ) -> bool {
-    let Some(mut files) = data_transfer_selected_files(scope, data_transfer) else {
-        return false;
-    };
+    let mut files = data_transfer_selected_files(scope, data_transfer);
     if files.is_empty() {
         return false;
     }
@@ -204,15 +133,13 @@ fn perform_file_input_drop_default_action(
     true
 }
 
-fn perform_text_drop_default_action(
-    scope: &mut v8::PinScope<'_, '_>,
+fn perform_text_drop_default_action<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
     handle: DomHandle,
-    data_transfer: v8::Local<'_, v8::Object>,
+    data_transfer: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let Some(text) = data_transfer_text(scope, data_transfer) else {
-        return false;
-    };
+    let text = crate::context_bootstrap::data_transfer_string(scope, data_transfer, "text").unwrap_or_default();
     if text.is_empty() {
         return false;
     }
@@ -225,28 +152,12 @@ fn perform_text_drop_default_action(
     )
 }
 
-fn slice_chars(value: &str, start: usize, end: usize) -> String {
-    value
-        .chars()
-        .skip(start)
-        .take(end.saturating_sub(start))
-        .collect()
+fn node_contains(runtime: &JsContextHost, ancestor: DomHandle, node: DomHandle) -> bool {
+    std::iter::successors(Some(node), |node| runtime.dom_host().parent_node(*node)).any(|node| node == ancestor)
 }
 
-fn call_node_contains(
-    scope: &mut v8::PinScope<'_, '_>,
-    target: v8::Local<'_, v8::Object>,
-    candidate: v8::Local<'_, v8::Object>,
-) -> bool {
-    let Some(contains) = target.get(scope, v8str(scope, "contains").into()) else {
-        return false;
-    };
-    let Ok(contains) = v8::Local::<v8::Function>::try_from(contains) else {
-        return false;
-    };
-    contains
-        .call(scope, target.into(), &[candidate.into()])
-        .is_some_and(|value| value.boolean_value(scope))
+fn node_handle<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Option<DomHandle> {
+    crate::native_bridge::callback_value_dom_handle(scope, node.into())
 }
 
 fn window_selection<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
@@ -254,163 +165,74 @@ fn window_selection<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s
     selection_value_for_window(scope, global)
 }
 
-fn collapse_selection_to(
-    scope: &mut v8::PinScope<'_, '_>,
-    selection: v8::Local<'_, v8::Object>,
-    node: v8::Local<'_, v8::Object>,
-    offset: u32,
-) {
-    let Some(collapse) = selection.get(scope, v8str(scope, "collapse").into()) else {
-        return;
-    };
-    let Ok(collapse) = v8::Local::<v8::Function>::try_from(collapse) else {
-        return;
-    };
-    let offset = v8::Integer::new_from_unsigned(scope, offset);
-    let _ = collapse.call(scope, selection.into(), &[node.into(), offset.into()]);
+fn is_text_node(runtime: &JsContextHost, node: DomHandle) -> bool {
+    runtime.dom_host().node(node).is_some_and(|node| node.node_type() as u8 == 3)
 }
 
-fn selected_text_node_range<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-    selection: v8::Local<'s, v8::Object>,
-) -> Option<(v8::Local<'s, v8::Object>, usize, usize)> {
-    let anchor_node = selection.get(scope, v8str(scope, "anchorNode").into())?;
-    let focus_node = selection.get(scope, v8str(scope, "focusNode").into())?;
-    if anchor_node.is_null_or_undefined()
-        || focus_node.is_null_or_undefined()
-        || !anchor_node.strict_equals(focus_node)
+/// 选区完全落在 `target` 内同一文本节点时，返回该节点与 UTF-16 起止偏移。
+fn selected_text_node_range(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, target: DomHandle) -> Option<(DomHandle, u32, u32)> {
+    let selection = window_selection(scope)?;
+    let ((anchor, anchor_offset), (focus, focus_offset)) = editing::selection_ends(scope, selection)?;
+    let node = node_handle(scope, anchor)?;
+    if node_handle(scope, focus)? != node {
+        return None;
+    }
+    // SAFETY: 宿主在本次默认动作期间有效。
+    let runtime = unsafe { &*runtime_ptr };
+    (is_text_node(runtime, node) && node_contains(runtime, target, node))
+        .then(|| (node, anchor_offset.min(focus_offset), anchor_offset.max(focus_offset)))
+}
+
+/// 把文本节点 `[start, end)` 的 UTF-16 区间换成 `text`，返回插入后的光标位置。
+fn replace_text_node_range(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, node: DomHandle, start: u32, end: u32, text: &str) -> Option<u32> {
+    // SAFETY: 宿主在本次默认动作期间有效；借用不跨越会执行脚本的调用。
+    let units = unsafe { &*runtime_ptr }.character_data_utf16_units(node)?;
+    let end = (end as usize).min(units.len());
+    let start = (start as usize).min(end);
+    let insert: Vec<u16> = text.encode_utf16().collect();
+    let next = [&units[..start], &insert, &units[end..]].concat();
+    let _ = unsafe { &mut *runtime_ptr }.set_character_data_utf16_units_for_edit(scope, runtime_ptr, node, &next);
+    crate::context_bootstrap::live_ranges_character_data_edit(scope, node, start as u32, (end - start) as u32, insert.len() as u32);
+    Some((start + insert.len()) as u32)
+}
+
+fn collapse_selection_to(scope: &mut v8::PinScope<'_, '_>, node: DomHandle, offset: u32) {
+    if let Some(selection) = window_selection(scope)
+        && let Some(node) = node_wrapper_from_handle(scope, node)
     {
-        return None;
+        editing::collapse_selection(scope, selection, node, offset);
     }
-    let node = v8::Local::<v8::Object>::try_from(anchor_node).ok()?;
-    if object_number_property(scope, node, "nodeType")? as u32 != 3 {
-        return None;
-    }
-    if !call_node_contains(scope, target, node) {
-        return None;
-    }
-    let anchor_offset = object_number_property(scope, selection, "anchorOffset")?;
-    let focus_offset = object_number_property(scope, selection, "focusOffset")?;
-    if !anchor_offset.is_finite()
-        || !focus_offset.is_finite()
-        || anchor_offset < 0.0
-        || focus_offset < 0.0
-    {
-        return None;
-    }
-    let start = anchor_offset.min(focus_offset) as usize;
-    let end = anchor_offset.max(focus_offset) as usize;
-    Some((node, start, end))
 }
 
-fn replace_text_node_range(
-    scope: &mut v8::PinScope<'_, '_>,
-    node: v8::Local<'_, v8::Object>,
-    start: usize,
-    end: usize,
-    replacement_text: &str,
-) -> bool {
-    let value = node
-        .get(scope, v8str(scope, "textContent").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
-    let next = format!(
-        "{}{}{}",
-        slice_chars(&value, 0, start),
-        replacement_text,
-        slice_chars(&value, end, value.chars().count())
-    );
-    let Some(next_value) = v8_string(scope, &next) else {
-        return false;
-    };
-    node.set(scope, v8str(scope, "textContent").into(), next_value.into())
-        .unwrap_or(false)
-}
-
-fn selected_dom_range<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-    selection: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    if object_number_property(scope, selection, "rangeCount")? < 1.0 {
+/// 选区两端都在 `target` 内时返回其 Range。
+fn selected_dom_range<'s>(scope: &mut v8::PinScope<'s, '_>, runtime_ptr: *mut JsContextHost, target: DomHandle) -> Option<v8::Local<'s, v8::Object>> {
+    let selection = window_selection(scope)?;
+    let ((anchor, _), (focus, _)) = editing::selection_ends(scope, selection)?;
+    let anchor = node_handle(scope, anchor)?;
+    let focus = node_handle(scope, focus)?;
+    // SAFETY: 宿主在本次默认动作期间有效。
+    let runtime = unsafe { &*runtime_ptr };
+    if !node_contains(runtime, target, anchor) || !node_contains(runtime, target, focus) {
         return None;
     }
-    let anchor_node = object_property_as_object(scope, selection, "anchorNode")?;
-    let focus_node = object_property_as_object(scope, selection, "focusNode")?;
-    if !call_node_contains(scope, target, anchor_node)
-        || !call_node_contains(scope, target, focus_node)
-    {
-        return None;
-    }
-    let zero = v8::Integer::new_from_unsigned(scope, 0);
-    call_object_method(scope, selection, "getRangeAt", &[zero.into()])
-        .and_then(|range| v8::Local::<v8::Object>::try_from(range).ok())
+    editing::selection_first_range(scope, selection)
 }
 
-fn create_text_node<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    text: &str,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let document = object_property_as_object(scope, global, "document")?;
-    let text = v8_string(scope, text)?;
-    call_object_method(scope, document, "createTextNode", &[text.into()])
-        .and_then(|node| v8::Local::<v8::Object>::try_from(node).ok())
-}
-
-fn is_text_node(scope: &mut v8::PinScope<'_, '_>, node: v8::Local<'_, v8::Object>) -> bool {
-    object_number_property(scope, node, "nodeType") == Some(3.0)
-}
-
-fn text_insertion_target_at_range_start<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    range: v8::Local<'s, v8::Object>,
-) -> Option<(v8::Local<'s, v8::Object>, u32)> {
-    let container = object_property_as_object(scope, range, "startContainer")?;
-    let offset = object_number_property(scope, range, "startOffset")?;
-    if !offset.is_finite() || offset < 0.0 || offset > u32::MAX as f64 {
-        return None;
-    }
-    let offset = offset as u32;
-    if is_text_node(scope, container) {
+/// Range 起点处或紧邻起点的文本节点及插入偏移；没有时返回 `None`。
+fn text_insertion_target_at_range_start<'s>(scope: &mut v8::PinScope<'s, '_>, runtime_ptr: *mut JsContextHost, range: v8::Local<'s, v8::Object>) -> Option<(DomHandle, u32)> {
+    let ((container, offset), _) = editing::range_ends(scope, range)?;
+    let container = node_handle(scope, container)?;
+    // SAFETY: 宿主在本次默认动作期间有效。
+    let runtime = unsafe { &*runtime_ptr };
+    if is_text_node(runtime, container) {
         return Some((container, offset));
     }
-
-    let child_nodes = object_property_as_object(scope, container, "childNodes")?;
-    let child_count = object_number_property(scope, child_nodes, "length")? as u32;
-    if offset < child_count {
-        let next = child_nodes.get_index(scope, offset)?;
-        let next = v8::Local::<v8::Object>::try_from(next).ok()?;
-        if is_text_node(scope, next) {
-            return Some((next, 0));
-        }
+    let children: Vec<_> = runtime.dom_host().child_handles(container).collect();
+    if let Some(next) = children.get(offset as usize).filter(|next| is_text_node(runtime, **next)) {
+        return Some((*next, 0));
     }
-    if offset == 0 || offset > child_count {
-        return None;
-    }
-    let previous = child_nodes.get_index(scope, offset - 1)?;
-    let previous = v8::Local::<v8::Object>::try_from(previous).ok()?;
-    if !is_text_node(scope, previous) {
-        return None;
-    }
-    let length = object_number_property(scope, previous, "length")?;
-    (length.is_finite() && length >= 0.0 && length <= u32::MAX as f64)
-        .then_some((previous, length as u32))
-}
-
-fn insert_text_into_text_node<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    node: v8::Local<'s, v8::Object>,
-    offset: u32,
-    text: &str,
-) -> bool {
-    let offset = v8::Integer::new_from_unsigned(scope, offset);
-    let Some(text) = v8_string(scope, text) else {
-        return false;
-    };
-    call_object_method(scope, node, "insertData", &[offset.into(), text.into()]).is_some()
+    let previous = *children.get((offset as usize).checked_sub(1)?)?;
+    is_text_node(runtime, previous).then(|| (previous, runtime.character_data_utf16_units(previous).map_or(0, |units| units.len() as u32)))
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -419,123 +241,82 @@ enum TextRangeInsertionMode {
     Replacement,
 }
 
-fn replace_selected_dom_range<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-    selection: v8::Local<'s, v8::Object>,
+fn replace_selected_dom_range(
+    scope: &mut v8::PinScope<'_, '_>,
+    runtime_ptr: *mut JsContextHost,
+    target: DomHandle,
     replacement_text: &str,
     mode: TextRangeInsertionMode,
 ) -> bool {
-    let Some(range) = selected_dom_range(scope, target, selection) else {
+    let Some(range) = selected_dom_range(scope, runtime_ptr, target) else {
         return false;
     };
-    let Some(text_node) = create_text_node(scope, replacement_text) else {
-        return false;
-    };
-    if call_object_method(scope, range, "deleteContents", &[]).is_none() {
+    if !editing::delete_range_contents(scope, range) {
         return false;
     }
     if mode == TextRangeInsertionMode::Typing
-        && let Some((target, offset)) = text_insertion_target_at_range_start(scope, range)
+        && let Some((node, offset)) = text_insertion_target_at_range_start(scope, runtime_ptr, range)
     {
-        if !insert_text_into_text_node(scope, target, offset, replacement_text) {
+        let Some(caret) = replace_text_node_range(scope, runtime_ptr, node, offset, offset, replacement_text) else {
             return false;
-        }
-        collapse_selection_to(
-            scope,
-            selection,
-            target,
-            offset.saturating_add(utf16_len(replacement_text) as u32),
-        );
+        };
+        collapse_selection_to(scope, node, caret);
         return true;
     }
-    if call_object_method(scope, range, "insertNode", &[text_node.into()]).is_none() {
-        return false;
-    }
-    collapse_selection_to(
-        scope,
-        selection,
-        text_node,
-        utf16_len(replacement_text) as u32,
-    );
-    true
-}
-
-fn replace_selected_dom_range_with_html<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-    selection: v8::Local<'s, v8::Object>,
-    replacement_html: &str,
-) -> bool {
-    let Some(range) = selected_dom_range(scope, target, selection) else {
-        return false;
-    };
-    let Some(html) = v8_string(scope, replacement_html) else {
-        return false;
-    };
-    let Some(fragment) =
-        call_object_method(scope, range, "createContextualFragment", &[html.into()])
-            .and_then(|fragment| v8::Local::<v8::Object>::try_from(fragment).ok())
+    let Some(text_node) = crate::native_bridge::document::new_document_node(scope, crate::native_bridge::document::NewNodeKind::Text(replacement_text))
+        .and_then(|node| v8::Local::<v8::Object>::try_from(node).ok())
     else {
         return false;
     };
-    let Some(last_child) = object_property_as_object(scope, fragment, "lastChild") else {
-        return false;
-    };
-    let _ = call_object_method(scope, range, "deleteContents", &[]);
-    if call_object_method(scope, range, "insertNode", &[fragment.into()]).is_none() {
+    if !editing::insert_node_at_range_start(scope, range, text_node) {
         return false;
     }
-    collapse_selection_after_node(scope, selection, last_child);
+    if let Some(node) = node_handle(scope, text_node) {
+        collapse_selection_to(scope, node, utf16_len(replacement_text) as u32);
+    }
     true
 }
 
-fn collapse_selection_after_node<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    selection: v8::Local<'s, v8::Object>,
-    node: v8::Local<'s, v8::Object>,
-) {
-    let Some(parent) = object_property_as_object(scope, node, "parentNode") else {
-        return;
-    };
-    let Some(index) = child_index(scope, parent, node) else {
-        return;
-    };
-    collapse_selection_to(scope, selection, parent, index + 1);
-}
-
-fn child_index<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    parent: v8::Local<'s, v8::Object>,
-    child: v8::Local<'s, v8::Object>,
-) -> Option<u32> {
-    let child_nodes = object_property_as_object(scope, parent, "childNodes")?;
-    let length = object_number_property(scope, child_nodes, "length")? as u32;
-    for index in 0..length {
-        let value = child_nodes.get_index(scope, index)?;
-        if value.strict_equals(child.into()) {
-            return Some(index);
-        }
-    }
-    None
-}
-
-fn append_text_to_editing_host(
-    scope: &mut v8::PinScope<'_, '_>,
-    target: v8::Local<'_, v8::Object>,
-    text: &str,
-) -> bool {
-    let current = target
-        .get(scope, v8str(scope, "textContent").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
-    let Some(next) = v8_string(scope, &(current + text)) else {
+fn replace_selected_dom_range_with_html(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, target: DomHandle, html: &str) -> bool {
+    let Some(range) = selected_dom_range(scope, runtime_ptr, target) else {
         return false;
     };
-    target
-        .set(scope, v8str(scope, "textContent").into(), next.into())
-        .unwrap_or(false)
+    let Some(fragment) = editing::fragment_for_range(scope, range, html) else {
+        return false;
+    };
+    let Some(last_child) = node_handle(scope, fragment).and_then(|fragment| unsafe { &*runtime_ptr }.dom_host().child_handles(fragment).last()) else {
+        return false;
+    };
+    let _ = editing::delete_range_contents(scope, range);
+    if !editing::insert_node_at_range_start(scope, range, fragment) {
+        return false;
+    }
+    // SAFETY: 宿主在本次默认动作期间有效。
+    let dom = unsafe { &*runtime_ptr }.dom_host();
+    if let Some(parent) = dom.parent_node(last_child)
+        && let Some(index) = dom.child_index(parent, last_child)
+    {
+        collapse_selection_to(scope, parent, index as u32 + 1);
+    }
+    true
+}
+
+fn append_text_to_editing_host(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, target: DomHandle, text: &str) -> bool {
+    // SAFETY: 宿主在本次默认动作期间有效。
+    let current = unsafe { &*runtime_ptr }.dom_host().text_content(target).unwrap_or_default();
+    crate::native_bridge::node::set_text_content_in_reaction_scope(scope, runtime_ptr, target, &(current + text))
+}
+
+/// 用纯文本替换编辑宿主内的选区；没有可用选区时追加到末尾。
+fn insert_text_at_selection(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, target: DomHandle, text: &str, mode: TextRangeInsertionMode) -> bool {
+    if let Some((node, start, end)) = selected_text_node_range(scope, runtime_ptr, target) {
+        let Some(caret) = replace_text_node_range(scope, runtime_ptr, node, start, end, text) else {
+            return false;
+        };
+        collapse_selection_to(scope, node, caret);
+        return true;
+    }
+    replace_selected_dom_range(scope, runtime_ptr, target, text, mode) || append_text_to_editing_host(scope, runtime_ptr, target, text)
 }
 
 pub(crate) fn replace_contenteditable_selection(
@@ -545,9 +326,6 @@ pub(crate) fn replace_contenteditable_selection(
     replacement_text: &str,
     input_type: TextEditInputType,
 ) -> bool {
-    let Some(target) = node_wrapper_from_handle(scope, handle) else {
-        return false;
-    };
     if !dispatch_beforeinput(
         scope,
         runtime_ptr,
@@ -557,27 +335,7 @@ pub(crate) fn replace_contenteditable_selection(
     ) {
         return false;
     }
-    let inserted = if let Some(selection) = window_selection(scope) {
-        if let Some((node, start, end)) = selected_text_node_range(scope, target, selection) {
-            if !replace_text_node_range(scope, node, start, end, replacement_text) {
-                return false;
-            }
-            let caret = start.saturating_add(replacement_text.chars().count()) as u32;
-            collapse_selection_to(scope, selection, node, caret);
-            true
-        } else {
-            replace_selected_dom_range(
-                scope,
-                target,
-                selection,
-                replacement_text,
-                TextRangeInsertionMode::Typing,
-            ) || append_text_to_editing_host(scope, target, replacement_text)
-        }
-    } else {
-        append_text_to_editing_host(scope, target, replacement_text)
-    };
-    if !inserted {
+    if !insert_text_at_selection(scope, runtime_ptr, handle, replacement_text, TextRangeInsertionMode::Typing) {
         return false;
     }
     if let Some(event) = construct_input_event(
@@ -599,40 +357,34 @@ pub(crate) fn select_contenteditable_contents(
         return false;
     };
     let global = scope.get_current_context().global(scope);
-    let Some(document) = object_property_as_object(scope, global, "document") else {
+    let Some(document) = global.get(scope, v8str(scope, "document").into()).and_then(|document| v8::Local::<v8::Object>::try_from(document).ok()) else {
         return false;
     };
-    let Some(range) = call_object_method(scope, document, "createRange", &[])
-        .and_then(|range| v8::Local::<v8::Object>::try_from(range).ok())
-    else {
+    let Some(runtime_ptr) = crate::util::context_host_ptr_from_global_bridge(scope) else {
         return false;
     };
-    if call_object_method(scope, range, "selectNodeContents", &[target.into()]).is_none() {
+    // SAFETY: 宿主在本次调用期间有效。
+    let count = unsafe { &*runtime_ptr }.dom_host().child_handles(handle).count() as u32;
+    let Some(range) = editing::range_between(scope, document, (target, 0), (target, count)) else {
         return false;
-    }
+    };
     let Some(selection) = window_selection(scope) else {
         return false;
     };
-    let _ = call_object_method(scope, selection, "removeAllRanges", &[]);
-    call_object_method(scope, selection, "addRange", &[range.into()]).is_some()
+    editing::select_range(scope, selection, range)
 }
 
-fn perform_contenteditable_drop_default_action(
-    scope: &mut v8::PinScope<'_, '_>,
+fn perform_contenteditable_drop_default_action<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
     handle: DomHandle,
-    data_transfer: v8::Local<'_, v8::Object>,
+    data_transfer: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let Some(text) = data_transfer_text(scope, data_transfer) else {
-        return false;
-    };
-    let html = data_transfer_html(scope, data_transfer).filter(|html| !html.is_empty());
+    let text = crate::context_bootstrap::data_transfer_string(scope, data_transfer, "text").unwrap_or_default();
+    let html = crate::context_bootstrap::data_transfer_string(scope, data_transfer, "text/html").filter(|html| !html.is_empty());
     if text.is_empty() && html.is_none() {
         return false;
     }
-    let Some(target) = node_wrapper_from_handle(scope, handle) else {
-        return false;
-    };
     let Some(before_input) = construct_simple_event(scope, "beforeinput", true, true, true) else {
         return false;
     };
@@ -640,27 +392,9 @@ fn perform_contenteditable_drop_default_action(
     if event_default_prevented(scope, before_input) {
         return false;
     }
-    let Some(selection) = window_selection(scope) else {
-        return append_text_to_editing_host(scope, target, &text);
-    };
-    if let Some(html) = html
-        && replace_selected_dom_range_with_html(scope, target, selection, &html)
-    {
-        // HTML fragments are inserted as nodes, then the selection is collapsed after the fragment.
-    } else if let Some((node, start, end)) = selected_text_node_range(scope, target, selection) {
-        if !replace_text_node_range(scope, node, start, end, &text) {
-            return false;
-        }
-        let caret = start.saturating_add(text.chars().count()) as u32;
-        collapse_selection_to(scope, selection, node, caret);
-    } else if !replace_selected_dom_range(
-        scope,
-        target,
-        selection,
-        &text,
-        TextRangeInsertionMode::Replacement,
-    ) && !append_text_to_editing_host(scope, target, &text)
-    {
+    // HTML 片段按节点插入，光标落在片段之后；插入不成时退回纯文本。
+    let inserted_html = html.is_some_and(|html| replace_selected_dom_range_with_html(scope, runtime_ptr, handle, &html));
+    if !inserted_html && !insert_text_at_selection(scope, runtime_ptr, handle, &text, TextRangeInsertionMode::Replacement) {
         return false;
     }
     if let Some(event) = construct_simple_event(scope, "input", true, false, true) {
@@ -1720,7 +1454,7 @@ fn throw_activation_layout_error(
     operation: &str,
     error: moli_layout::LayoutError,
 ) {
-    let Some(message) = v8_string(scope, &format!("Layout failed while {operation}: {error}"))
+    let Some(message) = crate::util::v8_string(scope, &format!("Layout failed while {operation}: {error}"))
     else {
         return;
     };
@@ -2243,11 +1977,11 @@ fn element_matches_fragment_target(element: &Element, fragment: &str) -> bool {
                 .is_some_and(|name| name == fragment))
 }
 
-pub(crate) fn perform_drop_default_action(
-    scope: &mut v8::PinScope<'_, '_>,
+pub(crate) fn perform_drop_default_action<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
     handle: DomHandle,
-    data_transfer: v8::Local<'_, v8::Object>,
+    data_transfer: v8::Local<'s, v8::Object>,
 ) -> bool {
     let (is_file_input, allow_multiple, is_text_target, editing_host, focus_handle) = {
         let runtime = unsafe { &*runtime_ptr };

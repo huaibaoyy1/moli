@@ -242,16 +242,11 @@ impl JsContextHost {
                 let base_url = self
                     .lightweight_popup_base_url(scope, popup_id)
                     .unwrap_or_else(|| pending.previous_url.clone());
-                let document_referrer = self
-                    .lightweight_popup_document_record(popup_id)
-                    .map(|document| document.state.policy_container.document_referrer.clone())
-                    .unwrap_or_default();
                 sync_lightweight_popup_window_location(
                     scope,
                     window,
                     pending.previous_url.as_str(),
                     &base_url,
-                    &document_referrer,
                 );
                 if !self.lightweight_popup_has_document_projection(popup_id)
                     && moli_url::is_about_blank(&pending.previous_url)
@@ -318,16 +313,11 @@ impl JsContextHost {
                 let base_url = self
                     .lightweight_popup_base_url(scope, popup_id)
                     .unwrap_or_else(|| final_url.clone());
-                let document_referrer = self
-                    .lightweight_popup_document_record(popup_id)
-                    .map(|document| document.state.policy_container.document_referrer.clone())
-                    .unwrap_or_default();
                 sync_lightweight_popup_window_location(
                     scope,
                     window,
                     final_url.as_str(),
                     &base_url,
-                    &document_referrer,
                 );
                 if let Some(application) = self.install_lightweight_popup_document_projection(
                     scope,

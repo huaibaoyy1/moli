@@ -70,8 +70,13 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::TypedWebIdlAdapter,
     ),
     allowed(
+        "context_bootstrap/constructors/data_objects/observable.rs",
+        1,
+        DirectCallOwner::TypedWebIdlAdapter,
+    ),
+    allowed(
         "context_bootstrap/navigation_handler_callbacks.rs",
-        2,
+        1,
         DirectCallOwner::TypedWebIdlAdapter,
     ),
     allowed(
@@ -101,21 +106,9 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     ),
     // Browser-created functions, Promise capabilities, and algorithm steps.
     allowed(
-        "context_bootstrap/animation_runtime.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "context_bootstrap/history_runtime/traversal.rs",
-        // Post-commit settlement invokes the intercepted result's then method.
-        // Precommit adoption now uses PromiseResolver in the shared coordinator.
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
         "context_bootstrap/navigation_callbacks/navigation.rs",
         // Three settlement calls now go through the existing shared helpers.
-        8,
+        6,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
@@ -131,6 +124,11 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
+        "context_bootstrap/stream_adapter/collect.rs",
+        3,
+        DirectCallOwner::BrowserAlgorithm,
+    ),
+    allowed(
         "context_bootstrap/stream_adapter/read_request.rs",
         2,
         DirectCallOwner::BrowserAlgorithm,
@@ -139,32 +137,17 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         "context_bootstrap/stream_adapter/utils.rs",
         // Pending promise settlement and cancellation continuations use the
         // native Promise API; the remaining calls run stream algorithms.
-        4,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "context_bootstrap/websocket/constructor.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "context_bootstrap/websocket/stream.rs",
-        2,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
-        "network_host/body_source.rs",
         3,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
-        "network_host/fetch/bindings.rs",
+        "context_bootstrap/websocket/stream.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
-        "network_host/fetch_surface/response.rs",
-        2,
+        "network_host/body_source.rs",
+        1,
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
@@ -181,23 +164,8 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
-        "context_bootstrap/constructors/document_nodes.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
         "context_bootstrap/constructors/dom_implementation.rs",
         2,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/constructors/elements.rs",
-        5,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/css_runtime/highlights.rs",
-        1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
@@ -206,12 +174,13 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
-        "context_bootstrap/runtime_state/window_bindings.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
         "context_bootstrap/web_storage/interceptors.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
+    // `Cache.add/addAll` 调用的是本 Realm 的原生 `fetch`，不是页面回调。
+    allowed(
+        "context_bootstrap/window_runtime/navigator/cache_add.rs",
         1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
@@ -226,37 +195,7 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
-        "native_bridge/child_window_surface/webassembly_realm.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/context_host/child_events.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/context_host/host_loads.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
         "native_bridge/document/attributes/named_node_map/handlers.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/document/css_state/accessors.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/element/activation/default_action.rs",
-        3,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/element/focus.rs",
         1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
@@ -284,11 +223,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     allowed(
         "context_bootstrap/constructors/data_objects.rs",
         2,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/constructors/data_objects/media.rs",
-        1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(

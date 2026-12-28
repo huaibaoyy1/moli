@@ -201,6 +201,8 @@ fn take_forwarding(scope: &v8::PinScope<'_, '_>, map: v8::Local<'_, v8::Map>, ke
         v8::Local::new(scope, &target.registry).strict_equals(map.into()) && v8::Local::new(scope, &target.key).strict_equals(key.into())
     }) {
         slot.take();
+        #[cfg(debug_assertions)]
+        crate::trace::mark_forwarded();
         true
     } else {
         false
@@ -254,7 +256,7 @@ mod tests {
     fn build_probe<'s>(scope: &mut v8::PinScope<'s, '_>) -> v8::Local<'s, v8::Function> {
         let holder = v8::ObjectTemplate::new(scope);
         let key: v8::Local<v8::Name> = v8::String::new(scope, PROBE.name).unwrap().into();
-        let member = crate::__private::FunctionTemplateMember { callback: v8::MapFnTo::<v8::FunctionCallback>::map_fn_to(probe_callback), length: 0, data: None, class_name: None, debug: Some(PROBE) };
+        let member = crate::__private::FunctionTemplateMember { callback: v8::MapFnTo::<v8::FunctionCallback>::map_fn_to(probe_callback), length: 0, data: None, class_name: None, interface: PROBE.interface, debug: Some(PROBE) };
         let template = crate::__private::install_function_template_method(scope, holder, key, member, v8::PropertyAttribute::NONE);
         let function = template.get_function(scope).unwrap();
         function.set_name(v8::String::new(scope, PROBE.name).unwrap());

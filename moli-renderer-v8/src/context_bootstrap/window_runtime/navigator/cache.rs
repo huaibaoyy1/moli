@@ -8,19 +8,13 @@ fn storage_bucket_cache_match_callback<'s>(
     };
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(Some(request)) => request,
-        Ok(None) => {
-            reject_type_error(scope, resolver, "Cache.match requires a request key.");
-            return;
-        }
+        Ok(None) => return,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    let Some(options) = cache_query_options(scope, &args, 1) else {
-        reject_type_error(scope, resolver, "Cache.match options are invalid.");
-        return;
-    };
+    let Some(options) = cache_query_options(scope, &args, 1, "CacheQueryOptions") else { return };
     let query = storage_bucket_cache_query(request, &options);
     let Some(handle) = storage_bucket_cache_live_handle(scope, args.this(), resolver, "match")
     else {
@@ -40,7 +34,7 @@ fn storage_bucket_cache_match_callback<'s>(
         Some(Some(Some(response))) => {
             let Some(response) = build_storage_bucket_cached_response_object(scope, response)
             else {
-                reject_type_error(scope, resolver, "Cache.match failed to build a Response.");
+                reject_storage_internal_error(scope, resolver);
                 return;
             };
             let _ = resolver.resolve(scope, response.into());
@@ -49,11 +43,7 @@ fn storage_bucket_cache_match_callback<'s>(
             let _ = resolver.resolve(scope, v8::undefined(scope).into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "cache.match"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "Cache.match storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -68,14 +58,11 @@ fn storage_bucket_cache_match_all_callback<'s>(
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(request) => request,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    let Some(options) = cache_query_options(scope, &args, 1) else {
-        reject_type_error(scope, resolver, "Cache.matchAll options are invalid.");
-        return;
-    };
+    let Some(options) = cache_query_options(scope, &args, 1, "CacheQueryOptions") else { return };
     let query = request.map(|request| storage_bucket_cache_query(request, &options));
     let Some(handle) = storage_bucket_cache_live_handle(scope, args.this(), resolver, "matchAll")
     else {
@@ -101,30 +88,18 @@ fn storage_bucket_cache_match_all_callback<'s>(
                 let Some(response) =
                     build_storage_bucket_cached_response_object(scope, matched.response)
                 else {
-                    reject_type_error(
-                        scope,
-                        resolver,
-                        "Cache.matchAll failed to build a Response.",
-                    );
+                    reject_storage_internal_error(scope, resolver);
                     return;
                 };
-                if responses.set_index(scope, index as u32, response.into()) != Some(true) {
-                    reject_type_error(
-                        scope,
-                        resolver,
-                        "Cache.matchAll failed to build its result.",
-                    );
+                if responses.set_own_index(scope, index as u32, response.into()) != Some(true) {
+                    reject_storage_internal_error(scope, resolver);
                     return;
                 }
             }
             let _ = resolver.resolve(scope, responses.into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "cache.matchAll"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "Cache.matchAll storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -139,14 +114,11 @@ fn storage_bucket_cache_keys_callback<'s>(
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(request) => request,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    let Some(options) = cache_query_options(scope, &args, 1) else {
-        reject_type_error(scope, resolver, "Cache.keys options are invalid.");
-        return;
-    };
+    let Some(options) = cache_query_options(scope, &args, 1, "CacheQueryOptions") else { return };
     let query = request.map(|request| storage_bucket_cache_query(request, &options));
     let Some(handle) = storage_bucket_cache_live_handle(scope, args.this(), resolver, "keys")
     else {
@@ -168,17 +140,13 @@ fn storage_bucket_cache_keys_callback<'s>(
     match entries {
         Some(Some(entries)) => {
             let Some(requests) = cache_entries_to_request_array(scope, &entries) else {
-                reject_type_error(scope, resolver, "Cache.keys failed to build a Request.");
+                reject_storage_internal_error(scope, resolver);
                 return;
             };
             let _ = resolver.resolve(scope, requests.into());
         }
         Some(None) => reject_storage_bucket_unknown_error(scope, resolver, "cache.keys"),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "Cache.keys storage bucket store is unavailable.",
-        ),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
@@ -192,19 +160,13 @@ fn storage_bucket_cache_delete_callback<'s>(
     };
     let request = match cache_request_info_argument(scope, &args, 0) {
         Ok(Some(request)) => request,
-        Ok(None) => {
-            reject_type_error(scope, resolver, "Cache.delete requires a request key.");
-            return;
-        }
+        Ok(None) => return,
         Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
+            throw_cache_request_error(scope, &error);
             return;
         }
     };
-    let Some(options) = cache_query_options(scope, &args, 1) else {
-        reject_type_error(scope, resolver, "Cache.delete options are invalid.");
-        return;
-    };
+    let Some(options) = cache_query_options(scope, &args, 1, "CacheQueryOptions") else { return };
     let query = storage_bucket_cache_query(request, &options);
     let Some(handle) = storage_bucket_cache_live_handle(scope, args.this(), resolver, "delete")
     else {
@@ -223,15 +185,12 @@ fn storage_bucket_cache_delete_callback<'s>(
             let _ = resolver.resolve(scope, v8::Boolean::new(scope, deleted).into());
         }
         Some(Ok(None)) => reject_storage_bucket_unknown_error(scope, resolver, "cache.delete"),
-        Some(Err(error)) => reject_type_error(scope, resolver, &error.to_string()),
-        None => reject_type_error(
-            scope,
-            resolver,
-            "Cache.delete storage bucket store is unavailable.",
-        ),
+        Some(Err(_)) => reject_storage_internal_error(scope, resolver),
+        None => reject_storage_internal_error(scope, resolver),
     }
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(in crate::context_bootstrap) fn storage_bucket_durability_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -259,11 +218,7 @@ pub(in crate::context_bootstrap) fn storage_bucket_durability_callback<'s>(
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.durability storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
@@ -279,19 +234,16 @@ pub(in crate::context_bootstrap) fn storage_bucket_set_expires_callback<'s>(
         return;
     };
     let expires_arg = args.get(0);
-    let expires = if expires_arg.is_null() {
+    let expires = if expires_arg.is_null_or_undefined() {
         None
     } else {
-        let expires = expires_arg.number_value(scope).unwrap_or(f64::NAN);
-        if !expires.is_finite() {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.setExpires requires a finite timestamp.",
-            );
-            return;
+        match webidl::convert::<webidl::Double>(scope, expires_arg, webidl::Context::argument("StorageBucket.setExpires", 1)) {
+            Ok(expires) => Some(f64::from(expires)),
+            Err(error) => {
+                webidl::throw_error(scope, &error);
+                return;
+            }
         }
-        Some(expires)
     };
     let Some(handle) = storage_bucket_live_handle(
         scope,
@@ -311,16 +263,12 @@ pub(in crate::context_bootstrap) fn storage_bucket_set_expires_callback<'s>(
             reject_storage_bucket_unknown_error(scope, resolver, "setExpires");
             return;
         }
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.setExpires storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     }
@@ -356,11 +304,7 @@ pub(in crate::context_bootstrap) fn storage_bucket_expires_callback<'s>(
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.expires storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
@@ -403,7 +347,6 @@ fn storage_bucket_resolver<'s>(
 ) -> Option<v8::Local<'s, v8::PromiseResolver>> {
     let resolver = branded_promise_resolver(scope, args, rv, "StorageBucket", method)?;
     if !storage_bucket_receiver_execution_context_is_live(scope, args.this()) {
-        reject_storage_bucket_invalid_state(scope, resolver, method);
         return None;
     }
     Some(resolver)
@@ -503,8 +446,7 @@ fn storage_bucket_live_handle<'s>(
     stale_error: StorageBucketStaleError,
 ) -> Option<StorageBucketHandle> {
     let Some(handle) = storage_bucket_handle(scope, bucket) else {
-        let message = format!("StorageBucket.{method} bucket handle is unavailable.");
-        reject_type_error(scope, resolver, &message);
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     if !storage_bucket_handle_is_current(scope, &handle, resolver, method, stale_error) {
@@ -521,7 +463,6 @@ fn storage_bucket_cache_storage_resolver<'s>(
 ) -> Option<v8::Local<'s, v8::PromiseResolver>> {
     let resolver = branded_promise_resolver(scope, args, rv, "CacheStorage", method)?;
     if !storage_bucket_receiver_execution_context_is_live(scope, args.this()) {
-        reject_storage_bucket_invalid_state(scope, resolver, method);
         return None;
     }
     Some(resolver)
@@ -535,7 +476,6 @@ fn storage_bucket_cache_resolver<'s>(
 ) -> Option<v8::Local<'s, v8::PromiseResolver>> {
     let resolver = branded_promise_resolver(scope, args, rv, "Cache", method)?;
     if !storage_bucket_receiver_execution_context_is_live(scope, args.this()) {
-        reject_storage_bucket_invalid_state(scope, resolver, method);
         return None;
     }
     Some(resolver)
@@ -583,15 +523,14 @@ fn storage_bucket_cache_storage_live_handle<'s>(
     method: &'static str,
 ) -> Option<StorageBucketHandle> {
     let Some(handle) = storage_bucket_handle(scope, cache_storage) else {
-        let message = format!("CacheStorage.{method} bucket handle is unavailable.");
-        reject_type_error(scope, resolver, &message);
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     if !storage_bucket_handle_is_current(
         scope,
         &handle,
         resolver,
-        method,
+        &format!("caches.{method}"),
         StorageBucketStaleError::Unknown,
     ) {
         return None;
@@ -606,16 +545,14 @@ fn storage_bucket_cache_live_handle<'s>(
     method: &'static str,
 ) -> Option<StorageBucketCacheHandle> {
     let Some(bucket) = storage_bucket_handle(scope, cache) else {
-        let message = format!("Cache.{method} bucket handle is unavailable.");
-        reject_type_error(scope, resolver, &message);
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     let Some(cache_name) = get_private_value(scope, cache, STORAGE_BUCKET_CACHE_NAME_SLOT)
         .and_then(|value| value.to_string(scope))
         .map(|value| value.to_rust_string_lossy(scope))
     else {
-        let message = format!("Cache.{method} cache name is unavailable.");
-        reject_type_error(scope, resolver, &message);
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     let Some(cache_id) = get_private_value(scope, cache, STORAGE_BUCKET_CACHE_ID_SLOT)
@@ -624,15 +561,14 @@ fn storage_bucket_cache_live_handle<'s>(
         .and_then(|value| value.parse::<u64>().ok())
         .map(StorageBucketCacheId::from_raw)
     else {
-        let message = format!("Cache.{method} cache identity is unavailable.");
-        reject_type_error(scope, resolver, &message);
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     if !storage_bucket_handle_is_current(
         scope,
         &bucket,
         resolver,
-        method,
+        &format!("cache.{method}"),
         StorageBucketStaleError::Unknown,
     ) {
         return None;

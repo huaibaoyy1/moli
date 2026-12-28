@@ -5,8 +5,7 @@ use crate::content_security_policy::{
     ContentSecurityPolicyRedirectStatus, ContentSecurityPolicyReportingEndpoints,
     ContentSecurityPolicyResourceKind, ContentSecurityPolicyScriptElementRequest,
     ContentSecurityPolicyStyleElementRequest, ContentSecurityPolicyUrlViolation,
-    ContentSecurityPolicyViolationEventFields, TrustedTypesForScriptRequirements,
-    content_security_policy_allows_trusted_type_policy_name,
+    ContentSecurityPolicyViolationEventFields, TrustedTypesCheck, TrustedTypesForScriptRequirements,
     content_security_policy_allows_trusted_types_eval,
     content_security_policy_frame_ancestors_violation_with_disposition_and_reporting_endpoints,
     content_security_policy_headers,
@@ -18,7 +17,7 @@ use crate::content_security_policy::{
     content_security_policy_requires_trusted_types_for_script,
     content_security_policy_script_element_url_violation_with_redirect_status_disposition_reporting_endpoints_and_request,
     content_security_policy_style_element_url_violation_with_redirect_status_disposition_reporting_endpoints_and_request,
-    content_security_policy_trusted_types_sink_violation_with_disposition_and_reporting_endpoints,
+    content_security_policy_trusted_types_violation_with_disposition_and_reporting_endpoints,
     content_security_policy_url_violation_with_redirect_status_disposition_and_reporting_endpoints,
     create_security_policy_violation_event,
 };

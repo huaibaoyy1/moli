@@ -4,8 +4,8 @@
 use anyhow::{Result, anyhow};
 use moli_webapi_declare::{WebApiObject, v8};
 
-use super::shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, throw_error};
-use super::window_receiver::is_window_receiver;
+use super::shared::{SIMPLE_EVENT_TARGET_SLOT, throw_error};
+use super::window_receiver::require_window_receiver;
 use crate::util::{get_private_value, set_private_value, throw_type_error, v8_string, v8str};
 use crate::web_api_interfaces;
 
@@ -47,7 +47,7 @@ struct StyleMediaPrototypeDeclaration {
 /// 读取成员；data 为属性名，非 Window receiver 抛 TypeError，对象在 Window 自己的 Realm 中创建。
 pub(super) fn member_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let window = args.this();
-    if !is_window_receiver(scope, window) { throw_type_error(scope, "Illegal invocation"); return; }
+    if !require_window_receiver(scope, window) { return; }
     let name = args.data().to_rust_string_lossy(scope);
     match name.as_str() {
         "originAgentCluster" | "offscreenBuffering" => { rv.set_bool(true); return; }
@@ -66,6 +66,7 @@ pub(super) fn member_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Func
 
 /// 可替换成员的 setter：以普通数据属性覆盖访问器，保留原来的可枚举性。
 pub(super) fn member_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_window_receiver(scope, args.this()) { return; }
     let name = args.data().to_rust_string_lossy(scope);
     let Some(key) = v8_string(scope, &name) else { return; };
     let attributes = if name == "offscreenBuffering" { v8::PropertyAttribute::DONT_ENUM } else { v8::PropertyAttribute::NONE };
@@ -87,7 +88,6 @@ fn build_member<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str) -> Result<v8::
     if matches!(interface, "CookieStore" | "DocumentPictureInPicture") {
         let listeners = v8str(scope, if interface == "CookieStore" { "__moliCookieStoreListeners" } else { "__moliDocumentPictureInPictureListeners" });
         set_private_value(scope, object, SIMPLE_EVENT_TARGET_SLOT, listeners.into());
-        set_private_value(scope, object, SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, v8::Boolean::new(scope, true).into());
     }
     Ok(object)
 }
@@ -113,6 +113,9 @@ pub(crate) fn install_worker_gpu_constants<'s>(scope: &mut v8::PinScope<'s, '_>,
     }
 }
 
+/// 为 ServiceWorker 全局创建 `cookieStore`；缓存由调用方负责。
+pub(crate) fn build_worker_cookie_store<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { build_member(scope, "cookieStore") }
+
 /// 为 Worker 全局创建 `scheduler`；缓存由调用方负责，接口原型创建失败时返回错误。
 pub(crate) fn build_worker_scheduler<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Object>> { build_member(scope, "scheduler") }
 
@@ -136,13 +139,6 @@ pub(super) fn viewport_segments_getter<'s>(scope: &mut v8::PinScope<'s, '_>, arg
     let segments = v8::Array::new_with_elements(scope, &[rect.into()]);
     let _ = segments.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     rv.set(segments.into());
-}
-
-/// `CrashReportContext.initialize`：缺参时拒绝，否则完成；内容只供浏览器崩溃上报使用，页面无法读回。
-pub(super) fn crash_report_initialize_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    let error = if !web_api_interfaces::CrashReportContext::is_instance(scope, args.this()) { Some("Illegal invocation") } else if args.length() == 0 { Some("1 argument required, but only 0 present.") } else { None };
-    let error = error.map(|message| type_error(scope, &format!("Failed to execute 'initialize' on 'CrashReportContext': {message}")));
-    settle(scope, &mut rv, error);
 }
 
 /// `DocumentPictureInPicture.requestWindow`。

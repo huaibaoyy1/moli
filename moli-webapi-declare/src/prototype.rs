@@ -45,7 +45,7 @@ pub fn define_to_string_tag(
     object: v8::Local<'_, v8::Object>,
     tag: &'static str,
 ) {
-    define_to_string_tag_with_attributes(scope, object, tag, v8::PropertyAttribute::DONT_ENUM);
+    define_to_string_tag_with_attributes(scope, object, tag, v8::PropertyAttribute::DONT_ENUM | v8::PropertyAttribute::READ_ONLY);
 }
 
 pub fn define_to_string_tag_with_attributes(

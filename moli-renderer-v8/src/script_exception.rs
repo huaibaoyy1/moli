@@ -73,9 +73,11 @@ pub(crate) fn import_meta_resolve_message(specifier: &str) -> String {
     format!("Failed to resolve module specifier {specifier}: Relative references must start with either \"/\", \"./\", or \"../\".")
 }
 
+pub(crate) const DYNAMIC_IMPORT_FETCH_FAILED: &str = "Failed to fetch dynamically imported module:";
+
 /// 动态导入请求失败的正文；网络、MIME、CSP、CORS 等原因 Chrome 都不区分。
 pub(crate) fn dynamic_import_fetch_message(url: &Url) -> String {
-    format!("Failed to fetch dynamically imported module: {url}")
+    format!("{DYNAMIC_IMPORT_FETCH_FAILED} {url}")
 }
 
 /// `import()` 参数本身无法解析时的正文；模块内部静态导入的裸名称另有写法，由 import map 解析器给出。

@@ -728,7 +728,7 @@ async fn service_worker_clients_match_all_and_get_resolve_from_parent_query_resu
                     first.url !== "https://example.test/app/page.html" ||
                     first.type !== "window" ||
                     first.frameType !== "top-level" ||
-                    first.lifecycleState !== "active" ||
+                    "lifecycleState" in first ||
                     first.visibilityState !== "visible" ||
                     first.focused !== false ||
                     typeof first.postMessage !== "function" ||
@@ -739,7 +739,7 @@ async fn service_worker_clients_match_all_and_get_resolve_from_parent_query_resu
                         url: first.url,
                         type: first.type,
                         frameType: first.frameType,
-                        lifecycleState: first.lifecycleState,
+                        hasLifecycleState: "lifecycleState" in first,
                         visibilityState: first.visibilityState,
                         focused: first.focused,
                         postMessage: typeof first.postMessage,
@@ -788,7 +788,7 @@ async fn service_worker_clients_match_all_and_get_resolve_from_parent_query_resu
                     navigated.url !== "https://example.test/app/next.html" ||
                     navigated.type !== "window" ||
                     navigated.frameType !== "top-level" ||
-                    navigated.lifecycleState !== "active" ||
+                    "lifecycleState" in navigated ||
                     navigated.visibilityState !== "visible" ||
                     typeof navigated.postMessage !== "function" ||
                     typeof navigated.focus !== "function" ||
@@ -798,7 +798,7 @@ async fn service_worker_clients_match_all_and_get_resolve_from_parent_query_resu
                         url: navigated && navigated.url,
                         type: navigated && navigated.type,
                         frameType: navigated && navigated.frameType,
-                        lifecycleState: navigated && navigated.lifecycleState,
+                        hasLifecycleState: !!navigated && "lifecycleState" in navigated,
                         visibilityState: navigated && navigated.visibilityState,
                         postMessage: typeof (navigated && navigated.postMessage),
                         focus: typeof (navigated && navigated.focus),
@@ -996,7 +996,7 @@ async fn service_worker_worker_client_query_builds_base_client_object() {
                     typeof first.postMessage !== "function" ||
                     typeof first.focus !== "undefined" ||
                     typeof first.navigate !== "undefined" ||
-                    "frameType" in first ||
+                    first.frameType !== "none" ||
                     "visibilityState" in first ||
                     "focused" in first) {
                     throw new Error("unexpected worker client:" + JSON.stringify({
@@ -1006,7 +1006,7 @@ async fn service_worker_worker_client_query_builds_base_client_object() {
                         postMessage: typeof first.postMessage,
                         focus: typeof first.focus,
                         navigate: typeof first.navigate,
-                        hasFrameType: "frameType" in first,
+                        frameType: first.frameType,
                         hasVisibilityState: "visibilityState" in first,
                         hasFocused: "focused" in first
                     }));
@@ -1017,7 +1017,7 @@ async fn service_worker_worker_client_query_builds_base_client_object() {
                     fetched.type !== first.type ||
                     typeof fetched.postMessage !== "function" ||
                     typeof fetched.focus !== "undefined" ||
-                    "frameType" in fetched) {
+                    fetched.frameType !== "none") {
                     throw new Error("unexpected fetched worker client");
                 }
             })());

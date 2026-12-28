@@ -6,12 +6,6 @@ pub(super) fn enqueue_cursor_result<'s>(
     next_position: Option<usize>,
 ) -> Option<()> {
     let (request, transaction) = cursor_request_and_transaction(scope, cursor)?;
-    if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_ACTIVE_SLOT)
-        .unwrap_or(false)
-    {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
-        return None;
-    }
     queue_transaction_request(scope, transaction, request);
     prepare_cursor_request(scope, request);
     set_indexed_db_slot_value(

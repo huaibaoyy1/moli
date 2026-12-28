@@ -77,8 +77,13 @@ const PERFORMANCE_NAVIGATION_JSON_KEYS: &[&str] = &["type", "redirectCount"];
 fn performance_timing_legacy_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::PerformanceTiming::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Some(name) = args.data().to_string(scope).map(|value| value.to_rust_string_lossy(scope)) else { rv.set_undefined(); return; };
-    let Some(index) = PERFORMANCE_TIMING_ATTRIBUTE_NAMES.iter().position(|candidate| *candidate == name) else { rv.set_undefined(); return; };
-    rv.set(get_private_value(scope, args.this(), PERFORMANCE_TIMING_ATTRIBUTE_SLOTS[index]).unwrap_or_else(|| v8::undefined(scope).into()));
+    rv.set(performance_timing_attribute(scope, args.this(), &name).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+/// 直接取 `PerformanceTiming` 的内部时间值；未知字段返回 `None`。
+pub(in crate::context_bootstrap::performance_runtime) fn performance_timing_attribute<'s>(scope: &mut v8::PinScope<'s, '_>, timing: v8::Local<'s, v8::Object>, name: &str) -> Option<v8::Local<'s, v8::Value>> {
+    let index = PERFORMANCE_TIMING_ATTRIBUTE_NAMES.iter().position(|candidate| *candidate == name)?;
+    get_private_value(scope, timing, PERFORMANCE_TIMING_ATTRIBUTE_SLOTS[index])
 }
 
 const PERFORMANCE_NAVIGATION_ATTRIBUTE_SLOTS: &[&str] = &[
@@ -246,7 +251,7 @@ pub(crate) fn increment_performance_event_count(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
     let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(1));
-    let _ = values.set_index(scope, index as u32, next.into());
+    let _ = values.set_own_index(scope, index as u32, next.into());
 }
 
 fn increment_pending_performance_event_count<'s>(
@@ -260,7 +265,7 @@ fn increment_pending_performance_event_count<'s>(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
     let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(1));
-    let _ = values.set_index(scope, index as u32, next.into());
+    let _ = values.set_own_index(scope, index as u32, next.into());
 }
 
 fn merge_pending_performance_event_counts<'s>(
@@ -281,7 +286,7 @@ fn merge_pending_performance_event_counts<'s>(
             .and_then(|value| value.uint32_value(scope))
             .unwrap_or(0);
         let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(count));
-        let _ = values.set_index(scope, index as u32, next.into());
+        let _ = values.set_own_index(scope, index as u32, next.into());
     }
 }
 
@@ -405,10 +410,13 @@ pub(in crate::context_bootstrap) fn performance_to_json_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     // Chrome 直接放入 PerformanceTiming/PerformanceNavigation 对象，序列化时再各自走 toJSON。
-    let timing = object_property_as_object(scope, args.this(), "timing").map(Into::into);
-    let navigation = object_property_as_object(scope, args.this(), "navigation").map(Into::into);
+    use super::lazy_subobjects::{PerformanceSubobject, ensure_performance_subobject};
+    let window = is_window_performance(scope, args.this());
+    let subobject = |scope: &mut v8::PinScope<'s, '_>, kind| window.then(|| ensure_performance_subobject(scope, args.this(), kind).ok()).flatten();
+    let timing = subobject(scope, PerformanceSubobject::Timing);
+    let navigation = subobject(scope, PerformanceSubobject::Navigation);
     let output = PerformanceJsonSnapshotDeclaration {
-        time_origin: args.this().get(scope, v8str(scope, "timeOrigin").into()),
+        time_origin: get_private_value(scope, args.this(), PERFORMANCE_TIME_ORIGIN_SLOT),
         timing,
         navigation,
     }

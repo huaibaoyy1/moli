@@ -1484,13 +1484,13 @@ fn animation_commit_styles_enqueues_style_attribute_reactions() {
               document.body.appendChild(observed);
               const observedSetup = observedCalls.splice(0).join("|");
 
-              const firstAnimation = observed.animate([{borderColor: "rgb(0, 0, 255)"}], 1);
+              const firstAnimation = observed.animate([{borderColor: "rgb(0, 0, 255)"}, {borderColor: "rgb(0, 0, 255)"}], 1);
               const afterAnimate = observedCalls.splice(0).join("|");
               firstAnimation.commitStyles();
               const afterFirstCommit = observedCalls.splice(0).join("|");
               const firstStyle = observed.getAttribute("style");
 
-              const secondAnimation = observed.animate([{borderColor: "rgb(0, 255, 0)"}], 1);
+              const secondAnimation = observed.animate([{borderColor: "rgb(0, 255, 0)"}, {borderColor: "rgb(0, 255, 0)"}], 1);
               const afterSecondAnimate = observedCalls.splice(0).join("|");
               secondAnimation.commitStyles();
               const afterSecondCommit = observedCalls.splice(0).join("|");
@@ -1504,7 +1504,7 @@ fn animation_commit_styles_enqueues_style_attribute_reactions() {
               const unobserved = document.createElement("wpt-animation-unobserved-child");
               document.body.appendChild(unobserved);
               const unobservedSetup = unobservedCalls.splice(0).join("|");
-              unobserved.animate([{borderColor: "rgb(0, 0, 255)"}], 1).commitStyles();
+              unobserved.animate([{borderColor: "rgb(0, 0, 255)"}, {borderColor: "rgb(0, 0, 255)"}], 1).commitStyles();
               const unobservedAfterCommit = unobservedCalls.splice(0).join("|");
 
               return JSON.stringify({

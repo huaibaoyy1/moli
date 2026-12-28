@@ -696,7 +696,7 @@ fn navigator_declared_objects_keep_brand_and_enumerable_members() {
 
     assert_eq!(
         result,
-        r#"{"ua":"true|[object NavigatorUAData]||true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Chromium:154.0.0.0,Google Chrome:154.0.0.0,Not A(Brand:99.0.0.0|x86|154.0.0.0|Desktop|false|false","storage":"true|[object Object]|quota,usage,usageDetails|10737418240|0|[object Object]|"}"#
+        r#"{"ua":"true|[object NavigatorUAData]||true|brand,version","json":"[object Object]|brands,mobile,platform|true|brand,version","highEntropy":"[object Object]|brands,mobile,platform|architecture,brands,formFactors,fullVersionList,mobile,platform,uaFullVersion|Not:A-Brand:8.0.0.0,Chromium:156.0.0.0,Google Chrome:156.0.0.0|x86|156.0.0.0|Desktop|false|false","storage":"true|[object Object]|quota,usage,usageDetails|10737418240|0|[object Object]|"}"#
     );
 }
 #[test]
@@ -1805,7 +1805,7 @@ fn notification_declared_surface_uses_private_slots_and_methods() {
 
     assert_eq!(
         result,
-        "none|title:function:get title:0:undefined:true:true,data:function:get data:0:undefined:true:true,actions:function:get actions:0:undefined:true:true|real|42|0|throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError|throw:TypeError,throw:TypeError,throw:TypeError|true|true:true:true:true:function:0:requestPermission|true|true:true:true:true:function:0:addEventListener|true:true:true:true:function:0:removeEventListener|true:true:true:true:function:0:dispatchEvent|true|listener"
+        "none|title:function:get title:0:undefined:true:true,data:function:get data:0:undefined:true:true,actions:function:get actions:0:undefined:true:true|real|42|0|throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError,throw:TypeError|throw:TypeError,throw:TypeError,throw:TypeError|true|true:true:true:true:function:0:requestPermission|false|false::::::|false::::::|false::::::|true|listener"
     );
 }
 

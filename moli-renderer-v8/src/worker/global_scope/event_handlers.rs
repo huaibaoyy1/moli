@@ -34,7 +34,7 @@ const WORKER_GLOBAL_ONREJECTIONHANDLED_SLOT: &str = "__moliWorkerGlobalOnRejecti
 const WORKER_GLOBAL_ONLANGUAGECHANGE_SLOT: &str = "__moliWorkerGlobalOnLanguageChange";
 
 #[derive(Default, WebApiObject)]
-#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable)]
+#[webapi(fragment, prototype = "WorkerGlobalScope", enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct WorkerGlobalCommonEventHandlersDeclaration {
     #[webapi(
         accessor_property = "onerror",
@@ -59,7 +59,7 @@ struct WorkerGlobalCommonEventHandlersDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct DedicatedWorkerGlobalEventHandlersDeclaration {
     #[webapi(
         accessor_property = "onmessage",
@@ -76,7 +76,7 @@ struct DedicatedWorkerGlobalEventHandlersDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct SharedWorkerGlobalEventHandlersDeclaration {
     #[webapi(
         accessor_property = "onconnect",
@@ -116,7 +116,7 @@ struct SharedWorkerGlobalEventHandlerStateDeclaration {
 }
 
 #[derive(Default, WebApiObject)]
-#[webapi(plain, enumerable)]
+#[webapi(plain, enumerable, receiver = web_api_interfaces::WorkerGlobalScope::is_instance)]
 struct ServiceWorkerGlobalEventHandlersDeclaration {
     #[webapi(
         accessor_property = "oninstall",
@@ -205,6 +205,46 @@ struct ServiceWorkerGlobalEventHandlerStateDeclaration {
     onnotificationclose: (),
 }
 
+/// 只需保存并登记的事件处理属性：属性名与私有槽；事件名是属性名去掉 `on`。
+const SERVICE_WORKER_PLAIN_HANDLERS: &[(&str, &str)] = &[
+    ("oncookiechange", "__moliWorkerGlobalOnCookieChange"),
+    ("onbackgroundfetchsuccess", "__moliWorkerGlobalOnBackgroundFetchSuccess"),
+    ("onbackgroundfetchfail", "__moliWorkerGlobalOnBackgroundFetchFail"),
+    ("onbackgroundfetchabort", "__moliWorkerGlobalOnBackgroundFetchAbort"),
+    ("onbackgroundfetchclick", "__moliWorkerGlobalOnBackgroundFetchClick"),
+    ("onabortpayment", "__moliWorkerGlobalOnAbortPayment"),
+    ("oncanmakepayment", "__moliWorkerGlobalOnCanMakePayment"),
+    ("onpaymentrequest", "__moliWorkerGlobalOnPaymentRequest"),
+    ("onpushsubscriptionchange", "__moliWorkerGlobalOnPushSubscriptionChange"),
+];
+const DEDICATED_WORKER_PLAIN_HANDLERS: &[(&str, &str)] = &[("onrtctransform", "__moliWorkerGlobalOnRtcTransform")];
+
+fn install_plain_worker_handlers<'s>(scope: &mut v8::PinScope<'s, '_>, global: v8::Local<'s, v8::Object>, handlers: &[(&'static str, &'static str)]) -> Result<()> {
+    for (name, _) in handlers {
+        let data = Some(v8str(scope, name).into());
+        crate::definitions::define_function_accessor_property(scope, global, name, plain_worker_handler_getter, data, plain_worker_handler_setter, data, v8::PropertyAttribute::NONE)?;
+    }
+    Ok(())
+}
+
+/// 由回调数据里的属性名找到登记项。
+fn plain_worker_handler<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<(&'static str, &'static str)> {
+    let name = args.data().to_rust_string_lossy(scope);
+    SERVICE_WORKER_PLAIN_HANDLERS.iter().chain(DEDICATED_WORKER_PLAIN_HANDLERS).find(|(handler, _)| *handler == name).copied()
+}
+
+fn plain_worker_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::WorkerGlobalScope::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some((_, slot)) = plain_worker_handler(scope, &args) else { return };
+    rv.set(worker_global_event_handler_value(scope, args.this(), slot));
+}
+
+fn plain_worker_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::WorkerGlobalScope::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    let Some((name, slot)) = plain_worker_handler(scope, &args) else { return };
+    set_worker_global_event_handler(scope, args.this(), args.get(0), slot, Some(&name[2..]));
+}
+
 pub(super) fn install_worker_global_event_handler_accessors<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
@@ -216,6 +256,7 @@ pub(super) fn install_worker_global_event_handler_accessors<'s>(
         crate::worker::thread::WorkerGlobalKind::Dedicated { .. }
     ) {
         DedicatedWorkerGlobalEventHandlersDeclaration::default().initialize(scope, global)?;
+        install_plain_worker_handlers(scope, global, DEDICATED_WORKER_PLAIN_HANDLERS)?;
         DedicatedWorkerGlobalEventHandlerStateDeclaration::default().initialize(scope, global)?;
     }
     if matches!(
@@ -230,6 +271,7 @@ pub(super) fn install_worker_global_event_handler_accessors<'s>(
         crate::worker::thread::WorkerGlobalKind::Service { .. }
     ) {
         ServiceWorkerGlobalEventHandlersDeclaration::default().initialize(scope, global)?;
+        install_plain_worker_handlers(scope, global, SERVICE_WORKER_PLAIN_HANDLERS)?;
         ServiceWorkerGlobalEventHandlerStateDeclaration::default().initialize(scope, global)?;
     }
     WorkerGlobalCommonEventHandlersDeclaration::default().initialize(scope, worker_prototype)?;

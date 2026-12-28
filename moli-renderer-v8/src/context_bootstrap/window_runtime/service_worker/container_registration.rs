@@ -72,7 +72,7 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_register_callback<'
         script_argument,
         requirements,
         "ServiceWorkerContainer register",
-        "register",
+        "Failed to execute 'register' on 'ServiceWorkerContainer'",
     ) else {
         return;
     };
@@ -504,12 +504,7 @@ fn service_worker_container_from_window<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let navigator = window
-        .get(scope, v8str(scope, "navigator").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    navigator
-        .get(scope, v8str(scope, "serviceWorker").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    crate::context_bootstrap::navigator_runtime::window_service_worker_container(scope, window)
 }
 
 fn service_worker_container_registration_cache<'s>(
@@ -549,7 +544,7 @@ fn service_worker_container_cached_registration_for_scope<'s>(
             continue;
         };
         let Some(value) =
-            object_own_hidden_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)
+            get_private_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)
         else {
             continue;
         };
@@ -569,7 +564,7 @@ fn remember_service_worker_container_registration<'s>(
     registration: v8::Local<'s, v8::Object>,
 ) {
     let Some(scope_value) =
-        object_own_hidden_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)
+        get_private_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)
     else {
         return;
     };
@@ -846,7 +841,7 @@ pub(in crate::context_bootstrap) fn navigator_service_worker_get_registrations_c
             ServiceWorkerRegistrationPhase::Snapshot(&state),
         );
         let value: v8::Local<'_, v8::Value> = registration.into();
-        let _ = registrations.set_index(scope, index as u32, value);
+        let _ = registrations.set_own_index(scope, index as u32, value);
     }
     let _ = resolver.resolve(scope, registrations.into());
     rv.set(resolver.get_promise(scope).into());
@@ -1014,7 +1009,7 @@ fn service_worker_registration_show_notification_callback<'s>(
         reject_service_worker_promise_with_type_error(
             scope,
             resolver,
-            "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': notification permission has not been granted.",
+            "Failed to execute 'showNotification' on 'ServiceWorkerRegistration': No notification permission has been granted for this origin.",
         );
         return;
     }
@@ -1074,7 +1069,7 @@ fn service_worker_registration_get_notifications_callback<'s>(
         if let Some(object) =
             crate::context_bootstrap::build_notification_object_from_snapshot(scope, notification)
         {
-            let _ = array.set_index(scope, index as u32, object.into());
+            let _ = array.set_own_index(scope, index as u32, object.into());
         }
     }
     let _ = resolver.resolve(scope, array.into());

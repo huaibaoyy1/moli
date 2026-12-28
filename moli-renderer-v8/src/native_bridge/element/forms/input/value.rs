@@ -285,7 +285,7 @@ fn input_value_as_number_setter_on_object<'s>(
         }
     };
     if number.is_infinite() {
-        let Some(message) = v8::String::new(scope, "valueAsNumber must be a finite number.") else {
+        let Some(message) = v8::String::new(scope, "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite.") else {
             return;
         };
         scope.throw_exception(moli_v8_util::type_error(scope, message));
@@ -304,7 +304,7 @@ fn input_value_as_number_setter_on_object<'s>(
             scope,
             "InvalidStateError",
             11,
-            "This input type does not support valueAsNumber.",
+            "This input element does not support Number values.",
         );
         return;
     };
@@ -379,6 +379,10 @@ fn input_value_as_date_setter_on_object<'s>(
         throw_type_error(scope, "Failed to convert value to 'object'.");
         return;
     }
+    if !value.is_null_or_undefined() && !value.is_date() {
+        throw_type_error(scope, "The provided value is not a Date.");
+        return;
+    }
     let input_type = unsafe { &*runtime_ptr }
         .dom_host()
         .node(handle)
@@ -391,7 +395,7 @@ fn input_value_as_date_setter_on_object<'s>(
             scope,
             "InvalidStateError",
             11,
-            "This input type does not support valueAsDate.",
+            "This input element does not support Date values.",
         );
         return;
     }
@@ -399,13 +403,7 @@ fn input_value_as_date_setter_on_object<'s>(
     let next_value = if value.is_null_or_undefined() {
         String::new()
     } else {
-        let Ok(date) = v8::Local::<v8::Date>::try_from(value) else {
-            throw_type_error(
-                scope,
-                "The provided value is not a Date.",
-            );
-            return;
-        };
+        let Ok(date) = v8::Local::<v8::Date>::try_from(value) else { return };
         input_date_value_from_milliseconds(input_type, date.value_of()).unwrap_or_default()
     };
     let _ = unsafe { &mut *runtime_ptr }.set_input_value(handle, &next_value);
@@ -506,7 +504,7 @@ fn input_step_by(
                 scope,
                 "InvalidStateError",
                 11,
-                "This input type has no allowed value step.",
+                "This form element does not have an allowed value step.",
             );
             return;
         }

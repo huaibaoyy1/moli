@@ -63,7 +63,8 @@ pub(super) fn url_constructor_callback<'s>(
         return;
     };
     let Ok(url) = resolve_url_constructor_input(&parsed.input, parsed.base.as_deref()) else {
-        throw_type_error(scope, "Failed to construct 'URL': Invalid URL");
+        let base_is_invalid = parsed.base.as_deref().is_some_and(|base| resolve_url_constructor_input(base, None).is_err());
+        throw_type_error(scope, if base_is_invalid { "Failed to construct 'URL': Invalid base URL" } else { "Failed to construct 'URL': Invalid URL" });
         return;
     };
 
@@ -186,7 +187,8 @@ pub(super) fn url_create_object_url_callback<'s>(
     }
 }
 
-fn current_object_url_storage_key(
+/// 当前 Realm 的对象 URL 归属的存储键；没有宿主也不在 Worker 中时返回 `None`。
+pub(in crate::context_bootstrap) fn current_object_url_storage_key(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<moli_storage_key::MoliStorageKey> {
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {

@@ -100,7 +100,7 @@ pub(in crate::context_bootstrap::performance_runtime) fn queue_pending_resource_
         next_hop_protocol.into(),
     ];
     for (index, value) in fields.into_iter().enumerate() {
-        let _ = record.set_index(scope, index as u32, value);
+        let _ = record.set_own_index(scope, index as u32, value);
     }
     array_push_value(scope, entries, record.into());
 }
@@ -154,7 +154,7 @@ pub(in crate::context_bootstrap::performance_runtime) fn increment_pending_event
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(0);
     let next = v8::Integer::new_from_unsigned(scope, current.saturating_add(1));
-    let _ = values.set_index(scope, index as u32, next.into());
+    let _ = values.set_own_index(scope, index as u32, next.into());
 }
 
 pub(in crate::context_bootstrap::performance_runtime) fn take_pending_event_counts<'s>(
@@ -216,7 +216,7 @@ fn record_pending_lifecycle_timestamp(scope: &mut v8::PinScope<'_, '_>, index: u
         previous + MIN_LIFECYCLE_TIMING_DELTA_MILLIS
     };
     let timestamp_value = v8::Number::new(scope, timestamp);
-    let _ = values.set_index(scope, index as u32, timestamp_value.into());
+    let _ = values.set_own_index(scope, index as u32, timestamp_value.into());
     timestamp
 }
 

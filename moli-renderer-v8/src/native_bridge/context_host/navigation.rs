@@ -70,6 +70,8 @@ pub(crate) struct PendingLocationNavigation {
     pub(crate) initial_document_environment:
         Option<crate::runtime::RendererCapturedDocumentEnvironment>,
     pub(crate) entry_seed: Option<NavigationHistoryEntrySeed>,
+    /// `location` 导航写入历史的方式；有值时在请求开始前重建 `entry_seed`，因为脚本在赋值后仍可增改历史条目。
+    pub(crate) history_mutation: Option<moli_page_types::NavigationHistoryMutation>,
     pub(crate) reserved_service_worker_client: Option<PendingReservedServiceWorkerClient>,
     pub(crate) service_worker_client_navigate:
         Option<crate::types::ServiceWorkerClientNavigateContinuation>,
@@ -194,6 +196,7 @@ impl JsContextHost {
                 navigation_initiator: None,
                 initial_document_environment: None,
                 entry_seed,
+                history_mutation: None,
                 reserved_service_worker_client,
                 service_worker_client_navigate: None,
                 web_mcp_invocation: None,
@@ -229,6 +232,7 @@ impl JsContextHost {
                 navigation_initiator: None,
                 initial_document_environment: None,
                 entry_seed: None,
+                history_mutation: None,
                 reserved_service_worker_client,
                 service_worker_client_navigate: Some(continuation),
                 web_mcp_invocation: None,
@@ -256,6 +260,17 @@ impl JsContextHost {
         {
             pending.navigation_initiator = Some(initiator);
             pending.initial_document_environment = environment;
+        }
+    }
+
+    pub(crate) fn set_pending_location_navigation_history(
+        &mut self,
+        mutation: moli_page_types::NavigationHistoryMutation,
+    ) {
+        if let Some(PendingTopLevelNavigation::Location(pending)) =
+            self.pending_top_level_navigation.as_mut()
+        {
+            pending.history_mutation = Some(mutation);
         }
     }
 

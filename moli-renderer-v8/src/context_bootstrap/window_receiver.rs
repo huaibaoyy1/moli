@@ -23,6 +23,19 @@ pub(crate) fn is_window_receiver<'s>(
         && context_host_ptr_from_context_slot(current_context).is_some()
 }
 
+/// 校验 Window 成员的 `this`；不是 Window 时抛 `Illegal invocation` 并返回 `false`，调用方应立即返回。
+pub(in crate::context_bootstrap) fn require_window_receiver(
+    scope: &mut v8::PinScope<'_, '_>,
+    receiver: v8::Local<'_, v8::Object>,
+) -> bool {
+    let receiver = v8::Local::new(scope, receiver);
+    let valid = is_window_receiver(scope, receiver);
+    if !valid {
+        throw_type_error(scope, "Illegal invocation");
+    }
+    valid
+}
+
 /// Recognizes a Window whose V8 object still exposes its live realm markers.
 ///
 /// This is deliberately narrower than the WebIDL brand check above. Bound
@@ -80,7 +93,7 @@ pub(in crate::context_bootstrap) fn bound_callback_data_item<'s>(
             .and_then(|data| data.get_index(scope, 1))
             .is_some_and(|expected| expected.is_object() && args.this().strict_equals(expected));
     if !accepted {
-        throw_type_error(scope, "Window getter called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         return None;
     }
     let Some(item) = index.and_then(|index| items.get(index)).copied() else {

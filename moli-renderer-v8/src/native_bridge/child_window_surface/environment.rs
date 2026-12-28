@@ -1,4 +1,3 @@
-use super::webassembly_realm::install_child_webassembly_realm_adapter;
 use crate::{
     custom_elements, document_runtime::DomHandle, util::context_host_ptr_from_global_bridge,
 };
@@ -10,7 +9,6 @@ pub(in crate::native_bridge) fn initialize_child_window_realm_environment<'s>(
     window: v8::Local<'s, v8::Object>,
     handle: DomHandle,
 ) -> anyhow::Result<()> {
-    install_child_webassembly_realm_adapter(scope, window);
     install_child_css_runtime_state(scope, window, handle)
 }
 

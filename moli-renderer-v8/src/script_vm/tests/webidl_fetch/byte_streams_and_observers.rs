@@ -860,10 +860,10 @@ fn readable_byte_stream_webidl_dictionary_conversion_matches_chromium() {
                   controller.close();
                 }
               });
-              const result = await stream
+              await stream
                 .getReader({ mode: "byob" })
-                .read(new Uint8Array(2), options);
-              primitiveResults.push([Array.from(result.value), result.done]);
+                .read(new Uint8Array(2), options)
+                .then(() => primitiveResults.push("resolved"), error => primitiveResults.push(error.name));
             }
 
             const inheritedOptions = Object.create({ min: 2 });
@@ -908,7 +908,7 @@ fn readable_byte_stream_webidl_dictionary_conversion_matches_chromium() {
         .expect("byte stream Web IDL conversion result should evaluate");
     assert_eq!(
         result,
-        r#"{"primitiveResults":[[[9],false],[[9],false],[[9],false],[[9],false]],"inherited":[[1,2],false],"autoAllocateZero":["constructed","TypeError"]}"#
+        r#"{"primitiveResults":["TypeError","TypeError","TypeError","TypeError"],"inherited":[[1,2],false],"autoAllocateZero":["constructed","TypeError"]}"#
     );
 }
 
@@ -988,6 +988,34 @@ fn plain_data_surfaces_preserve_expected_shapes() {
         result,
         r#"{"encodeInto":"read,written|2|3|104,195,169","params":"1,2|a=1,a=2,b=3","headers":"x-a,x-b|1,2|x-a=1,x-b=2","perfTiming":"","perfNavigation":"|0|0","perfSupported":"element,event,first-input,interaction-contentful-paint,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,soft-navigation,visibility-state"}"#
     );
+}
+
+#[test]
+fn supported_entry_types_is_a_frozen_same_object_attribute_per_realm() {
+    let mut vm = new_parsed_test_vm(
+        "https://performance-supported-entry-types.test/",
+        "<!doctype html><body>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const child = document.body.appendChild(document.createElement('iframe')).contentWindow;
+  const key = 'supportedEntryTypes';
+  for (const C of [PerformanceObserver, child.PerformanceObserver]) {
+    const d = Object.getOwnPropertyDescriptor(C, key);
+    if (!d.enumerable || !d.configurable || d.set !== undefined || typeof d.get !== 'function') return 'descriptor';
+    const types = C[key];
+    if (!Array.isArray(types) || !Object.isFrozen(types) || types !== C[key]) return 'identity';
+    if (Reflect.set(C, key, []) || Reflect.set(types, 0, 'changed')) return 'writable';
+    if (!types.includes('mark') || !types.includes('navigation')) return 'entries';
+  }
+  return child.PerformanceObserver[key] !== PerformanceObserver[key] ? 'ok' : 'shared array';
+})()
+"#,
+        )
+        .expect("supportedEntryTypes probe should evaluate");
+    assert_eq!(result, "ok");
 }
 
 #[test]
@@ -1500,7 +1528,7 @@ fn intersection_observer_servo_aligned_options_surface() {
     rootMargin: '1px 2% 3px',
     scrollMargin: '4px 5% 6px 7%',
     threshold: new Set([0.75, 0.25, 0.25]),
-    delay: 1,
+    delay: 100,
     trackVisibility: true,
   });
   const emptyThresholdObserver = new IntersectionObserver(() => {}, { threshold: [] });
@@ -1508,7 +1536,7 @@ fn intersection_observer_servo_aligned_options_surface() {
   let delayCalls = 0;
   const converted = new IntersectionObserver(() => {}, {
     rootMargin: { toString() { rootMarginCalls += 1; return '8px'; } },
-    delay: { valueOf() { delayCalls += 1; return 5; } },
+    delay: { valueOf() { delayCalls += 1; return 150; } },
     trackVisibility: true,
   });
   const text = document.createTextNode('text');
@@ -1538,6 +1566,7 @@ fn intersection_observer_servo_aligned_options_surface() {
     typeof delayDescriptor.get,
     typeof trackVisibilityDescriptor.get,
     probe(() => new IntersectionObserver(() => {}, 1)),
+    probe(() => new IntersectionObserver(() => {}, { delay: 99, trackVisibility: true })),
     probe(() => new IntersectionObserver(() => {}, { rootMargin: null })),
     probe(() => new IntersectionObserver(() => {}, { scrollMargin: '1em' })),
     probe(() => new IntersectionObserver(() => {}, { root: text })),
@@ -1555,7 +1584,7 @@ fn intersection_observer_servo_aligned_options_surface() {
 
     assert_eq!(
         result,
-        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|100|1:1|function|true|function|function|throw:TypeError|throw:SyntaxError|throw:SyntaxError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
+        "0px 0px 0px 0px|0|false|1px 2% 3px 2%|4px 5% 6px 7%|[0.25,0.75]|100|true|[0]|8px 8px 8px 8px|150|1:1|function|true|function|function|throw:TypeError|throw:NotSupportedError|throw:SyntaxError|throw:SyntaxError|throw:TypeError|true|throw:TypeError|throw:TypeError|undefined|throw:TypeError|throw:TypeError"
     );
 }
 

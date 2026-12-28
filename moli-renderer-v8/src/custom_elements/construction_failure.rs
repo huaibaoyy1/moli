@@ -52,7 +52,6 @@ pub(super) fn report_custom_element_construction_failure<'s>(
             column: None,
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: Some(v8::Global::new(scope, error_value)),
         };
         report_event_listener_exception(

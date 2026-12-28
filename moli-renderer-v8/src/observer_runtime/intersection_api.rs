@@ -23,7 +23,7 @@ struct IntersectionObserverEntryDeclaration<'scope> {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::IntersectionObserver, enumerable, receiver)]
-struct IntersectionObserverPrototypeAccessorsDeclaration {
+struct IntersectionObserverPrototypeDeclaration {
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 0))]
     root: (),
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 1))]
@@ -36,6 +36,14 @@ struct IntersectionObserverPrototypeAccessorsDeclaration {
     delay: (),
     #[webapi(accessor_property, getter = intersection_observer_attribute_getter_callback, data = callback_data_index_value(scope, 5))]
     track_visibility: (),
+    #[webapi(method, length = 0, callback = intersection_observer_disconnect_callback)]
+    disconnect: (),
+    #[webapi(method, length = 1, callback = intersection_observer_observe_callback)]
+    observe: (),
+    #[webapi(method, length = 0, callback = intersection_observer_take_records_callback)]
+    take_records: (),
+    #[webapi(method, length = 1, callback = intersection_observer_unobserve_callback)]
+    unobserve: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -75,7 +83,7 @@ pub(crate) fn install_intersection_observer_template_accessors<'s>(
     let prototype = template.prototype_template(scope);
     match interface_name {
         "IntersectionObserver" => {
-            IntersectionObserverPrototypeAccessorsDeclaration::initialize_prototype_template(
+            IntersectionObserverPrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
         }
@@ -146,6 +154,10 @@ pub(crate) fn intersection_observer_constructor_callback<'s>(
         }
         Err(IntersectionObserverOptionsError::Syntax(message)) => {
             crate::context_bootstrap::throw_dom_exception_value(scope, message, "SyntaxError");
+            return;
+        }
+        Err(IntersectionObserverOptionsError::VisibilityDelay) => {
+            crate::context_bootstrap::throw_dom_exception_value(scope, "To enable the 'trackVisibility' option, you must also use a 'delay' option with a value of at least 100. Visibility is more expensive to compute than the basic intersection; enabling this option may negatively affect your page's performance. Please make sure you *really* need visibility tracking before enabling the 'trackVisibility' option.", "NotSupportedError");
             return;
         }
         Err(IntersectionObserverOptionsError::Type(message)) => {
@@ -329,6 +341,8 @@ enum IntersectionObserverOptionsError {
     Range(&'static str),
     /// 边距文本无法解析，对应 `SyntaxError` DOMException。
     Syntax(&'static str),
+    /// 开启 `trackVisibility` 但 `delay` 小于 100，对应 `NotSupportedError` DOMException。
+    VisibilityDelay,
 }
 
 pub(super) fn intersection_observer_root_member<'s>(
@@ -395,10 +409,10 @@ fn parse_intersection_observer_options<'s>(
     }
 
     options.root_margin = normalize_root_margin(&init.root_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Syntax("rootMargin must be specified in pixels or percent.")
+        IntersectionObserverOptionsError::Syntax("rootMargin must be specified in absolute length units or percent.")
     })?;
     options.scroll_margin = normalize_root_margin(&init.scroll_margin).ok_or_else(|| {
-        IntersectionObserverOptionsError::Syntax("scrollMargin must be specified in pixels or percent.")
+        IntersectionObserverOptionsError::Syntax("scrollMargin must be specified in absolute length units or percent.")
     })?;
 
     if let Some(thresholds) = threshold_option(scope, init.threshold)? {
@@ -407,23 +421,10 @@ fn parse_intersection_observer_options<'s>(
     options.delay = init.delay;
     options.track_visibility = init.track_visibility;
     if options.track_visibility && options.delay < 100 {
-        options.delay = 100;
+        return Err(IntersectionObserverOptionsError::VisibilityDelay);
     }
 
     Ok(options)
-}
-
-pub(super) fn bool_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> bool {
-    let Some(key) = v8_string(scope, key) else {
-        return false;
-    };
-    object
-        .get(scope, key.into())
-        .is_some_and(|value| value.boolean_value(scope))
 }
 
 fn threshold_option<'s>(
@@ -475,23 +476,6 @@ fn validate_intersection_threshold(number: f64) -> Result<f64, IntersectionObser
         ));
     }
     Ok(number)
-}
-
-pub(super) fn string_set_option(
-    scope: &mut v8::PinScope<'_, '_>,
-    object: v8::Local<'_, v8::Object>,
-    key: &str,
-) -> Option<HashSet<String>> {
-    let key = v8_string(scope, key)?;
-    let value = object.get(scope, key.into())?;
-    let array = v8::Local::<v8::Array>::try_from(value).ok()?;
-    let mut result = HashSet::new();
-    for index in 0..array.length() {
-        let entry = array.get_index(scope, index)?;
-        let text = entry.to_string(scope)?.to_rust_string_lossy(scope);
-        result.insert(text);
-    }
-    Some(result)
 }
 
 fn define_intersection_observer_slots(

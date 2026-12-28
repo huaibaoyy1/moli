@@ -128,10 +128,10 @@ pub(super) fn svg_value_list_insert_item_before_callback<'s>(
             old_index + 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
-    let _ = next.set_index(scope, index, item.into());
+    let _ = next.set_own_index(scope, index, item.into());
     set_svg_value_list_items(scope, args.this(), next, kind);
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
     rv.set(item.into());
@@ -164,7 +164,7 @@ pub(super) fn svg_value_list_replace_item_callback<'s>(
     };
     let items = svg_value_list_items(scope, args.this(), kind);
     if parsed.index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let item = svg_value_list_item_or_default(scope, parsed.item, kind);
@@ -175,7 +175,7 @@ pub(super) fn svg_value_list_replace_item_callback<'s>(
         clear_svg_value_list_item_owner_list(scope, replaced);
     }
     if parsed.index < items.length() {
-        let _ = items.set_index(scope, parsed.index, item.into());
+        let _ = items.set_own_index(scope, parsed.index, item.into());
         set_svg_value_list_item_owner_list(scope, item, args.this());
     }
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
@@ -211,7 +211,7 @@ pub(super) fn svg_value_list_remove_item_callback<'s>(
     let items = svg_value_list_items(scope, args.this(), kind);
     let length = items.length();
     if index >= length {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(removed) = svg_list_item_or_throw(scope, items, index) else {
@@ -228,7 +228,7 @@ pub(super) fn svg_value_list_remove_item_callback<'s>(
             old_index - 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
     set_svg_value_list_items(scope, args.this(), next, kind);
@@ -264,7 +264,7 @@ pub(super) fn svg_value_list_append_item_callback<'s>(
     let item = svg_value_list_item_or_default(scope, parsed.item, kind);
     let items = svg_value_list_items(scope, args.this(), kind);
     set_svg_value_list_item_owner_list(scope, item, args.this());
-    let _ = items.set_index(scope, items.length(), item.into());
+    let _ = items.set_own_index(scope, items.length(), item.into());
     reflect_svg_value_list_to_owner_attribute(scope, args.this(), kind);
     rv.set(item.into());
 }
@@ -347,10 +347,10 @@ pub(super) fn svg_transform_list_insert_item_before_callback<'s>(
             old_index + 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
-    let _ = next.set_index(scope, index, item.into());
+    let _ = next.set_own_index(scope, index, item.into());
     set_svg_transform_list_items(scope, args.this(), next);
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
     rv.set(item.into());
@@ -366,7 +366,7 @@ pub(super) fn svg_transform_list_replace_item_callback<'s>(
     };
     let items = svg_transform_list_items(scope, args.this());
     if parsed.index >= items.length() {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(item) = svg_transform_value_or_throw(scope, parsed.item) else {
@@ -379,7 +379,7 @@ pub(super) fn svg_transform_list_replace_item_callback<'s>(
         clear_svg_transform_item_owner_list(scope, replaced);
     }
     if parsed.index < items.length() {
-        let _ = items.set_index(scope, parsed.index, item.into());
+        let _ = items.set_own_index(scope, parsed.index, item.into());
         set_svg_transform_item_owner_list(scope, item, args.this());
     }
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
@@ -398,7 +398,7 @@ pub(super) fn svg_transform_list_remove_item_callback<'s>(
     let items = svg_transform_list_items(scope, args.this());
     let length = items.length();
     if index >= length {
-        webidl::throw_index_size_error(scope);
+        throw_list_index_error(scope, parsed.index, items.length());
         return;
     }
     let Some(removed) = svg_list_item_or_throw(scope, items, index) else {
@@ -415,7 +415,7 @@ pub(super) fn svg_transform_list_remove_item_callback<'s>(
             old_index - 1
         };
         if let Some(value) = items.get_index(scope, old_index) {
-            let _ = next.set_index(scope, new_index, value);
+            let _ = next.set_own_index(scope, new_index, value);
         }
     }
     set_svg_transform_list_items(scope, args.this(), next);
@@ -436,7 +436,7 @@ pub(super) fn svg_transform_list_append_item_callback<'s>(
     };
     let items = svg_transform_list_items(scope, args.this());
     set_svg_transform_item_owner_list(scope, item, args.this());
-    let _ = items.set_index(scope, items.length(), item.into());
+    let _ = items.set_own_index(scope, items.length(), item.into());
     reflect_svg_transform_list_to_owner_attribute(scope, args.this());
     rv.set(item.into());
 }
@@ -554,7 +554,7 @@ pub(super) fn svg_svg_element_deselect_all_callback<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "SVGSVGElement.deselectAll called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -571,7 +571,7 @@ pub(super) fn svg_svg_element_deselect_all_callback<'s>(
     if !is_svg_root {
         webidl::throw_type_error(
             scope,
-            "SVGSVGElement.deselectAll called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -920,6 +920,7 @@ pub(super) fn svg_length_new_value_specified_units_callback<'s>(
     else {
         return;
     };
+    if !(parsed.value as f32).is_finite() { return webidl::throw_type_error(scope, "The provided float value is non-finite."); }
     let unit = u32::from(parsed.unit_type);
     if !(SVG_LENGTH_TYPE_NUMBER..=SVG_LENGTH_TYPE_PC).contains(&unit) { return super::angle::throw_unknown_unit(scope, "set value with", unit); }
     set_svg_length_numeric_value(scope, args.this(), parsed.value, unit);
@@ -1025,7 +1026,8 @@ pub(super) fn svg_geometry_get_point_at_length_callback<'s>(
         return;
     };
     let segments = svg_geometry_segments(scope, args.this());
-    let point = svg_geometry::point_at_length(&segments, parsed.distance);
+    if segments.is_empty() { throw_dom_exception(scope, "InvalidStateError", 11, "The element's path is empty."); return; }
+    let point = svg_geometry::point_at_length(&segments, f64::from(parsed.distance));
     rv.set(build_dom_point_like(scope, point.x, point.y).into());
 }
 
@@ -1037,10 +1039,19 @@ fn text_layout<'s>(scope: &mut v8::PinScope<'s, '_>, element: v8::Local<'s, v8::
     }
 }
 
+/// 列表下标越界；`length` 为当前项数。
+pub(super) fn throw_list_index_error(scope: &mut v8::PinScope<'_, '_>, index: u32, length: u32) {
+    throw_dom_exception(scope, "IndexSizeError", 1, format!("The index provided ({index}) is greater than or equal to the maximum bound ({length})."));
+}
+
 /// 校验字符下标；越界抛 IndexSizeError 并返回 None。
 fn text_glyph<'a>(scope: &mut v8::PinScope<'_, '_>, layout: &'a SvgTextLayout, index: u32) -> Option<&'a SvgTextGlyph> {
     let glyph = layout.chars.get(index as usize);
-    if glyph.is_none() { throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is greater than the maximum bound ({}).", layout.chars.len())); }
+    if glyph.is_none() {
+        let count = layout.chars.len();
+        let relation = if index as usize > count { "greater than" } else { "greater than or equal to" };
+        throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is {relation} the maximum bound ({count})."));
+    }
     glyph
 }
 
@@ -1104,6 +1115,7 @@ pub(super) fn svg_text_content_select_substring_callback<'s>(
     let Some(parsed) = webidl::parse_args::<SvgTextSubstringArgs>(scope, &args) else {
         return;
     };
-    let _ = (parsed.charnum, parsed.nchars);
-    rv.set_undefined();
+    // shortcut: 只校验下标, 不改变页面选区; 页面读取 SVG 文字选区时再写入 Selection。
+    let layout = text_layout(scope, args.this());
+    if text_glyph(scope, &layout, parsed.charnum).is_some() { rv.set_undefined(); }
 }

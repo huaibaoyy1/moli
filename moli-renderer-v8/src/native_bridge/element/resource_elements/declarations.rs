@@ -40,6 +40,8 @@ pub(super) struct HtmlScriptElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SVGScriptElement)]
 pub(super) struct SvgScriptElementPrototypeDeclaration {
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(
         accessor_property = "fetchPriority",
         getter = svg_script_fetch_priority_getter_function,
@@ -85,6 +87,8 @@ pub(super) struct SvgImageElementPrototypeDeclaration {
     href: (),
     #[webapi(method, enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "SVGImageElement"), returns_promise)]
     decode: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(accessor_property = "fetchPriority", getter = svg_image_fetch_priority_getter_function, setter = svg_image_fetch_priority_setter_function)]
     fetch_priority: (),
 }
@@ -882,8 +886,7 @@ pub(super) struct HtmlDialogElementPrototypeDeclaration {
         method,
         length = 0,
         name = "requestClose",
-        callback = crate::context_bootstrap::bulk_surface::bulk_method_callback,
-        data = crate::util::v8str(scope, "HTMLDialogElement")
+        callback = dialog_request_close_callback
     )]
     request_close: (),
     #[webapi(method, length = 0, callback = dialog_show_callback)]
@@ -1137,6 +1140,8 @@ pub(super) fn install_html_rel_template_bindings<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set rel"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "rel").into(),
         Some(getter),
@@ -1156,6 +1161,8 @@ pub(super) fn install_html_rel_template_bindings<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set relList"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "relList").into(),
         Some(getter),
@@ -1181,6 +1188,8 @@ pub(super) fn install_html_name_template_binding<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set name"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "name").into(),
         Some(getter),

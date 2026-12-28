@@ -126,7 +126,7 @@ pub(super) fn websocket_stream_close_callback<'s>(
             Err(_) => {
                 throw_type_error(
                     scope,
-                    "Failed to execute 'close' on 'WebSocketStream': the provided close info value is not an object.",
+                    "The provided value is not of type 'WebSocketCloseInfo'.",
                 );
                 return;
             }

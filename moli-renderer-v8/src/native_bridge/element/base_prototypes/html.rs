@@ -295,9 +295,9 @@ pub(super) struct HtmlElementCompositePrototypeDeclaration {
 pub(super) struct MathMLElementCompositePrototypeDeclaration {
     #[webapi(accessor_property = "onabort", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onabort"))]
     onabort: (),
-    #[webapi(accessor_property, name = "onbeforeinput", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onbeforeinput", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onbeforeinput"), enumerable)]
     member_0: (),
-    #[webapi(accessor_property, name = "onbeforematch", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onbeforematch", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onbeforematch"), enumerable)]
     member_1: (),
     #[webapi(accessor_property = "onbeforetoggle", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onbeforetoggle"))]
     onbeforetoggle: (),
@@ -315,17 +315,17 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onclick: (),
     #[webapi(accessor_property = "onclose", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onclose"))]
     onclose: (),
-    #[webapi(accessor_property, name = "oncommand", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "oncommand", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncommand"), enumerable)]
     member_2: (),
-    #[webapi(accessor_property, name = "oncontentvisibilityautostatechange", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "oncontentvisibilityautostatechange", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncontentvisibilityautostatechange"), enumerable)]
     member_3: (),
-    #[webapi(accessor_property, name = "oncontextlost", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "oncontextlost", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncontextlost"), enumerable)]
     member_4: (),
     #[webapi(accessor_property = "oncontextmenu", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncontextmenu"))]
     oncontextmenu: (),
-    #[webapi(accessor_property, name = "oncontextrestored", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "oncontextrestored", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncontextrestored"), enumerable)]
     member_5: (),
-    #[webapi(accessor_property, name = "oncuechange", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "oncuechange", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncuechange"), enumerable)]
     member_6: (),
     #[webapi(accessor_property = "ondblclick", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ondblclick"))]
     ondblclick: (),
@@ -353,7 +353,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onerror: (),
     #[webapi(accessor_property = "onfocus", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onfocus"))]
     onfocus: (),
-    #[webapi(accessor_property, name = "onformdata", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onformdata", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onformdata"), enumerable)]
     member_7: (),
     #[webapi(accessor_property = "oninput", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oninput"))]
     oninput: (),
@@ -387,7 +387,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onmouseover: (),
     #[webapi(accessor_property = "onmouseup", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onmouseup"))]
     onmouseup: (),
-    #[webapi(accessor_property, name = "onmousewheel", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onmousewheel", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onmousewheel"), enumerable)]
     member_8: (),
     #[webapi(accessor_property = "onpause", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onpause"))]
     onpause: (),
@@ -407,7 +407,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onscroll: (),
     #[webapi(accessor_property = "onscrollend", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onscrollend"))]
     onscrollend: (),
-    #[webapi(accessor_property, name = "onsecuritypolicyviolation", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onsecuritypolicyviolation", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onsecuritypolicyviolation"), enumerable)]
     member_9: (),
     #[webapi(accessor_property = "onseeked", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onseeked"))]
     onseeked: (),
@@ -431,13 +431,13 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onvolumechange: (),
     #[webapi(accessor_property = "onwaiting", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwaiting"))]
     onwaiting: (),
-    #[webapi(accessor_property, name = "onwebkitanimationend", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onwebkitanimationend", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwebkitanimationend"), enumerable)]
     member_10: (),
-    #[webapi(accessor_property, name = "onwebkitanimationiteration", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onwebkitanimationiteration", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwebkitanimationiteration"), enumerable)]
     member_11: (),
-    #[webapi(accessor_property, name = "onwebkitanimationstart", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onwebkitanimationstart", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwebkitanimationstart"), enumerable)]
     member_12: (),
-    #[webapi(accessor_property, name = "onwebkittransitionend", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onwebkittransitionend", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwebkittransitionend"), enumerable)]
     member_13: (),
     #[webapi(accessor_property = "onwheel", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwheel"))]
     onwheel: (),
@@ -463,7 +463,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     onpointerenter: (),
     #[webapi(accessor_property = "onpointerleave", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onpointerleave"))]
     onpointerleave: (),
-    #[webapi(accessor_property, name = "onselectstart", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onselectstart", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onselectstart"), enumerable)]
     member_14: (),
     #[webapi(accessor_property = "onselectionchange", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onselectionchange"))]
     onselectionchange: (),
@@ -483,7 +483,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     ontransitionend: (),
     #[webapi(accessor_property = "ontransitioncancel", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "ontransitioncancel"))]
     ontransitioncancel: (),
-    #[webapi(accessor_property, name = "onbeforexrselect", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onbeforexrselect", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onbeforexrselect"), enumerable)]
     member_15: (),
     #[webapi(accessor_property = "oncopy", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "oncopy"))]
     oncopy: (),
@@ -507,9 +507,9 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
     member_17: (),
     #[webapi(method, name = "focus", length = 0, callback = crate::context_bootstrap::remaining_surface::remaining_surface_method, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
     member_18: (),
-    #[webapi(accessor_property, name = "onscrollsnapchange", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onscrollsnapchange", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onscrollsnapchange"), enumerable)]
     member_19: (),
-    #[webapi(accessor_property, name = "onscrollsnapchanging", getter = crate::context_bootstrap::remaining_surface::remaining_surface_getter, setter = crate::context_bootstrap::remaining_surface::remaining_surface_setter, data = crate::util::v8str(scope, "MathMLElement"), enumerable)]
+    #[webapi(accessor_property, name = "onscrollsnapchanging", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onscrollsnapchanging"), enumerable)]
     member_20: (),
     #[webapi(accessor_property = "focusGroup", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "MathMLElement.focusGroup"))]
     focus_group: (),
@@ -520,7 +520,7 @@ pub(super) struct MathMLElementCompositePrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "SVGElementGlobalAttributes")]
+#[webapi(name = "SVGElementGlobalAttributes", receiver = web_api_interfaces::SVGElement::is_instance)]
 pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {
     #[webapi(accessor_property = "dataset", enumerable, getter = node_dataset_getter_function)]
     dataset: (),
@@ -533,7 +533,7 @@ pub(super) struct SvgElementGlobalAttributesPrototypeDeclaration {
 }
 
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "SVGElementTrailingGlobalAttributes")]
+#[webapi(name = "SVGElementTrailingGlobalAttributes", receiver = web_api_interfaces::SVGElement::is_instance)]
 pub(super) struct SvgElementTrailingGlobalAttributesPrototypeDeclaration {
     #[webapi(accessor_property = "focusGroup", enumerable, getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "SVGElement.focusGroup"))]
     focus_group: (),
@@ -558,6 +558,8 @@ pub(super) fn install_html_align_template_binding<'s>(
         .length(1)
         .build(scope);
     setter.set_class_name(v8str(scope, "set align"));
+    getter.remove_prototype();
+    setter.remove_prototype();
     prototype.set_accessor_property(
         v8str(scope, "align").into(),
         Some(getter),
@@ -573,8 +575,16 @@ pub(super) const HTML_ALIGN_REFLECTION_INTERFACES: &[ElementReflectionInterface]
     ElementReflectionInterface::HtmlTableCaptionElement,
 ];
 
+/// `compact` 由四个列表元素接口共用一份声明，因此接受其中任意一种元素。
+fn is_compact_list_element<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> bool {
+    web_api_interfaces::HTMLUListElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLMenuElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLDListElement::is_instance(scope, receiver)
+        || web_api_interfaces::HTMLDirectoryElement::is_instance(scope, receiver)
+}
+
 #[derive(WebApiFunctionTemplate)]
-#[webapi(name = "Object", enumerable)]
+#[webapi(name = "Object", enumerable, receiver = is_compact_list_element)]
 pub(super) struct HtmlCompactPrototypeDeclaration {
     #[webapi(
         accessor_property,
@@ -636,53 +646,53 @@ pub(super) struct HtmlBodyElementCompositePrototypeDeclaration {
     bg_color: (),
     #[webapi(accessor_property, getter = body_background_getter_function, setter = body_background_setter_function)]
     background: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onblur"))]
     onblur: (),
-    #[webapi(accessor_property, getter = body_onerror_getter_function, setter = body_onerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onerror"))]
     onerror: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onfocus"))]
     onfocus: (),
-    #[webapi(accessor_property, getter = body_onload_getter_function, setter = body_onload_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onload"))]
     onload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onresize"))]
     onresize: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onscroll"))]
     onscroll: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onafterprint"))]
     onafterprint: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onbeforeprint"))]
     onbeforeprint: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onbeforeunload"))]
     onbeforeunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onhashchange"))]
     onhashchange: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onlanguagechange"))]
     onlanguagechange: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onmessage"))]
     onmessage: (),
-    #[webapi(accessor_property, getter = body_onmessageerror_getter_function, setter = body_onmessageerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onmessageerror"))]
     onmessageerror: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onoffline"))]
     onoffline: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ononline"))]
     ononline: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpagehide"))]
     onpagehide: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpageshow"))]
     onpageshow: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpopstate"))]
     onpopstate: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onrejectionhandled"))]
     onrejectionhandled: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onstorage"))]
     onstorage: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunhandledrejection"))]
     onunhandledrejection: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunload"))]
     onunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepadconnected"))]
     ongamepadconnected: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepaddisconnected"))]
     ongamepaddisconnected: (),
 }
 
@@ -693,53 +703,53 @@ pub(super) struct HtmlFrameSetElementCompositePrototypeDeclaration {
     cols: (),
     #[webapi(accessor_property, getter = dom_string_reflection_getter_function, setter = dom_string_reflection_setter_function, data = DomStringReflection::FrameSetRows)]
     rows: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onblur"))]
     onblur: (),
-    #[webapi(accessor_property, getter = body_onerror_getter_function, setter = body_onerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onerror"))]
     onerror: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onfocus"))]
     onfocus: (),
-    #[webapi(accessor_property, getter = body_onload_getter_function, setter = body_onload_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onload"))]
     onload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onresize"))]
     onresize: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onscroll"))]
     onscroll: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onafterprint"))]
     onafterprint: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onbeforeprint"))]
     onbeforeprint: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onbeforeunload"))]
     onbeforeunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onhashchange"))]
     onhashchange: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onlanguagechange"))]
     onlanguagechange: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onmessage"))]
     onmessage: (),
-    #[webapi(accessor_property, getter = body_onmessageerror_getter_function, setter = body_onmessageerror_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onmessageerror"))]
     onmessageerror: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onoffline"))]
     onoffline: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ononline"))]
     ononline: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpagehide"))]
     onpagehide: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpageshow"))]
     onpageshow: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onpopstate"))]
     onpopstate: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onrejectionhandled"))]
     onrejectionhandled: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onstorage"))]
     onstorage: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunhandledrejection"))]
     onunhandledrejection: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "onunload"))]
     onunload: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepadconnected"))]
     ongamepadconnected: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = crate::util::v8str(scope, "ongamepaddisconnected"))]
     ongamepaddisconnected: (),
 }
 

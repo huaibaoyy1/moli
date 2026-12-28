@@ -441,7 +441,7 @@ pub(in crate::worker) fn drain_service_worker_client_query_result(
                 if let Some(object) =
                     build_service_worker_client_object_from_snapshot(scope, client)
                 {
-                    let _ = array.set_index(scope, index as u32, object.into());
+                    let _ = array.set_own_index(scope, index as u32, object.into());
                 }
             }
             let _ = resolver.resolve(scope, array.into());
@@ -632,7 +632,7 @@ pub(in crate::worker) fn drain_service_worker_get_notifications_result(
         if let Some(object) =
             crate::context_bootstrap::build_notification_object_from_snapshot(scope, notification)
         {
-            let _ = array.set_index(scope, index as u32, object.into());
+            let _ = array.set_own_index(scope, index as u32, object.into());
         }
     }
     let _ = resolver.resolve(scope, array.into());
@@ -686,7 +686,7 @@ pub(in crate::worker) fn drain_service_worker_sync_get_tags_result(
             let array = v8::Array::new(scope, tags.len() as i32);
             for (index, tag) in tags.iter().enumerate() {
                 if let Some(value) = v8_string(scope, tag) {
-                    let _ = array.set_index(scope, index as u32, value.into());
+                    let _ = array.set_own_index(scope, index as u32, value.into());
                 }
             }
             let _ = resolver.resolve(scope, array.into());
@@ -752,7 +752,7 @@ pub(in crate::worker) fn drain_service_worker_periodic_sync_get_tags_result(
             let array = v8::Array::new(scope, tags.len() as i32);
             for (index, tag) in tags.iter().enumerate() {
                 if let Some(value) = v8_string(scope, tag) {
-                    let _ = array.set_index(scope, index as u32, value.into());
+                    let _ = array.set_own_index(scope, index as u32, value.into());
                 }
             }
             let _ = resolver.resolve(scope, array.into());

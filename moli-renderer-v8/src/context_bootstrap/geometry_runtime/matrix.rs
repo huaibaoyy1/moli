@@ -7,9 +7,27 @@ pub(super) fn dom_matrix_constructor_callback<'s>(
     let interface = args.data().to_rust_string_lossy(scope);
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, &interface) { return; }
     initialize_dom_matrix_identity_object(scope, args.this());
+    let mut init = args.get(0);
+    // `(DOMString or sequence<double>)`：不可迭代的对象按字符串解析。
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(init) {
+        let symbol = v8::Symbol::get_iterator(scope);
+        let Some(iterator) = object.get(scope, symbol.into()) else { return };
+        if iterator.is_null_or_undefined() {
+            let Some(text) = init.to_string(scope) else { return };
+            init = text.into();
+        }
+    } else if !init.is_undefined() {
+        let Some(text) = init.to_string(scope) else { return };
+        init = text.into();
+    }
+    let in_window = matches!(crate::context_bootstrap::exposed_interfaces::current_realm_kind(scope), None | Some(crate::context_bootstrap::exposed_interfaces::RealmKind::Window));
+    if init.is_string() && !in_window {
+        throw_type_error(scope, "DOMMatrix can't be constructed with strings on workers.");
+        return;
+    }
     if args.length() > 0
-        && !args.get(0).is_undefined()
-        && !apply_dom_matrix_init(scope, args.this(), args.get(0))
+        && !init.is_undefined()
+        && !apply_dom_matrix_init(scope, args.this(), init)
     {
         return;
     }
@@ -108,13 +126,9 @@ fn dom_matrix_from_matrix_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let Some(components) = dom_matrix_argument_components(scope, &args, 0) else { return };
     let matrix = build_dom_matrix_identity_object(scope);
-    if args.length() > 0
-        && !args.get(0).is_undefined()
-        && !apply_dom_matrix_init(scope, matrix, args.get(0))
-    {
-        return;
-    }
+    set_dom_matrix_components(scope, matrix, components);
     rv.set(matrix.into());
 }
 
@@ -123,13 +137,9 @@ fn dom_matrix_readonly_from_matrix_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    let Some(components) = dom_matrix_argument_components(scope, &args, 0) else { return };
     let matrix = build_dom_matrix_readonly_identity_object(scope);
-    if args.length() > 0
-        && !args.get(0).is_undefined()
-        && !apply_dom_matrix_init(scope, matrix, args.get(0))
-    {
-        return;
-    }
+    set_dom_matrix_components(scope, matrix, components);
     rv.set(matrix.into());
 }
 

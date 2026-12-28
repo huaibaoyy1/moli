@@ -8,7 +8,7 @@ pub(crate) enum CustomElementDefineError {
     ConstructorNotConstructable,
     InvalidPrototype,
     InvalidCallback(&'static str),
-    InvalidSequence(&'static str),
+    InvalidSequence,
     PendingException,
 }
 
@@ -27,7 +27,7 @@ impl CustomElementDefineError {
                 "Custom element definition is already running".to_owned()
             }
             Self::ConstructorNotConstructable => {
-                "Custom element constructor is not constructable".to_owned()
+                "constructor argument is not a constructor".to_owned()
             }
             Self::InvalidPrototype => {
                 "Custom element constructor prototype must be an object".to_owned()
@@ -35,9 +35,7 @@ impl CustomElementDefineError {
             Self::InvalidCallback(callback_name) => {
                 format!("Custom element callback `{callback_name}` must be a function")
             }
-            Self::InvalidSequence(property_name) => {
-                format!("Custom element `{property_name}` must be an iterable")
-            }
+            Self::InvalidSequence => "The provided value cannot be converted to a sequence.".to_owned(),
             Self::PendingException => "Custom element definition threw an exception".to_owned(),
         }
     }
@@ -52,7 +50,7 @@ impl CustomElementDefineError {
             Self::ConstructorNotConstructable
             | Self::InvalidPrototype
             | Self::InvalidCallback(_)
-            | Self::InvalidSequence(_)
+            | Self::InvalidSequence
             | Self::PendingException => "TypeError",
         }
     }
@@ -62,7 +60,7 @@ impl CustomElementDefineError {
             Self::ConstructorNotConstructable
             | Self::InvalidPrototype
             | Self::InvalidCallback(_)
-            | Self::InvalidSequence(_) => Some(self.message()),
+            | Self::InvalidSequence => Some(self.message()),
             Self::InvalidName(_)
             | Self::NameAlreadyDefined(_)
             | Self::ConstructorAlreadyRegistered

@@ -728,6 +728,10 @@ fn new_service_worker_lifecycle_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     kind: ServiceWorkerLifecycleEventKind,
 ) -> v8::Local<'s, v8::Object> {
+    // Chrome 派发的 install 事件是 InstallEvent，activate 仍是 ExtendableEvent。
+    if matches!(kind, ServiceWorkerLifecycleEventKind::Install) {
+        return new_service_worker_event_wrapper(scope, "InstallEvent", kind.as_str()).expect("intrinsic InstallEvent should initialize").1;
+    }
     super::super::global_scope::new_service_worker_extendable_event(scope, kind.as_str())
         .expect("intrinsic ExtendableEvent should initialize")
 }
@@ -898,6 +902,8 @@ fn new_service_worker_notification_event<'s>(
     let action = v8_string(scope, &event.action).unwrap_or_else(|| v8::String::empty(scope));
     set_private_value(scope, state, SERVICE_WORKER_EVENT_NOTIFICATION_SLOT, notification.into());
     set_private_value(scope, state, SERVICE_WORKER_EVENT_ACTION_SLOT, action.into());
+    let reply = v8::null(scope).into();
+    set_private_value(scope, state, SERVICE_WORKER_EVENT_REPLY_SLOT, reply);
     Some(wrapper)
 }
 
@@ -1004,6 +1010,11 @@ fn push_message_data_text_callback<'s>(
         return;
     };
     rv.set(value.into());
+}
+
+fn push_message_data_blob_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(bytes) = push_message_data_bytes_from_this(scope, args.this()) else { return };
+    if let Some(blob) = crate::blob::build_blob_object(scope, bytes, String::new()) { rv.set(blob.into()); }
 }
 
 fn push_message_data_json_callback<'s>(
@@ -1114,8 +1125,7 @@ fn new_service_worker_fetch_request<'s>(
         request,
         event.request.is_reload,
     );
-    let request_signal_id = request
-        .get(scope, v8str(scope, "signal").into())
+    let request_signal_id = crate::network_host::request_signal_value(scope, request)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .and_then(|signal| worker_abort_signal_id(scope, signal));
     Some((request, request_signal_id))

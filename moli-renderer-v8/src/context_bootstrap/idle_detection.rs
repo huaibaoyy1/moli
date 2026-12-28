@@ -260,7 +260,7 @@ fn validate_idle_options<'s>(
     value: v8::Local<'s, v8::Value>,
 ) -> Result<(), String> {
     let options =
-        webidl::dictionary_value(value, webidl::Context::argument("IdleDetector.start", 1))
+        webidl::dictionary_value(value, "IdleOptions", webidl::Context::argument("IdleDetector.start", 1))
             .map_err(|error| error.to_string())?;
     let Some(options) = options else {
         return Ok(());
@@ -283,7 +283,7 @@ fn validate_idle_options<'s>(
     .map_err(|error| error.to_string())?
     .0;
     if threshold < MINIMUM_IDLE_THRESHOLD_MS {
-        return Err("Minimum threshold is 1 minute.".to_owned());
+        return Err("Failed to execute 'start' on 'IdleDetector': Minimum threshold is 1 minute.".to_owned());
     }
     Ok(())
 }

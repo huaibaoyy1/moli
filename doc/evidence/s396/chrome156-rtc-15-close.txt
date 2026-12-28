@@ -1,0 +1,27 @@
+è¿žä¸Š connected,connected,connected,connected,connected,open,open
+bS closed
+å…³åŽåŒæ­¥ connected,connected,connected,connected,connected,open,open b=closed,closed,closed
+nclosing
+nclose connected,connected,connected,connected,connected,open,closed
+cclosing
+cerr connected,connected,connected,connected,connected,closed,closed
+cclose connected,connected,connected,connected,connected,closed,closed
+S closed,connected,connected,connected,connected,closed,closed
+D closed,closed,connected,connected,connected,closed,closed
+300ms closed,closed,connected,connected,connected,closed,closed è¯ä¹¦ 0
+å†å»º connecting 1
+å†å»ºåŽ connecting stable
+xopen 3
+close åŽ closing 6
+rmsg å°¾
+rclosing closing
+xclose
+rclose closed
+è®¡æ•° [{"id":"D4","type":"data-channel","bytesReceived":0,"bytesSent":0,"dataChannelIdentifier":1,"label":"m","messagesReceived":0,"messagesSent":0,"protocol":"","state":"open"},{"id":"P","type":"peer-connection","dataChannelsClosed":1,"dataChannelsOpened":2}]
+å¤ç”¨ç¼–å· 3
+buf 12
+low 0
+é‡å¤å…³é—­ open
+æœªè¿ž [null,[],[],null,[],"new","new",null]
+gathering,complete 1 true false
+closed,closed,complete,complete,true

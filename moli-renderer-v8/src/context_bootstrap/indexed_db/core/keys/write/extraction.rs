@@ -60,7 +60,7 @@ fn extract_key_from_string_key_path<'s>(
         .and_then(|value| parse_idb_key(scope, value).ok().flatten())
 }
 
-fn value_at_string_key_path<'s>(
+pub(super) fn value_at_string_key_path<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
     key_path: &str,
@@ -89,8 +89,7 @@ pub(in crate::context_bootstrap::indexed_db) fn derive_object_store_key_from_val
     store: v8::Local<'s, v8::Object>,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<Key> {
-    let key_path = store
-        .get(scope, v8str(scope, "keyPath").into())
+    let key_path = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value))?;
     extract_index_keys_from_value(scope, value, &key_path, false)
         .into_iter()

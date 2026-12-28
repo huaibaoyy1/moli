@@ -11,7 +11,7 @@ use moli_webidl_callback::invoke_webidl_callback_function;
 
 use super::TrustedTypeKind;
 use crate::{
-    util::{context_host_ptr_from_global_bridge, get_private_value, v8str},
+    util::{context_host_ptr_from_global_bridge, get_private_value, throw_type_error, v8str},
     v8_traced_webidl_callback::V8TracedWebIdlCallbackFunction,
     webidl,
     window_webidl_callback::{
@@ -24,6 +24,9 @@ use crate::{
 struct TrustedTypePolicyOptionsMembers {
     #[webidl(name = "createHTML", converter = "callback_function")]
     create_html: Option<webidl::WebIdlCallbackFunction>,
+    /// 只校验类型：Chrome 会读取该成员，但目前没有公开使用它的方法。
+    #[webidl(name = "createParserOptions", converter = "callback_function")]
+    _create_parser_options: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(name = "createScript", converter = "callback_function")]
     create_script: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(name = "createScriptURL", converter = "callback_function")]
@@ -66,6 +69,10 @@ pub(super) fn parse_policy_callback_carriers<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     options: v8::Local<'s, v8::Value>,
 ) -> Option<TrustedTypePolicyCallbackCarriers<'s>> {
+    if !options.is_null_or_undefined() && !options.is_object() {
+        throw_type_error(scope, "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': The provided value is not of type 'TrustedTypePolicyOptions'.");
+        return None;
+    }
     let members = match webidl::parse_dictionary::<TrustedTypePolicyOptionsMembers>(
         scope,
         options,
@@ -163,6 +170,12 @@ fn invoke_and_convert_policy_callback<'s>(
     let result = callback.call(scope, receiver, arguments).ok_or(())?;
     if result.is_null() || result.is_undefined() {
         return Ok(None);
+    }
+    if result.is_symbol() {
+        let method = kind.create_method_name();
+        let callback_name = format!("C{}Callback", &method[1..]);
+        throw_type_error(scope, &format!("Failed to execute 'invoke' on '{callback_name}': Failed to execute '{method}' on 'TrustedTypePolicy': Cannot convert a Symbol value to a string"));
+        return Err(());
     }
     let context = webidl::Context::member("TrustedTypePolicy callback", "return value");
     let converted = match kind {

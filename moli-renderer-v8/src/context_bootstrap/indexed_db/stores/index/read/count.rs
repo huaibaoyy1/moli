@@ -17,11 +17,9 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_count_callback<'s>(
         return;
     };
     let index = args.this();
-    let Some((request, transaction, store_name, index_info)) = create_index_request(scope, index)
-    else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+    if !require_index(scope, index) {
         return;
-    };
+    }
     let query_value = parsed.query.unwrap_or_else(|| v8::undefined(scope).into());
     let query = match parse_key_or_range(scope, query_value) {
         Ok(query) => query,
@@ -29,6 +27,9 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_count_callback<'s>(
             crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
+    };
+    let Some((request, transaction, store_name, index_info)) = create_index_request(scope, index) else {
+        return;
     };
     if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_STARTED_SLOT)
         .unwrap_or(false)
@@ -45,7 +46,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_count_callback<'s>(
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+        debug_assert!(false, "started transactions carry a backend handle");
         return;
     };
     match scan_index_entries(scope, handle, &store_name, &index_info, query.as_ref()) {

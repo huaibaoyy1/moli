@@ -1,3 +1,4 @@
+use super::check::GENERATED_KEY_NOT_INSERTED;
 use super::*;
 
 pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
@@ -8,13 +9,12 @@ pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
     value: v8::Local<'s, v8::Value>,
     explicit_key: Option<Key>,
 ) -> Result<PreparedObjectStoreWrite<'s>, PreparedObjectStoreWriteError> {
-    let key_path = store
-        .get(scope, v8str(scope, "keyPath").into())
+    let key_path = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value));
     let auto_increment = object_bool_property(scope, store, "autoIncrement").unwrap_or(false);
     if key_path.is_some() && explicit_key.is_some() {
         return Err(PreparedObjectStoreWriteError::DomException {
-            message: "Failed to execute the operation: the store uses in-line keys and does not accept a key argument.",
+            message: "The object store uses in-line keys and the key parameter was provided.",
             name: "DataError",
         });
     }
@@ -28,7 +28,7 @@ pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
             }
             if !auto_increment {
                 return Err(PreparedObjectStoreWriteError::DomException {
-                    message: "Failed to execute the operation: the value does not contain the object store keyPath.",
+                    message: "Evaluating the object store's key path did not yield a value.",
                     name: "DataError",
                 });
             }
@@ -37,8 +37,8 @@ pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
                     .map_err(PreparedObjectStoreWriteError::Backend)?;
             let KeyPath::String(key_path) = key_path else {
                 return Err(PreparedObjectStoreWriteError::DomException {
-                    message: "Failed to execute the operation: compound keyPath stores cannot accept generated inline keys.",
-                    name: "InvalidAccessError",
+                    message: GENERATED_KEY_NOT_INSERTED,
+                    name: "DataError",
                 });
             };
             let value = inject_key_path_into_value(scope, value, &key_path, &generated_key)?;
@@ -50,7 +50,7 @@ pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
         None => {
             if explicit_key.is_none() && !auto_increment {
                 return Err(PreparedObjectStoreWriteError::DomException {
-                    message: "Failed to execute the operation: a key is required for stores without autoIncrement.",
+                    message: "The object store uses out-of-line keys and has no key generator and the key parameter was not provided.",
                     name: "DataError",
                 });
             }

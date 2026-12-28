@@ -35,7 +35,8 @@ fn base64_decode(s: &str) -> std::result::Result<Vec<u8>, ()> {
         .bytes()
         .filter(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0c))
         .collect::<Vec<_>>();
-    if compact.len() % 4 == 1 {
+    // 可以整体省略填充符；一旦写了 `=`，去掉空白后的长度必须凑满四的倍数。
+    if compact.ends_with(b"=") && compact.len() % 4 != 0 {
         return Err(());
     }
     FORGIVING_BASE64.decode(compact).map_err(|_| ())
@@ -104,5 +105,19 @@ mod tests {
         assert_eq!(base64_decode("YQ==").unwrap(), b"a");
         assert_eq!(base64_decode(" Y\tQ\n==\r").unwrap(), b"a");
         assert!(base64_decode("Y").is_err());
+    }
+
+    #[test]
+    fn base64_decode_requires_complete_padding_when_present() {
+        for input in ["ab=", "a b \n=\t", "YWJjYQ=", "ab===", "ab=c", "YQ=\u{000b}="] {
+            assert!(base64_decode(input).is_err(), "{input:?}");
+        }
+        // 末尾未用到的非零比特仍然允许，与是否写填充符无关。
+        for input in ["ab", "ab==", "a\x0cb= ="] {
+            assert_eq!(base64_decode(input).unwrap(), b"i", "{input:?}");
+        }
+        for input in ["YWI", "YWI="] {
+            assert_eq!(base64_decode(input).unwrap(), b"ab", "{input:?}");
+        }
     }
 }

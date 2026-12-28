@@ -48,6 +48,51 @@ fn document_string_setter<'s>(
     set_private_value(scope, receiver, &key, value.into());
 }
 
+/// `fgColor`、`bgColor` 等旧属性：读写 `<body>` 上对应的内容属性，`data` 为内容属性名；没有 body 时读为空串、写入无效。
+fn document_body_color_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    let name = args.data().to_rust_string_lossy(scope);
+    let runtime = unsafe { &*runtime_ptr };
+    let value = runtime.dom_host().document_body_handle_for_document(handle).and_then(|body| runtime.dom_host().get_attribute_ns(body, None, &name).map(|value| value.to_string())).unwrap_or_default();
+    rv.set(v8_string(scope, &value).unwrap_or_else(|| v8::String::empty(scope)).into());
+}
+
+fn document_body_color_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    // `[LegacyNullToEmptyString]`。
+    let value = if args.get(0).is_null() { String::new() } else { let Some(value) = args.get(0).to_string(scope) else { return }; value.to_rust_string_lossy(scope) };
+    let name = args.data().to_rust_string_lossy(scope);
+    if let Some(body) = unsafe { &*runtime_ptr }.dom_host().document_body_handle_for_document(handle) { crate::native_bridge::element::set_reflected_attribute(scope, runtime_ptr, body, &name, &value); }
+}
+
+/// 没有窗口的文档不能用画中画；其余按画像配置，默认可用。
+fn document_picture_in_picture_enabled_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    if !unsafe { &*runtime_ptr }.document_has_browsing_context(handle) { rv.set_bool(false); return; }
+    match crate::fingerprint_profile::field(scope, "document", "pictureInPictureEnabled") { Some(value) => rv.set(value), None => rv.set_bool(true) }
+}
+
+/// 网页改写过的 XML 版本。
+const DOCUMENT_XML_VERSION_SLOT: &str = "__moliDocumentXmlVersion";
+
+/// `xmlVersion`：HTML 文档为 null，XML 文档默认 `1.0`。
+fn document_xml_version_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    if crate::native_bridge::document::is_html_document(unsafe { &*runtime_ptr }, handle) { rv.set_null(); return; }
+    let value = get_private_value(scope, args.this(), DOCUMENT_XML_VERSION_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "1.0").into());
+    rv.set(value);
+}
+
+fn document_xml_version_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    // 可为空的字符串：null 与 undefined 按空串处理。
+    let value = if args.get(0).is_null_or_undefined() { v8::String::empty(scope) } else { let Some(value) = args.get(0).to_string(scope) else { return }; value };
+    let text = value.to_rust_string_lossy(scope);
+    let reason = if text != "1.0" || crate::native_bridge::document::is_html_document(unsafe { &*runtime_ptr }, handle) { format!("This document does not support the XML version '{text}'.") }
+        else { set_private_value(scope, args.this(), DOCUMENT_XML_VERSION_SLOT, value.into()); return };
+    crate::context_bootstrap::throw_dom_exception_value(scope, &format!("Failed to set the 'xmlVersion' property on 'Document': {reason}"), "NotSupportedError");
+}
+
 /// 读取 Document 的布尔 backing 值；参数为当前作用域、回调参数和返回槽，返回布尔值；非法 receiver 抛 TypeError。
 fn document_bool_getter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -140,17 +185,23 @@ fn document_object_getter<'s>(
         return;
     };
     let key = args.data().to_rust_string_lossy(scope);
-    if let Some(value) = get_private_value(scope, receiver, &key) {
+    if let Some(value) = document_object(scope, receiver, &key) {
         rv.set(value);
-        return;
     }
-    let interface = match key.as_str() {
+}
+
+/// 文档持有的单例对象（`timeline`、`featurePolicy`、`fragmentDirective`），首次读取时创建；失败时已抛出异常。
+pub(crate) fn document_object<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, key: &str) -> Option<v8::Local<'s, v8::Value>> {
+    if let Some(value) = get_private_value(scope, receiver, key) {
+        return Some(value);
+    }
+    let interface = match key {
         "featurePolicy" => "PermissionsPolicy",
         "timeline" => "DocumentTimeline",
         "fragmentDirective" => "FragmentDirective",
         _ => {
             throw_type_error(scope, "Unknown Document object property");
-            return;
+            return None;
         }
     };
     let object = v8::Object::new(scope);
@@ -159,13 +210,13 @@ fn document_object_getter<'s>(
     }
     if let Err(error) = web_api_interfaces::initialize(scope, object, interface) {
         throw_type_error(scope, &format!("Failed to create {interface}: {error}"));
-        return;
+        return None;
     }
     if key == "featurePolicy" && let Some((runtime, handle)) = document_receiver_runtime_and_handle(scope, receiver) {
         bind_feature_policy_origin(scope, object, runtime, handle);
     }
-    set_private_value(scope, receiver, &key, object.into());
-    rv.set(object.into());
+    set_private_value(scope, receiver, key, object.into());
+    Some(object.into())
 }
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable, receiver)]
@@ -192,7 +243,7 @@ struct DocumentCompositePrototypeDeclaration {
     document_element: (),
     #[webapi(accessor_property = "xmlEncoding", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Document"))]
     xml_encoding: (),
-    #[webapi(accessor_property = "xmlVersion", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(accessor_property = "xmlVersion", getter = document_xml_version_getter, setter = document_xml_version_setter)]
     xml_version: (),
     #[webapi(accessor_property = "xmlStandalone", getter = document_bool_getter, setter = document_bool_setter, data = crate::util::v8str(scope, "xmlStandalone"))]
     xml_standalone: (),
@@ -238,15 +289,15 @@ struct DocumentCompositePrototypeDeclaration {
     anchors: (),
     #[webapi(accessor_property, getter = crate::native_bridge::document::document_applets_getter_function)]
     applets: (),
-    #[webapi(accessor_property, getter = document_string_getter, setter = document_string_setter, data = crate::util::v8str(scope, "fgColor"))]
+    #[webapi(accessor_property, getter = document_body_color_getter, setter = document_body_color_setter, data = crate::util::v8str(scope, "text"))]
     fg_color: (),
-    #[webapi(accessor_property = "linkColor", getter = document_string_getter, setter = document_string_setter, data = crate::util::v8str(scope, "linkColor"))]
+    #[webapi(accessor_property = "linkColor", getter = document_body_color_getter, setter = document_body_color_setter, data = crate::util::v8str(scope, "link"))]
     link_color: (),
-    #[webapi(accessor_property = "vlinkColor", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(accessor_property = "vlinkColor", getter = document_body_color_getter, setter = document_body_color_setter, data = crate::util::v8str(scope, "vlink"))]
     vlink_color: (),
-    #[webapi(accessor_property = "alinkColor", getter = document_string_getter, setter = document_string_setter, data = crate::util::v8str(scope, "alinkColor"))]
+    #[webapi(accessor_property = "alinkColor", getter = document_body_color_getter, setter = document_body_color_setter, data = crate::util::v8str(scope, "alink"))]
     alink_color: (),
-    #[webapi(accessor_property = "bgColor", getter = document_string_getter, setter = document_string_setter, data = crate::util::v8str(scope, "bgColor"))]
+    #[webapi(accessor_property = "bgColor", getter = document_body_color_getter, setter = document_body_color_setter, data = crate::util::v8str(scope, "bgcolor"))]
     bg_color: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::document_all_runtime_getter)]
     all: (),
@@ -266,9 +317,9 @@ struct DocumentCompositePrototypeDeclaration {
     prerendering: (),
     #[webapi(accessor_property, getter = document_object_getter, data = crate::util::v8str(scope, "featurePolicy"))]
     feature_policy: (),
-    #[webapi(accessor_property = "webkitVisibilityState", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(accessor_property = "webkitVisibilityState", getter = crate::native_bridge::document::document_visibility_state_getter_function)]
     webkit_visibility_state: (),
-    #[webapi(accessor_property = "webkitHidden", getter = document_bool_getter, data = crate::util::v8str(scope, "webkitHidden"))]
+    #[webapi(accessor_property = "webkitHidden", getter = crate::native_bridge::document::document_hidden_getter_function)]
     webkit_hidden: (),
     #[webapi(accessor_property = "onbeforecopy", getter = crate::native_bridge::element::document_event_handler_getter_function, setter = crate::native_bridge::element::document_event_handler_setter_function, data = v8str(scope, "onbeforecopy"))]
     onbeforecopy: (),
@@ -312,7 +363,7 @@ struct DocumentCompositePrototypeDeclaration {
     root_element: (),
     #[webapi(accessor_property = "activeViewTransition", getter = crate::context_bootstrap::document_active_view_transition_getter)]
     active_view_transition: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "Document::pictureInPictureEnabled"))]
+    #[webapi(accessor_property, getter = document_picture_in_picture_enabled_getter)]
     picture_in_picture_enabled: (),
     #[webapi(accessor_property = "onabort", getter = crate::native_bridge::element::document_event_handler_getter_function, setter = crate::native_bridge::element::document_event_handler_setter_function, data = v8str(scope, "onabort"))]
     onabort: (),
@@ -544,7 +595,7 @@ struct DocumentCompositePrototypeDeclaration {
     capture_events: (),
     #[webapi(method = "caretPositionFromPoint", length = 2, callback = crate::native_bridge::document::node_document_caret_position_from_point_callback)]
     caret_position_from_point: (),
-    #[webapi(method = "caretRangeFromPoint", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method = "caretRangeFromPoint", length = 0, callback = crate::native_bridge::document::node_document_caret_range_from_point_callback)]
     caret_range_from_point: (),
     #[webapi(method, length = 0, callback = crate::native_bridge::document::document_obsolete_noop_callback)]
     clear: (),
@@ -594,7 +645,7 @@ struct DocumentCompositePrototypeDeclaration {
     exit_picture_in_picture: (),
     #[webapi(method = "exitPointerLock", length = 0, callback = crate::native_bridge::pointer_lock::document_exit_pointer_lock_callback)]
     exit_pointer_lock: (),
-    #[webapi(method, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method, length = 0, callback = document_get_animations_callback)]
     get_animations: (),
     #[webapi(method = "getElementById", length = 1, callback = crate::native_bridge::document::node_get_element_by_id_callback)]
     get_element_by_id: (),
@@ -612,7 +663,7 @@ struct DocumentCompositePrototypeDeclaration {
     has_focus: (),
     #[webapi(method = "hasStorageAccess", length = 0, returns_promise, callback = crate::native_bridge::document::node_document_has_storage_access_callback)]
     has_storage_access: (),
-    #[webapi(method = "hasUnpartitionedCookieAccess", length = 0, returns_promise, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
+    #[webapi(method = "hasUnpartitionedCookieAccess", length = 0, returns_promise, callback = crate::native_bridge::document::node_document_has_storage_access_callback)]
     has_unpartitioned_cookie_access: (),
     #[webapi(method = "importNode", length = 1, callback = crate::native_bridge::document::node_import_node_callback)]
     import_node: (),
@@ -654,6 +705,8 @@ struct DocumentCompositePrototypeDeclaration {
     writeln: (),
     #[webapi(accessor_property, getter = document_object_getter, data = crate::util::v8str(scope, "fragmentDirective"))]
     fragment_directive: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(accessor_property = "modelContext", getter = crate::context_bootstrap::document_model_context_getter)]
     model_context: (),
     #[webapi(accessor_property = "onpointerrawupdate", getter = crate::native_bridge::element::document_event_handler_getter_function, setter = crate::native_bridge::element::document_event_handler_setter_function, data = v8str(scope, "onpointerrawupdate"))]
@@ -670,4 +723,10 @@ struct DocumentCompositePrototypeDeclaration {
     onscrollsnapchanging: (),
     #[webapi(method, length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "Document"))]
     aria_notify: (),
+}
+
+/// `Document.getAnimations()`：文档内有效的脚本动画，按创建先后。
+fn document_get_animations_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some((_, document)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
+    rv.set(crate::context_bootstrap::animations_in_root(scope, document).into());
 }

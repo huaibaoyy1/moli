@@ -1,5 +1,91 @@
 # Moli 更新与维护记录
 
+## 2026-12-28 / S395～S396 清除内部残留、标准接口改用 Rust、WebRTC 应答方（arm64 SDK 已验收）
+
+**网页察觉不到引擎内部动作**
+
+- 页面抛错或 Promise 被拒绝且没有处理时，不再读取错误的 `stack`、`name`、`message`，也不再调用网页的 `Error.prepareStackTrace`。以前会读，反调试脚本能据此识别。
+- `console.log` 等方法按 Chrome 的规则转换参数：错误、函数、日期、正则调用 `toString`，普通对象只读 `Symbol.toStringTag`，代理对象不碰。
+- 解析 HTML/XML、读画布尺寸、流排队、取消请求、注册自定义元素、按需安装接口时，不再经过网页可以改写的成员。
+- 去掉残留的内部名字：弹窗包装变量、推送地址、自造的报错文字，以及 Chrome 没有的成员。
+
+**标准接口改用 Rust**
+
+- `AudioWorklet`、`URLPattern`、`Observable`、正文读取、字符串定时器等不再内嵌 JS。`huaibao` 与 `workerGlobalCount` 是自有扩展，保持不变。
+
+**会影响结果的缺陷**
+
+- IndexedDB：两个事务交叉时，后结束的事务会用旧数据盖掉已经提交的写入；`close()` 不等未完成的事务，紧接着升级版本会丢数据。两处都已修正。升级取消时，版本、仓库与索引名单会恢复。
+- 事件处理函数统一按登记先后执行；`<body>` 上的窗口事件对窗口生效。
+
+**补齐的能力**
+
+- WebRTC 应答方：两个本地连接可以走完协商、接通和数据通道收发。全部由引擎模拟，不访问网卡，不发出网络请求。
+- 位图与离屏画布可以在线程间转移；`ImageData` 支持 `float16`；补齐 `VideoFrame`、`AudioData`、编解码器状态、媒体密钥、录制、支付与投屏接口的参数检查和状态变化。
+- 对话框的开关事件与 `requestClose`、`parseHTML`、ARIA 元素引用、元素级视图过渡、动画范围、键范围查询。
+- 报错文字、参数检查次序、选项字典的读取次序按 Chrome 156 对齐。
+
+**对现有脚本的影响**
+
+- 公开配置、API 与 ABI 没有变化，使用手册无需改动。
+- 宿主执行的脚本抛错时仍附带堆栈；网页设置过 `Error.prepareStackTrace` 时不附带。网页自身异常的日志只有消息与位置，没有堆栈。
+- 开发版 exe 默认也不再提供 WebMCP 接口，与 Chrome 一致。
+
+**性能**：与 2026-12-27 的包交替运行，取中位数。DOM 与事件微基准最多慢 2%，画布 `fillRect` 快约一半。
+
+**已知差异**：编解码器不产生编码结果，见 [DEBT.md](../../PLAN/DEBT.md)。
+
+**验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S396。
+
+**未验证**：linux-x64 与 Windows 未编译；音频归属脚本未跑；开发版 exe 未用最终代码重编。
+
+## 2026-12-27 / S394 剔除内部属性、补齐 Trusted Types、开发版日志（arm64 SDK 已验收）
+
+- 网页不再能看到 Moli 的内部属性。以前画布用过 `getContext`、脚本插入页面、元素设过 `onclick` 之后，元素上会留下 `__moli…` 属性；现在全部存在网页看不到的地方。`window.huaibao` 不变。
+- 对象自己身上不再有 Chrome 没有的属性：iframe 文档的 `write`、`open`、`close`，`new DOMException()` 的 `stack`，脱离文档的节点的类型标签，IndexedDB 原型上的事件方法，Worker 里只属于窗口的成员。脱离文档的文本、注释、片段、影子根改用标准原型。
+- `document.adoptedStyleSheets` 与影子根的同名属性改成和 Chrome 一样的可观察数组：始终是同一个对象，整体赋值只替换内容，可以赋任意可迭代对象。
+- 要求 Trusted Types 的页面，属性写入、`document.write`、`iframe.srcdoc`、`embed.src`、`object.data`、SVG 脚本地址等入口现在都会检查；`createPolicy` 的重名、禁用名、报错文字与 Chrome 一致。
+- 实现 `Element.setHTML`、`ShadowRoot.setHTML`，配置名改为 `replaceWithChildrenElements`。
+- 事件：`onclick` 等处理函数与 `addEventListener` 按登记先后执行；不再调用 Chrome 不认识的 `on…` 属性；`<body onresize>` 这类写法对窗口生效。引擎不再读取网页能看到的 `onload`、`document.body`、`URLSearchParams`。
+- 没有颜色表的占位 GIF（常见的 1×1 透明图）算加载成功，以前误报 `error`。
+- 对现有脚本的影响：
+  - 公开配置、API 与 ABI 没有变化。
+  - `onclick` 不再总是第一个执行；依赖旧顺序的脚本需要调整。
+  - 网页自己 `new` 出来的 `DOMException` 没有 `stack`，与 Chrome 相同；引擎抛出的仍有。
+  - 赋给 `adoptedStyleSheets` 的数组不再被直接采用，之后改原数组不影响页面，要改 `document.adoptedStyleSheets` 本身。
+- 开发版 exe 可以记录 JS 每一步的取值，用法见[对照手册](CHROME_DIFF_HANDBOOK.md)。正式 DLL 不含这些代码。
+- 性能（与上一版交替运行取中位数）：打开网页、新建页面、启动 Worker、内存都在波动范围内；`script.src`、`onclick`、`srcdoc` 三类属性每次写入多 1～2 微秒，是新增的安全检查。
+- 已知差异：见 [DEBT.md](../../PLAN/DEBT.md)。
+- 未验证：linux-x64 与 Windows 未编译。
+
+## 2026-12-27 / S393 升级 V8 158 与 Temporal 精度（arm64 SDK 已验收）
+
+- 新行为：
+  - JS 引擎由 V8 15.2 升到 15.8.62.23。
+  - `Temporal.Now` 不再给出未取整的纳秒：普通页面按 100 微秒、跨源隔离页面按 5 微秒取整，页面与 Worker 相同；`Date` 与 Chrome 一样按 5 微秒档取整后再截到毫秒。
+- 对现有脚本的影响：公开配置、API 与 ABI 没有变化。大小可变的 `ArrayBuffer` 行为不变。
+- 验收：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S393。
+- 性能（与升级前的 S392 包交替运行，取中位数）：
+  - 纯 JS 计算、JSON、正则、排序持平（±4% 以内）；首次启动 40.1 → 37.7 ms，新建页面 10.2 → 9.9 ms，20 个网页内存 335 → 341 MB，均在波动范围内或接近。
+  - 原生接口单次略慢：`firstChild` 0.70 → 0.85 µs，`createElement` 7.4 → 7.8 µs，`document.all.length` 5.9 → 7.2 µs，`dispatchEvent` 54.7 → 57.7 µs；`id`、`getAttribute`、`getElementById` 持平。
+  - 4000 节点网页打开 104.4 → 107.5 ms（慢约 3%），小网页持平。
+- 已知差异：两条报错文字与 Chrome 156 不同、不支持 `import text`，见 [DEBT.md](../../PLAN/DEBT.md)。
+- 未验证：linux-x64 与 Windows 未编译。
+
+## 2026-12-27 / S392 移植上游 8 处兼容性修复（arm64 SDK 已验收）
+
+- 新行为：
+  - `document.all` 是实时集合，每次返回同一对象，不再每次重扫整个文档。
+  - 赋值 `location` 后、新文档提交前，`location` 仍是当前文档的地址；期间用 `pushState` 等新增的历史条目会保留。
+  - `new Worker` 遵守文档的 `worker-src` 及回退指令，被拒绝时异步派发 `error`；策略含 `'strict-dynamic'` 时放行。
+  - `PerformanceObserver.supportedEntryTypes` 每次返回同一个冻结数组；`atob` 拒绝不完整的填充。
+  - 视频、音频首个请求带 `Range: bytes=0-`，`Accept-Encoding` 为 `identity`；样式表声明的字体以样式表地址为 `Referer`。
+  - Linux 上描述符编号超过 1024 时，libcurl 建立的连接不再失败。
+- 对现有脚本的影响：在 `page.evaluate` 里直接赋值 `location` 仍不会发出请求（见 [DEBT.md](../../PLAN/DEBT.md)）；此前读地址会得到新地址，现在得到原地址。不要靠地址变化判断跳转成功，请用 `goto` 或在 `setTimeout` 里赋值。
+- 使用手册：公开配置、API 与 ABI 没有变化。
+- 验收与性能：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S392。
+- 未验证：linux-x64 与 Windows 未编译。
+
 ## 2026-12-22 / S388 第二批 Chrome 154 差异、`addInitScript` 范围与单元测试
 
 - 问题与原因：第二份差异清单（[S388-missing-batch2-triage.md](../../PLAN/S388-missing-batch2-triage.md)）的甲类各项，以及跑通 renderer 单元测试后新发现的偏差。单测此前没有执行过，上游测试的不少期望值也不是 Chrome 154 的行为。

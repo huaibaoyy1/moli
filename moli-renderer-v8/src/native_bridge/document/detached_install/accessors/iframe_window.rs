@@ -46,6 +46,7 @@ pub(super) fn build_detached_iframe_content_window<'s>(
         .bind(scope)
         .ok()?;
     set_document_associated_window(scope, document, window);
+    crate::context_bootstrap::set_window_parent_object(scope, window, parent);
     crate::network_host::install_fetch_constructors_for_base_url(scope, window, base_url);
     install_detached_iframe_window_messaging(scope, window);
     install_detached_iframe_get_computed_style(scope, window, iframe);
@@ -56,7 +57,6 @@ fn detached_iframe_parent_window<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     iframe: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    detached_owner_document_object(scope, iframe)?
-        .get(scope, v8str(scope, "defaultView").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    let document = detached_owner_document_object(scope, iframe)?;
+    crate::native_bridge::document::document_window(scope, document)
 }

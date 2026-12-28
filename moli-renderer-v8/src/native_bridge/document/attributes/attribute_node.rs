@@ -2,6 +2,7 @@ use super::*;
 use crate::custom_elements;
 use crate::dom::native::Attribute;
 use crate::native_bridge::element::{
+    check_attribute_write_on_object,
     remove_live_element_attribute_appending_to_current_reaction_queue,
     remove_live_element_attribute_ns_appending_to_current_reaction_queue,
     set_live_element_attribute_appending_to_current_reaction_queue,
@@ -131,6 +132,14 @@ pub(in crate::native_bridge::document) fn live_set_attribute_node<'s>(
         return Some(v8::undefined(scope).into());
     }
 
+    if owner.is_none() {
+        let undefined = v8::undefined(scope).into();
+        let checked = check_attribute_write_on_object(scope, element, metadata.namespace_uri.as_deref(), &metadata.local_name, undefined, metadata.value.clone(), "Failed to execute 'setAttributeNode' on 'Element'");
+        let Some(value) = checked else {
+            return Some(v8::undefined(scope).into());
+        };
+        metadata.value = value;
+    }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object(scope, element) else {
         return Some(v8::null(scope).into());
     };
@@ -345,6 +354,14 @@ pub(in crate::native_bridge::document) fn detached_native_set_attribute_node<'s>
         return Some(v8::undefined(scope).into());
     }
 
+    if owner.is_none() {
+        let undefined = v8::undefined(scope).into();
+        let checked = check_attribute_write_on_object(scope, element, metadata.namespace_uri.as_deref(), &metadata.local_name, undefined, metadata.value.clone(), "Failed to execute 'setAttributeNode' on 'Element'");
+        let Some(value) = checked else {
+            return Some(v8::undefined(scope).into());
+        };
+        metadata.value = value;
+    }
     let old = if metadata.namespace_uri.is_some() {
         native_attr_object_by_namespace(
             scope,

@@ -12,7 +12,7 @@ use super::super::super::{
     throw_dom_exception, validate_attribute_name, validate_qualified_name_and_namespace,
 };
 use super::super::{
-    element_has_attribute, remove_live_element_attribute_appending_to_current_reaction_queue,
+    check_attribute_write, element_has_attribute, remove_live_element_attribute_appending_to_current_reaction_queue,
     remove_live_element_attribute_ns_appending_to_current_reaction_queue,
     set_live_element_attribute_appending_to_current_reaction_queue,
     set_live_element_attribute_ns_appending_to_current_reaction_queue,
@@ -88,12 +88,15 @@ pub(in crate::native_bridge) fn node_set_attribute_callback<'s>(
         throw_invalid_attribute_name(scope, &parsed.name);
         return;
     }
+    let Some(value) = check_attribute_write(scope, runtime_ptr, handle, None, &parsed.name, args.get(1), parsed.value, "Failed to execute 'setAttribute' on 'Element'") else {
+        return;
+    };
     if parsed.name.eq_ignore_ascii_case("src")
         && unsafe { &*runtime_ptr }
             .dom_host()
             .is_html_element_named(handle, "iframe")
     {
-        update_iframe_snapshot_navigation(scope, runtime_ptr, handle, &parsed.value);
+        update_iframe_snapshot_navigation(scope, runtime_ptr, handle, &value);
         rv.set_undefined();
         return;
     }
@@ -103,7 +106,7 @@ pub(in crate::native_bridge) fn node_set_attribute_callback<'s>(
             runtime_ptr,
             handle,
             &parsed.name,
-            &parsed.value,
+            &value,
         );
     });
     rv.set_undefined();
@@ -136,6 +139,9 @@ pub(in crate::native_bridge) fn node_set_attribute_ns_callback<'s>(
                 return;
             }
         };
+    let Some(value) = check_attribute_write(scope, runtime_ptr, handle, namespace.as_deref(), &local_name, args.get(2), parsed.value, "Failed to execute 'setAttributeNS' on 'Element'") else {
+        return;
+    };
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
         let _ = set_live_element_attribute_ns_appending_to_current_reaction_queue(
             scope,
@@ -145,7 +151,7 @@ pub(in crate::native_bridge) fn node_set_attribute_ns_callback<'s>(
             prefix.as_deref(),
             &local_name,
             &parsed.qualified_name,
-            &parsed.value,
+            &value,
         );
     });
     rv.set_undefined();

@@ -1,6 +1,6 @@
 use super::helpers::{
     remove_storage_prototype_index_descriptor, set_storage_prototype_index_descriptor,
-    storage_internal_name_utf16, storage_key_is_shadowed_by_prototype,
+    storage_key_is_shadowed_by_prototype,
     storage_prototype_index_descriptor, storage_put_utf16, storage_remove_utf16,
     with_storage_store,
 };
@@ -28,10 +28,13 @@ struct StorageAccessorPropertyDescriptorDeclaration<'scope> {
 
 fn storage_value_to_dom_string_utf16(
     scope: &mut v8::PinScope<'_, '_>,
+    key: &[u16],
     value: v8::Local<'_, v8::Value>,
 ) -> Option<Vec<u16>> {
     if value.is_symbol() {
-        throw_type_error(scope, "Failed to convert value to DOMString.");
+        // 命名属性拦截器不经过声明层的前缀补全，这里写出完整文字。
+        let key = String::from_utf16_lossy(key);
+        throw_type_error(scope, &format!("Failed to set a named property '{key}' on 'Storage': Cannot convert a Symbol value to a string"));
         return None;
     }
     value
@@ -49,9 +52,7 @@ pub(super) fn storage_named_getter(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key)
-        || storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string)
-    {
+    if storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string) {
         return v8::Intercepted::kNo;
     }
     let value = with_storage_store(scope, args.holder(), |store, origin| {
@@ -79,10 +80,7 @@ pub(super) fn storage_named_setter(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key) {
-        return v8::Intercepted::kNo;
-    }
-    let Some(value) = storage_value_to_dom_string_utf16(scope, value) else {
+    let Some(value) = storage_value_to_dom_string_utf16(scope, &key, value) else {
         return v8::Intercepted::kNo;
     };
     let _ = storage_put_utf16(scope, args.holder(), &key, &value);
@@ -99,9 +97,7 @@ pub(super) fn storage_named_query(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key)
-        || storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string)
-    {
+    if storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string) {
         return v8::Intercepted::kNo;
     }
     let contains = with_storage_store(scope, args.holder(), |store, origin| {
@@ -125,9 +121,6 @@ pub(super) fn storage_named_deleter(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key) {
-        return v8::Intercepted::kNo;
-    }
     let removed = storage_remove_utf16(scope, args.holder(), &key);
     rv.set_bool(removed);
     v8::Intercepted::kYes
@@ -145,7 +138,7 @@ pub(super) fn storage_named_enumerator(
     let array = v8::Array::new(scope, keys.len() as i32);
     for (index, key) in keys.iter().enumerate() {
         if let Some(value) = v8_string_from_utf16_units(scope, key) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     rv.set(array);
@@ -161,9 +154,7 @@ pub(super) fn storage_named_descriptor(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key)
-        || storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string)
-    {
+    if storage_key_is_shadowed_by_prototype(scope, args.holder(), key_string) {
         return v8::Intercepted::kNo;
     }
     let value = with_storage_store(scope, args.holder(), |store, origin| {
@@ -194,10 +185,10 @@ pub(super) fn storage_named_definer(
         return v8::Intercepted::kNo;
     };
     let key = v8_string_to_u16_string(scope, key_string).into_vec();
-    if storage_internal_name_utf16(&key) || !desc.has_value() {
+    if !desc.has_value() {
         return v8::Intercepted::kNo;
     }
-    let Some(value) = storage_value_to_dom_string_utf16(scope, desc.value()) else {
+    let Some(value) = storage_value_to_dom_string_utf16(scope, &key, desc.value()) else {
         return v8::Intercepted::kNo;
     };
     let _ = storage_put_utf16(scope, args.holder(), &key, &value);

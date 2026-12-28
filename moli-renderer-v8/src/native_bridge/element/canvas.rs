@@ -4,7 +4,7 @@ use crate::{
         build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
         build_webgl_context_object, build_webgl2_context_object, canvas_like_to_data_url,
     },
-    util::{get_own_static_property, object_own_static_string_property, v8_string, v8str},
+    util::{get_private_value, set_private_value, v8_string},
     webidl,
 };
 
@@ -12,17 +12,12 @@ use super::super::node::node_runtime_and_handle_from_object_or_detached;
 use super::set_reflected_attribute;
 
 const CANVAS_CONTEXT_KIND_SLOT: &str = "__moliCanvasContextKind";
+/// 画布已调用过 `transferControlToOffscreen()`。
+const CANVAS_TRANSFERRED_SLOT: &str = "__moliCanvasTransferred";
 const CANVAS_CONTEXT_2D_SLOT: &str = "__moliCanvasContext2D";
 const CANVAS_CONTEXT_WEBGL_SLOT: &str = "__moliCanvasContextWebGL";
 const CANVAS_CONTEXT_WEBGL2_SLOT: &str = "__moliCanvasContextWebGL2";
 const CANVAS_CONTEXT_BITMAP_SLOT: &str = "__moliCanvasContextBitmapRenderer";
-
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "HTMLCanvasElement.getContext")]
-struct HtmlCanvasGetContextArgs {
-    #[webidl(required, converter = "enum")]
-    kind: CanvasContextKind,
-}
 
 fn canvas_context_slot(kind: CanvasContextKind) -> &'static str {
     match kind {
@@ -94,6 +89,10 @@ fn set_canvas_dimension_attribute<'s>(
     property: &'static str,
     default_value: u32,
 ) -> bool {
+    if canvas_is_transferred(scope, canvas) {
+        crate::native_bridge::throw_dom_exception(scope, "InvalidStateError", 11, "Cannot resize canvas after call to transferControlToOffscreen().");
+        return false;
+    }
     let converted = match webidl::convert::<webidl::UnsignedLong>(
         scope,
         value,
@@ -112,6 +111,16 @@ fn set_canvas_dimension_attribute<'s>(
     };
     set_reflected_attribute(scope, runtime_ptr, handle, name, &converted.to_string());
     true
+}
+
+/// 画布元素的内容宽高；不是画布节点时返回默认尺寸。
+pub(crate) fn canvas_content_size<'s>(scope: &mut v8::PinScope<'s, '_>, canvas: v8::Local<'s, v8::Object>) -> (u32, u32) {
+    (canvas_dimension_value(scope, canvas, "width", 300), canvas_dimension_value(scope, canvas, "height", 150))
+}
+
+/// 画布的控制权是否已转移给 OffscreenCanvas。
+fn canvas_is_transferred<'s>(scope: &mut v8::PinScope<'s, '_>, canvas: v8::Local<'s, v8::Object>) -> bool {
+    get_private_value(scope, canvas, CANVAS_TRANSFERRED_SLOT).is_some()
 }
 
 /// 从 `scope` 中 `object` 的原生节点读取 `name` 尺寸，节点无效或值不可用时返回 `default`。
@@ -164,24 +173,27 @@ pub(crate) fn canvas_get_context_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Some(kind) = webidl::try_parse_args::<HtmlCanvasGetContextArgs>(scope, &args)
-        .ok()
-        .map(|parsed| parsed.kind)
-    else {
+    // 转成字符串时的异常要抛给页面，只有未知的类型名返回 null。
+    let Some(name) = args.get(0).to_string(scope).map(|name| name.to_rust_string_lossy(scope)) else { return };
+    let Some(kind) = CanvasContextKind::parse(&name) else {
         rv.set_null();
         return;
     };
     let canvas = args.this();
+    if canvas_is_transferred(scope, canvas) {
+        crate::native_bridge::throw_dom_exception(scope, "InvalidStateError", 11, "Cannot get context from a canvas that has transferred its control to offscreen.");
+        return;
+    }
     if let Some(existing_kind) =
-        object_own_static_string_property(scope, canvas, CANVAS_CONTEXT_KIND_SLOT)
-            .and_then(|value| CanvasContextKind::parse(&value))
+        get_private_value(scope, canvas, CANVAS_CONTEXT_KIND_SLOT)
+            .and_then(|value| CanvasContextKind::parse(&value.to_rust_string_lossy(scope)))
     {
         if existing_kind != kind {
             rv.set_null();
             return;
         }
         let slot = canvas_context_slot(kind);
-        if let Some(existing) = get_own_static_property(scope, canvas, slot) {
+        if let Some(existing) = get_private_value(scope, canvas, slot) {
             rv.set(existing);
             return;
         }
@@ -208,19 +220,8 @@ pub(crate) fn canvas_get_context_callback<'s>(
         rv.set_null();
         return;
     };
-    let _ = canvas.define_own_property(
-        scope,
-        v8str(scope, CANVAS_CONTEXT_KIND_SLOT).into(),
-        kind_value.into(),
-        v8::PropertyAttribute::DONT_ENUM,
-    );
-    let slot = canvas_context_slot(kind);
-    let _ = canvas.define_own_property(
-        scope,
-        v8str(scope, slot).into(),
-        value,
-        v8::PropertyAttribute::DONT_ENUM,
-    );
+    set_private_value(scope, canvas, CANVAS_CONTEXT_KIND_SLOT, kind_value.into());
+    set_private_value(scope, canvas, canvas_context_slot(kind), value);
     if let Ok(context) = v8::Local::<v8::Object>::try_from(value)
     {
         attach_canvas_like_context_object(scope, canvas, context);
@@ -243,6 +244,17 @@ pub(crate) fn canvas_transfer_control_to_offscreen_callback<'s>(
         rv.set_null();
         return;
     };
+    let canvas = args.this();
+    if canvas_is_transferred(scope, canvas) {
+        crate::native_bridge::throw_dom_exception(scope, "InvalidStateError", 11, "Cannot transfer control from a canvas for more than one time.");
+        return;
+    }
+    if get_private_value(scope, canvas, CANVAS_CONTEXT_KIND_SLOT).is_some() {
+        crate::native_bridge::throw_dom_exception(scope, "InvalidStateError", 11, "Cannot transfer control from a canvas that has a rendering context.");
+        return;
+    }
+    let transferred = v8::Boolean::new(scope, true).into();
+    set_private_value(scope, canvas, CANVAS_TRANSFERRED_SLOT, transferred);
     let runtime = unsafe { &*runtime_ptr };
     let width = canvas_content_dimension(runtime, handle, "width", 300);
     let height = canvas_content_dimension(runtime, handle, "height", 150);

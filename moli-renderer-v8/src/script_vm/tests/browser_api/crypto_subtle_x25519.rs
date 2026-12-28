@@ -900,7 +900,7 @@ fn crypto_subtle_x25519_generate_and_import_failures_match_wpt_boundaries() {
                 }
               },
               true,
-              ["encapsulateBits"]
+              ["encapsulateBit"]
             ));
             if (unrecognizedUsageError !== "TypeError") {
               failures.push("generate-unrecognized-usage:" + unrecognizedUsageError);
@@ -957,7 +957,7 @@ fn crypto_subtle_x25519_generate_and_import_failures_match_wpt_boundaries() {
               "SyntaxError",
               "SyntaxError",
               "SyntaxError",
-              "SyntaxError",
+              "DataError",
               "SyntaxError",
               "DataError",
               "DataError",

@@ -194,7 +194,7 @@ fn set_owner_font_face_contribution<'s>(
     let index = owner.index_u32();
     let Some(projection) = projection else {
         let undefined = v8::undefined(scope);
-        let _ = contributions.set_index(scope, index, undefined.into());
+        let _ = contributions.set_own_index(scope, index, undefined.into());
         return;
     };
     let existing = contributions
@@ -233,7 +233,7 @@ fn set_owner_font_face_contribution<'s>(
             .collect(),
     };
     let faces = serialize_v8_iter_array(scope, faces).unwrap_or_else(|| v8::Array::new(scope, 0));
-    let _ = contributions.set_index(scope, index, faces.into());
+    let _ = contributions.set_own_index(scope, index, faces.into());
 }
 
 fn sync_stylesheet_font_face_wrappers<'s>(

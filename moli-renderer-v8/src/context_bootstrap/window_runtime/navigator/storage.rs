@@ -64,11 +64,12 @@ pub(in crate::context_bootstrap) fn navigator_storage_get_directory_callback<'s>
         return;
     };
     let Some(context) = storage_manager_owner_context(scope, args.this()) else {
-        reject_storage_bucket_invalid_state(scope, resolver, "getDirectory");
         return;
     };
     if moli_storage_key::serialized_storage_key_has_opaque_origin(&context.storage_key) {
-        reject_storage_bucket_security_error(scope, resolver, "StorageManager", "getDirectory");
+        let message = crate::context_bootstrap::storage_buckets::current_storage_denial(scope)
+            .map_or_else(|| "It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.".to_owned(), |denial| denial.message("Storage directory access is denied"));
+        reject_dom_exception(scope, resolver, &message, "SecurityError");
         return;
     }
     let locator = moli_storage_service::StorageBucketLocator::default_bucket(context.storage_key);
@@ -90,13 +91,10 @@ fn storage_manager_context_or_reject<'s>(
     resolver: v8::Local<'s, v8::PromiseResolver>,
     method: &'static str,
 ) -> Option<StorageManagerOwnerContext> {
-    let Some(context) = storage_manager_owner_context(scope, manager) else {
-        let message = format!("StorageManager.{method} storage context is unavailable.");
-        reject_type_error(scope, resolver, &message);
-        return None;
-    };
+    // 文档已销毁时与 Chrome 一致：Promise 一直挂起。
+    let context = storage_manager_owner_context(scope, manager)?;
     if moli_storage_key::serialized_storage_key_has_opaque_origin(&context.storage_key) {
-        let message = format!("StorageManager.{method} is unavailable in opaque origins.");
+        let message = format!("Failed to execute '{method}' on 'StorageManager': The operation is not supported in this context.");
         reject_type_error(scope, resolver, &message);
         return None;
     }
@@ -234,11 +232,6 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_open_callback<'s>(
     };
     let Some(name) = required_dom_string_argument(scope, &args, 0, "open", "StorageBucketManager")
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open requires a bucket name.",
-        );
         return;
     };
     if !valid_storage_bucket_name(&name) {
@@ -246,18 +239,10 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_open_callback<'s>(
         reject_type_error(scope, resolver, &message);
         return;
     }
-    let Some(options) = storage_bucket_open_options(scope, &args, resolver) else {
+    let Some(options) = storage_bucket_open_options(scope, &args) else {
         return;
     };
     let now_ms = storage_bucket_now_ms();
-    if options.expires.is_some_and(|expires| expires <= now_ms) {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.open options.expires must be in the future.",
-        );
-        return;
-    }
     let Some(storage_key) =
         storage_bucket_manager_storage_key_or_reject(scope, args.this(), resolver, "open")
     else {
@@ -268,22 +253,18 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_open_callback<'s>(
     });
     match expired {
         Some(Ok(Some(cleanup))) => {
-            if let Err(error) = complete_storage_bucket_deletion(scope, &cleanup) {
-                reject_type_error(scope, resolver, &error.to_string());
+            if let Err(_) = complete_storage_bucket_deletion(scope, &cleanup) {
+                reject_storage_internal_error(scope, resolver);
                 return;
             }
         }
         Some(Ok(None)) => {}
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucketManager.open storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     }
@@ -299,16 +280,12 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_open_callback<'s>(
     });
     let identity = match opened {
         Some(Ok(opened)) => opened,
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucketManager.open storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
@@ -335,32 +312,24 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_keys_callback<'s>(
     match expired {
         Some(Ok(expired)) => {
             for cleanup in expired {
-                if let Err(error) = complete_storage_bucket_deletion(scope, &cleanup) {
-                    reject_type_error(scope, resolver, &error.to_string());
+                if let Err(_) = complete_storage_bucket_deletion(scope, &cleanup) {
+                    reject_storage_internal_error(scope, resolver);
                     return;
                 }
             }
         }
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucketManager.keys storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     }
     let Some(names) = with_storage_bucket_store_entry(scope, |store| store.keys(&storage_key))
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.keys storage bucket store is unavailable.",
-        );
+        reject_storage_internal_error(scope, resolver);
         return;
     };
     let array = strings_to_array(scope, &names);
@@ -378,15 +347,10 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_delete_callback<'s>(
     let Some(name) =
         required_dom_string_argument(scope, &args, 0, "delete", "StorageBucketManager")
     else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager.delete requires a bucket name.",
-        );
         return;
     };
     if !valid_storage_bucket_name(&name) {
-        let message = format!("The bucket name '{name}' is not a valid name.");
+        let message = format!("The bucket name {name} is not a valid name.");
         reject_type_error(scope, resolver, &message);
         return;
     }
@@ -399,23 +363,19 @@ pub(in crate::context_bootstrap) fn storage_bucket_manager_delete_callback<'s>(
         with_storage_bucket_store_entry(scope, |store| store.delete_bucket(&storage_key, &name));
     let cleanup = match deleted {
         Some(Ok(cleanup)) => cleanup,
-        Some(Err(error)) => {
-            reject_type_error(scope, resolver, &error.to_string());
+        Some(Err(_)) => {
+            reject_storage_internal_error(scope, resolver);
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucketManager.delete storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
     if let Some(cleanup) = cleanup
-        && let Err(error) = complete_storage_bucket_deletion(scope, &cleanup)
+        && let Err(_) = complete_storage_bucket_deletion(scope, &cleanup)
     {
-        reject_type_error(scope, resolver, &error.to_string());
+        reject_storage_internal_error(scope, resolver);
         return;
     }
     let _ = resolver.resolve(scope, v8::undefined(scope).into());
@@ -429,7 +389,8 @@ fn storage_bucket_manager_resolver<'s>(
 ) -> Option<v8::Local<'s, v8::PromiseResolver>> {
     let resolver = branded_promise_resolver(scope, args, rv, "StorageBucketManager", method)?;
     if !storage_bucket_manager_owner_is_live(scope, args.this()) {
-        reject_illegal_invocation(scope, resolver, "StorageBucketManager", method);
+        let message = format!("Failed to execute '{method}' on 'StorageBucketManager': The window/worker has been destroyed.");
+        reject_type_error(scope, resolver, &message);
         return None;
     }
     Some(resolver)
@@ -443,11 +404,7 @@ fn storage_bucket_manager_storage_key_or_reject<'s>(
 ) -> Option<String> {
     let storage_key = storage_bucket_manager_storage_key(scope, manager);
     let Some(storage_key) = storage_key else {
-        reject_type_error(
-            scope,
-            resolver,
-            "StorageBucketManager storage bucket storage key is unavailable.",
-        );
+        reject_storage_internal_error(scope, resolver);
         return None;
     };
     if !storage_bucket_origin_allows_storage(&storage_key) {
@@ -612,7 +569,10 @@ pub(in crate::context_bootstrap) fn global_caches_getter_callback<'s>(
         return;
     };
     if !storage_bucket_origin_allows_storage(&storage_key) {
-        rv.set_undefined();
+        match crate::context_bootstrap::storage_buckets::current_storage_denial(scope) {
+            Some(denial) => crate::context_bootstrap::throw_dom_exception_value(scope, &denial.message("Cache storage is disabled"), "SecurityError"),
+            None => rv.set_undefined(),
+        }
         return;
     }
     let opened = with_storage_bucket_store_entry(scope, |store| {
@@ -703,8 +663,7 @@ fn storage_bucket_persisted_value<'s>(
             None
         }
         None => {
-            let message = format!("StorageBucket.{method} storage bucket store is unavailable.");
-            reject_type_error(scope, resolver, &message);
+            reject_storage_internal_error(scope, resolver);
             None
         }
     }
@@ -738,8 +697,8 @@ pub(in crate::context_bootstrap) fn storage_bucket_estimate_callback<'s>(
     let opfs_usage = match opfs_owner {
         Some((Some(locator), storage_service)) => match storage_service.opfs_usage(&locator) {
             Ok(usage) => usage,
-            Err(error) => {
-                reject_type_error(scope, resolver, &error.to_string());
+            Err(_) => {
+                reject_storage_internal_error(scope, resolver);
                 return;
             }
         },
@@ -748,11 +707,7 @@ pub(in crate::context_bootstrap) fn storage_bucket_estimate_callback<'s>(
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.estimate storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };
@@ -772,11 +727,7 @@ pub(in crate::context_bootstrap) fn storage_bucket_estimate_callback<'s>(
             return;
         }
         None => {
-            reject_type_error(
-                scope,
-                resolver,
-                "StorageBucket.estimate storage bucket store is unavailable.",
-            );
+            reject_storage_internal_error(scope, resolver);
             return;
         }
     };

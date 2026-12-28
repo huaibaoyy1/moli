@@ -291,7 +291,7 @@ fn text_encoder_encode_into_callback<'s>(
     {
         throw_type_error(
             scope,
-            "TextEncoder.encodeInto does not accept a resizable or growable destination buffer.",
+            "The provided Uint8Array value must not be resizable.",
         );
         return;
     }
@@ -349,7 +349,7 @@ pub(in crate::context_bootstrap) fn text_decoder_constructor_callback<'s>(
     let Some(encoding) = text_decoder_encoding_for_label(&label) else {
         throw_range_error(
             scope,
-            &format!("Failed to construct 'TextDecoder': The encoding label provided ('{label}') is invalid."),
+            &format!("Failed to construct 'TextDecoder': The encoding label provided ('{}') is invalid.", parsed.label),
         );
         return;
     };
@@ -371,6 +371,11 @@ fn text_decoder_decode_callback<'s>(
 ) {
     if !text_decoder_receiver_branded(scope, args.this()) {
         throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    // 解码接受共享内存，只拒绝可变长 buffer；Chrome 这条文字没有句号。
+    if webidl::fixed_buffer_error(args.get(0), "ArrayBuffer").is_some_and(|message| message.ends_with("resizable.")) {
+        throw_type_error(scope, "The provided ArrayBuffer value must not be resizable");
         return;
     }
     let Some(parsed) = webidl::parse_args::<TextDecoderDecodeArgs>(scope, &args) else {

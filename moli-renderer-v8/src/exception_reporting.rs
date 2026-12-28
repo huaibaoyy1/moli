@@ -2,15 +2,12 @@ use std::borrow::Cow;
 
 use tracing::{debug, error, info, warn};
 
-use super::util::{v8_string, v8str};
+use super::util::v8str;
 
 const LOG_SUMMARY_MAX_BYTES: usize = 4 * 1024;
 const LOG_SOURCE_MAX_BYTES: usize = 2 * 1024;
 const LOG_SOURCE_LINE_MAX_BYTES: usize = 1024;
 const LOG_STACK_MAX_BYTES: usize = 16 * 1024;
-const LOG_CALLBACK_CONTEXT_MAX_BYTES: usize = 4 * 1024;
-const VALUE_DEBUG_SUMMARY_MAX_BYTES: usize = 160 * 4;
-const VALUE_DEBUG_OBJECT_SUMMARY_MAX_BYTES: usize = 240 * 4;
 
 pub(super) struct V8ExceptionReport {
     pub(super) summary: String,
@@ -19,7 +16,6 @@ pub(super) struct V8ExceptionReport {
     pub(super) column: Option<usize>,
     pub(super) source_line: Option<String>,
     pub(super) stack: Option<String>,
-    pub(super) callback_context: Option<String>,
     pub(super) exception: Option<v8::Global<v8::Value>>,
 }
 
@@ -43,26 +39,6 @@ impl V8ExceptionReport {
     }
 }
 
-fn fill_location_from_stack_trace(
-    scope: &mut v8::PinScope<'_, '_>,
-    report: &mut V8ExceptionReport,
-    stack_trace: v8::Local<'_, v8::StackTrace>,
-) {
-    // Do not query stack-frame location metadata here.
-    //
-    // We previously tried to backfill `report.source` from the top frame via
-    // `StackFrame::GetScriptNameOrSourceURL()`, but some promise-rejection
-    // paths can surface a stack frame object that crashes inside V8 when that
-    // metadata accessor runs. The Feishu article crash reproduced this as a
-    // native SIGSEGV during unhandled promise rejection reporting.
-    //
-    // Stable location data should come from `v8::Message` when available. When
-    // it is not, we still keep the textual stack trace, but we intentionally
-    // skip best-effort frame metadata probing rather than crash the process
-    // while trying to print an error.
-    let _ = (scope, report, stack_trace);
-}
-
 fn local_value_to_string<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -72,51 +48,37 @@ fn local_value_to_string<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
-fn exception_property_string<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-    key: &str,
-) -> Option<String> {
-    let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let scope = try_catch.init();
-    let key = v8_string(&scope, key)?;
-    let value = object.get(&scope, key.into())?;
-    if value.is_null_or_undefined() {
+/// 异常的诊断文字。不得执行网页代码：平台异常读内部槽，其余用 V8 无副作用的转换，不碰 `toString`、`name`、`message` 或代理。
+fn exception_text<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Value>) -> Option<String> {
+    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception)
+        && let Some((name, message)) = crate::context_bootstrap::dom_exception_clone_fields(scope, object)
+    {
+        return Some(if message.is_empty() { name } else { format!("{name}: {message}") });
+    }
+    exception.to_detail_string(scope).map(|text| text.to_rust_string_lossy(scope))
+}
+
+/// 宿主执行的脚本抛错时附带的堆栈。只读引擎自己的数据属性；网页设置过 `Error.prepareStackTrace` 或改写了 `stack` 时不读。
+///
+/// 网页自己的回调与脚本不得使用：Chrome 不读取它们的 `stack`，读取会被网页察觉。
+pub(super) fn host_script_exception_stack<'s>(scope: &mut v8::PinScope<'s, '_>, exception: Option<v8::Local<'s, v8::Value>>) -> Option<String> {
+    let exception = exception.filter(|exception| exception.is_native_error())?;
+    if crate::context_bootstrap::error_prepare_stack_trace_has_page_hook(scope) {
         return None;
     }
-    value
-        .to_string(&scope)
-        .map(|value| value.to_rust_string_lossy(&scope))
-}
-
-fn exception_summary_override<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-) -> Option<String> {
-    let message =
-        exception_property_string(scope, exception, "message").filter(|value| !value.is_empty())?;
-    if let Some(name) =
-        exception_property_string(scope, exception, "name").filter(|value| !value.is_empty())
-    {
-        Some(format!("Uncaught {name}: {message}"))
-    } else {
-        Some(format!("Uncaught {message}"))
-    }
-}
-
-fn exception_stack_property<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: v8::Local<'s, v8::Value>,
-) -> Option<String> {
     let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
-    let stack_key = v8str(scope, "stack");
-    let stack = object.get(scope, stack_key.into())?;
-    local_value_to_string(scope, stack).filter(|stack| !stack.is_empty())
+    let descriptor = object.get_own_property_descriptor(scope, v8str(scope, "stack").into())?;
+    let descriptor = v8::Local::<v8::Object>::try_from(descriptor).ok()?;
+    let key = v8str(scope, "value");
+    if descriptor.has_own_property(scope, key.into()) != Some(true) {
+        return None;
+    }
+    let stack = descriptor.get(scope, key.into()).filter(|stack| stack.is_string())?;
+    Some(stack.to_rust_string_lossy(scope)).filter(|stack| !stack.is_empty())
 }
 
-/// Build parse-error diagnostics without evaluating author-provided stack hooks.
-pub(super) fn build_exception_report_without_stack<'s>(
+/// 生成异常报告；不执行网页代码，`stack` 留空。
+pub(super) fn build_exception_report<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     exception: Option<v8::Local<'s, v8::Value>>,
     message: Option<v8::Local<'s, v8::Message>>,
@@ -125,11 +87,12 @@ pub(super) fn build_exception_report_without_stack<'s>(
     // assume it is present or complete for every exception path.
     let summary = message
         .map(|message| message.get(scope).to_rust_string_lossy(scope))
-        .or_else(|| exception.and_then(|exception| local_value_to_string(scope, exception)))
+        .or_else(|| exception.and_then(|exception| exception_text(scope, exception)))
         .unwrap_or_else(|| "Uncaught exception".to_owned());
     let summary = if summary.trim() == "Uncaught" {
         exception
-            .and_then(|exception| exception_summary_override(scope, exception))
+            .and_then(|exception| exception_text(scope, exception))
+            .map(|text| format!("Uncaught {text}"))
             .unwrap_or(summary)
     } else {
         summary
@@ -156,27 +119,8 @@ pub(super) fn build_exception_report_without_stack<'s>(
         column,
         source_line,
         stack: None,
-        callback_context: None,
         exception: exception.map(|exception| v8::Global::new(scope, exception)),
     }
-}
-
-pub(super) fn build_event_handler_exception_report<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    exception: Option<v8::Local<'s, v8::Value>>,
-    message: Option<v8::Local<'s, v8::Message>>,
-    stack_value: Option<v8::Local<'s, v8::Value>>,
-) -> V8ExceptionReport {
-    let mut report = build_exception_report_without_stack(scope, exception, message);
-    report.stack = stack_value
-        .and_then(|value| local_value_to_string(scope, value))
-        .filter(|stack| !stack.is_empty())
-        .or_else(|| exception.and_then(|exception| exception_stack_property(scope, exception)));
-    if let Some(stack_trace) = v8::StackTrace::current_stack_trace(scope, 32) {
-        // Preserve the existing diagnostic fallback for callers that request a stack.
-        fill_location_from_stack_trace(scope, &mut report, stack_trace);
-    }
-    report
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -191,7 +135,6 @@ struct DiagnosticLogFields<'a> {
     message: Cow<'a, str>,
     source: Cow<'a, str>,
     source_line: Cow<'a, str>,
-    callback_context: Cow<'a, str>,
 }
 
 impl<'a> DiagnosticLogFields<'a> {
@@ -205,10 +148,6 @@ impl<'a> DiagnosticLogFields<'a> {
             source_line: bounded_log_field(
                 report.source_line.as_deref().unwrap_or(""),
                 LOG_SOURCE_LINE_MAX_BYTES,
-            ),
-            callback_context: bounded_log_field(
-                report.callback_context.as_deref().unwrap_or(""),
-                LOG_CALLBACK_CONTEXT_MAX_BYTES,
             ),
         }
     }
@@ -258,7 +197,6 @@ pub(super) fn log_callback_exception(
                 line = report.line.unwrap_or(0),
                 column = report.column.unwrap_or(0),
                 source_line = &*fields.source_line,
-                callback_context = &*fields.callback_context,
                 "{log_label}"
             );
             log_stack(DiagnosticLogLevel::Debug, report);
@@ -324,7 +262,7 @@ pub(super) unsafe extern "C" fn v8_message_listener<'s>(
     let scope = &mut scope.init();
     v8::scope!(let scope, scope);
 
-    let report = build_event_handler_exception_report(scope, Some(exception), Some(message), None);
+    let report = build_exception_report(scope, Some(exception), Some(message));
     log_v8_message_report(message.error_level(), &report);
 }
 
@@ -332,7 +270,7 @@ pub(super) fn log_unhandled_promise_rejection<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     reason: Option<v8::Local<'s, v8::Value>>,
 ) {
-    let report = build_event_handler_exception_report(scope, reason, None, None);
+    let report = build_exception_report(scope, reason, None);
     let fields = DiagnosticLogFields::from_report(&report);
     error!(
         message = &*fields.message,
@@ -377,304 +315,6 @@ fn safe_split_at(value: &str, mut index: usize) -> (&str, &str) {
         index -= 1;
     }
     value.split_at(index)
-}
-
-fn truncated_to_byte_limit(value: &str, max_bytes: usize) -> String {
-    let (prefix, remainder) = safe_split_at(value, max_bytes);
-    if remainder.is_empty() {
-        return value.to_owned();
-    }
-
-    let mut truncated = String::with_capacity(prefix.len() + 3);
-    truncated.push_str(prefix);
-    truncated.push_str("...");
-    truncated
-}
-
-fn get_object_property<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    key: &str,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let key = v8_string(scope, key)?;
-    object.get(scope, key.into())
-}
-
-fn get_object_property_string<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-    key: &str,
-) -> Option<String> {
-    get_object_property(scope, object, key)
-        .and_then(|value| local_value_to_string(scope, value))
-        .filter(|value| !value.is_empty())
-}
-
-fn value_debug_summary<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-) -> String {
-    if value.is_undefined() {
-        return "undefined".to_owned();
-    }
-    if value.is_null() {
-        return "null".to_owned();
-    }
-    if value.is_boolean() || value.is_number() || value.is_string() {
-        return local_value_to_string(scope, value).unwrap_or_else(|| "<scalar>".to_owned());
-    }
-    if value.is_function() {
-        let detail = value
-            .to_detail_string(scope)
-            .map(|text| text.to_rust_string_lossy(scope))
-            .filter(|text| !text.is_empty());
-        return truncated_to_byte_limit(
-            detail.as_deref().unwrap_or("[function]"),
-            VALUE_DEBUG_SUMMARY_MAX_BYTES,
-        );
-    }
-
-    let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
-        return local_value_to_string(scope, value)
-            .map(|text| truncated_to_byte_limit(&text, VALUE_DEBUG_SUMMARY_MAX_BYTES))
-            .unwrap_or_else(|| "<value>".to_owned());
-    };
-
-    let mut details = Vec::new();
-    for key in ["type", "nodeName", "id", "className", "src", "href"] {
-        if let Some(property_value) = get_object_property(scope, object, key)
-            && !property_value.is_null_or_undefined()
-        {
-            let property_text = value_debug_summary(scope, property_value);
-            if property_text != "undefined" && property_text != "null" {
-                details.push(format!("{key}={property_text}"));
-            }
-        }
-    }
-
-    let constructor = object.get_constructor_name().to_rust_string_lossy(scope);
-    if details.is_empty() {
-        let detail = value
-            .to_detail_string(scope)
-            .map(|text| text.to_rust_string_lossy(scope))
-            .filter(|text| !text.is_empty())
-            .unwrap_or_else(|| format!("[object {constructor}]"));
-        return truncated_to_byte_limit(&detail, VALUE_DEBUG_SUMMARY_MAX_BYTES);
-    }
-
-    truncated_to_byte_limit(
-        &format!("{constructor}{{{}}}", details.join(", ")),
-        VALUE_DEBUG_OBJECT_SUMMARY_MAX_BYTES,
-    )
-}
-
-fn global_path_summary(scope: &mut v8::PinScope<'_, '_>, path: &[&str]) -> String {
-    let global = scope.get_current_context().global(scope);
-    let mut current: v8::Local<'_, v8::Value> = global.into();
-    let mut prefix = String::from("window");
-
-    for segment in path {
-        prefix.push('.');
-        prefix.push_str(segment);
-
-        let Ok(object) = v8::Local::<v8::Object>::try_from(current) else {
-            return format!("{prefix}=<non-object parent>");
-        };
-        let Some(next) = get_object_property(scope, object, segment) else {
-            return format!("{prefix}=<unreadable>");
-        };
-        current = next;
-    }
-
-    format!("{prefix}={}", value_debug_summary(scope, current))
-}
-
-fn object_property_state(
-    scope: &mut v8::PinScope<'_, '_>,
-    label: &str,
-    object: v8::Local<'_, v8::Object>,
-    key: &'static str,
-) -> Vec<String> {
-    let property_key = v8str(scope, key);
-    let own = object
-        .has_own_property(scope, property_key.into())
-        .unwrap_or(false);
-    let real = object.get_real_named_property(scope, property_key.into());
-    let resolved = object.get(scope, property_key.into());
-    let mut parts = vec![format!("{label}.{key}.own={own}")];
-    parts.push(format!(
-        "{label}.{key}.real={}",
-        real.map(|value| value_debug_summary(scope, value))
-            .unwrap_or_else(|| "<none>".to_owned())
-    ));
-    parts.push(format!(
-        "{label}.{key}={}",
-        resolved
-            .map(|value| value_debug_summary(scope, value))
-            .unwrap_or_else(|| "<unreadable>".to_owned())
-    ));
-    parts
-}
-
-fn eval_debug_probe(scope: &mut v8::PinScope<'_, '_>, source: &str) -> String {
-    let Some(source) = v8_string(scope, source) else {
-        return "<alloc failed>".to_owned();
-    };
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let mut scope = try_catch.init();
-    let Some(script) = v8::Script::compile(&scope, source, None) else {
-        return "<compile failed>".to_owned();
-    };
-    let Some(result) = crate::script_execution::execute_compiled_script(&mut scope, script) else {
-        return scope
-            .exception()
-            .and_then(|value| value.to_string(&scope))
-            .map(|value| value.to_rust_string_lossy(&scope))
-            .unwrap_or_else(|| "<probe threw>".to_owned());
-    };
-    result
-        .to_string(&scope)
-        .map(|value| value.to_rust_string_lossy(&scope))
-        .unwrap_or_else(|| "<probe non-string>".to_owned())
-}
-
-pub(super) fn build_callback_context<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    receiver: v8::Local<'s, v8::Value>,
-    args: &[v8::Local<'s, v8::Value>],
-) -> String {
-    let mut parts = vec![format!("receiver={}", value_debug_summary(scope, receiver))];
-    let global = scope.get_current_context().global(scope);
-    parts.push(format!(
-        "globalThis={}",
-        value_debug_summary(scope, global.into())
-    ));
-
-    if let Some(first_arg) = args.first().copied() {
-        parts.push(format!("arg0={}", value_debug_summary(scope, first_arg)));
-        if let Ok(event) = v8::Local::<v8::Object>::try_from(first_arg) {
-            if let Some(event_type) = get_object_property_string(scope, event, "type") {
-                parts.push(format!("event.type={event_type}"));
-            }
-            if let Some(target) = get_object_property(scope, event, "target") {
-                parts.push(format!(
-                    "event.target={}",
-                    value_debug_summary(scope, target)
-                ));
-            }
-            if let Some(current_target) = get_object_property(scope, event, "currentTarget") {
-                parts.push(format!(
-                    "event.currentTarget={}",
-                    value_debug_summary(scope, current_target)
-                ));
-            }
-        }
-    }
-
-    let window_value = get_object_property(scope, global, "window");
-    parts.push(format!(
-        "window={}",
-        window_value
-            .map(|value| value_debug_summary(scope, value))
-            .unwrap_or_else(|| "<unreadable>".to_owned())
-    ));
-    if let Some(window_value) = window_value {
-        parts.push(format!(
-            "window===globalThis={}",
-            window_value.strict_equals(global.into())
-        ));
-        if let Ok(window_object) = v8::Local::<v8::Object>::try_from(window_value) {
-            parts.extend(object_property_state(
-                scope,
-                "window",
-                window_object,
-                "addEventListener",
-            ));
-            parts.extend(object_property_state(
-                scope,
-                "window",
-                window_object,
-                "removeEventListener",
-            ));
-            parts.extend(object_property_state(
-                scope,
-                "window",
-                window_object,
-                "dispatchEvent",
-            ));
-            let nested_window = get_object_property(scope, window_object, "window");
-            parts.push(format!(
-                "window.window={}",
-                nested_window
-                    .map(|value| value_debug_summary(scope, value))
-                    .unwrap_or_else(|| "<unreadable>".to_owned())
-            ));
-            if let Some(nested_window) = nested_window {
-                parts.push(format!(
-                    "window.window===window={}",
-                    nested_window.strict_equals(window_object.into())
-                ));
-            }
-        }
-    }
-    parts.extend(object_property_state(scope, "globalThis", global, "window"));
-    parts.extend(object_property_state(scope, "globalThis", global, "self"));
-    parts.extend(object_property_state(
-        scope,
-        "globalThis",
-        global,
-        "addEventListener",
-    ));
-    parts.extend(object_property_state(
-        scope,
-        "globalThis",
-        global,
-        "removeEventListener",
-    ));
-    parts.extend(object_property_state(
-        scope,
-        "globalThis",
-        global,
-        "dispatchEvent",
-    ));
-    if moli_trace::v8_exception_probe_enabled() {
-        parts.push(format!(
-            "js.window.probe={}",
-            eval_debug_probe(
-                scope,
-                r#"(() => {
-                    const w = window;
-                    return JSON.stringify({
-                        eq: w === globalThis,
-                        ctor: w && w.constructor && w.constructor.name,
-                        add: w ? typeof w.addEventListener : "missing",
-                        remove: w ? typeof w.removeEventListener : "missing",
-                        dispatch: w ? typeof w.dispatchEvent : "missing",
-                        globalPropEq: globalThis.window === globalThis,
-                        docEq: !!w && w.document === document,
-                        bridgeGetElementById: w ? typeof w.getElementById : "missing",
-                        nested: !!w && w.window === w,
-                        selfEq: self === globalThis,
-                        topEq: top === globalThis,
-                        parentEq: parent === globalThis,
-                        framesEq: frames === globalThis
-                    });
-                })()"#,
-            )
-        ));
-    }
-
-    for path in [
-        ["page"].as_slice(),
-        ["page", "comm"].as_slice(),
-        ["page", "comm", "invokeApps"].as_slice(),
-        ["sSession"].as_slice(),
-        ["sSession", "invokeApps"].as_slice(),
-    ] {
-        parts.push(global_path_summary(scope, path));
-    }
-
-    parts.join("; ")
 }
 
 pub(super) fn invoke_callback_with_report<'s>(
@@ -727,7 +367,6 @@ fn invoke_callback_with_report_inner<'s>(
                     column: None,
                     source_line: None,
                     stack: None,
-                    callback_context: Some(build_callback_context(&mut scope, receiver, args)),
                     exception: None,
                 });
                 return returned_value.ok_or_else(|| {
@@ -736,11 +375,8 @@ fn invoke_callback_with_report_inner<'s>(
             }
             let exception = scope.exception();
             let message = scope.message();
-            let stack_trace = scope.stack_trace();
-            let mut exception_report =
-                build_event_handler_exception_report(&mut scope, exception, message, stack_trace);
-            exception_report.callback_context =
-                Some(build_callback_context(&mut scope, receiver, args));
+            let exception_report =
+                build_exception_report(&mut scope, exception, message);
             if let Some((log_label, log_level)) = log {
                 log_callback_exception(log_level, log_label, callback_name, &exception_report);
             }
@@ -757,7 +393,6 @@ fn invoke_callback_with_report_inner<'s>(
             column: None,
             source_line: None,
             stack: None,
-            callback_context: None,
             exception: None,
         }))
     })
@@ -829,8 +464,8 @@ mod tests {
     use std::borrow::Cow;
 
     use super::{
-        DiagnosticLogLevel, LOG_STACK_MAX_BYTES, VALUE_DEBUG_SUMMARY_MAX_BYTES, bounded_log_field,
-        safe_split_at, stack_log_field, truncated_to_byte_limit, v8_message_log_level,
+        DiagnosticLogLevel, LOG_STACK_MAX_BYTES, bounded_log_field,
+        safe_split_at, stack_log_field, v8_message_log_level,
     };
 
     #[test]
@@ -866,22 +501,6 @@ mod tests {
 
         assert_eq!(prefix, "a");
         assert_eq!(remainder, "诊b");
-    }
-
-    #[test]
-    fn debug_summary_byte_budget_preserves_the_previous_character_capacity() {
-        let within_old_limit = "𐍈".repeat(160);
-        assert_eq!(within_old_limit.len(), VALUE_DEBUG_SUMMARY_MAX_BYTES);
-        assert_eq!(
-            truncated_to_byte_limit(&within_old_limit, VALUE_DEBUG_SUMMARY_MAX_BYTES),
-            within_old_limit
-        );
-
-        let over_limit = "𐍈".repeat(161);
-        let bounded = truncated_to_byte_limit(&over_limit, VALUE_DEBUG_SUMMARY_MAX_BYTES);
-
-        assert_eq!(bounded, format!("{}...", "𐍈".repeat(160)));
-        assert_eq!(bounded.chars().count(), 163);
     }
 
     #[test]

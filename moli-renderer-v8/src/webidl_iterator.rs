@@ -18,7 +18,6 @@ const NATIVE_SET_ENTRIES_INTRINSIC_SLOT: &str = "__moliSetEntriesIntrinsic";
 const NATIVE_SET_KEYS_INTRINSIC_SLOT: &str = "__moliSetKeysIntrinsic";
 const NATIVE_SET_VALUES_INTRINSIC_SLOT: &str = "__moliSetValuesIntrinsic";
 const NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT: &str = "__moliSetIteratorNextIntrinsic";
-const NATIVE_REFLECT_APPLY_INTRINSIC_SLOT: &str = "__moliReflectApplyIntrinsic";
 const STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliStylePropertyMapIteratorPrototype";
 const EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT: &str = "__moliEventCountsIteratorPrototype";
 const KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliKeyboardLayoutMapIteratorPrototype";
@@ -26,6 +25,7 @@ const FONT_FACE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliFontFaceSetIteratorPr
 const VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliViewTransitionTypeSetIteratorPrototype";
 const HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT: &str = "__moliHighlightIteratorPrototype";
+const WGSL_LANGUAGE_FEATURES_ITERATOR_PROTOTYPE_SLOT: &str = "__moliWgslLanguageFeaturesIteratorPrototype";
 const CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT: &str = "__moliCustomStateSetIteratorPrototype";
 const CSS_FONT_FEATURE_VALUES_MAP_ITERATOR_PROTOTYPE_SLOT: &str =
     "__moliCssFontFeatureValuesMapIteratorPrototype";
@@ -83,6 +83,7 @@ pub(crate) enum SetlikeWebIdlIteratorKind {
     Highlight,
     ViewTransitionTypeSet,
     CustomStateSet,
+    WgslLanguageFeatures,
 }
 
 impl SetlikeWebIdlIteratorKind {
@@ -91,6 +92,7 @@ impl SetlikeWebIdlIteratorKind {
             Self::Highlight => "Highlight Iterator",
             Self::ViewTransitionTypeSet => "ViewTransitionTypeSet Iterator",
             Self::CustomStateSet => "CustomStateSet Iterator",
+            Self::WgslLanguageFeatures => "WGSLLanguageFeatures Iterator",
         }
     }
 
@@ -99,6 +101,7 @@ impl SetlikeWebIdlIteratorKind {
             Self::Highlight => HIGHLIGHT_ITERATOR_PROTOTYPE_SLOT,
             Self::ViewTransitionTypeSet => VIEW_TRANSITION_TYPE_SET_ITERATOR_PROTOTYPE_SLOT,
             Self::CustomStateSet => CUSTOM_STATE_SET_ITERATOR_PROTOTYPE_SLOT,
+            Self::WgslLanguageFeatures => WGSL_LANGUAGE_FEATURES_ITERATOR_PROTOTYPE_SLOT,
         }
     }
 
@@ -112,6 +115,7 @@ impl SetlikeWebIdlIteratorKind {
                 ViewTransitionTypeSetIteratorPrototypeDeclaration::build(scope)
             }
             Self::CustomStateSet => CustomStateSetIteratorPrototypeDeclaration::build(scope),
+            Self::WgslLanguageFeatures => WgslLanguageFeaturesIteratorPrototypeDeclaration::build(scope),
         }
     }
 }
@@ -253,6 +257,23 @@ struct CustomStateSetIteratorPrototypeDeclaration {
 
 #[derive(WebApiFunctionTemplate)]
 #[webapi(
+    interface = web_api_interfaces::WGSLLanguageFeaturesIterator,
+    intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
+    prototype_to_string_tag = "WGSLLanguageFeatures Iterator",
+    readonly_prototype,
+    enumerable
+)]
+struct WgslLanguageFeaturesIteratorPrototypeDeclaration {
+    #[webapi(
+        method,
+        length = 0,
+        callback = native_collection_webidl_iterator_next_callback
+    )]
+    next: (),
+}
+
+#[derive(WebApiFunctionTemplate)]
+#[webapi(
     interface = web_api_interfaces::HighlightIterator,
     intrinsic_prototype_parent = v8::Intrinsic::SetIteratorPrototype,
     prototype_to_string_tag = "Highlight Iterator",
@@ -322,21 +343,6 @@ pub(crate) fn install_webidl_collection_iterator_intrinsics<'s>(
         global,
         NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT,
         next.into(),
-    );
-
-    let reflect = global
-        .get(scope, v8str(scope, "Reflect").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .ok_or_else(|| anyhow!("missing intrinsic Reflect object"))?;
-    let apply = reflect
-        .get(scope, v8str(scope, "apply").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        .ok_or_else(|| anyhow!("missing intrinsic Reflect.apply"))?;
-    set_private_value(
-        scope,
-        global,
-        NATIVE_REFLECT_APPLY_INTRINSIC_SLOT,
-        apply.into(),
     );
 
     Ok(())
@@ -562,7 +568,7 @@ fn snapshot_webidl_iterator_next_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "WebIDL iterator next called on an incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -605,7 +611,7 @@ fn native_collection_webidl_iterator_next_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "WebIDL collection iterator next called on an incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };

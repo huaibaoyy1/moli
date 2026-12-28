@@ -1,4 +1,4 @@
-use super::super::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT};
+use super::super::SIMPLE_EVENT_TARGET_SLOT;
 use crate::web_api_interfaces;
 use crate::{
     blob,
@@ -21,8 +21,6 @@ struct ClipboardObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = CLIPBOARD_EVENT_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -74,47 +72,26 @@ struct ClipboardItemConstructorDeclaration {
     supports: (),
 }
 
-#[derive(Clone, Copy, Debug, Default, webidl::WebIdlEnum)]
-#[webidl(name = "PresentationStyle", rename_all = "kebab-case")]
-enum PresentationStyle {
-    #[default]
-    Unspecified,
-    Inline,
-    Attachment,
-}
-
-/// Chrome 154 会校验 `presentationStyle`，但不提供读取入口，因此转换后不保存。
 #[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "ClipboardItemOptions")]
-struct ClipboardItemOptions {
-    #[webidl(converter = "enum", default = PresentationStyle::Unspecified)]
-    #[allow(dead_code)]
-    presentation_style: PresentationStyle,
-}
-
-#[derive(Default, webidl::WebIdlDictionary)]
-#[webidl(prefix = "ClipboardUnsanitizedFormats")]
-struct ClipboardUnsanitizedFormats {
+#[webidl(prefix = "ClipboardReadOptions")]
+struct ClipboardReadOptions {
     #[webidl(sequence)]
     unsanitized: Option<Vec<String>>,
 }
 
+/// Chrome 156 忽略第二个参数 `ClipboardItemOptions`。
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "ClipboardItem")]
 struct ClipboardItemConstructorArgs<'scope> {
     #[webidl(required, converter = "raw")]
     items: webidl::Record<webidl::DomString, v8::Local<'scope, v8::Promise>>,
-
-    #[webidl(dictionary)]
-    #[allow(dead_code)]
-    options: ClipboardItemOptions,
 }
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Clipboard.read")]
 struct ClipboardReadArgs {
     #[webidl(dictionary)]
-    formats: ClipboardUnsanitizedFormats,
+    formats: ClipboardReadOptions,
 }
 
 #[derive(webidl::WebIdlArgs)]
@@ -186,7 +163,7 @@ pub(in crate::context_bootstrap) fn clipboard_item_constructor_callback<'s>(
     if parsed.items.0.is_empty() {
         throw_type_error(
             scope,
-            "Failed to construct 'ClipboardItem': The items record must not be empty.",
+            "Empty dictionary argument",
         );
         return;
     }
@@ -229,7 +206,7 @@ fn initialize_clipboard_item<'s>(
         };
         if raw_data.create_data_property(scope, key.into(), promise.into()) != Some(true)
             || data.create_data_property(scope, key.into(), normalized.into()) != Some(true)
-            || types.set_index(scope, index as u32, key.into()) != Some(true)
+            || types.set_own_index(scope, index as u32, key.into()) != Some(true)
         {
             return false;
         }
@@ -342,7 +319,7 @@ fn clipboard_item_get_type_callback<'s>(
     }
     let reason = super::super::new_dom_exception_value(
         scope,
-        "The requested clipboard type was not found.",
+        "Failed to execute 'getType' on 'ClipboardItem': The type was not found",
         "NotFoundError",
     );
     set_rejected_promise(scope, &mut rv, reason);

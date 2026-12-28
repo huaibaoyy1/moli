@@ -18,16 +18,28 @@ struct CharacterDataPrototypeDeclaration {
     data: (),
     #[webapi(accessor_property, getter = character_data_length_getter_callback)]
     length: (),
-    #[webapi(method, length = 2, callback = character_data_substring_data_callback)]
-    substring_data: (),
+    #[webapi(accessor_property, getter = super::super::non_document_type_child_node_previous_element_sibling_getter_function)]
+    previous_element_sibling: (),
+    #[webapi(accessor_property, getter = super::super::non_document_type_child_node_next_element_sibling_getter_function)]
+    next_element_sibling: (),
+    #[webapi(method, length = 0, callback = super::super::node_after_callback)]
+    after: (),
     #[webapi(method, length = 1, callback = character_data_append_data_callback)]
     append_data: (),
-    #[webapi(method, length = 2, callback = character_data_insert_data_callback)]
-    insert_data: (),
+    #[webapi(method, length = 0, callback = super::super::node_before_callback)]
+    before: (),
     #[webapi(method, length = 2, callback = character_data_delete_data_callback)]
     delete_data: (),
+    #[webapi(method, length = 2, callback = character_data_insert_data_callback)]
+    insert_data: (),
+    #[webapi(method, length = 0, callback = super::super::node_remove_callback)]
+    remove: (),
     #[webapi(method, length = 3, callback = character_data_replace_data_callback)]
     replace_data: (),
+    #[webapi(method, length = 0, callback = super::super::node_replace_with_callback)]
+    replace_with: (),
+    #[webapi(method, length = 2, callback = character_data_substring_data_callback)]
+    substring_data: (),
 }
 
 #[derive(WebApiFunctionTemplate)]
@@ -48,19 +60,19 @@ struct ProcessingInstructionPrototypeDeclaration {
     target: (),
     #[webapi(accessor_property, getter = processing_instruction_sheet_getter_callback)]
     sheet: (),
-    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 1, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "getAttribute"))]
     get_attribute: (),
-    #[webapi(method, length = 0, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 0, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "getAttributeNames"))]
     get_attribute_names: (),
-    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 1, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "hasAttribute"))]
     has_attribute: (),
-    #[webapi(method, length = 0, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 0, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "hasAttributes"))]
     has_attributes: (),
-    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 1, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "removeAttribute"))]
     remove_attribute: (),
-    #[webapi(method, length = 2, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 2, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "setAttribute"))]
     set_attribute: (),
-    #[webapi(method, length = 1, callback = processing_instruction_stub_callback)]
+    #[webapi(method, length = 1, callback = super::pi_attributes::processing_instruction_attribute_callback, data = crate::util::v8str(scope, "toggleAttribute"))]
     toggle_attribute: (),
 }
 
@@ -186,28 +198,8 @@ fn character_data_data_setter_callback<'a>(
         ) else {
             return;
         };
-        let Ok((runtime_ptr, handle)) =
-            node_runtime_and_handle_from_object_or_detached(scope, args.this())
-        else {
-            return;
-        };
-        let runtime = unsafe { &mut *runtime_ptr };
-        let removed_count = runtime
-            .character_data_utf16_units(handle)
-            .map(|units| units.len() as u32)
-            .unwrap_or(0);
-        let inserted_count = value.len() as u32;
-        if runtime.set_character_data_utf16_units(scope, runtime_ptr, handle, &value) {
-            document::detached_record_tree_mutation(scope, args.this());
-        }
-        crate::context_bootstrap::live_ranges_character_data_reset(
-            scope,
-            handle,
-            removed_count,
-            inserted_count,
-        );
+        replace_character_data(scope, args.this(), &value);
     } else {
-        let removed_count = document::detached_character_data_length(scope, args.this()) as u32;
         let value = if args.get(0).is_null() {
             String::new()
         } else {
@@ -217,16 +209,25 @@ fn character_data_data_setter_callback<'a>(
             };
             value.to_rust_string_lossy(scope)
         };
-        let inserted_count = value.encode_utf16().count() as u32;
-        document::set_detached_character_data_value(scope, args.this(), &value);
-        crate::context_bootstrap::live_ranges_detached_character_data_reset(
-            scope,
-            args.this(),
-            removed_count,
-            inserted_count,
-        );
+        replace_character_data(scope, args.this(), &value.encode_utf16().collect::<Vec<_>>());
     }
     rv.set_undefined();
+}
+
+/// 整体替换节点的文本：派发变动记录并重置落在其中的 Range 端点。
+pub(super) fn replace_character_data<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, units: &[u16]) {
+    let inserted_count = units.len() as u32;
+    if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, node) {
+        let runtime = unsafe { &mut *runtime_ptr };
+        let removed_count = runtime.character_data_utf16_units(handle).map_or(0, |current| current.len() as u32);
+        // 写入相同内容也要产生变更记录，与 Chrome 一致。
+        if runtime.set_character_data_utf16_units_for_edit(scope, runtime_ptr, handle, units) { document::detached_record_tree_mutation(scope, node); }
+        crate::context_bootstrap::live_ranges_character_data_reset(scope, handle, removed_count, inserted_count);
+        return;
+    }
+    let removed_count = document::detached_character_data_length(scope, node) as u32;
+    document::set_detached_character_data_value(scope, node, &String::from_utf16_lossy(units));
+    crate::context_bootstrap::live_ranges_detached_character_data_reset(scope, node, removed_count, inserted_count);
 }
 
 fn character_data_length_getter_callback<'a>(
@@ -280,7 +281,7 @@ fn processing_instruction_target_getter_callback<'a>(
             else {
                 webidl::throw_type_error(
                     scope,
-                    "ProcessingInstruction.target getter called on incompatible receiver.",
+                    "Illegal invocation",
                 );
                 rv.set_undefined();
                 return;
@@ -293,7 +294,7 @@ fn processing_instruction_target_getter_callback<'a>(
             else {
                 webidl::throw_type_error(
                     scope,
-                    "ProcessingInstruction.target getter called on incompatible receiver.",
+                    "Illegal invocation",
                 );
                 rv.set_undefined();
                 return;
@@ -322,23 +323,6 @@ fn processing_instruction_sheet_getter_callback<'a>(
         return;
     }
     rv.set_null();
-}
-
-/// 为尚未实现的 ProcessingInstruction 方法保留 receiver 校验。
-///
-/// 参数 `scope` 为当前 V8 作用域，`args` 提供调用 receiver，`rv` 接收方法结果。
-/// 返回 `undefined`；receiver 非 ProcessingInstruction 时抛出 `TypeError`。
-/// 调用注意事项：该占位不读取或修改 DOM 属性。
-fn processing_instruction_stub_callback<'a>(
-    scope: &mut v8::PinScope<'a, '_>,
-    args: v8::FunctionCallbackArguments<'a>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !web_api_interfaces::ProcessingInstruction::is_instance(scope, args.this()) {
-        webidl::throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_undefined();
 }
 
 pub(crate) fn install_character_data_template_bindings<'s>(

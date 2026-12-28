@@ -241,6 +241,9 @@ impl V8ExecutionWatchdog {
     ) -> Self {
         #[cfg(test)]
         let timeout = v8_execution_watchdog_timeout(kind, timeout);
+        // 记录逐步日志时脚本慢得多，按正常时限会被中途终止，日志也就不完整。
+        #[cfg(debug_assertions)]
+        let timeout = if moli_trace::slow_trace_enabled() { timeout.saturating_mul(100) } else { timeout };
         let (key, registration) =
             V8ExecutionWatchdogService::global().register(kind, isolate, timeout);
         Self {

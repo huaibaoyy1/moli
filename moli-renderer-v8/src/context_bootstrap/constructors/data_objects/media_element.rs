@@ -17,9 +17,21 @@ pub(in crate::context_bootstrap) fn initial_media_value<'s>(scope: &mut v8::PinS
             set_bulk_value(scope, this, key, remote.into());
             remote.into()
         }
+        "MediaStream::active" => { let active = media::stream_is_active(scope, this); v8::Boolean::new(scope, active).into() }
+        "MediaSession::playbackState" => v8str(scope, "none").into(),
         "RemotePlayback::state" => v8str(scope, "disconnected").into(),
-        "HTMLInputElement::webkitEntries" => v8::Array::new(scope, 0).into(),
-        _ => return None,
+        "HTMLInputElement::webkitEntries" => {
+            let entries = v8::Array::new(scope, 0);
+            let _ = entries.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+            entries.into()
+        }
+        "ServiceWorkerRegistration::paymentManager" | "ServiceWorkerRegistration::backgroundFetch" | "ServiceWorkerRegistration::cookies" => {
+            let interface = match key.rsplit("::").next()? { "paymentManager" => "PaymentManager", "backgroundFetch" => "BackgroundFetchManager", _ => "CookieStoreManager" };
+            let manager = new_instance(scope, interface)?;
+            set_bulk_value(scope, this, key, manager.into());
+            manager.into()
+        }
+        _ => return crate::context_bootstrap::web_audio_runtime::nodes::initial_value(scope, this, key),
     })
 }
 
@@ -74,7 +86,6 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
         "requestPictureInPicture" => { throw_dom_exception_value(scope, "Metadata for the video element are not loaded yet.", "InvalidStateError"); return None; }
         // 没有解码出的帧，回调永远不会触发，只需给出编号。
         "requestVideoFrameCallback" => return require_callback(scope, args).then(|| next_id(scope, this, NEXT_FRAME_CALLBACK)),
-        "cancelVideoFrameCallback" => { if !require_arguments(scope, args, 1) { return None; } }
         "prompt" => { throw_dom_exception_value(scope, "RemotePlayback::prompt() requires user gesture.", "InvalidAccessError"); return None; }
         "watchAvailability" => return require_callback(scope, args).then(|| next_id(scope, this, NEXT_WATCH)),
         _ => {}

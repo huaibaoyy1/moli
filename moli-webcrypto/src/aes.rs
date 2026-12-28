@@ -5,7 +5,7 @@ use openssl::{
     symm::{Cipher, Crypter, Mode},
 };
 
-use crate::jwk::{decode_jwk_base64url, jwk_key_ops_allow_usages, jwk_use_allows_algorithm};
+use crate::jwk::{JWK_ALG_MISMATCH, decode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_ext, require_jwk_kty};
 use crate::limits::ensure_raw_key_import_bytes;
 use crate::{AesJsonWebKeyExport, AesJsonWebKeyImport, WebCryptoError, WebCryptoKeyAlgorithm};
 
@@ -48,7 +48,7 @@ fn aes_key_length_bits_from_bytes(bytes: &[u8]) -> Result<usize, WebCryptoError>
     if matches!(length_bits, 128 | 192 | 256) {
         Ok(length_bits)
     } else {
-        Err(WebCryptoError::Data)
+        Err(WebCryptoError::Data.text("AES key data must be 128 or 256 bits"))
     }
 }
 
@@ -104,8 +104,9 @@ pub fn aes_ctr_crypt(
     let counter_bytes: [u8; 16] = counter.try_into().map_err(|_| WebCryptoError::Operation)?;
     let base_counter = u128::from_be_bytes(counter_bytes);
     let counter_value = base_counter & counter_mask;
-    if (block_count as u128 - 1) > counter_mask - counter_value {
-        return Err(WebCryptoError::Operation);
+    // 计数器允许回绕，只要求分组数不超过可用的计数值个数。
+    if (block_count as u128 - 1) > counter_mask {
+        return Err(WebCryptoError::Data.text("The input is too large for the counter length."));
     }
 
     let cipher = aes_ecb_cipher(key)?;
@@ -125,7 +126,7 @@ pub fn aes_ctr_crypt(
         for block_offset in 0..chunk_blocks {
             let block_index = processed_blocks + block_offset;
             let block_counter =
-                counter_prefix | ((counter_value + block_index as u128) & counter_mask);
+                counter_prefix | (counter_value.wrapping_add(block_index as u128) & counter_mask);
             counter_blocks.extend_from_slice(&block_counter.to_be_bytes());
         }
         let keystream_len = chunk_len
@@ -193,7 +194,7 @@ pub fn aes_gcm_decrypt(
     ensure_aes_input_len(ciphertext_and_tag)?;
     let tag_len = aes_gcm_tag_len(tag_length_bits)?;
     if ciphertext_and_tag.len() < tag_len {
-        return Err(WebCryptoError::Operation);
+        return Err(WebCryptoError::Operation.text("The provided data is too small"));
     }
     let split_at = ciphertext_and_tag.len() - tag_len;
     let (ciphertext, tag) = ciphertext_and_tag.split_at(split_at);
@@ -221,10 +222,16 @@ pub fn aes_gcm_decrypt(
     Ok(output)
 }
 
+const AES_KW_LENGTH: WebCryptoError =
+    WebCryptoError::Data.text("The AES-KW input data length is invalid: not a multiple of 8 bytes");
+
 pub fn aes_kw_wrap(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, WebCryptoError> {
     ensure_aes_input_len(plaintext)?;
-    if plaintext.len() < 16 || !plaintext.len().is_multiple_of(8) {
-        return Err(WebCryptoError::Operation);
+    if plaintext.len() < 16 {
+        return Err(WebCryptoError::Operation.text("The provided data is too small"));
+    }
+    if !plaintext.len().is_multiple_of(8) {
+        return Err(AES_KW_LENGTH);
     }
     let key = aes_kw_encrypt_key(key)?;
     let output_len = plaintext
@@ -240,8 +247,11 @@ pub fn aes_kw_wrap(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, WebCryptoErr
 
 pub fn aes_kw_unwrap(key: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, WebCryptoError> {
     ensure_aes_input_len(ciphertext)?;
-    if ciphertext.len() < 24 || !ciphertext.len().is_multiple_of(8) {
-        return Err(WebCryptoError::Operation);
+    if ciphertext.len() < 24 {
+        return Err(WebCryptoError::Operation.text("The provided data is too small"));
+    }
+    if !ciphertext.len().is_multiple_of(8) {
+        return Err(AES_KW_LENGTH);
     }
     let key = aes_kw_decrypt_key(key)?;
     let mut output = vec![0_u8; ciphertext.len() - 8];
@@ -382,28 +392,24 @@ pub fn import_aes_jwk_key(
     usages: &[String],
 ) -> Result<Vec<u8>, WebCryptoError> {
     jwk.validate_resource_limits()?;
-    if !expected_algorithm.is_aes() || jwk.kty.as_deref() != Some("oct") {
+    if !expected_algorithm.is_aes() {
         return Err(WebCryptoError::Data);
     }
-    if extractable && jwk.ext == Some(false) {
-        return Err(WebCryptoError::Data);
-    }
-    jwk_use_allows_algorithm(jwk.public_key_use.as_deref(), "enc")?;
+    require_jwk_kty(jwk.kty.as_deref(), "oct", "The JWK \"kty\" member was not \"oct\"")?;
+    require_jwk_ext(jwk.ext, extractable)?;
     jwk_key_ops_allow_usages(
         jwk.key_ops.as_deref(),
         usages,
         jwk.public_key_use.as_deref(),
     )?;
-    let Some(k) = jwk.k.as_deref() else {
-        return Err(WebCryptoError::Data);
-    };
-    let key_bytes = decode_jwk_base64url(k)?;
+    let k = jwk.k.as_deref().ok_or(WebCryptoError::jwk_missing("k"))?;
+    let key_bytes = decode_jwk_base64url(k, "k")?;
     let length_bits = aes_key_length_bits_from_bytes(&key_bytes)?;
     if let Some(alg) = jwk.alg.as_deref() {
         match aes_algorithm_from_jwk_alg(alg) {
             Some((jwk_algorithm, jwk_length_bits))
                 if jwk_algorithm == expected_algorithm && jwk_length_bits == length_bits => {}
-            _ => return Err(WebCryptoError::Data),
+            _ => return Err(JWK_ALG_MISMATCH),
         }
     }
     Ok(key_bytes)

@@ -62,13 +62,6 @@ struct DataTransferObjectDeclaration<'s> {
     effect_allowed: &'static str,
 }
 
-pub(crate) fn is_branded_data_transfer_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    object: v8::Local<'s, v8::Object>,
-) -> bool {
-    web_api_interfaces::DataTransfer::is_instance(scope, object)
-}
-
 #[derive(Default, WebApiObject)]
 #[webapi(interface = web_api_interfaces::DataTransfer, require_prototype)]
 struct DataTransferShellDeclaration {
@@ -150,6 +143,8 @@ struct DataTransferItemListPrototypeAccessorsDeclaration {
     clear: (),
     #[webapi(method, length = 1, callback = data_transfer_item_list_remove_callback, enumerable)]
     remove: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(method, length = 1, callback = data_transfer_item_list_item_callback)]
     item: (),
 }
@@ -658,7 +653,7 @@ impl<'s> DataTransferItemStore<'s> {
                     removed_item = true;
                     continue;
                 }
-                let _ = next.set_index(scope, next_index, item.into());
+                let _ = next.set_own_index(scope, next_index, item.into());
                 next_index += 1;
             }
             if !removed_item {
@@ -692,7 +687,7 @@ impl<'s> DataTransferItemStore<'s> {
                     }
                     continue;
                 }
-                let _ = next.set_index(scope, next_index, value);
+                let _ = next.set_own_index(scope, next_index, value);
                 next_index += 1;
             }
             set_private_value(
@@ -994,7 +989,7 @@ fn clone_array<'s>(
     let clone = v8::Array::new(scope, array.length() as i32);
     for index in 0..array.length() {
         if let Some(item) = array.get_index(scope, index) {
-            let _ = clone.set_index(scope, index, item);
+            let _ = clone.set_own_index(scope, index, item);
         }
     }
     clone
@@ -1006,7 +1001,7 @@ fn append_item<'s>(
     item: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let next_index = item_array.length();
-    (item_array.set_index(scope, next_index, item.into()) == Some(true)).then_some(item)
+    (item_array.set_own_index(scope, next_index, item.into()) == Some(true)).then_some(item)
 }
 
 fn append_string_item<'s>(
@@ -1074,7 +1069,7 @@ fn data_transfer_item_list_did_change<'s>(
         let Ok(item) = v8::Local::<v8::Object>::try_from(value) else {
             continue;
         };
-        let _ = item_list.set_index(scope, index, item.into());
+        let _ = item_list.set_own_index(scope, index, item.into());
         if item_kind(scope, item).as_deref() == Some("file")
             && let Some(file) = item_file_object(scope, item)
         {
@@ -1309,39 +1304,34 @@ pub(crate) fn data_transfer_get_data_callback<'s>(
     let Some(parsed) = webidl::parse_args::<DataTransferGetDataArgs>(scope, &args) else {
         return;
     };
-    let normalized_type = normalize_drag_data_type(&parsed.format);
-    let Some(item_list) = get_private_object(scope, args.this(), DATA_TRANSFER_ITEMS_SLOT) else {
-        rv.set(v8str(scope, "").into());
-        return;
-    };
-    let Some(item_array) = item_list_array(scope, item_list) else {
-        rv.set(v8str(scope, "").into());
-        return;
-    };
+    let text = data_transfer_string(scope, args.this(), &parsed.format).unwrap_or_default();
+    rv.set(v8_string(scope, &text).unwrap_or_else(|| v8str(scope, "")).into());
+}
 
-    for index in 0..item_array.length() {
-        let Some(value) = item_array.get_index(scope, index) else {
-            continue;
-        };
-        let Ok(item) = v8::Local::<v8::Object>::try_from(value) else {
-            continue;
-        };
-        if item_kind(scope, item).as_deref() != Some("string") {
-            continue;
+/// 指定格式的字符串数据；没有该格式时返回 `None`。
+pub(crate) fn data_transfer_string<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>, format: &str) -> Option<String> {
+    let format = normalize_drag_data_type(format);
+    let item_list = get_private_object(scope, data_transfer, DATA_TRANSFER_ITEMS_SLOT)?;
+    let items = item_list_array(scope, item_list)?;
+    for index in 0..items.length() {
+        let Some(item) = items.get_index(scope, index).and_then(|item| v8::Local::<v8::Object>::try_from(item).ok()) else { continue };
+        if item_kind(scope, item).as_deref() == Some("string") && item_type(scope, item).as_deref() == Some(format.as_str()) {
+            return Some(item_string_value(scope, item).unwrap_or_default());
         }
-        if item_type(scope, item).as_deref() != Some(normalized_type.as_str()) {
-            continue;
-        }
-        let value = item_string_value(scope, item).unwrap_or_default();
-        rv.set(
-            v8_string(scope, &value)
-                .unwrap_or_else(|| v8str(scope, ""))
-                .into(),
-        );
-        return;
     }
+    None
+}
 
-    rv.set(v8str(scope, "").into());
+/// 拖入的文件对象，顺序与 `files` 相同。
+pub(crate) fn data_transfer_files<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>) -> Vec<v8::Local<'s, v8::Object>> {
+    let Some(files) = get_private_object(scope, data_transfer, DATA_TRANSFER_FILES_SLOT) else { return Vec::new() };
+    (0..).map_while(|index| files.get_index(scope, index).and_then(|file| v8::Local::<v8::Object>::try_from(file).ok())).collect()
+}
+
+/// `dropEffect` 与 `effectAllowed` 的当前值。
+pub(crate) fn data_transfer_effects<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>) -> (String, String) {
+    let drop = private_string_property(scope, data_transfer, DATA_TRANSFER_DROP_EFFECT_SLOT).unwrap_or_else(|| "none".to_owned());
+    (drop, data_transfer_effect_allowed(scope, data_transfer).unwrap_or_else(|| "uninitialized".to_owned()))
 }
 
 pub(crate) fn data_transfer_set_data_callback<'s>(
@@ -1407,16 +1397,18 @@ pub(crate) fn data_transfer_item_list_add_callback<'s>(
                 scope,
                 "NotSupportedError",
                 9,
-                "DataTransferItemList already contains a string item with this type.",
+                format!("An item already exists for type '{mime_type}'."),
             );
             return;
         }
         build_data_transfer_item_for_string(scope, &mime_type, &data)
     } else {
-        v8::Local::<v8::Object>::try_from(data)
-            .ok()
-            .filter(|file| selected_file_from_object(scope, *file).is_some())
-            .and_then(|file| build_data_transfer_item_for_file(scope, file))
+        let file = v8::Local::<v8::Object>::try_from(data).ok().filter(|file| selected_file_from_object(scope, *file).is_some());
+        let Some(file) = file else {
+            throw_type_error(scope, "parameter 1 is not of type 'File'.");
+            return;
+        };
+        build_data_transfer_item_for_file(scope, file)
     };
 
     let Some(item) = item else {
@@ -1431,6 +1423,7 @@ pub(crate) fn data_transfer_item_list_add_callback<'s>(
     );
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn data_transfer_item_list_item_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

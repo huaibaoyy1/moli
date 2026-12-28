@@ -120,7 +120,7 @@ pub(in crate::context_bootstrap) fn build_constructor_template<'s>(
         ConstructorKind::UrlPattern => {
             v8::FunctionTemplate::builder(moli_webapi_declare::web_api_constructor!(
                 web_api_interfaces::URLPattern,
-                stub_surface::url_pattern_constructor_callback
+                crate::context_bootstrap::url_pattern::url_pattern_constructor_callback
             ))
             .length(0)
             .build(scope)
@@ -993,8 +993,10 @@ fn finalize_constructor_template<'s>(
         template.read_only_prototype();
     }
 
+    // 与 Chrome 一致：`Symbol.toStringTag` 排在 `Symbol.iterator`、`Symbol.unscopables` 之前。
+    // `FormData`、`URLSearchParams` 的迭代器随模板一起建立，标签已由声明先行写入。
+    if !matches!(spec.kind, ConstructorKind::FormData | ConstructorKind::UrlSearchParams) { install_interface_template_metadata(scope, template, spec.interface.name()); }
     install_constructor_template_bindings(scope, template, spec);
-    install_interface_template_metadata(scope, template, spec.interface.name());
 
     Ok(template)
 }

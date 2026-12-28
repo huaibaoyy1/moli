@@ -472,12 +472,17 @@ where
         _context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
         match pc {
-            NonTSPseudoClass::Link | NonTSPseudoClass::AnyLink => self.is_link(),
+            NonTSPseudoClass::Link
+            | NonTSPseudoClass::AnyLink
+            | NonTSPseudoClass::WebkitAnyLink => self.is_link(),
             NonTSPseudoClass::Visited
             | NonTSPseudoClass::Active
             | NonTSPseudoClass::Hover
             | NonTSPseudoClass::Fullscreen
             | NonTSPseudoClass::Autofill
+            | NonTSPseudoClass::WebkitAutofill
+            | NonTSPseudoClass::WebkitFullScreen
+            | NonTSPseudoClass::Inert(_)
             | NonTSPseudoClass::Open
             | NonTSPseudoClass::ServoNonZeroBorder
             | NonTSPseudoClass::MozMeterOptimum

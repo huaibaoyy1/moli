@@ -35,7 +35,7 @@ fn live_bucket_locator(
         })?
         .ok_or_else(|| {
             IndexedDbError::InvalidState(
-                "StorageBucket IndexedDB bucket is no longer current".to_owned(),
+                super::core::STORAGE_BUCKET_GONE.to_owned(),
             )
         })
 }

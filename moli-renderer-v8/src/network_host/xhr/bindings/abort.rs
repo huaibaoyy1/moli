@@ -10,10 +10,7 @@ pub(super) fn xhr_abort_callback(
     }
 
     let xhr = args.this();
-    let ready_state = xhr
-        .get(scope, v8str(scope, "readyState").into())
-        .and_then(|v| v.number_value(scope))
-        .unwrap_or(0.0) as u32;
+    let ready_state = xhr_state_number_property(scope, xhr, XHR_READY_STATE_SLOT).unwrap_or(0.0) as u32;
 
     if ready_state == 0 || ready_state == 4 {
         return;

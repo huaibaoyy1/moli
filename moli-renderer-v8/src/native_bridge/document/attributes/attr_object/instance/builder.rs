@@ -36,7 +36,7 @@ pub(crate) fn new_attr_object<'s>(
     let owner_document = owner_document
         .map(v8::Local::<v8::Value>::from)
         .or_else(|| {
-            owner_element.and_then(|owner| owner.get(scope, v8str(scope, "ownerDocument").into()))
+            owner_element.and_then(|owner| super::value::element_owner_document(scope, owner)).map(Into::into)
         })
         .unwrap_or_else(|| v8::null(scope).into());
     let state = AttrStateDeclaration {

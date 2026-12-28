@@ -234,6 +234,8 @@ impl JsContextHost {
             completed_child_document_networks: Vec::new(),
             active_child_subresource_request_scopes: Vec::new(),
             child_window_event_listeners: HashMap::new(),
+            script_animation_styles: Default::default(),
+            child_body_handlers_resolved: Default::default(),
             next_child_window_event_registration_id: 0,
             event_callbacks: Default::default(),
             browser_context_runtime,

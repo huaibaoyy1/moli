@@ -80,7 +80,8 @@ struct CustomElementsUpgradeArgs<'s> {
 #[webidl(prefix = "CustomElementRegistry.initialize")]
 struct CustomElementsInitializeArgs<'s> {
     #[webidl(
-        required
+        required,
+        interface = web_api_interfaces::Node
     )]
     root: v8::Local<'s, v8::Object>,
 }
@@ -263,7 +264,7 @@ pub(in crate::context_bootstrap) fn custom_elements_upgrade_callback<'s>(
         return;
     };
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        throw_type_error(scope, "customElements.upgrade(root) requires a Node root");
+        throw_type_error(scope, "parameter 1 is not of type 'Node'.");
         return;
     };
     if let Some(root_handle) = crate::native_bridge::document::detached_native_handle_for_runtime(
@@ -294,7 +295,7 @@ pub(in crate::context_bootstrap) fn custom_elements_upgrade_callback<'s>(
         });
         return;
     }
-    throw_type_error(scope, "customElements.upgrade(root) requires a Node root");
+    throw_type_error(scope, "parameter 1 is not of type 'Node'.");
 }
 
 pub(in crate::context_bootstrap) fn custom_elements_initialize_callback<'s>(
@@ -310,29 +311,18 @@ pub(in crate::context_bootstrap) fn custom_elements_initialize_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "customElements.initialize(root) requires a Node root",
+            "parameter 1 is not of type 'Node'.",
         );
         return;
     };
     let registry_key = custom_elements::registry_store_key(scope, args.this());
     let registry_association =
         custom_elements::CustomElementRegistryAssociation::Registry(registry_key);
-    if matches!(
-        registry_key,
-        custom_elements::CustomElementRegistryKey::Global
-    ) && unsafe { &*host_ptr }
-        .dom_host()
-        .node(root_handle)
-        .is_some_and(crate::dom::native::Node::is_document)
-    {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "Global custom element registry cannot initialize a Document root", "NotSupportedError");
-        return;
-    }
     let Some(root_document) = (unsafe { &*host_ptr })
         .dom_host()
         .owner_document_handle(root_handle)
     else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "CustomElementRegistry cannot initialize a root without an owner document", "NotSupportedError");
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The registry provided is a global registry from another document", "NotSupportedError");
         return;
     };
     if !custom_elements::registry_association_matches_document_default(
@@ -340,7 +330,7 @@ pub(in crate::context_bootstrap) fn custom_elements_initialize_callback<'s>(
         root_document,
         registry_association,
     ) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "CustomElementRegistry belongs to a different document.", "NotSupportedError");
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The registry provided is a global registry from another document", "NotSupportedError");
         return;
     }
     custom_elements::with_custom_element_reaction_scope(scope, host_ptr, |scope| {
@@ -359,7 +349,7 @@ fn invalid_custom_element_name_promise<'s>(
 ) -> Option<v8::Local<'s, v8::Promise>> {
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
-    let message = format!("\"{name}\" is not a valid custom element name");
+    let message = format!("Failed to execute 'whenDefined' on 'CustomElementRegistry': \"{name}\" is not a valid custom element name");
     let error = dom_exception_value(scope, &message, "SyntaxError");
     let _ = resolver.reject(scope, error);
     Some(promise)

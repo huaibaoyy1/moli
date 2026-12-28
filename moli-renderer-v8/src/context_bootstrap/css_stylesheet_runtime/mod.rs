@@ -63,7 +63,7 @@ use crate::{
         normalize_media_query_list,
     },
     util::{
-        call_object_method, get_private_object, get_private_value, global_constructor_prototype,
+        get_private_object, get_private_value, global_constructor_prototype,
         serialize_v8_array, set_private_value,
     },
 };

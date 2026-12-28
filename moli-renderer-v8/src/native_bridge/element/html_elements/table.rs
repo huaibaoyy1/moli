@@ -820,7 +820,7 @@ pub(in crate::native_bridge::element) fn table_row_delete_cell_callback<'s>(
         parsed.index
     };
     if index < 0 || index >= len {
-        throw_index_size_error(scope, parsed.index, len, None);
+        throw_dom_exception(scope, "IndexSizeError", 1, format!("The value provided ({}) is outside the range [0, {len}).", parsed.index));
         return;
     }
     let cell = cells[index as usize];
@@ -941,12 +941,12 @@ fn set_table_slot_for_handles_preserving_identity<'s>(
     local_name: &str,
     placement: TableSlotPlacement,
 ) {
-    if value.is_null() {
+    if value.is_null_or_undefined() {
         delete_direct_html_child(scope, runtime_ptr, table, local_name);
         return;
     }
     let Some(child) = table_child_arg_handle(scope, runtime_ptr, value) else {
-        throw_type_error(scope, "Assigned table child must be an HTML element.");
+        throw_type_error(scope, if local_name == "caption" { "Failed to convert value to 'HTMLTableCaptionElement'." } else { "Failed to convert value to 'HTMLTableSectionElement'." });
         return;
     };
     set_table_slot_child(scope, runtime_ptr, table, child, local_name, placement);
@@ -1260,6 +1260,8 @@ fn is_html_table_cell(runtime: &JsContextHost, handle: DomHandle) -> bool {
 /// 抛出表格行列下标越界；`subject` 为 `rows in the table` 一类说明，None 时用单元格的区间文本。参数依次为作用域、下标、现有数量与说明。
 fn throw_index_size_error(scope: &mut v8::PinScope<'_, '_>, index: i32, len: i32, subject: Option<&str>) {
     let message = match subject {
+        // Chrome 的原文缺右括号。
+        Some("rows in the table section") => format!("The provided index ({index} is outside the range [-1, {len}]."),
         Some(_) if index < -1 => format!("The index provided ({index}) is less than -1."),
         Some(subject) => format!("The index provided ({index}) is greater than the number of {subject} ({len})."),
         None => format!("The value provided ({index}) is outside the range [-1, {len}]."),

@@ -11,12 +11,13 @@ pub(super) fn response_body_init<'s>(
 #[derive(webidl::WebIdlDictionary)]
 #[webidl(prefix = "ResponseInit")]
 pub(in crate::network_host) struct ParsedResponseInit {
+    // 按 WebIDL 的字母序读取。
+    #[webidl(with = response_init_headers_member)]
+    pub(in crate::network_host) headers: Vec<(String, String)>,
     #[webidl(default = 200)]
     pub(in crate::network_host) status: u16,
     #[webidl(converter = "byte_string", default = "")]
     pub(in crate::network_host) status_text: String,
-    #[webidl(with = response_init_headers_member)]
-    pub(in crate::network_host) headers: Vec<(String, String)>,
 }
 
 pub(in crate::network_host) fn parse_response_init<'s>(
@@ -40,10 +41,14 @@ fn response_init_headers_member<'s>(
     let Some(headers) = webidl::property_result(scope, object, "headers", context)? else {
         return Ok(Vec::new());
     };
-    if headers.is_null_or_undefined() {
+    if headers.is_undefined() {
         return Ok(Vec::new());
     }
-    headers_entries_from_init(scope, headers)
+    // 类型错误带成员前缀，名称或值本身非法时没有，与 Chrome 一致。
+    headers_entries_from_init(scope, headers).map_err(|error| {
+        let detail = error.detail();
+        if error.is_pending_exception() || detail.starts_with("Invalid ") { error } else { webidl::WebIdlError::custom(format!("Failed to read the 'headers' property from 'ResponseInit': {detail}")) }
+    })
 }
 
 impl Default for ParsedResponseInit {

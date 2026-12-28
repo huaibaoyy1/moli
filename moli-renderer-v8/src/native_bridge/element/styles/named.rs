@@ -174,15 +174,6 @@ pub(crate) fn set_live_style_named_property_value<'s>(
     let Ok((runtime_ptr, handle, mode)) = style_runtime_and_handle_from_object(scope, style) else {
         return false;
     };
-    if mode == StyleMode::Computed {
-        crate::native_bridge::throw_dom_exception(
-            scope,
-            "NoModificationAllowedError",
-            7,
-            "Cannot modify a read-only CSSStyleDeclaration.",
-        );
-        return true;
-    }
     if is_style_intrinsic_name(raw_key) {
         return false;
     }
@@ -193,6 +184,17 @@ pub(crate) fn set_live_style_named_property_value<'s>(
         };
         property
     };
+    if mode == StyleMode::Computed {
+        // 命名属性写入不经过声明层的前缀补全，这里写出完整文字；`cssFloat` 在 IDL 中是普通属性。
+        let target = if raw_key == "cssFloat" { "the 'cssFloat' property".to_owned() } else { format!("a named property '{raw_key}'") };
+        crate::native_bridge::throw_dom_exception(
+            scope,
+            "NoModificationAllowedError",
+            7,
+            format!("Failed to set {target} on 'CSSStyleDeclaration': These styles are computed, and therefore the '{property}' property is read-only."),
+        );
+        return true;
+    }
     let value = if value.is_null_or_undefined() {
         String::new()
     } else {

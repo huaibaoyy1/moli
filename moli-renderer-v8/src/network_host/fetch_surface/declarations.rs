@@ -1,7 +1,7 @@
 use super::headers::{build_headers_object, headers_entries, headers_list, mark_headers_immutable};
 use super::response::{ParsedResponseInit, install_response_body_methods};
 use super::*;
-use crate::context_bootstrap::readable_stream_disturbed;
+use crate::context_bootstrap::{readable_stream_disturbed, readable_stream_locked, tee_body_stream};
 pub(in crate::network_host) use crate::util::constructor_prototype;
 use crate::util::{
     callback_data_index_value, callback_data_item, get_private_value, set_private_value,
@@ -253,6 +253,11 @@ pub(in crate::network_host) fn set_request_slot_bool(
     set_request_slot_value(scope, request, slot, v8::Boolean::new(scope, value).into());
 }
 
+/// `Request` 的 `signal`，直接取内部槽。
+pub(crate) fn request_signal_value<'s>(scope: &mut v8::PinScope<'s, '_>, request: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Value>> {
+    request_slot_value(scope, request, REQUEST_SIGNAL_SLOT)
+}
+
 pub(in crate::network_host) fn request_slot_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     request: v8::Local<'s, v8::Object>,
@@ -395,12 +400,12 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
     let Some(response) = webassembly_streaming_response_object(scope, value) else {
         throw_type_error(
             scope,
-            "An argument must be provided, which must be a Response or Promise<Response> object",
+            "Failed to execute 'compile' on 'WebAssembly': An argument must be provided, which must be a Response or Promise<Response> object",
         );
         return None;
     };
     if !response_ok(scope, response) {
-        throw_type_error(scope, "HTTP status code is not ok");
+        throw_type_error(scope, "Failed to execute 'compile' on 'WebAssembly': HTTP status code is not ok");
         return None;
     }
     if !response_content_type(scope, response)
@@ -408,14 +413,14 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
     {
         throw_type_error(
             scope,
-            "Incorrect response MIME type. Expected 'application/wasm'.",
+            "Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.",
         );
         return None;
     }
     if body_already_used(scope, response, RESPONSE_BODY_USED_SLOT) {
         throw_type_error(
             scope,
-            "Cannot compile WebAssembly.Module from an already read Response",
+            "Failed to execute 'compile' on 'WebAssembly': Cannot compile WebAssembly.Module from an already read Response",
         );
         return None;
     }
@@ -433,7 +438,7 @@ pub(crate) fn consume_webassembly_streaming_response_value<'s>(
             None
         }
         NetworkBodyConsumption::Failed => {
-            throw_type_error(scope, "Failed to materialize response body");
+            throw_type_error(scope, "Failed to fetch");
             None
         }
     }
@@ -493,7 +498,7 @@ fn request_target_address_space_getter_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if require_request_receiver(scope, args.this()).is_some() {
-        rv.set(v8::undefined(scope).into());
+        rv.set(crate::util::v8str(scope, "unknown").into());
     }
 }
 

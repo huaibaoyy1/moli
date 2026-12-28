@@ -13,7 +13,6 @@ mod definition;
 mod definition_builder;
 mod definition_callback_lookup;
 mod definition_callbacks;
-mod definition_constructor_source;
 mod definition_error;
 mod definition_extends;
 mod definition_lookup;

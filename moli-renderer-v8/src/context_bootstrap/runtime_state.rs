@@ -20,7 +20,6 @@ use super::{
         WINDOW_DOCUMENT_SLOT, window_document_getter_template, window_inner_width_getter,
         window_length_getter, window_outer_height_getter,
     },
-    window_runtime::window_noop_callback,
     window_template::install_window_named_properties_object,
 };
 use crate::web_api_interfaces;
@@ -33,7 +32,6 @@ use crate::{
             set_document_cookie_for_receiver,
         },
     },
-    network_host,
     util::{
         callback_data_index_value, callback_data_item, context_host_ptr_from_global_bridge,
         create_script_origin_with_base_url, get_private_value, script_base_url_continuation_data,
@@ -50,6 +48,10 @@ use moli_webapi_declare::WebApiObject;
 #[cfg(test)]
 mod tests;
 
+/// 本 Realm 原生 `WebAssembly.Module` 构造器的私有槽，流式编译用它，不受页面改写影响。
+/// 页面脚本运行前保存的 `EvalError`，报错时不受页面改写影响。
+pub(crate) const INTRINSIC_EVAL_ERROR_SLOT: &str = "__moliIntrinsicEvalError";
+pub(crate) const ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT: &str = "__moliOriginalWebAssemblyModuleConstructor";
 pub(crate) const ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT: &str =
     "__moliOriginalWebAssemblyInstanceConstructor";
 pub(crate) const ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT: &str =
@@ -384,7 +386,6 @@ pub(crate) fn finish_context_bootstrap(
         ("NavigatorUAData", "NavigatorUAData"),
         ("StorageManager", "StorageManager"),
         ("StorageEstimate", "StorageEstimate"),
-        ("StorageAccessHandle", "StorageAccessHandle"),
         ("StorageBucketManager", "StorageBucketManager"),
         ("StorageBucket", "StorageBucket"),
         ("FileSystemHandle", "FileSystemHandle"),
@@ -461,6 +462,9 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
+    if let Some(constructor) = global.get(scope, v8str(scope, "EvalError").into()).filter(|value| value.is_function()) {
+        set_private_value(scope, global, INTRINSIC_EVAL_ERROR_SLOT, constructor);
+    }
     let Some(webassembly) = global
         .get(scope, v8str(scope, "WebAssembly").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
@@ -468,6 +472,7 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
         return Ok(());
     };
     for (name, slot) in [
+        ("Module", ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT),
         ("Instance", ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT),
         (
             "CompileError",

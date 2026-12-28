@@ -58,8 +58,9 @@ fn element_get_animations_tracks_script_created_animations() {
         r#"{"initial":[1,true],"secondInitial":0,"paused":[1,true],"cancelled":0,"replayed":[1,true],"finished":0,"manuallyPlayed":[1,true]}"#
     );
 }
-#[test]
-fn animation_internal_callback_state_ignores_public_spoofing() {
+#[tokio::test]
+async fn animation_internal_callback_state_ignores_public_spoofing() {
+    let loader = ResourceRequestClient::new(&moli_fetch::FetchConfig::default()).expect("loader");
     let mut vm = new_parsed_test_vm(
         "https://animations-callback-slots.test/page.html",
         "<!doctype html><body></body>",
@@ -123,12 +124,13 @@ fn animation_internal_callback_state_ignores_public_spoofing() {
         .expect("Animation internal callback spoofing setup should evaluate");
     assert_eq!(initial, r#"{"ownNames":[],"events":[]}"#);
 
+    vm.advance_timers_until_deadline_for_test(&loader).await.expect("animation frames should run");
     let settled = vm
         .eval("JSON.stringify(globalThis.__animationCallbackEvents)")
         .expect("Animation internal callback promise should settle");
     assert_eq!(
         settled,
-        r#"["finished:finished:url(\"https://animations-callback-slots.test/real.png\")"]"#
+        r#"["finished:finished:none"]"#
     );
 }
 #[test]
@@ -231,9 +233,7 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
             r#"
             (() => {
               const target = document.getElementById("target");
-              const realEffect = new KeyframeEffect(target, [
-                { backgroundImage: "url(real.png)" }
-              ], 1000);
+              const realEffect = new KeyframeEffect(target, { backgroundImage: ["url(real.png)", "url(real.png)"] }, 1000);
               const animation = new Animation(realEffect, document.timeline);
               let onfinishCount = 0;
               animation.onfinish = () => {
@@ -299,9 +299,7 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
               }
               const realStateAfterFinish = animation.playState;
               const realOnfinishCount = onfinishCount;
-              realEffect.setKeyframes([
-                { backgroundImage: "url(updated.png)" }
-              ]);
+              realEffect.setKeyframes({ backgroundImage: ["url(updated.png)", "url(updated.png)"] });
               animation.cancel();
               const realAfterCancel = getComputedStyle(target).backgroundImage;
               animation.play();
@@ -365,6 +363,80 @@ fn animation_private_slots_ignore_reflection_and_spoofing() {
 
     assert_eq!(
         result,
-        r#"{"animationOwnSlots":[],"keyframeOwnSlots":[],"pollutedAnimationOwnSlots":["__moliAnimationEffect","__moliAnimationFinishedResolve","__moliAnimationOnfinish","__moliAnimationPlayState"],"pollutedKeyframeOwnSlots":["__moliKeyframeEffectKeyframes"],"fakeEffectOwnSlots":[],"fakeAnimationOwnSlotsAfterPlay":[],"finish":"throw:Illegal invocation","real":"running|url(\"https://animations-declared-slots.test/real.png\")|ok|finished|1|none|url(\"https://animations-declared-slots.test/updated.png\")","fake":"TypeError|TypeError|||"}"#
+        r#"{"animationOwnSlots":[],"keyframeOwnSlots":[],"pollutedAnimationOwnSlots":["__moliAnimationEffect","__moliAnimationFinishedResolve","__moliAnimationOnfinish","__moliAnimationPlayState"],"pollutedKeyframeOwnSlots":["__moliKeyframeEffectKeyframes"],"fakeEffectOwnSlots":[],"fakeAnimationOwnSlotsAfterPlay":[],"finish":"throw:Illegal invocation","real":"running|url(\"https://animations-declared-slots.test/real.png\")|ok|finished|0|none|url(\"https://animations-declared-slots.test/updated.png\")","fake":"TypeError|TypeError|||"}"#
+    );
+}
+
+/// 期望值取自 Chrome 156：时间参数、状态变化、报错，以及事件与 Promise 的先后。
+#[tokio::test]
+async fn animation_timing_and_events_match_chrome() {
+    let loader = ResourceRequestClient::new(&moli_fetch::FetchConfig::default()).expect("loader");
+    let mut vm = new_parsed_test_vm("https://animation-timing.test/", "<!doctype html><body><div id=target></div></body>");
+    let result = vm
+        .eval(
+            r#"
+            (() => {
+              const target = document.getElementById("target");
+              const attempt = callback => { try { return callback(); } catch (error) { return error.name + ":" + error.message; } };
+              const out = [];
+              const a = target.animate({ opacity: [0, 1] }, 1000);
+              out.push(a.playState, a.pending, a.startTime, a.currentTime, a.replaceState, a.overallProgress);
+              out.push(JSON.stringify(a.effect.getComputedTiming()));
+              a.pause();
+              a.currentTime = 300;
+              out.push(getComputedStyle(target).opacity, a.effect.getComputedTiming().progress, target.getAttribute("style"));
+              a.commitStyles();
+              out.push(target.getAttribute("style"));
+              a.cancel();
+              out.push(a.playState, a.currentTime, getComputedStyle(target).opacity);
+              target.removeAttribute("style");
+              out.push(JSON.stringify(target.animate({ opacity: [0, .5, 1], easing: "ease", left: "1px" }, 1).effect.getKeyframes()));
+              const infinite = new Animation(new KeyframeEffect(target, null, { duration: 1000, iterations: Infinity }));
+              infinite.play();
+              out.push(attempt(() => infinite.finish()), attempt(() => infinite.reverse()));
+              out.push(attempt(() => new Animation().commitStyles()));
+              out.push(attempt(() => { infinite.currentTime = null; }));
+              infinite.cancel();
+              globalThis.log = [];
+              Object.defineProperty(Animation.prototype, "onfinish", { get() { log.push("read"); } });
+              const b = target.animate(null, 30);
+              b.addEventListener("finish", event => log.push([event.constructor.name, event.isTrusted, event.bubbles, event.currentTime, event.target === b].join()));
+              b.finished.then(() => log.push("finished:" + b.playState));
+              b.ready.then(() => log.push("ready:" + b.pending + (b.startTime !== null)));
+              const c = target.animate(null, 1000);
+              c.finished.catch(error => log.push("rejected:" + error.name));
+              c.oncancel = event => log.push(event.type + event.currentTime);
+              c.cancel();
+              return out.join("\n");
+            })()
+            "#,
+        )
+        .expect("animation timing probe should evaluate");
+    assert_eq!(
+        result,
+        r#"running
+true
+
+0
+active
+0
+{"delay":0,"direction":"normal","duration":1000,"easing":"linear","endDelay":0,"fill":"none","iterationStart":0,"iterations":1,"activeDuration":1000,"currentIteration":0,"endTime":1000,"localTime":0,"progress":0}
+0.3
+0.3
+
+opacity: 0.3;
+idle
+
+0.3
+[{"offset":null,"easing":"ease","composite":"auto","opacity":"0","computedOffset":0},{"offset":null,"easing":"ease","composite":"auto","opacity":"0.5","computedOffset":0.5},{"offset":null,"easing":"ease","composite":"auto","left":"1px","opacity":"1","computedOffset":1}]
+InvalidStateError:Failed to execute 'finish' on 'Animation': Cannot finish Animation with an infinite target effect end.
+InvalidStateError:Failed to execute 'reverse' on 'Animation': Cannot play reversed Animation with infinite target effect end.
+NoModificationAllowedError:Failed to execute 'commitStyles' on 'Animation': Animation not associated with a styled element
+TypeError:Failed to set the 'currentTime' property on 'Animation': currentTime may not be changed from resolved to unresolved"#
+    );
+    vm.advance_timers_until_deadline_for_test(&loader).await.expect("animation frames should run");
+    assert_eq!(
+        vm.eval(r#"log.join("\n")"#).expect("animation event log should read"),
+        "rejected:AbortError\ncancelnull\nready:falsetrue\nfinished:finished\nAnimationPlaybackEvent,true,false,30,true"
     );
 }

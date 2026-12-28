@@ -13,15 +13,17 @@ mod install;
 
 pub(super) use data_transfer::data_transfer_constructor_callback;
 pub(crate) use data_transfer::{
-    apply_drag_modifier_drop_effect, build_data_transfer_object, is_branded_data_transfer_object,
+    apply_drag_modifier_drop_effect, build_data_transfer_object, data_transfer_effects, data_transfer_files, data_transfer_string,
 };
 pub(crate) use data_transfer::{
     data_transfer_clear_data_callback, data_transfer_get_data_callback,
     data_transfer_item_get_as_file_callback, data_transfer_item_list_add_callback,
-    data_transfer_item_list_clear_callback, data_transfer_item_list_item_callback,
+    data_transfer_item_list_clear_callback,
     data_transfer_item_list_remove_callback, data_transfer_item_webkit_get_as_entry_callback,
     data_transfer_set_data_callback, file_system_directory_entry_create_reader_callback,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use data_transfer::data_transfer_item_list_item_callback;
 pub(crate) use data_transfer_string::{
     DataTransferStringCallbackTask, DataTransferStringCallbackTaskEffect,
     data_transfer_item_get_as_string_callback,

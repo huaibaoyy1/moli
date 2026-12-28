@@ -13,8 +13,6 @@ pub const ENV_CDP_RUNTIME_TRACE: &str = "MOLI_CDP_RUNTIME_TRACE";
 #[cfg(debug_assertions)]
 pub const ENV_CMD_PROBE: &str = "MOLI_CMD_PROBE";
 #[cfg(debug_assertions)]
-pub const ENV_V8_EXCEPTION_PROBE: &str = "MOLI_V8_EXCEPTION_PROBE";
-#[cfg(debug_assertions)]
 pub const ENV_DOM_BINDING_TIMING: &str = "MOLI_DOM_BINDING_TIMING";
 #[cfg(debug_assertions)]
 pub const ENV_DEFER_WAIT_PROBE: &str = "MOLI_DEFER_WAIT_PROBE";
@@ -55,7 +53,6 @@ macro_rules! diagnostic_flag {
 diagnostic_flag!(cdp_nav_timing_enabled, ENV_CDP_NAV_TIMING, false);
 diagnostic_flag!(cdp_runtime_trace_enabled, ENV_CDP_RUNTIME_TRACE, false);
 diagnostic_flag!(command_probe_enabled, ENV_CMD_PROBE, true);
-diagnostic_flag!(v8_exception_probe_enabled, ENV_V8_EXCEPTION_PROBE, false);
 diagnostic_flag!(dom_binding_timing_enabled, ENV_DOM_BINDING_TIMING, false);
 diagnostic_flag!(defer_wait_probe_enabled, ENV_DEFER_WAIT_PROBE, false);
 diagnostic_flag!(dcl_wait_probe_enabled, ENV_DCL_WAIT_PROBE, false);
@@ -73,6 +70,17 @@ pub fn webidl_trace_enabled() -> bool {
 #[cfg(not(debug_assertions))]
 #[inline(always)]
 pub const fn webidl_trace_enabled() -> bool { false }
+
+#[cfg(debug_assertions)]
+static SLOW_TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 声明本进程在记录函数或逐步日志；此时脚本慢几十倍，执行时限随之放宽。
+#[cfg(debug_assertions)]
+pub fn enable_slow_trace() { SLOW_TRACE.store(true, std::sync::atomic::Ordering::Relaxed); }
+
+/// 是否在记录函数或逐步日志。
+#[cfg(debug_assertions)]
+pub fn slow_trace_enabled() -> bool { SLOW_TRACE.load(std::sync::atomic::Ordering::Relaxed) }
 
 /// 在日志初始化前设置WebIDL诊断开关；enabled/mode为CLI解析结果，返回空；重复设置保留第一次，不允许运行中改变诊断语义。
 #[cfg(debug_assertions)]

@@ -33,7 +33,8 @@ use self::readiness::ReadinessPlan;
 pub async fn run_from_env() -> Result<()> {
     let cli = Cli::parse_from(normalize_args_for_compat(std::env::args_os()));
     let config = AppConfig::from_cli(&cli).context("failed to build app configuration")?;
-    crate::telemetry::init(&config.log_filter, config.webidl_trace, &config.webidl_trace_stack);
+    let trace = crate::telemetry::TraceOptions { webidl: config.webidl_trace, stack: &config.webidl_trace_stack, calls: config.trace_calls, steps: &config.trace_steps };
+    crate::telemetry::init(&config.log_filter, &trace)?;
     let mut stdout = std::io::stdout();
     run_cli_with_config(cli, config, &mut stdout).await
 }

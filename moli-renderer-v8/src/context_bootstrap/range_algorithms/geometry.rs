@@ -1,5 +1,4 @@
 use super::*;
-use crate::util::{call_object_method, object_string_property};
 
 enum NativeRangeGeometryQuery {
     Text,
@@ -11,6 +10,40 @@ fn native_range_client_rects<'s>(
     range: v8::Local<'s, v8::Object>,
 ) -> Option<Result<Vec<ClientRect>, moli_layout::LayoutError>> {
     let boundaries = native_range_boundary_handles(scope, range)?;
+    range_client_rects(scope, boundaries, false)
+}
+
+/// 坐标是否落在范围内的文字上，供自定义高亮命中测试。
+///
+/// 折叠、边界失效、不在同一棵树的范围一律不命中；影子树里的范围只有根列入 `allowed_roots` 才参与。
+pub(in crate::context_bootstrap) fn range_text_contains_point<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    range: v8::Local<'s, v8::Object>,
+    x: f64,
+    y: f64,
+    allowed_roots: &[DomHandle],
+) -> bool {
+    let Some(boundaries) = range_boundary_handles(scope, range) else { return false };
+    let (start, end) = (boundaries.start, boundaries.end);
+    if start.container == end.container && start.offset == end.offset { return false; }
+    for point in [start, end] {
+        if range_node_length_handle(scope, point.container).is_none_or(|length| point.offset > length) { return false; }
+    }
+    let root = root_handle(scope, start.container);
+    if root != root_handle(scope, end.container) { return false; }
+    let Some((root, host_ptr)) = root.zip(context_host_ptr_from_global_bridge(scope)) else { return false };
+    if unsafe { &*host_ptr }.dom_host().is_shadow_root(root) && !allowed_roots.contains(&root) { return false; }
+    range_client_rects(scope, boundaries, true)
+        .and_then(Result::ok)
+        .is_some_and(|rects| rects.iter().any(|rect| x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom))
+}
+
+/// 按边界计算各布局片段的矩形；`text_only` 时忽略整个被选中的元素。无宿主或无公共祖先时返回 `None`。
+fn range_client_rects<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    boundaries: RangeBoundaryHandles,
+    text_only: bool,
+) -> Option<Result<Vec<ClientRect>, moli_layout::LayoutError>> {
     let host_ptr = context_host_ptr_from_global_bridge(scope)?;
     let host = unsafe { &*host_ptr };
     if !host.layout_policy().uses_real_layout() {
@@ -83,7 +116,7 @@ fn native_range_client_rects<'s>(
                 });
                 kinds.push(NativeRangeGeometryQuery::Text);
             }
-            Some(NodeType::Element) if handle != common => {
+            Some(NodeType::Element) if handle != common && !text_only => {
                 let Some(parent) = parent_handle(scope, handle) else {
                     continue;
                 };
@@ -221,112 +254,19 @@ fn throw_range_layout_error(scope: &mut v8::PinScope<'_, '_>, error: moli_layout
     }
 }
 
-fn range_geometry_target<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    range: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let common = range_common_ancestor_container(scope, range)?;
-    let node_type = object_number_property(scope, common, "nodeType").unwrap_or(0.0) as u32;
-    if node_type == 1 {
-        Some(common)
-    } else {
-        object_property_as_object(scope, common, "parentNode")
-    }
-}
-
-fn collapsed_text_range_client_rect<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    range: v8::Local<'s, v8::Object>,
-) -> Option<ClientRect> {
-    if native_range_boundary_handles(scope, range).is_some() {
-        // Native ranges are handled by `native_range_client_rects`. If that
-        // path cannot establish a Document/common ancestor, do not fabricate
-        // geometry from a parent box.
-        return None;
-    }
-
-    if !range_is_collapsed(scope, range) {
-        return None;
-    }
-    let start = range_boundary_container_object(scope, range, RangeBoundarySide::Start)?;
-    if object_number_property(scope, start, "nodeType")? as u32 != 3 {
-        return None;
-    }
-    let offset = range_boundary_offset(scope, range, RangeBoundarySide::Start) as usize;
-    let parent = object_property_as_object(scope, start, "parentNode")?;
-    let parent_rect = call_object_method(scope, parent, "getBoundingClientRect", &[])
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let parent_left = object_number_property(scope, parent_rect, "x")?;
-    let parent_top = object_number_property(scope, parent_rect, "y")?;
-    let parent_width = object_number_property(scope, parent_rect, "width")?;
-    let parent_height = object_number_property(scope, parent_rect, "height")?;
-    let parent_rect = ClientRect {
-        left: parent_left,
-        top: parent_top,
-        right: parent_left + parent_width,
-        bottom: parent_top + parent_height,
-        width: parent_width,
-        height: parent_height,
-    };
-    let value_len = object_string_property(scope, start, "nodeValue")
-        .map(|value| value.encode_utf16().count())
-        .unwrap_or(0);
-    if value_len == 0 || parent_rect.width <= 0.0 {
-        return Some(ClientRect {
-            right: parent_rect.left,
-            width: 0.0,
-            ..parent_rect
-        });
-    }
-    let offset = offset.min(value_len);
-    let left = parent_rect.left + parent_rect.width * offset as f64 / value_len as f64;
-    Some(ClientRect {
-        left,
-        right: left,
-        width: 0.0,
-        ..parent_rect
-    })
-}
-
-fn client_rect_for_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    target: v8::Local<'s, v8::Object>,
-) -> Option<ClientRect> {
-    let rect = call_object_method(scope, target, "getBoundingClientRect", &[])
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    let left = object_number_property(scope, rect, "x")?;
-    let top = object_number_property(scope, rect, "y")?;
-    let width = object_number_property(scope, rect, "width")?;
-    let height = object_number_property(scope, rect, "height")?;
-    Some(ClientRect {
-        left,
-        top,
-        right: left + width,
-        bottom: top + height,
-        width,
-        height,
-    })
-}
-
 pub(in crate::context_bootstrap) fn range_geometry_dom_rect<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    if let Some(rects) = native_range_client_rects(scope, range) {
-        return match rects {
-            Ok(rects) => new_dom_rect_from_client_rect(scope, bounding_range_rect(&rects)),
-            Err(error) => {
-                throw_range_layout_error(scope, error);
-                None
-            }
-        };
+    match native_range_client_rects(scope, range) {
+        Some(Ok(rects)) => new_dom_rect_from_client_rect(scope, bounding_range_rect(&rects)),
+        Some(Err(error)) => {
+            throw_range_layout_error(scope, error);
+            None
+        }
+        // 边界不在有布局的文档里：全零矩形。
+        None => new_dom_rect_zero(scope),
     }
-    if let Some(rect) = collapsed_text_range_client_rect(scope, range) {
-        return new_dom_rect_from_client_rect(scope, rect);
-    }
-    let target = range_geometry_target(scope, range)?;
-    let rect = client_rect_for_object(scope, target)?;
-    new_dom_rect_from_client_rect(scope, rect)
 }
 
 /// `Range.getClientRects()` 的结果：当前 Realm 的 `DOMRectList`；布局错误时抛出并返回 None。
@@ -334,35 +274,25 @@ pub(in crate::context_bootstrap) fn range_geometry_client_rects<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    if let Some(rects) = native_range_client_rects(scope, range) {
-        return match rects {
-            Ok(rects) => {
-                let rects = rects
-                    .into_iter()
-                    .filter_map(|rect| new_dom_rect_from_client_rect(scope, rect))
-                    .collect::<Vec<_>>();
-                super::super::new_dom_rect_list(scope, &rects)
-            }
-            Err(error) => {
-                throw_range_layout_error(scope, error);
-                None
-            }
-        };
-    }
-    if let Some(rect) = collapsed_text_range_client_rect(scope, range) {
-        let rect = new_dom_rect_from_client_rect(scope, rect)?;
-        return super::super::new_dom_rect_list(scope, &[rect]);
-    }
-    let target = range_geometry_target(scope, range)?;
-    let rect = client_rect_for_object(scope, target)?;
-    let rect = new_dom_rect_from_client_rect(scope, rect)?;
-    super::super::new_dom_rect_list(scope, &[rect])
+    let rects = match native_range_client_rects(scope, range) {
+        Some(Ok(rects)) => rects,
+        Some(Err(error)) => {
+            throw_range_layout_error(scope, error);
+            return None;
+        }
+        None => Vec::new(),
+    };
+    let rects = rects
+        .into_iter()
+        .filter_map(|rect| new_dom_rect_from_client_rect(scope, rect))
+        .collect::<Vec<_>>();
+    super::super::new_dom_rect_list(scope, &rects)
 }
 
 pub(in crate::context_bootstrap) fn new_dom_rect_zero<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    new_dom_rect_with_source(scope, None)
+    Some(build_dom_rect_object(scope, 0.0, 0.0, 0.0, 0.0))
 }
 
 fn new_dom_rect_from_client_rect<'s>(
@@ -376,23 +306,4 @@ fn new_dom_rect_from_client_rect<'s>(
         rect.width,
         rect.height,
     ))
-}
-
-fn new_dom_rect_with_source<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    source: Option<v8::Local<'s, v8::Object>>,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let x = source
-        .and_then(|source| object_number_property(scope, source, "x"))
-        .unwrap_or(0.0);
-    let y = source
-        .and_then(|source| object_number_property(scope, source, "y"))
-        .unwrap_or(0.0);
-    let width = source
-        .and_then(|source| object_number_property(scope, source, "width"))
-        .unwrap_or(0.0);
-    let height = source
-        .and_then(|source| object_number_property(scope, source, "height"))
-        .unwrap_or(0.0);
-    Some(build_dom_rect_object(scope, x, y, width, height))
 }

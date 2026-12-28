@@ -192,14 +192,7 @@ pub(crate) fn document_get_selection_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(default_view) = args.this().get(scope, v8str(scope, "defaultView").into()) else {
-        return;
-    };
-    if default_view.is_null_or_undefined() {
-        rv.set(v8::null(scope).into());
-        return;
-    }
-    let Ok(window) = v8::Local::<v8::Object>::try_from(default_view) else {
+    let Some(window) = crate::native_bridge::document::document_window(scope, args.this()) else {
         rv.set(v8::null(scope).into());
         return;
     };

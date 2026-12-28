@@ -363,7 +363,7 @@ impl ScriptVmContextBootstrap {
             WindowContextBootstrapMode::ChildDefault { child_handle, .. } | WindowContextBootstrapMode::Isolated { child_handle: Some(child_handle), .. } => unsafe { &*host_ptr }.child_browsing_context_policy_container_snapshot(child_handle).is_some_and(|policy| policy.cross_origin_isolated),
             _ => unsafe { &*host_ptr }.cross_origin_isolated(),
         };
-        local_context.install_shared_array_buffer(isolated);
+        moli_v8_platform::install_isolation_policy(&local_context, isolated);
         finish_context_bootstrap(scope, unsafe { &mut *host_ptr }, &secure_context_url)?;
         match mode {
             WindowContextBootstrapMode::Isolated {

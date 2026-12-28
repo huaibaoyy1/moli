@@ -1,5 +1,5 @@
 use super::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
+    SIMPLE_EVENT_TARGET_SLOT,
     simple_object_event_set_ordered_handler,
 };
 use crate::util::{
@@ -59,8 +59,6 @@ struct SpeechSynthesisObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SPEECH_SYNTHESIS_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -147,8 +145,6 @@ struct SpeechSynthesisUtteranceObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SPEECH_UTTERANCE_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -394,7 +390,7 @@ fn build_profiled_speech_voices<'s>(
         set_private_value(scope, object, SPEECH_VOICE_LANG_SLOT, lang_value.into());
         set_private_value(scope, object, SPEECH_VOICE_LOCAL_SERVICE_SLOT, v8::Boolean::new(scope, local_service).into());
         set_private_value(scope, object, SPEECH_VOICE_DEFAULT_SLOT, v8::Boolean::new(scope, is_default).into());
-        let _ = result.set_index(scope, index, object.into());
+        let _ = result.set_own_index(scope, index, object.into());
         index += 1;
     }
     result
@@ -437,7 +433,6 @@ pub(in crate::context_bootstrap) fn speech_synthesis_utterance_constructor_callb
         onmark: (),
         onboundary: (),
         event_target_slot: (),
-        ordered_handlers: (),
     };
     if declaration.initialize(scope, utterance).is_err() {
         rv.set_undefined();
@@ -725,7 +720,7 @@ fn speech_utterance_float_setter<'s>(
     if !number.is_finite() {
         throw_type_error(
             scope,
-            "Failed to set SpeechSynthesisUtterance float property: The provided float value is non-finite.",
+            "The provided float value is non-finite.",
         );
         return;
     }

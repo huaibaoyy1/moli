@@ -15,7 +15,7 @@ fn require_window_receiver<'s>(
     }
     webidl::throw_type_error(
         scope,
-        "Window event handler called on incompatible receiver.",
+        "Illegal invocation",
     );
     false
 }
@@ -29,6 +29,32 @@ fn window_event_handler_name_from_data<'s>(
         .map(|name| name.to_rust_string_lossy(scope))
 }
 
+/// 所属 iframe 已移除的窗口；它的 `on*` 只能存取，不再参与派发。
+fn window_is_detached_child<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> bool {
+    let Some(context) = receiver.get_creation_context(scope) else {
+        return false;
+    };
+    let Some(host_ptr) = crate::util::context_host_ptr_from_context_slot(context) else {
+        return false;
+    };
+    let host = unsafe { &*host_ptr };
+    host.window_execution_context_identity_for_access_check(context)
+        .is_some_and(|identity| identity.dispatch_scope().child_window().is_some() && !host.window_execution_context_identity_is_current(identity))
+}
+
+fn detached_child_handler_slot(property_name: &str) -> String {
+    format!("__moliDetachedWindowHandler:{property_name}")
+}
+
+/// 只属于窗口的事件处理属性；iframe 移除后 Chrome 读取它们恒为 `null`。
+fn is_window_only_event_handler(property_name: &str) -> bool {
+    matches!(
+        property_name,
+        "onafterprint" | "onbeforeprint" | "onbeforeunload" | "onhashchange" | "onlanguagechange" | "onmessage" | "onmessageerror" | "onoffline"
+            | "ononline" | "onpagehide" | "onpageshow" | "onpopstate" | "onrejectionhandled" | "onstorage" | "onunhandledrejection" | "onunload"
+    )
+}
+
 fn window_event_handler_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
@@ -36,16 +62,13 @@ fn window_event_handler_value<'s>(
 ) -> Option<v8::Local<'s, v8::Value>> {
     let host_ptr = context_host_ptr_from_window_object(scope, receiver)
         .or_else(|| context_host_ptr_from_global_bridge(scope))?;
-    let host = unsafe { &*host_ptr };
+    let host = unsafe { &mut *host_ptr };
     match window_child_context_handle(scope, receiver) {
         Some(handle) => {
-            host.child_window_event_handler_property_value(scope, handle, property_name)
+            host.child_window_handler_value(scope, handle, property_name)
         }
-        None => host.registered_event_handler_property_value(
-            scope,
-            EventTargetHandle::Window,
-            property_name.strip_prefix("on").unwrap_or(property_name),
-        ),
+        None if window_is_detached_child(scope, receiver) => get_private_value(scope, receiver, &detached_child_handler_slot(property_name)),
+        None => crate::native_bridge::element::window_reflecting_handler_value(scope, host_ptr, crate::native_bridge::element::handler_event_type(property_name).unwrap_or(property_name)),
     }
 }
 
@@ -60,7 +83,8 @@ fn set_window_event_handler_value<'s>(
     else {
         return;
     };
-    let handler = v8::Local::<v8::Function>::try_from(value).ok();
+    // `[LegacyTreatNonObjectAsNull]`：任何对象都原样保存，不是函数时只是不会被调用。
+    let handler = v8::Local::<v8::Object>::try_from(value).ok();
     let host = unsafe { &mut *host_ptr };
     match window_child_context_handle(scope, receiver) {
         Some(handle) => {
@@ -75,10 +99,16 @@ fn set_window_event_handler_value<'s>(
                 relevant_context,
             );
         }
+        None if window_is_detached_child(scope, receiver) => {
+            if !is_window_only_event_handler(property_name) {
+                let stored = handler.map_or_else(|| v8::null(scope).into(), Into::into);
+                crate::util::set_private_value(scope, receiver, &detached_child_handler_slot(property_name), stored);
+            }
+        }
         None => host.set_registered_event_handler_property(
             scope,
             EventTargetHandle::Window,
-            property_name.strip_prefix("on").unwrap_or(property_name),
+            crate::native_bridge::element::handler_event_type(property_name).unwrap_or(property_name),
             handler,
         ),
     }
@@ -203,199 +233,4 @@ pub(in crate::context_bootstrap) fn window_event_setter<'s>(
         args.get(0),
     );
     rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn window_onmessageerror_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    rv.set(
-        window_event_handler_value(scope, args.this(), "onmessageerror")
-            .unwrap_or_else(|| v8::null(scope).into()),
-    );
-}
-
-pub(in crate::context_bootstrap) fn window_onmessageerror_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    set_window_event_handler_value(scope, args.this(), "onmessageerror", args.get(0));
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn window_onerror_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        rv.set(
-            window_event_handler_value(scope, args.this(), "onerror")
-                .unwrap_or_else(|| v8::null(scope).into()),
-        );
-        return;
-    }
-    super::error::ensure_window_reflecting_body_onerror_handler(scope);
-    rv.set(window_event_handler_slot_value(scope, WINDOW_ONERROR_SLOT));
-}
-
-pub(in crate::context_bootstrap) fn window_onerror_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        set_window_event_handler_value(scope, args.this(), "onerror", args.get(0));
-        rv.set_undefined();
-        return;
-    }
-    set_window_body_onerror_handler_compiled(scope, true);
-    set_window_onerror_handler_value(scope, args.get(0));
-    rv.set_undefined();
-}
-
-pub(crate) fn set_window_onerror_handler_value(
-    scope: &mut v8::PinScope<'_, '_>,
-    value: v8::Local<'_, v8::Value>,
-) {
-    set_window_event_handler_slot(scope, WINDOW_ONERROR_SLOT, value);
-}
-
-pub(crate) fn window_body_onerror_handler_is_compiled(scope: &mut v8::PinScope<'_, '_>) -> bool {
-    let global = scope.get_current_context().global(scope);
-    get_private_value(scope, global, WINDOW_BODY_ONERROR_COMPILED_SLOT)
-        .is_some_and(|value| value.boolean_value(scope))
-}
-
-pub(crate) fn set_window_body_onerror_handler_compiled(
-    scope: &mut v8::PinScope<'_, '_>,
-    compiled: bool,
-) {
-    let global = scope.get_current_context().global(scope);
-    let compiled = v8::Boolean::new(scope, compiled);
-    set_private_value(
-        scope,
-        global,
-        WINDOW_BODY_ONERROR_COMPILED_SLOT,
-        compiled.into(),
-    );
-}
-
-pub(in crate::context_bootstrap) fn window_onunhandledrejection_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        rv.set(
-            window_event_handler_value(scope, args.this(), "onunhandledrejection")
-                .unwrap_or_else(|| v8::null(scope).into()),
-        );
-        return;
-    }
-    rv.set(window_event_handler_slot_value(
-        scope,
-        WINDOW_ONUNHANDLEDREJECTION_SLOT,
-    ));
-}
-
-pub(in crate::context_bootstrap) fn window_onunhandledrejection_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        set_window_event_handler_value(scope, args.this(), "onunhandledrejection", args.get(0));
-        rv.set_undefined();
-        return;
-    }
-    set_window_event_handler_slot(scope, WINDOW_ONUNHANDLEDREJECTION_SLOT, args.get(0));
-    rv.set_undefined();
-}
-
-pub(in crate::context_bootstrap) fn window_onrejectionhandled_getter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        rv.set(
-            window_event_handler_value(scope, args.this(), "onrejectionhandled")
-                .unwrap_or_else(|| v8::null(scope).into()),
-        );
-        return;
-    }
-    rv.set(window_event_handler_slot_value(
-        scope,
-        WINDOW_ONREJECTIONHANDLED_SLOT,
-    ));
-}
-
-pub(in crate::context_bootstrap) fn window_onrejectionhandled_setter_function<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !require_window_receiver(scope, &args) {
-        return;
-    }
-    if window_child_context_handle(scope, args.this()).is_some() {
-        set_window_event_handler_value(scope, args.this(), "onrejectionhandled", args.get(0));
-        rv.set_undefined();
-        return;
-    }
-    set_window_event_handler_slot(scope, WINDOW_ONREJECTIONHANDLED_SLOT, args.get(0));
-    rv.set_undefined();
-}
-
-fn set_window_event_handler_slot(
-    scope: &mut v8::PinScope<'_, '_>,
-    slot_name: &'static str,
-    value: v8::Local<'_, v8::Value>,
-) {
-    let global = scope.get_current_context().global(scope);
-    if value.is_null_or_undefined() {
-        set_private_value(scope, global, slot_name, v8::null(scope).into());
-        return;
-    }
-
-    if value.is_function() {
-        set_private_value(scope, global, slot_name, value);
-        return;
-    }
-
-    set_private_value(scope, global, slot_name, v8::null(scope).into());
-}
-
-fn window_event_handler_slot_value<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    slot_name: &'static str,
-) -> v8::Local<'s, v8::Value> {
-    match get_private_value(scope, scope.get_current_context().global(scope), slot_name) {
-        Some(value) if !value.is_undefined() => value,
-        _ => v8::null(scope).into(),
-    }
 }

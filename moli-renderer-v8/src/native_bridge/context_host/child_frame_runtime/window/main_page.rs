@@ -307,8 +307,6 @@ fn navigate_window<'s>(
 fn require_window_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    operation: &str,
-    name: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let receiver = args.this();
     // The internal surface carries the cross-origin location slot, but it is
@@ -319,10 +317,7 @@ fn require_window_receiver<'s>(
     {
         return Some(receiver);
     }
-    throw_type_error(
-        scope,
-        &format!("Failed to {operation} the '{name}' property on 'Window': Illegal invocation"),
-    );
+    throw_type_error(scope, "Illegal invocation");
     None
 }
 
@@ -342,7 +337,7 @@ fn location_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(window) = require_window_receiver(scope, &args, "get", "location") else {
+    let Some(window) = require_window_receiver(scope, &args) else {
         return;
     };
     if caller_can_access_window(scope, window) {
@@ -350,10 +345,7 @@ fn location_getter<'s>(
             rv.set(location);
             return;
         }
-        throw_type_error(
-            scope,
-            "Failed to get the 'location' property on 'Window': Illegal invocation",
-        );
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     if let Some(location) = shared_cross_origin_location(scope, window) {
@@ -366,7 +358,7 @@ fn location_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(window) = require_window_receiver(scope, &args, "set", "location") else {
+    let Some(window) = require_window_receiver(scope, &args) else {
         return;
     };
     let block_javascript = !caller_can_access_window(scope, window);

@@ -91,9 +91,9 @@ pub(super) struct HtmlMediaElementPrototypeDeclaration {
     webkit_audio_decoded_byte_count: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLMediaElement"))]
     webkit_video_decoded_byte_count: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = v8str(scope, "onencrypted"))]
     onencrypted: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = v8str(scope, "onwaitingforkey"))]
     onwaitingforkey: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "HTMLMediaElement"))]
     src_object: (),
@@ -202,9 +202,9 @@ pub(super) struct HtmlVideoElementPrototypeDeclaration {
     webkit_dropped_frame_count: (),
     #[webapi(accessor_property = "playsInline", getter = media_plays_inline_getter_function, setter = media_plays_inline_setter_function)]
     plays_inline: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = v8str(scope, "onenterpictureinpicture"))]
     onenterpictureinpicture: (),
-    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function)]
+    #[webapi(accessor_property, getter = event_handlers::node_event_handler_getter_function, setter = event_handlers::node_event_handler_setter_function, data = v8str(scope, "onleavepictureinpicture"))]
     onleavepictureinpicture: (),
     #[webapi(accessor_property = "disablePictureInPicture", getter = html_reflection::getter, setter = html_reflection::setter, data = html_reflection::data(scope, "HTMLVideoElement.disablePictureInPicture"))]
     disable_picture_in_picture: (),

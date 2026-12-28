@@ -92,7 +92,7 @@ pub(in crate::native_bridge) fn slot_assigned_nodes_callback<'s>(
         rv.set_null();
         return;
     };
-    let flatten = slot_flatten_option(scope, &args);
+    let Some(flatten) = slot_flatten_option(scope, &args) else { return };
     let handles = unsafe { &*runtime_ptr }
         .dom_host()
         .assigned_nodes_for_slot_with_options(handle, flatten);
@@ -118,10 +118,11 @@ pub(in crate::native_bridge) fn slot_assigned_elements_callback<'s>(
         rv.set_null();
         return;
     };
+    let Some(flatten) = slot_flatten_option(scope, &args) else { return };
     let runtime = unsafe { &*runtime_ptr };
     let handles = runtime
         .dom_host()
-        .assigned_nodes_for_slot_with_options(handle, slot_flatten_option(scope, &args))
+        .assigned_nodes_for_slot_with_options(handle, flatten)
         .into_iter()
         .filter(|candidate| {
             runtime
@@ -159,7 +160,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         };
@@ -168,14 +169,14 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         else {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         };
         if argument_runtime_ptr != runtime_ptr {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must belong to this realm.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         }
@@ -186,7 +187,7 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
         {
             throw_type_error(
                 scope,
-                "HTMLSlotElement.assign arguments must be Element or Text.",
+                "The provided value is not of type '(Element or Text)'.",
             );
             return;
         }
@@ -215,28 +216,20 @@ pub(in crate::native_bridge) fn slot_assign_callback<'s>(
     rv.set_undefined();
 }
 
+/// 读取 `AssignedNodesOptions.flatten`；参数不是字典或 getter 抛错时返回 `None`，异常已抛出。
 fn slot_flatten_option(
     scope: &mut v8::PinScope<'_, '_>,
     args: &v8::FunctionCallbackArguments<'_>,
-) -> bool {
-    if args.length() == 0 {
-        return false;
-    }
+) -> Option<bool> {
     let options = args.get(0);
-    if options.is_null_or_undefined() || !options.is_object() {
-        return false;
+    if options.is_null_or_undefined() {
+        return Some(false);
     }
-    options.to_object(scope).is_some_and(|options| {
-        for name in ["flatten", "flattened"] {
-            if options
-                .get(scope, v8str(scope, name).into())
-                .is_some_and(|value| value.boolean_value(scope))
-            {
-                return true;
-            }
-        }
-        false
-    })
+    let Ok(options) = v8::Local::<v8::Object>::try_from(options) else {
+        throw_type_error(scope, "The provided value is not of type 'AssignedNodesOptions'.");
+        return None;
+    };
+    options.get(scope, v8str(scope, "flatten").into()).map(|value| value.boolean_value(scope))
 }
 
 fn set_slot_handle_array<'s>(

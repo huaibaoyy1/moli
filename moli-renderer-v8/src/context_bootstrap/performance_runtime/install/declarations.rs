@@ -270,7 +270,6 @@ pub(crate) fn initialize_worker_performance_timeline<'s>(scope: &mut v8::PinScop
     let entries = v8::Array::new(scope, 0);
     set_performance_slot_value(scope, performance, PERFORMANCE_ENTRIES_SLOT, entries.into());
     mark_simple_event_target_slot(scope, performance, PERFORMANCE_EVENT_LISTENERS_SLOT);
-    install_simple_event_target_ordered_handlers(scope, performance);
 }
 
 #[derive(WebApiFunctionTemplate)]

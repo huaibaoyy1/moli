@@ -7,8 +7,8 @@ use crate::RendererSyntheticResponseBody;
 use crate::content_security_policy::{
     ContentSecurityPolicyDisposition, ContentSecurityPolicyRedirectStatus,
     ContentSecurityPolicyResourceKind, ContentSecurityPolicyUrlViolation,
-    ContentSecurityPolicyViolationEventFields, content_security_policy_report_requests,
-    content_security_policy_trusted_types_sink_violation_with_disposition_and_reporting_endpoints,
+    ContentSecurityPolicyViolationEventFields, TrustedTypesCheck, content_security_policy_report_requests,
+    content_security_policy_trusted_types_violation_with_disposition_and_reporting_endpoints,
     content_security_policy_url_violation_for_checked_url_with_redirect_status_disposition_and_reporting_endpoints,
     content_security_policy_url_violation_with_redirect_status_disposition_and_reporting_endpoints,
     create_security_policy_violation_event, send_content_security_policy_reports,
@@ -83,29 +83,31 @@ pub(super) fn dispatch_worker_content_security_policy_violation_event_for_state<
     );
 }
 
-pub(super) fn dispatch_worker_trusted_types_sink_violation_event_for_state<'s>(
+/// 收集并派发 Worker 内一次 Trusted Types 检查的违规；返回是否有强制执行的策略拦下了它。
+pub(super) fn dispatch_worker_trusted_types_violation_events_for_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     state: &Rc<RefCell<WorkerGlobalState>>,
-    sink: &str,
-    sample: &str,
-) {
-    let violation = {
-        let state_ref = state.borrow();
-        let Some(protected_url) = state_ref.current_script_url.as_ref() else {
-            return;
+    check: TrustedTypesCheck<'_>,
+) -> bool {
+    let violations = {
+        let state = state.borrow();
+        let Some(protected_url) = state.current_script_url.as_ref() else {
+            return false;
         };
-        content_security_policy_trusted_types_sink_violation_with_disposition_and_reporting_endpoints(
-                &state_ref.content_security_policies,
-                protected_url,
-                sink,
-                sample,
-                ContentSecurityPolicyDisposition::Enforce,
-                &state_ref.content_security_reporting_endpoints,
-        )
+        [
+            (&state.content_security_policies, ContentSecurityPolicyDisposition::Enforce),
+            (&state.content_security_report_only_policies, ContentSecurityPolicyDisposition::Report),
+        ]
+        .into_iter()
+        .filter_map(|(policies, disposition)| {
+            content_security_policy_trusted_types_violation_with_disposition_and_reporting_endpoints(policies, protected_url, check, disposition, &state.content_security_reporting_endpoints)
+        })
+        .collect::<Vec<_>>()
     };
-    if let Some(violation) = violation {
-        dispatch_worker_content_security_policy_violation_event_for_state(scope, state, &violation);
+    for violation in &violations {
+        dispatch_worker_content_security_policy_violation_event_for_state(scope, state, violation);
     }
+    violations.iter().any(|violation| matches!(violation.disposition, ContentSecurityPolicyDisposition::Enforce))
 }
 
 fn create_worker_content_security_policy_violation_event<'s>(
@@ -969,16 +971,14 @@ pub(in crate::worker) fn dispatch_worker_csp_violation_event<'s>(
     self::dispatch_worker_content_security_policy_violation_event(scope, loader, violation);
 }
 
-pub(crate) fn worker_allows_trusted_type_policy_name(
+/// 在 Worker 内检查能否创建策略并派发违规事件；当前不是 Worker 时返回 None。
+pub(crate) fn worker_check_trusted_type_policy_creation(
     scope: &mut v8::PinScope<'_, '_>,
     name: &str,
+    duplicate: bool,
 ) -> Option<bool> {
-    Some(
-        crate::content_security_policy::content_security_policy_allows_trusted_type_policy_name(
-            &get_worker_state(scope)?.borrow().content_security_policies,
-            name,
-        ),
-    )
+    let state = get_worker_state(scope)?;
+    Some(!self::dispatch_worker_trusted_types_violation_events_for_state(scope, &state, TrustedTypesCheck::PolicyCreation { name, duplicate }))
 }
 
 pub(crate) fn worker_trusted_types_for_script_requirements(
@@ -1014,7 +1014,7 @@ pub(crate) fn dispatch_worker_trusted_types_sink_violation_event(
     let Some(state) = get_worker_state(scope) else {
         return;
     };
-    self::dispatch_worker_trusted_types_sink_violation_event_for_state(scope, &state, sink, sample);
+    self::dispatch_worker_trusted_types_violation_events_for_state(scope, &state, TrustedTypesCheck::Sink { sink, sample });
 }
 
 pub(super) fn worker_compilation_content_security_policy_violations(
@@ -1043,30 +1043,36 @@ pub(super) fn worker_compilation_content_security_policy_violations(
         .collect()
 }
 
-pub(crate) fn worker_allows_eval_code_generation_by_csp(
+/// 检查 Worker 里的字符串代码能否执行；被拦下时返回拦下它的那条策略原文，没有 Worker 状态时返回 `None`。
+pub(crate) fn worker_check_eval_code_generation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     allow_trusted_types_eval: bool,
     source: Option<&str>,
-) -> Option<bool> {
+) -> Option<Result<(), String>> {
     use crate::content_security_policy::ContentSecurityPolicyNonUrlKind;
     let kind = if allow_trusted_types_eval {
         ContentSecurityPolicyNonUrlKind::TrustedTypesEval
     } else {
         ContentSecurityPolicyNonUrlKind::Eval
     };
-    worker_allows_compilation_by_csp(scope, kind, source)
+    worker_check_compilation_by_csp(scope, kind, source)
 }
 
-fn worker_allows_compilation_by_csp(
+/// 检查 Worker 能否编译 WebAssembly 并派发违规事件；没有 Worker 状态时返回 `None`。
+pub(crate) fn worker_allows_wasm_code_generation_by_csp(scope: &mut v8::PinScope<'_, '_>) -> Option<bool> {
+    worker_check_compilation_by_csp(scope, crate::content_security_policy::ContentSecurityPolicyNonUrlKind::WasmEval, None).map(|result| result.is_ok())
+}
+
+fn worker_check_compilation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     kind: crate::content_security_policy::ContentSecurityPolicyNonUrlKind,
     source: Option<&str>,
-) -> Option<bool> {
+) -> Option<Result<(), String>> {
     let state = get_worker_state(scope)?;
     let (wake_tx, mut report_only_violations, mut enforce_violations) = {
         let state = state.borrow();
         let Some(protected_url) = state.current_script_url.as_ref() else {
-            return Some(true);
+            return Some(Ok(()));
         };
         (
             state.worker_wake_tx.clone(),
@@ -1100,7 +1106,7 @@ fn worker_allows_compilation_by_csp(
             violation.column_number = column_number;
         }
     }
-    let allowed = enforce_violations.is_empty();
+    let result = enforce_violations.first().map_or(Ok(()), |violation| Err(violation.original_policy.clone()));
     for violation in report_only_violations.into_iter().chain(enforce_violations) {
         let _ = wake_tx.send(
             crate::worker::handle::WorkerMessage::DispatchContentSecurityPolicyViolation(Box::new(
@@ -1108,7 +1114,7 @@ fn worker_allows_compilation_by_csp(
             )),
         );
     }
-    Some(allowed)
+    Some(result)
 }
 
 pub(in crate::worker) fn dispatch_worker_csp_violation_event_for_state<'s>(

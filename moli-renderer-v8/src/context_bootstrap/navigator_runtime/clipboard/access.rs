@@ -19,11 +19,16 @@ fn clipboard_read_callback<'s>(
         return;
     };
     if let Some(formats) = parsed.formats.unsanitized {
-        let invalid = formats.len() > 1 || formats.iter().any(|format| format != "text/html");
-        if invalid {
+        let message = match formats.as_slice() {
+            [] => None,
+            [format] if format == "text/html" => None,
+            [format] => Some(format!("The unsanitized type {format} is not supported.")),
+            _ => Some("Reading multiple unsanitized formats is not supported.".to_owned()),
+        };
+        if let Some(message) = message {
             let reason = super::super::new_dom_exception_value(
                 scope,
-                "The requested unsanitized clipboard format is not allowed.",
+                &format!("Failed to execute 'read' on 'Clipboard': {message}"),
                 "NotAllowedError",
             );
             set_rejected_promise(scope, &mut rv, reason);
@@ -85,10 +90,14 @@ fn clipboard_write_callback<'s>(
     if clipboard_browser_context(scope, args.this()).is_none() {
         return;
     }
+    if parsed.data.is_empty() {
+        set_resolved_promise(scope, &mut rv, v8::undefined(scope).into());
+        return;
+    }
     if parsed.data.len() != 1 {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "Only one ClipboardItem can be written at a time.",
+            "Failed to execute 'write' on 'Clipboard': Support for multiple ClipboardItems is not implemented.",
             "NotAllowedError",
         );
         set_rejected_promise(scope, &mut rv, reason);
@@ -107,9 +116,9 @@ fn clipboard_write_callback<'s>(
         return;
     };
     let callback_data = v8::Array::new(scope, 3);
-    let _ = callback_data.set_index(scope, 0, args.this().into());
-    let _ = callback_data.set_index(scope, 1, item.into());
-    let _ = callback_data.set_index(scope, 2, resolver.into());
+    let _ = callback_data.set_own_index(scope, 0, args.this().into());
+    let _ = callback_data.set_own_index(scope, 1, item.into());
+    let _ = callback_data.set_own_index(scope, 2, resolver.into());
     let Some(store_callback) = v8::Function::builder(clipboard_store_validated_item_callback)
         .data(callback_data.into())
         .build(scope)
@@ -183,14 +192,14 @@ fn clipboard_item_write_validation_promise<'s>(
         let raw = clipboard_item_raw_data_promise(scope, item, &mime_type)?;
         let normalized = clipboard_item_data_promise(scope, item, &mime_type)?;
         let validation_data = v8::Array::new(scope, 2);
-        let _ = validation_data.set_index(scope, 0, key);
-        let _ = validation_data.set_index(scope, 1, normalized.into());
+        let _ = validation_data.set_own_index(scope, 0, key);
+        let _ = validation_data.set_own_index(scope, 1, normalized.into());
         entries.push((validation_data, raw));
     }
     if custom_format_count > 100 {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "The ClipboardItem contains too many custom formats.",
+            "Number of custom formats exceeds the max limit which is set to 100.",
             "NotAllowedError",
         );
         return rejected_promise(scope, reason);
@@ -202,13 +211,13 @@ fn clipboard_item_write_validation_promise<'s>(
     let resolver = v8::PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let state = v8::Array::new(scope, 3);
-    let _ = state.set_index(scope, 0, resolver.into());
-    let _ = state.set_index(
+    let _ = state.set_own_index(scope, 0, resolver.into());
+    let _ = state.set_own_index(
         scope,
         1,
         v8::Integer::new_from_unsigned(scope, entries.len() as u32).into(),
     );
-    let _ = state.set_index(scope, 2, v8::Boolean::new(scope, false).into());
+    let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, false).into());
 
     for (validation_data, raw) in entries {
         let validator = v8::Function::builder(clipboard_validate_write_entry_callback)
@@ -243,7 +252,7 @@ fn clipboard_validate_write_entry_callback<'s>(
     if !clipboard_item_type_supported(&mime_type) {
         throw_dom_exception(
             scope,
-            "The ClipboardItem contains an unsupported representation type.",
+            &format!("Failed to execute 'write' on 'Clipboard': Type {mime_type} not supported on write."),
             "NotAllowedError",
         );
         return;
@@ -256,26 +265,21 @@ fn clipboard_validate_write_entry_callback<'s>(
     let value = args.get(0);
     let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
         if mime_type == "image/png" {
-            throw_type_error(
-                scope,
-                "The image/png clipboard representation must be a Blob.",
-            );
+            throw_dom_exception(scope, "Failed to read or decode ClipboardItemData for type image/png.", "DataError");
         }
         return;
     };
     if !blob::is_blob_object(scope, object) {
         if mime_type == "image/png" {
-            throw_type_error(
-                scope,
-                "The image/png clipboard representation must be a Blob.",
-            );
+            throw_dom_exception(scope, "Failed to read or decode ClipboardItemData for type image/png.", "DataError");
         }
         return;
     }
     if blob::blob_mime_type_from_object(scope, object).as_deref() != Some(mime_type.as_str()) {
+        let actual = blob::blob_mime_type_from_object(scope, object).unwrap_or_default();
         throw_dom_exception(
             scope,
-            "The ClipboardItem representation type does not match its Blob type.",
+            &format!("Type {mime_type} does not match the blob's type {actual}"),
             "NotAllowedError",
         );
     }
@@ -300,10 +304,10 @@ fn clipboard_validation_fulfilled_callback<'s>(
         .and_then(|value| value.uint32_value(scope))
         .unwrap_or(1);
     if remaining <= 1 {
-        let _ = state.set_index(scope, 2, v8::Boolean::new(scope, true).into());
+        let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, true).into());
         let _ = resolver.resolve(scope, v8::undefined(scope).into());
     } else {
-        let _ = state.set_index(
+        let _ = state.set_own_index(
             scope,
             1,
             v8::Integer::new_from_unsigned(scope, remaining - 1).into(),
@@ -325,7 +329,7 @@ fn clipboard_validation_rejected_callback<'s>(
     {
         return;
     }
-    let _ = state.set_index(scope, 2, v8::Boolean::new(scope, true).into());
+    let _ = state.set_own_index(scope, 2, v8::Boolean::new(scope, true).into());
     let _ = resolver.reject(scope, args.get(0));
 }
 
@@ -358,7 +362,7 @@ fn clipboard_store_validated_item_callback<'s>(
     if clipboard_permission_denied(scope, clipboard, "clipboard-write") {
         let reason = super::super::new_dom_exception_value(
             scope,
-            "Clipboard write permission denied.",
+            "Write permission denied.",
             "NotAllowedError",
         );
         let _ = resolver.reject(scope, reason);

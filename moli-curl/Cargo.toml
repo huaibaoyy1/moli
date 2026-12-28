@@ -19,6 +19,7 @@ tokio = { version = "1.51.0", features = ["sync"] }
 url = "2.5.7"
 
 [dev-dependencies]
+libc = "0.2"
 rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "pem"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 tempfile = "3"

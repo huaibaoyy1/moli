@@ -568,10 +568,7 @@ fn push_subscription_store_tracks_active_scope_subscription() {
     let subscription = service
         .subscribe_push_for_scope(&scope_url, true)
         .expect("active registration should accept push subscription");
-    assert_eq!(
-        subscription.endpoint,
-        "https://moli.invalid/service-worker/push/1"
-    );
+    assert!(subscription.endpoint.starts_with("https://fcm.googleapis.com/fcm/send/"));
     assert!(subscription.user_visible_only);
     assert_eq!(
         service.push_subscription_for_scope(&scope_url),

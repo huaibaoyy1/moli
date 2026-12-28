@@ -144,37 +144,27 @@ pub(crate) fn document_create_event_callback<'s>(
     }
 }
 
-pub(crate) fn document_has_focus_callback(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: v8::FunctionCallbackArguments<'_>,
+pub(crate) fn document_has_focus_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let document = args.this();
-    let focused = document
-        .get(scope, v8str(scope, "defaultView").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .map(|default_view| {
-            default_view
-                .get(scope, v8str(scope, "frameElement").into())
-                .filter(|value| !value.is_null_or_undefined())
-                .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-                .map(|frame_element| {
-                    frame_element
-                        .get(scope, v8str(scope, "ownerDocument").into())
-                        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-                        .and_then(|owner_document| {
-                            owner_document.get(scope, v8str(scope, "activeElement").into())
-                        })
-                        .is_some_and(|active_element| {
-                            active_element.strict_equals(frame_element.into())
-                        })
-                })
-                .unwrap_or(true)
-        })
-        .unwrap_or(false);
-    let focused = focused
-        && context_host_ptr_from_global_bridge(scope)
-            .is_some_and(|host_ptr| unsafe { &*host_ptr }.document_activity().focused);
+    let Some(document) = native_bridge::callback_value_dom_handle(scope, args.this().into()).filter(|_| crate::native_bridge::document::document_window(scope, args.this()).is_some()) else {
+        rv.set_bool(false);
+        return;
+    };
+    let focused = context_host_ptr_from_global_bridge(scope).is_some_and(|host_ptr| {
+        // SAFETY: bridge 在当前回调期间持有 host。
+        let host = unsafe { &*host_ptr };
+        // 子框架的文档只有在焦点元素位于其中（或就是承载它的 iframe）时才算有焦点。
+        let frame_focused = host.child_browsing_context_host_for_document_handle(document).is_none_or(|frame| {
+            std::iter::successors(host.active_element_handle(), |active| {
+                host.child_browsing_context_host_for_document_handle(host.dom_host().owner_document_handle(*active)?)
+            })
+            .any(|active| active == frame)
+        });
+        frame_focused && host.document_activity().focused
+    });
     rv.set_bool(focused);
 }
 

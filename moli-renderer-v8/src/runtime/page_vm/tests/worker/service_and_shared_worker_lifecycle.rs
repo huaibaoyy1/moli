@@ -464,7 +464,7 @@ async fn worker_location_accessors_preserve_declared_descriptors_and_backing() {
                         "hash": "",
                         "stringified": worker_url,
                         "directToString": worker_url,
-                        "fakeHref": "undefined",
+                        "fakeHref": "throw:TypeError",
                         "hrefAfterSpoof": worker_url,
                         "unchanged": true,
                     })

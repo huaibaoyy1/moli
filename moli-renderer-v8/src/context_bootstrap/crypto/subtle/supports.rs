@@ -10,15 +10,19 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
     }
     // Chromium parses generateKey keyUsages before NormalizeAlgorithm, so an
     // invalid usage list must not trigger algorithm.name getter side effects.
-    let Ok(extractable) =
-        subtle_required_arg::<webidl::Boolean>(scope, &args, 1, "SubtleCrypto.generateKey")
-    else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    let extractable = match subtle_required_arg::<webidl::Boolean>(scope, &args, 1, "SubtleCrypto.generateKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
-    let Ok(usages) = subtle_key_usages_arg(scope, &args, 2, "SubtleCrypto.generateKey") else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    let usages = match subtle_key_usages_arg(scope, &args, 2, "SubtleCrypto.generateKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let extractable = extractable.0;
     let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
@@ -26,13 +30,19 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         return;
     };
 
-    let Some(name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(name) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let name = match key_algorithm(&name, "generateKey") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
 
     match name {
@@ -41,10 +51,10 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         | WebCryptoKeyAlgorithm::AesGcm
         | WebCryptoKeyAlgorithm::AesKw => {
             if key_usages_contain_invalid(name, "secret", &usages) {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
                 return;
             }
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -57,7 +67,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
                 }
             };
             if usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             let key_bytes = match generate_aes_key(length_bits) {
@@ -82,11 +92,11 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         }
         WebCryptoKeyAlgorithm::Chacha20Poly1305 => {
             if key_usages_contain_invalid(name, "secret", &usages) {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
                 return;
             }
             if usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             let key_bytes = match generate_chacha20_poly1305_key() {
@@ -107,14 +117,14 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
             promise.resolve(scope, key.into());
         }
         WebCryptoKeyAlgorithm::Hkdf | WebCryptoKeyAlgorithm::Pbkdf2 => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
+            promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(name), "generateKey"));
         }
         WebCryptoKeyAlgorithm::Hmac => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
-            let hash = match required_hmac_hash_algorithm(scope, algorithm_object) {
+            let hash = match required_hash_algorithm(scope, algorithm_object, "HmacKeyGenParams") {
                 Ok(hash) => hash,
                 Err(rejection) => {
                     promise.reject_webcrypto(scope, rejection);
@@ -122,7 +132,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
                 }
             };
             if key_usages_contain_invalid(WebCryptoKeyAlgorithm::Hmac, "secret", &usages) {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
                 return;
             }
             let length_bits = match hmac_generate_key_length_bits(scope, algorithm_object, hash) {
@@ -133,7 +143,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
                 }
             };
             if usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             let key_bytes = match generate_hmac_key(hash, Some(length_bits)) {
@@ -155,7 +165,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         WebCryptoKeyAlgorithm::RsaOaep
         | WebCryptoKeyAlgorithm::RsaPss
         | WebCryptoKeyAlgorithm::RsassaPkcs1V15 => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -173,8 +183,12 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
                         return;
                     }
                 };
-            if key_pair_usages_contain_invalid(name, &usages) || usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+            if key_pair_usages_contain_invalid(name, &usages) {
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
+                return;
+            }
+            if key_pair_usages_for_key_type(name, "private", &usages).is_empty() {
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -211,7 +225,7 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
             resolve_crypto_key_pair_payloads(scope, &promise, private_key, public_key);
         }
         WebCryptoKeyAlgorithm::Ecdh | WebCryptoKeyAlgorithm::Ecdsa => {
-            let Some(algorithm_object) = args.get(0).to_object(scope) else {
+            let Some(algorithm_object) = algorithm_parameters(scope, args.get(0)) else {
                 promise.reject_webcrypto(scope, WebCryptoRejection::Type);
                 return;
             };
@@ -219,15 +233,19 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
             // must run before semantic usage checks. This keeps invalid curves
             // such as P-512 observable as NotSupportedError even when usages
             // are empty.
-            let curve = match ec_named_curve_param(scope, algorithm_object) {
+            let curve = match ec_named_curve_param(scope, algorithm_object, "EcKeyGenParams") {
                 Ok(curve) => curve,
                 Err(rejection) => {
                     promise.reject_webcrypto(scope, rejection);
                     return;
                 }
             };
-            if key_pair_usages_contain_invalid(name, &usages) || usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+            if key_pair_usages_contain_invalid(name, &usages) {
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
+                return;
+            }
+            if key_pair_usages_for_key_type(name, "private", &usages).is_empty() {
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -253,8 +271,12 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         WebCryptoKeyAlgorithm::Ed25519
         | WebCryptoKeyAlgorithm::Ed448
         | WebCryptoKeyAlgorithm::X448 => {
-            if key_pair_usages_contain_invalid(name, &usages) || usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+            if key_pair_usages_contain_invalid(name, &usages) {
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
+                return;
+            }
+            if key_pair_usages_for_key_type(name, "private", &usages).is_empty() {
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             let curve = match okp_curve_for_algorithm(name) {
@@ -286,11 +308,11 @@ pub(crate) fn crypto_subtle_generate_key_callback<'s>(
         }
         WebCryptoKeyAlgorithm::X25519 => {
             if key_usages_contain_invalid(WebCryptoKeyAlgorithm::X25519, "private", &usages) {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidUsages);
                 return;
             }
             if usages.is_empty() {
-                promise.reject_webcrypto(scope, WebCryptoRejection::Syntax);
+                promise.reject_webcrypto(scope, WebCryptoRejection::EmptyUsages);
                 return;
             }
             if let Some((handle, completion_tx)) = register_webcrypto_task(scope, &promise) {
@@ -325,7 +347,7 @@ pub(crate) fn crypto_subtle_sign_callback<'s>(
         return;
     }
     let Ok(key) = subtle_crypto_key_arg(scope, &args, 1) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(1));
         return;
     };
     let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
@@ -333,13 +355,19 @@ pub(crate) fn crypto_subtle_sign_callback<'s>(
         return;
     };
     let data_preflight = buffer_source_value_can_be_detached_to_empty(args.get(2));
-    let Some(name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(algorithm) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let algorithm = match key_algorithm(&name, "sign") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
     macro_rules! operation_data {
         () => {
@@ -364,7 +392,8 @@ pub(crate) fn crypto_subtle_sign_callback<'s>(
             if crypto_key_kind(scope, key).as_deref() != Some("secret")
                 || !crypto_key_has_usage(scope, key, "sign")
             {
-                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidAccess);
+                let rejection = key_mismatch_rejection(scope, key, WebCryptoKeyAlgorithm::Hmac);
+                promise.reject_webcrypto(scope, rejection);
                 return;
             }
             let Some(hash) = crypto_key_hmac_hash_algorithm(scope, key) else {
@@ -504,7 +533,7 @@ pub(crate) fn crypto_subtle_sign_callback<'s>(
             }
         }
         _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
+            promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "sign"));
             return;
         }
     };
@@ -523,7 +552,7 @@ pub(crate) fn crypto_subtle_verify_callback<'s>(
         return;
     }
     let Ok(key) = subtle_crypto_key_arg(scope, &args, 1) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(1));
         return;
     };
     let Some(promise) = PendingCryptoPromise::new(scope, &mut rv) else {
@@ -532,13 +561,19 @@ pub(crate) fn crypto_subtle_verify_callback<'s>(
     };
     let signature_preflight = buffer_source_value_can_be_detached_to_empty(args.get(2));
     let data_preflight = buffer_source_value_can_be_detached_to_empty(args.get(3));
-    let Some(name) = crypto_algorithm_name(scope, args.get(0)) else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::Type);
+    let name = match crypto_algorithm_name(scope, args.get(0)) {
+        Ok(name) => name,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
         return;
+        }
     };
-    let Ok(algorithm) = name.parse::<WebCryptoKeyAlgorithm>() else {
-        promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
-        return;
+    let algorithm = match key_algorithm(&name, "verify") {
+        Ok(algorithm) => algorithm,
+        Err(rejection) => {
+            promise.reject_webcrypto(scope, rejection);
+            return;
+        }
     };
     macro_rules! verification_inputs {
         () => {{
@@ -578,7 +613,8 @@ pub(crate) fn crypto_subtle_verify_callback<'s>(
             if crypto_key_kind(scope, key).as_deref() != Some("secret")
                 || !crypto_key_has_usage(scope, key, "verify")
             {
-                promise.reject_webcrypto(scope, WebCryptoRejection::InvalidAccess);
+                let rejection = key_mismatch_rejection(scope, key, WebCryptoKeyAlgorithm::Hmac);
+                promise.reject_webcrypto(scope, rejection);
                 return;
             }
             let Some(hash) = crypto_key_hmac_hash_algorithm(scope, key) else {
@@ -715,7 +751,7 @@ pub(crate) fn crypto_subtle_verify_callback<'s>(
             }
         }
         _ => {
-            promise.reject_webcrypto(scope, WebCryptoRejection::NotSupported);
+            promise.reject_webcrypto(scope, WebCryptoRejection::unsupported(webcrypto_algorithm_display_name(algorithm), "verify"));
             return;
         }
     };
@@ -731,12 +767,15 @@ pub(crate) fn crypto_subtle_get_public_key_callback<'s>(
         return;
     }
     let Ok(key) = subtle_crypto_key_arg(scope, &args, 0) else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
+        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::key_argument(0));
         return;
     };
-    let Ok(usages) = subtle_key_usages_arg(scope, &args, 1, "SubtleCrypto.getPublicKey") else {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
-        return;
+    let usages = match subtle_key_usages_arg(scope, &args, 1, "SubtleCrypto.getPublicKey") {
+        Ok(value) => value,
+        Err(error) => {
+            webidl::throw_error(scope, &error);
+            return;
+        }
     };
     let Some(key_type) = crypto_key_kind(scope, key) else {
         set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Type);
@@ -749,15 +788,17 @@ pub(crate) fn crypto_subtle_get_public_key_callback<'s>(
         return;
     };
     if !get_public_key_algorithm_is_supported(algorithm) {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::NotSupported);
+        let rejection = WebCryptoRejection::NotSupported.argument("getPublicKey can only be called with keys from an asymmetric algorithm");
+        set_rejected_webcrypto_promise(scope, &mut rv, rejection);
         return;
     }
     if key_type != "private" {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::InvalidAccess);
+        let rejection = WebCryptoRejection::InvalidAccess.argument("getPublicKey can only be called with a private key");
+        set_rejected_webcrypto_promise(scope, &mut rv, rejection);
         return;
     }
     if !key_usages_are_valid(algorithm, "public", &usages) {
-        set_rejected_webcrypto_promise(scope, &mut rv, WebCryptoRejection::Syntax);
+        set_rejected_webcrypto_promise(scope, &mut rv, usages_rejection(algorithm, "public", &usages));
         return;
     }
     let Some(private_key) = crypto_key_clone_payload_from_object(scope, key) else {

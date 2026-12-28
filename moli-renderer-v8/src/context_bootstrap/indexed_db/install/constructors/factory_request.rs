@@ -52,45 +52,51 @@ struct IdbOpenRequestPrototypeDeclaration {
 }
 
 const IDB_REQUEST_ATTRIBUTE_SLOTS: &[&str] = &[INDEXED_DB_REQUEST_RESULT_SLOT, INDEXED_DB_REQUEST_ERROR_SLOT, INDEXED_DB_REQUEST_SOURCE_SLOT, INDEXED_DB_REQUEST_TRANSACTION_SLOT, INDEXED_DB_REQUEST_READY_STATE_SLOT];
-const IDB_REQUEST_EVENT_HANDLER_SLOTS: &[&str] = &[INDEXED_DB_REQUEST_ON_SUCCESS_SLOT, INDEXED_DB_REQUEST_ON_ERROR_SLOT];
-const IDB_OPEN_REQUEST_EVENT_HANDLER_SLOTS: &[&str] = &[INDEXED_DB_REQUEST_ON_BLOCKED_SLOT, INDEXED_DB_REQUEST_ON_UPGRADE_NEEDED_SLOT];
+const IDB_REQUEST_EVENT_HANDLERS: &[(&str, &str)] = &[(INDEXED_DB_REQUEST_ON_SUCCESS_SLOT, "success"), (INDEXED_DB_REQUEST_ON_ERROR_SLOT, "error")];
+const IDB_OPEN_REQUEST_EVENT_HANDLERS: &[(&str, &str)] = &[(INDEXED_DB_REQUEST_ON_BLOCKED_SLOT, "blocked"), (INDEXED_DB_REQUEST_ON_UPGRADE_NEEDED_SLOT, "upgradeneeded")];
 
 fn idb_request_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
     let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_REQUEST_ATTRIBUTE_SLOTS, "IDBRequest attribute") else { rv.set_undefined(); return; };
+    if matches!(slot, INDEXED_DB_REQUEST_RESULT_SLOT | INDEXED_DB_REQUEST_ERROR_SLOT)
+        && crate::context_bootstrap::indexed_db::object_string_property(scope, args.this(), INDEXED_DB_REQUEST_READY_STATE_SLOT).as_deref() == Some("pending")
+    {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The request has not finished.", "InvalidStateError");
+        return;
+    }
     rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
 }
 
 fn idb_request_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    idb_event_handler_getter(scope, args, rv, IDB_REQUEST_EVENT_HANDLER_SLOTS, "IDBRequest event handler");
+    idb_event_handler_getter(scope, args, rv, IDB_REQUEST_EVENT_HANDLERS, "IDBRequest event handler");
 }
 
 fn idb_request_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    idb_event_handler_setter(scope, args, rv, IDB_REQUEST_EVENT_HANDLER_SLOTS, "IDBRequest event handler");
+    idb_event_handler_setter(scope, args, rv, IDB_REQUEST_EVENT_HANDLERS, "IDBRequest event handler");
 }
 
 fn idb_open_request_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBOpenDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    idb_event_handler_getter(scope, args, rv, IDB_OPEN_REQUEST_EVENT_HANDLER_SLOTS, "IDBOpenDBRequest event handler");
+    idb_event_handler_getter(scope, args, rv, IDB_OPEN_REQUEST_EVENT_HANDLERS, "IDBOpenDBRequest event handler");
 }
 
 fn idb_open_request_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::IDBOpenDBRequest::is_instance(scope, args.this()) { webidl::throw_type_error(scope, "Illegal invocation"); return; }
-    idb_event_handler_setter(scope, args, rv, IDB_OPEN_REQUEST_EVENT_HANDLER_SLOTS, "IDBOpenDBRequest event handler");
+    idb_event_handler_setter(scope, args, rv, IDB_OPEN_REQUEST_EVENT_HANDLERS, "IDBOpenDBRequest event handler");
 }
 
-fn idb_event_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>, slots: &[&'static str], context: &'static str) {
-    let Some(slot) = crate::util::callback_data_item(scope, &args, slots, context) else { rv.set_null(); return; };
-    rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
+/// 读取事件处理属性；`handlers` 按回调序号列出私有槽与事件类型。调用方已校验 receiver。
+pub(super) fn idb_event_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>, handlers: &[(&'static str, &'static str)], context: &'static str) {
+    let Some((slot, _)) = crate::util::callback_data_item(scope, &args, handlers, context) else { rv.set_null(); return; };
+    rv.set(crate::util::get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
 }
 
-fn idb_event_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>, slots: &[&'static str], context: &'static str) {
-    let Some(slot) = crate::util::callback_data_item(scope, &args, slots, context) else { return; };
-    let value = args.get(0);
-    let value: v8::Local<'s, v8::Value> = if value.is_function() { value } else { v8::null(scope).into() };
-    crate::context_bootstrap::indexed_db::set_indexed_db_slot_value(scope, args.this(), slot, value);
+/// 写入事件处理属性并在监听列表里占位；`handlers` 含义同 [`idb_event_handler_getter`]。
+pub(super) fn idb_event_handler_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>, handlers: &[(&'static str, &'static str)], context: &'static str) {
+    let Some((slot, event_type)) = crate::util::callback_data_item(scope, &args, handlers, context) else { return; };
+    crate::context_bootstrap::set_event_handler_attribute(scope, args.this(), slot, event_type, args.get(0));
 }
 
 pub(super) fn install_factory_and_request_template_bindings<'s>(
@@ -103,7 +109,6 @@ pub(super) fn install_factory_and_request_template_bindings<'s>(
             IdbFactoryPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "IDBRequest" => {
-            install_idb_event_target_methods(scope, prototype);
             IdbRequestPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "IDBOpenDBRequest" => IdbOpenRequestPrototypeDeclaration::initialize_prototype_template(scope, prototype),

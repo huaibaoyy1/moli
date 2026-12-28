@@ -1,4 +1,3 @@
-use super::helpers::{attribute_node_for_index, named_node_map_attribute_names};
 use super::*;
 use crate::util::{get_private_value, set_private_value};
 
@@ -55,17 +54,11 @@ pub(crate) fn live_named_node_map_wrapper<'s>(
     wrapper
 }
 
+/// 记录所属元素；序号与名字由模板的拦截器现取，不在对象上另存。
 fn refresh_named_node_map_wrapper<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     wrapper: v8::Local<'s, v8::Object>,
     element: v8::Local<'s, v8::Object>,
 ) {
     set_private_value(scope, wrapper, NAMED_NODE_MAP_ELEMENT_SLOT, element.into());
-    let names = named_node_map_attribute_names(scope, element);
-    for index in 0..names.len() {
-        let Some(attr) = attribute_node_for_index(scope, element, index) else {
-            continue;
-        };
-        let _ = wrapper.set_index(scope, index as u32, attr);
-    }
 }

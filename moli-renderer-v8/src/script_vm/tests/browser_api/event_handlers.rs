@@ -193,3 +193,55 @@ fn parser_inserted_frameset_window_event_handlers_reflect_on_window() {
 mod node_compilation;
 
 mod document_replacement;
+
+/// 期望值取自 Chrome 159：处理函数与监听器按登记先后调用，元素上不留可见的内部属性。
+#[test]
+fn event_handlers_run_in_registration_order_without_visible_state() {
+    let mut vm = new_storage_html_test_vm("https://event-handler-order.test/");
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const run = setup => {
+    const el = document.createElement('div'), calls = [];
+    setup(el, calls, name => () => calls.push(name));
+    el.dispatchEvent(new Event('click'));
+    return calls.join('') + Reflect.ownKeys(el).length;
+  };
+  return [
+    run((el, _, f) => { el.addEventListener('click', f('a')); el.onclick = f('h'); el.addEventListener('click', f('b')); }),
+    run((el, _, f) => { el.onclick = f('x'); el.addEventListener('click', f('a')); el.onclick = f('h'); }),
+    run((el, _, f) => { el.onclick = f('x'); el.addEventListener('click', f('a')); el.onclick = null; el.onclick = f('h'); }),
+    run((el, calls, f) => { globalThis.attributeCalls = calls; el.addEventListener('click', f('a')); el.setAttribute('onclick', 'attributeCalls.push("h")'); }),
+    run((el, calls, f) => { el.addEventListener('click', () => { calls.push('a'); el.onclick = null; }); el.onclick = f('h'); }),
+    run((el, calls, f) => { el.addEventListener('click', f('a')); el.onclick = e => { calls.push('h'); e.stopImmediatePropagation(); }; el.addEventListener('click', f('b')); }),
+  ].join();
+})()
+"#,
+        )
+        .expect("事件次序脚本应能执行");
+    assert_eq!(result, "ahb0,ha0,ah0,ah0,a0,ah0");
+}
+
+/// body 的 `onresize` 等内容属性属于窗口，不在 body 自身上触发。
+#[test]
+fn body_event_attributes_belong_to_window() {
+    let mut vm = new_storage_html_test_vm("https://body-window-handlers.test/");
+    let result = vm
+        .eval(
+            r#"
+['onresize', 'onmessage', 'onblur', 'onclick'].map(name => {
+  const body = document.body, count = [];
+  globalThis.bodyCalls = 0;
+  body.setAttribute(name, 'bodyCalls++');
+  const row = [typeof window[name], window[name] === body[name]];
+  window.dispatchEvent(new Event(name.slice(2))); row.push(bodyCalls);
+  body.dispatchEvent(new Event(name.slice(2))); row.push(bodyCalls);
+  body.removeAttribute(name); row.push(typeof window[name]);
+  return row.join(' ');
+}).join()
+"#,
+        )
+        .expect("body 事件转发脚本应能执行");
+    assert_eq!(result, "function true 1 1 object,function true 1 1 object,function true 1 1 object,object false 0 1 object");
+}

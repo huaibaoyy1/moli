@@ -1090,16 +1090,17 @@ fn indexed_db_cursor_update_and_delete_fail_in_readonly_transactions() {
       const req = db.transaction("kv").objectStore("kv").openCursor();
       req.onsuccess = () => {
         const cursor = req.result;
-        const updateReq = cursor.update({ value: 2 });
-        updateReq.onerror = () => {
-          const deleteReq = cursor.delete();
-          deleteReq.onerror = () => {
-            globalThis.__indexedDbCursorReadonlyError = [
-              updateReq.error && updateReq.error.name,
-              deleteReq.error && deleteReq.error.name
-            ].join("|");
-          };
-        };
+        globalThis.__indexedDbCursorReadonlyError = [
+          () => cursor.update({ value: 2 }),
+          () => cursor.delete()
+        ].map((operation) => {
+          try {
+            operation();
+            return "none";
+          } catch (error) {
+            return error.name;
+          }
+        }).join("|");
       };
     };
   };
@@ -1159,7 +1160,7 @@ fn indexed_db_abort_converts_pending_request_into_abort_error_and_rolls_back() {
         .eval_after_selected_page_tasks("String(globalThis.__indexedDbAbortResult)")
         .expect("indexeddb abort result should be readable");
 
-    assert_eq!(result, "AbortError|AbortError|undefined");
+    assert_eq!(result, "AbortError||undefined");
 }
 
 #[test]

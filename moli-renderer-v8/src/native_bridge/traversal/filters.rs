@@ -8,7 +8,7 @@ use crate::{
     {
         document_runtime::DomHandle,
         native_bridge::{JsContextHost, WindowExecutionContextIdentity},
-        util::throw_type_error,
+        util::v8str,
         webidl,
     },
 };
@@ -146,10 +146,10 @@ fn call_traversal_filter(
     if filter.execution_context.is_some_and(|identity| {
         !unsafe { &*runtime_ptr }.window_execution_context_identity_is_current(identity)
     }) {
-        throw_type_error(
-            scope,
-            "NodeFilter callback belongs to a detached browsing context.",
-        );
+        // Chrome 在这里抛普通 Error。
+        let message = v8str(scope, "The provided callback is no longer runnable.");
+        let error = v8::Exception::error(scope, message);
+        scope.throw_exception(error);
         return TraversalFilterResult::Exception;
     }
     let Some(node_wrapper) = super::wrapped_traversal_node_value(scope, runtime_ptr, node, node)

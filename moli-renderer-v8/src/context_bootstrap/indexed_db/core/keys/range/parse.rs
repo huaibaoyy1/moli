@@ -8,9 +8,11 @@ pub(in crate::context_bootstrap::indexed_db) fn parse_key_range_from_value<'s>(
     if !object_bool_property(scope, object, INDEXED_DB_KEY_RANGE_MARKER_SLOT).unwrap_or(false) {
         return None;
     }
+    let lower = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, object, "lower").unwrap_or_else(|| v8::undefined(scope).into());
+    let upper = crate::context_bootstrap::indexed_db::idb_attribute_value(scope, object, "upper").unwrap_or_else(|| v8::undefined(scope).into());
     Some(IdbKeyRangeQuery {
-        lower: parse_idb_key(scope, object.get(scope, v8str(scope, "lower").into())?).ok()?,
-        upper: parse_idb_key(scope, object.get(scope, v8str(scope, "upper").into())?).ok()?,
+        lower: parse_idb_key(scope, lower).ok()?,
+        upper: parse_idb_key(scope, upper).ok()?,
         lower_open: object_bool_property(scope, object, "lowerOpen").unwrap_or(false),
         upper_open: object_bool_property(scope, object, "upperOpen").unwrap_or(false),
     })
@@ -20,7 +22,7 @@ pub(in crate::context_bootstrap::indexed_db) fn parse_key_or_range<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
 ) -> std::result::Result<Option<IdbKeyRangeQuery>, &'static str> {
-    if value.is_undefined() {
+    if value.is_null_or_undefined() {
         return Ok(None);
     }
     if let Some(range) = parse_key_range_from_value(scope, value) {

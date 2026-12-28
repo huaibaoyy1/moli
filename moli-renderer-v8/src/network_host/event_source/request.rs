@@ -118,6 +118,29 @@ pub(crate) fn event_source_constructor_callback<'s>(
     rv.set(event_source.into());
 }
 
+/// Worker 里的 `new EventSource()`：参数与地址校验同窗口。
+///
+/// shortcut: 只建立对象、不发起连接，状态一直是 CONNECTING；Worker 接入流式请求后改为真正连接。
+pub(crate) fn worker_event_source_constructor_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let Some(parsed) = webidl::parse_args::<EventSourceConstructorArgs<'s>>(scope, &args) else { return };
+    let Some(options) = event_source_options(scope, parsed.options) else { return };
+    let base = crate::worker::worker_current_script_url(scope);
+    let resolved = match base {
+        Some(base) => resolve_context_url(&base, &parsed.url, None).ok(),
+        None => url::Url::parse(&parsed.url).ok(),
+    };
+    let Some(resolved) = resolved else {
+        throw_dom_exception(scope, "SyntaxError", 12, format!("Cannot open an EventSource to '{}'. The URL is invalid.", parsed.url));
+        return;
+    };
+    initialize_event_source_object(scope, args.this(), resolved.as_str(), options.with_credentials);
+    rv.set(args.this().into());
+}
+
 fn event_source_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: Option<v8::Local<'s, v8::Value>>,

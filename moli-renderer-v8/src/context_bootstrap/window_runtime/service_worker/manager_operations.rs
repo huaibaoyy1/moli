@@ -38,7 +38,7 @@ fn service_worker_sync_manager_register_callback<'s>(
         reject_service_worker_promise_with_dom_exception(
             scope,
             resolver,
-            "Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         return;
@@ -87,7 +87,7 @@ fn service_worker_sync_manager_get_tags_callback<'s>(
     let array = v8::Array::new(scope, tags.len() as i32);
     for (index, tag) in tags.iter().enumerate() {
         if let Some(value) = v8_string(scope, tag) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     let _ = resolver.resolve(scope, array.into());
@@ -137,7 +137,7 @@ fn service_worker_periodic_sync_manager_register_callback<'s>(
         reject_service_worker_promise_with_dom_exception(
             scope,
             resolver,
-            "Periodic Background Sync permission has not been granted.",
+            "Permission denied.",
             "NotAllowedError",
         );
         return;
@@ -188,7 +188,7 @@ fn service_worker_periodic_sync_manager_get_tags_callback<'s>(
     let array = v8::Array::new(scope, tags.len() as i32);
     for (index, tag) in tags.iter().enumerate() {
         if let Some(value) = v8_string(scope, tag) {
-            let _ = array.set_index(scope, index as u32, value.into());
+            let _ = array.set_own_index(scope, index as u32, value.into());
         }
     }
     let _ = resolver.resolve(scope, array.into());
@@ -279,21 +279,21 @@ fn service_worker_periodic_sync_permission_state(scope: &mut v8::PinScope<'_, '_
     .to_owned()
 }
 
-fn service_worker_periodic_sync_manager_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    this: v8::Local<'_, v8::Object>,
+fn service_worker_periodic_sync_manager_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    this: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
     let value =
-        object_own_hidden_value(scope, this, SERVICE_WORKER_PERIODIC_SYNC_MANAGER_SCOPE_SLOT)?;
+        get_private_value(scope, this, SERVICE_WORKER_PERIODIC_SYNC_MANAGER_SCOPE_SLOT)?;
     let scope_string = value.to_string(scope)?.to_rust_string_lossy(scope);
     url::Url::parse(&scope_string).ok()
 }
 
-fn service_worker_navigation_preload_manager_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    this: v8::Local<'_, v8::Object>,
+fn service_worker_navigation_preload_manager_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    this: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
-    let value = object_own_hidden_value(
+    let value = get_private_value(
         scope,
         this,
         SERVICE_WORKER_NAVIGATION_PRELOAD_MANAGER_SCOPE_SLOT,
@@ -331,12 +331,8 @@ fn service_worker_push_manager_subscribe_callback<'s>(
     rv.set(promise.into());
 
     if service_worker_push_permission_state(scope) != "granted" {
-        reject_service_worker_promise_with_dom_exception(
-            scope,
-            resolver,
-            "Push permission has not been granted.",
-            "NotAllowedError",
-        );
+        let (message, name) = push_denied_reason(scope, args.get(0));
+        reject_service_worker_promise_with_dom_exception(scope, resolver, message, name);
         return;
     }
     let Some(scope_url) = service_worker_push_manager_scope_from_this(scope, args.this()) else {
@@ -425,6 +421,15 @@ fn service_worker_push_manager_permission_state_callback<'s>(
         .map(v8::Local::into)
         .unwrap_or_else(|| v8::undefined(scope).into());
     let _ = resolver.resolve(scope, value);
+}
+
+/// 没有推送权限时 `subscribe()` 的拒绝原因；Chrome 先检查有没有给 `applicationServerKey`。
+pub(crate) fn push_denied_reason<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> (&'static str, &'static str) {
+    let has_key = v8::Local::<v8::Object>::try_from(options).ok()
+        .and_then(|options| options.get(scope, v8str(scope, "applicationServerKey").into()))
+        .is_some_and(|key| !key.is_null_or_undefined());
+    if has_key { ("Registration failed - permission denied", "NotAllowedError") }
+    else { ("Registration failed - missing applicationServerKey, and gcm_sender_id not found in manifest", "AbortError") }
 }
 
 fn service_worker_push_permission_state(scope: &mut v8::PinScope<'_, '_>) -> String {
@@ -607,7 +612,7 @@ fn service_worker_registration_options<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<ServiceWorkerRegistrationOptions> {
     let context = webidl::Context::argument("ServiceWorkerContainer.register", 2);
-    match webidl::dictionary_arg(args, 1, context) {
+    match webidl::dictionary_arg(args, 1, "RegistrationOptions", context) {
         Ok(Some(options)) => {
             match webidl::parse_dictionary_object::<ServiceWorkerRegistrationOptions>(
                 scope, options,
@@ -711,7 +716,7 @@ fn service_worker_registration_worker_for_snapshot_version<'s>(
         version.version_id(),
     ) {
         service_worker_worker_set_state(scope, worker, version.state());
-        define_non_enumerable_value_property(
+        set_private_value(
             scope,
             worker,
             SERVICE_WORKER_WORKER_REGISTRATION_SLOT,
@@ -720,13 +725,13 @@ fn service_worker_registration_worker_for_snapshot_version<'s>(
         return worker.into();
     }
     let worker = build_service_worker_object_for_version(scope, version);
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKER_SLOT,
         worker.into(),
     );
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         worker,
         SERVICE_WORKER_WORKER_REGISTRATION_SLOT,
@@ -802,7 +807,7 @@ fn build_service_worker_registration_object<'s>(
     let registration = bind_declared_service_worker_object(scope, &declaration);
     mark_service_worker_registration_event_target(scope, registration);
     if let Some(scope_value) = v8_string(scope, scope_url) {
-        define_non_enumerable_value_property(
+        set_private_value(
             scope,
             registration,
             SERVICE_WORKER_REGISTRATION_SCOPE_SLOT,
@@ -810,13 +815,13 @@ fn build_service_worker_registration_object<'s>(
         );
     }
     service_worker_worker_set_owner_scope(scope, registration, owner);
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKER_SLOT,
         resolved.hidden_worker.into(),
     );
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKERS_SLOT,
@@ -958,7 +963,7 @@ fn update_service_worker_registration_object<'s>(
         "updateViaCache",
         v8str(scope, resolved.update_via_cache).into(),
     );
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         registration,
         SERVICE_WORKER_REGISTRATION_WORKER_SLOT,
@@ -976,7 +981,7 @@ fn remember_service_worker_registration_workers<'s>(
     for worker in resolved.cached_workers {
         service_worker_worker_set_owner_scope(scope, worker, owner);
         remember_service_worker_registration_worker(scope, registration, worker);
-        define_non_enumerable_value_property(
+        set_private_value(
             scope,
             worker,
             SERVICE_WORKER_WORKER_REGISTRATION_SLOT,
@@ -984,7 +989,7 @@ fn remember_service_worker_registration_workers<'s>(
         );
     }
     service_worker_worker_set_owner_scope(scope, resolved.hidden_worker, owner);
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         resolved.hidden_worker,
         SERVICE_WORKER_WORKER_REGISTRATION_SLOT,
@@ -999,7 +1004,7 @@ fn build_service_worker_sync_manager<'s>(
     let declaration = ServiceWorkerSyncManagerDeclaration::new();
     let sync_manager = bind_declared_service_worker_object(scope, &declaration);
     let scope_value = v8_string(scope, scope_url)?;
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         sync_manager,
         SERVICE_WORKER_SYNC_MANAGER_SCOPE_SLOT,
@@ -1015,7 +1020,7 @@ fn build_service_worker_periodic_sync_manager<'s>(
     let declaration = ServiceWorkerPeriodicSyncManagerDeclaration::new();
     let periodic_sync_manager = bind_declared_service_worker_object(scope, &declaration);
     let scope_value = v8_string(scope, scope_url)?;
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         periodic_sync_manager,
         SERVICE_WORKER_PERIODIC_SYNC_MANAGER_SCOPE_SLOT,
@@ -1031,7 +1036,7 @@ fn build_service_worker_push_manager<'s>(
     let declaration = ServiceWorkerPushManagerDeclaration::new();
     let push_manager = bind_declared_service_worker_object(scope, &declaration);
     let scope_value = v8_string(scope, scope_url)?;
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         push_manager,
         SERVICE_WORKER_PUSH_MANAGER_SCOPE_SLOT,
@@ -1048,7 +1053,7 @@ fn build_service_worker_navigation_preload_manager<'s>(
     let declaration = ServiceWorkerNavigationPreloadManagerDeclaration::new();
     let navigation_preload = bind_declared_service_worker_object(scope, &declaration);
     let scope_value = v8_string(scope, scope_url)?;
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         navigation_preload,
         SERVICE_WORKER_NAVIGATION_PRELOAD_MANAGER_SCOPE_SLOT,
@@ -1087,7 +1092,7 @@ fn build_service_worker_push_subscription_object<'s>(
     .bind(scope)
     .ok()?;
     let scope_value = v8_string(scope, scope_url.as_str())?;
-    define_non_enumerable_value_property(
+    set_private_value(
         scope,
         subscription,
         SERVICE_WORKER_PUSH_SUBSCRIPTION_SCOPE_SLOT,

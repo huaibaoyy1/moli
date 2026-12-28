@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_drain_blocked_open_request
             if let Some(key) = database_key {
                 waiting_keys.insert(key);
             }
-            let _ = next.set_index(scope, next.length(), task.into());
+            let _ = next.set_own_index(scope, next.length(), task.into());
         } else {
             if let Some(database_key) = database_key.as_deref() {
                 let owner = indexed_db_typed_task_execution_owner(scope, task)

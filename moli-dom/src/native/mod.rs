@@ -825,6 +825,11 @@ impl NativeDom {
         self.document_head_handle()
     }
 
+    /// 当前文档的 body 或 frameset；两者的 `on*` 内容属性都转给窗口。
+    pub fn document_body_or_frameset_handle(&self) -> Option<NativeNodeId> {
+        self.document()?.body_or_frameset_handle(self, self.document_node_id())
+    }
+
     pub fn document_body_handle(&self) -> Option<NativeNodeId> {
         self.document_body_handle_for_document(self.document_node_id)
     }

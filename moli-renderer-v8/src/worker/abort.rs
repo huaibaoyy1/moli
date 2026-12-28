@@ -580,45 +580,37 @@ pub(crate) fn worker_abort_signal_any_callback<'s>(
     let Some(parsed) = webidl::parse_args::<abort_signal::AnyArgs<'s>>(scope, &args) else {
         return;
     };
-    let Some(store) = worker_abort_store(scope) else {
-        rv.set_null();
-        return;
-    };
-    let Some(signal) = create_signal(scope, &mut store.borrow_mut(), false, None) else {
-        rv.set_null();
-        return;
-    };
-    let Some(composite_signal_id) = WorkerAbortStore::signal_id_from_object(scope, signal) else {
-        rv.set_null();
-        return;
-    };
-    let signals = parsed.signals;
-    for source_signal in &signals {
-        let Some(source_signal_id) = WorkerAbortStore::signal_id_from_object(scope, *source_signal)
-        else {
-            continue;
-        };
+    match new_worker_dependent_signal(scope, parsed.signals) {
+        Some(signal) => rv.set(signal.into()),
+        None => rv.set_null(),
+    }
+}
+
+/// Worker 版的 [`crate::native_bridge::abort::new_dependent_signal`]。
+pub(crate) fn new_worker_dependent_signal<'s>(scope: &mut v8::PinScope<'s, '_>, sources: Vec<v8::Local<'s, v8::Object>>) -> Option<v8::Local<'s, v8::Object>> {
+    let store = worker_abort_store(scope)?;
+    let signal = create_signal(scope, &mut store.borrow_mut(), false, None)?;
+    let signal_id = WorkerAbortStore::signal_id_from_object(scope, signal)?;
+    let mut source_ids = Vec::with_capacity(sources.len());
+    for source in sources {
+        let Some(source_id) = WorkerAbortStore::signal_id_from_object(scope, source) else { continue };
         let reason = {
             let store = store.borrow();
             store
-                .signal_state(source_signal_id)
-                .filter(|signal_state| signal_state.aborted)
-                .and_then(|_| store.signal_reason(scope, *source_signal))
+                .signal_state(source_id)
+                .filter(|state| state.aborted)
+                .and_then(|_| store.signal_reason(scope, source))
         };
-        let Some(reason) = reason else {
-            continue;
-        };
-        abort_worker_signal(&store, scope, signal, reason);
-        rv.set(signal.into());
-        return;
+        if let Some(reason) = reason {
+            abort_worker_signal(&store, scope, signal, reason);
+            return Some(signal);
+        }
+        source_ids.push(source_id);
     }
-    store.borrow_mut().set_signal_sources(
-        composite_signal_id,
-        signals
-            .into_iter()
-            .filter_map(|signal| WorkerAbortStore::signal_id_from_object(scope, signal)),
-    );
-    rv.set(signal.into());
+    if !source_ids.is_empty() {
+        store.borrow_mut().set_signal_sources(signal_id, source_ids);
+    }
+    Some(signal)
 }
 
 pub(crate) fn worker_abort_signal_aborted_getter_function<'s>(
