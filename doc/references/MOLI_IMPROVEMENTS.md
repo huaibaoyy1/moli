@@ -37,7 +37,9 @@
 
 **验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S396。
 
-**未验证**：linux-x64 与 Windows 未编译；音频归属脚本未跑；开发版 exe 未用最终代码重编。
+**发布**：`sdk-0.1.2`。
+
+**未验证**：linux-x64 与 Windows 只过冒烟测试；音频归属脚本未跑；Windows 开发版未经运行验证。
 
 ## 2026-12-27 / S394 剔除内部属性、补齐 Trusted Types、开发版日志（arm64 SDK 已验收）
 
