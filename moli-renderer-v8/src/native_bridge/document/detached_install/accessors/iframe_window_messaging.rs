@@ -64,9 +64,8 @@ fn detached_iframe_window_post_message<'s>(
             .map(|value| value.to_rust_string_lossy(scope))
             .unwrap_or_else(|| "*".to_owned())
     };
-    let source = target
-        .get(scope, v8str(scope, "parent").into())
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into());
+    let source: v8::Local<'s, v8::Value> = crate::context_bootstrap::window_parent_object(scope, target)
+        .unwrap_or_else(|| scope.get_current_context().global(scope)).into();
     let source_origin = v8::Local::<v8::Object>::try_from(source)
         .ok()
         .and_then(|source| detached_window_origin(scope, source))

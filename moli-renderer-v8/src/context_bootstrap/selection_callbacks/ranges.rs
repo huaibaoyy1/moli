@@ -80,13 +80,13 @@ fn selection_contains_node_boundary_points<'s>(
     u32,
     bool,
 )> {
-    let node_type = object_number_property(scope, node, "nodeType")? as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, node)?;
     let is_character_data = matches!(node_type, 3 | 7 | 8);
     if is_character_data {
         return Some((node, 0, node, range_node_length(scope, node)?, true));
     }
 
-    let parent = object_property_as_object(scope, node, "parentNode")?;
+    let parent = crate::native_bridge::related_node(scope, node, crate::native_bridge::NodeTreeRelation::ParentNode)?;
     let index = child_index(scope, parent, node)?;
     Some((parent, index, parent, index + 1, false))
 }

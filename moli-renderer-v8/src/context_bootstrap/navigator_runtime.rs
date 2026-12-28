@@ -23,6 +23,7 @@ pub(in crate::context_bootstrap) use self::navigator::{
     current_protocol_user_gesture_activation,
     install_storage_manager_constructor_template_bindings, navigator_identity_profile,
     navigator_receiver_branded, service_worker_owner_token_value, set_navigator_identity_profile,
+    window_service_worker_container,
 };
 #[cfg(test)]
 pub(crate) use self::navigator::{

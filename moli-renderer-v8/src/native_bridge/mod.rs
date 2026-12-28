@@ -80,7 +80,7 @@ pub(crate) use element::{
 };
 pub(super) use helpers::*;
 pub(crate) use node::branded_node_handle;
-pub(crate) use node::{NodeTreeRelation, character_data_text, node_attribute_text, node_name_text, node_owner_document, node_type_number, related_node};
+pub(crate) use node::{NodeTreeRelation, character_data_text, node_attribute_text, node_name_text, node_owner_document, node_type_number, related_node, shadow_host_object};
 pub(crate) use node::{
     current_or_live_delegate_node_arg_handle, node_or_foreign_arg_handle_allow_detached,
     node_relevant_context, node_runtime_and_handle_from_object,

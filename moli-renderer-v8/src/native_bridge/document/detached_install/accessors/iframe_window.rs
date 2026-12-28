@@ -46,6 +46,7 @@ pub(super) fn build_detached_iframe_content_window<'s>(
         .bind(scope)
         .ok()?;
     set_document_associated_window(scope, document, window);
+    crate::context_bootstrap::set_window_parent_object(scope, window, parent);
     crate::network_host::install_fetch_constructors_for_base_url(scope, window, base_url);
     install_detached_iframe_window_messaging(scope, window);
     install_detached_iframe_get_computed_style(scope, window, iframe);

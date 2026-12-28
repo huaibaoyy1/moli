@@ -2,7 +2,7 @@ use super::media_queries::dispatch_simple_event_target_event;
 use super::*;
 use crate::native_bridge::throw_dom_exception;
 use crate::util::{
-    call_object_method, get_private_value, object_string_property, set_private_value,
+    get_private_value, object_property_as_object, object_string_property, set_private_value,
 };
 use crate::web_api_interfaces;
 use crate::webidl;
@@ -16,18 +16,20 @@ const AUDIO_CONTEXT_STATE_SLOT: &str = "__moliAudioContextState";
 const AUDIO_CONTEXT_DESTINATION_SLOT: &str = "__moliAudioContextDestination";
 const AUDIO_CONTEXT_LISTENER_SLOT: &str = "__moliAudioContextListener";
 const AUDIO_CONTEXT_MODULES_SLOT: &str = "__moliAudioContextModules";
-const AUDIO_CONTEXT_MODULE_LIST_SLOT: &str = "__moliAudioContextModuleList";
+/// 承载 `AudioWorkletGlobalScope` 的线程对象。
+const AUDIO_CONTEXT_WORKLET_WORKER_SLOT: &str = "__moliAudioContextWorkletWorker";
+/// 等待处理器创建结果的节点，键为编号。
+const AUDIO_CONTEXT_PENDING_NODES_SLOT: &str = "__moliAudioContextPendingNodes";
+const AUDIO_CONTEXT_NEXT_NODE_SLOT: &str = "__moliAudioContextNextNode";
+const AUDIO_WORKLET_NODE_PARAMETERS_SLOT: &str = "__moliAudioWorkletNodeParameters";
 const AUDIO_CONTEXT_PROCESSORS_SLOT: &str = "__moliAudioContextProcessors";
 const AUDIO_CONTEXT_WORKLET_SLOT: &str = "__moliAudioContextWorklet";
 const AUDIO_WORKLET_CONTEXT_SLOT: &str = "__moliAudioWorkletContext";
 const AUDIO_WORKLET_NODE_PORT_SLOT: &str = "__moliAudioWorkletNodePort";
-const AUDIO_WORKLET_MODULE_CONTEXT_SLOT: &str = "__moliAudioWorkletModuleContext";
-const AUDIO_WORKLET_MODULE_WORKER_SLOT: &str = "__moliAudioWorkletModuleWorker";
 const AUDIO_WORKLET_MODULE_RESOLVERS_SLOT: &str = "__moliAudioWorkletModuleResolvers";
 const AUDIO_WORKLET_MODULE_ERROR_SLOT: &str = "__moliAudioWorkletModuleError";
 const AUDIO_WORKLET_MODULE_LOADED_SLOT: &str = "__moliAudioWorkletModuleLoaded";
 const AUDIO_WORKLET_MODULE_SETTLED_SLOT: &str = "__moliAudioWorkletModuleSettled";
-const AUDIO_WORKLET_CALLBACK_MODULE_SLOT: &str = "__moliAudioWorkletCallbackModule";
 const OFFLINE_AUDIO_LENGTH_SLOT: &str = "__moliOfflineAudioLength";
 const OFFLINE_AUDIO_SAMPLE_RATE_SLOT: &str = "__moliOfflineAudioSampleRate";
 const OFFLINE_AUDIO_CHANNEL_COUNT_SLOT: &str = "__moliOfflineAudioChannelCount";
@@ -53,8 +55,6 @@ struct AudioContextObjectDeclaration<'scope> {
     event_target_slot: (),
     #[webapi(slot = AUDIO_CONTEXT_MODULES_SLOT)]
     modules: v8::Local<'scope, v8::Object>,
-    #[webapi(slot = AUDIO_CONTEXT_MODULE_LIST_SLOT)]
-    module_list: v8::Local<'scope, v8::Array>,
     #[webapi(slot = AUDIO_CONTEXT_PROCESSORS_SLOT)]
     processors: v8::Local<'scope, v8::Object>,
 }
@@ -78,23 +78,12 @@ struct AudioWorkletNodeObjectDeclaration<'scope> {
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct AudioWorkletModuleStateDeclaration<'scope> {
-    #[webapi(slot = AUDIO_WORKLET_MODULE_CONTEXT_SLOT)]
-    context: v8::Local<'scope, v8::Object>,
-    #[webapi(slot = AUDIO_WORKLET_MODULE_WORKER_SLOT)]
-    worker: v8::Local<'scope, v8::Object>,
     #[webapi(slot = AUDIO_WORKLET_MODULE_RESOLVERS_SLOT)]
     resolvers: v8::Local<'scope, v8::Array>,
     #[webapi(slot = AUDIO_WORKLET_MODULE_LOADED_SLOT)]
     loaded: bool,
     #[webapi(slot = AUDIO_WORKLET_MODULE_SETTLED_SLOT)]
     settled: bool,
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct AudioWorkletWorkerCallbackDataDeclaration<'scope> {
-    #[webapi(slot = AUDIO_WORKLET_CALLBACK_MODULE_SLOT)]
-    module_state: v8::Local<'scope, v8::Object>,
 }
 
 #[derive(WebApiObject)]
@@ -110,14 +99,6 @@ struct AudioWorkletWorkerOptionsDeclaration {
     #[webapi(data_property = "type")]
     kind: &'static str,
     credentials: &'static str,
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
-struct AudioWorkletProcessorConstructMessageDeclaration<'scope> {
-    #[webapi(data_property = "kind")]
-    message_type: &'static str,
-    name: v8::Local<'scope, v8::String>,
 }
 
 #[derive(WebApiObject)]
@@ -441,7 +422,7 @@ struct AudioContextTemplateDeclaration {
     enumerable
 )]
 struct AudioWorkletNodeTemplateDeclaration {
-    #[webapi(accessor_property = "parameters", getter = audio_shape_empty_getter)]
+    #[webapi(accessor_property = "parameters", getter = audio_worklet_node_parameters_getter)]
     parameters: (),
     #[webapi(accessor_property, getter = audio_worklet_node_port_getter)]
     port: (),
@@ -634,7 +615,6 @@ fn audio_context_constructor_callback<'s>(
     let destination = audio_destination_node(scope, context);
     let modules = new_web_audio_map_object(scope);
     let listener = nodes::new_listener(scope, context);
-    let module_list = v8::Array::new(scope, 0);
     let processors = new_web_audio_map_object(scope);
 
     AudioContextObjectDeclaration::new(
@@ -644,7 +624,6 @@ fn audio_context_constructor_callback<'s>(
         destination,
         listener,
         modules,
-        module_list,
         processors,
     )
     .initialize(scope, context)
@@ -745,66 +724,24 @@ fn audio_worklet_node_port_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8
 
 pub(in crate::context_bootstrap) fn script_processor_buffer_size_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) { if !web_api_interfaces::ScriptProcessorNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; } if let Some(value) = get_private_value(scope, args.this(), SCRIPT_PROCESSOR_BUFFER_SIZE_SLOT) { rv.set(value); } else { rv.set_uint32(0); } }
 
-pub(in crate::context_bootstrap) fn audio_param_map_values_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::AudioParamMap::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let array = v8::Array::new(scope, 0);
-    if let Some(iterator) = call_object_method(scope, array.into(), "values", &[]) { rv.set(iterator.into()); } else { rv.set(v8::undefined(scope).into()); }
+fn audio_worklet_node_parameters_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !web_api_interfaces::AudioWorkletNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
+    if let Some(parameters) = get_private_value(scope, args.this(), AUDIO_WORKLET_NODE_PARAMETERS_SLOT) { rv.set(parameters); }
 }
 
-fn audio_shape_empty_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if web_api_interfaces::AudioNode::is_instance(scope, args.this()) { rv.set(v8::undefined(scope).into()); } else { throw_type_error(scope, "Illegal invocation"); }
-}
-
-/// 关闭上下文时终止其全部 AudioWorklet 模块并清空登记。
+/// 关闭上下文时终止其 AudioWorklet 线程，并拒绝未完成的模块。
 fn release_audio_worklet_modules<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v8::Object>) {
-    if let Some(module_list) = web_audio_array_slot(scope, context, AUDIO_CONTEXT_MODULE_LIST_SLOT)
-    {
-        let length = module_list
-            .get(scope, v8str(scope, "length").into())
-            .and_then(|value| value.uint32_value(scope))
-            .unwrap_or(0);
-        for index in 0..length {
-            let Some(value) = module_list.get_index(scope, index) else {
-                continue;
-            };
-            let Ok(module_state) = v8::Local::<v8::Object>::try_from(value) else {
-                continue;
-            };
-            if !audio_worklet_module_bool_slot(
-                scope,
-                module_state,
-                AUDIO_WORKLET_MODULE_SETTLED_SLOT,
-            ) {
-                let error = new_dom_exception_value(
-                    scope,
-                    "AudioWorklet module loading was aborted.",
-                    "AbortError",
-                );
-                settle_audio_worklet_module(scope, module_state, Err(error));
-            }
-            if let Some(worker) =
-                web_audio_object_slot(scope, module_state, AUDIO_WORKLET_MODULE_WORKER_SLOT)
-            {
-                let _ = crate::util::call_native_callback(scope, crate::context_bootstrap::worker_host::worker_terminate_callback, worker, &[]);
-            }
-        }
+    for module_state in audio_worklet_module_states(scope, context) {
+        let error = new_dom_exception_value(scope, "AudioWorklet module loading was aborted.", "AbortError");
+        settle_audio_worklet_module(scope, module_state, Err(error));
     }
-
-    let modules = new_web_audio_map_object(scope);
-    set_private_value(scope, context, AUDIO_CONTEXT_MODULES_SLOT, modules.into());
-    let module_list = v8::Array::new(scope, 0);
-    set_private_value(
-        scope,
-        context,
-        AUDIO_CONTEXT_MODULE_LIST_SLOT,
-        module_list.into(),
-    );
-    let processors = new_web_audio_map_object(scope);
-    set_private_value(
-        scope,
-        context,
-        AUDIO_CONTEXT_PROCESSORS_SLOT,
-        processors.into(),
-    );
+    if let Some(worker) = web_audio_object_slot(scope, context, AUDIO_CONTEXT_WORKLET_WORKER_SLOT) {
+        let _ = crate::util::call_native_callback(scope, crate::context_bootstrap::worker_host::worker_terminate_callback, worker, &[]);
+    }
+    let undefined = v8::undefined(scope).into();
+    for slot in [AUDIO_CONTEXT_WORKLET_WORKER_SLOT, AUDIO_CONTEXT_PENDING_NODES_SLOT] { set_private_value(scope, context, slot, undefined); }
+    for slot in [AUDIO_CONTEXT_MODULES_SLOT, AUDIO_CONTEXT_PROCESSORS_SLOT] {
+        let map = new_web_audio_map_object(scope);
+        set_private_value(scope, context, slot, map.into());
+    }
 }
-

@@ -504,12 +504,7 @@ fn service_worker_container_from_window<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     window: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let navigator = window
-        .get(scope, v8str(scope, "navigator").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    navigator
-        .get(scope, v8str(scope, "serviceWorker").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    crate::context_bootstrap::navigator_runtime::window_service_worker_container(scope, window)
 }
 
 fn service_worker_container_registration_cache<'s>(

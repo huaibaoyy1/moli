@@ -157,7 +157,7 @@ struct AudioParamMapSurfaceDeclaration {
     has: (),
     #[webapi(method, name = "keys", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioParamMap"), enumerable)]
     keys: (),
-    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::web_audio_runtime::audio_param_map_values_callback, enumerable)]
+    #[webapi(method, name = "values", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioParamMap"), enumerable)]
     values: (),
     #[webapi(alias = "entries", symbol = "iterator")]
     iterator: (),

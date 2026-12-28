@@ -612,7 +612,6 @@ fn resolved<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value
 /// 收发端、传输对象与统计报告的方法；抛错时返回 `None`。
 pub(in crate::context_bootstrap) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     match interface {
-        "RTCStatsReport" => stats::call(scope, args, method),
         "RTCIceTransport" | "RTCDtlsTransport" => transports::call(scope, args, method),
         _ => transceiver::call(scope, args, method),
     }

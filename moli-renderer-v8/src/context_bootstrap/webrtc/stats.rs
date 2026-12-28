@@ -7,40 +7,10 @@ use std::collections::BTreeMap;
 use super::*;
 use super::offer::{Session, sends, receives};
 use super::transceiver::with_session;
-use crate::context_bootstrap::bulk_surface::set_bulk_value;
-use crate::context_bootstrap::constructors::data_objects::new_interface_object;
-use crate::util::materialize_hidden_function_template_prototype;
-use crate::webidl_iterator::{NativeCollectionIteratorStep, SetlikeWebIdlIteratorMethod, advance_native_collection_iterator, invoke_webidl_collection_for_each_callback, new_native_set_iterator, prepare_webidl_collection_for_each_callback};
+use crate::context_bootstrap::readonly_maplike::new_maplike;
 
-/// 报告的编号集合与“编号 → JSON 文本”映射。
-const NAMES: &str = "__moliRtcStatsNames";
-const ENTRIES: &str = "__moliRtcStatsEntries";
-const ITERATOR_SOURCE: &str = "__moliRtcStatsIteratorSource";
-const ITERATOR_NEXT: &str = "__moliRtcStatsIteratorNext";
-const ITERATOR_KIND: &str = "__moliRtcStatsIteratorKind";
-const ITERATOR_PROTOTYPE: &str = "__moliRtcStatsIteratorPrototype";
 /// 建立连接阶段发起方与应答方各自发出的字节数。
 const HANDSHAKE_BYTES: [f64; 2] = [2181.0, 2331.0];
-
-#[derive(WebApiFunctionTemplate)]
-#[webapi(
-    interface = web_api_interfaces::RTCStatsReportIterator,
-    intrinsic_prototype_parent = v8::Intrinsic::MapIteratorPrototype,
-    prototype_to_string_tag = "RTCStatsReport Iterator",
-    readonly_prototype,
-    enumerable
-)]
-struct StatsIteratorPrototypeDeclaration {
-    #[webapi(method, length = 0, callback = iterator_next_callback)]
-    next: (),
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain, data_properties, enumerable)]
-struct IteratorResultDeclaration<'s> {
-    value: v8::Local<'s, v8::Value>,
-    done: bool,
-}
 
 /// `RTCPeerConnection.getStats(selector)`。
 pub(super) fn get_stats_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
@@ -66,19 +36,13 @@ pub(super) fn report<'s>(scope: &mut v8::PinScope<'s, '_>, peer: v8::Local<'s, v
         entries.extend(channels);
         entries.insert("P".to_owned(), format!(r#""type":"peer-connection","dataChannelsClosed":{closed},"dataChannelsOpened":{opened}"#));
     }
-    let object = new_interface_object(scope, "RTCStatsReport")?;
-    let (names, map) = (v8::Set::new(scope), v8::Map::new(scope));
-    let size = v8::Integer::new_from_unsigned(scope, entries.len() as u32).into();
+    let mut items = Vec::with_capacity(entries.len());
     for (id, body) in entries {
         let name = v8_string(scope, &id)?;
         let text = v8_string(scope, &format!(r#"{{"id":{},"timestamp":{now},{body}}}"#, serde_json::Value::from(id)))?;
-        names.add(scope, name.into());
-        map.set(scope, name.into(), text.into());
+        items.push((name, text.into()));
     }
-    set_private_value(scope, object, NAMES, names.into());
-    set_private_value(scope, object, ENTRIES, map.into());
-    set_bulk_value(scope, object, "RTCStatsReport::size", size);
-    Some(object.into())
+    new_maplike(scope, "RTCStatsReport", &items).map(Into::into)
 }
 
 /// 转义成 JSON 字符串的内部文字；段标识与编解码参数可能来自页面改写过的描述。
@@ -148,80 +112,4 @@ fn media_entries(entries: &mut BTreeMap<String, String>, session: &Session, tran
         };
         entries.insert(format!("O{transport}{letter}{ssrc}"), common + &tail);
     }
-}
-
-struct Collections<'s> { names: v8::Local<'s, v8::Set>, entries: v8::Local<'s, v8::Map> }
-
-fn collections<'s>(scope: &mut v8::PinScope<'s, '_>, report: v8::Local<'s, v8::Object>) -> Option<Collections<'s>> {
-    let names = get_private_value(scope, report, NAMES).and_then(|value| v8::Local::<v8::Set>::try_from(value).ok())?;
-    let entries = get_private_value(scope, report, ENTRIES).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok())?;
-    Some(Collections { names, entries })
-}
-
-/// 取一个条目；每次返回新对象，与 Chrome 相同。
-fn entry<'s>(scope: &mut v8::PinScope<'s, '_>, entries: v8::Local<'s, v8::Map>, name: v8::Local<'s, v8::Value>) -> v8::Local<'s, v8::Value> {
-    let text = entries.get(scope, name).and_then(|value| v8::Local::<v8::String>::try_from(value).ok());
-    text.and_then(|text| v8::json::parse(scope, text)).unwrap_or_else(|| v8::undefined(scope).into())
-}
-
-/// `RTCStatsReport` 的映射方法；抛错时返回 `None`。
-pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
-    let Some(collections) = collections(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return None };
-    if matches!(method, "get" | "has" | "forEach") && args.length() == 0 { throw_type_error(scope, "1 argument required, but only 0 present."); return None; }
-    match method {
-        "get" => { let name = args.get(0).to_string(scope)?; Some(entry(scope, collections.entries, name.into())) }
-        "has" => { let name = args.get(0).to_string(scope)?; let known = collections.names.has(scope, name.into())?; Some(v8::Boolean::new(scope, known).into()) }
-        "forEach" => {
-            if !v8::Local::<v8::Object>::try_from(args.get(0)).is_ok_and(|callback| callback.is_callable()) { throw_type_error(scope, "parameter 1 is not of type 'Function'."); return None; }
-            let callback = prepare_webidl_collection_for_each_callback(scope, args.get(0), "RTCStatsReport.forEach")?;
-            let (source, next) = new_native_set_iterator(scope, collections.names, SetlikeWebIdlIteratorMethod::Values)?;
-            while let Some(NativeCollectionIteratorStep::Value(name)) = advance_native_collection_iterator(scope, source, next) {
-                let value = entry(scope, collections.entries, name);
-                invoke_webidl_collection_for_each_callback(scope, &callback, args.get(1), value, name, args.this())?;
-            }
-            Some(v8::undefined(scope).into())
-        }
-        _ => iterator(scope, &collections, method),
-    }
-}
-
-fn iterator<'s>(scope: &mut v8::PinScope<'s, '_>, collections: &Collections<'s>, kind: &str) -> Option<v8::Local<'s, v8::Value>> {
-    let (source, next) = new_native_set_iterator(scope, collections.names, SetlikeWebIdlIteratorMethod::Values)?;
-    let global = scope.get_current_context().global(scope);
-    let prototype = match get_private_object(scope, global, ITERATOR_PROTOTYPE) {
-        Some(prototype) => prototype,
-        None => {
-            let template = StatsIteratorPrototypeDeclaration::build(scope);
-            let prototype = materialize_hidden_function_template_prototype(scope, template)?;
-            set_private_value(scope, global, ITERATOR_PROTOTYPE, prototype.into());
-            prototype
-        }
-    };
-    let iterator = v8::Object::new(scope);
-    iterator.set_prototype(scope, prototype.into());
-    let kind = v8_string(scope, kind)?;
-    for (slot, value) in [(ITERATOR_SOURCE, source.into()), (ITERATOR_NEXT, next.into()), (ENTRIES, collections.entries.into()), (ITERATOR_KIND, kind.into())] { set_private_value(scope, iterator, slot, value); }
-    web_api_interfaces::initialize(scope, iterator, "RTCStatsReport Iterator").ok()?;
-    Some(iterator.into())
-}
-
-/// 前进一步；非法 receiver 抛 TypeError。
-fn iterator_next_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    let this = args.this();
-    let source = get_private_object(scope, this, ITERATOR_SOURCE);
-    let next = get_private_value(scope, this, ITERATOR_NEXT).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
-    let entries = get_private_value(scope, this, ENTRIES).and_then(|value| v8::Local::<v8::Map>::try_from(value).ok());
-    let (Some(source), Some(next), Some(entries)) = (source, next, entries) else { throw_type_error(scope, "Illegal invocation"); return };
-    let kind = slot_text(scope, this, ITERATOR_KIND);
-    let (value, done): (v8::Local<'s, v8::Value>, bool) = match advance_native_collection_iterator(scope, source, next) {
-        None => return,
-        Some(NativeCollectionIteratorStep::Done) => (v8::undefined(scope).into(), true),
-        Some(NativeCollectionIteratorStep::Value(name)) => {
-            if kind == "keys" { (name, false) } else {
-                let value = entry(scope, entries, name);
-                (if kind == "values" { value } else { v8::Array::new_with_elements(scope, &[name, value]).into() }, false)
-            }
-        }
-    };
-    if let Ok(result) = IteratorResultDeclaration::new(value, done).bind(scope) { rv.set(result.into()); }
 }

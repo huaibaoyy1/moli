@@ -277,6 +277,12 @@ fn value_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallback
     }
 }
 
+/// 把自动化速率设为 `k-rate`；页面仍可改回。
+pub(super) fn set_k_rate(scope: &mut v8::PinScope<'_, '_>, param: v8::Local<'_, v8::Object>) {
+    let rate = v8str(scope, "k-rate").into();
+    crate::util::set_private_value(scope, param, AUTOMATION_RATE, rate);
+}
+
 fn automation_rate_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if !web_api_interfaces::AudioParam::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let default = if get_private_value(scope, args.this(), FIXED_RATE_NAME).is_some() { "k-rate" } else { "a-rate" };

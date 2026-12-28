@@ -419,11 +419,7 @@ fn text_track_cue_get_cue_as_html_callback<'s>(
     let Some(receiver) = text_track_cue_receiver(scope, &args) else {
         return;
     };
-    let text = receiver
-        .get(scope, v8str(scope, "text").into())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .unwrap_or_default();
+    let text = private_string(scope, receiver, TEXT_TRACK_CUE_TEXT_SLOT);
     let Some(runtime_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return;
     };

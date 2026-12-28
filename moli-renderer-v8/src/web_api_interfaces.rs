@@ -39,6 +39,9 @@ interfaces! {
     Worklet;
     AudioWorklet: Worklet;
     AudioWorkletNode: AudioNode;
+    WorkletGlobalScope;
+    AudioWorkletGlobalScope: WorkletGlobalScope;
+    AudioWorkletProcessor;
     BaseAudioContext: EventTarget;
     BatteryManager: EventTarget;
     BeforeUnloadEvent: Event;
@@ -774,6 +777,7 @@ interfaces! {
     AudioListener;
     AudioNode: EventTarget;
     AudioParamMap;
+    AudioParamMapIterator = "AudioParamMap Iterator";
     AudioScheduledSourceNode: AudioNode;
     BackgroundFetchManager;
     BackgroundFetchRecord;

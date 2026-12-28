@@ -489,9 +489,7 @@ fn navigate_special_target_from_window<'s>(
         Some(SpecialBrowsingContextTarget::Top) => source_window
             .get(scope, v8str(scope, "top").into())
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?,
-        Some(SpecialBrowsingContextTarget::Parent) => source_window
-            .get(scope, v8str(scope, "parent").into())
-            .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?,
+        Some(SpecialBrowsingContextTarget::Parent) => crate::context_bootstrap::window_parent_object(scope, source_window).unwrap_or(source_window),
         Some(SpecialBrowsingContextTarget::Blank) => return None,
     };
     let navigated = if resolved_url.is_empty() {

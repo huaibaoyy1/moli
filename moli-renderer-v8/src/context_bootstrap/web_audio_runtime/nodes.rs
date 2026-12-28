@@ -330,7 +330,8 @@ pub(in crate::context_bootstrap) fn wave_shaper_curve_getter<'s>(scope: &mut v8:
 }
 
 /// 读取字典成员；缺省返回 `Ok(None)`。
-fn option<'s, T: webidl::WebIdlConverter<'s>>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>, dictionary: &'static str, name: &'static str) -> Result<Option<T>, WebIdlError> {
+/// 读取选项字典的一个成员；缺省或为 undefined 时返回 None。
+pub(super) fn option<'s, T: webidl::WebIdlConverter<'s>>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>, dictionary: &'static str, name: &'static str) -> Result<Option<T>, WebIdlError> {
     let context = Context::member(dictionary, name);
     let Some(options) = options else { return Ok(None) };
     let value = options.get(scope, v8str(scope, name).into()).ok_or_else(|| WebIdlError::pending_exception(context))?;
@@ -339,13 +340,13 @@ fn option<'s, T: webidl::WebIdlConverter<'s>>(scope: &mut v8::PinScope<'s, '_>, 
 }
 
 /// 所有节点共有的声道选项。
-struct ChannelOptions {
+pub(super) struct ChannelOptions {
     count: Option<u32>,
     mode: Option<String>,
     interpretation: Option<String>,
 }
 
-fn channel_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>) -> Result<ChannelOptions, WebIdlError> {
+pub(super) fn channel_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8::Local<'s, v8::Object>>) -> Result<ChannelOptions, WebIdlError> {
     const DICTIONARY: &str = "AudioNodeOptions";
     let count = option::<webidl::UnsignedLong>(scope, options, DICTIONARY, "channelCount")?.map(|count| count.0);
     let mut choice = |name: &'static str, kind: &'static str, allowed: &[&str]| -> Result<Option<String>, WebIdlError> {
@@ -438,10 +439,16 @@ fn construct_with<'s>(scope: &mut v8::PinScope<'s, '_>, context: v8::Local<'s, v
 }
 
 /// 把已转换的选项写进新节点；任何一项超出范围时抛出异常并返回 `None`。
-fn apply_options<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, interface: &str, channels: ChannelOptions, values: &[(&'static str, Member, v8::Local<'s, v8::Value>)], wave: Option<v8::Local<'s, v8::Value>>) -> Option<()> {
+/// 写入声道选项；取值不被节点接受时抛出异常并返回 None。
+pub(super) fn apply_channel_options<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, channels: ChannelOptions) -> Option<()> {
     if let Some(count) = channels.count { graph::set_channel_count(scope, node, count)?; }
     if let Some(mode) = channels.mode { graph::set_channel_count_mode(scope, node, &mode)?; }
     if let Some(interpretation) = channels.interpretation { graph::set_channel_interpretation(scope, node, &interpretation)?; }
+    Some(())
+}
+
+fn apply_options<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, interface: &str, channels: ChannelOptions, values: &[(&'static str, Member, v8::Local<'s, v8::Value>)], wave: Option<v8::Local<'s, v8::Value>>) -> Option<()> {
+    apply_channel_options(scope, node, channels)?;
     if interface == "AnalyserNode" {
         // 两个分贝边界一起生效，因此先比较彼此再写入。
         let given = |name: &str, default: f64| values.iter().find(|(member, ..)| *member == name).and_then(|(_, _, value)| value.number_value(scope)).unwrap_or(default);

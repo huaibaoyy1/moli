@@ -280,6 +280,11 @@ fn worker_post_message_callback<'s>(
     ) else {
         return;
     };
+    post_to_parent(&state, data);
+}
+
+/// 把已序列化的消息发给创建者。
+pub(super) fn post_to_parent(state: &RefCell<WorkerGlobalState>, data: crate::structured_clone::V8StructuredClonePayload) {
     let clock=matches!(&state.borrow().global_kind,WorkerGlobalKind::Dedicated { .. }).then(moli_v8_platform::current_clock).flatten();
     if let Some(clock)=&clock { clock.message_enqueued(); }
     let sent=state.borrow().parent_tx.send(WorkerToParentMessage::Post(data));

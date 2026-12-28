@@ -93,7 +93,7 @@ pub(in crate::network_host) use self::fetch_surface::{
     constructor_prototype,
 };
 pub(crate) use self::fetch_surface::{
-    REQUEST_URL_SLOT, is_branded_request_object, request_headers_entries, request_method,
+    REQUEST_URL_SLOT, is_branded_request_object, request_headers_entries, request_signal_value, request_method,
     request_slot_string, set_response_slot_bool,
 };
 pub(crate) use self::fetch_surface::{

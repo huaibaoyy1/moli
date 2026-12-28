@@ -136,11 +136,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::BrowserAlgorithm,
     ),
     allowed(
-        "context_bootstrap/websocket/constructor.rs",
-        1,
-        DirectCallOwner::BrowserAlgorithm,
-    ),
-    allowed(
         "context_bootstrap/websocket/stream.rs",
         1,
         DirectCallOwner::BrowserAlgorithm,
@@ -228,11 +223,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     allowed(
         "context_bootstrap/constructors/data_objects.rs",
         2,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/constructors/data_objects/media.rs",
-        1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(

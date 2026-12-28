@@ -253,6 +253,11 @@ pub(in crate::network_host) fn set_request_slot_bool(
     set_request_slot_value(scope, request, slot, v8::Boolean::new(scope, value).into());
 }
 
+/// `Request` 的 `signal`，直接取内部槽。
+pub(crate) fn request_signal_value<'s>(scope: &mut v8::PinScope<'s, '_>, request: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Value>> {
+    request_slot_value(scope, request, REQUEST_SIGNAL_SLOT)
+}
+
 pub(in crate::network_host) fn request_slot_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     request: v8::Local<'s, v8::Object>,

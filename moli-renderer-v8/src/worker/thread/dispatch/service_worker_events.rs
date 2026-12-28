@@ -1125,8 +1125,7 @@ fn new_service_worker_fetch_request<'s>(
         request,
         event.request.is_reload,
     );
-    let request_signal_id = request
-        .get(scope, v8str(scope, "signal").into())
+    let request_signal_id = crate::network_host::request_signal_value(scope, request)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         .and_then(|signal| worker_abort_signal_id(scope, signal));
     Some((request, request_signal_id))

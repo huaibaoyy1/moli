@@ -39,7 +39,7 @@ fn selection_dom_tree_root<'s>(
 ) -> v8::Local<'s, v8::Object> {
     let mut current = node;
     loop {
-        if let Some(parent) = object_property_as_object(scope, current, "parentNode")
+        if let Some(parent) = crate::native_bridge::related_node(scope, current, crate::native_bridge::NodeTreeRelation::ParentNode)
             && !parent.strict_equals(current.into())
         {
             current = parent;
@@ -165,7 +165,7 @@ pub(in crate::context_bootstrap) fn selection_collapse_callback<'s>(
     //   2. If offset < 0 or > node.length, throw IndexSizeError.
     //   3. If node's root is not this Selection's document, no-op silently.
     //   4. Otherwise update the selection.
-    let node_type = object_number_property(scope, node, "nodeType").unwrap_or(0.0) as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, node);
         return;
@@ -231,14 +231,14 @@ fn selection_shadow_including_tree_root<'s>(
 ) -> v8::Local<'s, v8::Object> {
     let mut current = node;
     loop {
-        if let Some(parent) = object_property_as_object(scope, current, "parentNode")
+        if let Some(parent) = crate::native_bridge::related_node(scope, current, crate::native_bridge::NodeTreeRelation::ParentNode)
             && !parent.strict_equals(current.into())
         {
             current = parent;
             continue;
         }
-        if object_number_property(scope, current, "nodeType").unwrap_or(0.0) as u32 == 11
-            && let Some(host) = object_property_as_object(scope, current, "host")
+        if crate::native_bridge::node_type_number(scope, current).unwrap_or(0) == 11
+            && let Some(host) = crate::native_bridge::shadow_host_object(scope, current)
         {
             current = host;
             continue;
@@ -315,7 +315,7 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     }
     // Step 2: If node is a doctype, throw InvalidNodeTypeError.
     let node_type =
-        object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.focus_node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, parsed.focus_node);
         return;
@@ -380,7 +380,7 @@ pub(in crate::context_bootstrap) fn selection_select_all_children_callback<'s>(
     //   3. Otherwise set the selection to span (node, 0) -> (node, count).
     //      "Count" is childNodes.length per WPT — CharacterData nodes have
     //      zero children even though their data has a length.
-    let node_type = object_number_property(scope, parsed.node, "nodeType").unwrap_or(0.0) as u32;
+    let node_type = crate::native_bridge::node_type_number(scope, parsed.node).unwrap_or(0);
     if node_type == 10 {
         throw_boundary_node_type_error(scope, parsed.node);
         return;
@@ -394,11 +394,10 @@ pub(in crate::context_bootstrap) fn selection_select_all_children_callback<'s>(
     let Some(range) = new_range_for_document(scope, document) else {
         return;
     };
-    let end_offset = crate::util::object_property_as_object(scope, parsed.node, "childNodes")
-        .and_then(|child_nodes| {
-            object_number_property(scope, child_nodes, "length").map(|len| len as u32)
-        })
-        .unwrap_or(0);
+    let end_offset = match node_type {
+        3 | 4 | 7 | 8 => 0,
+        _ => range_node_length(scope, parsed.node).unwrap_or(0),
+    };
     let direction = if end_offset == 0 { "none" } else { "forward" };
     selection_store(
         scope,
@@ -427,9 +426,9 @@ pub(in crate::context_bootstrap) fn selection_set_base_and_extent_callback<'s>(
     //   3. Silently no-op if anchor or focus is detached from the document.
     //   4. Otherwise build a fresh range and update.
     let anchor_type =
-        object_number_property(scope, parsed.anchor_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.anchor_node).unwrap_or(0);
     let focus_type =
-        object_number_property(scope, parsed.focus_node, "nodeType").unwrap_or(0.0) as u32;
+        crate::native_bridge::node_type_number(scope, parsed.focus_node).unwrap_or(0);
     if anchor_type == 10 || focus_type == 10 {
         throw_boundary_node_type_error(scope, if anchor_type == 10 { parsed.anchor_node } else { parsed.focus_node });
         return;

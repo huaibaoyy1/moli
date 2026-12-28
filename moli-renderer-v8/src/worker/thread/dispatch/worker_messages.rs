@@ -160,9 +160,13 @@ pub(super) fn dispatch_message_event(
         if let Some((data, ports)) =
             structured_deserialize_value_for_message_event(&mut scope, payload)
         {
-            dispatch_worker_global_message_event(
-                &mut scope, global, "message", data, ports, parent_tx, script_url,
-            );
+            if crate::worker::global_scope::audio_worklet::is_audio_worklet(&mut scope) {
+                crate::worker::global_scope::audio_worklet::handle_message(&mut scope, data, ports);
+            } else {
+                dispatch_worker_global_message_event(
+                    &mut scope, global, "message", data, ports, parent_tx, script_url,
+                );
+            }
         } else {
             // `postMessage` delivery failures are reported to the receiver as a
             // `messageerror` event. This matters for secure-context-only host

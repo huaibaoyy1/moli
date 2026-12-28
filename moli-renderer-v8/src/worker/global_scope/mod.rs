@@ -116,6 +116,7 @@ use crate::worker::abort::{
 };
 
 mod async_tasks;
+pub(super) mod audio_worklet;
 mod bootstrap;
 mod console;
 mod content_security_policy;

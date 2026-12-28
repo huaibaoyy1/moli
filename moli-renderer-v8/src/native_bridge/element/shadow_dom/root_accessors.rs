@@ -105,11 +105,8 @@ fn sync_shadow_root_style_sheets<'s>(
         let Some(wrapper) = node_wrapper_from_handle(scope, sheet_handle) else {
             continue;
         };
-        let Some(sheet) = wrapper.get(scope, v8str(scope, "sheet").into()) else {
-            continue;
-        };
-        if !sheet.is_null_or_undefined() {
-            sheets.push(sheet);
+        if let Some(sheet) = crate::native_bridge::element::style_sheet_for_element(scope, wrapper) {
+            sheets.push(sheet.into());
         }
     }
     set_style_sheet_list_contents(scope, list, &sheets);

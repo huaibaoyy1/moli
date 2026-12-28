@@ -77,16 +77,14 @@ fn sync_child_navigation_entry_seed_from_owner_with_document_url<'s>(
     }
 }
 
-fn context_host_ptr_for_navigation_seed_owner(
-    scope: &mut v8::PinScope<'_, '_>,
-    owner: v8::Local<'_, v8::Object>,
+fn context_host_ptr_for_navigation_seed_owner<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
 ) -> Option<*mut crate::native_bridge::JsContextHost> {
     context_host_ptr_from_global_bridge(scope)
         .or_else(|| context_host_ptr_from_window_object(scope, owner))
         .or_else(|| {
-            owner
-                .get(scope, v8str(scope, "parent").into())
-                .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+            crate::context_bootstrap::window_parent_object(scope, owner)
                 .and_then(|parent| context_host_ptr_from_window_object(scope, parent))
         })
 }

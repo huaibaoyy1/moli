@@ -88,13 +88,6 @@ struct WebSocketStreamAbortListenerDataDeclaration<'scope> {
     stream: v8::Local<'scope, v8::Object>,
 }
 
-#[derive(WebApiObject)]
-#[webapi(dictionary)]
-struct WebSocketStreamAbortListenerOptionsDeclaration {
-    #[webapi(data_property, enumerable)]
-    once: bool,
-}
-
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "WebSocket")]
 struct WebSocketConstructorArgs<'s> {
@@ -528,22 +521,7 @@ fn install_websocket_stream_abort_listener<'s>(
     else {
         return;
     };
-    let Some(add_event_listener) = signal
-        .get(scope, v8str(scope, "addEventListener").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return;
-    };
-    let options = WebSocketStreamAbortListenerOptionsDeclaration::new(true)
-        .bind(scope)
-        .expect("WebSocketStream abort listener options declaration should bind");
-    let _ = add_event_listener.call(
-        scope,
-        signal.into(),
-        &[
-            v8str(scope, "abort").into(),
-            listener.into(),
-            options.into(),
-        ],
-    );
+    if let Some(signal) = crate::abort_signal_route::ResolvedAbortSignal::resolve(scope, signal) {
+        signal.register_algorithm(scope, listener);
+    }
 }

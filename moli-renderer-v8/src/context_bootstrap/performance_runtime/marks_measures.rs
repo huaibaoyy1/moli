@@ -554,11 +554,7 @@ fn resolve_named_measure_boundary<'s>(
             return Err(());
         }
     };
-    let Some(key) = v8_string(scope, name) else {
-        return Err(());
-    };
-    let value = timing
-        .get(scope, key.into())
+    let value = install::performance_timing_attribute(scope, timing, name)
         .and_then(|value| value.number_value(scope))
         .filter(|value| value.is_finite())
         .unwrap_or(0.0);
@@ -570,8 +566,7 @@ fn resolve_named_measure_boundary<'s>(
         );
         return Err(());
     }
-    let navigation_start = timing
-        .get(scope, v8str(scope, "navigationStart").into())
+    let navigation_start = install::performance_timing_attribute(scope, timing, "navigationStart")
         .and_then(|value| value.number_value(scope))
         .filter(|value| value.is_finite())
         .unwrap_or(0.0);

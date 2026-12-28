@@ -1537,7 +1537,7 @@ fn context_event_task<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCa
     let Some(event) = super::super::events::new_trusted_webgl_context_event(scope, kind, !restored) else { return; };
     let _ = crate::window_host::dispatch_trusted_event_value(scope, canvas, event.into());
     if !restored {
-        let prevented = event.get(scope, v8str(scope, "defaultPrevented").into()).unwrap_or_else(|| v8::Boolean::new(scope, false).into());
+        let prevented = crate::context_bootstrap::event_backing(scope, event).get(scope, v8str(scope, "defaultPrevented").into()).unwrap_or_else(|| v8::Boolean::new(scope, false).into());
         set_private_value(scope, context, "__moliWebGlRestorable", prevented);
     }
 }

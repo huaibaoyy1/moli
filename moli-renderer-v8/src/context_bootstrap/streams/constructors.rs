@@ -300,7 +300,7 @@ fn initialize_text_decoder_stream<'s>(
     ignore_bom: bool,
 ) {
     initialize_transform_stream_object(scope, stream, None, Some("text-decoder"), 1.0, None, 0.0, None);
-    if let Some(writable) = object_property_as_object(scope, stream, "writable") {
+    if let Some(writable) = stream_slot_object(scope, stream, TRANSFORM_STREAM_WRITABLE_SLOT) {
         crate::context_bootstrap::constructors::init_text_decoder_state(scope, writable, encoding, fatal, ignore_bom);
     }
     let encoding_name = super::super::canonical_text_decoder_encoding_name(encoding);
@@ -318,8 +318,8 @@ pub(crate) fn decoded_text_stream<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let decoder = crate::context_bootstrap::constructors::new_interface_object(scope, "TextDecoderStream")?;
     initialize_text_decoder_stream(scope, decoder, encoding_rs::UTF_8, false, false);
-    let writable = object_property_as_object(scope, decoder, "writable")?;
-    let readable = object_property_as_object(scope, decoder, "readable")?;
+    let writable = stream_slot_object(scope, decoder, TRANSFORM_STREAM_WRITABLE_SLOT)?;
+    let readable = stream_slot_object(scope, decoder, TRANSFORM_STREAM_READABLE_SLOT)?;
     if let Some(promise) = super::readable::start_internal_readable_stream_pipe_to(scope, source, writable) {
         crate::context_bootstrap::stream_adapter::suppress_promise_unhandled_rejection(scope, promise);
     }

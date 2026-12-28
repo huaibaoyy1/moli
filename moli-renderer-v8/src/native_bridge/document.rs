@@ -953,7 +953,7 @@ fn document_was_discarded_getter_function<'s>(
     rv.set_bool(false);
 }
 
-fn document_scrolling_element_getter_function<'s>(
+pub(crate) fn document_scrolling_element_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,

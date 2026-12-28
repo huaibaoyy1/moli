@@ -136,7 +136,7 @@ fn construct_from_table<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s
         "ScrollTimeline" if !values.iter().any(|(key, _, explicit)| *key == "ScrollTimeline::source" && *explicit) => {
             let global = scope.get_current_context().global(scope);
             let document = v8::Local::<v8::Object>::try_from(global.get(scope, v8str(scope, "document").into())?).ok()?;
-            let source = document.get(scope, v8str(scope, "scrollingElement").into())?;
+            let source = crate::util::call_native_callback(scope, crate::native_bridge::document::document_scrolling_element_getter_function, document, &[])?;
             set_bulk_value(scope, this, "ScrollTimeline::source", source);
         }
         "SpeechRecognition" => {
@@ -342,12 +342,14 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
     let result = match interface {
         _ if platform::handles(interface) => platform::call(scope, args, interface, method),
         "MediaStream" => media::call_stream(scope, args, method),
+        "MediaStreamTrack" if matches!(method, "clone" | "stop") => media::call_track(scope, args, method),
         "SpeechGrammarList" => media::call_grammar_list(scope, args, method),
         "HTMLMediaElement" | "HTMLVideoElement" | "RemotePlayback" => media_element::call(scope, args, method),
         "Origin" => origin::call(scope, args, method),
         "Sanitizer" => sanitizer::call(scope, args, method),
         "RTCPeerConnection" | "RTCCertificate" => rtc::call(scope, args, interface, method),
-        "RTCRtpSender" | "RTCRtpReceiver" | "RTCRtpTransceiver" | "RTCIceTransport" | "RTCDtlsTransport" | "RTCStatsReport" => crate::context_bootstrap::webrtc::call(scope, args, interface, method),
+        "RTCRtpSender" | "RTCRtpReceiver" | "RTCRtpTransceiver" | "RTCIceTransport" | "RTCDtlsTransport" => crate::context_bootstrap::webrtc::call(scope, args, interface, method),
+        "RTCStatsReport" | "AudioParamMap" => crate::context_bootstrap::readonly_maplike::call(scope, args, interface, method),
         "XMLHttpRequest" => call_xml_http_request(scope, args, method),
         "DOMPointReadOnly" | "DOMQuad" => xr::call(scope, args, method),
         "EditContext" => call_edit_context(scope, args, method),
@@ -382,8 +384,7 @@ fn call_xml_http_request<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functi
     let options = dictionary_object(scope, args.get(0), "PrivateToken")?;
     let operation = match options { Some(options) => read_member(scope, options, "PrivateToken", "operation", Kind::Enum("OperationType", &["token-request", "send-redemption-record", "token-redemption"]))?, None => None };
     if operation.is_none() { throw_type_error(scope, "Failed to read the 'operation' property from 'PrivateToken': Required member is undefined."); return None; }
-    let state = args.this().get(scope, v8str(scope, "readyState").into())?;
-    if state.uint32_value(scope) != Some(1) { throw_dom_exception_value(scope, "Failed to execute 'setPrivateToken' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError"); return None; }
+    if crate::network_host::xhr_state_number_property(scope, args.this(), crate::network_host::XHR_READY_STATE_SLOT) != Some(1.0) { throw_dom_exception_value(scope, "Failed to execute 'setPrivateToken' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError"); return None; }
     Some(undefined)
 }
 
@@ -463,12 +464,12 @@ fn call_close_watcher<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionC
     let this = args.this();
     let undefined = v8::undefined(scope).into();
     let signal = bulk_value(scope, this, "CloseWatcher::signal").and_then(|signal| v8::Local::<v8::Object>::try_from(signal).ok());
-    let aborted = signal.and_then(|signal| signal.get(scope, v8str(scope, "aborted").into())).is_some_and(|value| value.is_true());
+    let aborted = signal.and_then(|signal| crate::abort_signal_route::ResolvedAbortSignal::resolve(scope, signal)).is_some_and(|signal| signal.is_aborted(scope));
     if aborted || bulk_value(scope, this, CLOSED).is_some() { return Some(undefined); }
     if method == "requestClose" {
         let event = simple_event(scope, "cancel", true)?;
         crate::context_bootstrap::media_queries::dispatch_simple_event_target_event(scope, this, LISTENERS_SLOT, "cancel", event);
-        let prevented = event.get(scope, v8str(scope, "defaultPrevented").into())?.is_true();
+        let prevented = crate::context_bootstrap::event_backing(scope, event).get(scope, v8str(scope, "defaultPrevented").into())?.is_true();
         if prevented || bulk_value(scope, this, CLOSED).is_some() { return Some(undefined); }
     }
     let closed = v8::Boolean::new(scope, true);

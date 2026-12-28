@@ -41,7 +41,7 @@ pub(super) async fn worker_main(
     script_url: String,
     request_client: ResourceRequestClient,
     script_kind: WorkerScriptKind,
-    audio_worklet_module_url: Option<url::Url>,
+    audio_worklet_sample_rate: Option<f64>,
     module_static_import_initiator_url: Option<url::Url>,
     module_credentials_mode: RequestCredentialsMode,
     referrer_policy: Option<String>,
@@ -185,7 +185,7 @@ pub(super) async fn worker_main(
         loader,
         global_kind,
         script_kind,
-        audio_worklet: audio_worklet_module_url.map(|url| { let document_url = module_static_import_initiator_url.clone().unwrap_or_else(|| url.clone()); (url, document_url) }),
+        audio_worklet: audio_worklet_sample_rate.map(|sample_rate| crate::worker::global_scope::audio_worklet::AudioWorkletThread { sample_rate, document_url: module_static_import_initiator_url.clone() }),
         current_script_url,
         referrer_policy,
         module_static_import_content_security_policies,
@@ -294,7 +294,7 @@ pub(super) async fn worker_main(
         let scope = &mut scope.init();
         *isolate_handle.lock() = Some(scope.thread_safe_handle());
         let worker_templates =
-            match prepare_worker_global_scope_templates(scope, &state.borrow().global_kind) {
+            match prepare_worker_global_scope_templates(scope, &state.borrow().global_kind, state.borrow().audio_worklet.is_some()) {
                 Ok(templates) => Some(templates),
                 Err(error) => {
                     tracing::error!(

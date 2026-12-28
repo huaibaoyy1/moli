@@ -105,7 +105,7 @@ fn static_range_node_member<'s>(
     let Ok(node) = v8::Local::<v8::Object>::try_from(value) else {
         return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     };
-    if object_number_property(scope, node, "nodeType").is_none() {
+    if crate::native_bridge::node_type_number(scope, node).is_none() {
         return Err(webidl::WebIdlError::cannot_convert(context, "Node"));
     }
     Ok(node)
@@ -116,7 +116,7 @@ fn static_range_endpoint_type_is_invalid<'s>(
     node: v8::Local<'s, v8::Object>,
 ) -> bool {
     matches!(
-        object_number_property(scope, node, "nodeType").map(|node_type| node_type as u32),
+        crate::native_bridge::node_type_number(scope, node),
         Some(2 | 10)
     )
 }

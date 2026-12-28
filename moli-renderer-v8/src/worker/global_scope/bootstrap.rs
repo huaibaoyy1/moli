@@ -289,6 +289,9 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
     )
     .initialize(scope, global)
     .map_err(|error| anyhow!("failed to initialize worker global bootstrap properties: {error}"))?;
+    if state.borrow().audio_worklet.is_some() {
+        return audio_worklet::install(scope, global, secure_context, cross_origin_isolated, worker_templates);
+    }
     install_worker_global_scope_constructors(scope, global, &global_kind, worker_templates)?;
     let worker_prototype = global_constructor_prototype(scope, "WorkerGlobalScope")
         .ok_or_else(|| anyhow!("WorkerGlobalScope prototype missing"))?;
@@ -455,8 +458,10 @@ fn install_worker_create_image_bitmap<'s>(
 
 pub(in crate::worker) struct PreparedWorkerGlobalScopeTemplates {
     event_target: v8::Global<v8::FunctionTemplate>,
-    worker: v8::Global<v8::FunctionTemplate>,
-    specific_worker: v8::Global<v8::FunctionTemplate>,
+    /// `WorkerGlobalScope`；音频线程为 `WorkletGlobalScope`。
+    pub(super) worker: v8::Global<v8::FunctionTemplate>,
+    /// 具体类型的全局接口。
+    pub(super) specific_worker: v8::Global<v8::FunctionTemplate>,
 }
 
 impl PreparedWorkerGlobalScopeTemplates {
@@ -491,16 +496,18 @@ fn worker_global_scope_interface(
 pub(in crate::worker) fn prepare_worker_global_scope_templates<'s>(
     scope: &mut v8::PinScope<'s, '_, ()>,
     global_kind: &crate::worker::thread::WorkerGlobalKind,
+    audio_worklet: bool,
 ) -> Result<PreparedWorkerGlobalScopeTemplates> {
     let (interface, realm_kind) = worker_global_scope_interface(global_kind);
+    let (base, interface) = if audio_worklet { ("WorkletGlobalScope", "AudioWorkletGlobalScope") } else { ("WorkerGlobalScope", interface) };
     let event_target =
         crate::context_bootstrap::prepare_worker_event_target_template(scope, realm_kind)?;
     // Every object in a [Global] object's prototype chain has an immutable
     // prototype. Install the inherited templates before creating the context.
     event_target.prototype_template(scope).set_immutable_proto();
 
-    let worker = worker_global_scope_template(scope, "WorkerGlobalScope");
-    worker.inherit(event_target);
+    let worker = worker_global_scope_template(scope, base);
+    if !audio_worklet { worker.inherit(event_target); }
     let specific_worker = worker_global_scope_template(scope, interface);
     specific_worker.inherit(worker);
     specific_worker

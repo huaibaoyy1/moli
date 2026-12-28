@@ -1,6 +1,14 @@
 use super::*;
 use crate::range_boundary::RangeBoundaryPoint as NativeRangeBoundaryPoint;
-use crate::util::{object_chain_contains, walk_object_chain};
+use crate::native_bridge::{NodeTreeRelation, related_node};
+use crate::util::object_chain_contains;
+
+/// 从节点自身到所在树根的祖先链。
+fn node_ancestor_chain<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Vec<v8::Local<'s, v8::Object>> {
+    let mut chain = vec![node];
+    while let Some(parent) = related_node(scope, chain[chain.len() - 1], NodeTreeRelation::ParentNode) { chain.push(parent); }
+    chain
+}
 
 pub(in crate::context_bootstrap) fn native_boundary_point_from_node<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -140,9 +148,9 @@ pub(in crate::context_bootstrap) fn point_order_handles(
 /// Compare two boundary points (container, offset) per the DOM "position of a
 /// boundary point relative to a boundary point" algorithm.
 ///
-/// This implementation runs in O(d_a + d_b) JS-property fetches (one chain walk
+/// This implementation runs in O(d_a + d_b) tree steps (one chain walk
 /// each), plus at most two `child_index` calls. Earlier revisions called
-/// `walk_object_chain` and `walk_object_chain_last` redundantly and used a
+/// `node_ancestor_chain` and `walk_object_chain_last` redundantly and used a
 /// nested `ancestor_in` scan that was O(d_a × d_b) per comparison, which made
 /// `Range-comparePoint.html` and `Range-set.html` time out under their large
 /// boundary matrices.
@@ -159,8 +167,8 @@ pub(in crate::context_bootstrap) fn point_order<'s>(
 
     // a_chain[0] == a_container; a_chain.last() is the root reachable via
     // parentNode. Same for b_chain.
-    let a_chain = walk_object_chain(scope, a_container, "parentNode");
-    let b_chain = walk_object_chain(scope, b_container, "parentNode");
+    let a_chain = node_ancestor_chain(scope, a_container);
+    let b_chain = node_ancestor_chain(scope, b_container);
 
     let a_root = *a_chain.last()?;
     let b_root = *b_chain.last()?;
@@ -351,8 +359,8 @@ pub(in crate::context_bootstrap) fn range_common_ancestor_container<'s>(
     if start.strict_equals(end.into()) {
         return Some(start);
     }
-    let start_chain = walk_object_chain(scope, start, "parentNode");
-    let end_chain = walk_object_chain(scope, end, "parentNode");
+    let start_chain = node_ancestor_chain(scope, start);
+    let end_chain = node_ancestor_chain(scope, end);
     // O(d_start + d_end): trim equal suffix from the root side; the last
     // surviving common element is the LCA. Falls back to linear search if the
     // chains share no root, matching the previous behavior's None.

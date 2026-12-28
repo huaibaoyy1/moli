@@ -121,6 +121,7 @@ pub(crate) use self::opfs::{
 mod performance_observer_runtime;
 mod performance_runtime;
 mod range;
+mod readonly_maplike;
 mod range_algorithms;
 mod range_live;
 mod range_surface;
@@ -217,7 +218,7 @@ mod websocket;
 mod window_accessors;
 pub(crate) use window_accessors::{
     cached_cross_origin_window_surface, window_closed_getter, window_length_getter,
-    window_opener_getter, window_parent_getter, window_top_getter,
+    set_window_parent_object, window_opener_getter, window_parent_getter, window_parent_object, window_top_getter,
 };
 mod window_events;
 mod window_lazy_surface;

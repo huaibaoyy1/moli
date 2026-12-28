@@ -802,6 +802,13 @@ pub(crate) fn related_node<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local
     v8::Local::<v8::Object>::try_from(node_tree_relation_value(scope, node, relation)?).ok()
 }
 
+/// 影子根的宿主元素；`node` 不是影子根时返回 `None`。
+pub(crate) fn shadow_host_object<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    let host = unsafe { &*runtime_ptr }.dom_host().shadow_root_host(handle)?;
+    v8::Local::<v8::Object>::try_from(wrapped_handle_value_for_receiver(scope, runtime_ptr, node, host)?).ok()
+}
+
 /// `nodeType` 的数值；`receiver` 不是节点时返回 `None`。
 pub(crate) fn node_type_number<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> Option<u32> {
     if let Some(value) = super::document::attr_property_value(scope, receiver, "nodeType") { return value.uint32_value(scope); }

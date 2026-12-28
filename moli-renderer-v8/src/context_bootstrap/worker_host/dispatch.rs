@@ -112,6 +112,11 @@ pub(crate) fn dispatch_worker_messages<'s>(
     dispatched
 }
 
+/// 线程对象属于 AudioWorklet 时返回其音频上下文。
+fn audio_context<'s>(scope: &mut v8::PinScope<'s, '_>, worker: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    crate::util::get_private_value(scope, worker, super::WORKER_AUDIO_CONTEXT_SLOT).and_then(|context| v8::Local::<v8::Object>::try_from(context).ok())
+}
+
 fn dispatch_onmessage<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     worker: v8::Local<'s, v8::Object>,
@@ -124,6 +129,11 @@ fn dispatch_onmessage<'s>(
             &mut scope, payload,
         )
     {
+        if let Some(context) = audio_context(&mut scope, worker) {
+            crate::context_bootstrap::web_audio_runtime::handle_audio_worklet_message(&mut scope, context, data);
+            scope.perform_microtask_checkpoint();
+            return;
+        }
         dispatch_worker_message_event(&mut scope, worker, "message", data, ports);
         return;
     }
@@ -166,7 +176,8 @@ pub(crate) fn worker_has_message_delivery_listener<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     worker: v8::Local<'s, v8::Object>,
 ) -> bool {
-    worker_has_message_listener(scope, worker)
+    audio_context(scope, worker).is_some()
+        || worker_has_message_listener(scope, worker)
         || !simple_object_event_listeners_snapshot(
             scope,
             worker,
@@ -193,6 +204,14 @@ pub(crate) fn dispatch_worker_error_event_with_kind<'s>(
     error: v8::Local<'s, v8::Value>,
     event_kind: WorkerParentErrorEventKind,
 ) -> bool {
+    if let Some(context) = audio_context(scope, worker) {
+        // 只有启动失败才报给页面；处理器脚本的运行期错误与页面的 error 事件无关。
+        if event_kind == WorkerParentErrorEventKind::Event {
+            crate::context_bootstrap::web_audio_runtime::handle_audio_worklet_error(scope, context, message);
+            scope.perform_microtask_checkpoint();
+        }
+        return false;
+    }
     let event = match event_kind {
         WorkerParentErrorEventKind::Event => construct_worker_load_error_event(scope),
         WorkerParentErrorEventKind::ErrorEvent => Some(new_error_event(

@@ -11,7 +11,7 @@ pub(in crate::context_bootstrap) fn stream_tracks<'s>(scope: &mut v8::PinScope<'
 }
 
 fn track_text<'s>(scope: &mut v8::PinScope<'s, '_>, track: v8::Local<'s, v8::Object>, name: &'static str) -> String {
-    track.get(scope, v8str(scope, name).into()).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default()
+    bulk_value(scope, track, &format!("MediaStreamTrack::{name}")).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default()
 }
 
 fn object_array<'s>(scope: &mut v8::PinScope<'s, '_>, values: &[v8::Local<'s, v8::Object>]) -> v8::Local<'s, v8::Array> {
@@ -62,6 +62,24 @@ fn new_media_stream_track<'s>(scope: &mut v8::PinScope<'s, '_>, kind: &'static s
         set_bulk_value(scope, track, key, value);
     }
     Some(track)
+}
+
+/// 复制轨道：新的随机 id，其余状态与原轨道相同。
+fn clone_track<'s>(scope: &mut v8::PinScope<'s, '_>, track: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let copy = new_media_stream_track(scope, "", "")?;
+    for key in ["kind", "label", "readyState", "contentHint", "enabled", "muted"] {
+        let key = format!("MediaStreamTrack::{key}");
+        if let Some(value) = bulk_value(scope, track, &key) { set_bulk_value(scope, copy, &key, value); }
+    }
+    Some(copy)
+}
+
+/// `MediaStreamTrack` 的 `clone()` 与 `stop()`；停止后 `readyState` 为 `ended`，不派发 `ended` 事件。
+pub(super) fn call_track<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
+    if method == "clone" { return clone_track(scope, args.this()).map(Into::into); }
+    let ended = v8str(scope, "ended").into();
+    set_bulk_value(scope, args.this(), "MediaStreamTrack::readyState", ended);
+    Some(v8::undefined(scope).into())
 }
 
 /// 创建接收端的远端轨道：尚未收到媒体，保持静音；`id` 缺省时随机生成。
@@ -132,9 +150,7 @@ pub(super) fn call_stream<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Funct
         "clone" => {
             let mut copies = Vec::with_capacity(tracks.len());
             for track in tracks {
-                let clone = v8::Local::<v8::Function>::try_from(track.get(scope, v8str(scope, "clone").into())?).ok()?;
-                // 占位轨道的 clone() 没有返回值，此时沿用原轨道。
-                copies.push(clone.call(scope, track.into(), &[])?.try_into().unwrap_or(track));
+                copies.push(clone_track(scope, track)?);
             }
             let stream = new_interface_object(scope, "MediaStream")?;
             initialize_stream(scope, stream, &copies)?;

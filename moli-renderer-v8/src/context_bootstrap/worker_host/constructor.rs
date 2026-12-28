@@ -7,7 +7,7 @@ struct WorkerOptionsMembers {
     name: String,
     credentials_mode: moli_fetch::RequestCredentialsMode,
     /// 由 `AudioWorklet.addModule` 在选项对象的私有槽里传入，页面脚本无法伪造。
-    audio_worklet_module_url: Option<Url>,
+    audio_worklet_sample_rate: Option<f64>,
 }
 
 use crate::context_bootstrap::navigation_serialize::{
@@ -171,7 +171,7 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             };
         if !ensure_worker_script_origin(scope, "Worker", &resolved_url) { return; }
         // AudioWorklet 借用 Worker 承载，Chrome 不以 worker-src 约束它。
-        let blocked_by_csp = worker_options.audio_worklet_module_url.is_none() && {
+        let blocked_by_csp = worker_options.audio_worklet_sample_rate.is_none() && {
             let creator_origin = crate::context_bootstrap::current_runtime_message_origin(scope)
                 .and_then(|origin| Url::parse(&origin).ok());
             host.check_worker_script_csp_for_owner(scope, dispatch_scope, creator_origin, &resolved_url)
@@ -284,11 +284,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                 creator_request_client.clone(),
             )
             .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-            .with_global_count(crate::worker::global_count::for_object(scope, worker))
+            .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
             .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate)
             .with_module_credentials_mode(worker_options.credentials_mode)
             .with_module_static_import_initiator_url(base_url.clone())
             .with_module_static_import_content_security_policies(document_content_security_policies)
@@ -489,11 +489,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
             nested_context.loader.request_client().clone(),
         )
         .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-        .with_global_count(crate::worker::global_count::for_object(scope, worker))
+        .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
         .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone())
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate)
         .with_module_credentials_mode(worker_options.credentials_mode)
         .with_module_static_import_initiator_url(nested_context.base_url.clone())
         .with_module_static_import_content_security_policies(
@@ -601,11 +601,11 @@ pub(in crate::context_bootstrap) fn worker_constructor_callback<'s>(
                     request_client,
                 )
                 .with_fingerprint_profile(crate::fingerprint_profile::for_object(scope, worker))
-                .with_global_count(crate::worker::global_count::for_object(scope, worker))
+                .with_global_count(worker_global_count(scope, worker, &worker_options))
             .with_init_scripts(crate::worker::init_scripts::for_creator(scope))
             .with_canvas_backend(crate::canvas_backend::for_object(scope, worker)).with_rendering(crate::page_rendering::for_object(scope,worker))
                 .with_script_kind(worker_options.worker_type)
-            .with_audio_worklet_module_url(worker_options.audio_worklet_module_url.clone()),
+            .with_audio_worklet_sample_rate(worker_options.audio_worklet_sample_rate),
             );
             let handle_box = Box::new(worker_handle);
             let handle_ptr = Box::into_raw(handle_box);
@@ -695,6 +695,11 @@ fn worker_event_handler_setter<'s>(
     }
 }
 
+/// 新线程的全局成员填充数量；音频线程不填充，它的全局名字固定。
+fn worker_global_count<'s>(scope: &mut v8::PinScope<'s, '_>, worker: v8::Local<'s, v8::Object>, options: &WorkerOptionsMembers) -> Option<u32> {
+    options.audio_worklet_sample_rate.is_none().then(|| crate::worker::global_count::for_object(scope, worker)).flatten()
+}
+
 fn parse_worker_options<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
@@ -704,7 +709,7 @@ fn parse_worker_options<'s>(
             worker_type: WorkerScriptKind::Classic,
             name: String::new(),
             credentials_mode: moli_fetch::RequestCredentialsMode::SameOrigin,
-            audio_worklet_module_url: None,
+            audio_worklet_sample_rate: None,
         });
     };
     use moli_fetch::RequestCredentialsMode as Credentials;
@@ -715,13 +720,13 @@ fn parse_worker_options<'s>(
     let worker_type = worker_option_enum(scope, options, "WorkerOptions", "type", "WorkerType", &[
         ("classic", WorkerScriptKind::Classic), ("module", WorkerScriptKind::Module),
     ])?.unwrap_or(WorkerScriptKind::Classic);
-    let audio_worklet_module_url = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
-        .and_then(|value| Url::parse(&value.to_rust_string_lossy(scope)).ok());
+    let audio_worklet_sample_rate = crate::util::get_private_value(scope, options, WORKER_OPTIONS_AUDIO_WORKLET_SLOT)
+        .and_then(|value| value.number_value(scope));
     Ok(WorkerOptionsMembers {
         worker_type,
         name,
         credentials_mode,
-        audio_worklet_module_url,
+        audio_worklet_sample_rate,
     })
 }
 

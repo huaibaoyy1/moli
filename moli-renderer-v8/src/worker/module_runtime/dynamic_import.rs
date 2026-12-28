@@ -441,6 +441,11 @@ fn job_finish_fetch(
         Ok(source) => source,
         Err(message) => {
             tracing::debug!(url = %request.url(), %message, "worker dynamic import fetch failed");
+            if job.audio_worklet_document_url.is_some() {
+                // 根模块失败时附状态码；依赖取不到时只报告根模块地址。
+                let status = failed_http_status(message).filter(|_| request.parent_entry.is_none()).map_or_else(String::new, |status| format!(" (HTTP status: {status})"));
+                return Err(format!("{AUDIO_WORKLET_LOAD_FAILED} {}{status}", job.specifier).into());
+            }
             // 依赖取不到时也报告根模块地址。
             let root_url = job.root_key.as_ref().map_or_else(|| request.url(), |key| &key.url);
             return Err(crate::script_exception::dynamic_import_fetch_message(root_url).into());
@@ -652,6 +657,10 @@ fn resolve_single_worker_dynamic_module_import(
         );
         return;
     };
+    if job.audio_worklet_document_url.is_some() {
+        super::global_scope::audio_worklet::report_module(scope, &job.specifier, Ok(()));
+        return;
+    }
     let resolver = v8::Local::new(scope, &job.resolver);
     let resolved_value = {
         let graph = graph.borrow();
@@ -714,6 +723,35 @@ fn take_worker_dynamic_module_imports_joined_to_root(
         .take_joined_root_imports(root_key, None)
 }
 
+const AUDIO_WORKLET_LOAD_FAILED: &str = "Failed to load worklet module script:";
+
+/// `addModule` 失败时的错误类型与正文，文字取自 Chrome 156。
+fn audio_worklet_module_error(scope: &mut v8::PinScope<'_, '_>, job: &WorkerDynamicModuleImportJob, error: &WorkerDynamicModuleImportError) -> (String, String) {
+    if let Some(value) = &error.rejection {
+        let value = v8::Local::new(scope, value);
+        let message = v8::Exception::create_message(scope, value);
+        let text = message.get(scope).to_rust_string_lossy(scope);
+        let text = text.strip_prefix("Uncaught ").unwrap_or(&text);
+        let (name, body) = text.split_once(": ").unwrap_or(("TypeError", text));
+        // 语法错误的正文后附出错位置。
+        let origin = message.get_script_resource_name(scope).filter(|origin| name == "SyntaxError" && origin.is_string()).map(|origin| origin.to_rust_string_lossy(scope));
+        let line = message.get_line_number(scope).unwrap_or(1);
+        return (name.to_owned(), origin.map_or_else(|| body.to_owned(), |origin| format!("{body} (at {origin}:{line})")));
+    }
+    if error.message.starts_with(AUDIO_WORKLET_LOAD_FAILED) { return ("AbortError".to_owned(), error.message.clone()); }
+    if error.message.starts_with(WORKER_MODULE_LOAD_FAILED) || error.message.starts_with(crate::script_exception::DYNAMIC_IMPORT_FETCH_FAILED) {
+        return ("AbortError".to_owned(), format!("{AUDIO_WORKLET_LOAD_FAILED} {}", job.specifier));
+    }
+    let name = match error.kind { WorkerDynamicModuleImportErrorKind::Type => "TypeError", WorkerDynamicModuleImportErrorKind::Syntax => "SyntaxError" };
+    (name.to_owned(), error.message.clone())
+}
+
+/// 从取数失败的说明里取 HTTP 状态码。
+fn failed_http_status(message: &str) -> Option<&str> {
+    let (_, status) = message.split_once("` returned ")?;
+    status.get(..3).filter(|status| status.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
 fn reject_worker_dynamic_module_import(
     scope: &mut v8::PinScope<'_, '_>,
     job: WorkerDynamicModuleImportJob,
@@ -721,6 +759,11 @@ fn reject_worker_dynamic_module_import(
 ) {
     let context = v8::Local::new(scope, &job.context);
     let scope = &mut v8::ContextScope::new(scope, context);
+    if job.audio_worklet_document_url.is_some() {
+        let (name, message) = audio_worklet_module_error(scope, &job, &error);
+        super::global_scope::audio_worklet::report_module(scope, &job.specifier, Err((&name, &message)));
+        return;
+    }
     let resolver = v8::Local::new(scope, &job.resolver);
     let message = match &job.root_key {
         Some(key) if error.message.starts_with(WORKER_MODULE_LOAD_FAILED) => crate::script_exception::dynamic_import_fetch_message(&key.url),

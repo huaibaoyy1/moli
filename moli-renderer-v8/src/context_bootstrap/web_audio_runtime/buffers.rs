@@ -39,15 +39,8 @@ pub(in crate::context_bootstrap) fn offline_audio_context_constructor_callback<'
     let listener = nodes::new_listener(scope, context);
     let compressors = v8::Array::new(scope, 0);
     let modules = new_web_audio_map_object(scope);
-    let module_list = v8::Array::new(scope, 0);
     let processors = new_web_audio_map_object(scope);
     set_private_value(scope, context, AUDIO_CONTEXT_MODULES_SLOT, modules.into());
-    set_private_value(
-        scope,
-        context,
-        AUDIO_CONTEXT_MODULE_LIST_SLOT,
-        module_list.into(),
-    );
     set_private_value(
         scope,
         context,
@@ -115,14 +108,11 @@ fn remember_context_compressor<'s>(
     context: v8::Local<'s, v8::Object>,
     node: v8::Local<'s, v8::Object>,
 ) {
-    let Some(compressors) = web_audio_object_slot(scope, context, OFFLINE_AUDIO_COMPRESSORS_SLOT)
+    let Some(compressors) = web_audio_array_slot(scope, context, OFFLINE_AUDIO_COMPRESSORS_SLOT)
     else {
         return;
     };
-    let length = compressors
-        .get(scope, v8str(scope, "length").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0);
+    let length = compressors.length();
     let _ = compressors.set_own_index(scope, length, node.into());
 }
 
@@ -130,14 +120,11 @@ fn mark_context_compressors_rendered<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     context: v8::Local<'s, v8::Object>,
 ) {
-    let Some(compressors) = web_audio_object_slot(scope, context, OFFLINE_AUDIO_COMPRESSORS_SLOT)
+    let Some(compressors) = web_audio_array_slot(scope, context, OFFLINE_AUDIO_COMPRESSORS_SLOT)
     else {
         return;
     };
-    let length = compressors
-        .get(scope, v8str(scope, "length").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0);
+    let length = compressors.length();
     for index in 0..length {
         let Some(value) = compressors.get_index(scope, index) else {
             continue;
