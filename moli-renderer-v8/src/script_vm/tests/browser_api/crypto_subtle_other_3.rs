@@ -139,7 +139,7 @@ fn crypto_subtle_non_container_resource_limits_reject_large_inputs() {
 
     assert_eq!(
         result,
-        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError"]"#
+        r#"["OperationError","OperationError","OperationError","OperationError","OperationError","raw,raw-public,raw-private,raw-seed,raw-secret","OperationError","true","OperationError","true","OperationError","true","OperationError","OperationError"]"#
     );
 }
 #[test]

@@ -1082,6 +1082,6 @@ fn crypto_subtle_import_key_product_resource_limits_reject_large_key_data() {
 
     assert_eq!(
         result,
-        r#"["OperationError","false","OperationError","OperationError","false"]"#
+        r#"["OperationError","true","OperationError","OperationError","false"]"#
     );
 }

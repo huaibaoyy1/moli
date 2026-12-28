@@ -293,16 +293,18 @@ pub(crate) fn crypto_key_clone_payload_from_object<'s>(
     })
 }
 
+/// 从结构化克隆数据重建密钥；接收方环境没有 `CryptoKey` 接口时返回 `None`。
+pub(crate) fn deserialize_crypto_key<'s>(scope: &mut v8::PinScope<'s, '_>, payload: CryptoKeyClonePayload) -> Option<v8::Local<'s, v8::Object>> {
+    // 按环境的原生暴露规则判断，页面删除或替换全局 `CryptoKey` 不影响结果。
+    if !super::super::exposed_interfaces::is_realm_interface_exposed(scope, "CryptoKey") { return None; }
+    crypto_key_object_from_clone_payload(scope, payload)
+}
+
+/// 用密钥材料创建 `CryptoKey` 对象；算法组合不受支持时返回 `None`。
 pub(crate) fn crypto_key_object_from_clone_payload<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     payload: CryptoKeyClonePayload,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    // Like Blink's ExecutionContextExposesInterface(kCryptoKeyTag), check
-    // native exposure before resolving the intrinsic identity. Public globals
-    // can be deleted or replaced independently of secure-context policy.
-    if !super::super::exposed_interfaces::is_realm_interface_exposed(scope, "CryptoKey") {
-        return None;
-    }
     super::super::ensure_intrinsic_interface_constructor(scope, "CryptoKey").ok()?;
     if !clone_payload_algorithm_is_supported(&payload.key_type, &payload.algorithm) {
         return None;

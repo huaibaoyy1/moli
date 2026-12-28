@@ -44,7 +44,7 @@ fn stream_dictionary_arguments_preserve_required_members_and_staged_strategy_val
               });
             } catch (caught) {error = caught;}
             assert(error instanceof realm.RangeError, 'strategy validation realm');
-            assert(reads.join() === 'writable.highWaterMark,writable.size', 'stop before readable strategy and transformer: ' + reads);
+            assert(reads.join() === 'writable.size,writable.highWaterMark,readable.highWaterMark', 'strategies convert before validation: ' + reads);
           }
           return 'ok';
         })()
@@ -219,7 +219,7 @@ JSON.stringify((() => {
 
     assert_eq!(
         result,
-        r#"{"reads":["readableStrategy.highWaterMark","readableStrategy.size","readable.autoAllocateChunkSize","readable.cancel","readable.pull","readable.start","readable.type","writableStrategy.highWaterMark","writableStrategy.size","writable.abort","writable.close","writable.start","writable.type","writable.write","transformWritableStrategy.highWaterMark","transformWritableStrategy.size","transformReadableStrategy.highWaterMark","transformReadableStrategy.size","transform.cancel","transform.flush","transform.readableType","transform.start","transform.transform","transform.writableType"],"calls":["readable","writable","transform"],"receivers":[true,true,true],"abruptReads":["strategy","abort","close","start"],"abruptIdentity":true,"nullMemberError":"TypeError","revokedAccepted":true}"#
+        r#"{"reads":["readableStrategy.size","readableStrategy.highWaterMark","readable.type","readable.pull","readable.cancel","readable.start","writableStrategy.size","writableStrategy.highWaterMark","writable.type","writable.write","writable.close","writable.abort","writable.start","transformWritableStrategy.size","transformWritableStrategy.highWaterMark","transformReadableStrategy.size","transformReadableStrategy.highWaterMark","transform.writableType","transform.readableType","transform.transform","transform.flush","transform.start"],"calls":["readable","writable","transform"],"receivers":[true,true,true],"abruptReads":["strategy","type","write","close","abort","start"],"abruptIdentity":true,"nullMemberError":"TypeError","revokedAccepted":true}"#
     );
 }
 
@@ -402,109 +402,28 @@ JSON.stringify({
     );
 }
 
+/// Chrome 156 的 `transformer` 字典没有 `cancel` 成员：既不读取也不调用。
 #[test]
-fn transform_stream_cancel_callback_uses_one_shared_terminal_residence() {
+fn transform_stream_ignores_transformer_cancel() {
     let mut vm = stream_test_vm();
-
     vm.eval(
         r#"
-(() => {
-  globalThis.__transformCancelCallbackEvents = [];
-  const events = globalThis.__transformCancelCallbackEvents;
-
-  const readableReason = new Error("readable reason");
-  const readableTransformer = {
-    cancel(reason) {
-      events.push(`readable:${this === readableTransformer}:${reason === readableReason}`);
-      return {
-        then(resolve) {
-          events.push("readable:thenable");
-          resolve();
-        }
-      };
-    }
-  };
-  new TransformStream(readableTransformer).readable.cancel(readableReason).then(
-    () => events.push("readable:fulfilled"),
-    error => events.push(`readable:rejected:${error && error.name}`)
-  );
-
-  const abortReason = new Error("abort reason");
-  const abortTransformer = {
-    cancel(reason) {
-      events.push(`abort:${this === abortTransformer}:${reason === abortReason}`);
-    },
-    flush() {
-      events.push("abort:unexpected-flush");
-    }
-  };
-  new TransformStream(abortTransformer).writable.abort(abortReason).then(
-    () => events.push("abort:fulfilled"),
-    error => events.push(`abort:rejected:${error && error.name}`)
-  );
-
-  const nestedCancelReason = new Error("nested cancel");
-  const nestedAbortReason = new Error("nested abort");
-  let nestedCalls = 0;
-  let nestedAbortPromise;
-  let nested;
-  nested = new TransformStream({
-    cancel(reason) {
-      events.push(`nested:${++nestedCalls}:${reason === nestedCancelReason}`);
-      nestedAbortPromise = nested.writable.abort(nestedAbortReason);
-    },
-    flush() {
-      events.push("nested:unexpected-flush");
-    }
-  });
-  const nestedCancelPromise = nested.readable.cancel(nestedCancelReason);
-  nested.writable.getWriter().closed.catch(error => {
-    events.push(`nested:closed:${error === nestedAbortReason}`);
-  });
-  Promise.allSettled([nestedCancelPromise, nestedAbortPromise]).then(results => {
-    events.push(
-      `nested:settled:${nestedCalls}:${results[0].status}:${results[1].status}`
-    );
-  });
+(async () => {
+  let touched = 0;
+  const reason = {};
+  const transformer = () => ({ get cancel() { touched++; return () => { touched++; }; } });
+  const canceled = new TransformStream(transformer());
+  const closed = canceled.writable.getWriter().closed.then(() => false, error => error === reason);
+  const results = [await canceled.readable.cancel(reason), await closed];
+  results.push(await new TransformStream(transformer()).writable.abort(reason), touched);
+  globalThis.__ignoredCancel = results;
 })()
 "#,
     )
-    .expect("TransformStream cancel callback setup should evaluate");
-
-    for _ in 0..8 {
-        let events = vm
-            .eval("JSON.stringify(globalThis.__transformCancelCallbackEvents)")
-            .expect("TransformStream cancel callback promises should drain");
-        if events.contains("nested:settled") {
-            break;
-        }
-    }
-
+    .expect("transformer.cancel probe should evaluate");
     assert_eq!(
-        vm.eval(
-            r#"
-JSON.stringify({
-  readableCallback:
-    __transformCancelCallbackEvents.includes("readable:true:true"),
-  readableThenableAssimilated:
-    __transformCancelCallbackEvents.indexOf("readable:thenable") <
-    __transformCancelCallbackEvents.indexOf("readable:fulfilled"),
-  abortCallback:
-    __transformCancelCallbackEvents.includes("abort:true:true"),
-  abortFulfilled:
-    __transformCancelCallbackEvents.includes("abort:fulfilled"),
-  nestedSharedFinish:
-    __transformCancelCallbackEvents.includes("nested:settled:1:fulfilled:fulfilled") &&
-    __transformCancelCallbackEvents.includes("nested:closed:true"),
-  unexpectedFlush:
-    __transformCancelCallbackEvents.some(event =>
-      event.includes("unexpected-flush")
-    )
-})
-"#
-        )
-        .expect("TransformStream cancel callback results should evaluate"),
-        r#"{"readableCallback":true,"readableThenableAssimilated":true,"abortCallback":true,"abortFulfilled":true,"nestedSharedFinish":true,"unexpectedFlush":false}"#
+        vm.eval("JSON.stringify(globalThis.__ignoredCancel)").expect("probe should settle"),
+        "[null,true,null,0]"
     );
 }
 

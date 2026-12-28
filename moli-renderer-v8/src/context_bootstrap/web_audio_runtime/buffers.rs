@@ -36,6 +36,7 @@ pub(in crate::context_bootstrap) fn offline_audio_context_constructor_callback<'
 
     let context = args.this();
     let destination = audio_destination_node(scope, context);
+    let listener = nodes::new_listener(scope, context);
     let compressors = v8::Array::new(scope, 0);
     let modules = new_web_audio_map_object(scope);
     let module_list = v8::Array::new(scope, 0);
@@ -62,9 +63,11 @@ pub(in crate::context_bootstrap) fn offline_audio_context_constructor_callback<'
         OFFLINE_AUDIO_LISTENERS_SLOT,
         "suspended",
         destination,
+        listener,
     )
     .initialize(scope, context)
     .expect("OfflineAudioContext declaration should initialize object");
+    graph::force_channel_count(scope, destination, channel_count as u32);
     rv.set(context.into());
 }
 
@@ -79,7 +82,7 @@ pub(in crate::context_bootstrap) fn audio_buffer_get_channel_data_callback<'s>(
     };
     let requested_channel = parsed.channel.trunc();
     let Some(channels) = web_audio_array_slot(scope, buffer, OFFLINE_AUDIO_BUFFER_SLOT) else {
-        throw_type_error(scope, "Illegal invocation: expected an AudioBuffer.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     };
     if !requested_channel.is_finite() || requested_channel < 0.0 || requested_channel >= channels.length() as f64 {
@@ -102,100 +105,8 @@ fn require_base_audio_context<'s>(
     if web_api_interfaces::BaseAudioContext::is_instance(scope, object) {
         return true;
     }
-    throw_type_error(scope, "Illegal invocation: expected a BaseAudioContext.");
+    throw_type_error(scope, "Illegal invocation");
     false
-}
-
-fn audio_context_create_oscillator_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !require_base_audio_context(scope, args.this()) { return; }
-    if let Some(node) = construct::create_audio_node(scope, args.this(), "OscillatorNode") { rv.set(node.into()); }
-}
-
-fn audio_context_create_dynamics_compressor_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !require_base_audio_context(scope, args.this()) { return; }
-    if let Some(node) = construct::create_audio_node(scope, args.this(), "DynamicsCompressorNode") { rv.set(node.into()); }
-}
-
-fn audio_context_create_analyser_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !require_base_audio_context(scope, args.this()) { return; }
-    if let Some(node) = construct::create_audio_node(scope, args.this(), "AnalyserNode") { rv.set(node.into()); }
-}
-
-fn offline_audio_context_start_rendering_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let context = args.this();
-    let Some(realm) = context.get_creation_context(scope) else { return; };
-    let scope = &mut v8::ContextScope::new(scope, realm);
-    let length = web_audio_number_slot(scope, context, OFFLINE_AUDIO_LENGTH_SLOT)
-        .and_then(float_to_usize)
-        .unwrap_or(44_100);
-    let sample_rate =
-        web_audio_number_slot(scope, context, OFFLINE_AUDIO_SAMPLE_RATE_SLOT).unwrap_or(44_100.0);
-    let channels = web_audio_number_slot(scope, context, OFFLINE_AUDIO_CHANNEL_COUNT_SLOT)
-        .and_then(float_to_usize)
-        .unwrap_or(1);
-    let native = crate::audio_rendering::for_object(scope, context);
-    let has_input = native && graph::prepare_offline_render(scope, context, length as f64 / sample_rate);
-    let rendered_buffer = build_audio_buffer(scope, channels, length, sample_rate, has_input);
-    let closed = v8str(scope, "closed");
-    set_private_value(scope, context, AUDIO_CONTEXT_STATE_SLOT, closed.into());
-
-    let payload = OfflineAudioCompletePayloadDeclaration::new(context, rendered_buffer)
-        .bind(scope)
-        .expect("OfflineAudio complete payload declaration should bind");
-    if let Some(callback) = v8::Function::builder(offline_audio_context_complete_microtask_callback)
-        .data(payload.into())
-        .build(scope)
-    {
-        scope.enqueue_microtask(callback);
-    }
-
-    if let Some(resolver) = v8::PromiseResolver::new(scope) {
-        let promise = resolver.get_promise(scope);
-        let _ = resolver.resolve(scope, rendered_buffer.into());
-        rv.set(promise.into());
-        return;
-    }
-    rv.set(v8::undefined(scope).into());
-}
-
-fn offline_audio_context_complete_microtask_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let Ok(payload) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        return;
-    };
-    let Some(context) = web_audio_object_slot(scope, payload, OFFLINE_AUDIO_COMPLETE_CONTEXT_SLOT)
-    else {
-        return;
-    };
-    let Some(rendered_buffer) =
-        web_audio_object_slot(scope, payload, OFFLINE_AUDIO_COMPLETE_BUFFER_SLOT)
-    else {
-        return;
-    };
-    if crate::audio_rendering::for_object(scope, context) { mark_context_compressors_rendered(scope, context); }
-
-    let Some(realm) = context.get_creation_context(scope) else {
-        return;
-    };
-    let scope = &mut v8::ContextScope::new(scope, realm);
-    let Some(event) = events::audio::new_offline_audio_completion_event(scope, rendered_buffer)
-    else {
-        return;
-    };
-    let _ = dispatch_simple_event_target_event(
-        scope,
-        context,
-        OFFLINE_AUDIO_LISTENERS_SLOT,
-        "complete",
-        event,
-    );
 }
 
 fn remember_context_compressor<'s>(
@@ -296,49 +207,11 @@ fn analyser_fft_size<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
 ) -> Option<u32> {
-    let Some(size) = web_audio_number_slot(scope, object, ANALYSER_FFT_SIZE_SLOT) else {
-        throw_type_error(scope, "Illegal invocation: expected an AnalyserNode.");
+    let Some(size) = nodes::number_attribute(scope, object, "AnalyserNode", "fftSize") else {
+        throw_type_error(scope, "Illegal invocation");
         return None;
     };
     Some(size as u32)
-}
-
-fn analyser_fft_size_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if let Some(size) = analyser_fft_size(scope, args.this()) {
-        rv.set_uint32(size);
-    }
-}
-
-fn analyser_fft_size_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    if analyser_fft_size(scope, args.this()).is_none() {
-        return;
-    }
-    let Some(parsed) = webidl::parse_args::<AnalyserFftSizeArgs>(scope, &args) else {
-        return;
-    };
-    if !(32..=32768).contains(&parsed.value) || !parsed.value.is_power_of_two() {
-        throw_dom_exception(
-            scope,
-            "IndexSizeError",
-            1,
-            "AnalyserNode.fftSize must be a power of two between 32 and 32768.",
-        );
-        return;
-    }
-    set_web_audio_number_slot(
-        scope,
-        args.this(),
-        ANALYSER_FFT_SIZE_SLOT,
-        parsed.value as f64,
-    );
 }
 
 fn analyser_frequency_bin_count_getter_callback<'s>(
@@ -349,86 +222,6 @@ fn analyser_frequency_bin_count_getter_callback<'s>(
     if let Some(size) = analyser_fft_size(scope, args.this()) {
         rv.set_uint32(size / 2);
     }
-}
-
-fn analyser_metadata_getter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-    slot: &'static str,
-) {
-    if let Some(value) = web_audio_number_slot(scope, args.this(), slot) {
-        rv.set(v8::Number::new(scope, value).into());
-    } else {
-        throw_type_error(scope, "Illegal invocation: expected an AnalyserNode.");
-    }
-}
-
-fn analyser_metadata_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    slot: &'static str,
-) {
-    if web_audio_number_slot(scope, args.this(), slot).is_none() {
-        throw_type_error(scope, "Illegal invocation: expected an AnalyserNode.");
-        return;
-    }
-    let Some(value) = args.get(0).number_value(scope) else {
-        return;
-    };
-    if !value.is_finite() {
-        throw_range_error(scope, "AnalyserNode metadata must be finite.");
-        return;
-    }
-    set_web_audio_number_slot(scope, args.this(), slot, value);
-}
-
-fn analyser_min_decibels_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_getter(scope, args, rv, "minDecibels");
-}
-
-fn analyser_min_decibels_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_setter(scope, args, "minDecibels");
-}
-
-fn analyser_max_decibels_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_getter(scope, args, rv, "maxDecibels");
-}
-
-fn analyser_max_decibels_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_setter(scope, args, "maxDecibels");
-}
-
-fn analyser_smoothing_time_constant_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_getter(scope, args, rv, "smoothingTimeConstant");
-}
-
-fn analyser_smoothing_time_constant_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    analyser_metadata_setter(scope, args, "smoothingTimeConstant");
 }
 
 enum AnalyserData {
@@ -464,7 +257,7 @@ fn copy_analyser_data<'s>(
                 "parameter 1 is not of type 'Float32Array'."
             }
             AnalyserData::ByteFrequency | AnalyserData::ByteTimeDomain => {
-                "AnalyserNode data argument must be a Uint8Array."
+                "parameter 1 is not of type 'Uint8Array'."
             }
         };
         throw_type_error(scope, message);
@@ -514,20 +307,6 @@ fn copy_analyser_data<'s>(
             return;
         }
     }
-}
-
-fn audio_param_set_value_at_time_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let param = args.this();
-    let Some(parsed) = webidl::parse_args::<AudioParamSetValueAtTimeArgs>(scope, &args) else {
-        return;
-    };
-    let _ = parsed.start_time;
-    audio_param::set_value(scope, param, parsed.value);
-    rv.set(param.into());
 }
 
 fn audio_context_sample_rate<'s>(
@@ -722,9 +501,3 @@ fn synthetic_audio_samples(length: usize) -> Vec<f32> {
     samples
 }
 
-fn float_to_usize(value: f64) -> Option<usize> {
-    if !value.is_finite() || value < 0.0 || value.fract() != 0.0 {
-        return None;
-    }
-    usize::try_from(value as u64).ok()
-}

@@ -5,7 +5,7 @@ use openssl::{
 use zeroize::Zeroizing;
 
 use crate::jwk::{
-    JWK_ALG_MISMATCH, decode_jwk_base64url, encode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext,
+    JWK_ALG_MISMATCH, decode_jwk_base64url, encode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_usages,
     require_jwk_kty,
 };
 use crate::limits::{ensure_der_key_bytes, ensure_signature_operation_bytes};
@@ -216,6 +216,11 @@ pub fn import_okp_jwk_key(
         return Err(JWK_ALG_MISMATCH);
     }
     require_jwk_crv(jwk.crv.as_deref(), curve.as_str())?;
+    let (public, private): (&[&str], &[&str]) = match curve {
+        WebCryptoOkpCurve::Ed25519 | WebCryptoOkpCurve::Ed448 => (&["verify"], &["sign"]),
+        _ => (&[], &["deriveKey", "deriveBits"]),
+    };
+    require_jwk_usages(jwk.d.is_some(), usages, public, private)?;
     let public_key = decode_okp_jwk_public_member(jwk.x.as_deref(), curve)?;
     let Some(d) = jwk.d.as_deref() else {
         return Ok(OkpImportedKey::Public(OkpPublicKey {

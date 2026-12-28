@@ -215,6 +215,12 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         1,
         DirectCallOwner::NativeForwardingOrScript,
     ),
+    // `Cache.add/addAll` 调用的是本 Realm 的原生 `fetch`，不是页面回调。
+    allowed(
+        "context_bootstrap/window_runtime/navigator/cache_add.rs",
+        1,
+        DirectCallOwner::NativeForwardingOrScript,
+    ),
     allowed(
         "context_bootstrap/window_events/console.rs",
         1,

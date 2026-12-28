@@ -15,7 +15,7 @@ use crate::{
         build_file_object, build_file_system_handle_from_clone_payload,
         build_image_data_object_from_clone_payload, build_readable_stream_clone_shell,
         build_transform_stream_clone_shell, build_writable_stream_clone_shell,
-        crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload,
+        crypto_key_clone_payload_from_object, deserialize_crypto_key,
         detach_message_port_owner_for_transfer, detach_transferred_message_port,
         dom_exception_clone_fields, dom_rect_clone_data, ensure_message_port_wrapper_for_id,
         file_system_file_snapshot_clone_payload_from_object,
@@ -916,7 +916,7 @@ pub(crate) fn read_crypto_key_payload<'s>(
         usages.push(read_string(deserializer)?);
     }
     let key_bytes = read_raw_vec(deserializer)?;
-    crypto_key_object_from_clone_payload(
+    deserialize_crypto_key(
         scope,
         CryptoKeyClonePayload {
             key_type,

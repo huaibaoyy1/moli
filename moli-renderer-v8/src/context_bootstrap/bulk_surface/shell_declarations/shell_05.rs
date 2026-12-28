@@ -756,7 +756,7 @@ struct WakeLockSentinelSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::WaveShaperNode)]
 struct WaveShaperNodeSurfaceDeclaration {
-    #[webapi(accessor_property, name = "curve", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WaveShaperNode"), enumerable)]
+    #[webapi(accessor_property, name = "curve", getter = crate::context_bootstrap::web_audio_runtime::nodes::wave_shaper_curve_getter, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WaveShaperNode"), enumerable)]
     curve: (),
     #[webapi(accessor_property, name = "oversample", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "WaveShaperNode"), enumerable)]
     oversample: (),

@@ -19,7 +19,7 @@ pub(in crate::context_bootstrap) fn initial_media_value<'s>(scope: &mut v8::PinS
         }
         "RemotePlayback::state" => v8str(scope, "disconnected").into(),
         "HTMLInputElement::webkitEntries" => v8::Array::new(scope, 0).into(),
-        _ => return None,
+        _ => return crate::context_bootstrap::web_audio_runtime::nodes::initial_value(scope, this, key),
     })
 }
 

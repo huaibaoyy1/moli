@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::bits::truncate_derived_bits;
 use crate::jwk::{
     JWK_ALG_MISMATCH, EcJsonWebKeyExport, EcJsonWebKeyImport, decode_jwk_base64url, encode_jwk_base64url,
-    jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_kty,
+    jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_usages, require_jwk_kty,
 };
 use crate::limits::{ensure_der_key_bytes, ensure_signature_operation_bytes};
 use crate::{WebCryptoError, WebCryptoHashAlgorithm, WebCryptoKeyAlgorithm};
@@ -197,6 +197,8 @@ pub fn import_ec_jwk_key(
         return Err(JWK_ALG_MISMATCH);
     }
 
+    let (public, private): (&[&str], &[&str]) = if algorithm == WebCryptoKeyAlgorithm::Ecdsa { (&["verify"], &["sign"]) } else { (&[], &["deriveKey", "deriveBits"]) };
+    require_jwk_usages(jwk.d.is_some(), usages, public, private)?;
     let group = EcGroup::from_curve_name(expected_curve.nid()).map_err(|_| WebCryptoError::Data)?;
     let x = required_ec_jwk_coordinate(jwk.x.as_deref(), "x", expected_curve)?;
     let y = required_ec_jwk_coordinate(jwk.y.as_deref(), "y", expected_curve)?;

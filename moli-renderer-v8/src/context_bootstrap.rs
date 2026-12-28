@@ -154,7 +154,7 @@ pub(crate) use self::events::{
 };
 pub(crate) use crypto::{
     CryptoKeyAlgorithmClonePayload, CryptoKeyClonePayload, WebCryptoRejection, WebCryptoTaskResult,
-    crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload,
+    crypto_key_clone_payload_from_object, crypto_key_object_from_clone_payload, deserialize_crypto_key,
 };
 pub(crate) use window_members::{build_worker_cookie_store, build_worker_scheduler, install_worker_gpu_constants};
 pub(crate) use css_fontface_runtime::{new_font_face_set, rebuild_font_face_set_faces};

@@ -8,7 +8,7 @@ use crate::{web_api_interfaces, webidl};
 
 mod css_values;
 mod encrypted_media;
-mod media;
+pub(in crate::context_bootstrap) mod media;
 mod media_element;
 mod origin;
 mod platform;
@@ -89,8 +89,8 @@ fn specification(interface: &str) -> Option<(Option<&'static str>, &'static [Fie
 
 /// 处理 `new interface(...)`；返回 `false` 表示本模块不负责该接口。参数错误时抛出与 Chrome 相同的异常。
 pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, interface: &str) -> bool {
-    if matches!(interface, "OscillatorNode" | "DynamicsCompressorNode" | "AnalyserNode" | "BiquadFilterNode" | "GainNode") {
-        if let Some(node) = crate::context_bootstrap::web_audio_runtime::construct::construct_audio_node(scope, args, interface) { rv.set(node.into()); }
+    if let Some(node) = crate::context_bootstrap::web_audio_runtime::nodes::construct(scope, args, interface) {
+        if let Some(node) = node { rv.set(node.into()); }
         return true;
     }
     if crate::context_bootstrap::css_runtime::typed_om::math::construct_css_math_value(scope, args, interface) { return true; }
@@ -158,7 +158,7 @@ fn initialize_instance<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'
 const LISTENERS_SLOT: &str = "__moliEventTargetListeners";
 
 /// 创建带原型与品牌的实例，不运行页面可见的构造函数；接口未安装时返回 `None`。
-fn new_instance<'s>(scope: &mut v8::PinScope<'s, '_>, interface: &'static str) -> Option<v8::Local<'s, v8::Object>> {
+pub(in crate::context_bootstrap) fn new_instance<'s>(scope: &mut v8::PinScope<'s, '_>, interface: &'static str) -> Option<v8::Local<'s, v8::Object>> {
     let object = new_interface_object(scope, interface)?;
     initialize_instance(scope, object, interface);
     Some(object)
@@ -335,6 +335,7 @@ fn construct_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 
 /// 批量方法的真实行为；`key` 为“接口::方法”，返回 `false` 时由调用方按占位处理。
 pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, key: &str) -> bool {
+    if crate::context_bootstrap::web_audio_runtime::nodes::call_method(scope, args, rv, key) { return true; }
     let Some((interface, method)) = key.split_once("::") else { return false };
     let result = match interface {
         _ if platform::handles(interface) => platform::call(scope, args, interface, method),
@@ -385,6 +386,7 @@ fn call_xml_http_request<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functi
 
 /// 批量属性写入前的转换与校验；返回 `None` 表示不处理（按原值保存），`Some(None)` 表示已处理完毕或已抛错。
 pub(in crate::context_bootstrap) fn convert_attribute<'s>(scope: &mut v8::PinScope<'s, '_>, this: v8::Local<'s, v8::Object>, key: &str, value: v8::Local<'s, v8::Value>) -> Option<Option<v8::Local<'s, v8::Value>>> {
+    if let Some(value) = crate::context_bootstrap::web_audio_runtime::nodes::convert_attribute(scope, this, key, value) { return Some(value); }
     Some(match key {
         "MediaMetadata::title" | "MediaMetadata::artist" | "MediaMetadata::album" | "SpeechGrammar::src" | "SpeechRecognition::lang" => value.to_string(scope).map(Into::into),
         "MediaMetadata::artwork" => media::artwork_list(scope, value).map(Into::into),

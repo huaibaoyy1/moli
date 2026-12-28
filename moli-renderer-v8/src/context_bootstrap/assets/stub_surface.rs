@@ -32,7 +32,7 @@ struct UrlPatternStubDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioSinkInfo, enumerable)]
 struct AudioSinkInfoStubDeclaration {
-    #[webapi(accessor_property = "type", getter = stub_getter)]
+    #[webapi(accessor_property = "type", getter = crate::context_bootstrap::web_audio_runtime::sink_type_getter)]
     type_: (),
 }
 

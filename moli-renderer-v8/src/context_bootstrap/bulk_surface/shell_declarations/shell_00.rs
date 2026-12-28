@@ -28,17 +28,17 @@ struct AnimationTriggerSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioBufferSourceNode)]
 struct AudioBufferSourceNodeSurfaceDeclaration {
-    #[webapi(accessor_property, name = "buffer", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_buffer_getter, setter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_buffer_setter, enumerable)]
+    #[webapi(accessor_property, name = "buffer", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     buffer: (),
-    #[webapi(accessor_property, name = "playbackRate", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_playback_rate_getter, enumerable)]
+    #[webapi(accessor_property, name = "playbackRate", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     playback_rate: (),
-    #[webapi(accessor_property, name = "detune", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_detune_getter, enumerable)]
+    #[webapi(accessor_property, name = "detune", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     detune: (),
-    #[webapi(accessor_property, name = "loop", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_getter, setter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_setter, enumerable)]
+    #[webapi(accessor_property, name = "loop", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     loop_: (),
-    #[webapi(accessor_property, name = "loopStart", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_start_getter, setter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_start_setter, enumerable)]
+    #[webapi(accessor_property, name = "loopStart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     loop_start: (),
-    #[webapi(accessor_property, name = "loopEnd", getter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_end_getter, setter = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_loop_end_setter, enumerable)]
+    #[webapi(accessor_property, name = "loopEnd", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioBufferSourceNode"), enumerable)]
     loop_end: (),
     #[webapi(method, name = "start", length = 0, callback = crate::context_bootstrap::web_audio_runtime::audio_buffer_source_start_callback, enumerable)]
     start: (),
@@ -118,23 +118,23 @@ struct AudioEncoderSurfaceDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::AudioListener)]
 struct AudioListenerSurfaceDeclaration {
-    #[webapi(accessor_property, name = "positionX", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_position_x_getter, enumerable)]
+    #[webapi(accessor_property, name = "positionX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     position_x: (),
-    #[webapi(accessor_property, name = "positionY", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_position_y_getter, enumerable)]
+    #[webapi(accessor_property, name = "positionY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     position_y: (),
-    #[webapi(accessor_property, name = "positionZ", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_position_z_getter, enumerable)]
+    #[webapi(accessor_property, name = "positionZ", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     position_z: (),
-    #[webapi(accessor_property, name = "forwardX", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_forward_x_getter, enumerable)]
+    #[webapi(accessor_property, name = "forwardX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     forward_x: (),
-    #[webapi(accessor_property, name = "forwardY", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_forward_y_getter, enumerable)]
+    #[webapi(accessor_property, name = "forwardY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     forward_y: (),
-    #[webapi(accessor_property, name = "forwardZ", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_forward_z_getter, enumerable)]
+    #[webapi(accessor_property, name = "forwardZ", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     forward_z: (),
-    #[webapi(accessor_property, name = "upX", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_up_x_getter, enumerable)]
+    #[webapi(accessor_property, name = "upX", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     up_x: (),
-    #[webapi(accessor_property, name = "upY", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_up_y_getter, enumerable)]
+    #[webapi(accessor_property, name = "upY", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     up_y: (),
-    #[webapi(accessor_property, name = "upZ", getter = crate::context_bootstrap::web_audio_runtime::audio_listener_up_z_getter, enumerable)]
+    #[webapi(accessor_property, name = "upZ", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     up_z: (),
     #[webapi(method, name = "setOrientation", length = 6, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = crate::util::v8str(scope, "AudioListener"), enumerable)]
     set_orientation: (),

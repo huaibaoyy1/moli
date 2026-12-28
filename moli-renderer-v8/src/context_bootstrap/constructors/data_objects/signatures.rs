@@ -105,8 +105,6 @@ fn parameters(interface: &str) -> Option<&'static [Parameter]> {
     use Parameter::*;
     use Type::*;
     Some(match interface {
-        "WaveShaperNode" | "StereoPannerNode" | "PeriodicWave" | "PannerNode" | "DelayNode" | "ConvolverNode" | "ConstantSourceNode" | "ChannelSplitterNode" | "ChannelMergerNode" | "AudioBufferSourceNode" => &[Value("AudioNode::context", Instance("BaseAudioContext"), REQUIRED), Options("AudioNodeOptions", &[])],
-        "IIRFilterNode" => &[Value("AudioNode::context", Instance("BaseAudioContext"), REQUIRED), Options("IIRFilterOptions", &[("IIRFilterOptions", "feedback", Sequence, REQUIRED), ("IIRFilterOptions", "feedforward", Sequence, REQUIRED)])],
         "MediaStreamAudioDestinationNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("AudioNodeOptions", &[])],
         "MediaStreamAudioSourceNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("MediaStreamAudioSourceOptions", &[("MediaStreamAudioSourceOptions", "mediaStream", Instance("MediaStream"), REQUIRED)])],
         "MediaElementAudioSourceNode" => &[Value("AudioNode::context", Instance("AudioContext"), REQUIRED), Options("MediaElementAudioSourceOptions", &[("MediaElementAudioSourceOptions", "mediaElement", Instance("HTMLMediaElement"), REQUIRED)])],
@@ -228,6 +226,11 @@ fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCal
             super::super::dom_exception::initialize_dom_exception_subclass(scope, this, &message, interface);
         }
         _ => initialize_instance(scope, this, interface),
+    }
+    if matches!(interface, "MediaStreamAudioDestinationNode" | "MediaStreamAudioSourceNode" | "MediaElementAudioSourceNode") {
+        let object = |index: usize| values.get(index).and_then(|(_, value)| v8::Local::<v8::Object>::try_from(*value).ok());
+        let (context, source) = (object(0)?, object(1));
+        return crate::context_bootstrap::web_audio_runtime::nodes::initialize_media_node(scope, this, context, source);
     }
     for (key, value) in values { set_bulk_value(scope, this, &key, value); }
     if let Some(length) = matches!(interface, "EncodedVideoChunk" | "EncodedAudioChunk").then(|| bulk_value(scope, this, &format!("{interface}::data"))).flatten().and_then(buffer_length) {

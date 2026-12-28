@@ -280,6 +280,13 @@ pub(crate) fn require_jwk_ext(ext: Option<bool>, extractable: bool) -> Result<()
     Ok(())
 }
 
+/// 检查 JWK 导入请求的用途：公钥与私钥各有允许的集合，空用途由调用方在解析密钥之后检查。
+pub(crate) fn require_jwk_usages(is_private: bool, usages: &[String], public: &[&str], private: &[&str]) -> Result<(), WebCryptoError> {
+    let allowed = if is_private { private } else { public };
+    if usages.iter().all(|usage| allowed.contains(&usage.as_str())) { return Ok(()); }
+    Err(WebCryptoError::Syntax.text("Cannot create a key using the specified key usages."))
+}
+
 /// 检查 `crv` 是否为请求的曲线。
 pub(crate) fn require_jwk_crv(crv: Option<&str>, expected: &str) -> Result<(), WebCryptoError> {
     match crv {

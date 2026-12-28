@@ -6,7 +6,7 @@ use openssl::{
 use zeroize::Zeroizing;
 
 use crate::bits::truncate_derived_bits;
-use crate::jwk::{decode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_kty};
+use crate::jwk::{decode_jwk_base64url, jwk_key_ops_allow_usages, require_jwk_crv, require_jwk_ext, require_jwk_usages, require_jwk_kty};
 use crate::limits::ensure_der_key_bytes;
 use crate::{OkpJsonWebKeyExport, OkpJsonWebKeyImport, WebCryptoError};
 
@@ -107,15 +107,11 @@ pub fn import_x25519_jwk_key(
         jwk.public_key_use.as_deref(),
     )?;
     require_jwk_crv(jwk.crv.as_deref(), "X25519")?;
+    require_jwk_usages(jwk.d.is_some(), usages, &[], &["deriveKey", "deriveBits"])?;
     let x = jwk.x.as_deref().ok_or(WebCryptoError::jwk_missing("x"))?;
     let public_key = *decode_x25519_jwk_member(x, "x")?;
-    let is_private_key = jwk.d.is_some();
-    if !x25519_jwk_import_usages_are_valid(is_private_key, usages) {
-        return Err(WebCryptoError::Syntax.text(if usages.is_empty() {
-            "Usages cannot be empty when creating a key."
-        } else {
-            "Cannot create a key using the specified key usages."
-        }));
+    if jwk.d.is_some() && usages.is_empty() {
+        return Err(WebCryptoError::Syntax.text("Usages cannot be empty when creating a key."));
     }
     let Some(d) = jwk.d.as_deref() else {
         return Ok(X25519ImportedKey::Public(public_key));
@@ -127,16 +123,6 @@ pub fn import_x25519_jwk_key(
     Ok(X25519ImportedKey::Private(private_key))
 }
 
-fn x25519_jwk_import_usages_are_valid(is_private_key: bool, usages: &[String]) -> bool {
-    if is_private_key {
-        !usages.is_empty()
-            && usages
-                .iter()
-                .all(|usage| matches!(usage.as_str(), "deriveKey" | "deriveBits"))
-    } else {
-        usages.is_empty()
-    }
-}
 /// 解码 32 字节的密钥成员；中间结果用后清零。
 fn decode_x25519_jwk_member(value: &str, member: &'static str) -> Result<Zeroizing<[u8; 32]>, WebCryptoError> {
     let decoded = Zeroizing::new(decode_jwk_base64url(value, member)?);

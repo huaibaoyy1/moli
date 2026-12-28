@@ -1233,7 +1233,7 @@ fn crypto_subtle_hmac_kdf_import_export_matches_wpt_symmetric_matrix() {
                       } else {
                         const rawError = await rejectionName(subtle.exportKey("raw", key));
                         const jwkError = await rejectionName(subtle.exportKey("jwk", key));
-                        if (rawError !== "NotSupportedError" || jwkError !== "InvalidAccessError") {
+                        if (rawError !== "InvalidAccessError" || jwkError !== "InvalidAccessError") {
                           failures.push("hmac-unextractable:" + algorithm.hash + ":" + format + ":" + rawError + ":" + jwkError);
                         }
                       }
@@ -1286,7 +1286,7 @@ fn crypto_subtle_hmac_kdf_import_export_matches_wpt_symmetric_matrix() {
                     ].join(":"));
                   }
                   const rawError = await rejectionName(subtle.exportKey("raw", key));
-                  if (rawError !== "InvalidAccessError") {
+                  if (rawError !== "NotSupportedError") {
                     failures.push("kdf-unextractable:" + algorithm.name + ":" + keyCase.bits + ":" + rawError);
                   }
                 }

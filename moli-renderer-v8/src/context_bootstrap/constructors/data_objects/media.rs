@@ -47,6 +47,35 @@ fn track_from<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Val
     web_api_interfaces::MediaStreamTrack::is_instance(scope, track).then_some(track)
 }
 
+/// 创建实时、未静音的媒体轨道。
+fn new_media_stream_track<'s>(scope: &mut v8::PinScope<'s, '_>, kind: &'static str, label: &'static str) -> Option<v8::Local<'s, v8::Object>> {
+    let id = text_value(scope, &crate::context_bootstrap::crypto::random_uuid().ok()?);
+    let track = new_instance(scope, "MediaStreamTrack")?;
+    set_bulk_value(scope, track, "MediaStreamTrack::id", id);
+    for (key, text) in [("MediaStreamTrack::kind", kind), ("MediaStreamTrack::label", label), ("MediaStreamTrack::readyState", "live"), ("MediaStreamTrack::contentHint", "")] {
+        let text = v8str(scope, text).into();
+        set_bulk_value(scope, track, key, text);
+    }
+    for (key, value) in [("MediaStreamTrack::enabled", true), ("MediaStreamTrack::muted", false)] {
+        let value = v8::Boolean::new(scope, value).into();
+        set_bulk_value(scope, track, key, value);
+    }
+    Some(track)
+}
+
+/// 创建音频目标节点的输出流，含一条实时音频轨道。
+pub(in crate::context_bootstrap) fn new_audio_destination_stream<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let track = new_media_stream_track(scope, "audio", "MediaStreamAudioDestinationNode")?;
+    let stream = new_interface_object(scope, "MediaStream")?;
+    initialize_stream(scope, stream, &[track])?;
+    Some(stream)
+}
+
+/// 流中是否有音频轨道。
+pub(in crate::context_bootstrap) fn has_audio_track<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>) -> bool {
+    stream_tracks(scope, stream).into_iter().any(|track| track_text(scope, track, "kind") == "audio")
+}
+
 /// `new MediaStream()`、`new MediaStream(stream)` 与 `new MediaStream(tracks)`。
 pub(super) fn construct_stream<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<()> {
     let source = v8::Local::<v8::Object>::try_from(args.get(0)).ok().filter(|source| web_api_interfaces::MediaStream::is_instance(scope, *source));

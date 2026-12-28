@@ -584,7 +584,7 @@ fn worker_post_message_rejects_non_iterable_second_argument() {
         "expected TypeError for non-iterable second argument, got: {err}"
     );
     assert!(
-        err.contains("parameter 2 is not an iterable object or options dictionary"),
+        err.contains("Overload resolution failed."),
         "expected non-iterable second-argument error, got: {err}"
     );
 }
